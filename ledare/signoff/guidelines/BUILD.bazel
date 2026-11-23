@@ -9,9 +9,12 @@ py_library(
     deps = [
         "//drc:report_py_pb2",
         "//drc:rules_py_pb2",
+        "//ledare:exceptions_py_pb2",
         "//ledare/layout:cell_py_pb2",
         "//ledare/signoff:report_py_pb2",
         "//ledare/signoff/drc:drc_report_py_pb2",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
     ],
 )
 
@@ -23,6 +26,7 @@ py_test(
         ":guidelines",
         "//drc:report_py_pb2",
         "//drc:rules_py_pb2",
+        "//ledare:exceptions_py_pb2",
         "//ledare/layout:cell_py_pb2",
         "//ledare/signoff:report_py_pb2",
         "//ledare/signoff/drc:drc_report_py_pb2",

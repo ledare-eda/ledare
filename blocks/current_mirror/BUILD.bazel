@@ -1,7 +1,6 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_rust//rust:defs.bzl", "rust_test")
-load("//blocks:butted_taps.bzl", "unbutted")
 load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "spec_of_data")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 
@@ -22,59 +21,9 @@ py_proto_library(
     deps = [":current_mirror_proto"],
 )
 
-_DUMMIES = "the layout doesn't put the rows' dummies at its row's ends (row(..., dummies=1), proposals/done/matching.md, step 6): the row ends on vss, so they would be tied where they are and meet this rule, but they make the cell 31 % larger, for nothing that the spec measures (README.md, Matching)"
-
-_DIFFUSION = "M2's outer fingers end the row's diffusion and M1's are in its middle; the rows' dummies at the row's ends would bring them from 67 or 68 % apart to 30 %, not make them equal"
-
-# Why M1's and M2's gates fall short of the same wiring on sky130A
-# (README.md, Matching): M2's fingers are farther along the gate bar and its
-# bus from iin's pin, with M1's and M2's ohms a finger, by variant ("" the
-# block), measured on the layout that its stick diagram draws (2026-11-20).
-# On gf180mcuD, whose contacts on poly weigh less, the gates' wiring is
-# within the rule's 10 %, and vss's is the nearest it, 8.3 to 9.2 % apart
-# (the unity-ratio mirror's iin, 7.3 %).
-_GATE_FEED = "iin's pin is its column on the gate bar's via on the row's axis, between M1's fingers, beside the diode that straps M1's drains to the bar, and one m1 bus over the bar, with the bar's poly under it, carries iin out to M2's fingers on either side, farther from the pin: M1's gates %s ohms a finger from it and M2's %s; no DC current crosses the gates"
-
-_GATE_OHMS = {
-    "": {
-        "sky130A": ("44.5", "51.2"),
-    },
-    "length0p9": {
-        "sky130A": ("47.2", "53.5"),
-    },
-    "length1p1": {
-        "sky130A": ("42.3", "48.1"),
-    },
-    "ratio1": {
-        "sky130A": ("44.5", "55.8"),
-    },
-    "width3p6": {
-        "sky130A": ("43.8", "50.5"),
-    },
-    "width4p4": {
-        "sky130A": ("44.3", "51.1"),
-    },
-}
-
-# The same wiring's listing, by variant and PDK: sky130A's alone.
-_SAME_WIRING = {
-    variant: {
-        pdk: {"M1/M2: same wiring": {"why": _GATE_FEED % ohms}}
-        for pdk, ohms in by_pdk.items()
-    }
-    for variant, by_pdk in _GATE_OHMS.items()
-}
-
 _PARAMETERS_FILES = {
     "gf180mcuD": "parameters/gf180mcuD.txtpb",
     "sky130A": "parameters/sky130A.txtpb",
-}
-
-# The devices at its rows' outer ends whose sources are on their bodies,
-# which the butted taps' check finds on gf180mcuD (GF180MCU's LU.8), and
-# why the block doesn't butt them there (blocks/butted_taps.bzl).
-_UNBUTTED = {
-    "M2": {"why": "its row, M2 at both ends, butted, made its cell 8.7 % larger on gf180mcuD, 47.3 against 43.5 um^2 as its diagram drew it before the lowering kept the room of DMF.5's end pads, for a guideline that states no figure; its tap row below holds its tap distance and LU.7 (proposals/done/pdk_rules.md, G3)"},
 }
 
 # The mirror's bench and spec as data (docs/bench_format.md), which the
@@ -94,18 +43,7 @@ _SPEC_OF_DATA = spec_of_data(
 
 ledare_block(
     name = "current_mirror",
-    guideline_declines = unbutted(
-        {},
-        _UNBUTTED,
-    ),
-    # See README.md, "Matching".
-    known_violations = {
-        pdk: {"matching": {
-            "M1/M2: dummies": {"why": _DUMMIES},
-            "M1/M2: same diffusion lengths": {"why": _DIFFUSION},
-        } | _SAME_WIRING[""].get(pdk, {})}
-        for pdk in _PARAMETERS_FILES
-    },
+    exceptions = "current_mirror_exceptions.txtpb",
     layout = "current_mirror.stk",
     layout_golden = "golden/current_mirror_layout_golden.txtpb",
     parameters_files = _PARAMETERS_FILES,
@@ -133,8 +71,6 @@ ledare_block(
 # "Dummies of the unity-ratio mirror"); its diagram draws it in 37.0 um^2. By variant, the PDKs that draw them.
 _DUMMIED = {"ratio1": ["sky130A"]}
 
-_DUMMIED_DIFFUSION = "M2's outer fingers stand beside the row's dummies, whose diffusion ends a pitch beyond them, while M1's are inside it: 1/(SA + L/2) + 1/(SB + L/2) of 0.659 per um against M1's 0.518, 24 % apart"
-
 # Qualified variants run the same complete spec and physical checks as the base.
 # Sizes that exceed that spec remain boundary probes in qualification/*.txtpb.
 # Each states what differs from the block's parameters, alike on both PDKs.
@@ -155,17 +91,7 @@ _VARIANT_REQUIREMENTS = ["ratio1"]
     ledare_variant(
         name = "current_mirror_" + variant,
         block = ":current_mirror",
-        # The base's row at other sizes: M2 at both ends, as the base's.
-        guideline_declines = unbutted({}, _UNBUTTED),
-        known_violations = {
-            pdk: {"matching": ({
-                "M1/M2: same diffusion lengths": {"why": _DUMMIED_DIFFUSION},
-            } if pdk in _DUMMIED.get(variant, []) else {
-                "M1/M2: dummies": {"why": "keeps the base mirror's M2 M1 M2 construction without end dummies"},
-                "M1/M2: same diffusion lengths": {"why": "M2's outer fingers end the diffusion while M1's are inside it"},
-            }) | _SAME_WIRING[variant].get(pdk, {})}
-            for pdk in _PARAMETERS_FILES
-        },
+        exceptions = "current_mirror_exceptions.txtpb",
         layout_golden = "golden/current_mirror_" + variant + "_layout_golden.txtpb",
         parameters = {
             pdk: values | ({"dummies": 1} if pdk in _DUMMIED.get(variant, []) else {})

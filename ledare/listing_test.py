@@ -2,105 +2,20 @@
 
 from __future__ import annotations
 
+import tempfile
 import unittest
+from pathlib import Path
 
+from ledare import exceptions_pb2
 from ledare.listing import (
     Entry,
     TransientFigure,
     declined,
-    known,
-    known_children,
+    listed,
+    listed_children,
     overridden,
     transient_figures,
-    unchecked,
 )
-
-
-class KnownTest(unittest.TestCase):
-    def test_reads_entries_by_check_and_item(self) -> None:
-        """An entry's bound is a number where the check holds a figure, and
-        None where it holds none; a reason keeps every `|`; a check that
-        the test reads and that lists nothing is there, empty."""
-        self.assertEqual(
-            known(
-                [
-                    "electromigration|vdd: m3|1.3|why",
-                    "matching|M1/M2: dummies||a reason, with | in it",
-                ],
-                ("electromigration", "matching", "symmetry"),
-            ),
-            {
-                "electromigration": {"vdd: m3": Entry("why", 1.3)},
-                "matching": {"M1/M2: dummies": Entry("a reason, with | in it")},
-                "symmetry": {},
-            },
-        )
-        self.assertEqual(
-            known(["electromigration|s: m1|2|an int"], ("electromigration",))[
-                "electromigration"
-            ]["s: m1"].at_most,
-            2.0,
-        )
-
-    def test_refuses_what_no_rule_writes(self) -> None:
-        """An entry twice, a line without its fields, and a check that the
-        test doesn't read, which a rule that wrote another test's lines
-        would give it."""
-        checks = ("electromigration",)
-        with self.assertRaisesRegex(
-            ValueError, "lists electromigration's vdd: m3 twice"
-        ):
-            known(
-                ["electromigration|vdd: m3|1.3|why", "electromigration|vdd: m3|1.5|x"],
-                checks,
-            )
-        with self.assertRaisesRegex(ValueError, "isn't <check>"):
-            known(["vdd: m3|1.3|why"], checks)
-        with self.assertRaisesRegex(ValueError, "names 'drc', which this test doesn't"):
-            known(["drc|m1.1||why"], checks)
-
-
-class KnownChildrenTest(unittest.TestCase):
-    def test_reads_entries_by_target(self) -> None:
-        self.assertEqual(
-            known_children(
-                [
-                    "//t:inverter|electromigration|vdd: m1|1.5|why, with | in it",
-                    "//t:inverter|electromigration|vss: via1|2|why",
-                    "//t:buffer|electromigration|y: m2|3|its own",
-                ],
-                ("electromigration",),
-            ),
-            {
-                "//t:inverter": {
-                    "electromigration": {
-                        "vdd: m1": Entry("why, with | in it", 1.5),
-                        "vss: via1": Entry("why", 2),
-                    }
-                },
-                "//t:buffer": {"electromigration": {"y: m2": Entry("its own", 3)}},
-            },
-        )
-
-
-class UncheckedTest(unittest.TestCase):
-    def test_reads_reasons_by_check(self) -> None:
-        self.assertEqual(
-            unchecked(
-                ["electromigration|no spec yet | none"], ("electromigration", "drops")
-            ),
-            {"electromigration": "no spec yet | none"},
-        )
-        self.assertEqual(unchecked([], ("electromigration",)), {})
-
-    def test_refuses_what_no_rule_writes(self) -> None:
-        checks = ("electromigration",)
-        with self.assertRaisesRegex(ValueError, "isn.t <check>"):
-            unchecked(["no spec yet"], checks)
-        with self.assertRaisesRegex(ValueError, "names 'drops'"):
-            unchecked(["drops|clocked"], checks)
-        with self.assertRaisesRegex(ValueError, "names electromigration twice"):
-            unchecked(["electromigration|a", "electromigration|b"], checks)
 
 
 class EstimatesTest(unittest.TestCase):
@@ -169,6 +84,209 @@ class TransientFiguresTest(unittest.TestCase):
             transient_figures(["sky130A|core|1.1|0.05|a", "sky130A|core|1.2|0.1|b"])
         with self.assertRaises(ValueError):
             transient_figures(["sky130A|core|high|0.05|why"])
+
+
+class ListedTest(unittest.TestCase):
+    def _write(
+        self, directory: Path, name: str, msg: exceptions_pb2.CheckExceptions
+    ) -> str:
+        path = directory / name
+        path.write_bytes(msg.SerializeToString())
+        return str(path)
+
+    def test_reads_entries_and_unchecked(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            em = self._write(
+                root,
+                "em.binpb",
+                exceptions_pb2.CheckExceptions(
+                    check="electromigration",
+                    items=[
+                        exceptions_pb2.ExtractedItem(
+                            name="vdd: m3",
+                            why="why | with pipe\nand newline",
+                            at_most=1.3,
+                        ),
+                    ],
+                ),
+            )
+            matching = self._write(
+                root,
+                "matching.binpb",
+                exceptions_pb2.CheckExceptions(
+                    check="matching",
+                    items=[
+                        exceptions_pb2.ExtractedItem(
+                            name="M1/M2: dummies", why="accepted"
+                        ),
+                    ],
+                ),
+            )
+            zero_bound = self._write(
+                root,
+                "zero.binpb",
+                exceptions_pb2.CheckExceptions(
+                    check="voltages",
+                    items=[
+                        exceptions_pb2.ExtractedItem(
+                            name="outp: overshoot", why="explicit zero", at_most=0.0
+                        ),
+                    ],
+                ),
+            )
+            drops = self._write(
+                root,
+                "drops.binpb",
+                exceptions_pb2.CheckExceptions(
+                    check="drops",
+                    unchecked_why="clocked comparator",
+                ),
+            )
+            entries, opted_out = listed(
+                [
+                    f"electromigration|{em}",
+                    f"matching|{matching}",
+                    f"voltages|{zero_bound}",
+                    f"drops|{drops}",
+                ],
+                ("electromigration", "matching", "voltages", "drops", "symmetry"),
+                locate=Path,
+            )
+            self.assertEqual(
+                entries,
+                {
+                    "electromigration": {
+                        "vdd: m3": Entry("why | with pipe\nand newline", 1.3)
+                    },
+                    "matching": {"M1/M2: dummies": Entry("accepted", None)},
+                    "voltages": {"outp: overshoot": Entry("explicit zero", 0.0)},
+                    "drops": {},
+                    "symmetry": {},
+                },
+            )
+            self.assertIsNotNone(entries["voltages"]["outp: overshoot"].at_most)
+            self.assertEqual(entries["voltages"]["outp: overshoot"].at_most, 0.0)
+            self.assertEqual(opted_out, {"drops": "clocked comparator"})
+
+    def test_refuses_invalid_arguments_and_mismatched_messages(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            em = self._write(
+                root,
+                "em.binpb",
+                exceptions_pb2.CheckExceptions(check="electromigration"),
+            )
+            dup = self._write(
+                root,
+                "dup.binpb",
+                exceptions_pb2.CheckExceptions(
+                    check="electromigration",
+                    items=[
+                        exceptions_pb2.ExtractedItem(name="vdd: m1", why="a"),
+                        exceptions_pb2.ExtractedItem(name="vdd: m1", why="b"),
+                    ],
+                ),
+            )
+            checks = ("electromigration", "matching")
+            with self.assertRaisesRegex(ValueError, "isn't <check>"):
+                listed(["electromigration"], checks, locate=Path)
+            with self.assertRaisesRegex(
+                ValueError, "names 'drc', which this test doesn't"
+            ):
+                listed([f"drc|{em}"], checks, locate=Path)
+            with self.assertRaisesRegex(ValueError, "names electromigration twice"):
+                listed(
+                    [f"electromigration|{em}", f"electromigration|{em}"],
+                    checks,
+                    locate=Path,
+                )
+            with self.assertRaisesRegex(ValueError, "is for 'electromigration'"):
+                listed([f"matching|{em}"], checks, locate=Path)
+            with self.assertRaisesRegex(
+                ValueError, "lists electromigration's vdd: m1 twice"
+            ):
+                listed([f"electromigration|{dup}"], checks, locate=Path)
+            missing = root / "missing.binpb"
+            with self.assertRaisesRegex(
+                ValueError,
+                r"cannot read CheckExceptions for electromigration.*missing\.binpb",
+            ):
+                listed([f"electromigration|{missing}"], checks, locate=Path)
+            corrupt = root / "corrupt.binpb"
+            corrupt.write_bytes(b"\xff\xff\xff\xff")
+            with self.assertRaisesRegex(
+                ValueError,
+                r"corrupt CheckExceptions for electromigration.*corrupt\.binpb",
+            ):
+                listed([f"electromigration|{corrupt}"], checks, locate=Path)
+
+
+class ListedChildrenTest(unittest.TestCase):
+    def test_reads_children_entries_and_unchecked(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            inv = root / "inv.binpb"
+            inv.write_bytes(
+                exceptions_pb2.CheckExceptions(
+                    check="electromigration",
+                    items=[
+                        exceptions_pb2.ExtractedItem(
+                            name="vdd: m1", why="why | child", at_most=1.5
+                        ),
+                    ],
+                ).SerializeToString()
+            )
+            buf = root / "buf.binpb"
+            buf.write_bytes(
+                exceptions_pb2.CheckExceptions(
+                    check="electromigration",
+                    unchecked_why="no DC state",
+                ).SerializeToString()
+            )
+            entries, opted_out = listed_children(
+                [
+                    f"//t:inverter|electromigration|{inv}",
+                    f"//t:buffer|electromigration|{buf}",
+                ],
+                ("electromigration",),
+                locate=Path,
+            )
+            self.assertEqual(
+                entries,
+                {
+                    "//t:inverter": {
+                        "electromigration": {"vdd: m1": Entry("why | child", 1.5)}
+                    },
+                    "//t:buffer": {"electromigration": {}},
+                },
+            )
+            self.assertEqual(
+                opted_out, {"//t:buffer": {"electromigration": "no DC state"}}
+            )
+            with self.assertRaisesRegex(ValueError, "isn't <target>"):
+                listed_children(["no_separator"], ("electromigration",), locate=Path)
+            missing = root / "missing.binpb"
+            with self.assertRaisesRegex(
+                ValueError,
+                r"cannot read CheckExceptions for electromigration.*missing\.binpb",
+            ):
+                listed_children(
+                    [f"//t:inverter|electromigration|{missing}"],
+                    ("electromigration",),
+                    locate=Path,
+                )
+            corrupt = root / "corrupt.binpb"
+            corrupt.write_bytes(b"\xff\xff\xff\xff")
+            with self.assertRaisesRegex(
+                ValueError,
+                r"corrupt CheckExceptions for electromigration.*corrupt\.binpb",
+            ):
+                listed_children(
+                    [f"//t:inverter|electromigration|{corrupt}"],
+                    ("electromigration",),
+                    locate=Path,
+                )
 
 
 if __name__ == "__main__":

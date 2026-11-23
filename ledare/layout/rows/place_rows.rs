@@ -479,8 +479,8 @@ pub(crate) fn placement(inputs: &Inputs<'_>) -> Result<(PlaceRequest, Rows), Fai
     {
         return Err(Failed::Refused(format!(
             "{block}: its parameters state single cuts (`single_cuts`), but it draws from its \
-             stick diagram, which states them itself, their reasons given in its BUILD \
-             (`guideline_declines`' `redundant_cuts`): remove them from its parameters"
+             stick diagram, which states them itself, their reasons given in its exceptions file \
+             (`guideline_decline` for `redundant_cuts`): remove them from its parameters"
         )));
     }
     // Refused in the check's own words, as `diagram.place` states them

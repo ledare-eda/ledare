@@ -60,9 +60,10 @@ host's action of the parent's script reads (from the child's
 `name_<pdk>_schematic_circuit`), for a parent whose schematic is a script,
 else empty; `symbols`, a dict from each of its processes to the File of
 its schematic symbol (`name_<pdk>_symbol.binpb`) where the child is a
-`.schi` block, else empty (never its `scene`); its use, `spec`, `requirements_files`, `layout` and
-`unchecked`, which the children test reads (`cooler`); and its
-`known_violations`, which the parent's electromigration test reads (its
+`.schi` block, else empty (never its `scene`); its use, `spec`,
+`requirements_files`, `layout` and `electromigration_opt_out`, which the
+children test reads (`cooler`); and its `exceptions`, which the parent's
+electromigration test reads (its
 report action, the children alone, which say whose cells hold its wires);
 as the child's own LedareBlockInfo has them. Empty for a block that names
 no children; a variant's are its block's.""",
@@ -96,6 +97,11 @@ programs and pdk.proto's descriptor set, in the configuration of the tools
 that draw it in their process (ledare/ledare.bzl, `_drawer_reference`).
 `block_layout` draws it in its own actions. None for a block whose layout
 is Python's, or that has none; a variant's is its block's.""",
+        "electromigration_opt_out": """For a target with an `exceptions` file,
+the extracted `CheckExceptions` File holding only whether `electromigration`
+opts out (no items or reason), which the children test reads so edits to
+electromigration shortfalls or reasons don't invalidate it; None for a
+target without an `exceptions` file.""",
         "estimate_overrides": """Dict from process to the block's own
 figures there in place of Ledare's estimates, as `ledare_block`'s and
 `ledare_variant`'s `estimate_overrides` has them: a dict from an
@@ -103,28 +109,19 @@ estimate's name to a dict of `value`, in the estimate's unit, and `why`.
 The values reach the spec checks' planning and reports, which deal a
 mismatch by them, and the reasons the spec tests and the tables alone. A
 process without overrides has no key; a variant's are its own.""",
+        "exceptions": """Dict from process to dict from check key to the
+extracted binary `CheckExceptions` File (`name_exceptions`), for a target
+with an `exceptions` file; empty otherwise. None of its files reach the
+runfiles of what depends on the block.""",
         "generator": """The schematic generator, "module:function", with
 the module's dotted path from the workspace's root; for a block whose
 schematic is a file, a script or a drawn schematic's, the generator of the
 module that the build writes from it, "blocks.cdac.cdac:cdac" or
 "blocks.inverter.inverter:inverter" (`script`).""",
-        "guideline_declines": """Dict from process to guideline ID or own
-check. A package-deck ID has `outputs`, a dict of output name to the
-exact number of findings, and `why`. An own check has its items and
-their `why` and optional `at_most`, as known_violations does; for
-`redundant_cuts`, `at_most` is the exact number of stated single cuts.
-Kept apart
-from rules' known_violations; a variant states its own.""",
-        "known_violations": """Dict from process to what the block's
-checks find there that it accepts, as `ledare_block`'s `known_violations`
-has them: a dict from a check's key to a dict from each item to its
-entry, a dict of `why`, and `at_most` where the check holds a PDK's
-figure. A process without shortfalls has no key; a variant's are its
-own. Its checks' tests read their own (ledare/listing.bzl,
-`known_arguments`): the symmetry test `symmetry` and `drops`, the
-matching test `matching`, the electromigration test
-`electromigration`, the DRC test `drc` and `antenna`, and the spec test
-after layout `postlayout`.""",
+        "guideline_files": """Dict from process to the extracted binary
+`GuidelineDeclines` File (`name_exceptions`), for a target with an
+`exceptions` file; empty otherwise. None of its files reach the runfiles
+of what depends on the block.""",
         "layout": """The block's layout: its layout generator,
 "module:function" as `generator`; for a block drawn from its stick
 diagram, the diagram's short path, "blocks/mirror_bank/mirror_bank.stk",
@@ -237,14 +234,6 @@ the voltage figures that hold them at DC, as `ledare_block`'s and
 dict of `peak`, `duty` and `why`, which reach the voltage test and the
 sign-off table alone (`transient_figure_arguments` in listing.bzl). A
 process without figures has no key; a variant's are its own.""",
-        "unchecked": """Dict from a check's key to why it has nothing to
-read in the block, a fact of the use that `ledare_block`'s and
-`ledare_variant`'s `unchecked` states, the same on every process: the
-electromigration test's where the block's spec declares no DC state and
-no activity, or where the block has no spec, which the test requires
-there and refuses where its spec declares either; the symmetry test's of
-`drops` where a matched group asks for them and the spec declares no DC
-state. Empty for none; a variant's is its own.""",
         "unsimulated": """Dict from a kind of simulation that the spec
 checks leave out, `monte_carlo` or `gradients` (`UNSIMULATED` in
 ledare/listing.bzl), to why, as `ledare_block`'s and `ledare_variant`'s

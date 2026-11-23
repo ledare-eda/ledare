@@ -1,0 +1,75 @@
+# proto-file: ledare/exceptions.proto
+# proto-message: ledare.Exceptions
+
+# Accepted check shortfalls and guideline declines for the mirror bank
+# (`mirror_bank`). See README.md, "Matching".
+
+target: "mirror_bank"
+
+# The bank, in rows of three units: a row's centre unit straddles the axis and
+# is its own image, so the unit outputs, each other's images, can only be end
+# units.
+known_violation {
+  check: "matching"
+  why: "with three units a row, a row's centre unit straddles the axis and is "
+       "its own image, so M1 and M2, each other's images, can only be end "
+       "units, and the members that have the centre units have smaller second "
+       "moments along x, wherever the reference is; another arrangement of the "
+       "units in the rows, not of the reference, would be needed"
+  item { name: "M0/M1/M2/M3/M4: dispersion" }
+}
+
+known_violation {
+  check: "matching"
+  why: "the reference is centre units only and outa, outb and outc end units "
+       "only, which have less diffusion beyond their outer gates; with three "
+       "units a row, M1 and M2 can only be end units"
+  item { name: "M0/M1/M2/M3/M4: same diffusion lengths" }
+}
+
+known_violation {
+  check: "matching"
+  why: "the middle pair has mirrored bias and ground collectors to balance the "
+       "unit outputs' surroundings; these add more m2 over M0, M1 and M2 than "
+       "over M3 and M4 (README.md, Matching); equal coverage across the whole "
+       "ratioed bank remains a geometric shortfall"
+  item { name: "M0/M1/M2/M3/M4: same metal" }
+}
+
+known_violation {
+  check: "matching"
+  pdk: "gf180mcuD"
+  why: "each row collects its gates on m2 and feeds them right to ibias's "
+       "column, right of the array between its shields, so a gate's wiring to "
+       "the pin depends on its row and its place along it: M0's 6.83 ohms a "
+       "finger, M1's and M2's 8.75, M3's 16.8 and M4's 16.3; no current "
+       "crosses the gates, and their same drops are within the symmetry test's "
+       "limits"
+  item { name: "M0/M1/M2/M3/M4: same wiring" }
+}
+
+known_violation {
+  check: "symmetry"
+  why: "each output's drains are collected and fed to its column on wiring "
+       "whose length doesn't follow its number of fingers, so per finger the "
+       "outputs couple unalike to vss and ibias, which a ratioed group's "
+       "members can't be wired alike for short of wiring every unit alike "
+       "(README.md, Matching)"
+  item { name: "M0/M1/M2/M3/M4: same coupling" }
+}
+
+# The devices at its rows' outer ends whose sources are on their bodies, which
+# the butted taps' check finds on gf180mcuD (GF180MCU's LU.8), and why the
+# block doesn't butt them there.
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  why: "its units' row stands beside its facing row, as the array's rows stand "
+       "in pairs (r5 and r4, r3 and r2, r1 and r0), NMOS beside NMOS, and a "
+       "butted row stands beside no row of its implant, whose band the taps' "
+       "implant would cut (proposals/done/pdk_rules.md, G3)"
+  item { name: "M1" }
+  item { name: "M2" }
+  item { name: "M3" }
+  item { name: "M4" }
+}

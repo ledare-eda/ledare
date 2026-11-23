@@ -1,0 +1,173 @@
+# proto-file: ledare/exceptions.proto
+# proto-message: ledare.Exceptions
+
+# Synthetic exception listings used by analysis tests in BUILD.bazel to check
+# argument wiring for pool, symmetry, and matching tests without needing live
+# failing simulations.
+
+target: "mismatched_overvoltages"
+target: "mismatched_overcurrents_in_resistors"
+target: "mismatched_overcurrents"
+target: "mismatched_parent_overcurrents"
+target: "mismatched_child_overcurrents"
+target: "mismatched_groups"
+
+known_violation {
+  check: "matching"
+  pdk: "gf180mcuD"
+  target: "mismatched_overcurrents"
+  why: "another check's, which the electromigration test doesn't read"
+  item { name: "M2/M1: dummies" }
+}
+
+known_violation {
+  check: "matching"
+  pdk: "gf180mcuD"
+  target: "mismatched_child_overcurrents"
+  why: "another check's"
+  item { name: "M2/M1: dummies" }
+}
+
+known_violation {
+  check: "matching"
+  pdk: "gf180mcuD"
+  target: "mismatched_groups"
+  why: "nothing beside the row's ends"
+  item { name: "M2/M1: dummies" }
+}
+
+known_violation {
+  check: "symmetry"
+  pdk: "gf180mcuD"
+  target: "mismatched_groups"
+  why: "a test of the arguments"
+  item { name: "M2/M1: same coupling" }
+}
+
+known_violation {
+  check: "symmetry"
+  pdk: "gf180mcuD"
+  target: "mismatched_groups"
+  why: "a parasitic, with $ in its reason"
+  item { name: "capacitance between M1.d and s" }
+}
+
+known_violation {
+  check: "drops"
+  pdk: "gf180mcuD"
+  target: "mismatched_groups"
+  why: "off at the typical state, with | in it"
+  item { name: "M2/M1" }
+}
+
+known_violation {
+  check: "electromigration"
+  pdk: "gf180mcuD"
+  target: "mismatched_overvoltages"
+  why: "another check's, which the voltage test doesn't read"
+  item { name: "a: m2" at_most: 1.5 }
+}
+
+known_violation {
+  check: "electromigration"
+  pdk: "gf180mcuD"
+  target: "mismatched_overcurrents"
+  why: "a test of the arguments"
+  item { name: "a: m2" at_most: 1.5 }
+}
+
+known_violation {
+  check: "electromigration"
+  pdk: "gf180mcuD"
+  target: "mismatched_overcurrents"
+  why: "a bound that is an int"
+  item { name: "s: m1" at_most: 2 }
+}
+
+known_violation {
+  check: "electromigration"
+  pdk: "gf180mcuD"
+  target: "mismatched_overcurrents"
+  why: "a test of the arguments, with $ and | and ' in its reason"
+  item { name: "s: via1" at_most: 1.25 }
+}
+
+known_violation {
+  check: "electromigration"
+  pdk: "sky130A"
+  target: "mismatched_overcurrents"
+  why: "another process's"
+  item { name: "a: m1" at_most: 3 }
+}
+
+known_violation {
+  check: "electromigration"
+  pdk: "gf180mcuD"
+  target: "mismatched_parent_overcurrents"
+  why: "the parent's, in its child's cell"
+  item { name: "X1/s: m1" at_most: 1.6 }
+}
+
+known_violation {
+  check: "electromigration"
+  pdk: "gf180mcuD"
+  target: "mismatched_child_overcurrents"
+  why: "the child's own, with | in it"
+  item { name: "s: m1" at_most: 1.5 }
+}
+
+known_violation {
+  check: "electromigration"
+  pdk: "gf180mcuD"
+  target: "mismatched_groups"
+  why: "another check's"
+  item { name: "s: m1" at_most: 2 }
+}
+
+known_violation {
+  check: "voltages"
+  pdk: "gf180mcuD"
+  target: "mismatched_overvoltages"
+  why: "a test of the arguments, with $ and | and ' in its reason"
+  item { name: "M1: V_GS" at_most: 1.05 }
+}
+
+known_violation {
+  check: "voltages"
+  pdk: "gf180mcuD"
+  target: "mismatched_overvoltages"
+  why: "a bound that is an int"
+  item { name: "core: supply" at_most: 2 }
+}
+
+known_violation {
+  check: "voltages"
+  pdk: "sky130A"
+  target: "mismatched_overvoltages"
+  why: "another process's"
+  item { name: "M2: V_DS" at_most: 3 }
+}
+
+known_violation {
+  check: "resistor_currents"
+  pdk: "gf180mcuD"
+  target: "mismatched_overcurrents_in_resistors"
+  why: "a steered load"
+  item { name: "X1:R2" at_most: 1.25 }
+}
+
+known_violation {
+  check: "high_voltage_wells"
+  pdk: "gf180mcuD"
+  target: "mismatched_overcurrents_in_resistors"
+  why: "a test of the arguments, with $ and | and ' in its reason"
+  item { name: "vdd" }
+}
+
+guideline_decline {
+  check: "matching"
+  pdk: "gf180mcuD"
+  target: "mismatched_groups"
+  why: "a test of known mismatches at the least length"
+  item { name: "M2/M1: non-minimum size" }
+}

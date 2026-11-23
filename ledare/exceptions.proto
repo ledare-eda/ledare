@@ -1,0 +1,99 @@
+// A block's or variant's accepted check shortfalls, guideline declines, and
+// check opt-outs (docs/proposals/done/exceptions_file.md).
+//
+// Authored as textproto beside a block's other files (`Exceptions`), validated
+// and split per target, process, and check by `exceptions_extract` into binary
+// `CheckExceptions` and `GuidelineDeclines` messages that tests and sign-off
+// tables read.
+
+syntax = "proto3";
+
+package ledare;
+
+// Top-level message of a block's or variant's `<block>_exceptions.txtpb` file.
+message Exceptions {
+  // Targets that read this file. Every target naming the file, and every
+  // `target` of an entry or item, must appear here.
+  repeated string target = 1;
+  // Accepted shortfalls of rules.
+  repeated ExceptionEntry known_violation = 2;
+  // Accepted findings of guidelines (either a Ledare check or a package deck's
+  // guideline ID).
+  repeated ExceptionEntry guideline_decline = 3;
+  // Checks that the target opts out of because it has nothing for them to read.
+  repeated UncheckedEntry unchecked = 4;
+}
+
+// One reason and the items (or deck guideline outputs) that it covers.
+message ExceptionEntry {
+  oneof subject {
+    // Check key from CHECKS in ledare/listing.bzl.
+    string check = 1;
+    // Package deck's guideline ID (only in `guideline_decline`, mutually
+    // exclusive with `check`).
+    string guideline = 2;
+  }
+  // Processes that this entry applies to; empty means all of the target's
+  // processes.
+  repeated string pdk = 3;
+  // Targets that this entry applies to; empty means all top-level targets.
+  repeated string target = 4;
+  // Why the block accepts these shortfalls or declines this guideline.
+  optional string why = 5;
+  // Check shortfalls covered by this entry (when `check` is set).
+  repeated ExceptionItem item = 6;
+  // Package-deck guideline outputs and exact counts (when `guideline` is set).
+  repeated GuidelineOutput output = 7;
+}
+
+// One shortfall as its check's failure names it, with an optional bound or
+// exact count (`at_most`) and optional target narrowing.
+//
+// Counted checks (`redundant_cuts`, `u_shaped_diffusion`) require an exact
+// decimal integer spelling representable without loss in `double` (e.g. `4`,
+// not `4.0` or integers beyond 53-bit precision).
+message ExceptionItem {
+  optional string name = 1;
+  optional double at_most = 2;
+  repeated string target = 3;
+}
+
+// One output of a package deck's guideline and its exact finding count.
+message GuidelineOutput {
+  optional string name = 1;
+  optional int32 count = 2;
+}
+
+// A check opt-out, independent of PDK.
+message UncheckedEntry {
+  optional string check = 1;
+  repeated string target = 2;
+  optional string why = 3;
+}
+
+// Extracted exceptions for one target, process, and check, written in binary
+// format for tests and tables to read.
+message CheckExceptions {
+  string check = 1;
+  repeated ExtractedItem items = 2;
+  optional string unchecked_why = 3;
+}
+
+// One extracted check shortfall with its reason and optional `at_most`.
+message ExtractedItem {
+  string name = 1;
+  string why = 2;
+  optional double at_most = 3;
+}
+
+// Extracted package-deck guideline declines for one target and process.
+message GuidelineDeclines {
+  repeated ExtractedGuideline declines = 1;
+}
+
+// One extracted package-deck guideline decline.
+message ExtractedGuideline {
+  string guideline = 1;
+  string why = 2;
+  repeated GuidelineOutput outputs = 3;
+}

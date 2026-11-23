@@ -8,13 +8,6 @@ package(default_testonly = True)
 
 _PDKS = ("gf180mcuD", "sky130A")
 
-# The checks that have nothing to read in it: its spec declares no DC state
-# and no activity.
-_UNCHECKED = {
-    check: "a fixture of Ledare's tests, which simulates nothing: its spec declares no DC state and no activity"
-    for check in ("electromigration", "hot_carriers", "narrow_poly", "poly_currents", "voltages")
-}
-
 proto_library(
     name = "chain_fixture_proto",
     srcs = ["chain_fixture.proto"],
@@ -39,6 +32,7 @@ descriptor_set(
 ledare_block(
     name = "stage",
     srcs = ["stage.py"],
+    exceptions = "exceptions.txtpb",
     generator = "stage:stage",
     layout = "stage.stk",
     parameters = {pdk: {"w": {"um": 1}} for pdk in _PDKS},
@@ -50,7 +44,6 @@ ledare_block(
         spec = "stage.spec",
         types = [],
     ),
-    unchecked = _UNCHECKED,
     visibility = ["//ledare:__subpackages__"],
     deps = [":chain_fixture_py_pb2"],
 )
@@ -58,8 +51,8 @@ ledare_block(
 ledare_variant(
     name = "stage_x2",
     block = ":stage",
+    exceptions = "exceptions.txtpb",
     parameters = {pdk: {"w": {"um": 2}} for pdk in _PDKS},
-    unchecked = _UNCHECKED,
 )
 
 ledare_block(
@@ -72,6 +65,7 @@ ledare_block(
         "first": ":stage_x2",
         "second": ":stage",
     },
+    exceptions = "exceptions.txtpb",
     generator = "chain:chain",
     layout = "chain.stk",
     parameters = {pdk: {} for pdk in _PDKS},
@@ -83,7 +77,6 @@ ledare_block(
         spec = "chain.spec",
         types = [],
     ),
-    unchecked = _UNCHECKED,
     visibility = ["//ledare:__subpackages__"],
     deps = [":chain_fixture_py_pb2"],
 )
@@ -96,6 +89,7 @@ ledare_block(
     name = "vias",
     srcs = ["vias.py"],
     children = {"stage": ":stage"},
+    exceptions = "exceptions.txtpb",
     generator = "vias:vias",
     layout = "vias.stk",
     parameters = {pdk: {} for pdk in _PDKS},
@@ -107,7 +101,6 @@ ledare_block(
         spec = "vias.spec",
         types = [],
     ),
-    unchecked = _UNCHECKED,
     deps = [":chain_fixture_py_pb2"],
 )
 

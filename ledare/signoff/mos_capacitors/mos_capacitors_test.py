@@ -16,6 +16,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from ledare import exceptions_pb2
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2
 from ledare.pdk import pdk as pdk_lib
@@ -375,9 +376,18 @@ class SignoffTestTest(unittest.TestCase):
         self.assertIn("which known_violations doesn't list on gf180mcuD", printed)
 
     def test_a_listed_one_passes(self) -> None:
-        code, printed = self._test(
-            "--known=mos_capacitor_area|MOS capacitors|1.2|a test's"
+        listed = self.report.parent / "mos_capacitor_area.binpb"
+        listed.write_bytes(
+            exceptions_pb2.CheckExceptions(
+                check="mos_capacitor_area",
+                items=[
+                    exceptions_pb2.ExtractedItem(
+                        name="MOS capacitors", at_most=1.2, why="a test's"
+                    )
+                ],
+            ).SerializeToString()
         )
+        code, printed = self._test(f"--listed=mos_capacitor_area|{listed}")
         self.assertEqual(code, 0, printed)
         self.assertIn("known, at most 1.2: a test's", printed)
 

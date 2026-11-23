@@ -1,0 +1,65 @@
+# proto-file: ledare/exceptions.proto
+# proto-message: ledare.Exceptions
+
+# Invented fixture exercising every kind of entry in an exceptions file:
+# known_violation, guideline_decline (own check with at_most and target
+# narrowing, and package-deck guideline with output), unchecked, comments, and
+# long multi-line quoted `why` strings.
+
+target: "sample_block"
+target: "sample_block_alt"
+
+# Own guideline check with exact counts (`at_most`) and item-level target
+# narrowing.
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "gf180mcuD"
+  why: "second cuts on the output bus vias would push the compact floorplan "
+       "past its target area budget, adding an extra routing track on both "
+       "variants while the single-cut current margin stays well below 20%"
+  item { name: "q_a: contact" at_most: 2 }
+  item { name: "q_a: via1" at_most: 3 }
+  item { name: "q_a: via2" at_most: 3 target: "sample_block" }
+  item { name: "q_a: via2" at_most: 5 target: "sample_block_alt" }
+  item { name: "q_b: contact" at_most: 2 }
+  item { name: "q_b: via1" at_most: 3 }
+  item { name: "q_b: via2" at_most: 3 target: "sample_block" }
+  item { name: "q_b: via2" at_most: 5 target: "sample_block_alt" }
+}
+
+# Rule shortfall applying to all PDKs and both targets.
+known_violation {
+  check: "matching"
+  why: "each pair has one finger per side of the axis, so interdigitation does "
+       "not apply"
+  item { name: "M1/M2: interdigitation" }
+  item { name: "M7/M8: interdigitation" }
+}
+
+# Rule shortfall with a figure ratio (`at_most`), including `|` and `\n` in
+# `why` to confirm those characters are permitted.
+known_violation {
+  check: "voltages"
+  pdk: "sky130A"
+  target: "sample_block"
+  why: "switching kick briefly lifts the internal node past the DC rail "
+       "(|V_GD| peak over DC limit); see transient review notes:\n"
+       "pulse duration stays well within the oxide stress budget"
+  item { name: "mid_node: overshoot" at_most: 1.12 }
+}
+
+# Package-deck guideline decline with exact output counts.
+guideline_decline {
+  guideline: "SAMPLE.1"
+  pdk: "gf180mcuD"
+  why: "the two bias metal-2 trunks sit at minimum pitch beside shielded "
+       "neighbours, leaving no room to widen either trunk"
+  output { name: "SAMPLE.1_Metal2" count: 3 }
+}
+
+# PDK-independent opt-out.
+unchecked {
+  check: "drops"
+  why: "this sample clocked block has no DC operating point, so its spec "
+       "declares no DC state for the drop check to read"
+}

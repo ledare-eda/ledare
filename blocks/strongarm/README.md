@@ -365,7 +365,8 @@ After layout no junction is forward-biased past its figure: the worst is 0.0886
 V on gf180mcuD (`outn`, at MD7 and M5, at ss, 125 °C and 1.1 of the supply) and
 0.0901 V on sky130A (`outn`, at fs, 90 °C and 1.949 V), in both layouts (before
 layout, with gf180mcuD's reset switches in one finger, 0.091 and 0.090 V). The
-voltage check's listing keeps the overshoots alone (BUILD.bazel, `_EXCURSIONS`).
+voltage check's listing keeps the overshoots alone
+(`strongarm_exceptions.txtpb`).
 
 `clkb` has to come with the clock. The requirements give how late it may be at
 either edge, `clkb_delay_period_fraction`, half a hundredth of a period, a
@@ -455,7 +456,7 @@ memory isn't known; until it is, sky130A keeps one finger.
 
 The matching check counts the PMOS latch's fingers as at their diffusion's end,
 as the dummies beside them, and on gf180mcuD M7's second fingers, are narrower
-(BUILD.bazel, `_PMOS_LATCH_DUMMIES`).
+(`strongarm_exceptions.txtpb`).
 
 `clkb` rises on two columns at the PMOS row's ends (K and L), mirror images,
 each over the `vdd` rail to the top edge as a pin of its own, which a parent
@@ -1341,7 +1342,7 @@ cost the four tracks nothing, which take them, and move the three levels'
 threshold to 0.64 mV, which keep one; M1.d's, M10.d's and the clock's together
 take sky130A's decision energy to 504.7 fJ, past its 503.75 fJ budget, and
 gf180mcuD's cells to 333.6 and 343.8 µm²; the outputs' and clkb's make the cells
-larger (BUILD.bazel gives each figure).
+larger (`strongarm_exceptions.txtpb` gives each figure).
 
 Since the lowering's lengths are one level
 ([lowering_objective.md](../../docs/proposals/done/lowering_objective.md), step
@@ -2057,15 +2058,15 @@ stand 0.12 µm inside its ends and its `m1` with them, and after layout its
 threshold's half-width is 112.5 µV against the spec's 150 µV. The four tracks
 decline it: `BUILD.bazel` states `no_matched_enclosures` for the variant on
 sky130A, so its matched devices' cuts keep li's own enclosure, as before G22,
-and the sign-off table's matched cuts' line reads Not OK, accepting them. Drawn
-by the figure, its cell was 174.86 µm² rather than 175.37 µm², but the extracted
-comparator remembered its last decision: the threshold scan's fine stage, after
-a cycle at +1 mV, decided +1 at every input from -0.5 to +1 mV, below where the
-coarse stage had found the threshold, so that none could be found and its
-post-layout simulations couldn't be planned. Keeping the li off the gates, which
-cost the three levels' cell 18 %, didn't help. At li's own enclosure its
-threshold's half-width is 137.5 µV, 12.5 µV from the spec's 150 µV guard (see
-Systematic offset and numerical refinement).
+and the sign-off table's matched cuts' line reads Not followed, accepting them.
+Drawn by the figure, its cell was 174.86 µm² rather than 175.37 µm², but the
+extracted comparator remembered its last decision: the threshold scan's fine
+stage, after a cycle at +1 mV, decided +1 at every input from -0.5 to +1 mV,
+below where the coarse stage had found the threshold, so that none could be
+found and its post-layout simulations couldn't be planned. Keeping the li off
+the gates, which cost the three levels' cell 18 %, didn't help. At li's own
+enclosure its threshold's half-width is 137.5 µV, 12.5 µV from the spec's 150 µV
+guard (see Systematic offset and numerical refinement).
 
 ### The tap row between the latch and the pair
 
@@ -2302,11 +2303,11 @@ it met `vss`'s 0.38 µm rail, and its one `via2`, 0.43, and the tail's `m2` on
 sky130A, 0.29, and its `m1` source stub, 0.26.
 
 So the layout passes, and lists no electromigration shortfall in
-`known_violations`. The test's pool simulates 90 transients a PDK, 12.5 s of CPU
-each on sky130A before !253, most of it loading the models, and 0.43 s on
-gf180mcuD. The test solves every time of the six activities' periods: 39 s on
-gf180mcuD and 57 s on sky130A at a load of 7 to 14, 54 and 69 s at a suite's
-load near 40, so its size is medium (BUILD.bazel).
+`strongarm_exceptions.txtpb`. The test's pool simulates 90 transients a PDK,
+12.5 s of CPU each on sky130A before !253, most of it loading the models, and
+0.43 s on gf180mcuD. The test solves every time of the six activities' periods:
+39 s on gf180mcuD and 57 s on sky130A at a load of 7 to 14, 54 and 69 s at a
+suite's load near 40, so its size is medium (BUILD.bazel).
 
 Over the same activities, the voltage test finds 26 items beyond their figures
 on gf180mcuD and 50 on sky130A, every one beyond them at 1.1 of the supply
@@ -2316,20 +2317,20 @@ forward-biased past 0.1 V, Ledare's rough estimate of a core PMOS's forward
 bias, which GF180MCU gives no figure of (SKY130's range): the worst are 0.089 V
 on gf180mcuD and 0.090 V on sky130A, where without the dummy switches the reset
 switches' drains reached 0.25 and 0.36 V (see "Dummy switches").
-`known_violations` lists the five nodes that put them there on each PDK, each
-with a bound on its overshoots (`_EXCURSIONS` in BUILD.bazel), two pairs of
-mirror images and the tail: the outputs `outp` and `outn`, 6 items each on
-gf180mcuD and 11 each on sky130A, and 4 more, the latch's gates to their drains,
-between the two, as far in the mirror-image activities that kick one or the
-other, which either covers (decisions/verification.md, "A finding keeps every
-node that may put it where it is worst, ..."); the input pair's drains, `M1.d`
-and `M10.d`, 2 each and 10 each, and 4 and 2 more that one of them shares with
-an output, kicked to −0.015 and −0.029 V; and `tail`, 2 on each, to −0.026 and
-−0.039 V (each layout's report, with gf180mcuD's internal dummies at twice M9's
-width). They depend on the activities' ideal clock edges, 2 % of a period, as no
-use states what drives the clock, and a gate's edge adds items: driven by the
-buffer, the clock gave 31 and 50 before the dummy switches (a probe;
-proposals/done/signoff.md, step 7), so the listing is no bound.
+`strongarm_exceptions.txtpb` lists the five nodes that put them there on each
+PDK, each with a bound on its overshoots, two pairs of mirror images and the
+tail: the outputs `outp` and `outn`, 6 items each on gf180mcuD and 11 each on
+sky130A, and 4 more, the latch's gates to their drains, between the two, as far
+in the mirror-image activities that kick one or the other, which either covers
+(decisions/verification.md, "A finding keeps every node that may put it where it
+is worst, ..."); the input pair's drains, `M1.d` and `M10.d`, 2 each and 10
+each, and 4 and 2 more that one of them shares with an output, kicked to −0.015
+and −0.029 V; and `tail`, 2 on each, to −0.026 and −0.039 V (each layout's
+report, with gf180mcuD's internal dummies at twice M9's width). They depend on
+the activities' ideal clock edges, 2 % of a period, as no use states what drives
+the clock, and a gate's edge adds items: driven by the buffer, the clock gave 31
+and 50 before the dummy switches (a probe; proposals/done/signoff.md, step 7),
+so the listing is no bound.
 
 ## Matching
 
@@ -2351,8 +2352,8 @@ declare their groups at the levels their targets ask for" in
   comparator decides, and only bring the nodes back to the supply in between.
 
 What the layout meets (`:strongarm_<pdk>_matching`, gf180mcuD / sky130A; the
-rules each group falls short of are those that `known_violations` in
-`BUILD.bazel` lists):
+rules each group falls short of are those that `strongarm_exceptions.txtpb`
+lists):
 
 | Group | Level | Meets | Falls short of |
 | -- | -- | -- | -- |
@@ -2425,9 +2426,9 @@ After layout, the symmetry test (`:strongarm_<pdk>_symmetry`) would compare the
 members of the pair and the latches by the same drops, at the typical DC state
 that the spec declares; but a clocked comparator has none, its latch
 regenerating from a reset, so its spec refuses DC states and the drops go
-unchecked, which the target's `unchecked` names (`drops`). The symmetry test's
-pairs still compare the members' resistances as mirror images, as they did
-before groups had levels, and find every parasitic alike; the pair's same
+unchecked, which `strongarm_exceptions.txtpb` names (`drops`). The symmetry
+test's pairs still compare the members' resistances as mirror images, as they
+did before groups had levels, and find every parasitic alike; the pair's same
 coupling is theirs too.
 
 ### Gradients

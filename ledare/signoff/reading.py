@@ -8,60 +8,48 @@ ledare/signoff/answers_reading.py instead, which this program doesn't
 contain, so that a new hazard reruns none of these tests.
 
     reading lvs --report=<rlocation> --netgen_report=<rlocation>
-    reading symmetry --report=<rlocation> [--unchecked=drops|<why>]
-        [--known=symmetry|<parasitic>||<why> ...]
-        [--known=symmetry|<group>: <rule>||<why> ...]
-        [--known=drops|<group>||<why> ...]
+    reading symmetry --report=<rlocation>
+        [--listed=symmetry|<rlocation>] [--listed=drops|<rlocation>]
     reading matching --report=<rlocation>
-        [--known=matching|<group>: <rule>||<why> ...]
+        [--listed=matching|<rlocation>]
     reading electromigration --report=<rlocation> --block=<label>
-        [--unchecked=electromigration|<why>]
-        [--known=electromigration|<net>: <layer>|<at_most>|<why> ...]
-        [--known-child=<target>|electromigration|<net>: <layer>|<at_most>|<why>
-         ...]
+        [--listed=electromigration|<rlocation>]
+        [--listed-child=<target>|electromigration|<rlocation> ...]
     reading voltages --report=<rlocation> --block=<label>
-        [--unchecked=voltages|<why>]
-        [--known=voltages|<device>: <quantity>|<at_most>|<why> ...]
+        [--listed=voltages|<rlocation>]
         [--transient-figure=<pdk>|<class>|<peak>|<duty>|<why> ...]
     reading resistor_currents --report=<rlocation> --block=<label>
-        [--unchecked=resistor_currents|<why>]
-        [--known=resistor_currents|<resistor>|<at_most>|<why> ...]
+        [--listed=resistor_currents|<rlocation>]
     reading preferred_resistor_currents --report=<rlocation> --block=<label>
-        [--unchecked=preferred_resistor_currents|<why>]
-        [--known=preferred_resistor_currents|<resistor>|<at_most>|<why> ...]
+        [--listed=preferred_resistor_currents|<rlocation>]
     reading high_voltage_wells --report=<rlocation> --block=<label>
-        [--unchecked=high_voltage_wells|<why>]
-        [--known=high_voltage_wells|<net>||<why> ...]
+        [--listed=high_voltage_wells|<rlocation>]
     reading poly_currents --report=<rlocation> --block=<label>
-        [--unchecked=poly_currents|<why>]
-        [--known=poly_currents|<net>|<at_most>|<why> ...]
+        [--listed=poly_currents|<rlocation>]
         [--declined-estimate=<estimate>|<why> ...]
         [--estimate-override=<pdk>|<estimate>|<why> ...]
         [--estimate-figure=<pdk>|<estimate>|<figure>|<value> ...]
     reading narrow_poly --report=<rlocation> --block=<label>
-        [--unchecked=narrow_poly|<why>]
-        [--known=narrow_poly|<net>|<at_most>|<why> ...]
+        [--listed=narrow_poly|<rlocation>]
         [--declined-estimate=<estimate>|<why> ...]
         [--estimate-override=<pdk>|<estimate>|<why> ...]
         [--estimate-figure=<pdk>|<estimate>|<figure>|<value> ...]
     reading hot_carriers --report=<rlocation> --block=<label>
-        [--unchecked=hot_carriers|<why>]
-        [--known=hot_carriers|<device>: <finding>|<at_most>|<why> ...]
+        [--listed=hot_carriers|<rlocation>]
         [--declined-estimate=<estimate>|<why> ...]
         [--estimate-override=<pdk>|<estimate>|<why> ...]
         [--estimate-figure=<pdk>|<estimate>|<figure>|<value> ...]
     reading diode_bias --report=<rlocation> --block=<label>
-        [--unchecked=diode_bias|<why>]
-        [--known=diode_bias|<diode>|<at_most>|<why> ...]
+        [--listed=diode_bias|<rlocation>]
         [--declined-estimate=<estimate>|<why> ...]
         [--estimate-override=<pdk>|<estimate>|<why> ...]
         [--estimate-figure=<pdk>|<estimate>|<figure>|<value> ...]
 
 `lvs` reads the report of LVS (ledare/signoff/lvs/lvs.py). Each other test
-judges its report by what the target lists, `known_violations` and
-`unchecked`, in lines that name each check (ledare/listing.py), each
-item as the test's failures name it, a group by its members joined by "/"
-in any order. `symmetry` reads two checks: `symmetry`, the parasitics that
+judges its report by what the target lists in its exceptions file, passed as
+extracted `CheckExceptions` binaries (`--listed`, and `--listed-child` for
+electromigration's children; ledare/listing.py), each item as the test's
+failures name it, a group by its members joined by "/" in any order. `symmetry` reads two checks: `symmetry`, the parasitics that
 differ from their mirror images', "capacitance between M1.d and vss", and
 the groups' parasitic rules but the drops, "M1/M2: same coupling"; and
 `drops`, the groups whose drops fall short or aren't measured, "M1/M2",
@@ -188,16 +176,16 @@ def _group_and_rule(item: str) -> tuple[str, str] | None:
     return group_name(group), rule
 
 
-def symmetry_listing(known: Sequence[str], unchecked: Sequence[str]) -> SymmetryListing:
-    """What the target lists for the symmetry test, from `--known` lines,
-    "symmetry|<item>||<why>" and "drops|<group>||<why>", and `--unchecked`
-    lines, "drops|<why>" (ledare/listing.py), a group named by its
-    members in any order. Raises ValueError for one group listed twice in
-    two orders, as "M1/M2" and "M2/M1"."""
-    entries = listing.known(known, (SYMMETRY, DROPS))
+def symmetry_listing_of(
+    symmetry_entries: Mapping[str, listing.Entry],
+    drops_entries: Mapping[str, listing.Entry],
+    no_drops: str,
+) -> SymmetryListing:
+    """Build a `SymmetryListing` from already-parsed `symmetry` and `drops`
+    entries and `drops` opt-out reason."""
     parasitics: dict[str, str] = {}
     rules: dict[tuple[str, str], str] = {}
-    for item, entry in entries[SYMMETRY].items():
+    for item, entry in symmetry_entries.items():
         named = _group_and_rule(item)
         if named is None:
             parasitics[item] = entry.why
@@ -206,12 +194,26 @@ def symmetry_listing(known: Sequence[str], unchecked: Sequence[str]) -> Symmetry
         else:
             rules[named] = entry.why
     drops: dict[str, str] = {}
-    for item, entry in entries[DROPS].items():
+    for item, entry in drops_entries.items():
         if group_name(item) in drops:
             raise ValueError(f"{DROPS} lists {group_name(item)} twice")
         drops[group_name(item)] = entry.why
-    no_drops = listing.unchecked(unchecked, (DROPS,)).get(DROPS, "")
     return SymmetryListing(parasitics, rules, drops, no_drops)
+
+
+def symmetry_listing(listed: Sequence[str]) -> SymmetryListing:
+    """What the target lists for the symmetry test, from `--listed` files
+    (ledare/listing.py), a group named by its members in any order. Raises
+    ValueError for one group listed twice in two orders, as "M1/M2" and
+    "M2/M1"."""
+    listed_entries, listed_unchecked = listing.listed(listed, (SYMMETRY, DROPS))
+    if SYMMETRY in listed_unchecked:
+        raise ValueError(f"--listed names {SYMMETRY} unchecked")
+    return symmetry_listing_of(
+        listed_entries[SYMMETRY],
+        listed_entries[DROPS],
+        listed_unchecked.get(DROPS, ""),
+    )
 
 
 def parasitic_problems(
@@ -642,7 +644,7 @@ def check_symmetry(args: argparse.Namespace, outputs: Path) -> bool:
     target lists for `symmetry` and `drops`, and its opt-out of the
     drops."""
     report = read_report(verification_pb2.SymmetryReport, args.report)
-    problems = symmetry_problems(report, symmetry_listing(args.known, args.unchecked))
+    problems = symmetry_problems(report, symmetry_listing(args.listed))
     write_report(report, outputs / "symmetry_report.txtpb")
     print(symmetry_summary(report))
     if problems:
@@ -670,7 +672,10 @@ def check_matching(args: argparse.Namespace, outputs: Path) -> bool:
     taking: list[str] = []
     if not report.error:
         taking = matching_reading.as_taken(report, _taken(args, report.pdk))
-        matching_reading.mark_known(report, matching_reading.known_rules(args.known))
+        matching_reading.mark_known(
+            report,
+            matching_reading.known_rules(args.listed),
+        )
     write_report(report, outputs / "matching_report.txtpb")
     print(matching_reading.summary(report))
     found = taking + matching_reading.problems(report)
@@ -686,12 +691,13 @@ def check_electromigration(args: argparse.Namespace, outputs: Path) -> bool:
     target's opt-out and the shortfalls that it and its children's list."""
     report = read_report(verification_pb2.ElectromigrationReport, args.report)
     taking = electromigration.as_taken(report, _taken(args, report.pdk))
+    entries, no_check = pool_reading.read(args.listed, electromigration.CHECK)
     problems = taking + electromigration.judge(
         report,
         args.block,
-        pool_reading.opted_out(args.unchecked, electromigration.CHECK),
-        electromigration.known_wires(args.known),
-        electromigration.known_children(args.known_child),
+        no_check,
+        electromigration.wires_of(entries),
+        electromigration.known_children(args.listed_child),
     )
     write_report(report, outputs / "electromigration_report.txtpb")
     print(electromigration.summary(report))
@@ -707,7 +713,7 @@ def check_voltages(args: argparse.Namespace, outputs: Path) -> bool:
     opt-out, its own figures for its devices' transients and the shortfalls
     that it lists."""
     report = read_report(voltages_report_pb2.VoltagesReport, args.report)
-    known = pool_reading.known(args.known, voltages_reading.CHECK)
+    known, no_check = pool_reading.read(args.listed, voltages_reading.CHECK)
     taken = _taken(args, report.pdk)
     taking = voltages_reading.as_taken(report, taken)
     taking += voltages_reading.own_figures(
@@ -718,7 +724,7 @@ def check_voltages(args: argparse.Namespace, outputs: Path) -> bool:
     problems = taking + voltages_reading.judge(
         report,
         args.block,
-        pool_reading.opted_out(args.unchecked, voltages_reading.CHECK),
+        no_check,
         known,
     )
     write_report(report, outputs / "voltages_report.txtpb")
@@ -727,7 +733,9 @@ def check_voltages(args: argparse.Namespace, outputs: Path) -> bool:
         print("\nThe voltage check fails:")
         for problem in problems:
             print(f"  {problem}")
-        listed = voltages_reading.to_list(report, known, taken)
+        listed = voltages_reading.to_list(
+            report, known, taken, target=args.block.rpartition(":")[2]
+        )
         if listed:
             print(f"\n{listed}")
     return not problems
@@ -742,11 +750,12 @@ def check_resistor_currents(args: argparse.Namespace, outputs: Path) -> bool:
     report = read_report(
         resistor_currents_report_pb2.ResistorCurrentsReport, args.report
     )
+    known, no_check = pool_reading.read(args.listed, check)
     problems = resistor_currents_reading.judge(
         report,
         args.block,
-        pool_reading.opted_out(args.unchecked, check),
-        pool_reading.known(args.known, check),
+        no_check,
+        known,
         check,
     )
     write_report(report, outputs / f"{check}_report.txtpb")
@@ -764,11 +773,12 @@ def check_high_voltage_wells(args: argparse.Namespace, outputs: Path) -> bool:
     report = read_report(
         high_voltage_wells_report_pb2.HighVoltageWellsReport, args.report
     )
+    known, no_check = pool_reading.read(args.listed, high_voltage_wells_reading.CHECK)
     problems = high_voltage_wells_reading.judge(
         report,
         args.block,
-        pool_reading.opted_out(args.unchecked, high_voltage_wells_reading.CHECK),
-        pool_reading.known(args.known, high_voltage_wells_reading.CHECK),
+        no_check,
+        known,
     )
     write_report(report, outputs / "high_voltage_wells_report.txtpb")
     print(high_voltage_wells_reading.summary(report))
@@ -787,11 +797,12 @@ def check_poly_currents(args: argparse.Namespace, outputs: Path) -> bool:
     check = args.command
     report = read_report(poly_currents_report_pb2.PolyCurrentsReport, args.report)
     taken = _taken(args, report.pdk)
+    known, no_check = pool_reading.read(args.listed, check)
     problems = poly_currents_reading.judge(
         report,
         args.block,
-        pool_reading.opted_out(args.unchecked, check),
-        pool_reading.known(args.known, check),
+        no_check,
+        known,
         check,
         taken,
     )
@@ -810,11 +821,11 @@ def check_hot_carriers(args: argparse.Namespace, outputs: Path) -> bool:
     figures, and the shortfalls that it lists."""
     check = hot_carriers_reading.CHECK
     report = read_report(hot_carriers_report_pb2.HotCarriersReport, args.report)
-    known = pool_reading.known(args.known, check)
+    known, no_check = pool_reading.read(args.listed, check)
     problems = hot_carriers_reading.judge(
         report,
         args.block,
-        pool_reading.opted_out(args.unchecked, check),
+        no_check,
         known,
         _taken(args, report.pdk),
     )
@@ -824,7 +835,9 @@ def check_hot_carriers(args: argparse.Namespace, outputs: Path) -> bool:
         print(f"\nThe {hot_carriers_reading.NAME} check fails:")
         for problem in problems:
             print(f"  {problem}")
-        listed = hot_carriers_reading.to_list(report, known)
+        listed = hot_carriers_reading.to_list(
+            report, known, target=args.block.rpartition(":")[2]
+        )
         if listed:
             print(f"\n{listed}")
     return not problems
@@ -836,11 +849,12 @@ def check_diode_bias(args: argparse.Namespace, outputs: Path) -> bool:
     the forward-biased diodes that it lists."""
     check = diode_bias_reading.CHECK
     report = read_report(diode_bias_report_pb2.DiodeBiasReport, args.report)
+    known, no_check = pool_reading.read(args.listed, check)
     problems = diode_bias_reading.judge(
         report,
         args.block,
-        pool_reading.opted_out(args.unchecked, check),
-        pool_reading.known(args.known, check),
+        no_check,
+        known,
         _taken(args, report.pdk),
     )
     write_report(report, outputs / f"{check}_report.txtpb")
@@ -885,19 +899,8 @@ def main(argv: Sequence[str]) -> int:
     ):
         command.add_argument("--report", required=True)
     lvs.add_argument("--netgen_report", required=True)
-    symmetry.add_argument(
-        "--known",
-        action="append",
-        default=[],
-        help="symmetry|<parasitic>||<why>, symmetry|<group>: <rule>||<why> or "
-        "drops|<group>||<why>",
-    )
-    symmetry.add_argument(
-        "--unchecked", action="append", default=[], help="drops|<why>"
-    )
-    matching.add_argument(
-        "--known", action="append", default=[], help="matching|<group>: <rule>||<why>"
-    )
+    symmetry.add_argument("--listed", action="append", default=[])
+    matching.add_argument("--listed", action="append", default=[])
     # What the target takes of Ledare's estimates of the check's figures.
     for taking in (
         matching,
@@ -925,31 +928,10 @@ def main(argv: Sequence[str]) -> int:
         )
     # The target, as errors name it.
     electromigration_.add_argument("--block", required=True)
-    electromigration_.add_argument(
-        "--unchecked", action="append", default=[], help="electromigration|<why>"
-    )
-    electromigration_.add_argument(
-        "--known",
-        action="append",
-        default=[],
-        help="electromigration|<net>: <layer>|<at_most>|<why>",
-    )
-    electromigration_.add_argument(
-        "--known-child",
-        action="append",
-        default=[],
-        help="<target>|electromigration|<net>: <layer>|<at_most>|<why>",
-    )
+    electromigration_.add_argument("--listed", action="append", default=[])
+    electromigration_.add_argument("--listed-child", action="append", default=[])
     voltages.add_argument("--block", required=True)
-    voltages.add_argument(
-        "--unchecked", action="append", default=[], help="voltages|<why>"
-    )
-    voltages.add_argument(
-        "--known",
-        action="append",
-        default=[],
-        help="voltages|<device>: <quantity>|<at_most>|<why>",
-    )
+    voltages.add_argument("--listed", action="append", default=[])
     # The target's own figures for its devices' transients, which are no
     # check's listing.
     voltages.add_argument(
@@ -958,26 +940,17 @@ def main(argv: Sequence[str]) -> int:
         default=[],
         help="<pdk>|<class>|<peak>|<duty>|<why>",
     )
-    for command, key, item in (
-        (resistor_currents, "resistor_currents", "<resistor>|<at_most>"),
-        (
-            preferred_resistor_currents,
-            "preferred_resistor_currents",
-            "<resistor>|<at_most>",
-        ),
-        (high_voltage_wells, "high_voltage_wells", "<net>|"),
-        (poly_currents, "poly_currents", "<net>|<at_most>"),
-        (narrow_poly, "narrow_poly", "<net>|<at_most>"),
-        (hot_carriers, "hot_carriers", "<device>: <finding>|<at_most>"),
-        (diode_bias, "diode_bias", "<diode>|<at_most>"),
+    for command in (
+        resistor_currents,
+        preferred_resistor_currents,
+        high_voltage_wells,
+        poly_currents,
+        narrow_poly,
+        hot_carriers,
+        diode_bias,
     ):
         command.add_argument("--block", required=True)
-        command.add_argument(
-            "--unchecked", action="append", default=[], help=f"{key}|<why>"
-        )
-        command.add_argument(
-            "--known", action="append", default=[], help=f"{key}|{item}|<why>"
-        )
+        command.add_argument("--listed", action="append", default=[])
     # A file of arguments, one a line, is named by its path in the runfiles.
     args = arguments.parse(parser, argv)
     check = {

@@ -1,0 +1,130 @@
+# proto-file: ledare/exceptions.proto
+# proto-message: ledare.Exceptions
+
+target: "drawn"
+target: "drawn_variant"
+target: "drawn_abutting"
+target: "paired"
+target: "stacked"
+target: "placing"
+target: "drawn_cut"
+target: "drawn_turned"
+target: "drawn_nested"
+target: "cut_across"
+target: "drawn_nested_flat"
+target: "quarter"
+
+unchecked {
+  check: "electromigration"
+  why: "a fixture of the procedural layouts' actions, which simulates nothing: "
+       "its spec declares no DC state and no activity"
+}
+
+unchecked {
+  check: "voltages"
+  why: "a fixture of the procedural layouts' actions, which simulates nothing: "
+       "its spec declares no DC state and no activity"
+}
+
+unchecked {
+  check: "poly_currents"
+  why: "a fixture of the procedural layouts' actions, which simulates nothing: "
+       "its spec declares no DC state and no activity"
+}
+
+unchecked {
+  check: "narrow_poly"
+  why: "a fixture of the procedural layouts' actions, which simulates nothing: "
+       "its spec declares no DC state and no activity"
+}
+
+unchecked {
+  check: "hot_carriers"
+  why: "a fixture of the procedural layouts' actions, which simulates nothing: "
+       "its spec declares no DC state and no activity"
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "drawn"
+  target: "drawn_variant"
+  target: "drawn_abutting"
+  target: "drawn_cut"
+  target: "drawn_turned"
+  target: "drawn_nested"
+  target: "drawn_nested_flat"
+  target: "cut_across"
+  why: "a fixture whose subject isn't the butted taps"
+  item { name: "M1" }
+  item { name: "M2" }
+  item { name: "M3" target: "cut_across" }
+  item { name: "M4" target: "cut_across" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "quarter"
+  why: "a fixture whose subject isn't the butted taps"
+  item { name: "M1" }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  target: "paired"
+  why: "a via lands on each of the children's pin columns, a via's pad wide"
+  item { name: "in: via3" at_most: 4 }
+  item { name: "out: via3" at_most: 4 }
+  item { name: "vss: via3" at_most: 2 }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  target: "placing"
+  why: "the diagram joins the ports by one cut, as the fixture draws it"
+  item { name: "in: via3" at_most: 2 }
+  item { name: "out: via3" at_most: 2 }
+  item { name: "vss: via3" at_most: 1 }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "gf180mcuD"
+  target: "drawn_variant"
+  why: "the variant's narrow fingers hold one contact each"
+  item { name: "outn: contact" at_most: 1 }
+  item { name: "outn: via1" at_most: 1 }
+  item { name: "outn: via2" at_most: 1 }
+  item { name: "outp: contact" at_most: 1 }
+  item { name: "outp: via1" at_most: 1 }
+  item { name: "outp: via2" at_most: 1 }
+  item { name: "vss: contact" at_most: 3 }
+  item { name: "vss: via1" at_most: 1 }
+  item { name: "vss: via2" at_most: 1 }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "gf180mcuD"
+  target: "stacked"
+  why: "the child's pin columns are m3's least width, a via's pad, which its "
+       "escapes take"
+  item { name: "q: via3" at_most: 4 }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "sky130A"
+  target: "drawn_variant"
+  why: "the variant's narrow fingers hold one contact each"
+  item { name: "outn: mcon" at_most: 1 }
+  item { name: "outn: via1" at_most: 1 }
+  item { name: "outn: via2" at_most: 1 }
+  item { name: "outp: mcon" at_most: 1 }
+  item { name: "outp: via1" at_most: 1 }
+  item { name: "outp: via2" at_most: 1 }
+  item { name: "vss: mcon" at_most: 3 }
+  item { name: "vss: via1" at_most: 1 }
+  item { name: "vss: via2" at_most: 1 }
+}

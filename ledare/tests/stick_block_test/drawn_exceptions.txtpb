@@ -1,0 +1,138 @@
+# proto-file: ledare/exceptions.proto
+# proto-message: ledare.Exceptions
+
+target: "drawn"
+target: "drawn_variant"
+target: "drawn_wide"
+target: "drawn_open"
+target: "drawn_opened"
+target: "drawn_railed"
+target: "drawn_tapped"
+
+unchecked {
+  check: "electromigration"
+  why: "a fixture of the stick diagrams' actions, which simulates nothing: its "
+       "spec declares no DC state and no activity"
+}
+
+unchecked {
+  check: "voltages"
+  why: "a fixture of the stick diagrams' actions, which simulates nothing: its "
+       "spec declares no DC state and no activity"
+}
+
+unchecked {
+  check: "poly_currents"
+  why: "a fixture of the stick diagrams' actions, which simulates nothing: its "
+       "spec declares no DC state and no activity"
+}
+
+unchecked {
+  check: "narrow_poly"
+  why: "a fixture of the stick diagrams' actions, which simulates nothing: its "
+       "spec declares no DC state and no activity"
+}
+
+unchecked {
+  check: "hot_carriers"
+  why: "a fixture of the stick diagrams' actions, which simulates nothing: its "
+       "spec declares no DC state and no activity"
+}
+
+guideline_decline {
+  check: "tap_contacts"
+  pdk: "gf180mcuD"
+  target: "drawn_wide"
+  target: "drawn_open"
+  why: "a fixture of the fill's open layers, a transistor as wide as the fill "
+       "needs beside the one tap row of its narrow block's diagram"
+  item { name: "substrate" at_most: 1.64 }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  why: "a fixture whose subject isn't the butted taps"
+  item { name: "M1" }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  target: "drawn_railed"
+  why: "the narrow transistor's source and drain hold one contact each, and "
+       "its rail pin lands on its s column by one cut"
+  item { name: "s: via2" at_most: 2 }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "gf180mcuD"
+  target: "drawn"
+  target: "drawn_variant"
+  target: "drawn_opened"
+  target: "drawn_railed"
+  target: "drawn_tapped"
+  why: "the narrow transistor's source and drain hold one contact each"
+  item {
+    name: "d: contact"
+    at_most: 1
+    target: "drawn"
+    target: "drawn_opened"
+    target: "drawn_railed"
+    target: "drawn_tapped"
+  }
+  item { name: "d: via1" at_most: 1 }
+  item { name: "d: via2" at_most: 1 }
+  item {
+    name: "s: contact"
+    at_most: 1
+    target: "drawn"
+    target: "drawn_opened"
+    target: "drawn_railed"
+    target: "drawn_tapped"
+  }
+  item { name: "s: via1" at_most: 1 }
+  item {
+    name: "s: via2"
+    at_most: 1
+    target: "drawn"
+    target: "drawn_variant"
+    target: "drawn_opened"
+    target: "drawn_tapped"
+  }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "gf180mcuD"
+  target: "drawn_wide"
+  target: "drawn_open"
+  why: "a fixture of the fill's open layers, whose diagram states its "
+       "transistor's source and drain single, as its narrow block's"
+  item { name: "d: via1" at_most: 12 }
+  item { name: "d: via2" at_most: 1 }
+  item { name: "s: via1" at_most: 1 }
+  item { name: "s: via2" at_most: 1 }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "sky130A"
+  target: "drawn"
+  target: "drawn_opened"
+  target: "drawn_railed"
+  target: "drawn_tapped"
+  why: "the narrow transistor's source and drain hold one contact each"
+  item { name: "d: mcon" at_most: 1 }
+  item { name: "d: via1" at_most: 1 }
+  item { name: "d: via2" at_most: 1 }
+  item { name: "s: mcon" at_most: 1 }
+  item { name: "s: via1" at_most: 1 }
+  item {
+    name: "s: via2"
+    at_most: 1
+    target: "drawn"
+    target: "drawn_opened"
+    target: "drawn_tapped"
+  }
+}

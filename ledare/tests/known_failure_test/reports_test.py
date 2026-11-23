@@ -22,8 +22,10 @@ import sys
 import tempfile
 import unittest
 from collections.abc import Callable, Sequence
+from pathlib import Path
 from unittest import mock
 
+from ledare import exceptions_pb2
 from ledare.signoff import answers_reading, reading
 from ledare.spec import reading as spec_reading
 
@@ -67,6 +69,37 @@ _UNFINISHED_POSTLAYOUT = (
 ARGS = argparse.Namespace()
 
 
+def _listed_args(
+    known: Sequence[str] = (),
+    unchecked: Sequence[str] = (),
+) -> list[str]:
+    """Writes per-check `CheckExceptions` binary files from test entries
+    ("<check>|<item>|<at_most>|<why>" and "<check>|<why>") and returns
+    `--listed=<check>|<path>` arguments."""
+    by_check: dict[str, exceptions_pb2.CheckExceptions] = {}
+    for entry in known:
+        check, item, at_most, why = entry.split("|", 3)
+        message = by_check.setdefault(
+            check, exceptions_pb2.CheckExceptions(check=check)
+        )
+        added = message.items.add(name=item, why=why)
+        if at_most:
+            added.at_most = float(at_most)
+    for entry in unchecked:
+        check, why = entry.split("|", 1)
+        message = by_check.setdefault(
+            check, exceptions_pb2.CheckExceptions(check=check)
+        )
+        message.unchecked_why = why
+    directory = Path(tempfile.mkdtemp())
+    arguments: list[str] = []
+    for check, message in by_check.items():
+        path = directory / f"{check}.binpb"
+        path.write_bytes(message.SerializeToString())
+        arguments.append(f"--listed={check}|{path}")
+    return arguments
+
+
 def _run(main: Callable[[Sequence[str]], int], *argv: str) -> tuple[int, str]:
     """What a test's main returns and prints, with its outputs in a
     directory of their own."""
@@ -98,7 +131,7 @@ class ReportsTest(unittest.TestCase):
                 reading.main,
                 "matching",
                 f"--report={ARGS.matching}",
-                *(f"--known={entry}" for entry in known),
+                *_listed_args(known=known),
             )
 
         code, printed = test(*_MATCHING)
@@ -135,8 +168,10 @@ class ReportsTest(unittest.TestCase):
                 reading.main,
                 "symmetry",
                 f"--report={ARGS.symmetry}",
-                *([f"--unchecked=drops|{unchecked}"] if unchecked else []),
-                *(f"--known={entry}" for entry in known),
+                *_listed_args(
+                    known=known,
+                    unchecked=[f"drops|{unchecked}"] if unchecked else (),
+                ),
             )
 
         code, printed = test(*_SYMMETRY)
@@ -188,24 +223,26 @@ class ReportsTest(unittest.TestCase):
         )
 
     def test_electromigration(self) -> None:
-        def test(*extra: str) -> tuple[int, str]:
+        def test(
+            *, known: Sequence[str] = (), unchecked: Sequence[str] = ()
+        ) -> tuple[int, str]:
             return _run(
                 reading.main,
                 "electromigration",
                 f"--report={ARGS.electromigration}",
                 "--block=//ledare/tests/known_failure_test:mismatched",
-                *extra,
+                *_listed_args(known=known, unchecked=unchecked),
             )
 
-        code, printed = test(f"--unchecked=electromigration|{_NO_ELECTROMIGRATION}")
+        code, printed = test(unchecked=[f"electromigration|{_NO_ELECTROMIGRATION}"])
         self.assertEqual(code, 0, printed)
         self.assertIn(f"unchecked: {_NO_ELECTROMIGRATION}", printed)
         code, printed = test()
         self.assertEqual(code, 1, printed)
         self.assertIn("so the electromigration check has nothing to read", printed)
         code, printed = test(
-            f"--unchecked=electromigration|{_NO_ELECTROMIGRATION}",
-            "--known=electromigration|s: m1|2|why",
+            unchecked=[f"electromigration|{_NO_ELECTROMIGRATION}"],
+            known=["electromigration|s: m1|2|why"],
         )
         self.assertEqual(code, 1, printed)
         self.assertIn("known_violations lists s: m1, which the check doesn't", printed)
@@ -215,24 +252,26 @@ class ReportsTest(unittest.TestCase):
         report says, so the test requires its opt-out, which every entry
         then names nothing of."""
 
-        def test(*extra: str) -> tuple[int, str]:
+        def test(
+            *, known: Sequence[str] = (), unchecked: Sequence[str] = ()
+        ) -> tuple[int, str]:
             return _run(
                 reading.main,
                 "voltages",
                 f"--report={ARGS.voltages}",
                 "--block=//ledare/tests/known_failure_test:mismatched",
-                *extra,
+                *_listed_args(known=known, unchecked=unchecked),
             )
 
-        code, printed = test(f"--unchecked=voltages|{_NO_VOLTAGES}")
+        code, printed = test(unchecked=[f"voltages|{_NO_VOLTAGES}"])
         self.assertEqual(code, 0, printed)
         self.assertIn(f"unchecked: {_NO_VOLTAGES}", printed)
         code, printed = test()
         self.assertEqual(code, 1, printed)
         self.assertIn("so the voltages check has nothing to read", printed)
         code, printed = test(
-            f"--unchecked=voltages|{_NO_VOLTAGES}",
-            "--known=voltages|M1: V_GS|1.2|why",
+            unchecked=[f"voltages|{_NO_VOLTAGES}"],
+            known=["voltages|M1: V_GS|1.2|why"],
         )
         self.assertEqual(code, 1, printed)
         self.assertIn(
@@ -252,21 +291,26 @@ class ReportsTest(unittest.TestCase):
         ):
             with self.subTest(check=check):
 
-                def test(*extra: str, check: str = check) -> tuple[int, str]:
+                def test(
+                    *,
+                    known: Sequence[str] = (),
+                    unchecked: Sequence[str] = (),
+                    check: str = check,
+                ) -> tuple[int, str]:
                     return _run(
                         reading.main,
                         check,
                         f"--report={getattr(ARGS, check)}",
                         "--block=//ledare/tests/known_failure_test:mismatched",
-                        *extra,
+                        *_listed_args(known=known, unchecked=unchecked),
                     )
 
                 code, printed = test()
                 self.assertEqual(code, 0, printed)
-                code, printed = test(f"--unchecked={check}|{_NO_VOLTAGES}")
+                code, printed = test(unchecked=[f"{check}|{_NO_VOLTAGES}"])
                 self.assertEqual(code, 1, printed)
                 self.assertIn(f"has no {subject}, which the check would hold", printed)
-                code, printed = test(f"--known={check}|{item}|why")
+                code, printed = test(known=[f"{check}|{item}|why"])
                 self.assertEqual(code, 1, printed)
                 self.assertIn(f"has no {subject} on gf180mcuD: remove it", printed)
 
@@ -285,11 +329,18 @@ class UnfinishedTest(unittest.TestCase):
             f"--report={report}",
             f"--files={files}",
             f"--signoff-report={ARGS.unfinished_signoff[pdk]}",
-            *(f"--known={entry}" for entry in known),
+            *_listed_args(known=known),
         )
 
-    def _postlayout(self, pdk: str, *argv: str) -> tuple[int, str]:
-        return _run(spec_reading.main, ARGS.unfinished_postlayout[pdk], *argv)
+    def _postlayout(
+        self, pdk: str, *known: str, extra: Sequence[str] = ()
+    ) -> tuple[int, str]:
+        return _run(
+            spec_reading.main,
+            ARGS.unfinished_postlayout[pdk],
+            *_listed_args(known=known),
+            *extra,
+        )
 
     def test_drc_passes_by_each_key_its_rules(self) -> None:
         code, printed = self._drc("gf180mcuD", *_UNFINISHED_DRC)
@@ -391,9 +442,7 @@ class UnfinishedTest(unittest.TestCase):
             )
 
     def test_postlayout_passes_when_exactly_the_listed_fall_short(self) -> None:
-        code, printed = self._postlayout(
-            "gf180mcuD", f"--known={_UNFINISHED_POSTLAYOUT}"
-        )
+        code, printed = self._postlayout("gf180mcuD", _UNFINISHED_POSTLAYOUT)
         self.assertEqual(code, 0, printed)
         # The gate's wiring's coupling, which the extraction gives.
         self.assertRegex(
@@ -422,9 +471,9 @@ class UnfinishedTest(unittest.TestCase):
         test that `--test` doesn't select, none is judged."""
         code, printed = self._postlayout(
             "gf180mcuD",
-            f"--known={_UNFINISHED_POSTLAYOUT}",
-            "--known=postlayout|area: area||why",
-            "--known=postlayout|delay: energy||why",
+            _UNFINISHED_POSTLAYOUT,
+            "postlayout|area: area||why",
+            "postlayout|delay: energy||why",
         )
         self.assertEqual(code, 1, printed)
         self.assertIn(
@@ -438,7 +487,7 @@ class UnfinishedTest(unittest.TestCase):
             "schematic_only: unextracted",
             printed,
         )
-        code, printed = self._postlayout("sky130A", f"--known={_UNFINISHED_POSTLAYOUT}")
+        code, printed = self._postlayout("sky130A", _UNFINISHED_POSTLAYOUT)
         self.assertEqual(code, 1, printed)
         self.assertIn(
             "known_violations lists schematic_only: unextracted for postlayout, "
@@ -446,7 +495,7 @@ class UnfinishedTest(unittest.TestCase):
             printed,
         )
         code, printed = self._postlayout(
-            "sky130A", f"--known={_UNFINISHED_POSTLAYOUT}", "--test=test_area"
+            "sky130A", _UNFINISHED_POSTLAYOUT, extra=("--test=test_area",)
         )
         self.assertEqual(code, 0, printed)
 

@@ -1,0 +1,191 @@
+# proto-file: ledare/exceptions.proto
+# proto-message: ledare.Exceptions
+
+target: "matched"
+target: "turned_checks"
+
+unchecked {
+  check: "electromigration"
+  why: "a fixture of the stick diagrams' actions, which simulates nothing: its "
+       "spec declares no DC state and no activity"
+}
+
+unchecked {
+  check: "voltages"
+  why: "a fixture of the stick diagrams' actions, which simulates nothing: its "
+       "spec declares no DC state and no activity"
+}
+
+unchecked {
+  check: "poly_currents"
+  why: "a fixture of the stick diagrams' actions, which simulates nothing: its "
+       "spec declares no DC state and no activity"
+}
+
+unchecked {
+  check: "narrow_poly"
+  why: "a fixture of the stick diagrams' actions, which simulates nothing: its "
+       "spec declares no DC state and no activity"
+}
+
+unchecked {
+  check: "hot_carriers"
+  why: "a fixture of the stick diagrams' actions, which simulates nothing: its "
+       "spec declares no DC state and no activity"
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "matched"
+  why: "each stands at an outer end of its row with its drain there, where the "
+       "rows could turn it to butt a tap to its source; the pair shares its "
+       "source on the axis instead, tied to its body by the tap row above"
+  item { name: "M1" }
+  item { name: "M2" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "turned_checks"
+  why: "a single finger, it stands at both ends of its row, its one source at "
+       "the left, where the rows could butt a tap; the guard ring around it "
+       "ties its body instead"
+  item { name: "M6" }
+}
+
+guideline_decline {
+  check: "source_tap_distance"
+  pdk: "gf180mcuD"
+  target: "turned_checks"
+  why: "a fixture of the source taps' check under turned children, whose "
+       "source stands between two of them, their taps its nearest"
+  item { name: "M5" }
+}
+
+guideline_decline {
+  check: "guard_rings"
+  pdk: "gf180mcuD"
+  target: "turned_checks"
+  why: "the ring's m1 is as narrow as the rows draw a ring's, which the "
+       "fixture doesn't widen into the room beside it"
+  item { name: "ring_top: bottom width" }
+  item { name: "ring_top: left width" }
+  item { name: "ring_top: right width" }
+  item { name: "ring_top: top width" }
+}
+
+guideline_decline {
+  check: "guard_rings"
+  pdk: "gf180mcuD"
+  target: "turned_checks"
+  why: "the ring has room for another row of contacts beside its left side, "
+       "which the fixture leaves, its top side's filled by the turned child "
+       "above it"
+  item { name: "ring_top: left room" }
+}
+
+guideline_decline {
+  check: "guard_rings"
+  pdk: "gf180mcuD"
+  target: "turned_checks"
+  why: "the ring has room for another row of contacts beside its right side, "
+       "which the fixture leaves, its top side's filled by the turned child "
+       "above it"
+  item { name: "ring_top: right room" }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "gf180mcuD"
+  target: "matched"
+  why: "the narrow transistors' sources and drains hold one contact each"
+  item { name: "d1: contact" at_most: 1 }
+  item { name: "d1: via1" at_most: 1 }
+  item { name: "d1: via2" at_most: 1 }
+  item { name: "d2: contact" at_most: 1 }
+  item { name: "d2: via1" at_most: 1 }
+  item { name: "d2: via2" at_most: 1 }
+  item { name: "s: contact" at_most: 1 }
+  item { name: "s: via1" at_most: 1 }
+  item { name: "s: via2" at_most: 1 }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "gf180mcuD"
+  target: "turned_checks"
+  why: "a fixture of the checks under turned children, which states every "
+       "net's cuts single"
+  item { name: "d1: contact" at_most: 1 }
+  item { name: "d1: via1" at_most: 1 }
+  item { name: "d1: via2" at_most: 1 }
+  item { name: "d1: via3" at_most: 2 }
+  item { name: "d2: contact" at_most: 1 }
+  item { name: "d2: via1" at_most: 1 }
+  item { name: "d2: via2" at_most: 1 }
+  item { name: "d2: via3" at_most: 2 }
+  item { name: "d: contact" at_most: 3 }
+  item { name: "d: via1" at_most: 3 }
+  item { name: "d: via2" at_most: 3 }
+  item { name: "d: via3" at_most: 2 }
+  item { name: "g: contact" at_most: 2 }
+  item { name: "g: via1" at_most: 2 }
+  item { name: "g: via2" at_most: 2 }
+  item { name: "g: via3" at_most: 4 }
+  item { name: "n: contact" at_most: 1 }
+  item { name: "n: via1" at_most: 1 }
+  item { name: "n: via2" at_most: 1 }
+  item { name: "s: contact" at_most: 3 }
+  item { name: "s: via1" at_most: 4 }
+  item { name: "s: via2" at_most: 4 }
+  item { name: "s: via3" at_most: 4 }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "sky130A"
+  target: "matched"
+  why: "the narrow transistors' sources and drains hold one contact each"
+  item { name: "d1: mcon" at_most: 1 }
+  item { name: "d1: via1" at_most: 1 }
+  item { name: "d1: via2" at_most: 1 }
+  item { name: "d2: mcon" at_most: 1 }
+  item { name: "d2: via1" at_most: 1 }
+  item { name: "d2: via2" at_most: 1 }
+  item { name: "s: mcon" at_most: 1 }
+  item { name: "s: via1" at_most: 1 }
+  item { name: "s: via2" at_most: 1 }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "sky130A"
+  target: "turned_checks"
+  why: "a fixture of the checks under turned children, which states every "
+       "net's cuts single"
+  item { name: "d1: mcon" at_most: 1 }
+  item { name: "d1: via1" at_most: 1 }
+  item { name: "d1: via2" at_most: 1 }
+  item { name: "d1: via3" at_most: 2 }
+  item { name: "d2: mcon" at_most: 1 }
+  item { name: "d2: via1" at_most: 1 }
+  item { name: "d2: via2" at_most: 1 }
+  item { name: "d2: via3" at_most: 2 }
+  item { name: "d: mcon" at_most: 3 }
+  item { name: "d: via1" at_most: 3 }
+  item { name: "d: via2" at_most: 3 }
+  item { name: "d: via3" at_most: 2 }
+  item { name: "g: mcon" at_most: 2 }
+  item { name: "g: via1" at_most: 2 }
+  item { name: "g: via2" at_most: 2 }
+  item { name: "g: via3" at_most: 4 }
+  item { name: "n: mcon" at_most: 1 }
+  item { name: "n: via1" at_most: 1 }
+  item { name: "n: via2" at_most: 1 }
+  item { name: "s: mcon" at_most: 3 }
+  item { name: "s: via1" at_most: 4 }
+  item { name: "s: via2" at_most: 4 }
+  item { name: "s: via3" at_most: 4 }
+}

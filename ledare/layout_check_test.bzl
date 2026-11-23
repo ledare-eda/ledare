@@ -220,6 +220,13 @@ def _gds_test_impl(ctx):
     asserts.equals(env, [ctx.attr.gds], [file.short_path for file in target[DefaultInfo].files.to_list()])
     asserts.equals(env, [ctx.attr.gds], [file.short_path for file in target[DefaultInfo].data_runfiles.files.to_list()])
     asserts.equals(env, [], target[DefaultInfo].default_runfiles.files.to_list())
+    if ctx.attr.validations:
+        has_validation = OutputGroupInfo in target and hasattr(target[OutputGroupInfo], "_validation")
+        asserts.true(env, has_validation, "%s has _validation output group" % target.label)
+        if has_validation:
+            actual = [file.short_path for file in target[OutputGroupInfo]._validation.to_list()]
+            for expected in ctx.attr.validations:
+                asserts.true(env, expected in actual, "%s's _validation contains %s (got %s)" % (target.label, expected, actual))
     return analysistest.end(env)
 
 # Tests that `target_under_test`, a block's `name_<pdk>_gds`, gives `gds`,
@@ -227,5 +234,9 @@ def _gds_test_impl(ctx):
 # `data`, but not in its default runfiles, as a filegroup has them.
 gds_test = analysistest.make(
     _gds_test_impl,
-    attrs = {"gds": attr.string(mandatory = True)},
+    attrs = {
+        "gds": attr.string(mandatory = True),
+        # Short paths expected in OutputGroupInfo._validation when set.
+        "validations": attr.string_list(),
+    },
 )

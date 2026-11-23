@@ -17,7 +17,7 @@ load("//ledare/tables:tables.bzl", "ledare_table")
 load(":block_info.bzl", "LedareBlockInfo", "check_layout", "check_process", "spec_arguments")
 load(":dependency_test.bzl", "no_dependency_test")
 load(":layout_file.bzl", "layout_problem")
-load(":listing.bzl", "CHECKS", "ESTIMATE_READERS", "LINE_BREAKS", "check_estimates", "check_guideline_listings", "check_listing", "check_transient_figures", "check_unsimulated", "estimate_arguments", "estimate_figure_arguments", "estimate_reason_arguments", "estimates_of", "estimates_planned", "estimates_read_by", "known_arguments", "known_child_arguments", "planned_estimate_arguments", "sweep_estimate_arguments", "transient_figure_arguments", "unchecked_arguments", "unfinished", "unsimulated_arguments", "unsimulated_words", _VOLTAGE_CAUSES = "VOLTAGE_CAUSES")
+load(":listing.bzl", "CHECKS", "ESTIMATE_READERS", "GUIDELINE_CHECKS", "GUIDELINE_MATCHING_RULES", "LINE_BREAKS", "check_estimates", "check_transient_figures", "check_unsimulated", "estimate_arguments", "estimate_figure_arguments", "estimate_reason_arguments", "estimates_of", "estimates_planned", "estimates_read_by", "planned_estimate_arguments", "sweep_estimate_arguments", "transient_figure_arguments", "unsimulated_arguments", "unsimulated_words")
 load(":single_cpu.bzl", "SINGLE_CPU_ENV", "single_cpu_action")
 load(":users.bzl", "USERS")
 
@@ -32,11 +32,6 @@ spec_of_data = _spec_of_data
 # The module of a spec of data's class, whose reference names its file
 # (ledare/spec/data_spec.py, `MODULE`).
 _DATA_SPEC_MODULE = "ledare.spec.data_spec"
-
-# The causes by which a node's entry for the voltage check bounds its items
-# (listing.bzl's `VOLTAGE_CAUSES`), for the blocks' file of reasons,
-# blocks/voltages.bzl, which can't load listing.bzl.
-VOLTAGE_CAUSES = _VOLTAGE_CAUSES
 
 # The symmetry test's simulation stages: as many as its calibration's
 # measurement takes (`max_stages` in ledare/signoff/symmetry/calibration.py).
@@ -69,6 +64,192 @@ _unusable = rule(
     attrs = {"reason": attr.string(mandatory = True)},
 )
 
+_ExceptionsReadersInfo = provider(
+    doc = "Package-wide exceptions-file reader metadata grouped by normalized file key.",
+    fields = {
+        "by_file": "Dict from '<package>:<name>' to sorted list of '<target>|<pdks>|<layout:0|1>|<spec:0|1>'.",
+    },
+)
+
+def _exceptions_readers_impl(ctx):
+    return [_ExceptionsReadersInfo(by_file = ctx.attr.by_file)]
+
+_exceptions_readers = rule(
+    implementation = _exceptions_readers_impl,
+    attrs = {
+        "by_file": attr.string_list_dict(mandatory = True),
+    },
+)
+
+def _ledare_exceptions_readers_macro_impl(name, visibility):
+    by_file = {}
+    for rule_info in native.existing_rules().values():
+        if rule_info.get("kind") != "_exceptions_extract":
+            continue
+        file_label = native.package_relative_label(rule_info["file"])
+        key = "%s:%s" % (file_label.package, file_label.name)
+        entry = "%s|%s|%d|%d" % (
+            rule_info["target"],
+            ",".join(rule_info["processes"]),
+            1 if rule_info["has_layout"] else 0,
+            1 if rule_info["has_spec"] else 0,
+        )
+        by_file.setdefault(key, []).append(entry)
+    _exceptions_readers(
+        name = name,
+        by_file = {key: sorted(entries) for key, entries in by_file.items()},
+        visibility = visibility,
+    )
+
+_ledare_exceptions_readers_macro = macro(
+    implementation = _ledare_exceptions_readers_macro_impl,
+    finalizer = True,
+    attrs = {},
+)
+
+def _register_exceptions_readers():
+    """Register the package-wide exceptions reader finalizer once per package."""
+    if not native.existing_rule("_ledare_exceptions_readers_sentinel"):
+        native.filegroup(
+            name = "_ledare_exceptions_readers_sentinel",
+            srcs = [],
+            tags = ["manual"],
+            visibility = ["//visibility:private"],
+        )
+        _ledare_exceptions_readers_macro(
+            name = "_ledare_exceptions_readers",
+            visibility = ["//visibility:private"],
+        )
+
+_ExceptionsInfo = provider(
+    doc = "Extracted binary exception files for one target.",
+    fields = {
+        "checks": "Dict from pdk to dict from check key to CheckExceptions binary File.",
+        "electromigration_opt_out": "CheckExceptions binary File holding only whether electromigration opts out.",
+        "guidelines": "Dict from pdk to GuidelineDeclines binary File.",
+        "validation": "Depset of File(s) produced by extraction, wired into `_validation`.",
+    },
+)
+
+def _exceptions_extract_impl(ctx):
+    source_file = ctx.file.file
+    file_label = source_file.owner
+    if (
+        not source_file.is_source or
+        file_label.repo_name != ctx.label.repo_name or
+        file_label.package != ctx.label.package or
+        file_label.name != ctx.attr.expected_name
+    ):
+        fail(
+            "%s: exceptions (%s) must be a direct source .txtpb file in //%s, not %s" % (
+                ctx.attr.target,
+                ctx.attr.expected_name,
+                ctx.label.package,
+                file_label,
+            ),
+        )
+    file_key = "%s:%s" % (file_label.package, file_label.name)
+    by_file = ctx.attr.readers[_ExceptionsReadersInfo].by_file
+    if file_key not in by_file:
+        fail(
+            "%s: exceptions file %s (%s) was not registered in package readers" % (
+                ctx.attr.target,
+                source_file.short_path,
+                file_key,
+            ),
+        )
+    readers = by_file[file_key]
+    if not any([reader.startswith(ctx.attr.target + "|") for reader in readers]):
+        fail(
+            "%s: target was not registered as a reader of exceptions file %s (%s)" % (
+                ctx.attr.target,
+                source_file.short_path,
+                file_key,
+            ),
+        )
+    checks_out = {}
+    guidelines_out = {}
+    outputs = []
+    raw_args = [
+        "--file=" + ctx.file.file.path,
+        "--target=" + ctx.attr.target,
+    ]
+    for reader in readers:
+        raw_args.append("--reader=" + reader)
+    for pdk in PDKS:
+        raw_args.append("--known-pdk=" + pdk)
+    for pdk in ctx.attr.unfinished:
+        raw_args.append("--unfinished=" + pdk)
+    for check_name, spec in sorted(CHECKS.items()):
+        raw_args.append("--check=%s|%d|%d|%d|%d|%d" % (
+            check_name,
+            1 if spec.figure else 0,
+            1 if spec.layout else 0,
+            1 if spec.opt_out else 0,
+            1 if spec.spec else 0,
+            1 if spec.unfinished else 0,
+        ))
+    for pdk, check_names in sorted(GUIDELINE_CHECKS.items()):
+        for check_name in sorted(check_names):
+            raw_args.append("--guideline-check=%s|%s" % (pdk, check_name))
+    for pdk, rule_names in sorted(GUIDELINE_MATCHING_RULES.items()):
+        for rule_name in sorted(rule_names):
+            raw_args.append("--guideline-matching-rule=%s|%s" % (pdk, rule_name))
+    for pdk in ctx.attr.processes:
+        by_check = {}
+        for check_name in sorted(CHECKS):
+            out = ctx.actions.declare_file("%s/%s/%s.binpb" % (ctx.label.name, pdk, check_name))
+            by_check[check_name] = out
+            outputs.append(out)
+            raw_args.append("--out-check=%s|%s|%s" % (pdk, check_name, out.path))
+        checks_out[pdk] = by_check
+        guide_out = ctx.actions.declare_file("%s/%s/guidelines.binpb" % (ctx.label.name, pdk))
+        guidelines_out[pdk] = guide_out
+        outputs.append(guide_out)
+        raw_args.append("--out-guidelines=%s|%s" % (pdk, guide_out.path))
+    opt_out = ctx.actions.declare_file("%s/electromigration_opt_out.binpb" % ctx.label.name)
+    outputs.append(opt_out)
+    raw_args.append("--out-opt-out=electromigration|" + opt_out.path)
+    action_args = ctx.actions.args()
+    action_args.use_param_file("@%s", use_always = True)
+    action_args.set_param_file_format("multiline")
+    action_args.add_all(raw_args)
+    single_cpu_action(
+        ctx,
+        runner = ctx.attr._extract[DefaultInfo].files_to_run,
+        args = [action_args],
+        inputs = [ctx.file.file],
+        outputs = outputs,
+        mnemonic = "LedareExceptions",
+        progress_message = "Extracting exceptions for %{label}",
+    )
+    validation = depset([opt_out])
+    return [
+        DefaultInfo(files = depset(outputs)),
+        _ExceptionsInfo(
+            checks = checks_out,
+            electromigration_opt_out = opt_out,
+            guidelines = guidelines_out,
+            validation = validation,
+        ),
+        OutputGroupInfo(_validation = validation),
+    ]
+
+_exceptions_extract = rule(
+    implementation = _exceptions_extract_impl,
+    attrs = {
+        "expected_name": attr.string(mandatory = True),
+        "file": attr.label(allow_single_file = [".txtpb"], mandatory = True),
+        "has_layout": attr.bool(mandatory = True),
+        "has_spec": attr.bool(mandatory = True),
+        "processes": attr.string_list(mandatory = True),
+        "readers": attr.label(mandatory = True, providers = [_ExceptionsReadersInfo]),
+        "target": attr.string(mandatory = True),
+        "unfinished": attr.string_list(),
+        "_extract": attr.label(default = "//ledare:exceptions_extract", executable = True, cfg = "exec"),
+    },
+)
+
 def _single_file(target):
     """The one file of `target`, such as a built parameter file."""
     files = target.files.to_list()
@@ -92,12 +273,29 @@ its cells there, a binary Library; empty for a block without a layout.""",
     },
 )
 
+def _output_group_validation(target):
+    """The `_validation` depset of `target`, or None."""
+    if OutputGroupInfo in target and hasattr(target[OutputGroupInfo], "_validation"):
+        return target[OutputGroupInfo]._validation
+    return None
+
 def _block_cells_impl(ctx):
     found = [target[LedareCellsInfo] for target in ctx.attr.gds]
-    return [_BlockCellsInfo(
+    validations = [
+        v
+        for v in [_output_group_validation(ctx.attr.block)] + [
+            _output_group_validation(target)
+            for target in ctx.attr.gds
+        ]
+        if v
+    ]
+    providers = [_BlockCellsInfo(
         block = ctx.attr.block[LedareBlockInfo].block,
         cells = {cells.pdk: cells.cells for cells in found},
     )]
+    if validations:
+        providers.append(OutputGroupInfo(_validation = depset(transitive = validations)))
+    return providers
 
 # A block's cells on each of its processes, `name_cells`, which its
 # `name_<pdk>_gds` return, gathered for the blocks that place it, whose
@@ -198,9 +396,9 @@ def _children_of(targets, cells = [], circuits = []):
       `diagram` and `layout_script`, which a tool's reference to its
       layout names (`_drawer_reference`);
       its use, `spec`, `spec_file`, `spec_libraries`, `requirements_files`,
-      `layout` and `unchecked`, which the parent's children test reads; and
-      its `known_violations`, which the parent's electromigration test
-      reads; as its own LedareBlockInfo has them.
+      `layout` and `electromigration_opt_out`, which the parent's children
+      test reads; and its `exceptions`, which the parent's electromigration
+      test reads; as its own LedareBlockInfo has them.
     """
     drawn = {found.block: found.cells for found in [target[_BlockCellsInfo] for target in cells]}
     built = {found.block: found.circuits for found in [target[_BlockCircuitsInfo] for target in circuits]}
@@ -214,8 +412,9 @@ def _children_of(targets, cells = [], circuits = []):
             circuits = built.get(info.block, {}),
             children = info.children,
             diagram = info.diagram,
+            electromigration_opt_out = info.electromigration_opt_out,
+            exceptions = info.exceptions,
             generator = info.generator,
-            known_violations = info.known_violations,
             layout = info.layout,
             layout_script = info.layout_script,
             parameters_files = info.parameters_files,
@@ -225,21 +424,21 @@ def _children_of(targets, cells = [], circuits = []):
             spec_file = info.spec_file,
             spec_libraries = info.spec_libraries,
             symbols = built_symbols.get(info.block, {}),
-            unchecked = info.unchecked,
         )
     return children
 
-def _child_arguments(children, pdk, path, prefix = "", uses = False):
+def _child_arguments(children, pdk, path, prefix = "", uses = False, cooler_exempt = False):
     """The `--child` arguments of `children` on `pdk`, and their files.
 
     Each is `--child=<field>|<label>|<generator>|<path>`, which
     ledare/child.py reads, after `prefix`; with `uses`, each followed by
     `--child-use=<field>|<spec>|<requirements path>`, the child's use,
-    which the children test reads (`cooler`), the path empty for a child
-    that has no electromigration check, which states no lifetime: whose
-    target's `unchecked` names it, or that has no layout. It
-    fails if a child has no parameters on `pdk`, naming the processes that
-    it has.
+    which the children test reads (`cooler`), the path empty when the
+    parent is already exempt (`cooler_exempt`) or for a child that has no
+    layout, which has no electromigration check and states no lifetime (an
+    electromigration opt-out in its exceptions file is passed separately
+    via `--listed-child`). It fails if a child has no parameters on `pdk`,
+    naming the processes that it has.
 
     Args:
       children: Dict from a field to its child, as `_children_of` gives it.
@@ -250,6 +449,8 @@ def _child_arguments(children, pdk, path, prefix = "", uses = False):
       uses: Whether to give each child's use too, its spec and its
         requirements on `pdk`, only for the children test, so that a
         child's requirements reach no other tool's inputs.
+      cooler_exempt: Whether the parent is already exempt from `cooler`,
+        so child requirements need not be passed or added to runfiles.
 
     Returns:
       A struct of `args`, a list of arguments, and `files`, the children's
@@ -265,8 +466,8 @@ def _child_arguments(children, pdk, path, prefix = "", uses = False):
         files.append(file)
         if uses:
             # A child has a spec, as a block without one can't be used.
-            unchecked = child.unchecked.get("electromigration") or not child.layout
-            requirements = "" if unchecked else path(child.requirements_files[pdk])
+            exempt = cooler_exempt or not child.layout
+            requirements = "" if exempt else path(child.requirements_files[pdk])
             if requirements:
                 files.append(child.requirements_files[pdk])
 
@@ -752,14 +953,15 @@ _parameters_descriptors = rule(
     },
 )
 
-def _forwarded(library):
+def _forwarded(library, validation = None):
     """The providers of a py_library, forwarded unchanged.
 
     What depends on the target that returns them imports the library as it
     would the library itself: rules_python reads PyInfo, the default
     runfiles and, for C extensions, PyCcLinkParamsInfo of a dependency;
     coverage reads InstrumentedFilesInfo; and the aspects' output groups,
-    such as ty's, are forwarded. No default files.
+    such as ty's, are forwarded. No default files. If `validation` is given,
+    it is merged into `OutputGroupInfo._validation`.
     """
     providers = [
         DefaultInfo(
@@ -769,15 +971,28 @@ def _forwarded(library):
         ),
         library[PyInfo],
     ]
-    for forwarded in (PyCcLinkParamsInfo, InstrumentedFilesInfo, OutputGroupInfo):
+    for forwarded in (PyCcLinkParamsInfo, InstrumentedFilesInfo):
         if forwarded in library:
             providers.append(library[forwarded])
+    if OutputGroupInfo in library or validation:
+        groups = {}
+        if OutputGroupInfo in library:
+            existing = library[OutputGroupInfo]
+            for group in dir(existing):
+                value = getattr(existing, group)
+                if type(value) == "depset":
+                    groups[group] = value
+        if validation:
+            prev = [groups["_validation"]] if "_validation" in groups else []
+            groups["_validation"] = depset(transitive = prev + [validation])
+        providers.append(OutputGroupInfo(**groups))
     return providers
 
 def _block_impl(ctx):
     if len(ctx.attr.deps) != 1:
         fail("%s forwards one library, not %d" % (ctx.label, len(ctx.attr.deps)))
     code = ctx.attr.deps[0]
+    exceptions_info = ctx.attr.exceptions[_ExceptionsInfo] if ctx.attr.exceptions else None
 
     # A variant's `deps` is its block's target, which it forwards as a
     # block forwards its code, and whose LedareBlockInfo gives what the
@@ -785,11 +1000,14 @@ def _block_impl(ctx):
     # and its children. Its built files and loading-time facts are its own.
     base = code[LedareBlockInfo] if LedareBlockInfo in code else None
 
-    # The block's code, forwarded unchanged (`_forwarded`). A rule that
+    # The block's code, forwarded unchanged (`_forwarded`), with this
+    # target's exceptions validation merged into `_validation` so building
+    # the block or any dependent validates its exceptions file without making
+    # exception outputs inputs to layout or measurement actions. A rule that
     # reads LedareBlockInfo reads these from the same target. No default
     # files: `$(locations ...)` of a block names none of its sources, which
     # are private to its package.
-    providers = _forwarded(code)
+    providers = _forwarded(code, validation = exceptions_info.validation if exceptions_info else None)
 
     # A block's layout is one of a stick diagram, a procedural layout and
     # Python; a diagram and a script place children in rows of cells
@@ -910,13 +1128,14 @@ def _block_impl(ctx):
         children = shared.children,
         circuit_writer = shared.circuit_writer,
         diagram = shared.diagram,
+        electromigration_opt_out = exceptions_info.electromigration_opt_out if exceptions_info else None,
+        exceptions = exceptions_info.checks if exceptions_info else {},
+        guideline_files = exceptions_info.guidelines if exceptions_info else {},
         owner = base.owner if base else ctx.attr.block,
         generator = shared.generator,
         layout = shared.layout,
         layout_generator = shared.layout_generator,
         layout_script = shared.layout_script,
-        known_violations = {pdk: json.decode(checks) for pdk, checks in ctx.attr.known_violations.items()},
-        guideline_declines = {pdk: json.decode(checks) for pdk, checks in ctx.attr.guideline_declines.items()},
         parameters_encoder = shared.parameters_encoder,
         parameters_files = {pdk: _single_file(target) for pdk, target in ctx.attr.parameters_files.items()},
         parameters_merger = shared.parameters_merger,
@@ -932,7 +1151,6 @@ def _block_impl(ctx):
         spec_libraries = shared.spec_libraries,
         process_library = shared.process_library,
         symmetry_simulations = symmetry_simulations,
-        unchecked = dict(ctx.attr.unchecked),
         unsimulated = dict(ctx.attr.unsimulated),
         declined_estimates = dict(ctx.attr.declined_estimates),
         estimate_overrides = {pdk: json.decode(overrides) for pdk, overrides in ctx.attr.estimate_overrides.items()},
@@ -984,17 +1202,13 @@ _block = rule(
         "diagram": attr.label(allow_single_file = [".stk"]),
         "diagram_descriptors": attr.label(allow_single_file = [".binpb"]),
         # Dict from process to `estimate_overrides` there, as json.encode
-        # gives it, as `known_violations` (a block's or a variant's own,
-        # never its block's).
+        # gives it (a block's or a variant's own, never its block's).
         "estimate_overrides": attr.string_dict(),
+        # The target's `name_exceptions` target when it uses an exceptions file.
+        "exceptions": attr.label(providers = [_ExceptionsInfo]),
         # The entry points and binaries of a block's code, which a variant
         # takes from its block.
         "generator": attr.string(),
-        "guideline_declines": attr.string_dict(),
-        # Dict from process to `known_violations` there, as json.encode
-        # gives it, an attribute's encoding of nested dicts, not a file
-        # format (a block's or a variant's own, never its block's).
-        "known_violations": attr.string_dict(),
         "layout": attr.string(),
         "layout_generator": attr.label(cfg = "exec", executable = True),
         # The block's procedural layout, `layout` of `ledare_block` where it
@@ -1040,12 +1254,8 @@ _block = rule(
         # from its block, as its layout.
         "subcell_depth": attr.int(default = 1),
         # Dict from process to `transient_figures` there, as json.encode
-        # gives it, as `known_violations` (a block's or a variant's own,
-        # never its block's).
+        # gives it (a block's or a variant's own, never its block's).
         "transient_figures": attr.string_dict(),
-        # Dict from a check to why it has nothing to read in the block
-        # (`unchecked`; a block's or a variant's own, never its block's).
-        "unchecked": attr.string_dict(),
         # Dict from a kind of simulation that the spec checks leave out to
         # why (`unsimulated`; a block's or a variant's own, never its
         # block's).
@@ -1071,7 +1281,10 @@ def _schematic_impl(ctx):
     # Its code, forwarded as `name` forwards the block's (`_forwarded`), and
     # the block's LedareBlockInfo, so that the `_depended_on` aspect finds
     # whose code it is in a block that depends on it.
-    return _forwarded(ctx.attr.deps[0]) + [ctx.attr.block[LedareBlockInfo]]
+    return _forwarded(
+        ctx.attr.deps[0],
+        validation = _output_group_validation(ctx.attr.block),
+    ) + [ctx.attr.block[LedareBlockInfo]]
 
 # A block's code without its layout's, `name_schematic`
 # (`name_library_schematic` for an unfinished block, or one without a
@@ -1722,23 +1935,24 @@ def _spec_arguments_impl(ctx):
     pdk = ctx.attr.pdk
     check_process(info, pdk)
     reports = ctx.files.reports
+    listed = _listed_arguments(ctx, info, pdk, ["postlayout"]) if ctx.attr.postlayout else struct(args = [], files = [])
     out = _arguments_file(
         ctx,
         [_rlocationpath(ctx, report) for report in reports] +
-        (known_arguments(info.known_violations, pdk, ["postlayout"]) if ctx.attr.postlayout else []) +
+        listed.args +
         estimate_reason_arguments(info.declined_estimates, info.estimate_overrides, [pdk], reads = ["mismatch", "stress"]),
     )
     return [DefaultInfo(
         files = depset([out]),
-        runfiles = ctx.runfiles(files = [out] + reports),
+        runfiles = ctx.runfiles(files = [out] + reports + listed.files),
     )]
 
 # The arguments of a spec test, a file of them, one a line, which the test
 # reads (`@` and its path in the runfiles; see ledare/spec/reading.py):
-# the check's reports, one a shard; after layout, the target's entries of
-# `known_violations` for `postlayout` on the process; and what the target
-# takes of Ledare's estimates there, with why; from its LedareBlockInfo, as
-# listing.bzl writes them for every test. With the reports in its runfiles.
+# the check's reports, one a shard; after layout, the target's extracted
+# exceptions for `postlayout` on the process; and what the target takes of
+# Ledare's estimates there, with why; from its LedareBlockInfo. With the
+# reports and extracted exceptions in its runfiles.
 _spec_arguments = rule(
     implementation = _spec_arguments_impl,
     attrs = {
@@ -1927,13 +2141,32 @@ def _distinct(labels):
             found[key] = label
     return found.values()
 
-def _check_known(name, processes, layout, known_violations, unchecked, spec = True):
-    """Fails unless what a block or a variant lists is well formed.
-
-    `known_violations` and `unchecked` are checked as every check reads
-    them (`check_listing` in ledare/listing.bzl).
-    """
-    check_listing(name, processes, layout, known_violations, unchecked, spec = spec)
+def _check_exceptions(name, processes, exceptions, unfinished):
+    """Validate `exceptions` and `unfinished` attributes at BUILD load time."""
+    if type(unfinished) != "list":
+        fail("unfinished: %s's unfinished is a %s, not a list of PDK names" % (name, type(unfinished)))
+    seen = {}
+    for pdk in unfinished:
+        if type(pdk) != "string":
+            fail("unfinished: %s's unfinished contains %r, not a PDK name" % (name, pdk))
+        if pdk in seen:
+            fail("unfinished: %s lists %s more than once" % (name, pdk))
+        seen[pdk] = True
+        if pdk not in processes:
+            fail("unfinished: %s names %s, which isn't one of its processes (%s)" % (name, pdk, ", ".join(processes)))
+    if exceptions == None:
+        if unfinished:
+            fail("unfinished: %s sets unfinished without exceptions: set exceptions" % name)
+        return
+    if type(exceptions) != "string" or not exceptions:
+        fail("exceptions: %s's exceptions must be a non-empty string naming a .txtpb file in this package" % name)
+    label = native.package_relative_label(exceptions)
+    if label.repo_name != native.repo_name() or label.package != native.package_name():
+        fail("exceptions: %s's exceptions (%r) must be a file in this package (//%s)" % (name, exceptions, native.package_name()))
+    if not label.name.endswith(".txtpb"):
+        fail("exceptions: %s's exceptions (%r) must end with .txtpb" % (name, exceptions))
+    if native.existing_rule(label.name):
+        fail("exceptions: %s's exceptions (%r) must be a direct source .txtpb file in this package, not a rule target" % (name, exceptions))
 
 # What may use an unfinished target's library, `name_library`, beside its
 # own package: scratch code, and Ledare's tests on real blocks, which take
@@ -1945,7 +2178,7 @@ _UNFINISHED_USERS = [
     "//scratch:__subpackages__",
 ]
 
-def _library(name, package, visibility, unfinished, spec = True, unsimulated = {}):
+def _library(name, package, visibility, spec = True, unsimulated = {}, unfinished = [], exceptions = None):
     """The target that returns the LedareBlockInfo of a block or a variant.
 
     It is `name`, unless the block lists a shortfall that marks it
@@ -1953,27 +2186,28 @@ def _library(name, package, visibility, unfinished, spec = True, unsimulated = {
     judge it, or leaves its spec's Monte Carlo or gradients unsimulated
     (`unsimulated`), so that nothing judged its statistics: it isn't
     finished, so no other block may build on it, which would hide what
-    only its BUILD file records. `name` is then a target that fails to
-    build, giving the reason, and this is `name_library`, which only its
-    package, scratch code and framework_tests can use
+    only its exceptions or BUILD file records. `name` is then a target
+    that fails to build, giving the reason, and this is `name_library`,
+    which only its package, scratch code and framework_tests can use
     (`_UNFINISHED_USERS`).
 
     Args:
       name: The block's or the variant's name.
       package: Its package.
       visibility: The visibility of `name`.
-      unfinished: What it lists that marks it unfinished, by process, as
-        `unfinished` in listing.bzl gives it; empty for none.
       spec: Whether it has a spec.
       unsimulated: What its spec checks leave out, by kind, with why.
+      unfinished: Processes declared unfinished when `exceptions` is set.
+      exceptions: The target's exceptions file path, if any.
 
     Returns:
       The target's name and its visibility.
     """
     reasons = []
     if unfinished:
-        reasons.append("is unfinished: its BUILD.bazel lists what a foundry or its use rejects, %s, so no other block can use it until that is fixed; see known_violations in its BUILD.bazel" % (
-            "; ".join(["on %s %s" % (pdk, ", ".join(entries)) for pdk, entries in sorted(unfinished.items())])
+        reasons.append("is unfinished on %s: its exceptions file, %s, lists what a foundry or its use rejects, so no other block can use it until that is fixed" % (
+            ", ".join(sorted(unfinished)),
+            exceptions,
         ))
     if not spec:
         reasons.append("has no spec, so nothing can judge it, and no other block can use it until it has one; see spec in its BUILD.bazel")
@@ -2019,9 +2253,8 @@ def ledare_block(
         requirements = {},
         layout = None,
         layout_py = None,
-        known_violations = {},
-        guideline_declines = {},
-        unchecked = {},
+        exceptions = None,
+        unfinished = [],
         unsimulated = {},
         declined_estimates = {},
         estimate_overrides = {},
@@ -2045,12 +2278,12 @@ def ledare_block(
       from a py_library, and returns LedareBlockInfo (see block_info.bzl), what
       the block's checks are built from. If the block is unfinished, listing on
       any PDK a shortfall of a check that marks it so (`drc`, a hazard that a
-      deck answers, `tap_distance` or `postlayout`; see `known_violations`),
-      has no spec, or leaves its spec's Monte Carlo or gradients unsimulated
-      (`unsimulated`), it is instead a target that fails to build, giving the
-      reason and the entries, so that no other block can use it; the block is
-      then `name_library`, which only the block's own package, scratch code
-      (`//scratch/...`) and Ledare's tests on real blocks
+      deck answers, `tap_distance`, `device_sizes` or `postlayout`; see
+      `exceptions` and `unfinished`), has no spec, or leaves its spec's Monte
+      Carlo or gradients unsimulated (`unsimulated`), it is instead a target
+      that fails to build, giving the reason, so that no other block can use
+      it; the block is then `name_library`, which only the block's own package,
+      scratch code (`//scratch/...`) and Ledare's tests on real blocks
       (`//framework_tests`) can use.
     * `name_schematic`: the block's code without its layout's (`layout_py_srcs`
       and `layout_deps`), `name_schematic_code`, forwarded with its
@@ -2169,7 +2402,7 @@ def ledare_block(
       schematic and the benches of its spec place other blocks' modules
       only at its children's parameters, so for a block that names no
       children, none (see ledare/children.py). An undeclared instance
-      takes no entry of `known_violations`: declaring a variant is the fix. It
+      takes no entry in `exceptions`: declaring a variant is the fix. It
       simulates nothing: it builds each measurement's first stage at each
       condition, and the operating point at the nominal one, so a later
       stage, or an operating point at another condition, must not place a
@@ -2320,7 +2553,7 @@ def ledare_block(
     the sign-off
     checks', whose verdict reads the PDK's answers, programs that contain no
     action's code and that no action's contains), judges it by what the
-    block lists (`known_violations`, `unchecked`), prints it and writes it,
+    block lists in its `exceptions` file, prints it and writes it,
     marked, as textproto to the test's undeclared outputs; so the check runs
     once, for its test and for anything else that reads its report, and
     editing what the block lists reruns only the test. The actions run on
@@ -2335,12 +2568,12 @@ def ledare_block(
       its taps, the guard rings, the U-shaped diffusion, the contact
       coverage, the redundant cuts, the matched cuts, the MOS capacitors'
       gate area, the speed-critical fanout and the routing over resistors
-      (see ledare/signoff), but for the items that
-      `known_violations` and `guideline_declines` list for `tap_distance`,
-      `well_bias`, `tap_contacts`, `butted_taps`, `source_tap_distance`,
-      `guard_rings`, `u_shaped_diffusion`, `contact_coverage`,
-      `redundant_cuts`, `matched_cuts`, `mos_capacitor_area`,
-      `speed_critical_fanout` and `routing_over_resistors`. It reads
+      (see ledare/signoff), but for the items that the target's `exceptions`
+      file lists for `tap_distance`, `well_bias`, `tap_contacts`,
+      `butted_taps`, `source_tap_distance`, `guard_rings`,
+      `u_shaped_diffusion`, `contact_coverage`, `redundant_cuts`,
+      `matched_cuts`, `mos_capacitor_area`, `speed_critical_fanout` and
+      `routing_over_resistors`. It reads
       the SignoffReport of `name_<pdk>_signoff_report`, which Ledare's
       program (`//ledare/signoff:report`) writes, the same for
       every block, says which of those checks found nothing, and lists the
@@ -2610,119 +2843,18 @@ def ledare_block(
       layout_py: The layout generator, as "module:function", or None. Its file
         is in this package, in `layout_py_srcs` or `srcs`, or in another
         block's library in `deps`.
-      known_violations: What a check finds that the block accepts, by PDK, check
-        and item: a dict from PDK name to a dict from a check's key to a dict
-        from each shortfall, as the check's failure names it, to its entry, a
-        dict of `why`, which mustn't be blank, and, where the check holds a
-        PDK's figure, `at_most`, the worst ratio to the figure that the block
-        accepts, a number above 1. The checks that take entries, the form of
-        each one's items and whether it holds a figure are `CHECKS` in
-        ledare/listing.bzl: `electromigration`'s item is a net and a layer of
-        its metal or cuts, "vdd: m3", over the PDK's limit there: `{"gf180mcuD":
-        {"electromigration": {"vdd: m3": {"at_most": 1.3, "why": "..."}}}}`;
-        `matching`'s a matched group and a geometric rule, "M1/M2: dummies"
-        ("X1:M1/M2: same metal" for a group of the block placed as X1; see RULES
-        in ledare/signoff/matching/matching.py); `symmetry`'s a parasitic that differs
-        from its mirror image's, as the report names it, "capacitance between
-        M1.d and vss", or a group and its parasitic rule, "M1/M2: same
-        coupling"; and `drops`'s a group whose drops fall short, or aren't
-        measured with its members off, "M1/M2"; a group by its members joined by
-        "/" in any order, `{"sky130A": {"matching": {"M1/M2: dummies": {"why":
-        "..."}}}}`; `drc`'s and a hazard's that a deck answers, `antenna`'s, a
-        rule as the DRC test prints it, its name in its deck's report ("M1.1")
-        or Magic's description of it ("Antenna violation detected at plane
-        metal1"); and `postlayout`'s a test of the spec and an expectation,
-        "delay: energy", as the qualification table names its rows, which falls
-        short at any of its conditions after layout; and `tap_distance`'s a
-        device whose diffusion is further from its taps than the PDK allows,
-        "M3", or "XC:M3" for one of the block placed as XC, its instance's
-        path and the device, as `matching` names a placed block's group, with
-        the worst ratio to the PDK's figure that the block accepts; and
-        `well_bias`'s a device whose body, an n-well or the substrate, isn't
-        on a net of a port of the role that the PDK's rules ask for, SUPPLY
-        or GROUND, in the same form, without `at_most`, as the rules state
-        no figure; `tap_contacts`' a region whose taps' contacts fall short of
-        the PDK's least against its channels, "substrate" or an n-well by
-        the first of its devices, "n-well of M7", with the worst ratio of the
-        figure to its value that the block accepts; and `contact_coverage`'s
-        a net and a layer, "vdd: diff", "vss: li", whose shapes run further
-        without a contact than the PDK allows, with the worst ratio; and
-        `redundant_cuts`' a net and a cut layer, "vdd: mcon", with a
-        connection by one cut where two fit, without `at_most`, as the
-        rule states no figure; and `matched_cuts`' a matched device and a
-        cut's layer, "M1: contact", whose cuts the metal over them encloses
-        by less than the PDK's figure on some side, with the worst ratio of
-        the figure to the least enclosure; `mos_capacitor_area`'s one
-        item, "MOS capacitors", the block's MOSFETs wired as capacitors,
-        whose gate area together exceeds the figure, with the worst ratio
-        to it; `speed_critical_fanout`'s a net that the block states
-        speed-critical, "clk", a placed block's by its path, "X1/clk",
-        that drives the gates of more devices than the figure, with the
-        worst ratio to it; `butted_taps`'s a device of the block's own
-        cell, "M3", at a row's outer end, its source on its body, which no
-        tap butts there; `source_tap_distance`'s a device of the block's
-        own cell, "M3", whose source, off its body, stands further from
-        the nearest tap of its region than the rows stack a tap row beside
-        its row; `guard_rings`'s a guard ring that the block states and
-        what of it falls short, its metal, "pair_ring: metal", or a side's
-        contacts, metal's width or room, "pair_ring: left contacts";
-        `u_shaped_diffusion`'s the devices on the floor of a U of the
-        block's own diffusion, "M7/MD7", with the exact count of its Us;
-        and `routing_over_resistors`' a
-        resistor, "R1", over or under whose body another net's conductor
-        lies. The
-        `name_<pdk>_symmetry` test reads `symmetry` and `drops`,
-        `name_<pdk>_matching` `matching`, `name_<pdk>_drc` `drc` and
-        `antenna`, `name_<pdk>_signoff` `tap_distance`, `well_bias`,
-        `tap_contacts`, `contact_coverage`, `redundant_cuts`,
-        `matched_cuts`, `mos_capacitor_area`, `speed_critical_fanout`,
-        `butted_taps`, `source_tap_distance`, `guard_rings`,
-        `u_shaped_diffusion` and `routing_over_resistors`,
-        and `name_<pdk>_postlayout`
-        `postlayout`. A listed shortfall of
-        `drc`, of a hazard that a deck answers, of `tap_distance` or of
-        `postlayout`, which a foundry or the block's use rejects, marks the
-        block unfinished: its tests pass, but `name` and its
-        `name_<pdk>_gds` fail to build, printing the entries, so that no
-        parent and no chip uses it; a listed shortfall of another check is a
-        trade-off that a finished block accepts. A check's test fails,
-        naming them, on a shortfall that isn't listed, on a listed one beyond
-        its `at_most`, on one that no longer falls short, and on an entry
-        that names nothing that the check measures; it isn't tagged manual,
-        so the block's other items stay checked. The BUILD file fails to load on a check that `CHECKS`
-        doesn't have, on a process that lists no check or a check no item, on an
-        item that isn't in its check's form, on an entry without why, on
-        `at_most` where the check holds no figure, except the exact count
-        of `redundant_cuts`' stated single cuts and of `u_shaped_diffusion`'s
-        Us, or its absence where it does,
-        on a check of a layout in a block without one or of the spec's reports
-        in one without a spec, and on a check that `unchecked` names too. Each
-        entry reaches its test as a line of the test's arguments, which names
-        its check (`known_arguments` in listing.bzl), so an item or a reason
-        with a line break, or an item with a `|`, fails to load too.
-      guideline_declines: By PDK and guideline ID or own check, findings
-        the block accepts with `why`: package-deck outputs by name and
-        exact count, own check items as `known_violations` takes them,
-        with `redundant_cuts` pinned by item and exact count. A changed
-        count or obsolete entry fails its test. These entries stay
-        separate from rules' `known_violations`.
-      unchecked: Dict from a check's key to why it has nothing to read in the
-        block, a fact of the use, the same on every PDK, which mustn't be blank,
-        as `electromigration`'s and `voltages`' where the block's spec declares
-        no DC state and no activity (`no_operating_point` and `no_activity` in
-        its class statement), or the block has no spec, and `drops`' where a matched group
-        asks for the drops and the spec declares no DC state, or the block has
-        no spec, as a clocked comparator's. The check's test requires it there
-        and refuses it where it has something to read, so that it can't go
-        stale, and reports the check as unchecked, with the reason. A check
-        of what a block may not have, as the hot carrier check of MOSFETs or
-        the resistor current check of resistors, refuses it, too, where the
-        block has none, whatever its spec declares, and doesn't require it
-        on a PDK that answers its hazard unchecked. Only of a
-        check that a target may opt out of (`CHECKS`), of a layout's only for a
-        block with one, and not of a check that `known_violations` lists; a
-        reason with a line break fails to load, as each is a line of its test's
-        arguments.
+      exceptions: Label of the target's exceptions textproto file in the
+        package (e.g. `"strongarm_exceptions.txtpb"`), a `ledare.Exceptions`
+        message (`ledare/exceptions.proto`) holding its `known_violation`,
+        `guideline_decline`, and `unchecked` entries; checked and extracted
+        per check by `name_exceptions` (`ledare/exceptions_extract.py`).
+        See `CHECKS` in `ledare/listing.bzl` and `ledare/exceptions.py`.
+      unfinished: Processes on which the target's `exceptions` file lists a
+        shortfall that a foundry or its use rejects (`drc`, a hazard that a
+        deck answers, `tap_distance`, `device_sizes` or `postlayout`),
+        marking the target unfinished there so `name` and `name_<pdk>_gds`
+        fail to build; held equal to the file's entries by `name_exceptions`.
+        Only with `exceptions`.
       unsimulated: Dict from a kind of simulation that the block's spec
         checks leave out, `monte_carlo` or `gradients` (`UNSIMULATED` in
         ledare/listing.bzl), to why, the same on every PDK, which mustn't
@@ -2958,8 +3090,7 @@ def ledare_block(
     layout_script = layout if layout and layout.endswith(".stk.star") else None
     has_layout = bool(layout_py or layout)
 
-    _check_known(name, processes, has_layout, known_violations, unchecked, spec = bool(spec))
-    check_guideline_listings(name, processes, has_layout, known_violations, guideline_declines, spec = bool(spec))
+    _check_exceptions(name, processes, exceptions, unfinished)
     check_unsimulated(name, unsimulated, spec = bool(spec))
     check_estimates(name, processes, declined_estimates, estimate_overrides, spec = bool(spec), layout = has_layout)
     check_transient_figures(name, processes, transient_figures, layout = has_layout)
@@ -2985,10 +3116,29 @@ def ledare_block(
     code = ":" + name + "_code"
     parameters_files = _merged_parameters(name, package, generator, processes, parameters_files, parameters, code, children, has_layout)
 
-    # What it lists that a foundry or its use rejects, which marks it
-    # unfinished, by process.
-    unfinished_by_pdk = unfinished(known_violations)
-    library, library_visibility = _library(name, package, visibility, unfinished_by_pdk, spec = bool(spec), unsimulated = unsimulated)
+    library, library_visibility = _library(
+        name,
+        package,
+        visibility,
+        spec = bool(spec),
+        unsimulated = unsimulated,
+        unfinished = unfinished,
+        exceptions = exceptions,
+    )
+    if exceptions != None:
+        _register_exceptions_readers()
+        _exceptions_extract(
+            name = name + "_exceptions",
+            expected_name = native.package_relative_label(exceptions).name,
+            file = exceptions,
+            target = name,
+            processes = processes,
+            has_layout = has_layout,
+            has_spec = bool(spec),
+            unfinished = unfinished,
+            readers = ":_ledare_exceptions_readers",
+            visibility = ["//visibility:private"],
+        )
 
     # The descriptor set of the protos of the block's code, its parameters
     # message's among them, which types its stick diagram's formulas and
@@ -3169,9 +3319,7 @@ def ledare_block(
         processes = processes,
         parameters_files = parameters_files,
         requirements_files = requirement_targets,
-        known_violations = {pdk: json.encode(checks) for pdk, checks in known_violations.items()},
-        guideline_declines = {pdk: json.encode(checks) for pdk, checks in guideline_declines.items()},
-        unchecked = unchecked,
+        exceptions = ":" + name + "_exceptions" if exceptions != None else None,
         unsimulated = unsimulated,
         declined_estimates = declined_estimates,
         estimate_overrides = {pdk: json.encode(overrides) for pdk, overrides in estimate_overrides.items()},
@@ -3217,7 +3365,8 @@ def ledare_block(
         golden = layout_golden or name + "_layout_golden.txtpb",
         size = size,
         shard_count = shard_count,
-        unfinished = unfinished_by_pdk,
+        unfinished = unfinished,
+        exceptions = exceptions,
         visibility = library_visibility,
         cells_visibility = visibility,
         unsimulated = unsimulated,
@@ -3314,9 +3463,8 @@ def ledare_variant(
         parameters = {},
         requirements = {},
         has_layout = True,
-        known_violations = {},
-        guideline_declines = {},
-        unchecked = {},
+        exceptions = None,
+        unfinished = [],
         unsimulated = {},
         declined_estimates = {},
         estimate_overrides = {},
@@ -3367,9 +3515,9 @@ def ledare_variant(
       LedareBlockInfo, with the block's code's entry points and binaries,
       its children, and the variant's own files and listings. If the
       variant is unfinished, listing on any PDK a shortfall that marks it
-      so (see `ledare_block`'s `known_violations`), or leaving its spec's
-      Monte Carlo or gradients unsimulated (`unsimulated`), `name` instead
-      fails to build, giving the reason and the entries, and the variant is
+      so (see `ledare_block`'s `exceptions` and `unfinished`), or leaving its
+      spec's Monte Carlo or gradients unsimulated (`unsimulated`), `name`
+      instead fails to build, giving the reason, and the variant is
       `name_library`, which only its own package, scratch code and
       framework_tests can use.
       A variant of a block that is unfinished, or has no spec, fails to
@@ -3415,12 +3563,6 @@ def ledare_variant(
         a spec, whose variant has only the targets before layout, as the
         block has, and takes no `layout_golden`, nor a listing of a check
         of a layout, which are of a layout.
-      known_violations: As `ledare_block`'s, for the variant: no entry is
-        the block's, as each is a claim about its sizes and its use.
-      guideline_declines: As `ledare_block`'s, for the variant: no entry
-        is inherited from its block.
-      unchecked: As `ledare_block`'s, for the variant, a use
-        of its own: not the block's.
       unsimulated: As `ledare_block`'s, for the variant: not the block's,
         as each target chooses what its checks leave out.
       declined_estimates: As `ledare_block`'s, for the variant: not the
@@ -3442,6 +3584,11 @@ def ledare_variant(
       layout_golden: Golden file's path within the package (default
         name_layout_golden.txtpb); may include a subdirectory. Not
         with `has_layout = False`.
+      exceptions: As `ledare_block`'s, for the variant; where it shares its
+        block's file, the file names both targets.
+      unfinished: As `ledare_block`'s, for the variant: processes on which
+        its `exceptions` file lists what marks it unfinished. Only with
+        `exceptions`.
     """
     if type(block) != "string":
         fail("block: %s's block is a %s, not the label of a block's target" % (name, type(block)))
@@ -3453,8 +3600,7 @@ def ledare_variant(
         "requirements": requirements,
         "requirements_files": requirements_files,
     }, variant = True)
-    _check_known(name, processes, has_layout, known_violations, unchecked)
-    check_guideline_listings(name, processes, has_layout, known_violations, guideline_declines)
+    _check_exceptions(name, processes, exceptions, unfinished)
     check_unsimulated(name, unsimulated)
     check_estimates(name, processes, declined_estimates, estimate_overrides, layout = has_layout)
     check_transient_figures(name, processes, transient_figures, layout = has_layout)
@@ -3462,8 +3608,28 @@ def ledare_variant(
         if layout_golden != None:
             fail("layout_golden: %s states has_layout = False, so it has no layout, whose layout_golden this would be" % name)
     package = native.package_name()
-    unfinished_by_pdk = unfinished(known_violations)
-    library, library_visibility = _library(name, package, visibility, unfinished_by_pdk, unsimulated = unsimulated)
+    library, library_visibility = _library(
+        name,
+        package,
+        visibility,
+        unsimulated = unsimulated,
+        unfinished = unfinished,
+        exceptions = exceptions,
+    )
+    if exceptions != None:
+        _register_exceptions_readers()
+        _exceptions_extract(
+            name = name + "_exceptions",
+            expected_name = native.package_relative_label(exceptions).name,
+            file = exceptions,
+            target = name,
+            processes = processes,
+            has_layout = has_layout,
+            has_spec = True,
+            unfinished = unfinished,
+            readers = ":_ledare_exceptions_readers",
+            visibility = ["//visibility:private"],
+        )
 
     # Its parameters and requirements on each process, over its block's,
     # which its checks read, and its tests and binaries through
@@ -3503,9 +3669,7 @@ def ledare_variant(
         processes = processes,
         parameters_files = built["parameters"],
         requirements_files = built["requirements"],
-        known_violations = {pdk: json.encode(checks) for pdk, checks in known_violations.items()},
-        guideline_declines = {pdk: json.encode(checks) for pdk, checks in guideline_declines.items()},
-        unchecked = unchecked,
+        exceptions = ":" + name + "_exceptions" if exceptions != None else None,
         unsimulated = unsimulated,
         declined_estimates = declined_estimates,
         estimate_overrides = {pdk: json.encode(overrides) for pdk, overrides in estimate_overrides.items()},
@@ -3538,7 +3702,8 @@ def ledare_variant(
         golden = layout_golden or name + "_layout_golden.txtpb",
         size = size,
         shard_count = shard_count,
-        unfinished = unfinished_by_pdk,
+        unfinished = unfinished,
+        exceptions = exceptions,
         visibility = library_visibility,
         cells_visibility = visibility,
         unsimulated = unsimulated,
@@ -3674,32 +3839,53 @@ def _quoted(text):
 # the hazards that a deck answers (`deck` in CHECKS).
 _DRC_CHECKS = ["drc"] + [check for check, rules in CHECKS.items() if rules.deck and check != "drc"]
 
-def _guideline_arguments(info, pdk):
-    """The package-deck guideline declines, pinned by output count."""
-    return [
-        "--guideline-decline=%s|%s|%s" % (name, ",".join(["%s=%d" % (output, count) for output, count in sorted(entry["outputs"].items())]), entry["why"])
-        for name, entry in sorted(info.guideline_declines.get(pdk, {}).items())
-        if name not in CHECKS
-    ]
+def _listed_arguments(ctx, info, pdk, checks):
+    """`--listed=<check>|<rlocation>` arguments and their binary Files for `checks` on `pdk`."""
+    by_check = info.exceptions.get(pdk, {})
+    args = []
+    files = []
+    for check in checks:
+        file = by_check.get(check)
+        if file:
+            args.append("--listed=%s|%s" % (check, _rlocationpath(ctx, file)))
+            files.append(file)
+    return struct(args = args, files = files)
 
-def _accepted_arguments(info, pdk, checks):
-    """Rule and own-check guideline items use the same item's judge."""
-    return known_arguments(info.known_violations, pdk, checks) + known_arguments(info.guideline_declines, pdk, checks)
+def _listed_child_arguments(ctx, children, pdk, checks):
+    """`--listed-child=<target>|<check>|<rlocation>` arguments and their binary Files, deduplicated by child target."""
+    args = []
+    files = []
+    seen = {}
+    for child in children.values():
+        if child.block in seen:
+            continue
+        seen[child.block] = True
+        by_check = child.exceptions.get(pdk, {})
+        for check in checks:
+            file = by_check.get(check)
+            if file:
+                args.append("--listed-child=%s|%s|%s" % (child.block, check, _rlocationpath(ctx, file)))
+                files.append(file)
+    return struct(args = args, files = files)
 
 def _drc_arguments_impl(ctx):
     info = ctx.attr.block[LedareBlockInfo]
     check_process(info, ctx.attr.pdk)
     drc = ctx.attr.drc[LedareDrcInfo]
     signoff = ctx.attr.signoff[DefaultInfo].files.to_list()[0]
+    listed = _listed_arguments(ctx, info, ctx.attr.pdk, _DRC_CHECKS)
+    guideline_file = info.guideline_files.get(ctx.attr.pdk)
+    guideline_args = ["--listed-guidelines=" + _rlocationpath(ctx, guideline_file)] if guideline_file else []
+    guideline_files = [guideline_file] if guideline_file else []
     out = _arguments_file(ctx, [
         "drc",
         "--report=" + _rlocationpath(ctx, drc.report),
         "--files=" + _rlocationpath(ctx, drc.files),
         "--signoff-report=" + _rlocationpath(ctx, signoff),
-    ] + _accepted_arguments(info, ctx.attr.pdk, _DRC_CHECKS) + _guideline_arguments(info, ctx.attr.pdk))
+    ] + listed.args + guideline_args)
     return [DefaultInfo(
         files = depset([out]),
-        runfiles = ctx.runfiles(files = [out, drc.report, drc.files, signoff]),
+        runfiles = ctx.runfiles(files = [out, drc.report, drc.files, signoff] + listed.files + guideline_files),
     )]
 
 # The DRC test's arguments, a file of them, one a line, which the test reads
@@ -3707,10 +3893,10 @@ def _drc_arguments_impl(ctx):
 # signoff/answers_reading.py): DRC's
 # report and the directory of KLayout's report of where each violation is,
 # from its LedareDrcInfo, with them in its runfiles, and the target's
-# entries of `known_violations` for `drc` and for the hazards that a deck
-# answers on the process, from its LedareBlockInfo, as listing.bzl writes
-# them for every check. Which of a deck's rules are a hazard's the test
-# reads from the PDK's descriptor, a dependency of its own, not from these.
+# extracted exceptions for `drc`, the hazards that a deck answers on the
+# process, and package-deck guidelines, from its LedareBlockInfo. Which of a
+# deck's rules are a hazard's the test reads from the PDK's descriptor, a
+# dependency of its own, not from these.
 _drc_arguments = rule(
     implementation = _drc_arguments_impl,
     attrs = {
@@ -3787,7 +3973,7 @@ _profile_arguments = rule(
     },
 )
 
-def _layout_targets(name, block, pdk, unfinished = [], spec = True, unsimulated = []):
+def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, unsimulated = []):
     """A block's layout on `pdk`, what checks it, and its GDS for others.
 
     The layout's rule reads the layout generator, its binary and the
@@ -3807,9 +3993,9 @@ def _layout_targets(name, block, pdk, unfinished = [], spec = True, unsimulated 
         block, or for one without a spec), which returns its
         LedareBlockInfo.
       pdk: The process, one of the block's.
-      unfinished: What the block lists on `pdk` that marks it unfinished,
-        each "<check>'s <item> (<why>)" (`unfinished` in listing.bzl),
-        which `name_gds` then fails to build with; empty for none.
+      unfinished_exceptions: The target's `exceptions` file path where the
+        target is unfinished on `pdk`, which `name_gds` then fails to build
+        naming; empty for none.
       spec: Whether the block has a spec: without one, nothing can judge
         it, so `name_gds` fails to build, saying so.
       unsimulated: The kinds of simulation that the block's spec checks
@@ -3937,11 +4123,12 @@ def _layout_targets(name, block, pdk, unfinished = [], spec = True, unsimulated 
     layout_gds(
         name = name + "_gds",
         layout = layout,
-        unfinished = unfinished,
+        unfinished_exceptions = unfinished_exceptions,
         unsimulated = unsimulated,
+        validations = [block],
         without_spec = not spec,
         # Not built by `bazel build //...`, only by what needs it.
-        tags = ["manual"] if unfinished or unsimulated or not spec else [],
+        tags = ["manual"] if unfinished_exceptions or unsimulated or not spec else [],
     )
 
     # DRC runs whichever of Magic and KLayout the PDK's descriptor names,
@@ -4067,31 +4254,29 @@ _symmetry_report = rule(
     },
 )
 
-# The checks that the symmetry test reads, in `known_violations` and
-# `unchecked` (`CHECKS` in ledare/listing.bzl): the parasitics and the
-# groups' parasitic rules but the drops, and the drops.
+# The checks that the symmetry test reads (`CHECKS` in ledare/listing.bzl):
+# the parasitics and the groups' parasitic rules but the drops, and the drops.
 _SYMMETRY_CHECKS = ["symmetry", "drops"]
 
 def _symmetry_arguments_impl(ctx):
     info = ctx.attr.block[LedareBlockInfo]
     check_process(info, ctx.attr.pdk)
     report = ctx.file.report
+    listed = _listed_arguments(ctx, info, ctx.attr.pdk, _SYMMETRY_CHECKS)
     out = _arguments_file(ctx, [
         "symmetry",
         "--report=" + _rlocationpath(ctx, report),
-    ] + unchecked_arguments(info.unchecked, _SYMMETRY_CHECKS) + known_arguments(info.known_violations, ctx.attr.pdk, _SYMMETRY_CHECKS))
+    ] + listed.args)
     return [DefaultInfo(
         files = depset([out]),
-        runfiles = ctx.runfiles(files = [out, report]),
+        runfiles = ctx.runfiles(files = [out, report] + listed.files),
     )]
 
 # The symmetry test's arguments, a file of them, one a line, which the test
 # reads (`@` and its path in the runfiles; see ledare/signoff/reading.py):
-# the check's report, which says what the spec declares; why the target's
-# `unchecked` says that the drops have nothing to read, and its entries of
-# `known_violations` for `symmetry` and `drops` on the process, from its
-# LedareBlockInfo, as listing.bzl writes them for every check. With the
-# report in its runfiles.
+# the check's report, which says what the spec declares, and the target's
+# extracted exceptions for `symmetry` and `drops` on the process, from its
+# LedareBlockInfo. With the report and extracted exceptions in its runfiles.
 _symmetry_arguments = rule(
     implementation = _symmetry_arguments_impl,
     attrs = {
@@ -4208,20 +4393,21 @@ _matching_report = rule(
 def _matching_arguments_impl(ctx):
     info = ctx.attr.block[LedareBlockInfo]
     report = ctx.file.report
+    listed = _listed_arguments(ctx, info, ctx.attr.pdk, ["matching"])
     out = _arguments_file(ctx, [
         "matching",
         "--report=" + _rlocationpath(ctx, report),
-    ] + _accepted_arguments(info, ctx.attr.pdk, ["matching"]) + _estimates_taken(info, ctx.attr.pdk, "matching"))
+    ] + listed.args + _estimates_taken(info, ctx.attr.pdk, "matching"))
     return [DefaultInfo(
         files = depset([out]),
-        runfiles = ctx.runfiles(files = [out, report]),
+        runfiles = ctx.runfiles(files = [out, report] + listed.files),
     )]
 
 # The matching test's arguments, a file of them, one a line, which the test
 # reads (`@` and its path in the runfiles; see ledare/signoff/reading.py):
-# the check's report, and the target's entries of `known_violations` for
-# `matching` on the process, from its LedareBlockInfo, as listing.bzl
-# writes them for every check. With the report in its runfiles.
+# the check's report, and the target's extracted exceptions for `matching` on
+# the process, from its LedareBlockInfo. With the report and extracted
+# exceptions in its runfiles.
 _matching_arguments = rule(
     implementation = _matching_arguments_impl,
     attrs = {
@@ -4554,9 +4740,10 @@ def _pool_arguments_impl(ctx):
     # What the block lists for the check, and, where the check reads them,
     # what its children's own targets list there, which tells which of the
     # shortfalls in their cells are theirs too.
-    listed = (unchecked_arguments(info.unchecked, [check]) +
-              _accepted_arguments(info, pdk, [check]) +
-              (known_child_arguments(info.children, pdk, [check]) if _POOL_CHECKS[check].children else []) +
+    listed_own = _listed_arguments(ctx, info, pdk, [check])
+    listed_children = _listed_child_arguments(ctx, info.children, pdk, [check]) if _POOL_CHECKS[check].children else struct(args = [], files = [])
+    listed = (listed_own.args +
+              listed_children.args +
               _estimates_taken(info, pdk, check) +
               # The block's own figures for its devices' transients, which
               # the voltage test alone reads.
@@ -4568,18 +4755,17 @@ def _pool_arguments_impl(ctx):
     ] + listed)
     return [DefaultInfo(
         files = depset([out]),
-        runfiles = ctx.runfiles(files = [out, report]),
+        runfiles = ctx.runfiles(files = [out, report] + listed_own.files + listed_children.files),
     )]
 
 # The arguments of the test of a check of `_POOL_CHECKS` (`check`), a file of
 # them, one a line, which the test reads (`@` and its path in the runfiles;
 # see ledare/signoff/reading.py): the check's report, which says what the
-# spec declares; the block's label, why its target's `unchecked` says that
-# the check has nothing to read, its entries of `known_violations` for the
-# check on the process, and, where the check reads its children, what each
-# of their own targets lists there, by the child's target, from its
-# LedareBlockInfo, as listing.bzl writes them for every check. With the
-# report in its runfiles. The layout (`layout`) gives the process.
+# spec declares; the block's label, the target's extracted exceptions for the
+# check on the process, and, where the check reads its children, each child's
+# extracted exceptions there, by the child's target, from its
+# LedareBlockInfo. With the report and extracted exceptions in its runfiles.
+# The layout (`layout`) gives the process.
 _pool_arguments = rule(
     implementation = _pool_arguments_impl,
     attrs = {
@@ -4682,22 +4868,23 @@ def _signoff_arguments_impl(ctx):
     layout = ctx.attr.layout[LedareLayoutInfo]
     pdk = layout_process(ctx.label, info, layout)
     report = ctx.file.report
+    listed = _listed_arguments(ctx, info, pdk, _SIGNOFF_CHECKS)
     out = _arguments_file(ctx, [
         "signoff",
         "--report=" + _rlocationpath(ctx, report),
-    ] + _accepted_arguments(info, pdk, _SIGNOFF_CHECKS) + _estimates_taken(info, pdk, "signoff"))
+    ] + listed.args + _estimates_taken(info, pdk, "signoff"))
     return [DefaultInfo(
         files = depset([out]),
-        runfiles = ctx.runfiles(files = [out, report]),
+        runfiles = ctx.runfiles(files = [out, report] + listed.files),
     )]
 
 # The sign-off test's arguments, a file of them, one a line, which the test
 # reads (`@` and its path in the runfiles; see ledare/signoff/reading.py
 # and signoff/answers_reading.py):
-# the report of the sign-off checks' action, and the target's entries of
-# `known_violations` for the checks that it runs on the process, from its
-# LedareBlockInfo, as listing.bzl writes them for every check. With the
-# report in its runfiles. The layout (`layout`) gives the process.
+# the report of the sign-off checks' action, and the target's extracted
+# exceptions for the checks that it runs on the process, from its
+# LedareBlockInfo. With the report and extracted exceptions in its runfiles.
+# The layout (`layout`) gives the process.
 _signoff_arguments = rule(
     implementation = _signoff_arguments_impl,
     attrs = {
@@ -5318,16 +5505,31 @@ def _children_arguments_impl(ctx):
         if info.spec_file:
             files.append(info.spec_file)
 
-    # Why it has no electromigration check, its target's `unchecked` or
-    # that it has no layout, exempts its children from `cooler`, as each
-    # child's own exempts it.
-    unchecked = info.unchecked if info.layout else {"electromigration": "it has no layout"}
-    args += unchecked_arguments(unchecked, ["electromigration"])
-    passed = _child_arguments(info.children, pdk, lambda file: _rlocationpath(ctx, file), uses = True)
-    out = _arguments_file(ctx, args + passed.args + _other_arguments(target))
+    # A layoutless parent has no electromigration check, which exempts its
+    # children from `cooler`, as an `electromigration` opt-out in its
+    # exceptions file does.
+    if not info.layout:
+        args.append("--no-layout")
+    parent_exempt = not info.layout or not info.spec
+    listed_args = []
+    listed_files = []
+    if not parent_exempt:
+        if info.electromigration_opt_out:
+            listed_args.append("--listed=electromigration|" + _rlocationpath(ctx, info.electromigration_opt_out))
+            listed_files.append(info.electromigration_opt_out)
+        seen_children = {}
+        for child in info.children.values():
+            if child.block in seen_children:
+                continue
+            seen_children[child.block] = True
+            if child.electromigration_opt_out:
+                listed_args.append("--listed-child=%s|electromigration|%s" % (child.block, _rlocationpath(ctx, child.electromigration_opt_out)))
+                listed_files.append(child.electromigration_opt_out)
+    passed = _child_arguments(info.children, pdk, lambda file: _rlocationpath(ctx, file), uses = True, cooler_exempt = parent_exempt)
+    out = _arguments_file(ctx, args + listed_args + passed.args + _other_arguments(target))
     return [DefaultInfo(
         files = depset([out]),
-        runfiles = ctx.runfiles(files = [out] + files + passed.files),
+        runfiles = ctx.runfiles(files = [out] + files + listed_files + passed.files),
     )]
 
 # The children test's arguments, a file of them, one a line, which the test
@@ -5398,8 +5600,9 @@ def _block_checks(
         golden,
         size,
         shard_count,
-        unfinished,
         visibility,
+        unfinished = [],
+        exceptions = None,
         cells_visibility = None,
         layout_generator = None,
         layout_files = [],
@@ -5442,8 +5645,9 @@ def _block_checks(
       size: The size of the layout's golden test, as `ledare_block`'s
         `size` says.
       shard_count: The spec checks' shards, each an action.
-      unfinished: What the block lists that marks it unfinished, by
-        process, as `unfinished` in listing.bzl gives it.
+      unfinished: Processes declared unfinished via `exceptions`, which
+        its GDS there fails to build naming `exceptions`.
+      exceptions: The target's `exceptions` file label, or None.
       visibility: The parameters library's: the block's, or for a block
         that isn't finished, `name_library`'s.
       cells_visibility: `name_cells`'s, the block's `name`'s, which the
@@ -5649,7 +5853,7 @@ def _block_checks(
             name = name + "_" + pdk,
             block = block,
             pdk = pdk,
-            unfinished = unfinished.get(pdk, []),
+            unfinished_exceptions = exceptions if pdk in unfinished else "",
             spec = spec,
             unsimulated = sorted(unsimulated),
         )
@@ -5948,8 +6152,8 @@ def _signoff_table_arguments_impl(ctx):
         args.append("--diagram")
     if info.spec:
         args.append("--spec")
+    args += ["--check=" + check for check in sorted(CHECKS)]
     args += ["--unfinishing=" + check for check, rules in sorted(CHECKS.items()) if rules.unfinished]
-    args += unchecked_arguments(info.unchecked, sorted(CHECKS))
     args += unsimulated_arguments(info.unsimulated)
     args += estimate_reason_arguments(info.declined_estimates, info.estimate_overrides, info.processes)
     args += estimate_figure_arguments(info.estimate_overrides, info.processes)
@@ -5979,8 +6183,13 @@ def _signoff_table_arguments_impl(ctx):
                 found = target[DefaultInfo].files.to_list()
             args += ["--report=%s|%s" % (check, _rlocationpath(ctx, file)) for file in found]
             files += found
-        args += _accepted_arguments(info, pdk, sorted(CHECKS))
-        args += _guideline_arguments(info, pdk)
+        listed = _listed_arguments(ctx, info, pdk, sorted(CHECKS))
+        args += listed.args
+        files += listed.files
+        guideline_file = info.guideline_files.get(pdk)
+        if guideline_file:
+            args.append("--listed-guidelines=" + _rlocationpath(ctx, guideline_file))
+            files.append(guideline_file)
     out = _arguments_file(ctx, args)
     return [DefaultInfo(
         files = depset([out]),
@@ -5991,12 +6200,11 @@ def _signoff_table_arguments_impl(ctx):
 # binary and its launcher read (`@` and its path in the runfiles; see
 # ledare/signoff/table.py): what the block is (its label, whether
 # it has a layout and a spec), the checks whose listed shortfall marks a
-# block unfinished, from `CHECKS`, what its `unchecked` names, and what it
-# takes of Ledare's estimates, with why; then, on
-# each of its processes, every check's report there, the circuit that its
-# layout drew and its entries of `known_violations`, from its
-# LedareBlockInfo, as listing.bzl writes them for every test. With the
-# reports in its runfiles.
+# block unfinished, from `CHECKS`, and what it takes of Ledare's estimates,
+# with why; then, on each of its processes, every check's report there, the
+# circuit that its layout drew and its extracted exceptions and guideline
+# declines, from its LedareBlockInfo. With the reports and extracted
+# exceptions in its runfiles.
 _signoff_table_arguments = rule(
     implementation = _signoff_table_arguments_impl,
     attrs = {
@@ -6092,6 +6300,7 @@ def _signoff_table(name, block, processes, reports):
 # private to its package. Blocks use the macros.
 rules_for_tests = struct(
     block = _block,
+    exceptions_extract = _exceptions_extract,
     parameters_descriptors = _parameters_descriptors,
     spec_check_report = _spec_check_report,
     block_parameters = _block_parameters,

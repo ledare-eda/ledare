@@ -1,0 +1,104 @@
+# proto-file: ledare/exceptions.proto
+# proto-message: ledare.Exceptions
+
+# Accepted check shortfalls and guideline declines for the voltage divider
+# (`voltage_divider`), its even-chain variant (`voltage_divider_units2_2`), and
+# their procedural-layout counterparts (`voltage_divider_procedural`,
+# `voltage_divider_units2_2_procedural`).
+
+target: "voltage_divider"
+target: "voltage_divider_units2_2"
+target: "voltage_divider_procedural"
+target: "voltage_divider_units2_2_procedural"
+
+# The rules of the units' group that the chain falls short of, as the matching
+# test measures its strips (decisions/verification.md, "A group of resistors or
+# of capacitors is measured by the same rules, ..."): each member is one unit
+# of the chain, so the legs' ratio, which the spec holds, is the units' sum,
+# which no rule of the group reads.
+known_violation {
+  check: "matching"
+  why: "the chain turns every other unit over, so that each meets the next at "
+       "the end they share: each member, one unit, carries its current one "
+       "way, its neighbours the other"
+  item {
+    name: "R0/R1/R2/R3: current direction"
+    target: "voltage_divider_units2_2"
+    target: "voltage_divider_units2_2_procedural"
+  }
+  item {
+    name: "R0/R1/R2: current direction"
+    target: "voltage_divider"
+    target: "voltage_divider_procedural"
+  }
+}
+
+known_violation {
+  check: "matching"
+  why: "the row has no dummy strips at its ends, which would be resistors of "
+       "the schematic (layout_coverage.md, \"Dummy resistors\")"
+  item {
+    name: "R0/R1/R2/R3: dummies"
+    target: "voltage_divider_units2_2"
+    target: "voltage_divider_units2_2_procedural"
+  }
+  item {
+    name: "R0/R1/R2: dummies"
+    target: "voltage_divider"
+    target: "voltage_divider_procedural"
+  }
+}
+
+known_violation {
+  check: "matching"
+  why: "each member is one unit, which no order of the row interdigitates with "
+       "another"
+  item {
+    name: "R0/R1/R2/R3: interdigitation"
+    target: "voltage_divider_units2_2"
+    target: "voltage_divider_units2_2_procedural"
+  }
+  item {
+    name: "R0/R1/R2: interdigitation"
+    target: "voltage_divider"
+    target: "voltage_divider_procedural"
+  }
+}
+
+# The units' width against GF180MCU's MP.9 and Ledare's rough estimate on
+# sky130A (docs/layout_coverage.md, "Unit resistors side by side").
+guideline_decline {
+  check: "matching"
+  pdk: "gf180mcuD"
+  why: "the units are 1 um wide, poly_high's least, half MP.9's twice it; "
+       "units 2 um wide, of the same resistance, would be twice as long, 12 um"
+  item {
+    name: "R0/R1/R2/R3: non-minimum size"
+    target: "voltage_divider_units2_2"
+    target: "voltage_divider_units2_2_procedural"
+  }
+  item {
+    name: "R0/R1/R2: non-minimum size"
+    target: "voltage_divider"
+    target: "voltage_divider_procedural"
+  }
+}
+
+guideline_decline {
+  check: "matching"
+  pdk: "sky130A"
+  why: "the strips are 0.35 um wide, the least of sky130A's res_high_po, "
+       "against the 0.70 um of Ledare's rough estimate, GF180MCU's MP.9; "
+       "SKY130 publishes res_high_po in five widths, 0.35, 0.69, 1.41, 2.85 "
+       "and 5.73 um, of which the descriptor offers only the 0.35 um class"
+  item {
+    name: "R0/R1/R2/R3: non-minimum size"
+    target: "voltage_divider_units2_2"
+    target: "voltage_divider_units2_2_procedural"
+  }
+  item {
+    name: "R0/R1/R2: non-minimum size"
+    target: "voltage_divider"
+    target: "voltage_divider_procedural"
+  }
+}

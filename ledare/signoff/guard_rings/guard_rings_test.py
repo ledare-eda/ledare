@@ -21,6 +21,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from ledare import exceptions_pb2
 from ledare.layout import layout as layout_module
 from ledare.layout import subcells
 from ledare.layout.cell import Cell, Shape
@@ -676,9 +677,9 @@ class SignoffTestTest(unittest.TestCase):
     item; a decline of an item that doesn't fall short is refused."""
 
     def setUp(self) -> None:
-        directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        self.report = directory / "signoff_report.binpb"
-        self.outputs = directory / "outputs"
+        self.directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.report = self.directory / "signoff_report.binpb"
+        self.outputs = self.directory / "outputs"
         self.outputs.mkdir()
         block, cell = _drawn(GF180, gap=2000)
         found = main.measure(cell.library(GF180.name), block.package, GF180)
@@ -686,28 +687,48 @@ class SignoffTestTest(unittest.TestCase):
         # The fixture's other shortfalls, its rows' unbutted sources, its
         # rings' metal at its least and the Us of their outlines, which
         # aren't the subject here.
-        self.others = sorted(
+        self.others: list[tuple[str, str, float | None, str]] = sorted(
             {
-                f"--known={f.hazard}|{f.item}|"
-                f"{round(f.value) if f.hazard in answers_reading.COUNTED else ''}"
-                "|not the subject"
+                (
+                    f.hazard,
+                    f.item,
+                    float(round(f.value))
+                    if f.hazard in answers_reading.COUNTED
+                    else None,
+                    "not the subject",
+                )
                 for f in found.findings
                 if answers_reading.falls_short(f)
                 and (f.hazard != "guard_rings" or f.item.endswith(" width"))
-            }
+            },
+            key=lambda e: (e[0], e[1]),
         )
 
-    def _test(self, *arguments: str) -> tuple[int, str]:
-        printed = io.StringIO()
-        with (
-            mock.patch.dict(
-                os.environ, {"TEST_UNDECLARED_OUTPUTS_DIR": str(self.outputs)}
-            ),
-            contextlib.redirect_stdout(printed),
-        ):
-            code = answers_reading.main(
-                ["signoff", f"--report={self.report}", *self.others, *arguments]
+    def _test(self, *entries: tuple[str, str, float | None, str]) -> tuple[int, str]:
+        by_check: dict[str, exceptions_pb2.CheckExceptions] = {}
+        for check, item, at_most, why in (*self.others, *entries):
+            message = by_check.setdefault(
+                check, exceptions_pb2.CheckExceptions(check=check)
             )
+            added = message.items.add(name=item, why=why)
+            if at_most is not None:
+                added.at_most = at_most
+        listed: list[str] = []
+        with tempfile.TemporaryDirectory(dir=self.directory) as listed_dir:
+            for check, message in by_check.items():
+                path = Path(listed_dir) / f"{check}.binpb"
+                path.write_bytes(message.SerializeToString())
+                listed.append(f"--listed={check}|{path}")
+            printed = io.StringIO()
+            with (
+                mock.patch.dict(
+                    os.environ, {"TEST_UNDECLARED_OUTPUTS_DIR": str(self.outputs)}
+                ),
+                contextlib.redirect_stdout(printed),
+            ):
+                code = answers_reading.main(
+                    ["signoff", f"--report={self.report}", *listed]
+                )
         return code, " ".join(printed.getvalue().split())
 
     def test_an_undeclined_room_fails(self) -> None:
@@ -716,13 +737,13 @@ class SignoffTestTest(unittest.TestCase):
         self.assertIn("guard_rings: nring: top room", printed)
 
     def test_a_declined_room_passes(self) -> None:
-        code, printed = self._test("--known=guard_rings|nring: top room||a test's")
+        code, printed = self._test(("guard_rings", "nring: top room", None, "a test's"))
         self.assertEqual(code, 0, printed)
 
     def test_a_stale_decline_is_refused(self) -> None:
         code, printed = self._test(
-            "--known=guard_rings|nring: top room||a test's",
-            "--known=guard_rings|nring: left room||a stale one",
+            ("guard_rings", "nring: top room", None, "a test's"),
+            ("guard_rings", "nring: left room", None, "a stale one"),
         )
         self.assertEqual(code, 1, printed)
         self.assertIn("guard_rings's nring: left room", printed)

@@ -39,6 +39,7 @@ py_test(
     deps = [
         ":check",
         ":mirror",
+        "//ledare:exceptions_py_pb2",
         "//ledare:parameters_py_pb2",
         "//ledare:units",
         "//ledare/circuit:circuit_py_pb2",

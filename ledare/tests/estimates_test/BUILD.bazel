@@ -11,19 +11,6 @@ load(":pool_estimates.bzl", "pool_estimates_tests")
 
 package(default_testonly = True)
 
-# What a test of a report of the resistor's, or of a block that places it,
-# reads it with (resistor_report_test.py).
-_SINGLE_CUT_DECLINES = {
-    "transistor": {
-        "sky130A": {"redundant_cuts": {
-            "b: mcon": {
-                "at_most": 2,
-                "why": "the least NMOS's source and drain hold one cut each",
-            },
-        }},
-    },
-}
-
 _REPORT_TEST_DEPS = [
     ":resistor",
     "//ledare/pdk",
@@ -309,10 +296,6 @@ py_proto_library(
     deps = [":transistor_proto"],
 )
 
-# Why the transistor's checks of what no bench simulates have nothing to
-# read: its spec declares no DC state and no activity.
-_NOTHING_TO_READ = "a test block, which no bench biases or drives: its spec declares no DC state and no activity"
-
 # A transistor on sky130A whose sign-off checks hold Ledare's estimates of
 # what SkyWater doesn't publish (ledare/pdk/sky130A_estimates.txtpb):
 # it declines the well bias's, which its body is on all the same, so that
@@ -334,8 +317,8 @@ ledare_block(
         "value": 5,
         "why": "a test of an override of a check's figure, stricter than the estimate",
     }}},
+    exceptions = "transistor_exceptions.txtpb",
     generator = "transistor:transistor",
-    guideline_declines = _SINGLE_CUT_DECLINES["transistor"],
     layout_py = "transistor:transistor_layout",
     parameters = {"sky130A": {
         "l": {"um": 0.15},
@@ -349,13 +332,6 @@ ledare_block(
         spec = "transistor.spec",
         types = [],
     ),
-    unchecked = {
-        "electromigration": _NOTHING_TO_READ,
-        "hot_carriers": _NOTHING_TO_READ,
-        "narrow_poly": _NOTHING_TO_READ,
-        "poly_currents": _NOTHING_TO_READ,
-        "voltages": _NOTHING_TO_READ,
-    },
     deps = [":transistor_py_pb2"],
 )
 
@@ -452,7 +428,7 @@ rendered_table_test(
 rendered_table_test(
     name = "transistor_signoff_table_test",
     lines = [
-        "## sky130A guidelines: 11 OK (1 against Ledare's estimate), 3 Unchecked, 1 Not OK",
+        "## sky130A guidelines: 11 OK (1 against Ledare's estimate), 3 Unchecked, 1 Not followed",
         "| Well bias: Unchecked | Ledare's rough estimate declined, as its BUILD.bazel lists: a test of a decline of a check's figure, with $ and \\| in its reason | Ledare's rough estimate, from another PDK's rule, GF180MCU's LU.9 and LU.10, as SkyWater's latch-up rules are under NDA (known_issues, \"Latchup and soft design rules\"); for reliability |",
     ],
     parts = [

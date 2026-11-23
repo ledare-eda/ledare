@@ -5,83 +5,16 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:block_info_test.bzl", "block_info_test")
 load("//ledare:layout_check_test.bzl", "check_arguments_test", "gds_test", "layout_action_test")
 load("//ledare:ledare.bzl", "layout_golden_test", "ledare_block", "ledare_variant", "rules_for_tests", "simulation_schedule", "spec_of_data")
+load("//ledare:listing.bzl", "CHECKS")
 load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV")
 load("//ledare:spec_check_test.bzl", "spec_runner_report_test", "spec_runner_simulations_test", "spec_simulations_test")
 load("//ledare/layout:layout.bzl", "block_layout", "layout_gds")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/spec:simulation.bzl", "spec_simulations", "symmetry_simulations")
 load("//ledare/tables:tables.bzl", "rendered_table_test")
-load("//ledare/tests/known_failure_test:parent.bzl", "NOTHING_TO_READ", "PARENT_SINGLE_CUTS")
 load(":known_failure_test.bzl", "fails_to_build_test", "violations")
 
 package(default_testonly = True)
-
-# The mismatched block's M1 and M2, of one finger, mirror images, their
-# sources on their bodies at their row's outer ends, which no tap butts: a
-# fixture whose subject isn't the butted taps (gf180mcuD's LU.8,
-# ledare/signoff/butted_taps/butted_taps.py).
-_UNBUTTED = {
-    "M1": {"why": "a fixture whose subject isn't the butted taps"},
-    "M2": {"why": "a fixture whose subject isn't the butted taps"},
-}
-
-_SINGLE_CUT_DECLINES = {
-    "mismatched": {
-        "gf180mcuD": {
-            "butted_taps": _UNBUTTED,
-            "redundant_cuts": {
-                "a: via1": {
-                    "at_most": 1,
-                    "why": "the lowering finds no room for a second cut at their vias",
-                },
-                "a: via2": {
-                    "at_most": 1,
-                    "why": "the lowering finds no room for a second cut at their vias",
-                },
-                "b: via1": {
-                    "at_most": 1,
-                    "why": "the lowering finds no room for a second cut at their vias",
-                },
-                "b: via2": {
-                    "at_most": 1,
-                    "why": "the lowering finds no room for a second cut at their vias",
-                },
-            },
-        },
-    },
-    "mismatched_parent": PARENT_SINGLE_CUTS,
-    "mismatched_parent_kept": PARENT_SINGLE_CUTS,
-    "unfinished": {
-        "gf180mcuD": {
-            # Its source, at its row's end, which no tap butts.
-            "butted_taps": {"M1": _UNBUTTED["M1"]},
-            "redundant_cuts": {
-                "b: contact": {
-                    "at_most": 1,
-                    "why": "the least NMOS's source and drain hold one cut each",
-                },
-                "d: contact": {
-                    "at_most": 1,
-                    "why": "the least NMOS's source and drain hold one cut each",
-                },
-            },
-        },
-        "sky130A": {"redundant_cuts": {
-            "b: mcon": {
-                "at_most": 1,
-                "why": "the least NMOS's source and drain hold one cut each",
-            },
-            "d: mcon": {
-                "at_most": 1,
-                "why": "the least NMOS's source and drain hold one cut each",
-            },
-        }},
-    },
-}
-
-# Why a test block's electromigration and voltage tests check nothing
-# (parent.bzl, which ./elsewhere's variant of the parent reads too).
-_NOTHING_TO_READ = NOTHING_TO_READ
 
 proto_library(
     name = "unfinished_proto",
@@ -99,24 +32,6 @@ py_proto_library(
     deps = [":unfinished_proto"],
 )
 
-# What the unfinished block's parameters on gf180mcuD make it break, each a
-# shortfall that a foundry or its use rejects, which marks it unfinished:
-# the antenna rules, under the hazard's key, as gf180mcuD's answer to it
-# names the rule of its KLayout deck; DRC's width rule of m1; the tap
-# distance, a foundry's rule that its deck doesn't code, which Ledare's
-# check holds; and the spec after layout. Its tests pass, each only by its
-# own check's entries (reports_test, below, and its signoff test), but its
-# `name` and its GDS there fail to build, printing them.
-_UNFINISHED = {
-    "antenna": {"ANT.16_i_ANT.2": {"why": "a test of a listed antenna: the gate on 300 um of m1"}},
-    "drc": {"M1.1": {"why": "a test of a listed DRC violation: a stub narrower than m1's least"}},
-    "postlayout": {"schematic_only: unextracted": {"why": "a test of a listed post-layout shortfall, with $ and | and ' in its reason"}},
-    "tap_distance": {"M1": {
-        "at_most": 1.3,
-        "why": "a test of a listed tap distance: an n-well between the transistor and its tap",
-    }},
-}
-
 # A block that lists what marks it unfinished on gf180mcuD, and what that
 # blocks; on sky130A it breaks nothing, so its GDS there builds, but its
 # `name` fails on every process. Its spec falls short after layout alone by
@@ -129,9 +44,8 @@ ledare_block(
     srcs = [
         "unfinished.py",
     ],
+    exceptions = "unfinished_exceptions.txtpb",
     generator = "unfinished:unfinished",
-    guideline_declines = _SINGLE_CUT_DECLINES["unfinished"],
-    known_violations = {"gf180mcuD": _UNFINISHED},
     layout_py = "unfinished:unfinished_layout",
     # Its least gate on each process: 0.36 by 0.28 um, as the rows draw it
     # on gf180mcuD, on 300 um of m1, about 8 of ANT.2's limit, with a stub
@@ -174,13 +88,7 @@ ledare_block(
         spec = "unfinished.spec",
         types = [],
     ),
-    unchecked = {
-        "electromigration": _NOTHING_TO_READ,
-        "hot_carriers": _NOTHING_TO_READ,
-        "narrow_poly": _NOTHING_TO_READ,
-        "poly_currents": _NOTHING_TO_READ,
-        "voltages": _NOTHING_TO_READ,
-    },
+    unfinished = ["gf180mcuD"],
     deps = [":unfinished_py_pb2"],
 )
 
@@ -191,65 +99,33 @@ py_library(
     deps = [":unfinished"],
 )
 
-# Its `name` fails to build, naming its entries, on gf180mcuD, by check,
-# then item.
-_UNFINISHED_ENTRIES = "antenna's ANT.16_i_ANT.2 (a test of a listed antenna: the gate on 300 um of m1), drc's M1.1 (a test of a listed DRC violation: a stub narrower than m1's least), postlayout's schematic_only: unextracted (a test of a listed post-layout shortfall, with $ and | and ' in its reason), tap_distance's M1 (a test of a listed tap distance: an n-well between the transistor and its tap)"
-
+# Its `name` and `name_schematic` fail to build, naming its exceptions file.
 fails_to_build_test(
     name = "parent_test",
-    message = "//ledare/tests/known_failure_test:unfinished is unfinished: its BUILD.bazel lists what a foundry or its use rejects, on gf180mcuD " + _UNFINISHED_ENTRIES + ", so no other block can use it until that is fixed; see known_violations in its BUILD.bazel. (Scratch code and framework_tests can use :unfinished_library.)",
+    message = "//ledare/tests/known_failure_test:unfinished is unfinished on gf180mcuD: its exceptions file, unfinished_exceptions.txtpb, lists what a foundry or its use rejects, so no other block can use it until that is fixed. (Scratch code and framework_tests can use :unfinished_library.)",
     target_under_test = ":parent",
+)
+
+fails_to_build_test(
+    name = "unfinished_schematic_unusable_test",
+    message = "//ledare/tests/known_failure_test:unfinished is unfinished on gf180mcuD: its exceptions file, unfinished_exceptions.txtpb, lists what a foundry or its use rejects, so no other block can use it until that is fixed. (Scratch code and framework_tests can use :unfinished_library_schematic.)",
+    target_under_test = ":unfinished_schematic",
 )
 
 # A block whose layout falls short of its matched group's level on purpose:
 # its `mismatched_gf180mcuD_matching` and `mismatched_gf180mcuD_symmetry`
 # tests pass only if the rules that fall short are those listed, each test
-# reading its own checks' (the symmetry test `symmetry` and `drops`), with
-# the group named with its members in either order; and its spec refuses DC
-# states, so its target names the drops of its group, which asks for them,
-# in `unchecked`. mismatched_symmetry_arguments_test checks that each
-# reason reaches a test whole.
-_MISMATCHES = {
-    "matching": {
-        "M2/M1: common centroid": {"why": "a test of known mismatches: the pair's halves side by side"},
-        "M2/M1: current direction": {"why": "the pair shares its source, between its halves"},
-        "M2/M1: dummies": {"why": "nothing beside the row's ends"},
-        "M2/M1: interdigitation": {"why": "the same as common centroid, with $ and | and ' in its reason"},
-        "M2/M1: non-minimum size": {"why": "a test of known mismatches at the least length"},
-    },
-    "symmetry": {
-        "M2/M1: same coupling": {"why": "side by side, the halves' drains couple unalike to the source they share"},
-    },
-}
-
-_NO_ELECTROMIGRATION = "a test block, whose spec refuses DC states, with $ and | and ' in its reason"
-
-_NO_DROPS = "a test block, whose spec refuses DC states, with $ and | and ' in its reason too"
-
-_NO_VOLTAGES = "a test block, whose spec refuses DC states and activities, with $ and | and ' in its reason as well"
-
-_ORIGINAL_GUIDELINES_MISMATCHED = {"gf180mcuD": {"matching": {
-    "M2/M1: non-minimum size": _MISMATCHES["matching"]["M2/M1: non-minimum size"],
-}}}
-
+# reading its own checks' extracted exception files (the symmetry test
+# `symmetry` and `drops`), with the group named with its members in either
+# order; and its spec refuses DC states, so its exceptions file opts out of
+# the drops of its group, which asks for them.
 ledare_block(
     name = "mismatched",
     srcs = [
         "mismatched.py",
     ],
+    exceptions = "mismatched_exceptions.txtpb",
     generator = "mismatched:mismatched",
-    guideline_declines = {
-        pdk: _ORIGINAL_GUIDELINES_MISMATCHED.get(pdk, {}) | _SINGLE_CUT_DECLINES["mismatched"].get(pdk, {})
-        for pdk in [
-            "gf180mcuD",
-            "sky130A",
-        ]
-        if pdk in _ORIGINAL_GUIDELINES_MISMATCHED or pdk in _SINGLE_CUT_DECLINES["mismatched"]
-    },
-    known_violations = {"gf180mcuD": {
-        "matching": {item: entry for item, entry in _MISMATCHES["matching"].items() if not item.endswith(": non-minimum size")},
-        "symmetry": _MISMATCHES["symmetry"],
-    }},
     layout = "mismatched.stk",
     parameters_files = {"gf180mcuD": "parameters/gf180mcuD.txtpb"},
     spec = spec_of_data(
@@ -260,21 +136,6 @@ ledare_block(
         spec = "mismatched.spec",
         types = [],
     ),
-    # Its electromigration, voltage, hot carrier and poly tests report them
-    # as unchecked, and its symmetry test its drops, each with its reason as
-    # written (mismatched_electromigration_arguments_test,
-    # mismatched_voltages_arguments_test, mismatched_pool_arguments_test_*,
-    # mismatched_symmetry_arguments_test). It has no resistor and no n-well
-    # on a net, which its resistor current and high-voltage wells' tests
-    # would hold, and so lists neither.
-    unchecked = {
-        "drops": _NO_DROPS,
-        "electromigration": _NO_ELECTROMIGRATION,
-        "hot_carriers": _NO_VOLTAGES,
-        "narrow_poly": _NO_VOLTAGES,
-        "poly_currents": _NO_VOLTAGES,
-        "voltages": _NO_VOLTAGES,
-    },
 )
 
 # The tests of the block's checks, on the reports that its actions wrote,
@@ -332,6 +193,7 @@ py_test(
     # None of the block's code: the tests read the reports alone, and DRC's
     # the PDKs' sign-off files, by which it tells a hazard's rules.
     deps = [
+        "//ledare:exceptions_py_pb2",
         "//ledare/pdk:gf180mcuD_signoff",
         "//ledare/pdk:sky130A_signoff",
         "//ledare/signoff:answers_reading",
@@ -366,11 +228,8 @@ ledare_block(
         "mismatched_parent.py",
     ],
     children = {"mismatched": ":mismatched"},
+    exceptions = "mismatched_parent_exceptions.txtpb",
     generator = "mismatched_parent:mismatched_parent",
-    guideline_declines = _SINGLE_CUT_DECLINES["mismatched_parent"],
-    known_violations = {"gf180mcuD": {"matching": {"X1:M2/M1: no unrelated conductors": {
-        "why": "a test of what a parent adds: the wire of b across M1's gate",
-    }}}},
     layout_py = "mismatched_parent:mismatched_parent_layout",
     # None of its own: its child's are all its parameters.
     parameters = {"gf180mcuD": {}},
@@ -382,13 +241,6 @@ ledare_block(
         spec = "mismatched_parent.spec",
         types = [],
     ),
-    unchecked = {
-        "electromigration": _NOTHING_TO_READ,
-        "hot_carriers": _NOTHING_TO_READ,
-        "narrow_poly": _NOTHING_TO_READ,
-        "poly_currents": _NOTHING_TO_READ,
-        "voltages": _NOTHING_TO_READ,
-    },
     # For ./elsewhere's variant of it.
     visibility = ["//ledare/tests/known_failure_test/elsewhere:__pkg__"],
     deps = [":mismatched_parent_py_pb2"],
@@ -416,10 +268,14 @@ block_info_test(
     # The cells that the child's layout action drew, which the parent's
     # places, from the child's `mismatched_cells`.
     children_cells = {"mismatched": ["gf180mcuD=ledare/tests/known_failure_test/mismatched_gf180mcuD_cells.binpb"]},
+    electromigration_opt_out = "ledare/tests/known_failure_test/mismatched_parent_exceptions/electromigration_opt_out.binpb",
+    exceptions = {"gf180mcuD": [
+        "electromigration=ledare/tests/known_failure_test/mismatched_parent_exceptions/gf180mcuD/electromigration.binpb",
+        "matching=ledare/tests/known_failure_test/mismatched_parent_exceptions/gf180mcuD/matching.binpb",
+        "redundant_cuts=ledare/tests/known_failure_test/mismatched_parent_exceptions/gf180mcuD/redundant_cuts.binpb",
+    ]},
     generator = "ledare.tests.known_failure_test.mismatched_parent:mismatched_parent",
-    known_violations = json.encode({"gf180mcuD": {"matching": {"X1:M2/M1: no unrelated conductors": {
-        "why": "a test of what a parent adds: the wire of b across M1's gate",
-    }}}}),
+    guideline_files = {"gf180mcuD": "ledare/tests/known_failure_test/mismatched_parent_exceptions/gf180mcuD/guidelines.binpb"},
     layout = "ledare.tests.known_failure_test.mismatched_parent:mismatched_parent_layout",
     parameters_files = {"gf180mcuD": "ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_parameters.txtpb"},
     processes = ["gf180mcuD"],
@@ -433,20 +289,30 @@ block_info_test(
     spec = "ledare.spec.data_spec:_main/ledare/tests/known_failure_test/mismatched_parent_hooks_spec.binpb",
     symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
     target_under_test = ":mismatched_parent",
-    unchecked = {
-        "electromigration": _NOTHING_TO_READ,
-        "hot_carriers": _NOTHING_TO_READ,
-        "narrow_poly": _NOTHING_TO_READ,
-        "poly_currents": _NOTHING_TO_READ,
-        "voltages": _NOTHING_TO_READ,
-    },
+    validations = ["ledare/tests/known_failure_test/mismatched_parent_exceptions/electromigration_opt_out.binpb"],
 )
 
 block_info_test(
     name = "unfinished_block_info_test",
     block = "//ledare/tests/known_failure_test:unfinished",
+    electromigration_opt_out = "ledare/tests/known_failure_test/unfinished_exceptions/electromigration_opt_out.binpb",
+    exceptions = {
+        "gf180mcuD": [
+            "antenna=ledare/tests/known_failure_test/unfinished_exceptions/gf180mcuD/antenna.binpb",
+            "drc=ledare/tests/known_failure_test/unfinished_exceptions/gf180mcuD/drc.binpb",
+            "postlayout=ledare/tests/known_failure_test/unfinished_exceptions/gf180mcuD/postlayout.binpb",
+            "tap_distance=ledare/tests/known_failure_test/unfinished_exceptions/gf180mcuD/tap_distance.binpb",
+        ],
+        "sky130A": [
+            "drc=ledare/tests/known_failure_test/unfinished_exceptions/sky130A/drc.binpb",
+            "redundant_cuts=ledare/tests/known_failure_test/unfinished_exceptions/sky130A/redundant_cuts.binpb",
+        ],
+    },
     generator = "ledare.tests.known_failure_test.unfinished:unfinished",
-    known_violations = json.encode({"gf180mcuD": _UNFINISHED}),
+    guideline_files = {
+        "gf180mcuD": "ledare/tests/known_failure_test/unfinished_exceptions/gf180mcuD/guidelines.binpb",
+        "sky130A": "ledare/tests/known_failure_test/unfinished_exceptions/sky130A/guidelines.binpb",
+    },
     layout = "ledare.tests.known_failure_test.unfinished:unfinished_layout",
     parameters_files = {
         "gf180mcuD": "ledare/tests/known_failure_test/unfinished_gf180mcuD_parameters.txtpb",
@@ -468,13 +334,7 @@ block_info_test(
     spec = "ledare.spec.data_spec:_main/ledare/tests/known_failure_test/unfinished_hooks_spec.binpb",
     symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
     target_under_test = ":unfinished_library",
-    unchecked = {
-        "electromigration": _NOTHING_TO_READ,
-        "hot_carriers": _NOTHING_TO_READ,
-        "narrow_poly": _NOTHING_TO_READ,
-        "poly_currents": _NOTHING_TO_READ,
-        "voltages": _NOTHING_TO_READ,
-    },
+    validations = ["ledare/tests/known_failure_test/unfinished_exceptions/electromigration_opt_out.binpb"],
 )
 
 # The GDS of a target whose spec checks leave its Monte Carlo out
@@ -493,12 +353,26 @@ fails_to_build_test(
     target_under_test = ":unsimulated_gf180mcuD_gds",
 )
 
-# Its GDS fails to build where it is unfinished, printing the entries
-# there, and builds where it isn't, for other packages, as a finished
-# block's does.
+# The GDS of a target whose exceptions file marks it unfinished on the
+# process (`unfinished_exceptions`) fails to build, naming the file.
+layout_gds(
+    name = "unfinished_exceptions_gf180mcuD_gds",
+    layout = ":mismatched_gf180mcuD_layout",
+    tags = ["manual"],
+    unfinished_exceptions = "mismatched_exceptions.txtpb",
+)
+
+fails_to_build_test(
+    name = "unfinished_exceptions_gds_test",
+    message = "//ledare/tests/known_failure_test:mismatched is unfinished on gf180mcuD: its exceptions file, mismatched_exceptions.txtpb, lists what a foundry or its use rejects, so its layout can't be used until that is fixed",
+    target_under_test = ":unfinished_exceptions_gf180mcuD_gds",
+)
+
+# Its GDS fails to build where it is unfinished, naming its exceptions file,
+# and builds where it isn't, for other packages, as a finished block's does.
 fails_to_build_test(
     name = "gds_test",
-    message = "//ledare/tests/known_failure_test:unfinished is unfinished on gf180mcuD: its BUILD.bazel lists what a foundry or its use rejects, " + _UNFINISHED_ENTRIES + ", so its layout can't be used until that is fixed",
+    message = "//ledare/tests/known_failure_test:unfinished is unfinished on gf180mcuD: its exceptions file, unfinished_exceptions.txtpb, lists what a foundry or its use rejects, so its layout can't be used until that is fixed",
     target_under_test = ":unfinished_gf180mcuD_gds",
 )
 
@@ -506,6 +380,7 @@ gds_test(
     name = "unfinished_sky130A_gds_test",
     gds = "ledare/tests/known_failure_test/unfinished_sky130A.gds",
     target_under_test = ":unfinished_sky130A_gds",
+    validations = ["ledare/tests/known_failure_test/unfinished_exceptions/electromigration_opt_out.binpb"],
 )
 
 # A spec check's reports and simulations, which its rules build from the
@@ -815,11 +690,14 @@ check_arguments_test(
         "--report=_main/ledare/tests/known_failure_test/unfinished_gf180mcuD_drc_report.binpb",
         "--files=_main/ledare/tests/known_failure_test/unfinished_gf180mcuD_drc_files",
         "--signoff-report=_main/ledare/tests/known_failure_test/unfinished_gf180mcuD_signoff_report.binpb",
-        "--known=drc|M1.1||" + _UNFINISHED["drc"]["M1.1"]["why"],
-        "--known=antenna|ANT.16_i_ANT.2||" + _UNFINISHED["antenna"]["ANT.16_i_ANT.2"]["why"],
+        "--listed=drc|_main/ledare/tests/known_failure_test/unfinished_exceptions/gf180mcuD/drc.binpb",
+        "--listed=antenna|_main/ledare/tests/known_failure_test/unfinished_exceptions/gf180mcuD/antenna.binpb",
+        "--listed-guidelines=_main/ledare/tests/known_failure_test/unfinished_exceptions/gf180mcuD/guidelines.binpb",
     ],
     files = [
         "--files",
+        "--listed",
+        "--listed-guidelines",
         "--report",
         "--signoff-report",
     ],
@@ -833,41 +711,47 @@ check_arguments_test(
         "--report=_main/ledare/tests/known_failure_test/unfinished_sky130A_drc_report.binpb",
         "--files=_main/ledare/tests/known_failure_test/unfinished_sky130A_drc_files",
         "--signoff-report=_main/ledare/tests/known_failure_test/unfinished_sky130A_signoff_report.binpb",
+        "--listed=drc|_main/ledare/tests/known_failure_test/unfinished_exceptions/sky130A/drc.binpb",
+        "--listed=antenna|_main/ledare/tests/known_failure_test/unfinished_exceptions/sky130A/antenna.binpb",
+        "--listed-guidelines=_main/ledare/tests/known_failure_test/unfinished_exceptions/sky130A/guidelines.binpb",
     ],
     files = [
         "--files",
+        "--listed",
+        "--listed-guidelines",
         "--report",
         "--signoff-report",
     ],
     target_under_test = ":unfinished_sky130A_drc_arguments",
 )
 
-# The spec test's after layout: the check's reports, and what the block
-# lists for `postlayout` on the process, its reason whole, `$`, `|` and `'`
-# included; on sky130A the reports alone.
+# The spec test's after layout: the check's reports, and the target's
+# extracted `postlayout` exceptions file on the process.
 check_arguments_test(
     name = "unfinished_postlayout_arguments_test",
     arguments = [
         "_main/ledare/tests/known_failure_test/unfinished_gf180mcuD_postlayout_report_0.txtpb",
-        "--known=postlayout|schematic_only: unextracted||" + _UNFINISHED["postlayout"]["schematic_only: unextracted"]["why"],
+        "--listed=postlayout|_main/ledare/tests/known_failure_test/unfinished_exceptions/gf180mcuD/postlayout.binpb",
     ],
-    files = [],
+    files = ["--listed"],
     target_under_test = ":unfinished_gf180mcuD_postlayout_arguments",
 )
 
 check_arguments_test(
     name = "unfinished_sky130A_postlayout_arguments_test",
-    arguments = ["_main/ledare/tests/known_failure_test/unfinished_sky130A_postlayout_report_0.txtpb"],
-    files = [],
+    arguments = [
+        "_main/ledare/tests/known_failure_test/unfinished_sky130A_postlayout_report_0.txtpb",
+        "--listed=postlayout|_main/ledare/tests/known_failure_test/unfinished_exceptions/sky130A/postlayout.binpb",
+    ],
+    files = ["--listed"],
     target_under_test = ":unfinished_sky130A_postlayout_arguments",
 )
 
-# The sign-off table's: what the block is, the checks whose listed shortfall
-# marks a block unfinished, and what its `unchecked` names; then on each
-# process every check's report, which the table's binary and launcher read, the
-# spec's before layout first and after it last, DRC's with its files, the
-# layout's circuit, and what the block lists there for every check, each
-# reason whole: on gf180mcuD its entries, on sky130A none.
+# The sign-off table's: what the block is and the checks whose listed
+# shortfall marks a block unfinished; then on each process every check's
+# report, which the table's binary and launcher read, the spec's before
+# layout first and after it last, DRC's with its files, the layout's
+# circuit, and the extracted exception and guideline files on that process.
 _TABLE_REPORTS = [
     ("spec", "report_0.txtpb"),
     ("drc", "drc_report.binpb"),
@@ -895,48 +779,33 @@ check_arguments_test(
         "--block=//ledare/tests/known_failure_test:unfinished",
         "--layout",
         "--spec",
+    ] + [
+        "--check=" + check
+        for check in sorted(CHECKS)
+    ] + [
         "--unfinishing=antenna",
         "--unfinishing=device_sizes",
         "--unfinishing=drc",
         "--unfinishing=postlayout",
         "--unfinishing=tap_distance",
     ] + [
-        "--unchecked=%s|%s" % (check, _NOTHING_TO_READ)
-        for check in ("electromigration", "hot_carriers", "narrow_poly", "poly_currents", "voltages")
-    ] + ["--process=gf180mcuD"] + [
-        "--report=%s|_main/ledare/tests/known_failure_test/unfinished_gf180mcuD_%s" % (check, file)
-        for check, file in _TABLE_REPORTS
-    ] + [
-        "--known=%s|%s|%s|%s" % (
-            check,
-            item,
-            entry.get("at_most", ""),
-            entry["why"],
-        )
-        for check, items in sorted(_UNFINISHED.items())
-        for item, entry in items.items()
-    ] + [
-        # Its guideline declines, by check, after its known violations.
-        "--known=butted_taps|M1||" + _UNBUTTED["M1"]["why"],
-    ] + [
-        "--known=redundant_cuts|%s|%s|%s" % (
-            item,
-            entry["at_most"],
-            entry["why"],
-        )
-        for item, entry in _SINGLE_CUT_DECLINES["unfinished"]["gf180mcuD"]["redundant_cuts"].items()
-    ] + ["--process=sky130A"] + [
-        "--report=%s|_main/ledare/tests/known_failure_test/unfinished_sky130A_%s" % (check, file)
-        for check, file in _TABLE_REPORTS
-    ] + [
-        "--known=redundant_cuts|%s|%s|%s" % (
-            item,
-            entry["at_most"],
-            entry["why"],
-        )
-        for item, entry in _SINGLE_CUT_DECLINES["unfinished"]["sky130A"]["redundant_cuts"].items()
+        arg
+        for pdk in ("gf180mcuD", "sky130A")
+        for arg in ["--process=" + pdk] + [
+            "--report=%s|_main/ledare/tests/known_failure_test/unfinished_%s_%s" % (check, pdk, file)
+            for check, file in _TABLE_REPORTS
+        ] + [
+            "--listed=%s|_main/ledare/tests/known_failure_test/unfinished_exceptions/%s/%s.binpb" % (check, pdk, check)
+            for check in sorted(CHECKS)
+        ] + [
+            "--listed-guidelines=_main/ledare/tests/known_failure_test/unfinished_exceptions/%s/guidelines.binpb" % pdk,
+        ]
     ],
-    files = ["--report"],
+    files = [
+        "--listed",
+        "--listed-guidelines",
+        "--report",
+    ],
     target_under_test = ":unfinished_signoff_table_arguments",
 )
 
@@ -961,6 +830,7 @@ gds_test(
     name = "mismatched_gds_test",
     gds = "ledare/tests/known_failure_test/mismatched_gf180mcuD.gds",
     target_under_test = ":mismatched_gf180mcuD_gds",
+    validations = ["ledare/tests/known_failure_test/mismatched_exceptions/electromigration_opt_out.binpb"],
 )
 
 # A layout on a process that the block has no parameters on fails to build,
@@ -986,10 +856,9 @@ fails_to_build_test(
 # The symmetry test's simulations and arguments, which rules build from the
 # block's LedareBlockInfo and its layout's LedareLayoutInfo, and the
 # matching test's arguments, from the LedareBlockInfo of the block and of
-# the blocks that it depends on: each test gets its own checks' entries of
-# known_violations, and the symmetry test the target's opt-out of the
-# drops, with their reasons as written, `$`, `|` and `'` included, which a
-# file of arguments needs no quoting for.
+# the blocks that it depends on: each test gets `--listed` paths to its own
+# checks' extracted exception binaries (symmetry's `symmetry` and `drops`,
+# which carry its opt-out and reasons including `$`, `|` and `'`).
 spec_simulations_test(
     name = "mismatched_symmetry_simulations_test",
     arguments = [
@@ -1009,13 +878,13 @@ spec_simulations_test(
 )
 
 # The symmetry and matching checks' reports, build actions that measure
-# without what the block lists, which reaches their tests alone: an edit of
-# known_violations or unchecked reruns only the tests.
+# without what the block lists, which reaches their tests (and the sign-off
+# tables) alone: an edit of an exceptions file reruns extraction and the
+# tests reading changed check binaries, never these report actions.
 layout_action_test(
     name = "mismatched_symmetry_report_test",
     absent = [
-        "--known",
-        "--unchecked",
+        "--listed",
     ],
     arguments = [
         "symmetry-report",
@@ -1050,10 +919,13 @@ check_arguments_test(
     arguments = [
         "symmetry",
         "--report=_main/ledare/tests/known_failure_test/mismatched_gf180mcuD_symmetry_report.binpb",
-        "--unchecked=drops|" + _NO_DROPS,
-        "--known=symmetry|M2/M1: same coupling||" + _MISMATCHES["symmetry"]["M2/M1: same coupling"]["why"],
+        "--listed=symmetry|_main/ledare/tests/known_failure_test/mismatched_exceptions/gf180mcuD/symmetry.binpb",
+        "--listed=drops|_main/ledare/tests/known_failure_test/mismatched_exceptions/gf180mcuD/drops.binpb",
     ],
-    files = ["--report"],
+    files = [
+        "--listed",
+        "--report",
+    ],
     target_under_test = ":mismatched_gf180mcuD_symmetry_arguments",
 )
 
@@ -1063,7 +935,7 @@ check_arguments_test(
 layout_action_test(
     name = "mismatched_matching_report_test",
     absent = [
-        "--known",
+        "--listed",
         "--tested",
     ],
     arguments = [
@@ -1087,29 +959,20 @@ check_arguments_test(
     arguments = [
         "matching",
         "--report=_main/ledare/tests/known_failure_test/mismatched_gf180mcuD_matching_report.binpb",
-    ] + [
-        "--known=matching|M2/M1: %s||%s" % (
-            rule,
-            _MISMATCHES["matching"]["M2/M1: " + rule]["why"],
-        )
-        for rule in [
-            "common centroid",
-            "current direction",
-            "dummies",
-            "interdigitation",
-            "non-minimum size",
-        ]
+        "--listed=matching|_main/ledare/tests/known_failure_test/mismatched_exceptions/gf180mcuD/matching.binpb",
     ],
-    files = ["--report"],
+    files = [
+        "--listed",
+        "--report",
+    ],
     target_under_test = ":mismatched_gf180mcuD_matching_arguments",
 )
 
 # The electromigration test's pool, planned by the test's own program
 # from the block's spec and the layout's circuit, not its cells, as the
 # currents are the circuit's and the use's (it plans nothing, as the spec
-# declares no DC state and no activity); and its arguments, with why its
-# target's `unchecked` says that the check has nothing to read, as written,
-# `$`, `|` and `'` included.
+# declares no DC state and no activity); and its arguments, with its
+# extracted `electromigration` exceptions file.
 spec_simulations_test(
     name = "mismatched_electromigration_simulations_test",
     arguments = [
@@ -1134,9 +997,8 @@ spec_simulations_test(
 layout_action_test(
     name = "mismatched_electromigration_report_test",
     absent = [
-        "--known",
-        "--known-child",
-        "--unchecked",
+        "--listed",
+        "--listed-child",
     ],
     arguments = [
         "report",
@@ -1171,9 +1033,12 @@ check_arguments_test(
         "electromigration",
         "--report=_main/ledare/tests/known_failure_test/mismatched_gf180mcuD_electromigration_report.binpb",
         "--block=//ledare/tests/known_failure_test:mismatched",
-        "--unchecked=electromigration|" + _NO_ELECTROMIGRATION,
+        "--listed=electromigration|_main/ledare/tests/known_failure_test/mismatched_exceptions/gf180mcuD/electromigration.binpb",
     ],
-    files = ["--report"],
+    files = [
+        "--listed",
+        "--report",
+    ],
     target_under_test = ":mismatched_gf180mcuD_electromigration_arguments",
 )
 
@@ -1185,8 +1050,7 @@ layout_action_test(
     name = "mismatched_voltages_report_test",
     absent = [
         "--cells",
-        "--known",
-        "--unchecked",
+        "--listed",
     ],
     arguments = [
         "report",
@@ -1220,43 +1084,42 @@ check_arguments_test(
         "voltages",
         "--report=_main/ledare/tests/known_failure_test/mismatched_gf180mcuD_voltages_report.binpb",
         "--block=//ledare/tests/known_failure_test:mismatched",
-        "--unchecked=voltages|" + _NO_VOLTAGES,
+        "--listed=voltages|_main/ledare/tests/known_failure_test/mismatched_exceptions/gf180mcuD/voltages.binpb",
     ],
-    files = ["--report"],
+    files = [
+        "--listed",
+        "--report",
+    ],
     target_under_test = ":mismatched_gf180mcuD_voltages_arguments",
 )
 
 # The voltage test's arguments of a block that lists shortfalls: the
-# mismatched block's, as if it listed these and didn't opt out, each of the
-# check's entries `--known=voltages|<item>|<at_most>|<why>`, by item, its
-# bound as written and its reason whole; another check's entries, and
-# another process's, aren't the test's.
-violations(
+# mismatched block's, using synthetic_exceptions.txtpb, gets only its
+# `voltages` binary file on gf180mcuD; another check's and another process's
+# files aren't passed.
+rules_for_tests.exceptions_extract(
+    name = "mismatched_overvoltages_exceptions",
+    expected_name = "synthetic_exceptions.txtpb",
+    file = "synthetic_exceptions.txtpb",
+    has_layout = True,
+    has_spec = True,
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+    readers = ":_ledare_exceptions_readers",
+    target = "mismatched_overvoltages",
+)
+
+rules_for_tests.block(
     name = "mismatched_overvoltages",
-    testonly = True,
-    block = ":mismatched",
-    known_violations = {
-        "gf180mcuD": json.encode({
-            "electromigration": {"a: m2": {
-                "at_most": 1.5,
-                "why": "another check's, which the voltage test doesn't read",
-            }},
-            "voltages": {
-                "M1: V_GS": {
-                    "at_most": 1.05,
-                    "why": "a test of the arguments, with $ and | and ' in its reason",
-                },
-                "core: supply": {
-                    "at_most": 2,
-                    "why": "a bound that is an int",
-                },
-            },
-        }),
-        "sky130A": json.encode({"voltages": {"M2: V_DS": {
-            "at_most": 3,
-            "why": "another process's",
-        }}}),
-    },
+    block = "//ledare/tests/known_failure_test:mismatched",
+    exceptions = ":mismatched_overvoltages_exceptions",
+    parameters_files = {"gf180mcuD": ":mismatched_gf180mcuD_parameters"},
+    processes = ["gf180mcuD"],
+    requirements_files = {"gf180mcuD": ":mismatched_gf180mcuD_requirements"},
+    tags = ["manual"],
+    deps = [":mismatched"],
 )
 
 rules_for_tests.pool_arguments(
@@ -1277,8 +1140,7 @@ layout_action_test(
     name = "mismatched_resistor_currents_report_test",
     absent = [
         "--cells",
-        "--known",
-        "--unchecked",
+        "--listed",
     ],
     arguments = [
         "report",
@@ -1309,8 +1171,7 @@ layout_action_test(
 layout_action_test(
     name = "mismatched_high_voltage_wells_report_test",
     absent = [
-        "--known",
-        "--unchecked",
+        "--listed",
     ],
     arguments = [
         "report",
@@ -1346,33 +1207,39 @@ layout_action_test(
             check,
             "--report=_main/ledare/tests/known_failure_test/mismatched_gf180mcuD_" + check + "_report.binpb",
             "--block=//ledare/tests/known_failure_test:mismatched",
-            "--unchecked=" + check + "|" + _NO_VOLTAGES,
+            "--listed=%s|_main/ledare/tests/known_failure_test/mismatched_exceptions/gf180mcuD/%s.binpb" % (check, check),
         ],
-        files = ["--report"],
+        files = [
+            "--listed",
+            "--report",
+        ],
         target_under_test = ":mismatched_gf180mcuD_" + check + "_arguments",
     )
     for check in ("hot_carriers", "poly_currents")
 ]
 
 # Their tests' arguments of a block that lists shortfalls, as the voltage
-# test's below: each check's entries, `--known=<check>|<item>|<at_most>|<why>`,
-# the resistor current check's with its bound as written, the high-voltage
-# wells' with none, as it holds a rule.
-violations(
+# test's below: each check gets its own extracted binary file.
+rules_for_tests.exceptions_extract(
+    name = "mismatched_overcurrents_in_resistors_exceptions",
+    expected_name = "synthetic_exceptions.txtpb",
+    file = "synthetic_exceptions.txtpb",
+    has_layout = True,
+    has_spec = True,
+    processes = ["gf180mcuD"],
+    readers = ":_ledare_exceptions_readers",
+    target = "mismatched_overcurrents_in_resistors",
+)
+
+rules_for_tests.block(
     name = "mismatched_overcurrents_in_resistors",
-    testonly = True,
-    block = ":mismatched",
-    known_violations = {
-        "gf180mcuD": json.encode({
-            "high_voltage_wells": {"vdd": {
-                "why": "a test of the arguments, with $ and | and ' in its reason",
-            }},
-            "resistor_currents": {"X1:R2": {
-                "at_most": 1.25,
-                "why": "a steered load",
-            }},
-        }),
-    },
+    block = "//ledare/tests/known_failure_test:mismatched",
+    exceptions = ":mismatched_overcurrents_in_resistors_exceptions",
+    parameters_files = {"gf180mcuD": ":mismatched_gf180mcuD_parameters"},
+    processes = ["gf180mcuD"],
+    requirements_files = {"gf180mcuD": ":mismatched_gf180mcuD_requirements"},
+    tags = ["manual"],
+    deps = [":mismatched"],
 )
 
 [
@@ -1394,9 +1261,12 @@ check_arguments_test(
         "resistor_currents",
         "--report=_main/ledare/tests/known_failure_test/mismatched_gf180mcuD_resistor_currents_report.binpb",
         "--block=//ledare/tests/known_failure_test:mismatched",
-        "--known=resistor_currents|X1:R2|1.25|a steered load",
+        "--listed=resistor_currents|_main/ledare/tests/known_failure_test/mismatched_overcurrents_in_resistors_exceptions/gf180mcuD/resistor_currents.binpb",
     ],
-    files = ["--report"],
+    files = [
+        "--listed",
+        "--report",
+    ],
     target_under_test = ":mismatched_overcurrents_in_resistors_resistor_currents_arguments",
 )
 
@@ -1406,9 +1276,12 @@ check_arguments_test(
         "high_voltage_wells",
         "--report=_main/ledare/tests/known_failure_test/mismatched_gf180mcuD_high_voltage_wells_report.binpb",
         "--block=//ledare/tests/known_failure_test:mismatched",
-        "--known=high_voltage_wells|vdd||a test of the arguments, with $ and | and ' in its reason",
+        "--listed=high_voltage_wells|_main/ledare/tests/known_failure_test/mismatched_overcurrents_in_resistors_exceptions/gf180mcuD/high_voltage_wells.binpb",
     ],
-    files = ["--report"],
+    files = [
+        "--listed",
+        "--report",
+    ],
     target_under_test = ":mismatched_overcurrents_in_resistors_high_voltage_wells_arguments",
 )
 
@@ -1418,46 +1291,41 @@ check_arguments_test(
         "voltages",
         "--report=_main/ledare/tests/known_failure_test/mismatched_gf180mcuD_voltages_report.binpb",
         "--block=//ledare/tests/known_failure_test:mismatched",
-        "--known=voltages|M1: V_GS|1.05|a test of the arguments, with $ and | and ' in its reason",
-        "--known=voltages|core: supply|2|a bound that is an int",
+        "--listed=voltages|_main/ledare/tests/known_failure_test/mismatched_overvoltages_exceptions/gf180mcuD/voltages.binpb",
     ],
-    files = ["--report"],
+    files = [
+        "--listed",
+        "--report",
+    ],
     target_under_test = ":mismatched_overvoltages_arguments",
 )
 
 # The electromigration test's arguments of a block that lists shortfalls:
-# the mismatched block's, as if it listed these and didn't opt out, each of
-# the check's entries `--known=electromigration|<net>:
-# <layer>|<at_most>|<why>`, by item, its bound as written and its reason
-# whole, `$`, `|` and `'` included; another check's entries, and another
-# process's, aren't the test's.
-violations(
+# gets only its `electromigration` binary file on gf180mcuD; another check's
+# and another process's files aren't passed.
+rules_for_tests.exceptions_extract(
+    name = "mismatched_overcurrents_exceptions",
+    expected_name = "synthetic_exceptions.txtpb",
+    file = "synthetic_exceptions.txtpb",
+    has_layout = True,
+    has_spec = True,
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+    readers = ":_ledare_exceptions_readers",
+    target = "mismatched_overcurrents",
+)
+
+rules_for_tests.block(
     name = "mismatched_overcurrents",
-    testonly = True,
-    block = ":mismatched",
-    known_violations = {
-        "gf180mcuD": json.encode({
-            "electromigration": {
-                "a: m2": {
-                    "at_most": 1.5,
-                    "why": "a test of the arguments",
-                },
-                "s: m1": {
-                    "at_most": 2,
-                    "why": "a bound that is an int",
-                },
-                "s: via1": {
-                    "at_most": 1.25,
-                    "why": "a test of the arguments, with $ and | and ' in its reason",
-                },
-            },
-            "matching": {"M2/M1: dummies": {"why": "another check's, which the electromigration test doesn't read"}},
-        }),
-        "sky130A": json.encode({"electromigration": {"a: m1": {
-            "at_most": 3,
-            "why": "another process's",
-        }}}),
-    },
+    block = "//ledare/tests/known_failure_test:mismatched",
+    exceptions = ":mismatched_overcurrents_exceptions",
+    parameters_files = {"gf180mcuD": ":mismatched_gf180mcuD_parameters"},
+    processes = ["gf180mcuD"],
+    requirements_files = {"gf180mcuD": ":mismatched_gf180mcuD_requirements"},
+    tags = ["manual"],
+    deps = [":mismatched"],
 )
 
 rules_for_tests.pool_arguments(
@@ -1476,11 +1344,12 @@ check_arguments_test(
         "electromigration",
         "--report=_main/ledare/tests/known_failure_test/mismatched_gf180mcuD_electromigration_report.binpb",
         "--block=//ledare/tests/known_failure_test:mismatched",
-        "--known=electromigration|a: m2|1.5|a test of the arguments",
-        "--known=electromigration|s: m1|2|a bound that is an int",
-        "--known=electromigration|s: via1|1.25|a test of the arguments, with $ and | and ' in its reason",
+        "--listed=electromigration|_main/ledare/tests/known_failure_test/mismatched_overcurrents_exceptions/gf180mcuD/electromigration.binpb",
     ],
-    files = ["--report"],
+    files = [
+        "--listed",
+        "--report",
+    ],
     target_under_test = ":mismatched_overcurrents_arguments",
 )
 
@@ -1500,9 +1369,8 @@ rules_for_tests.pool_report(
 layout_action_test(
     name = "overcurrents_report_test",
     absent = [
-        "--known",
-        "--known-child",
-        "--unchecked",
+        "--listed",
+        "--listed-child",
     ],
     arguments = [
         "report",
@@ -1533,25 +1401,59 @@ layout_action_test(
 
 # A parent's electromigration test gets what its children's own targets
 # list for the check on the process, each
-# `--known-child=<target>|electromigration|<net>: <layer>|<at_most>|<why>`,
-# by which it marks the shortfalls in their cells that their own tests
-# find too, beside its own entries: the mismatched parent's, as if it and
-# its child listed these and it didn't opt out.
+# `--listed-child=<target>|electromigration|<file>`, by which it marks the
+# shortfalls in their cells that their own tests find too, beside its own
+# `--listed`.
+rules_for_tests.exceptions_extract(
+    name = "mismatched_parent_overcurrents_exceptions",
+    expected_name = "synthetic_exceptions.txtpb",
+    file = "synthetic_exceptions.txtpb",
+    has_layout = True,
+    has_spec = True,
+    processes = ["gf180mcuD"],
+    readers = ":_ledare_exceptions_readers",
+    target = "mismatched_parent_overcurrents",
+)
+
+rules_for_tests.exceptions_extract(
+    name = "mismatched_child_overcurrents_exceptions",
+    expected_name = "synthetic_exceptions.txtpb",
+    file = "synthetic_exceptions.txtpb",
+    has_layout = True,
+    has_spec = True,
+    processes = ["gf180mcuD"],
+    readers = ":_ledare_exceptions_readers",
+    target = "mismatched_child_overcurrents",
+)
+
+rules_for_tests.block(
+    name = "mismatched_parent_overcurrents_source",
+    block = "//ledare/tests/known_failure_test:mismatched_parent",
+    exceptions = ":mismatched_parent_overcurrents_exceptions",
+    parameters_files = {"gf180mcuD": ":mismatched_parent_gf180mcuD_parameters"},
+    processes = ["gf180mcuD"],
+    requirements_files = {"gf180mcuD": ":mismatched_parent_gf180mcuD_requirements"},
+    tags = ["manual"],
+    deps = [":mismatched_parent"],
+)
+
+rules_for_tests.block(
+    name = "mismatched_child_overcurrents_source",
+    block = "//ledare/tests/known_failure_test:mismatched",
+    exceptions = ":mismatched_child_overcurrents_exceptions",
+    parameters_files = {"gf180mcuD": ":mismatched_gf180mcuD_parameters"},
+    processes = ["gf180mcuD"],
+    requirements_files = {"gf180mcuD": ":mismatched_gf180mcuD_requirements"},
+    tags = ["manual"],
+    deps = [":mismatched"],
+)
+
 violations(
     name = "mismatched_parent_overcurrents",
     testonly = True,
-    block = ":mismatched_parent",
-    children = {"mismatched": json.encode({"gf180mcuD": {
-        "electromigration": {"s: m1": {
-            "at_most": 1.5,
-            "why": "the child's own, with | in it",
-        }},
-        "matching": {"M2/M1: dummies": {"why": "another check's"}},
-    }})},
-    known_violations = {"gf180mcuD": json.encode({"electromigration": {"X1/s: m1": {
-        "at_most": 1.6,
-        "why": "the parent's, in its child's cell",
-    }}})},
+    block = ":mismatched_parent_overcurrents_source",
+    children = {"mismatched": ":mismatched_child_overcurrents_source"},
+    tags = ["manual"],
 )
 
 rules_for_tests.pool_arguments(
@@ -1570,10 +1472,14 @@ check_arguments_test(
         "electromigration",
         "--report=_main/ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_electromigration_report.binpb",
         "--block=//ledare/tests/known_failure_test:mismatched_parent",
-        "--known=electromigration|X1/s: m1|1.6|the parent's, in its child's cell",
-        "--known-child=//ledare/tests/known_failure_test:mismatched|electromigration|s: m1|1.5|the child's own, with | in it",
+        "--listed=electromigration|_main/ledare/tests/known_failure_test/mismatched_parent_overcurrents_exceptions/gf180mcuD/electromigration.binpb",
+        "--listed-child=//ledare/tests/known_failure_test:mismatched|electromigration|_main/ledare/tests/known_failure_test/mismatched_child_overcurrents_exceptions/gf180mcuD/electromigration.binpb",
     ],
-    files = ["--report"],
+    files = [
+        "--listed",
+        "--listed-child",
+        "--report",
+    ],
     target_under_test = ":mismatched_parent_overcurrents_arguments",
 )
 
@@ -1593,9 +1499,8 @@ rules_for_tests.pool_report(
 layout_action_test(
     name = "parent_overcurrents_report_test",
     absent = [
-        "--known",
-        "--known-child",
-        "--unchecked",
+        "--listed",
+        "--listed-child",
     ],
     arguments = [
         "report",
@@ -1629,7 +1534,7 @@ layout_action_test(
     name = "mismatched_parent_matching_report_test",
     absent = [
         "--child-layout",
-        "--known",
+        "--listed",
     ],
     arguments = [
         "report",
@@ -1654,35 +1559,39 @@ check_arguments_test(
     arguments = [
         "matching",
         "--report=_main/ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_matching_report.binpb",
-        "--known=matching|X1:M2/M1: no unrelated conductors||a test of what a parent adds: the wire of b across M1's gate",
+        "--listed=matching|_main/ledare/tests/known_failure_test/mismatched_parent_exceptions/gf180mcuD/matching.binpb",
     ],
-    files = ["--report"],
+    files = [
+        "--listed",
+        "--report",
+    ],
     target_under_test = ":mismatched_parent_gf180mcuD_matching_arguments",
 )
 
 # The symmetry and matching tests' arguments of a block that lists the
 # drops of its group as falling short, and doesn't opt out of them, beside
-# a parasitic, the coupling and the matching test's rules: the mismatched
-# block's, as if it listed these. Each test gets its own checks' entries
-# alone, by check in the test's order, then by item, the symmetry test
-# `symmetry`'s then `drops`', with no opt-out where the target names none;
-# the matching test `matching`'s.
-violations(
+# a parasitic, the coupling and the matching test's rules: each test gets
+# its own checks' extracted files alone, in the test's order.
+rules_for_tests.exceptions_extract(
+    name = "mismatched_groups_exceptions",
+    expected_name = "synthetic_exceptions.txtpb",
+    file = "synthetic_exceptions.txtpb",
+    has_layout = True,
+    has_spec = True,
+    processes = ["gf180mcuD"],
+    readers = ":_ledare_exceptions_readers",
+    target = "mismatched_groups",
+)
+
+rules_for_tests.block(
     name = "mismatched_groups",
-    testonly = True,
-    block = ":mismatched",
-    known_violations = {"gf180mcuD": json.encode({
-        "drops": {"M2/M1": {"why": "off at the typical state, with | in it"}},
-        "electromigration": {"s: m1": {
-            "at_most": 2,
-            "why": "another check's",
-        }},
-        "matching": {"M2/M1: dummies": {"why": "nothing beside the row's ends"}},
-        "symmetry": {
-            "M2/M1: same coupling": {"why": "a test of the arguments"},
-            "capacitance between M1.d and s": {"why": "a parasitic, with $ in its reason"},
-        },
-    })},
+    block = "//ledare/tests/known_failure_test:mismatched",
+    exceptions = ":mismatched_groups_exceptions",
+    parameters_files = {"gf180mcuD": ":mismatched_gf180mcuD_parameters"},
+    processes = ["gf180mcuD"],
+    requirements_files = {"gf180mcuD": ":mismatched_gf180mcuD_requirements"},
+    tags = ["manual"],
+    deps = [":mismatched"],
 )
 
 rules_for_tests.symmetry_arguments(
@@ -1699,11 +1608,13 @@ check_arguments_test(
     arguments = [
         "symmetry",
         "--report=_main/ledare/tests/known_failure_test/mismatched_gf180mcuD_symmetry_report.binpb",
-        "--known=symmetry|M2/M1: same coupling||a test of the arguments",
-        "--known=symmetry|capacitance between M1.d and s||a parasitic, with $ in its reason",
-        "--known=drops|M2/M1||off at the typical state, with | in it",
+        "--listed=symmetry|_main/ledare/tests/known_failure_test/mismatched_groups_exceptions/gf180mcuD/symmetry.binpb",
+        "--listed=drops|_main/ledare/tests/known_failure_test/mismatched_groups_exceptions/gf180mcuD/drops.binpb",
     ],
-    files = ["--report"],
+    files = [
+        "--listed",
+        "--report",
+    ],
     target_under_test = ":mismatched_groups_symmetry_arguments",
 )
 
@@ -1721,10 +1632,12 @@ check_arguments_test(
     arguments = [
         "matching",
         "--report=_main/ledare/tests/known_failure_test/mismatched_gf180mcuD_matching_report.binpb",
-        "--known=matching|M2/M1: dummies||nothing beside the row's ends",
-        "--known=matching|M2/M1: non-minimum size||a test of known mismatches at the least length",
+        "--listed=matching|_main/ledare/tests/known_failure_test/mismatched_groups_exceptions/gf180mcuD/matching.binpb",
     ],
-    files = ["--report"],
+    files = [
+        "--listed",
+        "--report",
+    ],
     target_under_test = ":mismatched_groups_matching_arguments",
 )
 
@@ -1949,11 +1862,11 @@ layout_action_test(
 # The children test's arguments, from the LedareBlockInfo of the parent,
 # which names its child, and of the blocks that it depends on, the child
 # among them: their declared generators and their sources' modules are
-# other blocks' code. The parent's target opts out of the electromigration
-# check, which exempts its children from `cooler`, and so does the child's,
-# whose use, its spec, comes without requirements (`--child-use`). A
-# parent's whose child states a lifetime is framework_tests's
-# buffer_children_arguments_test.
+# other blocks' code. Both parent and child use exceptions files, so their
+# `electromigration_opt_out` files are passed (`--listed`, `--listed-child`)
+# and the child's requirements file is passed in `--child-use` for runtime
+# checking if neither opts out. A parent's whose child states a lifetime is
+# framework_tests's buffer_children_arguments_test.
 check_arguments_test(
     name = "mismatched_parent_children_arguments_test",
     arguments = [
@@ -1963,14 +1876,17 @@ check_arguments_test(
         "--parameters-file=_main/ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_parameters.txtpb",
         "--spec=ledare.spec.data_spec:_main/ledare/tests/known_failure_test/mismatched_parent_hooks_spec.binpb",
         "--requirements-file=_main/ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_requirements.txtpb",
-        "--unchecked=electromigration|" + _NOTHING_TO_READ,
+        "--listed=electromigration|_main/ledare/tests/known_failure_test/mismatched_parent_exceptions/electromigration_opt_out.binpb",
+        "--listed-child=//ledare/tests/known_failure_test:mismatched|electromigration|_main/ledare/tests/known_failure_test/mismatched_exceptions/electromigration_opt_out.binpb",
         "--child=mismatched|//ledare/tests/known_failure_test:mismatched|ledare.tests.known_failure_test.mismatched:mismatched|_main/ledare/tests/known_failure_test/mismatched_gf180mcuD_parameters.txtpb",
-        "--child-use=mismatched|ledare.spec.data_spec:_main/ledare/tests/known_failure_test/mismatched_hooks_spec.binpb|",
+        "--child-use=mismatched|ledare.spec.data_spec:_main/ledare/tests/known_failure_test/mismatched_hooks_spec.binpb|_main/ledare/tests/known_failure_test/mismatched_gf180mcuD_requirements.txtpb",
         "--other=//ledare/tests/known_failure_test:mismatched|ledare.tests.known_failure_test.mismatched:mismatched|ledare.tests.known_failure_test.mismatched",
     ],
     files = [
         "--child",
         "--child-use",
+        "--listed",
+        "--listed-child",
         "--parameters-file",
         "--requirements-file",
     ],
@@ -2022,22 +1938,14 @@ check_arguments_test(
 # A variant of a parent, which keeps its parameters: its children are its
 # block's, from the block's LedareBlockInfo, which fill in their fields
 # again over the block's built parameters, and which its children test
-# reads; its block's code is its own, not another block's.
+# reads; its block's code is its own, not another block's. It shares its
+# block's exceptions file using the leading-colon label spelling
+# (`:mismatched_parent_exceptions.txtpb`) to verify label normalization.
 ledare_variant(
     name = "mismatched_parent_kept",
     block = ":mismatched_parent",
-    guideline_declines = _SINGLE_CUT_DECLINES["mismatched_parent_kept"],
-    known_violations = {"gf180mcuD": {"matching": {"X1:M2/M1: no unrelated conductors": {
-        "why": "a test of a variant of a parent: the parent's wire of b across M1's gate",
-    }}}},
+    exceptions = ":mismatched_parent_exceptions.txtpb",
     parameters = {"gf180mcuD": {}},
-    unchecked = {
-        "electromigration": _NOTHING_TO_READ,
-        "hot_carriers": _NOTHING_TO_READ,
-        "narrow_poly": _NOTHING_TO_READ,
-        "poly_currents": _NOTHING_TO_READ,
-        "voltages": _NOTHING_TO_READ,
-    },
 )
 
 # What the variant's `name` returns of its block's layout of Python's,
@@ -2054,10 +1962,14 @@ block_info_test(
     },
     block = "//ledare/tests/known_failure_test:mismatched_parent_kept",
     children = {"mismatched": "//ledare/tests/known_failure_test:mismatched"},
+    electromigration_opt_out = "ledare/tests/known_failure_test/mismatched_parent_kept_exceptions/electromigration_opt_out.binpb",
+    exceptions = {"gf180mcuD": [
+        "electromigration=ledare/tests/known_failure_test/mismatched_parent_kept_exceptions/gf180mcuD/electromigration.binpb",
+        "matching=ledare/tests/known_failure_test/mismatched_parent_kept_exceptions/gf180mcuD/matching.binpb",
+        "redundant_cuts=ledare/tests/known_failure_test/mismatched_parent_kept_exceptions/gf180mcuD/redundant_cuts.binpb",
+    ]},
     generator = "ledare.tests.known_failure_test.mismatched_parent:mismatched_parent",
-    known_violations = json.encode({"gf180mcuD": {"matching": {"X1:M2/M1: no unrelated conductors": {
-        "why": "a test of a variant of a parent: the parent's wire of b across M1's gate",
-    }}}}),
+    guideline_files = {"gf180mcuD": "ledare/tests/known_failure_test/mismatched_parent_kept_exceptions/gf180mcuD/guidelines.binpb"},
     layout = "ledare.tests.known_failure_test.mismatched_parent:mismatched_parent_layout",
     parameters_files = {"gf180mcuD": "ledare/tests/known_failure_test/mismatched_parent_kept_gf180mcuD_parameters.txtpb"},
     processes = ["gf180mcuD"],
@@ -2071,25 +1983,35 @@ block_info_test(
     spec = "ledare.spec.data_spec:_main/ledare/tests/known_failure_test/mismatched_parent_hooks_spec.binpb",
     symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
     target_under_test = ":mismatched_parent_kept",
-    unchecked = {
-        "electromigration": _NOTHING_TO_READ,
-        "hot_carriers": _NOTHING_TO_READ,
-        "narrow_poly": _NOTHING_TO_READ,
-        "poly_currents": _NOTHING_TO_READ,
-        "voltages": _NOTHING_TO_READ,
-    },
+    validations = [
+        "ledare/tests/known_failure_test/mismatched_parent_exceptions/electromigration_opt_out.binpb",
+        "ledare/tests/known_failure_test/mismatched_parent_kept_exceptions/electromigration_opt_out.binpb",
+    ],
 )
 
-# The variant's matching test reads the variant's own listing, not its
-# block's: a variant is a use, which lists what it accepts.
+gds_test(
+    name = "mismatched_parent_kept_gds_test",
+    gds = "ledare/tests/known_failure_test/mismatched_parent_kept_gf180mcuD.gds",
+    target_under_test = ":mismatched_parent_kept_gf180mcuD_gds",
+    validations = [
+        "ledare/tests/known_failure_test/mismatched_parent_exceptions/electromigration_opt_out.binpb",
+        "ledare/tests/known_failure_test/mismatched_parent_kept_exceptions/electromigration_opt_out.binpb",
+    ],
+)
+
+# The variant's matching test reads the variant's own extracted exceptions,
+# not its block's: a variant is a use, which lists what it accepts.
 check_arguments_test(
     name = "mismatched_parent_kept_matching_arguments_test",
     arguments = [
         "matching",
         "--report=_main/ledare/tests/known_failure_test/mismatched_parent_kept_gf180mcuD_matching_report.binpb",
-        "--known=matching|X1:M2/M1: no unrelated conductors||a test of a variant of a parent: the parent's wire of b across M1's gate",
+        "--listed=matching|_main/ledare/tests/known_failure_test/mismatched_parent_kept_exceptions/gf180mcuD/matching.binpb",
     ],
-    files = ["--report"],
+    files = [
+        "--listed",
+        "--report",
+    ],
     target_under_test = ":mismatched_parent_kept_gf180mcuD_matching_arguments",
 )
 
@@ -2120,14 +2042,17 @@ check_arguments_test(
         "--parameters-file=_main/ledare/tests/known_failure_test/mismatched_parent_kept_gf180mcuD_parameters.txtpb",
         "--spec=ledare.spec.data_spec:_main/ledare/tests/known_failure_test/mismatched_parent_hooks_spec.binpb",
         "--requirements-file=_main/ledare/tests/known_failure_test/mismatched_parent_kept_gf180mcuD_requirements.txtpb",
-        "--unchecked=electromigration|" + _NOTHING_TO_READ,
+        "--listed=electromigration|_main/ledare/tests/known_failure_test/mismatched_parent_kept_exceptions/electromigration_opt_out.binpb",
+        "--listed-child=//ledare/tests/known_failure_test:mismatched|electromigration|_main/ledare/tests/known_failure_test/mismatched_exceptions/electromigration_opt_out.binpb",
         "--child=mismatched|//ledare/tests/known_failure_test:mismatched|ledare.tests.known_failure_test.mismatched:mismatched|_main/ledare/tests/known_failure_test/mismatched_gf180mcuD_parameters.txtpb",
-        "--child-use=mismatched|ledare.spec.data_spec:_main/ledare/tests/known_failure_test/mismatched_hooks_spec.binpb|",
+        "--child-use=mismatched|ledare.spec.data_spec:_main/ledare/tests/known_failure_test/mismatched_hooks_spec.binpb|_main/ledare/tests/known_failure_test/mismatched_gf180mcuD_requirements.txtpb",
         "--other=//ledare/tests/known_failure_test:mismatched|ledare.tests.known_failure_test.mismatched:mismatched|ledare.tests.known_failure_test.mismatched",
     ],
     files = [
         "--child",
         "--child-use",
+        "--listed",
+        "--listed-child",
         "--parameters-file",
         "--requirements-file",
     ],
@@ -2143,11 +2068,11 @@ ledare_block(
     deps = [":mismatched"],
 )
 
-# A parent's parameters fail to build for an unfinished child, with its
-# entries, for a child without a spec, also as its
-# library, which its package can use, for a child without parameters on
-# the process, naming the processes that it has, and, for a parent with a
-# layout, for a child without one.
+# A parent's parameters fail to build for an unfinished child, naming its
+# exceptions file, for a child without a spec, also as its library, which
+# its package can use, for a child without parameters on the process,
+# naming the processes that it has, and, for a parent with a layout, for a
+# child without one.
 rules_for_tests.block_parameters(
     name = "unfinished_child_parameters",
     children = {"mismatched": ":unfinished"},
@@ -2160,7 +2085,7 @@ rules_for_tests.block_parameters(
 
 fails_to_build_test(
     name = "unfinished_child_test",
-    message = "//ledare/tests/known_failure_test:unfinished is unfinished: its BUILD.bazel lists what a foundry or its use rejects, on gf180mcuD " + _UNFINISHED_ENTRIES,
+    message = "//ledare/tests/known_failure_test:unfinished is unfinished on gf180mcuD: its exceptions file, unfinished_exceptions.txtpb, lists what a foundry or its use rejects",
     target_under_test = ":unfinished_child_parameters",
 )
 
@@ -2331,4 +2256,268 @@ descriptor_set(
         "//ledare:parameters_proto",
         "//ledare/spec:measurement_proto",
     ],
+)
+
+# A forward-declared alias to a same-package exceptions file misses load-time
+# `native.existing_rule`, so `_exceptions_extract` rejects it at analysis time
+# by comparing the resolved source file's name against `expected_name`.
+rules_for_tests.exceptions_extract(
+    name = "forward_alias_exceptions_extract",
+    expected_name = "forward_exceptions_alias.txtpb",
+    file = ":forward_exceptions_alias.txtpb",
+    has_layout = True,
+    has_spec = True,
+    processes = ["gf180mcuD"],
+    readers = ":_ledare_exceptions_readers",
+    tags = ["manual"],
+    target = "forward_alias_target",
+)
+
+alias(
+    name = "forward_exceptions_alias.txtpb",
+    actual = ":unfinished_exceptions.txtpb",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "forward_alias_exceptions_extract_test",
+    message = "forward_alias_target: exceptions (forward_exceptions_alias.txtpb) must be a direct source .txtpb file in //ledare/tests/known_failure_test, not @@//ledare/tests/known_failure_test:unfinished_exceptions.txtpb",
+    target_under_test = ":forward_alias_exceptions_extract",
+)
+
+ledare_block(
+    name = "unfinished_file",
+    srcs = [],
+    exceptions = "unfinished_file_exceptions.txtpb",
+    generator = "unfinished:unfinished",
+    layout_py = "unfinished:unfinished_layout",
+    parameters = {
+        "gf180mcuD": {
+            "antenna": {"um": 2},
+            "l": {"um": 0.28},
+            "w": {"um": 0.36},
+        },
+        "sky130A": {
+            "antenna": {"um": 2},
+            "l": {"um": 0.15},
+            "w": {"um": 0.42},
+        },
+    },
+    requirements = {
+        "gf180mcuD": {"max_gate_coupling": {
+            "unit": "F",
+            "value": 1e-12,
+        }},
+        "sky130A": {"max_gate_coupling": {
+            "unit": "F",
+            "value": 1e-12,
+        }},
+    },
+    spec = spec_of_data(
+        bench = "unfinished.bench",
+        descriptors = ":unfinished_descriptors",
+        parameters_type = "ledare.tests.known_failure_test.UnfinishedParameters",
+        requirements_type = "ledare.tests.known_failure_test.UnfinishedRequirements",
+        spec = "unfinished.spec",
+        types = [],
+    ),
+    deps = [
+        ":unfinished_library",
+        ":unfinished_py_pb2",
+    ],
+)
+
+ledare_variant(
+    name = "unfinished_file_variant",
+    block = ":unfinished_file",
+    exceptions = ":unfinished_file_exceptions.txtpb",
+    parameters = {
+        "gf180mcuD": {
+            "antenna": {"um": 300},
+            "latch_up": {"um": 8},
+            "stub": {"nm": 220},
+        },
+        "sky130A": {},
+    },
+    requirements = {
+        "gf180mcuD": {"max_gate_coupling": {
+            "unit": "F",
+            "value": 0,
+        }},
+    },
+    unfinished = ["gf180mcuD"],
+)
+
+block_info_test(
+    name = "unfinished_file_block_info_test",
+    block = "//ledare/tests/known_failure_test:unfinished_file",
+    electromigration_opt_out = "ledare/tests/known_failure_test/unfinished_file_exceptions/electromigration_opt_out.binpb",
+    exceptions = {
+        "gf180mcuD": [
+            "antenna=ledare/tests/known_failure_test/unfinished_file_exceptions/gf180mcuD/antenna.binpb",
+            "drc=ledare/tests/known_failure_test/unfinished_file_exceptions/gf180mcuD/drc.binpb",
+            "electromigration=ledare/tests/known_failure_test/unfinished_file_exceptions/gf180mcuD/electromigration.binpb",
+            "redundant_cuts=ledare/tests/known_failure_test/unfinished_file_exceptions/gf180mcuD/redundant_cuts.binpb",
+        ],
+        "sky130A": [
+            "drc=ledare/tests/known_failure_test/unfinished_file_exceptions/sky130A/drc.binpb",
+            "redundant_cuts=ledare/tests/known_failure_test/unfinished_file_exceptions/sky130A/redundant_cuts.binpb",
+        ],
+    },
+    generator = "ledare.tests.known_failure_test.unfinished:unfinished",
+    guideline_files = {
+        "gf180mcuD": "ledare/tests/known_failure_test/unfinished_file_exceptions/gf180mcuD/guidelines.binpb",
+        "sky130A": "ledare/tests/known_failure_test/unfinished_file_exceptions/sky130A/guidelines.binpb",
+    },
+    layout = "ledare.tests.known_failure_test.unfinished:unfinished_layout",
+    parameters_files = {
+        "gf180mcuD": "ledare/tests/known_failure_test/unfinished_file_gf180mcuD_parameters.txtpb",
+        "sky130A": "ledare/tests/known_failure_test/unfinished_file_sky130A_parameters.txtpb",
+    },
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+    requirements_files = {
+        "gf180mcuD": "ledare/tests/known_failure_test/unfinished_file_gf180mcuD_requirements.txtpb",
+        "sky130A": "ledare/tests/known_failure_test/unfinished_file_sky130A_requirements.txtpb",
+    },
+    simulations = json.encode(simulation_schedule()),
+    sources = ["ledare/tests/known_failure_test/unfinished.py"],
+    spec = "ledare.spec.data_spec:_main/ledare/tests/known_failure_test/unfinished_file_hooks_spec.binpb",
+    symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
+    target_under_test = ":unfinished_file",
+    validations = ["ledare/tests/known_failure_test/unfinished_file_exceptions/electromigration_opt_out.binpb"],
+)
+
+block_info_test(
+    name = "unfinished_file_variant_block_info_test",
+    block = "//ledare/tests/known_failure_test:unfinished_file_variant",
+    electromigration_opt_out = "ledare/tests/known_failure_test/unfinished_file_variant_exceptions/electromigration_opt_out.binpb",
+    exceptions = {
+        "gf180mcuD": [
+            "antenna=ledare/tests/known_failure_test/unfinished_file_variant_exceptions/gf180mcuD/antenna.binpb",
+            "drc=ledare/tests/known_failure_test/unfinished_file_variant_exceptions/gf180mcuD/drc.binpb",
+            "postlayout=ledare/tests/known_failure_test/unfinished_file_variant_exceptions/gf180mcuD/postlayout.binpb",
+            "tap_distance=ledare/tests/known_failure_test/unfinished_file_variant_exceptions/gf180mcuD/tap_distance.binpb",
+        ],
+        "sky130A": [
+            "drc=ledare/tests/known_failure_test/unfinished_file_variant_exceptions/sky130A/drc.binpb",
+            "redundant_cuts=ledare/tests/known_failure_test/unfinished_file_variant_exceptions/sky130A/redundant_cuts.binpb",
+        ],
+    },
+    generator = "ledare.tests.known_failure_test.unfinished:unfinished",
+    guideline_files = {
+        "gf180mcuD": "ledare/tests/known_failure_test/unfinished_file_variant_exceptions/gf180mcuD/guidelines.binpb",
+        "sky130A": "ledare/tests/known_failure_test/unfinished_file_variant_exceptions/sky130A/guidelines.binpb",
+    },
+    layout = "ledare.tests.known_failure_test.unfinished:unfinished_layout",
+    parameters_files = {
+        "gf180mcuD": "ledare/tests/known_failure_test/unfinished_file_variant_gf180mcuD_parameters.txtpb",
+        "sky130A": "ledare/tests/known_failure_test/unfinished_file_variant_sky130A_parameters.txtpb",
+    },
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+    requirements_files = {
+        "gf180mcuD": "ledare/tests/known_failure_test/unfinished_file_variant_gf180mcuD_requirements.txtpb",
+        "sky130A": "ledare/tests/known_failure_test/unfinished_file_variant_sky130A_requirements.txtpb",
+    },
+    simulations = json.encode(simulation_schedule()),
+    sources = ["ledare/tests/known_failure_test/unfinished.py"],
+    spec = "ledare.spec.data_spec:_main/ledare/tests/known_failure_test/unfinished_file_hooks_spec.binpb",
+    symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
+    target_under_test = ":unfinished_file_variant_library",
+    validations = [
+        "ledare/tests/known_failure_test/unfinished_file_exceptions/electromigration_opt_out.binpb",
+        "ledare/tests/known_failure_test/unfinished_file_variant_exceptions/electromigration_opt_out.binpb",
+    ],
+)
+
+check_arguments_test(
+    name = "unfinished_file_drc_arguments_test",
+    arguments = [
+        "drc",
+        "--report=_main/ledare/tests/known_failure_test/unfinished_file_gf180mcuD_drc_report.binpb",
+        "--files=_main/ledare/tests/known_failure_test/unfinished_file_gf180mcuD_drc_files",
+        "--signoff-report=_main/ledare/tests/known_failure_test/unfinished_file_gf180mcuD_signoff_report.binpb",
+        "--listed=drc|_main/ledare/tests/known_failure_test/unfinished_file_exceptions/gf180mcuD/drc.binpb",
+        "--listed=antenna|_main/ledare/tests/known_failure_test/unfinished_file_exceptions/gf180mcuD/antenna.binpb",
+        "--listed-guidelines=_main/ledare/tests/known_failure_test/unfinished_file_exceptions/gf180mcuD/guidelines.binpb",
+    ],
+    files = [
+        "--files",
+        "--listed",
+        "--listed-guidelines",
+        "--report",
+        "--signoff-report",
+    ],
+    target_under_test = ":unfinished_file_gf180mcuD_drc_arguments",
+)
+
+check_arguments_test(
+    name = "unfinished_file_variant_drc_arguments_test",
+    arguments = [
+        "drc",
+        "--report=_main/ledare/tests/known_failure_test/unfinished_file_variant_gf180mcuD_drc_report.binpb",
+        "--files=_main/ledare/tests/known_failure_test/unfinished_file_variant_gf180mcuD_drc_files",
+        "--signoff-report=_main/ledare/tests/known_failure_test/unfinished_file_variant_gf180mcuD_signoff_report.binpb",
+        "--listed=drc|_main/ledare/tests/known_failure_test/unfinished_file_variant_exceptions/gf180mcuD/drc.binpb",
+        "--listed=antenna|_main/ledare/tests/known_failure_test/unfinished_file_variant_exceptions/gf180mcuD/antenna.binpb",
+        "--listed-guidelines=_main/ledare/tests/known_failure_test/unfinished_file_variant_exceptions/gf180mcuD/guidelines.binpb",
+    ],
+    files = [
+        "--files",
+        "--listed",
+        "--listed-guidelines",
+        "--report",
+        "--signoff-report",
+    ],
+    target_under_test = ":unfinished_file_variant_gf180mcuD_drc_arguments",
+)
+
+check_arguments_test(
+    name = "unfinished_file_variant_postlayout_arguments_test",
+    arguments = [
+        "_main/ledare/tests/known_failure_test/unfinished_file_variant_gf180mcuD_postlayout_report_0.txtpb",
+        "--listed=postlayout|_main/ledare/tests/known_failure_test/unfinished_file_variant_exceptions/gf180mcuD/postlayout.binpb",
+    ],
+    files = ["--listed"],
+    target_under_test = ":unfinished_file_variant_gf180mcuD_postlayout_arguments",
+)
+
+fails_to_build_test(
+    name = "unfinished_file_variant_unusable_test",
+    message = "//ledare/tests/known_failure_test:unfinished_file_variant is unfinished on gf180mcuD: its exceptions file, :unfinished_file_exceptions.txtpb, lists what a foundry or its use rejects, so no other block can use it until that is fixed. (Scratch code and framework_tests can use :unfinished_file_variant_library.)",
+    target_under_test = ":unfinished_file_variant",
+)
+
+fails_to_build_test(
+    name = "unfinished_file_variant_schematic_unusable_test",
+    message = "//ledare/tests/known_failure_test:unfinished_file_variant is unfinished on gf180mcuD: its exceptions file, :unfinished_file_exceptions.txtpb, lists what a foundry or its use rejects, so no other block can use it until that is fixed. (Scratch code and framework_tests can use :unfinished_file_variant_library_schematic.)",
+    target_under_test = ":unfinished_file_variant_schematic",
+)
+
+fails_to_build_test(
+    name = "unfinished_file_variant_gf180mcuD_gds_test",
+    message = "//ledare/tests/known_failure_test:unfinished_file_variant is unfinished on gf180mcuD: its exceptions file, :unfinished_file_exceptions.txtpb, lists what a foundry or its use rejects, so its layout can't be used until that is fixed",
+    target_under_test = ":unfinished_file_variant_gf180mcuD_gds",
+)
+
+gds_test(
+    name = "unfinished_file_variant_sky130A_gds_test",
+    gds = "ledare/tests/known_failure_test/unfinished_file_variant_sky130A.gds",
+    target_under_test = ":unfinished_file_variant_sky130A_gds",
+    validations = [
+        "ledare/tests/known_failure_test/unfinished_file_exceptions/electromigration_opt_out.binpb",
+        "ledare/tests/known_failure_test/unfinished_file_variant_exceptions/electromigration_opt_out.binpb",
+    ],
+)
+
+gds_test(
+    name = "unfinished_file_gf180mcuD_gds_test",
+    gds = "ledare/tests/known_failure_test/unfinished_file_gf180mcuD.gds",
+    target_under_test = ":unfinished_file_gf180mcuD_gds",
+    validations = ["ledare/tests/known_failure_test/unfinished_file_exceptions/electromigration_opt_out.binpb"],
 )

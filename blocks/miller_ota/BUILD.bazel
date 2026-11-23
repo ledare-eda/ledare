@@ -3,106 +3,11 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_test")
-load("//blocks:butted_taps.bzl", "unbutted")
-load("//blocks:source_taps.bzl", "far_sources")
 load("//blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
 load("//ledare:ledare.bzl", "ledare_block", "spec_of_data")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 
 package(default_visibility = ["//blocks:users"])
-
-# The single cuts that the stick diagram states (`single_cuts`), each with
-# why it remains, which the sign-off table gives; the BUILD pins each
-# guideline item and count for sign-off review.
-_REDUNDANT_CUT_DECLINES = {
-    "gf180mcuD": {
-        "inn: via1": {
-            "at_most": 2,
-            "why": "as the picture that drew the block before its diagram measured it: second cuts on the inputs' vias leave the bias source's gate access no room for its own, the routing's constraints contradicting",
-        },
-        "inn: via2": {
-            "at_most": 6,
-            "why": "as the picture that drew the block before its diagram measured it: second cuts on the inputs' vias leave the bias source's gate access no room for its own, the routing's constraints contradicting",
-        },
-        "inp: via1": {
-            "at_most": 2,
-            "why": "as the picture that drew the block before its diagram measured it: second cuts on the inputs' vias leave the bias source's gate access no room for its own, the routing's constraints contradicting",
-        },
-        "inp: via2": {
-            "at_most": 6,
-            "why": "as the picture that drew the block before its diagram measured it: second cuts on the inputs' vias leave the bias source's gate access no room for its own, the routing's constraints contradicting",
-        },
-        "n: via1": {
-            "at_most": 1,
-            "why": "as the picture that drew the block before its diagram measured it: a second cut's pad on the compensation resistor's landing fits its pin's window neither way",
-        },
-        "n: via2": {
-            "at_most": 1,
-            "why": "as the picture that drew the block before its diagram measured it: a second cut's pad on the compensation resistor's landing fits its pin's window neither way",
-        },
-        "n: via3": {
-            "at_most": 1,
-            "why": "as the picture that drew the block before its diagram measured it: a second cut's pad on the compensation resistor's landing fits its pin's window neither way",
-        },
-        "n: via4": {
-            "at_most": 1,
-            "why": "as the picture that drew the block before its diagram measured it: a second cut's pad on the compensation resistor's landing fits its pin's window neither way",
-        },
-        "x: via1": {
-            "at_most": 4,
-            "why": "as the picture that drew the block before its diagram measured it: second cuts on x's vias leave the bias source's gate access no room for its own, the routing's constraints contradicting",
-        },
-        "x: via2": {
-            "at_most": 2,
-            "why": "as the picture that drew the block before its diagram measured it: second cuts on x's vias leave the bias source's gate access no room for its own, the routing's constraints contradicting",
-        },
-        # Among the 8, y's via down from the load line into RZ and the
-        # driver's gate landing each join their own m1 by one cut: the
-        # lowering's proof holds y's m1 run into RZ apart from the gate's
-        # metal, which the diagram joins to it through m2 alone
-        # (decisions/routing.md, "The lowering fills the gap between
-        # two shapes of one net ..."), and the statement, which names the
-        # net, keeps both at one cut.
-        "y: via1": {
-            "at_most": 8,
-            "why": "as the picture that drew the block before its diagram measured it: the load's vias to y stand between native pins that the rows fix, and second cuts on the rest leave the bias source's gate access no room for its own; as the statement names the net, its via down into RZ and the driver's gate landing, which no second cut was tried on, keep one too",
-        },
-        "y: via2": {
-            "at_most": 4,
-            "why": "as the picture that drew the block before its diagram measured it: the load's vias to y stand between native pins that the rows fix, and second cuts on the rest leave the bias source's gate access no room for its own",
-        },
-    },
-    "sky130A": {
-        "inn: via1": {
-            "at_most": 2,
-            "why": "as the picture that drew the block before its diagram measured it: with two cuts on the inputs' vias their capacitances to vss differ, 0.6512 against 0.6717 fF, 0.0205 fF apart, past the 0.0167 fF that the symmetry test allows",
-        },
-        "inn: via2": {
-            "at_most": 6,
-            "why": "as the picture that drew the block before its diagram measured it: with two cuts on the inputs' vias their capacitances to vss differ, 0.6512 against 0.6717 fF, 0.0205 fF apart, past the 0.0167 fF that the symmetry test allows",
-        },
-        "inp: via1": {
-            "at_most": 2,
-            "why": "as the picture that drew the block before its diagram measured it: with two cuts on the inputs' vias their capacitances to vss differ, 0.6512 against 0.6717 fF, 0.0205 fF apart, past the 0.0167 fF that the symmetry test allows",
-        },
-        "inp: via2": {
-            "at_most": 6,
-            "why": "as the picture that drew the block before its diagram measured it: with two cuts on the inputs' vias their capacitances to vss differ, 0.6512 against 0.6717 fF, 0.0205 fF apart, past the 0.0167 fF that the symmetry test allows",
-        },
-        "y: via1": {
-            "at_most": 8,
-            "why": "as the picture that drew the block before its diagram measured it: with second cuts on y's vias the routing's constraints contradict across both stages, and the lowering keeps one cut on vias of y, ibias, out, vdd, x and tail",
-        },
-        "y: via2": {
-            "at_most": 4,
-            "why": "as the picture that drew the block before its diagram measured it: with second cuts on y's vias the routing's constraints contradict across both stages, and the lowering keeps one cut on vias of y, ibias, out, vdd, x and tail",
-        },
-        "y: via3": {
-            "at_most": 2,
-            "why": "as the picture that drew the block before its diagram measured it: with second cuts on y's vias the routing's constraints contradict across both stages, and the lowering keeps one cut on vias of y, ibias, out, vdd, x and tail",
-        },
-    },
-}
 
 _PARAMETERS_FILES = {
     "gf180mcuD": "parameters/gf180mcuD.txtpb",
@@ -123,49 +28,6 @@ py_proto_library(
     name = "miller_ota_py_pb2",
     deps = [":miller_ota_proto"],
 )
-
-_CENTROID = "interdigitated in one mirrored row, two places per member (M1 M2 | M1 M2, M3 M4 | M3 M4), whose centroids are apart along it, 0.27 to 0.29 of the group's extent; four places per member, as ABBA BAAB, would put them together, which the block doesn't try, as every post-layout measurement of README.md is of these rows"
-
-_COUPLING = "the pair's drains, x and y, have no mirror image, and the diagram collects them on a track each in the channel below the pair, x's between y's and tail's, so x couples more to tail than y (0.470 against 0.390 fF per finger on sky130A, 0.546 against 0.467 fF on gf180mcuD, with the rows' dummies, measured on the stick diagram's layout, 2026-11-20, gf180mcuD's since the lowering keeps the room of DMF.5's end pads)"
-
-# The inverting input's excursion in the slewing activity, held to Ledare's
-# rough estimate of |V_GB| on sky130A, which its ranges give no figure of
-# (ledare/pdk/sky130A_estimates.txtpb), with the bound that the voltage
-# test prints for it: its two tolerances above the worst ratio, rounded up
-# to a hundredth.
-_INN = "inn, the inverting input, stands at -0.462 V in the slewing activity, at fs, passives hl, 0.5 ns into the period that its transient ends with, which puts the input pair's M1 2.411 V from its gate to its n-well at vdd, 1.24 of Ledare's rough estimate of the gate-to-body voltage, SKY130's V_GS figure, 1.95 V, held to the body as GF180MCU holds a gate to any node, as SkyWater's ranges give none; listed as estimates' step 3 measured it, which changes no design: whether the excursion is the bench's stimulus or the circuit's is a follow-up (proposals/done/estimates.md, step 3)"
-
-# The input pair and the mirror, precise, interdigitated in mirrored rows,
-# each kept clear of other nets' metal, without a common centroid, and the
-# pair's drains unlike to its sources (see README.md, "Matching").
-_MISMATCHES = {
-    "matching": {
-        "M1/M2: common centroid": {"why": _CENTROID},
-        "M3/M4: common centroid": {"why": _CENTROID},
-    },
-    "symmetry": {
-        "M1/M2: same coupling": {"why": _COUPLING},
-    },
-}
-
-# The devices at its rows' outer ends whose sources are on their bodies,
-# which the butted taps' check finds on gf180mcuD (GF180MCU's LU.8), and
-# why the block doesn't butt them there (blocks/butted_taps.bzl).
-_UNBUTTED = {
-    "M5": {"why": "its tail row stands beside the input pair's, PMOS beside PMOS, and a butted row stands beside no row of its implant, whose band the taps' implant would cut (proposals/done/pdk_rules.md, G3)"},
-    "M7": {"why": "its second stage's source rows, source_0 and source_1, butted, made the picture's cell 1.5 % larger on gf180mcuD, 2234 against 2202 um^2, for a guideline that states no figure; their well tap rows hold their tap distance and LU.7 (proposals/done/pdk_rules.md, G3)"},
-}
-
-# The input pair, whose sources, off its body, stand further from their tap
-# row than the rows would stack one, which the source's distance to its
-# taps finds on gf180mcuD (GF180MCU's 14.3.4 item 3), and what stands
-# between (blocks/source_taps.bzl).
-_PAIR_TRACKS = "its input pair's row turns its sources and drains down to the well tap row below it, and the tracks of its drains, x's and y's, and of its sources, tail's, which the diagram writes between them, stand in the gap, which the lowering widens for them; the tap row above, top, stands beyond the tail's row"
-
-_FAR_SOURCES = {
-    "M1": _PAIR_TRACKS,
-    "M2": _PAIR_TRACKS,
-}
 
 # The amplifier's bench and spec as data (docs/bench_format.md), which the
 # runner checks it against (ledare/spec/runner): on its follower, which
@@ -190,26 +52,7 @@ _SPEC_OF_DATA = spec_of_data(
 ledare_block(
     name = "miller_ota",
     srcs = [],
-    guideline_declines = far_sources(
-        unbutted(
-            {
-                "gf180mcuD": {
-                    "redundant_cuts": _REDUNDANT_CUT_DECLINES["gf180mcuD"],
-                },
-                "sky130A": {"redundant_cuts": _REDUNDANT_CUT_DECLINES["sky130A"]},
-            },
-            _UNBUTTED,
-        ),
-        _FAR_SOURCES,
-    ),
-    # See README.md, "Matching".
-    known_violations = {
-        "gf180mcuD": _MISMATCHES,
-        "sky130A": _MISMATCHES | {"voltages": {"inn: overshoot": {
-            "at_most": 1.25,
-            "why": _INN,
-        }}},
-    },
+    exceptions = "miller_ota_exceptions.txtpb",
     layout = "miller_ota.stk",
     parameters_files = _PARAMETERS_FILES,
     parameters_type = "blocks.miller_ota.MillerOtaParameters",

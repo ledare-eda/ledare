@@ -1,0 +1,140 @@
+# proto-file: ledare/exceptions.proto
+# proto-message: ledare.Exceptions
+
+# Accepted check shortfalls and guideline declines for the current DAC
+# (`current_dac`).
+
+target: "current_dac"
+
+# What the six-row source array falls short of by its places, rather than
+# lower matching intent, and what its drains' wiring does; see README.md,
+# "Layout findings". Measured on the layout that its stick diagram draws
+# (2026-11-19).
+known_violation {
+  check: "matching"
+  why: "each source has the same centroid, but M0, M1 and M4 are centre "
+       "fingers and M2 and M3 outer fingers; their second moments along x "
+       "differ by 105 % (GF180MCU) and 119 % (SKY130) of the group's mean "
+       "squared radius; the spec measures linear gradients, not the quadratic "
+       "term that equal second moments cancel"
+  item { name: "M0/M1/M2/M3/M4: dispersion" }
+}
+
+known_violation {
+  check: "matching"
+  why: "M0, M1 and M4 occupy centre units, while M2 and M3 occupy outer pairs: "
+       "end dummies give every gate neighbours but leave the centre units with "
+       "longer diffusion beyond them (32.6 to 32.7 % difference in the stress "
+       "metric)"
+  item { name: "M0/M1/M2/M3/M4: same diffusion lengths" }
+}
+
+known_violation {
+  check: "matching"
+  pdk: "gf180mcuD"
+  why: "ibias reaches the sources' gates from its column on the axis, which "
+       "lands on every row's gates there and on M0's drains, so a gate's "
+       "wiring to the pin grows with its distance from the axis along its "
+       "row's gate bar: M0's gates 7.39 ohms a finger, M1's 7.89, M4's 7.97, "
+       "M3's 9.48 and M2's 9.75; no current crosses the gates; and vss's track "
+       "over each row of sources is fed from vss's columns at both ends of the "
+       "rows, so a source's wiring to vss's pin depends on where along the "
+       "rows its fingers stand, M2's outer pairs 4.99 ohms a finger, M0's and "
+       "M1's centre fingers 5.66 and 5.67, 12 % apart; the symmetry test's "
+       "same drops, which weigh the sources' wiring by their currents, are "
+       "within their limits"
+  item { name: "M0/M1/M2/M3/M4: same wiring" }
+}
+
+known_violation {
+  check: "matching"
+  pdk: "sky130A"
+  why: "ibias reaches the sources' gates from its column on the axis, which "
+       "lands on every row's gates there and on M0's drains, so a gate's "
+       "wiring to the pin grows with its distance from the axis along its "
+       "row's gate bar: M0's gates 13.8 ohms a finger, M1's and M4's 13.9, "
+       "M3's and M2's 17.9; no current crosses the gates, and their same drops "
+       "are within the symmetry test's limits"
+  item { name: "M0/M1/M2/M3/M4: same wiring" }
+}
+
+known_violation {
+  check: "symmetry"
+  why: "the source drains' routes have comparable lengths but different finger "
+       "counts and destinations: M1, M2 and M3 feed steering pairs, M4 a fixed "
+       "switch and M0 its bias diode, each bit's drains leaving the array for "
+       "a column beside it; capacitance per finger to vss differs (up to 1.36 "
+       "fF on GF180MCU and 1.67 fF on SKY130), while their DC wiring drops "
+       "meet their limits"
+  item { name: "M0/M1/M2/M3/M4: same coupling" }
+}
+
+# The devices at its rows' outer ends whose sources are on their bodies, which
+# the butted taps' check finds on gf180mcuD (GF180MCU's LU.8), and why the
+# block doesn't butt them there.
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  why: "its sources' row stands beside its facing row, as the array's rows "
+       "stand in pairs (r5 and r4, r3 and r2, r1 and r0), NMOS beside NMOS, "
+       "and a butted row stands beside no row of its implant, whose band the "
+       "taps' implant would cut (proposals/done/pdk_rules.md, G3)"
+  item { name: "M2" }
+  item { name: "M3" }
+}
+
+# The switches whose sources, off their body, stand further from their tap rows
+# than the rows would stack one, which the source's distance to its taps finds
+# on gf180mcuD (GF180MCU's 14.3.4 item 3), and what stands between.
+guideline_decline {
+  check: "source_tap_distance"
+  pdk: "gf180mcuD"
+  why: "its switches' row turns its gates down to its own tap row below it, "
+       "and the gate tracks of a, an and vdd, MD's gate, which the diagram "
+       "writes between them, stand in the gap, which the lowering widens for "
+       "them; the tap row above stands beyond the outputs' tracks and the "
+       "bit's; GF180MCU's latch-up tap distance (LU.3 and LU.4, DF.13 and "
+       "DF.14) still holds every point of its diffusion, which tap_distance "
+       "checks"
+  item { name: "MAn" }
+  item { name: "MAp" }
+}
+
+guideline_decline {
+  check: "source_tap_distance"
+  pdk: "gf180mcuD"
+  why: "its switches' row turns its gates down to its own tap row below it, "
+       "and the gate tracks of b and bn, which the diagram writes between "
+       "them, stand in the gap, which the lowering widens for them; the tap "
+       "row above stands beyond the outputs' tracks and the bit's; GF180MCU's "
+       "latch-up tap distance (LU.3 and LU.4, DF.13 and DF.14) still holds "
+       "every point of its diffusion, which tap_distance checks"
+  item { name: "MBn" }
+  item { name: "MBp" }
+}
+
+guideline_decline {
+  check: "source_tap_distance"
+  pdk: "gf180mcuD"
+  why: "its switches' row turns its gates down to its own tap row below it, "
+       "and the gate tracks of c and cn, which the diagram writes between "
+       "them, stand in the gap, which the lowering widens for them; the tap "
+       "row above stands beyond the outputs' tracks and the bit's; GF180MCU's "
+       "latch-up tap distance (LU.3 and LU.4, DF.13 and DF.14) still holds "
+       "every point of its diffusion, which tap_distance checks"
+  item { name: "MCn" }
+  item { name: "MCp" }
+}
+
+guideline_decline {
+  check: "source_tap_distance"
+  pdk: "gf180mcuD"
+  why: "its switches' row turns its gates down to its own tap row below it, "
+       "and the gate tracks of a, an and vdd, its own gate, which the diagram "
+       "writes between them, stand in the gap, which the lowering widens for "
+       "them; the tap row above stands beyond the outputs' tracks and the "
+       "bit's; GF180MCU's latch-up tap distance (LU.3 and LU.4, DF.13 and "
+       "DF.14) still holds every point of its diffusion, which tap_distance "
+       "checks"
+  item { name: "MD" }
+}

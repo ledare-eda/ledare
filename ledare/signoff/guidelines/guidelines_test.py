@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import tempfile
 import unittest
+from pathlib import Path
 
 from drc import report_pb2 as package_report_pb2
 from drc import rules_pb2
+from ledare import exceptions_pb2
 from ledare.layout import cell_pb2
 from ledare.signoff import report_pb2
 from ledare.signoff.drc import drc_report_pb2
@@ -103,7 +106,7 @@ class GuidelineGateTest(unittest.TestCase):
 
     def test_a_decline_pins_outputs_of_its_guideline(self) -> None:
         report = _report("DFM.2_Metal3", [cell_pb2.Shape.BLOCK])
-        accepted = guidelines.declines(["DFM.2|DMF.5_Via1_Metal1=1|why"])
+        accepted = {"DFM.2": ({"DMF.5_Via1_Metal1": 1}, "why")}
         self.assertIn(
             "DMF.5_Via1_Metal1 is not an output of DFM.2",
             " ".join(_problems(report, accepted)),
@@ -147,9 +150,7 @@ class GuidelineGateTest(unittest.TestCase):
 
     def test_decline_pins_each_output_count(self) -> None:
         report = _report("DFM.2_Metal3", [cell_pb2.Shape.BLOCK])
-        accepted = guidelines.declines(
-            ["DFM.2|DFM.2_Metal3=1|measured route capacitance"]
-        )
+        accepted = {"DFM.2": ({"DFM.2_Metal3": 1}, "measured route capacitance")}
         self.assertEqual(_problems(report, accepted), [])
         report.guidelines[0].violations.add().places.add(
             cell="top", value="new metal place"
@@ -164,20 +165,6 @@ class GuidelineGateTest(unittest.TestCase):
         error = " ".join(_problems(_report("DFM.2_Metal3", [cell_pb2.Shape.BLOCK]), {}))
         self.assertIn("undeclined", error)
         self.assertIn("DFM.2_Metal3: top", error)
-
-    def test_decline_parse_errors(self) -> None:
-        for line in (
-            "DFM.2|DFM.2_Metal3=0|why",
-            "DFM.2|DFM.2_Metal3=bad|why",
-            "DFM.2|DFM.2_Metal3=1,DFM.2_Metal3=2|why",
-            "DFM.2|DFM.2_Metal3=1|",
-        ):
-            with self.subTest(line=line), self.assertRaises(ValueError):
-                guidelines.declines([line])
-        with self.assertRaisesRegex(ValueError, "duplicate"):
-            guidelines.declines(
-                ["DFM.2|DFM.2_Metal3=1|why", "DFM.2|DFM.2_Metal3=1|why"]
-            )
 
     def test_a_generated_landing_without_a_recorded_blocker_fails(self) -> None:
         """A DMF.5 marker on a cut that Ledare generated, where its end-pad
@@ -546,6 +533,69 @@ class GuidelineGateTest(unittest.TestCase):
             "undeclined",
             " ".join(guidelines.problems(report, {}, set(), set())),
         )
+
+    def test_listed_declines_reads_binary_proto(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            valid = root / "guidelines.binpb"
+            valid.write_bytes(
+                exceptions_pb2.GuidelineDeclines(
+                    declines=[
+                        exceptions_pb2.ExtractedGuideline(
+                            guideline="DFM.2",
+                            why="measured route capacitance",
+                            outputs=[
+                                exceptions_pb2.GuidelineOutput(
+                                    name="DFM.2_Metal3", count=2
+                                ),
+                                exceptions_pb2.GuidelineOutput(
+                                    name="DFM.2_Metal4", count=1
+                                ),
+                            ],
+                        )
+                    ]
+                ).SerializeToString()
+            )
+            self.assertEqual(
+                guidelines.listed_declines([str(valid)], locate=Path),
+                {
+                    "DFM.2": (
+                        {"DFM.2_Metal3": 2, "DFM.2_Metal4": 1},
+                        "measured route capacitance",
+                    )
+                },
+            )
+            with self.assertRaisesRegex(ValueError, "duplicate"):
+                guidelines.listed_declines([str(valid), str(valid)], locate=Path)
+            bad = root / "bad.binpb"
+            bad.write_bytes(
+                exceptions_pb2.GuidelineDeclines(
+                    declines=[
+                        exceptions_pb2.ExtractedGuideline(
+                            guideline="DFM.2",
+                            why="why",
+                            outputs=[
+                                exceptions_pb2.GuidelineOutput(
+                                    name="DFM.2_Metal3", count=0
+                                )
+                            ],
+                        )
+                    ]
+                ).SerializeToString()
+            )
+            with self.assertRaises(ValueError):
+                guidelines.listed_declines([str(bad)], locate=Path)
+            missing = root / "missing.binpb"
+            with self.assertRaisesRegex(
+                ValueError, r"cannot read GuidelineDeclines.*missing\.binpb"
+            ):
+                guidelines.listed_declines([str(missing)], locate=Path)
+            corrupt = root / "corrupt.binpb"
+            corrupt.write_bytes(b"\xff\xff\xff\xff")
+            with self.assertRaisesRegex(
+                ValueError, r"corrupt GuidelineDeclines.*corrupt\.binpb"
+            ):
+                guidelines.listed_declines([str(corrupt)], locate=Path)
 
 
 if __name__ == "__main__":

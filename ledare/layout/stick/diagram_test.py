@@ -519,9 +519,9 @@ class DrawTest(unittest.TestCase):
         self.assertNotEqual(layout_state.state(layout), before)
 
     def test_parameters_that_state_single_cuts_are_refused(self) -> None:
-        """A diagram states its single cuts, and the BUILD their reasons,
-        so parameters that state them too are refused, before the rows are
-        placed; parameters that state none draw."""
+        """A diagram states its single cuts, and its exceptions file their
+        reasons, so parameters that state them too are refused, before the
+        rows are placed; parameters that state none draw."""
         given = Stated(single_cuts=[SingleCuts(nets=["d"], why="narrow")])
         with self.assertRaisesRegex(
             LayoutError,

@@ -320,19 +320,19 @@ PDKs:
 | The buffer's own wires | 0.54: its `m4` supply wires, 0.28 µm, 0.364 mA/µm, joined at an end, at ff; 0.48 the one `via3` where each lands on a stage's strap, 0.086 mA | 0.12: the `via3` where `vdd` lands, 0.058 mA a cut in one direction, at ss; 0.10 its `m4` wires, `y`'s, 0.33 µm, 1.43 mA/µm RMS |
 | The second stage alone (`inverter_x3`'s test, from four copies of itself) | 0.55: the same straps, 0.370 mA/µm, at ff | 0.45: the same `m1`, 2.715 mA/µm RMS, at ff |
 
-So nothing falls short, and the buffer's `known_violations` lists no
-electromigration shortfall. On sky130A its contacts carry at most 0.06 of
-`licon`'s figure at 90 °C, 0.28 mA, Ledare's rough estimate of it, GF180MCU's
-COMP contact's at 110 °C (ledare/pdk/sky130A_estimates.txtpb). Its first stage,
-the inverter, states 125 °C in its own use there, at which its own test holds it
-to Ledare's rough estimate of SKY130's limits; placed in the buffer, its wires
-are held at the buffer's 90 °C (decisions/specs.md, "A child's use runs no
-cooler than its parent's, ..."). In the buffer, the second stage's wires carry
-the most, as alone, its input driven by the first stage rather than by copies of
-itself: a little more on gf180mcuD (0.375 against 0.370 mA/µm) and a little less
-RMS on sky130A (2.62 against 2.715 mA/µm). Driven by the 20 ps edges themselves,
-as until !285, the buffer's figures were the same within 0.001 of its limits,
-and the stage's alone 0.555 at ss and 0.449 at ff. No layer's worst wire is the
+So nothing falls short, and `buffer_exceptions.txtpb` lists no electromigration
+shortfall. On sky130A its contacts carry at most 0.06 of `licon`'s figure at 90
+°C, 0.28 mA, Ledare's rough estimate of it, GF180MCU's COMP contact's at 110 °C
+(ledare/pdk/sky130A_estimates.txtpb). Its first stage, the inverter, states 125
+°C in its own use there, at which its own test holds it to Ledare's rough
+estimate of SKY130's limits; placed in the buffer, its wires are held at the
+buffer's 90 °C (decisions/specs.md, "A child's use runs no cooler than its
+parent's, ..."). In the buffer, the second stage's wires carry the most, as
+alone, its input driven by the first stage rather than by copies of itself: a
+little more on gf180mcuD (0.375 against 0.370 mA/µm) and a little less RMS on
+sky130A (2.62 against 2.715 mA/µm). Driven by the 20 ps edges themselves, as
+until !285, the buffer's figures were the same within 0.001 of its limits, and
+the stage's alone 0.555 at ss and 0.449 at ff. No layer's worst wire is the
 first stage's, and `mid`, between them, carries at most 0.09 of its limit on
 gf180mcuD (a `via1`, 0.016 mA) and 0.09 on sky130A (`m2`, RMS). Over the same
 activity the voltage test reports 16 items over their figures on gf180mcuD, at
@@ -352,11 +352,11 @@ transients in place of the DC figures (`transient_figures` in BUILD.bazel,
 ([inverter](../inverter#electromigration)), which every overshoot meets; the
 buffer's holds its stages' devices too, flat. It doesn't hold a junction's
 forward bias: on sky130A the buffer lists `mid`, which forward-biases the first
-stage's PMOS drain junction past 0.1 V, with its bound (`_BUFFER_EXCURSIONS` in
-BUILD.bazel). On gf180mcuD, `mid` kicked to 3.73 V forward-biases the first
-stage's PMOS drain junction by 0.103 V, 1.03 of 0.1 V, Ledare's rough estimate
-of a core PMOS's forward bias (SKY130's range), which it meets within the
-transient's tolerance, 7.4 mV, as the inverter's does; inverter_x3's reaches
+stage's PMOS drain junction past 0.1 V, with its bound
+(`buffer_exceptions.txtpb`). On gf180mcuD, `mid` kicked to 3.73 V forward-biases
+the first stage's PMOS drain junction by 0.103 V, 1.03 of 0.1 V, Ledare's rough
+estimate of a core PMOS's forward bias (SKY130's range), which it meets within
+the transient's tolerance, 7.4 mV, as the inverter's does; inverter_x3's reaches
 0.056 V. The children test checks that each stage's lifetime is the buffer's, as
 `_SHARED` and the inverter's requirement files state one chip's; and the
 buffer's `rate_test` that the rate of all three is the SAR ADC's comparator

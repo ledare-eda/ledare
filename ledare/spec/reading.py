@@ -18,7 +18,7 @@ which no report carries, it prints with what they say.
 Usage (see ledare/ledare.bzl):
 
     reading <report's rlocation> ... [--test=method ...]
-        [--known=postlayout|<test>: <expectation>||<why> ...]
+        [--listed=postlayout|<rlocation> ...]
         [--declined-estimate=<estimate>|<why> ...]
         [--estimate-override=<pdk>|<estimate>|<why> ...]
 
@@ -256,21 +256,25 @@ def item(test: str, label: str) -> str:
     return _reading.item(test, label)
 
 
-def known_expectations(lines: Sequence[str]) -> dict[tuple[str, str], str]:
-    """What the target lists for `postlayout`, from `--known` lines,
-    "postlayout|<test>: <expectation>||<why>" (ledare/listing.py): why it
-    accepts each expectation's shortfall, by the spec's method, `test_` and
-    the test, and the expectation's label."""
+def expectations_of(entries: Mapping[str, listing.Entry]) -> dict[tuple[str, str], str]:
+    """Post-layout entries, by item, mapped to `("test_" + test, label): why`."""
     listed: dict[tuple[str, str], str] = {}
-    for named, entry in listing.known(lines, (POSTLAYOUT,))[POSTLAYOUT].items():
+    for named, entry in entries.items():
         test, separator, label = named.partition(": ")
         if not separator:
             raise ValueError(
-                f"--known={POSTLAYOUT}|{named} isn't a test and an expectation, "
+                f"{POSTLAYOUT} item {named!r} isn't a test and an expectation, "
                 '"delay: energy"'
             )
         listed[("test_" + test, label)] = entry.why
     return listed
+
+
+def known_expectations(listed: Sequence[str]) -> dict[tuple[str, str], str]:
+    """What the target lists for `postlayout`, from `--listed` files
+    (ledare/listing.py): why it accepts each expectation's shortfall, by the
+    spec's method, `test_` and the test, and the expectation's label."""
+    return expectations_of(listing.listed(listed, (POSTLAYOUT,))[0][POSTLAYOUT])
 
 
 def problems(
@@ -349,12 +353,7 @@ def main(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("reports", nargs="+")
     parser.add_argument("--test", action="append", default=[])
-    parser.add_argument(
-        "--known",
-        action="append",
-        default=[],
-        help=f"{POSTLAYOUT}|<test>: <expectation>||<why>",
-    )
+    parser.add_argument("--listed", action="append", default=[])
     parser.add_argument(
         "--declined-estimate", action="append", default=[], help="<estimate>|<why>"
     )
@@ -365,7 +364,7 @@ def main(argv: Sequence[str]) -> int:
         help="<pdk>|<estimate>|<why>",
     )
     args = arguments.parse(parser, argv)
-    listed = known_expectations(args.known)
+    listed = known_expectations(args.listed)
     declined = listing.declined(args.declined_estimate)
     overridden = listing.overridden(args.estimate_override)
     checks = merge(read(args.reports))

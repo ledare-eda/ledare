@@ -652,11 +652,11 @@ The notes below say what each part of a spec states
   the largest current that a block sustains (declare the states that carry it,
   as the current DAC declares full scale both ways); the children test checks
   the blocks that every state's testbench places. A block that has no DC
-  operating point, such as a clocked comparator, refuses, and its target, where
-  a group asks for the drops, names them in `unchecked` with why,
-  `unchecked = {"drops": "why"}` (see [BUILD](#build)); otherwise its symmetry
-  test fails, as it does when the typical state leaves a group's members off,
-  unless `known_violations` lists the group under `drops`
+  operating point, such as a clocked comparator, refuses, and its exceptions
+  file, where a group asks for the drops, names them in an `unchecked` entry
+  with why (`check: "drops"`, see [BUILD](#build)); otherwise its symmetry test
+  fails, as it does when the typical state leaves a group's members off, unless
+  its exceptions file lists the group under `drops`
   ([decisions/specs.md](decisions/specs.md#hooks-dc-states-and-activities)).
 
 - Every spec also says whether its block switches, which the electromigration
@@ -1251,19 +1251,18 @@ coupling to the nets they share, or a passive's other end's. A group of
 resistors or capacitors is held to a tenth of two of its units' spread, from a
 Monte Carlo of them in the test's pool, with Ledare's estimates of a mismatch as
 the block takes them. The moderate and precise helpers emit those requirements
-by default. It reads two checks of `known_violations` (below): `symmetry`, a
-parasitic that differs from its mirror image's, as the report names it,
-`capacitance between M1.d and vss`, and a group's coupling,
+by default. It reads two checks from the target's exceptions file (below):
+`symmetry`, a parasitic that differs from its mirror image's, as the report
+names it, `capacitance between M1.d and vss`, and a group's coupling,
 `M0/M1/M2: same coupling`; and `drops`, a group whose drops fall short, or whose
 members are off at the typical state, `M1/M2`. It passes if exactly those fall
-short, each with why:
-`known_violations = {"sky130A": {"symmetry": {"M0/M1/M2: same coupling": {"why": "..."}}}}`.
+short, each with why (`known_violation` with `check: "symmetry"` or `"drops"`).
 The drops are a check of their own, as they alone read a DC state: a block whose
-spec declares none, and whose groups ask for them, names them in `unchecked`
-once, `unchecked = {"drops": "why"}`, which the test requires there and refuses
-where the spec declares a DC state or no group asks for the drops, and it
-reports them unchecked. Without symmetric or mirrored pairs, or matched groups,
-it passes trivially.
+spec declares none, and whose groups ask for them, names them in an `unchecked`
+entry once (`check: "drops"`), which the test requires there and refuses where
+the spec declares a DC state or no group asks for the drops, and it reports them
+unchecked. Without symmetric or mirrored pairs, or matched groups, it passes
+trivially.
 
 The electromigration test holds the current in the layout's wires and cuts, at
 each DC state and over each activity's period that the spec declares, simulated
@@ -1282,21 +1281,21 @@ and the test and the sign-off table say so: on sky130A, whose source gives its
 limits at 90 °C alone, a column at 125 °C, 0.374 of the 90 °C one, and `licon`'s
 figure, 0.28 mA a contact at 90 °C and 0.18 at 125 °C; its `li` and both PDKs'
 MIM top plates stay unchecked, as no source gives them a figure. It passes if
-the wires over their limits are exactly on the nets and layers that
-`known_violations` lists for `electromigration` (below), by PDK, each named as
-the test's failure names it, a net and a layer, with the worst ratio to its
-limit that it accepts and why:
-`known_violations = {"gf180mcuD": {"electromigration": {"vdd: m3": {"at_most": 2.8, "why": "..."}}}}`.
-A target whose block has nothing to read, as a spec that refuses DC states and
-activities (`no_dc_state` and `no_activity`) or a block without a spec, says so,
-with why, `unchecked = {"electromigration": "why"}`, the same on every PDK,
-which the test requires there and refuses where the spec declares either; it
-then reports the block as unchecked. A block that places others is measured with
-its children's cells, flat (see [Blocks of blocks](#blocks-of-blocks)). A
-variant states both of its own. The check, which solves every time of each
-activity's period, runs in its report action, with no deadline of its own: the
-comparators' and the switched-capacitor stage's amplifiers' take 32 to 77 s at a
-load near 40 on 32 cores; the test, which reads the report, is small.
+the wires over their limits are exactly on the nets and layers that the target's
+exceptions file lists in `known_violation` for `electromigration` (below), by
+PDK, each named as the test's failure names it, a net and a layer (`vdd: m3`),
+with the worst ratio to its limit that it accepts (`at_most`) and why. A target
+whose block has nothing to read, as a spec that refuses DC states and activities
+(`no_dc_state` and `no_activity`) or a block without a spec, says so with an
+`unchecked` entry (`check: "electromigration"`), the same on every PDK, which
+the test requires there and refuses where the spec declares either; it then
+reports the block as unchecked. A block that places others is measured with its
+children's cells, flat (see [Blocks of blocks](#blocks-of-blocks)). A variant
+states its own exceptions (or shares its block's file). The check, which solves
+every time of each activity's period, runs in its report action, with no
+deadline of its own: the comparators' and the switched-capacitor stage's
+amplifiers' take 32 to 77 s at a load near 40 on 32 cores; the test, which reads
+the report, is small.
 
 The voltage test holds the voltages across the block's devices' terminals to the
 PDK's figures (`signoff.voltages` in its descriptor): GF180MCU's design manual's
@@ -1318,24 +1317,22 @@ figure, a device and a quantity, `M3: V_GS`, is put there by a node, the net of
 a terminal that an activity kicks past a rail, `fn` or `X1:mid`, or by two that
 are as far beyond, as mirror images are, either of which covers it, by a forward
 bias, a junction's (`forward V_DB`), a PMOS's or an NMOS's, or an overshoot, any
-other quantity. It passes if `known_violations` lists for `voltages`, for each
-item over its figure, a node that covers it and its cause, `fn: overshoot`, with
-the worst ratio of the items of that cause that it covers that it accepts and
-why, and no node and cause that cover none; an item that no node puts there, or
-a class over its figure against the supply, `core: supply`, is listed by its
-item. A target that opts out of the electromigration test opts out of it too,
-`unchecked = {"voltages": "why"}`. Its summary groups the items over their
-figures by the nodes that cover them, then by where and when. Where it fails, it
-prints what the target would list to accept what it found: a small cover of the
-items by their nodes for each cause, each node with an `at_most` for each cause,
-the largest over its items of that cause of each one's ratio and two of its
-tolerances, rounded up to a hundredth,
-`"fn": {"PMOS forward bias": 1.51, "overshoot": 1.08}`, in the form in which the
-switching blocks state theirs, `_EXCURSIONS` in their BUILD.bazel, of which
-`excursions` of blocks/voltages.bzl makes an entry for each cause, with its
-cause's reason and the stimulus that it depends on; and each item that no node
-puts there, which a block lists with a why of its own
-([decisions/verification.md](decisions/verification.md#the-voltage-check), "A
+other quantity. It passes if the target's exceptions file lists in
+`known_violation` for `voltages`, for each item over its figure, a node that
+covers it and its cause, `fn: overshoot`, with the worst ratio of the items of
+that cause that it covers that it accepts (`at_most`) and why, and no node and
+cause that cover none; an item that no node puts there, or a class over its
+figure against the supply, `core: supply`, is listed by its item. A target that
+opts out of the electromigration test opts out of it too (`unchecked` with
+`check: "voltages"`). Its summary groups the items over their figures by the
+nodes that cover them, then by where and when. Where it fails, it prints what
+the target would list to accept what it found: a small cover of the items by
+their nodes for each cause, each node with an `at_most` for each cause, the
+largest over its items of that cause of each one's ratio and two of its
+tolerances, rounded up to a hundredth (`fn: PMOS forward bias`,
+`fn: overshoot`), and each item that no node puts there, which the block lists
+in its exceptions file with its cause's reason and the stimulus that it depends
+on ([decisions/verification.md](decisions/verification.md#the-voltage-check), "A
 switching block lists each node that its activities kick past a rail, ..." and
 "A finding keeps every node that may put it where it is worst, ...").
 
@@ -1395,88 +1392,119 @@ conducts so each way, from its drain to its source and back,
 `M3: bidirectional`; and one that the block states aging-critical
 ([intents.md](intents.md#aging-critical-devices)) that conducts so,
 `M3: aging-critical`. A longer channel meets it. Where the least length is
-necessary, the block lists the device in `guideline_declines`, with `at_most`
-and why, or declines or overrides an estimate with that reason; an
-aging-critical device's entry gives a reason about its stability. The diode bias
-test holds each diode reverse-biased at the DC states and over the activities'
-periods, a rule (`diode_bias`, GF180MCU's ANT.16, SkyWater's AntennaDiode, which
-their antenna rules credit): its anode at most the forward bias that the voltage
-test allows its junction above its cathode, the core NMOS's of an N+ diode in
-the substrate, the core PMOS's of a P+ diode in an n-well, SkyWater's 0.3 V and
-0.1 V, and on GF180MCU, which gives none, Ledare's rough estimate of the same. A
-diode over it, `D1` or `X1:D1`, fails the test, and no block lists it: the block
-keeps the diode reverse-biased, or gives the estimate a figure of its own in
-`estimate_overrides`, with why, which holds its MOSFETs of that junction too. A
-decline of that estimate fails where it holds a diode. A target that opts out of
-the voltage test opts out of the seven too, each by its key in `unchecked`,
-`"resistor_currents"`, `"preferred_resistor_currents"`, `"high_voltage_wells"`,
-`"poly_currents"`, `"narrow_poly"`, `"hot_carriers"` and `"diode_bias"`, but not
-of a test whose subject the block doesn't have: the resistor current tests where
-it has no resistor, the high-voltage wells' where its cells have no n-well, the
-poly tests where they have no poly, the hot carrier test where it has no MOSFET,
-the diode bias test where it has no diode, and the voltage test itself where it
-has no device. Such a test has nothing at risk, whatever the spec declares: it
-passes, its line OK ("No MOSFET"), and fails where `unchecked` or
-`known_violations` names it. Nor need it opt out of a test whose hazard the PDK
+necessary, the block lists the device in its exceptions file
+(`guideline_decline`), with `at_most` and why, or declines or overrides an
+estimate with that reason; an aging-critical device's entry gives a reason about
+its stability. The diode bias test holds each diode reverse-biased at the DC
+states and over the activities' periods, a rule (`diode_bias`, GF180MCU's
+ANT.16, SkyWater's AntennaDiode, which their antenna rules credit): its anode at
+most the forward bias that the voltage test allows its junction above its
+cathode, the core NMOS's of an N+ diode in the substrate, the core PMOS's of a
+P+ diode in an n-well, SkyWater's 0.3 V and 0.1 V, and on GF180MCU, which gives
+none, Ledare's rough estimate of the same. A diode over it, `D1` or `X1:D1`,
+fails the test, and no block lists it: the block keeps the diode reverse-biased,
+or gives the estimate a figure of its own in `estimate_overrides`, with why,
+which holds its MOSFETs of that junction too. A decline of that estimate fails
+where it holds a diode. A target that opts out of the voltage test opts out of
+the seven too, each by an `unchecked` entry in its exceptions file
+(`"resistor_currents"`, `"preferred_resistor_currents"`, `"high_voltage_wells"`,
+`"poly_currents"`, `"narrow_poly"`, `"hot_carriers"` and `"diode_bias"`), but
+not of a test whose subject the block doesn't have: the resistor current tests
+where it has no resistor, the high-voltage wells' where its cells have no
+n-well, the poly tests where they have no poly, the hot carrier test where it
+has no MOSFET, the diode bias test where it has no diode, and the voltage test
+itself where it has no device. Such a test has nothing at risk, whatever the
+spec declares: it passes, its line OK ("No MOSFET"), and fails where the
+exceptions file names it. Nor need it opt out of a test whose hazard the PDK
 answers unchecked, as GF180MCU answers the high-voltage wells', whose line is
-the PDK's whatever the target lists; it may, so that one `unchecked` serves
-every PDK.
+the PDK's whatever the target lists; it may, so that one `unchecked` entry
+serves every PDK.
 
-`known_violations` and `unchecked` are the form in which a block lists, for any
-check that takes them, what the check finds that it accepts and whether the
-check has nothing to read in it
+A block's accepted shortfalls, guideline declines and check opt-outs live in a
+textproto exceptions file beside its other files (`ledare.Exceptions`,
+`ledare/exceptions.proto`), named by `exceptions` on `ledare_block` and
+`ledare_variant`
 ([decisions/verification.md](decisions/verification.md#reports-and-their-tests),
-"A check's accepted shortfalls are entries of `known_violations`, ..."):
+"A check's accepted shortfalls and opt-outs live in the target's exceptions
+file; ..."):
 
 ```starlark
 ledare_block(
-    name = "...",
+    name = "strongarm",
+    exceptions = "strongarm_exceptions.txtpb",
     ...
-    # What a check finds that the block accepts, by PDK, check and item.
-    known_violations = {
-        "gf180mcuD": {
-            "electromigration": {"vdd: m3": {"at_most": 1.3, "why": "..."}},
-        },
-    },
-)
-
-ledare_block(
-    name = "...",
-    ...
-    # The checks that have nothing to read in the block, on every PDK.
-    unchecked = {"electromigration": "why", "voltages": "why"},
 )
 ```
 
+```textproto
+# proto-file: ledare/exceptions.proto
+# proto-message: ledare.Exceptions
+
+target: "strongarm"
+
+known_violation {
+  check: "electromigration"
+  pdk: "gf180mcuD"
+  why: "..."
+  item { name: "vdd: m3" at_most: 1.3 }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "gf180mcuD"
+  why: "..."
+  item { name: "outn: via1" at_most: 6 }
+}
+
+unchecked {
+  check: "drops"
+  why: "..."
+}
+```
+
+A block and its variants in one package may share a file (listing each in
+`target:` at the top, and scoping entries or items with `target:` where they
+differ), or each target may have its own file; a target that lists nothing names
+no file. `pdk` scopes an entry to specific processes (omitted means every
+process of the target); `unchecked` takes no `pdk`, as opt-outs hold on every
+PDK. Rules go in `known_violation` and guidelines in `guideline_decline` (either
+a Ledare check, or a package deck's `guideline` ID with `output` counts); an
+item in the wrong one is refused.
+
 A check is named by its key, and an item as the check's failure names it, so
-copy it from the failure; an entry is `why`, and `at_most`, the worst ratio to
-the PDK's figure that the block accepts, above 1, where the check holds one. The
-checks that take them, with their items' forms, are `CHECKS` in
-`ledare/listing.bzl`: so far `electromigration`, whose item is a net and a
-layer, `tap_distance`, a device whose diffusion is further from its taps than
-the PDK allows, `M3`, or `XC:M3` for one of the block placed as XC,
-`tap_contacts`, a region whose taps' contacts fall short of the PDK's least
-against its channels, `substrate` or `n-well of M7`, its `at_most` the worst
-ratio of the figure to the value, and `contact_coverage`, a net and a layer
-whose shapes run further without a contact than the PDK allows, `vdd: diff`,
-`vss: li`, the last three of which the sign-off test reads, all of which hold a
-figure; `matching`, a group and a geometric rule, `M1/M2: dummies`; `symmetry`,
-a parasitic or a group's coupling; `drops`, a group, `M1/M2`; `drc`, a rule of
-DRC's decks as the DRC test prints it, its name in its deck's report (`M1.1`) or
-Magic's description of it; `antenna`, a hazard that a deck answers, which DRC's
-action runs too, a rule in the same form, which the DRC test tells from DRC's
-own by the PDK's answer (`ANT.16_i_ANT.2` on gf180mcuD, `.met1.1` on sky130A);
-`postlayout`, a test of the spec and an expectation, `delay: energy`, as the
-qualification table names its rows, which falls short after layout at any of its
-conditions; `well_bias`, a device whose body isn't on a net of a port of the
-role that the PDK's rules ask for, in `tap_distance`'s form, which the sign-off
-test reads too; `device_sizes`, a device whose sizes its class doesn't allow, in
-the same form, which the sign-off test reads too; `redundant_cuts`, a net and a
-cut's layer with a connection by one cut where two fit, `vdd: mcon`, which the
-sign-off test reads too; `routing_over_resistors`, a resistor over or under
-whose body another net's conductor lies, `R1`, which the sign-off test reads
-too; and `high_voltage_wells`, a net that a well is on, `vdd`; which hold none;
-and `voltages`, the node that puts a shortfall over its figure and its cause,
+copy it from the failure; an item carries `at_most` where the check holds a
+PDK's figure (the worst ratio above 1) or an exact count (`redundant_cuts`,
+`u_shaped_diffusion`). The checks that take them, with their items' forms, are
+`CHECKS` in `ledare/listing.bzl` and validated by `ledare/exceptions.py`: so far
+`electromigration`, whose item is a net and a layer, `tap_distance`, a device
+whose diffusion is further from its taps than the PDK allows, `M3`, or `XC:M3`
+for one of the block placed as XC, `tap_contacts`, a region whose taps' contacts
+fall short of the PDK's least against its channels, `substrate` or
+`n-well of M7`, its `at_most` the worst ratio of the figure to the value, and
+`contact_coverage`, a net and a layer whose shapes run further without a contact
+than the PDK allows, `vdd: diff`, `vss: li`, the last three of which the
+sign-off test reads, all of which hold a figure; `matching`, a group and a
+geometric rule, `M1/M2: dummies`; `symmetry`, a parasitic or a group's coupling;
+`drops`, a group, `M1/M2`; `drc`, a rule of DRC's decks as the DRC test prints
+it, its name in its deck's report (`M1.1`) or Magic's description of it;
+`antenna`, a hazard that a deck answers, which DRC's action runs too, a rule in
+the same form, which the DRC test tells from DRC's own by the PDK's answer
+(`ANT.16_i_ANT.2` on gf180mcuD, `.met1.1` on sky130A); `postlayout`, a test of
+the spec and an expectation, `delay: energy`, as the qualification table names
+its rows, which falls short after layout at any of its conditions; `well_bias`,
+a device whose body isn't on a net of a port of the role that the PDK's rules
+ask for, in `tap_distance`'s form, which the sign-off test reads too;
+`device_sizes`, a device whose sizes its class doesn't allow, in the same form,
+which the sign-off test reads too; `redundant_cuts`, a net and a cut's layer
+with a connection by one cut where two fit, `vdd: mcon`, with exact count in
+`at_most`, which the sign-off test reads too; `u_shaped_diffusion`, devices on
+the floor of a U of COMP, `M7/MD7`, with exact count in `at_most`;
+`butted_taps`, a device at a row's outer end, `M2`; `source_tap_distance`, a
+device whose source is off its body, `M1`; `guard_rings`, a ring and finding,
+`pair_ring: top width`; `routing_over_resistors`, a resistor over or under whose
+body another net's conductor lies, `R1`, which the sign-off test reads too; and
+`high_voltage_wells`, a net that a well is on, `vdd`; which hold none; and
+`voltages`, the node that puts a shortfall over its figure and its cause,
 `fn: overshoot`, `X1:mid: PMOS forward bias`, or, where no node does, a device
 and a quantity, `M3: V_GS`, or a class and its supply, `core: supply`,
 `resistor_currents` and `preferred_resistor_currents`, a resistor, `R1`,
@@ -1491,33 +1519,38 @@ placed block's by its path, `X1/clk`, that drives the gates of more devices than
 the figure, the last three of which the sign-off test reads, which hold a
 figure; of which `electromigration`, `voltages`, `resistor_currents`,
 `preferred_resistor_currents`, `poly_currents`, `narrow_poly`, `hot_carriers`,
-`diode_bias`, `high_voltage_wells` and `drops` can be unchecked. The BUILD file
-fails to load, saying why, on a check that isn't there, a process or a check
-that lists nothing, an item not in its form, an entry without why, `at_most`
-where the check holds no figure or its absence where it does, a line break in an
-item or a reason, a check of a layout in a block without one, `postlayout` in a
-block without a spec, and a check both listed and unchecked. Each check's test
-is strict both ways: it fails on a shortfall that isn't listed, and on an entry
-that no longer falls short, exceeds its `at_most` or names nothing that it
-measures, and keeps checking the rest; the DRC test also on a rule listed under
-another key than its own, which it names.
+`diode_bias`, `high_voltage_wells` and `drops` can be unchecked. One build
+action per target (`:<name>_exceptions`) validates the file — failing with the
+file's line on an unknown check, target or PDK, an item out of its form, an
+entry without `why`, `at_most` where the check takes none or its absence where
+it does, a rule in `guideline_decline` or a guideline in `known_violation`, a
+check of a layout in a block without one, `postlayout` in a block without a
+spec, a check both listed and unchecked, or a mismatch with `unfinished` — and
+extracts a binary file per process and check, so editing one reason reruns only
+that check's tests and the tables. Each check's test is strict both ways: it
+fails on a shortfall that isn't listed, and on an entry that no longer falls
+short, exceeds its `at_most` or names nothing that it measures, and keeps
+checking the rest; the DRC test also on a rule listed under another key than its
+own, which it names.
 
 A listing either accepts a trade-off or marks the block unfinished. A shortfall
 of `drc`, of `antenna`, of `tap_distance` (a foundry's rule, which GF180MCU's
 deck doesn't code) or of `postlayout` is one that a foundry or the block's use
 rejects, and one of `device_sizes` a device outside its models' bins, for which
 ngspice selects no model, or one that the PDK's published rules refuse, or its
-generator where they give no figure. Listing one keeps `bazel test //...` green,
-and the block's other checks running, but `:<block>` and `:<block>_<pdk>_gds` on
-that PDK fail to build, printing the entries, so that no other block and no chip
-uses it until it is fixed; the library is then `:<block>_library`, which only
-the block's package, scratch code and framework_tests can use (see
-`ledare/tests/known_failure_test`'s `unfinished`). Say in a DRC violation's
-`why` whose it is: drawn with the rows and the pictures, it is a gap in Ledare's
-rules, which [framework_feedback.md](proposals/framework_feedback.md) records;
-with the lower-level APIs, the block's geometry can be the cause. A listed
-shortfall of another check is a trade-off that a finished block accepts, with
-why.
+generator where they give no figure. A target that lists any of those on a PDK
+also declares that PDK in `unfinished = ["<pdk>"]` in `BUILD.bazel`, which
+`:<name>_exceptions` holds equal to the file both ways. Listing one keeps
+`bazel test //...` green, and the block's other checks running, but `:<block>`
+and `:<block>_<pdk>_gds` on that PDK fail to build, naming the exceptions file,
+so that no other block and no chip uses it until it is fixed; the library is
+then `:<block>_library`, which only the block's package, scratch code and
+framework_tests can use (see `ledare/tests/known_failure_test`'s `unfinished`).
+Say in a DRC violation's `why` whose it is: drawn with the rows and the
+pictures, it is a gap in Ledare's rules, which
+[framework_feedback.md](proposals/framework_feedback.md) records; with the
+lower-level APIs, the block's geometry can be the cause. A listed shortfall of
+another check is a trade-off that a finished block accepts, with why.
 
 Ledare's estimates stand in for figures and model data that a PDK doesn't
 publish, in `ledare/pdk/<pdk>_estimates.txtpb`: gf180mcuD's `poly_high`
@@ -1603,12 +1636,13 @@ variant's, whose golden is its own (see
 [Keeping another layout](#keeping-another-layout)). These targets are private to
 the block's package; elsewhere, the layout is `:inverter_sky130A_gds`. If a
 block meets its spec in the schematic but not after layout on a PDK, it lists
-each expectation that falls short under `postlayout` there (above): its
+each expectation that falls short under `postlayout` in its exceptions file and
+names that PDK in `unfinished` in `BUILD.bazel` (above): its
 `:<block>_<pdk>_postlayout` test passes when exactly those fall short, so its
 other requirements stay checked, and it isn't tagged manual; but the block is
-unfinished, so `:<block>_<pdk>_gds` and `:<block>` fail to build, printing the
-entries. Every block also gets `:inverter_sweep`, for exploring its parameters
-(see [sweeps.md](sweeps.md)).
+unfinished, so `:<block>_<pdk>_gds` and `:<block>` fail to build, naming its
+exceptions file. Every block also gets `:inverter_sweep`, for exploring its
+parameters (see [sweeps.md](sweeps.md)).
 
 Each PDK's parameters, as the block's targets use them, are
 `:inverter_sky130A_parameters`: the parameter file, with what `ledare_block`
@@ -1704,18 +1738,38 @@ for another use, is a variant of it").
 
 A layout that falls short of its matched groups' levels on purpose (a
 StrongARM's input pair drawn side by side, because the quad is too slow) lists
-the rules that it falls short of in `known_violations`, by PDK, under
-`matching`, each item a group and a rule, with why; and a clocked comparator,
-whose spec declares no DC state, names the drops of its groups in `unchecked`:
+the rules that it falls short of in its exceptions file (`known_violation` for
+rule-based matching rules, `guideline_decline` for guideline matching rules), by
+PDK, under `matching`, each item a group and a rule, with why; and a clocked
+comparator, whose spec declares no DC state, names `drops` in `unchecked`:
 
-```python
-    known_violations = {"sky130A": {"matching": {
-        "M1/M2: interdigitation": {"why": "a plain pair: the quad decides too slowly (README.md)"},
-        "M1/M2: common centroid": {"why": "a plain pair, as for interdigitation"},
-        "M1/M2: dummies": {"why": "the pair's row ends on the tail: its dummies' gates would be routed (README.md)"},
-        "M1/M2: no unrelated conductors": {"why": "the clock's and vdd's columns run over the pair's gates"},
-    }}},
-    unchecked = {"drops": "a clocked comparator: its spec refuses DC states"},
+```textproto
+known_violation {
+  check: "matching"
+  pdk: "sky130A"
+  why: "a plain pair: the quad decides too slowly (README.md)"
+  item { name: "M1/M2: interdigitation" }
+  item { name: "M1/M2: common centroid" }
+}
+
+known_violation {
+  check: "matching"
+  pdk: "sky130A"
+  why: "the pair's row ends on the tail: its dummies' gates would be routed (README.md)"
+  item { name: "M1/M2: dummies" }
+}
+
+known_violation {
+  check: "matching"
+  pdk: "sky130A"
+  why: "the clock's and vdd's columns run over the pair's gates"
+  item { name: "M1/M2: no unrelated conductors" }
+}
+
+unchecked {
+  check: "drops"
+  why: "a clocked comparator: its spec refuses DC states"
+}
 ```
 
 A group is named by its members joined by `/`, in any order, and a group of a
@@ -1727,14 +1781,14 @@ group, `M1/M2`, under `drops`, of the block's own groups (`RULES` in
 `ledare/signoff/symmetry/mirror.py`); every entry needs a reason. Each test then
 passes if the items that it reads that fall short are exactly those listed, and
 names any other one that does, and any listed one that doesn't, by its item as
-`known_violations` takes it, so copy it from the failure. They aren't tagged
+the exceptions file takes it, so copy it from the failure. They aren't tagged
 manual: the group's other rules, and the other groups, stay checked, so that a
 change that draws the pair otherwise is still caught. A reason says why this
 group falls short of this rule, as the StrongARM's and the double tail's
-`BUILD.bazel` do: a missing dummy at a row's end, which the block can put there
-with `row(..., dummies=1)` (see "Dummies" in [layout.md](layout.md#dummies)), or
-one at the axis, where the two sides' nets differ, which dummies at the row's
-ends don't reach, is fixed differently.
+exceptions files do: a missing dummy at a row's end, which the block can put
+there with `row(..., dummies=1)` (see "Dummies" in
+[layout.md](layout.md#dummies)), or one at the axis, where the two sides' nets
+differ, which dummies at the row's ends don't reach, is fixed differently.
 
 A placed block's group falls short in this block's test of what its cell falls
 short of by itself, unless the cell is the one that the placed block's own
@@ -1743,10 +1797,9 @@ block lists only what its own shapes add (see [Checks](layout.md#checks)). Every
 cell of another block's code that a layout places must be one that a block's own
 matching test checks, of the blocks that this one depends on, and the children
 test holds its module to a child's parameters; the matching test fails, naming
-the instance, for one that no test draws, which `known_violations` can't list.
-Only a module of this block's own code, such as an array's unit cell, may be
-placed as a cell that no test of its own checks, and its shortfalls are listed
-here.
+the instance, for one that no test draws, which no exception can list. Only a
+module of this block's own code, such as an array's unit cell, may be placed as
+a cell that no test of its own checks, and its shortfalls are listed here.
 
 ## Variants
 
@@ -1765,7 +1818,7 @@ ledare_variant(
         "gf180mcuD": {"ratio": 1},
         "sky130A": {"ratio": 1},
     },
-    known_violations = {...},  # its own reasons (below)
+    exceptions = "current_mirror_exceptions.txtpb",  # shared with the block
     layout_golden = "golden/current_mirror_ratio1_layout_golden.txtpb",
 )
 ```
@@ -1848,12 +1901,13 @@ golden test and sweep, but no purity test, as it has no sources.
   ```
 
 - **Its own facts.** A variant states its own `size`, `shard_count`,
-  `known_violations`, `unchecked`, `unsimulated`, `declined_estimates`,
-  `estimate_overrides` and `transient_figures`, with Ledare's defaults: none are
-  its block's, as each reason is a claim about sizes, or a use, that may not
-  hold at the variant's. A listed shortfall that marks it unfinished makes its
-  `name` fail to build, as a block's. Its simulations' schedule is its block's,
-  unless it states `simulations`, which then replaces it.
+  `exceptions`, `unfinished`, `unsimulated`, `declined_estimates`,
+  `estimate_overrides` and `transient_figures`, with Ledare's defaults (it may
+  name its block's `exceptions` file when that file names both targets): no
+  entry is inherited from the block, as each reason is a claim about sizes, or a
+  use, that may not hold at the variant's. `unfinished` makes its `name` fail to
+  build, as a block's. Its simulations' schedule is its block's, unless it
+  states `simulations`, which then replaces it.
 
 - **Its block has a spec.** A variant's checks are those of a block with a spec,
   so a variant of one without fails to build, saying so.
@@ -1861,10 +1915,11 @@ golden test and sweep, but no purity test, as it has no sources.
 - **Its block's layout.** A block may have only a schematic, a bench and a spec,
   which is useful work, though not silicon-ready. A variant of one states
   `has_layout = False`, as its BUILD file can't read the block's, and has only
-  the checks before layout, as the block has, and no `known_*` or
-  `layout_golden`. If that disagrees with the block, either way, the variant
-  fails to build, naming the block and the fix: a layout added to a block, or
-  removed, breaks each variant of it, in every package, until it says so.
+  the checks before layout, as the block has, and no `layout_golden` (and its
+  exceptions file may name no layout-only checks). If that disagrees with the
+  block, either way, the variant fails to build, naming the block and the fix: a
+  layout added to a block, or removed, breaks each variant of it, in every
+  package, until it says so.
 
 Each variant runs the whole suite: a size declared twice is simulated twice, so
 declare a size when a parent needs it or its block's owner wants it checked, and
@@ -1921,8 +1976,7 @@ ledare_variant(
         pdk: {"output_crossing": "FOUR_TRACKS"}
         for pdk in _PARAMETERS_FILES
     },
-    known_violations = {...},  # its own reasons
-    unchecked = _UNCHECKED,
+    exceptions = "strongarm_exceptions.txtpb",  # names both targets
     # What the block's own tests measure of the rows that both place;
     # it marks the variant unfinished.
     unsimulated = {"gradients": _KEPT, "monte_carlo": _KEPT},
@@ -2001,21 +2055,21 @@ buffer's 100 fF. Whether a target's requirements cover a use is the parent's
 judgement, which a comment beside its `children` gives: the buffer's first stage
 drives 15.8 fF on gf180mcuD, not the inverter's 10 fF, and meets the inverter's
 energy budget there and its delay limit scaled to that load. An undeclared
-instance takes no entry of `known_violations`, as a post-layout shortfall does:
-declaring a variant is the fix. A sweep may vary a child's fields, and reports
-each instance that the children test would fail for, without failing (see
-"Children" in [sweeps.md](sweeps.md#children)).
+instance takes no exception, as a post-layout shortfall does: declaring a
+variant is the fix. A sweep may vary a child's fields, and reports each instance
+that the children test would fail for, without failing (see "Children" in
+[sweeps.md](sweeps.md#children)).
 
 The children test also checks that each child's use runs no cooler than the
 parent's, as a die has one temperature: its requirements' `ledare.Lifetime`
 states a junction temperature at least the parent's, and where its supply port
 joins one of the parent's supply ports' nets, supplies that cover the parent's,
 from the lowest to the highest. A child, or a parent, without an
-electromigration check, whose target's `unchecked` names `electromigration` or
-that has no layout, states none and is exempt. Each use still states its own,
-which a family of blocks shares in its BUILD file, as the buffer and its second
-stage share `_SHARED`; a child stated cooler needs a variant for the parent's
-use.
+electromigration check, whose exceptions file's `unchecked` names
+`electromigration` or that has no layout, states none and is exempt. Each use
+still states its own, which a family of blocks shares in its BUILD file, as the
+buffer and its second stage share `_SHARED`; a child stated cooler needs a
+variant for the parent's use.
 
 The parent's electromigration test measures its cell flat: every shape of its
 children's cells, on its nets as the parent names them, a child's other nets by
@@ -2023,9 +2077,9 @@ their path ("X1/mid"), with its own pins, where a parent joins it, and its
 states' and activities' currents through every device at every level, so that
 its children's wires carry what it puts through them, which their own tests
 don't measure. Every wire over its limit is the parent's, which lists it in its
-own `known_violations`, in a child's cell too: the parent's test has no figure
-of the child's own to compare with. The report names the instance whose cell
-holds it, and the child whose own target lists it too.
+own exceptions file, in a child's cell too: the parent's test has no figure of
+the child's own to compare with. The report names the instance whose cell holds
+it, and the child whose own target lists it too.
 
 The schematic places the children that its BUILD's `children` names, each the
 built circuit of the child for its field, `instance(child("first"))`, connected
@@ -2293,9 +2347,10 @@ A block that it should list needs its source golden in `_AREA_GOLDENS` in
 Every block and variant has a sign-off table, which says, on each of its PDKs,
 what a foundry's sign-off asks of it, a line per check but those that the PDK
 can't support in it, for a reader who doesn't know Ledare's checks: the check
-rated OK, Not OK, Unchecked or Unsupported, what came of it and what checked it.
-Its binary renders it, as the qualification table's does, and a README says how,
-rather than linking to a file ([Rendering the tables](#rendering-the-tables)):
+rated OK, Not OK, Not followed, Unchecked or Unsupported, what came of it and
+what checked it. Its binary renders it, as the qualification table's does, and a
+README says how, rather than linking to a file
+([Rendering the tables](#rendering-the-tables)):
 
 ```sh
 bazel run //blocks/inverter:inverter_signoff_table
@@ -2304,11 +2359,11 @@ bazel run //blocks/inverter:inverter_signoff_table
 It reads every check's report from the actions that it depends on (DRC, LVS, the
 sign-off checks, matching, symmetry, electromigration, the voltages, the
 resistors' currents, the high-voltage wells, and the spec before and after
-layout), as the qualification table's does, with what the block's BUILD.bazel
-lists, `known_violations`, `guideline_declines` and `unchecked`, and the PDK's
-answers to what sign-off checks (ledare/signoff/table.py). Each line's words are
-the reports' and the PDK's, and the block's only where they say what it accepts
-and why, or why a check has nothing to read in it ("Unchecked, as its
+layout), as the qualification table's does, with what the target's exceptions
+file lists (`known_violation`, `guideline_decline` and `unchecked`), and the
+PDK's answers to what sign-off checks (ledare/signoff/table.py). Each line's
+words are the reports' and the PDK's, and the block's only where they say what
+it accepts and why, or why a check has nothing to read in it ("Unchecked, as its
 BUILD.bazel lists: ..."):
 
 ```markdown
@@ -2318,24 +2373,27 @@ BUILD.bazel lists: ..."):
 | Tap distance: OK | Worst 0.79 of 6 µm, `M6` | SkyWater's layer table, areaid.ld (81:14): 6 um outside it |
 ```
 
-A check is OK where it identified no issue; Not OK where it identified one, also
-one that the block accepts in its BUILD.bazel, including cuts its parameters
-state remain single, of its nets or at its vias
-([lowering.md, Single cuts](lowering.md#single-cuts)), or that leaves the block
-unfinished. The BUILD keeps guideline acceptances in `guideline_declines`, apart
-from rules' `known_violations`, by PDK and guideline ID. Each entry names its
-output counts and a reason. The Guidelines part stays Not OK when a block
-declines a finding; a changed count fails its test, and the rendered table shows
-the places for review. Unchecked where the block leaves it unchecked, as it
-could change: its BUILD.bazel's `unchecked` names it, its `unsimulated` leaves
-out some of its spec's tests (the Spec line), or it has no spec or no layout;
-and Unsupported where Ledare can't check it yet in what the block has: a matched
-group of instances, which the matching test has no rules for yet, or of
-resistors or capacitors, which the symmetry test and the drops compare none of,
-say, as [layout_coverage.md](layout_coverage.md) lists. What the PDK doesn't
-support checking in what the block has isn't listed: a hazard that the PDK
-answers unchecked, unless Ledare estimates it, and a check where no source gives
-a figure for anything that it measured. What is the chip's has no line; the
+A check is OK where it identified no issue; Not OK where a rule's check
+identified one, also one that the block accepts in its exceptions file, or that
+leaves the block unfinished; Not followed where a guideline's check identified
+one (both declined and undeclined, so Not OK counts broken rules alone),
+including cuts its parameters state remain single, of its nets or at its vias
+([lowering.md, Single cuts](lowering.md#single-cuts)). The exceptions file keeps
+guideline acceptances in `guideline_decline`, apart from rules'
+`known_violation`. Each deck-guideline entry names its guideline ID, output
+counts and a reason. The Guidelines part rates findings Not followed when a
+block declines them (and when undeclined, failing its test); a changed count
+fails its test, and the rendered table shows the places for review. Unchecked
+where the block leaves it unchecked, as it could change: its exceptions file's
+`unchecked` names it, its `unsimulated` leaves out some of its spec's tests (the
+Spec line), or it has no spec or no layout; and Unsupported where Ledare can't
+check it yet in what the block has: a matched group of instances, which the
+matching test has no rules for yet, or of resistors or capacitors, which the
+symmetry test and the drops compare none of, say, as
+[layout_coverage.md](layout_coverage.md) lists. What the PDK doesn't support
+checking in what the block has isn't listed: a hazard that the PDK answers
+unchecked, unless Ledare estimates it, and a check where no source gives a
+figure for anything that it measured. What is the chip's has no line; the
 table's introduction names it. A device that the block chose is no opt-out: its
 line is Unsupported, or not listed. A check of part of what its line names is
 rated on that part, but Unchecked where the block's BUILD.bazel leaves the rest
@@ -2352,45 +2410,46 @@ so, and says so where listing it marks the block unfinished; what a check left
 out comes with why (a layer that no source limits, a quantity that the PDK gives
 no figure for, a DC state or an activity that the spec refuses); and a hazard
 that the PDK answers unchecked has no line unless its test fails, as where the
-block lists it in `known_violations`: then it is Not OK. A check that fails says
-what fails it, as its test does. A block without a layout has a line that its
-layout's checks don't apply. A passing line gives no worst item's value, place,
-state or condition, so a change that moves a ratio by less than its second
-figure leaves the table as it was, unless the ratio sits at a rounding boundary.
-The Spec line says, after its rating, what its results rest on that the PDK
-doesn't publish, in the words of how far to trust it, "Spec: OK, with Ledare's
-estimated resistor mismatch", or against the block's own figure, "with the
-block's own resistor mismatch, in place of Ledare's estimate", or what a decline
-leaves out, "without Ledare's estimated resistor mismatch", and in its result
-what each varies and in which tests, and the block's reason; then what each
-run's netlist rests on or leaves out: after layout, the extraction's estimate of
-the transistors' nrs and nrd, where it gives other squares than the wide-contact
-reading alone, with how many and the most that it adds to a terminal, "after
-layout, with Ledare's rough estimate of the diffusion's resistance where a
-source's or a drain's contacts don't span its width, in 6 of its 6 transistors,
-adding at most 4.0 mΩ a terminal", and the block's own fill, the PDK's
-generator's, as the descriptor names it, "and with its own fill, 196 squares of
-SkyWater's Magic fill style, its coarser passes kept from the metals beside,
-Ledare's choice, extracted as floating metal and taken out exactly as the
-couplings that they add", the layers that the block leaves open, "and without
-the fill or wiring over it on m3 and m4, which it leaves open to what places
-it", and where the PDK asks for no exclusion, Ledare's reading of the areas that
-the block states, "and its fill kept out of 1 stated area by SkyWater's waffle
-drops, Ledare's reading, as no rule of SkyWater's asks for them"
-([layout.md](layout.md#fill)); and before layout, on a PDK whose models have the
-stress of the diffusion's length, as sky130A's do, which a schematic's
-transistors lack, "before layout, without the PDK's stress from the diffusion's
-length"; on gf180mcuD, where Ledare estimates the stress, "before layout,
-without Ledare's rough estimate of the diffusion's stress; after layout, with
-... and with Ledare's rough estimate of the diffusion's stress, from SKY130's
-coefficients". A line whose check holds one of Ledare's estimates of a check's
-figure is rated against it, "Well bias: OK, against Ledare's rough estimate", or
-in part, "Voltages: gate and channel: Not OK, V_GB against Ledare's rough
-estimate", Not OK so only where an item that the estimate holds falls short, and
-what checked it is the estimate, with why the PDK has none; declined, it is
-Unchecked, with the reason; overridden, "against the block's own figure, in
-place of Ledare's estimate", with both figures and the reason. The voltage check
-keeps the one `voltages` key in BUILD.bazel and renders separate rows:
+block lists it in its exceptions file: then it is Not OK (or Not followed in
+Guidelines). A check that fails says what fails it, as its test does. A block
+without a layout has a line that its layout's checks don't apply. A passing line
+gives no worst item's value, place, state or condition, so a change that moves a
+ratio by less than its second figure leaves the table as it was, unless the
+ratio sits at a rounding boundary. The Spec line says, after its rating, what
+its results rest on that the PDK doesn't publish, in the words of how far to
+trust it, "Spec: OK, with Ledare's estimated resistor mismatch", or against the
+block's own figure, "with the block's own resistor mismatch, in place of
+Ledare's estimate", or what a decline leaves out, "without Ledare's estimated
+resistor mismatch", and in its result what each varies and in which tests, and
+the block's reason; then what each run's netlist rests on or leaves out: after
+layout, the extraction's estimate of the transistors' nrs and nrd, where it
+gives other squares than the wide-contact reading alone, with how many and the
+most that it adds to a terminal, "after layout, with Ledare's rough estimate of
+the diffusion's resistance where a source's or a drain's contacts don't span its
+width, in 6 of its 6 transistors, adding at most 4.0 mΩ a terminal", and the
+block's own fill, the PDK's generator's, as the descriptor names it, "and with
+its own fill, 196 squares of SkyWater's Magic fill style, its coarser passes
+kept from the metals beside, Ledare's choice, extracted as floating metal and
+taken out exactly as the couplings that they add", the layers that the block
+leaves open, "and without the fill or wiring over it on m3 and m4, which it
+leaves open to what places it", and where the PDK asks for no exclusion,
+Ledare's reading of the areas that the block states, "and its fill kept out of 1
+stated area by SkyWater's waffle drops, Ledare's reading, as no rule of
+SkyWater's asks for them" ([layout.md](layout.md#fill)); and before layout, on a
+PDK whose models have the stress of the diffusion's length, as sky130A's do,
+which a schematic's transistors lack, "before layout, without the PDK's stress
+from the diffusion's length"; on gf180mcuD, where Ledare estimates the stress,
+"before layout, without Ledare's rough estimate of the diffusion's stress; after
+layout, with ... and with Ledare's rough estimate of the diffusion's stress,
+from SKY130's coefficients". A line whose check holds one of Ledare's estimates
+of a check's figure is rated against it, "Well bias: OK, against Ledare's rough
+estimate", or in part, "Voltages: gate and channel: Not OK, V_GB against
+Ledare's rough estimate", Not OK so only where an item that the estimate holds
+falls short, and what checked it is the estimate, with why the PDK has none;
+declined, it is Unchecked, with the reason; overridden, "against the block's own
+figure, in place of Ledare's estimate", with both figures and the reason. The
+voltage check keeps the one `voltages` key in BUILD.bazel and renders separate
+rows:
 
 - `Voltages: supply`: the use's highest supply against each device class.
 - `Voltages: gate and channel`: V_GS, V_GD, V_GB and V_DS at the DC states and
@@ -2416,10 +2475,11 @@ where the row reads their findings; Transients carries no DC-state label or
 refusal. Findings held by a block's own transient figure belong only to
 Transients; an empty quantity row is absent, as are other Unlisted rows. A
 whole-check opt-out makes every applicable row Unchecked with its reason. A
-heading counts the lines against Ledare's estimates, and those with transients
-against the block's own figure, within OK and Not OK, "sky130A rules: 15 OK (2
-against Ledare's estimates, 1 with transients against the block's own figure), 2
-Not OK (1 against Ledare's estimate)".
+heading counts the lines against Ledare's estimates within OK, Not OK and Not
+followed, and those with transients against the block's own figure within OK and
+Not OK, "sky130A rules: 15 OK (2 against Ledare's estimates, 1 with transients
+against the block's own figure), 2 Not OK (1 against Ledare's estimate)" and
+"gf180mcuD guidelines: 12 OK, 3 Not followed (1 against Ledare's estimate)".
 
 ## Rendering the tables
 

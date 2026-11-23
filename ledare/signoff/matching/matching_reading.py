@@ -45,14 +45,10 @@ def item(group: str, rule: str) -> str:
     return f"{group}: {rule}"
 
 
-def known_rules(arguments: Sequence[str]) -> dict[str, dict[str, str]]:
-    """`--known` arguments, the target's entries of `known_violations` for
-    the check, "matching|<group>: <rule>||<why>" (ledare/listing.py), by
-    group, its members in order ("X1:M2/M1" is "X1:M1/M2"), then rule.
-    Raises ValueError for a group's rule listed twice, in two orders of its
-    members."""
+def rules_of(entries: Mapping[str, listing.Entry]) -> dict[str, dict[str, str]]:
+    """Matching entries, by item, grouped by normalized group name then rule."""
     known: dict[str, dict[str, str]] = defaultdict(dict)
-    for listed, entry in listing.known(arguments, (CHECK,))[CHECK].items():
+    for listed, entry in entries.items():
         group, separator, rule = listed.rpartition(": ")
         if not separator:
             raise ValueError(
@@ -63,6 +59,14 @@ def known_rules(arguments: Sequence[str]) -> dict[str, dict[str, str]]:
             raise ValueError(f"{CHECK} lists {item(group, rule)} twice")
         known[group][rule] = entry.why
     return dict(known)
+
+
+def known_rules(listed: Sequence[str]) -> dict[str, dict[str, str]]:
+    """`--listed` arguments, the target's entries for the check, by group,
+    its members in order ("X1:M2/M1" is "X1:M1/M2"), then rule. Raises
+    ValueError for a group's rule listed twice, in two orders of its
+    members."""
+    return rules_of(listing.listed(listed, (CHECK,))[0][CHECK])
 
 
 def mark_known(

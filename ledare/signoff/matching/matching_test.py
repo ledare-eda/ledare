@@ -15,7 +15,7 @@ from collections.abc import Collection, Mapping, Sequence
 from pathlib import Path
 from typing import Literal
 
-from ledare import units
+from ledare import exceptions_pb2, units
 from ledare.child import Other
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2, child_cells, subcells
@@ -2195,11 +2195,23 @@ class MainTest(unittest.TestCase):
             # The action measures without what the block lists.
             written = verification_pb2.MatchingReport.FromString(report.read_bytes())
             self.assertFalse([r for g in written.groups for r in g.rules if r.known])
+            by_check: dict[str, exceptions_pb2.CheckExceptions] = {}
+            for entry in known:
+                check, item, at_most, why = entry.split("|", 3)
+                message = by_check.setdefault(
+                    check, exceptions_pb2.CheckExceptions(check=check)
+                )
+                added = message.items.add(name=item, why=why)
+                if at_most:
+                    added.at_most = float(at_most)
+            listed: list[str] = []
+            for check, message in by_check.items():
+                listed_path = Path(directory) / f"{check}.binpb"
+                listed_path.write_bytes(message.SerializeToString())
+                listed.append(f"--listed={check}|{listed_path}")
             printed = io.StringIO()
             with contextlib.redirect_stdout(printed):
-                code = reading.main(
-                    ["matching", f"--report={report}", *(f"--known={k}" for k in known)]
-                )
+                code = reading.main(["matching", f"--report={report}", *listed])
         return code, " ".join(printed.getvalue().split())
 
     def test_what_the_block_lists_reaches_the_test(self) -> None:
@@ -2423,30 +2435,67 @@ class ReportTest(unittest.TestCase):
         )
 
     def test_known_arguments(self) -> None:
-        """`--known`'s arguments, the check's lines of what the target lists,
-        "matching|<group>: <rule>||<why>", by group, its members in order,
-        then rule: a placed block's group after its path, and a why with bars
-        of its own; another check's lines are refused, and a group's rule
-        listed twice, in two orders of its members."""
-        self.assertEqual(
-            matching_reading.known_rules(
-                [
-                    "matching|M2/M1: dummies||a | b",
-                    "matching|M2/M1: distance||c",
-                    "matching|X1:M2/M1: same metal||d",
-                ]
-            ),
-            {
-                "M1/M2": {"dummies": "a | b", "distance": "c"},
-                "X1:M1/M2": {"same metal": "d"},
-            },
-        )
-        with self.assertRaisesRegex(ValueError, "names 'symmetry'"):
-            matching_reading.known_rules(["symmetry|M1/M2: same coupling||why"])
-        with self.assertRaisesRegex(ValueError, "matching lists M1/M2: dummies twice"):
-            matching_reading.known_rules(
-                ["matching|M1/M2: dummies||a", "matching|M2/M1: dummies||b"]
+        """`--listed` binaries for the matching check, by group, its members in
+        order, then rule: a placed block's group after its path, and a why with
+        bars of its own; another check's is refused, and a group's rule listed
+        twice, in two orders of its members."""
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+
+            def write(name: str, message: exceptions_pb2.CheckExceptions) -> str:
+                path = root / f"{name}.binpb"
+                path.write_bytes(message.SerializeToString())
+                return f"{message.check}|{path}"
+
+            valid = write(
+                "valid",
+                exceptions_pb2.CheckExceptions(
+                    check="matching",
+                    items=[
+                        exceptions_pb2.ExtractedItem(
+                            name="M2/M1: dummies", why="a | b"
+                        ),
+                        exceptions_pb2.ExtractedItem(name="M2/M1: distance", why="c"),
+                        exceptions_pb2.ExtractedItem(
+                            name="X1:M2/M1: same metal", why="d"
+                        ),
+                    ],
+                ),
             )
+            self.assertEqual(
+                matching_reading.known_rules([valid]),
+                {
+                    "M1/M2": {"dummies": "a | b", "distance": "c"},
+                    "X1:M1/M2": {"same metal": "d"},
+                },
+            )
+            wrong = write(
+                "wrong",
+                exceptions_pb2.CheckExceptions(
+                    check="symmetry",
+                    items=[
+                        exceptions_pb2.ExtractedItem(
+                            name="M1/M2: same coupling", why="why"
+                        )
+                    ],
+                ),
+            )
+            with self.assertRaisesRegex(ValueError, "names 'symmetry'"):
+                matching_reading.known_rules([wrong])
+            dup = write(
+                "dup",
+                exceptions_pb2.CheckExceptions(
+                    check="matching",
+                    items=[
+                        exceptions_pb2.ExtractedItem(name="M1/M2: dummies", why="a"),
+                        exceptions_pb2.ExtractedItem(name="M2/M1: dummies", why="b"),
+                    ],
+                ),
+            )
+            with self.assertRaisesRegex(
+                ValueError, "matching lists M1/M2: dummies twice"
+            ):
+                matching_reading.known_rules([dup])
 
     def test_unchecked(self) -> None:
         """Groups of instances have no rules yet: they are listed, and
@@ -2516,13 +2565,22 @@ class ReportTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             written = Path(directory) / "matching_report.binpb"
             written.write_bytes(report.SerializeToString())
+            listed_path = Path(directory) / "matching.binpb"
+            listed_path.write_bytes(
+                exceptions_pb2.CheckExceptions(
+                    check="matching",
+                    items=[
+                        exceptions_pb2.ExtractedItem(name="MA/MB: dummies", why="why")
+                    ],
+                ).SerializeToString()
+            )
             printed = io.StringIO()
             with contextlib.redirect_stdout(printed):
                 code = reading.main(
                     [
                         "matching",
                         f"--report={written}",
-                        "--known=matching|MA/MB: dummies||why",
+                        f"--listed=matching|{listed_path}",
                     ]
                 )
         self.assertEqual(code, 1)

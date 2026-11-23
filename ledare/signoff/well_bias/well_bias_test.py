@@ -13,6 +13,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from ledare import exceptions_pb2
 from ledare.circuit import circuit_pb2
 from ledare.layout import inverter_case, subcells
 from ledare.layout.cell import Cell, GuardRingStatement
@@ -490,10 +491,10 @@ class SignoffTestTest(unittest.TestCase):
     and found nothing, which it says."""
 
     def setUp(self) -> None:
-        directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        self.report = directory / "signoff_report.binpb"
+        self.directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.report = self.directory / "signoff_report.binpb"
         self._report(_inverter(pmos=("tail", "tail")))
-        self.outputs = directory / "outputs"
+        self.outputs = self.directory / "outputs"
         self.outputs.mkdir()
 
     def _report(self, block: Block) -> None:
@@ -504,16 +505,31 @@ class SignoffTestTest(unittest.TestCase):
         self.report.write_bytes(found.SerializeToString())
 
     def _test(self, *known: str) -> tuple[int, str]:
-        printed = io.StringIO()
-        with (
-            mock.patch.dict(
-                os.environ, {"TEST_UNDECLARED_OUTPUTS_DIR": str(self.outputs)}
-            ),
-            contextlib.redirect_stdout(printed),
-        ):
-            code = answers_reading.main(
-                ["signoff", f"--report={self.report}", *(f"--known={k}" for k in known)]
+        by_check: dict[str, exceptions_pb2.CheckExceptions] = {}
+        for entry in known:
+            check, item, at_most, why = entry.split("|", 3)
+            message = by_check.setdefault(
+                check, exceptions_pb2.CheckExceptions(check=check)
             )
+            added = message.items.add(name=item, why=why)
+            if at_most:
+                added.at_most = float(at_most)
+        listed: list[str] = []
+        with tempfile.TemporaryDirectory(dir=self.directory) as listed_dir:
+            for check, message in by_check.items():
+                path = Path(listed_dir) / f"{check}.binpb"
+                path.write_bytes(message.SerializeToString())
+                listed.append(f"--listed={check}|{path}")
+            printed = io.StringIO()
+            with (
+                mock.patch.dict(
+                    os.environ, {"TEST_UNDECLARED_OUTPUTS_DIR": str(self.outputs)}
+                ),
+                contextlib.redirect_stdout(printed),
+            ):
+                code = answers_reading.main(
+                    ["signoff", f"--report={self.report}", *listed]
+                )
         return code, " ".join(printed.getvalue().split())
 
     def test_it_passes_where_the_device_is_listed(self) -> None:

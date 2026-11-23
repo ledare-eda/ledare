@@ -1,0 +1,11 @@
+# proto-file: ledare/exceptions.proto
+# proto-message: ledare.Exceptions
+
+target: "kicked"
+
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "sky130A"
+  why: "the least NMOS's source and drain hold one cut each"
+  item { name: "b: mcon" at_most: 2 }
+}

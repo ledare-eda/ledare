@@ -10,65 +10,6 @@ load("//ledare/tests/known_failure_test:known_failure_test.bzl", "fails_to_build
 
 package(default_testonly = True)
 
-# Why its narrow transistor's source and drain keep one cut each, which its
-# diagram states (`single_cuts(["d", "s"])`) without a reason, as a block's
-# BUILD gives it (decisions/routing.md, "A stick diagram states
-# cuts in the forms of today's statements, ..."), and its sign-off table
-# gives it from here.
-_NARROW = "the narrow transistor's source and drain hold one contact each"
-
-# Its source on its body at its row's ends, which no tap butts: a fixture
-# whose subject isn't the butted taps (gf180mcuD's LU.8,
-# ledare/signoff/butted_taps/butted_taps.py); and its single cuts, on each
-# PDK's cut layers from its diffusion's to via2.
-_GUIDELINE_DECLINES = {
-    pdk: {
-        "redundant_cuts": {
-            "%s: %s" % (net, layer): {
-                "at_most": 1,
-                "why": _NARROW,
-            }
-            for net in ("d", "s")
-            for layer in layers
-        },
-    } | extra
-    for pdk, layers, extra in (
-        (
-            "gf180mcuD",
-            ("contact", "via1", "via2"),
-            {
-                "butted_taps": {"M1": {"why": "a fixture whose subject isn't the butted taps"}},
-            },
-        ),
-        (
-            "sky130A",
-            ("mcon", "via1", "via2"),
-            {},
-        ),
-    )
-}
-
-# The checks that have nothing to read in it: its spec declares no DC state
-# and no activity.
-_UNCHECKED = {
-    check: "a fixture of the stick diagrams' actions, which simulates nothing: its spec declares no DC state and no activity"
-    for check in ("electromigration", "hot_carriers", "narrow_poly", "poly_currents", "voltages")
-}
-
-# `parent_drawn`'s own single cuts, which its diagram states, and its
-# child's, which its cells state: what `grandparent_drawn`, which draws no
-# via of its own, lists of each of the cells that it places too.
-_PARENT_DECLINES = {
-    pdk: {"redundant_cuts": {
-        "%s: via3" % net: {
-            "at_most": 1,
-            "why": "its ports' tracks land on its child's pins by one cut each, as the fixture draws them",
-        }
-        for net in ("d", "g", "s")
-    } | declines["redundant_cuts"]}
-    for pdk, declines in _GUIDELINE_DECLINES.items()
-}
-
 proto_library(
     name = "drawn_proto",
     srcs = ["drawn.proto"],
@@ -95,8 +36,8 @@ ledare_block(
     srcs = [
         "drawn.py",
     ],
+    exceptions = "drawn_exceptions.txtpb",
     generator = "drawn:drawn",
-    guideline_declines = _GUIDELINE_DECLINES,
     layout = "drawn.stk",
     parameters_files = {
         "gf180mcuD": "parameters/gf180mcuD.txtpb",
@@ -110,7 +51,6 @@ ledare_block(
         spec = "drawn.spec",
         types = [],
     ),
-    unchecked = _UNCHECKED,
     visibility = [
         "//framework_tests:__pkg__",
         "//ledare/layout/stick:__pkg__",
@@ -124,16 +64,8 @@ ledare_block(
 ledare_variant(
     name = "drawn_variant",
     block = ":drawn",
-    guideline_declines = {"gf180mcuD": {
-        "butted_taps": _GUIDELINE_DECLINES["gf180mcuD"]["butted_taps"],
-        "redundant_cuts": {
-            item: entry
-            for item, entry in _GUIDELINE_DECLINES["gf180mcuD"]["redundant_cuts"].items()
-            if not item.endswith(": contact")
-        },
-    }},
+    exceptions = "drawn_exceptions.txtpb",
     parameters = {"gf180mcuD": {"w": {"nm": 880}}},
-    unchecked = _UNCHECKED,
 )
 
 # The block's transistor wide enough that gf180mcuD's fill, which keeps
@@ -150,38 +82,12 @@ _WIDE = {
     "w": {"um": 384},
 }
 
-# What the wide transistor falls short of, a fixture's, which no use asks
-# of it: its diagram's single cuts, on d's via1 at each of its 12 drains
-# and once on each of d's via2 and s's via1 and via2, its contacts holding
-# two as its block's wider variant's do; and its one substrate tap's
-# contacts, 0.62 of LU.7's 3 % of its 24 channels' area.
-_WIDE_DECLINES = {"gf180mcuD": {
-    "butted_taps": _GUIDELINE_DECLINES["gf180mcuD"]["butted_taps"],
-    "redundant_cuts": {
-        item: {
-            "at_most": cuts,
-            "why": "a fixture of the fill's open layers, whose diagram states its transistor's source and drain single, as its narrow block's",
-        }
-        for item, cuts in {
-            "d: via1": 12,
-            "d: via2": 1,
-            "s: via1": 1,
-            "s: via2": 1,
-        }.items()
-    },
-    "tap_contacts": {"substrate": {
-        "at_most": 1.64,
-        "why": "a fixture of the fill's open layers, a transistor as wide as the fill needs beside the one tap row of its narrow block's diagram",
-    }},
-}}
-
 [
     ledare_variant(
         name = name,
         block = ":drawn",
-        guideline_declines = _WIDE_DECLINES,
+        exceptions = "drawn_exceptions.txtpb",
         parameters = {"gf180mcuD": _WIDE | extra},
-        unchecked = _UNCHECKED,
     )
     for name, extra in (
         ("drawn_wide", {}),
@@ -231,7 +137,16 @@ py_test(
             "gf180mcuD",
             "sky130A",
         ],
+        electromigration_opt_out = "ledare/tests/stick_block_test/%s_exceptions/electromigration_opt_out.binpb" % name,
+        exceptions = {
+            pdk: ["electromigration=ledare/tests/stick_block_test/%s_exceptions/%s/electromigration.binpb" % (name, pdk)]
+            for pdk in processes
+        },
         generator = "ledare.tests.stick_block_test.drawn:drawn",
+        guideline_files = {
+            pdk: "ledare/tests/stick_block_test/%s_exceptions/%s/guidelines.binpb" % (name, pdk)
+            for pdk in processes
+        },
         layout = "ledare/tests/stick_block_test/drawn.stk",
         parameters_files = {pdk: "ledare/tests/stick_block_test/%s_%s_parameters.txtpb" % (name, pdk) for pdk in processes},
         processes = processes,
@@ -241,7 +156,9 @@ py_test(
         spec = "ledare.spec.data_spec:_main/ledare/tests/stick_block_test/drawn_hooks_spec.binpb",
         symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
         target_under_test = ":" + name,
-        unchecked = _UNCHECKED,
+        validations = (
+            ["ledare/tests/stick_block_test/drawn_exceptions/electromigration_opt_out.binpb"] if name == "drawn_variant" else []
+        ) + ["ledare/tests/stick_block_test/%s_exceptions/electromigration_opt_out.binpb" % name],
     )
     for name, processes in (
         (
@@ -287,9 +204,8 @@ fails_to_build_test(
 ledare_variant(
     name = "drawn_opened",
     block = ":drawn",
-    guideline_declines = _GUIDELINE_DECLINES,
+    exceptions = "drawn_exceptions.txtpb",
     parameters = {pdk: {"open": True} for pdk in ("gf180mcuD", "sky130A")},
-    unchecked = _UNCHECKED,
     visibility = ["//ledare/tests/subcell_test:__pkg__"],
 )
 
@@ -306,8 +222,8 @@ ledare_block(
         "parent_drawn.py",
     ],
     children = {"drawn": ":drawn_opened"},
+    exceptions = "parents_exceptions.txtpb",
     generator = "parent_drawn:parent_drawn",
-    guideline_declines = _PARENT_DECLINES,
     layout = "parent_drawn.stk",
     # None of its own: its child's are all its parameters.
     parameters = {
@@ -322,7 +238,6 @@ ledare_block(
         spec = "parent_drawn.spec",
         types = [],
     ),
-    unchecked = _UNCHECKED,
     deps = [":placing_py_pb2"],
 )
 
@@ -356,16 +271,8 @@ ledare_block(
         "grandparent_drawn.py",
     ],
     children = {"parent": ":parent_drawn"},
+    exceptions = "parents_exceptions.txtpb",
     generator = "grandparent_drawn:grandparent_drawn",
-    # Its two children's single cuts, which their cells state: each of
-    # theirs twice.
-    guideline_declines = {
-        pdk: {"redundant_cuts": {
-            item: entry | {"at_most": 2}
-            for item, entry in declines["redundant_cuts"].items()
-        }}
-        for pdk, declines in _PARENT_DECLINES.items()
-    },
     layout = "grandparent_drawn.stk",
     # None of its own: its child's are all its parameters.
     parameters = {
@@ -380,7 +287,6 @@ ledare_block(
         spec = "grandparent_drawn.spec",
         types = [],
     ),
-    unchecked = _UNCHECKED,
     deps = [":grandparent_drawn_py_pb2"],
 )
 
@@ -552,20 +458,6 @@ py_proto_library(
     deps = [":placing_proto"],
 )
 
-# `drawn_railed`'s single cuts: its block's, and on s's via2 a second, where
-# its rail pin, a wire on m2, lands on its s column, as its diagram states
-# s's cuts single.
-_RAILED_DECLINES = {
-    pdk: declines | {"redundant_cuts": {
-        item: entry | ({
-            "at_most": 2,
-            "why": _NARROW + ", and its rail pin lands on its s column by one cut",
-        } if item == "s: via2" else {})
-        for item, entry in declines["redundant_cuts"].items()
-    }}
-    for pdk, declines in _GUIDELINE_DECLINES.items()
-}
-
 # The block at its own size leaving m4 and m5 open, as `drawn_opened`
 # does, s's pin a wire on m2 from the cell's left edge to its right, under
 # its rail (`rail`), a rail as a parent's rows read it: `placing`'s child,
@@ -574,31 +466,12 @@ _RAILED_DECLINES = {
 ledare_variant(
     name = "drawn_railed",
     block = ":drawn",
-    guideline_declines = _RAILED_DECLINES,
+    exceptions = "drawn_exceptions.txtpb",
     parameters = {pdk: {
         "open": True,
         "rail": True,
     } for pdk in ("gf180mcuD", "sky130A")},
-    unchecked = _UNCHECKED,
 )
-
-# `placing`'s own single cuts, which its diagram states of d and g, its
-# tracks landing on its children's pins and on its columns by one via3 each,
-# six of d's and six of g's; and its four children's, which their cells
-# state, each of theirs four times.
-_PLACING_DECLINES = {
-    pdk: {"redundant_cuts": {
-        "%s: via3" % net: {
-            "at_most": 6,
-            "why": "its diagram states d's and g's cuts single (`single_cuts([\"d\", \"g\"])`), so its tracks land on its children's pins and on its columns by one cut each, where a pin may hold two",
-        }
-        for net in ("d", "g")
-    } | {
-        item: entry | {"at_most": 4 * entry["at_most"]}
-        for item, entry in _RAILED_DECLINES[pdk]["redundant_cuts"].items()
-    }}
-    for pdk in ("gf180mcuD", "sky130A")
-}
 
 # A block drawn from its stick diagram that places the block drawn from its
 # own diagram, `drawn_railed`, four times, mirrored and turned, placing.stk:
@@ -617,8 +490,8 @@ ledare_block(
         "placing.py",
     ],
     children = {"drawn": ":drawn_railed"},
+    exceptions = "parents_exceptions.txtpb",
     generator = "placing:placing",
-    guideline_declines = _PLACING_DECLINES,
     layout = "placing.stk",
     # None of its own: its child's are all its parameters.
     parameters = {
@@ -633,7 +506,6 @@ ledare_block(
         spec = "placing.spec",
         types = [],
     ),
-    unchecked = _UNCHECKED,
     deps = [":placing_py_pb2"],
 )
 
@@ -645,30 +517,12 @@ ledare_block(
 ledare_variant(
     name = "drawn_tapped",
     block = ":drawn",
-    guideline_declines = _GUIDELINE_DECLINES,
+    exceptions = "drawn_exceptions.txtpb",
     parameters = {pdk: {
         "open": True,
         "tap_pin": True,
     } for pdk in ("gf180mcuD", "sky130A")},
-    unchecked = _UNCHECKED,
 )
-
-# `tapping`'s own single cuts, which its diagram states, its ports' tracks
-# landing on its two children's pins by one cut each, and its children's,
-# which their cells state, each of theirs twice.
-_TAPPING_DECLINES = {
-    pdk: {"redundant_cuts": {
-        "%s: via3" % net: {
-            "at_most": 2,
-            "why": "its ports' tracks land on its children's pins by one cut each, as the fixture draws them",
-        }
-        for net in ("d", "g")
-    } | {
-        item: entry | {"at_most": 2 * entry["at_most"]}
-        for item, entry in declines["redundant_cuts"].items()
-    }}
-    for pdk, declines in _GUIDELINE_DECLINES.items()
-}
 
 # A block drawn from its stick diagram that places `drawn_tapped` twice side
 # by side, tapping.stk: its wire on m1 continues its children's tap rails,
@@ -684,8 +538,8 @@ ledare_block(
         "tapping.py",
     ],
     children = {"drawn": ":drawn_tapped"},
+    exceptions = "parents_exceptions.txtpb",
     generator = "tapping:tapping",
-    guideline_declines = _TAPPING_DECLINES,
     layout = "tapping.stk",
     # None of its own: its child's are all its parameters.
     parameters = {
@@ -700,7 +554,6 @@ ledare_block(
         spec = "tapping.spec",
         types = [],
     ),
-    unchecked = _UNCHECKED,
     deps = [":placing_py_pb2"],
 )
 
@@ -769,8 +622,8 @@ ledare_block(
         "tapping_script.py",
     ],
     children = {"drawn": ":drawn_tapped"},
+    exceptions = "parents_exceptions.txtpb",
     generator = "tapping_script:tapping_script",
-    guideline_declines = _TAPPING_DECLINES,
     layout = "tapping_script.stk.star",
     parameters = {
         pdk: {"single_cuts": [{
@@ -790,7 +643,6 @@ ledare_block(
         spec = "tapping_script.spec",
         types = [],
     ),
-    unchecked = _UNCHECKED,
     deps = [":tapping_script_py_pb2"],
 )
 
@@ -817,20 +669,6 @@ py_test(
     ],
 )
 
-# `tapping_upright`'s own single cuts, which its diagram states, its ports'
-# tracks landing on its child's pins by one cut each, and its child's, which
-# its cell states.
-_TAPPING_UPRIGHT_DECLINES = {
-    pdk: {"redundant_cuts": {
-        "%s: via3" % net: {
-            "at_most": 1,
-            "why": "its ports' tracks land on its child's pins by one cut each, as the fixture draws them",
-        }
-        for net in ("d", "g")
-    } | declines["redundant_cuts"]}
-    for pdk, declines in _GUIDELINE_DECLINES.items()
-}
-
 # A block drawn from its stick diagram that places `drawn_tapped` once,
 # turned a quarter, tapping_upright.stk: its tap rail, one pin from edge to
 # edge, stands upright after the turn, and a column on m1 that stands on it
@@ -846,8 +684,8 @@ ledare_block(
         "tapping_upright.py",
     ],
     children = {"drawn": ":drawn_tapped"},
+    exceptions = "parents_exceptions.txtpb",
     generator = "tapping_upright:tapping_upright",
-    guideline_declines = _TAPPING_UPRIGHT_DECLINES,
     layout = "tapping_upright.stk",
     # None of its own: its child's are all its parameters.
     parameters = {
@@ -862,7 +700,6 @@ ledare_block(
         spec = "tapping_upright.spec",
         types = [],
     ),
-    unchecked = _UNCHECKED,
     deps = [":placing_py_pb2"],
 )
 
@@ -928,7 +765,7 @@ layout_action_test(
     name = "placing_matching_report_test",
     absent = [
         "--child-layout",
-        "--known",
+        "--listed",
     ],
     arguments = [
         "report",
@@ -1189,42 +1026,6 @@ descriptor_set(
     ],
 )
 
-# `quartered`'s own single cuts, which its diagram states of every net, its
-# tracks landing on its children's pins and on its columns by one via3 each,
-# a choice of the fixture's, as a turned drain pin on sky130A, 995 by 330 nm,
-# could hold two; and its four children's, which their cells state, each of
-# theirs four times.
-_QUARTERED_DECLINES = {
-    pdk: {"redundant_cuts": {
-        "%s: via3" % net: {
-            "at_most": cuts,
-            "why": "the fixture's diagram states every net's cuts single (`single_cuts`), so its tracks land on its children's pins and on its columns by one cut each, where a pin may hold two",
-        }
-        for net, cuts in own
-    } | {
-        item: entry | {"at_most": 4 * entry["at_most"]}
-        for item, entry in _GUIDELINE_DECLINES[pdk]["redundant_cuts"].items()
-    }}
-    for pdk, own in (
-        (
-            "gf180mcuD",
-            (
-                ("d", 8),
-                ("g", 10),
-                ("s", 8),
-            ),
-        ),
-        (
-            "sky130A",
-            (
-                ("d", 10),
-                ("g", 10),
-                ("s", 8),
-            ),
-        ),
-    )
-}
-
 # A block drawn from its stick diagram that places the block drawn from its
 # own diagram, `drawn_opened`, four times turned a quarter, quartered.stk:
 # each alone in a row of cells, turned 90, turned 270, mirrored and turned
@@ -1240,8 +1041,8 @@ ledare_block(
         "quartered.py",
     ],
     children = {"drawn": ":drawn_opened"},
+    exceptions = "parents_exceptions.txtpb",
     generator = "quartered:quartered",
-    guideline_declines = _QUARTERED_DECLINES,
     layout = "quartered.stk",
     # None of its own: its children's are all its parameters.
     parameters = {
@@ -1256,55 +1057,8 @@ ledare_block(
         spec = "quartered.spec",
         types = [],
     ),
-    unchecked = _UNCHECKED,
     deps = [":quartered_py_pb2"],
 )
-
-# `matched`'s single cuts, which its diagram states, its drains' and its
-# sources', from their contacts up to via2, as narrow as `drawn`'s; and on
-# gf180mcuD its two transistors at its row's outer ends, their drains there,
-# which the rows could turn to butt a tap to their source, shared on the
-# axis instead.
-_MATCHED_DECLINES = {
-    pdk: {
-        "redundant_cuts": {
-            "%s: %s" % (net, layer): {
-                "at_most": 1,
-                "why": "the narrow transistors' sources and drains hold one contact each",
-            }
-            for net, layers in (
-                (
-                    "d1",
-                    (contact, "via1", "via2"),
-                ),
-                (
-                    "d2",
-                    (contact, "via1", "via2"),
-                ),
-                (
-                    "s",
-                    (contact, "via1", "via2"),
-                ),
-            )
-            for layer in layers
-        },
-    } | extra
-    for pdk, contact, extra in (
-        (
-            "gf180mcuD",
-            "contact",
-            {"butted_taps": {
-                device: {"why": "each stands at an outer end of its row with its drain there, where the rows could turn it to butt a tap to its source; the pair shares its source on the axis instead, tied to its body by the tap row above"}
-                for device in ("M1", "M2")
-            }},
-        ),
-        (
-            "sky130A",
-            "mcon",
-            {},
-        ),
-    )
-}
 
 # A block drawn from its stick diagram whose two transistors are a matched
 # group, `minimal_match` of a symmetric pair, matched.stk, at `drawn`'s
@@ -1316,8 +1070,8 @@ ledare_block(
     srcs = [
         "matched.py",
     ],
+    exceptions = "matched_exceptions.txtpb",
     generator = "matched:matched",
-    guideline_declines = _MATCHED_DECLINES,
     layout = "matched.stk",
     parameters_files = {
         "gf180mcuD": "parameters/gf180mcuD.txtpb",
@@ -1331,7 +1085,6 @@ ledare_block(
         spec = "matched.spec",
         types = [],
     ),
-    unchecked = _UNCHECKED,
     deps = [":drawn_py_pb2"],
 )
 
@@ -1357,27 +1110,6 @@ descriptor_set(
     ],
 )
 
-# `mim`'s single cuts, which its diagram states, of its substrate tie s:
-# its dummy transistor's contacts, three, and the vias up to its s column,
-# two of each.
-_MIM_DECLINES = {
-    pdk: {"redundant_cuts": {
-        "s: %s" % layer: {
-            "at_most": cuts,
-            "why": "the dummy transistor, which only ties the substrate, and its column hold one cut each",
-        }
-        for layer, cuts in (
-            (contact, 3),
-            ("via1", 2),
-            ("via2", 2),
-        )
-    }}
-    for pdk, contact in (
-        ("gf180mcuD", "contact"),
-        ("sky130A", "mcon"),
-    )
-}
-
 # A block drawn from its stick diagram of one MIM capacitor, mim.stk, 5 um
 # wide and 8 um long, so that a reference with the two swapped is told
 # apart, and a dummy NMOS whose tap ties the substrate to s: `capped`'s
@@ -1387,8 +1119,8 @@ ledare_block(
     srcs = [
         "mim.py",
     ],
+    exceptions = "mim_exceptions.txtpb",
     generator = "mim:mim",
-    guideline_declines = _MIM_DECLINES,
     layout = "mim.stk",
     parameters = {pdk: {
         "l": {"um": 8},
@@ -1402,7 +1134,6 @@ ledare_block(
         spec = "mim.spec",
         types = [],
     ),
-    unchecked = _UNCHECKED,
     deps = [":mim_py_pb2"],
 )
 
@@ -1441,8 +1172,8 @@ ledare_block(
         "capped.py",
     ],
     children = {"mim": ":mim"},
+    exceptions = "mim_exceptions.txtpb",
     generator = "capped:capped",
-    guideline_declines = _MIM_DECLINES,
     layout = "capped.stk",
     # None of its own: its child's are all its parameters.
     parameters = {
@@ -1457,7 +1188,6 @@ ledare_block(
         spec = "capped.spec",
         types = [],
     ),
-    unchecked = _UNCHECKED,
     deps = [":capped_py_pb2"],
 )
 
@@ -1486,102 +1216,6 @@ descriptor_set(
     ],
 )
 
-# `turned_checks`' single cuts, which its diagram states, its own and its
-# children's alike on both PDKs; and on gf180mcuD the guidelines that its
-# fixture falls short of where it puts each check under its turned children,
-# which turned_checks_test.py holds: M5's source, off its body, as far from
-# its nearest tap, the turned matched pair's, as the fixture stands it; M6's
-# ring, as narrow as the rows draw it, with room for another row of
-# contacts on its left and right, but none on its top, which the turned
-# child above it fills; and M6, a single finger at both ends of its row,
-# its one source at the left, where no tap butts it.
-_TURNED_CHECKS_DECLINES = {
-    pdk: {"redundant_cuts": {
-        "%s: %s" % (net, layer): {
-            "at_most": cuts,
-            "why": "a fixture of the checks under turned children, which states every net's cuts single",
-        }
-        for net, by_layer in (
-            (
-                "d",
-                (
-                    (contact, 3),
-                    ("via1", 3),
-                    ("via2", 3),
-                    ("via3", 2),
-                ),
-            ),
-            (
-                "d1",
-                (
-                    (contact, 1),
-                    ("via1", 1),
-                    ("via2", 1),
-                    ("via3", 2),
-                ),
-            ),
-            (
-                "d2",
-                (
-                    (contact, 1),
-                    ("via1", 1),
-                    ("via2", 1),
-                    ("via3", 2),
-                ),
-            ),
-            (
-                "g",
-                (
-                    (contact, 2),
-                    ("via1", 2),
-                    ("via2", 2),
-                    ("via3", 4),
-                ),
-            ),
-            (
-                "n",
-                (
-                    (contact, 1),
-                    ("via1", 1),
-                    ("via2", 1),
-                ),
-            ),
-            (
-                "s",
-                (
-                    (contact, 3),
-                    ("via1", 4),
-                    ("via2", 4),
-                    ("via3", 4),
-                ),
-            ),
-        )
-        for layer, cuts in by_layer
-    }} | extra
-    for pdk, contact, extra in (
-        (
-            "gf180mcuD",
-            "contact",
-            {
-                "butted_taps": {"M6": {"why": "a single finger, it stands at both ends of its row, its one source at the left, where the rows could butt a tap; the guard ring around it ties its body instead"}},
-                "guard_rings": {
-                    "ring_top: %s width" % side: {"why": "the ring's m1 is as narrow as the rows draw a ring's, which the fixture doesn't widen into the room beside it"}
-                    for side in ("top", "bottom", "left", "right")
-                } | {
-                    "ring_top: %s room" % side: {"why": "the ring has room for another row of contacts beside its %s side, which the fixture leaves, its top side's filled by the turned child above it" % side}
-                    for side in ("left", "right")
-                },
-                "source_tap_distance": {"M5": {"why": "a fixture of the source taps' check under turned children, whose source stands between two of them, their taps its nearest"}},
-            },
-        ),
-        (
-            "sky130A",
-            "mcon",
-            {},
-        ),
-    )
-}
-
 # A block drawn from its stick diagram that puts the sign-off checks that
 # read placed blocks' geometry under children turned a quarter,
 # turned_checks.stk: `matched` turned 90, alone in its row, which stands by
@@ -1600,8 +1234,8 @@ ledare_block(
         "drawn": ":drawn_opened",
         "matched": ":matched",
     },
+    exceptions = "matched_exceptions.txtpb",
     generator = "turned_checks:turned_checks",
-    guideline_declines = _TURNED_CHECKS_DECLINES,
     layout = "turned_checks.stk",
     parameters = {
         "gf180mcuD": {"w": {"nm": 560}},
@@ -1615,7 +1249,6 @@ ledare_block(
         spec = "turned_checks.spec",
         types = [],
     ),
-    unchecked = _UNCHECKED,
     deps = [":turned_checks_py_pb2"],
 )
 
@@ -1698,26 +1331,6 @@ py_test(
     ],
 )
 
-# What `precise`'s pair falls short of as `matched`'s diagram draws it, two
-# fingers side by side at the least length, on both PDKs: the rules of its
-# placement that the precise preset asks for, and the same coupling of its
-# drains; a fixture whose subject is what a parent's metal does over its
-# gates, which it keeps clear.
-_PRECISE_SHORTFALLS = {
-    pdk: {
-        "matching": {
-            "M1/M2: common centroid": {"why": "a fixture of a parent's metal over a precise pair: its two fingers side by side"},
-            "M1/M2: current direction": {"why": "the pair shares its source, between its halves"},
-            "M1/M2: dummies": {"why": "nothing beside the row's ends, as `matched`'s diagram draws it"},
-            "M1/M2: interdigitation": {"why": "a fixture of a parent's metal over a precise pair: its two fingers side by side"},
-        },
-        "symmetry": {
-            "M1/M2: same coupling": {"why": "side by side, the halves' drains couple unalike to the gate that they share"},
-        },
-    }
-    for pdk in ("gf180mcuD", "sky130A")
-}
-
 # A block of a precise pair, `precise_match` of a symmetric pair, at
 # `drawn`'s sizes, precise.stk, `matched`'s diagram, leaving m4 and m5 open
 # for a parent's metal: `over_precise`'s child, whose group asks for no
@@ -1728,14 +1341,8 @@ ledare_block(
     srcs = [
         "precise.py",
     ],
+    exceptions = "precise_exceptions.txtpb",
     generator = "precise:precise",
-    guideline_declines = {
-        pdk: declines | {"matching": {"M1/M2: non-minimum size": {
-            "why": "a fixture of a parent's metal over a precise pair, at the least length",
-        }}}
-        for pdk, declines in _MATCHED_DECLINES.items()
-    },
-    known_violations = _PRECISE_SHORTFALLS,
     layout = "precise.stk",
     parameters_files = {
         "gf180mcuD": "parameters/gf180mcuD.txtpb",
@@ -1749,9 +1356,6 @@ ledare_block(
         spec = "precise.spec",
         types = [],
     ),
-    unchecked = _UNCHECKED | {
-        "drops": "a fixture of the stick diagrams' actions, which simulates nothing: its spec declares no DC state",
-    },
     deps = [":drawn_py_pb2"],
 )
 
@@ -1766,14 +1370,8 @@ ledare_block(
     srcs = [
         "precise.py",
     ],
+    exceptions = "precise_exceptions.txtpb",
     generator = "precise:precise",
-    guideline_declines = {
-        pdk: declines | {"matching": {"M1/M2: non-minimum size": {
-            "why": "a fixture of a parent's metal over a precise pair, at the least length",
-        }}}
-        for pdk, declines in _MATCHED_DECLINES.items()
-    },
-    known_violations = _PRECISE_SHORTFALLS,
     layout = "precise_kept.stk",
     parameters_files = {
         "gf180mcuD": "parameters/gf180mcuD.txtpb",
@@ -1787,9 +1385,6 @@ ledare_block(
         spec = "precise.spec",
         types = [],
     ),
-    unchecked = _UNCHECKED | {
-        "drops": "a fixture of the stick diagrams' actions, which simulates nothing: its spec declares no DC state",
-    },
     deps = [":drawn_py_pb2"],
 )
 
@@ -1815,13 +1410,6 @@ descriptor_set(
     ],
 )
 
-# `over_precise`'s single cuts, its child's, which the child's cell states,
-# restated where it places it.
-_OVER_PRECISE_DECLINES = {
-    pdk: {"redundant_cuts": declines["redundant_cuts"]}
-    for pdk, declines in _MATCHED_DECLINES.items()
-}
-
 # A block drawn from its stick diagram that routes over a placed block's
 # precise pair on a layer that the block leaves open, over_precise.stk: X1,
 # `precise`, its pins passed through, and a and n, nets of the block's own
@@ -1837,8 +1425,8 @@ ledare_block(
         "over_precise.py",
     ],
     children = {"precise": ":precise"},
+    exceptions = "over_precise_exceptions.txtpb",
     generator = "over_precise:over_precise",
-    guideline_declines = _OVER_PRECISE_DECLINES,
     layout = "over_precise.stk",
     # None of its own: its children's are all its parameters.
     parameters = {
@@ -1853,29 +1441,8 @@ ledare_block(
         spec = "over_precise.spec",
         types = [],
     ),
-    unchecked = _UNCHECKED,
     deps = [":over_precise_py_pb2"],
 )
-
-# What X1's group falls short of where n's column crosses M1's gate, which a
-# waiver lets it, by the drawing whose waiver it is, the block's own or its
-# subcell's: the matching test measures the group as it is drawn, and the
-# waiver changes the keep-off alone; nor does the lowering hold X1's same
-# metal, which no statement of the block's states.
-_OVER_PRECISE_WAIVED = {
-    drawing: {
-        pdk: {"matching": {
-            "X1:M1/M2: no unrelated conductors": {
-                "why": "a fixture of %s waiver by path: its column of n crosses M1's gate" % drawing,
-            },
-            "X1:M1/M2: same metal": {
-                "why": "n's column crosses M1's gate alone, and the block states no same metal",
-            },
-        }}
-        for pdk in ("gf180mcuD", "sky130A")
-    }
-    for drawing in ("a parent's", "a subcell's")
-}
 
 # The block waiving X1's group's keep-off by its members' paths
 # (`allow_unrelated_conductors`), its column of n over M1's gate, which the
@@ -1883,10 +1450,8 @@ _OVER_PRECISE_WAIVED = {
 ledare_variant(
     name = "over_precise_waived",
     block = ":over_precise",
-    guideline_declines = _OVER_PRECISE_DECLINES,
-    known_violations = _OVER_PRECISE_WAIVED["a parent's"],
+    exceptions = "over_precise_exceptions.txtpb",
     parameters = {pdk: {"statement": "waived"} for pdk in ("gf180mcuD", "sky130A")},
-    unchecked = _UNCHECKED,
 )
 
 # The block stating the same metal over X1's gates by its members' paths,
@@ -1903,8 +1468,8 @@ ledare_block(
         "over_precise.py",
     ],
     children = {"precise": ":precise_kept"},
+    exceptions = "over_precise_exceptions.txtpb",
     generator = "over_precise:over_precise",
-    guideline_declines = _OVER_PRECISE_DECLINES,
     layout = "over_precise.stk",
     parameters = {pdk: {"statement": "none"} for pdk in ("gf180mcuD", "sky130A")},
     spec = spec_of_data(
@@ -1915,7 +1480,6 @@ ledare_block(
         spec = "over_precise.spec",
         types = [],
     ),
-    unchecked = _UNCHECKED,
     deps = [":over_precise_py_pb2"],
 )
 
@@ -1928,15 +1492,8 @@ ledare_block(
 ledare_variant(
     name = "over_precise_unequal",
     block = ":over_precise",
-    guideline_declines = _OVER_PRECISE_DECLINES,
-    known_violations = {
-        pdk: {"matching": {"X1:M1/M2: same metal": {
-            "why": "a fixture of what the same metal by equal coverage holds: g's column crosses one member's gate alone",
-        }}}
-        for pdk in ("gf180mcuD", "sky130A")
-    },
+    exceptions = "over_precise_exceptions.txtpb",
     parameters = {pdk: {"statement": "unequal"} for pdk in ("gf180mcuD", "sky130A")},
-    unchecked = _UNCHECKED,
 )
 
 # The block stating the same metal over X1's gates by its members' paths
@@ -1946,9 +1503,8 @@ ledare_variant(
 ledare_variant(
     name = "over_precise_equal",
     block = ":over_precise",
-    guideline_declines = _OVER_PRECISE_DECLINES,
+    exceptions = "over_precise_exceptions.txtpb",
     parameters = {pdk: {"statement": "equal"} for pdk in ("gf180mcuD", "sky130A")},
-    unchecked = _UNCHECKED,
 )
 
 # The block whose subcell `core` places X1 and crosses it as over_precise
@@ -1961,9 +1517,8 @@ ledare_block(
         "over_precise.py",
     ],
     children = {"precise": ":precise"},
+    exceptions = "over_precise_exceptions.txtpb",
     generator = "over_precise:over_precise",
-    guideline_declines = _OVER_PRECISE_DECLINES,
-    known_violations = _OVER_PRECISE_WAIVED["a subcell's"],
     layout = "over_precise_def.stk",
     # None of its own: its child's are all its parameters.
     parameters = {
@@ -1979,7 +1534,6 @@ ledare_block(
         types = [],
     ),
     subcell_depth = 1,
-    unchecked = _UNCHECKED,
     deps = [":over_precise_py_pb2"],
 )
 
@@ -2000,8 +1554,8 @@ ledare_block(
         "over_precise.py",
     ],
     children = {"precise": ":precise"},
+    exceptions = "over_precise_exceptions.txtpb",
     generator = "over_precise:over_precise",
-    guideline_declines = _OVER_PRECISE_DECLINES,
     layout = "over_precise.stk.star",
     # None of its own: its children's are all its parameters.
     parameters = {
@@ -2016,7 +1570,6 @@ ledare_block(
         spec = "over_precise.spec",
         types = [],
     ),
-    unchecked = _UNCHECKED,
     deps = [":over_precise_py_pb2"],
 )
 
@@ -2028,31 +1581,8 @@ ledare_block(
 ledare_variant(
     name = "over_precise_script_waived",
     block = ":over_precise_script",
-    guideline_declines = _OVER_PRECISE_DECLINES,
-    known_violations = {
-        pdk: {"matching": {
-            "X1:M1/M2: no unrelated conductors": {
-                "why": "a fixture of a parent's waiver by path: %s" % crossing,
-            },
-            "X1:M1/M2: same metal": {
-                "why": "%s, and the block states no same metal" % unequal,
-            },
-        }}
-        for pdk, crossing, unequal in (
-            (
-                "gf180mcuD",
-                "its column of n crosses M1's gate",
-                "n's column crosses M1's gate alone",
-            ),
-            (
-                "sky130A",
-                "its column of a crosses M1's gate and its column of n M2's",
-                "a's and n's columns cross M1's and M2's gates by unequal shares",
-            ),
-        )
-    },
+    exceptions = "over_precise_exceptions.txtpb",
     parameters = {pdk: {"statement": "waived"} for pdk in ("gf180mcuD", "sky130A")},
-    unchecked = _UNCHECKED,
 )
 
 # The script's block stating the same metal over X1's gates by its members'
@@ -2064,8 +1594,8 @@ ledare_block(
         "over_precise.py",
     ],
     children = {"precise": ":precise_kept"},
+    exceptions = "over_precise_exceptions.txtpb",
     generator = "over_precise:over_precise",
-    guideline_declines = _OVER_PRECISE_DECLINES,
     layout = "over_precise.stk.star",
     parameters = {pdk: {"statement": "none"} for pdk in ("gf180mcuD", "sky130A")},
     spec = spec_of_data(
@@ -2076,7 +1606,6 @@ ledare_block(
         spec = "over_precise.spec",
         types = [],
     ),
-    unchecked = _UNCHECKED,
     deps = [":over_precise_py_pb2"],
 )
 
@@ -2086,9 +1615,8 @@ ledare_block(
 ledare_variant(
     name = "over_precise_script_equal",
     block = ":over_precise_script",
-    guideline_declines = _OVER_PRECISE_DECLINES,
+    exceptions = "over_precise_exceptions.txtpb",
     parameters = {pdk: {"statement": "equal"} for pdk in ("gf180mcuD", "sky130A")},
-    unchecked = _UNCHECKED,
 )
 
 # The script's block crossing the pair with its column of g as
@@ -2098,15 +1626,8 @@ ledare_variant(
 ledare_variant(
     name = "over_precise_script_unequal",
     block = ":over_precise_script",
-    guideline_declines = _OVER_PRECISE_DECLINES,
-    known_violations = {
-        pdk: {"matching": {"X1:M1/M2: same metal": {
-            "why": "a fixture of what the same metal by equal coverage holds: g's column crosses one member's gate alone",
-        }}}
-        for pdk in ("gf180mcuD", "sky130A")
-    },
+    exceptions = "over_precise_exceptions.txtpb",
     parameters = {pdk: {"statement": "unequal"} for pdk in ("gf180mcuD", "sky130A")},
-    unchecked = _UNCHECKED,
 )
 
 proto_library(
@@ -2146,16 +1667,8 @@ ledare_block(
         "over_precise_outer.py",
     ],
     children = {"over_precise": ":over_precise_script"},
+    exceptions = "over_precise_exceptions.txtpb",
     generator = "over_precise_outer:over_precise_outer",
-    guideline_declines = _OVER_PRECISE_DECLINES,
-    known_violations = {"gf180mcuD": {"matching": {
-        "X3/X1:M1/M2: no unrelated conductors": {
-            "why": "a fixture of a waiver two levels down: the block's G13 widening strip on its passed-through pin of n, which its waiver permits, stands over the edge of M1's gate, past the 1 % limit",
-        },
-        "X3/X1:M1/M2: same metal": {
-            "why": "the block's G13 widening strip on its passed-through pin of n, which its waiver permits, stands over the edge of M1's gate alone, past the 1 % limit, and the block states no same metal",
-        },
-    }}},
     layout = "over_precise_outer.stk.star",
     parameters = {pdk: {"statement": "waived"} for pdk in ("gf180mcuD", "sky130A")},
     spec = spec_of_data(
@@ -2166,7 +1679,6 @@ ledare_block(
         spec = "over_precise.spec",
         types = [],
     ),
-    unchecked = _UNCHECKED,
     deps = [":over_precise_outer_py_pb2"],
 )
 
@@ -2175,9 +1687,8 @@ ledare_block(
 ledare_variant(
     name = "over_precise_outer_equal",
     block = ":over_precise_outer",
-    guideline_declines = _OVER_PRECISE_DECLINES,
+    exceptions = "over_precise_exceptions.txtpb",
     parameters = {pdk: {"statement": "equal"} for pdk in ("gf180mcuD", "sky130A")},
-    unchecked = _UNCHECKED,
 )
 
 # Each variant of the script's block, with the diagram's block or variant

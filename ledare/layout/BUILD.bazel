@@ -2805,6 +2805,7 @@ _EXTRACTION_RULE_SOURCES = {
             "//drc:report_py_pb2",
             "//drc:resources",
             "//drc:rules_py_pb2",
+            "//ledare:exceptions_py_pb2",
             "//ledare:parameters_py_pb2",
             "//ledare:units",
             "//ledare:units_py_pb2",

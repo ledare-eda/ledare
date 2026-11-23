@@ -4,7 +4,6 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:ledare.bzl", "BLOCK_TEST_CHECKS")
 load("//ledare/tables:tables.bzl", "ledare_table")
 load(":users.bzl", "USERS")
-load(":voltages_test.bzl", "voltages_bzl_test_suite")
 
 package(default_visibility = [":users"])
 
@@ -22,11 +21,6 @@ py_library(
     name = "process",
     srcs = ["process.py"],
 )
-
-# The entries that `excursions` makes of the nodes that the switching
-# blocks list, one for each cause that a node bounds, with its reason by
-# PDK, cause and stimulus (voltages_test.bzl).
-voltages_bzl_test_suite(name = "voltages_bzl")
 
 # The layouts whose measured areas the area table renders, in the order of
 # the README's Area and power table, which area_table_goldens_test holds.

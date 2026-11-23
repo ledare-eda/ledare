@@ -10,45 +10,10 @@ load("//ledare/tests/known_failure_test:known_failure_test.bzl", "fails_to_build
 
 package(default_testonly = True)
 
-# Its pair's sources on their body at their row's ends, which no tap butts:
-# a fixture whose subject isn't the butted taps (gf180mcuD's LU.8,
-# ledare/signoff/butted_taps/butted_taps.py).
-_UNBUTTED = {
-    "butted_taps": {
-        device: {"why": "a fixture whose subject isn't the butted taps"}
-        for device in ("M1", "M2")
-    },
-}
-
 # Why the variant's narrow fingers keep one cut where its drains and its
 # sources connect, which its parameters state (`single_cuts`), as a
-# script's block states its single cuts; and so its listing of them, by
-# the PDK's contact: each drain's contact and the vias that the lowering
-# draws up from it to m3, the sources' three contacts, and the vias of the
-# ground's column on the rail's extension, one each.
+# script's block states its single cuts.
 _NARROW = "the variant's narrow fingers hold one contact each"
-
-_NARROW_CUTS = {
-    pdk: {
-        "%s: %s" % (net, layer): {
-            "at_most": 3 if (net, layer) == ("vss", contact) else 1,
-            "why": _NARROW,
-        }
-        for net in ("outn", "outp", "vss")
-        for layer in (contact, "via1", "via2")
-    }
-    for pdk, contact in (
-        ("gf180mcuD", "contact"),
-        ("sky130A", "mcon"),
-    )
-}
-
-# The checks that have nothing to read in it: its spec declares no DC state
-# and no activity.
-_UNCHECKED = {
-    check: "a fixture of the procedural layouts' actions, which simulates nothing: its spec declares no DC state and no activity"
-    for check in ("electromigration", "hot_carriers", "narrow_poly", "poly_currents", "voltages")
-}
 
 proto_library(
     name = "drawn_proto",
@@ -74,8 +39,8 @@ ledare_block(
     srcs = [
         "drawn.py",
     ],
+    exceptions = "exceptions.txtpb",
     generator = "drawn:drawn",
-    guideline_declines = {"gf180mcuD": _UNBUTTED},
     layout = "drawn.stk.star",
     parameters_files = {
         "gf180mcuD": "parameters/gf180mcuD.txtpb",
@@ -89,7 +54,6 @@ ledare_block(
         spec = "drawn.spec",
         types = [],
     ),
-    unchecked = _UNCHECKED,
     visibility = [
         "//framework_tests:__pkg__",
         "//ledare/layout/procedural:__pkg__",
@@ -106,10 +70,7 @@ ledare_block(
 ledare_variant(
     name = "drawn_variant",
     block = ":drawn",
-    guideline_declines = {
-        "gf180mcuD": _UNBUTTED | {"redundant_cuts": _NARROW_CUTS["gf180mcuD"]},
-        "sky130A": {"redundant_cuts": _NARROW_CUTS["sky130A"]},
-    },
+    exceptions = "exceptions.txtpb",
     parameters = {
         pdk: {
             "fingers": 2,
@@ -128,7 +89,6 @@ ledare_variant(
             ("sky130A", 0.84),
         )
     },
-    unchecked = _UNCHECKED,
 )
 
 # A declared variant of the block that abuts its neighbours at its top and
@@ -139,12 +99,11 @@ ledare_variant(
 ledare_variant(
     name = "drawn_abutting",
     block = ":drawn",
-    guideline_declines = {"gf180mcuD": _UNBUTTED},
+    exceptions = "exceptions.txtpb",
     parameters = {
         pdk: {"abut": True}
         for pdk in ("gf180mcuD", "sky130A")
     },
-    unchecked = _UNCHECKED,
 )
 
 # What the block's and its variant's `name` return of the script: its file,
@@ -153,7 +112,16 @@ ledare_variant(
     block_info_test(
         name = name + "_block_info_test",
         block = "//ledare/tests/script_layout_test:" + name,
+        electromigration_opt_out = "ledare/tests/script_layout_test/%s_exceptions/electromigration_opt_out.binpb" % name,
+        exceptions = {
+            pdk: ["electromigration=ledare/tests/script_layout_test/%s_exceptions/%s/electromigration.binpb" % (name, pdk)]
+            for pdk in ("gf180mcuD", "sky130A")
+        },
         generator = "ledare.tests.script_layout_test.drawn:drawn",
+        guideline_files = {
+            pdk: "ledare/tests/script_layout_test/%s_exceptions/%s/guidelines.binpb" % (name, pdk)
+            for pdk in ("gf180mcuD", "sky130A")
+        },
         layout = "ledare/tests/script_layout_test/drawn.stk.star",
         layout_script = "ledare/tests/script_layout_test/drawn.stk.star",
         parameters_files = {
@@ -173,7 +141,9 @@ ledare_variant(
         spec = "ledare.spec.data_spec:_main/ledare/tests/script_layout_test/drawn_hooks_spec.binpb",
         symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
         target_under_test = ":" + name,
-        unchecked = _UNCHECKED,
+        validations = (
+            ["ledare/tests/script_layout_test/drawn_exceptions/electromigration_opt_out.binpb"] if name == "drawn_variant" else []
+        ) + ["ledare/tests/script_layout_test/%s_exceptions/electromigration_opt_out.binpb" % name],
     )
     for name in ("drawn", "drawn_variant")
 ]
@@ -332,17 +302,8 @@ ledare_block(
         "paired.py",
     ],
     children = {"drawn": ":drawn"},
+    exceptions = "exceptions.txtpb",
     generator = "paired:paired",
-    guideline_declines = {
-        pdk: {"redundant_cuts": {
-            "%s: via3" % net: {
-                "at_most": 2 if net == "vss" else 4,
-                "why": _PAIRED_CUTS,
-            }
-            for net in ("in", "out", "vss")
-        }}
-        for pdk in ("gf180mcuD", "sky130A")
-    },
     layout = "paired.stk.star",
     parameters = {
         pdk: {"single_cuts": [{
@@ -363,7 +324,6 @@ ledare_block(
         spec = "paired.spec",
         types = [],
     ),
-    unchecked = _UNCHECKED,
     deps = [":paired_py_pb2"],
 )
 
@@ -490,15 +450,8 @@ ledare_block(
         "stacked.py",
     ],
     children = {"drawn": ":drawn_abutting"},
+    exceptions = "exceptions.txtpb",
     generator = "stacked:stacked",
-    guideline_declines = {
-        "gf180mcuD": {"redundant_cuts": {
-            "q: via3": {
-                "at_most": 4,
-                "why": _STACKED_CUTS,
-            },
-        }},
-    },
     layout = "stacked.stk.star",
     parameters = {
         "gf180mcuD": {"single_cuts": [{
@@ -514,7 +467,6 @@ ledare_block(
         spec = "stacked.spec",
         types = [],
     ),
-    unchecked = _UNCHECKED,
     deps = [":stacked_py_pb2"],
 )
 
@@ -549,19 +501,8 @@ ledare_block(
         "placing.py",
     ],
     children = {"drawn": ":drawn"},
+    exceptions = "exceptions.txtpb",
     generator = "placing:placing",
-    # Its own single cuts, which its diagram states, one at each of the
-    # child's pins: two of `in` and of `out`, one of `vss`.
-    guideline_declines = {
-        pdk: {"redundant_cuts": {
-            "%s: via3" % net: {
-                "at_most": 1 if net == "vss" else 2,
-                "why": "the diagram joins the ports by one cut, as the fixture draws it",
-            }
-            for net in ("in", "out", "vss")
-        }}
-        for pdk in ("gf180mcuD", "sky130A")
-    },
     layout = "placing.stk",
     # None of its own: its child's are all its parameters.
     parameters = {
@@ -576,7 +517,6 @@ ledare_block(
         spec = "placing.spec",
         types = [],
     ),
-    unchecked = _UNCHECKED,
     deps = [":placing_py_pb2"],
 )
 
@@ -588,7 +528,7 @@ layout_action_test(
     name = "placing_matching_report_test",
     absent = [
         "--child-layout",
-        "--known",
+        "--listed",
     ],
     arguments = [
         "report",
@@ -681,8 +621,8 @@ ledare_block(
     srcs = [
         "drawn_cut.py",
     ],
+    exceptions = "exceptions.txtpb",
     generator = "drawn_cut:drawn_cut",
-    guideline_declines = {"gf180mcuD": _UNBUTTED},
     layout = "drawn_cut.stk.star",
     parameters_files = {
         "gf180mcuD": "parameters/gf180mcuD.txtpb",
@@ -696,7 +636,6 @@ ledare_block(
         spec = "drawn.spec",
         types = [],
     ),
-    unchecked = _UNCHECKED,
     deps = [":drawn_py_pb2"],
 )
 
@@ -709,8 +648,8 @@ ledare_block(
     srcs = [
         "drawn_turned.py",
     ],
+    exceptions = "exceptions.txtpb",
     generator = "drawn_turned:drawn_turned",
-    guideline_declines = {"gf180mcuD": _UNBUTTED},
     layout = "drawn_turned.stk.star",
     parameters_files = {
         "gf180mcuD": "parameters/gf180mcuD.txtpb",
@@ -724,7 +663,6 @@ ledare_block(
         spec = "drawn.spec",
         types = [],
     ),
-    unchecked = _UNCHECKED,
     deps = [":drawn_py_pb2"],
 )
 
@@ -739,8 +677,8 @@ ledare_block(
     srcs = [
         "drawn_nested.py",
     ],
+    exceptions = "exceptions.txtpb",
     generator = "drawn_nested:drawn_nested",
-    guideline_declines = {"gf180mcuD": _UNBUTTED},
     layout = "drawn_nested.stk.star",
     parameters_files = {
         "gf180mcuD": "parameters/gf180mcuD.txtpb",
@@ -755,7 +693,6 @@ ledare_block(
         types = [],
     ),
     subcell_depth = 2,
-    unchecked = _UNCHECKED,
     deps = [":drawn_py_pb2"],
 )
 
@@ -776,15 +713,8 @@ ledare_block(
     srcs = [
         "cut_across.py",
     ],
+    exceptions = "exceptions.txtpb",
     generator = "cut_across:cut_across",
-    # Each pair's sources on their body at its row's ends, which no tap
-    # butts, as drawn's.
-    guideline_declines = {"gf180mcuD": {
-        "butted_taps": {
-            device: {"why": "a fixture whose subject isn't the butted taps"}
-            for device in ("M1", "M2", "M3", "M4")
-        },
-    }},
     layout = "cut_across.stk.star",
     # Two fingers of drawn's widths, so that each transistor's one drain
     # stands under its gate's access, at its middle, where the block joins
@@ -807,7 +737,6 @@ ledare_block(
         spec = "cut_across.spec",
         types = [],
     ),
-    unchecked = _UNCHECKED,
     deps = [":drawn_py_pb2"],
 )
 
@@ -850,12 +779,11 @@ py_test(
 ledare_variant(
     name = "drawn_nested_flat",
     block = ":drawn_nested",
-    guideline_declines = {"gf180mcuD": _UNBUTTED},
+    exceptions = "exceptions.txtpb",
     parameters = {
         pdk: {"flat": True}
         for pdk in ("gf180mcuD", "sky130A")
     },
-    unchecked = _UNCHECKED,
 )
 
 # Ledare's fixture of a script's subcell turned a quarter (quarter.stk.star):
@@ -867,8 +795,8 @@ ledare_block(
     srcs = [
         "quarter.py",
     ],
+    exceptions = "exceptions.txtpb",
     generator = "quarter:quarter",
-    guideline_declines = {"gf180mcuD": {"butted_taps": {"M1": {"why": "a fixture whose subject isn't the butted taps"}}}},
     layout = "quarter.stk.star",
     parameters_files = {
         "gf180mcuD": "parameters/gf180mcuD.txtpb",
@@ -882,7 +810,6 @@ ledare_block(
         spec = "quarter.spec",
         types = [],
     ),
-    unchecked = _UNCHECKED,
     deps = [":drawn_py_pb2"],
 )
 
@@ -930,7 +857,16 @@ ledare_block(
 block_info_test(
     name = "drawn_nested_block_info_test",
     block = "//ledare/tests/script_layout_test:drawn_nested",
+    electromigration_opt_out = "ledare/tests/script_layout_test/drawn_nested_exceptions/electromigration_opt_out.binpb",
+    exceptions = {
+        pdk: ["electromigration=ledare/tests/script_layout_test/drawn_nested_exceptions/%s/electromigration.binpb" % pdk]
+        for pdk in ("gf180mcuD", "sky130A")
+    },
     generator = "ledare.tests.script_layout_test.drawn_nested:drawn_nested",
+    guideline_files = {
+        pdk: "ledare/tests/script_layout_test/drawn_nested_exceptions/%s/guidelines.binpb" % pdk
+        for pdk in ("gf180mcuD", "sky130A")
+    },
     layout = "ledare/tests/script_layout_test/drawn_nested.stk.star",
     layout_script = "ledare/tests/script_layout_test/drawn_nested.stk.star",
     parameters_files = {
@@ -951,7 +887,7 @@ block_info_test(
     subcell_depth = 2,
     symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
     target_under_test = ":drawn_nested",
-    unchecked = _UNCHECKED,
+    validations = ["ledare/tests/script_layout_test/drawn_nested_exceptions/electromigration_opt_out.binpb"],
 )
 
 # The host's plan, an action of its own, which writes the subcells' parts at

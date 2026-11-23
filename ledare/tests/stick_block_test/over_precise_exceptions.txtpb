@@ -1,0 +1,169 @@
+# proto-file: ledare/exceptions.proto
+# proto-message: ledare.Exceptions
+
+target: "over_precise"
+target: "over_precise_waived"
+target: "over_precise_none"
+target: "over_precise_unequal"
+target: "over_precise_equal"
+target: "over_precise_def"
+target: "over_precise_script"
+target: "over_precise_script_waived"
+target: "over_precise_script_none"
+target: "over_precise_script_equal"
+target: "over_precise_script_unequal"
+target: "over_precise_outer"
+target: "over_precise_outer_equal"
+
+unchecked {
+  check: "electromigration"
+  why: "a fixture of the stick diagrams' actions, which simulates nothing: its "
+       "spec declares no DC state and no activity"
+}
+
+unchecked {
+  check: "voltages"
+  why: "a fixture of the stick diagrams' actions, which simulates nothing: its "
+       "spec declares no DC state and no activity"
+}
+
+unchecked {
+  check: "poly_currents"
+  why: "a fixture of the stick diagrams' actions, which simulates nothing: its "
+       "spec declares no DC state and no activity"
+}
+
+unchecked {
+  check: "narrow_poly"
+  why: "a fixture of the stick diagrams' actions, which simulates nothing: its "
+       "spec declares no DC state and no activity"
+}
+
+unchecked {
+  check: "hot_carriers"
+  why: "a fixture of the stick diagrams' actions, which simulates nothing: its "
+       "spec declares no DC state and no activity"
+}
+
+known_violation {
+  check: "matching"
+  target: "over_precise_def"
+  why: "a fixture of a subcell's waiver by path: its column of n crosses M1's "
+       "gate"
+  item { name: "X1:M1/M2: no unrelated conductors" }
+}
+
+known_violation {
+  check: "matching"
+  target: "over_precise_unequal"
+  target: "over_precise_script_unequal"
+  why: "a fixture of what the same metal by equal coverage holds: g's column "
+       "crosses one member's gate alone"
+  item { name: "X1:M1/M2: same metal" }
+}
+
+known_violation {
+  check: "matching"
+  pdk: "gf180mcuD"
+  target: "over_precise_waived"
+  target: "over_precise_script_waived"
+  why: "a fixture of a parent's waiver by path: its column of n crosses M1's "
+       "gate"
+  item { name: "X1:M1/M2: no unrelated conductors" }
+}
+
+known_violation {
+  check: "matching"
+  pdk: "gf180mcuD"
+  target: "over_precise_waived"
+  target: "over_precise_def"
+  target: "over_precise_script_waived"
+  why: "n's column crosses M1's gate alone, and the block states no same metal"
+  item { name: "X1:M1/M2: same metal" }
+}
+
+known_violation {
+  check: "matching"
+  pdk: "gf180mcuD"
+  target: "over_precise_outer"
+  why: "a fixture of a waiver two levels down: the block's G13 widening strip "
+       "on its passed-through pin of n, which its waiver permits, stands over "
+       "the edge of M1's gate, past the 1 % limit"
+  item { name: "X3/X1:M1/M2: no unrelated conductors" }
+}
+
+known_violation {
+  check: "matching"
+  pdk: "gf180mcuD"
+  target: "over_precise_outer"
+  why: "the block's G13 widening strip on its passed-through pin of n, which "
+       "its waiver permits, stands over the edge of M1's gate alone, past the "
+       "1 % limit, and the block states no same metal"
+  item { name: "X3/X1:M1/M2: same metal" }
+}
+
+known_violation {
+  check: "matching"
+  pdk: "sky130A"
+  target: "over_precise_script_waived"
+  why: "a fixture of a parent's waiver by path: its column of a crosses M1's "
+       "gate and its column of n M2's"
+  item { name: "X1:M1/M2: no unrelated conductors" }
+}
+
+known_violation {
+  check: "matching"
+  pdk: "sky130A"
+  target: "over_precise_waived"
+  why: "a fixture of a parent's waiver by path: its column of n crosses M1's "
+       "gate"
+  item { name: "X1:M1/M2: no unrelated conductors" }
+}
+
+known_violation {
+  check: "matching"
+  pdk: "sky130A"
+  target: "over_precise_script_waived"
+  why: "a's and n's columns cross M1's and M2's gates by unequal shares, and "
+       "the block states no same metal"
+  item { name: "X1:M1/M2: same metal" }
+}
+
+known_violation {
+  check: "matching"
+  pdk: "sky130A"
+  target: "over_precise_waived"
+  target: "over_precise_def"
+  why: "n's column crosses M1's gate alone, and the block states no same metal"
+  item { name: "X1:M1/M2: same metal" }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "gf180mcuD"
+  why: "the narrow transistors' sources and drains hold one contact each"
+  item { name: "d1: contact" at_most: 1 }
+  item { name: "d1: via1" at_most: 1 }
+  item { name: "d1: via2" at_most: 1 }
+  item { name: "d2: contact" at_most: 1 }
+  item { name: "d2: via1" at_most: 1 }
+  item { name: "d2: via2" at_most: 1 }
+  item { name: "s: contact" at_most: 1 }
+  item { name: "s: via1" at_most: 1 }
+  item { name: "s: via2" at_most: 1 }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "sky130A"
+  why: "the narrow transistors' sources and drains hold one contact each"
+  item { name: "d1: mcon" at_most: 1 }
+  item { name: "d1: via1" at_most: 1 }
+  item { name: "d1: via2" at_most: 1 }
+  item { name: "d2: mcon" at_most: 1 }
+  item { name: "d2: via1" at_most: 1 }
+  item { name: "d2: via2" at_most: 1 }
+  item { name: "s: mcon" at_most: 1 }
+  item { name: "s: via1" at_most: 1 }
+  item { name: "s: via2" at_most: 1 }
+}

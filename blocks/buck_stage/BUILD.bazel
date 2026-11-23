@@ -2,7 +2,6 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_test")
-load("//blocks:voltages.bzl", "excursions")
 load("//ledare:ledare.bzl", "ledare_block", "spec_of_data")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/spec/measurements:measurement.bzl", "ledare_measurement")
@@ -142,59 +141,10 @@ _PARAMETERS_FILES = {
     "sky130A": "parameters/sky130A.txtpb",
 }
 
-# What the activity's transient puts beyond the voltage figures that hold
-# DC (decisions/verification.md, "A switching block lists each node that
-# its activities kick past a rail, ..."), by PDK: lx, which MN's body diode
-# clamps below vss in each dead time, as voltages.bzl's reasons of the
-# "dead times" say, each `at_most` from the voltage test's failure. On
-# gf180mcuD MN's forward bias is the block's, as its schematic states the
-# junction (`forward_biased`), and only MP's voltages across lx are listed; on
-# sky130A, whose figure is the models' range, which a statement doesn't
-# lift, the forward bias is listed too (README.md, "Forward bias").
-_EXCURSIONS = {
-    "gf180mcuD": {
-        "lx": {"overshoot": 1.2},
-    },
-    "sky130A": {
-        "lx": {
-            "NMOS forward bias": 2.26,
-            "overshoot": 1.35,
-        },
-    },
-}
-
-# The room that the guard rings' check finds beside MN's rings on
-# gf180mcuD (GF180MCU's 14.3.4 items 4 and 5, guidelines without a
-# figure), for another row of contacts and beside the rings' metal, and why
-# the rings don't fill it (README.md, "Guard rings").
-_RING_CHANNELS = "the room is the channels that the routing takes within the ring, lx's 8 um track between MN's row and the ring's top tap and ng's below the row, and the n-well annulus's space beyond it"
-
-_RING_ROOM_WHY = _RING_CHANNELS + "; four rows of contacts on the top tap, where two left the room, left it too, with the cell's size unchanged, so more rows would fill a channel, not a lack of contacts"
-
-_RING_WIDTH_WHY = _RING_CHANNELS + ", beside the rings' rails and columns at their least height, which wider rails (`rail_width`) would take from the routing"
-
-_RING_ROOM = {
-    item: {"why": _RING_ROOM_WHY}
-    for item in (
-        "ringtop: left room",
-        "ringtop: right room",
-        "ringtop: top room",
-        "outer_top: top room",
-    )
-} | {
-    "%s: %s width" % (ring, side): {"why": _RING_WIDTH_WHY}
-    for ring in ("ringtop", "outer_top")
-    for side in ("top", "bottom", "left", "right")
-}
-
 ledare_block(
     name = "buck_stage",
     srcs = [],
-    guideline_declines = {"gf180mcuD": {"guard_rings": _RING_ROOM}},
-    known_violations = {
-        pdk: {"voltages": voltages}
-        for pdk, voltages in excursions(_EXCURSIONS, "dead times").items()
-    },
+    exceptions = "buck_stage_exceptions.txtpb",
     layout = "buck_stage.stk",
     parameters_files = _PARAMETERS_FILES,
     parameters_type = "blocks.buck_stage.BuckStageParameters",

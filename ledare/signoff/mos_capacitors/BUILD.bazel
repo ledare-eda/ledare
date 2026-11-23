@@ -24,6 +24,7 @@ py_test(
     size = "small",
     srcs = ["mos_capacitors_test.py"],
     deps = [
+        "//ledare:exceptions_py_pb2",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout:cell_py_pb2",
         "//ledare/pdk",

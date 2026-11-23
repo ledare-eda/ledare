@@ -1,0 +1,114 @@
+# proto-file: ledare/exceptions.proto
+# proto-message: ledare.Exceptions
+
+target: "precise"
+target: "precise_kept"
+
+unchecked {
+  check: "electromigration"
+  why: "a fixture of the stick diagrams' actions, which simulates nothing: its "
+       "spec declares no DC state and no activity"
+}
+
+unchecked {
+  check: "voltages"
+  why: "a fixture of the stick diagrams' actions, which simulates nothing: its "
+       "spec declares no DC state and no activity"
+}
+
+unchecked {
+  check: "poly_currents"
+  why: "a fixture of the stick diagrams' actions, which simulates nothing: its "
+       "spec declares no DC state and no activity"
+}
+
+unchecked {
+  check: "narrow_poly"
+  why: "a fixture of the stick diagrams' actions, which simulates nothing: its "
+       "spec declares no DC state and no activity"
+}
+
+unchecked {
+  check: "hot_carriers"
+  why: "a fixture of the stick diagrams' actions, which simulates nothing: its "
+       "spec declares no DC state and no activity"
+}
+
+unchecked {
+  check: "drops"
+  why: "a fixture of the stick diagrams' actions, which simulates nothing: its "
+       "spec declares no DC state"
+}
+
+known_violation {
+  check: "matching"
+  why: "a fixture of a parent's metal over a precise pair: its two fingers "
+       "side by side"
+  item { name: "M1/M2: common centroid" }
+  item { name: "M1/M2: interdigitation" }
+}
+
+known_violation {
+  check: "matching"
+  why: "the pair shares its source, between its halves"
+  item { name: "M1/M2: current direction" }
+}
+
+known_violation {
+  check: "matching"
+  why: "nothing beside the row's ends, as `matched`'s diagram draws it"
+  item { name: "M1/M2: dummies" }
+}
+
+known_violation {
+  check: "symmetry"
+  why: "side by side, the halves' drains couple unalike to the gate that they "
+       "share"
+  item { name: "M1/M2: same coupling" }
+}
+
+guideline_decline {
+  check: "matching"
+  why: "a fixture of a parent's metal over a precise pair, at the least length"
+  item { name: "M1/M2: non-minimum size" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  why: "each stands at an outer end of its row with its drain there, where the "
+       "rows could turn it to butt a tap to its source; the pair shares its "
+       "source on the axis instead, tied to its body by the tap row above"
+  item { name: "M1" }
+  item { name: "M2" }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "gf180mcuD"
+  why: "the narrow transistors' sources and drains hold one contact each"
+  item { name: "d1: contact" at_most: 1 }
+  item { name: "d1: via1" at_most: 1 }
+  item { name: "d1: via2" at_most: 1 }
+  item { name: "d2: contact" at_most: 1 }
+  item { name: "d2: via1" at_most: 1 }
+  item { name: "d2: via2" at_most: 1 }
+  item { name: "s: contact" at_most: 1 }
+  item { name: "s: via1" at_most: 1 }
+  item { name: "s: via2" at_most: 1 }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "sky130A"
+  why: "the narrow transistors' sources and drains hold one contact each"
+  item { name: "d1: mcon" at_most: 1 }
+  item { name: "d1: via1" at_most: 1 }
+  item { name: "d1: via2" at_most: 1 }
+  item { name: "d2: mcon" at_most: 1 }
+  item { name: "d2: via1" at_most: 1 }
+  item { name: "d2: via2" at_most: 1 }
+  item { name: "s: mcon" at_most: 1 }
+  item { name: "s: via1" at_most: 1 }
+  item { name: "s: via2" at_most: 1 }
+}

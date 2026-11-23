@@ -1,0 +1,83 @@
+# proto-file: ledare/exceptions.proto
+# proto-message: ledare.Exceptions
+
+# Accepted check shortfalls and guideline declines for the resistor-load
+# preamplifier (`resistor_preamp`).
+
+target: "resistor_preamp"
+
+# The loads' rules that their row falls short of, as the matching test measures
+# their strips (decisions/verification.md, "A group of resistors or of
+# capacitors is measured by the same rules, ...").
+known_violation {
+  check: "matching"
+  pdk: "sky130A"
+  why: "the loads' row has no dummy strips at its ends, which would be "
+       "resistors of the schematic (layout_coverage.md, \"Dummy resistors\")"
+  item { name: "R1/R2: dummies" }
+}
+
+known_violation {
+  check: "matching"
+  pdk: "sky130A"
+  why: "each load is three strips of one device, which a row of resistors "
+       "keeps together, so R1's and R2's centroids are three strips apart, "
+       "0.60 of the row's extent; interleaving them would need a statement "
+       "that the rows don't have (layout_coverage.md, \"Interdigitation and "
+       "common centroid\")"
+  item { name: "R1/R2: interdigitation" }
+}
+
+# The input pair's length and the loads' width against Ledare's rough estimate
+# of matched sizes on sky130A, GF180MCU's MP.9
+# (ledare/pdk/sky130A_estimates.txtpb).
+guideline_decline {
+  check: "matching"
+  pdk: "sky130A"
+  why: "the input pair's L, 0.16 um, is below the 0.30 um of Ledare's rough "
+       "matched-size estimate, GF180MCU's MP.9, as SkyWater publishes no "
+       "matched-pair size guideline; this length and smaller width recover "
+       "bandwidth after the Magic/PDK update while clearing the minimum-length "
+       "hot-carrier finding (README.md, Magic 8.3.703 qualification)"
+  item { name: "M1/M2: non-minimum size" }
+}
+
+guideline_decline {
+  check: "matching"
+  pdk: "sky130A"
+  why: "the strips are 0.35 um wide, the least of sky130A's res_high_po, "
+       "against the 0.70 um of Ledare's rough estimate, GF180MCU's MP.9; "
+       "SKY130 publishes res_high_po in five widths, 0.35, 0.69, 1.41, 2.85 "
+       "and 5.73 um, of which the descriptor offers only the 0.35 um class"
+  item { name: "R1/R2: non-minimum size" }
+}
+
+# SKY130's preferred 100 uA per um of res_high_po, a guideline beside its
+# 500 uA, which the loads meet (README.md, "Resistor current").
+guideline_decline {
+  check: "preferred_resistor_currents"
+  pdk: "sky130A"
+  why: "steered, a load carries the whole tail, about 385 uA per um of its "
+       "three strips, within the 500 uA that its models hold; the 100 uA that "
+       "SKY130 prefers would take twelve strips a load, of 23.18 um each, "
+       "matching the former 2.19 kOhm loads; no layout of that alternative was "
+       "drawn, whose capacitance was estimated, on the picture's layout, to "
+       "take the former design to about 625 MHz after layout, below the 732 "
+       "MHz that its use then required"
+  item { name: "R1" at_most: 3.9 }
+  item { name: "R2" at_most: 3.9 }
+}
+
+# Single cuts stated in `resistor_preamp.stk`, pinned by exact count per net
+# and cut layer.
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "sky130A"
+  why: "the room for second cuts on vss's vias, its straps' landings on the "
+       "tap rails and the loads' body and the reference's sources' track, "
+       "makes the cell 0.48 um taller, 781.52 um^2 rather than 772.99 um^2, "
+       "measured on its diagram's cell"
+  item { name: "vss: mcon" at_most: 12 }
+  item { name: "vss: via1" at_most: 16 }
+  item { name: "vss: via2" at_most: 16 }
+}

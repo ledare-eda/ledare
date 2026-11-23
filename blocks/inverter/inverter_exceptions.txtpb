@@ -1,0 +1,54 @@
+# proto-file: ledare/exceptions.proto
+# proto-message: ledare.Exceptions
+
+# Guideline declines for the inverter (`inverter`).
+
+target: "inverter"
+
+# The devices at its rows' outer ends whose sources are on their bodies, which
+# the butted taps' check finds on gf180mcuD (GF180MCU's LU.8), and why the
+# block doesn't butt them there.
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  why: "its NMOS and PMOS rows stand side by side: both butted, each one's "
+       "taps' implant would meet the other's beside them, which the rows "
+       "refuse; the NMOS row butted alone moved its drain's contact 15 nm off "
+       "the column that its picture drew through both rows' drains, y's, and "
+       "the PMOS row alone its gate's off a's (proposals/done/pdk_rules.md, G3)"
+  item { name: "MN" }
+  item { name: "MP" }
+}
+
+# The MOSFETs at their classes' least lengths that the hot carrier check finds
+# conducting at a V_DS above Ledare's rough figure, a guideline's, by PDK
+# (proposals/done/pdk_rules.md, G21).
+guideline_decline {
+  check: "hot_carriers"
+  pdk: "gf180mcuD"
+  why: "least length as drawn, not yet weighed against hot-carrier aging "
+       "(G21's estimate, 2026-11-05)"
+  item { name: "MN: V_DS" at_most: 2.07 }
+  item { name: "MP: V_DS" at_most: 2.05 }
+}
+
+guideline_decline {
+  check: "hot_carriers"
+  pdk: "sky130A"
+  why: "least length as drawn, not yet weighed against hot-carrier aging "
+       "(G21's estimate, 2026-11-05)"
+  item { name: "MN: V_DS" at_most: 2.12 }
+  item { name: "MP: V_DS" at_most: 2.08 }
+}
+
+# Why the single cuts that its stick diagram states remain (`single_cuts`,
+# inverter.stk), each with its item's exact count.
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "gf180mcuD"
+  why: "the supply's landing and the output's access on the PMOS stand too "
+       "near for the lowering to prove two cuts' pads apart on both: with "
+       "vdd's one cut, y's vias hold two"
+  item { name: "vdd: via1" at_most: 1 }
+  item { name: "vdd: via2" at_most: 1 }
+}

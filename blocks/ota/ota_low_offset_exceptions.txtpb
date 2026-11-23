@@ -1,0 +1,143 @@
+# proto-file: ledare/exceptions.proto
+# proto-message: ledare.Exceptions
+
+# Accepted check shortfalls and guideline declines for the low-offset OTA
+# (`ota_low_offset`). See README.md, "Matching".
+
+target: "ota_low_offset"
+
+# The precise quads, whose diagram keeps other nets' metal off both.
+known_violation {
+  check: "matching"
+  why: "the layout doesn't put the rows' dummies at its rows' ends yet "
+       "(row(..., dummies=1), proposals/done/matching.md, step 6): with a "
+       "dummy at each end of every row the pair's quad would meet this rule, "
+       "but its rows end on the tail, so the dummies' gates, on vss, would "
+       "need routing that the diagram doesn't draw; a parameter and a sweep "
+       "after layout would have to show that worth its area"
+  item { name: "M1/M2: dummies" }
+}
+
+known_violation {
+  check: "matching"
+  pdk: "gf180mcuD"
+  why: "one finger a place: each half of the load's rows is a run of diffusion "
+       "of its own, which ends at the row's end and at the axis, where x's "
+       "drains face out's; the rows' dummies at the rows' ends, which the "
+       "layout doesn't choose yet, wouldn't reach the axis, and the rows end "
+       "on x and out, so their gates, on vdd, would need routing that the "
+       "diagram doesn't draw"
+  item { name: "M3/M4: dummies" }
+}
+
+known_violation {
+  check: "matching"
+  pdk: "gf180mcuD"
+  why: "x has no pin, so its node is its other terminals, M1's drains and M3's "
+       "own, the diode's, which `x.sd+g` straps to each load row's gates; each "
+       "column's gate poly is one M3 finger's and one M4 finger's, and M4's "
+       "drains aren't on x: M3's gates 2.50 ohms a finger from that node "
+       "against M4's 2.89; no DC current crosses the gates"
+  item { name: "M3/M4: same wiring" }
+}
+
+known_violation {
+  check: "matching"
+  pdk: "sky130A"
+  why: "the layout doesn't put the rows' dummies at its rows' ends yet "
+       "(row(..., dummies=1), proposals/done/matching.md, step 6): the load's "
+       "rows end on vdd, their bulk, so their dummies would be tied where they "
+       "stand, and the picture that drew the block before its diagram drew "
+       "them as it was, but in a cell 12 % larger, 3848 rather than 3424 um^2, "
+       "as the load's rows set its width, 43 % of the room that the area limit "
+       "leaves, for what no model here simulates; a parameter and a sweep "
+       "after layout would have to show that worth it (README.md, Matching)"
+  item { name: "M3/M4: dummies" }
+}
+
+# The devices at its rows' outer ends whose sources are on their bodies, which
+# the butted taps' check finds on gf180mcuD (GF180MCU's LU.8).
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  why: "its loads' rows, load1 and load2, butted, made the cell 7.2 % larger "
+       "on gf180mcuD, 1101 against 1027 um^2, for a guideline that states no "
+       "figure; their tap rows hold their tap distance and LU.7 "
+       "(proposals/done/pdk_rules.md, G3)"
+  item { name: "M3" }
+  item { name: "M4" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  why: "its bias row stands beside the lower pair's, pair2, NMOS beside NMOS, "
+       "and a butted row stands beside no row of its implant, whose band the "
+       "taps' implant would cut (proposals/done/pdk_rules.md, G3)"
+  item { name: "M5" }
+}
+
+# The input quad, whose sources, off its body, stand further from their tap row
+# than the rows would stack one (GF180MCU's 14.3.4 item 3).
+guideline_decline {
+  check: "source_tap_distance"
+  pdk: "gf180mcuD"
+  why: "the tracks of the quad's upper row's drains, x and out, and of its "
+       "sources, tail, which the diagram draws between that row, pair1, and "
+       "the vss_pair tap row below it, stand in the gap, and between vss_pair "
+       "and the quad's lower row, pair2, the inputs' gate feeds, which the "
+       "lowering widens the gaps for; the tap row above pair1, vss2, stands "
+       "beyond the inputs' four crossing tracks, and below pair2 stands the "
+       "tail's row; GF180MCU's latch-up tap distance (LU.3 and LU.4, DF.13 and "
+       "DF.14) still holds every point of its diffusion, which tap_distance "
+       "checks"
+  item { name: "M1" }
+  item { name: "M2" }
+}
+
+# Single cuts stated in `ota_low_offset.stk`, pinned by exact count per net and
+# cut layer.
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "gf180mcuD"
+  why: "two cuts on x's and out's vias, which the diagram's mirror_x and half "
+       "turns keep alike, make the cell 2.37 um taller, 1132.7 rather than "
+       "1066.1 um^2 (6.2 % more)"
+  item { name: "out: via1" at_most: 8 }
+  item { name: "out: via2" at_most: 4 }
+  item { name: "x: via1" at_most: 4 }
+  item { name: "x: via2" at_most: 4 }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "gf180mcuD"
+  why: "two cuts on the tail's vias make the cell 965 nm taller, 1093.2 rather "
+       "than 1066.1 um^2 (2.5 % more)"
+  item { name: "tail: via1" at_most: 12 }
+  item { name: "tail: via2" at_most: 6 }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "gf180mcuD"
+  why: "two cuts on vss's vias make the cell 60 nm taller, and leave 12 more "
+       "landings without DMF.5's end pads and 8 more cuts at the least "
+       "enclosure that G13 relaxes, for the 14 cuts that they double"
+  item { name: "vss: via1" at_most: 6 }
+  item { name: "vss: via2" at_most: 8 }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "sky130A"
+  why: "x's and out's landings on the upper pair row's tracks, whose columns "
+       "the lowering stands beside the other net's innermost drain contacts "
+       "there: with two cuts side by side, a landing's pad held x1 410 nm from "
+       "out1, where the lower row's tracks stand 350 nm apart, and M2's drain "
+       "coupled 0.0109 fF a finger more to the tail than M1's, 72 % of the "
+       "0.0152 fF that the symmetry test allowed, against 0.0049 fF, 32 % of "
+       "its 0.0153 fF, with one"
+  item { name: "out: via2" at_most: 1 }
+  item { name: "x: via2" at_most: 1 }
+}

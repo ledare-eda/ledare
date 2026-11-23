@@ -818,10 +818,10 @@ a via whose image under an `image`, the graph's correspondence of two vias, no
 unalike metals, every `no_end_pads` read. **Single cuts are the parameters':** a
 script's block states them in its parameters' one top-level repeated
 `ledare.SingleCuts` field, with their reasons, as a Python layout's do, and its
-BUILD lists them in `guideline_declines`' `redundant_cuts`; the host states
-them, and the matched devices' least enclosures (`ledare.NoMatchedEnclosures`),
-before the script runs. **`same_metal` and `allow_unrelated_conductors` name a
-matched group** as a diagram's do
+exceptions file lists them in `guideline_decline` under `redundant_cuts`; the
+host states them, and the matched devices' least enclosures
+(`ledare.NoMatchedEnclosures`), before the script runs. **`same_metal` and
+`allow_unrelated_conductors` name a matched group** as a diagram's do
 ([stick_format.md](stick_format.md#intents-and-where-each-statement-is-checked)):
 the layout's own devices by their names, or a group of a block that its rows of
 cells place by its members' paths, its instances' names from the script's own

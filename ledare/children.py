@@ -49,7 +49,9 @@ Usage (see `_children_test` in ledare/ledare.bzl):
     children --block=<label> --generator=module:function --pdk=<pdk>
              --parameters-file=<rlocation>
              [--spec=module:Class [--requirements-file=<rlocation>]]
-             [--unchecked=electromigration|<why>]
+             [--no-layout]
+             [--listed=electromigration|<rlocation>]
+             [--listed-child=<target>|electromigration|<rlocation> ...]
              [--child=<field>|<target>|<module:function>|<rlocation>
               --child-use=<field>|<module:Class>|<rlocation or ""> ...]
              [--other=<target>|<module:function>|<module>,... ...]
@@ -64,7 +66,7 @@ from __future__ import annotations
 import argparse
 import importlib
 import sys
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Literal
@@ -504,13 +506,18 @@ def with_uses(
     children: Sequence[Child],
     uses: Sequence[str],
     locate: Callable[[str], Path] = Path,
+    exempt: Collection[str] = (),
+    skip_requirements: bool = False,
 ) -> list[Child]:
     """`children` with their uses, from `--child-use` arguments, which the
     children test alone is given (child.py's docstring),
     "<field>|<module:Class>|<requirements path>": each child's spec and its
     requirements, read from the file that `locate` finds through the
-    spec's requirements type, or none for an empty path. Raises ValueError
-    for a use of no child's field, two of one, and a child without one."""
+    spec's requirements type, or none when `skip_requirements` is true (the
+    parent is exempt from `cooler`), for an empty path, or for a child target
+    in `exempt` (whose exceptions file opts out of electromigration). Raises
+    ValueError for a use of no child's field, two of one, and a child without
+    one."""
     found: dict[str, tuple[str, str]] = {}
     for argument in uses:
         field, spec, path = argument.split("|")
@@ -531,7 +538,9 @@ def with_uses(
                 locate(found[child.field][1]),
                 child.target,
             )
-            if found[child.field][1]
+            if not skip_requirements
+            and found[child.field][1]
+            and child.target not in exempt
             else None,
         )
         for child in children
@@ -566,16 +575,33 @@ def main(argv: Sequence[str]) -> int:
     parser.add_argument("--parameters-file", required=True)
     parser.add_argument("--spec")
     parser.add_argument("--requirements-file")
-    parser.add_argument("--unchecked", action="append", default=[])
+    parser.add_argument("--no-layout", action="store_true")
+    parser.add_argument("--listed", action="append", default=[])
+    parser.add_argument("--listed-child", action="append", default=[])
     parser.add_argument("--child", action="append", default=[])
     parser.add_argument("--child-use", action="append", default=[])
     parser.add_argument("--other", action="append", default=[])
     args = arguments.parse(parser, argv)
     if args.requirements_file and not args.spec:
         parser.error("--requirements-file is the spec's, with --spec")
-    # Why the block has no electromigration check, which exempts its
-    # children from `cooler`: the check that the test reads the opt-out of.
-    unchecked = listing.unchecked(args.unchecked, ("electromigration",))
+    # Whether the block has no electromigration check (no layout, no spec, or
+    # an `electromigration` opt-out in its exceptions file), which exempts its
+    # children from `cooler`.
+    opted_out = False
+    if args.listed:
+        _, listed_unchecked = listing.listed(args.listed, ("electromigration",))
+        opted_out = "electromigration" in listed_unchecked
+    parent_exempt = args.no_layout or opted_out or not args.spec
+    exempt: set[str] = set()
+    if args.listed_child and not parent_exempt:
+        _, child_unchecked = listing.listed_children(
+            args.listed_child, ("electromigration",)
+        )
+        exempt = {
+            target
+            for target, checks in child_unchecked.items()
+            if "electromigration" in checks
+        }
     generator = child_lib.generator(args.generator)
     pdk = pdk_lib.load(args.pdk)
     params = parameters.parse(
@@ -587,6 +613,8 @@ def main(argv: Sequence[str]) -> int:
         [child_lib.parse(argument, _runfile) for argument in args.child],
         args.child_use,
         _runfile,
+        exempt=exempt,
+        skip_requirements=parent_exempt,
     )
     others = [child_lib.other(argument) for argument in args.other]
     schematic = generator(params, pdk)
@@ -616,7 +644,7 @@ def main(argv: Sequence[str]) -> int:
             pdk.name,
             generator,
             schematic,
-            None if "electromigration" in unchecked else requirements,
+            None if parent_exempt else requirements,
         ),
         children,
         others,

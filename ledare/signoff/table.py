@@ -30,9 +30,11 @@ what the block lists and why:
 - the PDK's answers to its catalogue, its descriptor's and its sign-off
   file's (`signoff.load`): the sources of the figures that a check holds,
   and why what nothing checks is unchecked;
-- what the block lists, `known_violations` and `unchecked`, and why it
-  declines or overrides an estimate of Ledare's, `declined_estimates` and
-  `estimate_overrides`, from its LedareBlockInfo, which no report carries.
+- what the block lists in its exceptions file, passed as extracted
+  `CheckExceptions` (`--listed`) and `GuidelineDeclines`
+  (`--listed-guidelines`) binaries, and why it declines or overrides an
+  estimate of Ledare's, `declined_estimates` and `estimate_overrides`, from
+  its LedareBlockInfo, which no report carries.
 
 It is a binary, as the qualification table's is (decisions/specs.md, "A
 block's qualification table is rendered from its reports, ..."), not an
@@ -58,10 +60,12 @@ which the table's first line names. The file of arguments, which
     --spec                         if it has a spec
     --diagram                      if it, or a block that it places, draws
                                    from a stick diagram, whose single
-                                   cuts' reasons its BUILD gives
+                                   cuts' reasons its exceptions file gives
+    --check=<check> ...            each valid check key (`CHECKS` in
+                                   listing.bzl), against which `--listed`
+                                   is validated
     --unfinishing=<check> ...      each check whose listed shortfall marks a
                                    block unfinished (`CHECKS` in listing.bzl)
-    --unchecked=<check>|<why> ...  what its `unchecked` names
     --unsimulated=<kind>|<why> ... what its spec checks leave out, as its
                                    `unsimulated` names it
     --declined-estimate=<estimate>|<why> ...
@@ -81,10 +85,12 @@ which the table's first line names. The file of arguments, which
                                    narrow_poly, hot_carriers, diode_bias,
                                    spec (a line a shard), postlayout and
                                    circuit, the layout's, a binary Package
-    --known=<check>|<item>|<at_most>|<why> ...
-                                   its `known_violations` on the process
-    --guideline-decline=<ID>|<output=count,...>|<why> ...
-                                   its pinned guideline declines
+    --listed=<check>|<rlocation> ...
+                                   its extracted `CheckExceptions` on the
+                                   process
+    --listed-guidelines=<rlocation> ...
+                                   its extracted `GuidelineDeclines` on the
+                                   process
 """
 
 from __future__ import annotations
@@ -178,10 +184,11 @@ _INTRO = (
     "it and what checked it, from the checks' "
     "reports and the PDK's answers to what sign-off checks, with what the "
     "block accepts, and why. A check is OK where it identified no issue; Not "
-    "OK where it identified one, also one that the block accepts in its "
-    "BUILD.bazel, including cuts its parameters state remain single; a declined "
-    "guideline is Not OK in Guidelines, with its reason and exact finding "
-    "pin in BUILD.bazel; Unchecked "
+    "OK where a rule's check identified one, also one that the block accepts "
+    "in its BUILD.bazel; Not followed where a guideline's check identified "
+    "one, including cuts its parameters state remain single and declined "
+    "guidelines, with their reason and exact finding pin in BUILD.bazel; "
+    "Unchecked "
     "where the block leaves it unchecked, as its "
     "BUILD.bazel lists, or as it has no layout or no spec, and a guideline "
     "that only a limit of its spec can hold where the spec states none; and "
@@ -206,18 +213,18 @@ _INTRO = (
 class Process:
     """What the table reads of a process: each check's reports, by its key
     (`--report`), each by its path in the runfiles, and what the block lists
-    there, its `--known` lines."""
+    there, its `--listed` and `--listed-guidelines` binaries."""
 
     pdk: str
     reports: dict[str, list[str]] = field(default_factory=dict)
-    known: list[str] = field(default_factory=list)
-    guideline_declines: list[str] = field(default_factory=list)
+    listed: list[str] = field(default_factory=list)
+    listed_guidelines: list[str] = field(default_factory=list)
 
 
 @dataclass
 class Block:
     """What the table reads of a block or a variant (`--block`, `--layout`,
-    `--spec`, `--diagram`, `--unfinishing`, `--unchecked`, `--unsimulated`,
+    `--spec`, `--diagram`, `--unfinishing`, `--unsimulated`,
     `--declined-estimate`, `--estimate-override`), and of each of its
     processes."""
 
@@ -225,8 +232,8 @@ class Block:
     layout: bool = False
     spec: bool = False
     diagram: bool = False
+    checks: set[str] = field(default_factory=set)
     unfinishing: set[str] = field(default_factory=set)
-    unchecked: list[str] = field(default_factory=list)
     unsimulated: list[str] = field(default_factory=list)
     declined: list[str] = field(default_factory=list)
     overridden: list[str] = field(default_factory=list)
@@ -259,10 +266,12 @@ def parse(argv: Sequence[str]) -> tuple[Options, Block]:
             setattr(options, name[2:], value)
         elif name == "--block":
             block.label = value
+        elif name == "--check":
+            if not value:
+                raise ValueError(f"{argument} names no check")
+            block.checks.add(value)
         elif name == "--unfinishing":
             block.unfinishing.add(value)
-        elif name == "--unchecked":
-            block.unchecked.append(value)
         elif name == "--unsimulated":
             block.unsimulated.append(value)
         elif name == "--declined-estimate":
@@ -276,34 +285,54 @@ def parse(argv: Sequence[str]) -> tuple[Options, Block]:
         elif name == "--process":
             process = Process(value)
             block.processes.append(process)
-        elif name in ("--report", "--known", "--guideline-decline") and process is None:
+        elif (
+            name
+            in (
+                "--report",
+                "--listed",
+                "--listed-guidelines",
+            )
+            and process is None
+        ):
             raise ValueError(f"{argument} names no process: give --process first")
         elif name == "--report" and process is not None:
             check, separator, path = value.partition("|")
             if not separator or not path:
                 raise ValueError(f"{argument} isn't --report=<check>|<rlocation>")
             process.reports.setdefault(check, []).append(path)
-        elif name == "--known" and process is not None:
-            process.known.append(value)
-        elif name == "--guideline-decline" and process is not None:
-            process.guideline_declines.append(value)
+        elif name == "--listed" and process is not None:
+            process.listed.append(value)
+        elif name == "--listed-guidelines" and process is not None:
+            process.listed_guidelines.append(value)
         else:
             raise ValueError(f"{argument}: no such argument")
+    for proc in block.processes:
+        if proc.listed:
+            if not block.checks:
+                raise ValueError(
+                    "--listed requires --check=<check> to declare valid check keys"
+                )
+            for item in proc.listed:
+                check, separator, rlocation = item.partition("|")
+                if not separator or not rlocation:
+                    raise ValueError(f"--listed={item} isn't <check>|<rlocation>")
+                if check not in block.checks:
+                    raise ValueError(
+                        f"--listed={item} names {check!r}, which isn't a known check: "
+                        f"{', '.join(sorted(block.checks))}"
+                    )
     return options, block
 
 
 @dataclass(frozen=True)
 class Listed:
-    """What a block lists on a process: its `--known` lines and its
-    `--unchecked` lines, by which each check's test reads them, its entries,
-    by check and item, the checks whose listed shortfall marks it
-    unfinished, its `--unsimulated` lines, what its spec checks leave out,
-    and why it declines or overrides each of Ledare's estimates there that
-    it does, by the estimate's name (`--declined-estimate` and the
-    process's `--estimate-override`)."""
+    """What a block lists on a process: its entries and opt-outs read from
+    extracted `CheckExceptions` binaries (`--listed`), the checks whose
+    listed shortfall marks it unfinished, its `--unsimulated` lines, what its
+    spec checks leave out, and why it declines or overrides each of Ledare's
+    estimates there that it does, by the estimate's name (`--declined-estimate`
+    and the process's `--estimate-override`)."""
 
-    known: Sequence[str] = ()
-    unchecked: Sequence[str] = ()
     unfinishing: frozenset[str] = frozenset()
     unsimulated: Sequence[str] = ()
     estimates: Mapping[str, str] = field(default_factory=dict)
@@ -319,19 +348,16 @@ class Listed:
     # diagram, which states its single cuts without a reason, as the BUILD
     # gives them (`--diagram`).
     diagram: bool = False
-
-    def known_of(self, *checks: str) -> list[str]:
-        """The `--known` lines of `checks`, as a test that reads them gets
-        them."""
-        return [line for line in self.known if line.partition("|")[0] in checks]
-
-    def unchecked_of(self, *checks: str) -> list[str]:
-        """The `--unchecked` lines of `checks`."""
-        return [line for line in self.unchecked if line.partition("|")[0] in checks]
+    # Entries and opt-outs read from extracted `CheckExceptions` binaries
+    # (`--listed`).
+    listed_entries: Mapping[str, Mapping[str, listing.Entry]] = field(
+        default_factory=dict
+    )
+    listed_unchecked: Mapping[str, str] = field(default_factory=dict)
 
     def entries(self, check: str) -> dict[str, listing.Entry]:
         """The block's entries of `check`, by item."""
-        return listing.known(self.known_of(check), (check,))[check]
+        return dict(self.listed_entries.get(check, {}))
 
     def left_out(self) -> dict[str, str]:
         """What the block's spec checks leave out, by kind, with why."""
@@ -340,7 +366,7 @@ class Listed:
     def why_unchecked(self, check: str) -> str:
         """Why the block's `unchecked` says that `check` has nothing to
         read; "" where it doesn't name it."""
-        return listing.unchecked(self.unchecked_of(check), (check,)).get(check, "")
+        return self.listed_unchecked.get(check, "")
 
 
 @dataclass
@@ -379,10 +405,13 @@ class Reports:
 
 
 # How a line rates its check, as its first column says it after the check
-# (decided by the user, 2026-10-30, proposals/done/signoff.md, decision 9):
-# OK where the check identified no issue; Not OK where it identified one,
-# also one that the block accepts in its BUILD.bazel, including cuts its
-# parameters state remain single, or that leaves the block unfinished;
+# (decided by the user, 2026-10-30, proposals/done/signoff.md, decision 9,
+# and 2026-11-22, proposals/done/exceptions_file.md, decisions 4 and 5):
+# OK where the check identified no issue; Not OK where a rule's check
+# identified one, also one that the block accepts in its BUILD.bazel, or
+# that leaves the block unfinished; Not followed where a guideline's check
+# identified one, declined or undeclined (including cuts its parameters
+# state remain single), so that Not OK counts broken rules alone;
 # Unchecked where the block leaves it unchecked, as it could change: what
 # its BUILD.bazel's `unchecked` lists (which a block without a
 # spec, or whose spec declares no DC state and no activity, must, as its
@@ -421,6 +450,7 @@ class Reports:
 # checked, Unsupported where Ledare would, whether or not the PDK would too.
 OK = "OK"
 NOT_OK = "Not OK"
+NOT_FOLLOWED = "Not followed"
 UNCHECKED = "Unchecked"
 UNSUPPORTED = "Unsupported"
 UNLISTED = "Unlisted"
@@ -429,10 +459,10 @@ UNLISTED = "Unlisted"
 @dataclass(frozen=True)
 class Line:
     """A line of the table: the check, what checked the block, what came of
-    it, and its rating (`OK`, `NOT_OK`, `UNCHECKED`, `UNSUPPORTED` or
-    `UNLISTED`, which the table doesn't list); and what its result rests on
-    that the PDK doesn't publish, which follows its rating: "with Ledare's
-    estimated resistor mismatch"."""
+    it, and its rating (`OK`, `NOT_OK`, `NOT_FOLLOWED`, `UNCHECKED`,
+    `UNSUPPORTED` or `UNLISTED`, which the table doesn't list); and what its
+    result rests on that the PDK doesn't publish, which follows its rating:
+    "with Ledare's estimated resistor mismatch"."""
 
     check: str
     by: str
@@ -765,7 +795,7 @@ def drc_verdict(
     it (`answers_reading.drc_problems`), with `rules`, every rule that a
     deck checked (`Reports.drc_rules`)."""
     keys = [answers_reading.DRC, *catalogue.decked(answers)]
-    known = listing.known(listed.known_of(*keys), keys)
+    known = {key: listed.entries(key) for key in keys}
     return answers_reading.drc_problems(
         report, answers, {key: items for key, items in known.items() if items}, rules
     )
@@ -977,7 +1007,7 @@ def matching_line(
     if not report.error:
         taking = matching_reading.as_taken(report, taken)
         matching_reading.mark_known(
-            report, matching_reading.known_rules(listed.known_of(_MATCHING))
+            report, matching_reading.rules_of(listed.entries(_MATCHING))
         )
     problems = taking + matching_reading.problems(report)
     # The estimates of which a group's rule falls short, as the block takes
@@ -1122,16 +1152,16 @@ def _matching_basis_lines(
             separate.ClearField("estimated")
         else:
             separate.ClearField("untested")
-        known = [
-            line
-            for line in listed.known
-            if not line.startswith("matching|")
-            or (line.split("|", 2)[1].rpartition(": ")[2] in guide_rules)
-            == keep_guidelines
-        ]
+        listed_entries = dict(listed.listed_entries)
+        if _MATCHING in listed_entries:
+            listed_entries[_MATCHING] = {
+                item: entry
+                for item, entry in listed_entries[_MATCHING].items()
+                if (item.rpartition(": ")[2] in guide_rules) == keep_guidelines
+            }
         return separate, replace(
             listed,
-            known=known,
+            listed_entries=listed_entries,
             taken=listed.taken if keep_guidelines else listing.Taken({}, {}, {}),
         )
 
@@ -1163,6 +1193,7 @@ def _matching_basis_lines(
                     "Intent scope: devices in matched groups; other devices are outside this guideline check",
                 ]
             ),
+            status=NOT_FOLLOWED if guide_line.status == NOT_OK else guide_line.status,
             basis="guideline",
         ),
     ]
@@ -1194,9 +1225,10 @@ def symmetry_lines(
     nets against their mirror images', with the matched groups' parasitic
     rules but the drops (`symmetry`); and the matched groups' drops at the
     typical DC state (`drops`)."""
-    known = reading.symmetry_listing(
-        listed.known_of(reading.SYMMETRY, reading.DROPS),
-        listed.unchecked_of(reading.DROPS),
+    known = reading.symmetry_listing_of(
+        listed.entries(reading.SYMMETRY),
+        listed.entries(reading.DROPS),
+        listed.why_unchecked(reading.DROPS),
     )
     problems = reading.parasitic_problems(
         report, known.parasitics
@@ -1396,7 +1428,7 @@ def electromigration_line(
         report,
         block,
         listed.why_unchecked(check),
-        electromigration.known_wires(listed.known_of(check)),
+        electromigration.wires_of(listed.entries(check)),
         {},
     )
     whole = electromigration.columns(report)
@@ -2055,15 +2087,15 @@ def voltages_lines(
         split.estimated.extend(
             e for e in held.estimated if (e.estimate, e.figure) in estimates_here
         )
-        row_known = [
-            line
-            for line in listed.known_of(check)
-            if part in by_entry[line.split("|", 2)[1]]
-        ]
+        row_listed_entries = {
+            item: entry
+            for item, entry in listed.listed_entries.get(check, {}).items()
+            if part in by_entry[item]
+        }
         if (
             not findings
             and not split.forward_biased
-            and not row_known
+            and not row_listed_entries
             and part not in applicable
             and not problems[part]
         ):
@@ -2078,7 +2110,10 @@ def voltages_lines(
         found.append(
             _voltages_line(
                 split,
-                replace(listed, known=row_known),
+                replace(
+                    listed,
+                    listed_entries={check: row_listed_entries},
+                ),
                 part,
                 list(dict.fromkeys([*common, *problems[part]])),
                 estimated,
@@ -2344,7 +2379,7 @@ def resistor_currents_line(
         report,
         block,
         listed.why_unchecked(check),
-        pool_reading.known(listed.known_of(check), check),
+        listed.entries(check),
         check,
     )
     by = ""
@@ -2440,7 +2475,7 @@ def poly_currents_line(
         report,
         block,
         listed.why_unchecked(check),
-        pool_reading.known(listed.known_of(check), check),
+        listed.entries(check),
         check,
         taken,
     )
@@ -2578,7 +2613,7 @@ def hot_carriers_line(
         report,
         block,
         listed.why_unchecked(check),
-        pool_reading.known(listed.known_of(check), check),
+        listed.entries(check),
         taken,
     )
     by = ""
@@ -2669,7 +2704,7 @@ def diode_bias_line(
         report,
         block,
         listed.why_unchecked(check),
-        pool_reading.known(listed.known_of(check), check),
+        listed.entries(check),
         taken,
     )
     by = ""
@@ -2761,7 +2796,7 @@ def high_voltage_wells_line(
         report,
         block,
         listed.why_unchecked(check),
-        pool_reading.known(listed.known_of(check), check),
+        listed.entries(check),
     )
     rule = report.rule
     above = value_in(rule.above, "V") if rule.HasField("above") else 0.0
@@ -2829,7 +2864,7 @@ def spec_line(
             (
                 "after layout",
                 after,
-                spec_reading.known_expectations(listed.known_of(_POSTLAYOUT)),
+                spec_reading.expectations_of(listed.entries(_POSTLAYOUT)),
             )
         )
     problems: list[str] = []
@@ -3188,7 +3223,7 @@ def _short(
     """Each expectation of `holding`, by its test and label, that falls short
     in a report of `checked`, each by when it was checked, as an item, with
     why the block accepts it where its BUILD.bazel lists it after layout."""
-    known = spec_reading.known_expectations(listed.known_of(_POSTLAYOUT))
+    known = spec_reading.expectations_of(listed.entries(_POSTLAYOUT))
     found = []
     for when, report in checked:
         after = report.netlist == spec_report_pb2.SpecReport.EXTRACTED
@@ -3276,7 +3311,7 @@ def _resistor_size_line(
     )
     short = mixed + _short(held, checked, listed) + errors
     if short:
-        return Line(title, by, _join(short), NOT_OK, resting, basis)
+        return Line(title, by, _join(short), NOT_FOLLOWED, resting, basis)
     by_keys: dict[tuple[tuple[str, str], ...], list[str]] = {}
     for device_class, keys in holding.items():
         by_keys.setdefault(tuple(sorted(keys)), []).append(_code(device_class))
@@ -3331,7 +3366,7 @@ def _supply_wiring_line(
     errors, missing = _incomplete(holding, checked, (_AFTER,))
     short = mixed + _short(holding, after, listed) + errors
     if short:
-        return Line(title, by, _join(short), NOT_OK, basis=basis)
+        return Line(title, by, _join(short), NOT_FOLLOWED, basis=basis)
     if missing:
         return Line(title, by, _join(missing), UNCHECKED, basis=basis)
     if holding:
@@ -3367,7 +3402,7 @@ def spec_held_lines(
     and after layout, `before` and `after`, state a limit that holds it,
     by what the spec states with it (`expect`'s `holds`) at every
     evaluation, and it is met, evaluated at every stage that it holds at
-    without an error of its test; Not OK where it falls short, its test
+    without an error of its test; Not followed where it falls short, its test
     errs or the spec states it at only some of its evaluations; Unchecked
     where they state none, or don't evaluate it at a stage, or where the
     block has no spec or leaves out its tests that would, as the block
@@ -3413,7 +3448,7 @@ def lines(
     listed: Listed,
     layout: bool,
     spec: bool,
-    guideline_declines: Sequence[str] = (),
+    listed_guidelines: Sequence[str] = (),
 ) -> list[Line]:
     """The table's lines on `pdk`, whose whole catalogue is `answers`
     (`signoff.load`), from its `reports`, by what `block` lists there: DRC,
@@ -3552,7 +3587,11 @@ def lines(
                 )
                 by = f"{line.by}; {suffix}" if line.by else suffix.capitalize()
                 line = replace(line, by=by)
-            line = replace(line, basis="guideline")
+            line = replace(
+                line,
+                status=NOT_FOLLOWED if line.status == NOT_OK else line.status,
+                basis="guideline",
+            )
         found.append(line)
     if spec:
         found.append(spec_line(reports.spec, reports.postlayout, listed, layout))
@@ -3567,7 +3606,7 @@ def lines(
         )
     if layout:
         drc = need(reports.drc, "drc")
-        accepted = guidelines.declines(guideline_declines)
+        accepted = guidelines.listed_declines(listed_guidelines, locate=_located)
         # The package's guideline IDs that Ledare's checks judge, the PDK's.
         matched = {item.guideline for item in answers.package_guidelines.matched_cuts}
         judged = matched | set(answers.package_guidelines.redundant_cuts)
@@ -3654,7 +3693,13 @@ def lines(
                 spec,
             )
     # What the PDK can't support in the block isn't listed (`OK`).
-    return [line for line in found if line.status != UNLISTED]
+    return [
+        replace(line, status=NOT_FOLLOWED)
+        if line.basis == "guideline" and line.status == NOT_OK
+        else line
+        for line in found
+        if line.status != UNLISTED
+    ]
 
 
 # G13's findings by kind (`G13Line.kind`): the line's title, what its
@@ -3742,7 +3787,7 @@ def _g13_line(
             + ("nearer than the relaxed space" if kind == "space" else "with room")
             + " and no recorded outcome"
         )
-    return Line(title, by, _join(parts), NOT_OK, basis="guideline")
+    return Line(title, by, _join(parts), NOT_FOLLOWED, basis="guideline")
 
 
 # The rows' figures that Ledare draws beyond the PDK's least, by the layer
@@ -3794,7 +3839,7 @@ def _rows_line(
         + f"): {why}"
         for why in sorted(paths)
     ]
-    return Line(title, by, _join(parts), NOT_OK, basis="guideline")
+    return Line(title, by, _join(parts), NOT_FOLLOWED, basis="guideline")
 
 
 def _package_guidelines(
@@ -3865,7 +3910,9 @@ def _package_guidelines(
                     )
                     + f"; at {guidelines.places(remaining)}"
                 )
-            result.append(Line(check, by, _join(parts), NOT_OK, basis="guideline"))
+            result.append(
+                Line(check, by, _join(parts), NOT_FOLLOWED, basis="guideline")
+            )
             continue
         if name in end_pads:
             stated: dict[str, int] = {}
@@ -3936,7 +3983,9 @@ def _package_guidelines(
                 )
             if name in accepted:
                 parts.append(f"Declined by the block: {accepted[name][1]}")
-            result.append(Line(check, by, _join(parts), NOT_OK, basis="guideline"))
+            result.append(
+                Line(check, by, _join(parts), NOT_FOLLOWED, basis="guideline")
+            )
             continue
         entry = accepted.get(name)
         description = f"{len(findings)} finding{'s' if len(findings) != 1 else ''}"
@@ -3945,7 +3994,7 @@ def _package_guidelines(
             description += f"; at {guidelines.places(findings)}"
         else:
             description += f"; no block decline; at {guidelines.places(findings)}"
-        result.append(Line(check, by, description, NOT_OK, basis="guideline"))
+        result.append(Line(check, by, description, NOT_FOLLOWED, basis="guideline"))
     return result
 
 
@@ -3962,7 +4011,8 @@ _ESTIMATES_INTRO = (
     "(ledare/pdk/<pdk>_estimates.txtpb), and is not the foundry's sign-off; "
     "one against the block's own figure is held to the figure that its "
     "BUILD.bazel gives in the estimate's place; and a process's heading "
-    "counts the lines against Ledare's estimates within OK and Not OK."
+    "counts the lines against Ledare's estimates within OK, Not OK and Not "
+    "followed."
 )
 
 
@@ -3992,9 +4042,10 @@ def heading(pdk: str, found: Sequence[Line], part: str = "") -> str:
     """A process's section's heading, with how many of its lines, `found` as
     `lines` gives them, are of each of the block's ratings, in the user's
     order, then, after a semicolon, how many are Unsupported, each only
-    where it has a line: "gf180mcuD: 13 OK, 1 Not OK", "sky130A: 12 OK; 3
-    Unsupported". Without a count of 0, as the user asked (2026-10-30), and
-    of Unlisted, which the table doesn't list (`OK`). Within OK and Not OK,
+    where it has a line: "gf180mcuD rules: 13 OK, 1 Not OK", "gf180mcuD
+    guidelines: 12 OK, 3 Not followed", "sky130A: 12 OK; 3 Unsupported".
+    Without a count of 0, as the user asked (2026-10-30), and of Unlisted,
+    which the table doesn't list (`OK`). Within OK, Not OK and Not followed,
     how many are against Ledare's estimates of a check's figures, and how
     many hold their transients against the block's own figure in place of
     the PDK's: "sky130A: 13 OK (2 against Ledare's estimates, 1 with
@@ -4030,7 +4081,7 @@ def heading(pdk: str, found: Sequence[Line], part: str = "") -> str:
                 f"{count} {status}"
                 + (
                     f" ({', '.join(resting)})"
-                    if resting and status in (OK, NOT_OK)
+                    if resting and status in (OK, NOT_OK, NOT_FOLLOWED)
                     else ""
                 )
             )
@@ -4038,7 +4089,10 @@ def heading(pdk: str, found: Sequence[Line], part: str = "") -> str:
 
     summary = "; ".join(
         part
-        for part in (counted((OK, UNCHECKED, NOT_OK)), counted((UNSUPPORTED,)))
+        for part in (
+            counted((OK, UNCHECKED, NOT_OK, NOT_FOLLOWED)),
+            counted((UNSUPPORTED,)),
+        )
         if part
     )
     return f"## {pdk}{' ' + part if part else ''}" + (f": {summary}" if summary else "")
@@ -4179,21 +4233,31 @@ def render(block: Block, target: str) -> str:
     leaves out filled from Ledare's estimates (`answers_of`)."""
     sections = []
     for process in block.processes:
+        if process.listed:
+            if not block.checks:
+                raise ValueError(
+                    "--listed requires --check=<check> to declare valid check keys"
+                )
+            listed_entries, listed_unchecked = listing.listed(
+                process.listed,
+                block.checks,
+                locate=_located,
+            )
+        else:
+            listed_entries, listed_unchecked = {}, {}
         found = lines(
             block.label,
             process.pdk,
             answers_of(pdk_lib.load(process.pdk)),
             read(process),
             Listed(
-                process.known,
-                block.unchecked,
-                frozenset(block.unfinishing),
-                block.unsimulated,
-                {
+                unfinishing=frozenset(block.unfinishing),
+                unsimulated=block.unsimulated,
+                estimates={
                     **listing.declined(block.declined),
                     **listing.overridden(block.overridden).get(process.pdk, {}),
                 },
-                listing.taken(
+                taken=listing.taken(
                     block.declined, block.overridden, block.figures, process.pdk
                 ).of(
                     [
@@ -4202,12 +4266,16 @@ def render(block: Block, target: str) -> str:
                         if process.pdk in estimates.Listed(*entry).pdks
                     ]
                 ),
-                listing.transient_figures(block.transient_figures).get(process.pdk, {}),
-                block.diagram,
+                transient_figures=listing.transient_figures(
+                    block.transient_figures
+                ).get(process.pdk, {}),
+                diagram=block.diagram,
+                listed_entries=listed_entries,
+                listed_unchecked=listed_unchecked,
             ),
             block.layout,
             block.spec,
-            process.guideline_declines,
+            process.listed_guidelines,
         )
         sections.append((process.pdk, found))
     intro = _INTRO

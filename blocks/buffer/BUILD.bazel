@@ -2,89 +2,10 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_test")
-load("//blocks:butted_taps.bzl", "unbutted")
-load("//blocks:hot_carriers.bzl", "with_least_lengths")
-load("//blocks:voltages.bzl", "LOGIC_TRANSIENT_FIGURES", "excursions")
+load("//blocks:voltages.bzl", "LOGIC_TRANSIENT_FIGURES")
 load("//blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
 load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "spec_of_data")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
-
-# Why the single cuts that the inverter's stick diagram states remain
-# (`single_cuts`, blocks/inverter/inverter.stk), in inverter_x3 and in the
-# buffer, which places it, each with its item's exact count: on sky130A
-# each net's cost is inverter_x3's cell as the diagram draws it without
-# that net's `single_cuts`, the other's kept, measured on 2026-11-20; on
-# gf180mcuD the lowering keeps vdd's one cut there unstated too.
-_SINGLE_CUT_DECLINES = {
-    "buffer": {
-        "gf180mcuD": {"redundant_cuts": {
-            "vdd: via1": {
-                "at_most": 2,
-                "why": "the supply's landing and the output's access on the PMOS stand too near for the lowering to prove two cuts' pads apart on both: with vdd's one cut, y's vias hold two",
-            },
-            "vdd: via2": {
-                "at_most": 2,
-                "why": "the supply's landing and the output's access on the PMOS stand too near for the lowering to prove two cuts' pads apart on both: with vdd's one cut, y's vias hold two",
-            },
-        }},
-        "sky130A": {"redundant_cuts": {
-            "mid: mcon": {
-                "at_most": 2,
-                "why": "two contacts on the gates' heads and two cuts on a's vias make inverter_x3's cell on sky130A 32.05 um^2 rather than 30.96 um^2, with its pins m3's least width, its stick diagram drawn without a's `single_cuts`",
-            },
-            "mid: via1": {
-                "at_most": 2,
-                "why": "two contacts on the gates' heads and two cuts on a's vias make inverter_x3's cell on sky130A 32.05 um^2 rather than 30.96 um^2, with its pins m3's least width, its stick diagram drawn without a's `single_cuts`",
-            },
-            "mid: via2": {
-                "at_most": 2,
-                "why": "two contacts on the gates' heads and two cuts on a's vias make inverter_x3's cell on sky130A 32.05 um^2 rather than 30.96 um^2, with its pins m3's least width, its stick diagram drawn without a's `single_cuts`",
-            },
-            "vdd: via1": {
-                "at_most": 2,
-                "why": "two cuts on the supply's landings make inverter_x3's cell on sky130A 31.94 um^2 rather than 30.96 um^2, with its pins m3's least width, its stick diagram drawn without vdd's `single_cuts`",
-            },
-            "vdd: via2": {
-                "at_most": 2,
-                "why": "two cuts on the supply's landings make inverter_x3's cell on sky130A 31.94 um^2 rather than 30.96 um^2, with its pins m3's least width, its stick diagram drawn without vdd's `single_cuts`",
-            },
-        }},
-    },
-    "inverter_x3": {
-        "gf180mcuD": {"redundant_cuts": {
-            "vdd: via1": {
-                "at_most": 1,
-                "why": "the supply's landing and the output's access on the PMOS stand too near for the lowering to prove two cuts' pads apart on both: with vdd's one cut, y's vias hold two",
-            },
-            "vdd: via2": {
-                "at_most": 1,
-                "why": "the supply's landing and the output's access on the PMOS stand too near for the lowering to prove two cuts' pads apart on both: with vdd's one cut, y's vias hold two",
-            },
-        }},
-        "sky130A": {"redundant_cuts": {
-            "a: mcon": {
-                "at_most": 2,
-                "why": "two contacts on the gates' heads and two cuts on a's vias make inverter_x3's cell on sky130A 32.05 um^2 rather than 30.96 um^2, with its pins m3's least width, its stick diagram drawn without a's `single_cuts`",
-            },
-            "a: via1": {
-                "at_most": 2,
-                "why": "two contacts on the gates' heads and two cuts on a's vias make inverter_x3's cell on sky130A 32.05 um^2 rather than 30.96 um^2, with its pins m3's least width, its stick diagram drawn without a's `single_cuts`",
-            },
-            "a: via2": {
-                "at_most": 2,
-                "why": "two contacts on the gates' heads and two cuts on a's vias make inverter_x3's cell on sky130A 32.05 um^2 rather than 30.96 um^2, with its pins m3's least width, its stick diagram drawn without a's `single_cuts`",
-            },
-            "vdd: via1": {
-                "at_most": 2,
-                "why": "two cuts on the supply's landings make inverter_x3's cell on sky130A 31.94 um^2 rather than 30.96 um^2, with its pins m3's least width, its stick diagram drawn without vdd's `single_cuts`",
-            },
-            "vdd: via2": {
-                "at_most": 2,
-                "why": "two cuts on the supply's landings make inverter_x3's cell on sky130A 31.94 um^2 rather than 30.96 um^2, with its pins m3's least width, its stick diagram drawn without vdd's `single_cuts`",
-            },
-        }},
-    },
-}
 
 package(default_visibility = ["//blocks:users"])
 
@@ -192,34 +113,6 @@ py_proto_library(
     deps = [":buffer_proto"],
 )
 
-# What the buffer's activity, from copies of its first stage, puts beyond
-# the voltage figures that hold DC (decisions/verification.md, "A switching
-# block lists each node that its activities kick past a rail, ..."), by PDK,
-# that the logic blocks' own figure for their core devices' transients
-# (`transient_figures`, blocks/voltages.bzl) doesn't hold: each node that
-# puts items over their figures, as the voltage test's failure prints it,
-# with an `at_most` for each cause of its items, the largest over its items
-# of that cause, each two of its tolerances above its worst ratio, rounded
-# up to a hundredth (signoff/voltages/voltages_reading.py's `at_most`), of
-# which
-# blocks/voltages.bzl makes an entry each with its cause's reason
-# (README.md, "Electromigration"). The overshoot is within that figure on
-# both PDKs, as is all of the second stage's, from copies of itself; the
-# forward bias, which it doesn't hold, stays on sky130A.
-_BUFFER_EXCURSIONS = {
-    "sky130A": {
-        "mid": {"PMOS forward bias": 1.22},
-    },
-}
-
-# The devices at its rows' outer ends whose sources are on their bodies,
-# which the butted taps' check finds on gf180mcuD (GF180MCU's LU.8), and
-# why the block doesn't butt them there (blocks/butted_taps.bzl).
-_UNBUTTED = {
-    "MN": {"why": "its NMOS and PMOS rows stand side by side: both butted, each one's taps' implant would meet the other's beside them, which the rows refuse; the NMOS row butted alone moved its drain's contact 15 nm off the column that its picture drew through both rows' drains, y's, and the PMOS row alone its gate's off a's (proposals/done/pdk_rules.md, G3)"},
-    "MP": {"why": "its NMOS and PMOS rows stand side by side: both butted, each one's taps' implant would meet the other's beside them, which the rows refuse; the NMOS row butted alone moved its drain's contact 15 nm off the column that its picture drew through both rows' drains, y's, and the PMOS row alone its gate's off a's (proposals/done/pdk_rules.md, G3)"},
-}
-
 # The second stage: the inverter three times as wide, with the buffer's
 # load, rate and lifetime, _SHARED, and the limits of its files
 # (requirements/inverter_x3/, whose comments say why each is what it is):
@@ -232,35 +125,10 @@ _UNBUTTED = {
 # tap on each side. gf180mcuD's 15 um holds it at 7.98 um without
 # (decisions/blocks.md, "The inverter draws a well tap between its rows
 # where its parameters ask, ...").
-# The MOSFETs at their classes' least lengths that the hot carrier check
-# finds conducting at a V_DS above Ledare's rough figure, a guideline's, by
-# PDK, each item as the hot carrier test's failure prints it, with its
-# `at_most`, two of its tolerances above its ratio, rounded up to a
-# hundredth, of which blocks/hot_carriers.bzl makes an entry each of
-# `guideline_declines`, Not OK: with the reason that the block's own
-# sources give for its least length, where they give one, or as the least
-# length as drawn, not yet weighed (proposals/done/pdk_rules.md, G21).
-_INVERTER_X3_HOT_CARRIERS = {
-    "gf180mcuD": {
-        "MN: V_DS": 2.04,
-        "MP: V_DS": 2.03,
-    },
-    "sky130A": {
-        "MN: V_DS": 2.05,
-        "MP: V_DS": 2.04,
-    },
-}
-
 ledare_variant(
     name = "inverter_x3",
     block = "//blocks/inverter",
-    guideline_declines = unbutted(
-        with_least_lengths(
-            _SINGLE_CUT_DECLINES["inverter_x3"],
-            _INVERTER_X3_HOT_CARRIERS,
-        ),
-        _UNBUTTED,
-    ),
+    exceptions = "inverter_x3_exceptions.txtpb",
     parameters = {
         "gf180mcuD": {
             "wn": {"um": 3.0},
@@ -270,7 +138,7 @@ ledare_variant(
             # Its single cuts at these sizes, with the well tap, a's and
             # vdd's, are the inverter's stick diagram's (`single_cuts`,
             # blocks/inverter/inverter.stk), and their reasons
-            # `_SINGLE_CUT_DECLINES`'.
+            # `inverter_x3_exceptions.txtpb`'s.
             "well_tap_between_rows": True,
             "wn": {"um": 2.52},
             "wp": {"um": 6.3},
@@ -285,23 +153,6 @@ ledare_variant(
     # place of those that hold DC, with why (blocks/voltages.bzl).
     transient_figures = LOGIC_TRANSIENT_FIGURES,
 )
-
-# The same of the buffer, its stages' devices among them, flat, as its
-# states are its own.
-_BUFFER_HOT_CARRIERS = {
-    "gf180mcuD": {
-        "X1:MN: V_DS": 2.07,
-        "X1:MP: V_DS": 2.05,
-        "X2:MN: V_DS": 2.03,
-        "X2:MP: V_DS": 2.03,
-    },
-    "sky130A": {
-        "X1:MN: V_DS": 2.12,
-        "X1:MP: V_DS": 2.07,
-        "X2:MN: V_DS": 2.04,
-        "X2:MP: V_DS": 2.03,
-    },
-}
 
 # The buffer's bench and spec as data (docs/bench_format.md), which the
 # runner checks it against (ledare/spec/runner): a LogicTransfer of its input swept from ground to
@@ -342,14 +193,7 @@ ledare_block(
         "first": "//blocks/inverter",
         "second": ":inverter_x3",
     },
-    guideline_declines = with_least_lengths(
-        _SINGLE_CUT_DECLINES["buffer"],
-        _BUFFER_HOT_CARRIERS,
-    ),
-    known_violations = {
-        pdk: {"voltages": voltages}
-        for pdk, voltages in excursions(_BUFFER_EXCURSIONS, "gates").items()
-    },
+    exceptions = "buffer_exceptions.txtpb",
     layout = "buffer.stk",
     # No values of its own: its stages' are all its parameters.
     parameters = {pdk: {} for pdk in _PDKS},

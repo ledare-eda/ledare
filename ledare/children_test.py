@@ -14,7 +14,7 @@ from pathlib import Path
 
 from google.protobuf import text_format
 
-from ledare import children, units
+from ledare import children, exceptions_pb2, units
 from ledare.child import Child, Other
 from ledare.children import benches, cooler, misplaced
 from ledare.circuit import circuit_pb2
@@ -552,7 +552,7 @@ class MainTest(unittest.TestCase):
         parent.write_text(text_format.MessageToString(units.nm(length)))
         child = directory / "stage.txtpb"
         child.write_text(text_format.MessageToString(_SHORT))
-        given: list[str] = ["--unchecked=electromigration|it has no layout"]
+        given: list[str] = ["--no-layout"]
         stated = ""
         if uses is not None:
             files = []
@@ -596,6 +596,98 @@ class MainTest(unittest.TestCase):
             "life than it gets there; place a variant of it that states the "
             "parent's\n",
         )
+
+    def test_listed_unchecked_exempts_parent_or_child(self) -> None:
+        directory = Path(tempfile.mkdtemp())
+        parent = directory / "parent.txtpb"
+        parent.write_text(text_format.MessageToString(units.nm(150)))
+        child = directory / "stage.txtpb"
+        child.write_text(text_format.MessageToString(_SHORT))
+        parent_req = directory / "parent_requirements.txtpb"
+        parent_req.write_text(text_format.MessageToString(_lifetime(125)))
+        child_req = directory / "child_requirements.txtpb"
+        child_req.write_text(text_format.MessageToString(_lifetime(85)))
+        child_no_lifetime = directory / "child_no_lifetime.txtpb"
+        child_no_lifetime.write_text(text_format.MessageToString(Use()))
+        em_unchecked = directory / "em.binpb"
+        em_unchecked.write_bytes(
+            exceptions_pb2.CheckExceptions(
+                check="electromigration",
+                unchecked_why="no DC state",
+            ).SerializeToString()
+        )
+        em_empty = directory / "em_empty.binpb"
+        em_empty.write_bytes(
+            exceptions_pb2.CheckExceptions(
+                check="electromigration",
+            ).SerializeToString()
+        )
+        base_args = [
+            "--block=//blocks/parent",
+            f"--generator={__name__}:_PARENT_GENERATOR",
+            "--pdk=sky130A",
+            f"--parameters-file={parent}",
+            f"--spec={__name__}:_LifetimeSpec",
+            f"--requirements-file={parent_req}",
+            f"--child=first|//blocks/stage|{__name__}:_STAGE|{child}",
+            f"--other=//blocks/stage|{__name__}:_STAGE|{_STAGES}",
+        ]
+        # Parent opts out via --listed: skips reading both child exceptions and
+        # child requirements (nonexistent paths prove neither is opened).
+        missing_child_exc = directory / "missing_child_em.binpb"
+        missing_child_req = directory / "missing_child_req.txtpb"
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(
+                children.main(
+                    [
+                        *base_args,
+                        f"--child-use=first|{__name__}:_LifetimeSpec|{missing_child_req}",
+                        f"--listed=electromigration|{em_unchecked}",
+                        f"--listed-child=//blocks/stage|electromigration|{missing_child_exc}",
+                    ]
+                ),
+                0,
+            )
+        # Migrated child opted out via --listed-child with no Lifetime in its
+        # requirements (and even with an unreadable path) passes cooler because
+        # its requirements are never read.
+        for req_path in (child_no_lifetime, missing_child_req):
+            with self.subTest(req_path=req_path.name):
+                with contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(
+                        children.main(
+                            [
+                                *base_args,
+                                f"--child-use=first|{__name__}:_LifetimeSpec|{req_path}",
+                                f"--listed-child=//blocks/stage|electromigration|{em_unchecked}",
+                            ]
+                        ),
+                        0,
+                    )
+        # Migrated child with empty CheckExceptions (not opted out) still has
+        # to pass cooler and fails when cooler than parent.
+        stdout = io.StringIO()
+        with contextlib.redirect_stdout(stdout):
+            status = children.main(
+                [
+                    *base_args,
+                    f"--child-use=first|{__name__}:_LifetimeSpec|{child_req}",
+                    f"--listed-child=//blocks/stage|electromigration|{em_empty}",
+                ]
+            )
+        self.assertEqual(status, 1)
+        self.assertIn("cooler than //blocks/parent's 125 °C", stdout.getvalue())
+        # --no-layout alone exempts a parent that still has a spec and a
+        # cooler child (isolating --no-layout from the missing-spec path).
+        with contextlib.redirect_stdout(io.StringIO()):
+            status = children.main(
+                [
+                    *base_args,
+                    "--no-layout",
+                    f"--child-use=first|{__name__}:_LifetimeSpec|{child_req}",
+                ]
+            )
+        self.assertEqual(status, 0)
 
     def test_a_parent_that_places_its_child_at_its_parameters_passes(self) -> None:
         status, out = self.run_main(150)

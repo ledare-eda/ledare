@@ -154,8 +154,8 @@ py_binary(
 )
 ```
 
-A block is used as `//blocks/<block>`. A block that is known to fail post-layout
-(`known_postlayout_failures` in its `BUILD.bazel`) can't be used by other
+A block is used as `//blocks/<block>`. A block that is unfinished (`unfinished`
+or `unsimulated` in its `BUILD.bazel`, or no `spec`) can't be used by other
 targets, but scratch code can use its library,
 `//blocks/<block>:<block>_library`.
 

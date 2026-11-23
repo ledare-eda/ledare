@@ -7,10 +7,12 @@ test holds its key and what it reads."""
 
 from __future__ import annotations
 
+import tempfile
 import unittest
 from collections.abc import Callable
+from pathlib import Path
 
-from ledare import listing
+from ledare import exceptions_pb2, listing
 from ledare.signoff import pool_reading
 from ledare.signoff.diode_bias import diode_bias_reading, diode_bias_report_pb2
 from ledare.signoff.high_voltage_wells import (
@@ -33,16 +35,37 @@ TARGET = "//t:block"
 
 class ListingTest(unittest.TestCase):
     def test_what_a_target_lists_for_a_check(self) -> None:
-        self.assertEqual(
-            pool_reading.known(["voltages|M1: V_GS|1.2|a switch"], "voltages"),
-            {"M1: V_GS": listing.Entry("a switch", 1.2)},
-        )
-        self.assertEqual(
-            pool_reading.opted_out(["voltages|no spec"], "voltages"), "no spec"
-        )
-        self.assertEqual(pool_reading.opted_out([], "voltages"), "")
-        with self.assertRaisesRegex(ValueError, "which this test doesn't read"):
-            pool_reading.known(["electromigration|vdd: m1|1.2|why"], "voltages")
+        with tempfile.TemporaryDirectory() as directory:
+            voltages_path = Path(directory) / "voltages.binpb"
+            voltages_path.write_bytes(
+                exceptions_pb2.CheckExceptions(
+                    check="voltages",
+                    items=[
+                        exceptions_pb2.ExtractedItem(
+                            name="M1: V_GS", at_most=1.2, why="a switch"
+                        )
+                    ],
+                    unchecked_why="no spec",
+                ).SerializeToString()
+            )
+            self.assertEqual(
+                pool_reading.read([f"voltages|{voltages_path}"], "voltages"),
+                ({"M1: V_GS": listing.Entry("a switch", 1.2)}, "no spec"),
+            )
+            self.assertEqual(pool_reading.read([], "voltages"), ({}, ""))
+            em_path = Path(directory) / "electromigration.binpb"
+            em_path.write_bytes(
+                exceptions_pb2.CheckExceptions(
+                    check="electromigration",
+                    items=[
+                        exceptions_pb2.ExtractedItem(
+                            name="vdd: m1", at_most=1.2, why="why"
+                        )
+                    ],
+                ).SerializeToString()
+            )
+            with self.assertRaisesRegex(ValueError, "which this test doesn't read"):
+                pool_reading.read([f"electromigration|{em_path}"], "voltages")
 
 
 def _report(

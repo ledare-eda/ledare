@@ -1,0 +1,193 @@
+# proto-file: ledare/exceptions.proto
+# proto-message: ledare.Exceptions
+
+# Accepted check shortfalls and guideline declines for the OTA (`ota`) and its
+# fast variant (`ota_fast`). See README.md, "Matching".
+
+target: "ota"
+target: "ota_fast"
+
+# The moderate pair and load, drawn as plain mirrored pairs.
+known_violation {
+  check: "matching"
+  target: "ota"
+  why: "the layout doesn't put the rows' dummies at its rows' ends yet "
+       "(row(..., dummies=1), proposals/done/matching.md, step 6): with a "
+       "dummy at each end of every row the pair and the load would meet this "
+       "rule, but the pair's rows end on the tail, so their dummies' gates "
+       "must be joined to vss, which the diagram doesn't route; a parameter "
+       "and a sweep after layout would have to show that worth it"
+  item { name: "M1/M2: dummies" }
+  item { name: "M3/M4: dummies" }
+}
+
+known_violation {
+  check: "matching"
+  target: "ota_fast"
+  why: "the layout doesn't put the rows' dummies at its rows' ends yet "
+       "(row(..., dummies=1), proposals/done/matching.md, step 6): with a "
+       "dummy at each end of every row the pair and the load would meet this "
+       "rule, but the pair's rows end on the tail, so their dummies' gates "
+       "must be joined to vss, which the diagram doesn't route, and their "
+       "diffusion would load the tail; a parameter and a sweep after layout "
+       "would have to show that worth it"
+  item { name: "M1/M2: dummies" }
+  item { name: "M3/M4: dummies" }
+}
+
+known_violation {
+  check: "matching"
+  target: "ota"
+  why: "a plain mirrored pair: M1 M2 | M1 M2, three fingers a place, would "
+       "fall short of current direction instead, and M1 M2 M1 | M2 M1 M2, two "
+       "a place, meets both in the matching test but hasn't been through DRC, "
+       "LVS and the spec (README.md, Matching)"
+  item { name: "M1/M2: interdigitation" }
+}
+
+known_violation {
+  check: "matching"
+  target: "ota_fast"
+  why: "a plain mirrored pair, which keeps x's drains left of the axis and "
+       "out's right of it; M1 M2 | M1 M2, two fingers a place, meets "
+       "interdigitation and current direction in the matching test, but puts "
+       "both nets' drains on both sides, and their wiring costs the bandwidth "
+       "that is the target; it hasn't been through DRC, LVS and the spec "
+       "(README.md, Matching)"
+  item { name: "M1/M2: interdigitation" }
+}
+
+known_violation {
+  check: "matching"
+  target: "ota"
+  why: "a plain mirrored pair, as the input pair is; M3 M4 | M3 M4, two "
+       "fingers a place, meets interdigitation and current direction in the "
+       "matching test but hasn't been through DRC, LVS and the spec "
+       "(README.md, Matching)"
+  item { name: "M3/M4: interdigitation" }
+}
+
+known_violation {
+  check: "matching"
+  target: "ota_fast"
+  why: "a plain mirrored pair: with two fingers each, M3 M4 | M3 M4 would have "
+       "one a place, which falls short of current direction instead, and would "
+       "put x's and out's drains on both sides of the axis"
+  item { name: "M3/M4: interdigitation" }
+}
+
+# GF180MCU's MP.9, matched devices' L and W twice the least (0.56 um), which
+# the fast OTA's pair and load (0.4 um) fall short of on gf180mcuD.
+guideline_decline {
+  check: "matching"
+  pdk: "gf180mcuD"
+  target: "ota_fast"
+  why: "the unity-gain frequency: the pair and the load 0.4 um long against "
+       "MP.9's 0.56 um, twice the least; at 0.56 um, with W kept or W/L kept, "
+       "the unity-gain frequency fell short of its 194 MHz at one condition "
+       "before layout (191 and 190 MHz, from 218 MHz) "
+       "(proposals/done/signoff.md, step 8b-4)"
+  item { name: "M1/M2: non-minimum size" }
+  item { name: "M3/M4: non-minimum size" }
+}
+
+# The devices at its rows' outer ends whose sources are on their bodies, which
+# the butted taps' check finds on gf180mcuD (GF180MCU's LU.8).
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  why: "its load's row, M3 and M4 at its outer ends, butted, costs the cell "
+       "nothing at its sizes, but at one more finger a place butting turns the "
+       "load's groups, so that x's and out's columns, over the load's "
+       "innermost drains, no longer stand over the pair's, which they land on "
+       "too, and the diagram stops drawing there, on both PDKs, in the OTA and "
+       "in ota_fast (the size variants' goldens, framework_tests; "
+       "proposals/done/pdk_rules.md, G3)"
+  item { name: "M3" }
+  item { name: "M4" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  why: "its bias row stands beside the pair's, NMOS beside NMOS, and a butted "
+       "row stands beside no row of its implant, whose band the taps' implant "
+       "would cut (proposals/done/pdk_rules.md, G3)"
+  item { name: "M5" }
+}
+
+# The input pair, whose sources, off its body, stand further from their tap row
+# than the rows would stack one (GF180MCU's 14.3.4 item 3).
+guideline_decline {
+  check: "source_tap_distance"
+  pdk: "gf180mcuD"
+  why: "the tail's row, M5 and M6, and the inputs' tracks, which the diagram "
+       "draws between it and the pair, stand between the pair's row and the "
+       "vss tap row below; the OTA's rows, its load's, its pair's and its "
+       "tail's, stand between one tap row of vdd above and one of vss below, "
+       "and a vss tap row between the pair and the tail would make the cell a "
+       "row taller; GF180MCU's latch-up tap distance (LU.3 and LU.4, DF.13 and "
+       "DF.14) still holds every point of its diffusion, which tap_distance "
+       "checks"
+  item { name: "M1" }
+  item { name: "M2" }
+}
+
+# Single cuts stated in `ota.stk` (`single_cuts(["out", "x"])`), pinned by
+# exact count per net and cut layer.
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "gf180mcuD"
+  target: "ota"
+  why: "two cuts on x's and out's vias, which the diagram's mirror_x keeps "
+       "alike, make the cell 520 nm taller, 372.0 rather than 355.7 um^2 (4.6 "
+       "% more), as the diagram drew the cell before the lowering kept the "
+       "room of DMF.5's end pads, for no rule that the matching test holds: "
+       "the load's same metal holds either way"
+  item { name: "out: via1" at_most: 5 }
+  item { name: "out: via2" at_most: 2 }
+  item { name: "x: via1" at_most: 6 }
+  item { name: "x: via2" at_most: 2 }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "gf180mcuD"
+  target: "ota_fast"
+  why: "two cuts on x's and out's vias, which the diagram's mirror_x keeps "
+       "alike, make the cell 520 nm taller, 256.3 rather than 245.1 um^2 (4.6 "
+       "% more), as the diagram drew the cell before the lowering kept the "
+       "room of DMF.5's end pads, for no rule that the matching test holds: "
+       "the load's same metal holds either way"
+  item { name: "out: via1" at_most: 3 }
+  item { name: "out: via2" at_most: 2 }
+  item { name: "x: via1" at_most: 4 }
+  item { name: "x: via2" at_most: 2 }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "sky130A"
+  target: "ota"
+  why: "the diagram states x's and out's single cuts for both its variants, as "
+       "none of its formulas tells them apart: here two cuts draw the same "
+       "cell, but on ota_fast they make its cell 320 nm taller (3.5 % more)"
+  item { name: "out: via1" at_most: 5 }
+  item { name: "out: via2" at_most: 2 }
+  item { name: "x: via1" at_most: 6 }
+  item { name: "x: via2" at_most: 2 }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "sky130A"
+  target: "ota_fast"
+  why: "two cuts on x's and out's vias, which the diagram's mirror_x keeps "
+       "alike, make the cell 320 nm taller, 153.3 rather than 148.1 um^2 (3.5 "
+       "% more), for no rule that the matching test holds: the load's same "
+       "metal holds either way"
+  item { name: "out: via1" at_most: 3 }
+  item { name: "out: via2" at_most: 2 }
+  item { name: "x: via1" at_most: 4 }
+  item { name: "x: via2" at_most: 2 }
+}

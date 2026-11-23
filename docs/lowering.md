@@ -882,9 +882,9 @@ single_cuts {
 ```
 
 The block also pins each resulting net and cut layer, with its exact finding
-count and a reason, in its BUILD's `guideline_declines` under `redundant_cuts`.
-The parameter chooses the routing technique; the BUILD accepts the guideline
-shortfall for sign-off review.
+count and a reason, in its exceptions file's `guideline_decline` under
+`redundant_cuts`. The parameter chooses the routing technique; the exceptions
+file accepts the guideline shortfall for sign-off review.
 
 The layout generator states them before the layout draws, as code that draws a
 layout itself states them:
@@ -897,9 +897,9 @@ A stick diagram writes the same as `single_cuts(nets)` (see
 [stick_format.md](stick_format.md#stating-a-choice)). The lowering doesn't make
 room on those nets, the rows' heads on them hold one cut, and the redundant
 cuts' check takes their single cuts as shortfalls that the block accepts, which
-the sign-off table rates Not OK, naming each net and cut layer with how many
-single cuts it has and the reason. A statement may come before `place_rows` or
-after it: after it, the layout places the rows again where they stood, their
+the sign-off table rates Not followed, naming each net and cut layer with how
+many single cuts it has and the reason. A statement may come before `place_rows`
+or after it: after it, the layout places the rows again where they stood, their
 heads on the stated nets one cut, so state it before drawing anything but the
 rows. A net in two statements is refused, and so are a net that isn't the
 schematic's, an empty reason, and a net whose image under the schematic's

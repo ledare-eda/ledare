@@ -1,44 +1,26 @@
-"""What a block lists for its checks: `known_violations` and `unchecked`.
+"""Checks' metadata and BUILD-time attributes (`unsimulated`, `declined_estimates`,
+`estimate_overrides`, `transient_figures`).
 
-Two attributes of `ledare_block` and `ledare_variant` tell every check what
-the block accepts and where the check has nothing to read, in one form
-(decisions/verification.md, "A check's accepted shortfalls are entries of
-`known_violations`, and its opt-out a key of `unchecked`; ..."):
+`CHECKS` names each check that a target's `exceptions` file may list
+(decisions/verification.md, "A check's accepted shortfalls are entries of the
+target's exceptions file, ..."), with whether it holds a PDK's figure, reads a
+layout, allows an opt-out, runs in DRC's action, reads the spec's reports, or
+marks the target unfinished. `GUIDELINE_CHECKS` and `GUIDELINE_MATCHING_RULES`
+record which checks and matching rules have a guideline basis on each PDK.
+Item validation and extraction per check live in `ledare/exceptions.py` and
+`ledare/exceptions_extract.py`.
 
-    known_violations = {
-        "<pdk>": {"<check>": {"<item>": {"at_most": 1.3, "why": "..."}}},
-    }
-    unchecked = {"<check>": "why"}
-
-`CHECKS` names each check that takes them, with the form of its items,
-whether it holds a PDK's figure, whether a target may opt out of it, and
-whether a listed shortfall marks the target unfinished; `listing_problems`
-is what loading a BUILD file fails on (`check_listing`), and `unfinished`
-what makes `name` and `name_<pdk>_gds` fail to build.
-A test reads what the block lists as lines of its file of arguments, each
-naming its check, whichever checks the test reads, which
-ledare/listing.py parses: `known_arguments` writes the block's entries,
-`--known=<check>|<item>|<at_most>|<why>`; `unchecked_arguments` its
-opt-outs, `--unchecked=<check>|<why>`; and `known_child_arguments` its
-children's entries, `--known-child=<target>|<check>|<item>|<at_most>|<why>`.
-So a check that its block can list adds its key to `CHECKS`, with the
-function that checks its items, and its test reads those three flags for
-the keys that it reads; it adds no attribute, no flag and no form of its
-own.
-
-A third attribute is no check's listing: `unsimulated = {"<kind>": "why"}`
-names simulations that the target's spec checks leave out, Monte Carlo's
-and the gradients' (`UNSIMULATED`), which their actions don't run, so it
-reaches them, the kinds alone; `unsimulated_problems` is what loading a
-BUILD file fails on (`check_unsimulated`), and `unsimulated_arguments` the
-lines of the tables that say why.
+`unsimulated = {"<kind>": "why"}` names simulations that the target's spec
+checks leave out, Monte Carlo's and the gradients' (`UNSIMULATED`), which
+their actions don't run, so it reaches them, the kinds alone;
+`unsimulated_problems` is what loading a BUILD file fails on
+(`check_unsimulated`), and `unsimulated_arguments` the lines of the tables
+that say why.
 
 `ESTIMATES` names Ledare's estimates of what a PDK doesn't publish, with
 the PDKs that have each, what it fills and its unit, from which
 ledare/pdk/BUILD.bazel declares their binaries and ledare.bzl the
-programs that read them. Two more attributes are what a block takes of
-them, no check's listing either (decisions/verification.md, "A check's
-accepted shortfalls are entries of `known_violations`, ..."):
+programs that read them. Two attributes state what a block takes of them:
 
     declined_estimates = {"<estimate>": "why"}
     estimate_overrides = {
@@ -82,333 +64,13 @@ def _line_break(text):
             return name
     return None
 
-def _net_and_layer(item):
-    """What is wrong with `item` as a net's layer, "vdd: m3", or None."""
-    net, separator, layer = item.rpartition(": ")
-    if not separator or not net or net != net.strip() or not layer or " " in layer:
-        return "isn't a net and a layer, as the check names them: \"vdd: m3\""
-    return None
-
-def _group_problem(group):
-    """What is wrong with `group` as a matched group's name, or None.
-
-    A group is named by its members joined by "/", in any order, after the
-    path of a placed block's instance and ":" ("X1:M1/M2").
-    """
-    members = group.rpartition(":")[2]
-    if not members or " " in group or "/" not in members or "" in members.split("/"):
-        return "isn't a matched group, its members joined by \"/\""
-    return None
-
-# The rules of matched groups that the symmetry test checks, which the
-# matching test doesn't: the drops, a check of their own, and the coupling,
-# the symmetry check's (ledare/signoff/symmetry/mirror.py's `RULES`).
-_DROPS = "same drops"
-_COUPLING = "same coupling"
-
-def _group_and_rule(item, check, example):
-    """What is wrong with `item` as a group and a rule of `check`, or None.
-
-    The item is a group, as `_group_problem` takes it, and a rule, as
-    `example` shows; the drops are a check of their own, and the coupling
-    the symmetry check's.
-    """
-    group, separator, rule = item.rpartition(": ")
-    if not separator or _group_problem(group) or not rule or rule != rule.strip():
-        return "isn't a matched group and a rule, as the check names them: \"%s\"" % example
-    if rule == _DROPS:
-        return "lists the same drops, a check of their own: list the group, %s, under drops" % group
-    if rule == _COUPLING and check == "matching":
-        return "lists the same coupling, which the symmetry check compares: list it under symmetry"
-    return None
-
-def _matching_item(item):
-    """What is wrong with `item` as a matching test's shortfall, or None.
-
-    An item is a matched group and a geometric rule, "M1/M2: dummies".
-    """
-    return _group_and_rule(item, "matching", "M1/M2: dummies")
-
-# How the symmetry test names a parasitic that it compares with its mirror
-# image's (`compare` in ledare/signoff/symmetry/mirror.py).
-_PARASITICS = ("capacitance between ", "resistance on ")
-
-# Why a placed block's group can't be listed under `symmetry` or `drops`.
-_PLACED = "is a placed block's group, which the symmetry test compares in its own block, whose own test lists it"
-
-def _symmetry_item(item):
-    """What is wrong with `item` as a symmetry test's shortfall, or None.
-
-    An item is a parasitic that differs from its mirror image's, as the
-    report names it, "capacitance between M1.d and vss" or "resistance on
-    vss between M1.s and M2.s"; or a matched group of the block's own
-    module and its parasitic rule, "M1/M2: same coupling".
-    """
-    if item.startswith(_PARASITICS):
-        return None
-    problem = _group_and_rule(item, "symmetry", "M1/M2: same coupling")
-    if problem and problem.startswith("isn't"):
-        return "isn't a parasitic as the report names it, \"capacitance between M1.d and vss\", nor a matched group and a rule, \"M1/M2: same coupling\""
-    if not problem and ":" in item.rpartition(": ")[0]:
-        return _PLACED
-    return problem
-
-def _rule_item(item):
-    """What is wrong with `item` as a rule of DRC's decks, or None.
-
-    An item is a rule as the DRC test prints it: its name in its deck's
-    report, a KLayout deck's category ("M1.1", "ANT.16_i_ANT.2"), or, of a
-    deck that names its rules by description alone, Magic's, the
-    description ("Antenna violation detected at plane metal1").
-    """
-    if not item or item != item.strip():
-        return "isn't a rule as the DRC test prints it, its name (\"M1.1\") or Magic's description, without spaces at its ends"
-    return None
-
-def _expectation_item(item):
-    """What is wrong with `item` as an expectation of the spec, or None.
-
-    An item is a test of the spec and an expectation, "delay: energy", as
-    the qualification table names its rows: the test by its method's name
-    without `test_`.
-    """
-    test, separator, label = item.partition(": ")
-    if not separator or not test or " " in test or ":" in test or not label or label != label.strip():
-        return "isn't a test of the spec and an expectation, as the qualification table names its rows: \"delay: energy\""
-    return None
-
-def _drops_item(item):
-    """What is wrong with `item` as a group whose drops fall short, or None.
-
-    An item is a matched group of the block's own module, "M1/M2", as the
-    symmetry test names it.
-    """
-    if _group_problem(item):
-        return "isn't a matched group, as the check names them: \"M1/M2\""
-    if ":" in item:
-        return _PLACED
-    return None
-
-# The quantities that the voltage check holds a device or a class to
-# (`QUANTITIES` in ledare/signoff/voltages/voltages.py): a MOSFET's gate
-# to each other terminal, its drain to its source, its body junctions'
-# forward and reverse bias; a resistor's or a capacitor's across it; and a
-# class's figures against the use's highest supply.
-_VOLTAGE_QUANTITIES = [
-    "V_GS",
-    "V_GD",
-    "V_GB",
-    "V_DS",
-    "forward V_SB",
-    "forward V_DB",
-    "reverse V_SB",
-    "reverse V_DB",
-    "V_AB",
-    "supply",
-]
-
-def _device_problem(device):
-    """What is wrong with `device` as a check names a device, or None.
-
-    A device of the target's own cell is its name, "M3", or a dummy that a
-    cell reports, "dummy1"; a placed block's device is the path of its
-    instances, joined by "/" alone, and ":", "X1:M3" or "X1/X3:M3", as the
-    matching test names a placed block's group. A flat netlist's name
-    ("XX1.M3") or a cell's path ("X1/M3") is no device's name here. Every
-    check whose items name a device calls this, the voltages', the tap
-    distance's, the well bias's and the resistor currents', so that they
-    name devices one way and refuse the others with one hint.
-    """
-    path, colon, name = device.rpartition(":")
-    if " " in device or "." in device or not name or "/" in name or (colon and ("" in path.split("/") or ":" in path)):
-        return "isn't a device as the check names it: a placed block's device by the path of its instances and \":\", \"X1:M3\" or \"X1/X3:M3\", as the matching test names a placed block's group, not by the flat netlist's name (\"XX1.M3\") or a cell's path (\"X1/M3\")"
-    return None
-
-def _device_and_quantity(item):
-    """What is wrong with `item` as a voltage check's shortfall, or None.
-
-    An item is a device and a quantity, "M3: V_GS", a placed block's device
-    as `_device_problem` names it, "X1:M3: V_GS" or "X1/X3:M3: V_GS"; or a
-    device class and its supply, "core: supply".
-    """
-    device, separator, quantity = item.rpartition(": ")
-    if not separator or not device or device != device.strip() or " " in device or quantity not in _VOLTAGE_QUANTITIES:
-        return "isn't a device and a quantity, as the check names them, \"M3: V_GS\", nor a class and its supply, \"core: supply\", nor a node and a cause, \"fn: overshoot\"; the quantities are %s, and the causes %s" % (", ".join(_VOLTAGE_QUANTITIES), ", ".join(VOLTAGE_CAUSES))
-    problem = _device_problem(device)
-    if problem:
-        return "names %s, which %s" % (device, problem)
-    return None
-
-def _node_problem(node):
-    """What is wrong with `node` as the voltage check names a node, or None.
-
-    A node is a net of the target's own module, a port's among them, by its
-    name, "fn", "M1.d", and one inside a placed block that no port of it
-    carries out by the path of its instances, joined by "/" alone, and ":",
-    "X1:mid", "X1/X3:mid", as a device is named; not by a cell's path
-    ("X1/mid").
-    """
-    path, colon, name = node.rpartition(":")
-    if " " in node or not name or "/" in name or (colon and ("" in path.split("/") or ":" in path or "." in path)):
-        return "isn't a node as the check names it: a net of the block's own module by its name, \"fn\", and one inside a placed block by the path of its instances and \":\", \"X1:mid\" or \"X1/X3:mid\", not by a cell's path (\"X1/mid\")"
-    return None
-
-# What puts a voltage check's item over its figure at a node, by which a
-# node's entry bounds it (`CAUSES` in ledare/signoff/
-# voltages/voltages_reading.py): a junction's forward bias, by its device's
-# polarity, or an overshoot, any other quantity. ledare.bzl passes it on to
-# the blocks' file of reasons, blocks/voltages.bzl, which refuses a
-# cause that isn't one before it looks for its reason.
-VOLTAGE_CAUSES = ["NMOS forward bias", "PMOS forward bias", "overshoot"]
-
-def _voltage_item(item):
-    """What is wrong with `item` as the voltage check lists a shortfall, or None.
-
-    A shortfall is listed by the node that puts it over its figure and the
-    cause, "fn: overshoot", "X1:mid: PMOS forward bias", each cause of a
-    node with a bound of its own (decided by the user on 2026-10-30), a
-    forward bias by its device's polarity, or, where no node does, by its
-    item, a device and a quantity, "M3: V_GS", or a class and its supply,
-    "core: supply" (`_device_and_quantity`).
-    """
-    node, separator, cause = item.rpartition(": ")
-    if separator and cause in VOLTAGE_CAUSES:
-        problem = _node_problem(node)
-        return "names %s, which %s" % (node, problem) if problem else None
-    if not separator:
-        return "isn't a node and a cause, \"fn: overshoot\", as the check lists what a node puts over its figure; the causes are %s" % ", ".join(VOLTAGE_CAUSES)
-    return _device_and_quantity(item)
-
-def _device_item(item):
-    """What is wrong with `item` as a device, or None.
-
-    An item is a device as `_device_problem` names it: "M3", "X1:M3".
-    """
-    return _device_problem(item)
-
-def _undeclinable(_item):
-    """Why no block lists an item, a diode that the diode bias check finds.
-
-    The check holds a rule that no block accepts a shortfall of: ANT.16's
-    and SkyWater's AntennaDiode's reverse bias, the condition of the credit
-    that the antenna decks give the diode.
-    """
-    return "is a diode that its rule, the PDK's antenna diode's reverse bias, has forward-biased, which no block accepts: keep it reverse-biased, or give Ledare's estimate of the junction's forward bias a figure of the block's own in estimate_overrides, with why"
-
-# What the guard rings' check finds short of a ring's side, as its items
-# name them after the ring and the side: GF180MCU's 14.3.4 items 4 and 5.
-_RING_SIDES = ("top", "bottom", "left", "right")
-_RING_FINDINGS = ("contacts", "room", "width")
-
-def _ring_item(item):
-    """What is wrong with `item` as the guard rings' check's shortfall, or None.
-
-    An item is a ring, by its name, and what of it falls short: its metal,
-    "pair_ring: metal", or a side's contacts, metal's width or room,
-    "pair_ring: left contacts", "pair_ring: top width", "pair_ring: top
-    room".
-    """
-    ring, separator, what = item.partition(": ")
-    wrong = "isn't a ring and what falls short, as the check names them, \"pair_ring: metal\", \"pair_ring: left contacts\", \"pair_ring: top width\" or \"pair_ring: top room\""
-    if not separator or not ring or " " in ring or ":" in ring:
-        return wrong
-    if what == "metal":
-        return None
-    side, space, finding = what.partition(" ")
-    if not space or side not in _RING_SIDES or finding not in _RING_FINDINGS:
-        return wrong
-    return None
-
-def _u_item(item):
-    """What is wrong with `item` as a U of the U-shaped diffusion's, or None.
-
-    An item is the devices whose gates stand on the U's floor, each as
-    `_device_problem` names a device of the block's own cell, joined by "/"
-    in order of their names, "MD1", "M7/MD7"; or, where no gate stands
-    there, the nets of the diffusion on the floor, "vss".
-    """
-    names = item.split("/")
-    if not item or "" in names or sorted(names) != names or len(set(names)) != len(names):
-        return "isn't a U as the check names it: the devices on its floor, joined by \"/\" in order of their names, \"M7/MD7\", or its diffusion's nets, \"vss\""
-    for name in names:
-        if ":" in name or _device_problem(name):
-            return "names %s, which isn't a device of the block's own cell, \"M3\", nor a net" % name
-    return None
-
-# The hot carrier check's findings of a device, as its items name them
-# after it: GF180MCU's 14.1.4.1 a's, e's and b's.
-_HOT_CARRIER_FINDINGS = ("V_DS", "bidirectional", "aging-critical")
-
-def _hot_carrier_item(item):
-    """What is wrong with `item` as the hot carrier check's shortfall, or None.
-
-    An item is a device, as `_device_problem` names it, and a finding of
-    it, "M3: V_DS", "X1:M3: bidirectional", "M3: aging-critical".
-    """
-    device, separator, finding = item.rpartition(": ")
-    if not separator or finding not in _HOT_CARRIER_FINDINGS:
-        return "isn't a device and a finding, as the check names them, \"M3: V_DS\"; the findings are %s" % ", ".join(_HOT_CARRIER_FINDINGS)
-    problem = _device_problem(device)
-    if problem:
-        return "names %s, which %s" % (device, problem)
-    return None
-
-def _device_and_cut(item):
-    """What is wrong with `item` as a matched device's cut layer, or None.
-
-    An item is a device, as `_device_problem` names it, and a cut's layer,
-    "M1: contact", "X1:M3: via1".
-    """
-    device, separator, cut = item.rpartition(": ")
-    if not separator or not device or device != device.strip() or not cut or " " in cut:
-        return "isn't a device and a cut's layer, as the check names them, \"M1: contact\""
-    problem = _device_problem(device)
-    if problem:
-        return "names %s, which %s" % (device, problem)
-    return None
-
-def _region_item(item):
-    """What is wrong with `item` as a tap contacts' region, or None.
-
-    An item is the substrate, "substrate", or an n-well by the first of the
-    devices in it, as `_device_problem` names a device, "n-well of M7",
-    "n-well of XC:M3".
-    """
-    if item == "substrate":
-        return None
-    if not item.startswith("n-well of ") or _device_problem(item[len("n-well of "):]):
-        return "isn't a region as the check names it, \"substrate\" or an n-well by the first of its devices, \"n-well of M7\", a placed block's device by the path of its instances and \":\", \"n-well of X1:M3\""
-    return None
-
-def _mos_capacitors_item(item):
-    """What is wrong with `item` as the MOS capacitors' item, or None.
-
-    The check has one item, a block's MOSFETs wired as capacitors together,
-    "MOS capacitors".
-    """
-    if item != "MOS capacitors":
-        return "isn't the item as the check names it, \"MOS capacitors\", a block's MOSFETs wired as capacitors together"
-    return None
-
-def _net(item):
-    """What is wrong with `item` as a net, or None.
-
-    An item is a net that a well is on, or that a run of poly is of, as the
-    cell names it, "vdd", a placed block's other nets by its path, "X1/mid".
-    """
-    if not item or " " in item or ":" in item or "" in item.split("/"):
-        return "isn't a net as the check names it, \"vdd\", a placed block's other nets by its path, \"X1/mid\""
-    return None
-
-# The checks that a block's BUILD.bazel can list, by the key that names
-# each in `known_violations` and `unchecked` (proposals/done/signoff.md,
-# "Exceptions and opt-outs"), each a struct of:
+# The checks that a target's exceptions file can list, by the key that names
+# each in `known_violation`, `guideline_decline` and `unchecked`
+# (proposals/done/signoff.md, "Exceptions and opt-outs"), each a struct of:
 #
 # - `figure`: whether the check holds a PDK's figure, so that an entry
 #   states `at_most`, the worst ratio to it that the block accepts, a
 #   number above 1, and else states none;
-# - `item`: the function that says what is wrong with an item, as the
-#   check's failure names a shortfall, or returns None;
 # - `layout`: whether the check reads a layout, so that a block without
 #   one lists none of it;
 # - `opt_out`: whether the check can have nothing to read in a block, so
@@ -423,9 +85,9 @@ def _net(item):
 #   without a spec lists none of it;
 # - `unfinished`: whether a listed shortfall is one that a foundry or the
 #   block's use rejects, which marks the target unfinished, so that its
-#   `name` and its `name_<pdk>_gds` on the process fail to build, naming
-#   the entries (`unfinished`), where a listed shortfall of another check
-#   is a trade-off that a finished block accepts.
+#   `name` and its `name_<pdk>_gds` on the process fail to build, where a
+#   listed shortfall of another check is a trade-off that a finished block
+#   accepts.
 CHECKS = {
     # A hazard that a deck answers on every PDK (proposals/done/signoff.md, "A
     # catalogue of hazards"): the own Table Ig outputs on sky130A and
@@ -433,7 +95,6 @@ CHECKS = {
     # gf180mcuD's KLayout deck.
     "antenna": struct(
         figure = False,
-        item = _rule_item,
         layout = True,
         opt_out = False,
         deck = True,
@@ -449,7 +110,6 @@ CHECKS = {
     # shortfall is a trade-off.
     "butted_taps": struct(
         figure = False,
-        item = _device_item,
         layout = True,
         opt_out = False,
         deck = False,
@@ -466,7 +126,6 @@ CHECKS = {
     # guideline, so a listed shortfall is a trade-off.
     "contact_coverage": struct(
         figure = True,
-        item = _net_and_layer,
         layout = True,
         opt_out = False,
         deck = False,
@@ -489,7 +148,6 @@ CHECKS = {
     # what its class allows, ...").
     "device_sizes": struct(
         figure = False,
-        item = _device_item,
         layout = True,
         opt_out = False,
         deck = False,
@@ -507,7 +165,6 @@ CHECKS = {
     # credit that the antenna decks give a diode rests on it.
     "diode_bias": struct(
         figure = False,
-        item = _undeclinable,
         layout = True,
         opt_out = True,
         deck = False,
@@ -517,7 +174,6 @@ CHECKS = {
     # The PDK's DRC decks' rules, but those of a hazard that a deck answers.
     "drc": struct(
         figure = False,
-        item = _rule_item,
         layout = True,
         opt_out = False,
         deck = True,
@@ -530,7 +186,6 @@ CHECKS = {
     # as they alone read a DC state, which a spec may refuse.
     "drops": struct(
         figure = False,
-        item = _drops_item,
         layout = True,
         opt_out = True,
         deck = False,
@@ -539,7 +194,6 @@ CHECKS = {
     ),
     "electromigration": struct(
         figure = True,
-        item = _net_and_layer,
         layout = True,
         opt_out = True,
         deck = False,
@@ -557,7 +211,6 @@ CHECKS = {
     # trade-off.
     "guard_rings": struct(
         figure = False,
-        item = _ring_item,
         layout = True,
         opt_out = False,
         deck = False,
@@ -571,7 +224,6 @@ CHECKS = {
     # simulates, so a target opts out of it as of `voltages`.
     "high_voltage_wells": struct(
         figure = False,
-        item = _net,
         layout = True,
         opt_out = True,
         deck = False,
@@ -588,7 +240,6 @@ CHECKS = {
     # of `voltages`. A guideline, so a listed shortfall is a trade-off.
     "hot_carriers": struct(
         figure = True,
-        item = _hot_carrier_item,
         layout = True,
         opt_out = True,
         deck = False,
@@ -604,7 +255,6 @@ CHECKS = {
     # guideline, so a listed shortfall is a trade-off.
     "matched_cuts": struct(
         figure = True,
-        item = _device_and_cut,
         layout = True,
         opt_out = False,
         deck = False,
@@ -615,7 +265,6 @@ CHECKS = {
     # in the drawn cell.
     "matching": struct(
         figure = False,
-        item = _matching_item,
         layout = True,
         opt_out = False,
         deck = False,
@@ -633,7 +282,6 @@ CHECKS = {
     # shortfall is a trade-off.
     "mos_capacitor_area": struct(
         figure = True,
-        item = _mos_capacitors_item,
         layout = True,
         opt_out = False,
         deck = False,
@@ -643,13 +291,11 @@ CHECKS = {
     # A run of poly narrower than a width whose DC drop is critical, a
     # guideline beside `poly_currents`' figure (GF180MCU's 5.3 item 4),
     # which the same code holds in an action and a test of their own: a
-    # hazard of the catalogue, an item a net, as `_net` names it, by the
-    # worst ratio of the width to its narrowest such run, which a target
-    # opts out of as of `poly_currents`. A guideline, so a listed shortfall
-    # is a trade-off.
+    # hazard of the catalogue, an item a net, by the worst ratio of the
+    # width to its narrowest such run, which a target opts out of as of
+    # `poly_currents`. A guideline, so a listed shortfall is a trade-off.
     "narrow_poly": struct(
         figure = True,
-        item = _net,
         layout = True,
         opt_out = True,
         deck = False,
@@ -660,12 +306,11 @@ CHECKS = {
     # figure, at the DC states that the electromigration check's pool
     # simulates, poly meshed in each net's network
     # (ledare/signoff/poly_currents/poly_currents.py, GF180MCU's PL.10): a
-    # hazard of the catalogue that Ledare's check answers, an item a net, as
-    # `_net` names it, by its worst run's ratio, which a target opts out of
-    # as of `resistor_currents`.
+    # hazard of the catalogue that Ledare's check answers, an item a net,
+    # by its worst run's ratio, which a target opts out of as of
+    # `resistor_currents`.
     "poly_currents": struct(
         figure = True,
-        item = _net,
         layout = True,
         opt_out = True,
         deck = False,
@@ -677,7 +322,6 @@ CHECKS = {
     # short at any of its conditions.
     "postlayout": struct(
         figure = False,
-        item = _expectation_item,
         layout = True,
         opt_out = False,
         deck = False,
@@ -693,7 +337,6 @@ CHECKS = {
     # trade-off.
     "preferred_resistor_currents": struct(
         figure = True,
-        item = _device_item,
         layout = True,
         opt_out = True,
         deck = False,
@@ -708,7 +351,6 @@ CHECKS = {
     # guideline, so a listed shortfall is a trade-off.
     "redundant_cuts": struct(
         figure = False,
-        item = _net_and_layer,
         layout = True,
         opt_out = False,
         deck = False,
@@ -722,7 +364,6 @@ CHECKS = {
     # of `voltages`.
     "resistor_currents": struct(
         figure = True,
-        item = _device_item,
         layout = True,
         opt_out = True,
         deck = False,
@@ -738,7 +379,22 @@ CHECKS = {
     # listed shortfall is a trade-off.
     "routing_over_resistors": struct(
         figure = False,
-        item = _device_item,
+        layout = True,
+        opt_out = False,
+        deck = False,
+        spec = False,
+        unfinished = False,
+    ),
+    # A source off its body, which no tap can butt, further from the
+    # nearest tap of its region than the rows stack a tap row beside its
+    # row, a hazard of the catalogue that Ledare's check answers by the
+    # PDK's rule, which states no figure (ledare/signoff/
+    # source_taps/source_taps.py, GF180MCU's 14.3.4 item 3): an item is a device of the
+    # block's own cell, "M3". A cell without such a device has nothing to
+    # hold, which no opt-out needs to say. A guideline, so a listed
+    # shortfall is a trade-off.
+    "source_tap_distance": struct(
+        figure = False,
         layout = True,
         opt_out = False,
         deck = False,
@@ -751,32 +407,14 @@ CHECKS = {
     # catalogue that Ledare's check answers with a figure, on gf180mcuD
     # GF180MCU's 14.1.4.1 c's and on sky130A Ledare's estimate of it
     # (ledare/signoff/speed_critical_fanout/speed_critical_fanout.py): an item is a
-    # stated net, a placed block's by its path (`_net`), by the ratio of its
+    # stated net, a placed block's by its path, by the ratio of its
     # fanout to the figure. It reads the circuit alone, but in a layout's
     # sign-off action, as the well bias does. A block that states no net
     # has no stated net to check, which no opt-out needs to say. A
     # guideline, which no foundry rejects, so a listed shortfall is a
     # trade-off.
-    # A source off its body, which no tap can butt, further from the
-    # nearest tap of its region than the rows stack a tap row beside its
-    # row, a hazard of the catalogue that Ledare's check answers by the
-    # PDK's rule, which states no figure (ledare/signoff/
-    # source_taps/source_taps.py, GF180MCU's 14.3.4 item 3): an item is a device of the
-    # block's own cell, "M3". A cell without such a device has nothing to
-    # hold, which no opt-out needs to say. A guideline, so a listed
-    # shortfall is a trade-off.
-    "source_tap_distance": struct(
-        figure = False,
-        item = _device_item,
-        layout = True,
-        opt_out = False,
-        deck = False,
-        spec = False,
-        unfinished = False,
-    ),
     "speed_critical_fanout": struct(
         figure = True,
-        item = _net,
         layout = True,
         opt_out = False,
         deck = False,
@@ -787,7 +425,6 @@ CHECKS = {
     # images, and the matched groups' parasitic rules but the drops.
     "symmetry": struct(
         figure = False,
-        item = _symmetry_item,
         layout = True,
         opt_out = False,
         deck = False,
@@ -804,7 +441,6 @@ CHECKS = {
     # bias's is.
     "tap_contacts": struct(
         figure = True,
-        item = _region_item,
         layout = True,
         opt_out = False,
         deck = False,
@@ -821,7 +457,6 @@ CHECKS = {
     # does (decided by the user, !283).
     "tap_distance": struct(
         figure = True,
-        item = _device_item,
         layout = True,
         opt_out = False,
         deck = False,
@@ -831,13 +466,12 @@ CHECKS = {
     # A U of the block's own diffusion and taps, a hazard of the catalogue
     # that Ledare's check answers by the PDK's rule, which states no figure
     # (ledare/signoff/u_shaped_diffusion/u_shaped_diffusion.py, GF180MCU's SH.6): an
-    # item is the devices on the U's floor, "M7/MD7" (`_u_item`), its entry
-    # with the exact count of its Us as `at_most`. A cell without a U has
-    # nothing to hold, which no opt-out needs to say. A guideline, so a
-    # listed shortfall is a trade-off.
+    # item is the devices on the U's floor, "M7/MD7", its entry with the
+    # exact count of its Us as `at_most`. A cell without a U has nothing
+    # to hold, which no opt-out needs to say. A guideline, so a listed
+    # shortfall is a trade-off.
     "u_shaped_diffusion": struct(
         figure = False,
-        item = _u_item,
         layout = True,
         opt_out = False,
         deck = False,
@@ -850,10 +484,9 @@ CHECKS = {
     # with nothing that declares a DC state or an activity opts out of, as
     # its use states no lifetime. An item is the node that puts what falls
     # short over its figure and the cause, or, where no node does, a device
-    # and a quantity, or a class and its supply (`_voltage_item`).
+    # and a quantity, or a class and its supply.
     "voltages": struct(
         figure = True,
-        item = _voltage_item,
         layout = True,
         opt_out = True,
         deck = False,
@@ -870,7 +503,6 @@ CHECKS = {
     # body, which no opt-out needs to say.
     "well_bias": struct(
         figure = False,
-        item = _device_item,
         layout = True,
         opt_out = False,
         deck = False,
@@ -894,66 +526,6 @@ GUIDELINE_MATCHING_RULES = {
     "gf180mcuD": ["no MIM above", "same well", "same contact positions"],
     "sky130A": [],
 }
-
-def is_guideline_item(pdk, check, item):
-    """Whether a listed check item belongs in `guideline_declines`.
-
-    Args:
-      pdk: The process name.
-      check: The check key.
-      item: The check's item name.
-
-    Returns:
-      True when its published basis is a guideline.
-    """
-    if check == "matching":
-        rule = item.rpartition(": ")[2]
-        return rule == "non-minimum size" or rule in GUIDELINE_MATCHING_RULES.get(pdk, [])
-    return check in GUIDELINE_CHECKS.get(pdk, [])
-
-def check_guideline_listings(name, processes, layout, known_violations, guideline_declines, spec = True):
-    """Keep rule and guideline acceptances apart, and validate both forms.
-
-    Args:
-      name: The target's name.
-      processes: The target's supported processes.
-      layout: Whether it draws a layout.
-      known_violations: Accepted rule shortfalls by process and check.
-      guideline_declines: Accepted guideline findings by process.
-      spec: Whether the target has a spec.
-    """
-    problems = []
-    if type(guideline_declines) != "dict":
-        fail("guideline_declines: %s's must be a dict from PDK to entries" % name)
-    for pdk, checks in known_violations.items():
-        for check, items in checks.items():
-            for item in items:
-                if is_guideline_item(pdk, check, item):
-                    problems.append("known_violations: %s on %s lists guideline %s's %s; use guideline_declines" % (name, pdk, check, item))
-    own = {}
-    for pdk, checks in guideline_declines.items():
-        if pdk not in processes or type(checks) != "dict" or not checks:
-            problems.append("guideline_declines: %s on %s needs a supported PDK and nonempty entries" % (name, pdk))
-            continue
-        for check, entry in checks.items():
-            if check in CHECKS:
-                own.setdefault(pdk, {})[check] = entry
-                if type(entry) != "dict":
-                    continue
-                for item in entry:
-                    if not is_guideline_item(pdk, check, item):
-                        problems.append("guideline_declines: %s on %s lists rule %s's %s; use known_violations" % (name, pdk, check, item))
-                continue
-            if type(entry) != "dict" or sorted(entry.keys()) != ["outputs", "why"] or type(entry["outputs"]) != "dict" or not entry["outputs"] or type(entry["why"]) != "string" or not entry["why"].strip():
-                problems.append("guideline_declines: %s on %s: %s needs outputs and why" % (name, pdk, check))
-                continue
-            for output, count in entry["outputs"].items():
-                if type(output) != "string" or not output.startswith(check + "_") or type(count) != "int" or count < 1:
-                    problems.append("guideline_declines: %s on %s: %s output %r needs a positive count under its ID" % (name, pdk, check, output))
-    if own:
-        problems += listing_problems(name, processes, layout, own, {}, spec = spec)
-    if problems:
-        fail("\n".join(problems))
 
 # The simulations that a target's spec checks may leave out, by the key of
 # `unsimulated` on `ledare_block` and `ledare_variant`, each the bench that
@@ -1726,142 +1298,6 @@ def _reason_problem(why):
         return "has %s, which would end its line of its test's arguments" % line_break
     return None
 
-# The checks of a rule whose entries pin as `at_most` the exact count of
-# what their item names, by what that is: the redundant cuts' stated single
-# cuts, and the U-shaped diffusion's Us, so that one more fails the entry.
-_COUNTED = {
-    "redundant_cuts": "stated single cuts",
-    "u_shaped_diffusion": "Us",
-}
-
-def _entry_problem(check, rules, entry):
-    """What is wrong with `entry`, an item's entry of `check`, or None."""
-    if type(entry) != "dict":
-        return "is a %s, not a dict of why%s" % (type(entry), ", and at_most" if rules.figure else "")
-    stray = sorted([key for key in entry if key not in ("at_most", "why")])
-    if stray:
-        return "has %s, which no entry takes: an entry is why, and at_most where its check holds a PDK's figure" % ", ".join(stray)
-    if "why" not in entry:
-        return "has no why"
-    problem = _reason_problem(entry["why"])
-    if problem:
-        return "has a why that %s" % problem
-    if rules.figure:
-        if "at_most" not in entry:
-            return "has no at_most, the worst ratio to the PDK's figure that it accepts, which %s holds" % check
-        at_most = entry["at_most"]
-        if type(at_most) not in ("int", "float") or at_most <= 1:
-            return "has at_most %r, not a number above 1, the worst ratio to the PDK's figure that it accepts" % (at_most,)
-    elif check in _COUNTED:
-        if type(entry.get("at_most")) != "int" or entry["at_most"] < 1:
-            return "needs at_most as the positive exact count of its %s" % _COUNTED[check]
-    elif "at_most" in entry:
-        return "has at_most, but %s holds no PDK's figure, only rules" % check
-    return None
-
-def _item_problem(rules, item):
-    """What is wrong with `item`, a shortfall of a check of `rules`, or None."""
-    if type(item) != "string":
-        return "isn't a string"
-    if "|" in item:
-        return "has a |, which separates an entry's fields in its test's arguments"
-    line_break = _line_break(item)
-    if line_break:
-        return "has %s, which would end its line of its test's arguments" % line_break
-    return rules.item(item)
-
-def listing_problems(name, processes, layout, known_violations, unchecked, checks = CHECKS, spec = True):
-    """What is wrong with what a block or a variant, `name`, lists.
-
-    Each check in either attribute is one of `CHECKS`; a check of a layout
-    only of a block with one, and of the spec's reports only of a block
-    with a spec; `known_violations` by the block's processes,
-    each listing a check with items, each item in its check's form, without
-    a `|` (which separates an entry's fields in its test's arguments) or a
-    line break, and each entry with why, and with `at_most` exactly where
-    its check holds a PDK's figure; `unchecked` only of a check that a
-    target may opt out of, with why; no reason with a line break, as each
-    is a line of its test's arguments; and no check in both, as one that
-    has nothing to read measures no shortfall.
-
-    Args:
-      name: The block's or the variant's name.
-      processes: Its processes.
-      layout: Whether it has a layout.
-      known_violations: Its `known_violations`.
-      unchecked: Its `unchecked`.
-      checks: The checks that it may list, `CHECKS`, which a test of this
-        replaces with its own.
-      spec: Whether it has a spec. A variant's block has one, or the
-        variant fails to build.
-
-    Returns:
-      A list of problems, each naming the attribute, the target and where;
-      empty for none.
-    """
-    names = ", ".join(sorted(checks))
-    if type(known_violations) != "dict":
-        return ["known_violations: %s's is a %s, not a dict from a PDK to its checks" % (name, type(known_violations))]
-    if type(unchecked) != "dict":
-        return ["unchecked: %s's is a %s, not a dict from a check to why it has nothing to read" % (name, type(unchecked))]
-    problems = []
-    for check, why in unchecked.items():
-        where = "unchecked: %s's %s" % (name, check)
-        rules = checks.get(check)
-        problem = None
-        if not rules:
-            problem = "is no check that Ledare's blocks list; those are %s" % names
-        elif not rules.opt_out:
-            problem = "can't be unchecked: the check always has something to read in a block"
-        elif rules.layout and not layout:
-            problem = "can't be unchecked: %s has no layout, which the check would read" % name
-        else:
-            problem = _reason_problem(why)
-            if problem:
-                problem = "has a why that " + problem
-        if problem:
-            problems.append("%s %s" % (where, problem))
-    for pdk, listed in known_violations.items():
-        where = "known_violations: %s on %s" % (name, pdk)
-        if pdk not in processes:
-            problems.append("%s: it has no parameters on %s, only on %s" % (where, pdk, ", ".join(processes)))
-            continue
-        if type(listed) != "dict" or not listed:
-            problems.append("%s is %r, not a dict from each check that falls short to its items" % (where, listed))
-            continue
-        for check, items in listed.items():
-            rules = checks.get(check)
-            if not rules:
-                problems.append("%s: %s is no check that Ledare's blocks list; those are %s" % (where, check, names))
-                continue
-            if rules.layout and not layout:
-                problems.append("%s: %s has no layout, which %s would read" % (where, name, check))
-                continue
-            if rules.spec and not spec:
-                problems.append("%s: %s has no spec, whose reports %s would read" % (where, name, check))
-                continue
-            if check in unchecked:
-                problems.append("%s: unchecked says that %s has nothing to read, so it finds no shortfall" % (where, check))
-                continue
-            if type(items) != "dict" or not items:
-                problems.append("%s: the %s items are %r, not a dict from each item that falls short to its entry" % (where, check, items))
-                continue
-            for item, entry in items.items():
-                problem = _item_problem(rules, item) or _entry_problem(check, rules, entry)
-                if problem:
-                    problems.append("%s: the %s item %r %s" % (where, check, item, problem))
-    return problems
-
-def check_listing(name, processes, layout, known_violations, unchecked, spec = True):
-    """Fails, naming each problem, unless what `name` lists is well formed.
-
-    `ledare_block` and `ledare_variant` call it when their BUILD file
-    loads (`listing_problems`).
-    """
-    problems = listing_problems(name, processes, layout, known_violations, unchecked, spec = spec)
-    if problems:
-        fail("\n".join(problems))
-
 def unsimulated_problems(name, unsimulated, spec = True):
     """What is wrong with `name`'s `unsimulated`, what its checks leave out.
 
@@ -1924,98 +1360,3 @@ def unsimulated_arguments(unsimulated):
       A list of arguments.
     """
     return ["--unsimulated=%s|%s" % (kind, why) for kind, why in sorted(unsimulated.items())]
-
-def unfinished(known_violations, checks = CHECKS):
-    """What a target lists that marks it unfinished, by process.
-
-    A listed shortfall of a check whose `unfinished` is set, of `drc`, of a
-    hazard that a deck answers, of `tap_distance`, or of `postlayout`, is
-    one that a foundry or the block's use rejects (proposals/done/signoff.md,
-    "A listing either accepts a trade-off or marks the block unfinished"): so
-    that no parent and no chip uses the block, its `name` and its
-    `name_<pdk>_gds` there fail to build, printing these.
-
-    Args:
-      known_violations: The target's `known_violations`, well formed
-        (`check_listing`).
-      checks: As `listing_problems`'.
-
-    Returns:
-      A dict from each process where the target lists such a shortfall to
-      its entries, each "<check>'s <item> (<why>)", by check, then item.
-    """
-    found = {}
-    for pdk, listed in known_violations.items():
-        entries = [
-            "%s's %s (%s)" % (check, item, entry["why"])
-            for check, items in sorted(listed.items())
-            if checks[check].unfinished
-            for item, entry in sorted(items.items())
-        ]
-        if entries:
-            found[pdk] = entries
-    return found
-
-def _entries(known_violations, pdk, checks):
-    """`checks`' entries on `pdk`, each `<check>|<item>|<at_most>|<why>`."""
-    lines = []
-    for check in checks:
-        listed = known_violations.get(pdk, {}).get(check, {})
-        lines += ["%s|%s|%s|%s" % (check, item, entry.get("at_most", ""), entry["why"]) for item, entry in sorted(listed.items())]
-    return lines
-
-def known_arguments(known_violations, pdk, checks):
-    """A test's `--known` arguments: the entries of `checks` on `pdk`.
-
-    Each is `--known=<check>|<item>|<at_most>|<why>`, `at_most` empty
-    where the check holds no figure, by check in the order of `checks`,
-    then by item.
-
-    Args:
-      known_violations: A LedareBlockInfo's `known_violations`.
-      pdk: The process.
-      checks: The keys of the checks whose entries the test reads.
-
-    Returns:
-      A list of arguments, which ledare/listing.py's `known` reads.
-    """
-    return ["--known=" + line for line in _entries(known_violations, pdk, checks)]
-
-def known_child_arguments(children, pdk, checks):
-    """A parent's test's `--known-child` arguments: its children's entries.
-
-    Each is `--known-child=<target>|<check>|<item>|<at_most>|<why>`, the
-    child's own entry of `checks` on `pdk`, by the child's field, then as
-    `known_arguments` orders them; a child that two fields place gives
-    its entries once.
-
-    Args:
-      children: A LedareBlockInfo's `children`.
-      pdk: The process.
-      checks: The keys of the checks whose entries the test reads.
-
-    Returns:
-      A list of arguments, which ledare/listing.py's `known_children`
-      reads.
-    """
-    lines = {
-        "--known-child=%s|%s" % (child.block, line): None
-        for _, child in sorted(children.items())
-        for line in _entries(child.known_violations, pdk, checks)
-    }
-    return list(lines)
-
-def unchecked_arguments(unchecked, checks):
-    """A test's `--unchecked` arguments: why `checks` have nothing to read.
-
-    Each is `--unchecked=<check>|<why>`, for each of `checks` that
-    `unchecked` names, in the order of `checks`.
-
-    Args:
-      unchecked: A LedareBlockInfo's `unchecked`, or a dict like it.
-      checks: The keys of the checks whose opt-outs the test reads.
-
-    Returns:
-      A list of arguments, which ledare/listing.py's `unchecked` reads.
-    """
-    return ["--unchecked=%s|%s" % (check, unchecked[check]) for check in checks if check in unchecked]

@@ -1,0 +1,45 @@
+# proto-file: ledare/exceptions.proto
+# proto-message: ledare.Exceptions
+
+# Check opt-outs for the RC low-pass filter (`rc_lowpass`).
+
+target: "rc_lowpass"
+
+# Its spec declares no DC state and no activity: a resistor into an unloaded
+# capacitor, whose current is its driver's signal, so its use states no
+# lifetime.
+unchecked {
+  check: "electromigration"
+  why: "no DC current, and no block places it, so its charging current is "
+       "unchecked"
+}
+
+unchecked {
+  check: "voltages"
+  why: "no DC state, and no block places it, so nothing states the supplies of "
+       "the signal that drives it"
+}
+
+unchecked {
+  check: "resistor_currents"
+  why: "no DC current, and no block places it, so its charging current is "
+       "unchecked"
+}
+
+unchecked {
+  check: "poly_currents"
+  why: "no DC state, and no block places it, so nothing states the DC current "
+       "in its poly"
+}
+
+unchecked {
+  check: "preferred_resistor_currents"
+  why: "no DC current, and no block places it, so its charging current is "
+       "unchecked"
+}
+
+unchecked {
+  check: "narrow_poly"
+  why: "no DC state, and no block places it, so nothing states the DC current "
+       "in its poly"
+}

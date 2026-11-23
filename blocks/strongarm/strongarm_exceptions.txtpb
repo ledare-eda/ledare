@@ -1,0 +1,403 @@
+# proto-file: ledare/exceptions.proto
+# proto-message: ledare.Exceptions
+
+# Accepted check shortfalls, guideline declines, and check opt-outs for the
+# StrongARM comparator (`strongarm`) and its four-tracks crossing variant
+# (`strongarm_four_tracks`).
+
+target: "strongarm"
+target: "strongarm_four_tracks"
+
+# Why the drops of every group from moderate up go unchecked: the spec
+# refuses DC states, so the drops have nothing to read.
+unchecked {
+  check: "drops"
+  why: "a clocked comparator has no DC operating point, so its spec refuses DC "
+       "states (the symmetry test's pairs still compare the members' resistances "
+       "as mirror images)"
+}
+
+# The matched groups' shortfalls, alike in both crossings, the three levels'
+# and the four tracks' (strongarm_four_tracks): below the crossing the two
+# are the same. See README.md, "Matching".
+
+# The input pair, drawn side by side.
+known_violation {
+  check: "matching"
+  why: "a plain mirrored pair, which the stick diagram draws: the quad, which "
+       "only the rows-engine layout drew (since removed, with the parameters that "
+       "chose it), crossing next to it, decided 4.9 % later on sky130A in twice "
+       "the area, over the area limit, for an offset under the gradients that the "
+       "specs assume that the plain pair keeps to 1.6 % of its limit, and on "
+       "gf180mcuD the pair's six fingers each can't be split between a quad's "
+       "four places (README.md, Plain pair or quad)"
+  item { name: "M1/M2: common centroid" }
+  item { name: "M1/M2: interdigitation" }
+}
+
+known_violation {
+  check: "matching"
+  why: "the layout doesn't put the rows' dummies at its rows' ends yet (row(..., "
+       "dummies=1), proposals/done/matching.md, step 6): in the rows-engine "
+       "layout (since removed), with a dummy at each end of every row the pair "
+       "meets this rule, but its row ends on the tail and the latches' rows on "
+       "the internal nodes M1.d and M10.d, so the dummies' gates are routed to "
+       "the supplies, their diffusion loads those nodes, every row turns the "
+       "other way, and the cell is 22 % larger on sky130A and 26 % on gf180mcuD, "
+       "for a decision that the spec times; a parameter and a sweep after layout "
+       "would have to show that worth it"
+  item { name: "M1/M2: dummies" }
+}
+
+# The latch, a single finger each side of the axis.
+known_violation {
+  check: "matching"
+  why: "a single finger each side of the axis, mirrored, so that the two face "
+       "opposite ways (README.md, finding 8)"
+  item { name: "M3/M4: current direction" }
+  item { name: "M5/M6: current direction" }
+}
+
+known_violation {
+  check: "matching"
+  why: "a single finger each side of the axis, whose runs of diffusion end at the "
+       "row's ends and at the axis, where M3's and M4's nets differ: the rows' "
+       "dummies at the row's ends, which the layout doesn't choose yet, wouldn't "
+       "reach the axis"
+  item { name: "M3/M4: dummies" }
+}
+
+known_violation {
+  check: "matching"
+  why: "a single finger each side of the axis can't be interdigitated"
+  item { name: "M3/M4: interdigitation" }
+  item { name: "M5/M6: interdigitation" }
+}
+
+# The PMOS latch's drains share their diffusion with the outputs' dummy
+# switches beside them, and on gf180mcuD its sources with the reset
+# switches' second fingers, each stepped to the narrower width, which the
+# check's dummies rule doesn't count as gates beside the latch's fingers.
+known_violation {
+  check: "matching"
+  why: "a single finger each side of the axis, whose drain shares its diffusion "
+       "with the output's dummy switch, stepped to the dummy's width, half the "
+       "reset switch's, and on gf180mcuD its source with the reset switch's "
+       "second finger, stepped to that finger's 0.5 um, neither of which the "
+       "check counts as a gate beside it; the two are mirror images, alike in "
+       "what stands beside them (README.md, \"Dummy switches\")"
+  item { name: "M5/M6: dummies" }
+}
+
+# What the activities' transients put beyond the voltage figures that hold DC
+# (decisions/verification.md, "A switching block lists each node that its
+# activities kick past a rail, ..."), by PDK. Since the dummy switches, no
+# junction is forward-biased past its figure, so the items are overshoots alone
+# (README.md, "Dummy switches"). The pins depend on the activities' ideal clock
+# edges, as no use states what drives the clocks (README.md,
+# "Electromigration").
+known_violation {
+  check: "voltages"
+  pdk: "gf180mcuD"
+  why: "the node, kicked past a rail through the overlap capacitance of the gates "
+       "that switch it, puts the quantities of the devices on it past 3.63 V, "
+       "GF180MCU's DC maximum, at 1.1 of the supply alone, where the supply is "
+       "the figure itself, and within it at 3.3 V; the design manual allows an "
+       "excursion beyond its DC maximum at a duty cycle that it doesn't quantify, "
+       "so it is listed, as the user decided (sign-off decision 7; "
+       "decisions/verification.md, \"A switching block lists each node that its "
+       "activities kick past a rail, ...\"); or it puts a poly resistor's voltage "
+       "past 5.0 V, Ledare's rough estimate of it, which GF180MCU's electrical "
+       "specifications give none of, from res_high_po's figure on SKY130 "
+       "(ledare/pdk/gf180mcuD_estimates.txtpb), listed, as a shortfall against "
+       "Ledare's estimate is (proposals/done/estimates.md, decision 4); with the "
+       "activities' ideal clock edges, 2 % of a period, as no use states what "
+       "drives the clocks: a gate's edge adds items (README.md, "
+       "Electromigration), so these entries are no bound, and they change when a "
+       "use states the driver and the bench drives the clocks from it"
+  item { name: "M1.d: overshoot" at_most: 1.02 }
+  item { name: "M10.d: overshoot" at_most: 1.02 }
+  item { name: "outn: overshoot" at_most: 1.04 }
+  item { name: "outp: overshoot" at_most: 1.04 }
+  item { name: "tail: overshoot" at_most: 1.02 }
+}
+
+known_violation {
+  check: "voltages"
+  pdk: "sky130A"
+  why: "the node, kicked past a rail through the overlap capacitance of the gates "
+       "that switch it, puts the quantities of the devices on it past the 1.95 V "
+       "where SKY130's models of its 1.8 V devices are valid, or, of their "
+       "gate-to-body voltage, which SKY130's ranges give no figure of, past "
+       "Ledare's rough estimate of it, SKY130's V_GS figure, 1.95 V, held to the "
+       "body as GF180MCU holds a gate to any node "
+       "(ledare/pdk/sky130A_estimates.txtpb), worst at the use's highest supply; "
+       "listed, as the user decided, rather than answered unchecked, since a "
+       "result outside the models' range means nothing at a time as at DC "
+       "(sign-off decisions 3, 7 and 11; decisions/verification.md, \"A switching "
+       "block lists each node that its activities kick past a rail, ...\"); with "
+       "the activities' ideal clock edges, 2 % of a period, as no use states what "
+       "drives the clocks: a gate's edge adds items (README.md, "
+       "Electromigration), so these entries are no bound, and they change when a "
+       "use states the driver and the bench drives the clocks from it"
+  item { name: "M1.d: overshoot" at_most: 1.03 }
+  item { name: "M10.d: overshoot" at_most: 1.03 }
+  item { name: "outn: overshoot" at_most: 1.06 }
+  item { name: "outp: overshoot" at_most: 1.06 }
+  item { name: "tail: overshoot" at_most: 1.03 }
+}
+
+# GF180MCU's MP.9, matched devices' L and W twice the least (0.56 um), which
+# the pair (0.5 um) and the latch (0.28 um) fall short of on gf180mcuD,
+# listed for what lengthening them failed, as 8b-2's probe measured before
+# layout (proposals/done/signoff.md, step 8b-4).
+guideline_decline {
+  check: "matching"
+  pdk: "gf180mcuD"
+  why: "the comparator's decisions, energy and area: the pair 0.5 um long and the "
+       "latch 0.28 um, the least, against MP.9's 0.56 um; at 0.56 um with W kept "
+       "it resolved no decision in the bench's threshold scan, and with W/L kept "
+       "its energy (1.94 against 1.89 pJ) and area (323 against 321 um^2) "
+       "exceeded their budgets, its decision taking 905 ps rather than 526, "
+       "within its 1.5 ns, before layout (proposals/done/signoff.md, step 8b-4)"
+  item { name: "M1/M2: non-minimum size" }
+  item { name: "M3/M4: non-minimum size" }
+  item { name: "M5/M6: non-minimum size" }
+}
+
+# The latch's length against Ledare's rough estimate of matched sizes on
+# sky130A, GF180MCU's MP.9 (ledare/pdk/sky130A_estimates.txtpb), which
+# the pair, 0.30 um, meets.
+guideline_decline {
+  check: "matching"
+  pdk: "sky130A"
+  why: "the latch's L, 0.15 um, sky130A's least, against the 0.30 um, twice it, "
+       "of Ledare's rough estimate, GF180MCU's MP.9, as SkyWater publishes no "
+       "matched-pair size guideline; listed as estimates' step 3 measured it, "
+       "which changes no design: a longer L for the latch is a follow-up, which "
+       "on gf180mcuD failed its decisions, energy and area "
+       "(proposals/done/estimates.md, step 3)"
+  item { name: "M3/M4: non-minimum size" }
+  item { name: "M5/M6: non-minimum size" }
+}
+
+# The devices at its rows' outer ends whose sources are on their bodies,
+# which the butted taps' check finds on gf180mcuD (GF180MCU's LU.8), and
+# why the block doesn't butt them there.
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  why: "its tail row stands beside the input pair's, NMOS beside NMOS, and a "
+       "butted row stands beside no row of its implant, whose band the taps' "
+       "implant would cut (proposals/done/pdk_rules.md, G3)"
+  item { name: "M0" }
+}
+
+# The MOSFETs at their classes' least lengths that the hot carrier check
+# finds conducting at a V_DS above Ledare's rough figure, a guideline's, by
+# PDK (proposals/done/pdk_rules.md, G21).
+guideline_decline {
+  check: "hot_carriers"
+  pdk: "gf180mcuD"
+  why: "least length as drawn, not yet weighed against hot-carrier aging (G21's "
+       "estimate, 2026-11-05)"
+  item { name: "M0: V_DS" at_most: 1.49 }
+  item { name: "M10: V_DS" at_most: 2.02 }
+  item { name: "M3: V_DS" at_most: 1.97 }
+  item { name: "M4: V_DS" at_most: 1.97 }
+  item { name: "M5: V_DS" at_most: 1.71 }
+  item { name: "M6: V_DS" at_most: 1.71 }
+  item { name: "M7: V_DS" at_most: 2.01 }
+  item { name: "M8: V_DS" at_most: 2.01 }
+  item { name: "M9: V_DS" at_most: 2.02 }
+}
+
+guideline_decline {
+  check: "hot_carriers"
+  pdk: "sky130A"
+  why: "least length as drawn, not yet weighed against hot-carrier aging (G21's "
+       "estimate, 2026-11-05)"
+  item { name: "M10: V_DS" at_most: 2.04 }
+  item { name: "M3: V_DS" at_most: 1.42 }
+  item { name: "M4: V_DS" at_most: 1.42 }
+  item { name: "M5: V_DS" at_most: 1.99 }
+  item { name: "M6: V_DS" at_most: 1.99 }
+  item { name: "M7: V_DS" at_most: 2.03 }
+  item { name: "M8: V_DS" at_most: 2.03 }
+  item { name: "M9: V_DS" at_most: 2.04 }
+}
+
+# The latch's NMOS, whose sources, off their body, stand further from
+# their tap row than the rows would stack one, which the source's distance
+# to its taps finds on gf180mcuD (GF180MCU's 14.3.4 item 3), and what
+# stands between, in both crossings.
+guideline_decline {
+  check: "source_tap_distance"
+  pdk: "gf180mcuD"
+  why: "the latch's row turns its sources and drains down to the vss2 tap row "
+       "below it, and the tracks of its sources, on M1.d and M10.d, and of its "
+       "drains, the outputs', with the outputs' jog across the axis, which the "
+       "stick diagram draws between them, stand in the gap, which the lowering "
+       "widens for them; above the latch stands the PMOS row; GF180MCU's latch-up "
+       "tap distance (LU.3 and LU.4, DF.13 and DF.14) still holds every point of "
+       "its diffusion, which tap_distance checks"
+  item { name: "M3" }
+  item { name: "M4" }
+}
+
+# The shallow Us of the PMOS row on gf180mcuD, one each, which the
+# U-shaped diffusion's check finds (GF180MCU's SH.6), and why the row keeps
+# them (README.md, "Dummy switches"): M9 and M10 at 0.5 um, one width with
+# the run, were measured through both layouts' sweeps.
+guideline_decline {
+  check: "u_shaped_diffusion"
+  pdk: "gf180mcuD"
+  why: "M7's first finger and MD7, one width, 0.5 um, stand between M9's 0.7 um "
+       "and M5's 2 um, a run of diffusion narrower than both, its walls 0.2 and "
+       "1.5 um deep: the two fingers of 0.5 um that M7 takes left this shallow U "
+       "where one finger of 1 um drew a deep one, MD7 0.5 um wide between it and "
+       "M5's 2 um (README.md, \"Dummy switches\"); M9 at 0.5 um, one width with "
+       "the run, leaves no U, but after layout its threshold scan is "
+       "nonmonotonic, a negative decision at a larger input than a positive one, "
+       "in both layouts, and every test after layout fails with it"
+  item { name: "M7/MD7" at_most: 1 }
+}
+
+guideline_decline {
+  check: "u_shaped_diffusion"
+  pdk: "gf180mcuD"
+  why: "M8's first finger and MD8, one width, 0.5 um, stand between M10's 0.7 um "
+       "and M6's 2 um, a run of diffusion narrower than both, its walls 0.2 and "
+       "1.5 um deep: the two fingers of 0.5 um that M8 takes left this shallow U "
+       "where one finger of 1 um drew a deep one, MD8 0.5 um wide between it and "
+       "M6's 2 um (README.md, \"Dummy switches\"); M10 at 0.5 um, one width with "
+       "the run, leaves no U, but after layout its threshold scan is "
+       "nonmonotonic, a negative decision at a larger input than a positive one, "
+       "in both layouts, and every test after layout fails with it"
+  item { name: "M8/MD8" at_most: 1 }
+}
+
+# Single cuts stated in the stick diagram (`strongarm.stk`), pinned by exact
+# count per net and cut layer.
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "gf180mcuD"
+  why: "MD9's and MD10's terminals, 0.7 um wide, as M9's and M10's, hold one "
+       "contact, and a net whose contacts keep one cut is stated whole; with "
+       "second cuts on its vias and the clock's, measured on the stick diagram's "
+       "cells, the cell is 333.6 um^2 rather than 314.0 um^2 and the four tracks' "
+       "343.8 rather than 324.2, of the 345 um^2 that the use allows, and a "
+       "decision's energy 1.829 rather than 1.785 pJ, 97 % of its budget"
+  item { name: "M1.d: contact" at_most: 3 }
+  item { name: "M1.d: via1" at_most: 7 }
+  item { name: "M1.d: via2" at_most: 5 }
+  item { name: "M10.d: contact" at_most: 3 }
+  item { name: "M10.d: via1" at_most: 7 }
+  item { name: "M10.d: via2" at_most: 5 }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "gf180mcuD"
+  why: "with second cuts on the clock's vias and M1.d's and M10.d's, measured on "
+       "the stick diagram's cells, the cell is 333.6 um^2 rather than 314.0 um^2 "
+       "and the four tracks' 343.8 rather than 324.2, of the 345 um^2 that the "
+       "use allows, and a decision's energy 1.829 rather than 1.785 pJ, 97 % of "
+       "its budget"
+  item { name: "clk: contact" at_most: 2 }
+  item { name: "clk: via1" at_most: 5 }
+  item { name: "clk: via2" at_most: 6 }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "gf180mcuD"
+  why: "MD7's and MD8's gate vias on clkb's track stand between the outputs' gate "
+       "accesses and the outputs' tracks: second cuts on the two nearest the "
+       "axis, measured on the stick diagram's cells, make the cell 321.2 um^2 "
+       "rather than 314.0 um^2, and the four tracks' 331.4 rather than 324.2"
+  item { name: "clkb: via1" at_most: 2 }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "gf180mcuD"
+  why: "second cuts on the outputs' vias, measured on the stick diagram's cells, "
+       "make the cell 335.4 um^2 rather than 314.0 um^2, and the four tracks' "
+       "345.75 um^2, past the 345 um^2 that the use allows"
+  item { name: "outn: contact" at_most: 4 }
+  item { name: "outn: via1" at_most: 6 }
+  item { name: "outn: via2" at_most: 6 target: "strongarm" }
+  item { name: "outn: via2" at_most: 8 target: "strongarm_four_tracks" }
+  item { name: "outp: contact" at_most: 4 }
+  item { name: "outp: via1" at_most: 6 }
+  item { name: "outp: via2" at_most: 6 target: "strongarm" }
+  item { name: "outp: via2" at_most: 8 target: "strongarm_four_tracks" }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "gf180mcuD"
+  why: "M9's and M10's sources, on vdd, are 0.7 um wide, as their fingers "
+       "(internal_reset), and hold one contact each"
+  item { name: "vdd: contact" at_most: 2 }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "gf180mcuD"
+  why: "the rows' contacts are no routing objects, so vdd, whose contacts at "
+       "M9's and M10's 0.7 um wide sources keep one cut, is stated whole, and its "
+       "vias keep one cut with them; drawn with two cuts at every via, measured "
+       "on the stick diagram's cells, both crossings pass DRC, LVS, matching, "
+       "symmetry, electromigration and the spec after layout, but this check "
+       "refuses the two single contacts that no statement then states"
+  item { name: "vdd: via1" at_most: 2 }
+  item { name: "vdd: via2" at_most: 6 }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "sky130A"
+  why: "with second cuts on M1.d's, M10.d's and the clock's vias, measured on the "
+       "stick diagram's cells, a decision's energy at sf, 125 C, is 504.7 fJ, "
+       "past the 503.75 fJ budget (495.3 fJ with one), and the four tracks' 506.3 "
+       "fJ"
+  item { name: "M1.d: via1" at_most: 8 }
+  item { name: "M1.d: via2" at_most: 5 }
+  item { name: "M10.d: via1" at_most: 8 }
+  item { name: "M10.d: via2" at_most: 5 }
+  item { name: "clk: mcon" at_most: 2 }
+  item { name: "clk: via1" at_most: 3 }
+  item { name: "clk: via2" at_most: 6 }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "sky130A"
+  target: "strongarm"
+  why: "with second cuts on the inputs' vias beside the clock's the extracted "
+       "threshold stands at 0.64 mV rather than 0.11 mV, 43 % rather than 7 % of "
+       "its limit, and a decision takes 549 rather than 531 ps; the four tracks' "
+       "crossing takes them at no cost"
+  item { name: "inn: via1" at_most: 1 }
+  item { name: "inn: via2" at_most: 1 }
+  item { name: "inp: via1" at_most: 1 }
+  item { name: "inp: via2" at_most: 1 }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "sky130A"
+  why: "second cuts on the outputs' vias, measured on the stick diagram's cells, "
+       "make the cell 171.4 um^2 rather than 159.9 um^2, and the four tracks' "
+       "183.0 rather than 168.2"
+  item { name: "outn: mcon" at_most: 2 }
+  item { name: "outn: via1" at_most: 5 }
+  item { name: "outn: via2" at_most: 6 target: "strongarm" }
+  item { name: "outn: via2" at_most: 8 target: "strongarm_four_tracks" }
+  item { name: "outp: mcon" at_most: 2 }
+  item { name: "outp: via1" at_most: 5 }
+  item { name: "outp: via2" at_most: 6 target: "strongarm" }
+  item { name: "outp: via2" at_most: 8 target: "strongarm_four_tracks" }
+}

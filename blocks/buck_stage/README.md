@@ -149,7 +149,7 @@ On gf180mcuD the statement makes the forward bias the block's: the voltage check
 finds `MN: forward V_DB` at 2.28 of its figure, stated, and passes it, and the
 layout draws Latchup_MK over MN's diffusion and rings its row twice, as the I/O
 rules ask (see [Layout](#layout)). Without the statement the check fails
-whatever `known_violations` lists: "MN: forward V_DB is forward-biased past its
+whatever the exceptions file lists: "MN: forward V_DB is forward-biased past its
 figure, which GF180MCU's 14.3 asks a block to state (ForwardBiased), marking its
 diffusion and ringing it". `framework_tests`'s `buck_stage_forward_bias_test`
 holds the block's report so, with the statement, without it and with one of MP's
@@ -182,9 +182,9 @@ GF180MCU's 3.63 V, at 1.1 of the supply, and 3.98 V, 1.10 of it, at 3.3 V; at
 most 0.05 V, keeps them past it for the rest of MN's on-time too, 49 % of a
 period in all. On sky130A they reach 2.62 V, 1.34 of the 1.95 V where its models
 are valid. GF180MCU gives no figure for a transient. The block lists `lx`'s
-overshoot on both PDKs (`_EXCURSIONS` in BUILD.bazel), with the reasons of
-blocks/voltages.bzl for a node that a body diode clamps. What would meet the
-figure instead, and why each isn't taken now:
+overshoot on both PDKs (`buck_stage_exceptions.txtpb`), with its reasons for a
+node that a body diode clamps. What would meet the figure instead, and why each
+isn't taken now:
 
 - **The 6 V devices**, whose 6.6 V the peak is within: the rows draw only core
   devices (layout.md, "Rows draw only core (thin-oxide) transistors"), so
