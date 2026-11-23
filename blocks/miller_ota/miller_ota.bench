@@ -8,7 +8,7 @@ swing = (output_high - output_low) * r().feedback_capacitance / r().sampling_cap
 edge = r().max_settling_time * 0.01
 
 follower = fixture(
-    parameters = {"output_level": "V"},
+    parameters = [output_level := parameter("V")],
     drawing = r"""
    [vdd]   [ibias]   [inp]    [out]    [out]     [fb]    [inn]
      |        |        |        |        |         |        |

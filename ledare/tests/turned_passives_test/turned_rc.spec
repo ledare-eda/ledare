@@ -3,7 +3,7 @@ spec(
     no_activity = "its current is its driver's signal",
     tests = {
         "cutoff": test(
-            measures = {"response": bench().response},
+            measures = [response := bench().response],
             expect = [
                 between(response.bandwidth, q("10 MHz"), q("10000 MHz"), label = "cutoff"),
                 within(

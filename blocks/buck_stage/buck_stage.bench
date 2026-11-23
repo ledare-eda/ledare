@@ -9,7 +9,7 @@ ng_rises = pg_rises + edge + dead
 ng_falls = ng_rises + low
 
 conducting = fixture(
-    parameters = {"gate": "V"},
+    parameters = [gate := parameter("V")],
     drawing = r"""
    [vdd]     [pg]      [ng]      [lx]
      |         |         |         |

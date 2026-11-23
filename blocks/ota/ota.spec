@@ -21,7 +21,7 @@ spec(
     tests = {
         "frequency_response": test(
             conditions = pvt,
-            measures = {"dc_gain": bench().dc_gain, "loop": bench().loop},
+            measures = [dc_gain := bench().dc_gain, loop := bench().loop],
             expect = [
                 at_least(
                     dc_gain.dc_gain,
@@ -43,7 +43,7 @@ spec(
         ),
         "operating_point": test(
             conditions = pvt,
-            measures = {"supply_current": bench().supply_current, "offset": bench().offset},
+            measures = [supply_current := bench().supply_current, offset := bench().offset],
             expect = [
                 within_relative(
                     supply_current.currents["VDD"],
@@ -67,7 +67,7 @@ spec(
         ),
         "output_swing": test(
             conditions = pvt,
-            measures = {"curve": bench().transfer_curve},
+            measures = [curve := bench().transfer_curve],
             expect = [
                 at_least(
                     curve.high,
@@ -87,7 +87,7 @@ spec(
             doc = "The area of the layout that the layout generator draws.",
         ),
         "offset": test(
-            measures = {"offsets": monte_carlo(bench().offset, samples = 50)},
+            measures = [offsets := monte_carlo(bench().offset, samples = 50)],
             expect = [
                 at_most(3 * sigma(offsets.offset), r().max_offset_3sigma, label = "offset_3sigma"),
                 at_most(
@@ -103,7 +103,7 @@ spec(
         ),
         "noise": test(
             conditions = pvt,
-            measures = {"noise": bench().noise},
+            measures = [noise := bench().noise],
             expect = [at_most(noise.output_noise, r().max_output_noise, label = "output_noise")],
             doc = "The rms noise that the follower in use leaves on its load.",
         ),

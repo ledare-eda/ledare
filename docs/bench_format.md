@@ -85,16 +85,22 @@ and names follow Stick's rule
   and in both `schematic().mosfets["M0"].multiplier`, the block's source
   schematic.
 - A keyword stands before `=` inside a call: `ground = "vss"`.
-- Any other bare name is one that the file binds: a formula, `half_supply`, a
-  fixture, `follower`, a fixture's parameter, `common_mode`, or a test's
-  measure, `loop`; one bare name means one thing in a file, so no fixture's
-  parameter or measure is named as a formula. So no word of the format's is
-  reserved: a measure may be named `layout` or `max`, as `layout.area` reads the
-  measure and `layout().area` the layout. Python's own words, `if`, `in`,
-  `class`, `None`, are no names, as written or as their characters normalize
-  (`ｉｆ` reads as `if`); soft keywords, `match`, `case`, `type`, are.
+- Any other bare name is one that the file binds, and is written bare where it
+  binds it: a formula, `half_supply = ...`, and a fixture, `follower = ...`, at
+  the top; a fixture's parameter, `common_mode := parameter("V")`, and a test's
+  measure, `loop := bench().loop`, labelled where they stand, as Stick labels a
+  thing ([stick_format.md, Labels](stick_format.md#labels-and-formulas-names)).
+  A fixture's parameter is read in its fixture and a measure in its test, so two
+  tests may each name a measure `curve`; but one bare name means one thing in a
+  file, so no fixture's parameter or measure is named as a formula. So no word
+  of the format's is reserved: a measure may be named `layout` or `max`, as
+  `layout.area` reads the measure and `layout().area` the layout. Python's own
+  words, `if`, `in`, `class`, `None`, are no names, as written or as their
+  characters normalize (`ｉｆ` reads as `if`); soft keywords, `match`, `case`,
+  `type`, are.
 - A quoted string is a net, an element or a fixed value: `"out"`, `"VIN"`,
-  `"tt"`. A dict's key names an element, a measurement, a test, a measure, a DC
+  `"tt"`. A dict's key names what no expression reads by a bare name: an
+  element, a measurement, which a spec reads as `bench().offset`, a test, a DC
   state or an activity.
 
 Everything that a value computes is an expression of quantities, which the
@@ -288,8 +294,9 @@ follower = fixture(
   parameters and requirements, `p().x` and `r().x`, and the bench's formulas.
 - A drawing is a raw string, `r"""..."""`, as the formatter writes it; one that
   isn't raw reads where it holds no `\`.
-- A fixture may take parameters of its own, each with its dimension, which its
-  values read by name, `parameters = {"common_mode": "V"}`, and a use gives:
+- A fixture may take parameters of its own, each labelled with its name and
+  stating its dimension, which its values read by name,
+  `parameters = [common_mode := parameter("V")]`, and a use gives:
   `testbench(open_loop, common_mode = half_supply)` in place of `open_loop`.
   `testbench(...)` is no entry, so each of its keywords is a parameter of its
   fixture's, a `doc` too.
@@ -399,7 +406,7 @@ spec(
     tests = {
         "frequency_response": test(
             conditions = corners() * temperatures(-40, 27, 125),
-            measures = {"dc_gain": bench().dc_gain, "loop": bench().loop},
+            measures = [dc_gain := bench().dc_gain, loop := bench().loop],
             expect = [at_least(dc_gain.dc_gain, r().min_dc_gain, label = "dc_gain")],
         ),
     },
@@ -426,9 +433,11 @@ spec(
   which prints broken before a `+` where a line doesn't hold it. A sum isn't
   written inside a product, `a * (b + c)`: bind it to a formula, and multiply by
   its name. An axis of the block's own is swept where every product sweeps it.
-- Its `measures` name what it reads of the bench, each by a name of the test's
-  own: `bench().dc_gain`, `monte_carlo(bench().offset, samples = 50)` or
-  `gradients(bench().offset)`.
+- Its `measures` are what it reads of the bench, each labelled with the name
+  that its expectations read it by: `dc_gain := bench().dc_gain`,
+  `offsets := monte_carlo(bench().offset, samples = 50)` or
+  `cases := gradients(bench().offset)`. A measure's name is its test's: another
+  test may name its own measure so.
 - Its conditions and its expressions read the spec's formulas (Formulas).
 - Its expectations are `at_least(value, limit, ...)`, `at_most`,
   `between(value, low, high, ...)`, `within(value, target, tolerance, ...)`,
@@ -541,7 +550,7 @@ spec(
     tests = {
         "ratio": test(
             conditions = pvt * sweep("iin", q("5e-6 A"), q("20e-6 A")),
-            measures = {"mirror": bench().swept_input},
+            measures = [mirror := bench().swept_input],
             expect = [
                 within_relative(
                     mirror.currents["VOUT"] / condition()["iin"],
@@ -722,8 +731,10 @@ to their canonical texts, as `//blocks/ota:ota_format_test` does the OTA's.
   `activities`, `conditions`, `measures` or `steered`, `typical = False`, and a
   `testbench(...)` that gives no parameter. An activity's `steered` is a string
   where it is one port, as a DC state's is, else a list.
-- A dict keeps the model's order and isn't sorted: an element's order is the
-  netlist's, and a test's, a measure's and an expectation's the report's.
+- A dict or a list keeps the model's order and isn't sorted: an element's order
+  is the netlist's, and a test's, a measure's and an expectation's the report's.
+  A label stands before its value, `curve := bench().transfer_curve`, with a
+  space on each side of `:=`.
 - An expression prints from the tree that Ruff's parser reads of it, so that its
   order of evaluation, and so the doubles that it gives, are kept: an operator
   between spaces, `q("1 V") + q("2 V")`, a sign against its operand, `-x`, and

@@ -145,8 +145,9 @@ message Bench {
 message Fixture {
   string name = 1;
   Place place = 2;
-  // What it takes of its own, each a name and a dimension, which its
-  // elements' values read by name and each use of it gives.
+  // What it takes of its own, each a name and a dimension,
+  // `parameters = [common_mode := parameter("V")]`, which its elements'
+  // values read by name and each use of it gives.
   repeated FixtureParameter parameters = 3;
   Drawing drawing = 4;
   // The drawn net that is the circuit's ground, as "vss".
@@ -401,7 +402,8 @@ message Test {
   // conditions after those before it, as a formula's `Conditions.added`;
   // none beside no conditions.
   repeated Conditions added = 7;
-  // What it reads of the bench, each by a name of its own.
+  // What it reads of the bench, each labelled with a name of its own,
+  // `measures = [curve := bench().transfer_curve]`.
   repeated Measure measures = 4;
   repeated Expectation expectations = 5;
   string doc = 6;

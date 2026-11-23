@@ -7,9 +7,10 @@
 //! broken after its opening bracket, one element to a line with a trailing
 //! comma. `fixture`, `bench`, `spec` and `test` are always broken, and so
 //! are the dicts of a fixture's elements, a bench's measurements and a
-//! spec's DC states, activities and tests. A dict keeps the model's order:
-//! an element's is its netlist's, and a test's, a measure's and an
-//! expectation's its report's.
+//! spec's DC states, activities and tests. A dict or a list keeps the
+//! model's order: an element's is its netlist's, and a test's, a measure's
+//! and an expectation's its report's. A test's measures and a fixture's
+//! parameters are lists of labels, `curve := bench().transfer_curve`.
 //!
 //! An expression, which the model holds as its text, prints from the tree
 //! that Ruff's parser reads of it, as the reader reads it, with the
@@ -296,6 +297,8 @@ fn charges(p: &P, charged: usize, found: &mut Vec<(Place, String)>) {
             charges(value, charged, found);
             charges(index, charged + 1, found);
         }
+        // A label's `:=` is charged nothing, as a dict entry's `:`.
+        P::Label(_, value) => charges(value, charged, found),
         P::Expression(x, place) => {
             if let Some((_, message)) =
                 read::bounded(&flat_x(x), Mode::ParenthesizedExpression, charged, None)
@@ -511,6 +514,9 @@ enum P {
     },
     /// `value[index]`, a table's dict and its key.
     Indexed(Box<P>, Box<P>),
+    /// `name := value`, an entry labelled with its name where it stands, a
+    /// test's measure or a fixture's parameter.
+    Label(String, Box<P>),
     /// An expression, and where its model stands.
     Expression(X, Place),
     /// A name or a literal, which is never broken; a drawing's lines too.
@@ -565,6 +571,7 @@ fn forced(p: &P) -> bool {
             (*force && !entries.is_empty()) || entries.iter().any(|(_, value)| forced(value))
         }
         P::Indexed(value, index) => forced(value) || forced(index),
+        P::Label(_, value) => forced(value),
         P::Prose(value) => {
             #[cfg(test)]
             if AS_WRITTEN.get() {
@@ -634,6 +641,7 @@ fn fmt(p: &P, indent: &str, prefix: &str, suffix: &str) -> Vec<String> {
         P::Indexed(value, index) => {
             fmt(value, indent, prefix, &format!("[{}]{suffix}", flat(index)))
         }
+        P::Label(name, value) => fmt(value, indent, &format!("{prefix}{name} := "), suffix),
         P::Expression(x, _) => lay_out(x, indent, prefix, suffix),
         // A prose string that doesn't fit on its line or holds a paragraph
         // break, where its block reads back as it.
@@ -676,6 +684,7 @@ fn flat(p: &P) -> String {
                 .join(", ")
         ),
         P::Indexed(value, index) => format!("{}[{}]", flat(value), flat(index)),
+        P::Label(name, value) => format!("{name} := {}", flat(value)),
         P::Expression(x, _) => flat_x(x),
         P::Text(text) => text.clone(),
         P::Prose(value) => quote(value),
@@ -1106,13 +1115,16 @@ fn fixture_use(used: &FixtureUse, file: File) -> P {
 
 fn fixture(fixture: &Fixture) -> P {
     let parameters = (!fixture.parameters.is_empty()).then(|| {
-        dict(
+        P::List(
             fixture
                 .parameters
                 .iter()
-                .map(|parameter| (quote(&parameter.name), string(&parameter.dimension)))
+                .map(|parameter| {
+                    let declared =
+                        call("parameter", vec![string(&parameter.dimension)], Vec::new());
+                    P::Label(parameter.name.clone(), Box::new(declared))
+                })
                 .collect(),
-            false,
         )
     });
     let elements = fixture
@@ -1339,12 +1351,11 @@ fn test(test: &Test) -> P {
         P::Expression(x, place)
     });
     let measures = (!test.measures.is_empty()).then(|| {
-        dict(
+        P::List(
             test.measures
                 .iter()
-                .map(|read| (quote(&read.name), measure(read)))
+                .map(|read| P::Label(read.name.clone(), Box::new(measure(read))))
                 .collect(),
-            false,
         )
     });
     broken(

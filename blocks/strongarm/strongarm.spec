@@ -112,7 +112,7 @@ spec(
     tests = {
         "decisions": test(
             conditions = decisions,
-            measures = {"cycles": bench().decisions},
+            measures = [cycles := bench().decisions],
             expect = [
                 is_true(every(cycles.cycles.decided), label = "correct_decisions"),
                 at_most(
@@ -148,7 +148,7 @@ spec(
         ),
         "late_clkb": test(
             conditions = decisions,
-            measures = {"cycles": bench().late_clkb},
+            measures = [cycles := bench().late_clkb],
             expect = [is_true(every(cycles.cycles.decided), label = "correct_decisions_late_clkb")],
             doc = """
                 With clkb as late as the clock generator may make it, against the clock's edges,
@@ -165,7 +165,7 @@ spec(
         ),
         "systematic_offset": test(
             conditions = systematic,
-            measures = {"bracket": bench().threshold},
+            measures = [bracket := bench().threshold],
             expect = [
                 at_least(bracket.lower, -r().max_systematic_offset, label = "threshold_lower"),
                 at_most(bracket.upper, r().max_systematic_offset, label = "threshold_upper"),
@@ -178,7 +178,7 @@ spec(
             """,
         ),
         "offset": test(
-            measures = {"offsets": monte_carlo(bench().offset, samples = 30)},
+            measures = [offsets := monte_carlo(bench().offset, samples = 30)],
             expect = [
                 at_most(3 * sigma(offsets.offset), r().max_offset_3sigma, label = "offset_3sigma"),
                 at_most(abs(mean(offsets.offset)), r().max_mean_offset, label = "offset_mean"),
@@ -192,7 +192,7 @@ spec(
             """,
         ),
         "gradient": test(
-            measures = {"cases": gradients(bench().regeneration)},
+            measures = [cases := gradients(bench().regeneration)],
             expect = [
                 at_most(
                     threshold_sensitivity(cases.offset),

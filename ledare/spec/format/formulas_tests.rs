@@ -1017,8 +1017,8 @@ fn a_table_chooses_its_case_by_an_axis_of_the_blocks_own() {
                     &format!("supplies(0.9, 1.1) * passive_corners() * sweep(\"case\", {values}),"),
                 ),
                 (
-                    "\"levels\": bench().levels}",
-                    "\"levels\": bench().levels, \"swing\": bench().swing}",
+                    "levels := bench().levels]",
+                    "levels := bench().levels, swing := bench().swing]",
                 ),
             ],
         )

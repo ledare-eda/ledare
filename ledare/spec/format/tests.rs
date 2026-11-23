@@ -36,7 +36,7 @@ pub(crate) const BENCH: &str = r#"buffer = fixture(
 )
 
 biased = fixture(
-    parameters = {"level": "V"},
+    parameters = [level := parameter("V")],
     drawing = r"""
    [vdd]    [inp]    [out]
      |        |        |
@@ -89,7 +89,7 @@ pub(crate) const SPEC: &str = r#"spec(
     tests = {
         "response": test(
             conditions = corners("tt", "ss") * temperatures(-40, 125) * supplies(0.9, 1.1) * passive_corners(),
-            measures = {"response": bench().response, "levels": bench().levels},
+            measures = [response := bench().response, levels := bench().levels],
             expect = [
                 at_least(response.dc_gain, r().min_gain, label = "gain"),
                 between(
@@ -108,10 +108,10 @@ pub(crate) const SPEC: &str = r#"spec(
             ],
         ),
         "offset": test(
-            measures = {
-                "offsets": monte_carlo(bench().offset, samples = 30),
-                "cases": gradients(bench().offset),
-            },
+            measures = [
+                offsets := monte_carlo(bench().offset, samples = 30),
+                cases := gradients(bench().offset),
+            ],
             expect = [
                 at_most(3 * sigma(offsets.offset), r().max_offset, label = "offset_3sigma"),
                 at_most(
@@ -124,11 +124,11 @@ pub(crate) const SPEC: &str = r#"spec(
             ],
         ),
         "settled": test(
-            measures = {
-                "step": bench().settling,
-                "steps": monte_carlo(bench().settling, samples = 30),
-                "shifts": gradients(bench().settling),
-            },
+            measures = [
+                step := bench().settling,
+                steps := monte_carlo(bench().settling, samples = 30),
+                shifts := gradients(bench().settling),
+            ],
             expect = [at_most(step.kick, r().max_offset, label = "kick")],
         ),
     },
@@ -494,6 +494,46 @@ fn a_call_takes_its_words_arguments() {
 }
 
 #[test]
+fn measures_and_a_fixture_s_parameters_are_labelled_where_they_stand() {
+    // Each is read by its bare name, so it is named bare where it stands,
+    // as Stick labels a thing; a dict, the form of an earlier version, is
+    // refused with what to write now.
+    assert_eq!(
+        spec_with(
+            "[response := bench().response, levels := bench().levels]",
+            "{\"response\": bench().response, \"levels\": bench().levels}"
+        ),
+        [
+            "spec:8:24: measures are labelled where they stand, in a list, each name bare before :=: write \"response\": bench().response as response := bench().response, and the braces as brackets"
+        ]
+    );
+    assert_eq!(
+        bench_with("[level := parameter(\"V\")]", "{\"level\": \"V\"}"),
+        [
+            "bench:23:18: a fixture's parameters are labelled where they stand, in a list, each name bare before :=: write \"level\": \"V\" as level := parameter(\"V\"), and the braces as brackets"
+        ]
+    );
+    assert_eq!(
+        spec_with("levels := bench().levels]", "bench().levels]"),
+        [
+            "spec:8:55: each of measures is labelled with its name, as curve := bench().transfer_curve"
+        ]
+    );
+    assert_eq!(
+        spec_with("levels := bench().levels]", "response := bench().levels]"),
+        ["spec:8:55: measures has response twice"]
+    );
+    assert_eq!(
+        bench_with("level := parameter(\"V\")", "level := \"V\""),
+        ["bench:23:28: parameter level is parameter(...)"]
+    );
+    assert_eq!(
+        bench_with("parameter(\"V\")", "parameter(\"V\", \"A\")"),
+        ["bench:23:43: parameter takes one argument by position"]
+    );
+}
+
+#[test]
 fn names_are_read_once_and_of_their_kinds() {
     assert_eq!(
         bench_with("\"CL\": capacitor", "\"Cl\": capacitor"),
@@ -512,18 +552,18 @@ fn names_are_read_once_and_of_their_kinds() {
     // No name is reserved: a word stands before `(`, with its brackets, and
     // a bare name is one that the file binds, a word's too.
     let bench = BENCH
-        .replace("{\"level\": \"V\"}", "{\"layout\": \"V\"}")
+        .replace("level := parameter(\"V\")", "layout := parameter(\"V\")")
         .replace("vsource(level)", "vsource(layout)")
         .replace("biased, level =", "biased, layout =");
     let spec = SPEC
-        .replace("\"offsets\": monte_carlo", "\"mean\": monte_carlo")
+        .replace("offsets := monte_carlo", "mean := monte_carlo")
         .replace("sigma(offsets.offset)", "sigma(mean.offset)")
-        .replace("\"cases\": gradients", "\"layout\": gradients")
+        .replace("cases := gradients", "layout := gradients")
         .replace(
             "threshold_sensitivity(cases.offset)",
             "threshold_sensitivity(layout.offset)",
         )
-        .replace("\"levels\": bench().levels", "\"max\": bench().levels")
+        .replace("levels := bench().levels", "max := bench().levels")
         .replace("levels.currents", "max.currents")
         .replace("levels.voltages", "max.voltages");
     assert_eq!(diagnostics(&bench, &spec), Vec::<String>::new());
@@ -846,7 +886,10 @@ fn python_s_own_words_are_no_names() {
     for (old, new) in [
         ("buffer = fixture(", "ｉｆ = fixture("),
         ("\"offset\": amplifier_offset", "\"in\": amplifier_offset"),
-        ("{\"level\": \"V\"}", "{\"class\": \"V\"}"),
+        (
+            "level := parameter(\"V\")",
+            "ｃｌａｓｓ := parameter(\"V\")",
+        ),
         ("amplifier_offset(buffer", "ｃｌａｓｓ(buffer"),
         ("amplifier_offset(buffer", "amplifier_offset(ｉｆ"),
         ("inp = \"inp\"", "ｉｎ = \"inp\""),
@@ -857,7 +900,7 @@ fn python_s_own_words_are_no_names() {
     }
     for (old, new) in [
         ("\"response\": test(", "\"if\": test("),
-        ("\"offsets\": monte_carlo", "\"for\": monte_carlo"),
+        ("offsets := monte_carlo", "ｆｏｒ := monte_carlo"),
         ("\"buffer\": dc_state", "\"while\": dc_state"),
         ("bench().offset", "bench().ｉｆ"),
         ("response.dc_gain", "response.ｉｆ"),
@@ -867,11 +910,11 @@ fn python_s_own_words_are_no_names() {
     // A fixture bound to a soft keyword, and a measure so named, read and
     // check.
     let bench = BENCH
-        .replace("{\"level\": \"V\"}", "{\"type\": \"V\"}")
+        .replace("level := parameter(\"V\")", "type := parameter(\"V\")")
         .replace("vsource(level)", "vsource(type)")
         .replace("biased, level =", "biased, type =");
     let spec = SPEC
-        .replace("\"offsets\": monte_carlo", "\"match\": monte_carlo")
+        .replace("offsets := monte_carlo", "match := monte_carlo")
         .replace("sigma(offsets.offset)", "sigma(match.offset)");
     assert_eq!(diagnostics(&bench, &spec), Vec::<String>::new());
 }
@@ -3017,7 +3060,7 @@ fn a_fixture_s_parameter_named_doc_is_given_as_any_other() {
     // `doc` is an entry's keyword, and testbench(...) is no entry: each of
     // its keywords is its fixture's parameter.
     let bench = BENCH
-        .replace("{\"level\": \"V\"}", "{\"doc\": \"V\"}")
+        .replace("level := parameter(\"V\")", "doc := parameter(\"V\")")
         .replace("vsource(level)", "vsource(doc)")
         .replace("biased, level =", "biased, doc =");
     let spec = replaced(
@@ -3709,9 +3752,9 @@ fn a_statistic_reads_an_expression_of_its_populations_figures() {
     let two = replaced(
         &replaced(
             SPEC,
-            r#""offsets": monte_carlo(bench().offset, samples = 30),"#,
-            r#""offsets": monte_carlo(bench().offset, samples = 30),
-                "others": monte_carlo(bench().offset, samples = 30),"#,
+            r#"offsets := monte_carlo(bench().offset, samples = 30),"#,
+            r#"offsets := monte_carlo(bench().offset, samples = 30),
+                others := monte_carlo(bench().offset, samples = 30),"#,
         ),
         SPREAD,
         r#"at_most(3 * sigma(offsets.offset - others.offset), r().max_offset, label = "offset_3sigma")"#,
@@ -3726,9 +3769,9 @@ fn a_statistic_reads_an_expression_of_its_populations_figures() {
     let one = replaced(
         &replaced(
             SPEC,
-            r#""offsets": monte_carlo(bench().offset, samples = 30),"#,
-            r#""offsets": monte_carlo(bench().offset, samples = 30),
-                "single": bench().offset,"#,
+            r#"offsets := monte_carlo(bench().offset, samples = 30),"#,
+            r#"offsets := monte_carlo(bench().offset, samples = 30),
+                single := bench().offset,"#,
         ),
         SPREAD,
         r#"at_most(3 * sigma(offsets.offset - single.offset), r().max_offset, label = "offset_3sigma")"#,
@@ -3777,7 +3820,7 @@ fn swept_bench() -> String {
 /// the level besides.
 const SWEPT: &str = r#"        "swing": test(
             conditions = corners("tt") * sweep("level", q("0.5 V"), q("900 mV")),
-            measures = {"swing": bench().swing},
+            measures = [swing := bench().swing],
             expect = [at_most(swing.high, condition()["level"] * 2, label = "high")],
         ),
 "#;
@@ -3834,7 +3877,7 @@ fn an_axis_reads_through_formulas_and_formulas_of_conditions_sweep_it() {
         spec_testing(
             r#"        "swing": test(
             conditions = corners("tt") * sweeps,
-            measures = {"swing": bench().swing},
+            measures = [swing := bench().swing],
             expect = [at_most(swing.high, twice, label = "high")],
         ),
 "#
@@ -3992,7 +4035,7 @@ fn an_axis_is_read_only_where_a_test_sweeps_it() {
     );
     // A test measures an instance that reads it, and doesn't sweep it.
     let unswept = r#"        "unswept": test(
-            measures = {"swing": bench().swing},
+            measures = [swing := bench().swing],
             expect = [at_most(swing.high, q("1 V"), label = "high")],
         ),
 "#;

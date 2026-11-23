@@ -28,7 +28,7 @@ spec(
     tests = {
         "high_side_drop": test(
             conditions = pvt,
-            measures = {"high": bench().high_side_drop},
+            measures = [high := bench().high_side_drop],
             expect = [
                 at_least(
                     condition().vdd - high.voltages["lx"],
@@ -58,7 +58,7 @@ spec(
         ),
         "low_side_drop": test(
             conditions = pvt,
-            measures = {"low": bench().low_side_drop},
+            measures = [low := bench().low_side_drop],
             expect = [
                 at_least(-low.voltages["lx"], q("0 V"), label = "drop"),
                 at_most(
@@ -77,7 +77,7 @@ spec(
         ),
         "switching": test(
             conditions = corners() * temperatures(-40, 125) * supplies(0.9, 1.1),
-            measures = {"switching": bench().switching},
+            measures = [switching := bench().switching],
             expect = [
                 between(
                     switching.undershoot,

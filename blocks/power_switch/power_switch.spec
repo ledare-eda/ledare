@@ -18,7 +18,7 @@ spec(
     tests = {
         "drop": test(
             conditions = pvt,
-            measures = {"on": bench().drop},
+            measures = [on := bench().drop],
             expect = [
                 at_least(
                     condition().vdd - on.voltages["vvdd"],
@@ -48,7 +48,7 @@ spec(
         ),
         "off_current": test(
             conditions = pvt,
-            measures = {"off": bench().off_current},
+            measures = [off := bench().off_current],
             expect = [
                 at_least(-off.currents["LOAD"], q("0 A"), label = "off_current"),
                 at_most(
@@ -65,7 +65,7 @@ spec(
         ),
         "gate_energy": test(
             conditions = corners() * temperatures(-40, 125),
-            measures = {"gate": bench().gate_energy},
+            measures = [gate := bench().gate_energy],
             expect = [
                 at_least(gate.energy, q("0 J"), label = "energy"),
                 at_most(gate.energy, r().max_gate_energy, label = "energy_budget"),

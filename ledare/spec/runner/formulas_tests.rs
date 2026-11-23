@@ -264,7 +264,7 @@ fn a_literal_formula_reads_as_its_literal_inside_a_statistic() {
     let test = |value: &str, unit: &str| {
         spec_text(&format!(
             r#""mismatch": test(
-            measures = {{"gains": monte_carlo(bench().gain, samples = 3)}},
+            measures = [gains := monte_carlo(bench().gain, samples = 3)],
             expect = [at_most({value}, q("1000 {unit}"), label = "x")],
         ),"#
         ))

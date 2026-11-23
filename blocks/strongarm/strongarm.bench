@@ -6,7 +6,11 @@ offset_common_mode = 0.5 * condition().vdd
 decided_common_mode = condition()["common_mode"] * condition().vdd
 
 clocked = fixture(
-    parameters = {"difference": "V", "common_mode": "V", "clkb_delay": "s"},
+    parameters = [
+        difference := parameter("V"),
+        common_mode := parameter("V"),
+        clkb_delay := parameter("s"),
+    ],
     drawing = r"""
    [vdd]     [clk]     [clkb]    [inp]     [inn]     [outp]    [outn]
      |         |         |         |         |         |         |

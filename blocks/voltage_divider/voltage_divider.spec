@@ -27,7 +27,7 @@ spec(
     tests = {
         "ratio": test(
             conditions = pvt,
-            measures = {"divider": bench().divider},
+            measures = [divider := bench().divider],
             expect = [
                 within_relative(
                     divider.voltages["out"] / condition().vdd,
@@ -44,7 +44,7 @@ spec(
             doc = "The ratio over corners and temperatures, without mismatch.",
         ),
         "ratio_spread": test(
-            measures = {"dividers": monte_carlo(bench().divider, samples = 64)},
+            measures = [dividers := monte_carlo(bench().divider, samples = 64)],
             expect = [
                 at_most(
                     3 * sigma(dividers.voltages["out"] / condition().vdd) / target,
@@ -67,12 +67,12 @@ spec(
         ),
         "current": test(
             conditions = pvt,
-            measures = {"divider": bench().divider},
+            measures = [divider := bench().divider],
             expect = [at_most(divider.currents["VIN"], r().max_current, label = "current_budget")],
             doc = "The current that the divider draws from its input, the supply.",
         ),
         "resistance": test(
-            measures = {"divider": bench().divider},
+            measures = [divider := bench().divider],
             expect = [
                 within_relative(
                     condition().vdd / divider.currents["VIN"],

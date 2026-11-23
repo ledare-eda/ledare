@@ -29,7 +29,7 @@ spec(
         ),
         "ratios": test(
             conditions = pvt,
-            measures = {"point": bench().operating_point},
+            measures = [point := bench().operating_point],
             expect = [
                 within_relative(
                     each(point.ratios),
@@ -57,7 +57,7 @@ spec(
         ),
         "output_step": test(
             conditions = sweep("step_direction", q("-1 1"), q("1 1")),
-            measures = {"response": bench().output_step},
+            measures = [response := bench().output_step],
             expect = [
                 at_most(response.bias_kick, r().max_step_kick, label = "step_ibias_kick"),
                 at_most(
@@ -103,7 +103,7 @@ spec(
         ),
         "output_range": test(
             conditions = pvt,
-            measures = {"curve": bench().output_curve},
+            measures = [curve := bench().output_curve],
             expect = [
                 at_most(
                     each(curve.outputs.low),
@@ -124,7 +124,7 @@ spec(
         ),
         "matching": test(
             conditions = matching,
-            measures = {"points": monte_carlo(bench().operating_point, samples = 100)},
+            measures = [points := monte_carlo(bench().operating_point, samples = 100)],
             expect = [
                 at_most(
                     each(3 * sigma(points.normalized_ratios)),
@@ -142,7 +142,7 @@ spec(
             """,
         ),
         "gradient": test(
-            measures = {"cases": gradients(bench().operating_point)},
+            measures = [cases := gradients(bench().operating_point)],
             expect = [
                 at_most(
                     each(threshold_sensitivity(cases.normalized_ratios)),

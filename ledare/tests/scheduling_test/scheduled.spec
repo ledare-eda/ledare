@@ -13,7 +13,7 @@ spec(
             """,
         ),
         "statistic": test(
-            measures = {"currents": monte_carlo(bench().current, samples = 12)},
+            measures = [currents := monte_carlo(bench().current, samples = 12)],
             expect = [
                 at_most(3 * sigma(currents.currents["VA"]), q("3e-5 A"), label = "spread_3sigma"),
             ],
@@ -24,10 +24,10 @@ spec(
         ),
         "keyed_statistic": test(
             conditions = temperatures(-40, 40, 125),
-            measures = {
-                "currents": monte_carlo(bench().current, samples = 5),
-                "nominal": bench().current,
-            },
+            measures = [
+                currents := monte_carlo(bench().current, samples = 5),
+                nominal := bench().current,
+            ],
             expect = [
                 at_most(3 * sigma(currents.currents["VA"]), q("3e-5 A"), label = "spread_3sigma"),
                 within(
@@ -48,7 +48,7 @@ spec(
             """,
         ),
         "shared_statistic": test(
-            measures = {"currents": monte_carlo(bench().current, samples = 12)},
+            measures = [currents := monte_carlo(bench().current, samples = 12)],
             expect = [
                 at_most(3 * sigma(currents.currents["VA"]), q("3e-5 A"), label = "spread_3sigma"),
             ],

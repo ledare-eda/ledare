@@ -46,7 +46,7 @@ spec(
     tests = {
         "frequency_response": test(
             conditions = pvt,
-            measures = {"open_loop": bench().open_loop},
+            measures = [open_loop := bench().open_loop],
             expect = [
                 at_least(
                     open_loop.dc_gain,
@@ -79,7 +79,7 @@ spec(
         ),
         "operating_point": test(
             conditions = pvt,
-            measures = {"op": bench().operating_point, "offset": bench().offset},
+            measures = [op := bench().operating_point, offset := bench().offset],
             expect = [
                 within_relative(
                     op.currents["VDD"],
@@ -111,7 +111,7 @@ spec(
         ),
         "output_swing": test(
             conditions = pvt,
-            measures = {"low": bench().open_loop_low, "high": bench().open_loop_high},
+            measures = [low := bench().open_loop_low, high := bench().open_loop_high],
             expect = [
                 at_least(low.dc_gain, min_dc_gain, label = "dc_gain_at_output_low"),
                 at_least(high.dc_gain, min_dc_gain, label = "dc_gain_at_output_high"),
@@ -120,7 +120,7 @@ spec(
         ),
         "settling": test(
             conditions = pvt,
-            measures = {"stage": bench().settling},
+            measures = [stage := bench().settling],
             expect = [
                 at_most(
                     stage.settling_rising,
@@ -139,7 +139,7 @@ spec(
             """,
         ),
         "offset": test(
-            measures = {"offsets": monte_carlo(bench().offset, samples = 50)},
+            measures = [offsets := monte_carlo(bench().offset, samples = 50)],
             expect = [
                 at_most(
                     3 * sigma(offsets.offset),
@@ -162,7 +162,7 @@ spec(
             """,
         ),
         "gradient": test(
-            measures = {"cases": gradients(bench().offset)},
+            measures = [cases := gradients(bench().offset)],
             expect = [
                 at_most(
                     threshold_sensitivity(cases.offset),

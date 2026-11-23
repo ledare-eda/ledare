@@ -23,7 +23,7 @@ spec(
     tests = {
         "static_levels": test(
             conditions = corners() * temperatures(-40, 125) * supplies(0.9, 1.1),
-            measures = {"curve": bench().transfer_curve},
+            measures = [curve := bench().transfer_curve],
             expect = [
                 at_most(curve.low, 0.05 * condition().vdd, label = "output_low"),
                 at_least(curve.high, 0.95 * condition().vdd, label = "output_high"),
@@ -38,7 +38,7 @@ spec(
         ),
         "delay": test(
             conditions = corners(),
-            measures = {"delays": bench().propagation_delay, "energy": bench().energy_per_cycle},
+            measures = [delays := bench().propagation_delay, energy := bench().energy_per_cycle],
             expect = [
                 at_most(delays.rising, r().max_delay, label = "rising_delay"),
                 at_most(delays.falling, r().max_delay, label = "falling_delay"),

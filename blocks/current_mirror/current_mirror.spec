@@ -17,7 +17,7 @@ spec(
     tests = {
         "ratio": test(
             conditions = pvt * sweep("iin", q("5e-6 A"), q("20e-6 A")),
-            measures = {"mirror": bench().swept_input},
+            measures = [mirror := bench().swept_input],
             expect = [
                 within_relative(
                     mirror.currents["VOUT"] / condition()["iin"],
@@ -39,7 +39,7 @@ spec(
         ),
         "current": test(
             conditions = pvt,
-            measures = {"mirror": bench().highest_input},
+            measures = [mirror := bench().highest_input],
             expect = [
                 at_most(mirror.currents["VOUT"], r().max_output_current, label = "current_budget"),
             ],
@@ -53,7 +53,7 @@ spec(
             doc = "The area of the layout that the layout generator draws.",
         ),
         "mismatch": test(
-            measures = {"mirrors": monte_carlo(bench().typical_input, samples = 40)},
+            measures = [mirrors := monte_carlo(bench().typical_input, samples = 40)],
             expect = [
                 at_most(
                     to(3 * sigma(mirrors.currents["VOUT"] / typical) / target, "1"),

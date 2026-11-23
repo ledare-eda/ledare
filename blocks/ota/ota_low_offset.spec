@@ -22,7 +22,7 @@ spec(
     tests = {
         "frequency_response": test(
             conditions = pvt,
-            measures = {"dc_gain": bench().dc_gain, "loop": bench().loop},
+            measures = [dc_gain := bench().dc_gain, loop := bench().loop],
             expect = [
                 at_least(dc_gain.dc_gain, r().min_dc_gain, label = "dc_gain"),
                 at_least(
@@ -39,11 +39,11 @@ spec(
         ),
         "operating_point": test(
             conditions = pvt * supplies(0.9, 1.0, 1.1),
-            measures = {
-                "supply_current": bench().supply_current,
-                "offset": bench().offset,
-                "nominal_offset": bench().nominal_offset,
-            },
+            measures = [
+                supply_current := bench().supply_current,
+                offset := bench().offset,
+                nominal_offset := bench().nominal_offset,
+            ],
             expect = [
                 within_relative(
                     supply_current.currents["VDD"],
@@ -77,7 +77,7 @@ spec(
         ),
         "output_swing": test(
             conditions = pvt,
-            measures = {"curve": bench().fine_transfer_curve},
+            measures = [curve := bench().fine_transfer_curve],
             expect = [
                 at_least(
                     curve.high,
@@ -100,7 +100,7 @@ spec(
             doc = "The area of the layout that the layout generator draws.",
         ),
         "offset": test(
-            measures = {"offsets": monte_carlo(bench().offset, samples = 100)},
+            measures = [offsets := monte_carlo(bench().offset, samples = 100)],
             expect = [
                 at_most(
                     3 * sigma(offsets.offset),
@@ -119,7 +119,7 @@ spec(
             """,
         ),
         "gradient": test(
-            measures = {"offsets": gradients(bench().offset)},
+            measures = [offsets := gradients(bench().offset)],
             expect = [
                 at_most(
                     threshold_sensitivity(offsets.offset),

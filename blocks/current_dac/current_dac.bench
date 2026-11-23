@@ -7,7 +7,13 @@ before = {0: 0, 1: 7, 2: 3, 3: 4}[condition()["transition"]]
 after = {0: 7, 1: 0, 2: 4, 3: 3}[condition()["transition"]]
 
 clamped = fixture(
-    parameters = {"a": "V", "b": "V", "c": "V", "outp_level": "V", "outn_level": "V"},
+    parameters = [
+        a := parameter("V"),
+        b := parameter("V"),
+        c := parameter("V"),
+        outp_level := parameter("V"),
+        outn_level := parameter("V"),
+    ],
     drawing = r"""
   [vss]     [drivevdd]   [drivevdd]      [vp]         [vn]
     |            |            |            |            |
@@ -78,7 +84,13 @@ clamped = fixture(
 )
 
 loaded = fixture(
-    parameters = {"a": "V", "b": "V", "c": "V", "outp_level": "V", "outn_level": "V"},
+    parameters = [
+        a := parameter("V"),
+        b := parameter("V"),
+        c := parameter("V"),
+        outp_level := parameter("V"),
+        outn_level := parameter("V"),
+    ],
     drawing = r"""
   [vss]     [drivevdd]   [drivevdd]      [vp]         [vn]
     |            |            |            |            |

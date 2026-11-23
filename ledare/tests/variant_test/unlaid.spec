@@ -3,7 +3,7 @@ spec(
     no_activity = "a fixture of variants, whose ports connect to nothing",
     tests = {
         "current": test(
-            measures = {"idle": bench().idle},
+            measures = [idle := bench().idle],
             expect = [within(idle.currents["VA"], q("0 A"), q("1e-9 A"), label = "input_current")],
             doc = """
                 The current into its input, which nothing in the block connects: the cheapest check

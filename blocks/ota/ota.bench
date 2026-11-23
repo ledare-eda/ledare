@@ -57,7 +57,7 @@ in_use = fixture(
 )
 
 open_loop = fixture(
-    parameters = {"common_mode": "V"},
+    parameters = [common_mode := parameter("V")],
     drawing = r"""
    [vdd]    [vdd]     [inp]    [inn]
      |        |         |        |

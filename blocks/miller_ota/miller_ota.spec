@@ -51,7 +51,7 @@ spec(
     tests = {
         "frequency_response": test(
             conditions = pvt,
-            measures = {"open_loop": bench().open_loop},
+            measures = [open_loop := bench().open_loop],
             expect = [
                 at_least(
                     open_loop.dc_gain,
@@ -88,7 +88,7 @@ spec(
         ),
         "operating_point": test(
             conditions = pvt,
-            measures = {"op": bench().operating_point, "offset": bench().offset},
+            measures = [op := bench().operating_point, offset := bench().offset],
             expect = [
                 within_relative(
                     op.currents["VDD"],
@@ -116,7 +116,7 @@ spec(
         ),
         "output_swing": test(
             conditions = pvt,
-            measures = {"low": bench().open_loop_low, "high": bench().open_loop_high},
+            measures = [low := bench().open_loop_low, high := bench().open_loop_high],
             expect = [
                 at_least(
                     each({"low": low.dc_gain, "high": high.dc_gain}),
@@ -138,7 +138,7 @@ spec(
         ),
         "slewing": test(
             conditions = pvt,
-            measures = {"step": bench().step},
+            measures = [step := bench().step],
             expect = [
                 at_least(
                     step.slew_rising,
@@ -167,7 +167,7 @@ spec(
             """,
         ),
         "offset": test(
-            measures = {"offsets": monte_carlo(bench().offset, samples = 50)},
+            measures = [offsets := monte_carlo(bench().offset, samples = 50)],
             expect = [
                 at_most(
                     3 * sigma(offsets.offset),

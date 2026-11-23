@@ -4,7 +4,7 @@ edge = q("100e-12 s")
 cycle = q("21e-9 s")
 
 switched_on = fixture(
-    parameters = {"load_current": "A"},
+    parameters = [load_current := parameter("A")],
     drawing = r"""
    [vdd]     [sleep]     [vvdd]
      |          |           |
@@ -55,7 +55,7 @@ switched_off = fixture(
 )
 
 gate_cycle = fixture(
-    parameters = {"load_current": "A"},
+    parameters = [load_current := parameter("A")],
     drawing = r"""
    [vdd]     [sleep]     [vvdd]
      |          |           |

@@ -6,7 +6,7 @@ outd_weight = schematic().mosfets["M4"].multiplier / schematic().mosfets["M0"].m
 step = condition()["step_direction"] * q("0.5 V")
 
 held = fixture(
-    parameters = {"level": "V"},
+    parameters = [level := parameter("V")],
     drawing = r"""
   [gnd]        [vo]         [vo]         [vo]         [vo]         [vo]
     |            |            |            |            |            |

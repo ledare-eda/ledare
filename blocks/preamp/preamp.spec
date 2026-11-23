@@ -37,7 +37,7 @@ spec(
     tests = {
         "frequency_response": test(
             conditions = pvt,
-            measures = {"response": bench().response},
+            measures = [response := bench().response],
             expect = [
                 at_least(
                     response.gain,
@@ -59,7 +59,7 @@ spec(
         ),
         "operating_point": test(
             conditions = pvt,
-            measures = {"op": bench().operating_point, "offset": bench().offset},
+            measures = [op := bench().operating_point, offset := bench().offset],
             expect = [
                 between(
                     (op.voltages["outp"] + op.voltages["outn"]) / 2,
@@ -102,7 +102,7 @@ spec(
         ),
         "recovery": test(
             conditions = pvt,
-            measures = {"recovery": bench().recovery},
+            measures = [recovery := bench().recovery],
             expect = [
                 at_least(recovery.recovery, r().smallest_input, label = "output_after_large_input"),
             ],
@@ -113,7 +113,7 @@ spec(
         ),
         "offset": test(
             conditions = corners() * temperatures(-40, 27, 125),
-            measures = {"offsets": monte_carlo(bench().offset, samples = 50)},
+            measures = [offsets := monte_carlo(bench().offset, samples = 50)],
             expect = [
                 at_most(3 * sigma(offsets.offset), max_offset_3sigma, label = "offset_3sigma"),
                 at_most(abs(mean(offsets.offset)), r().max_mean_offset, label = "offset_mean"),
@@ -125,7 +125,7 @@ spec(
             """,
         ),
         "gradient": test(
-            measures = {"cases": gradients(bench().offset)},
+            measures = [cases := gradients(bench().offset)],
             expect = [
                 at_most(
                     threshold_sensitivity(cases.offset),
