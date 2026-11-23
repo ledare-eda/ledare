@@ -2,41 +2,30 @@ leg = p().optional_leg != None
 
 schematic(
     ports = [
-        inp("a"),
-        out("y"),
+        inp("a", at = (4, 10)),
+        out("y", at = (18, 10)),
         supply("vdd"),
         ground("vss"),
     ],
-    drawing = [
-        sheet(
-            r"""
-        [vdd]               [y]
-          |                  |
-          s                  s
-  [a]---gM1b---[vdd]  [a]--gMDb--[vdd]
-          d                  d
-          |                  |
-         [y]                [y]
-""",
-            doc = "M1 and the dummy, whose `when` this sheet hasn't.",
-        ),
-        sheet(
-            r"""
-         [y]
-          |
-          d
-  [a]---gM2b---[vss]
-          s
-          |
-        [vss]
-""",
-            when = leg,
-            doc = "M2, which every variant has, on a sheet that only some have.",
-        ),
-    ],
     parts = {
-        "M1": pmos("core", size = p().load),
-        "M2": nmos("core", size = p().input),
-        "MD": pmos("core", size = p().load, when = leg),
+        "M1": pmos("core", size = p().load, at = (10, 6)),
+        "M2": nmos("core", size = p().input, at = (10, 14)),
+        "MD": pmos("core", size = p().load, at = (24, 6), when = leg),
     },
+    wires = [
+        wire("a", [port("a"), x(6), "M1.g"]),
+        wire("a", [(6, 10), "M2.g"], when = leg),
+        wire("y", ["M1.d", "M2.d"], when = leg),
+        wire("y", [(10, 10), port("y")]),
+    ],
+    labels = [
+        label("vdd", at = "M1.s"),
+        label("vdd", at = "M1.b"),
+        label("vss", at = "M2.s", when = leg),
+        label("vss", at = "M2.b", when = leg),
+        label("a", at = "MD.g", doc = "MD's `when` is missing on this label."),
+        label("y", at = "MD.s"),
+        label("y", at = "MD.d"),
+        label("vdd", at = "MD.b"),
+    ],
 )

@@ -7,13 +7,10 @@ negated = not p().width
 
 schematic(
     ports = [inp("a"), ground("vss")],
-    drawing = r"""
-[a]---gM1b---[vss]
-""",
     parts = {
-        "M1": nmos("core", w = p().label, l = p().resistor_width, fingers = p().doubled),
-        "R1": resistor("poly_high", l = 1000, w = "wide"),
-        "C1": capacitor("mim", w = choice, l = partial, multiplier = by_bool),
+        "M1": nmos("core", w = p().label, l = p().resistor_width, fingers = p().doubled, at = (10, 10)),
+        "R1": resistor("poly_high", l = 1000, w = "wide", at = (10, 10)),
+        "C1": capacitor("mim", w = choice, l = partial, multiplier = by_bool, at = (10, 10)),
     },
     intents = [
         preset_match(["M1"], level = "precis"),

@@ -6,11 +6,8 @@ schematic(
         	read as one paragraph   '''),
         ground("vss"),
     ],
-    drawing = r"""
-[a]---gM1b---[vss]
-""",
     parts = {
-        "M1": nmos("core", size = p().input, doc = """One line,
+        "M1": nmos("core", size = p().input, at = (10, 10), doc = """One line,
             then two,
 
             then a paragraph of its own."""),

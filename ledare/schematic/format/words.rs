@@ -7,11 +7,10 @@
 //! it takes; the format's own are those that a drawn schematic's file needs
 //! and a script doesn't, or states otherwise: `schematic`, `instance` and
 //! `child`, which a part's key and the drawing make other than a script's,
-//! `sheet`, a part of the ASCII drawing, `wire`, `label`, `port`, `x` and `y`
-//! for geometry drawings, `box`, `triangle`, `trapezoid`, `drawn` and `pin`
-//! for block symbols, `p`, `preset_match` and `require`. The keywords `when`
-//! and `doc` are the format's too, which a script states with an `if` and a
-//! comment.
+//! `wire`, `label`, `port`, `x` and `y` for geometry drawings, `box`,
+//! `triangle`, `trapezoid`, `drawn` and `pin` for block symbols, `p`,
+//! `preset_match` and `require`. The keywords `when` and `doc` are the
+//! format's too, which a script states with an `if` and a comment.
 //!
 //! What a keyword whose value is a literal is where a call leaves it out is
 //! its table's default ([`Keyword::default`]), which the reader fills in
@@ -91,7 +90,6 @@ pub(crate) fn says_nothing(keywords: &[Keyword], name: &str, value: Literal) -> 
 #[cfg(test)]
 pub(crate) const OWN: &[&str] = &[
     "schematic",
-    "sheet",
     "instance",
     "child",
     "p",
@@ -114,8 +112,6 @@ pub(crate) const OWN: &[&str] = &[
 pub(crate) enum Word {
     /// `schematic(...)`, the file's one call.
     Schematic,
-    /// `sheet(r"""...""", when = ..., doc = ...)`, a sheet of the ASCII drawing.
-    Sheet,
     /// A port's word, `inp`.
     Port(&'static PortWord),
     /// A device's word, `nmos`.
@@ -226,7 +222,6 @@ impl Word {
     pub fn named(name: &str) -> Option<Word> {
         let own = match name {
             "schematic" => Some(Word::Schematic),
-            "sheet" => Some(Word::Sheet),
             "instance" => Some(Word::Instance),
             "child" => Some(Word::Child),
             "p" => Some(Word::P),
@@ -263,7 +258,6 @@ impl Word {
     pub fn name(self) -> &'static str {
         match self {
             Word::Schematic => "schematic",
-            Word::Sheet => "sheet",
             Word::Port(word) => word.word,
             Word::Device(word) => word.word,
             Word::Size(word) => word.word,

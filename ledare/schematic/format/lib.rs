@@ -1,8 +1,9 @@
 //! A drawn schematic's front end, the crate `schematic_format`: it reads a
-//! `.schi` file, a block's ports, its drawing, the part that each drawn
-//! element is and its intents, into a [`Document`], and prints a document as
-//! the format's one canonical text (proposals/done/schematic_format.md, "The
-//! format", "The front end").
+//! `.schi` file — a block's ports, optional block symbol, placed parts,
+//! `wires`, `labels`, `intents`, and `requires` — into a [`Document`], and
+//! prints a document as the format's one canonical text
+//! (proposals/done/schematic_format.md, "The format", "The front end";
+//! proposals/schematic_geometry.md).
 //!
 //! A `.schi` file is written in Python's syntax, with none of Python's
 //! meaning, as a stick diagram, a bench and a spec are: Ruff's parser reads
@@ -12,14 +13,15 @@
 //! - its formulas are the crate `formulas`' (ledare/file_format/formulas/),
 //!   Stick's, typed against the block's parameters with no PDK, as a
 //!   `.schi` file reads none;
-//! - its drawing is held as a bench's fixture holds its own, by the crate
-//!   `file_drawing` (ledare/file_format/drawing/);
+//! - its geometry, connectivity, picture checks, and symbols are the crate
+//!   `schematic_geometry`'s (ledare/schematic/geometry/);
 //! - its prose is written by the rule of the crate `prose_blocks`
 //!   (ledare/file_format/prose/);
 //! - its words are the vocabulary's, the crate `schematic_words`
 //!   (ledare/schematic/words/), which the reader looks each call's word up
-//!   in, beside the format's own (`schematic`, `sheet`, `instance`, `child`,
-//!   `p`, `preset_match` and `require`);
+//!   in, beside the format's own (`schematic`, `wire`, `label`, `port`, `x`,
+//!   `y`, `box`, `triangle`, `trapezoid`, `drawn`, `pin`, `instance`, `child`,
+//!   `p`, `preset_match`, and `require`);
 //! - an entry's `when` and its switches are the formulas crate's, as a
 //!   stick diagram's are, and an entry's `when` narrows what the entry
 //!   reads, which the crate types by what this front end says holds
@@ -37,15 +39,17 @@
 //!   text `t`, and `read(print(d))` is `d` but for text ranges.
 //! - [`format`] prints a text that it reads without a schema, which the
 //!   formatter, `schi_fmt`, does, as it knows no block.
-//! - [`declare`] writes a variant's declarations, the `Declarations` that a
-//!   script's host writes (ledare/schematic/procedural/declarations.proto),
-//!   so that the same finish makes the circuit: it reads and types the file
-//!   of its [`Inputs`], evaluates it on the variant's parameters, which
-//!   says which parts, intents and sheets exist there, parses the drawing
-//!   of the sheets that exist with each part's pins, checks the module, and
-//!   writes each port, part and intent that exists with the place of its
-//!   entry; or gives every error at its place. `schi_declarations` runs it, with the scripts' host's
-//!   arguments and exit codes.
+//! - [`declare`] and [`declare_with_scene`] write a variant's declarations,
+//!   the `Declarations` that a script's host writes
+//!   (ledare/schematic/procedural/declarations.proto), so that the same finish
+//!   makes the circuit: they read and type the file of their [`Inputs`],
+//!   evaluate it on the variant's parameters, which says which parts, wires,
+//!   labels, and intents exist there, resolve connectivity (and full scene and
+//!   block symbol in [`declare_with_scene`]) through `schematic_geometry`,
+//!   check the module's intents, and write each port, part, and intent that
+//!   exists with the place of its entry; or give every error at its place.
+//!   `schi_declarations` runs them, with the scripts' host's arguments and
+//!   exit codes.
 
 #![deny(missing_docs)]
 
@@ -71,7 +75,7 @@ pub use buffa_descriptor::DescriptorPool;
 pub use declare::{DeclaredScene, Inputs, declare, declare_with_scene, symbol_of};
 pub use document::*;
 pub use formulas::Diagnostic;
-pub use geometry::{Axis, convert, format_style_note, places, shift};
+pub use geometry::{Axis, format_style_note, places, shift};
 pub use print::{WIDTH, print};
 pub use read::read;
 pub use schema::Schema;

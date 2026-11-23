@@ -1,9 +1,6 @@
 schematic(
     ports = [inp("a"), ground("vss")],
-    drawing = r"""
-[a]---gM1b---[vss]
-""",
-    parts = {"M1": nmos("core", size = p().input)},
+    parts = {"M1": nmos("core", size = p().input, at = (10, 10))},
     intents = [
         dummy_switch("M1", switch = "M1", node = "a", ratio = 0.5),
         dummy_switch("M1", switch = "M1", node = "a", ratio = (1, 0)),

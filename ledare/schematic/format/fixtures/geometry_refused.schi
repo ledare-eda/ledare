@@ -1,0 +1,23 @@
+schematic(
+    ports = [
+        inp("a", at = (-1, 2)),
+        out("y", at = "badpin"),
+        supply("vdd", at = 5),
+        ground("vss"),
+    ],
+    parts = {
+        "M1": nmos("core", size = p().input),
+        "M2": nmos("core", size = p().input, at = (10, -2), flip = 1, turn = 45),
+        "M3": nmos("core", size = p().input, at = (1.5, 2), turn = "90"),
+    },
+    wires = [
+        wire("a", "M1.g"),
+        wire("a", [x(-1), y("2"), port(1), "badref", (1, 2, 3)]),
+    ],
+    labels = [
+        label("a"),
+        label("a", at = 123, side = "diagonal"),
+        label("vdd", at = "M1.d", side = "right"),
+        label("vss", at = "M1.s", side = "left"),
+    ],
+)

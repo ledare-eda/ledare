@@ -7,11 +7,8 @@ schematic(
         out("b", when = on),
         out("b"),
     ],
-    drawing = r"""
-[a]---gMb---[vss]
-""",
     parts = {
-        "M": nmos("core"),
-        "M": nmos("core", w = 1, l = 1),
+        "M": nmos("core", at = (10, 10)),
+        "M": nmos("core", w = 1, l = 1, at = (10, 10)),
     },
 )

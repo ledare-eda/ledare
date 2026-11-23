@@ -3,41 +3,37 @@ off = False
 
 schematic(
     ports = [
-        inp("a"),
-        out("y"),
+        inp("a", at = (4, 10)),
+        out("y", at = (18, 10)),
         supply("vdd"),
         ground("vss"),
     ],
-    drawing = [
-        sheet(
-            r"""
-        [vdd]
-          |
-          s
-  [a]---gM1b---[vdd]
-          d
-          |
-         [y]
-          |
-          d
-  [a]---gM2b---[vss]
-          s   é
-          |
-        [vss]
-""",
-            doc = "A drawing that doesn't parse, which no variant checks while a switch fails.",
-        ),
-        sheet(
-            r"""
-  [a]---gMXb---[vss]
-""",
-            when = broken and off,
-            doc = "A sheet that is known not to exist, as `off` is false, though `broken` fails.",
+    parts = {
+        "M1": pmos("core", size = p().load, at = (10, 6)),
+        "M2": nmos("core", size = p().input, at = (10, 14)),
+        "MX": nmos("core", size = p().input, at = (24, 14), when = broken and off),
+    },
+    wires = [
+        wire("a", [port("a"), x(6), "M1.g"]),
+        wire("a", [(6, 10), "M2.g"]),
+        wire("y", ["M1.d", "M2.d"]),
+        wire("y", [(10, 10), port("y")]),
+        wire(
+            "bad",
+            ["M9.g", "M2.b"],
+            doc = "A broken wire, which no variant checks while a switch fails.",
         ),
     ],
-    parts = {
-        "M1": pmos("core", size = p().load),
-        "M2": nmos("core", size = p().input),
-        "MX": nmos("core", size = p().input, when = broken and off),
-    },
+    labels = [
+        label("vdd", at = "M1.s"),
+        label("vdd", at = "M1.b"),
+        label("vss", at = "M2.s"),
+        label("vss", at = "M2.b"),
+        label(
+            "a",
+            at = "MX.g",
+            when = broken and off,
+            doc = "A label that is known not to exist, as `off` is false, though `broken` fails.",
+        ),
+    ],
 )

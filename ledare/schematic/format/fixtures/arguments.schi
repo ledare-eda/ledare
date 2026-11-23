@@ -10,10 +10,7 @@ schematic(
         ground("vss", **edges),
         inp("i", doc = "First.", edge = "top"),
     ],
-    drawing = r"""
-[a]---gM1b---[vss]
-""",
-    parts = {"M1": nmos("core", size = p().input, doc = "M1.", doc = "Again.")},
+    parts = {"M1": nmos("core", size = p().input, at = (10, 10), doc = "M1.", doc = "Again.")},
     intents = [
         dummy_switch("MD", switch = "M1", ratio = 1),
         forward_biased("M1", "d"),

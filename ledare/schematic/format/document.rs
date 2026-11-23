@@ -168,15 +168,6 @@ fn schematic(schematic: &mut Schematic) {
     if let Some(symbol) = &mut schematic.symbol {
         erase_symbol(symbol);
     }
-    if let Some(drawing) = &mut schematic.drawing {
-        for sheet in &mut drawing.sheets {
-            sheet.range = Span::default();
-            when(&mut sheet.when);
-            optional(&mut sheet.doc);
-            sheet.call = Span::default();
-        }
-        drawing.range = Span::default();
-    }
     for part in &mut schematic.parts {
         spanned(&mut part.name);
         match &mut part.kind {
@@ -205,9 +196,7 @@ fn schematic(schematic: &mut Schematic) {
                 instance.range = Span::default();
             }
         }
-        if let Some(placement) = &mut part.placement {
-            erase_point(&mut placement.at);
-        }
+        erase_point(&mut part.placement.at);
         when(&mut part.when);
         optional(&mut part.doc);
         part.range = Span::default();
@@ -319,8 +308,8 @@ fn schematic(schematic: &mut Schematic) {
     schematic.range = Span::default();
 }
 
-/// `schematic(...)`: the block's ports, optional symbol, ASCII drawing or
-/// geometry placement/wires/labels, parts, intents, parameter checks, and doc.
+/// `schematic(...)`: the block's ports, optional symbol, placed parts, wires,
+/// labels, intents, parameter checks, and doc.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Schematic {
     /// The module's interface, in the order of its SPICE pins.
@@ -329,14 +318,11 @@ pub struct Schematic {
     pub ports_range: Span,
     /// Optional block symbol (`box`, `triangle`, `trapezoid`, or `drawn`).
     pub symbol: Option<BlockSymbol>,
-    /// Legacy ASCII drawing (`drawing = ...`); mutually exclusive with geometry
-    /// placement, `wires`, and `labels`.
-    pub drawing: Option<Drawing>,
     /// Each element's part, in the author's order.
     pub parts: Vec<Part>,
-    /// Wire statements in geometry form, in author order.
+    /// Wire statements, in author order.
     pub wires: Vec<Wire>,
-    /// Label statements in geometry form, in author order.
+    /// Label statements, in author order.
     pub labels: Vec<Label>,
     /// The intents, in the order that the module holds them.
     pub intents: Vec<Intent>,
@@ -346,14 +332,6 @@ pub struct Schematic {
     pub doc: Option<Spanned<String>>,
     /// The call.
     pub range: Span,
-}
-
-impl Schematic {
-    /// Whether this schematic uses the geometry form (`at`, `wires`, `labels`)
-    /// rather than a legacy ASCII `drawing`.
-    pub fn is_geometry(&self) -> bool {
-        self.drawing.is_none()
-    }
 }
 
 /// An integer grid point `(x, y)` with its source span.
@@ -409,37 +387,7 @@ pub struct Port {
     pub range: Span,
 }
 
-/// The drawing: one raw string, or a list of sheets, `[sheet(r"""..."""),
-/// ...]`, each with the `when` of what it draws (proposals/done/schematic_format.md,
-/// "The drawing"). A variant's drawing is its sheets that exist, in order,
-/// with an empty line between two (`file_drawing::Sheets`). One sheet with
-/// neither a `when` nor a doc is the string alone, which the printer writes.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Drawing {
-    /// The sheets, one or more, in order.
-    pub sheets: Vec<Sheet>,
-    /// The drawing as written: the string, or the list.
-    pub range: Span,
-}
-
-/// A sheet of the drawing: its text between its quotes, which is its value,
-/// where that text stands in the file, and the `when` of what it draws.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Sheet {
-    /// The text, its lines ending as the file writes them.
-    pub text: String,
-    /// Where the text between the quotes stands.
-    pub range: Span,
-    /// `when = ...`: the switches under which it exists.
-    pub when: Option<When>,
-    /// Its doc.
-    pub doc: Option<Spanned<String>>,
-    /// The call of `sheet`, or the string where the drawing is one.
-    pub call: Span,
-}
-
-/// Geometry placement of a part (`at`, `flip`, `turn`), present in geometry
-/// form and `None` in ASCII `drawing` form.
+/// Geometry placement of a part (`at`, `flip`, `turn`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Placement {
     /// Symbol origin on the integer grid, `at = (x, y)`.
@@ -457,8 +405,8 @@ pub struct Part {
     pub name: Spanned<String>,
     /// A device, or an instance of a child.
     pub kind: PartKind,
-    /// Geometry placement (`at`, `flip`, `turn`), present in geometry form.
-    pub placement: Option<Placement>,
+    /// Geometry placement (`at`, `flip`, `turn`).
+    pub placement: Placement,
     /// `when = ...`: the switches under which it exists.
     pub when: Option<When>,
     /// Its doc.

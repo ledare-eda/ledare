@@ -1,7 +1,7 @@
 //! A file in one variant of its block (proposals/done/schematic_format.md,
 //! "The front end", its third step): first its `require`s held, with the
 //! formulas that they read; then, where every one holds, its switches, so
-//! which of its parts, wires, labels, intents and sheets exist there by their
+//! which of its parts, wires, labels, and intents exist there by their
 //! `when`s, its formulas evaluated on the variant's parameters, every one bound
 //! at its top and each of an entry that exists, and each path of an entry that
 //! exists read, a file reading the fields that it names and no other ("What
@@ -34,19 +34,17 @@ use crate::paths::written;
 use crate::schema::Schema;
 
 /// The entries of a schematic that exist in a variant, by their `when`s:
-/// its parts, wires, labels, intents and ASCII sheets, each in the file's
-/// order. Its ports always do.
+/// its parts, wires, labels, and intents, each in the file's order. Its ports
+/// always do.
 pub(crate) struct Present<'d> {
     /// The parts that exist.
     pub parts: Vec<&'d Part>,
-    /// The wires that exist (geometry form).
+    /// The wires that exist.
     pub wires: Vec<&'d Wire>,
-    /// The labels that exist (geometry form).
+    /// The labels that exist.
     pub labels: Vec<&'d Label>,
     /// The intents that exist.
     pub intents: Vec<&'d Intent>,
-    /// The sheets that exist, whose drawing is the variant's (ASCII form).
-    pub sheets: Vec<&'d Sheet>,
 }
 
 /// A file in a variant: the entries that exist there, and what they take of
@@ -103,18 +101,13 @@ fn existing<'d, T>(entries: &[(&'d T, Option<bool>)]) -> Vec<&'d T> {
 
 /// Each switch that a `when` of `schematic` names, by name.
 fn switch_names(schematic: &Schematic) -> BTreeSet<String> {
-    let sheet_whens = schematic
-        .drawing
-        .iter()
-        .flat_map(|drawing| drawing.sheets.iter().map(|sheet| &sheet.when));
     let whens = schematic
         .parts
         .iter()
         .map(|part| &part.when)
         .chain(schematic.wires.iter().map(|wire| &wire.when))
         .chain(schematic.labels.iter().map(|label| &label.when))
-        .chain(schematic.intents.iter().map(|intent| &intent.when))
-        .chain(sheet_whens);
+        .chain(schematic.intents.iter().map(|intent| &intent.when));
     whens
         .flatten()
         .flat_map(|when| when.terms.iter().map(|term| term.switch.value.clone()))
@@ -181,19 +174,12 @@ pub(crate) fn evaluate<'d>(
         .iter()
         .map(|intent| (intent, exists(&intent.when)))
         .collect();
-    let sheets: Vec<(&Sheet, Option<bool>)> = schematic
-        .drawing
-        .iter()
-        .flat_map(|drawing| drawing.sheets.iter())
-        .map(|sheet| (sheet, exists(&sheet.when)))
-        .collect();
     let known = switches.iter().all(|(_, value)| value.is_some());
     let present = Present {
         parts: existing(&parts),
         wires: existing(&wires),
         labels: existing(&labels),
         intents: existing(&intents),
-        sheets: existing(&sheets),
     };
     let mut failures = Vec::new();
     let sizes = present

@@ -9,11 +9,11 @@
 //! ones left out where they are empty.
 //!
 //! The formulas come first, one a line, then a blank line, then
-//! `schematic(...)`, its keywords in the order `ports`, `symbol`, `drawing`,
-//! `parts`, `wires`, `labels`, `intents`, `requires`, `doc`; each word's
-//! keywords in its signature's order, the vocabulary's table's, then geometry
-//! keywords (`at`, `flip`, `turn`), then `when`, then `doc`, and a literal
-//! keyword whose value is its default left out, as it says nothing.
+//! `schematic(...)`, its keywords in the order `ports`, `symbol`, `parts`,
+//! `wires`, `labels`, `intents`, `requires`, `doc`; each word's keywords in
+//! its signature's order, the vocabulary's table's, then geometry keywords
+//! (`at`, `flip`, `turn`), then `when`, then `doc`, and a literal keyword
+//! whose value is its default left out, as it says nothing.
 
 use formulas::print::{Page, quote};
 use schematic_words::Keyword;
@@ -106,7 +106,7 @@ enum P {
     },
     /// A formula.
     Formula(Node),
-    /// A name, a literal or the drawing, which is never broken.
+    /// A name or a literal, which is never broken.
     Text(String),
     /// Prose: `"..."`, or a `"""` block where it is wrap-safe and doesn't fit
     /// on its line or holds a paragraph break.
@@ -321,33 +321,6 @@ fn with_when_and_doc(
     with_doc(keywords, doc)
 }
 
-/// The drawing: its one sheet's string, where that sheet has neither a
-/// `when` nor a doc, and else its sheets.
-fn drawing(drawing: &Drawing) -> P {
-    match drawing.sheets.as_slice() {
-        [
-            Sheet {
-                text,
-                when: None,
-                doc: None,
-                ..
-            },
-        ] => P::Text(file_drawing::print(text)),
-        sheets => P::List {
-            items: sheets
-                .iter()
-                .map(|sheet| P::Call {
-                    word: "sheet",
-                    args: vec![P::Text(file_drawing::print(&sheet.text))],
-                    keywords: with_when_and_doc(Vec::new(), &sheet.when, &sheet.doc),
-                    force: true,
-                })
-                .collect(),
-            force: true,
-        },
-    }
-}
-
 fn path(path: &Path) -> P {
     P::Text(written(path, path.fields.len()))
 }
@@ -459,9 +432,6 @@ fn schematic(schematic: &Schematic) -> P {
     )];
     if let Some(symbol) = &schematic.symbol {
         keywords.push(("symbol", block_symbol(symbol)));
-    }
-    if let Some(drawing) = &schematic.drawing {
-        keywords.push(("drawing", self::drawing(drawing)));
     }
     keywords.push((
         "parts",
@@ -586,15 +556,13 @@ fn port(port: &Port) -> P {
     )
 }
 
-fn push_placement(keywords: &mut Vec<(&'static str, P)>, placement: &Option<Placement>) {
-    if let Some(placement) = placement {
-        keywords.push(("at", point(placement.at)));
-        if placement.flip {
-            keywords.push(("flip", P::Text("True".to_string())));
-        }
-        if placement.turn != 0 {
-            keywords.push(("turn", P::Text(placement.turn.to_string())));
-        }
+fn push_placement(keywords: &mut Vec<(&'static str, P)>, placement: &Placement) {
+    keywords.push(("at", point(placement.at)));
+    if placement.flip {
+        keywords.push(("flip", P::Text("True".to_string())));
+    }
+    if placement.turn != 0 {
+        keywords.push(("turn", P::Text(placement.turn.to_string())));
     }
 }
 

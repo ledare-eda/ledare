@@ -1,28 +1,24 @@
 schematic(
     ports = [
-        out("vb"),
+        out("vb", at = (18, 10)),
         supply("vdd"),
         ground("vss"),
     ],
-    drawing = r"""
-               [vdd]
-                 |
-                 a
-     [vss]--bodyR1
-                 b
-                 |
-               [vb]
-                 |
-                 d
-         [vb]--gM1b--[vss]
-                 s
-                 |
-               [vss]
-""",
     parts = {
-        "M1": nmos("core", size = p().diode),
-        "R1": resistor("poly_high", l = p().feed_length),
+        "M1": nmos("core", size = p().diode, at = (10, 14)),
+        "R1": resistor("poly_high", l = p().feed_length, at = (10, 6)),
     },
+    wires = [
+        wire("vb", ["R1.b", "M1.d"]),
+        wire("vb", [(10, 10), port("vb")]),
+        wire("vb", [(10, 11), x(6), "M1.g"]),
+    ],
+    labels = [
+        label("vdd", at = "R1.a"),
+        label("vss", at = "R1.body"),
+        label("vss", at = "M1.s"),
+        label("vss", at = "M1.b"),
+    ],
     doc = """
         A fixture of Ledare's: a diode-connected transistor, M1, fed from vdd by the resistor R1.
         Two blocks share the file, :second_bias, declared first, whose code depends on :bias's, and

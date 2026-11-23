@@ -10,13 +10,10 @@ schematic(
         inp("a1", edge = "top"),
         ground("vss"),
     ],
-    drawing = r"""
-[a]---gM1b---[vss]
-""",
     parts = {
-        "M1": nmos("core", size = p().input),
-        "1M": nmos("core", size = p().input),
-        "M 2": nmos("core", size = p().input),
-        "M1": pmos("core", size = p().load),
+        "M1": nmos("core", size = p().input, at = (10, 10)),
+        "1M": nmos("core", size = p().input, at = (10, 10)),
+        "M 2": nmos("core", size = p().input, at = (10, 10)),
+        "M1": pmos("core", size = p().load, at = (10, 10)),
     },
 )

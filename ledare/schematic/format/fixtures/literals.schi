@@ -1,8 +1,5 @@
 schematic(
     ports = inp("a"),
-    drawing = r"""
-[a]---gM1b---[vss]
-""",
     parts = [nmos("core", size = p().input)],
     intents = (mirrored("M1", "M2"),),
 )

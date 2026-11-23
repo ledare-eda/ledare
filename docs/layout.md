@@ -1478,12 +1478,13 @@ cathode the gate's, or the P+ diode in an n-well, `pdiode`, its anode the gate's
 net and its cathode the well's, a supply.
 
 ```python
-"D1": pdk.diode_class("ndiode").diode(w=units.um(2), l=units.um(2)),
+"D1": diode("ndiode", w = 2000, l = 2000, at = (10, 10)),
 ```
 
-among a drawing's parts, which labels its pins (`[g]---cD1a---[vss]`,
-[schematic_syntax.md](schematic_syntax.md)), or, in a script,
-`diode("D1", "ndiode", a = "vss", c = "g", w = 2000, l = 2000)`.
+among a drawn schematic's `parts`, with `wires` or `labels` connecting its anode
+`"D1.a"` and cathode `"D1.c"` (for example `label("vss", at = "D1.a")` and
+`label("g", at = "D1.c")`, [schematic_format.md](schematic_format.md)), or, in a
+script, `diode("D1", "ndiode", a = "vss", c = "g", w = 2000, l = 2000)`.
 
 - `diode(name)` draws the diode's diffusion, its width along x and its length
   along y, in its implant, under the class's marker (GF180MCU's DIODE_MK,

@@ -23,7 +23,7 @@ fn an_identifier_that_normalizes_to_another_is_refused_in_both_modes() {
     // the printer would write as no name: `if = ...`.
     let text = file(
         "ｉｆ = p().fingers\n",
-        "nmos(\"core\", w = 1000, l = ｉｆ)",
+        "nmos(\"core\", w = 1000, l = ｉｆ, at = (10, 10))",
         "",
         "",
     );
@@ -34,7 +34,7 @@ fn an_identifier_that_normalizes_to_another_is_refused_in_both_modes() {
     // A word, a keyword and a field that read as another name.
     let text = file(
         "",
-        "ｎｍｏｓ(\"core\", ｗ = 1000, l = 500, multiplier = p().ｃｏｐｉｅｓ)",
+        "ｎｍｏｓ(\"core\", ｗ = 1000, l = 500, multiplier = p().ｃｏｐｉｅｓ, at = (10, 10))",
         "",
         "",
     );
@@ -49,7 +49,12 @@ fn an_identifier_that_normalizes_to_another_is_refused_in_both_modes() {
 
 #[test]
 fn the_formatter_refuses_a_canonical_text_that_reads_back_otherwise() {
-    let text = file("", "nmos(\"core\", size = p().input)", "", "");
+    let text = file(
+        "",
+        "nmos(\"core\", size = p().input, at = (10, 10))",
+        "",
+        "",
+    );
     let document = read::read_shape(&text).unwrap();
     assert_eq!(verified(&document, text.clone()), Ok(text.clone()));
     let refused = |printed: String| -> String {
@@ -71,9 +76,7 @@ fn the_formatter_refuses_a_canonical_text_that_reads_back_otherwise() {
 /// A file of the one port `port` and the one intent `intent`, which the
 /// formatter reads for its shape alone.
 fn shape(port: &str, intent: &str) -> String {
-    format!(
-        "schematic(ports = [{port}], drawing = r\"\"\"\n\"\"\", parts = {{}}, intents = [{intent}])\n"
-    )
+    format!("schematic(ports = [{port}], parts = {{}}, intents = [{intent}])\n")
 }
 
 /// What the keyword `keyword` of a word's table writes where it isn't its
@@ -167,12 +170,13 @@ fn file(formulas: &str, part: &str, intents: &str, requires: &str) -> String {
         inp(\"a\"),
         ground(\"vss\"),
     ],
-    drawing = r\"\"\"
-[a]---gM1b---[vss]
-\"\"\",
     parts = {{
         \"M1\": {part},
     }},
+    labels = [
+        label(\"a\", at = \"M1.g\"),
+        label(\"vss\", at = \"M1.b\"),
+    ],
 "
     );
     if !intents.is_empty() {
@@ -210,14 +214,14 @@ fn schema_refuses_an_unknown_message() {
 #[test]
 fn each_size_takes_a_formula_of_its_type() {
     let typed = [
-        "nmos(\"core\", w = p().width, l = p().length, fingers = p().fingers, multiplier = 2)",
-        "nmos(\"core\", w = p().width * 2 // 3, l = 180)",
-        "nmos(\"core\", w = wide if p().doubled else 1000, l = p().length)",
-        "nmos(\"core\", w = {\"four_tracks\": 2000, \"three_levels\": 1000}[p().crossing], l = 500)",
-        "resistor(\"poly_high\", l = p().length, w = p().resistor_width)",
-        "resistor(\"poly_high\", l = p().length, w = None)",
-        "capacitor(\"mim\", w = p().width, l = p().length, multiplier = p().copies)",
-        "diode(\"ndiode\", w = p().width, l = p().length)",
+        "nmos(\"core\", w = p().width, l = p().length, fingers = p().fingers, multiplier = 2, at = (10, 10))",
+        "nmos(\"core\", w = p().width * 2 // 3, l = 180, at = (10, 10))",
+        "nmos(\"core\", w = wide if p().doubled else 1000, l = p().length, at = (10, 10))",
+        "nmos(\"core\", w = {\"four_tracks\": 2000, \"three_levels\": 1000}[p().crossing], l = 500, at = (10, 10))",
+        "resistor(\"poly_high\", l = p().length, w = p().resistor_width, at = (10, 10))",
+        "resistor(\"poly_high\", l = p().length, w = None, at = (10, 10))",
+        "capacitor(\"mim\", w = p().width, l = p().length, multiplier = p().copies, at = (10, 10))",
+        "diode(\"ndiode\", w = p().width, l = p().length, at = (10, 10))",
     ];
     for part in typed {
         let formulas = if part.contains("wide") {
@@ -230,15 +234,15 @@ fn each_size_takes_a_formula_of_its_type() {
     }
     let refused = [
         (
-            "nmos(\"core\", w = p().resistor_width, l = 180)",
+            "nmos(\"core\", w = p().resistor_width, l = 180, at = (10, 10))",
             "`nmos`'s `w` is of type `Int`, and this formula is of type `Int?`",
         ),
         (
-            "nmos(\"core\", w = p().label, l = 180)",
+            "nmos(\"core\", w = p().label, l = 180, at = (10, 10))",
             "`nmos`'s `w` is of type `Int`, and this formula is of type `Str`",
         ),
         (
-            "capacitor(\"mim\", w = 1000, l = 1000, multiplier = p().doubled)",
+            "capacitor(\"mim\", w = 1000, l = 1000, multiplier = p().doubled, at = (10, 10))",
             "`capacitor`'s `multiplier` is of type `Int`, and this formula is of type `Bool`",
         ),
     ];
@@ -258,7 +262,12 @@ fn a_level_is_a_formula_of_the_levels_names() {
     ];
     for level in typed {
         let intents = format!("        preset_match([\"M1\"], {level}),\n");
-        let text = file("", "nmos(\"core\", size = p().input)", &intents, "");
+        let text = file(
+            "",
+            "nmos(\"core\", size = p().input, at = (10, 10))",
+            &intents,
+            "",
+        );
         assert_eq!(messages(&text), Vec::<String>::new(), "{level}");
     }
     let refused = [
@@ -269,7 +278,12 @@ fn a_level_is_a_formula_of_the_levels_names() {
     ];
     for level in refused {
         let intents = format!("        preset_match([\"M1\"], {level}),\n");
-        let text = file("", "nmos(\"core\", size = p().input)", &intents, "");
+        let text = file(
+            "",
+            "nmos(\"core\", size = p().input, at = (10, 10))",
+            &intents,
+            "",
+        );
         let found = messages(&text);
         assert_eq!(found.len(), 1, "{level}: {found:?}");
         assert!(
@@ -282,39 +296,44 @@ fn a_level_is_a_formula_of_the_levels_names() {
 #[test]
 fn a_path_reads_a_required_message_of_its_type() {
     for part in [
-        "nmos(\"core\", size = p().input)",
-        "pmos(\"core\", size = p().leg.size)",
+        "nmos(\"core\", size = p().input, at = (10, 10))",
+        "pmos(\"core\", size = p().leg.size, at = (10, 10))",
     ] {
         let text = file("", part, "", "");
         assert_eq!(messages(&text), Vec::<String>::new(), "{part}");
     }
     let intents =
         "        dummy_switch(\"M1\", switch = \"M1\", node = \"a\", ratio = p().leg.ratio),\n";
-    let text = file("", "nmos(\"core\", size = p().input)", intents, "");
+    let text = file(
+        "",
+        "nmos(\"core\", size = p().input, at = (10, 10))",
+        intents,
+        "",
+    );
     assert_eq!(messages(&text), Vec::<String>::new());
     let refused = [
         (
-            "nmos(\"core\", size = p().spare)",
+            "nmos(\"core\", size = p().spare, at = (10, 10))",
             "`p().spare` may be unset, and `size` reads a `ledare.MosfetSize` that is set: one \
              marked LEGACY_REQUIRED, or one that its entry's `when` says is set, a switch \
              `p().spare != None`",
         ),
         (
-            "nmos(\"core\", size = p().optional_leg.size)",
+            "nmos(\"core\", size = p().optional_leg.size, at = (10, 10))",
             "`p().optional_leg` may be unset, and a path reads a field of it only where its \
              entry's `when` says that it is set: a switch `p().optional_leg != None`",
         ),
         (
-            "nmos(\"core\", size = p().width)",
+            "nmos(\"core\", size = p().width, at = (10, 10))",
             "`size` takes a path to a `ledare.MosfetSize` of `p()`, and `p().width` is a \
              `ledare.Length`",
         ),
         (
-            "nmos(\"core\", size = p().fingers.w)",
+            "nmos(\"core\", size = p().fingers.w, at = (10, 10))",
             "`p().fingers` is an `int32`, which has no fields",
         ),
         (
-            "nmos(\"core\", size = p().inputs)",
+            "nmos(\"core\", size = p().inputs, at = (10, 10))",
             "`p()`, a `ledare.schematic_format_test.FormatTestParameters`, has no field `inputs`",
         ),
     ];
@@ -337,21 +356,24 @@ fn an_entrys_when_narrows_what_the_entry_reads() {
     let typed = [
         (
             LEG,
-            "nmos(\"core\", w = p().optional_leg.length, l = 500, when = leg)",
+            "nmos(\"core\", w = p().optional_leg.length, l = 500, at = (10, 10), when = leg)",
         ),
         (
             leg_and_wide.as_str(),
-            "nmos(\"core\", size = p().optional_leg.size, when = wide and leg)",
+            "nmos(\"core\", size = p().optional_leg.size, at = (10, 10), when = wide and leg)",
         ),
         (
             NO_LEG,
-            "nmos(\"core\", size = p().optional_leg.size, when = not no_leg)",
+            "nmos(\"core\", size = p().optional_leg.size, at = (10, 10), when = not no_leg)",
         ),
         (
             LEG,
-            "nmos(\"core\", size = dummy_switch_size(p().input, p().optional_leg.ratio), when = leg)",
+            "nmos(\"core\", size = dummy_switch_size(p().input, p().optional_leg.ratio), at = (10, 10), when = leg)",
         ),
-        (SPARE, "nmos(\"core\", size = p().spare, when = spare)"),
+        (
+            SPARE,
+            "nmos(\"core\", size = p().spare, at = (10, 10), when = spare)",
+        ),
     ];
     for (formulas, part) in typed {
         let text = file(formulas, part, "", "");
@@ -359,7 +381,12 @@ fn an_entrys_when_narrows_what_the_entry_reads() {
     }
     let intents = "        dummy_switch(\"M1\", switch = \"M1\", node = \"a\", \
                    ratio = p().optional_leg.ratio, when = leg),\n";
-    let text = file(LEG, "nmos(\"core\", size = p().input)", intents, "");
+    let text = file(
+        LEG,
+        "nmos(\"core\", size = p().input, at = (10, 10))",
+        intents,
+        "",
+    );
     assert_eq!(messages(&text), Vec::<String>::new());
     // Where it doesn't, or says that it is unset, it doesn't; nor does
     // another entry's `when`.
@@ -368,17 +395,17 @@ fn an_entrys_when_narrows_what_the_entry_reads() {
     let refused = [
         (
             NO_LEG,
-            "nmos(\"core\", size = p().optional_leg.size, when = no_leg)",
+            "nmos(\"core\", size = p().optional_leg.size, at = (10, 10), when = no_leg)",
             through,
         ),
         (
             LEG,
-            "nmos(\"core\", size = p().optional_leg.size, when = not leg)",
+            "nmos(\"core\", size = p().optional_leg.size, at = (10, 10), when = not leg)",
             through,
         ),
         (
             WIDE,
-            "nmos(\"core\", w = p().optional_leg.length, l = 500, when = wide)",
+            "nmos(\"core\", w = p().optional_leg.length, l = 500, at = (10, 10), when = wide)",
             "`p().optional_leg` may be unset, and a `T?` has no fields: a formula reads a field \
              of it where a test says that it is set, as on the right of \
              `p().optional_leg != None and ...`",
@@ -392,7 +419,7 @@ fn an_entrys_when_narrows_what_the_entry_reads() {
                    ratio = p().optional_leg.ratio),\n";
     let text = file(
         LEG,
-        "nmos(\"core\", size = p().optional_leg.size, when = leg)",
+        "nmos(\"core\", size = p().optional_leg.size, at = (10, 10), when = leg)",
         intents,
         "",
     );
@@ -406,17 +433,32 @@ fn an_entrys_when_narrows_what_the_entry_reads() {
     // A `require` takes no `when`, and a test of its own narrows it.
     let requires = "        require(p().optional_leg == None or p().optional_leg.length > 0, \
                     why = \"a positive length\"),\n";
-    let text = file("", "nmos(\"core\", size = p().input)", "", requires);
+    let text = file(
+        "",
+        "nmos(\"core\", size = p().input, at = (10, 10))",
+        "",
+        requires,
+    );
     assert_eq!(messages(&text), Vec::<String>::new());
 }
 
 #[test]
 fn a_require_is_a_test_of_bool_and_its_why() {
     let requires = "        require(p().width % p().fingers == 0, why = \"whole fingers\"),\n";
-    let text = file("", "nmos(\"core\", size = p().input)", "", requires);
+    let text = file(
+        "",
+        "nmos(\"core\", size = p().input, at = (10, 10))",
+        "",
+        requires,
+    );
     assert_eq!(messages(&text), Vec::<String>::new());
     let requires = "        require(p().width, why = \"a width\"),\n";
-    let text = file("", "nmos(\"core\", size = p().input)", "", requires);
+    let text = file(
+        "",
+        "nmos(\"core\", size = p().input, at = (10, 10))",
+        "",
+        requires,
+    );
     assert_eq!(
         messages(&text),
         ["`require`'s test is of type `Bool`, and this formula is of type `Int`"]
@@ -429,7 +471,7 @@ fn print_reads_back_to_the_same_document() {
     let requires = "        require(n > 0 and (n == 1 or not p().doubled), why = \"w\"),\n";
     let text = file(
         "n = p().fingers\nm = (n + 1) * 2 - -n\n",
-        "nmos(\"core\", w = p().width, l = p().length, multiplier = m)",
+        "nmos(\"core\", w = p().width, l = p().length, multiplier = m, at = (10, 10))",
         intents,
         requires,
     );
@@ -446,7 +488,9 @@ fn print_reads_back_to_the_same_document() {
 #[test]
 fn print_writes_the_canonical_text() {
     let text = "schematic(parts={'M1': nmos('core', size=p().input, \
-                doc=\"One side.\")}, drawing=r'''\n[a]---gM1b---[vss]\n''', \
+                at=(10, 10), flip=False, turn=0, doc=\"One side.\")}, \
+                labels=[label('a', at='M1.g', side=None), label('vss', at='M1.b')], \
+                wires=[], \
                 ports=[inp('a', edge=None, no_connect=False), ground('vss')], \
                 intents=[parasitic_symmetry(capacitance=True, resistance=False), \
                 minimal_match(['M1'], electrical=None, without=[])], requires=[], \
@@ -456,12 +500,13 @@ fn print_writes_the_canonical_text() {
         inp(\"a\"),
         ground(\"vss\"),
     ],
-    drawing = r\"\"\"
-[a]---gM1b---[vss]
-\"\"\",
     parts = {
-        \"M1\": nmos(\"core\", size = p().input, doc = \"One side.\"),
+        \"M1\": nmos(\"core\", size = p().input, at = (10, 10), doc = \"One side.\"),
     },
+    labels = [
+        label(\"a\", at = \"M1.g\"),
+        label(\"vss\", at = \"M1.b\"),
+    ],
     intents = [
         parasitic_symmetry(resistance = False),
         minimal_match([\"M1\"]),
@@ -478,7 +523,10 @@ fn print_writes_the_canonical_text() {
 fn a_long_doc_is_a_block_and_a_paragraph_break_breaks_its_call() {
     let long = "The input pair, whose gates are the inputs and whose drains the load's, with its \
                 tail below it, which the bias sets.";
-    let part = format!("nmos(\"core\", size = p().input, doc = {:?})", long);
+    let part = format!(
+        "nmos(\"core\", size = p().input, at = (10, 10), doc = {:?})",
+        long
+    );
     let text = file("", &part, "", "");
     let printed = print(&read(&text, &schema()).unwrap());
     assert!(
@@ -486,6 +534,7 @@ fn a_long_doc_is_a_block_and_a_paragraph_break_breaks_its_call() {
             "        \"M1\": nmos(
             \"core\",
             size = p().input,
+            at = (10, 10),
             doc = \"\"\"
                 The input pair, whose gates are the inputs and whose drains the load's, with its
                 tail below it, which the bias sets.
@@ -494,7 +543,7 @@ fn a_long_doc_is_a_block_and_a_paragraph_break_breaks_its_call() {
         ),
         "{printed}"
     );
-    let part = "nmos(\"core\", size = p().input, doc = \"One.\\n\\nTwo.\")";
+    let part = "nmos(\"core\", size = p().input, at = (10, 10), doc = \"One.\\n\\nTwo.\")";
     let printed = print(&read(&file("", part, "", ""), &schema()).unwrap());
     assert!(
         printed
@@ -503,7 +552,10 @@ fn a_long_doc_is_a_block_and_a_paragraph_break_breaks_its_call() {
     );
     // Prose whose whitespace is exact stays a string, however long.
     let exact = format!("{long}  {long}");
-    let part = format!("nmos(\"core\", size = p().input, doc = {:?})", exact);
+    let part = format!(
+        "nmos(\"core\", size = p().input, at = (10, 10), doc = {:?})",
+        exact
+    );
     let printed = print(&read(&file("", &part, "", ""), &schema()).unwrap());
     assert!(
         printed.contains(&format!("doc = {:?},", exact)),
@@ -517,7 +569,7 @@ fn the_formatter_reads_a_shape_without_binding_or_typing() {
     // and a name of no form: the formatter prints them as they are.
     let text = file(
         "",
-        "nmos(\"core\", w = nowhere, l = p().label, multiplier = p().no.such)",
+        "nmos(\"core\", w = nowhere, l = p().label, multiplier = p().no.such, at = (10, 10))",
         "        symmetric(\"M1\", \"3x\"),\n",
         "",
     );

@@ -1,29 +1,25 @@
 schematic(
     ports = [
-        inp("vin"),
-        out("vout"),
+        inp("vin", at = (4, 14)),
+        out("vout", at = (18, 10)),
         supply("vdd"),
         ground("vss"),
     ],
-    drawing = r"""
-               [vdd]
-                 |
-                 a
-     [vss]--bodyR1
-                 b
-                 |
-               [vout]
-                 |
-                 d
-        [vin]--gM1b--[vss]
-                 s
-                 |
-               [vss]
-""",
     parts = {
-        "M1": nmos("core", size = p().input),
-        "R1": resistor("poly_high", l = p().load_length),
+        "M1": nmos("core", size = p().input, at = (10, 14)),
+        "R1": resistor("poly_high", l = p().load_length, at = (10, 6)),
     },
+    wires = [
+        wire("vin", [port("vin"), "M1.g"]),
+        wire("vout", ["R1.b", "M1.d"]),
+        wire("vout", [(10, 10), port("vout")]),
+    ],
+    labels = [
+        label("vdd", at = "R1.a"),
+        label("vss", at = "R1.body"),
+        label("vss", at = "M1.s"),
+        label("vss", at = "M1.b"),
+    ],
     doc = """
         A fixture of Ledare's, a block whose schematic is a drawn schematic's file: a common-source
         stage, M1, with the resistor R1 for its load. Two blocks share the file, :stage and

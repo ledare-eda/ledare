@@ -1,7 +1,8 @@
 # proto-file: ledare/schematic/format/format_test.proto
 # proto-message: ledare.schematic_format_test.FormatTestParameters
 # conditions.schi's variant with the optional leg, so its dummy switch, its
-# resistor and its sheet: declare_fixtures/parameters.txtpb and the leg.
+# resistor, and their conditional wires and labels:
+# declare_fixtures/parameters.txtpb and the leg.
 input {
   w { nm: 2000 }
   l { nm: 500 }

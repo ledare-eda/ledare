@@ -7,9 +7,8 @@
 //! ```
 //!
 //! Reads from `--file` if given, otherwise from stdin. Exits 0 on success, 1
-//! with diagnostics on stderr when the file does not read, is an ASCII
-//! `drawing`, or a shift yields a negative or overflowing coordinate, and 2 on
-//! CLI or I/O errors.
+//! with diagnostics on stderr when the file does not read or a shift yields a
+//! negative or overflowing coordinate, and 2 on CLI or I/O errors.
 
 use std::collections::BTreeMap;
 use std::io::{Read, Write};

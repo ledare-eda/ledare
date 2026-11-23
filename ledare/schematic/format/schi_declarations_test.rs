@@ -366,13 +366,13 @@ fn main() {
     let out = String::from_utf8_lossy(&fails.stdout);
     assert_eq!(fails.status.code(), Some(1), "{out}");
     assert!(
-        out.starts_with("blocks/x/x.schi:5:9: the port `z` is on no pin: "),
+        out.starts_with("blocks/x/x.schi:5:9: port `z` is on no pin: "),
         "{out}"
     );
     assert!(
         out.contains(
-            "blocks/x/x.schi:20:10: the net `vs` is on one pin, `b` of `M2`, and a net that is no \
-             port is on two pins at least; the nearest of the module's nets is `vss`\n"
+            "blocks/x/x.schi:12:9: net `vs` is on one pin, `b` of `M2`, and a net that is no \
+             port must be on two pins at least; the nearest net is `vss`\n"
         ),
         "{out}"
     );

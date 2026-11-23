@@ -6,8 +6,5 @@ unused = p().width
 
 schematic(
     ports = [inp("a"), ground("vss")],
-    drawing = r"""
-[a]---gM1b---[vss]
-""",
-    parts = {"M1": nmos("core", w = nowhere, l = p().length, fingers = n + m)},
+    parts = {"M1": nmos("core", w = nowhere, l = p().length, fingers = n + m, at = (10, 10))},
 )

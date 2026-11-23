@@ -274,8 +274,8 @@ pub fn report_style_notes(scene: &Scene, out: &mut impl io::Write) -> io::Result
     Ok(())
 }
 
-/// Returns true if `scene` is completely empty (as produced for an unported
-/// ASCII `drawing` `.schi` block that has no geometry scene).
+/// Returns true if `scene` is completely empty (no module name, parts, wires,
+/// labels, or flags).
 pub fn is_empty_scene(scene: &Scene) -> bool {
     scene.module.is_empty()
         && scene.parts.is_empty()

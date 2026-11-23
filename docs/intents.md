@@ -381,19 +381,27 @@ schematic(
         clock("clkb", complement = "clk"),
         ...
     ],
-    drawing = [
-        sheet(r"""...""", doc = "The circuit."),
-        sheet(r"""...""", when = dummies, doc = "The dummy switch MD11 on tail2."),
-    ],
     parts = {
-        "M11": pmos("core", size = p().tail2),
+        "M11": pmos("core", size = p().tail2, at = (56, 8)),
         "MD11": pmos(
             "core",
             size = dummy_switch_size(p().tail2, p().dummy_switches),
+            at = (64, 8),
+            flip = True,
             when = dummies,
         ),
         ...
     },
+    wires = [
+        ...
+        wire("tail2", ["MD11.s", y(5), x(60), y(15)], when = dummies),
+        wire("tail2", ["MD11.d", y(11), x(60)], when = dummies),
+    ],
+    labels = [
+        ...
+        label("clk", at = "MD11.g", when = dummies),
+        label("vdd", at = "MD11.b", when = dummies),
+    ],
     intents = [
         ...
         dummy_switch(
@@ -422,7 +430,7 @@ states three.)
   wide.
 - **The parameters** choose it: a `ledare.Ratio` field of the block's own
   (`dummy_switches { numerator: 1 denominator: 2 }`), unset for none, which the
-  parts, the intents and the sheet that draws it read with a `when`, and the
+  parts, wires, labels and intents that draw it read with a `when`, and the
   layout's rows read too, so that a sweep compares the block with and without
   it, and at other ratios. Where the complement is a port of the block's own, as
   the StrongARM's `clkb`, the field may be required instead of unset for none,

@@ -1,5 +1,0 @@
-schematic(
-    ports = [inp("a"), ground("vss")],
-    drawing = ["[a]---gM1b---[vss]"],
-    parts = {"M1": nmos("core", size = p().input)},
-)
