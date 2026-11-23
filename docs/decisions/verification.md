@@ -1049,7 +1049,17 @@ touch, which ledare/layout/floating.py takes out of the netlist: a
 charge-neutral conductor f leaves C_if·C_jf/ΣC_f between each two of its
 neighbours i and j, the Schur complement of the capacitance matrix, exact in any
 order of elimination, which it takes the node with fewest neighbours first, so
-that what the nodes add stays few. The substrate's node, which Magic's `.ext`
+that what the nodes add stays few. It writes a capacitance under 1e-21 F as 0,
+its card kept, as Ledare's patch of Magic's writer writes one, "too small to
+tell from it" (tools/magic/ext2spice_small_values.patch), so that it writes
+nothing that Magic wouldn't, and every node that the card joins stays joined,
+which the extraction's check of the pins reads: dropped, two 1e-6 fF capacitors
+in series through a floating node left their two pins unjoined. A chain of
+floating nodes divides a coupling at each, and the reduction wrote
+`2.36293353e-100f` in the five-bit current DAC's specimen on sky130A, and
+8.5e-252 fF of a chain of 125 nodes, past the exponent of two digits that the
+SPICE grammar reads ("Ledare writes the external SPICE that ngspice reads, ..."
+in netlists_and_simulation.md). The substrate's node, which Magic's `.ext`
 names, is kept. On a fixture of two m1 wires with a row of squares between them
 (`fill_extraction_test`, both PDKs), the coupling with the squares floating lies
 between the squares grounded and the most that a floating conductor can add. The
@@ -1062,7 +1072,10 @@ waffle drops). *Rejected:* grounding the fill (it turns its couplings into
 capacitance to ground and hides what it adds); keeping the nodes with a large
 shunt to ground for a DC path, ngspice's `rshunt` (a node a square, and a corner
 frequency for every test to stay above); a capacitance threshold below which a
-coupling is dropped (no threshold stands in for simulation).
+coupling is dropped (no threshold stands in for simulation, and a dropped card
+can unjoin a pin); the SPICE grammar widened to the exponents that the reduction
+can write (ngspice reads a C card's value past a double's normal range as a NaN,
+and no exponent bounds what a chain of nodes divides a coupling to).
 
 **Extraction: Magic, with coupling capacitances and wire resistance.** Every net
 becomes a network of resistors (`extract do resistance`), with its capacitance
