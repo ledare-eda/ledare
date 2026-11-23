@@ -1,19 +1,16 @@
 schematic(
     ports = [inp("a"), ground("vss")],
-    drawing = r"""
-[a]---gM1b---[vss]
-""",
     parts = {
-        "M1": nmos("core", size = p().spare),
-        "M2": nmos("core", size = p().optional_leg.size),
-        "M3": nmos("core", size = p().width),
-        "M4": nmos("core", size = p().fingers.w),
-        "M5": nmos("core", size = p().inputs),
-        "M6": nmos("core", size = p()),
-        "M7": nmos("core", size = p(1).input),
-        "M8": nmos("core", size = p().counts),
-        "M9": nmos("core", size = p().crossing),
-        "MA": nmos("core", size = p().leg.ratio),
+        "M1": nmos("core", size = p().spare, at = (10, 10)),
+        "M2": nmos("core", size = p().optional_leg.size, at = (10, 10)),
+        "M3": nmos("core", size = p().width, at = (10, 10)),
+        "M4": nmos("core", size = p().fingers.w, at = (10, 10)),
+        "M5": nmos("core", size = p().inputs, at = (10, 10)),
+        "M6": nmos("core", size = p(), at = (10, 10)),
+        "M7": nmos("core", size = p(1).input, at = (10, 10)),
+        "M8": nmos("core", size = p().counts, at = (10, 10)),
+        "M9": nmos("core", size = p().crossing, at = (10, 10)),
+        "MA": nmos("core", size = p().leg.ratio, at = (10, 10)),
     },
     intents = [
         dummy_switch("M1", switch = "M2", node = "a", ratio = p().input),

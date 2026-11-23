@@ -7,12 +7,9 @@ schematic(
         inp("x" "y"),
         inp("\ud800"),
     ],
-    drawing = r"""
-[a]---gM1b---[vss]
-""",
     parts = {
-        M1: nmos("core", size = p().input),
-        "M2": nmos(1, size = p().input),
+        M1: nmos("core", size = p().input, at = (10, 10)),
+        "M2": nmos(1, size = p().input, at = (10, 10)),
         **others,
     },
     intents = [

@@ -6,18 +6,15 @@ schematic(
         inp("a", when = on),
         ground("vss"),
     ],
-    drawing = r"""
-[a]---gM1b---[vss]
-""",
     parts = {
-        "M1": nmos("core", size = p().input, when = on or on),
-        "M2": nmos("core", size = p().input, when = count),
-        "M3": nmos("core", size = p().input, when = off),
-        "M4": nmos("core", size = p().input, when = p().doubled),
-        "M5": nmos("core", size = p().input, doc = "M5.", when = on),
-        "M6": instance(child("leg"), when = on, when = on),
-        "M7": nmos("core", size = p().input, when = not (on and on)),
-        "M8": nmos("core", size = dummy_switch_size(p().input, 1, when = on)),
+        "M1": nmos("core", size = p().input, at = (10, 10), when = on or on),
+        "M2": nmos("core", size = p().input, at = (10, 10), when = count),
+        "M3": nmos("core", size = p().input, at = (10, 10), when = off),
+        "M4": nmos("core", size = p().input, at = (10, 10), when = p().doubled),
+        "M5": nmos("core", size = p().input, doc = "M5.", at = (10, 10), when = on),
+        "M6": instance(child("leg"), at = (10, 10), when = on, when = on),
+        "M7": nmos("core", size = p().input, at = (10, 10), when = not (on and on)),
+        "M8": nmos("core", size = dummy_switch_size(p().input, 1, when = on), at = (10, 10)),
     },
     intents = [
         sensitive("a", when = on > 1),

@@ -21,7 +21,7 @@ use buffa_descriptor::DescriptorPool;
 use buffa_descriptor::reflect::DynamicMessage;
 use circuit_rust_proto::ledare::Package;
 use procedural_schematic::describe;
-use schematic_format::{Inputs, declare};
+use schematic_format::{Inputs, declare, declare_with_scene};
 
 const PARAMETERS: &str = "ledare.schematic_format_test.FormatTestParameters";
 
@@ -43,7 +43,16 @@ fn outcome(
     let inputs = Inputs::new(name, text.to_string(), parameters, children)
         .unwrap_or_else(|error| panic!("{name}'s inputs: {error}"));
     match declare(&inputs) {
-        Ok(declarations) => describe(&declarations),
+        Ok(declarations) => {
+            if let Err(diagnostics) = declare_with_scene(&inputs) {
+                let rendered: String = diagnostics
+                    .iter()
+                    .map(|diagnostic| diagnostic.render(name, text))
+                    .collect();
+                panic!("{name} passed declare() but failed declare_with_scene():\n{rendered}");
+            }
+            describe(&declarations)
+        }
         Err(diagnostics) => diagnostics
             .iter()
             .map(|diagnostic| diagnostic.render(name, text))

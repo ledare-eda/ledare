@@ -72,6 +72,8 @@ def _finished(parameters: AlikeParameters, pdk: Pdk) -> tuple[bytes, bytes]:
         values = directory / "parameters.binpb"
         values.write_bytes(parameters.SerializeToString(deterministic=True))
         declared = directory / "declarations.binpb"
+        scene = directory / "scene.binpb"
+        symbol = directory / "symbol.binpb"
         subprocess.run(
             [
                 _located(alike.host),
@@ -81,9 +83,13 @@ def _finished(parameters: AlikeParameters, pdk: Pdk) -> tuple[bytes, bytes]:
                 f"--message={message.full_name}",
                 f"--parameters={values}",
                 f"--output={declared}",
+                f"--scene={scene}",
+                f"--symbol={symbol}",
             ],
             check=True,
         )
+        assert scene.stat().st_size > 0
+        assert symbol.stat().st_size > 0
         descriptor = directory / "pdk.binpb"
         descriptor.write_bytes(pdk.descriptor.SerializeToString(deterministic=True))
         circuit = directory / "circuit.binpb"

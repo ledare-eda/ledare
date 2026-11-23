@@ -65,14 +65,14 @@ enforces these boundaries.
 
 A schematic is a drawing for topology that a person designs, or a script for
 structure that follows from parameters, as an array's bits. A drawn schematic is
-a file of data, `<block>.schi`: the block's ports, an ASCII drawing, the part
-that each drawn element is, sized by formulas of the parameters, and its
-intents. A script is Starlark, which can call only what its host gives it. The
-build reads either in a build action, with no Python of the block's, so both are
-pure by construction, and both produce the same fully elaborated circuit: typed
-devices and modules with stable content hashes. See
+a file of data, `<block>.schi`: the block's ports, optional block symbol, placed
+parts sized by formulas of the parameters, explicit `wires` and `labels` on an
+integer grid, and its intents. A script is Starlark, which can call only what
+its host gives it. The build reads either in a build action, with no Python of
+the block's, so both are pure by construction, and both produce the same fully
+elaborated circuit: typed devices and modules with stable content hashes. See
 [Drawn schematics](schematic_format.md),
-[Schematic syntax](schematic_syntax.md), the drawing's, and
+[Schematic symbols](schematic_symbols.md), and
 [Schematic scripts](schematic_scripts.md).
 
 ### Symmetry and matching

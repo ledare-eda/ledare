@@ -13,11 +13,12 @@ exports_files(
 
 # The crate `schematic_format`, a drawn schematic's front end: reads a
 # `.schi` file, types its formulas and paths against the block's
-# parameters, and prints its canonical text (proposals/done/schematic_format.md,
-# "The front end"). Its formulas are the crate `formulas`', its drawing is
-# held by `file_drawing`, its prose by `prose_blocks`, and its words are the
-# vocabulary's, `schematic_words`. It links no layout's checks and no
-# Starlark.
+# parameters, resolves its geometry and connectivity through
+# `schematic_geometry`, and prints its canonical text
+# (proposals/done/schematic_format.md, "The front end";
+# proposals/schematic_geometry.md). Its formulas are the crate `formulas`',
+# its prose is held by `prose_blocks`, and its words are the vocabulary's,
+# `schematic_words`. It links no layout's checks and no Starlark.
 rust_library(
     name = "format",
     srcs = [
@@ -42,11 +43,9 @@ rust_library(
     deps = [
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/file_format",
-        "//ledare/file_format/drawing",
         "//ledare/file_format/formulas",
         "//ledare/file_format/prose",
         "//ledare/schematic/geometry",
-        "//ledare/schematic/parser",
         "//ledare/schematic/procedural:declarations_rust_proto",
         "//ledare/schematic/words:schematic_words",
         "@crates//:buffa",
@@ -83,21 +82,8 @@ rust_binary(
     deps = [":format"],
 )
 
-# Converts a legacy ASCII `drawing` `.schi` file into a valid geometry `.schi`
-# starting point (schi_convert.rs).
-rust_binary(
-    name = "schi_convert",
-    srcs = ["schi_convert.rs"],
-    deps = [
-        ":format",
-        "//ledare/circuit:circuit_rust_proto",
-        "@crates//:buffa",
-        "@crates//:buffa-descriptor",
-    ],
-)
-
-# Prints a geometry `.schi` file's resolved symbol, ports, parts, and wire
-# bends, working even when wires fail checks (schi_places.rs).
+# Prints a `.schi` file's resolved symbol, ports, parts, and wire bends,
+# working even when wires fail checks (schi_places.rs).
 rust_binary(
     name = "schi_places",
     srcs = ["schi_places.rs"],

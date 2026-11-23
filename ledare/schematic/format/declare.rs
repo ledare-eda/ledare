@@ -1,14 +1,14 @@
-//! A variant's declarations (proposals/done/schematic_format.md, "The front end"):
-//! the file read and typed, evaluated in the variant, its drawing, the
-//! sheets that exist there, parsed with each part's pins, its module
-//! checked, and the declarations written, the `Declarations` that a
-//! script's host writes, so that the same finish makes the circuit ("The
-//! same circuit"):
+//! A variant's declarations (proposals/done/schematic_format.md, "The front end";
+//! proposals/schematic_geometry.md): the file read and typed, evaluated in the
+//! variant, its connectivity (and optionally its full scene and block symbol)
+//! resolved through `schematic_geometry`, its intents checked, and the
+//! declarations written, the `Declarations` that a script's host writes, so
+//! that the same finish makes the circuit ("The same circuit"):
 //!
 //! - the module's name, the file's without `.schi`;
 //! - the ports and the intents that exist in the file's order;
 //! - the parts that exist sorted by name, as Python sorts strings, each pin
-//!   on the parser's net;
+//!   on its resolved net;
 //! - each size the integers that the Python gives the PDK's class, each
 //!   preset that a `preset_match`'s level chose, and each ratio as given;
 //! - each port, part and intent with the place of its entry, so that the
@@ -27,7 +27,7 @@ use schematic_words::{Name, Net};
 
 use crate::document::*;
 use crate::geometry;
-use crate::module::{self, Pins, line_and_column};
+use crate::module::{Pins, line_and_column};
 use crate::read::read;
 use crate::schema::Schema;
 use crate::variant::{self, Chosen, Present, Variant};
@@ -49,11 +49,11 @@ pub struct Inputs {
 
 /// A variant's declarations together with its resolved schematic picture
 /// ([`Scene`]) and the block's own [`Symbol`].
+#[derive(Debug)]
 pub struct DeclaredScene {
     /// The variant's circuit declarations (`ledare.procedural.Declarations`).
     pub declarations: proto::Declarations,
-    /// The resolved schematic picture (`ledare.schematic.Scene`). Empty
-    /// (`Scene::default()`) for legacy ASCII `drawing` files.
+    /// The resolved schematic picture (`ledare.schematic.Scene`).
     pub scene: Scene,
     /// The block's own symbol (`ledare.schematic.Symbol`), built from its
     /// `symbol = ...` declaration or `schematic_geometry::default_box`.
@@ -185,21 +185,18 @@ pub fn symbol_of(text: &str, schema: &Schema) -> Result<Symbol, Vec<Diagnostic>>
 /// each at its place, in the order of the text: those of reading and
 /// typing, which every variant has; else every `require` that fails, with
 /// the errors of the formulas that they read; else those of the variant's
-/// switches, formulas and paths, with those of its drawing (or geometry
-/// connectivity, without requiring child symbols) and its module's checks
-/// where its switches say which entries exist; else those of a declaration
-/// that the vocabulary refuses.
+/// switches, formulas and paths, with those of its geometry connectivity
+/// (without requiring child symbols) and its module's checks where its
+/// switches say which entries exist; else those of a declaration that the
+/// vocabulary refuses.
 pub fn declare(inputs: &Inputs) -> Result<proto::Declarations, Vec<Diagnostic>> {
     let document = read(&inputs.text, &inputs.schema)?;
     let schematic = &document.schematic;
     let evaluated = variant::evaluate(&document, &inputs.schema, &inputs.parameters);
-    let drawn = evaluated.present.as_ref().map(|present| {
-        if schematic.drawing.is_some() {
-            module::draw(&inputs.text, schematic, present, &inputs.children)
-        } else {
-            geometry::resolve_geometry_connectivity(inputs, schematic, present)
-        }
-    });
+    let drawn = evaluated
+        .present
+        .as_ref()
+        .map(|present| geometry::resolve_geometry_connectivity(inputs, schematic, present));
     let (present, variant, pins) = match (evaluated.present, evaluated.variant, drawn) {
         (Some(present), Ok(variant), Some(Ok(pins))) => (present, variant, pins),
         (_, variant, drawn) => {
@@ -226,8 +223,7 @@ pub fn declare(inputs: &Inputs) -> Result<proto::Declarations, Vec<Diagnostic>> 
 
 /// Like [`declare`], and also resolves the block's full schematic picture
 /// ([`Scene`], including picture checks and style notes) and its own
-/// [`Symbol`]. For legacy ASCII `drawing` files, returns an empty
-/// `Scene::default()` alongside the block's [`Symbol`].
+/// [`Symbol`].
 pub fn declare_with_scene(inputs: &Inputs) -> Result<DeclaredScene, Vec<Diagnostic>> {
     let document = read(&inputs.text, &inputs.schema)?;
     let schematic = &document.schematic;
@@ -238,14 +234,10 @@ pub fn declare_with_scene(inputs: &Inputs) -> Result<DeclaredScene, Vec<Diagnost
     )?;
     let evaluated = variant::evaluate(&document, &inputs.schema, &inputs.parameters);
     let sizes_opt = evaluated.variant.as_ref().ok().map(|v| v.sizes.as_slice());
-    let drawn = evaluated.present.as_ref().map(|present| {
-        if schematic.drawing.is_some() {
-            module::draw(&inputs.text, schematic, present, &inputs.children)
-                .map(|pins| (pins, Scene::default()))
-        } else {
-            geometry::resolve_geometry_scene(inputs, schematic, present, sizes_opt)
-        }
-    });
+    let drawn = evaluated
+        .present
+        .as_ref()
+        .map(|present| geometry::resolve_geometry_scene(inputs, schematic, present, sizes_opt));
     let (present, variant, (pins, scene)) = match (evaluated.present, evaluated.variant, drawn) {
         (Some(present), Ok(variant), Some(Ok(pair))) => (present, variant, pair),
         (_, variant, drawn) => {

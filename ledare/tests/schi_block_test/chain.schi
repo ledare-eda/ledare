@@ -1,19 +1,26 @@
 schematic(
     ports = [
-        inp("vin"),
-        out("vout"),
+        inp("vin", at = (4, 10)),
+        out("vout", at = (28, 10)),
         supply("vdd"),
         ground("vss"),
     ],
-    drawing = r"""
-X1([vin] vout [vdd] [vss])     X2(vin [vout] [vdd] [vss])
-         |                        |
-         *---------[mid]----------*
-""",
     parts = {
-        "X1": instance(child("stage")),
-        "X2": instance(child("stage")),
+        "X1": instance(child("stage"), at = (10, 10)),
+        "X2": instance(child("stage"), at = (22, 10)),
     },
+    wires = [
+        wire("vin", [port("vin"), "X1.vin"]),
+        wire("mid", ["X1.vout", "X2.vin"]),
+        wire("vout", ["X2.vout", port("vout")]),
+    ],
+    labels = [
+        label("mid", at = (16, 10)),
+        label("vdd", at = "X1.vdd"),
+        label("vss", at = "X1.vss"),
+        label("vdd", at = "X2.vdd"),
+        label("vss", at = "X2.vss"),
+    ],
     doc = """
         A fixture of Ledare's, a block whose drawn schematic places another's: two of the stages of
         :stage in series, from vin to vout, each on the supplies.

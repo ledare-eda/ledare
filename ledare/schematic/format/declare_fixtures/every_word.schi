@@ -4,8 +4,8 @@ whole = p().width % p().fingers == 0
 
 schematic(
     ports = [
-        inp("inp", edge = "bottom", doc = "The input, whose rise the output follows."),
-        out("out", edge = "top"),
+        inp("inp", edge = "bottom", at = (4, 14), doc = "The input, whose rise the output follows."),
+        out("out", edge = "top", at = (26, 10)),
         inout("mid", edge = "left"),
         bias("vb", edge = "right"),
         clock("clk", edge = "top", complement = "clkb"),
@@ -14,57 +14,60 @@ schematic(
         ground("vss"),
         ground("sub", no_connect = True),
     ],
-    drawing = r"""
-          [vdd]                   [out]
-            |                       |
-            s                       s
-   [clk]--gM2b--[vdd]     [clkb]--gMDb--[vdd]
-            d                       d
-            |                       |
-          [out]                   [out]
-            |
-            d
-   [inp]--gM1b--[vss]
-            s           [vss]
-            |             |
-            |            body
-            *-----------aR3b---[vss]
-
-          [vss]           [vss]
-            |               |
-           body            body
-  [vdd]---aR1b---[mid]---aR2b---[vb]
-
-  [vdd]---aC1b---[vss]
-
-  [vss]---aD1c---[mid]
-
-  XL(a b [vss])
-     | |
-     | *---[vb]
-     |
-   [mid]
-
-          [vss]
-            |
-            d
-   [vss]--gMCb--[vss]
-            s
-            |
-          [vss]
-""",
     parts = {
-        "M1": nmos("core", size = p().input, doc = "The input."),
-        "M2": pmos("core", w = wide, l = p().length, fingers = p().fingers, multiplier = tail),
-        "MD": pmos("core", size = dummy_switch_size(p().leg.size, p().dummies)),
-        "MC": nmos("core", size = p().input, copies = tail),
-        "R1": resistor("poly_high", l = p().length, w = p().resistor_width),
-        "R2": resistor("poly_high", l = p().length, w = None, multiplier = 2),
-        "R3": resistor("poly_high", l = 2000),
-        "C1": capacitor("mim", w = p().width, l = p().width, multiplier = 4),
-        "D1": diode("ndiode", w = 500, l = 500),
-        "XL": instance(child("leg"), doc = "The leg, its length its own."),
+        "M1": nmos("core", size = p().input, at = (10, 14), doc = "The input."),
+        "M2": pmos(
+            "core",
+            w = wide,
+            l = p().length,
+            fingers = p().fingers,
+            multiplier = tail,
+            at = (10, 6),
+        ),
+        "MD": pmos("core", size = dummy_switch_size(p().leg.size, p().dummies), at = (20, 6)),
+        "MC": nmos("core", size = p().input, copies = tail, at = (32, 6)),
+        "R1": resistor("poly_high", l = p().length, w = p().resistor_width, at = (10, 26)),
+        "R2": resistor("poly_high", l = p().length, w = None, multiplier = 2, at = (20, 26)),
+        "R3": resistor("poly_high", l = 2000, at = (20, 20)),
+        "C1": capacitor("mim", w = p().width, l = p().width, multiplier = 4, at = (32, 26)),
+        "D1": diode("ndiode", w = 500, l = 500, at = (42, 26)),
+        "XL": instance(child("leg"), at = (52, 26), doc = "The leg, its length its own."),
     },
+    wires = [
+        wire("inp", [port("inp"), "M1.g"]),
+        wire("out", ["M2.d", "M1.d"]),
+        wire("out", [(10, 10), port("out")]),
+        wire("M1.s", ["M1.s", y(17), "R3.a"]),
+    ],
+    labels = [
+        label("clk", at = "M2.g"),
+        label("vdd", at = "M2.s"),
+        label("vdd", at = "M2.b"),
+        label("vss", at = "M1.b"),
+        label("clkb", at = "MD.g"),
+        label("out", at = "MD.s"),
+        label("out", at = "MD.d"),
+        label("vdd", at = "MD.b"),
+        label("vss", at = "R3.b"),
+        label("vss", at = "R3.body"),
+        label("vdd", at = "R1.a"),
+        label("mid", at = "R1.b"),
+        label("vss", at = "R1.body"),
+        label("mid", at = "R2.a"),
+        label("vb", at = "R2.b"),
+        label("vss", at = "R2.body"),
+        label("vdd", at = "C1.a"),
+        label("vss", at = "C1.b"),
+        label("vss", at = "D1.a"),
+        label("mid", at = "D1.c"),
+        label("mid", at = "XL.a"),
+        label("vb", at = "XL.b"),
+        label("vss", at = "XL.vss"),
+        label("vss", at = "MC.d"),
+        label("vss", at = "MC.g"),
+        label("vss", at = "MC.s"),
+        label("vss", at = "MC.b"),
+    ],
     intents = [
         precise_match(["C1"], electrical = ["wiring_drop_match"], without = ["end_dummies"]),
         moderate_match(["R1", "R2"], electrical = []),

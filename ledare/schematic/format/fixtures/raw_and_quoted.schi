@@ -1,7 +1,15 @@
 schematic(
     ports = [inp('a', edge = r"top"), ground("vss")],
-    drawing = r'''
-[a]---gM1b---[vss] """
-''',
-    parts = {"M1": nmos("core", size = p().input, doc = 'It\'s "quoted".')},
+    symbol = drawn(
+        box = ((-2, -2), (2, 2)),
+        pins = {
+            'a': pin((-2, 0), 'left'),
+            'vss': pin((0, 2), 'down'),
+        },
+        art = r'''
+            <rect x="-2" y="-2" width="4" height="4" class="outline"/>
+        ''',
+    ),
+    parts = {"M1": nmos("core", size = p().input, at = (10, 10), doc = 'It\'s "quoted".')},
+    labels = [label('a', at = 'M1.g'), label('vss', at = 'M1.b')],
 )

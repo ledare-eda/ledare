@@ -1,16 +1,14 @@
 # Drawn schematics, `.schi` files
 
 A block whose schematic a person designs states it as a file, `<block>.schi`:
-its ports, optional block symbol, its topology (either as explicit geometry —
-part placements, `wires` and `labels` — or as a legacy ASCII `drawing`), the
-part that each element is, and its intents, with sizes that are formulas of the
-block's parameters. A front end in Rust reads it in a build action, the block's
-parameters and its children's circuits (and child symbols) in, its declarations,
-resolved scene and block symbol out, and the scripts' finish makes the circuit
-from them, with no Python of the block's. This guide says how to write one. Why
-the format is as it is is in
+its ports, optional block symbol, placed parts, `wires`, `labels`, and intents,
+with sizes that are formulas of the block's parameters. A front end in Rust
+reads it in a build action, the block's parameters and its children's circuits
+(and child symbols) in, its declarations, resolved scene and block symbol out,
+and the scripts' finish makes the circuit from them, with no Python of the
+block's. This guide says how to write one. Why the format is as it is is in
 [decisions/schematics.md, Drawn schematics' files](decisions/schematics.md#drawn-schematics-files),
-how the ASCII format was built in
+how the format was built in
 [proposals/done/schematic_format.md](proposals/done/schematic_format.md), and
 the geometry representation and symbol system in
 [schematic_symbols.md](schematic_symbols.md) and
@@ -30,9 +28,10 @@ A schematic whose drawing helps a reader follow its topology is drawn, in a
 `.schi` file. A schematic whose parts or ports follow from a parameter, as an
 array's bits, or whose wiring only connects pins to named nets, is a script
 ([schematic_scripts.md](schematic_scripts.md);
-[decisions/schematics.md](decisions/schematics.md#circuits-and-drawings), "ASCII
-drawings for hand-designed cells, code for generated structure"). A `.schi` file
-has no loops, functions or comprehensions: a block that needs one is a script.
+[decisions/schematics.md](decisions/schematics.md#circuits-and-drawings), "Drawn
+schematics with explicit geometry for hand-designed cells, code for generated
+structure"). A `.schi` file has no loops, functions or comprehensions: a block
+that needs one is a script.
 
 ## The file
 
@@ -50,41 +49,53 @@ The inverter's,
 ```python
 schematic(
     ports = [
-        inp("a", edge = "top"),
-        out("y", edge = "top"),
+        inp("a", edge = "top", at = (4, 9)),
+        out("y", edge = "top", at = (14, 9)),
         supply("vdd"),
         ground("vss"),
     ],
-    drawing = r"""
-               [vdd]
-                |
-                s
-          *---gMPb---[vdd]
-          |     d
-   [a]----*     *----[y]
-          |     d
-          *---gMNb---[vss]
-                s
-                |
-               [vss]
-""",
+    symbol = drawn(
+        box = ((-3, -2), (3, 2)),
+        pins = {
+            "a": pin((-3, 0), "left"),
+            "y": pin((3, 0), "right"),
+            "vdd": pin((0, -2), "up"),
+            "vss": pin((0, 2), "down"),
+        },
+        art = r"""
+            <polygon points="-2,-2 -2,2 2,0" class="outline"/>
+            <circle cx="2.32" cy="0" r="0.32" class="mark"/>
+            <line x1="-3" y1="0" x2="-2" y2="0" class="pin"/>
+            <line x1="2.64" y1="0" x2="3" y2="0" class="pin"/>
+            <line x1="0" y1="-2" x2="0" y2="-1" class="pin"/>
+            <line x1="0" y1="1" x2="0" y2="2" class="pin"/>
+        """,
+    ),
     parts = {
-        "MP": pmos("core", w = p().wp, l = p().l),
-        "MN": nmos("core", w = p().wn, l = p().l),
+        "MP": pmos("core", w = p().wp, l = p().l, at = (10, 6)),
+        "MN": nmos("core", w = p().wn, l = p().l, at = (10, 12)),
     },
+    wires = [
+        wire("a", [port("a"), x(6), "MP.g"]),
+        wire("a", [(6, 9), "MN.g"]),
+        wire("y", ["MP.d", "MN.d"]),
+        wire("y", [(10, 9), port("y")]),
+    ],
+    labels = [
+        label("vdd", at = "MP.s"),
+        label("vdd", at = "MP.b"),
+        label("vss", at = "MN.s"),
+        label("vss", at = "MN.b"),
+    ],
     doc = "A CMOS inverter.",
 )
 ```
 
 `schematic` takes its keywords in this order: `ports`, always written; `symbol`,
-optional; `drawing` (legacy ASCII form only); `parts`, always written; `wires`
-and `labels` (geometry form only, left out where empty); `intents` and
-`requires`, left out where they would be empty; and `doc`. A `.schi` file uses
-**either** `drawing = ...` **or** the geometry form (`at` on parts, optional
-`at` on ports, optional `wires`, optional `labels`), never both: mixing the two
-is refused when the file is read. There are no loops, no `if` blocks, no
-functions and no comprehensions: a value that depends on a parameter is a
-[formula](#what-a-file-reads).
+optional; `parts`, always written; `wires`, `labels`, `intents`, and `requires`,
+left out where they would be empty; and `doc`. There are no loops, no `if`
+blocks, no functions and no comprehensions: a value that depends on a parameter
+is a [formula](#what-a-file-reads).
 
 ### Words, keywords and names
 
@@ -102,8 +113,8 @@ port, a net, a part, a pin reference (`"M1.g"`), a device's class, an edge. The
 words are the scripts', with the same arguments in the same order
 ([schematic_scripts.md, The words](schematic_scripts.md#the-words)), but for
 what a drawing and data make other: a part takes no name and no pins' nets
-([Parts](#parts)); `schematic`, `sheet`, `wire`, `label`, `port`, `x`, `y`,
-`box`, `triangle`, `trapezoid`, `drawn`, `pin`, `instance`, `child`, `p`,
+([Parts](#parts)); `schematic`, `wire`, `label`, `port`, `x`, `y`, `box`,
+`triangle`, `trapezoid`, `drawn`, `pin`, `instance`, `child`, `p`,
 `preset_match` and `require` are the format's own; and so are the keywords
 `when` and `doc`, where a script writes an `if` and a comment.
 
@@ -152,32 +163,31 @@ scripts' port words:
 
 | Word | By position | By keyword |
 | -- | -- | -- |
-| `inp`, `out`, `inout`, `supply`, `ground`, `bias` | the port's name | `edge = None`, `no_connect = False`, `at = None` (geometry form only) |
-| `clock` | the port's name | `edge = None`, `complement = None`, `no_connect = False`, `at = None` (geometry form only) |
+| `inp`, `out`, `inout`, `supply`, `ground`, `bias` | the port's name | `edge = None`, `no_connect = False`, `at = None` |
+| `clock` | the port's name | `edge = None`, `complement = None`, `no_connect = False`, `at = None` |
 
 `inp` is an input signal, `out` an output signal, `inout` an inout signal,
 `supply` and `ground` inout supplies, `bias` an input bias and `clock` an input
-clock, as a script's and `ledare.schematic.schematic`'s. A port is the drawing's
-net of its name, `[a]`, so its name is letters and digits, as a label's is.
+clock, as a script's and `ledare.schematic.schematic`'s. A port is the
+schematic's net of its name, so its name is letters and digits, as a label's is.
 `edge` is the edge of the cell where a parent joins the port, `"top"`,
 `"bottom"`, `"left"` or `"right"`
 ([writing_a_block.md, Schematic](writing_a_block.md#schematic)); `complement`
 names a clock's complement, another port. Every argument is a literal: no drawn
 block's ports follow from its parameters, and a port takes no `when`.
 
-In geometry form, a port may state `at = (x, y)` (a non-negative integer grid
-point reached by one wire naming `port("<name>")`) or `at = "Part.pin"` (a port
-flag attached directly to a part's pin). Supply and ground ports usually omit
-`at` and connect through `label("vdd", at = ...)` / `label("vss", at = ...)`.
-`at` on a port is refused in legacy ASCII `drawing` files.
+A port may state `at = (x, y)` (a non-negative integer grid point reached by one
+wire naming `port("<name>")`) or `at = "Part.pin"` (a port flag attached
+directly to a part's pin). Supply and ground ports usually omit `at` and connect
+through `label("vdd", at = ...)` / `label("vss", at = ...)`.
 
 A port that no pin is on, as a substrate that only the layout taps, says so with
 `no_connect = True`.
 
 ## Block symbols
 
-A `.schi` file (in either geometry or legacy ASCII form) may optionally declare
-`symbol = ...` to control how parent schematics draw instances of the block
+A `.schi` file may optionally declare `symbol = ...` to control how parent
+schematics draw instances of the block
 ([schematic_symbols.md](schematic_symbols.md)). When `symbol` is left out,
 Ledare builds the default `box` symbol from the block's ports (`inp`, `clock`,
 `bias` on the left; `out`, `inout` on the right; `supply` on top; `ground` on
@@ -200,10 +210,10 @@ Symbols are validated eagerly when the file is read against the block's declared
 ports (catching missing/unknown/duplicate ports, odd or undersized dimensions,
 and disallowed SVG elements or classes immediately).
 
-## Geometry form
+## Geometry, wires, and labels
 
-In geometry form, a `.schi` file omits `drawing` and places parts, ports, wires,
-and labels on a non-negative integer grid (`x` running right, `y` running down):
+A `.schi` file places parts, ports, wires, and labels on a non-negative integer
+grid (`x` running right, `y` running down):
 
 ```python
 schematic(
@@ -275,6 +285,11 @@ schematic(
   folded automatically into a clean 3-terminal MOSFET symbol and noted in the
   bottom-left schematic legend
   ([schematic_symbols.md, Visual style](schematic_symbols.md#visual-style)).
+- **Connectivity and nets' rule:** Every present pin must connect to exactly one
+  net (a schematic that leaves a pin open is a script, with `no_connect()`). A
+  net that is no port must touch at least two pins, and a port at least one,
+  unless it is `no_connect = True`; a mistyped net name is refused naming the
+  module's nearest net.
 - **Checks, style notes, and layout conventions:** Picture checks (clearance, no
   wire through symbol interiors, no cross-net touches, no loose ends, every pin
   connected, nets' rule) fail the build on violation. Non-fatal style notes
@@ -284,26 +299,6 @@ schematic(
   [schematic_symbols.md, Drawing and layout conventions](schematic_symbols.md#drawing-and-layout-conventions)
   for quantified spacing rules, rail conventions, and the full list of picture
   checks and style notes.
-
-## The drawing
-
-In legacy ASCII form, `drawing` is one string in the syntax of
-[schematic_syntax.md](schematic_syntax.md): elements, wires, net labels and
-pins. It is written raw, `r"""..."""`, so that a `\` of a diagonal wire is a
-character of the drawing; one that holds no `\` reads unraw too, and the
-formatter writes it raw. It is held as a bench's fixture holds its own
-([bench_format.md, Fixtures](bench_format.md#fixtures)). A drawing whose parts
-only some variants have is a list of sheets, each with its `when`
-([Sheets](#sheets)).
-
-- Each part is drawn once, and each drawn element is a part.
-- Every pin is connected: a drawing leaves no pin open, and a schematic that
-  must is a script, with `no_connect()`.
-- A net that is no port is on two pins at least, and a port on one, unless it is
-  `no_connect = True`. A mistyped label is a second net, so the error names the
-  module's nearest net.
-- A net without a label is named by its alphabetically first pin, `M1.s`, which
-  an intent can name.
 
 ## Parts
 
@@ -351,17 +346,17 @@ word takes `when`, for a part that only some variants have
   isn't, and fingers that would be no whole number of nm wide; a written ratio
   whose denominator is 0 is refused when the file is read. It stands at `size`
   alone, with no `copies` beside it.
-- **`instance(child("first"))`** places the built circuit of the child that the
-  block's BUILD names for that field. Its pins are the child's ports, which the
-  drawing connects, usually in a pin list, `X1([a] y [vdd] [vss])`.
+- **`instance(child("field"), at = (x, y))`** places the built circuit of the
+  child that the block's BUILD names for that field. Its pins are the child's
+  ports, which `wires`, `labels`, and port `at` connect by `"X1.<port>"`.
 
 The OTA's tail, `tail_ratio` copies of its bias's size, and an equalizer's dummy
 switch, half as wide as the switch M4:
 
 ```python
-"M5": nmos("core", size = p().bias, copies = p().tail_ratio),
-"M4": nmos("core", size = p().switch),
-"MD": nmos("core", size = dummy_switch_size(p().switch, (1, 2))),
+"M5": nmos("core", size = p().bias, copies = p().tail_ratio, at = (16, 22)),
+"M4": nmos("core", size = p().switch, at = (28, 10)),
+"MD": nmos("core", size = dummy_switch_size(p().switch, (1, 2)), at = (38, 10)),
 ```
 
 with, in `intents`,
@@ -422,53 +417,38 @@ the formatter leaves it.
 
 ## What only some variants have
 
-A part or an intent that only some variants have takes a `when`, and the parts
-that only they have are drawn on a sheet of their own, with the same `when`
+A part, wire, label, or intent that only some variants have takes a `when`
 ([decisions/schematics.md](decisions/schematics.md#drawn-schematics-files), "A
-schematic's parts that some variants lack are entries with a `when`, ..."). The
-double tail's dummy switches, which its parameters choose with an optional
-message, `dummy_switches`, would read:
+schematic's parts, wires, labels, and intents that some variants lack are
+entries with a `when`, ..."). The double tail's dummy switches, which its
+parameters choose with an optional message, `dummy_switches`, read:
 
 ```python
 dummies = p().dummy_switches != None
 
 schematic(
     ...
-    drawing = [
-        sheet(
-            r"""
-         [vdd]                  [vdd]                      [vdd]
-           |                      |                          |
-           s                      s                          s
-   [clk]--gM3b--[vdd]     [clk]--gM4b--[vdd]        [clkb]--gM11b--[vdd]
-           ...
-""",
-            doc = "The circuit.",
-        ),
-        sheet(
-            r"""
-          [fn]                   [fp]                    [tail2]
-            |                      |                        |
-            s                      s                        s
-   [clkb]--gMD3b--[vdd]   [clkb]--gMD4b--[vdd]      [clk]--gMD11b--[vdd]
-            d                      d                        d
-            |                      |                        |
-          [fn]                   [fp]                    [tail2]
-""",
-            when = dummies,
-            doc = "The dummy switches, each with its drain and source on its node.",
-        ),
-    ],
     parts = {
-        "M3": pmos("core", size = p().precharge),
+        "M3": pmos("core", size = p().precharge, at = (16, 8), flip = True),
         ...
         "MD3": pmos(
             "core",
             size = dummy_switch_size(p().precharge, p().dummy_switches.precharge),
+            at = (8, 8),
             when = dummies,
         ),
         ...
     },
+    wires = [
+        ...
+        wire("fn", ["MD3.d", y(11), x(16)], when = dummies),
+        wire("fn", ["MD3.s", y(5), x(12), y(11)], when = dummies),
+    ],
+    labels = [
+        ...
+        label("clkb", at = "MD3.g", when = dummies),
+        label("vdd", at = "MD3.b", when = dummies),
+    ],
     intents = [
         ...
         dummy_switch(
@@ -486,40 +466,26 @@ schematic(
 
 ### `when`
 
-- **`when = cond`** on a part, a wire, a label, an intent or an ASCII sheet
-  means that it exists only where `cond` holds, as on a stick diagram's entry
+- **`when = cond`** on a part, a wire, a label, or an intent means that it
+  exists only where `cond` holds, as on a stick diagram's entry
   ([stick_format.md, Entries and conditions](stick_format.md#entries-and-conditions)):
   `cond` is a switch, a formula of type `Bool` bound at the top of the file,
   `not` a switch, or those joined by `and`, `when = dummies and not wide`. A
   condition is bound to a name, as `dummies` is, and `when` names it.
-- Every part's word, `wire`, `label`, every intent's, `preset_match` and `sheet`
-  take `when`, after their other keywords and before `doc`. A port takes none:
-  every variant has the block's ports, and a block whose ports follow from its
+- Every part's word, `wire`, `label`, every intent's, and `preset_match` take
+  `when`, after their other keywords and before `doc`. A port takes none: every
+  variant has the block's ports, and a block whose ports follow from its
   parameters is a script. `require` takes none, as its test reads what it needs.
 - A formula or a path of an entry that doesn't exist in a variant isn't
   evaluated there, so it can't fail there.
+- A wire, label, or intent that names a part absent in a variant is refused
+  naming the part's `when`, so each wire, label, and intent touching an optional
+  part carries that part's `when`.
 - A name is a key once, with or without a `when`: two parts of one name, each
   with its own `when`, are refused.
 - A switch that fails in a variant, as `//` by zero, is refused there; whether
-  the entries that it decides exist is then unknown, so the variant's drawing
+  the entries that it decides exist is then unknown, so the variant's geometry
   isn't checked until it is fixed.
-
-### Sheets
-
-- **`drawing`** is one raw string, or a list of sheets, each
-  `sheet(r"""...""", when = ..., doc = ...)`, its drawing first.
-- **A variant's drawing** is its sheets that exist, in order, joined with an
-  empty line between two. A label names one net across them, as `[fn]` names the
-  node of M3's drain on the first sheet and of MD3's on the second, and nothing
-  of one sheet touches another, so an element is drawn whole on one sheet.
-- **Each part that exists is drawn on a sheet that exists, and each drawn
-  element is a part that exists:** a part drawn only on a sheet whose `when`
-  fails, or an element whose part's `when` fails, is refused in that variant,
-  naming the `when`; so a sheet's parts have its `when`. An intent that names a
-  part that doesn't exist is refused so too, so it has its part's `when`.
-- An error of a drawing stands at its character in the sheet that holds it.
-- The formatter writes one sheet with neither a `when` nor a doc as its string,
-  and a list of sheets with each `sheet(...)` broken over its lines.
 
 ### An optional message
 
@@ -604,10 +570,10 @@ ratio that isn't positive, a level that names no preset.
 
 A file has no comments, as the formatter couldn't keep them in place, and a GUI
 is to edit the file and print it back. A note is a `doc`, the last keyword, one
-string, which means nothing to the circuit: `schematic`, each port, each sheet,
-each part and each intent take one. What a block's Python module said in its
-docstring is the `doc` of `schematic`, in paragraphs. A `doc` is neither empty
-nor blank; leave it out where it would say nothing.
+string, which means nothing to the circuit: `schematic`, each port, each part,
+each wire, each label, and each intent take one. What a block's Python module
+said in its docstring is the `doc` of `schematic`, in paragraphs. A `doc` is
+neither empty nor blank; leave it out where it would say nothing.
 
 Prose is written as the bench format writes it
 ([bench_format.md, Prose](bench_format.md#prose)): a `"""` block, wrapped at its
@@ -663,21 +629,22 @@ and column, the line and carets under what it names, as a stick diagram's and a
 script's are:
 
 ```text
-blocks/x/x.schi:20:10: the net `vs` is on one pin, `b` of `M2`, and a net that is no port is on two pins at least; the nearest of the module's nets is `vss`
-  [a]---gM2b---[vs]
-         ^^
+blocks/x/x.schi:12:9: net `vs` is on one pin, `b` of `M2`, and a net that is no port must be on two pins at least; the nearest net is `vss`
+        "M2": nmos("core", size = p().input, at = (10, 14)),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 ```
 
-Reading the file reports every error of its shape and types, without a variant:
-a word or a keyword that the format doesn't know, an argument too many or left
-out, a word that can't stand where it is, a name stated twice, a formula that
-doesn't type, a comment. A variant's build reports its own: first every
-`require` that fails, with any error of a formula that one reads, and nothing
-else where one does ([`require`](#require)); else, together and in the order of
-the text, a switch, a formula or a path that fails at its parameters, a drawing
-that doesn't parse, a part that exists not drawn or a drawn element of no part
-that exists, each naming the `when` that fails where one does, a pin not
-connected, the nets' rule, a child that the BUILD doesn't name, and a part or
+Reading the file reports every error of its shape, types, and `symbol`, without
+a variant: a word or a keyword that the format doesn't know, an argument too
+many or left out, a word that can't stand where it is, a name stated twice, a
+formula that doesn't type, an invalid symbol or SVG element, a comment. A
+variant's build reports its own: first every `require` that fails, with any
+error of a formula that one reads, and nothing else where one does
+([`require`](#require)); else, together and in the order of the text, a switch,
+a formula or a path that fails at its parameters, a child that the BUILD doesn't
+name, a wire or label referencing an unknown or absent part (naming the `when`
+that fails where one does), an unconnected pin, the nets' rule, picture check
+failures (overlap, wire clearance, cross-net touch, loose ends), and a part or
 net that an intent names and the module lacks. The finish then makes each part
 from the PDK's class, with its checks of the size and the grid, and expands each
 preset; its errors stand at the part's or the intent's entry. Validation reads
@@ -694,18 +661,16 @@ format's own formatter, `schi_fmt`, and `bazel run //:format.check` holds every
 file to it: lines up to 100 characters; `schematic(...)` and its lists and dict
 broken one entry a line, with a trailing comma, and any other call, list or dict
 on one line where it fits; the formulas first, then a blank line, then
-`schematic` with keywords in canonical order (`ports`, `symbol`, `drawing`,
-`parts`, `wires`, `labels`, `intents`, `requires`, `doc`); each word's keywords
-in its order, then geometry placement keywords (`at`, `flip`, `turn`), then
-`when`, then `doc`; a keyword whose literal is its default left out (including
+`schematic` with keywords in canonical order (`ports`, `symbol`, `parts`,
+`wires`, `labels`, `intents`, `requires`, `doc`); each word's keywords in its
+order, then geometry placement keywords (`at`, `flip`, `turn`), then `when`,
+then `doc`; a keyword whose literal is its default left out (including
 `flip = False`, `turn = 0`, `side = None`, empty `wires`/`labels`, and omitted
 `symbol`); `wires` and `labels` kept in author order; `art` formatted as an
-indented `r"""..."""` block where lossless; legacy ASCII drawings raw, one sheet
-with neither a `when` nor a doc as its string, and each `sheet(...)` broken;
-prose as the bench format writes it. It reads a file's shape alone, without its
-block's parameters, so it formats a file that doesn't type, and leaves one that
-doesn't read as it is, with its errors.
-`bazel run //tools/format:schi -- <files>` formats only those.
+indented `r"""..."""` block where lossless; prose as the bench format writes it.
+It reads a file's shape alone, without its block's parameters, so it formats a
+file that doesn't type, and leaves one that doesn't read as it is, with its
+errors. `bazel run //tools/format:schi -- <files>` formats only those.
 
 ## Rendering and geometry tools
 
@@ -718,11 +683,9 @@ bazel build //blocks/<block>:<block>_<pdk>_schematic_render
 
 This writes `<name>_<pdk>_schematic.svg`, `<name>_<pdk>_schematic.png`,
 `<name>_<pdk>_symbol.svg`, and `<name>_<pdk>_symbol.png` under `bazel-bin/`.
-Building it on a block that still uses a legacy ASCII `drawing` fails cleanly
-with a message explaining that the block must be ported to geometry form first.
 
-Three helper binaries in `//ledare/schematic/format` support authoring and
-porting geometry schematics (use `bazel aquery` as in
+Two helper binaries in `//ledare/schematic/format` support authoring geometry
+schematics (use `bazel aquery` as in
 [Trying a piece of a file](#trying-a-piece-of-a-file) to grab a block's exact
 `--descriptors`, `--message`, `--parameters`, `--child`, and `--child-symbol`
 paths):
@@ -745,27 +708,10 @@ paths):
       [--child-symbol=<field>=<child_symbol.binpb> ...]
   ```
 
-- **`schi_convert`** — converts a legacy ASCII `drawing` `.schi` file into a
-  valid geometry starting point with non-overlapping part placements and pin
-  labels preserving the exact compiled circuit (writes to `--output` or stdout;
-  takes the same inputs as `schi_places`):
-
-  ```text
-  bazel run //ledare/schematic/format:schi_convert -- \
-      --script=blocks/<block>/<block>.schi \
-      --descriptors=bazel-bin/blocks/<block>/<block>_parameters_descriptors.binpb \
-      --message=blocks.<block>.<ParametersMessage> \
-      --parameters=bazel-bin/blocks/<block>/<block>_<pdk>_parameters.binpb \
-      [--name=blocks/<block>/<block>.schi] \
-      [--child=<field>=<child_schematic_circuit.binpb> ...] \
-      [--child-symbol=<field>=<child_symbol.binpb> ...] \
-      [--output=blocks/<block>/<block>.schi]
-  ```
-
 - **`schi_shift`** — shifts every page coordinate `>= from` on `--axis=x|y` by
   `--by=<delta>` (leaving symbol-local coordinates inside `symbol = ...`
-  untouched), refuses negative/overflowing coordinates or ASCII `drawing` files,
-  and writes canonically formatted `.schi` to stdout (reads `--file` or stdin):
+  untouched), refuses negative or overflowing coordinates, and writes
+  canonically formatted `.schi` to stdout (reads `--file` or stdin):
 
   ```text
   bazel run //ledare/schematic/format:schi_shift -- \

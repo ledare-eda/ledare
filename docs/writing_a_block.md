@@ -229,35 +229,34 @@ max_area { value: 30.5e-12 unit: "m^2" }
 
 A block's schematic is drawn, or, where its parts follow from its parameters, a
 script ([schematic_scripts.md](schematic_scripts.md)). A drawn one is a file,
-`<block>.schi` ([schematic_format.md](schematic_format.md)): its ports, a
-drawing for the topology, and the part that each drawn element is, sized by the
-parameters, `p()`. The inverter's, `inverter.schi`:
+`<block>.schi` ([schematic_format.md](schematic_format.md)): its ports, an
+optional block symbol, placed parts sized by the parameters `p()`, and explicit
+`wires` and `labels` on an integer grid. The inverter's, `inverter.schi`:
 
 ```python
 schematic(
     ports = [
-        inp("a", edge = "top"),
-        out("y", edge = "top"),
+        inp("a", edge = "top", at = (4, 9)),
+        out("y", edge = "top", at = (14, 9)),
         supply("vdd"),
         ground("vss"),
     ],
-    drawing = r"""
-               [vdd]
-                |
-                s
-          *---gMPb---[vdd]
-          |     d
-   [a]----*     *----[y]
-          |     d
-          *---gMNb---[vss]
-                s
-                |
-               [vss]
-""",
     parts = {
-        "MP": pmos("core", w = p().wp, l = p().l),
-        "MN": nmos("core", w = p().wn, l = p().l),
+        "MP": pmos("core", w = p().wp, l = p().l, at = (10, 6)),
+        "MN": nmos("core", w = p().wn, l = p().l, at = (10, 12)),
     },
+    wires = [
+        wire("a", [port("a"), x(6), "MP.g"]),
+        wire("a", [(6, 9), "MN.g"]),
+        wire("y", ["MP.d", "MN.d"]),
+        wire("y", [(10, 9), port("y")]),
+    ],
+    labels = [
+        label("vdd", at = "MP.s"),
+        label("vdd", at = "MP.b"),
+        label("vss", at = "MN.s"),
+        label("vss", at = "MN.b"),
+    ],
     doc = "A CMOS inverter.",
 )
 ```
@@ -266,11 +265,13 @@ The build reads the file in a build action and writes the block's generator from
 it, `inverter.py`, which the tests and other blocks' code import
 ([schematic_format.md, The Python that imports its generator](schematic_format.md#the-python-that-imports-its-generator)).
 
-- The drawing syntax is in [schematic_syntax.md](schematic_syntax.md). Ports are
-  labeled nets. A port's role is a claim that checks read: `supply(...)` and
-  `ground(...)` mark the highest and the lowest potential, on whose nets the
-  sign-off test's well bias holds each PMOS's n-well and each NMOS's and
-  resistor's substrate (see [Checks](layout.md#checks)).
+- The format's syntax is in [schematic_format.md](schematic_format.md) and its
+  grid and block-symbol conventions are in
+  [schematic_symbols.md](schematic_symbols.md). Ports are named nets. A port's
+  role is a claim that checks read: `supply(...)` and `ground(...)` mark the
+  highest and the lowest potential, on whose nets the sign-off test's well bias
+  holds each PMOS's n-well and each NMOS's and resistor's substrate (see
+  [Checks](layout.md#checks)).
 - Devices come from a device class (`"core"`, `"thick_oxide"`) rather than a PDK
   cell, so the schematic works on every PDK. `w` is the total width; `fingers`
   splits it into fingers, and `multiplier` puts that many copies in parallel;
@@ -278,15 +279,15 @@ it, `inverter.py`, which the tests and other blocks' code import
   Layouts draw all the fingers of all the copies in a row, sharing source and
   drain diffusion, and netlists give the transistors the junction capacitance of
   that diffusion. The PDK checks minimum sizes and the grid.
-- Other blocks are parts too: `instance(child("first"))` places the circuit of
-  the child that the BUILD names for that field, and the drawing connects its
-  ports by name, with a pin list such as `X1(a y vdd vss)`
+- Other blocks are parts too: `instance(child("first"), at = (10, 9))` places
+  the circuit of the child that the BUILD names for that field, and `wires` and
+  `labels` connect its ports by pin reference such as `"X1.a"` and `"X1.y"`
   ([Blocks of blocks](#blocks-of-blocks)).
 - Use a drawing when its arrangement and wires help a reader follow the
   topology. For structure that follows from parameters (arrays, chains), or
-  wiring that only connects pins to named nets, including bracketed pins, where
-  an aligned list of net labels adds no topology, write the schematic as a
-  script, `<block>.schi.star` ([schematic_scripts.md](schematic_scripts.md)), as
+  wiring that only connects pins to named nets where a picture adds no topology,
+  write the schematic as a script, `<block>.schi.star`
+  ([schematic_scripts.md](schematic_scripts.md)), as
   [blocks/voltage_divider](../blocks/voltage_divider) does, and
   [blocks/cdac](../blocks/cdac), whose ports follow from its bits. A block's
   code builds no schematic in Python otherwise, with `@generator` or a
@@ -2082,28 +2083,35 @@ the child's own to compare with. The report names the instance whose cell holds
 it, and the child whose own target lists it too.
 
 The schematic places the children that its BUILD's `children` names, each the
-built circuit of the child for its field, `instance(child("first"))`, connected
-by pin lists, whose bracketed pins are on the nets of their names
+built circuit of the child for its field, `instance(child("first"), at = ...)`,
+and connects their pins with `wires` and `labels`
 ([blocks/buffer/buffer.schi](../blocks/buffer/buffer.schi);
 [schematic_format.md, Parts](schematic_format.md#parts)):
 
 ```python
 schematic(
     ports = [
-        inp("a"),
-        out("y"),
+        inp("a", at = (4, 9)),
+        out("y", at = (26, 9)),
         supply("vdd"),
         ground("vss"),
     ],
-    drawing = r"""
-    X1([a] y [vdd] [vss])     X2(a [y] [vdd] [vss])
-           |                     |
-           *--------[mid]--------*
-""",
     parts = {
-        "X1": instance(child("first")),
-        "X2": instance(child("second")),
+        "X1": instance(child("first"), at = (10, 9)),
+        "X2": instance(child("second"), at = (20, 9)),
     },
+    wires = [
+        wire("vdd", ["X1.vdd", y(4), "X2.vdd"]),
+        wire("a", [port("a"), "X1.a"]),
+        wire("mid", ["X1.y", "X2.a"]),
+        wire("y", ["X2.y", port("y")]),
+        wire("vss", ["X1.vss", y(13), "X2.vss"]),
+    ],
+    labels = [
+        label("vdd", at = (15, 4)),
+        label("mid", at = (15, 9), side = "top"),
+        label("vss", at = (15, 13)),
+    ],
     ...
 )
 ```

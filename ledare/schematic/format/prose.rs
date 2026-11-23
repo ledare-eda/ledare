@@ -3,7 +3,7 @@
 //! lines' width where that is lossless, by the rule that benches, specs and
 //! Stick share (docs/bench_format.md, "Prose"; the crate `prose_blocks`).
 //! Nothing else is prose: a name, a net, a class and an edge are `"..."`
-//! strings, and a drawing a raw block.
+//! strings, and symbol `art` is a raw block.
 //!
 //! This module lays a block out at the format's width and indent, and words
 //! the reader's refusals of prose.
@@ -30,16 +30,16 @@ pub(crate) fn block(value: &str, indent: &str, prefix: &str, suffix: &str) -> Ve
 /// written triple-quoted.
 pub(crate) fn not_prose(what: &str) -> String {
     format!(
-        "{what} is a string literal, `\"...\"`: {IS}, which only a `doc` and a `why` are, and a \
-         drawing is raw, r\"\"\"...\"\"\""
+        "{what} is a string literal, `\"...\"`: {IS}, which only a `doc` and a `why` are, and \
+         symbol `art` is raw, r\"\"\"...\"\"\""
     )
 }
 
 /// What `what`, prose, is refused with where it is written raw and
-/// triple-quoted, as a drawing is.
+/// triple-quoted, as symbol `art` is.
 pub(crate) fn raw(what: &str) -> String {
     format!(
-        "{what} is prose, which r\"\"\"...\"\"\", a drawing's form, doesn't write: write \
+        "{what} is prose, which r\"\"\"...\"\"\", symbol `art`'s form, doesn't write: write \
          \"\"\"...\"\"\", which {IS}, or \"...\", whose whitespace is exact"
     )
 }

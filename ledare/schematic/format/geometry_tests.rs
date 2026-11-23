@@ -1,6 +1,6 @@
 //! Unit tests for geometry `.schi` reading, formatting, symbols, `declare`,
-//! `declare_with_scene`, `shift`, `places`, and `convert`
-//! (proposals/schematic_geometry.md, Step 3).
+//! `declare_with_scene`, `shift`, and `places`
+//! (proposals/schematic_geometry.md, Steps 3 & 6).
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -91,39 +91,10 @@ const GEOMETRY_INV: &str = r#"schematic(
 )
 "#;
 
-const ASCII_INV: &str = r#"schematic(
-    ports = [
-        inp("a"),
-        out("y"),
-        supply("vdd"),
-        ground("vss"),
-    ],
-    drawing = r"""
-               [vdd]
-                 |
-                 s
-           *---gMPb---[vdd]
-           |     d
-    [a]----*     *----[y]
-           |     d
-           *---gMNb---[vss]
-                 s
-                 |
-               [vss]
-""",
-    parts = {
-        "MP": pmos("core", w = 2000, l = 500),
-        "MN": nmos("core", w = 1000, l = 500),
-    },
-    doc = "A CMOS inverter in ASCII form.",
-)
-"#;
-
 #[test]
 fn geometry_roundtrip_and_canonical_formatting() {
     let schema = test_schema();
     let doc = read(GEOMETRY_INV, &schema).expect("geometry inverter reads cleanly");
-    assert!(doc.schematic.is_geometry());
     assert_eq!(print(&doc), GEOMETRY_INV);
     assert_eq!(format(GEOMETRY_INV).unwrap(), GEOMETRY_INV);
 
@@ -195,64 +166,44 @@ fn drawn_symbol_with_multiline_art_roundtrips_and_validates() {
 }
 
 #[test]
-fn refuses_mixing_drawing_and_geometry() {
+fn refuses_legacy_drawing_and_sheet() {
     let schema = test_schema();
-    let mixed = r#"schematic(
+    let with_drawing = r#"schematic(
     ports = [
-        inp("a", at = (2, 2)),
+        inp("a"),
         out("y"),
         ground("vss"),
     ],
     drawing = r"""
 [a]---aR1b---[y]
-      body
-       |
-     [vss]
 """,
     parts = {
-        "R1": resistor("poly_high", l = 5000, at = (8, 8), flip = True, turn = 90),
+        "R1": resistor("poly_high", l = 5000, at = (8, 8)),
     },
-    wires = [
-        wire("a", [(2, 2), "R1.a"]),
-    ],
-    labels = [
-        label("vss", at = "R1.body"),
-    ],
 )
 "#;
-    let errs = read(mixed, &schema).unwrap_err();
-    let joined: Vec<&str> = errs.iter().map(|d| d.message.as_str()).collect();
+    let errs = read(with_drawing, &schema).unwrap_err();
     assert!(
-        joined
-            .iter()
-            .any(|m| m.contains("port takes `at` in geometry form only")),
-        "expected port `at` mixed-form refusal, got {joined:?}"
+        errs.iter()
+            .any(|d| d.message.contains("`schematic` takes no `drawing`")),
+        "expected unknown keyword `drawing`, got {errs:?}"
     );
+
+    let with_sheet = r#"schematic(
+    ports = [
+        inp("a"),
+        ground("vss"),
+    ],
+    parts = {
+        "R1": sheet(r"""x"""),
+    },
+)
+"#;
+    let errs = read(with_sheet, &schema).unwrap_err();
     assert!(
-        joined
-            .iter()
-            .any(|m| m.contains("part takes `at` in geometry form only")),
-        "expected part `at` mixed-form refusal, got {joined:?}"
-    );
-    assert!(
-        joined
-            .iter()
-            .any(|m| m.contains("part takes `flip` in geometry form only")),
-        "expected part `flip` mixed-form refusal, got {joined:?}"
-    );
-    assert!(
-        joined
-            .iter()
-            .any(|m| m.contains("part takes `turn` in geometry form only")),
-        "expected part `turn` mixed-form refusal, got {joined:?}"
-    );
-    assert!(
-        joined
-            .iter()
-            .filter(|m| m.contains("either `drawing` or geometry"))
-            .count()
-            == 2,
-        "expected both `wires` and `labels` mixed-form refusals, got {joined:?}"
+        errs.iter()
+            .any(|d| d.message.contains("unknown word `sheet`")),
+        "expected unknown word `sheet`, got {errs:?}"
     );
 }
 
@@ -345,7 +296,7 @@ fn validates_symbol_eagerly_during_read() {
 }
 
 #[test]
-fn declare_geometry_matches_ascii_including_pmos_pin_order() {
+fn declare_and_scene_preserve_canonical_pmos_pin_order() {
     let children = BTreeMap::new();
     let geom_inputs = Inputs::new(
         "blocks/inv/inv.schi",
@@ -354,35 +305,25 @@ fn declare_geometry_matches_ascii_including_pmos_pin_order() {
         &children,
     )
     .expect("geom inputs");
-    let ascii_inputs = Inputs::new(
-        "blocks/inv/inv.schi",
-        ASCII_INV.to_string(),
-        empty_parameters(),
-        &children,
-    )
-    .expect("ascii inputs");
 
     let geom_decl = declare(&geom_inputs).expect("declare geometry");
-    let ascii_decl = declare(&ascii_inputs).expect("declare ascii");
+    assert_eq!(geom_decl.ports.len(), 4);
+    assert_eq!(geom_decl.parts.len(), 2);
+    assert_eq!(geom_decl.parts[0].name, "MN");
+    assert_eq!(geom_decl.parts[1].name, "MP");
+    let mp_pins: Vec<(&str, &str)> = match geom_decl.parts[1].part.as_ref().unwrap() {
+        declarations_rust_proto::ledare::procedural::part::Part::Device(dev) => dev
+            .pins
+            .iter()
+            .map(|p| (p.pin.as_str(), p.net.as_str()))
+            .collect(),
+        _ => panic!("expected device"),
+    };
+    assert_eq!(
+        mp_pins,
+        vec![("d", "y"), ("g", "a"), ("s", "vdd"), ("b", "vdd")]
+    );
 
-    assert_eq!(geom_decl.ports.len(), ascii_decl.ports.len());
-    assert_eq!(geom_decl.parts.len(), ascii_decl.parts.len());
-    for (gp, ap) in geom_decl.parts.iter().zip(&ascii_decl.parts) {
-        assert_eq!(gp.name, ap.name);
-        // Strip places to compare electrical declarations byte-for-byte.
-        let mut g = gp.clone();
-        let mut a = ap.clone();
-        g.place = Default::default();
-        a.place = Default::default();
-        assert_eq!(
-            g, a,
-            "part {} declarations must match ASCII exactly",
-            gp.name
-        );
-    }
-
-    // declare_with_scene produces populated Scene + Symbol for geometry,
-    // and empty Scene + default Symbol for ASCII.
     let geom_scene = declare_with_scene(&geom_inputs).expect("declare_with_scene geometry");
     assert_eq!(geom_scene.scene.parts.len(), 2);
     assert_eq!(geom_scene.scene.wires.len(), 4);
@@ -394,10 +335,46 @@ fn declare_geometry_matches_ascii_including_pmos_pin_order() {
         vec!["Bulk: PMOS = vdd, NMOS = vss", "W/L in µm",]
     );
     assert_eq!(geom_scene.symbol.pins.len(), 4);
+}
 
-    let ascii_scene = declare_with_scene(&ascii_inputs).expect("declare_with_scene ascii");
-    assert!(ascii_scene.scene.parts.is_empty());
-    assert_eq!(ascii_scene.symbol.pins.len(), 4);
+#[test]
+fn declare_with_scene_refuses_overlapping_parts() {
+    let overlapping = r#"schematic(
+    ports = [
+        inp("a"),
+        out("y"),
+        supply("vdd"),
+        ground("vss"),
+    ],
+    parts = {
+        "MP": pmos("core", w = 2000, l = 500, at = (10, 10)),
+        "MN": nmos("core", w = 1000, l = 500, at = (10, 10)),
+    },
+    labels = [
+        label("a", at = "MP.g"),
+        label("a", at = "MN.g"),
+        label("y", at = "MP.d"),
+        label("y", at = "MN.d"),
+        label("vdd", at = "MP.s"),
+        label("vdd", at = "MP.b"),
+        label("vss", at = "MN.s"),
+        label("vss", at = "MN.b"),
+    ],
+)
+"#;
+    let children = BTreeMap::new();
+    let inputs = Inputs::new(
+        "blocks/inv/inv.schi",
+        overlapping.to_string(),
+        empty_parameters(),
+        &children,
+    )
+    .unwrap();
+    let errs = declare_with_scene(&inputs).unwrap_err();
+    assert!(
+        errs.iter().any(|d| d.message.contains("overlap")),
+        "expected overlap refusal, got {errs:?}"
+    );
 }
 
 #[test]
@@ -466,10 +443,6 @@ fn shift_moves_only_page_coords_ge_from_and_refuses_bad_shifts() {
     // Negative result is refused.
     let neg_err = shift(GEOMETRY_INV, Axis::X, 0, -5).unwrap_err();
     assert!(neg_err.iter().any(|d| d.message.contains("negative")));
-
-    // ASCII schematic is refused.
-    let ascii_err = shift(ASCII_INV, Axis::X, 0, 2).unwrap_err();
-    assert!(ascii_err[0].message.contains("ASCII `drawing`"));
 }
 
 #[test]
@@ -509,41 +482,6 @@ fn places_reports_symbol_parts_pins_and_survives_broken_wires() {
     );
     assert!(report.contains("wire a: (4, 10) -> (10, 10)"), "{report}");
     assert!(report.contains("wire y: ERROR:"));
-}
-
-#[test]
-fn convert_turns_ascii_into_valid_geometry_with_identical_declarations() {
-    let children = BTreeMap::new();
-    let ascii_inputs = Inputs::new(
-        "blocks/inv/inv.schi",
-        ASCII_INV.to_string(),
-        empty_parameters(),
-        &children,
-    )
-    .unwrap();
-    let converted = convert(&ascii_inputs).expect("convert ASCII inverter");
-    assert!(!converted.contains("drawing ="));
-    assert!(converted.contains("label("));
-
-    let geom_inputs = Inputs::new(
-        "blocks/inv/inv.schi",
-        converted,
-        empty_parameters(),
-        &children,
-    )
-    .unwrap();
-    let ascii_decl = declare(&ascii_inputs).unwrap();
-    let geom_scene =
-        declare_with_scene(&geom_inputs).expect("converted geometry passes scene checks");
-
-    assert_eq!(geom_scene.declarations.parts.len(), ascii_decl.parts.len());
-    for (gp, ap) in geom_scene.declarations.parts.iter().zip(&ascii_decl.parts) {
-        let mut g = gp.clone();
-        let mut a = ap.clone();
-        g.place = Default::default();
-        a.place = Default::default();
-        assert_eq!(g, a);
-    }
 }
 
 #[test]
@@ -750,496 +688,4 @@ fn electrically_identical_children_keep_distinct_symbols() {
     let sym1 = find_sym(&out.scene.parts[1].symbol_id);
     assert_eq!(sym0.texts[0].text, "CS");
     assert_eq!(sym1.texts[0].text, "XX");
-}
-
-#[test]
-fn convert_preserves_complementary_sheets_when_conditions() {
-    let multi_sheet = r#"is_doubled = p().doubled
-
-schematic(
-    ports = [
-        inp("a"),
-        out("y"),
-        supply("vdd"),
-        ground("vss"),
-    ],
-    drawing = [
-        sheet(
-            r"""
-               [vdd]
-                 |
-                 s
-           [a]--gMPb--[vdd]
-                 d
-                 *---aR1b---[vss]
-                 |   body
-                [y]   |
-                    [vss]
-""",
-            when = not is_doubled,
-        ),
-        sheet(
-            r"""
-               [vdd]
-                 |
-                 s
-           [a]--gMPb--[vdd]
-                 d
-                 *---bR1a---[vss]
-                 |   body
-                [y]   |
-                    [vss]
-""",
-            when = is_doubled,
-        ),
-    ],
-    parts = {
-        "MP": pmos("core", w = 2000, l = 500),
-        "R1": resistor("poly_high", l = 5000),
-    },
-)
-"#;
-    let params_with = |doubled: bool| {
-        let mut msg = empty_parameters();
-        // Field 9 (`doubled`, varint bool): tag (9 << 3) | 0 = 0x48.
-        msg.merge(&[0x48, u8::from(doubled)])
-            .expect("merge doubled field");
-        msg
-    };
-
-    let children = BTreeMap::new();
-    let ascii_base = Inputs::new(
-        "blocks/swap/swap.schi",
-        multi_sheet.to_string(),
-        params_with(false),
-        &children,
-    )
-    .unwrap();
-    let ascii_swapped = Inputs::new(
-        "blocks/swap/swap.schi",
-        multi_sheet.to_string(),
-        params_with(true),
-        &children,
-    )
-    .unwrap();
-    let ascii_base_decl = declare(&ascii_base).expect("ASCII base valid");
-    let ascii_swapped_decl = declare(&ascii_swapped).expect("ASCII swapped valid");
-
-    // Convert using the base parameters only.
-    let converted = convert(&ascii_base).expect("convert multi-sheet ASCII");
-
-    for (doubled, expected) in [(false, ascii_base_decl), (true, ascii_swapped_decl)] {
-        let geom_inputs = Inputs::new(
-            "blocks/swap/swap.schi",
-            converted.clone(),
-            params_with(doubled),
-            &children,
-        )
-        .unwrap();
-        let geom_out =
-            declare_with_scene(&geom_inputs).expect("converted variant resolves cleanly");
-        assert_eq!(geom_out.declarations.parts.len(), expected.parts.len());
-        for (gp, ap) in geom_out.declarations.parts.iter().zip(&expected.parts) {
-            let mut g = gp.clone();
-            let mut a = ap.clone();
-            g.place = Default::default();
-            a.place = Default::default();
-            assert_eq!(g, a, "mismatch for doubled={doubled} on part {}", g.name);
-        }
-    }
-}
-
-#[test]
-fn convert_places_large_child_symbols_without_overlap_and_refuses_overflow() {
-    let chain_ascii = r#"schematic(
-    ports = [
-        inp("a"),
-        out("y"),
-        supply("vdd"),
-        ground("vss"),
-    ],
-    drawing = r"""
-           [vdd]              [vdd]
-             |                  |
-            vdd                vdd
-    [a]--inpX1out---[mid]---inpX2out--[y]
-            vss                vss
-             |                  |
-           [vss]              [vss]
-""",
-    parts = {
-        "X1": instance(child("leg")),
-        "X2": instance(child("leg")),
-    },
-)
-"#;
-    let sym_ports = vec![
-        schematic_geometry::PortSpec::new(
-            "inp",
-            schematic_geometry::PortDirection::Input,
-            schematic_geometry::PortRole::Signal,
-        ),
-        schematic_geometry::PortSpec::new(
-            "out",
-            schematic_geometry::PortDirection::Output,
-            schematic_geometry::PortRole::Signal,
-        ),
-        schematic_geometry::PortSpec::new(
-            "vdd",
-            schematic_geometry::PortDirection::Inout,
-            schematic_geometry::PortRole::Supply,
-        ),
-        schematic_geometry::PortSpec::new(
-            "vss",
-            schematic_geometry::PortDirection::Inout,
-            schematic_geometry::PortRole::Ground,
-        ),
-    ];
-    let big_sym = schematic_geometry::build_outline(
-        &schematic_geometry::OutlineSpec {
-            kind: schematic_geometry::OutlineKind::Box,
-            left: vec![Some("inp".into())],
-            right: vec![Some("out".into())],
-            top: vec![Some("vdd".into())],
-            bottom: vec![Some("vss".into())],
-            size: Some((1000, 1000)),
-            ..Default::default()
-        },
-        &sym_ports,
-    )
-    .expect("1000x1000 symbol builds");
-
-    let mut children = BTreeMap::new();
-    children.insert("leg".to_string(), leg_package());
-    let mut child_symbols = BTreeMap::new();
-    child_symbols.insert("leg".to_string(), big_sym);
-
-    let ascii_inputs = Inputs::new(
-        "blocks/chain/chain.schi",
-        chain_ascii.to_string(),
-        empty_parameters(),
-        &children,
-    )
-    .unwrap()
-    .with_child_symbols(child_symbols);
-    let converted = convert(&ascii_inputs).expect("1000x1000 child symbol converts cleanly");
-    let geom_inputs = Inputs::new(
-        "blocks/chain/chain.schi",
-        converted,
-        empty_parameters(),
-        &children,
-    )
-    .unwrap()
-    .with_child_symbols(ascii_inputs.child_symbols().clone());
-    declare_with_scene(&geom_inputs).expect("converted 1000x1000 schematic passes overlap checks");
-
-    // Huge symbol near i32::MAX cannot place two instances without overflow ->
-    // convert returns an error instead of overlapping or panicking.
-    let huge_sym = schematic_geometry::drawn(
-        schematic_geometry::GridPoint::new(-1_000_000_000, -1_000_000_000),
-        schematic_geometry::GridPoint::new(1_000_000_000, 1_000_000_000),
-        &[
-            schematic_geometry::SymbolPinSpec::new(
-                "inp",
-                schematic_geometry::GridPoint::new(-1_000_000_000, 0),
-                "left",
-            ),
-            schematic_geometry::SymbolPinSpec::new(
-                "out",
-                schematic_geometry::GridPoint::new(1_000_000_000, 0),
-                "right",
-            ),
-            schematic_geometry::SymbolPinSpec::new(
-                "vdd",
-                schematic_geometry::GridPoint::new(0, -1_000_000_000),
-                "up",
-            ),
-            schematic_geometry::SymbolPinSpec::new(
-                "vss",
-                schematic_geometry::GridPoint::new(0, 1_000_000_000),
-                "down",
-            ),
-        ],
-        "",
-        Some(&["inp", "out", "vdd", "vss"]),
-    )
-    .expect("huge symbol builds");
-    let mut overflow_symbols = BTreeMap::new();
-    overflow_symbols.insert("leg".to_string(), huge_sym);
-    let overflow_inputs = Inputs::new(
-        "blocks/chain/chain.schi",
-        chain_ascii.to_string(),
-        empty_parameters(),
-        &children,
-    )
-    .unwrap()
-    .with_child_symbols(overflow_symbols);
-    let errs = convert(&overflow_inputs).unwrap_err();
-    assert!(
-        errs.iter().any(|d| d.message.contains("could not place")),
-        "expected placement exhaustion error, got {errs:?}"
-    );
-
-    // Wide symbols (2,000,000,000 x 1,000) overflow the right shelf, so
-    // convert stacks them vertically via the below-shelf fallback and passes
-    // full scene validation.
-    let wide_sym = schematic_geometry::drawn(
-        schematic_geometry::GridPoint::new(-1_000_000_000, -500),
-        schematic_geometry::GridPoint::new(1_000_000_000, 500),
-        &[
-            schematic_geometry::SymbolPinSpec::new(
-                "inp",
-                schematic_geometry::GridPoint::new(-1_000_000_000, 0),
-                "left",
-            ),
-            schematic_geometry::SymbolPinSpec::new(
-                "out",
-                schematic_geometry::GridPoint::new(1_000_000_000, 0),
-                "right",
-            ),
-            schematic_geometry::SymbolPinSpec::new(
-                "vdd",
-                schematic_geometry::GridPoint::new(0, -500),
-                "up",
-            ),
-            schematic_geometry::SymbolPinSpec::new(
-                "vss",
-                schematic_geometry::GridPoint::new(0, 500),
-                "down",
-            ),
-        ],
-        "",
-        Some(&["inp", "out", "vdd", "vss"]),
-    )
-    .expect("wide symbol builds");
-    let mut wide_symbols = BTreeMap::new();
-    wide_symbols.insert("leg".to_string(), wide_sym);
-    let wide_inputs = Inputs::new(
-        "blocks/chain/chain.schi",
-        chain_ascii.to_string(),
-        empty_parameters(),
-        &children,
-    )
-    .unwrap()
-    .with_child_symbols(wide_symbols);
-    let converted_wide = convert(&wide_inputs).expect("wide child symbols stack vertically");
-    let geom_wide = Inputs::new(
-        "blocks/chain/chain.schi",
-        converted_wide,
-        empty_parameters(),
-        &children,
-    )
-    .unwrap()
-    .with_child_symbols(wide_inputs.child_symbols().clone());
-    declare_with_scene(&geom_wide).expect("vertically stacked wide symbols pass scene checks");
-}
-
-#[test]
-fn convert_preserves_anonymous_nets_refuses_missing_absent_child_and_keeps_dead_when() {
-    // 1. Anonymous net on active sheet keeps canonical `<element>.<pin>` name
-    // referenced by intents such as `speed_critical("D1.c")`.
-    let anon_net_schi = r#"schematic(
-    ports = [
-        inp("a"),
-        out("y"),
-        ground("vss"),
-    ],
-    drawing = r"""
-    [a]---aD1c---aR1b---[y]
-                 body
-                  |
-                [vss]
-""",
-    parts = {
-        "D1": diode("ndiode", w = 1000, l = 1000),
-        "R1": resistor("poly_high", l = 5000),
-    },
-    intents = [
-        speed_critical("D1.c"),
-    ],
-)
-"#;
-    let empty_children = BTreeMap::new();
-    let anon_inputs = Inputs::new(
-        "blocks/anon/anon.schi",
-        anon_net_schi.to_string(),
-        empty_parameters(),
-        &empty_children,
-    )
-    .unwrap();
-    let converted_anon = convert(&anon_inputs).expect("convert anonymous net schematic");
-    assert!(
-        converted_anon.contains("label(\"D1.c\""),
-        "expected canonical anonymous net `D1.c`, got:\n{converted_anon}"
-    );
-    let geom_anon = Inputs::new(
-        "blocks/anon/anon.schi",
-        converted_anon,
-        empty_parameters(),
-        &empty_children,
-    )
-    .unwrap();
-    declare_with_scene(&geom_anon).expect("converted anonymous net + intent compiles cleanly");
-
-    // 2. Absent positional child instance without its child package is refused
-    // instead of guessing positional pin names `a`/`b`.
-    let absent_child_schi = r#"use_leg = p().doubled
-
-schematic(
-    ports = [
-        inp("a"),
-        out("y"),
-        supply("vdd"),
-        ground("vss"),
-    ],
-    drawing = [
-        sheet(
-            r"""
-    [a]---aR1b---[y]
-          body
-           |
-         [vss]
-    [vdd]---aR2b---[vss]
-            body
-             |
-           [vss]
-""",
-            when = not use_leg,
-        ),
-        sheet(
-            r"""
-    X1([a] [y] [vdd] [vss])
-""",
-            when = use_leg,
-        ),
-    ],
-    parts = {
-        "R1": resistor("poly_high", l = 5000, when = not use_leg),
-        "R2": resistor("poly_high", l = 5000, when = not use_leg),
-        "X1": instance(child("leg"), when = use_leg),
-    },
-)
-"#;
-    let missing_child_inputs = Inputs::new(
-        "blocks/absent/absent.schi",
-        absent_child_schi.to_string(),
-        empty_parameters(),
-        &empty_children,
-    )
-    .unwrap();
-    let errs = convert(&missing_child_inputs).unwrap_err();
-    assert!(
-        errs.iter()
-            .any(|d| d.message.contains("without child package `leg`")),
-        "expected missing absent child error, got {errs:?}"
-    );
-
-    // 3. Contradictory `when = dead and not dead` on a sheet keeps the `dead`
-    // formula bound so the converted file still reads and compiles cleanly.
-    let dead_when_schi = r#"dead = p().doubled
-
-schematic(
-    ports = [
-        inp("a"),
-        out("y"),
-        ground("vss"),
-    ],
-    drawing = [
-        sheet(
-            r"""
-    [a]---aR1b---[y]
-          body
-           |
-         [vss]
-""",
-        ),
-        sheet(
-            r"""
-    [a]---bR1a---[y]
-          body
-           |
-         [vss]
-""",
-            when = dead and not dead,
-        ),
-    ],
-    parts = {
-        "R1": resistor("poly_high", l = 5000),
-    },
-)
-"#;
-    let dead_inputs = Inputs::new(
-        "blocks/dead/dead.schi",
-        dead_when_schi.to_string(),
-        empty_parameters(),
-        &empty_children,
-    )
-    .unwrap();
-    let converted_dead = convert(&dead_inputs).expect("convert dead-when schematic");
-    let geom_dead = Inputs::new(
-        "blocks/dead/dead.schi",
-        converted_dead,
-        empty_parameters(),
-        &empty_children,
-    )
-    .unwrap();
-    declare_with_scene(&geom_dead).expect("converted dead-when schematic compiles cleanly");
-
-    // 4. A pinless sheet whose sole `when` references a formula (`dead_empty`)
-    // prunes that now-unreferenced formula (and any helper it solely depends
-    // on) so conversion succeeds and the output reads cleanly.
-    let pinless_dead_schi = r#"dead_helper = p().doubled
-dead_empty = dead_helper
-
-schematic(
-    ports = [
-        inp("a"),
-        out("y"),
-        ground("vss"),
-    ],
-    drawing = [
-        sheet(
-            r"""
-    [a]---aR1b---[y]
-          body
-           |
-         [vss]
-""",
-        ),
-        sheet(
-            r"""
-    [a]
-""",
-            when = dead_empty and not dead_empty,
-        ),
-    ],
-    parts = {
-        "R1": resistor("poly_high", l = 5000),
-    },
-)
-"#;
-    let pinless_inputs = Inputs::new(
-        "blocks/pinless/pinless.schi",
-        pinless_dead_schi.to_string(),
-        empty_parameters(),
-        &empty_children,
-    )
-    .unwrap();
-    let converted_pinless = convert(&pinless_inputs).expect("convert pinless dead-when schematic");
-    assert!(
-        !converted_pinless.contains("dead_empty"),
-        "expected unused formula to be pruned:\n{converted_pinless}"
-    );
-    assert!(
-        !converted_pinless.contains("dead_helper"),
-        "expected transitively unused helper to be pruned:\n{converted_pinless}"
-    );
-    let geom_pinless = Inputs::new(
-        "blocks/pinless/pinless.schi",
-        converted_pinless,
-        empty_parameters(),
-        &empty_children,
-    )
-    .unwrap();
-    declare_with_scene(&geom_pinless).expect("converted pinless schematic compiles cleanly");
 }

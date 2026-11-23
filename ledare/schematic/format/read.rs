@@ -1,10 +1,9 @@
 //! Reading: a `.schi` file's text to its [`Document`], or its diagnostics
 //! (proposals/done/schematic_format.md, "The format"; "The front end", its first
-//! two steps). Ruff's syntax tree stays in this module, in the crate
-//! `formulas`, which reads each formula of it (`formulas::read`), and in
-//! `file_drawing`, which reads the drawing's string: this module is the
-//! formulas' [`Host`], which binds the names that a formula uses and reads
-//! its strings.
+//! two steps; proposals/schematic_geometry.md). Ruff's syntax tree stays in
+//! this module and in the crate `formulas`, which reads each formula of it
+//! (`formulas::read`): this module is the formulas' [`Host`], which binds the
+//! names that a formula uses and reads its strings.
 //!
 //! It holds the file to the format's structure: the bindings, then one
 //! call of `schematic`, each word looked up in the vocabulary's tables or
@@ -43,6 +42,10 @@ use crate::prose;
 use crate::schema::Schema;
 use crate::types::{Bool, Int, Level};
 use crate::words::{self, IntentKindWord, Word};
+
+/// The parsed payload of a part call (`nmos(...)`, `instance(...)`, etc.): its
+/// kind, placement, optional `when`, and optional `doc`.
+type ReadPart = (PartKind, Placement, Option<When>, Option<Spanned<String>>);
 
 /// Reads `text`, a `.schi` file, against `schema`: a `Document` whose names
 /// all resolve, whose formulas and paths all type, and whose names and
@@ -92,7 +95,6 @@ fn calls(words: impl Iterator<Item = &'static str>) -> Vec<String> {
 enum Position {
     Ports,
     Symbol,
-    Sheets,
     Parts,
     Wires,
     WireSteps,
@@ -101,10 +103,6 @@ enum Position {
     Intents,
     Requires,
 }
-
-/// What a drawing is, as a refusal says it.
-const DRAWING: &str = "`drawing` is a raw string, r\"\"\"...\"\"\" over its lines, or a list of \
-                       sheets, `[sheet(r\"\"\"...\"\"\", when = ...), ...]`";
 
 impl Position {
     /// Whether `word` may stand here.
@@ -115,7 +113,6 @@ impl Position {
                 word,
                 Word::SymbolBox | Word::SymbolTriangle | Word::SymbolTrapezoid | Word::SymbolDrawn
             ),
-            Position::Sheets => matches!(word, Word::Sheet),
             Position::Parts => matches!(word, Word::Device(_) | Word::Instance),
             Position::Wires => matches!(word, Word::Wire),
             Position::WireSteps => matches!(word, Word::PortRef | Word::TrackX | Word::TrackY),
@@ -138,7 +135,6 @@ impl Position {
             Position::Symbol => "`symbol` takes `box(...)`, `triangle(...)`, `trapezoid(...)` or \
                                  `drawn(...)`"
                 .to_string(),
-            Position::Sheets => format!("a list of sheets holds `sheet(...)` alone: {DRAWING}"),
             Position::Parts => format!(
                 "a part in `parts` is a device's word, {}, or `instance(...)`",
                 listed(&calls(DEVICE_WORDS.iter().map(|w| w.word)), "or")
@@ -258,8 +254,6 @@ struct Reader<'t> {
     /// Each read port's word by name, used to refuse `side` on `supply`/`ground`
     /// labels immediately during `read`.
     port_roles: BTreeMap<String, &'static PortWord>,
-    /// Whether the `schematic(...)` call states a legacy ASCII `drawing`.
-    has_drawing: bool,
     /// Each formula bound at the top, by name, where the reader checks: what
     /// a `when`'s switches are read for.
     bound: BTreeMap<String, Node>,
@@ -282,7 +276,6 @@ impl<'t> Reader<'t> {
             unbound: Vec::new(),
             port_names: BTreeMap::new(),
             port_roles: BTreeMap::new(),
-            has_drawing: false,
             bound: BTreeMap::new(),
             holds: Holds::default(),
         }
@@ -712,79 +705,6 @@ impl<'t> Reader<'t> {
         }
     }
 
-    /// The drawing: one string whose text is its value (`file_drawing`), or
-    /// a list of sheets, one or more, each `sheet(r"""...""", when = ...,
-    /// doc = ...)`.
-    fn drawing(&mut self, expr: &Py) -> Option<Drawing> {
-        let range = span(expr.range());
-        match expr {
-            Py::List(list) if list.elts.is_empty() => {
-                self.fail(range, format!("{DRAWING}, and this list holds none"))
-            }
-            Py::List(list) => {
-                let mut sheets = Vec::new();
-                let mut ok = true;
-                for element in &list.elts {
-                    let sheet = self.sheet(element);
-                    self.holds = Holds::default();
-                    match sheet {
-                        Some(sheet) => sheets.push(sheet),
-                        None => ok = false,
-                    }
-                }
-                ok.then_some(Drawing { sheets, range })
-            }
-            Py::StringLiteral(_) => {
-                let (text, text_range) = self.drawing_text(expr)?;
-                let sheet = Sheet {
-                    text,
-                    range: text_range,
-                    when: None,
-                    doc: None,
-                    call: range,
-                };
-                Some(Drawing {
-                    sheets: vec![sheet],
-                    range,
-                })
-            }
-            Py::Call(call) if word(call) == Some("sheet") => self.fail(
-                range,
-                "a sheet stands in a list of sheets: `drawing = [sheet(r\"\"\"...\"\"\"), ...]`",
-            ),
-            _ => self.fail(range, DRAWING),
-        }
-    }
-
-    /// A drawing's string, whose text is its value (`file_drawing`), and
-    /// where that text stands.
-    fn drawing_text(&mut self, expr: &Py) -> Option<(String, Span)> {
-        match file_drawing::read(self.text, expr) {
-            Ok(written) => Some((written.text.to_string(), span(written.range))),
-            Err((range, why)) => self.fail(span(range), why),
-        }
-    }
-
-    /// A sheet of the drawing, `sheet(r"""...""", when = ..., doc = ...)`.
-    fn sheet(&mut self, expr: &Py) -> Option<Sheet> {
-        let (call, _) = self.call_at(expr, Position::Sheets)?;
-        let sig = Sig {
-            positional: &["drawing"],
-            keywords: Vec::new(),
-            when: true,
-            doc: true,
-        };
-        let args = self.bind(call, "sheet", &sig)?;
-        let (text, range) = self.drawing_text(args.positional[0])?;
-        Some(Sheet {
-            text,
-            range,
-            when: args.when,
-            doc: args.doc,
-            call: args.range,
-        })
-    }
-
     // Calls.
 
     /// Binds `call`'s arguments to `word`'s signature. Where the word takes
@@ -888,21 +808,6 @@ impl<'t> Reader<'t> {
                      script",
                 );
                 ok = false;
-            } else if name == "at" && self.has_drawing && PortWord::named(word).is_some() {
-                self.error(
-                    at,
-                    "a port takes `at` in geometry form only, not beside `drawing`",
-                );
-                ok = false;
-            } else if self.has_drawing
-                && matches!(name, "at" | "flip" | "turn")
-                && (DeviceWord::named(word).is_some() || word == "instance")
-            {
-                self.error(
-                    at,
-                    format!("a part takes `{name}` in geometry form only, not beside `drawing`"),
-                );
-                ok = false;
             } else if sig.positional.contains(&name) {
                 self.error(
                     at,
@@ -996,7 +901,6 @@ impl<'t> Reader<'t> {
             keywords: vec![
                 ("ports", true),
                 ("symbol", false),
-                ("drawing", false),
                 ("parts", true),
                 ("wires", false),
                 ("labels", false),
@@ -1007,7 +911,6 @@ impl<'t> Reader<'t> {
             doc: true,
         };
         let args = self.bind(call, "schematic", &sig)?;
-        self.has_drawing = args.keyword("drawing").is_some();
 
         let ports_expr = args.required("ports");
         let diags_before_ports = self.diagnostics.len();
@@ -1019,42 +922,15 @@ impl<'t> Reader<'t> {
             Some(expr) => self.block_symbol(expr, &ports, ports_ok).map(Some),
         };
 
-        let drawing = match args.keyword("drawing") {
-            None => Some(None),
-            Some(expr) => self.drawing(expr).map(Some),
-        };
-
         let parts = self.parts(args.required("parts"));
-
-        let (wires, labels) = if self.has_drawing {
-            if let Some(expr) = args.keyword("wires") {
-                self.error(
-                    span(expr.range()),
-                    "a schematic states either `drawing` or geometry (`at`, `wires`, `labels`), \
-                     never both",
-                );
-            }
-            if let Some(expr) = args.keyword("labels") {
-                self.error(
-                    span(expr.range()),
-                    "a schematic states either `drawing` or geometry (`at`, `wires`, `labels`), \
-                     never both",
-                );
-            }
-            (Vec::new(), Vec::new())
-        } else {
-            let wires = self.each(args.keyword("wires"), "`wires`", |r, e| r.wire(e));
-            let labels = self.each(args.keyword("labels"), "`labels`", |r, e| r.label(e));
-            (wires, labels)
-        };
-
+        let wires = self.each(args.keyword("wires"), "`wires`", |r, e| r.wire(e));
+        let labels = self.each(args.keyword("labels"), "`labels`", |r, e| r.label(e));
         let intents = self.each(args.keyword("intents"), "`intents`", |r, e| r.intent(e));
         let requires = self.each(args.keyword("requires"), "`requires`", |r, e| r.require(e));
         Some(Schematic {
             ports,
             ports_range: span(ports_expr.range()),
             symbol: symbol?,
-            drawing: drawing?,
             parts,
             wires,
             labels,
@@ -1079,9 +955,7 @@ impl<'t> Reader<'t> {
             self.port_once(literal.value.to_str(), span(call.range()));
         }
         let mut kw = keywords(port.keywords());
-        if !self.has_drawing {
-            kw.push(("at", false));
-        }
+        kw.push(("at", false));
         let sig = Sig {
             positional: &["name"],
             keywords: kw,
@@ -1248,12 +1122,8 @@ impl<'t> Reader<'t> {
     }
 
     /// Reads `at`, optional `flip` (default `False`), and optional `turn`
-    /// (default `0`, in `{0, 90, 180, 270}`) in geometry form, or returns
-    /// `Some(None)` in ASCII `drawing` form.
-    fn placement(&mut self, args: &Args) -> Option<Option<Placement>> {
-        if self.has_drawing {
-            return Some(None);
-        }
+    /// (default `0`, in `{0, 90, 180, 270}`).
+    fn placement(&mut self, args: &Args) -> Option<Placement> {
         let at = self.point(args.required("at"), &args.what("at"), false);
         let flip = match args.keyword("flip") {
             None => Some(false),
@@ -1273,11 +1143,11 @@ impl<'t> Reader<'t> {
                 }
             }
         };
-        Some(Some(Placement {
+        Some(Placement {
             at: at?,
             flip: flip?,
             turn: turn?,
-        }))
+        })
     }
 
     /// A wire statement, `wire(net, steps, when = ..., doc = ...)`.
@@ -1871,16 +1741,7 @@ impl<'t> Reader<'t> {
 
     /// A part's call, `nmos(...)` or `instance(...)`, its placement, its
     /// `when` and its doc.
-    #[allow(clippy::type_complexity)]
-    fn part(
-        &mut self,
-        expr: &Py,
-    ) -> Option<(
-        PartKind,
-        Option<Placement>,
-        Option<When>,
-        Option<Spanned<String>>,
-    )> {
+    fn part(&mut self, expr: &Py) -> Option<ReadPart> {
         let (call, word) = self.call_at(expr, Position::Parts)?;
         match word {
             Word::Device(device) => self.device(call, device),
@@ -1889,29 +1750,17 @@ impl<'t> Reader<'t> {
         }
     }
 
-    /// A device, `nmos("core", size = p().input)`.
-    #[allow(clippy::type_complexity)]
-    fn device(
-        &mut self,
-        call: &ExprCall,
-        word: &'static DeviceWord,
-    ) -> Option<(
-        PartKind,
-        Option<Placement>,
-        Option<When>,
-        Option<Spanned<String>>,
-    )> {
+    /// A device, `nmos("core", size = p().input, at = (10, 10))`.
+    fn device(&mut self, call: &ExprCall, word: &'static DeviceWord) -> Option<ReadPart> {
         let mut known: Vec<(&'static str, bool)> = word
             .sizes
             .iter()
             .map(|size| (size.size.keyword(), false))
             .collect();
         known.extend(word.by_size.iter().map(|keyword| (keyword.name, false)));
-        if !self.has_drawing {
-            known.push(("at", true));
-            known.push(("flip", false));
-            known.push(("turn", false));
-        }
+        known.push(("at", true));
+        known.push(("flip", false));
+        known.push(("turn", false));
         let sig = Sig {
             positional: &["class"],
             keywords: known,
@@ -2034,23 +1883,9 @@ impl<'t> Reader<'t> {
         })
     }
 
-    /// An instance of a child, `instance(child("field"))`.
-    #[allow(clippy::type_complexity)]
-    fn instance(
-        &mut self,
-        call: &ExprCall,
-    ) -> Option<(
-        PartKind,
-        Option<Placement>,
-        Option<When>,
-        Option<Spanned<String>>,
-    )> {
-        let mut known = Vec::new();
-        if !self.has_drawing {
-            known.push(("at", true));
-            known.push(("flip", false));
-            known.push(("turn", false));
-        }
+    /// An instance of a child, `instance(child("field"), at = (10, 10))`.
+    fn instance(&mut self, call: &ExprCall) -> Option<ReadPart> {
+        let known = vec![("at", true), ("flip", false), ("turn", false)];
         let sig = Sig {
             positional: &["child"],
             keywords: known,

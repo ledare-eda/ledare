@@ -16,10 +16,7 @@ n = p().optional_leg.length > 0 if leg else False
 
 schematic(
     ports = [inp("a"), ground("vss")],
-    drawing = r"""
-[a]---gM1b---[vss]
-""",
-    parts = {"M1": nmos("core", size = p().input)},
+    parts = {"M1": nmos("core", size = p().input, at = (10, 10))},
     requires = [
         require(a and b and c and d and e and f and g and h and i and j and k, why = "all"),
         require(l and m and n and leg, why = "an optional message"),

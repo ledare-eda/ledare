@@ -1,32 +1,28 @@
 schematic(
     ports = [
-        inp("a"),
-        out("y"),
+        inp("a", at = (4, 10)),
+        out("y", at = (18, 10)),
         supply("vdd"),
         ground("vss"),
     ],
-    drawing = r"""
-        [vdd]
-          |
-          s
-  [a]---gM1b---[vdd]
-          d
-          |
-         [y]
-          |
-          d
-  [a]---gM2b---[vss]
-          s
-          |
-        [vss]
-
-  XO(a b [vss])
-     | |
-   [a] [y]
-""",
     parts = {
-        "M1": pmos("core", size = p().load),
-        "M2": nmos("core", size = p().input),
-        "XO": instance(child("other")),
+        "M1": pmos("core", size = p().load, at = (10, 6)),
+        "M2": nmos("core", size = p().input, at = (10, 14)),
+        "XO": instance(child("other"), at = (26, 10)),
     },
+    wires = [
+        wire("a", [port("a"), x(6), "M1.g"]),
+        wire("a", [(6, 10), "M2.g"]),
+        wire("y", ["M1.d", "M2.d"]),
+        wire("y", [(10, 10), port("y")]),
+    ],
+    labels = [
+        label("vdd", at = "M1.s"),
+        label("vdd", at = "M1.b"),
+        label("vss", at = "M2.s"),
+        label("vss", at = "M2.b"),
+        label("a", at = "XO.a"),
+        label("y", at = "XO.b"),
+        label("vss", at = "XO.vss"),
+    ],
 )

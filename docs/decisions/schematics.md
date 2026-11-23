@@ -241,14 +241,14 @@ gates are on the bulk.
   the two share diffusion at one width, else as many fingers, each the ratio as
   wide. A block's parameters choose a dummy switch with a `ledare.Ratio` field
   of its own, unset for none, which its rows read, and its schematic's parts,
-  intents and sheet with a `when` ("A schematic's parts that some variants lack
-  are entries with a `when`, ...", below), so that a sweep compares the block
-  with and without it, and at other ratios. A block may require the field
-  instead, where the drawn schematic's own port is the complement that gates its
-  dummies, rather than leave it unset for none, which would leave that port with
-  nothing to drive: the StrongARM's `clkb` (blocks.md, "The StrongARM's reset
-  switches have dummy switches on `clkb`, ..."); a sweep then compares it at
-  other ratios only.
+  wires, labels and intents with a `when` ("A schematic's parts that some
+  variants lack are entries with a `when`, ...", below), so that a sweep
+  compares the block with and without it, and at other ratios. A block may
+  require the field instead, where the drawn schematic's own port is the
+  complement that gates its dummies, rather than leave it unset for none, which
+  would leave that port with nothing to drive: the StrongARM's `clkb`
+  (blocks.md, "The StrongARM's reset switches have dummy switches on `clkb`,
+  ..."); a sweep then compares it at other ratios only.
 
 - A clock port's complement is stated on both ports, each naming the other
   (`Port.complement`), so that "the opposite clock" is something a check reads,
@@ -602,65 +602,70 @@ package of modules referenced by name, ports in order, connections by port name.
 But its devices are untyped key-value parameters with string expressions. We
 keep the structure and type the devices.
 
-**ASCII drawings for hand-designed cells, code for generated structure.** Both
-produce the same circuit representation. Drawings are readable for humans in a
-way connection lists are not; generated structure (arrays, binary weighting) is
-clearer as code, which is a script, `<block>.schi.star` ("A schematic in code is
-a script, ...", below), and a block's schematic is one of the two ("A block's
-code makes no generator in code, ...", below). A block's drawing is its drawn
-schematic's file, `<block>.schi` ("A drawn schematic is a file, `<block>.schi`,
-...", below). *Rejected:* code only (hard for humans to follow even for small
-cells).
+**Drawn schematics with explicit geometry for hand-designed cells, code for
+generated structure.** Both produce the same circuit representation. A drawn
+schematic states its parts' grid coordinates, orientations, `wires`, `labels`,
+and optional block `symbol`, which render deterministically to SVG and PNG so
+humans and agents can read and review the circuit topology like a textbook
+schematic; generated structure (arrays, binary weighting) is clearer as code,
+which is a script, `<block>.schi.star` ("A schematic in code is a script, ...",
+below), and a block's schematic is one of the two ("A block's code makes no
+generator in code, ...", below). A block's drawing is its drawn schematic's
+file, `<block>.schi` ("A drawn schematic is a file, `<block>.schi`, ...",
+below). *Rejected:* code only (hard for humans to follow even for small cells);
+ASCII art drawings for `.schi` files (replaced once all drawn blocks moved to
+explicit geometry: ASCII diagrams were fragile to align, carried no real device
+or block symbols, and could not render clean vector schematics; `.bench`
+fixtures still use ASCII drawings until Step 9 of
+[../proposals/schematic_geometry.md](../proposals/schematic_geometry.md)).
 
-**Rust for the ASCII schematic parser, which only Rust reads drawings through.**
-It is a self-contained, compiler-like component that will grow, which is where
-strong typing pays off most. A drawn schematic's front end, the bench format's
-reader and runner, which build a fixture from its drawing, and the file drawing
-link it as a crate. Python reads no drawing: its route from a drawing to a
-netlist, `draw` and `testbench` calling the parser as a subprocess with protos
-in and out, was deleted once no bench drew a testbench in Python and Ledare had
-no `@schematic` (the user's decision of 2026-11-20), and a Python testbench or a
-Ledare test builds its netlist with `Netlist`, its ground on `GROUND`. The
-parser's own tests hold the cases that the route's tests drew. *Rejected:* a
-Python port (weaker typing for the most algorithmic code); keeping retone's C++
-(depends on retone's `common/` and Abseil); a PyO3 extension (more build
-complexity, and ty would need hand-written stubs); keeping the route for
-Ledare's tests (a second reader of drawings, a subprocess and its protocol, for
-a few tests whose netlists are a few `add` lines).
+**Rust for the ASCII schematic parser, which only Rust reads `.bench` fixture
+drawings through.** It is a self-contained, compiler-like component. The bench
+format's reader and runner, which build a fixture from its drawing, and
+`file_drawing` link it as a crate (`.schi` files no longer use it; it stays
+until `.bench` fixtures finish moving to geometry in Step 9). Python reads no
+drawing: its route from a drawing to a netlist, `draw` and `testbench` calling
+the parser as a subprocess with protos in and out, was deleted once no bench
+drew a testbench in Python and Ledare had no `@schematic` (the user's decision
+of 2026-11-20), and a Python testbench or a Ledare test builds its netlist with
+`Netlist`, its ground on `GROUND`. The parser's own tests hold the cases that
+the route's tests drew. *Rejected:* a Python port (weaker typing for the most
+algorithmic code); keeping retone's C++ (depends on retone's `common/` and
+Abseil); a PyO3 extension (more build complexity, and ty would need hand-written
+stubs); keeping the route for Ledare's tests (a second reader of drawings, a
+subprocess and its protocol, for a few tests whose netlists are a few `add`
+lines).
 
-**A diode's pins are `a`, its anode, and `c`, its cathode, which a drawing
-labels.** A drawing's unlabelled connections fill an element's pins in the order
-in which the parser finds its wires, which says nothing of a diode's polarity,
-so schematic_syntax.md asks for both labels (`[g]---cD1a---[vss]`); LVS catches
-a diode drawn the other way round, as both decks take the anode from the
-substrate or the well. *Rejected:* the parser refusing an unlabelled diode (a
-change of the Rust parser, which names no element's kind, for what LVS already
-holds); pins named for the symbols of one PDK (GF's `p` and `m`, SKY130's `d0`
-and `d1`).
+**A diode's pins are `a`, its anode, and `c`, its cathode.** The built-in diode
+symbol states the polarity visually (`a` at the anode, `c` at the cathode,
+conducting downward in canonical orientation), and LVS checks polarity against
+the substrate or well. *Rejected:* pins named for the symbols of one PDK (GF's
+`p` and `m`, SKY130's `d0` and `d1`).
 
-**Source locations are excluded from the content hash.** Editing whitespace in a
-drawing shouldn't invalidate cached simulations.
+**Source locations are excluded from the content hash.** Editing whitespace or
+geometry coordinates in a drawing shouldn't invalidate cached simulations.
 
 **Code for wiring that only connects pins to named nets.** If every pin in a
-drawing only has a wire to a net label (or is a bracketed pin on its own net),
-write the connections in code: a block's schematic as a script ("A schematic in
-code is a script, ...", below), and a testbench of Ledare's Python tests and
-fixtures with `Netlist.add` or `Netlist.place`. Such a drawing is already a
-connection list, spread across an aligned picture and a separate parts
-dictionary; code keeps each part, its value and its connections together. Keep
-drawings whose arrangement and wires help a reader follow the topology, as in
-the inverter's schematic; a block's bench draws its fixture in its `.bench`
+schematic would sit under a label rather than connecting through wires that show
+the topology, write the connections in code: a block's schematic as a script ("A
+schematic in code is a script, ...", below), and a testbench of Ledare's Python
+tests and fixtures with `Netlist.add` or `Netlist.place`. Such a drawing is
+already a connection list, spread across coordinates and labels; code keeps each
+part, its value and its connections together. Keep drawings whose arrangement
+and wires help a reader follow the topology, as in the inverter's schematic; a
+block's bench draws its fixture in its `.bench`
 ([bench_format.md, A bench](../bench_format.md#a-bench)). A testbench built with
 `Netlist` uses `Module.TESTBENCH` and builds with `ground(GROUND)`, preserving
-the names that analyses and probes use. *Rejected:* ASCII for every hand-written
-circuit (alignment work without the readability benefit when every wire ends at
-a label); code for every testbench (a bench may have topology worth drawing); a
-new wiring API for Python testbenches (the existing `Netlist` already expresses
-these connections).
+the names that analyses and probes use. *Rejected:* drawn schematics for every
+hand-written circuit (placement work without the readability benefit when every
+pin ends at a label); code for every testbench (a bench may have topology worth
+drawing); a new wiring API for Python testbenches (the existing `Netlist`
+already expresses these connections).
 
-**A bracketed pin in a pin list is on the net of the same name.**
-`X1(a [vdd] [vss])` connects the pins without wires. In hierarchical cells, most
-wires otherwise go to supplies and ports with the pin's own name, and they
+**A bracketed pin in a `.bench` pin list is on the net of the same name.**
+`X1(a [vdd] [vss])` connects the pins without wires in ASCII `.bench` fixtures
+(stays until Step 9 removes ASCII `.bench` drawings). In hierarchical cells,
+most wires otherwise go to supplies and ports with the pin's own name, and they
 buried the few connections that show the circuit. The bracket is the existing
 net label, so the syntax adds no new idea, and it only works for pins whose name
 is the net's, so a drawing can't become a connection list. *Rejected:* naming
@@ -668,32 +673,32 @@ another net (`a=[mid]`), which would allow writing a whole cell as a connection
 list; connecting pins named like a supply implicitly, as global nets do, which
 hides connections that are easy to get wrong.
 
-**A bracketed pin's label is a lower-case letter, then lower-case letters and
-digits, as its net's name may have digits; a pin's label alone, beside an
-element's name or in a pin list, is lower-case letters.** A bracketed pin is its
-net's name ("A bracketed pin in a pin list is on the net of the same name"), so
-it takes digits, as a net's name does, and a block's port named with one, the
-CDAC's bottom plates `b0` to `b4`, is connected as
-`DUT([top] [b0] ... [bd] [vss])`, as the CDAC's bench as data draws it. It
-starts with a lower-case letter, as every pin's label does. A pin's label beside
-a name stays letters, as `gMPb` reads: a digit after it, `MPd1`, is part of the
-element's name, which the parser refuses for its lower-case letter. *Rejected:*
-digits in every pin list label (an unbracketed one names a pin alone, which no
-port needs to number yet); renaming the CDAC's ports with letters alone (its
-interface, its layout and its parent's, for no electrical reason); connecting a
-fixture's `dut()` by its ports' order without a drawing (a form of its own, and
-a drawing that hides the plates' sources' connections).
+**A bracketed pin's label in a `.bench` pin list is a lower-case letter, then
+lower-case letters and digits, as its net's name may have digits; a pin's label
+alone, beside an element's name or in a pin list, is lower-case letters.** A
+bracketed pin is its net's name ("A bracketed pin in a `.bench` pin list is on
+the net of the same name"), so it takes digits, as a net's name does, and a
+block's port named with one, the CDAC's bottom plates `b0` to `b4`, is connected
+as `DUT([top] [b0] ... [bd] [vss])`, as the CDAC's bench as data draws it (stays
+until Step 9 removes ASCII `.bench` drawings). It starts with a lower-case
+letter, as every pin's label does. A pin's label beside a name stays letters, as
+`gMPb` reads: a digit after it, `MPd1`, is part of the element's name, which the
+parser refuses for its lower-case letter. *Rejected:* digits in every pin list
+label (an unbracketed one names a pin alone, which no port needs to number yet);
+renaming the CDAC's ports with letters alone (its interface, its layout and its
+parent's, for no electrical reason); connecting a fixture's `dut()` by its
+ports' order without a drawing (a form of its own, and a drawing that hides the
+plates' sources' connections).
 
 **A manufacturable module's net that is no port is on two pins at least, and a
 port on one; a pin left open on purpose is `no_connect()` in its net's place,
 and a port that no pin is on states `no_connect=True`.** A mistyped net's name
 is a second net, which nothing else would find: validation counts no net's pins,
-and LVS compares the layout with the same circuit. So `Netlist.build` refuses
-it, in code and drawings alike, naming the part, its pin and, as a hint at the
-name meant, the module's nearest net by name. A drawing refuses a pin on an
-unlabelled net that no other pin is on as it is parsed, with its line and
-column, in benches too; a label passes there, as a port's would, and the build
-holds it.
+and LVS compares the layout with the same circuit. So `Netlist.build` and
+`schematic_geometry` refuse it, in code and drawings alike, naming the part, its
+pin and, as a hint at the name meant, the module's nearest net by name. A drawn
+schematic holds every present pin connected and every non-port net on at least
+two pins when its connectivity is resolved.
 
 - **`no_connect()`** puts the pin on a net of its own, named by its pin as a
   drawing names an unlabelled net (`X1.outn`), or by its argument
@@ -1466,89 +1471,84 @@ only its own tests and three fixtures used).
 
 A drawn schematic as data, `<block>.schi`, its format, its front end and its
 build ([../schematic_format.md](../schematic_format.md);
-[../proposals/done/schematic_format.md](../proposals/done/schematic_format.md)).
-A change to a `.schi` file or to its front end, ledare/schematic/format/, reads
+[../schematic_symbols.md](../schematic_symbols.md);
+[../proposals/done/schematic_format.md](../proposals/done/schematic_format.md);
+[../proposals/schematic_geometry.md](../proposals/schematic_geometry.md)). A
+change to a `.schi` file or to its front end, ledare/schematic/format/, reads
 this section, and the entries of "Scripts" that it cites: the front end writes a
 script's declarations, and the finish, the generated module and the build are
 the scripts'.
 
 **A drawn schematic is a file, `<block>.schi`, that a Rust front end reads in a
-build action; it writes the declarations that a script's host writes, and the
-same finish makes the circuit.** The thirteen drawn blocks stated their
-schematics in Python, `@schematic`, whose files did little beyond a drawing,
-ports, intents and a function that returned the parts: six scaled a size by a
-ratio, three raised `ValueError` on parameters that the circuit can't be built
-for; and the framework imported that Python, pure by a lint's word, where a
-block's other parts are data or becoming so. A file states the same as data, the
-user's decision 01 of 2026-11-19 (proposals/done/schematic_format.md, "The
-user's decisions"): the formulas that it binds, then
-`schematic(ports = [...], drawing = r"""...""", parts = {...}, intents = [...], requires = [...], doc = ...)`.
-The crate `schematic_format` reads it with Ruff's parser, types its formulas and
-paths against the block's parameters' descriptor, and in each variant evaluates
-them, parses the drawing with the parser's crate, given each part's pins and an
-instance's child's ports, checks the module, at the drawing's places, and writes
-`Declarations`, its parts sorted by name, as Python's `draw` placed them. Its
-program, `schi_declarations`, takes the scripts' host's flags and exits as it
-does, so that the build's action and the generated module run it in the host's
-place ("Python imports the generator of a schematic file from a module that the
-build writes, ...", above), and the finish, which holds the nets' rule and
-validates the module again, is unchanged. So a ported block's circuit was the
-bytes that its `@schematic` built (proposals/done/schematic_format.md, steps 3
-to 7), and ledare/tests/schi_test pins one file's circuit and its nets' images,
-at two sizes on both PDKs, in a golden. *Rejected:* waiting for the format with
-geometry, for a GUI editor (thirteen blocks would keep their Python until then,
-and all of a file but its drawing is what that format states too); a script for
-each drawn schematic (a connection list is what a drawing is for, "ASCII
-drawings for hand-designed cells, ...", above); a textproto (people read and
-write the file, with formulas and a drawing, as a stick diagram, a bench and a
-spec are in Python's syntax); the drawing in a file of its own, beside the parts
-(each is checked against the other, and one file keeps them together, as a
-bench's fixture does); a bench's `fixture` for both (its elements are ideal,
+build action; it writes the declarations that a script's host writes, plus its
+resolved scene and block symbol, and the same finish makes the circuit.** A file
+states the block's schematic as data: the formulas that it binds, then
+`schematic(ports = [...], symbol = ..., parts = {...}, wires = [...], labels = [...], intents = [...], requires = [...], doc = ...)`,
+with no legacy ASCII `drawing` or `sheet`. The crate `schematic_format` reads it
+with Ruff's parser, types its formulas and paths against the block's parameters'
+descriptor, validates its `symbol` eagerly against `ports`, and in each variant
+evaluates its formulas, resolves connectivity and geometry through
+`schematic_geometry` (given each part's pins and each child's ports and symbol),
+checks the module's intents, and writes `Declarations`, its parts sorted by
+name, alongside its `Scene` and `Symbol` when requested. Its program,
+`schi_declarations`, takes the scripts' host's flags (plus `--child-symbol`,
+`--scene`, and `--symbol`) and exits as it does, so that the build's action and
+the generated module run it in the host's place ("Python imports the generator
+of a schematic file from a module that the build writes, ...", above), and the
+finish, which holds the nets' rule and validates the module again, is unchanged.
+Every drawn block's circuit stayed byte-identical across the move to geometry,
+and ledare/tests/schi_test pins one file's circuit and its nets' images, at two
+sizes on both PDKs, in a golden. *Rejected:* keeping legacy ASCII `drawing` and
+`sheet` in `.schi` after all blocks moved to geometry (two representations and
+`file_drawing`/`schematic_parser` dependencies in `schematic_format`); a script
+for each drawn schematic (a connection list is what a drawing is for, "Drawn
+schematics with explicit geometry for hand-designed cells, ...", above); a
+textproto (people read and write the file, with formulas and geometry, as a
+stick diagram, a bench and a spec are in Python's syntax); the geometry in a
+file of its own, beside the parts (each is checked against the other, and one
+file keeps them together); a bench's `fixture` for both (its elements are ideal,
 with quantities; a schematic's are the PDK's devices, with exact sizes); the
 front end on Stick's crate for the formulas (a layout's checks in a schematic's
 program: the formulas are a crate of their own, `formulas`, which both link);
-the module's checks shared with the scripts' host (the host's stand at a
-script's calls, a drawn schematic's at the drawing's elements, and the finish
-holds both to one rule); `.sch`, xschem's and KiCad's, and `.sci`, Scilab's.
+`.sch`, xschem's and KiCad's, and `.sci`, Scilab's.
 
 **A `.schi` file is written in Python's syntax with none of Python's meaning:
-its words are the scripts', its formulas Stick's, its drawing a bench fixture's
-and its prose the bench format's.** A word stands before `(`, always with its
-brackets, a keyword before `=` in a call, and any other bare name is a formula
-that the file binds at its top, as in a stick diagram (routing.md, "A stick
-diagram is written in Python's expression syntax with none of Python's meaning,
-..."). A port's, a device's and an intent's word is the vocabulary's, with a
-script's arguments in their order ("The words of a schematic are one crate's,
-`schematic_words`, ...", above), so that one vocabulary reads in both, and a
-test holds the words that the reader reads to the tables'. A drawing and data
-make two things other: a part is an entry of a dict, its key its name, with no
-pins' nets, which the drawing connects, and no `no_connect()`, as a drawing
-leaves no pin open; and the format has words of its own, `schematic`, `sheet`,
-`instance(child("field"))`, `p()`, `preset_match` and `require`. A formula is
-the crate `formulas`' (routing.md, "A diagram's formulas are typed once, ..."),
-without `pdk()`: a schematic that must differ between PDKs reads a parameter, as
-a script does. A position that takes a message, a part's `size` a
-`ledare.MosfetSize` and a dummy switch's `ratio` a `ledare.Ratio`, takes a path
-to it, `p().input`, as no formula yields a message. The drawing is one raw
-string, or sheets of them ("A schematic's parts that some variants lack are
-entries with a `when`, ...", below), held as a bench's fixture holds its own
-(the crate `file_drawing`), in the syntax of schematic_syntax.md.
+its words are the scripts', its formulas Stick's, its geometry
+`schematic_geometry`'s, and its prose the bench format's.** A word stands before
+`(`, always with its brackets, a keyword before `=` in a call, and any other
+bare name is a formula that the file binds at its top, as in a stick diagram
+(routing.md, "A stick diagram is written in Python's expression syntax with none
+of Python's meaning, ..."). A port's, a device's and an intent's word is the
+vocabulary's, with a script's arguments in their order ("The words of a
+schematic are one crate's, `schematic_words`, ...", above), so that one
+vocabulary reads in both, and a test holds the words that the reader reads to
+the tables'. Geometry and data make two things other: a part is an entry of a
+dict, its key its name, with `at = (x, y)` (and optional `flip`, `turn`) and no
+pins' nets, which `wires`, `labels`, and port `at` connect, and no
+`no_connect()`, as a drawing leaves no pin open; and the format has words of its
+own, `schematic`, `wire`, `label`, `port`, `x`, `y`, `box`, `triangle`,
+`trapezoid`, `drawn`, `pin`, `instance(child("field"))`, `p()`, `preset_match`
+and `require`. A formula is the crate `formulas`' (routing.md, "A diagram's
+formulas are typed once, ..."), without `pdk()`: a schematic that must differ
+between PDKs reads a parameter, as a script does. A position that takes a
+message, a part's `size` a `ledare.MosfetSize` and a dummy switch's `ratio` a
+`ledare.Ratio`, takes a path to it, `p().input`, as no formula yields a message.
 `require(test, why = ...)` states what parameters the schematic is for, where
 Python raised `ValueError`: a variant that fails one is refused with its `why`
 and the values that its test read, every one that fails reported. A variant
 evaluates its `require`s first, with the formulas that they read, and one that
 fails any stops there, its errors those `require`s and any formula's that one
-reads, never the other formulas', the parts', the drawing's or the module's,
+reads, never the other formulas', the parts', the geometry's or the module's,
 which are what a `require` exists to prevent, so a variant that the Python
 refused with one error is refused with one. A file has no comments, as a GUI is
 to edit it and print it back: a note is a `doc`, optional, the last keyword, of
-`schematic`, a port, a sheet, a part or an intent, and prose, a `doc` and a
-`why`, is the bench format's (specs.md, "A long prose string is printed as a
-`"""` block, ..."). It has one canonical text, which `schi_fmt` writes from its
-shape alone, as `stick_fmt` does, and `//:format.check` holds every file to it.
-*Rejected:* the front ends sharing the reading of a word's arguments (one reads
-Starlark's values as a script runs, the other a typed tree with formulas, and
-their errors stand at other places); every `require` evaluated beside the
+`schematic`, a port, a part, a wire, a label, or an intent, and prose, a `doc`
+and a `why`, is the bench format's (specs.md, "A long prose string is printed as
+a `"""` block, ..."). It has one canonical text, which `schi_fmt` writes from
+its shape alone, as `stick_fmt` does, and `//:format.check` holds every file to
+it. *Rejected:* the front ends sharing the reading of a word's arguments (one
+reads Starlark's values as a script runs, the other a typed tree with formulas,
+and their errors stand at other places); every `require` evaluated beside the
 formulas and the parts, as at first (the resistor preamplifier's
 `tail_ratio = 0` was refused four times, its `require` and a `//` by zero at
 both replica formulas and a `copies` of 0 at M0, which the `require` guards);
@@ -1570,55 +1570,103 @@ it is set ("A schematic's parts that some variants lack are entries with a
 the parameters read whole, as a script's (a field that the file never reads
 would fail it).
 
-**A schematic's parts that some variants lack are entries with a `when`, drawn
-on a sheet of their own, and an entry's `when` narrows what it reads.** A part,
-an intent or a sheet with `when = cond` exists only where `cond` holds, as a
-stick diagram's entry does (routing.md, "Stick diagrams"): switches, formulas of
-type `Bool` bound at the top, each maybe under `not`, joined by `and`, read and
-evaluated by the crate `formulas`, which both front ends share (`When`,
-`Switches`). The drawing is then a list of sheets,
-`[sheet(r"""..."""), sheet(r"""...""", when = cond)]`, and a variant's drawing
-is its sheets that exist, joined with an empty line between two, so that a label
-names one net across them and nothing of one touches another; an error stands at
-its character in the sheet that holds it, and a part drawn only on a sheet that
-doesn't exist, or an element whose part doesn't, is refused naming the `when`
-that fails. The user's decision 05 of 2026-11-19. A formula or a path of an
-entry that doesn't exist in a variant isn't evaluated there. The front end reads
-each switch of an entry's `when` for the tests of `None` that hold where it
-does, or fail under `not`, and types the entry's formulas and paths where they
-hold (`formulas::Holds`), so the double tail's dummy switches, an optional
-message, read `p().dummy_switches.precharge` under `when = dummies`,
-`dummies = p().dummy_switches != None`; elsewhere a field of a message that may
-be unset is refused when the file is read. A port takes no `when`: no drawn
-block's ports follow from its parameters, and a block whose ports do is a
-script. The drawing's text is no part of the circuit, so a variant drawn on
-sheets names the module that the same parts drawn once would. This replaced
-`@schematic(drawing=...)`'s function from the parameters to the drawing, which
-the double tail and, until their pictures became their layouts, the mirror
-bank's schematic dummy and the resistor-load preamplifier's replica used.
-*Rejected:* a drawing as a formula of the parameters, as `@schematic` took a
-function (a formula yields no string of lines, and the file would no longer be
-typed and drawn before a variant); the schematic as a script (its connection
-lists are what drawings are for); two schematics, one with the parts and one
-without (a parameter that only one of them reads, and the rest drawn twice); the
-parts in every variant's schematic, with the layout drawing them only for some
-(`finish` and LVS would find a device that the layout doesn't draw); every part
-in one drawing, some left out in some variants (an element of no part, or a pin
-left open, would be what the drawing means); the double tail's path read as
-Python reads an unset message, its fields their defaults (a ratio of 0/0 where
-nothing is stated, and no `when` would say that it is set); narrowing through
-any switch's name in a formula, as `x if dummies else y` (a diagram's formulas
-don't narrow so, and the format's formulas are a diagram's: an entry's `when`
-narrows its entry alone).
+**A schematic's parts, wires, labels, and intents that some variants lack are
+entries with a `when`, and an entry's `when` narrows what it reads.** A part, a
+wire, a label, or an intent with `when = cond` exists only where `cond` holds,
+as a stick diagram's entry does (routing.md, "Stick diagrams"): switches,
+formulas of type `Bool` bound at the top, each maybe under `not`, joined by
+`and`, read and evaluated by the crate `formulas`, which both front ends share
+(`When`, `Switches`). A wire, label, or intent that names a part absent in a
+variant is refused naming the part's `when`, and a present part whose pins are
+left unconnected because its wires or labels carry another `when` is refused as
+unconnected. A formula or a path of an entry that doesn't exist in a variant
+isn't evaluated there. The front end reads each switch of an entry's `when` for
+the tests of `None` that hold where it does, or fail under `not`, and types the
+entry's formulas and paths where they hold (`formulas::Holds`), so the double
+tail's dummy switches, an optional message, read `p().dummy_switches.precharge`
+under `when = dummies`, `dummies = p().dummy_switches != None`; elsewhere a
+field of a message that may be unset is refused when the file is read. A port
+takes no `when`: no drawn block's ports follow from its parameters, and a block
+whose ports do is a script. *Rejected:* separate sheets for conditional parts
+(unneeded once individual wires and labels carry `when`); a drawing as a formula
+of the parameters; the schematic as a script (its connection lists are what
+drawings are for); two schematics, one with the parts and one without; the parts
+in every variant's schematic, with the layout drawing them only for some; the
+double tail's path read as Python reads an unset message, its fields their
+defaults; narrowing through any switch's name in a formula, as
+`x if dummies else y`.
+
+**A wire's end names its pin, and the picture is checked against the netlist
+that the statements give.** Connectivity comes from the explicit net names on
+`wire(net, ...)`, `label(net, at = ...)`, and port attachments
+(`at = "Part.pin"` / `port("name")`), and picture checks then verify that the
+drawn geometry matches that connectivity (no cross-net touches, no loose ends,
+every pin connected, and every disconnected piece of a net labelled).
+*Rejected:* deriving connectivity from touching coordinates alone, as GUI
+schematic editors do (an off-by-one coordinate silently disconnects or shorts a
+net instead of producing a targeted diagnostic).
+
+**A wire states the lines that it runs along, its tracks, and its bends follow
+from them and from its ends' pins.** A wire starts at an anchor (`"Part.pin"`,
+`port("name")`, or `(x, y)`), uses only alternating `x(n)` / `y(n)` routing
+tracks in the middle, and ends at an anchor or a final track landing on another
+wire or label of the same net; a 2-step wire auto-routes straight or along the
+single L-bend matching its outward pin directions (and a 2-step MOSFET
+`b`↔`s`/`d` wire draws a tight outer-perimeter hook). *Rejected:* listing every
+bend as an explicit `(x, y)` coordinate (moving a part breaks every incident
+corner and duplicates coordinates across both axes).
+
+**A schematic's geometry is no part of its circuit.** Moving a part, rerouting a
+wire, or editing a block symbol changes `Scene` and `Symbol` without changing
+the electrical content of `Declarations` or the compiled `Package` (`circuit`)
+and `NetImages` (`net_images`) outputs (`Declarations` still carries source
+spans for diagnostics). Actions whose relevant inputs are those compiled
+electrical outputs — such as simulations and Stick or procedural layouts — keep
+their cache entries when only the picture moves; Python modules that import the
+generated schematic module still depend on the `.schi` source text embedded in
+it.
+
+**A device's symbol is Ledare's, one a kind, and a block states its own: an
+outline of Ledare's sized from its pins, or artwork in a subset of SVG, with its
+pins a table.** Built-in devices have fixed integer-grid symbols in
+`schematic_geometry` (including compact 3-terminal MOSFETs and 2-terminal
+resistors when their substrate ties to the module's sole default rail); a block
+states `symbol = box(...)` / `triangle(...)` / `trapezoid(...)` or
+`drawn(box = ..., pins = ..., art = ...)` in a restricted, style-free SVG subset
+using semantic classes (`outline`, `pin`, `thin`, `fill`, `mark`, `label`),
+defaulting to a port-derived `box` when omitted
+([../schematic_symbols.md](../schematic_symbols.md)). *Rejected:* a box from the
+child's ports alone (amplifiers, comparators, and inverters lose their iconic
+shapes); a large ad-hoc vocabulary of marks and outlines (unbounded format
+surface); pins that each parent places independently (every parent would invent
+its own symbol for the same child).
+
+**A scene is what every reader of a schematic's picture reads, and it names
+parts and nets as the circuit does.** `schi_declarations` resolves geometry into
+a canonical `ledare.schematic.Scene` protobuf, which `schematic_svg`,
+`schematic_png`, and any future viewer read without reparsing `.schi` files;
+every part, pin, wire, flag, and label carries the same names as the compiled
+circuit.
+
+**A check of the picture refuses; a style note reports.** Hard geometric and
+electrical invariants (connectivity, nets' rule, valid coordinates/transforms,
+symbol and flag clearance, wire grammar and clearance, cross-net isolation, no
+collinear same-net overlap, no loose ends, connected net pieces, upright
+supply/ground labels) fail the build; aesthetic and readability checks
+(`CURRENT_FLOW`, `PAIR_ALIGNMENT`, `SIGNAL_LABEL`, `REDUNDANT_TRACK`,
+`FOUR_WAY_JUNCTION`, `TEXT_OVER_WIRE`, `TEXT_OVERFLOW`) print non-fatal notes to
+stderr
+([../schematic_symbols.md, Drawing and layout conventions](../schematic_symbols.md#drawing-and-layout-conventions)).
 
 **A `.schi` file has no loops, functions or comprehensions: a block that needs
 one is a script.** The user's decision 03 of 2026-11-19. A value that depends on
 a parameter is a formula, and parts or ports that follow from a parameter, as an
-array's bits, are a script's ("ASCII drawings for hand-designed cells, ...",
-above). Without them the file is typed before any variant is evaluated, and a
-GUI can edit it and print it back. *Rejected:* loops, functions or
-comprehensions (they cost the format its typing before a variant and its editing
-by a GUI, to save a few repeated lines in the mirror bank and the cascodes).
+array's bits, are a script's ("Drawn schematics with explicit geometry for
+hand-designed cells, ...", above). Without them the file is typed before any
+variant is evaluated, and a GUI can edit it and print it back. *Rejected:*
+loops, functions or comprehensions (they cost the format its typing before a
+variant and its editing by a GUI, to save a few repeated lines in the mirror
+bank and the cascodes).
 
 **The preset that a parameter chooses is `preset_match(members, level = ...)`,
 whose level is typed against `ledare.MatchGroup.Level`'s names, and the

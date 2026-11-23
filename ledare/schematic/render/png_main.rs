@@ -91,8 +91,7 @@ fn main() -> ExitCode {
             };
             if is_empty_scene(&scene) {
                 eprintln!(
-                    "schematic_png: `{}` has no schematic geometry — this block still uses an \
-                     ASCII `drawing`; port it to geometry to render its schematic",
+                    "schematic_png: `{}` has no schematic geometry — scene is empty",
                     path.display()
                 );
                 return ExitCode::from(1);

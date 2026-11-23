@@ -4,10 +4,11 @@ schematic(
         inp("a"),  # the input
         ground("vss"),
     ],
-    drawing = r"""
-[a]---gM1b---[vss]
-""",
     parts = {
-        "M1": nmos("core", size = p().input),
+        "M1": nmos("core", size = p().input, at = (10, 10)),
     },
+    labels = [
+        label("a", at = "M1.g"),
+        label("vss", at = "M1.b"),
+    ],
 )

@@ -4,71 +4,52 @@ copies = p().optional_leg.size.multiplier if p().optional_leg != None else 1
 
 schematic(
     ports = [
-        inp("inp"),
-        out("out"),
-        clock("clk"),
+        inp("inp", at = (4, 14)),
+        out("out", at = (28, 10)),
+        clock("clk", at = (4, 6)),
         supply("vdd"),
         ground("vss"),
     ],
-    drawing = [
-        sheet(
-            r"""
-          [vdd]
-            |
-            s
-   [clk]--gM2b--[vdd]
-            d
-            |
-          [out]
-            |
-            d
-   [inp]--gM1b--[vss]
-            s
-            |
-          [vss]
-""",
-            doc = "The circuit.",
-        ),
-        sheet(
-            r"""
-          [out]                    [vss]
-            |                        |
-            s                       body
-   [clk]--gMDb--[vdd]      [out]---aR1b---[vss]
-            d
-            |
-          [out]
-""",
-            when = leg,
-            doc = "The dummy switch, its drain and source on its node, and the leg's resistor.",
-        ),
-        sheet(
-            r"""
-           [vss]
-             |
-            body
-   [out]---aR2b---[vss]
-""",
-            when = not leg and narrow,
-        ),
-    ],
     parts = {
-        "M1": nmos("core", size = p().input),
-        "M2": pmos("core", size = p().load, copies = copies),
+        "M1": nmos("core", size = p().input, at = (10, 14)),
+        "M2": pmos("core", size = p().load, copies = copies, at = (10, 6)),
         "MD": pmos(
             "core",
             size = dummy_switch_size(p().load, p().optional_leg.ratio),
+            at = (20, 6),
             when = leg,
             doc = "The dummy switch.",
         ),
-        "R1": resistor("poly_high", l = p().optional_leg.length, when = leg),
-        "R2": resistor("poly_high", l = p().length, when = not leg and narrow),
+        "R1": resistor("poly_high", l = p().optional_leg.length, at = (20, 14), when = leg),
+        "R2": resistor("poly_high", l = p().length, at = (20, 14), when = not leg and narrow),
     },
+    wires = [
+        wire("clk", [port("clk"), "M2.g"]),
+        wire("inp", [port("inp"), "M1.g"]),
+        wire("out", ["M2.d", "M1.d"]),
+        wire("out", [(10, 10), port("out")]),
+        wire("out", ["R1.a", y(10)], when = leg),
+        wire("out", ["R2.a", y(10)], when = not leg and narrow),
+    ],
+    labels = [
+        label("vdd", at = "M2.s"),
+        label("vdd", at = "M2.b"),
+        label("vss", at = "M1.s"),
+        label("vss", at = "M1.b"),
+        label("clk", at = "MD.g", when = leg),
+        label("out", at = "MD.s", when = leg),
+        label("out", at = "MD.d", when = leg),
+        label("vdd", at = "MD.b", when = leg),
+        label("vss", at = "R1.b", when = leg),
+        label("vss", at = "R1.body", when = leg),
+        label("vss", at = "R2.b", when = not leg and narrow),
+        label("vss", at = "R2.body", when = not leg and narrow),
+    ],
     intents = [
         sensitive("inp"),
         dummy_switch("MD", switch = "M2", node = "out", ratio = p().optional_leg.ratio, when = leg),
         aging_critical("MD", when = leg, doc = "Its gate swings as the switch's does."),
         resistance_critical("out", when = not leg),
     ],
-    doc = "A fixture of parts, intents and sheets that only some variants have.",
+    doc = "A fixture of parts, wires, labels and intents that only some variants have.",
 )
