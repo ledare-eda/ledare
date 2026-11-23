@@ -1,11 +1,39 @@
 # Proposal: a block's exceptions in a file of their own
 
-Status: proposed; nothing is built. Written on 2026-11-22 from a design
-discussion with the user, whose decisions are in
-[The user's decisions](#the-users-decisions), and from a read of the code that
-[What the code has today](#what-the-code-has-today) records. The file's name,
-its message's and its fields' are provisional until step 1 settles them. No one
-has reviewed it.
+Status: built, steps 1 to 6; every block, variant, fixture and framework test
+that lists exceptions reads them from a textproto file (targets with no
+exceptions omit the file), legacy BUILD attributes and entry-generating helpers
+are removed, and the sign-off table rates guideline findings Not followed.
+
+1. **The format**: `ledare/exceptions.proto` (`ledare.Exceptions`,
+   `CheckExceptions`, `GuidelineDeclines`), `ledare/exceptions.py` validator
+   with line-numbered errors and item-form validators ported from `listing.bzl`
+   (held in parity with `CHECKS`), and `ledare/exceptions_extract.py`.
+2. **The build**: `exceptions` and `unfinished` on `ledare_block` and
+   `ledare_variant`, the `name_exceptions` extraction action writing one binary
+   per process and check (plus deck guidelines and children's
+   `electromigration_opt_out`), `listing.py` reading extracted files, and the
+   StrongARM and its variant ported as the proof of concept.
+3. **The blocks**: all remaining blocks and variants ported with rendered
+   sign-off and qualification tables byte-identical to before step 2.
+4. **Fixtures and framework tests**: all `ledare/tests/` fixtures and
+   `framework_tests/` ported.
+5. **Deletions and documents**: `known_violations`, `guideline_declines`,
+   `unchecked`, legacy `--known`/`--unchecked`/`--guideline-decline` flags,
+   Starlark listing validators and their tests, and `blocks/hot_carriers.bzl`,
+   `butted_taps.bzl`, `source_taps.bzl` and `voltages.bzl`'s `excursions`
+   removed; guides and decisions updated.
+6. **Not followed**: `table.py` rates every Guidelines-part finding (declined
+   and undeclined) `Not followed` and counts it in Guidelines headings while
+   preserving `(N against Ledare's estimate(s))`, keeping `Not OK` for Rules
+   alone; guides and decisions updated.
+
+Open questions took the proposal's defaults: undeclined guideline findings are
+rated `Not followed` so `Not OK` counts broken rules alone; the names are
+`<block>_exceptions.txtpb`, `ledare.Exceptions` and `exceptions =`; shared
+reasons are written out in each block's file; `at_most` is kept for
+`redundant_cuts` and `u_shaped_diffusion` counts; and extraction writes one
+small binary per process and check.
 
 ## Why
 
@@ -85,12 +113,12 @@ the reason belongs beside the statement.
   outputs with their exact counts
   (`{"DFM.2": {"outputs": {"DFM.2_Metal3": 2}, "why": ...}}`, which the folded
   cascode alone has today); and `unchecked`, by check, the same on every PDK
-  ([decisions/verification.md](../decisions/verification.md#reports-and-their-tests),
+  ([decisions/verification.md](../../decisions/verification.md#reports-and-their-tests),
   "A check's accepted shortfalls are entries of `known_violations`, ...").
 - **`at_most` means two things.** Of a check that holds a PDK's figure it is the
   worst ratio that the block accepts, above 1; of `redundant_cuts` and
   `u_shaped_diffusion` it is the exact count of what the item names (`_COUNTED`
-  in [listing.bzl](../../ledare/listing.bzl)).
+  in [listing.bzl](../../../ledare/listing.bzl)).
 - **Rules and guidelines are kept apart by the author.** `is_guideline_item`
   says which an item is, from `GUIDELINE_CHECKS` and `GUIDELINE_MATCHING_RULES`,
   and loading fails on an item in the wrong attribute. The matching check has
@@ -100,7 +128,7 @@ the reason belongs beside the statement.
   a function for its items' form) and compute what marks the target unfinished
   (`unfinished`), which decides whether `name` is the block or a target that
   fails to build, and the library's visibility (`_library` in
-  [ledare.bzl](../../ledare/ledare.bzl)). Nothing else reads them then.
+  [ledare.bzl](../../../ledare/ledare.bzl)). Nothing else reads them then.
 - **At analysis,** eight rules write the entries into their tests' files of
   arguments, each test getting the lines of the checks that it reads:
   `--known=<check>|<item>|<at_most>|<why>`, `--unchecked=<check>|<why>`,
@@ -109,7 +137,7 @@ the reason belongs beside the statement.
   symmetry's, the matching's, each pool check's, the sign-off checks', the spec
   check's after layout, the children's and the sign-off table's. No rule
   branches on an entry, and no action reads one: only tests and the tables do.
-- **[listing.py](../../ledare/listing.py)** parses those lines into
+- **[listing.py](../../../ledare/listing.py)** parses those lines into
   `Entry(why, at_most)` by check and item, for the tests' judges.
 - **Four `.bzl` files in `blocks`** make entries from a block's shorter tables:
   `hot_carriers.bzl` (a standard reason for each item without one of its own),
@@ -118,7 +146,7 @@ the reason belongs beside the statement.
   `voltages.bzl`'s `excursions` (a reason by PDK and cause, with the stimulus's,
   for the five switching blocks). `voltages.bzl` also holds
   `LOGIC_TRANSIENT_FIGURES`, which isn't an exception.
-- **A sweep reads none of it** ([sweeps.md](../sweeps.md)).
+- **A sweep reads none of it** ([sweeps.md](../../sweeps.md)).
 
 ## The file
 
@@ -183,7 +211,7 @@ unchecked {
 - **`known_violation`** is a rule's shortfall that the block accepts, and
   **`guideline_decline`** a guideline's finding, as the two attributes are
   today: the two stay apart, as a reviewer must see which a Not OK is
-  ([decisions/verification.md](../decisions/verification.md#the-sign-off-table),
+  ([decisions/verification.md](../../decisions/verification.md#the-sign-off-table),
   whose entry rejects "one mixed list"). An item in the wrong one is refused, as
   today, so the author still says which; what goes is the splitting of a table
   in Starlark.
@@ -218,7 +246,7 @@ check's test, on every PDK that the entry is for.
   nothing names no file.
 - **One action a target checks the file and extracts each check's part,**
   `name_exceptions`, as a PDK's estimates are extracted
-  ([decisions/pdks_and_tools.md](../decisions/pdks_and_tools.md), "A program
+  ([decisions/pdks_and_tools.md](../../decisions/pdks_and_tools.md), "A program
   reads the part of a PDK's file that it needs, ..."). It writes, for each of
   the target's processes and each check of `CHECKS`, a binary file of that
   check's entries there, an item's name, its `at_most` and its reason, and
@@ -261,7 +289,7 @@ check's test, on every PDK that the entry is for.
 - **`unsimulated`, `declined_estimates`, `estimate_overrides` and
   `transient_figures`.** They aren't a check's listing: what they say reaches
   the spec checks' planning and actions, without their reasons, so that an edit
-  of a reason reruns no action ([decisions.md](../decisions.md), "A check's
+  of a reason reruns no action ([decisions.md](../../decisions.md), "A check's
   reports are build outputs, ..."). They are short, about 18 lines over all the
   blocks. They could follow, with an extraction that leaves the reasons out
   ([Left for later](#left-for-later)).
@@ -287,13 +315,13 @@ them would end:
   its result still says what the block accepts and why.
 - **A finding that the block hasn't declined is Not followed too,** although its
   test fails, so that Not OK counts rules alone; its result says that nothing
-  declines it. This is the proposal's choice, which the user hasn't confirmed
+  declines it. This was the proposal's default, adopted as built
   ([Open questions](#open-questions)).
 - **In the Rules part,** nothing changes: Not OK is a rule that the block's
   check found broken, whether the block lists it or not.
-- **[table.py](../../ledare/signoff/table.py)** states each rating's word once
-  (`NOT_OK`); it gains one, and a line takes it by the part that it is in, which
-  the table knows already.
+- **[table.py](../../../ledare/signoff/table.py)** states each rating's word
+  once (`NOT_OK`); it gains one, and a line takes it by the part that it is in,
+  which the table knows already.
 
 ## Porting
 
@@ -369,19 +397,18 @@ is last so that steps 2 to 5 are checked against unchanged tables.
 
 ## What it changes of the decisions
 
-- **[decisions.md](../decisions.md), "A check's accepted shortfalls are entries
-  of `known_violations`, ...",** and its full entry in
-  [verification.md](../decisions/verification.md#reports-and-their-tests): the
-  entries are a file's, and what loading refused the action refuses. One
+- **[decisions.md](../../decisions.md), "A check's accepted shortfalls are
+  entries of `known_violations`, ...",** and its full entry in
+  [verification.md](../../decisions/verification.md#reports-and-their-tests):
+  the entries are a file's, and what loading refused the action refuses. One
   mechanism for every check, the item as the failure names it, strictness both
   ways and `CHECKS` stay. This was the user's decision 1 of
-  [done/signoff.md](done/signoff.md), which their decision of 2026-11-22
-  replaces.
+  [signoff.md](signoff.md), which their decision of 2026-11-22 replaces.
 - **decisions.md, "The hooks that a check reads are declared, ...":** "A block
   opts out of a check by naming it, with a reason, in its BUILD.bazel" becomes
   "in its exceptions file".
 - **verification.md, "A block that lists what a foundry or its use rejects is
-  unfinished, ...",** and [blocks.md](../decisions/blocks.md#all-blocks),
+  unfinished, ...",** and [blocks.md](../../decisions/blocks.md#all-blocks),
   "`ledare_block` states a block's loading-time facts, ...": the BUILD file
   states `unfinished`, which the file is held to.
 - **blocks.md, "A .bzl file of blocks' values holds data and simple composition,
@@ -397,11 +424,11 @@ is last so that steps 2 to 5 are checked against unchanged tables.
 - **verification.md, the sign-off table's entries:** they name
   `guideline_declines` as a BUILD attribute; the two kinds stay apart, in the
   file.
-- **The guides:** [writing_a_block.md](../writing_a_block.md), "BUILD", and what
-  [layout.md](../layout.md), [stick_format.md](../stick_format.md),
-  [lowering.md](../lowering.md),
-  [procedural_layouts.md](../procedural_layouts.md) and
-  [sweeps.md](../sweeps.md) say of the attributes. AGENTS.md's "Scratch code"
+- **The guides:** [writing_a_block.md](../../writing_a_block.md), "BUILD", and
+  what [layout.md](../../layout.md), [stick_format.md](../../stick_format.md),
+  [lowering.md](../../lowering.md),
+  [procedural_layouts.md](../../procedural_layouts.md) and
+  [sweeps.md](../../sweeps.md) say of the attributes. AGENTS.md's "Scratch code"
   names `known_postlayout_failures`, an attribute that is gone already; it
   should name `unfinished`.
 
@@ -426,16 +453,16 @@ is last so that steps 2 to 5 are checked against unchanged tables.
 
 ## Open questions
 
-The first three are the user's to decide.
+When proposed, the first three were left for the user to decide; as built, all
+five took the proposal's defaults (summarized in the status block above).
 
 - **What a guideline's finding that the block hasn't declined is rated.** Its
   test fails. The proposal rates it Not followed, as a declined one, so that Not
   OK counts rules alone; the other way is Not OK, as the build is red.
 
-- **The names.** "Exceptions" is the user's word, and
-  [done/signoff.md](done/signoff.md)'s ("Exceptions and opt-outs"); the code's
-  is "listing". The proposal writes `<block>_exceptions.txtpb`,
-  `ledare.Exceptions` and `exceptions =`.
+- **The names.** "Exceptions" is the user's word, and [signoff.md](signoff.md)'s
+  ("Exceptions and opt-outs"); the code's is "listing". The proposal writes
+  `<block>_exceptions.txtpb`, `ledare.Exceptions` and `exceptions =`.
 
 - **Whether the shared reasons may be copies.** The proposal writes each
   switching block's voltage reasons out, so that the port changes no table. The
@@ -513,7 +540,7 @@ Of 2026-11-22, in the discussion that this proposal is written from:
 4. The sign-off table's Not OK is for a broken rule; a guideline's finding gets
    a different, softer word, so that it is clear what the Not OK number counts.
    The change is folded into this proposal. It replaces, for the guidelines,
-   their decision 9 of [done/signoff.md](done/signoff.md), of 2026-10-30.
+   their decision 9 of [signoff.md](signoff.md), of 2026-10-30.
 5. The word is "Not followed". "Violations" was their first thought, which they
    weren't sure of: a violation is the usual word for a broken DRC rule, so it
    reads harder than Not OK, and `known_violations` is the rules' name already.

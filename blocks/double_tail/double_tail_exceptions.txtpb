@@ -1,0 +1,437 @@
+# proto-file: ledare/exceptions.proto
+# proto-message: ledare.Exceptions
+
+# Accepted check shortfalls, guideline declines, and check opt-outs for the
+# double-tail comparator (`double_tail`) and its procedural-layout counterpart
+# (`double_tail_procedural`).
+
+target: "double_tail"
+target: "double_tail_procedural"
+
+# Why the drops of every group from moderate up go unchecked: the spec refuses
+# DC states, so the drops have nothing to read.
+unchecked {
+  check: "drops"
+  why: "a clocked comparator has no DC operating point, so its spec refuses DC "
+       "states (the symmetry test's pairs still compare the members' "
+       "resistances as mirror images)"
+}
+
+# What both layouts fall short of at the parameter files' sizes, as the
+# matching test names each: they place the same rows. See README.md,
+# "Matching".
+known_violation {
+  check: "matching"
+  why: "a plain mirrored pair: the quad that the rows engine's layout drew "
+       "(since removed), its nets crossing next to it, decided 11 % later "
+       "after layout on gf180mcuD, in twice the area, over the area limit, and "
+       "on sky130A didn't precharge fn and fp at the slow corners at 0.9 of "
+       "the supply and decided wrongly at one of them, against an offset under "
+       "the gradients that the specs assume that the plain pair keeps to 2.3 % "
+       "of its limit or less (README.md, Plain pair or quad)"
+  item { name: "M1/M2: common centroid" }
+  item { name: "M1/M2: interdigitation" }
+}
+
+known_violation {
+  check: "matching"
+  why: "the tail M0 is between the pair's halves, its clock's strap on the "
+       "axis away from the inputs' gates; the rows engine's layout chose that "
+       "order, as with the pair in the middle the inputs' columns ran beside "
+       "the outputs' (README.md, The layout drawn)"
+  item { name: "M1/M2: compactness" }
+}
+
+known_violation {
+  check: "matching"
+  why: "each half's run of diffusion ends at the row's end and beside the tail "
+       "M0, whose narrower fingers share none of it: the rows' dummies at the "
+       "row's ends, which the layout doesn't choose yet, wouldn't reach M0's "
+       "side"
+  item { name: "M1/M2: dummies" }
+}
+
+known_violation {
+  check: "matching"
+  why: "two fingers each: interdigitated in their mirrored row, they would "
+       "have one a place, which falls short of current direction instead"
+  item { name: "M5/M6: interdigitation" }
+  item { name: "M9/M10: interdigitation" }
+}
+
+known_violation {
+  check: "matching"
+  why: "a single finger each side of the axis, mirrored, so that the two face "
+       "opposite ways"
+  item { name: "M7/M8: current direction" }
+}
+
+known_violation {
+  check: "matching"
+  why: "a single finger each side of the axis can't be interdigitated"
+  item { name: "M7/M8: interdigitation" }
+}
+
+known_violation {
+  check: "matching"
+  pdk: "gf180mcuD"
+  why: "the layout doesn't put the rows' dummies at its rows' ends yet "
+       "(row(..., dummies=1), proposals/done/matching.md, step 6): on the rows "
+       "engine's layout (since removed), with a dummy at each end of every row "
+       "the NMOS latch met this rule on gf180mcuD, but its row ends on the "
+       "outputs, which the dummies would load, their gates routed to vss, and "
+       "the cell was 32 % larger on gf180mcuD (19 % on sky130A); a parameter "
+       "and a sweep after layout would have to show that worth it"
+  item { name: "M7/M8: dummies" }
+}
+
+known_violation {
+  check: "matching"
+  pdk: "sky130A"
+  why: "on sky130A the switches' 1.5 um fingers share no diffusion with the "
+       "NMOS latch's 1 um ones beside them, as the rows share it only between "
+       "fingers of one width"
+  item { name: "M5/M6: dummies" }
+}
+
+known_violation {
+  check: "matching"
+  pdk: "sky130A"
+  why: "on sky130A the switches' 1.5 um fingers share no diffusion with the "
+       "NMOS latch's 1 um ones beside them, as the rows share it only between "
+       "fingers of one width, which the rows' dummies at the row's ends "
+       "wouldn't reach"
+  item { name: "M7/M8: dummies" }
+}
+
+# What the activities' transients put beyond the voltage figures that hold DC
+# (decisions/verification.md, "A switching block lists each node that its
+# activities kick past a rail, ..."), by PDK. The dummy switches keep every
+# PMOS junction's forward bias within its 0.1 V, so the overshoots are all
+# that is listed (README.md, "Dummy switches").
+known_violation {
+  check: "voltages"
+  pdk: "gf180mcuD"
+  why: "the node, kicked past a rail through the overlap capacitance of the "
+       "gates that switch it, puts the quantities of the devices on it past "
+       "3.63 V, GF180MCU's DC maximum, at 1.1 of the supply alone, where the "
+       "supply is the figure itself, and within it at 3.3 V; the design manual "
+       "allows an excursion beyond its DC maximum at a duty cycle that it "
+       "doesn't quantify, so it is listed, as the user decided (sign-off "
+       "decision 7; decisions/verification.md, \"A switching block lists each "
+       "node that its activities kick past a rail, ...\"); or it puts a poly "
+       "resistor's voltage past 5.0 V, Ledare's rough estimate of it, which "
+       "GF180MCU's electrical specifications give none of, from res_high_po's "
+       "figure on SKY130 (ledare/pdk/gf180mcuD_estimates.txtpb), listed, as a "
+       "shortfall against Ledare's estimate is (proposals/done/estimates.md, "
+       "decision 4); with the activities' ideal clock edges, 2 % of a period, "
+       "as no use states what drives the clocks: a gate's edge adds items "
+       "(README.md, Electromigration), so these entries are no bound, and they "
+       "change when a use states the driver and the bench drives the clocks "
+       "from it"
+  item { name: "fn: overshoot" at_most: 1.03 }
+  item { name: "fp: overshoot" at_most: 1.03 }
+  item { name: "outn: overshoot" at_most: 1.03 }
+  item { name: "outp: overshoot" at_most: 1.03 }
+  item { name: "tail2: overshoot" at_most: 1.02 }
+}
+
+known_violation {
+  check: "voltages"
+  pdk: "sky130A"
+  why: "the node, kicked past a rail through the overlap capacitance of the "
+       "gates that switch it, puts the quantities of the devices on it past "
+       "the 1.95 V where SKY130's models of its 1.8 V devices are valid, or, "
+       "of their gate-to-body voltage, which SKY130's ranges give no figure "
+       "of, past Ledare's rough estimate of it, SKY130's V_GS figure, 1.95 V, "
+       "held to the body as GF180MCU holds a gate to any node "
+       "(ledare/pdk/sky130A_estimates.txtpb), worst at the use's highest "
+       "supply; listed, as the user decided, rather than answered unchecked, "
+       "since a result outside the models' range means nothing at a time as at "
+       "DC (sign-off decisions 3, 7 and 11; decisions/verification.md, \"A "
+       "switching block lists each node that its activities kick past a rail, "
+       "...\"); with the activities' ideal clock edges, 2 % of a period, as no "
+       "use states what drives the clocks: a gate's edge adds items "
+       "(README.md, Electromigration), so these entries are no bound, and they "
+       "change when a use states the driver and the bench drives the clocks "
+       "from it"
+  item { name: "fn: overshoot" at_most: 1.05 }
+  item { name: "fp: overshoot" at_most: 1.05 }
+  item { name: "outn: overshoot" at_most: 1.05 }
+  item { name: "outp: overshoot" at_most: 1.05 }
+  item { name: "tail2: overshoot" at_most: 1.04 }
+}
+
+# GF180MCU's MP.9 and Ledare's rough estimate of matched sizes on sky130A.
+guideline_decline {
+  check: "matching"
+  pdk: "gf180mcuD"
+  why: "a wrong decision and energy: the pair 0.5 um long and the switches and "
+       "the latch 0.28 um, the least, against MP.9's 0.56 um; at 0.56 um with "
+       "W kept the comparator decided wrongly at one condition and its "
+       "precharge fell short at one, its decision taking 1.35 ns rather than "
+       "0.50, and with W/L kept its energy exceeded its budget at 11 "
+       "conditions (4.16 pJ, from 2.48), its cell 291 um^2 rather than 205, "
+       "before layout (proposals/done/signoff.md, step 8b-4)"
+  item { name: "M1/M2: non-minimum size" }
+  item { name: "M5/M6: non-minimum size" }
+  item { name: "M7/M8: non-minimum size" }
+  item { name: "M9/M10: non-minimum size" }
+}
+
+guideline_decline {
+  check: "matching"
+  pdk: "sky130A"
+  why: "the pair's, the switches' and the latch's L, 0.15 um, sky130A's least, "
+       "against the 0.30 um, twice it, of Ledare's rough estimate, GF180MCU's "
+       "MP.9, as SkyWater publishes no matched-pair size guideline; listed as "
+       "estimates' step 3 measured it, which changes no design: a longer L for "
+       "them is a follow-up, which on gf180mcuD failed a decision and its "
+       "energy (proposals/done/estimates.md, step 3)"
+  item { name: "M1/M2: non-minimum size" }
+  item { name: "M5/M6: non-minimum size" }
+  item { name: "M7/M8: non-minimum size" }
+  item { name: "M9/M10: non-minimum size" }
+}
+
+# The devices at its rows' outer ends whose sources are on their bodies, which
+# the butted taps' check finds on gf180mcuD (GF180MCU's LU.8).
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  why: "its NMOS latch's row, M7 and M8 at its outer ends, butted, costs the "
+       "cell no area, but leaves M5 and M6, the switches between them in that "
+       "row, a finger each at a diffusion's end, which their matched group's "
+       "dummies rule refuses, and turns the procedural layout's routes, which "
+       "at latch_p fingers*2 then take no axis-side feedback "
+       "(proposals/done/pdk_rules.md, G3)"
+  item { name: "M7" }
+  item { name: "M8" }
+}
+
+# The MOSFETs at their classes' least lengths that the hot carrier check finds
+# conducting at a V_DS above Ledare's rough figure, a guideline's, by PDK
+# (proposals/done/pdk_rules.md, G21).
+guideline_decline {
+  check: "hot_carriers"
+  pdk: "gf180mcuD"
+  why: "least length as drawn, not yet weighed against hot-carrier aging "
+       "(G21's estimate, 2026-11-05)"
+  item { name: "M0: V_DS" at_most: 1.49 }
+  item { name: "M10: V_DS" at_most: 1.81 }
+  item { name: "M11: V_DS" at_most: 1.53 }
+  item { name: "M3: V_DS" at_most: 2.02 }
+  item { name: "M4: V_DS" at_most: 2.02 }
+  item { name: "M5: V_DS" at_most: 2.0 }
+  item { name: "M6: V_DS" at_most: 2.0 }
+  item { name: "M7: V_DS" at_most: 1.59 }
+  item { name: "M8: V_DS" at_most: 1.59 }
+  item { name: "M9: V_DS" at_most: 1.81 }
+}
+
+guideline_decline {
+  check: "hot_carriers"
+  pdk: "sky130A"
+  why: "least length as drawn, not yet weighed against hot-carrier aging "
+       "(G21's estimate, 2026-11-05)"
+  item { name: "M10: V_DS" at_most: 1.91 }
+  item { name: "M3: V_DS" at_most: 2.05 }
+  item { name: "M4: V_DS" at_most: 2.05 }
+  item { name: "M7: V_DS" at_most: 1.72 }
+  item { name: "M8: V_DS" at_most: 1.72 }
+  item { name: "M9: V_DS" at_most: 1.91 }
+}
+
+guideline_decline {
+  check: "hot_carriers"
+  pdk: "sky130A"
+  why: "the least length for speed, as its parameters measured it "
+       "(blocks/double_tail/parameters/sky130A.txtpb, `input`): \"a short pair "
+       "is faster, and a wide one keeps the area for the offset: with a 1 um "
+       "tail and 2 um switches, 4 x 0.15 um decided in 554 ps where 2 x 0.3 "
+       "um, of the same area, took 601 ps\"; not yet weighed against "
+       "hot-carrier aging (G21's estimate, 2026-11-05)"
+  item { name: "M1: V_DS" at_most: 1.82 }
+  item { name: "M2: V_DS" at_most: 1.82 }
+}
+
+guideline_decline {
+  check: "hot_carriers"
+  pdk: "sky130A"
+  why: "the least length for speed and offset, as its parameters measured it "
+       "(blocks/double_tail/parameters/sky130A.txtpb, `switches`): \"Longer "
+       "switches, though larger, were slower and had more offset (2 x 0.3 um: "
+       "29.1 mV and 688 ps, against 20.5 mV and 601 ps for 2 x 0.15 um, with "
+       "the 2 x 0.3 um pair)\"; not yet weighed against hot-carrier aging "
+       "(G21's estimate, 2026-11-05)"
+  item { name: "M5: V_DS" at_most: 2.0 }
+  item { name: "M6: V_DS" at_most: 2.0 }
+}
+
+# The procedural layout's input pair, whose sources on tail1 stand 0.54 um
+# from the ground's tap row, past the 0.39 um at which a tap row stacked
+# beside their row would stand (GF180MCU's 14.3.4 item 3; README.md, "Layout").
+guideline_decline {
+  check: "source_tap_distance"
+  pdk: "gf180mcuD"
+  target: "double_tail_procedural"
+  why: "the procedural layout's clkb drop between the ground's tap row and the "
+       "input row keeps the room of its end pad on m2, which stands the rows "
+       "0.15 um further apart than their least; GF180MCU's latch-up tap "
+       "distance (LU.3 and LU.4, DF.13 and DF.14) still holds every point of "
+       "its diffusion, which tap_distance checks"
+  item { name: "M1" }
+  item { name: "M2" }
+}
+
+# Single cuts stated in the stick diagram (`double_tail.stk`) and procedural
+# layout parameters, pinned by exact count per net and cut layer.
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "gf180mcuD"
+  target: "double_tail"
+  why: "MD3's and MD4's outer terminals, 0.5 um wide, half the precharge's "
+       "width, hold one contact, and a net whose contacts keep one cut is "
+       "stated whole; second cuts at fn's and fp's vias make the cell 293.27 "
+       "um^2 rather than 275.27 um^2"
+  item { name: "fn: contact" at_most: 1 }
+  item { name: "fn: via1" at_most: 5 }
+  item { name: "fn: via2" at_most: 3 }
+  item { name: "fp: contact" at_most: 1 }
+  item { name: "fp: via1" at_most: 5 }
+  item { name: "fp: via2" at_most: 3 }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "gf180mcuD"
+  target: "double_tail_procedural"
+  why: "MD3's and MD4's outer terminals, 0.5 um wide, half the precharge's "
+       "width, hold one contact, and a net whose contacts keep one cut is "
+       "stated whole; second cuts at fn's and fp's vias take room that makes "
+       "the cell 325.96 um^2 rather than 299.47 um^2, measured with the other "
+       "single cuts kept (2026-11-20)"
+  item { name: "fn: contact" at_most: 1 }
+  item { name: "fn: via1" at_most: 5 }
+  item { name: "fn: via2" at_most: 3 }
+  item { name: "fp: contact" at_most: 1 }
+  item { name: "fp: via1" at_most: 5 }
+  item { name: "fp: via2" at_most: 3 }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "gf180mcuD"
+  target: "double_tail"
+  why: "second cuts at the outputs' vias, the latch's accesses and the "
+       "feedback's crossing, make the cell 307.33 um^2 rather than 275.27 um^2"
+  item { name: "outn: contact" at_most: 1 }
+  item { name: "outn: via1" at_most: 5 }
+  item { name: "outn: via2" at_most: 4 }
+  item { name: "outn: via3" at_most: 1 }
+  item { name: "outp: contact" at_most: 1 }
+  item { name: "outp: via1" at_most: 5 }
+  item { name: "outp: via2" at_most: 4 }
+  item { name: "outp: via3" at_most: 1 }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "gf180mcuD"
+  target: "double_tail_procedural"
+  why: "second cuts at the outputs' vias make the cell 326.04 um^2 rather than "
+       "299.47 um^2 (8.9 % more), and clkb keeps its cuts, measured with the "
+       "other single cuts kept (2026-11-20)"
+  item { name: "outn: contact" at_most: 1 }
+  item { name: "outn: via1" at_most: 5 }
+  item { name: "outn: via2" at_most: 4 }
+  item { name: "outn: via3" at_most: 1 }
+  item { name: "outp: contact" at_most: 1 }
+  item { name: "outp: via1" at_most: 5 }
+  item { name: "outp: via2" at_most: 4 }
+  item { name: "outp: via3" at_most: 1 }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "gf180mcuD"
+  target: "double_tail"
+  why: "second cuts at tail2's vias over the PMOS row make the cell 286.96 "
+       "um^2 rather than 275.27 um^2"
+  item { name: "tail2: via1" at_most: 7 }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "gf180mcuD"
+  target: "double_tail_procedural"
+  why: "two cuts at tail2's vias fit in the same cell, but move the symmetry "
+       "test's nearest comparison, the outputs' capacitances to tail2, from "
+       "72.8 % to 82.5 % of its 0.0188 fF tolerance, measured with the other "
+       "single cuts kept (2026-11-20)"
+  item { name: "tail2: via1" at_most: 7 }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "sky130A"
+  target: "double_tail"
+  why: "MD3's and MD4's outer terminals, 0.5 um wide, half the precharge's "
+       "width, hold one mcon"
+  item { name: "fn: mcon" at_most: 2 }
+  item { name: "fp: mcon" at_most: 2 }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "sky130A"
+  target: "double_tail_procedural"
+  why: "MD3's and MD4's outer terminals, 0.5 um wide, half the precharge's "
+       "width, hold one mcon, and a net whose contacts keep one cut is stated "
+       "whole; second cuts at fn's and fp's vias take room that makes the cell "
+       "188.65 um^2 rather than 174.67 um^2, measured with the other single "
+       "cuts kept (2026-11-20)"
+  item { name: "fn: mcon" at_most: 2 }
+  item { name: "fn: via1" at_most: 5 }
+  item { name: "fn: via2" at_most: 3 }
+  item { name: "fp: mcon" at_most: 2 }
+  item { name: "fp: via1" at_most: 5 }
+  item { name: "fp: via2" at_most: 3 }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "sky130A"
+  target: "double_tail"
+  why: "second cuts at the outputs' vias widen the feedback crossing's m4 via "
+       "on P, past which outn's m4 on the latch's lower line starts, so that "
+       "it covers less of clkb's jog to MD4's gate than outp's covers of the "
+       "jog to MD3's: clkb's couplings to outp and to outn then differ by 1.64 "
+       "of the symmetry test's tolerance (0.919 against 0.888 fF), where one "
+       "cut holds them within 0.79 of it, measured on 2026-11-20"
+  item { name: "outn: mcon" at_most: 2 }
+  item { name: "outn: via1" at_most: 5 }
+  item { name: "outn: via2" at_most: 4 }
+  item { name: "outn: via3" at_most: 1 }
+  item { name: "outp: mcon" at_most: 2 }
+  item { name: "outp: via1" at_most: 5 }
+  item { name: "outp: via2" at_most: 4 }
+  item { name: "outp: via3" at_most: 1 }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "sky130A"
+  target: "double_tail_procedural"
+  why: "second cuts at the outputs' vias make the cell 181.23 um^2 rather than "
+       "174.67 um^2 (3.8 % more), and clkb keeps its cuts, measured with the "
+       "other single cuts kept (2026-11-20)"
+  item { name: "outn: mcon" at_most: 2 }
+  item { name: "outn: via1" at_most: 5 }
+  item { name: "outn: via2" at_most: 4 }
+  item { name: "outn: via3" at_most: 1 }
+  item { name: "outp: mcon" at_most: 2 }
+  item { name: "outp: via1" at_most: 5 }
+  item { name: "outp: via2" at_most: 4 }
+  item { name: "outp: via3" at_most: 1 }
+}

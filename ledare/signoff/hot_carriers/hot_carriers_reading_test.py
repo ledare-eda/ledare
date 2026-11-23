@@ -127,7 +127,7 @@ class KnownTest(unittest.TestCase):
             }
         )
         (problem,) = problems
-        self.assertIn("more than the 1.5 that known_violations accepts", problem)
+        self.assertIn("more than the 1.5 that the exceptions file accepts", problem)
 
     def test_a_listing_that_names_nothing_measured_is_stale(self) -> None:
         report = _report()
@@ -152,8 +152,40 @@ class KnownTest(unittest.TestCase):
         hundredth; and 1.377 and two of 0.0025 V, 1.380, up to 1.39."""
         report, _ = _judge()
         self.assertEqual(
-            reading.to_list(report, {}).splitlines()[1:],
-            ['    "M1: V_DS": 1.66,', '    "M1: bidirectional": 1.39,'],
+            reading.to_list(report, {}).splitlines(),
+            [
+                "To accept them on gf180mcuD, in the target's exceptions file:",
+                "guideline_decline {",
+                '  check: "hot_carriers"',
+                '  pdk: "gf180mcuD"',
+                '  why: "<why>"',
+                '  item { name: "M1: V_DS" at_most: 1.66 }',
+                '  item { name: "M1: bidirectional" at_most: 1.39 }',
+                "}",
+            ],
+        )
+        # An already-listed item whose bound is too low is emitted as an
+        # update rather than inside the new `guideline_decline` block, and
+        # passing `target` scopes the new block so pasting into a shared file
+        # doesn't collide with sibling targets.
+        self.assertEqual(
+            reading.to_list(
+                report,
+                {"M1: V_DS": listing.Entry("already listed", 1.5)},
+                target="stage_fast",
+            ).splitlines(),
+            [
+                "To accept them on gf180mcuD, in the target's exceptions file:",
+                "guideline_decline {",
+                '  check: "hot_carriers"',
+                '  pdk: "gf180mcuD"',
+                '  target: "stage_fast"',
+                '  why: "<why>"',
+                '  item { name: "M1: bidirectional" at_most: 1.39 }',
+                "}",
+                "To update existing items for hot_carriers on gf180mcuD:",
+                '  item { name: "M1: V_DS" at_most: 1.66 }  # listed: "already listed"',
+            ],
         )
 
 
@@ -279,7 +311,10 @@ class AgingCriticalTest(unittest.TestCase):
         )
         self.assertEqual(problems, [])
         self.assertEqual(report.devices[0].aging_critical.known, "stated")
-        self.assertIn('    "M1: aging-critical": 1.66,', reading.to_list(_stated(), {}))
+        self.assertIn(
+            '  item { name: "M1: aging-critical" at_most: 1.66 }',
+            reading.to_list(_stated(), {}),
+        )
 
     def test_a_decline_of_the_fraction_leaves_it_unjudged(self) -> None:
         report, problems = _judge(

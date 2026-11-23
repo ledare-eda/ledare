@@ -17,7 +17,7 @@ from unittest import mock
 
 from google.protobuf import text_format
 
-from ledare import units
+from ledare import exceptions_pb2, units
 from ledare.layout.tech import Tech, TechError
 from ledare.pdk import pdk as pdk_lib
 from ledare.signoff import reading, verification_pb2
@@ -172,7 +172,15 @@ class CommandTest(unittest.TestCase):
         activity passes where the target opts out, its report unchecked for
         the target's reason, and fails where it doesn't, or where it lists
         a shortfall that the check doesn't measure."""
-        status, printed, report = self._check("--unchecked=electromigration|logic")
+        unchecked_path = self.directory / "em_unchecked.binpb"
+        unchecked_path.write_bytes(
+            exceptions_pb2.CheckExceptions(
+                check="electromigration", unchecked_why="logic"
+            ).SerializeToString()
+        )
+        status, printed, report = self._check(
+            f"--listed=electromigration|{unchecked_path}"
+        )
         self.assertEqual((status, report.unchecked), (0, "logic"))
         self.assertIn(": unchecked: logic\n", printed)
         status, printed, _ = self._check()
@@ -180,10 +188,17 @@ class CommandTest(unittest.TestCase):
         self.assertIn(
             "The electromigration check fails:\n  //t:inverter has a spec", printed
         )
-        status, printed, _ = self._check(
-            "--unchecked=electromigration|logic",
-            "--known=electromigration|vdd: m1|2|why",
+        both_path = self.directory / "em_both.binpb"
+        both_path.write_bytes(
+            exceptions_pb2.CheckExceptions(
+                check="electromigration",
+                unchecked_why="logic",
+                items=[
+                    exceptions_pb2.ExtractedItem(name="vdd: m1", at_most=2, why="why")
+                ],
+            ).SerializeToString()
         )
+        status, printed, _ = self._check(f"--listed=electromigration|{both_path}")
         self.assertEqual(status, 1)
         self.assertIn(
             "known_violations lists vdd: m1, which the check doesn't", printed

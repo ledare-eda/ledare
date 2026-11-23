@@ -1,13 +1,15 @@
 from __future__ import annotations
 
 import math
+import tempfile
 import unittest
+from pathlib import Path
 from typing import Literal
 from unittest import mock
 
 import numpy as np
 
-from ledare import units
+from ledare import exceptions_pb2, units
 from ledare.circuit import canonical, circuit_pb2, external_spice, validate
 from ledare.circuit.external_spice import Spice
 from ledare.parameters_pb2 import NoParameters, NoRequirements
@@ -2078,32 +2080,84 @@ class GroupReportTest(unittest.TestCase):
         )
 
     def test_the_arguments(self) -> None:
-        """`--known` lines of the symmetry test's checks, each item a group
-        in any order of its members, M9 before M10, and `--unchecked` lines
-        of the drops; a group listed twice in two orders is refused."""
-        self.assertEqual(
-            reading.symmetry_listing(
-                [
-                    "symmetry|M10/M9: same coupling||the reference is centre units | all",
-                    "symmetry|capacitance between M1.d and vss||it's $ wired",
-                    "drops|X1:M2/M1||a placed block's",
-                ],
-                ["drops|clocked"],
-            ),
-            reading.SymmetryListing(
-                parasitics={"capacitance between M1.d and vss": "it's $ wired"},
-                rules={
-                    ("M9/M10", "same coupling"): "the reference is centre units | all"
-                },
-                drops={"X1:M1/M2": "a placed block's"},
-                no_drops="clocked",
-            ),
-        )
-        self.assertEqual(mirror.group_name(["M10", "M2", "M9"]), "M2/M9/M10")
-        with self.assertRaisesRegex(ValueError, "drops lists M1/M2 twice"):
-            reading.symmetry_listing(["drops|M1/M2||a", "drops|M2/M1||b"], [])
-        with self.assertRaisesRegex(ValueError, "names 'matching'"):
-            reading.symmetry_listing(["matching|M1/M2: dummies||why"], [])
+        """`--listed` binaries of the symmetry test's checks, each item a group
+        in any order of its members, M9 before M10, and the drops' opt-out; a
+        group listed twice in two orders is refused."""
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+
+            def write(name: str, message: exceptions_pb2.CheckExceptions) -> str:
+                path = root / f"{name}.binpb"
+                path.write_bytes(message.SerializeToString())
+                return f"{message.check}|{path}"
+
+            symmetry_listed = write(
+                "symmetry",
+                exceptions_pb2.CheckExceptions(
+                    check="symmetry",
+                    items=[
+                        exceptions_pb2.ExtractedItem(
+                            name="M10/M9: same coupling",
+                            why="the reference is centre units | all",
+                        ),
+                        exceptions_pb2.ExtractedItem(
+                            name="capacitance between M1.d and vss",
+                            why="it's $ wired",
+                        ),
+                    ],
+                ),
+            )
+            drops_listed = write(
+                "drops",
+                exceptions_pb2.CheckExceptions(
+                    check="drops",
+                    items=[
+                        exceptions_pb2.ExtractedItem(
+                            name="X1:M2/M1",
+                            why="a placed block's",
+                        )
+                    ],
+                    unchecked_why="clocked",
+                ),
+            )
+            self.assertEqual(
+                reading.symmetry_listing([symmetry_listed, drops_listed]),
+                reading.SymmetryListing(
+                    parasitics={"capacitance between M1.d and vss": "it's $ wired"},
+                    rules={
+                        (
+                            "M9/M10",
+                            "same coupling",
+                        ): "the reference is centre units | all"
+                    },
+                    drops={"X1:M1/M2": "a placed block's"},
+                    no_drops="clocked",
+                ),
+            )
+            self.assertEqual(mirror.group_name(["M10", "M2", "M9"]), "M2/M9/M10")
+            dup_drops = write(
+                "dup_drops",
+                exceptions_pb2.CheckExceptions(
+                    check="drops",
+                    items=[
+                        exceptions_pb2.ExtractedItem(name="M1/M2", why="a"),
+                        exceptions_pb2.ExtractedItem(name="M2/M1", why="b"),
+                    ],
+                ),
+            )
+            with self.assertRaisesRegex(ValueError, "drops lists M1/M2 twice"):
+                reading.symmetry_listing([dup_drops])
+            wrong_check = write(
+                "matching",
+                exceptions_pb2.CheckExceptions(
+                    check="matching",
+                    items=[
+                        exceptions_pb2.ExtractedItem(name="M1/M2: dummies", why="why")
+                    ],
+                ),
+            )
+            with self.assertRaisesRegex(ValueError, "names 'matching'"):
+                reading.symmetry_listing([wrong_check])
 
 
 if __name__ == "__main__":

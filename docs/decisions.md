@@ -195,7 +195,7 @@ with one `typical`, or `no_dc_state = "why"`, and whether it switches, its
 `activities`, or `no_activity = "why"`; one that answers either neither way
 fails when checked, and the checks read the class of `Spec` that data_spec.py
 makes of it. A block opts out of a check by naming it, with a reason, in its
-BUILD.bazel. A check finds a requirement that it reads, as a use's lifetime
+exceptions file. A check finds a requirement that it reads, as a use's lifetime
 (`ledare.Lifetime`), by its type, never by a field's name.
 [Details](decisions/specs.md#hooks-dc-states-and-activities);
 [requirements](decisions/specs.md#requirements).
@@ -254,11 +254,15 @@ block has a layout, with limits independent of the sizes being explored.
 
 **A block without a spec, or that lists a shortfall of `drc`, of a hazard that a
 deck answers, of `tap_distance`, of `device_sizes` or of `postlayout`, is
-unfinished: no other block can use it.** Its tests stay green and its incomplete
-or failing checks explicit; its `name` and its GDS fail to build, printing why,
-so that the build refuses a target that would hide that state. A shortfall of
-another check that it lists is a trade-off that a finished block accepts.
-[Spec](decisions/specs.md#a-block-without-a-spec) and
+unfinished: no other block can use it.** Where a target lists such a shortfall,
+its `BUILD.bazel` states those processes in `unfinished`, which its exceptions
+file is held equal to, and its `name` and those processes' GDS targets fail to
+build, naming its exceptions file; a block without a spec is marked unfinished
+by `spec` alone, and its `name` and GDS targets fail to build pointing to `spec`
+in `BUILD.bazel`. In either case its tests stay green and its incomplete or
+failing checks explicit, while the build refuses any target that would hide that
+state. A shortfall of another check that it lists is a trade-off that a finished
+block accepts. [Spec](decisions/specs.md#a-block-without-a-spec) and
 [verification](decisions/verification.md#reports-and-their-tests) details.
 
 ## PDKs and tools
@@ -394,21 +398,26 @@ cells without drawing them again.
 
 ## Verification
 
-**A check's accepted shortfalls are entries of `known_violations`, and its
-opt-out a key of `unchecked`; no check adds an attribute of its own for
-either.** `known_violations = {"<pdk>": {"<check>": {"<item>": {"why": ...}}}}`,
-an item as the check's failure names it, with `at_most` where the check holds a
-PDK's figure, and `unchecked = {"<check>": "why"}`, the same on every PDK, on
-`ledare_block` and `ledare_variant`. A check that they serve is strict both ways
-and keeps running; a check that a block can list adds its key to `CHECKS`
-(ledare/listing.bzl), and the BUILD file fails to load on an entry that its
-check doesn't take. What a block takes of Ledare's estimates is no check's:
-`declined_estimates = {"<estimate>": "why"}` and `estimate_overrides`, by PDK,
-each refused where nothing in the block rests on the estimate, where `unchecked`
-is refused where its check has something to read, and checked when the BUILD
-file loads against `ESTIMATES`, `CHECKS`' sibling. Nor is a block's own figure
-for a class's transients, `transient_figures`, by PDK, which states the figure
-that holds the items and accepts no shortfall.
+**A check's accepted shortfalls and opt-outs live in the target's exceptions
+file; no check adds an attribute of its own for either.** A target names its
+textproto file (`ledare.Exceptions`, `exceptions = "<block>_exceptions.txtpb"`
+on `ledare_block` and `ledare_variant`), with `known_violation` entries for
+rules, `guideline_decline` entries for guidelines (items or a package deck's
+guideline ID with output counts), and `unchecked` entries for checks that have
+nothing to read, the same on every PDK; each entry states its `why` once over
+its items, each item as the check's failure names it, with `at_most` where the
+check holds a PDK's figure (or an exact count for `redundant_cuts` and
+`u_shaped_diffusion`). One build action per target (`name_exceptions`) validates
+the file against `CHECKS` (`ledare/listing.bzl`) and extracts a binary file per
+process and check (and one for deck guidelines), so editing a reason reruns only
+that check's tests and the tables. A check that they serve is strict both ways
+and keeps running, and `unfinished` in `BUILD.bazel` is held equal to the file's
+unfinishing processes. What a block takes of Ledare's estimates stays in
+`BUILD.bazel` (`declined_estimates = {"<estimate>": "why"}` and
+`estimate_overrides`, by PDK, checked at load against `ESTIMATES`, `CHECKS`'
+sibling, and refused where nothing in the block rests on the estimate), as does
+a block's own figure for a class's transients (`transient_figures`, by PDK),
+which states the figure that holds the items and accepts no shortfall.
 [Details](decisions/verification.md#reports-and-their-tests);
 [declines and overrides](decisions/blocks.md#all-blocks).
 
@@ -453,9 +462,9 @@ heads hold two; direct drawing draws what its call asks (`cuts=2`); the
 redundant cuts' check holds every single cut, and those on the nets that the
 block's parameters state (`single_cuts`, each variant its own), or of the vias
 that they name (`at`), are shortfalls that it accepts, which the sign-off table
-rates Not OK with the reason. A block drawn from a stick diagram states them in
-the diagram instead, its parameters' refused, and its BUILD's `redundant_cuts`
-entries give the reasons, which its table gives.
+rates Not followed with the reason. A block drawn from a stick diagram states
+them in the diagram instead, its parameters' refused, and its exceptions file's
+`redundant_cuts` entries give the reasons, which its table gives.
 [Details](decisions/verification.md#the-tap-contacts-the-contact-coverage-the-redundant-cuts-and-the-matched-cuts);
 [the lowering](decisions/routing.md#routing-statements),
 [the rows](decisions/rows.md#rows),

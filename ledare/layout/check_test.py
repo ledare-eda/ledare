@@ -24,7 +24,7 @@ from python.runfiles import runfiles
 
 from drc import report_pb2, rules_pb2
 from drc.resources import configuration
-from ledare import units, units_pb2
+from ledare import exceptions_pb2, units, units_pb2
 from ledare.circuit import circuit_pb2, external_spice
 from ledare.layout import (
     cell_pb2,
@@ -519,19 +519,36 @@ class CheckTest(unittest.TestCase):
         target lists, `known`, each "<check>|<item>||<why>"."""
         outputs = self.directory / "outputs"
         outputs.mkdir(exist_ok=True)
-        printed = io.StringIO()
-        with (
-            mock.patch.dict(os.environ, {"TEST_UNDECLARED_OUTPUTS_DIR": str(outputs)}),
-            contextlib.redirect_stdout(printed),
-        ):
-            code = answers_reading.main(
-                [
-                    "drc",
-                    f"--report={report}",
-                    f"--files={files}",
-                    *(f"--known={entry}" for entry in known),
-                ]
+        by_check: dict[str, exceptions_pb2.CheckExceptions] = {}
+        for entry in known:
+            check, item, at_most, why = entry.split("|", 3)
+            message = by_check.setdefault(
+                check, exceptions_pb2.CheckExceptions(check=check)
             )
+            added = message.items.add(name=item, why=why)
+            if at_most:
+                added.at_most = float(at_most)
+        listed: list[str] = []
+        with tempfile.TemporaryDirectory(dir=self.directory) as listed_dir:
+            for check, message in by_check.items():
+                path = Path(listed_dir) / f"{check}.binpb"
+                path.write_bytes(message.SerializeToString())
+                listed.append(f"--listed={check}|{path}")
+            printed = io.StringIO()
+            with (
+                mock.patch.dict(
+                    os.environ, {"TEST_UNDECLARED_OUTPUTS_DIR": str(outputs)}
+                ),
+                contextlib.redirect_stdout(printed),
+            ):
+                code = answers_reading.main(
+                    [
+                        "drc",
+                        f"--report={report}",
+                        f"--files={files}",
+                        *listed,
+                    ]
+                )
         return code, printed.getvalue()
 
     def test_the_drc_action_and_its_test(self) -> None:
@@ -1370,14 +1387,33 @@ ext2spice -o small.spice small
         # Two units of 2 x 1 um at 5 uA are millivolts apart at one sigma.
         self.assertGreater(drops.unit_sigma, 1e-3, printed)
         self.assertLess(drops.unit_sigma, 20e-3, printed)
-        code, printed, _ = symmetry("_MirrorSpec", "--known=drops|M2/M1||why")
+
+        def listed_drops(
+            name: str,
+            items: list[tuple[str, str]] = [],
+            unchecked: str | None = None,
+        ) -> str:
+            message = exceptions_pb2.CheckExceptions(check="drops")
+            for item_name, why in items:
+                message.items.add(name=item_name, why=why)
+            if unchecked is not None:
+                message.unchecked_why = unchecked
+            path = self.directory / f"{name}.binpb"
+            path.write_bytes(message.SerializeToString())
+            return f"--listed=drops|{path}"
+
+        code, printed, _ = symmetry(
+            "_MirrorSpec", listed_drops("drops_item", items=[("M2/M1", "why")])
+        )
         self.assertEqual(code, 1, printed)
         self.assertIn(
             "known_violations lists M1/M2 for drops, whose drops are within their "
             "limit",
             printed,
         )
-        code, printed, _ = symmetry("_MirrorSpec", "--unchecked=drops|clocked")
+        code, printed, _ = symmetry(
+            "_MirrorSpec", listed_drops("drops_clocked", unchecked="clocked")
+        )
         self.assertEqual(code, 1, printed)
         self.assertIn(
             "unchecked names drops ('clocked'), but the block's spec declares the "
@@ -1395,7 +1431,8 @@ ext2spice -o small.spice small
             printed,
         )
         code, printed, report = symmetry(
-            "_MirrorSpecWithoutPoint", "--unchecked=drops|it's clocked, $0"
+            "_MirrorSpecWithoutPoint",
+            listed_drops("drops_escaped", unchecked="it's clocked, $0"),
         )
         self.assertEqual(code, 0, printed)
         self.assertEqual(report.drops_unchecked, "it's clocked, $0")

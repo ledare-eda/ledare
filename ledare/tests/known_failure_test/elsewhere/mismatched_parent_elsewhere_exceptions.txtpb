@@ -1,0 +1,62 @@
+# proto-file: ledare/exceptions.proto
+# proto-message: ledare.Exceptions
+
+target: "mismatched_parent_elsewhere"
+
+unchecked {
+  check: "electromigration"
+  why: "a test block, which no bench biases or drives: its spec declares no DC "
+       "state and no activity"
+}
+
+unchecked {
+  check: "voltages"
+  why: "a test block, which no bench biases or drives: its spec declares no DC "
+       "state and no activity"
+}
+
+unchecked {
+  check: "poly_currents"
+  why: "a test block, which no bench biases or drives: its spec declares no DC "
+       "state and no activity"
+}
+
+unchecked {
+  check: "narrow_poly"
+  why: "a test block, which no bench biases or drives: its spec declares no DC "
+       "state and no activity"
+}
+
+unchecked {
+  check: "hot_carriers"
+  why: "a test block, which no bench biases or drives: its spec declares no DC "
+       "state and no activity"
+}
+
+known_violation {
+  check: "matching"
+  pdk: "gf180mcuD"
+  why: "a test of a variant of a parent in another package: the parent's wire "
+       "of b across M1's gate"
+  item { name: "X1:M2/M1: no unrelated conductors" }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "gf180mcuD"
+  why: "the lowering finds no room for a second cut at their vias"
+  item { name: "a: via1" at_most: 1 }
+  item { name: "a: via2" at_most: 1 }
+  item { name: "b: via1" at_most: 1 }
+  item { name: "b: via2" at_most: 1 }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "gf180mcuD"
+  why: "the parent joins the ports by one cut, as the fixture draws it"
+  item { name: "a: via3" at_most: 1 }
+  item { name: "b: via3" at_most: 1 }
+  item { name: "g: via3" at_most: 1 }
+  item { name: "s: via3" at_most: 1 }
+}

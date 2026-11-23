@@ -1,6 +1,5 @@
 load("//ledare:block_info_test.bzl", "block_info_test")
 load("//ledare:ledare.bzl", "ledare_variant", "simulation_schedule")
-load("//ledare/tests/known_failure_test:parent.bzl", "NOTHING_TO_READ", "PARENT_SINGLE_CUTS")
 
 package(default_testonly = True)
 
@@ -16,18 +15,8 @@ package(default_testonly = True)
 ledare_variant(
     name = "mismatched_parent_elsewhere",
     block = "//ledare/tests/known_failure_test:mismatched_parent",
-    guideline_declines = PARENT_SINGLE_CUTS,
-    known_violations = {"gf180mcuD": {"matching": {"X1:M2/M1: no unrelated conductors": {
-        "why": "a test of a variant of a parent in another package: the parent's wire of b across M1's gate",
-    }}}},
+    exceptions = "mismatched_parent_elsewhere_exceptions.txtpb",
     parameters = {"gf180mcuD": {}},
-    unchecked = {
-        "electromigration": NOTHING_TO_READ,
-        "hot_carriers": NOTHING_TO_READ,
-        "narrow_poly": NOTHING_TO_READ,
-        "poly_currents": NOTHING_TO_READ,
-        "voltages": NOTHING_TO_READ,
-    },
 )
 
 # What its `name` returns: its block's layout of Python's, by the block's
@@ -44,10 +33,14 @@ block_info_test(
     },
     block = "//ledare/tests/known_failure_test/elsewhere:mismatched_parent_elsewhere",
     children = {"mismatched": "//ledare/tests/known_failure_test:mismatched"},
+    electromigration_opt_out = "ledare/tests/known_failure_test/elsewhere/mismatched_parent_elsewhere_exceptions/electromigration_opt_out.binpb",
+    exceptions = {"gf180mcuD": [
+        "electromigration=ledare/tests/known_failure_test/elsewhere/mismatched_parent_elsewhere_exceptions/gf180mcuD/electromigration.binpb",
+        "matching=ledare/tests/known_failure_test/elsewhere/mismatched_parent_elsewhere_exceptions/gf180mcuD/matching.binpb",
+        "redundant_cuts=ledare/tests/known_failure_test/elsewhere/mismatched_parent_elsewhere_exceptions/gf180mcuD/redundant_cuts.binpb",
+    ]},
     generator = "ledare.tests.known_failure_test.mismatched_parent:mismatched_parent",
-    known_violations = json.encode({"gf180mcuD": {"matching": {"X1:M2/M1: no unrelated conductors": {
-        "why": "a test of a variant of a parent in another package: the parent's wire of b across M1's gate",
-    }}}}),
+    guideline_files = {"gf180mcuD": "ledare/tests/known_failure_test/elsewhere/mismatched_parent_elsewhere_exceptions/gf180mcuD/guidelines.binpb"},
     layout = "ledare.tests.known_failure_test.mismatched_parent:mismatched_parent_layout",
     parameters_files = {"gf180mcuD": "ledare/tests/known_failure_test/elsewhere/mismatched_parent_elsewhere_gf180mcuD_parameters.txtpb"},
     processes = ["gf180mcuD"],
@@ -61,11 +54,8 @@ block_info_test(
     spec = "ledare.spec.data_spec:_main/ledare/tests/known_failure_test/mismatched_parent_hooks_spec.binpb",
     symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
     target_under_test = ":mismatched_parent_elsewhere",
-    unchecked = {
-        "electromigration": NOTHING_TO_READ,
-        "hot_carriers": NOTHING_TO_READ,
-        "narrow_poly": NOTHING_TO_READ,
-        "poly_currents": NOTHING_TO_READ,
-        "voltages": NOTHING_TO_READ,
-    },
+    validations = [
+        "ledare/tests/known_failure_test/mismatched_parent_exceptions/electromigration_opt_out.binpb",
+        "ledare/tests/known_failure_test/elsewhere/mismatched_parent_elsewhere_exceptions/electromigration_opt_out.binpb",
+    ],
 )

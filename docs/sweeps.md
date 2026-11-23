@@ -47,43 +47,43 @@ tail6    13.5x20.1  0    ok   3 unchecked  10     -   271µm^2 / 271µm^2  13.5�
 Each cell is the expectation's worst value over all the spec's conditions,
 before and after layout (schematic / post-layout). `!2` means it fails at two
 conditions, also where the block lists the expectation under `postlayout`, as a
-sweep doesn't read `known_violations`. DRC is the number of violations, of every
-deck that DRC's action runs, an antenna's among them, listed or not; LVS must
-say `ok` for a post-layout result to appear. `sym` says whether the mirror
-images of nets have the same parasitics and the members of matched groups what
-their levels' parasitic rules ask for (`ok`, or how many parasitics differ,
+sweep doesn't read the block's exceptions file. DRC is the number of violations,
+of every deck that DRC's action runs, an antenna's among them, listed or not;
+LVS must say `ok` for a post-layout result to appear. `sym` says whether the
+mirror images of nets have the same parasitics and the members of matched groups
+what their levels' parasitic rules ask for (`ok`, or how many parasitics differ,
 `2 off`, how many rules the groups fall short of, `1 short`, and how many the
 block leaves unchecked, `1 unchecked`, such as the drops when its spec declares
 no DC state; `-` if nothing was compared or left unchecked: the schematic has no
 symmetric or mirrored pairs, and its groups' rules compared no members, as for
 groups of instances, which aren't compared yet). A sweep doesn't read the
-block's `known_violations` or `unchecked`, so `short` counts the shortfalls that
-the block lists too, which its symmetry test accepts. Here the 3 are the drops
-of the StrongARM's input pair and latches, which a clocked comparator, with no
-DC state to declare, leaves unchecked, and which its target's `unchecked` names;
+block's exceptions file, so `short` counts the shortfalls that the block lists
+too, which its symmetry test accepts. Here the 3 are the drops of the
+StrongARM's input pair and latches, which a clocked comparator, with no DC state
+to declare, leaves unchecked, and which its exceptions file's `unchecked` names;
 every parasitic of a mirror image is alike. `report.txtpb` lists what differs,
 and for each group's rule the worst comparison and those over their limits, with
 their values and limits. `match` says whether the layout does what the levels of
 the schematic's matched groups ask of it (see [Checks](layout.md#checks)): `ok`,
 or how many rules the groups fall short of, counted over all groups, with those
-that `known_violations` lists (a sweep doesn't read them), and those of the
+that its exceptions file lists (a sweep doesn't read it), and those of the
 blocks that the variant places, which their own tests' cells may fall short of
 too (a sweep doesn't know those cells); `-` if no group of transistors is
 checked; `error` if the layout's fingers aren't the schematic's, which
 `report.txtpb` explains (a variant's sizes can draw what no test has). Here the
-10 are the rules that the StrongARM's `known_violations` lists on gf180mcuD,
-four of its input pair's and three of each latch's, whatever the tail.
-`report.txtpb` has each rule's value, so a sweep over pictures, chosen by a
-parameter, shows what each one buys: how far apart a pair's centroids are, how
-much of its gate area is under other nets' metal. Here a 6 µm tail decides 13 ps
-sooner than the 4 µm one after layout, and a 3 µm one 18 ps later, still well
-within the 1.5 ns limit. Their 3-sigma offsets differ by less than the spec's 30
-samples can tell apart (a standard deviation from 30 samples is within 0.80 to
-1.34 times the estimate), and not in the same order before and after layout. The
-6 µm tail pays for its 13 ps with 5 % more area and 6 % more energy a decision
-(1.6 against 1.51 pJ), within the limits of 321 µm² and 1.89 pJ, a quarter more
-than the 4 µm tail took. A floor's cell, such as `energy`'s, is its least value,
-nearest its limit: a decision takes more than its output's load's C V² (54 fJ).
+10 are the rules that the StrongARM's exceptions file lists on gf180mcuD, four
+of its input pair's and three of each latch's, whatever the tail. `report.txtpb`
+has each rule's value, so a sweep over pictures, chosen by a parameter, shows
+what each one buys: how far apart a pair's centroids are, how much of its gate
+area is under other nets' metal. Here a 6 µm tail decides 13 ps sooner than the
+4 µm one after layout, and a 3 µm one 18 ps later, still well within the 1.5 ns
+limit. Their 3-sigma offsets differ by less than the spec's 30 samples can tell
+apart (a standard deviation from 30 samples is within 0.80 to 1.34 times the
+estimate), and not in the same order before and after layout. The 6 µm tail pays
+for its 13 ps with 5 % more area and 6 % more energy a decision (1.6 against
+1.51 pJ), within the limits of 321 µm² and 1.89 pJ, a quarter more than the 4 µm
+tail took. A floor's cell, such as `energy`'s, is its least value, nearest its
+limit: a decision takes more than its output's load's C V² (54 fJ).
 
 `em` says whether the layout's wires and cuts carry no more current than the
 PDK's electromigration limits allow, as the block's electromigration test holds
@@ -91,13 +91,13 @@ them (see [Checks](layout.md#checks)): at every DC state and over every
 activity's period that the spec declares, at the junction temperature and each
 supply that its use states and every MOSFET corner with every passive corner. It
 is `ok`, or how many of the nets' layers have a wire or a cut over its limit,
-with those that the block's `known_violations` lists (a sweep doesn't read
-them); `-` if nothing was measured: a spec that declares no DC state and no
-activity, as the CDAC's; `error` if the check couldn't measure, which
-`report.txtpb` explains (a use that states no lifetime, say). `report.txtpb` has
-each net's worst wire and cut on each layer, with their values against their
-limits and the state or activity, the condition and the figure at which each is
-worst, so a sweep of a supply's width shows what each width buys.
+with those that the block's exceptions file lists (a sweep doesn't read it); `-`
+if nothing was measured: a spec that declares no DC state and no activity, as
+the CDAC's; `error` if the check couldn't measure, which `report.txtpb` explains
+(a use that states no lifetime, say). `report.txtpb` has each net's worst wire
+and cut on each layer, with their values against their limits and the state or
+activity, the condition and the figure at which each is worst, so a sweep of a
+supply's width shows what each width buys.
 
 `signoff` and `volts` count what the block's sign-off tests would find
 ([proposals/done/signoff.md](proposals/done/signoff.md)), in two columns, as
@@ -121,22 +121,22 @@ least length, against hot carriers' figures, a guideline's, whose channels'
 currents over the activities the sweep simulates beside `em`'s, a transient more
 for each activity and condition, and each diode's forward bias, against its
 junction's figure, a rule's. Each is `ok`, or how many shortfalls its checks
-find, as the block's `known_violations` and `guideline_declines` key them, with
-those that it lists (a sweep doesn't read them), as `em` counts its own: a
-hazard's item, `tap_distance: M3`; a node and the cause that put the voltages of
-devices on it over their figures, `y: overshoot`, as a block lists them, or an
-item that no node puts there, `core: supply`; a resistor; a net; a device and a
-finding, `M3: V_DS`; a diode, `D1`, which no block lists. `volts` holds the
-voltages to the block's own figure for a class's transients where its
-BUILD.bazel gives one (`transient_figures`), as its voltage test does, so that
-an item within it counts nothing, and to Ledare's estimates whatever the block
-declines or overrides of them. It is `-` if nothing was measured: no check ran,
-as the PDK answers each unchecked (which the sign-off table doesn't list), or,
-for `volts`, a spec that declares no DC state and no activity, which the
-sign-off table rates Unchecked; and `error` if a check couldn't measure, which
-`report.txtpb` explains (a use that states no lifetime, say). The inverter on
-gf180mcuD, at its parameters and at 1.5 times its widths, with
-`tests: "test_delay"` and `tests: "test_area"` (about 12 s at `--jobs=1`):
+find, as the block's exceptions file keys them, with those that it lists (a
+sweep doesn't read it), as `em` counts its own: a hazard's item,
+`tap_distance: M3`; a node and the cause that put the voltages of devices on it
+over their figures, `y: overshoot`, as a block lists them, or an item that no
+node puts there, `core: supply`; a resistor; a net; a device and a finding,
+`M3: V_DS`; a diode, `D1`, which no block lists. `volts` holds the voltages to
+the block's own figure for a class's transients where its BUILD.bazel gives one
+(`transient_figures`), as its voltage test does, so that an item within it
+counts nothing, and to Ledare's estimates whatever the block declines or
+overrides of them. It is `-` if nothing was measured: no check ran, as the PDK
+answers each unchecked (which the sign-off table doesn't list), or, for `volts`,
+a spec that declares no DC state and no activity, which the sign-off table rates
+Unchecked; and `error` if a check couldn't measure, which `report.txtpb`
+explains (a use that states no lifetime, say). The inverter on gf180mcuD, at its
+parameters and at 1.5 times its widths, with `tests: "test_delay"` and
+`tests: "test_area"` (about 12 s at `--jobs=1`):
 
 ```
 variant  size µm  DRC  LVS  sym  match  em  signoff  volts  area                 delay            energy         energy_budget

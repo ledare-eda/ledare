@@ -15,91 +15,6 @@ exports_files(
     visibility = ["//ledare/tests/script_layout_test:__pkg__"],
 )
 
-# The checks that have nothing to read in it: its spec declares no DC state
-# and no activity.
-_UNCHECKED = {
-    check: "a fixture of the subcells' chains, which simulates nothing: its spec declares no DC state and no activity"
-    for check in ("electromigration", "hot_carriers", "narrow_poly", "poly_currents", "voltages")
-}
-
-# Its single cuts, which its diagram and its subcells state of every net,
-# its own and its child's alike, by net and cut layer, on each PDK; and on
-# gf180mcuD the guidelines that `ringed` falls short of: M1, its two fingers
-# a source at each end of its row, which no tap butts, and its ring, as
-# narrow as the rows draw a ring's, with room beside its right side, as
-# turned_checks lists its own (ledare/tests/stick_block_test). The ring's
-# name is its subcell's scope's, `<path>/ring_top`, as the sign-off reads it
-# in that frame: `ringed/ring_top` in `cut`, and `both/ringed/ring_top` in
-# `cut_nested`, where `ringed` stands inside `both`.
-_SINGLE = "a fixture of the subcells' chains, which states every net's cuts single"
-
-# By the path of `ringed`'s scope, of each block that draws it.
-_DECLINES = {ringed: {
-    pdk: {"redundant_cuts": {
-        "%s: %s" % (net, layer): {
-            "at_most": cuts,
-            "why": _SINGLE,
-        }
-        for net, by_layer in (
-            (
-                "d",
-                (
-                    (contact, 2),
-                    ("via1", 2),
-                    ("via2", 2),
-                    ("via3", 4),
-                ),
-            ),
-            (
-                "g",
-                (
-                    (contact, 1),
-                    ("via1", 1),
-                    ("via2", 1),
-                    ("via3", 4),
-                ) if gate_contact else (
-                    ("via1", 1),
-                    ("via2", 1),
-                    ("via3", 4),
-                ),
-            ),
-            (
-                "s",
-                (
-                    (contact, 3),
-                    ("via1", 3),
-                    ("via2", 3),
-                    ("via3", 4),
-                ),
-            ),
-        )
-        for layer, cuts in by_layer
-    }} | extra
-    for pdk, contact, gate_contact, extra in (
-        (
-            "gf180mcuD",
-            "contact",
-            # Its gate's contact keeps two cuts there.
-            False,
-            {
-                "butted_taps": {"M1": {"why": "its two fingers put a source at each end of its row, where no tap butts it; the guard ring around it ties its body instead"}},
-                "guard_rings": {
-                    "%s/ring_top: %s width" % (ringed, side): {"why": "the ring's m1 is as narrow as the rows draw a ring's, which the fixture doesn't widen into the room beside it"}
-                    for side in ("bottom", "left", "right")
-                } | {
-                    "%s/ring_top: right room" % ringed: {"why": "the ring has room for another row of contacts beside its right side, which the fixture leaves"},
-                },
-            },
-        ),
-        (
-            "sky130A",
-            "mcon",
-            True,
-            {},
-        ),
-    )
-} for ringed in ("ringed", "both/ringed")}
-
 proto_library(
     name = "cut_proto",
     srcs = ["cut.proto"],
@@ -140,8 +55,8 @@ ledare_block(
         "cut.py",
     ],
     children = {"drawn": "//ledare/tests/stick_block_test:drawn_opened"},
+    exceptions = "cut_exceptions.txtpb",
     generator = "cut:cut",
-    guideline_declines = _DECLINES["ringed"],
     layout = "cut.stk",
     # Two fingers, each as wide as stick_block_test's transistors: twice
     # gf180mcuD's least channel length, and sky130A's least width of a core
@@ -158,39 +73,8 @@ ledare_block(
         spec = "cut.spec",
         types = [],
     ),
-    unchecked = _UNCHECKED,
     deps = [":cut_py_pb2"],
 )
-
-# What cut_paired falls short of among the guidelines, on each PDK: on
-# sky130A, each of its rows' contacts holds one mcon between li and m1; on
-# gf180mcuD, its load's end sources butt no tap, as butting them draws li
-# too close on sky130A (li.3), and its input pair's sources on tail stand
-# below the tracks over their row, the tap rail above those.
-_PAIRED_DECLINES = {
-    "gf180mcuD": {
-        "butted_taps": {
-            device: {"why": "a fixture of the cut's symmetry, whose load butts no tap at its row's ends: the rows' butting of that row draws its li closer than li.3 allows on sky130A"}
-            for device in ("M3", "M4")
-        },
-        "source_tap_distance": {
-            device: {"why": "a fixture of the cut's symmetry, whose input pair's sources on tail stand below the tracks over their row, its tap rail above those"}
-            for device in ("M1", "M2")
-        },
-    },
-    "sky130A": {"redundant_cuts": {
-        "%s: mcon" % net: {
-            "at_most": cuts,
-            "why": "a fixture of the cut's symmetry, each of whose rows' contacts holds one mcon between li and m1",
-        }
-        for net, cuts in (
-            ("outn", 2),
-            ("outp", 2),
-            ("tail", 4),
-            ("vss", 3),
-        )
-    }},
-}
 
 # Ledare's fixture of symmetry across a cut (stick_format.md, "Subcells";
 # proposals/done/stick_hierarchy.md, "Symmetry across a cut"): a block with
@@ -208,8 +92,8 @@ ledare_block(
     srcs = [
         "cut_paired.py",
     ],
+    exceptions = "cut_exceptions.txtpb",
     generator = "cut_paired:cut_paired",
-    guideline_declines = _PAIRED_DECLINES,
     layout = "cut_paired.stk",
     # Two fingers, each wide enough for two cuts across its contacts.
     parameters = {
@@ -224,124 +108,8 @@ ledare_block(
         spec = "cut_paired.spec",
         types = [],
     ),
-    unchecked = _UNCHECKED,
     deps = [":cut_py_pb2"],
 )
-
-# cut_turned's single cuts, which its diagram and its subcells state of every
-# net, by net and cut layer, on each PDK, its contacts' first; and on
-# gf180mcuD what `ringed` falls short of as cut's does, its ring named
-# `ringed/ring_top`, its scope's, and read in its frame, where it stands as
-# it stands upright, and M2's and M3's sources on n, which stand as far from
-# their subcells' taps, the turned one's and the upright one's alike, as the
-# rows stand a tap rail below a row with a track between.
-_TURNED_SINGLE = "a fixture of subcells turned a quarter, which states every net's cuts single"
-
-_TURNED_DECLINES = {
-    pdk: {"redundant_cuts": {
-        "%s: %s" % (net, layer): {
-            "at_most": cuts,
-            "why": _TURNED_SINGLE,
-        }
-        for net, by_layer in (
-            (
-                "d",
-                (
-                    (contact, 1),
-                    ("via1", 1),
-                    ("via2", 1),
-                    ("via3", 2),
-                ),
-            ),
-            (
-                "d1",
-                drain_contacts + (
-                    ("via1", 1),
-                    ("via2", 1),
-                    ("via3", 2),
-                ),
-            ),
-            (
-                "d2",
-                drain_contacts + (
-                    ("via1", 1),
-                    ("via2", 1),
-                    ("via3", 2),
-                ),
-            ),
-            (
-                "g",
-                (
-                    (contact, g_contacts),
-                    ("via1", 3),
-                    ("via2", 3),
-                    ("via3", 8),
-                ),
-            ),
-            (
-                "n",
-                source_contacts + (
-                    ("via1", 2),
-                    ("via2", 2),
-                    ("via3", 4),
-                ),
-            ),
-            (
-                "s",
-                (
-                    (contact, 2),
-                    ("via1", 4),
-                    ("via2", 4),
-                    ("via3", s_via3),
-                ),
-            ),
-        )
-        for layer, cuts in by_layer
-    }} | extra
-    for pdk, contact, drain_contacts, source_contacts, g_contacts, s_via3, extra in (
-        (
-            "gf180mcuD",
-            "contact",
-            # The drains' and the sources' contacts on M2 and M3 keep two
-            # cuts.
-            (),
-            (),
-            2,
-            5,
-            {
-                "butted_taps": {"M1": {"why": "its two fingers put a source at each end of its row, where no tap butts it; the guard ring around it ties its body instead"}},
-                "guard_rings": {
-                    "ringed/ring_top: %s width" % side: {"why": "the ring's m1 is as narrow as the rows draw a ring's, which the fixture doesn't widen into the room beside it"}
-                    for side in ("bottom", "left", "right")
-                } | {
-                    "ringed/ring_top: right room": {"why": "the ring has room for another row of contacts beside its right side, which the fixture leaves"},
-                },
-                "source_tap_distance": {
-                    device: {"why": "a fixture of subcells turned a quarter, whose source on n stands below the track over its row, its tap rail below that"}
-                    for device in ("M2", "M3")
-                },
-            },
-        ),
-        (
-            "sky130A",
-            "mcon",
-            (("mcon", 1),),
-            (("mcon", 2),),
-            3,
-            6,
-            {},
-        ),
-    )
-}
-
-# What cut_turned falls short of, on each PDK: its matched group, M2 and M3,
-# stands in two subcells, `first` turned 270 and `second` upright, so that
-# M2's gate runs across where M3's runs up, which the matching test finds;
-# cut_turned_test holds that it finds it, and nothing else of the group.
-_TURNED_VIOLATIONS = {
-    pdk: {"matching": {"M3/M2: gate direction": {"why": "a fixture of subcells turned a quarter, whose matched group stands in two of them, one turned, so that its gates run two ways"}}}
-    for pdk in ("gf180mcuD", "sky130A")
-}
 
 # Ledare's fixture of subcells turned a quarter (stick_format.md,
 # "Subcells"), drawn from cut_turned.stk, cut into three subcells, each
@@ -358,9 +126,8 @@ ledare_block(
     srcs = [
         "cut_turned.py",
     ],
+    exceptions = "cut_exceptions.txtpb",
     generator = "cut_turned:cut_turned",
-    guideline_declines = _TURNED_DECLINES,
-    known_violations = _TURNED_VIOLATIONS,
     layout = "cut_turned.stk",
     # Two fingers, each as wide as cut's.
     parameters = {
@@ -375,42 +142,8 @@ ledare_block(
         spec = "cut_turned.spec",
         types = [],
     ),
-    unchecked = _UNCHECKED,
     deps = [":cut_py_pb2"],
 )
-
-# cut_upright's single cuts, which its diagram and its subcell state of d
-# and g, by net and cut layer, on each PDK, its gate's contact first; and on
-# gf180mcuD M1's source at both ends of its row, which no tap butts.
-_UPRIGHT_SINGLE = "a fixture of a turned subcell's upright rail, which states its cuts of d and g single"
-
-_UPRIGHT_DECLINES = {
-    pdk: {"redundant_cuts": {
-        "%s: %s" % (net, layer): {
-            "at_most": 1,
-            "why": _UPRIGHT_SINGLE,
-        }
-        for net, layers in (
-            (
-                "d",
-                ("via1", "via2", "via3"),
-            ),
-            (
-                "g",
-                (contact, "via1", "via2", "via3"),
-            ),
-        )
-        for layer in layers
-    }} | extra
-    for pdk, contact, extra in (
-        (
-            "gf180mcuD",
-            "contact",
-            {"butted_taps": {"M1": {"why": "a fixture of a turned subcell's rail, whose subject isn't the butted taps"}}},
-        ),
-        ("sky130A", "mcon", {}),
-    )
-}
 
 # Ledare's fixture of a subcell's rail that a quarter turn stands upright
 # (stick_format.md, "Subcells"), drawn from cut_upright.stk: its one
@@ -428,8 +161,8 @@ ledare_block(
     srcs = [
         "cut_upright.py",
     ],
+    exceptions = "cut_exceptions.txtpb",
     generator = "cut_upright:cut_upright",
-    guideline_declines = _UPRIGHT_DECLINES,
     layout = "cut_upright.stk",
     # One finger, as wide as each of cut_turned's.
     parameters = {
@@ -444,7 +177,6 @@ ledare_block(
         spec = "cut_upright.spec",
         types = [],
     ),
-    unchecked = _UNCHECKED,
     deps = [":cut_py_pb2"],
 )
 
@@ -868,8 +600,8 @@ ledare_block(
         "cut_nested.py",
     ],
     children = {"drawn": "//ledare/tests/stick_block_test:drawn_opened"},
+    exceptions = "cut_exceptions.txtpb",
     generator = "cut_nested:cut_nested",
-    guideline_declines = _DECLINES["both/ringed"],
     layout = "cut_nested.stk",
     # cut's.
     parameters = {
@@ -885,7 +617,6 @@ ledare_block(
         types = [],
     ),
     subcell_depth = 2,
-    unchecked = _UNCHECKED,
     deps = [":cut_py_pb2"],
 )
 
@@ -903,8 +634,8 @@ ledare_block(
     srcs = [
         "cut_paired_nested.py",
     ],
+    exceptions = "cut_exceptions.txtpb",
     generator = "cut_paired_nested:cut_paired_nested",
-    guideline_declines = _PAIRED_DECLINES,
     layout = "cut_paired_nested.stk",
     # cut_paired's.
     parameters = {
@@ -920,7 +651,6 @@ ledare_block(
         types = [],
     ),
     subcell_depth = 2,
-    unchecked = _UNCHECKED,
     deps = [":cut_py_pb2"],
 )
 
@@ -1030,21 +760,6 @@ fails_to_build_test(
     target_under_test = ":no_levels",
 )
 
-# The checks that have nothing to read in cut_turned_passives: its spec
-# declares no DC state and no activity, and it has no MOSFET, which the hot
-# carriers' check would hold.
-_PASSIVES_UNCHECKED = {
-    check: "a fixture of passives in subcells turned a quarter, which simulates nothing: its spec declares no DC state and no activity"
-    for check in (
-        "electromigration",
-        "narrow_poly",
-        "poly_currents",
-        "preferred_resistor_currents",
-        "resistor_currents",
-        "voltages",
-    )
-}
-
 # Ledare's fixture of passives in subcells turned a quarter (stick_format.md,
 # "Subcells"), drawn from cut_turned_passives.stk at `subcell_depth = 2`:
 # `upper`, turned 90, draws R1 and C1 upright in its own frame, so that both
@@ -1059,6 +774,7 @@ ledare_block(
     srcs = [
         "cut_turned_passives.py",
     ],
+    exceptions = "cut_turned_passives_exceptions.txtpb",
     generator = "cut_turned_passives:cut_turned_passives",
     layout = "cut_turned_passives.stk",
     parameters = {pdk: {
@@ -1075,7 +791,6 @@ ledare_block(
         types = [],
     ),
     subcell_depth = 2,
-    unchecked = _PASSIVES_UNCHECKED,
     deps = [":cut_py_pb2"],
 )
 

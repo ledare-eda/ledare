@@ -38,8 +38,39 @@ def _block_info_test_impl(ctx):
     asserts.equals(env, ctx.attr.processes, info.processes)
     asserts.equals(env, ctx.attr.parameters_files, _short_paths(info.parameters_files))
     asserts.equals(env, ctx.attr.requirements_files, _short_paths(info.requirements_files))
-    asserts.equals(env, json.decode(ctx.attr.known_violations), info.known_violations)
-    asserts.equals(env, ctx.attr.unchecked, info.unchecked)
+    if ctx.attr.exceptions:
+        asserts.equals(
+            env,
+            sorted(ctx.attr.exceptions.keys()),
+            sorted(info.exceptions.keys()),
+            "%s's exception processes" % info.block,
+        )
+        for pdk, expected_checks in ctx.attr.exceptions.items():
+            by_check = info.exceptions.get(pdk, {})
+            for item in expected_checks:
+                if "=" in item:
+                    check, _, expected_path = item.partition("=")
+                    asserts.true(env, check in by_check, "%s has %s exception on %s" % (info.block, check, pdk))
+                    if check in by_check:
+                        asserts.equals(env, expected_path, by_check[check].short_path, "%s's %s exception file on %s" % (info.block, check, pdk))
+                else:
+                    asserts.true(env, item in by_check, "%s has %s exception on %s" % (info.block, item, pdk))
+    else:
+        asserts.equals(env, {}, info.exceptions)
+    asserts.equals(env, ctx.attr.guideline_files, _short_paths(info.guideline_files))
+    asserts.equals(
+        env,
+        ctx.attr.electromigration_opt_out or None,
+        info.electromigration_opt_out.short_path if info.electromigration_opt_out else None,
+        "%s's electromigration_opt_out file" % info.block,
+    )
+    if ctx.attr.validations:
+        has_validation = OutputGroupInfo in target and hasattr(target[OutputGroupInfo], "_validation")
+        asserts.true(env, has_validation, "%s has _validation output group" % target.label)
+        if has_validation:
+            actual = [file.short_path for file in target[OutputGroupInfo]._validation.to_list()]
+            for expected in ctx.attr.validations:
+                asserts.true(env, expected in actual, "%s's _validation contains %s (got %s)" % (target.label, expected, actual))
     asserts.equals(env, ctx.attr.unsimulated, info.unsimulated)
     asserts.equals(env, ctx.attr.declined_estimates, info.declined_estimates)
     asserts.equals(env, json.decode(ctx.attr.estimate_overrides), info.estimate_overrides)
@@ -86,7 +117,14 @@ def _block_info_test_impl(ctx):
     # Nothing of the provider's reaches the runfiles: the parameter files
     # of a block reach a test only from the rules that write its
     # arguments, or from its parameters library (`name_parameters`).
-    for file in info.parameters_files.values() + info.requirements_files.values():
+    exception_files = [
+        file
+        for by_check in info.exceptions.values()
+        for file in by_check.values()
+    ] + list(info.guideline_files.values()) + (
+        [info.electromigration_opt_out] if info.electromigration_opt_out else []
+    )
+    for file in info.parameters_files.values() + info.requirements_files.values() + exception_files:
         asserts.false(env, file.short_path in runfiles, "%s's runfiles have %s" % (target.label, file.short_path))
     return analysistest.end(env)
 
@@ -122,13 +160,17 @@ block_info_test = analysistest.make(
         # The processes that type the diagram, its block's: of a variant on
         # fewer, all its block's; empty for `processes`.
         "diagram_pdks": attr.string_list(),
+        # Expected short path of `info.electromigration_opt_out`, or empty for None.
+        "electromigration_opt_out": attr.string(),
         # A dict from process to estimate to its override, as json.encode
         # gives it.
         "estimate_overrides": attr.string(default = "{}"),
+        # Dict from process to list of expected check keys or "<check>=<short path>"
+        # entries in `info.exceptions`.
+        "exceptions": attr.string_list_dict(),
         "generator": attr.string(mandatory = True),
-        # A dict from process to check to item to its entry, as
-        # json.encode gives it.
-        "known_violations": attr.string(default = "{}"),
+        # Dict from process to expected short path of `info.guideline_files`.
+        "guideline_files": attr.string_dict(),
         # The layout generator, "module:function", or none.
         "layout": attr.string(),
         # The short path of the block's procedural layout, or none; a
@@ -154,10 +196,10 @@ block_info_test = analysistest.make(
         "subcell_depth": attr.int(default = 1),
         # The symmetry test's schedule, as `simulations`.
         "symmetry_simulations": attr.string(mandatory = True),
-        # Dict from a check to why it has nothing to read in the block.
-        "unchecked": attr.string_dict(),
         # Dict from a kind of simulation that its spec checks leave out to
         # why.
         "unsimulated": attr.string_dict(),
+        # Short paths expected in OutputGroupInfo._validation when set.
+        "validations": attr.string_list(),
     },
 )

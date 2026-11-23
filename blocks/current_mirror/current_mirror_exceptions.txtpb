@@ -1,0 +1,185 @@
+# proto-file: ledare/exceptions.proto
+# proto-message: ledare.Exceptions
+
+# Accepted check shortfalls and guideline declines for the current mirror
+# (`current_mirror`) and its five qualified variants. See README.md,
+# "Matching".
+
+target: "current_mirror"
+target: "current_mirror_length0p9"
+target: "current_mirror_length1p1"
+target: "current_mirror_ratio1"
+target: "current_mirror_width3p6"
+target: "current_mirror_width4p4"
+
+known_violation {
+  check: "matching"
+  target: "current_mirror"
+  why: "the layout doesn't put the rows' dummies at its row's ends (row(..., "
+       "dummies=1), proposals/done/matching.md, step 6): the row ends on vss, "
+       "so they would be tied where they are and meet this rule, but they make "
+       "the cell 31 % larger, for nothing that the spec measures (README.md, "
+       "Matching)"
+  item { name: "M1/M2: dummies" }
+}
+
+known_violation {
+  check: "matching"
+  target: "current_mirror"
+  why: "M2's outer fingers end the row's diffusion and M1's are in its middle; "
+       "the rows' dummies at the row's ends would bring them from 67 or 68 % "
+       "apart to 30 %, not make them equal"
+  item { name: "M1/M2: same diffusion lengths" }
+}
+
+known_violation {
+  check: "matching"
+  pdk: "gf180mcuD"
+  target: "current_mirror_length0p9"
+  target: "current_mirror_length1p1"
+  target: "current_mirror_ratio1"
+  target: "current_mirror_width3p6"
+  target: "current_mirror_width4p4"
+  why: "keeps the base mirror's M2 M1 M2 construction without end dummies"
+  item { name: "M1/M2: dummies" }
+}
+
+known_violation {
+  check: "matching"
+  pdk: "gf180mcuD"
+  target: "current_mirror_length0p9"
+  target: "current_mirror_length1p1"
+  target: "current_mirror_ratio1"
+  target: "current_mirror_width3p6"
+  target: "current_mirror_width4p4"
+  why: "M2's outer fingers end the diffusion while M1's are inside it"
+  item { name: "M1/M2: same diffusion lengths" }
+}
+
+known_violation {
+  check: "matching"
+  pdk: "sky130A"
+  target: "current_mirror_length0p9"
+  target: "current_mirror_length1p1"
+  target: "current_mirror_width3p6"
+  target: "current_mirror_width4p4"
+  why: "keeps the base mirror's M2 M1 M2 construction without end dummies"
+  item { name: "M1/M2: dummies" }
+}
+
+known_violation {
+  check: "matching"
+  pdk: "sky130A"
+  target: "current_mirror_length0p9"
+  target: "current_mirror_length1p1"
+  target: "current_mirror_width3p6"
+  target: "current_mirror_width4p4"
+  why: "M2's outer fingers end the diffusion while M1's are inside it"
+  item { name: "M1/M2: same diffusion lengths" }
+}
+
+known_violation {
+  check: "matching"
+  pdk: "sky130A"
+  target: "current_mirror_ratio1"
+  why: "M2's outer fingers stand beside the row's dummies, whose diffusion "
+       "ends a pitch beyond them, while M1's are inside it: 1/(SA + L/2) + "
+       "1/(SB + L/2) of 0.659 per um against M1's 0.518, 24 % apart"
+  item { name: "M1/M2: same diffusion lengths" }
+}
+
+# Why M1's and M2's gates fall short of the same wiring on sky130A (README.md,
+# "Matching"): M2's fingers are farther along the gate bar and its bus from
+# iin's pin. On gf180mcuD, whose contacts on poly weigh less, the gates' wiring
+# is within the rule's 10 %.
+known_violation {
+  check: "matching"
+  pdk: "sky130A"
+  target: "current_mirror"
+  why: "iin's pin is its column on the gate bar's via on the row's axis, "
+       "between M1's fingers, beside the diode that straps M1's drains to the "
+       "bar, and one m1 bus over the bar, with the bar's poly under it, "
+       "carries iin out to M2's fingers on either side, farther from the pin: "
+       "M1's gates 44.5 ohms a finger from it and M2's 51.2; no DC current "
+       "crosses the gates"
+  item { name: "M1/M2: same wiring" }
+}
+
+known_violation {
+  check: "matching"
+  pdk: "sky130A"
+  target: "current_mirror_length0p9"
+  why: "iin's pin is its column on the gate bar's via on the row's axis, "
+       "between M1's fingers, beside the diode that straps M1's drains to the "
+       "bar, and one m1 bus over the bar, with the bar's poly under it, "
+       "carries iin out to M2's fingers on either side, farther from the pin: "
+       "M1's gates 47.2 ohms a finger from it and M2's 53.5; no DC current "
+       "crosses the gates"
+  item { name: "M1/M2: same wiring" }
+}
+
+known_violation {
+  check: "matching"
+  pdk: "sky130A"
+  target: "current_mirror_length1p1"
+  why: "iin's pin is its column on the gate bar's via on the row's axis, "
+       "between M1's fingers, beside the diode that straps M1's drains to the "
+       "bar, and one m1 bus over the bar, with the bar's poly under it, "
+       "carries iin out to M2's fingers on either side, farther from the pin: "
+       "M1's gates 42.3 ohms a finger from it and M2's 48.1; no DC current "
+       "crosses the gates"
+  item { name: "M1/M2: same wiring" }
+}
+
+known_violation {
+  check: "matching"
+  pdk: "sky130A"
+  target: "current_mirror_ratio1"
+  why: "iin's pin is its column on the gate bar's via on the row's axis, "
+       "between M1's fingers, beside the diode that straps M1's drains to the "
+       "bar, and one m1 bus over the bar, with the bar's poly under it, "
+       "carries iin out to M2's fingers on either side, farther from the pin: "
+       "M1's gates 44.5 ohms a finger from it and M2's 55.8; no DC current "
+       "crosses the gates"
+  item { name: "M1/M2: same wiring" }
+}
+
+known_violation {
+  check: "matching"
+  pdk: "sky130A"
+  target: "current_mirror_width3p6"
+  why: "iin's pin is its column on the gate bar's via on the row's axis, "
+       "between M1's fingers, beside the diode that straps M1's drains to the "
+       "bar, and one m1 bus over the bar, with the bar's poly under it, "
+       "carries iin out to M2's fingers on either side, farther from the pin: "
+       "M1's gates 43.8 ohms a finger from it and M2's 50.5; no DC current "
+       "crosses the gates"
+  item { name: "M1/M2: same wiring" }
+}
+
+known_violation {
+  check: "matching"
+  pdk: "sky130A"
+  target: "current_mirror_width4p4"
+  why: "iin's pin is its column on the gate bar's via on the row's axis, "
+       "between M1's fingers, beside the diode that straps M1's drains to the "
+       "bar, and one m1 bus over the bar, with the bar's poly under it, "
+       "carries iin out to M2's fingers on either side, farther from the pin: "
+       "M1's gates 44.3 ohms a finger from it and M2's 51.1; no DC current "
+       "crosses the gates"
+  item { name: "M1/M2: same wiring" }
+}
+
+# The devices at its rows' outer ends whose sources are on their bodies, which
+# the butted taps' check finds on gf180mcuD (GF180MCU's LU.8), and why the
+# block and its variants don't butt them there.
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  why: "its row, M2 at both ends, butted, made its cell 8.7 % larger on "
+       "gf180mcuD, 47.3 against 43.5 um^2 as its diagram drew it before the "
+       "lowering kept the room of DMF.5's end pads, for a guideline that "
+       "states no figure; its tap row below holds its tap distance and LU.7 "
+       "(proposals/done/pdk_rules.md, G3)"
+  item { name: "M2" }
+}

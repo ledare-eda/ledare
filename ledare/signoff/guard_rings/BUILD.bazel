@@ -22,6 +22,7 @@ py_test(
     size = "small",
     srcs = ["guard_rings_test.py"],
     deps = [
+        "//ledare:exceptions_py_pb2",
         "//ledare/layout",
         "//ledare/layout:cells",
         "//ledare/pdk",

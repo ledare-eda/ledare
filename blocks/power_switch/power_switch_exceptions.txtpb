@@ -1,0 +1,21 @@
+# proto-file: ledare/exceptions.proto
+# proto-message: ledare.Exceptions
+
+# Guideline declines for the power switch (`power_switch`).
+
+target: "power_switch"
+
+# The devices at its rows' outer ends whose sources are on their bodies, which
+# the butted taps' check finds on gf180mcuD (GF180MCU's LU.8), measured on the
+# layout that its stick diagram draws, its rows `butted = True` in a copy
+# (2026-11-20).
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  why: "its rows, butted at both ends, made the cell 2.3 % larger on "
+       "gf180mcuD, 425.8 against 416.1 um^2 as its diagram drew it before the "
+       "lowering kept the room of DMF.5's end pads, for a guideline that "
+       "states no figure; its tap rows hold its tap distance and LU.7 "
+       "(proposals/done/pdk_rules.md, G3)"
+  item { name: "MP" }
+}

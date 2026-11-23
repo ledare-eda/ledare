@@ -6,17 +6,6 @@ load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 
 package(default_testonly = True)
 
-# Its spec declares no DC state and no activity: resistors into an unloaded
-# capacitor, whose current is its driver's signal.
-_UNCHECKED = {
-    "electromigration": "a fixture of turned passives, with no DC current, which no block places",
-    "narrow_poly": "a fixture of turned passives, with no DC state, which no block places",
-    "poly_currents": "a fixture of turned passives, with no DC state, which no block places",
-    "preferred_resistor_currents": "a fixture of turned passives, with no DC current, which no block places",
-    "resistor_currents": "a fixture of turned passives, with no DC current, which no block places",
-    "voltages": "a fixture of turned passives, with no DC state, which no block places",
-}
-
 # Ledare's own fixture of passives turned in their rows (decisions/routing.md,
 # "`turned` turns a row's units counterclockwise ..."): resistors laid
 # across and a MIM capacitor turned a quarter, through DRC, LVS, sign-off
@@ -56,6 +45,7 @@ ledare_block(
     srcs = [
         "turned_rc.py",
     ],
+    exceptions = "turned_rc_exceptions.txtpb",
     generator = "turned_rc:turned_rc",
     layout_py = "turned_rc_layout:turned_rc_layout",
     layout_py_srcs = ["turned_rc_layout.py"],
@@ -73,9 +63,6 @@ ledare_block(
         spec = "turned_rc.spec",
         types = ["//ledare/spec/measurements:low_pass_response"],
     ),
-    # Its spec declares no DC state and no activity: resistors into an
-    # unloaded capacitor, whose current is its driver's signal.
-    unchecked = _UNCHECKED,
     deps = [":turned_rc_py_pb2"],
 )
 
@@ -88,6 +75,7 @@ ledare_block(
     srcs = [
         "turned_rc.py",
     ],
+    exceptions = "turned_rc_exceptions.txtpb",
     generator = "turned_rc:turned_rc",
     layout = "turned_rc_drawn.stk",
     parameters = {pdk: {
@@ -104,7 +92,6 @@ ledare_block(
         spec = "turned_rc.spec",
         types = ["//ledare/spec/measurements:low_pass_response"],
     ),
-    unchecked = _UNCHECKED,
     deps = [":turned_rc_py_pb2"],
 )
 
@@ -115,6 +102,7 @@ ledare_block(
     srcs = [
         "turned_rc.py",
     ],
+    exceptions = "turned_rc_exceptions.txtpb",
     generator = "turned_rc:turned_rc",
     layout = "turned_rc_script.stk.star",
     parameters = {pdk: {
@@ -131,7 +119,6 @@ ledare_block(
         spec = "turned_rc.spec",
         types = ["//ledare/spec/measurements:low_pass_response"],
     ),
-    unchecked = _UNCHECKED,
     deps = [":turned_rc_py_pb2"],
 )
 
@@ -143,6 +130,7 @@ ledare_block(
     srcs = [
         "turned_rc.py",
     ],
+    exceptions = "turned_rc_exceptions.txtpb",
     generator = "turned_rc:turned_rc",
     layout = "turned_rc_drawn.stk",
     parameters = {pdk: {
@@ -159,7 +147,6 @@ ledare_block(
         spec = "turned_rc.spec",
         types = ["//ledare/spec/measurements:low_pass_response"],
     ),
-    unchecked = _UNCHECKED,
     deps = [":turned_rc_py_pb2"],
 )
 
@@ -171,6 +158,7 @@ ledare_block(
     srcs = [
         "turned_rc.py",
     ],
+    exceptions = "turned_rc_exceptions.txtpb",
     generator = "turned_rc:turned_rc",
     layout = "turned_rc_script.stk.star",
     parameters = {pdk: {
@@ -187,7 +175,6 @@ ledare_block(
         spec = "turned_rc.spec",
         types = ["//ledare/spec/measurements:low_pass_response"],
     ),
-    unchecked = _UNCHECKED,
     deps = [":turned_rc_py_pb2"],
 )
 

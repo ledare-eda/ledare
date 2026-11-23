@@ -590,8 +590,8 @@ def known_issues(
                 item,
                 f"{item} is stated forward-biased ({statement.why}), but no "
                 f"condition of the bench forward-biases it past its figure in "
-                f"{report.cell} on {report.pdk}: list the item in "
-                "known_violations with the evidence that the bench lacks, or "
+                f"{report.cell} on {report.pdk}: list the item in the "
+                "exceptions file with the evidence that the bench lacks, or "
                 "remove the statement (ForwardBiased)",
             )
     # On a PDK that marks a forward-biased diffusion, a junction past its
@@ -602,8 +602,8 @@ def known_issues(
                 item,
                 f"{item} is forward-biased past its figure, which GF180MCU's "
                 "14.3 asks a block to state (ForwardBiased), marking its "
-                "diffusion and ringing it, and which no entry of "
-                f"known_violations waives on {report.pdk}: {describe(finding)}",
+                "diffusion and ringing it, and which no entry of the "
+                f"exceptions file waives on {report.pdk}: {describe(finding)}",
             )
     over = {item: f for item, f in over.items() if not needs_statement(report, f)}
     covers = coverage(report)
@@ -946,26 +946,15 @@ def entry_at_most(report: voltages_report_pb2.VoltagesReport, item: str) -> floa
     )
 
 
-def cover(
-    report: voltages_report_pb2.VoltagesReport,
+def _cover_findings(
+    findings: Sequence[voltages_report_pb2.VoltageFinding],
+    covers: Mapping[str, Sequence[voltages_report_pb2.VoltageCause]],
 ) -> dict[str, list[str]]:
-    """A small set of node entries that covers every item over its figure
-    with a finite ratio that a node puts there (`coverage`), but a junction
-    that the block must state (`needs_statement`), each a node and a cause,
-    by node, then cause: for each cause apart, chosen
-    deterministically, the node that covers the most of its items that none
-    chosen covers yet, the first by name of those that cover as many, until
-    each is covered. The test accepts any entries that cover them."""
-    covers = coverage(report)
+    """Greedy deterministic cover of finite node-caused `findings` by cause."""
     by_cause: dict[str, dict[str, list[str]]] = {}
-    for finding in judged(report):
+    for finding in findings:
         nodes = _nodes(covers, finding.item)
-        if (
-            finding.over
-            and math.isfinite(finding.ratio)
-            and nodes
-            and not needs_statement(report, finding)
-        ):
+        if nodes:
             by_cause.setdefault(cause(finding), {})[finding.item] = nodes
     chosen: dict[str, list[str]] = {}
     for what, items in sorted(by_cause.items()):
@@ -979,6 +968,27 @@ def cover(
             chosen.setdefault(node, []).append(what)
             left = {item for item in left if node not in items[item]}
     return {node: sorted(chosen[node]) for node in sorted(chosen)}
+
+
+def cover(
+    report: voltages_report_pb2.VoltagesReport,
+) -> dict[str, list[str]]:
+    """A small set of node entries that covers every item over its figure
+    with a finite ratio that a node puts there (`coverage`), but a junction
+    that the block must state (`needs_statement`), each a node and a cause,
+    by node, then cause: for each cause apart, chosen
+    deterministically, the node that covers the most of its items that none
+    chosen covers yet, the first by name of those that cover as many, until
+    each is covered. The test accepts any entries that cover them."""
+    covers = coverage(report)
+    eligible = [
+        finding
+        for finding in judged(report)
+        if finding.over
+        and math.isfinite(finding.ratio)
+        and not needs_statement(report, finding)
+    ]
+    return _cover_findings(eligible, covers)
 
 
 # How far above the measured time past its DC figure a suggested own figure
@@ -1057,8 +1067,10 @@ def entries(report: voltages_report_pb2.VoltagesReport) -> list[Entry]:
     node and cause (`cover`), then individual items that no node covers,
     whose ratio is infinite or that the block must state
     (`needs_statement`), and the stale statements. The latter still count
-    as shortfalls, even though no listing accepts them. Both the pasteable listing and a
-    sweep's count use this selection."""
+    as shortfalls, even though no listing accepts them. A sweep's count uses
+    this selection; `to_list` applies the same greedy cover (`_cover_findings`)
+    to unaccepted findings alone so it neither duplicates nor re-covers items
+    already accepted or updatable."""
     covers = coverage(report)
     over = [finding for finding in judged(report) if finding.over]
     finite = [finding for finding in over if math.isfinite(finding.ratio)]
@@ -1104,28 +1116,25 @@ def to_list(
     report: voltages_report_pb2.VoltagesReport,
     known: Mapping[str, listing.Entry],
     taken: listing.Taken,
+    target: str = "",
 ) -> str:
     """What the target would list for the check on the report's PDK to
     accept every item over its figure, where `known` doesn't, ready to
-    paste: under a header that names the PDK and the check, a line a node of
-    `cover`, in the form of a block's constant of its excursions
-    (`_EXCURSIONS`, blocks/voltages.bzl), sorted by node as buildifier
-    sorts a dict, each with an `at_most` for each of its causes, the largest
-    `entry_at_most` of the items over their figures of that cause that it
-    covers, from which voltages.bzl makes an entry each, "fn: overshoot",
-    with its cause's reason, a listed entry's why quoted beside it; then
-    each item that no node puts there, with its `at_most`, for
-    `known_violations` with its why, which is the author's to give; and,
-    for each class whose items over their figures over the activities'
-    periods a figure of the block's own may hold, the least such figure
-    (`least_figures`, by what the target takes of Ledare's estimates,
-    `taken`); "" where `known` accepts every item. An item
-    infinitely over its figure, which no entry accepts, is left out, and a
-    line says so. A junction that the block must state (`needs_statement`)
-    is no entry's: under a header of its own, its statement
-    (`ForwardBiased`) for the schematic's intents, its reason the author's
-    to give; and a stale statement, which the test's failure explains, is
-    left out."""
+    paste into its exceptions file (`known_violation` for `voltages`): new
+    node-cause items (`<node>: <cause>`) and individual items that no node
+    puts over its figure, each with its `at_most`, inside a `known_violation`
+    block (scoped to `target` when given, so pasting into a shared file
+    doesn't collide with sibling targets); already-listed items whose
+    `at_most` is exceeded, under a separate update header; infinite ratios
+    outside any block, as no entry accepts them; and, for each class whose
+    items over their figures over the activities' periods a figure of the
+    block's own may hold, the least such figure (`least_figures`, by what
+    the target takes of Ledare's estimates, `taken`); "" where `known`
+    accepts every item. A junction that the block must state
+    (`needs_statement`) is no entry's: under a header of its own, its
+    statement (`ForwardBiased`) for the schematic's intents, its reason the
+    author's to give; and a stale statement, which the test's failure
+    explains, is left out."""
     covers = coverage(report)
     over = [f for f in judged(report) if f.over]
     if all(
@@ -1134,55 +1143,86 @@ def to_list(
         for f in over
     ):
         return ""
-    suggested = entries(report)
-    nodes: dict[str, list[Entry]] = {}
-    for entry in suggested:
-        if entry.node:
-            nodes.setdefault(entry.node, []).append(entry)
-    listing_lines = []
-    for node, found in nodes.items():
-        bounds = []
-        listed = []
-        for entry in found:
-            at_most = max(entry_at_most(report, f.item) for f in entry.findings)
-            bounds.append(f'"{entry.cause}": {at_most:g}')
-            if entry.key in known:
-                listed.append(f'{entry.cause}: "{known[entry.key].why}"')
-        entry = f'    "{node}": {{{", ".join(bounds)}}},'
-        if listed:
-            entry += f"  # listed: {'; '.join(listed)}"
-        listing_lines.append(entry)
-    statements = []
-    for entry in suggested:
-        # A stale statement's entry, which the test's failure explains.
-        if entry.node or not entry.findings:
-            continue
-        (finding,) = entry.findings
+    statements: list[str] = []
+    infinite_lines: list[str] = []
+    update_bounds: dict[str, float] = {}
+    uncovered_node_findings: list[voltages_report_pb2.VoltageFinding] = []
+    uncovered_individual: list[voltages_report_pb2.VoltageFinding] = []
+    for finding in sorted(over, key=lambda f: f.item):
         if needs_statement(report, finding):
             statements.append(_statement(finding))
-        elif not math.isfinite(finding.ratio):
-            listing_lines.append(
-                f"    # {finding.item} is infinitely over its figure, which no "
+            continue
+        nodes = _nodes(covers, finding.item)
+        if _accepting(finding, nodes, known) is not None:
+            continue
+        if not math.isfinite(finding.ratio):
+            infinite_lines.append(
+                f"# {finding.item} is infinitely over its figure, which no "
                 "entry accepts"
             )
-        else:
-            listing_lines.append(
-                f"    # {finding.item}, which no node puts over its figure, at most "
-                f"{entry_at_most(report, finding.item):g}: list the item in "
-                "known_violations, with its why"
+            continue
+        # If an existing `known` entry already covers this finding (with too
+        # low an `at_most`), suggest raising its bound instead of adding a
+        # new entry.
+        what = cause(finding)
+        existing = [f"{node}: {what}" for node in nodes if f"{node}: {what}" in known]
+        if not nodes and finding.item in known:
+            existing.append(finding.item)
+        if existing:
+            key = sorted(existing)[0]
+            update_bounds[key] = max(
+                update_bounds.get(key, 0.0), entry_at_most(report, finding.item)
             )
-    lines = []
-    if listing_lines:
-        lines.append(
-            f"For voltages on {report.pdk}, the {report.pdk} entries of the "
-            "block's constant of excursions would be, a node each, with a bound "
-            "for each cause:"
+        elif nodes:
+            uncovered_node_findings.append(finding)
+        else:
+            uncovered_individual.append(finding)
+    new_items: list[str] = []
+    for node, causes in _cover_findings(uncovered_node_findings, covers).items():
+        for what in causes:
+            at_most = max(
+                entry_at_most(report, f.item)
+                for f in uncovered_node_findings
+                if cause(f) == what and node in _nodes(covers, f.item)
+            )
+            new_items.append(
+                f'  item {{ name: "{node}: {what}" at_most: {at_most:g} }}'
+            )
+    for finding in uncovered_individual:
+        at_most = entry_at_most(report, finding.item)
+        new_items.append(
+            f'  item {{ name: "{finding.item}" at_most: {at_most:g} }}'
+            "  # no node puts it over its figure"
         )
-        lines += listing_lines
+    update_items = [
+        f'  item {{ name: "{key}" at_most: {bound:g} }}  # listed: "{known[key].why}"'
+        for key, bound in sorted(update_bounds.items())
+    ]
+    lines = []
+    if new_items:
+        target_line = [f'  target: "{target}"'] if target else []
+        lines.append(
+            f"For voltages on {report.pdk}, the new known_violation items for "
+            "the target's exceptions file would be:"
+        )
+        lines += [
+            "known_violation {",
+            '  check: "voltages"',
+            f'  pdk: "{report.pdk}"',
+            *target_line,
+            '  why: "<why>"',
+            *new_items,
+            "}",
+        ]
+    if update_items:
+        lines.append(f"To update existing items for voltages on {report.pdk}:")
+        lines += update_items
+    if infinite_lines:
+        lines += infinite_lines
     if statements:
         lines.append(
             f"For voltages on {report.pdk}, which marks a forward-biased "
-            "diffusion and no entry of known_violations waives, the block's "
+            "diffusion and no exceptions-file entry waives, the block's "
             "schematic would state each junction forward-biased, in its intents, "
             "with why, which marks its diffusion and rings its row:"
         )

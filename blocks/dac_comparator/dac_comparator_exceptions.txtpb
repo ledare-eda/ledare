@@ -1,0 +1,223 @@
+# proto-file: ledare/exceptions.proto
+# proto-message: ledare.Exceptions
+
+# Guideline declines and check opt-outs for the composed DAC and comparator
+# (`dac_comparator`).
+
+target: "dac_comparator"
+
+# Nothing declares its DC states or its activity, nor its use's supplies, until
+# it has a spec.
+unchecked {
+  check: "electromigration"
+  why: "no spec yet, so nothing declares its DC states or its activity: a "
+       "comparator and the capacitor arrays that it switches"
+}
+
+unchecked {
+  check: "voltages"
+  why: "no spec yet, so nothing declares its DC states or its activity, nor "
+       "states its use's supplies"
+}
+
+unchecked {
+  check: "high_voltage_wells"
+  why: "no spec yet, so nothing declares its DC states, at which its wells' "
+       "nets would be read"
+}
+
+unchecked {
+  check: "poly_currents"
+  why: "no spec yet, so nothing declares its DC states, at which its poly's "
+       "currents would be read"
+}
+
+unchecked {
+  check: "narrow_poly"
+  why: "no spec yet, so nothing declares its DC states, at which its poly's "
+       "currents would be read"
+}
+
+unchecked {
+  check: "hot_carriers"
+  why: "no spec yet, so nothing declares its DC states or its activity, at "
+       "which its MOSFETs' currents and voltages would be read"
+}
+
+# Single cuts stated in the routing parameters and children's diagrams, pinned
+# by exact count per net and cut layer for sign-off review.
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "gf180mcuD"
+  why: "MD9's and MD10's terminals, 0.7 um wide, as M9's and M10's, hold one "
+       "contact, and a net whose contacts keep one cut is stated whole; with "
+       "second cuts on its vias and the clock's, measured on the stick "
+       "diagram's cells, the cell is 333.6 um^2 rather than 314.0 um^2 and the "
+       "four tracks' 343.8 rather than 324.2, of the 345 um^2 that the use "
+       "allows, and a decision's energy 1.829 rather than 1.785 pJ, 97 % of "
+       "its budget"
+  item { name: "XC/M1.d: contact" at_most: 3 }
+  item { name: "XC/M1.d: via1" at_most: 7 }
+  item { name: "XC/M1.d: via2" at_most: 5 }
+  item { name: "XC/M10.d: contact" at_most: 3 }
+  item { name: "XC/M10.d: via1" at_most: 7 }
+  item { name: "XC/M10.d: via2" at_most: 5 }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "gf180mcuD"
+  why: "the columns and the tracks that pass them stand at their least pitch, "
+       "where a second cut's pads have no room"
+  item { name: "b0n: via3" at_most: 1 }
+  item { name: "b0n: via4" at_most: 1 }
+  item { name: "b0p: via3" at_most: 1 }
+  item { name: "b0p: via4" at_most: 1 }
+  item { name: "b1n: via3" at_most: 2 }
+  item { name: "b1n: via4" at_most: 2 }
+  item { name: "b1p: via3" at_most: 2 }
+  item { name: "b1p: via4" at_most: 2 }
+  item { name: "b2n: via3" at_most: 4 }
+  item { name: "b2n: via4" at_most: 4 }
+  item { name: "b2p: via3" at_most: 4 }
+  item { name: "b2p: via4" at_most: 4 }
+  item { name: "b3n: via3" at_most: 4 }
+  item { name: "b3n: via4" at_most: 4 }
+  item { name: "b3p: via3" at_most: 4 }
+  item { name: "b3p: via4" at_most: 4 }
+  item { name: "b4n: via3" at_most: 5 }
+  item { name: "b4n: via4" at_most: 5 }
+  item { name: "b4p: via3" at_most: 5 }
+  item { name: "b4p: via4" at_most: 5 }
+  item { name: "bdn: via3" at_most: 1 }
+  item { name: "bdn: via4" at_most: 1 }
+  item { name: "bdp: via3" at_most: 1 }
+  item { name: "bdp: via4" at_most: 1 }
+  item { name: "vss: via2" at_most: 22 }
+  item { name: "vss: via3" at_most: 22 }
+  item { name: "vss: via4" at_most: 22 }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "gf180mcuD"
+  why: "with second cuts on the clock's vias and M1.d's and M10.d's, measured "
+       "on the stick diagram's cells, the cell is 333.6 um^2 rather than 314.0 "
+       "um^2 and the four tracks' 343.8 rather than 324.2, of the 345 um^2 "
+       "that the use allows, and a decision's energy 1.829 rather than 1.785 "
+       "pJ, 97 % of its budget"
+  item { name: "clk: contact" at_most: 2 }
+  item { name: "clk: via1" at_most: 5 }
+  item { name: "clk: via2" at_most: 6 }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "gf180mcuD"
+  why: "MD7's and MD8's gate vias on clkb's track stand between the outputs' "
+       "gate accesses and the outputs' tracks: second cuts on the two nearest "
+       "the axis, measured on the stick diagram's cells, make the cell 321.2 "
+       "um^2 rather than 314.0 um^2, and the four tracks' 331.4 rather than "
+       "324.2"
+  item { name: "clkb: via1" at_most: 2 }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "gf180mcuD"
+  why: "second cuts on the outputs' vias, measured on the stick diagram's "
+       "cells, make the cell 335.4 um^2 rather than 314.0 um^2, and the four "
+       "tracks' 345.75 um^2, past the 345 um^2 that the use allows"
+  item { name: "outn: contact" at_most: 4 }
+  item { name: "outn: via1" at_most: 6 }
+  item { name: "outn: via2" at_most: 6 }
+  item { name: "outp: contact" at_most: 4 }
+  item { name: "outp: via1" at_most: 6 }
+  item { name: "outp: via2" at_most: 6 }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "gf180mcuD"
+  why: "M9's and M10's sources, on vdd, are 0.7 um wide, as their fingers "
+       "(internal_reset), and hold one contact each"
+  item { name: "vdd: contact" at_most: 2 }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "gf180mcuD"
+  why: "the rows' contacts are no routing objects, so vdd, whose contacts at "
+       "M9's and M10's 0.7 um wide sources keep one cut, is stated whole, and "
+       "its vias keep one cut with them; drawn with two cuts at every via, "
+       "measured on the stick diagram's cells, both crossings pass DRC, LVS, "
+       "matching, symmetry, electromigration and the spec after layout, but "
+       "this check refuses the two single contacts that no statement then "
+       "states"
+  item { name: "vdd: via1" at_most: 2 }
+  item { name: "vdd: via2" at_most: 6 }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "sky130A"
+  why: "with second cuts on M1.d's, M10.d's and the clock's vias, measured on "
+       "the stick diagram's cells, a decision's energy at sf, 125 C, is 504.7 "
+       "fJ, past the 503.75 fJ budget (495.3 fJ with one), and the four "
+       "tracks' 506.3 fJ"
+  item { name: "XC/M1.d: via1" at_most: 8 }
+  item { name: "XC/M1.d: via2" at_most: 5 }
+  item { name: "XC/M10.d: via1" at_most: 8 }
+  item { name: "XC/M10.d: via2" at_most: 5 }
+  item { name: "clk: mcon" at_most: 2 }
+  item { name: "clk: via1" at_most: 3 }
+  item { name: "clk: via2" at_most: 6 }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "sky130A"
+  why: "the columns and the tracks that pass them stand at their least pitch, "
+       "where a second cut's pads have no room"
+  item { name: "b0n: via3" at_most: 1 }
+  item { name: "b0p: via3" at_most: 1 }
+  item { name: "b1n: via3" at_most: 2 }
+  item { name: "b1p: via3" at_most: 2 }
+  item { name: "b2n: via3" at_most: 4 }
+  item { name: "b2p: via3" at_most: 4 }
+  item { name: "b3n: via3" at_most: 4 }
+  item { name: "b3p: via3" at_most: 4 }
+  item { name: "b4n: via3" at_most: 5 }
+  item { name: "b4p: via3" at_most: 5 }
+  item { name: "bdn: via3" at_most: 1 }
+  item { name: "bdp: via3" at_most: 1 }
+  item { name: "vss: via2" at_most: 22 }
+  item { name: "vss: via3" at_most: 22 }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "sky130A"
+  why: "second cuts on the outputs' vias, measured on the stick diagram's "
+       "cells, make the cell 171.4 um^2 rather than 159.9 um^2, and the four "
+       "tracks' 183.0 rather than 168.2"
+  item { name: "outn: mcon" at_most: 2 }
+  item { name: "outn: via1" at_most: 5 }
+  item { name: "outn: via2" at_most: 6 }
+  item { name: "outp: mcon" at_most: 2 }
+  item { name: "outp: via1" at_most: 5 }
+  item { name: "outp: via2" at_most: 6 }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "sky130A"
+  why: "with second cuts on the inputs' vias beside the clock's the extracted "
+       "threshold stands at 0.64 mV rather than 0.11 mV, 43 % rather than 7 % "
+       "of its limit, and a decision takes 549 rather than 531 ps; the four "
+       "tracks' crossing takes them at no cost"
+  item { name: "topn: via1" at_most: 1 }
+  item { name: "topn: via2" at_most: 1 }
+  item { name: "topp: via1" at_most: 1 }
+  item { name: "topp: via2" at_most: 1 }
+}

@@ -16,6 +16,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from ledare import exceptions_pb2
 from ledare.circuit import circuit_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2, signoff_pb2
@@ -306,14 +307,32 @@ class SignoffTestTest(unittest.TestCase):
         self.assertIn("speed_critical_fanout: clk: 11.000 devices, 1.10 of 10", printed)
 
     def test_a_decline_is_honoured_within_its_ratio(self) -> None:
-        code, printed = self._test(
-            GF180, "--known=speed_critical_fanout|clk|1.1|a test's decline"
+        accept = self.directory / "accept.binpb"
+        accept.write_bytes(
+            exceptions_pb2.CheckExceptions(
+                check="speed_critical_fanout",
+                items=[
+                    exceptions_pb2.ExtractedItem(
+                        name="clk", at_most=1.1, why="a test's decline"
+                    )
+                ],
+            ).SerializeToString()
         )
+        code, printed = self._test(GF180, f"--listed=speed_critical_fanout|{accept}")
         self.assertEqual(code, 0, printed)
         self.assertIn("known, at most 1.1: a test's decline", printed)
-        code, printed = self._test(
-            GF180, "--known=speed_critical_fanout|clk|1.05|a test's decline"
+        tight = self.directory / "tight.binpb"
+        tight.write_bytes(
+            exceptions_pb2.CheckExceptions(
+                check="speed_critical_fanout",
+                items=[
+                    exceptions_pb2.ExtractedItem(
+                        name="clk", at_most=1.05, why="a test's decline"
+                    )
+                ],
+            ).SerializeToString()
         )
+        code, printed = self._test(GF180, f"--listed=speed_critical_fanout|{tight}")
         self.assertEqual(code, 1, printed)
         self.assertIn("beyond the 1.05", printed)
 

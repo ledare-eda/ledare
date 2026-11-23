@@ -8,39 +8,7 @@ load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 
 package(default_visibility = ["//blocks:users"])
 
-# Why the single cuts that its stick diagram states remain
-# (`single_cuts`, resistor_preamp.stk), each with its item's exact count,
-# which the sign-off table gives as the reason (decisions/routing.md, "A
-# stick diagram states cuts in the forms of today's statements, ...").
-# Measured on its diagram's cell, 772.99 um^2, on 2026-11-21: without its
-# `single_cuts` the cell is 781.52 um^2, and its checks and its spec's
-# matching hold as with them, M1/M2's compactness 2.88 um either way, where
-# the picture's second cuts took it to 5.26 against 5 um.
-_CUTS_VSS = "the room for second cuts on vss's vias, its straps' landings on the tap rails and the loads' body and the reference's sources' track, makes the cell 0.48 um taller, 781.52 um^2 rather than 772.99 um^2, measured on its diagram's cell"
-
-_REDUNDANT_CUT_DECLINES = {
-    "sky130A": {
-        "vss: mcon": {
-            "at_most": 12,
-            "why": _CUTS_VSS,
-        },
-        "vss: via1": {
-            "at_most": 16,
-            "why": _CUTS_VSS,
-        },
-        "vss: via2": {
-            "at_most": 16,
-            "why": _CUTS_VSS,
-        },
-    },
-}
-
 _PARAMETERS_FILES = {"sky130A": "parameters/sky130A.txtpb"}
-
-# SKY130's preferred 100 uA per um of res_high_po, a guideline beside its
-# 500 uA, which the loads meet (README.md, "Resistor current"; decided by
-# the user, proposals/done/signoff.md, decision 17).
-_PREFERRED = "steered, a load carries the whole tail, about 385 uA per um of its three strips, within the 500 uA that its models hold; the 100 uA that SKY130 prefers would take twelve strips a load, of 23.18 um each, matching the former 2.19 kOhm loads; no layout of that alternative was drawn, whose capacitance was estimated, on the picture's layout, to take the former design to about 625 MHz after layout, below the 732 MHz that its use then required"
 
 proto_library(
     name = "resistor_preamp_proto",
@@ -81,38 +49,7 @@ _SPEC_OF_DATA = spec_of_data(
 ledare_block(
     name = "resistor_preamp",
     srcs = [],
-    # The loads over the current that SKY130 prefers, a guideline, each at
-    # 3.85 of it.
-    guideline_declines = {"sky130A": {
-        # The input pair's length against Ledare's rough estimate of matched
-        # sizes on sky130A, GF180MCU's MP.9 (ledare/pdk/
-        # sky130A_estimates.txtpb).
-        "matching": {
-            "M1/M2: non-minimum size": {"why": "the input pair's L, 0.16 um, is below the 0.30 um of Ledare's rough matched-size estimate, GF180MCU's MP.9, as SkyWater publishes no matched-pair size guideline; this length and smaller width recover bandwidth after the Magic/PDK update while clearing the minimum-length hot-carrier finding (README.md, Magic 8.3.703 qualification)"},
-            # The loads' width, which the descriptor's one res_high_po class
-            # fixes (docs/layout_coverage.md, "Unit resistors side
-            # by side").
-            "R1/R2: non-minimum size": {"why": "the strips are 0.35 um wide, the least of sky130A's res_high_po, against the 0.70 um of Ledare's rough estimate, GF180MCU's MP.9; SKY130 publishes res_high_po in five widths, 0.35, 0.69, 1.41, 2.85 and 5.73 um, of which the descriptor offers only the 0.35 um class"},
-        },
-        "preferred_resistor_currents": {
-            "R1": {
-                "at_most": 3.9,
-                "why": _PREFERRED,
-            },
-            "R2": {
-                "at_most": 3.9,
-                "why": _PREFERRED,
-            },
-        },
-        "redundant_cuts": _REDUNDANT_CUT_DECLINES["sky130A"],
-    }},
-    # The loads' rules that their row falls short of, as the matching test
-    # measures their strips (decisions/verification.md, "A group of
-    # resistors or of capacitors is measured by the same rules, ...").
-    known_violations = {"sky130A": {"matching": {
-        "R1/R2: dummies": {"why": "the loads' row has no dummy strips at its ends, which would be resistors of the schematic (layout_coverage.md, \"Dummy resistors\")"},
-        "R1/R2: interdigitation": {"why": "each load is three strips of one device, which a row of resistors keeps together, so R1's and R2's centroids are three strips apart, 0.60 of the row's extent; interleaving them would need a statement that the rows don't have (layout_coverage.md, \"Interdigitation and common centroid\")"},
-    }}},
+    exceptions = "resistor_preamp_exceptions.txtpb",
     layout = "resistor_preamp.stk",
     parameters_files = _PARAMETERS_FILES,
     parameters_type = "blocks.resistor_preamp.ResistorPreampParameters",

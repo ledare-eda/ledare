@@ -1,15 +1,10 @@
-"""What a block lists for its checks in its BUILD.bazel, as a check's test
-reads it from its arguments, which BUILD writes from the block's
-LedareBlockInfo (ledare/listing.bzl), each line naming its check, so
-that a test may read several:
+"""What a block lists for its checks, as a check's test reads it from its
+arguments, which BUILD writes from the block's LedareBlockInfo:
 
-- the block's entries of `known_violations` on the process,
-  `--known=<check>|<item>|<at_most>|<why>` (`known`);
-- why its target's `unchecked` says that a check has nothing to read,
-  `--unchecked=<check>|<why>` (`unchecked`);
-- a parent's children's own entries,
-  `--known-child=<target>|<check>|<item>|<at_most>|<why>`
-  (`known_children`);
+- the block's extracted `CheckExceptions` binary files on the process,
+  `--listed=<check>|<rlocation>` (`listed`);
+- a parent's children's extracted `CheckExceptions` binary files,
+  `--listed-child=<target>|<check>|<rlocation>` (`listed_children`);
 - Ledare's estimates that the block declines, which are no check's,
   `--declined-estimate=<estimate>|<why>` (`declined`), and those that it
   gives its own figure for, `--estimate-override=<pdk>|<estimate>|<why>`
@@ -32,16 +27,21 @@ shortfall: the electromigration test a net and a layer, "vdd: m3"
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import Path
+
+from google.protobuf.message import DecodeError
+from python.runfiles import runfiles
+
+from ledare import exceptions_pb2
 
 
 @dataclass(frozen=True)
 class Entry:
     """A listed shortfall's reason and optional pin. For a PDK figure,
     `at_most` bounds its ratio; for redundant cuts and Us of diffusion it
-    is their exact count. Rules and guidelines arrive through separate
-    BUILD attributes."""
+    is their exact count."""
 
     why: str
     at_most: float | None = None
@@ -55,54 +55,101 @@ def _check(flag: str, argument: str, check: str, checks: Collection[str]) -> Non
         )
 
 
-def known(
-    arguments: Sequence[str], checks: Collection[str]
-) -> dict[str, dict[str, Entry]]:
-    """`--known` arguments, "<check>|<item>|<at_most>|<why>", `at_most` empty
-    for a check that holds no figure, by check, then item: a key for each
-    of `checks`, the checks that the test reads, which no argument may go
-    beyond. An item has no `|`, which the BUILD file refuses, and a reason
-    may hold any."""
-    found: dict[str, dict[str, Entry]] = {check: {} for check in checks}
+def _runfile(rlocation: str) -> Path:
+    files = runfiles.Create()
+    located = files.Rlocation(rlocation) if files is not None else None
+    if located is None or not Path(located).exists():
+        raise FileNotFoundError(f"{rlocation} is not in the runfiles")
+    return Path(located)
+
+
+def _read_check_exceptions(
+    rlocation: str,
+    check: str,
+    locate: Callable[[str], Path],
+) -> exceptions_pb2.CheckExceptions:
+    message = exceptions_pb2.CheckExceptions()
+    try:
+        path = locate(rlocation)
+        raw = path.read_bytes()
+    except OSError as error:
+        raise ValueError(
+            f"cannot read CheckExceptions for {check} from {rlocation}: {error}"
+        ) from error
+    try:
+        message.ParseFromString(raw)
+    except DecodeError as error:
+        raise ValueError(
+            f"corrupt CheckExceptions for {check} in {path}: {error}"
+        ) from error
+    return message
+
+
+def listed(
+    arguments: Sequence[str],
+    checks: Collection[str],
+    *,
+    locate: Callable[[str], Path] = _runfile,
+) -> tuple[dict[str, dict[str, Entry]], dict[str, str]]:
+    """`--listed` arguments, "<check>|<rlocation>", each naming an extracted
+    `CheckExceptions` binary file for one check. Returns `(entries, unchecked)`
+    with a key in `entries` for each check in `checks` (empty when absent) and
+    `unchecked` mapping checks that opted out to their reason."""
+    entries: dict[str, dict[str, Entry]] = {check: {} for check in checks}
+    opted_out: dict[str, str] = {}
+    seen: set[str] = set()
     for argument in arguments:
-        fields = argument.split("|", 3)
-        if len(fields) != 4:
-            raise ValueError(f"--known={argument} isn't <check>|<item>|<at_most>|<why>")
-        check, item, at_most, why = fields
-        _check("--known", argument, check, checks)
-        if item in found[check]:
-            raise ValueError(f"--known lists {check}'s {item} twice")
-        found[check][item] = Entry(why, float(at_most) if at_most else None)
-    return found
+        check, separator, rlocation = argument.partition("|")
+        if not separator or not rlocation:
+            raise ValueError(f"--listed={argument} isn't <check>|<rlocation>")
+        _check("--listed", argument, check, checks)
+        if check in seen:
+            raise ValueError(f"--listed names {check} twice")
+        seen.add(check)
+        message = _read_check_exceptions(rlocation, check, locate)
+        if message.check != check:
+            raise ValueError(
+                f"--listed={argument} names {check}, but {rlocation} is for "
+                f"{message.check!r}"
+            )
+        for item in message.items:
+            if item.name in entries[check]:
+                raise ValueError(
+                    f"--listed={argument} lists {check}'s {item.name} twice"
+                )
+            entries[check][item.name] = Entry(
+                item.why, item.at_most if item.HasField("at_most") else None
+            )
+        if message.HasField("unchecked_why"):
+            opted_out[check] = message.unchecked_why
+    return entries, opted_out
 
 
-def known_children(
-    arguments: Sequence[str], checks: Collection[str]
-) -> dict[str, dict[str, dict[str, Entry]]]:
-    """`--known-child` arguments, "<target>|<check>|<item>|<at_most>|<why>",
-    a parent's children's own entries, by the child's target, then as
-    `known` gives them."""
+def listed_children(
+    arguments: Sequence[str],
+    checks: Collection[str],
+    *,
+    locate: Callable[[str], Path] = _runfile,
+) -> tuple[dict[str, dict[str, dict[str, Entry]]], dict[str, dict[str, str]]]:
+    """`--listed-child` arguments, "<target>|<check>|<rlocation>", a parent's
+    children's extracted `CheckExceptions` binary files, by the child's target:
+    returns `(entries_by_target, unchecked_by_target)`."""
     by_target: dict[str, list[str]] = defaultdict(list)
     for argument in arguments:
-        target, _, rest = argument.partition("|")
+        target, separator, rest = argument.partition("|")
+        if not separator or not target:
+            raise ValueError(
+                f"--listed-child={argument} isn't <target>|<check>|<rlocation>"
+            )
         by_target[target].append(rest)
-    return {target: known(rest, checks) for target, rest in by_target.items()}
-
-
-def unchecked(arguments: Sequence[str], checks: Collection[str]) -> dict[str, str]:
-    """`--unchecked` arguments, "<check>|<why>", why each check that the
-    target opts out of has nothing to read, by check, each one of `checks`,
-    the checks that the test reads."""
-    found: dict[str, str] = {}
-    for argument in arguments:
-        check, separator, why = argument.partition("|")
-        if not separator:
-            raise ValueError(f"--unchecked={argument} isn't <check>|<why>")
-        _check("--unchecked", argument, check, checks)
-        if check in found:
-            raise ValueError(f"--unchecked names {check} twice")
-        found[check] = why
-    return found
+    entries_by_target: dict[str, dict[str, dict[str, Entry]]] = {}
+    unchecked_by_target: dict[str, dict[str, str]] = {}
+    for target, rest in by_target.items():
+        target_entries, target_unchecked = listed(rest, checks, locate=locate)
+        entries_by_target[target] = target_entries
+        if target_unchecked:
+            unchecked_by_target[target] = target_unchecked
+    return entries_by_target, unchecked_by_target
 
 
 def declined(arguments: Sequence[str]) -> dict[str, str]:

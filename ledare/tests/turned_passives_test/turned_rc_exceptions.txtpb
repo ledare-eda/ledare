@@ -1,0 +1,38 @@
+# proto-file: ledare/exceptions.proto
+# proto-message: ledare.Exceptions
+
+target: "turned_rc"
+target: "turned_rc_drawn"
+target: "turned_rc_script"
+target: "turned_rc_drawn_270"
+target: "turned_rc_script_270"
+
+unchecked {
+  check: "electromigration"
+  why: "a fixture of turned passives, with no DC current, which no block places"
+}
+
+unchecked {
+  check: "voltages"
+  why: "a fixture of turned passives, with no DC state, which no block places"
+}
+
+unchecked {
+  check: "resistor_currents"
+  why: "a fixture of turned passives, with no DC current, which no block places"
+}
+
+unchecked {
+  check: "poly_currents"
+  why: "a fixture of turned passives, with no DC state, which no block places"
+}
+
+unchecked {
+  check: "preferred_resistor_currents"
+  why: "a fixture of turned passives, with no DC current, which no block places"
+}
+
+unchecked {
+  check: "narrow_poly"
+  why: "a fixture of turned passives, with no DC state, which no block places"
+}

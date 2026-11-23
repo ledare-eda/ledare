@@ -464,8 +464,8 @@ def place(
     as `Layout.place_declarations` places them, after the statements that
     the rows draw by, `statements`, and the parameters' matched devices
     that keep their layers' least enclosures are stated. A block on a
-    diagram states its single cuts there, and its BUILD gives their reasons
-    (decisions/routing.md, "A stick diagram states cuts in the
+    diagram states its single cuts there, and its exceptions file gives their
+    reasons (decisions/routing.md, "A stick diagram states cuts in the
     forms of today's statements, ..."), so parameters that state any
     (`single_cuts`) are a LayoutError, as are parameters that state their
     pins' places in two fields (`stated_pins`), before anything is placed.
@@ -482,7 +482,7 @@ def place(
         raise LayoutError(
             f"{block}: its parameters state single cuts (`single_cuts`), but it "
             "draws from its stick diagram, which states them itself, their "
-            "reasons given in its BUILD (`guideline_declines`' "
+            "reasons given in its exceptions file (`guideline_decline` for "
             "`redundant_cuts`): remove them from its parameters"
         )
     layout.state(*parameters_no_matched_enclosures(parameters))

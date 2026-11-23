@@ -303,7 +303,7 @@ class ForwardBiasTest(unittest.TestCase):
                         "M1: forward V_DB is forward-biased past its figure, which "
                         "GF180MCU's 14.3 asks a block to state (ForwardBiased)"
                         in p
-                        and "no entry of known_violations waives" in p
+                        and "no entry of the exceptions file waives" in p
                         for p in problems
                     ),
                     problems,
@@ -341,7 +341,7 @@ class ForwardBiasTest(unittest.TestCase):
                 lines = voltages_reading.to_list(
                     report, known, _NOTHING_TAKEN
                 ).splitlines()
-                self.assertIn('    "a": {"overshoot": 1.21},', lines)
+                self.assertIn('  item { name: "a: overshoot" at_most: 1.21 }', lines)
                 (statement,) = [line for line in lines if "ForwardBiased(" in line]
                 self.assertTrue(
                     statement.startswith(
@@ -395,8 +395,7 @@ class ForwardBiasTest(unittest.TestCase):
         )
         lines = voltages_reading.to_list(report, {}, _NOTHING_TAKEN).splitlines()
         self.assertIn(
-            "    # M2: V_GS, which no node puts over its figure, at most 1.08: "
-            "list the item in known_violations, with its why",
+            '  item { name: "M2: V_GS" at_most: 1.08 }  # no node puts it over its figure',
             lines,
         )
         self.assertFalse(any("M1" in line for line in lines), lines)
@@ -510,15 +509,15 @@ class TransientsTest(unittest.TestCase):
             voltages_reading.to_list(
                 _switching(), {"M1: V_GS": _entry(1.1, "a switch")}, _NOTHING_TAKEN
             ),
-            "For voltages on sky130A, the sky130A entries of the block's "
-            "constant of excursions would be, a node each, with a bound for each "
-            "cause:\n"
-            "    # M1: V_DS, which no node puts over its figure, at most 1.14: "
-            "list the item in known_violations, with its why\n"
-            "    # M1: V_GS, which no node puts over its figure, at most 1.08: "
-            "list the item in known_violations, with its why\n"
-            "    # M2: V_DS, which no node puts over its figure, at most 1.04: "
-            "list the item in known_violations, with its why",
+            "For voltages on sky130A, the new known_violation items for "
+            "the target's exceptions file would be:\n"
+            "known_violation {\n"
+            '  check: "voltages"\n'
+            '  pdk: "sky130A"\n'
+            '  why: "<why>"\n'
+            '  item { name: "M1: V_DS" at_most: 1.14 }  # no node puts it over its figure\n'
+            '  item { name: "M2: V_DS" at_most: 1.04 }  # no node puts it over its figure\n'
+            "}",
         )
         listed = {
             "M1: V_GS": _entry(1.1),
@@ -552,7 +551,7 @@ class TransientsTest(unittest.TestCase):
             )
         )
         lines = voltages_reading.to_list(report, {}, _NOTHING_TAKEN).splitlines()
-        self.assertIn('    "y": {"PMOS forward bias": 1.21},', lines)
+        self.assertIn('  item { name: "y: PMOS forward bias" at_most: 1.21 }', lines)
 
     def test_an_item_worst_at_a_dc_state(self) -> None:
         """An item worst at a DC state, whose activity's period reaches
@@ -581,21 +580,32 @@ class TransientsTest(unittest.TestCase):
         self.assertEqual(voltages_reading.at_most(1.0999, held), 1.1)
         self.assertEqual(voltages_reading.entry_at_most(report, "M4: V_GS"), 1.11)
         self.assertIn(
-            "    # M4: V_GS, which no node puts over its figure, at most 1.11: "
-            "list the item in known_violations, with its why",
+            '  item { name: "M4: V_GS" at_most: 1.11 }  # no node puts it over its figure',
             voltages_reading.to_list(report, {}, _NOTHING_TAKEN).splitlines(),
         )
 
     def test_what_no_entry_accepts(self) -> None:
-        """An item infinitely over its figure is left out, with a line that
-        says so."""
+        """An item infinitely over its figure is left out, with a comment
+        outside any known_violation block, so an infinite-only failure never
+        prints an empty block."""
         report = _switching()
         report.transients[2].ratio = float("inf")
         found = voltages_reading.to_list(report, {}, _NOTHING_TAKEN)
         self.assertIn(
-            "    # M2: V_DS is infinitely over its figure, which no entry accepts",
+            "# M2: V_DS is infinitely over its figure, which no entry accepts",
             found.splitlines(),
         )
+        # When every finite item is already accepted, only the comment prints.
+        infinite_only = voltages_reading.to_list(
+            report,
+            {"M1: V_GS": _entry(1.1), "M1: V_DS": _entry(1.14)},
+            _NOTHING_TAKEN,
+        )
+        self.assertEqual(
+            infinite_only,
+            "# M2: V_DS is infinitely over its figure, which no entry accepts",
+        )
+        self.assertNotIn("known_violation {", infinite_only)
 
 
 class SummaryTest(unittest.TestCase):
@@ -1006,11 +1016,10 @@ class NodesTest(unittest.TestCase):
                 "y: overshoot": ["M1: V_GS", "M1: V_GD"],
             },
         )
-        self.assertIn(
-            '    "y": {"NMOS forward bias": 1.2, "PMOS forward bias": 1.59, '
-            '"overshoot": 1.14},',
-            voltages_reading.to_list(report, {}, _NOTHING_TAKEN).splitlines(),
-        )
+        lines = voltages_reading.to_list(report, {}, _NOTHING_TAKEN).splitlines()
+        self.assertIn('  item { name: "y: NMOS forward bias" at_most: 1.2 }', lines)
+        self.assertIn('  item { name: "y: PMOS forward bias" at_most: 1.59 }', lines)
+        self.assertIn('  item { name: "y: overshoot" at_most: 1.14 }', lines)
         own = {**_NODES, "y: NMOS forward bias": _entry(1.25, "an NMOS's")}
         self.assertEqual(voltages_reading.judge(report, TARGET, "", own), [])
         by = {f.item: f.known_by for f in report.transients}
@@ -1086,21 +1095,95 @@ class NodesTest(unittest.TestCase):
         past = max(at_most["M1: V_GS"], at_most["M1: V_GD"])
         self.assertEqual(
             voltages_reading.to_list(
-                report, {"z: overshoot": _entry(1.02, "a tail")}, _NOTHING_TAKEN
+                report,
+                {"z: overshoot": _entry(1.02, "a tail")},
+                _NOTHING_TAKEN,
+                target="stage_fast",
             ),
-            "For voltages on sky130A, the sky130A entries of the block's "
-            "constant of excursions would be, a node each, with a bound for each "
-            "cause:\n"
-            f'    "y": {{"PMOS forward bias": {at_most["M3: forward V_DB"]:g}, '
-            f'"overshoot": {past:g}}},\n'
-            f'    "z": {{"overshoot": {at_most["M2: V_DS"]:g}}},  # listed: '
-            'overshoot: "a tail"\n'
-            "    # M5: V_DS, which no node puts over its figure, at most "
-            f"{voltages_reading.entry_at_most(report, 'M5: V_DS'):g}: list the "
-            "item in known_violations, with its why",
+            "For voltages on sky130A, the new known_violation items for "
+            "the target's exceptions file would be:\n"
+            "known_violation {\n"
+            '  check: "voltages"\n'
+            '  pdk: "sky130A"\n'
+            '  target: "stage_fast"\n'
+            '  why: "<why>"\n'
+            f'  item {{ name: "y: PMOS forward bias" at_most: {at_most["M3: forward V_DB"]:g} }}\n'
+            f'  item {{ name: "y: overshoot" at_most: {past:g} }}\n'
+            f'  item {{ name: "M5: V_DS" at_most: {voltages_reading.entry_at_most(report, "M5: V_DS"):g} }}'
+            "  # no node puts it over its figure\n"
+            "}\n"
+            "To update existing items for voltages on sky130A:\n"
+            f'  item {{ name: "z: overshoot" at_most: {at_most["M2: V_DS"]:g} }}  # listed: "a tail"',
         )
         self.assertEqual(
             voltages_reading.to_list(_kicked(), _NODES, _NOTHING_TAKEN), ""
+        )
+
+    def test_to_list_skips_findings_already_accepted_by_another_node(self) -> None:
+        """If `b: overshoot` already accepts `M1: V_GS`, an unrelated failure
+        must not cause `to_list` to suggest `a: overshoot` for `M1: V_GS`, and
+        if `b: overshoot`'s bound is too low, it suggests updating `b: overshoot`
+        rather than adding `a: overshoot`."""
+        report = _switching()
+        for finding in [*report.terminals, *report.transients]:
+            if finding.item == "M1: V_GS":
+                finding.causes.extend([_cause("a", 0.1, 2.05), _cause("b", 0.1, 2.05)])
+        # `b: overshoot` already accepts M1: V_GS; M1: V_DS and M2: V_DS still fail.
+        listed_ok = voltages_reading.to_list(
+            report,
+            {"b: overshoot": _entry(1.5, "already covers M1")},
+            _NOTHING_TAKEN,
+        )
+        self.assertNotIn("a: overshoot", listed_ok)
+        self.assertNotIn("b: overshoot", listed_ok)
+        self.assertIn('item { name: "M1: V_DS"', listed_ok)
+        # `b: overshoot` covers M1: V_GS, but its bound is too low -> update b,
+        # never add a duplicate `a: overshoot`.
+        listed_low = voltages_reading.to_list(
+            report,
+            {
+                "b: overshoot": _entry(1.01, "too low"),
+                "M1: V_DS": _entry(1.5),
+                "M2: V_DS": _entry(1.5),
+            },
+            _NOTHING_TAKEN,
+        )
+        self.assertNotIn("a: overshoot", listed_low)
+        self.assertNotIn("known_violation {", listed_low)
+        self.assertIn("To update existing items for voltages on sky130A:", listed_low)
+        self.assertIn(
+            '  item { name: "b: overshoot" at_most: 1.08 }  # listed: "too low"',
+            listed_low,
+        )
+        # If a finding is now attributable to a node while an old individual
+        # item key is still in `known`, `judge` rejects the individual key and
+        # requires a node-and-cause entry, so `to_list` must suggest a new node
+        # entry rather than updating the invalid individual key.
+        listed_stale_individual = voltages_reading.to_list(
+            report,
+            {
+                "M1: V_GS": _entry(1.01, "old individual"),
+                "M1: V_DS": _entry(1.5),
+                "M2: V_DS": _entry(1.5),
+            },
+            _NOTHING_TAKEN,
+        )
+        self.assertIn(
+            '  item { name: "a: overshoot" at_most: 1.08 }', listed_stale_individual
+        )
+        self.assertNotIn("To update existing items", listed_stale_individual)
+        self.assertEqual(
+            voltages_reading.judge(
+                report,
+                TARGET,
+                "",
+                {
+                    "a: overshoot": _entry(1.08, "node cover"),
+                    "M1: V_DS": _entry(1.5),
+                    "M2: V_DS": _entry(1.5),
+                },
+            ),
+            [],
         )
 
 

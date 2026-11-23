@@ -27,29 +27,26 @@ def _fields(value):
 def _violations_impl(ctx):
     info = ctx.attr.block[LedareBlockInfo]
     fields = _fields(info)
-    fields["known_violations"] = {pdk: json.decode(checks) for pdk, checks in ctx.attr.known_violations.items()}
-    fields["unchecked"] = {}
     children = dict(info.children)
-    for field, listed in ctx.attr.children.items():
+    for field, child_target in ctx.attr.children.items():
+        override = child_target[LedareBlockInfo]
         child = _fields(children[field])
-        child["known_violations"] = json.decode(listed)
+        child["exceptions"] = override.exceptions
+        child["electromigration_opt_out"] = override.electromigration_opt_out
         children[field] = struct(**child)
     fields["children"] = children
     return [LedareBlockInfo(**fields)]
 
-# `block`'s LedareBlockInfo with `known_violations` (by process, as
-# json.encode gives `ledare_block`'s) in place of its own, and nothing
-# unchecked, and its children's with theirs: what a block whose wires fall
-# short gives the rules that read it, for a test of the arguments that they
-# write, without a block that falls short, whose test would need
-# simulations of a DC state.
+# `block`'s LedareBlockInfo with its children's extracted exceptions replaced
+# by those of the LedareBlockInfo targets in `children`: what a parent whose
+# children list shortfalls gives the rules that read it, for a test of the
+# arguments that they write, without a fixture that falls short.
 violations = rule(
     implementation = _violations_impl,
     attrs = {
         "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
-        # Dict from a field of the block's children to that child's
-        # `known_violations`, as json.encode gives it, in place of its own.
-        "children": attr.string_dict(),
-        "known_violations": attr.string_dict(mandatory = True),
+        # Dict from a field of the block's children to a target whose
+        # LedareBlockInfo supplies that child's extracted exceptions.
+        "children": attr.string_keyed_label_dict(providers = [LedareBlockInfo]),
     },
 )

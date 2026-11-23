@@ -519,6 +519,7 @@ py_test(
     srcs = ["pool_reading_test.py"],
     deps = [
         ":pool_reading",
+        "//ledare:exceptions_py_pb2",
         "//ledare:listing",
         "//ledare/signoff/diode_bias:diode_bias_reading",
         "//ledare/signoff/diode_bias:diode_bias_report_py_pb2",
@@ -889,6 +890,7 @@ py_test(
         ":report_py_pb2",
         ":table",
         ":verification_py_pb2",
+        "//ledare:exceptions_py_pb2",
         "//ledare:listing",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",

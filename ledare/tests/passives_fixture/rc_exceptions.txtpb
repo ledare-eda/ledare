@@ -1,0 +1,97 @@
+# proto-file: ledare/exceptions.proto
+# proto-message: ledare.Exceptions
+
+target: "rc"
+target: "two_rc"
+target: "rc_and_r"
+
+unchecked {
+  check: "electromigration"
+  why: "a fixture of Ledare's tests, which simulates nothing: its spec "
+       "declares no DC state and no activity"
+}
+
+unchecked {
+  check: "voltages"
+  why: "a fixture of Ledare's tests, which simulates nothing: its spec "
+       "declares no DC state and no activity"
+}
+
+unchecked {
+  check: "resistor_currents"
+  why: "a fixture of Ledare's tests, which simulates nothing: its spec "
+       "declares no DC state and no activity"
+}
+
+unchecked {
+  check: "poly_currents"
+  why: "a fixture of Ledare's tests, which simulates nothing: its spec "
+       "declares no DC state and no activity"
+}
+
+unchecked {
+  check: "preferred_resistor_currents"
+  why: "a fixture of Ledare's tests, which simulates nothing: its spec "
+       "declares no DC state and no activity"
+}
+
+unchecked {
+  check: "narrow_poly"
+  why: "a fixture of Ledare's tests, which simulates nothing: its spec "
+       "declares no DC state and no activity"
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "gf180mcuD"
+  why: "a fixture of Ledare's tests, whose leaves route each terminal to its "
+       "column by a via of one cut (Layout.route), and whose subject isn't the "
+       "redundant cuts"
+  item { name: "a: via1" at_most: 1 }
+  item { name: "a: via2" at_most: 1 }
+  item { name: "b: via1" at_most: 1 target: "rc" target: "rc_and_r" }
+  item { name: "b: via2" at_most: 1 target: "rc" target: "rc_and_r" }
+  item { name: "b: via3" at_most: 1 target: "rc" target: "rc_and_r" }
+  item { name: "b: via4" at_most: 1 target: "rc" target: "rc_and_r" }
+  item { name: "n: via1" at_most: 2 target: "two_rc" }
+  item { name: "n: via2" at_most: 2 target: "two_rc" }
+  item { name: "n: via3" at_most: 1 target: "two_rc" }
+  item { name: "n: via4" at_most: 1 target: "two_rc" }
+  item { name: "vss: via1" at_most: 1 target: "rc" target: "rc_and_r" }
+  item { name: "vss: via1" at_most: 2 target: "two_rc" }
+  item { name: "vss: via2" at_most: 1 target: "rc" target: "rc_and_r" }
+  item { name: "vss: via2" at_most: 2 target: "two_rc" }
+  item { name: "vss: via3" at_most: 1 target: "rc" target: "rc_and_r" }
+  item { name: "vss: via3" at_most: 2 target: "two_rc" }
+  item { name: "vss: via4" at_most: 1 target: "rc" target: "rc_and_r" }
+  item { name: "vss: via4" at_most: 2 target: "two_rc" }
+  item { name: "y: via1" at_most: 1 target: "two_rc" }
+  item { name: "y: via2" at_most: 1 target: "two_rc" }
+  item { name: "y: via3" at_most: 1 target: "two_rc" }
+  item { name: "y: via4" at_most: 1 target: "two_rc" }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "sky130A"
+  why: "a fixture of Ledare's tests, whose leaves route each terminal to its "
+       "column by a via of one cut (Layout.route), and whose subject isn't the "
+       "redundant cuts"
+  item { name: "a: via1" at_most: 1 }
+  item { name: "a: via2" at_most: 1 }
+  item { name: "b: via1" at_most: 1 target: "rc" target: "rc_and_r" }
+  item { name: "b: via2" at_most: 1 target: "rc" target: "rc_and_r" }
+  item { name: "b: via3" at_most: 1 target: "rc" target: "rc_and_r" }
+  item { name: "n: via1" at_most: 2 target: "two_rc" }
+  item { name: "n: via2" at_most: 2 target: "two_rc" }
+  item { name: "n: via3" at_most: 1 target: "two_rc" }
+  item { name: "vss: via1" at_most: 1 target: "rc" target: "rc_and_r" }
+  item { name: "vss: via1" at_most: 2 target: "two_rc" }
+  item { name: "vss: via2" at_most: 1 target: "rc" target: "rc_and_r" }
+  item { name: "vss: via2" at_most: 2 target: "two_rc" }
+  item { name: "vss: via3" at_most: 1 target: "rc" target: "rc_and_r" }
+  item { name: "vss: via3" at_most: 2 target: "two_rc" }
+  item { name: "y: via1" at_most: 1 target: "two_rc" }
+  item { name: "y: via2" at_most: 1 target: "two_rc" }
+  item { name: "y: via3" at_most: 1 target: "two_rc" }
+}

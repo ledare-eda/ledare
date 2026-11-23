@@ -224,7 +224,7 @@ def known_problems(report: _Report, known: Mapping[str, listing.Entry]) -> list[
         finding = found.get(listed)
         if finding is None:
             problems.append(
-                f"known_violations lists {listed}, which the {NAME} check doesn't "
+                f"the exceptions file lists {listed}, which the {NAME} check doesn't "
                 f"measure in {report.cell} on {report.pdk}: it measures the "
                 "MOSFETs at their classes' least lengths, an NMOS's "
                 "bidirectional too, and a stated one's aging-critical"
@@ -234,25 +234,25 @@ def known_problems(report: _Report, known: Mapping[str, listing.Entry]) -> list[
         finding.at_most = entry.at_most or 0.0
         if finding.unchecked:
             problems.append(
-                f"known_violations lists {listed}, which nothing judges: "
+                f"the exceptions file lists {listed}, which nothing judges: "
                 f"{finding.unchecked}: remove it from the list"
             )
         elif not finding.over:
             problems.append(
-                f"known_violations lists {listed}, which is {finding.ratio:.3g} "
+                f"the exceptions file lists {listed}, which is {finding.ratio:.3g} "
                 "of its figure: remove it from the list"
             )
         elif entry.at_most is None or finding.ratio > entry.at_most:
             problems.append(
                 f"{listed} is {finding.ratio:.3g} of its figure, more than the "
-                f"{entry.at_most or 0:g} that known_violations accepts: "
+                f"{entry.at_most or 0:g} that the exceptions file accepts: "
                 f"{describe(devices[listed], finding)}"
             )
     for device in report.devices:
         for finding in of(device):
             if finding.over and finding.item not in known:
                 problems.append(
-                    f"{finding.item} is over its figure, which known_violations "
+                    f"{finding.item} is over its figure, which the exceptions file "
                     f"doesn't list on {report.pdk}: {describe(device, finding)}"
                 )
     return problems
@@ -307,25 +307,45 @@ def at_most(finding: _Finding) -> float:
     return math.ceil(round((finding.ratio + margin) * 100, 6)) / 100
 
 
-def to_list(report: _Report, known: Mapping[str, listing.Entry]) -> str:
+def to_list(
+    report: _Report, known: Mapping[str, listing.Entry], target: str = ""
+) -> str:
     """What the target would list to accept every finding over its figure
-    that `known` doesn't accept, by item, with `at_most` (`at_most`), ready
-    to paste into `known_violations`' `hot_carriers`; "" where there is
-    none."""
-    lines = [
-        f'    "{finding.item}": {at_most(finding):g},'
-        for finding in findings(report)
-        if finding.over
-        and (
-            finding.item not in known
-            or finding.ratio > (known[finding.item].at_most or 0)
-        )
-    ]
-    if not lines:
+    that `known` doesn't accept, by item, with `at_most` (`at_most`): new
+    items ready to paste as a `guideline_decline` for `hot_carriers` in its
+    exceptions file (scoped to `target` when given, so pasting into a shared
+    file doesn't collide with sibling targets), and already-listed items
+    whose `at_most` is exceeded under a separate update header; "" where
+    there is none."""
+    new_items: list[str] = []
+    update_items: list[str] = []
+    for finding in findings(report):
+        if not finding.over:
+            continue
+        item_line = f'  item {{ name: "{finding.item}" at_most: {at_most(finding):g} }}'
+        if finding.item not in known:
+            new_items.append(item_line)
+        elif finding.ratio > (known[finding.item].at_most or 0):
+            update_items.append(f'{item_line}  # listed: "{known[finding.item].why}"')
+    if not new_items and not update_items:
         return ""
-    return "\n".join(
-        [f"To accept them, on {report.pdk}, each item and its at_most:", *lines]
-    )
+    lines: list[str] = []
+    if new_items:
+        target_line = [f'  target: "{target}"'] if target else []
+        lines += [
+            f"To accept them on {report.pdk}, in the target's exceptions file:",
+            "guideline_decline {",
+            f'  check: "{CHECK}"',
+            f'  pdk: "{report.pdk}"',
+            *target_line,
+            '  why: "<why>"',
+            *new_items,
+            "}",
+        ]
+    if update_items:
+        lines.append(f"To update existing items for {CHECK} on {report.pdk}:")
+        lines += update_items
+    return "\n".join(lines)
 
 
 def applied(report: _Report) -> tuple[float, float]:

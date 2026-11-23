@@ -15,10 +15,15 @@ and the end pads'.
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import Path
+
+from google.protobuf.message import DecodeError
+from python.runfiles import runfiles
 
 from drc import report_pb2, rules_pb2
+from ledare import exceptions_pb2
 from ledare.layout import cell_pb2
 from ledare.signoff import report_pb2 as signoff_pb2
 from ledare.signoff.drc import drc_report_pb2
@@ -364,29 +369,59 @@ def _ends(outcomes: Sequence[signoff_pb2.EndPadFinding]) -> str:
     )
 
 
-def declines(lines: Sequence[str]) -> dict[str, tuple[dict[str, int], str]]:
-    """Parse `<ID>|<output=count,...>|<why>` with positive exact counts."""
+def _runfile(rlocation: str) -> Path:
+    files = runfiles.Create()
+    located = files.Rlocation(rlocation) if files is not None else None
+    if located is None or not Path(located).exists():
+        raise FileNotFoundError(f"{rlocation} is not in the runfiles")
+    return Path(located)
+
+
+def listed_declines(
+    paths: Sequence[str],
+    *,
+    locate: Callable[[str], Path] = _runfile,
+) -> dict[str, tuple[dict[str, int], str]]:
+    """Read extracted `GuidelineDeclines` binary files into
+    `{guideline: ({output: count}, why)}`."""
     found: dict[str, tuple[dict[str, int], str]] = {}
-    for line in lines:
-        parts = line.split("|", 2)
-        if len(parts) != 3 or not all(part.strip() for part in parts):
-            raise ValueError(f"invalid guideline decline: {line}")
-        name, pinned, why = parts
-        if name in found:
-            raise ValueError(f"duplicate guideline decline: {name}")
-        counts: dict[str, int] = {}
-        for item in pinned.split(","):
-            output, separator, raw = item.partition("=")
-            if (
-                not separator
-                or not output
-                or output in counts
-                or not raw.isdecimal()
-                or int(raw) < 1
-            ):
-                raise ValueError(f"invalid guideline output count: {item}")
-            counts[output] = int(raw)
-        found[name] = (counts, why)
+    for path in paths:
+        message = exceptions_pb2.GuidelineDeclines()
+        try:
+            resolved = locate(path)
+            raw = resolved.read_bytes()
+        except OSError as error:
+            raise ValueError(
+                f"cannot read GuidelineDeclines from {path}: {error}"
+            ) from error
+        try:
+            message.ParseFromString(raw)
+        except DecodeError as error:
+            raise ValueError(
+                f"corrupt GuidelineDeclines in {resolved}: {error}"
+            ) from error
+        for entry in message.declines:
+            name = entry.guideline
+            why = entry.why
+            if not name.strip() or not why.strip() or not entry.outputs:
+                raise ValueError(f"invalid guideline decline in {path}: {name!r}")
+            if name in found:
+                raise ValueError(f"duplicate guideline decline: {name}")
+            counts: dict[str, int] = {}
+            for output in entry.outputs:
+                if (
+                    not output.HasField("name")
+                    or not output.name
+                    or not output.HasField("count")
+                    or output.count < 1
+                    or output.name in counts
+                ):
+                    raise ValueError(
+                        f"invalid guideline output count for {name} in {path}: "
+                        f"{output.name}={output.count}"
+                    )
+                counts[output.name] = output.count
+            found[name] = (counts, why)
     return found
 
 

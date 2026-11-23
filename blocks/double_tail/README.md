@@ -1083,10 +1083,10 @@ On sky130A the block and its authored construction decline TCONOVLP, SkyWater's
 ([pdk_rules.md](../../docs/proposals/done/pdk_rules.md), G22):
 `parameters/sky130A.txtpb` states `no_matched_enclosures` with its reason, so
 its matched devices' cuts keep li's own enclosure, as before G22, and the
-sign-off table's matched cuts' line reads Not OK, accepting them. Drawn by the
-figure, the regions between its matched gates, 0.15 µm long, were 0.43 µm long
-rather than 0.28 µm, the cell 11.95 × 16.175 µm (193.3 µm², 12.6 % more; the
-authored construction's 182.5 µm², 2.5 % more), and after layout its worst
+sign-off table's matched cuts' line reads Not followed, accepting them. Drawn by
+the figure, the regions between its matched gates, 0.15 µm long, were 0.43 µm
+long rather than 0.28 µm, the cell 11.95 × 16.175 µm (193.3 µm², 12.6 % more;
+the authored construction's 182.5 µm², 2.5 % more), and after layout its worst
 decision took 521 ps against the 500 ps that its use then allowed, at three of
 its 60 conditions, and 1.366 pJ against 1.33 pJ, at one (the authored
 construction's 522 ps and 1.372 pJ). These historical figures fit the revised

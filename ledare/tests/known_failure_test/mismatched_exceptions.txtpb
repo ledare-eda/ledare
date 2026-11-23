@@ -1,0 +1,101 @@
+# proto-file: ledare/exceptions.proto
+# proto-message: ledare.Exceptions
+
+target: "mismatched"
+
+unchecked {
+  check: "electromigration"
+  why: "a test block, whose spec refuses DC states, with $ and | and ' in its "
+       "reason"
+}
+
+unchecked {
+  check: "voltages"
+  why: "a test block, whose spec refuses DC states and activities, with $ and "
+       "| and ' in its reason as well"
+}
+
+unchecked {
+  check: "poly_currents"
+  why: "a test block, whose spec refuses DC states and activities, with $ and "
+       "| and ' in its reason as well"
+}
+
+unchecked {
+  check: "narrow_poly"
+  why: "a test block, whose spec refuses DC states and activities, with $ and "
+       "| and ' in its reason as well"
+}
+
+unchecked {
+  check: "hot_carriers"
+  why: "a test block, whose spec refuses DC states and activities, with $ and "
+       "| and ' in its reason as well"
+}
+
+unchecked {
+  check: "drops"
+  why: "a test block, whose spec refuses DC states, with $ and | and ' in its "
+       "reason too"
+}
+
+known_violation {
+  check: "matching"
+  pdk: "gf180mcuD"
+  why: "a test of known mismatches: the pair's halves side by side"
+  item { name: "M2/M1: common centroid" }
+}
+
+known_violation {
+  check: "matching"
+  pdk: "gf180mcuD"
+  why: "the pair shares its source, between its halves"
+  item { name: "M2/M1: current direction" }
+}
+
+known_violation {
+  check: "matching"
+  pdk: "gf180mcuD"
+  why: "nothing beside the row's ends"
+  item { name: "M2/M1: dummies" }
+}
+
+known_violation {
+  check: "matching"
+  pdk: "gf180mcuD"
+  why: "the same as common centroid, with $ and | and ' in its reason"
+  item { name: "M2/M1: interdigitation" }
+}
+
+known_violation {
+  check: "symmetry"
+  pdk: "gf180mcuD"
+  why: "side by side, the halves' drains couple unalike to the source they "
+       "share"
+  item { name: "M2/M1: same coupling" }
+}
+
+guideline_decline {
+  check: "matching"
+  pdk: "gf180mcuD"
+  why: "a test of known mismatches at the least length"
+  item { name: "M2/M1: non-minimum size" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  why: "a fixture whose subject isn't the butted taps"
+  item { name: "M1" }
+  item { name: "M2" }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "gf180mcuD"
+  why: "the lowering finds no room for a second cut at their vias"
+  item { name: "a: via1" at_most: 1 }
+  item { name: "a: via2" at_most: 1 }
+  item { name: "b: via1" at_most: 1 }
+  item { name: "b: via2" at_most: 1 }
+}

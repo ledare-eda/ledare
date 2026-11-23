@@ -161,7 +161,7 @@ def item(net: str, layer: str) -> str:
     return f"{net}: {layer}"
 
 
-def _wires(entries: Mapping[str, listing.Entry]) -> dict[tuple[str, str], Known]:
+def wires_of(entries: Mapping[str, listing.Entry]) -> dict[tuple[str, str], Known]:
     """The check's entries, by item, by net and layer."""
     found: dict[tuple[str, str], Known] = {}
     for listed, entry in entries.items():
@@ -175,21 +175,24 @@ def _wires(entries: Mapping[str, listing.Entry]) -> dict[tuple[str, str], Known]
     return found
 
 
-def known_wires(arguments: Sequence[str]) -> dict[tuple[str, str], Known]:
-    """`--known` arguments, the target's entries of `known_violations` for
-    the check, "electromigration|<net>: <layer>|<at_most>|<why>"
-    (ledare/listing.py), by net and layer."""
-    return _wires(pool_reading.known(arguments, CHECK))
-
-
-def known_children(arguments: Sequence[str]) -> dict[str, dict[tuple[str, str], Known]]:
-    """What each child's own target lists for the check, from `--known-child`
-    arguments, "<target>|electromigration|<net>: <layer>|<at_most>|<why>",
-    by the child's target, then the net as the child names it and the
+def known_wires(listed: Sequence[str]) -> dict[tuple[str, str], Known]:
+    """`--listed` arguments, the target's entries for the check, by net and
     layer."""
+    entries, _ = pool_reading.read(listed, CHECK)
+    return wires_of(entries)
+
+
+def known_children(
+    listed: Sequence[str],
+) -> dict[str, dict[tuple[str, str], Known]]:
+    """What each child's own target lists for the check, from `--listed-child`
+    arguments, by the child's target, then the net as the child names it and
+    the layer."""
+    listed_entries, _ = listing.listed_children(listed, (CHECK,))
     return {
-        target: _wires(checks[CHECK])
-        for target, checks in listing.known_children(arguments, (CHECK,)).items()
+        target: wires
+        for target, checks in listed_entries.items()
+        if (wires := wires_of(checks[CHECK]))
     }
 
 

@@ -1,0 +1,287 @@
+# proto-file: ledare/exceptions.proto
+# proto-message: ledare.Exceptions
+
+target: "cut"
+target: "cut_nested"
+target: "cut_paired"
+target: "cut_paired_nested"
+target: "cut_turned"
+target: "cut_upright"
+
+unchecked {
+  check: "electromigration"
+  why: "a fixture of the subcells' chains, which simulates nothing: its spec "
+       "declares no DC state and no activity"
+}
+
+unchecked {
+  check: "voltages"
+  why: "a fixture of the subcells' chains, which simulates nothing: its spec "
+       "declares no DC state and no activity"
+}
+
+unchecked {
+  check: "poly_currents"
+  why: "a fixture of the subcells' chains, which simulates nothing: its spec "
+       "declares no DC state and no activity"
+}
+
+unchecked {
+  check: "narrow_poly"
+  why: "a fixture of the subcells' chains, which simulates nothing: its spec "
+       "declares no DC state and no activity"
+}
+
+unchecked {
+  check: "hot_carriers"
+  why: "a fixture of the subcells' chains, which simulates nothing: its spec "
+       "declares no DC state and no activity"
+}
+
+known_violation {
+  check: "matching"
+  target: "cut_turned"
+  why: "a fixture of subcells turned a quarter, whose matched group stands in "
+       "two of them, one turned, so that its gates run two ways"
+  item { name: "M3/M2: gate direction" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "cut"
+  target: "cut_nested"
+  target: "cut_turned"
+  why: "its two fingers put a source at each end of its row, where no tap "
+       "butts it; the guard ring around it ties its body instead"
+  item { name: "M1" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "cut_upright"
+  why: "a fixture of a turned subcell's rail, whose subject isn't the butted "
+       "taps"
+  item { name: "M1" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "cut_paired"
+  target: "cut_paired_nested"
+  why: "a fixture of the cut's symmetry, whose load butts no tap at its row's "
+       "ends: the rows' butting of that row draws its li closer than li.3 "
+       "allows on sky130A"
+  item { name: "M3" }
+  item { name: "M4" }
+}
+
+guideline_decline {
+  check: "source_tap_distance"
+  pdk: "gf180mcuD"
+  target: "cut_paired"
+  target: "cut_paired_nested"
+  why: "a fixture of the cut's symmetry, whose input pair's sources on tail "
+       "stand below the tracks over their row, its tap rail above those"
+  item { name: "M1" }
+  item { name: "M2" }
+}
+
+guideline_decline {
+  check: "source_tap_distance"
+  pdk: "gf180mcuD"
+  target: "cut_turned"
+  why: "a fixture of subcells turned a quarter, whose source on n stands below "
+       "the track over its row, its tap rail below that"
+  item { name: "M2" }
+  item { name: "M3" }
+}
+
+guideline_decline {
+  check: "guard_rings"
+  pdk: "gf180mcuD"
+  target: "cut"
+  target: "cut_nested"
+  target: "cut_turned"
+  why: "the ring's m1 is as narrow as the rows draw a ring's, which the "
+       "fixture doesn't widen into the room beside it"
+  item { name: "both/ringed/ring_top: bottom width" target: "cut_nested" }
+  item { name: "both/ringed/ring_top: left width" target: "cut_nested" }
+  item { name: "both/ringed/ring_top: right width" target: "cut_nested" }
+  item {
+    name: "ringed/ring_top: bottom width"
+    target: "cut"
+    target: "cut_turned"
+  }
+  item {
+    name: "ringed/ring_top: left width"
+    target: "cut"
+    target: "cut_turned"
+  }
+  item {
+    name: "ringed/ring_top: right width"
+    target: "cut"
+    target: "cut_turned"
+  }
+}
+
+guideline_decline {
+  check: "guard_rings"
+  pdk: "gf180mcuD"
+  target: "cut"
+  target: "cut_nested"
+  target: "cut_turned"
+  why: "the ring has room for another row of contacts beside its right side, "
+       "which the fixture leaves"
+  item { name: "both/ringed/ring_top: right room" target: "cut_nested" }
+  item {
+    name: "ringed/ring_top: right room"
+    target: "cut"
+    target: "cut_turned"
+  }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "gf180mcuD"
+  target: "cut_turned"
+  why: "a fixture of subcells turned a quarter, which states every net's cuts "
+       "single"
+  item { name: "d1: via1" at_most: 1 }
+  item { name: "d1: via2" at_most: 1 }
+  item { name: "d1: via3" at_most: 2 }
+  item { name: "d2: via1" at_most: 1 }
+  item { name: "d2: via2" at_most: 1 }
+  item { name: "d2: via3" at_most: 2 }
+  item { name: "d: contact" at_most: 1 }
+  item { name: "d: via1" at_most: 1 }
+  item { name: "d: via2" at_most: 1 }
+  item { name: "d: via3" at_most: 2 }
+  item { name: "g: contact" at_most: 2 }
+  item { name: "g: via1" at_most: 3 }
+  item { name: "g: via2" at_most: 3 }
+  item { name: "g: via3" at_most: 8 }
+  item { name: "n: via1" at_most: 2 }
+  item { name: "n: via2" at_most: 2 }
+  item { name: "n: via3" at_most: 4 }
+  item { name: "s: contact" at_most: 2 }
+  item { name: "s: via1" at_most: 4 }
+  item { name: "s: via2" at_most: 4 }
+  item { name: "s: via3" at_most: 5 }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "gf180mcuD"
+  target: "cut"
+  target: "cut_nested"
+  why: "a fixture of the subcells' chains, which states every net's cuts single"
+  item { name: "d: contact" at_most: 2 }
+  item { name: "d: via1" at_most: 2 }
+  item { name: "d: via2" at_most: 2 }
+  item { name: "d: via3" at_most: 4 }
+  item { name: "g: via1" at_most: 1 }
+  item { name: "g: via2" at_most: 1 }
+  item { name: "g: via3" at_most: 4 }
+  item { name: "s: contact" at_most: 3 }
+  item { name: "s: via1" at_most: 3 }
+  item { name: "s: via2" at_most: 3 }
+  item { name: "s: via3" at_most: 4 }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "gf180mcuD"
+  target: "cut_upright"
+  why: "a fixture of a turned subcell's upright rail, which states its cuts of "
+       "d and g single"
+  item { name: "d: via1" at_most: 1 }
+  item { name: "d: via2" at_most: 1 }
+  item { name: "d: via3" at_most: 1 }
+  item { name: "g: contact" at_most: 1 }
+  item { name: "g: via1" at_most: 1 }
+  item { name: "g: via2" at_most: 1 }
+  item { name: "g: via3" at_most: 1 }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "sky130A"
+  target: "cut_turned"
+  why: "a fixture of subcells turned a quarter, which states every net's cuts "
+       "single"
+  item { name: "d1: mcon" at_most: 1 }
+  item { name: "d1: via1" at_most: 1 }
+  item { name: "d1: via2" at_most: 1 }
+  item { name: "d1: via3" at_most: 2 }
+  item { name: "d2: mcon" at_most: 1 }
+  item { name: "d2: via1" at_most: 1 }
+  item { name: "d2: via2" at_most: 1 }
+  item { name: "d2: via3" at_most: 2 }
+  item { name: "d: mcon" at_most: 1 }
+  item { name: "d: via1" at_most: 1 }
+  item { name: "d: via2" at_most: 1 }
+  item { name: "d: via3" at_most: 2 }
+  item { name: "g: mcon" at_most: 3 }
+  item { name: "g: via1" at_most: 3 }
+  item { name: "g: via2" at_most: 3 }
+  item { name: "g: via3" at_most: 8 }
+  item { name: "n: mcon" at_most: 2 }
+  item { name: "n: via1" at_most: 2 }
+  item { name: "n: via2" at_most: 2 }
+  item { name: "n: via3" at_most: 4 }
+  item { name: "s: mcon" at_most: 2 }
+  item { name: "s: via1" at_most: 4 }
+  item { name: "s: via2" at_most: 4 }
+  item { name: "s: via3" at_most: 6 }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "sky130A"
+  target: "cut"
+  target: "cut_nested"
+  why: "a fixture of the subcells' chains, which states every net's cuts single"
+  item { name: "d: mcon" at_most: 2 }
+  item { name: "d: via1" at_most: 2 }
+  item { name: "d: via2" at_most: 2 }
+  item { name: "d: via3" at_most: 4 }
+  item { name: "g: mcon" at_most: 1 }
+  item { name: "g: via1" at_most: 1 }
+  item { name: "g: via2" at_most: 1 }
+  item { name: "g: via3" at_most: 4 }
+  item { name: "s: mcon" at_most: 3 }
+  item { name: "s: via1" at_most: 3 }
+  item { name: "s: via2" at_most: 3 }
+  item { name: "s: via3" at_most: 4 }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "sky130A"
+  target: "cut_upright"
+  why: "a fixture of a turned subcell's upright rail, which states its cuts of "
+       "d and g single"
+  item { name: "d: via1" at_most: 1 }
+  item { name: "d: via2" at_most: 1 }
+  item { name: "d: via3" at_most: 1 }
+  item { name: "g: mcon" at_most: 1 }
+  item { name: "g: via1" at_most: 1 }
+  item { name: "g: via2" at_most: 1 }
+  item { name: "g: via3" at_most: 1 }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "sky130A"
+  target: "cut_paired"
+  target: "cut_paired_nested"
+  why: "a fixture of the cut's symmetry, each of whose rows' contacts holds "
+       "one mcon between li and m1"
+  item { name: "outn: mcon" at_most: 2 }
+  item { name: "outp: mcon" at_most: 2 }
+  item { name: "tail: mcon" at_most: 4 }
+  item { name: "vss: mcon" at_most: 3 }
+}

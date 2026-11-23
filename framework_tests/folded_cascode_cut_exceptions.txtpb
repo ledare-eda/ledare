@@ -1,0 +1,224 @@
+# proto-file: ledare/exceptions.proto
+# proto-message: ledare.Exceptions
+
+target: "folded_cascode_cut"
+
+unchecked {
+  check: "electromigration"
+  why: "Ledare's specimen of subcells, which simulates nothing: it has no "
+       "spec, which would declare its DC states and its activity"
+}
+
+unchecked {
+  check: "voltages"
+  why: "Ledare's specimen of subcells, which simulates nothing: it has no "
+       "spec, which would declare its DC states and its activity"
+}
+
+unchecked {
+  check: "poly_currents"
+  why: "Ledare's specimen of subcells, which simulates nothing: it has no "
+       "spec, which would declare its DC states and its activity"
+}
+
+unchecked {
+  check: "narrow_poly"
+  why: "Ledare's specimen of subcells, which simulates nothing: it has no "
+       "spec, which would declare its DC states and its activity"
+}
+
+unchecked {
+  check: "hot_carriers"
+  why: "Ledare's specimen of subcells, which simulates nothing: it has no "
+       "spec, which would declare its DC states and its activity"
+}
+
+unchecked {
+  check: "drops"
+  why: "Ledare's specimen of subcells, which simulates nothing: it has no "
+       "spec, which would declare its DC states and its activity"
+}
+
+known_violation {
+  check: "matching"
+  pdk: "gf180mcuD"
+  why: "the layout puts no dummies at its rows' ends, as the block's doesn't "
+       "(its BUILD's _DUMMIES)"
+  item { name: "M0/MB3: dummies" }
+  item { name: "M1/M2: dummies" }
+  item { name: "M3/M4/MB1: dummies" }
+  item { name: "M3/M4: dummies" }
+  item { name: "M9/M10: dummies" }
+  item { name: "MB1/MB2: dummies" }
+}
+
+known_violation {
+  check: "matching"
+  pdk: "gf180mcuD"
+  why: "the devices stand where the block's diagram stands them, as its BUILD "
+       "lists it of the block"
+  item { name: "M0/MB3: same diffusion lengths" }
+  item { name: "M0/MB3: same wiring" }
+  item { name: "M3/M4/MB1: interdigitation" }
+  item { name: "M3/M4/MB1: same diffusion lengths" }
+  item { name: "M3/M4/MB1: same metal" }
+  item { name: "M3/M4/MB1: same wiring" }
+  item { name: "MB1/MB2: interdigitation" }
+  item { name: "MB1/MB2: same diffusion lengths" }
+  item { name: "MB1/MB2: same wiring" }
+}
+
+known_violation {
+  check: "matching"
+  pdk: "gf180mcuD"
+  why: "this layout's straps on m4, the ports' pins over the cell's height, "
+       "cross M0's gates in nmos_fold, whose same_metal holds its own metal "
+       "alone; this layout states no same_metal of the group at \"equal\", "
+       "which the lowering refuses: its straps and its wires' vias' pads on "
+       "nmos_fold's pins of ibias, inn and inp can't all stand so as to cross "
+       "MB3's gates as much as M0's (folded_cascode_cut.stk's note)"
+  item { name: "M0/MB3: same metal" }
+}
+
+known_violation {
+  check: "matching"
+  pdk: "gf180mcuD"
+  why: "nmos_fold's columns on m3 of ibias, out, vdd, vss and x, and this "
+       "layout's straps on m4 of ibias, the inputs, out, vdd, vss and x, stand "
+       "over the input pair's gates, 42.4 % of each one's gate area, as the "
+       "block's straps do on m3 (its BUILD's _QUAD_METAL)"
+  item { name: "M1/M2: no unrelated conductors" }
+}
+
+known_violation {
+  check: "matching"
+  pdk: "gf180mcuD"
+  why: "nmos_fold's columns on m3 of bp, the folding nodes, the inputs and "
+       "vdd, and this layout's straps on m4 of the inputs, out, vdd and x, "
+       "stand over the sinks' gates, 18.8 % of each one's gate area, as the "
+       "block's columns do (its BUILD's _QUAD_METAL)"
+  item { name: "M3/M4: no unrelated conductors" }
+}
+
+known_violation {
+  check: "matching"
+  pdk: "gf180mcuD"
+  why: "pmos_load's column of out on m3, and this layout's straps of ibias and "
+       "out on m4, stand over the mirror's gates, 10.8 % of M10's gate area "
+       "and 5.25 % of M9's, as the block's straps do (its BUILD's _QUAD_METAL)"
+  item { name: "M9/M10: no unrelated conductors" }
+}
+
+known_violation {
+  check: "symmetry"
+  pdk: "gf180mcuD"
+  why: "x, the mirror's diode, is M7's drain, on M9's side, and has no mirror "
+       "image, as in the block (its BUILD's known_violations): M9's drain "
+       "couples 0.871 fF per finger to x, M10's 0.246"
+  item { name: "M9/M10: same coupling" }
+}
+
+known_violation {
+  check: "symmetry"
+  pdk: "gf180mcuD"
+  why: "bp couples 1.03 fF to inn and 0.906 fF to inp, where the block couples "
+       "it 0.447 and 0.441 fF: the input crossing, a half turn, stands inn's "
+       "long m2 run 0.56 um nearer bp's track than inp's, 2.685 against 3.245 "
+       "um, as the block's does, but nmos_fold's own solve draws those runs "
+       "11.86 um long, where the block's are 7.05, and the crossing's free "
+       "ends below them, mirror images, 1.74 um long, where the block's are "
+       "4.33, so that bp sees more of the half turn's difference; no statement "
+       "holds the runs' lengths, the free ends' being the lowering's. The "
+       "straps' standing off MB2's gates adds 0.338 fF of bp's coupling to "
+       "each input, 0.676 fF over the two, and leaves the difference at 0.128 "
+       "fF; folded_cascode_cut_test holds the difference, and no spec measures "
+       "the loading, as the specimen has none"
+  item { name: "capacitance between bp and inn" }
+}
+
+guideline_decline {
+  check: "well_bias"
+  pdk: "gf180mcuD"
+  why: "the input pair's bulk is its source, tail, as the block's schematic "
+       "draws it (blocks/folded_cascode/README.md, Design)"
+  item { name: "M1" }
+  item { name: "M2" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  why: "its row stands beside a row of its own implant, as in the block's "
+       "diagram, and a butted row stands beside no row of its implant, whose "
+       "band the taps' implant would cut (proposals/done/pdk_rules.md, G3)"
+  item { name: "M1" }
+  item { name: "M10" }
+  item { name: "M2" }
+  item { name: "M3" }
+  item { name: "M4" }
+  item { name: "M9" }
+  item { name: "MB6" }
+  item { name: "MB9" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  why: "its sink2 row, butted, gives ibias three gate contacts where the "
+       "block's diagram joins one"
+  item { name: "MB1" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  why: "its tail row, of PMOS, stands beside the substrate's tap row vss_tail, "
+       "p+ beside p+, and a butted row stands beside no row of its implant"
+  item { name: "MB4" }
+}
+
+guideline_decline {
+  check: "source_tap_distance"
+  pdk: "gf180mcuD"
+  why: "the NMOS cascodes' row turns its sources and drains up to the vss_mid "
+       "tap row above it, and the tracks of the fold's nodes, x, out and the "
+       "bias nodes stand in the gap, which the lowering widens for them; "
+       "GF180MCU's latch-up tap distance (LU.3 and LU.4, DF.13 and DF.14) "
+       "still holds every point of its diffusion, which tap_distance checks"
+  item { name: "M5" }
+  item { name: "M6" }
+  item { name: "MB5" }
+}
+
+guideline_decline {
+  check: "source_tap_distance"
+  pdk: "gf180mcuD"
+  why: "the PMOS cascodes' row turns its gates down to the vdd_mid tap row "
+       "below it, and bpc's gate track stands between them, which the lowering "
+       "widens the gap for; GF180MCU's latch-up tap distance (LU.3 and LU.4, "
+       "DF.13 and DF.14) still holds every point of its diffusion, which "
+       "tap_distance checks"
+  item { name: "M7" }
+  item { name: "M8" }
+  item { name: "MB7" }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "gf180mcuD"
+  why: "a single cut that the block's diagram states, by `cuts = \"one\"` or "
+       "`single_cuts`, which the subcells state alike, for the reasons that "
+       "the block's BUILD gives (_REDUNDANT_CUT_DECLINES)"
+  item { name: "f1: via1" at_most: 2 }
+  item { name: "f1: via2" at_most: 2 }
+  item { name: "f2: via1" at_most: 2 }
+  item { name: "f2: via2" at_most: 2 }
+  item { name: "ibias: via2" at_most: 2 }
+  item { name: "nb: contact" at_most: 2 }
+  item { name: "nb: via1" at_most: 4 }
+  item { name: "p1: via1" at_most: 1 }
+  item { name: "p2: via1" at_most: 1 }
+  item { name: "tail: via1" at_most: 2 }
+  item { name: "vss: contact" at_most: 2 }
+  item { name: "vss: via1" at_most: 13 }
+}

@@ -154,6 +154,7 @@ py_test(
         ":matching_rules",
         ":matching_wiring",
         "//ledare:child",
+        "//ledare:exceptions_py_pb2",
         "//ledare:parameters_py_pb2",
         "//ledare:units",
         "//ledare/circuit:circuit_py_pb2",

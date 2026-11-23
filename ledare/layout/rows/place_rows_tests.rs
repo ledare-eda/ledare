@@ -523,8 +523,8 @@ fn parameters_that_state_single_cuts_are_refused_before_the_rows_are_placed() {
         place(&pair(), &Declarations::default(), Some(stated), Vec::new()),
         Err(Failed::Refused(format!(
             "{BLOCK}: its parameters state single cuts (`single_cuts`), but it draws from its \
-             stick diagram, which states them itself, their reasons given in its BUILD \
-             (`guideline_declines`' `redundant_cuts`): remove them from its parameters"
+             stick diagram, which states them itself, their reasons given in its exceptions file \
+             (`guideline_decline` for `redundant_cuts`): remove them from its parameters"
         )))
     );
 }

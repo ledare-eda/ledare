@@ -2,7 +2,6 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_test")
-load("//blocks:butted_taps.bzl", "unbutted")
 load("//ledare:ledare.bzl", "ledare_block", "spec_of_data")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/spec/measurements:measurement.bzl", "ledare_measurement")
@@ -167,38 +166,6 @@ py_test(
     ],
 )
 
-# The bank, in rows of three units: a row's centre unit straddles the axis
-# and is its own image, so the unit outputs, each other's images, can only
-# be end units (README.md, Matching).
-_DISPERSION = "with three units a row, a row's centre unit straddles the axis and is its own image, so M1 and M2, each other's images, can only be end units, and the members that have the centre units have smaller second moments along x, wherever the reference is; another arrangement of the units in the rows, not of the reference, would be needed"
-
-_DIFFUSION = "the reference is centre units only and outa, outb and outc end units only, which have less diffusion beyond their outer gates; with three units a row, M1 and M2 can only be end units"
-
-# The outputs' drains, of 4, 4, 8 and 16 fingers, each collected and fed
-# to its column.
-_COUPLING = "each output's drains are collected and fed to its column on wiring whose length doesn't follow its number of fingers, so per finger the outputs couple unalike to vss and ibias, which a ratioed group's members can't be wired alike for short of wiring every unit alike (README.md, Matching)"
-
-_COLLECTOR_METAL = "the middle pair has mirrored bias and ground collectors to balance the unit outputs' surroundings; these add more m2 over M0, M1 and M2 than over M3 and M4 (README.md, Matching); equal coverage across the whole ratioed bank remains a geometric shortfall"
-
-# The devices at its rows' outer ends whose sources are on their bodies,
-# which the butted taps' check finds on gf180mcuD (GF180MCU's LU.8), and
-# why the block doesn't butt them there (blocks/butted_taps.bzl).
-_UNBUTTED = {
-    "M1": {"why": "its units' row stands beside its facing row, as the array's rows stand in pairs (r5 and r4, r3 and r2, r1 and r0), NMOS beside NMOS, and a butted row stands beside no row of its implant, whose band the taps' implant would cut (proposals/done/pdk_rules.md, G3)"},
-    "M2": {"why": "its units' row stands beside its facing row, as the array's rows stand in pairs (r5 and r4, r3 and r2, r1 and r0), NMOS beside NMOS, and a butted row stands beside no row of its implant, whose band the taps' implant would cut (proposals/done/pdk_rules.md, G3)"},
-    "M3": {"why": "its units' row stands beside its facing row, as the array's rows stand in pairs (r5 and r4, r3 and r2, r1 and r0), NMOS beside NMOS, and a butted row stands beside no row of its implant, whose band the taps' implant would cut (proposals/done/pdk_rules.md, G3)"},
-    "M4": {"why": "its units' row stands beside its facing row, as the array's rows stand in pairs (r5 and r4, r3 and r2, r1 and r0), NMOS beside NMOS, and a butted row stands beside no row of its implant, whose band the taps' implant would cut (proposals/done/pdk_rules.md, G3)"},
-}
-
-# The gates' wiring to ibias's pin, which each row collects on m2 and feeds
-# right to ibias's column, right of the array between its shields.
-_GATE_WIRING = "each row collects its gates on m2 and feeds them right to ibias's column, right of the array between its shields, so a gate's wiring to the pin depends on its row and its place along it: %s; no current crosses the gates, and their same drops are within the symmetry test's limits"
-
-# On sky130A the gates are within the same wiring's 10 %, 8.58 % apart.
-_GATE_OHMS = {
-    "gf180mcuD": "M0's 6.83 ohms a finger, M1's and M2's 8.75, M3's 16.8 and M4's 16.3",
-}
-
 # The bank's bench and spec as data (docs/bench_format.md), which the runner
 # checks it against (ledare/spec/runner): its own OutputRatios of the
 # outputs at the middle of their range, OutputCompliance of them swept to
@@ -222,23 +189,7 @@ _SPEC_OF_DATA = spec_of_data(
 ledare_block(
     name = "mirror_bank",
     srcs = [],
-    guideline_declines = unbutted({}, _UNBUTTED),
-    # See README.md, "Matching".
-    known_violations = {
-        pdk: {
-            "matching": {
-                "M0/M1/M2/M3/M4: dispersion": {"why": _DISPERSION},
-                "M0/M1/M2/M3/M4: same diffusion lengths": {"why": _DIFFUSION},
-                "M0/M1/M2/M3/M4: same metal": {"why": _COLLECTOR_METAL},
-            } | ({
-                "M0/M1/M2/M3/M4: same wiring": {"why": _GATE_WIRING % _GATE_OHMS[pdk]},
-            } if pdk in _GATE_OHMS else {}),
-            "symmetry": {
-                "M0/M1/M2/M3/M4: same coupling": {"why": _COUPLING},
-            },
-        }
-        for pdk in _PARAMETERS_FILES
-    },
+    exceptions = "mirror_bank_exceptions.txtpb",
     layout = "mirror_bank.stk",
     parameters_files = _PARAMETERS_FILES,
     parameters_type = "blocks.mirror_bank.MirrorBankParameters",

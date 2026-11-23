@@ -2,7 +2,7 @@
 share of their verdicts, the electromigration check's own, the voltage
 check's, the resistor currents', the high-voltage wells', the poly checks',
 the hot carrier check's and the diode bias check's: what the target lists
-for a check, from the test's arguments (`known`, `opted_out`); the verdict
+for a check, from the test's `--listed` arguments (`read`); the verdict
 on a target's opt-out, by the check's key, what it reads and whether the
 block has what the check holds (`opt_out_problem`); and the verdict where
 the opt-out or the block's want of what the check holds decides it
@@ -18,17 +18,13 @@ from typing import Protocol
 from ledare import listing
 
 
-def known(arguments: Sequence[str], check: str) -> dict[str, listing.Entry]:
-    """`--known` arguments, the target's entries of `known_violations` for
-    `check`, "<check>|<item>|<at_most>|<why>", by item."""
-    return listing.known(arguments, (check,))[check]
-
-
-def opted_out(arguments: Sequence[str], check: str) -> str:
-    """Why the target's `unchecked` says that `check` has nothing to read,
-    from `--unchecked` arguments, "<check>|<why>"; "" where it doesn't name
-    the check."""
-    return listing.unchecked(arguments, (check,)).get(check, "")
+def read(
+    listed_arguments: Sequence[str],
+    check: str,
+) -> tuple[dict[str, listing.Entry], str]:
+    """`(entries, no_check)` for `check` from extracted `--listed` arguments."""
+    listed_entries, listed_unchecked = listing.listed(listed_arguments, (check,))
+    return listed_entries[check], listed_unchecked.get(check, "")
 
 
 class Declared(Protocol):

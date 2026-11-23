@@ -51,13 +51,8 @@ ledare_block(
     srcs = [
         "kicked.py",
     ],
+    exceptions = "kicked_exceptions.txtpb",
     generator = "kicked:kicked",
-    guideline_declines = {"sky130A": {"redundant_cuts": {
-        "b: mcon": {
-            "at_most": 2,
-            "why": "the least NMOS's source and drain hold one cut each",
-        },
-    }}},
     layout_py = "kicked:kicked_layout",
     parameters = {"sky130A": {
         "l": {"um": 0.15},
@@ -99,9 +94,13 @@ check_arguments_test(
         "voltages",
         "--report=_main/ledare/tests/transient_figures_test/kicked_sky130A_voltages_report.binpb",
         "--block=//ledare/tests/transient_figures_test:kicked",
+        "--listed=voltages|_main/ledare/tests/transient_figures_test/kicked_exceptions/sky130A/voltages.binpb",
         "--transient-figure=sky130A|core|1.1|0.3|" + _WHY,
     ],
-    files = ["--report"],
+    files = [
+        "--listed",
+        "--report",
+    ],
     target_under_test = ":kicked_sky130A_voltages_arguments",
 )
 

@@ -249,25 +249,23 @@ load, `_LOAD` in `blocks/buffer/BUILD.bazel`, which the buffer and its second
 stage, declared beside it, both take. A file that declares requirements lives in
 the `requirements/` directory of the block whose use it states, beside that
 block's requirement files: the SAR ADC's budget, as the converter is no block
-yet, with the capacitor array that it is for. A file of reasons that several
-blocks' listings share lives in `blocks`, as no one block owns it:
-`blocks/voltages.bzl`, whose `excursions` gives the nodes that the switching
-blocks list their reasons (verification.md, "A switching block lists each node
-that its activities kick past a rail, ..."). Values compose by plain dicts and
-small functions, such as one for a shared default, with nothing like GCL's
-inheritance or late binding, so that a value is what its dict says; a wrong one
-fails when the block's parameters or requirements are built, naming its field's
-path. Sizing, a value that a designer's rule computes from others, is block
-code: Starlark is a full language, but the purity lint, ty and the tests check
-Python, and a generator, a spec or an optimizer computes sizes there. Such a
-file states its load `visibility()` as the packages of `//blocks:users`, from
-`blocks/users.bzl`, which the package group takes too. *Rejected:* sizing logic
-in Starlark (nothing checks it as block code is checked, and it would compute
-what an optimizer is to search); a Python module that the specs import, as
-`sar_adc.py` was (specs.md); the users listed in each file (a copy of the
-package group, which could drift from it); the file beside the package's BUILD
-file, as the SAR ADC's first was (it declares requirements, which a block keeps
-in `requirements/`).
+yet, with the capacitor array that it is for. A shared value that no one block
+owns lives in `blocks`: `blocks/voltages.bzl` holds `LOGIC_TRANSIENT_FIGURES`,
+the logic blocks' own figure for their core devices' transients. Values compose
+by plain dicts and small functions, such as one for a shared default, with
+nothing like GCL's inheritance or late binding, so that a value is what its dict
+says; a wrong one fails when the block's parameters or requirements are built,
+naming its field's path. Sizing, a value that a designer's rule computes from
+others, is block code: Starlark is a full language, but the purity lint, ty and
+the tests check Python, and a generator, a spec or an optimizer computes sizes
+there. Such a file states its load `visibility()` as the packages of
+`//blocks:users`, from `blocks/users.bzl`, which the package group takes too.
+*Rejected:* sizing logic in Starlark (nothing checks it as block code is
+checked, and it would compute what an optimizer is to search); a Python module
+that the specs import, as `sar_adc.py` was (specs.md); the users listed in each
+file (a copy of the package group, which could drift from it); the file beside
+the package's BUILD file, as the SAR ADC's first was (it declares requirements,
+which a block keeps in `requirements/`).
 
 **A block's name is a rule that forwards its code and returns LedareBlockInfo.**
 `ledare_block`'s `name` (`name_library` where an unfinished block's `name` fails
@@ -609,16 +607,17 @@ is chosen when BUILD files load: the targets' names, the block's processes and
 whether it has a layout, which decide which targets exist, whether it has a
 spec, which a block may lack and without which it has no spec checks and no
 sweep, and can't be used (specs.md, "A block may lack a spec; ..."), the spec
-checks' shards, the layout's tests' size, the qualification table, and what the
-block lists that marks it unfinished, which `name` and `name_<pdk>_gds` fail
-with (`unfinished` in ledare/listing.bzl); no listing tags a test manual. A
-parent's children are in its LedareBlockInfo, which its children test reads, and
-from which a variant's parameters are built (schematics.md, "A parent names its
-children's targets, ..."). A variant's checks are made in any package from its
-target and whether its block has a layout, which no other package can read of
-the block, so the variant states it (`has_layout`), and its parameters and
-requirements check it against the block's provider ("A variant is made from its
-block's target, ...", below). Beside checking its attributes, `ledare_block`
+checks' shards, the layout's tests' size, the qualification table, and
+`unfinished`, the processes on which the target's exceptions file lists what
+marks it unfinished (which `name_exceptions` holds equal to the file, and with
+which `name` and `name_<pdk>_gds` fail, naming the file); no listing tags a test
+manual. A parent's children are in its LedareBlockInfo, which its children test
+reads, and from which a variant's parameters are built (schematics.md, "A parent
+names its children's targets, ..."). A variant's checks are made in any package
+from its target and whether its block has a layout, which no other package can
+read of the block, so the variant states it (`has_layout`), and its parameters
+and requirements check it against the block's provider ("A variant is made from
+its block's target, ...", below). Beside checking its attributes, `ledare_block`
 itself makes only what a variant makes another way, or not at all: the block's
 code (`name_code`) and the binaries that run it in build actions, the layout
 generator, `name_merged_parameters`, `name_requirements_check`,
@@ -651,7 +650,7 @@ forwards that target as a block's forwards its code, so that a parent imports
 the block's code through the variant, and returns LedareBlockInfo with the
 block's entry points (generator, spec, layout generator), binaries and children,
 read from the block's provider, and the variant's own label, processes, built
-files and known mismatches. Its built files, `name_<pdk>_parameters` and
+files and extracted exceptions. Its built files, `name_<pdk>_parameters` and
 `_requirements`, are rules that run the block's binaries from the provider over
 the block's built files: `_block_parameters`, the parent's rule, given the
 block, which passes the block's children, so that their fields are filled in
@@ -662,47 +661,49 @@ no code, binaries or purity test of its own, and in another package it depends
 on the block's targets, never on its sources. What BUILD files choose when they
 load is the variant's own, as they can't read another package's: its processes,
 the keys of its dicts; whether its block has a layout (`has_layout`, below); its
-spec checks' shards and its layout's tests' size; and its listings, with
-Ledare's defaults. No entry is the block's, as each is a claim about sizes and
-the use (the current mirror's "the cell 31 % larger, past its area limit" isn't
-true of its `ratio1`), and one that marks the variant unfinished makes its
-`name` fail to build, as a block's. Its simulations' schedule, which is in the
+spec checks' shards and its layout's tests' size; and its `exceptions` and
+`unfinished`, with Ledare's defaults (a variant may name its block's file where
+the file names both targets). No entry is inherited from the block, as each is a
+claim about sizes and the use (the current mirror's "the cell 31 % larger, past
+its area limit" isn't true of its `ratio1`), and `unfinished` makes its `name`
+fail to build, as a block's. Its simulations' schedule, which is in the
 provider, is the block's unless it states its own, as it follows the spec, which
 it shares. Its targets are a block's fixed set, known before its block is
 analysed: those of a layout, unless it states `has_layout = False` of a block
 without one, and the children test, which reads the children from the provider;
-with `has_layout = False` it takes none of a layout's attributes (`known_*`,
-`layout_golden`). Its parameters and its requirements, which every target of it
-needs, fail to build, naming the block and the fix, where `has_layout` disagrees
-with the block's provider, either way, so that the fact is written twice but
-never wrong without an error. That is what it costs: adding a layout to a block
-breaks every variant of it, in every package, until each drops
-`has_layout = False`, and removing one breaks the others until each states it.
-They fail so too on a process that the block lacks, and for a block without a
-spec, which nothing can judge and which can't be used, also as `name_library`,
-as a parent's parameters do for such a child; both rules check the block alike
-(`_variant_block`). Whether it is in the package of the block whose parameters
-message it is, which decides what it may set (schematics.md, "A variant states
-its parameters as what differs from its block's, ..."), the rule that builds its
-parameters reads from its own label and LedareBlockInfo's `owner`, that block's
-label, which a block states and a variant copies from its block; the children
-test takes no target of the same owner's code for another block's. *Rejected:* a
-rule of its own for a variant's `name` (two rules that forward a target and fill
-in one provider alike); a variant's parameters merged over the block's without
-its children's filled in again (the block's unfilled parameters are no target;
-and the merger would take the children's fields that the base has for the
-variant's own); its own merger and checker, as a block per size had (a binary of
-the block's code per variant, which only the block's package can make); its
-block's schedules copied at loading time (only the block's BUILD file states
-them, and the provider carries them, as no target's existence depends on them);
-refusing a variant of a block without a layout, as !171 did (such a block is
-accepted, and its variants are as useful); the layout's targets for it, passing
-trivially (a DRC of nothing that passes misleads); the block's known failures
-for the variant (reasons about other sizes); the package compared in the macro
-(a flag that the action would trust, where the rule's labels say it); the
-package of the target that the variant names (a variant, in another package, of
-a variant or an alias in the block's would set any field); the owner found by
-comparing modules (exact only by the label).
+with `has_layout = False` it takes no `layout_golden` and `name_exceptions`
+refuses layout-only checks in its `exceptions`. Its parameters and its
+requirements, which every target of it needs, fail to build, naming the block
+and the fix, where `has_layout` disagrees with the block's provider, either way,
+so that the fact is written twice but never wrong without an error. That is what
+it costs: adding a layout to a block breaks every variant of it, in every
+package, until each drops `has_layout = False`, and removing one breaks the
+others until each states it. They fail so too on a process that the block lacks,
+and for a block without a spec, which nothing can judge and which can't be used,
+also as `name_library`, as a parent's parameters do for such a child; both rules
+check the block alike (`_variant_block`). Whether it is in the package of the
+block whose parameters message it is, which decides what it may set
+(schematics.md, "A variant states its parameters as what differs from its
+block's, ..."), the rule that builds its parameters reads from its own label and
+LedareBlockInfo's `owner`, that block's label, which a block states and a
+variant copies from its block; the children test takes no target of the same
+owner's code for another block's. *Rejected:* a rule of its own for a variant's
+`name` (two rules that forward a target and fill in one provider alike); a
+variant's parameters merged over the block's without its children's filled in
+again (the block's unfilled parameters are no target; and the merger would take
+the children's fields that the base has for the variant's own); its own merger
+and checker, as a block per size had (a binary of the block's code per variant,
+which only the block's package can make); its block's schedules copied at
+loading time (only the block's BUILD file states them, and the provider carries
+them, as no target's existence depends on them); refusing a variant of a block
+without a layout, as !171 did (such a block is accepted, and its variants are as
+useful); the layout's targets for it, passing trivially (a DRC of nothing that
+passes misleads); the block's known failures for the variant (reasons about
+other sizes); the package compared in the macro (a flag that the action would
+trust, where the rule's labels say it); the package of the target that the
+variant names (a variant, in another package, of a variant or an alias in the
+block's would set any field); the owner found by comparing modules (exact only
+by the label).
 
 **A block declines one of Ledare's estimates in `declined_estimates`, with why,
 the same on every PDK that has it, or gives its own figure in its place in
@@ -712,44 +713,44 @@ user: proposals/done/estimates.md, decisions 5 and 6).**
 `declined_estimates = {"<estimate>": "why"}` and `estimate_overrides`,
 `{"<pdk>": {"<estimate>": {"value": 2.5, "why": "..."}}}`, on `ledare_block` and
 `ledare_variant`, are no check's listings (verification.md, "A check's accepted
-shortfalls are entries of `known_violations`, ..."), so that a writer may "make
-the call about how conservative they want to be", as the user asked. Each works
-as `unchecked` does, a name and a reason, strict both ways, under its own rule:
-it is refused where nothing in the block rests on the estimate, as its reports
-record it, which each PDK's spec test judges of its own, and of a check's figure
-the check's test, by how many items its report says that the check held to the
-estimate, until an estimate of two PDKs comes (then the sign-off table, which
-reads every PDK's reports, could judge a decline, which holds on each). A
-decline of a check's figure leaves the check's line Unchecked, with the reason;
-an override gives, in the estimate's unit, a number of an estimate of one
-figure, and of one of several, as |V_GB| per class and polarity, a number for
-each that it gives, by the figure's name (`{"core: pmos": 2.0}`); a rule, as the
-well bias, takes none, and a block declines it or lists what falls short; and
-either is refused at load in a block without a layout, whose checks of a layout
-hold none. Of a column of the electromigration limits above the PDK's hottest,
-which the pool's planning reads, an override gives the block's own derating of
-the hottest, at most 1, and a decline can't pass (the coordinator's calls on
-!345): at a use's temperature that the PDK covers, as sky130A's uses' 90 °C,
-nothing rests on the column, and the test refuses the decline; at one above the
-hottest, as the inverter's 125 °C there, the use is then uncovered, and its
-checks fail (pdks_and_tools.md, "A check's figure that the PDK leaves out is
-filled from Ledare's estimate ..."). A decline has no figure, so it needn't
-repeat itself per PDK, where an override's figure is one PDK's. A variant's are
-its own, as its listings are. A parent's planning reads the parent's own alone,
-though its spec simulates its children's devices flat, so a child's decline or
-override, given for its own use, reaches its own tests and no parent's: a parent
-that takes none rests on Ledare's estimate for its children's devices too, the
-safe direction. *Rejected* (decision 5): one attribute by PDK for both, an entry
-without a value declining (a missing value would be the difference); the
-declines as keys of `unchecked`, with the opposite rule for those keys (a reader
-would have to tell the rule by a key's prefix); the declines by PDK too; the
-overrides in `known_violations`' `at_most` (it accepts a ratio to a figure that
-stays the estimate's, and a model's data has no shortfall to list). *Rejected*
-(decision 6): each child's following its devices into the parent's simulation,
-or a unit left at nominal if either declines (a child's reason, for its own use,
-would change a parent's results unnamed by the parent); a parent that must
-repeat its children's, which the BUILD file checks (it would force a call that
-may not apply to the parent).
+shortfalls and opt-outs live in the target's exceptions file; ..."), so that a
+writer may "make the call about how conservative they want to be", as the user
+asked. Each works as `unchecked` in the exceptions file does, a name and a
+reason, strict both ways, under its own rule: it is refused where nothing in the
+block rests on the estimate, as its reports record it, which each PDK's spec
+test judges of its own, and of a check's figure the check's test, by how many
+items its report says that the check held to the estimate, until an estimate of
+two PDKs comes (then the sign-off table, which reads every PDK's reports, could
+judge a decline, which holds on each). A decline of a check's figure leaves the
+check's line Unchecked, with the reason; an override gives, in the estimate's
+unit, a number of an estimate of one figure, and of one of several, as |V_GB|
+per class and polarity, a number for each that it gives, by the figure's name
+(`{"core: pmos": 2.0}`); a rule, as the well bias, takes none, and a block
+declines it or lists what falls short; and either is refused at load in a block
+without a layout, whose checks of a layout hold none. Of a column of the
+electromigration limits above the PDK's hottest, which the pool's planning
+reads, an override gives the block's own derating of the hottest, at most 1, and
+a decline can't pass (the coordinator's calls on !345): at a use's temperature
+that the PDK covers, as sky130A's uses' 90 °C, nothing rests on the column, and
+the test refuses the decline; at one above the hottest, as the inverter's 125 °C
+there, the use is then uncovered, and its checks fail (pdks_and_tools.md, "A
+check's figure that the PDK leaves out is filled from Ledare's estimate ..."). A
+decline has no figure, so it needn't repeat itself per PDK, where an override's
+figure is one PDK's. A variant's are its own, as its listings are. A parent's
+planning reads the parent's own alone, though its spec simulates its children's
+devices flat, so a child's decline or override, given for its own use, reaches
+its own tests and no parent's: a parent that takes none rests on Ledare's
+estimate for its children's devices too, the safe direction. *Rejected*
+(decision 5): one attribute by PDK for both, an entry without a value declining
+(a missing value would be the difference); the declines as keys of `unchecked`,
+with the opposite rule for those keys (a reader would have to tell the rule by a
+key's prefix); the declines by PDK too; the overrides in `known_violations`'
+`at_most` (it accepts a ratio to a figure that stays the estimate's, and a
+model's data has no shortfall to list). *Rejected* (decision 6): each child's
+following its devices into the parent's simulation, or a unit left at nominal if
+either declines (a child's reason, for its own use, would change a parent's
+results unnamed by the parent); a parent that must repeat its children's, which
+the BUILD file checks (it would force a call that may not apply to the parent).
 
 **Blocks declare their groups at the levels their targets ask for, and list what
 their layouts fall short of, each with why.** Every block whose transistors must
@@ -767,7 +768,7 @@ cascode's that set its sinks' current against its tail's) and switches whose
 mismatch is a fair part of an offset; minimal for tail and bias mirrors that set
 only a current, cascodes and reset switches. Each README's "Matching" says why
 each group has its level and what its layout meets. The layouts are as they
-were: what they fall short of is in their targets' `known_violations`, under
+were: what they fall short of is in their targets' exceptions files, under
 `matching` and `symmetry`, rule by rule (`M3/M4: dummies`), with a reason of its
 own (which nets' columns, which end of which run of diffusion, which picture
 would meet the rule and what it cost), and every matching test passes. The
@@ -778,28 +779,28 @@ followers that `test_operating_point` measures, the preamplifier with its inputs
 equal, the mirror bank at its reference current, the folded cascode with its
 output where it idles), at which every group's drops are within their limits,
 the folded cascode's MB1 and MB2 nearest (199 of 262 µV); the clocked
-comparators, which have none, name the drops in their targets' `unchecked`; and
-two groups fall short of the same coupling: the mirror bank's bank, whose
-outputs' drain wiring doesn't follow their fingers, and the folded cascode's
-mirror M9, M10, with `x` beside one's drain and `out` beside the other's. Every
-symmetry test passes. Of the 57 groups and PDKs, the 17 minimal ones meet their
-level and none of the 24 moderate or 16 precise ones does: dummies are missing
-in every block but the mirror bank, whose dummies were then the schematic's (now
-its rows'), and some not only at a row's end; other nets' columns cross 15 of
-the 16 precise cases' gates; the OTAs' moderate pairs and loads and the
-StrongARM's and the double tail's input pairs are plain pairs; mirrored single
-fingers face opposite ways; and a ratioed mirror's ends have shorter diffusion.
-proposals/done/matching.md's steps 6 and 7, dummies and gates clear of columns,
-are what most of the entries wait on. *Rejected:* levels lowered to what the
-layouts meet (the tests would pass and say nothing of what a layout lacks, and
-steps 6 and 7 would have nothing to show), such as the fast OTA's pair and load
-minimal because its plain pairs keep `x` and `out` short for its bandwidth (its
-spec limits the offset that their mismatch makes, 23.8 of 30 mV on SKY130, and
-the reason why its layout falls short belongs in its target's
-`known_violations`); changing the pictures in the same change (what is drawn,
-the post-layout results and the READMEs' measurements would change with it, and
-a picture is a trade-off that a sweep compares, as the StrongARM's and the
-double tail's were); one reason per rule for every block (a rule falls short for
+comparators, which have none, name `drops` in their targets' exceptions files
+(`unchecked`); and two groups fall short of the same coupling: the mirror bank's
+bank, whose outputs' drain wiring doesn't follow their fingers, and the folded
+cascode's mirror M9, M10, with `x` beside one's drain and `out` beside the
+other's. Every symmetry test passes. Of the 57 groups and PDKs, the 17 minimal
+ones meet their level and none of the 24 moderate or 16 precise ones does:
+dummies are missing in every block but the mirror bank, whose dummies were then
+the schematic's (now its rows'), and some not only at a row's end; other nets'
+columns cross 15 of the 16 precise cases' gates; the OTAs' moderate pairs and
+loads and the StrongARM's and the double tail's input pairs are plain pairs;
+mirrored single fingers face opposite ways; and a ratioed mirror's ends have
+shorter diffusion. proposals/done/matching.md's steps 6 and 7, dummies and gates
+clear of columns, are what most of the entries wait on. *Rejected:* levels
+lowered to what the layouts meet (the tests would pass and say nothing of what a
+layout lacks, and steps 6 and 7 would have nothing to show), such as the fast
+OTA's pair and load minimal because its plain pairs keep `x` and `out` short for
+its bandwidth (its spec limits the offset that their mismatch makes, 23.8 of 30
+mV on SKY130, and the reason why its layout falls short belongs in its target's
+exceptions file); changing the pictures in the same change (what is drawn, the
+post-layout results and the READMEs' measurements would change with it, and a
+picture is a trade-off that a sweep compares, as the StrongARM's and the double
+tail's were); one reason per rule for every block (a rule falls short for
 different reasons in different groups, a missing dummy at a row's end, at the
 axis or beside fingers of another width, and the reason is what tells a reader
 what would fix it); one change per block, as proposals/done/matching.md planned
@@ -3817,12 +3818,12 @@ diode carries it, so MP's drain-source and gate-drain voltages are the supply
 and the diode's drop: on gf180mcuD 4.31 V at 1.1 of the supply, 1.19 of
 GF180MCU's 3.63 V, for about 5 % of each period, which GF180MCU gives no
 transient figure for; on sky130A past the models' range, as its forward bias is.
-Its reason in blocks/voltages.bzl states the cause and the measurement (the
-block's README, "Beyond the drain-source figure"). *Rejected:* the 6 V devices,
-which the rows can't draw yet, a step of its own; a lower supply (the peak is
-the supply and the diode's drop, so about 2.85 V, no longer the core supply that
-the converter is from); a transient figure of the block's own (no source to base
-one on).
+Its reason in `blocks/buck_stage/buck_stage_exceptions.txtpb` states the cause
+and the measurement (the block's README, "Beyond the drain-source figure").
+*Rejected:* the 6 V devices, which the rows can't draw yet, a step of its own; a
+lower supply (the peak is the supply and the diode's drop, so about 2.85 V, no
+longer the core supply that the converter is from); a transient figure of the
+block's own (no source to base one on).
 
 **The buck stage's layout is its stick diagram, which draws MP's rows over MN's
 row in its guard ring, in a second ring where its parameters ask
@@ -3834,23 +3835,23 @@ substrate's ring (nwell.6), so the second ring's rails are a PDK's, under
 `when = second_ring` ("Where one picture draws a block on both PDKs, ...",
 above), and MP's rows need none of it. A rail's `ring` names the ring by its top
 rail, so the guard ring is `ringtop` and the second `outer_top`, which the guard
-rings' check and the BUILD's declines name. IO.1 (b) holds PMOS diffusion within
-15 um of a marked NCOMP to 2 um of an n-well tap's contact, which MP's 5 um
-fingers beside their tracks can't meet, so MN's 8 um `lx` track, which its pin's
-current needs, stands on the side of MP and keeps MP beyond the 15 um: 5009 um^2
-on gf180mcuD, where the track below MN's row and a 10 um gap stated in its place
-drew 5548 um^2, in a sweep of the picture at MP's 0.30 um. The diagram states
-the guard ring's vss landing left of the outer ring's vdd landing on `m2` and
-`m3`, `left_of(ring_landing, outer_landing)` under `second_ring`, the order that
-the picture's layout stated beside it (there also on `via2`, which a landing's
-`m2` and `m3` pads hold): the written order doesn't bind two columns whose
-heights don't overlap, and with W's landing left of S's, vss's `m1` rail carries
-1.03 of its electromigration limit on gf180mcuD. The port from the picture
-(proposals/done/stick_blocks.md, step 5) drew a cell 3.8 % smaller on gf180mcuD
-and 0.7 % on sky130A (4764 against 4953 um^2, 2529 against 2546; gf180mcuD's
-4768 um^2 since the lowering keeps the room of DMF.5's end pads), as the
-lowering packs the rows' channels tighter where the diagram binds less than the
-picture's drawing did, with the same shortfalls listed, and its spec passes
+rings' check and the block's exceptions file name. IO.1 (b) holds PMOS diffusion
+within 15 um of a marked NCOMP to 2 um of an n-well tap's contact, which MP's 5
+um fingers beside their tracks can't meet, so MN's 8 um `lx` track, which its
+pin's current needs, stands on the side of MP and keeps MP beyond the 15 um:
+5009 um^2 on gf180mcuD, where the track below MN's row and a 10 um gap stated in
+its place drew 5548 um^2, in a sweep of the picture at MP's 0.30 um. The diagram
+states the guard ring's vss landing left of the outer ring's vdd landing on `m2`
+and `m3`, `left_of(ring_landing, outer_landing)` under `second_ring`, the order
+that the picture's layout stated beside it (there also on `via2`, which a
+landing's `m2` and `m3` pads hold): the written order doesn't bind two columns
+whose heights don't overlap, and with W's landing left of S's, vss's `m1` rail
+carries 1.03 of its electromigration limit on gf180mcuD. The port from the
+picture (proposals/done/stick_blocks.md, step 5) drew a cell 3.8 % smaller on
+gf180mcuD and 0.7 % on sky130A (4764 against 4953 um^2, 2529 against 2546;
+gf180mcuD's 4768 um^2 since the lowering keeps the room of DMF.5's end pads), as
+the lowering packs the rows' channels tighter where the diagram binds less than
+the picture's drawing did, with the same shortfalls listed, and its spec passes
 after layout on both PDKs; gf180mcuD's sign-off rates DMF.5's route end pads Not
 OK, 12 landings without a pad, which the picture's drawing had none of. Its MR
 gives the tables. *Rejected:* a diagram per PDK (MP's rows twice); narrower MP

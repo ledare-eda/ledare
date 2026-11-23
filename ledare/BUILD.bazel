@@ -1,8 +1,11 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare/signoff:heavy.bzl", "HEAVY", "MEASURING")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
+load(":dependency_test.bzl", "no_dependency_test")
 load(":layout_file_bzl_test.bzl", "layout_file_bzl_test_suite")
 load(":listing_bzl_test.bzl", "listing_bzl_test_suite")
 load(":parallel.bzl", "parallel_py_test")
@@ -219,23 +222,100 @@ py_test(
     ],
 )
 
-# What a block lists for a check, `known_violations` and `unchecked`, as
-# the check's test reads it from its arguments (listing.bzl writes them).
+# What a block lists for a check, from its extracted `CheckExceptions`
+# binaries, and its estimates and transient figures (listing.bzl checks the
+# latter).
 py_library(
     name = "listing",
     srcs = ["listing.py"],
+    deps = [
+        ":exceptions_py_pb2",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
 )
 
 py_test(
     name = "listing_test",
     size = "small",
     srcs = ["listing_test.py"],
-    deps = [":listing"],
+    deps = [
+        ":exceptions_py_pb2",
+        ":listing",
+    ],
 )
 
 # The checks' form of what a block lists, as listing.bzl loads it when a
 # BUILD file does (listing_bzl_test.bzl).
 listing_bzl_test_suite(name = "listing_bzl")
+
+# A block's exceptions file format, its validator, and the CLI that extracts
+# per-check and per-PDK binaries (docs/proposals/done/exceptions_file.md).
+proto_library(
+    name = "exceptions_proto",
+    srcs = ["exceptions.proto"],
+)
+
+py_proto_library(
+    name = "exceptions_py_pb2",
+    deps = [":exceptions_proto"],
+)
+
+py_library(
+    name = "exceptions",
+    srcs = ["exceptions.py"],
+    deps = [
+        ":exceptions_py_pb2",
+        "//tools/python:protobuf",
+    ],
+)
+
+py_library(
+    name = "exceptions_extract_lib",
+    srcs = ["exceptions_extract.py"],
+    deps = [
+        ":arguments",
+        ":exceptions",
+        ":exceptions_py_pb2",
+    ],
+)
+
+py_binary(
+    name = "exceptions_extract",
+    main_module = "ledare.exceptions_extract",
+    deps = [":exceptions_extract_lib"],
+)
+
+no_dependency_test(
+    name = "exceptions_extract_imports_test",
+    size = "small",
+    forbidden = MEASURING,
+    forbidden_targets = HEAVY + [
+        "//ledare/signoff:answers_reading",
+        "//ledare/signoff:reading",
+        "//ledare/signoff/electromigration:report",
+        "//ledare/signoff/matching:matching_reading",
+        "//ledare/signoff/voltages:voltages_reading",
+    ],
+    programs = [":exceptions_extract"],
+    why = "The exceptions extraction program validates and splits exceptions files alone, and may not carry any test's judging code, any check's measuring code, or heavy libraries.",
+)
+
+py_test(
+    name = "exceptions_test",
+    size = "small",
+    srcs = ["exceptions_test.py"],
+    data = [
+        "exceptions_test_fixture.txtpb",
+        "listing.bzl",
+    ],
+    deps = [
+        ":exceptions",
+        ":exceptions_extract_lib",
+        ":exceptions_py_pb2",
+        "@rules_python//python/runfiles",
+    ],
+)
 
 # What a block's BUILD file fails to load with, of how it names its layout,
 # as layout_file.bzl's check gives it to `ledare_block`
@@ -382,6 +462,7 @@ py_test(
     deps = [
         ":child",
         ":children",
+        ":exceptions_py_pb2",
         ":parameters_py_pb2",
         ":requirements_test_py_pb2",
         ":units",
@@ -464,6 +545,7 @@ py_test(
 # new proto here so names that protoc compiles separately meet in one test.
 _PROTO_MODULES = {
     "ledare.circuit.circuit_pb2": "//ledare/circuit:circuit_py_pb2",
+    "ledare.exceptions_pb2": "//ledare:exceptions_py_pb2",
     "ledare.layout.block_golden_test_pb2": "//ledare/layout:block_golden_test_py_pb2",
     "ledare.layout.cell_pb2": "//ledare/layout:cell_py_pb2",
     "ledare.layout.child_cells_test_pb2": "//ledare/layout:child_cells_test_py_pb2",

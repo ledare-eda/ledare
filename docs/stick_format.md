@@ -2542,9 +2542,9 @@ rows or the drawn cell, as below.
   records it in the cell by its members as written, a subcell's in its scope.
   Sign-off: the matching test measures the group as before, and reads each
   drawing's waiver against that drawing's own conductors, a parent's against its
-  own routing over a placed block, never the block's own; the block's
-  `known_violations` list what falls short, and the sign-off table gives `why`
-  on the matching line with its drawing's share.
+  own routing over a placed block, never the block's own; the block's exceptions
+  file (`known_violation`) lists what falls short, and the sign-off table gives
+  `why` on the matching line with its drawing's share.
 - **`least_spaces(nets = [...], layers = [...], why = ...)`.** `resolve`: the
   layers, the rows' figures, two statements over one line, and images. The
   lowering: it states a statement of `"poly"` or `"diff"` before the rows are
@@ -2552,11 +2552,11 @@ rows or the drawn cell, as below.
   PDK's least space, and others at Ledare's relaxed space. Sign-off: G13's check
   finds each pair of two nets' metal nearer than the relaxed space, which a
   statement, the pass's outcome or the block's pinned decline of G13
-  (`guideline_declines`) must explain, or the block's DRC test fails; the
-  sign-off table's line of the relaxed metal space is OK with no such pair, and
-  Not OK with each statement's count and `why` where there are some. A statement
-  of `"poly"` or `"diff"` is rated Not OK on a line of its own, with its cells
-  and `why`.
+  (`guideline_decline` in its exceptions file) must explain, or the block's DRC
+  test fails; the sign-off table's line of the relaxed metal space is OK with no
+  such pair, and Not followed with each statement's count and `why` where there
+  are some. A statement of `"poly"` or `"diff"` is rated Not followed on a line
+  of its own, with its cells and `why`.
 - **`no_end_pads(nets = [...], layers = [...], at = [...], why = ...)`.**
   `resolve`: the layers, two statements over one line, and images, of the
   schematic's pairs and, of the joins that `at` names, of the symmetry
@@ -2573,10 +2573,10 @@ rows or the drawn cell, as below.
   via that it doesn't choose for, and holds the vias of a crossing that choose
   together alike. `finish`: each via that a statement names is a via of the
   routing. Sign-off: the redundant cuts' check takes the single cuts as
-  shortfalls, which the block's BUILD lists under `redundant_cuts` with a
-  reason, which the sign-off table gives, as the diagram's statement gives none,
-  and rates Not OK; the block's parameters state none, which its layout's
-  actions refuse
+  shortfalls, which the block's exceptions file lists under `redundant_cuts`
+  with a reason, which the sign-off table gives, as the diagram's statement
+  gives none, and rates Not followed; the block's parameters state none, which
+  its layout's actions refuse
   ([decisions/routing.md, "A stick diagram states cuts in the forms of today's statements, ..."](decisions/routing.md#stick-diagrams)).
 - **`cut_choices(mode)`.** `resolve`: one at most. The lowering: it states it
   before it draws, and chooses the cuts in that mode.

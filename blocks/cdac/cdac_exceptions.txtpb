@@ -1,0 +1,193 @@
+# proto-file: ledare/exceptions.proto
+# proto-message: ledare.Exceptions
+
+# Accepted check shortfalls, guideline declines, and check opt-outs for the
+# capacitive DAC (`cdac`).
+
+target: "cdac"
+
+# Its spec declares no DC state, and no activity of its own: its plates switch
+# when its parent drives them, so its use states no lifetime.
+unchecked {
+  check: "electromigration"
+  why: "capacitors only; the DAC comparator, its only parent, has no spec yet, "
+       "so its switching current is unchecked"
+}
+
+unchecked {
+  check: "voltages"
+  why: "capacitors only, with no DC state and no activity of its own; the DAC "
+       "comparator, its only parent, has no spec yet, so nothing states the "
+       "supplies that drive its plates"
+}
+
+unchecked {
+  check: "drops"
+  why: "capacitors only, which carry no DC current: its spec declares no DC "
+       "state, at which their plates' wiring would drop anything"
+}
+
+# The rules of the units' group that the array falls short of, as the matching
+# test measures its plates (decisions/verification.md, "A group of resistors or
+# of capacitors is measured by the same rules, ..."), by PDK: what follows from
+# the dummy LSB's place, from one unit's bits and from the channels between the
+# rows, and what dummy units would add.
+known_violation {
+  check: "matching"
+  why: "CD, the dummy LSB, which only adds to the total, is a member of the "
+       "group, one unit at a corner of the grid "
+       "(cdac_placement.common_centroid), where the other bits' centroids meet "
+       "at its centre"
+  item { name: "C0/C1/C2/C3/C4/CD: common centroid" }
+  item { name: "C0/C1/C2/C3/C4/CD: interdigitation" }
+}
+
+known_violation {
+  check: "matching"
+  why: "C0 is one unit, at the grid's centre, and CD one at a corner: no one "
+       "unit spreads as the larger bits' units do"
+  item { name: "C0/C1/C2/C3/C4/CD: dispersion" }
+}
+
+known_violation {
+  check: "matching"
+  why: "the grid has no dummy units around it, which would be capacitors of "
+       "the schematic (layout_coverage.md, \"Dummy units around an array\"), "
+       "so its outer units have none beside them outside it"
+  item { name: "C0/C1/C2/C3/C4/CD: dummies" }
+}
+
+known_violation {
+  check: "matching"
+  pdk: "gf180mcuD"
+  why: "each row's channel, which holds a track for each bottom plate's net in "
+       "the row and a shield at either edge, stands 8.54 um between the rows, "
+       "past Ledare's 5 um tolerance"
+  item { name: "C0/C1/C2/C3/C4/CD: compactness" }
+}
+
+known_violation {
+  check: "matching"
+  pdk: "gf180mcuD"
+  why: "the top plates of each row are joined by one wire over them that runs "
+       "left to the top plate's column, so a unit's wiring to the pin grows "
+       "with its place along its row and its row's up the column: C0's, at the "
+       "grid's centre, 6.16 ohms a plate, and CD's, at a corner, 12.1; for "
+       "them to match, the top plates would be fed from both sides of the "
+       "array or from its centre, which the layout doesn't draw"
+  item { name: "C0/C1/C2/C3/C4/CD: same wiring" }
+}
+
+known_violation {
+  check: "matching"
+  pdk: "sky130A"
+  why: "each row's channel, which holds a track for each bottom plate's net in "
+       "the row and a shield at either edge, stands 6.21 um between the rows, "
+       "past Ledare's 5 um tolerance"
+  item { name: "C0/C1/C2/C3/C4/CD: compactness" }
+}
+
+known_violation {
+  check: "matching"
+  pdk: "sky130A"
+  why: "the top plates of each row are joined by one wire over them that runs "
+       "left to the top plate's column, so a unit's wiring to the pin grows "
+       "with its place along its row and its row's up the column: C0's, at the "
+       "grid's centre, 3.14 ohms a plate, and CD's, at a corner, 5.85; for "
+       "them to match, the top plates would be fed from both sides of the "
+       "array or from its centre, which the layout doesn't draw"
+  item { name: "C0/C1/C2/C3/C4/CD: same wiring" }
+}
+
+# The same coupling of the units' group that the array falls short of, as the
+# symmetry test measures it: each bit's bottom plates' wiring to the top plate,
+# per unit, against a tenth of two units' spread, which that capacitance, in
+# parallel with the bit, adds to its weight (decisions/verification.md, "The
+# symmetry test compares a group of resistors or capacitors ..."), by PDK.
+known_violation {
+  check: "symmetry"
+  pdk: "gf180mcuD"
+  why: "the wiring between each bit's bottom plates and the top plate adds "
+       "0.29 to 0.53 fF a unit: C0's one unit, at the grid's centre, 0.53 fF, "
+       "CD's, at a corner, 0.29 fF, and the other bits' 0.35 to 0.36 fF, "
+       "against a limit of 0.081 fF between two bits of one unit, a tenth of "
+       "two 54.5 fF units' 1.5 % spread, and less between larger bits; a "
+       "unit's share of the array differs from bit to bit by at most 0.3 % "
+       "(README.md), and the spec holds the steps after layout, a DNL of 0.005 "
+       "LSB against its 0.05 LSB"
+  item { name: "C0/C1/C2/C3/C4/CD: same coupling" }
+}
+
+known_violation {
+  check: "symmetry"
+  pdk: "sky130A"
+  why: "the wiring between each bit's bottom plates and the top plate adds "
+       "0.90 to 0.97 fF a unit: CD's one unit, at a corner, 0.90 fF, C0's and "
+       "C1's 0.97 fF, and the larger bits' 0.94 to 0.95 fF, against a limit of "
+       "0.024 fF between two bits of one unit, a tenth of two 20 fF units' 1.2 "
+       "% spread, and less between larger bits; a unit's share of the array "
+       "differs from bit to bit by at most 0.3 % (README.md), and the spec "
+       "holds the steps after layout, a DNL of 0.005 LSB against its 0.05 LSB"
+  item { name: "C0/C1/C2/C3/C4/CD: same coupling" }
+}
+
+# The units' size against GF180MCU's MP.9, twice the least, a guideline, and
+# Ledare's rough estimate of it on sky130A.
+guideline_decline {
+  check: "matching"
+  pdk: "gf180mcuD"
+  why: "the units are 5 um square, gf180mcuD's least MIM, half the 10 um of "
+       "MP.9's twice it; 32 units 10 um square, at 2 fF per um^2, would be 6.4 "
+       "pF, past the 2 pF stage load that the SAR ADC gives the array"
+  item { name: "C0/C1/C2/C3/C4/CD: non-minimum size" }
+}
+
+guideline_decline {
+  check: "matching"
+  pdk: "sky130A"
+  why: "the units are 3 um square, 1.5 times sky130A's least MIM, 2 um, "
+       "against the 4 um of Ledare's rough estimate, GF180MCU's MP.9, as "
+       "SkyWater publishes no matched-pair size guideline; 32 units 4 um "
+       "square, at 2 fF per um^2, would be 1.02 pF, past the 1 pF stage load "
+       "that the SAR ADC gives the array"
+  item { name: "C0/C1/C2/C3/C4/CD: non-minimum size" }
+}
+
+# Single cuts stated in the routing parameters, pinned by exact count per net
+# and cut layer for sign-off review.
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "gf180mcuD"
+  why: "the columns and the tracks that pass them stand at their least pitch, "
+       "where a second cut's pads have no room"
+  item { name: "b0: via3" at_most: 1 }
+  item { name: "b0: via4" at_most: 1 }
+  item { name: "b1: via3" at_most: 2 }
+  item { name: "b1: via4" at_most: 2 }
+  item { name: "b2: via3" at_most: 4 }
+  item { name: "b2: via4" at_most: 4 }
+  item { name: "b3: via3" at_most: 4 }
+  item { name: "b3: via4" at_most: 4 }
+  item { name: "b4: via3" at_most: 5 }
+  item { name: "b4: via4" at_most: 5 }
+  item { name: "bd: via3" at_most: 1 }
+  item { name: "bd: via4" at_most: 1 }
+  item { name: "vss: via2" at_most: 11 }
+  item { name: "vss: via3" at_most: 11 }
+  item { name: "vss: via4" at_most: 11 }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "sky130A"
+  why: "the columns and the tracks that pass them stand at their least pitch, "
+       "where a second cut's pads have no room"
+  item { name: "b0: via3" at_most: 1 }
+  item { name: "b1: via3" at_most: 2 }
+  item { name: "b2: via3" at_most: 4 }
+  item { name: "b3: via3" at_most: 4 }
+  item { name: "b4: via3" at_most: 5 }
+  item { name: "bd: via3" at_most: 1 }
+  item { name: "vss: via2" at_most: 11 }
+  item { name: "vss: via3" at_most: 11 }
+}

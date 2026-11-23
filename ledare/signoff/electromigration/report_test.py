@@ -5,9 +5,11 @@ children's."""
 
 from __future__ import annotations
 
+import tempfile
 import unittest
+from pathlib import Path
 
-from ledare import listing, units
+from ledare import exceptions_pb2, listing, units
 from ledare.child import Child
 from ledare.signoff import verification_pb2
 from ledare.signoff.electromigration.at import At
@@ -140,47 +142,119 @@ class ReportTest(unittest.TestCase):
         self.assertEqual((layer.known, layer.at_most), ("why", 2))
 
     def test_the_listed_wires(self) -> None:
-        """`--known` gives the check's entries of known_violations, each a
-        net and a layer as the check names them, by the net, which may hold
-        ": ", and the layer; another check's is refused."""
-        self.assertEqual(
-            known_wires(
-                [
-                    "electromigration|vss: via1|2.2|a reason, with | in it",
-                    "electromigration|X1/a: b: m1|3|why",
-                ]
-            ),
-            {
-                ("vss", "via1"): Known(2.2, "a reason, with | in it"),
-                ("X1/a: b", "m1"): Known(3, "why"),
-            },
-        )
-        with self.assertRaisesRegex(ValueError, "isn't a net and a layer"):
-            known_wires(["electromigration|vss|2.2|why"])
-        with self.assertRaisesRegex(ValueError, "isn't a net and a layer"):
-            known_wires(["electromigration|vss: via1||why"])
-        with self.assertRaisesRegex(ValueError, "names 'matching'"):
-            known_wires(["matching|M1/M2: dummies||why"])
+        """`--listed` gives the check's extracted exceptions, each a net and
+        a layer as the check names them, by the net, which may hold ": ", and
+        the layer; another check's is refused."""
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+
+            def write(name: str, message: exceptions_pb2.CheckExceptions) -> str:
+                path = root / f"{name}.binpb"
+                path.write_bytes(message.SerializeToString())
+                return f"{message.check}|{path}"
+
+            valid = write(
+                "valid",
+                exceptions_pb2.CheckExceptions(
+                    check="electromigration",
+                    items=[
+                        exceptions_pb2.ExtractedItem(
+                            name="vss: via1",
+                            at_most=2.2,
+                            why="a reason, with | in it",
+                        ),
+                        exceptions_pb2.ExtractedItem(
+                            name="X1/a: b: m1",
+                            at_most=3,
+                            why="why",
+                        ),
+                    ],
+                ),
+            )
+            self.assertEqual(
+                known_wires([valid]),
+                {
+                    ("vss", "via1"): Known(2.2, "a reason, with | in it"),
+                    ("X1/a: b", "m1"): Known(3, "why"),
+                },
+            )
+            no_layer = write(
+                "no_layer",
+                exceptions_pb2.CheckExceptions(
+                    check="electromigration",
+                    items=[
+                        exceptions_pb2.ExtractedItem(name="vss", at_most=2.2, why="why")
+                    ],
+                ),
+            )
+            with self.assertRaisesRegex(ValueError, "isn't a net and a layer"):
+                known_wires([no_layer])
+            no_at_most = write(
+                "no_at_most",
+                exceptions_pb2.CheckExceptions(
+                    check="electromigration",
+                    items=[exceptions_pb2.ExtractedItem(name="vss: via1", why="why")],
+                ),
+            )
+            with self.assertRaisesRegex(ValueError, "isn't a net and a layer"):
+                known_wires([no_at_most])
+            wrong_check = write(
+                "wrong_check",
+                exceptions_pb2.CheckExceptions(
+                    check="matching",
+                    items=[
+                        exceptions_pb2.ExtractedItem(name="M1/M2: dummies", why="why")
+                    ],
+                ),
+            )
+            with self.assertRaisesRegex(ValueError, "names 'matching'"):
+                known_wires([wrong_check])
 
     def test_the_childrens_arguments(self) -> None:
-        """`--known-child` gives what each child's own target lists, by the
+        """`--listed-child` gives what each child's own target lists, by the
         child's target."""
-        self.assertEqual(
-            known_children(
-                [
-                    "//t:inverter|electromigration|vdd: m1|1.5|why, with | in it",
-                    "//t:inverter|electromigration|vss: via1|2|why",
-                    "//t:buffer|electromigration|y: m2|3|its own",
-                ]
-            ),
-            {
-                "//t:inverter": {
-                    ("vdd", "m1"): Known(1.5, "why, with | in it"),
-                    ("vss", "via1"): Known(2, "why"),
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            inverter_path = root / "inverter.binpb"
+            inverter_path.write_bytes(
+                exceptions_pb2.CheckExceptions(
+                    check="electromigration",
+                    items=[
+                        exceptions_pb2.ExtractedItem(
+                            name="vdd: m1", at_most=1.5, why="why, with | in it"
+                        ),
+                        exceptions_pb2.ExtractedItem(
+                            name="vss: via1", at_most=2, why="why"
+                        ),
+                    ],
+                ).SerializeToString()
+            )
+            buffer_path = root / "buffer.binpb"
+            buffer_path.write_bytes(
+                exceptions_pb2.CheckExceptions(
+                    check="electromigration",
+                    items=[
+                        exceptions_pb2.ExtractedItem(
+                            name="y: m2", at_most=3, why="its own"
+                        )
+                    ],
+                ).SerializeToString()
+            )
+            self.assertEqual(
+                known_children(
+                    [
+                        f"//t:inverter|electromigration|{inverter_path}",
+                        f"//t:buffer|electromigration|{buffer_path}",
+                    ]
+                ),
+                {
+                    "//t:inverter": {
+                        ("vdd", "m1"): Known(1.5, "why, with | in it"),
+                        ("vss", "via1"): Known(2, "why"),
+                    },
+                    "//t:buffer": {("y", "m2"): Known(3, "its own")},
                 },
-                "//t:buffer": {("y", "m2"): Known(3, "its own")},
-            },
-        )
+            )
 
 
 def _estimated(

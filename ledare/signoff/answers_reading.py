@@ -13,10 +13,10 @@ verdicts read the PDK's sign-off answers have a program of their own,
 `<check>_reading.py` names the check that it judges.
 
     answers_reading drc --report=<rlocation> --files=<rlocation>
-        [--known=drc|<rule>||<why> ...] [--known=antenna|<rule>||<why> ...]
+        [--listed=drc|<rlocation> ...] [--listed=antenna|<rlocation> ...]
+        [--listed-guidelines=<rlocation> ...]
     answers_reading signoff --report=<rlocation>
-        [--known=tap_distance|<device>|<at_most>|<why> ...]
-        [--known=well_bias|<device>||<why> ...]
+        [--listed=<hazard>|<rlocation> ...]
         [--declined-estimate=<estimate>|<why> ...]
         [--estimate-override=<pdk>|<estimate>|<why> ...]
         [--estimate-figure=<pdk>|<estimate>|<figure>|<value> ...]
@@ -310,10 +310,11 @@ def check_drc(args: argparse.Namespace, outputs: Path) -> bool:
     sign-off file's (`signoff.load`)."""
     report = read_report(verification_pb2.DrcReport, args.report)
     answers = signoff_lib.load(pdk_lib.load(report.pdk))
-    known = listing.known(
-        args.known, (DRC, *(hazard for hazard, _ in catalogue.hazards(answers)))
+    listed_entries, _ = listing.listed(
+        args.listed,
+        (DRC, *(hazard for hazard, _ in catalogue.hazards(answers))),
     )
-    listed = {key: items for key, items in known.items() if items}
+    listed = {key: items for key, items in listed_entries.items() if items}
     write_report(report, outputs / "drc_report.txtpb")
     shutil.copytree(runfile(args.files), outputs / "drc", dirs_exist_ok=True)
     lyrdb = outputs / "drc" / "drc.lyrdb"
@@ -340,9 +341,10 @@ def check_drc(args: argparse.Namespace, outputs: Path) -> bool:
     ]
     # The package's guideline IDs that Ledare's checks judge, the PDK's.
     matched = {item.guideline for item in answers.package_guidelines.matched_cuts}
+    accepted_declines = guidelines.listed_declines(args.listed_guidelines)
     problems += guidelines.problems(
         report,
-        guidelines.declines(getattr(args, "guideline_decline", [])),
+        accepted_declines,
         matched | set(answers.package_guidelines.redundant_cuts),
         matched,
         read_report(report_pb2.SignoffReport, args.signoff_report)
@@ -594,13 +596,11 @@ def check_signoff(args: argparse.Namespace, outputs: Path) -> bool:
         args.declined_estimate, args.estimate_override, args.estimate_figure, report.pdk
     )
     answers = signoff_lib.load(pdk_lib.load(report.pdk))
-    known = {
-        hazard: items
-        for hazard, items in listing.known(
-            args.known, [hazard for hazard, _ in catalogue.hazards(answers)]
-        ).items()
-        if items
-    }
+    listed_entries, _ = listing.listed(
+        args.listed,
+        [hazard for hazard, _ in catalogue.hazards(answers)],
+    )
+    known = {key: items for key, items in listed_entries.items() if items}
     write_report(report, outputs / "signoff_report.txtpb")
     units = {f.estimate: f.unit for f in report.findings if f.estimate}
     taking = as_taken(report, taken)
@@ -630,22 +630,10 @@ def main(argv: Sequence[str]) -> int:
     # the test copies to its outputs, for people, and reads the deck's
     # rules from.
     drc.add_argument("--files", required=True)
-    drc.add_argument(
-        "--known",
-        action="append",
-        default=[],
-        help="drc|<rule>||<why>, or <hazard>|<rule>||<why> of a hazard that a "
-        "deck answers, antenna|<rule>||<why>",
-    )
-    drc.add_argument("--guideline-decline", action="append", default=[])
+    drc.add_argument("--listed", action="append", default=[])
+    drc.add_argument("--listed-guidelines", action="append", default=[])
     drc.add_argument("--signoff-report")
-    signoff.add_argument(
-        "--known",
-        action="append",
-        default=[],
-        help="<hazard>|<item>|<at_most>|<why>: tap_distance|<device>|<at_most>|<why> "
-        "or well_bias|<device>||<why>",
-    )
+    signoff.add_argument("--listed", action="append", default=[])
     signoff.add_argument(
         "--declined-estimate", action="append", default=[], help="<estimate>|<why>"
     )

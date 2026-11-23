@@ -1,0 +1,50 @@
+# proto-file: ledare/exceptions.proto
+# proto-message: ledare.Exceptions
+
+target: "sized"
+target: "sized_long"
+
+unchecked {
+  check: "electromigration"
+  why: "a fixture of variants, which simulates nothing: its spec declares no "
+       "DC state and no activity"
+}
+
+unchecked {
+  check: "voltages"
+  why: "a fixture of variants, which simulates nothing: its spec declares no "
+       "DC state and no activity"
+}
+
+unchecked {
+  check: "poly_currents"
+  why: "a fixture of variants, which simulates nothing: its spec declares no "
+       "DC state and no activity"
+}
+
+unchecked {
+  check: "narrow_poly"
+  why: "a fixture of variants, which simulates nothing: its spec declares no "
+       "DC state and no activity"
+}
+
+unchecked {
+  check: "hot_carriers"
+  why: "a fixture of variants, which simulates nothing: its spec declares no "
+       "DC state and no activity"
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  why: "a fixture whose subject isn't the butted taps"
+  item { name: "M1" }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "gf180mcuD"
+  why: "the lowering finds no room for a second cut at its vias"
+  item { name: "s: via1" at_most: 1 }
+  item { name: "s: via2" at_most: 1 }
+}

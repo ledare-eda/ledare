@@ -1,0 +1,87 @@
+# proto-file: ledare/exceptions.proto
+# proto-message: ledare.Exceptions
+
+target: "unfinished"
+
+unchecked {
+  check: "electromigration"
+  why: "a test block, which no bench biases or drives: its spec declares no DC "
+       "state and no activity"
+}
+
+unchecked {
+  check: "voltages"
+  why: "a test block, which no bench biases or drives: its spec declares no DC "
+       "state and no activity"
+}
+
+unchecked {
+  check: "poly_currents"
+  why: "a test block, which no bench biases or drives: its spec declares no DC "
+       "state and no activity"
+}
+
+unchecked {
+  check: "narrow_poly"
+  why: "a test block, which no bench biases or drives: its spec declares no DC "
+       "state and no activity"
+}
+
+unchecked {
+  check: "hot_carriers"
+  why: "a test block, which no bench biases or drives: its spec declares no DC "
+       "state and no activity"
+}
+
+known_violation {
+  check: "drc"
+  pdk: "gf180mcuD"
+  why: "a test of a listed DRC violation: a stub narrower than m1's least"
+  item { name: "M1.1" }
+}
+
+known_violation {
+  check: "antenna"
+  pdk: "gf180mcuD"
+  why: "a test of a listed antenna: the gate on 300 um of m1"
+  item { name: "ANT.16_i_ANT.2" }
+}
+
+known_violation {
+  check: "tap_distance"
+  pdk: "gf180mcuD"
+  why: "a test of a listed tap distance: an n-well between the transistor and "
+       "its tap"
+  item { name: "M1" at_most: 1.3 }
+}
+
+known_violation {
+  check: "postlayout"
+  pdk: "gf180mcuD"
+  why: "a test of a listed post-layout shortfall, with $ and | and ' in its "
+       "reason"
+  item { name: "schematic_only: unextracted" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  why: "a fixture whose subject isn't the butted taps"
+  item { name: "M1" }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "gf180mcuD"
+  why: "the least NMOS's source and drain hold one cut each"
+  item { name: "b: contact" at_most: 1 }
+  item { name: "d: contact" at_most: 1 }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "sky130A"
+  why: "the least NMOS's source and drain hold one cut each"
+  item { name: "b: mcon" at_most: 1 }
+  item { name: "d: mcon" at_most: 1 }
+}

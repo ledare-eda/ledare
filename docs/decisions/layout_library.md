@@ -664,10 +664,10 @@ a space"): the opt-out's reason is the PDK's own exception. A block states
 the lowering's error names; on `poly` or `diff`, stated before the rows, it
 keeps the rows' DFM.7 and DFM.8 or DFM.11 figure at the least for the whole
 block, as the rows' figures are not a net's: a known limitation, as a block
-can't keep one row's; the sign-off rates each such statement Not OK with its
-cells and reason. A via whose second cut fits only at the least space keeps one
-cut unless the block states `least_spaces` for its net, as the lowering's solve
-keeps the relaxed space (the lowering before step 3 of
+can't keep one row's; the sign-off rates each such statement Not followed with
+its cells and reason. A via whose second cut fits only at the least space keeps
+one cut unless the block states `least_spaces` for its net, as the lowering's
+solve keeps the relaxed space (the lowering before step 3 of
 proposals/done/lowering.md stood it there without a statement, its recovery's
 last step before one cut): a single cut that fails opens the net, and the PDK
 asks the relaxed space only where there is room; the sign-off lists each such
@@ -680,19 +680,20 @@ fails, and the sign-off names under "Relaxed metal space". sky130A gives no
 figure, and draws as before. 5.3 item 6's long parallel runs are held by the
 extracted coupling (`layout().coupling`), not a length: the relaxed spaces leave
 a run at least only where a block opts out (`least_spaces`), which the sign-off
-rates Not OK. *Rejected:* writing the relaxed figures into the descriptor's
-least spaces (not the PDK's figure; the legality checks read it, so an opted out
-pair or a second cut couldn't stand at the PDK's least; and it applies to every
-block alike, with no per-net opt-out); the relaxed space as a hard constraint of
-the lowering alone (the rows' own m1 and every other drawer, G13's pass among
-them, stayed at the least, and on m1 the routed escapes couldn't keep it from
-the rows'); the proof at the least with the orders at the relaxed space (a pair
-that no order relates is proven at the least and drawn there, where a picture's
-completion would otherwise order it); and moving metal after routing to make
-room (G13's decision); drawing a via that the recovery turned at the least space
-turned first, as it last drew it (on the folded cascode it changed the
-recovery's path, which kept 58 more connections at one cut, the cell 4.22 um
-shorter for their missing pads, in 1316 solves rather than 266).
+rates Not followed. *Rejected:* writing the relaxed figures into the
+descriptor's least spaces (not the PDK's figure; the legality checks read it, so
+an opted out pair or a second cut couldn't stand at the PDK's least; and it
+applies to every block alike, with no per-net opt-out); the relaxed space as a
+hard constraint of the lowering alone (the rows' own m1 and every other drawer,
+G13's pass among them, stayed at the least, and on m1 the routed escapes
+couldn't keep it from the rows'); the proof at the least with the orders at the
+relaxed space (a pair that no order relates is proven at the least and drawn
+there, where a picture's completion would otherwise order it); and moving metal
+after routing to make room (G13's decision); drawing a via that the recovery
+turned at the least space turned first, as it last drew it (on the folded
+cascode it changed the recovery's path, which kept 58 more connections at one
+cut, the cell 4.22 um shorter for their missing pads, in 1316 solves rather than
+266).
 
 **Every shape has a net, and layouts are checked by net as they are made.**
 `Layout.finish` checks that shapes connect as their nets say (shapes on one

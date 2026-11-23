@@ -6,7 +6,6 @@ load("//ledare:ledare.bzl", "ledare_variant", "rules_for_tests", "simulation_sch
 load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV")
 load("//ledare/tables:tables.bzl", "rendered_table_test")
 load("//ledare/tests/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
-load("//ledare/tests/variant_test:sized.bzl", "NOTHING_TO_READ")
 
 package(default_testonly = True)
 
@@ -14,50 +13,12 @@ package(default_testonly = True)
 # block's, where they may set only the fields that it exposes,
 # `(ledare.variant)`, and any of its requirements.
 
-# The test block's M1, its source on its body at its row's end, which no
-# tap butts: a fixture whose subject isn't the butted taps (gf180mcuD's
-# LU.8, ledare/signoff/butted_taps/butted_taps.py).
-_UNBUTTED = {"M1": {"why": "a fixture whose subject isn't the butted taps"}}
-
 # Its parameters merge in order, the block's, the file's and the dict's,
 # and so do its requirements, which it loosens (sized_wide_test).
-_SINGLE_CUT_DECLINES = {
-    "sized_unfinished": {
-        "gf180mcuD": {
-            "butted_taps": _UNBUTTED,
-            "redundant_cuts": {
-                "s: via1": {
-                    "at_most": 1,
-                    "why": "the lowering finds no room for a second cut at its vias",
-                },
-                "s: via2": {
-                    "at_most": 1,
-                    "why": "the lowering finds no room for a second cut at its vias",
-                },
-            },
-        },
-    },
-    "sized_wide": {
-        "gf180mcuD": {
-            "butted_taps": _UNBUTTED,
-            "redundant_cuts": {
-                "s: via1": {
-                    "at_most": 1,
-                    "why": "the lowering finds no room for a second cut at its vias",
-                },
-                "s: via2": {
-                    "at_most": 1,
-                    "why": "the lowering finds no room for a second cut at its vias",
-                },
-            },
-        },
-    },
-}
-
 ledare_variant(
     name = "sized_wide",
     block = "//ledare/tests/variant_test:sized",
-    guideline_declines = _SINGLE_CUT_DECLINES["sized_wide"],
+    exceptions = "sized_exceptions.txtpb",
     parameters = {"gf180mcuD": {"w": {"um": 3}}},
     parameters_files = {"gf180mcuD": "wide.txtpb"},
     requirements = {"gf180mcuD": {"max_area": {
@@ -65,13 +26,6 @@ ledare_variant(
         "value": 50e-12,
     }}},
     requirements_files = {"gf180mcuD": "wide_requirements.txtpb"},
-    unchecked = {
-        "electromigration": NOTHING_TO_READ,
-        "hot_carriers": NOTHING_TO_READ,
-        "narrow_poly": NOTHING_TO_READ,
-        "poly_currents": NOTHING_TO_READ,
-        "voltages": NOTHING_TO_READ,
-    },
 )
 
 py_test(
@@ -175,7 +129,14 @@ block_info_test(
     },
     block = "//ledare/tests/variant_test/elsewhere:sized_wide",
     diagram = "ledare/tests/variant_test/sized.stk",
+    electromigration_opt_out = "ledare/tests/variant_test/elsewhere/sized_wide_exceptions/electromigration_opt_out.binpb",
+    exceptions = {"gf180mcuD": [
+        "butted_taps=ledare/tests/variant_test/elsewhere/sized_wide_exceptions/gf180mcuD/butted_taps.binpb",
+        "electromigration=ledare/tests/variant_test/elsewhere/sized_wide_exceptions/gf180mcuD/electromigration.binpb",
+        "redundant_cuts=ledare/tests/variant_test/elsewhere/sized_wide_exceptions/gf180mcuD/redundant_cuts.binpb",
+    ]},
     generator = "ledare.tests.variant_test.sized:sized",
+    guideline_files = {"gf180mcuD": "ledare/tests/variant_test/elsewhere/sized_wide_exceptions/gf180mcuD/guidelines.binpb"},
     layout = "ledare/tests/variant_test/sized.stk",
     parameters_files = {"gf180mcuD": "ledare/tests/variant_test/elsewhere/sized_wide_gf180mcuD_parameters.txtpb"},
     processes = ["gf180mcuD"],
@@ -188,39 +149,27 @@ block_info_test(
     spec = "ledare.spec.data_spec:_main/ledare/tests/variant_test/sized_hooks_spec.binpb",
     symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
     target_under_test = ":sized_wide",
-    unchecked = {
-        "electromigration": NOTHING_TO_READ,
-        "hot_carriers": NOTHING_TO_READ,
-        "narrow_poly": NOTHING_TO_READ,
-        "poly_currents": NOTHING_TO_READ,
-        "voltages": NOTHING_TO_READ,
-    },
+    validations = [
+        "ledare/tests/variant_test/sized_exceptions/electromigration_opt_out.binpb",
+        "ledare/tests/variant_test/elsewhere/sized_wide_exceptions/electromigration_opt_out.binpb",
+    ],
 )
 
 # A variant that is unfinished: its use asks for what only the schematic
 # meets, so its spec after layout falls short, which it lists, its own
 # entry, not its block's, as its post-layout test reads it
 # (sized_unfinished_postlayout_arguments_test); its `name` and its GDS fail
-# to build, printing it.
+# to build, naming its exceptions file.
 ledare_variant(
     name = "sized_unfinished",
     block = "//ledare/tests/variant_test:sized",
-    guideline_declines = _SINGLE_CUT_DECLINES["sized_unfinished"],
-    known_violations = {"gf180mcuD": {"postlayout": {"schematic_only: unextracted": {
-        "why": "a test of a variant's listed post-layout shortfall",
-    }}}},
+    exceptions = "sized_exceptions.txtpb",
     parameters = {"gf180mcuD": {}},
     requirements = {"gf180mcuD": {"max_gate_coupling": {
         "unit": "F",
         "value": 0,
     }}},
-    unchecked = {
-        "electromigration": NOTHING_TO_READ,
-        "hot_carriers": NOTHING_TO_READ,
-        "narrow_poly": NOTHING_TO_READ,
-        "poly_currents": NOTHING_TO_READ,
-        "voltages": NOTHING_TO_READ,
-    },
+    unfinished = ["gf180mcuD"],
 )
 
 # A block that would use it.
@@ -232,13 +181,13 @@ py_library(
 
 fails_to_build_test(
     name = "user_test",
-    message = "//ledare/tests/variant_test/elsewhere:sized_unfinished is unfinished: its BUILD.bazel lists what a foundry or its use rejects, on gf180mcuD postlayout's schematic_only: unextracted (a test of a variant's listed post-layout shortfall), so no other block can use it",
+    message = "//ledare/tests/variant_test/elsewhere:sized_unfinished is unfinished on gf180mcuD: its exceptions file, sized_exceptions.txtpb, lists what a foundry or its use rejects, so no other block can use it",
     target_under_test = ":user",
 )
 
 fails_to_build_test(
     name = "sized_unfinished_gds_test",
-    message = "//ledare/tests/variant_test/elsewhere:sized_unfinished is unfinished on gf180mcuD: its BUILD.bazel lists what a foundry or its use rejects, postlayout's schematic_only: unextracted (a test of a variant's listed post-layout shortfall), so its layout can't be used",
+    message = "//ledare/tests/variant_test/elsewhere:sized_unfinished is unfinished on gf180mcuD: its exceptions file, sized_exceptions.txtpb, lists what a foundry or its use rejects, so its layout can't be used",
     target_under_test = ":sized_unfinished_gf180mcuD_gds",
 )
 
@@ -246,9 +195,9 @@ check_arguments_test(
     name = "sized_unfinished_postlayout_arguments_test",
     arguments = [
         "_main/ledare/tests/variant_test/elsewhere/sized_unfinished_gf180mcuD_postlayout_report_0.txtpb",
-        "--known=postlayout|schematic_only: unextracted||a test of a variant's listed post-layout shortfall",
+        "--listed=postlayout|_main/ledare/tests/variant_test/elsewhere/sized_unfinished_exceptions/gf180mcuD/postlayout.binpb",
     ],
-    files = [],
+    files = ["--listed"],
     target_under_test = ":sized_unfinished_gf180mcuD_postlayout_arguments",
 )
 

@@ -2,31 +2,12 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_test")
-load("//blocks:butted_taps.bzl", "unbutted")
-load("//blocks:hot_carriers.bzl", "with_least_lengths")
-load("//blocks:voltages.bzl", "LOGIC_TRANSIENT_FIGURES", "excursions")
+load("//blocks:voltages.bzl", "LOGIC_TRANSIENT_FIGURES")
 load("//ledare:layout_check_test.bzl", "check_arguments_test")
 load("//ledare:ledare.bzl", "ledare_block", "spec_of_data")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 
 package(default_visibility = ["//blocks:users"])
-
-# Why the single cuts that its stick diagram states remain
-# (`single_cuts`, inverter.stk), each with its item's exact count, which
-# the sign-off table gives as the reason (decisions/routing.md, "A
-# stick diagram states cuts in the forms of today's statements, ...").
-_REDUNDANT_CUT_DECLINES = {
-    "gf180mcuD": {
-        "vdd: via1": {
-            "at_most": 1,
-            "why": "the supply's landing and the output's access on the PMOS stand too near for the lowering to prove two cuts' pads apart on both: with vdd's one cut, y's vias hold two",
-        },
-        "vdd: via2": {
-            "at_most": 1,
-            "why": "the supply's landing and the output's access on the PMOS stand too near for the lowering to prove two cuts' pads apart on both: with vdd's one cut, y's vias hold two",
-        },
-    },
-}
 
 proto_library(
     name = "inverter_proto",
@@ -46,50 +27,6 @@ py_proto_library(
 _PARAMETERS_FILES = {
     "gf180mcuD": "parameters/gf180mcuD.txtpb",
     "sky130A": "parameters/sky130A.txtpb",
-}
-
-# What the activity's transient puts beyond the voltage figures that hold DC
-# (decisions/verification.md, "A switching block lists each node that its
-# activities kick past a rail, ..."), by PDK, that the logic blocks' own
-# figure for their core devices' transients, `transient_figures` below,
-# doesn't hold: each node that puts items over their figures, as the voltage
-# test's failure prints it, with an `at_most` for each cause of its items,
-# the largest over its items of that cause, each two of its tolerances above
-# its worst ratio, rounded up to a hundredth
-# (signoff/voltages/voltages_reading.py's
-# `at_most`), of which blocks/voltages.bzl makes an entry each with its
-# cause's reason, its input from copies of the inverter (README.md,
-# "Electromigration"). The overshoot is within that figure on both PDKs,
-# and so is the forward bias, on sky130A since its NMOS is 1.3 um wide
-# (README.md, "Switching threshold"), where at 0.84 um y forward-biased
-# the PMOS's junction to 1.15 of its figure.
-_EXCURSIONS = {}
-
-# The MOSFETs at their classes' least lengths that the hot carrier check
-# finds conducting at a V_DS above Ledare's rough figure, a guideline's, by
-# PDK, each item as the hot carrier test's failure prints it, with its
-# `at_most`, two of its tolerances above its ratio, rounded up to a
-# hundredth, of which blocks/hot_carriers.bzl makes an entry each of
-# `guideline_declines`, Not OK: with the reason that the block's own
-# sources give for its least length, where they give one, or as the least
-# length as drawn, not yet weighed (proposals/done/pdk_rules.md, G21).
-_HOT_CARRIERS = {
-    "gf180mcuD": {
-        "MN: V_DS": 2.07,
-        "MP: V_DS": 2.05,
-    },
-    "sky130A": {
-        "MN: V_DS": 2.12,
-        "MP: V_DS": 2.08,
-    },
-}
-
-# The devices at its rows' outer ends whose sources are on their bodies,
-# which the butted taps' check finds on gf180mcuD (GF180MCU's LU.8), and
-# why the block doesn't butt them there (blocks/butted_taps.bzl).
-_UNBUTTED = {
-    "MN": {"why": "its NMOS and PMOS rows stand side by side: both butted, each one's taps' implant would meet the other's beside them, which the rows refuse; the NMOS row butted alone moved its drain's contact 15 nm off the column that its picture drew through both rows' drains, y's, and the PMOS row alone its gate's off a's (proposals/done/pdk_rules.md, G3)"},
-    "MP": {"why": "its NMOS and PMOS rows stand side by side: both butted, each one's taps' implant would meet the other's beside them, which the rows refuse; the NMOS row butted alone moved its drain's contact 15 nm off the column that its picture drew through both rows' drains, y's, and the PMOS row alone its gate's off a's (proposals/done/pdk_rules.md, G3)"},
 }
 
 # The inverter's bench and spec as data (docs/bench_format.md), which the
@@ -113,19 +50,7 @@ _SPEC_OF_DATA = spec_of_data(
 ledare_block(
     name = "inverter",
     srcs = [],
-    guideline_declines = unbutted(
-        with_least_lengths(
-            {"gf180mcuD": {
-                "redundant_cuts": _REDUNDANT_CUT_DECLINES["gf180mcuD"],
-            }},
-            _HOT_CARRIERS,
-        ),
-        _UNBUTTED,
-    ),
-    known_violations = {
-        pdk: {"voltages": voltages}
-        for pdk, voltages in excursions(_EXCURSIONS, "gates").items()
-    },
+    exceptions = "inverter_exceptions.txtpb",
     layout = "inverter.stk",
     parameters_files = _PARAMETERS_FILES,
     parameters_type = "blocks.inverter.InverterParameters",
@@ -151,9 +76,14 @@ check_arguments_test(
         "--report=_main/blocks/inverter/inverter_gf180mcuD_drc_report.binpb",
         "--files=_main/blocks/inverter/inverter_gf180mcuD_drc_files",
         "--signoff-report=_main/blocks/inverter/inverter_gf180mcuD_signoff_report.binpb",
+        "--listed=drc|_main/blocks/inverter/inverter_exceptions/gf180mcuD/drc.binpb",
+        "--listed=antenna|_main/blocks/inverter/inverter_exceptions/gf180mcuD/antenna.binpb",
+        "--listed-guidelines=_main/blocks/inverter/inverter_exceptions/gf180mcuD/guidelines.binpb",
     ],
     files = [
         "--files",
+        "--listed",
+        "--listed-guidelines",
         "--report",
         "--signoff-report",
     ],

@@ -53,9 +53,7 @@ ledare_block(
     parameters_type = "blocks.mirror_bank.MirrorBankParameters",
     schematic = "mirror_bank.schi",
     layout = "mirror_bank.stk",
-    guideline_declines = {"gf180mcuD": {"redundant_cuts": {
-        "vss: via1": {"at_most": 2, "why": "..."},
-    }}},
+    exceptions = "mirror_bank_exceptions.txtpb",
     ...
 )
 ```
@@ -736,8 +734,8 @@ native = layout.place_rows(
   least width fitting beside a side's metal, and no side has room beside it for
   another row of contacts. A ring as the rows draw it falls short of its metal's
   width wherever the stacking leaves its rails room; the block widens them
-  (`tap(..., rail_width=nm)`) or declines the side in `guideline_declines`,
-  `"pair_ring: top width"`.
+  (`tap(..., rail_width=nm)`) or declines the side in its exceptions file
+  (`guideline_decline` under `guard_rings`), `"pair_ring: top width"`.
 
 - Each column widened the low-offset OTA by 0.89 um on gf180mcuD and 0.78 um on
   sky130A, where it states its rings around its quads.
@@ -1725,22 +1723,23 @@ lists (the DRC test prints it beside each rule instead). An action that can't
 run its check, a DRC deck that fails, say, fails the build with the check's
 error. The block's sign-off table, which `bazel run :<name>_signoff_table`
 renders, reads every one of these reports, a line per check on each PDK but
-those that the PDK can't support in the block, rated OK, Not OK, Unchecked or
-Unsupported (see [writing_a_block.md](writing_a_block.md#sign-off-tables));
-rendered before and after a change, it shows what the change moves of what a
-check reports, or of what the block lists.
+those that the PDK can't support in the block, rated OK, Not OK, Not followed,
+Unchecked or Unsupported (see
+[writing_a_block.md](writing_a_block.md#sign-off-tables)); rendered before and
+after a change, it shows what the change moves of what a check reports, or of
+what the block lists.
 
 Guideline-deck findings have their own Guidelines part of that table, separate
 from mandatory rules. They are on by default: an undeclined finding fails the
-block. A block can state `guideline_declines` in its `ledare_block` or
-`ledare_variant` call, by PDK and guideline ID, with `outputs` (each output's
-finding count) and `why` (for example,
-`{"gf180mcuD": {"DFM.2": {"outputs": {"DFM.2_Metal2": 1}, "why": "..."}}}`). A
-new finding changes the count and fails the DRC test. The rendered sign-off
-table shows the finding places for review. Its line remains Not OK with the
-block's reason. The DRC count and the Rules part count mandatory violations
-alone. A framework reason covers only a finding whose drawn landing Ledare
-records as generated; the report leaves unknown origins unassigned.
+block. A block can decline a package deck's guideline in its exceptions file
+(`guideline_decline`), naming the `guideline` ID, `pdk`, `why` and each `output`
+with its exact finding count (for example, `guideline: "DFM.2"`,
+`pdk: "gf180mcuD"`, `output { name: "DFM.2_Metal2" count: 1 }`). A new finding
+changes the count and fails the DRC test. The rendered sign-off table shows the
+finding places for review. Its line is rated Not followed with the block's
+reason. The DRC count and the Rules part count mandatory violations alone. A
+framework reason covers only a finding whose drawn landing Ledare records as
+generated; the report leaves unknown origins unassigned.
 
 ### G13: wider lines and end pads
 
@@ -1793,14 +1792,14 @@ none.
 
 G13's check then finds each least-width line that the finished cell leaves below
 the figure although it has room for it, apart from how the pass pairs lines, and
-the sign-off table's Guidelines part lists the findings, Not OK, under "Relaxed
-metal line width", each with what explains it: the pass's reason for the line
-(its mirror image had no room, a facing line wanted the same room, ...), or the
-block's statement. One that nothing explains, which the pass shouldn't leave,
-fails the DRC test unless the block declines `G13` in `guideline_declines`,
-pinned to its count by layer
-(`{"G13": {"outputs": {"G13_m3": 2}, "why": "..."}}`). Cuts left short of the
-relaxed enclosure and end caps left at the least are found in the same way,
+the sign-off table's Guidelines part lists the findings, Not followed, under
+"Relaxed metal line width", each with what explains it: the pass's reason for
+the line (its mirror image had no room, a facing line wanted the same room,
+...), or the block's statement. One that nothing explains, which the pass
+shouldn't leave, fails the DRC test unless the block declines `G13` in its
+exceptions file (`guideline_decline`), pinned to its count by layer
+(`guideline: "G13"`, `output { name: "G13_m3" count: 2 }`). Cuts left short of
+the relaxed enclosure and end caps left at the least are found in the same way,
 under "Relaxed cut enclosure" and "Relaxed gate end cap", pinned as
 `G13_enclosure_<layer>` and `G13_end_cap_poly`. A block whose circuit needs the
 least drawing states it, scoped by nets and layers, with its reason:
@@ -1846,13 +1845,13 @@ image too. The G13 findings that a `least_widths` statement covers show as
 those at the pads that `no_notch_fill` keeps out as
 `Accepts no_notch_fill (count): <why>`; `least_enclosures` and `least_end_caps`
 show as theirs do. A DMF.5 finding on a landing that Ledare generated shows what
-kept its pad out, Not OK: no room, a notch that no fill closes and why, the pad
-left out to keep a mirrored pair or a matched group alike, or a neighbouring pad
-that wanted the same room. One where the pass recorded no blocker fails, as a
-difference between Ledare's reading of DMF.5 and the deck's, and so does the
-other way: an end that the pass left without a pad where the deck finds none,
-which the DRC test names with its cut, metal and reason. "Route end pads" is
-rated by the deck's findings alone.
+kept its pad out, Not followed: no room, a notch that no fill closes and why,
+the pad left out to keep a mirrored pair or a matched group alike, or a
+neighbouring pad that wanted the same room. One where the pass recorded no
+blocker fails, as a difference between Ledare's reading of DMF.5 and the deck's,
+and so does the other way: an end that the pass left without a pad where the
+deck finds none, which the DRC test names with its cut, metal and reason. "Route
+end pads" is rated by the deck's findings alone.
 
 The sign-off check, `:<block>_<pdk>_signoff_report` (`ledare/signoff`), holds
 the cells and the circuit that the layout action drew to the hazards of the
@@ -1878,9 +1877,10 @@ Sign-off of inverter_319030bd2adb on gf180mcuD:
 ```
 
 A block that can't fix a device further than that yet lists it for the check in
-`known_violations`, `"M3"`, or `"XC:M3"` for one of the block placed as XC, its
-instance's path and the device, as the matching test names a placed block's
-group, with the worst ratio that it accepts (see
+its exceptions file (`known_violation` under `tap_distance`), `"M3"`, or
+`"XC:M3"` for one of the block placed as XC, its instance's path and the device,
+as the matching test names a placed block's group, with the worst ratio that it
+accepts (`at_most`), and names the PDK in `unfinished` in `BUILD.bazel` (see
 [writing_a_block.md](writing_a_block.md#build)); as with DRC, a listed one marks
 the block unfinished, so that nothing uses it until it is fixed: the tap
 distance is a foundry's rule (on GF180MCU, one that its deck doesn't code).
@@ -1946,7 +1946,8 @@ see [Butted taps](#butted-taps)), on gf180mcuD against LU.8, "Butted substrate
 contact to source is always the best for latch-up immunity wherever possible",
 and 14.3.4 item 3, a guideline without a figure; sky130A answers it unchecked,
 as SkyWater's latch-up rules are under NDA. An item is a device, which the block
-may decline in `guideline_declines` with why:
+may decline in its exceptions file (`guideline_decline` under `butted_taps`)
+with why:
 
 ```text
   butted_taps: M2: breaks the rule; its source on vss, its body's net,
@@ -1970,7 +1971,7 @@ that tap as the rows build them, reading none of the cell's metal, and on to the
 source within its row: a tap row beside the row passes, and one beyond a gap
 asked for, a routing channel or another row falls short, whatever routing joins
 them. An item is a device, by its worst finger, which the block may decline in
-`guideline_declines` with why:
+its exceptions file (`guideline_decline` under `source_tap_distance`) with why:
 
 ```text
   source_tap_distance: M1: 3.945 um, 4.05 of 0.975 um, at (-15.08, 5.30) um; its source on tail, off its body's vss, stands 3.945 um from its nearest tap, at its row's bottom, where a tap row that the rows stack beside its row would stand 0.975 um from it; 14.3.4 item 3 asks for the least distance to its taps where a source can't be butted
@@ -1983,8 +1984,9 @@ especially when X \<1.0um and/or Y\<0.5um", the shallow Us too, which the DRC
 package's guideline deck leaves out: the rows draw one where a `~` stands on
 each side of a group narrower than both its neighbours (see [Rows](#rows)); a
 hole's outline is no U's. An item is the devices on the U's floor, which the
-block may decline with why and the count of its Us,
-`{"M7/MD7": {"at_most": 1, "why": ...}}`, so that a U more under it fails the
+block may decline with why and the count of its Us in its exceptions file
+(`guideline_decline` under `u_shaped_diffusion`,
+`item { name: "M7/MD7" at_most: 1 }`), so that a U more under it fails the
 decline; sky130A answers it unchecked:
 
 ```text
@@ -2014,7 +2016,7 @@ contacts and vias, recommendations, by a net and the cut's layer. A single cut
 on a net that the block states keeps single cuts (its parameters' `single_cuts`,
 [lowering.md, Single cuts](lowering.md#single-cuts)), or that a via of the
 routing that it names drew (`at`), is a shortfall that the block accepts
-instead, which the report lists apart and the sign-off table rates Not OK,
+instead, which the report lists apart and the sign-off table rates Not followed,
 naming what the block accepts, its vias, and why; any other fails the check:
 
 ```text
@@ -2076,7 +2078,7 @@ It names matched groups whole (`devices`), or every matched device where it
 names none, and the generator states it before it draws (`no_matched_enclosures`
 in Python, for a layout that states it itself, before anything is drawn). The
 rows and the resistors then draw those devices' cuts as any other device's, the
-check states them, and the sign-off table's line is Not OK, "Accepts
+check states them, and the sign-off table's line is Not followed, "Accepts
 no_matched_enclosures (n cuts of m devices): <why>", a sentence a statement. A
 cut that another matched group's metal joins too, as a shared rail's via, stays
 that group's. A statement that waives no cut fails the sign-off test, each on
@@ -2099,10 +2101,11 @@ the test and the sign-off table name. Its one item is `MOS capacitors`:
     (GF180MCU design manual, 5.3 item 5, a guideline)
 ```
 
-A block whose capacitors need more lists the item in `guideline_declines` with
-the worst ratio that it accepts, or declines the estimate, or gives its own
-figure in its place, each with why; a MIM capacitor is another dielectric, which
-the check doesn't hold.
+A block whose capacitors need more lists the item in its exceptions file
+(`guideline_decline` under `mos_capacitor_area`) with the worst ratio that it
+accepts (`at_most`), or declines the estimate, or gives its own figure in its
+place, each with why; a MIM capacitor is another dielectric, which the check
+doesn't hold.
 
 The speed-critical fanout reads the circuit too: each net that a module states
 speed-critical (`SpeedCritical`, see
@@ -2118,11 +2121,11 @@ gives none. An item is a stated net, a placed block's by its path:
     (GF180MCU design manual, 14.1.4.1 c, a guideline)
 ```
 
-A block whose net needs to drive more lists it in `guideline_declines` with the
-worst ratio that it accepts and why, or, on sky130A, declines the estimate or
-gives its own figure. A block that states no net shows the line OK, "No net
-stated speed-critical", as one without a matched group shows the matching
-test's.
+A block whose net needs to drive more lists it in its exceptions file
+(`guideline_decline` under `speed_critical_fanout`) with the worst ratio that it
+accepts (`at_most`) and why, or, on sky130A, declines the estimate or gives its
+own figure. A block that states no net shows the line OK, "No net stated
+speed-critical", as one without a matched group shows the matching test's.
 
 The routing over resistors reads the cell flat: each strip of a resistor of a
 class that the PDK names, matched or not, its body between its heads, and every
@@ -2140,7 +2143,8 @@ holds. An item is a resistor:
 ```
 
 Route another net beside a precision resistor rather than over it, or decline
-the item in `guideline_declines` with why.
+the item in the block's exceptions file (`guideline_decline` under
+`routing_over_resistors`) with why.
 
 `ledare/layout/fingers.py` recognises every transistor finger of a finished cell
 from its shapes, the blocks placed in it included: a `diff` shape without a net
@@ -2260,21 +2264,21 @@ a wire of `b` across its gates, shows:
 Its report (a `MatchingReport`) has every rule's value, limit and verdict, and
 the highest level that each group meets. A layout that falls short on purpose,
 such as a pair drawn side by side because a quad is too slow, lists the rules in
-its block's BUILD file, by PDK, each a group and a rule,
-`M1/M2: common centroid`, with why (`known_violations` under `matching`; see
-[writing_a_block.md](writing_a_block.md#build)); the test passes if the rules
-that fall short are exactly those, so a group's other rules stay checked. The
-groups' electrical properties are the symmetry test's
+its block's exceptions file, by PDK, each a group and a rule,
+`M1/M2: common centroid`, with why (`known_violation` or `guideline_decline`
+under `matching`; see [writing_a_block.md](writing_a_block.md#build)); the test
+passes if the rules that fall short are exactly those, so a group's other rules
+stay checked. The groups' electrical properties are the symmetry test's
 (`:<block>_<pdk>_symmetry`, `ledare/signoff/symmetry/mirror.py`): in the
 extracted netlist, the members' drops in the wiring at the operating point that
 the spec names (`moderate_match` and `precise_match` ask for them by default),
 and their drains' coupling to the nets that they share, where the pairs don't
-compare it (`precise_match`'s default); `known_violations` lists a coupling that
-falls short under `symmetry`, `M1/M2: same coupling`, and a group whose drops do
-under `drops`, `M1/M2`, and the symmetry test reads them. A block whose spec
-declares no DC state names `drops` in its target's `unchecked`, as the drops
-have nothing to read. Where the rules and their tolerances come from is in
-[proposals/done/matching.md](proposals/done/matching.md).
+compare it (`precise_match`'s default); the exceptions file lists a coupling
+that falls short under `symmetry`, `M1/M2: same coupling`, and a group whose
+drops do under `drops`, `M1/M2`, and the symmetry test reads them. A block whose
+spec declares no DC state names `drops` in its exceptions file's `unchecked`, as
+the drops have nothing to read. Where the rules and their tolerances come from
+is in [proposals/done/matching.md](proposals/done/matching.md).
 
 The electromigration check, `:<block>_<pdk>_electromigration_report`
 (`ledare/signoff/electromigration`), also reads the cells that the layout action
@@ -2288,8 +2292,9 @@ current by each figure that the PDK limits, its average, its average in a
 direction and its RMS. So a width that a diagram states (`width`) is what it
 measures, and a wire at its layer's least width that carries a supply's current
 fails it, as the Miller OTA's did until it stated widths; a block that accepts
-one lists its net and layer for the check in `known_violations`, `"vdd: m3"`,
-with the worst ratio to its limit that it accepts (see
+one lists its net and layer for the check in its exceptions file
+(`known_violation` under `electromigration`), `"vdd: m3"`, with the worst ratio
+to its limit that it accepts (`at_most`; see
 [writing_a_block.md](writing_a_block.md#build)). The voltage check,
 `:<block>_<pdk>_voltages_report` (`ledare/signoff/voltages/voltages.py`), reads
 none of the layout but its circuit: the voltages across each device's terminals
@@ -2328,12 +2333,12 @@ counts, flat: the voltage check the PDK's devices, the resistor current checks
 the resistors, the poly checks the cells' poly, the hot carrier check the
 MOSFETs, the diode bias check the diodes and the high-voltage wells' check the
 cells' n-wells. A block without it passes, with nothing at risk, and names the
-check in no `unchecked`, which the test refuses; one with it whose spec declares
-no DC state and no activity, or that has no spec, names it there, with why, but
-needn't where the PDK answers the check's hazard unchecked, as the line is then
-the PDK's. A cell that places others is measured with the cells that it places,
-flat, its children's wires carrying its currents, and a shortfall in a child's
-cell is its own to list too
+check in no `unchecked` entry of its exceptions file, which the test refuses;
+one with it whose spec declares no DC state and no activity, or that has no
+spec, names it there, with why, but needn't where the PDK answers the check's
+hazard unchecked, as the line is then the PDK's. A cell that places others is
+measured with the cells that it places, flat, its children's wires carrying its
+currents, and a shortfall in a child's cell is its own to list too
 ([writing_a_block.md](writing_a_block.md#blocks-of-blocks)). Each worst
 cross-section names the drawn shapes that it crosses, and the state or activity
 and the condition at which it is worst, with the figure, and a layer over its
@@ -2414,10 +2419,11 @@ the published rule IDs (`.poly.1`, `.met1.1`, `via4.1`, and the others). Its
 marker includes the etched and gate areas, diode area, and EGAR. GF180MCU's
 KLayout deck reports antennas among its rules (`ANT.1`, `ANT.8`,
 `ANT.16_i_ANT.2`, ...). The test prints a rule that is the antenna's, as the
-PDK's answer to the hazard claims it, with `(antenna)`: its key in
-`known_violations`, where a rule of DRC's own has `drc`. A violation that the
-block can't fix yet is listed there, by its rule as the test prints it, `M1.1`
-or Magic's description, with whose it is in `why` (see
+PDK's answer to the hazard claims it, with `(antenna)`: its check key in the
+block's exceptions file (`known_violation`), where a rule of DRC's own has
+`drc`. A violation that the block can't fix yet is listed there, by its rule as
+the test prints it, `M1.1` or Magic's description, with whose it is in `why`,
+and the PDK is named in `unfinished` in `BUILD.bazel` (see
 [writing_a_block.md](writing_a_block.md#build)); a listed one marks the block
 unfinished, so that nothing uses it until it is fixed. To fix an antenna, join
 the gate to its long wire through a higher layer near the gate: a plane's pieces

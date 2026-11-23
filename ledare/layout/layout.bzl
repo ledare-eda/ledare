@@ -1205,11 +1205,11 @@ layout_extraction = rule(
 
 def _layout_gds_impl(ctx):
     layout = ctx.attr.layout[LedareLayoutInfo]
-    if ctx.attr.unfinished:
-        fail("%s is unfinished on %s: its BUILD.bazel lists what a foundry or its use rejects, %s, so its layout can't be used until that is fixed" % (
+    if ctx.attr.unfinished_exceptions:
+        fail("%s is unfinished on %s: its exceptions file, %s, lists what a foundry or its use rejects, so its layout can't be used until that is fixed" % (
             layout.block,
             layout.pdk,
-            ", ".join(ctx.attr.unfinished),
+            ctx.attr.unfinished_exceptions,
         ))
     if ctx.attr.without_spec:
         fail("%s has no spec, so nothing can judge it, and its layout can't be used until it has one" % layout.block)
@@ -1221,32 +1221,44 @@ def _layout_gds_impl(ctx):
 
     # As a filegroup of the GDS has them: the file, and in the runfiles of
     # what has it in its `data`, as the rules above have theirs; and the
-    # cells, for the layout actions of the blocks that place it.
-    return [
+    # cells, for the layout actions of the blocks that place it. Forward any
+    # `_validation` outputs (such as exceptions extraction) so building the
+    # GDS still validates the block's exceptions without adding them to any
+    # measurement action's inputs.
+    validations = [
+        target[OutputGroupInfo]._validation
+        for target in ctx.attr.validations
+        if OutputGroupInfo in target and hasattr(target[OutputGroupInfo], "_validation")
+    ]
+    providers = [
         DefaultInfo(
             files = depset([layout.gds]),
             data_runfiles = ctx.runfiles(files = [layout.gds]),
         ),
         LedareCellsInfo(block = layout.block, cells = layout.cells, pdk = layout.pdk),
     ]
+    if validations:
+        providers.append(OutputGroupInfo(_validation = depset(transitive = validations)))
+    return providers
 
 # The layout's GDS for use outside the block's package, `name_<pdk>_gds`,
 # whose other layout targets are private, and its cells, LedareCellsInfo,
-# which a parent's layout action places. With `unfinished`, what the block
-# lists on the process that marks it unfinished, each entry "<check>'s
-# <item> (<why>)" (`unfinished` in ledare/listing.bzl), or
-# `without_spec`, for a block without a spec, which nothing can judge, or
+# which a parent's layout action places. With `unfinished_exceptions`, the
+# exceptions file of a target that declares itself unfinished on the process,
+# or `without_spec`, for a block without a spec, which nothing can judge, or
 # `unsimulated`, the kinds of simulation that its spec checks leave out
-# (`gradients`, `monte_carlo`), it fails to build, saying why, when
-# anything that is built depends on it; tag it "manual" then, so that
-# `//...` skips it.
+# (`gradients`, `monte_carlo`), it fails to build, saying why, when anything
+# that is built depends on it; tag it "manual" then, so that `//...` skips it.
 layout_gds = rule(
     implementation = _layout_gds_impl,
     attrs = {
         # The layout's `name_<pdk>_layout`.
         "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
-        "unfinished": attr.string_list(),
+        "unfinished_exceptions": attr.string(),
         "unsimulated": attr.string_list(),
+        # Targets whose `_validation` output group (e.g. `name_exceptions`)
+        # must pass whenever this GDS is built.
+        "validations": attr.label_list(),
         "without_spec": attr.bool(),
     },
 )

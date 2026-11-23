@@ -61,19 +61,19 @@ target names one, so no other target's command line changes. The reasons reach
 the sign-off and qualification tables alone, as `unchecked`'s reach its tests,
 so an edit of one reruns no action. The sign-off table's Spec line is Unchecked,
 as the target leaves part of its spec unchecked and could change that ("A line
-of the sign-off table is rated OK, Not OK, Unchecked or Unsupported, ...",
-verification.md), but Not OK where the target lists a shortfall after layout
-too, and says which tests aren't simulated, why, and that this marks the target
-unfinished; the qualification table says so below its rows, as the tests left
-out have none. The reports don't name the tests left out: a field of
-`SpecReport` would change spec_report.proto, which every spec check's program
-imports, and so rerun every planning and report action; the tables name the
-kinds. Such a target is unfinished, as a block without a spec is ("A block may
-lack a spec; then nothing may use it, as nothing can judge it"): nothing has
-judged the statistics that its use requires, and a parent sees nothing of that,
-in its own sign-off table, its children test or its BUILD file, so a parent
-would rely on statistics that nobody simulated, which a parent's own Monte Carlo
-covers only where its spec has such tests. So its `name` and its
+of the sign-off table is rated OK, Not OK, Not followed, Unchecked or
+Unsupported, ...", verification.md), but Not OK where the target lists a
+shortfall after layout too, and says which tests aren't simulated, why, and that
+this marks the target unfinished; the qualification table says so below its
+rows, as the tests left out have none. The reports don't name the tests left
+out: a field of `SpecReport` would change spec_report.proto, which every spec
+check's program imports, and so rerun every planning and report action; the
+tables name the kinds. Such a target is unfinished, as a block without a spec is
+("A block may lack a spec; then nothing may use it, as nothing can judge it"):
+nothing has judged the statistics that its use requires, and a parent sees
+nothing of that, in its own sign-off table, its children test or its BUILD file,
+so a parent would rely on statistics that nobody simulated, which a parent's own
+Monte Carlo covers only where its spec has such tests. So its `name` and its
 `name_<pdk>_gds` fail to build, saying so, and it is `name_library`, which its
 package, scratch code and framework_tests can use (verification.md, "A block
 that lists what a foundry or its use rejects is unfinished, ..."). The
@@ -91,10 +91,10 @@ as before. *Rejected:*
   use's limits on its statistics would stand in its requirements unchecked, with
   nothing in the parent's files to say so; the user, 2026-10-31: "This could
   mark the block as incomplete as some of the other attributes do");
-- keys of `unchecked` (`"monte_carlo": "why"`): `unchecked` says that a check
-  has nothing to read, a fact of the use that its test requires and refuses, and
-  reaches tests alone ("A check's accepted shortfalls are entries of
-  `known_violations`, and its opt-out a key of `unchecked`; ...",
+- entries of `unchecked` in the exceptions file (`check: "monte_carlo"`):
+  `unchecked` says that a check has nothing to read, a fact of the use that its
+  test requires and refuses, and reaches tests alone ("A check's accepted
+  shortfalls and opt-outs live in the target's exceptions file; ...",
   verification.md), where this is a choice, which changes what the actions run;
 - running the tests and ignoring their results (the simulations would cost what
   the opt-out saves);
@@ -3911,26 +3911,29 @@ its highest; a child on another domain, as on the power switch's switched
 variant of the child for that use. The test checks and doesn't inherit: each use
 still states its own. A use that has no electromigration check states no
 lifetime and is exempt, and so is every child of a parent that has none: one
-whose target's `unchecked` names `electromigration`, as decided, and, decided on
-step 6 of proposals/done/electromigration.md (!256), one without a layout, whose
-wires nothing holds to the limits and which can't list the opt-out. The children
-test reads each child's use from BUILD
+whose exceptions file's `unchecked` names `electromigration`, as decided, and,
+decided on step 6 of proposals/done/electromigration.md (!256), one without a
+layout, whose wires nothing holds to the limits and which can't list the
+opt-out. The children test reads each child's use from BUILD
 (`--child-use=<field>|<spec>|<requirements>`, beside its `--child`, the
-requirements empty for a child without a check), its spec and its requirements
-on the process, which the children's structs of the parent's LedareBlockInfo
-carry, and the parent's reason, if it has no check
-(`--unchecked=electromigration|<why>`, a line that names the check, as
-listing.bzl writes every check's opt-out); only the children test gets a child's
-requirements, so that a change to them rebuilds no parent's parameters.
-framework_tests's `buffer_children_arguments_test` checks what BUILD writes of a
-parent whose children state lifetimes, so that wiring that left out a use, or
-exempted a parent with a check, can't leave `cooler` checking nothing unseen.
-The buffer and its second stage state one chip's lifetime (`_SHARED` in its
-BUILD.bazel), and its first stage, the inverter's use, the same on gf180mcuD and
-a hotter 125 °C on sky130A (proposals/done/estimates.md, decision 9), so they
-pass; the buffer's electromigration test holds the inverter's cell, flat, at the
-buffer's 90 °C, and the inverter's own test at its 125 °C. *Rejected:* no check
-(a parent at 125 °C could place a child target checked for 85 °C); the parent's
+requirements empty when the parent has no layout or no spec, or for a child
+without a layout), its spec and its requirements on the process, which the
+children's structs of the parent's LedareBlockInfo carry; the parent's and
+children's electromigration opt-out status arrives as opt-out-only
+`CheckExceptions` binaries (`--listed=electromigration|<file>` and
+`--listed-child=<target>|electromigration|<file>`, carrying no shortfall items
+or reasons so edits to them don't rerun the children test), and `--no-layout`
+marks a layoutless parent; only the children test gets a child's requirements,
+so that a change to them rebuilds no parent's parameters. framework_tests's
+`buffer_children_arguments_test` checks what BUILD writes of a parent whose
+children state lifetimes, so that wiring that left out a use, or exempted a
+parent with a check, can't leave `cooler` checking nothing unseen. The buffer
+and its second stage state one chip's lifetime (`_SHARED` in its BUILD.bazel),
+and its first stage, the inverter's use, the same on gf180mcuD and a hotter 125
+°C on sky130A (proposals/done/estimates.md, decision 9), so they pass; the
+buffer's electromigration test holds the inverter's cell, flat, at the buffer's
+90 °C, and the inverter's own test at its 125 °C. *Rejected:* no check (a parent
+at 125 °C could place a child target checked for 85 °C); the parent's
 temperature inherited by its children (a child target's requirement would no
 longer say what its own suite checks); the check in the parent's
 electromigration test (the children test already reads every child target, and

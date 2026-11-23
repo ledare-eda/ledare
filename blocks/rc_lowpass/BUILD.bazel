@@ -91,6 +91,7 @@ _SPEC_OF_DATA = spec_of_data(
 
 ledare_block(
     name = "rc_lowpass",
+    exceptions = "rc_lowpass_exceptions.txtpb",
     layout_py = "rc_lowpass_layout:rc_lowpass_layout",
     layout_py_srcs = ["rc_lowpass_layout.py"],
     parameters_files = {
@@ -104,17 +105,6 @@ ledare_block(
     },
     schematic = "rc_lowpass.schi",
     spec = _SPEC_OF_DATA,
-    # Its spec declares no DC state and no activity: a resistor into an
-    # unloaded capacitor, whose current is its driver's signal, so its use
-    # states no lifetime.
-    unchecked = {
-        "electromigration": "no DC current, and no block places it, so its charging current is unchecked",
-        "narrow_poly": "no DC state, and no block places it, so nothing states the DC current in its poly",
-        "poly_currents": "no DC state, and no block places it, so nothing states the DC current in its poly",
-        "preferred_resistor_currents": "no DC current, and no block places it, so its charging current is unchecked",
-        "resistor_currents": "no DC current, and no block places it, so its charging current is unchecked",
-        "voltages": "no DC state, and no block places it, so nothing states the supplies of the signal that drives it",
-    },
     deps = [
         ":rc_lowpass_py_pb2",
         "//ledare/quantity",

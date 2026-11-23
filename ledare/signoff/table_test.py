@@ -9,13 +9,14 @@ import io
 import os
 import tempfile
 import unittest
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from unittest import mock
 
 from google.protobuf import text_format
 
 from drc import rules_pb2 as drc_rules_pb2
-from ledare import listing
+from ledare import exceptions_pb2, listing
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2
 from ledare.pdk import (
@@ -449,6 +450,41 @@ def _held(
     return copy
 
 
+def _listed(
+    known: Sequence[str] = (),
+    unchecked: Sequence[str] = (),
+    unfinishing: frozenset[str] = frozenset(),
+    *,
+    unsimulated: Sequence[str] = (),
+    estimates: Mapping[str, str] | None = None,
+    taken: listing.Taken | None = None,
+    transient_figures: Mapping[str, listing.TransientFigure] | None = None,
+    diagram: bool = False,
+) -> table.Listed:
+    """Builds a `table.Listed` from test strings `<check>|<item>|<at_most>|<why>`
+    and `<check>|<why>` as extracted `CheckExceptions` entries."""
+    entries: dict[str, dict[str, listing.Entry]] = {}
+    for line in known:
+        check, item, at_most, why = line.split("|", 3)
+        entries.setdefault(check, {})[item] = listing.Entry(
+            why, float(at_most) if at_most else None
+        )
+    opted_out: dict[str, str] = {}
+    for line in unchecked:
+        check, why = line.split("|", 1)
+        opted_out[check] = why
+    return table.Listed(
+        unfinishing=unfinishing,
+        unsimulated=unsimulated,
+        estimates={} if estimates is None else estimates,
+        taken=listing.Taken({}, {}, {}) if taken is None else taken,
+        transient_figures={} if transient_figures is None else transient_figures,
+        diagram=diagram,
+        listed_entries=entries,
+        listed_unchecked=opted_out,
+    )
+
+
 def _results(
     reports: table.Reports,
     known: tuple[str, ...] = (),
@@ -464,7 +500,7 @@ def _results(
         "sky130A",
         signoff_lib.load(pdk_lib.load("sky130A")),
         reports,
-        table.Listed(
+        _listed(
             known,
             unchecked,
             _UNFINISHING,
@@ -562,7 +598,7 @@ class LinesTest(unittest.TestCase):
     def test_an_estimate_error_fails_only_its_voltage_row(self) -> None:
         reports = _estimated_reports()
         assert reports.voltages is not None
-        listed = table.Listed(
+        listed = _listed(
             taken=listing.Taken(
                 {},
                 {"estimated_gate_body_voltage": "the block's claim"},
@@ -613,7 +649,7 @@ class LinesTest(unittest.TestCase):
         line = _voltage_row(
             report,
             _BLOCK,
-            table.Listed(
+            _listed(
                 taken=listing.Taken(
                     {},
                     {"estimated_forward_bias": "the block's claim"},
@@ -643,7 +679,7 @@ class LinesTest(unittest.TestCase):
         module.netlist.devices.add(name="C1").pdk_capacitor.SetInParent()
         found = [
             line
-            for line in table.voltages_lines(report, _BLOCK, table.Listed(), package)
+            for line in table.voltages_lines(report, _BLOCK, _listed(), package)
             if line.status != table.UNLISTED
         ]
         self.assertEqual(len(found), 4)
@@ -661,7 +697,7 @@ class LinesTest(unittest.TestCase):
         report.unchecked = "no hooks"
         for estimate in report.estimated:
             estimate.held = 0
-        listed = table.Listed(
+        listed = _listed(
             unchecked=("voltages|no hooks",),
             taken=listing.Taken({"estimated_gate_body_voltage": "declined"}, {}, {}),
         )
@@ -680,7 +716,7 @@ class LinesTest(unittest.TestCase):
         report.ClearField("terminals")
         report.ClearField("declared")
         report.unchecked = "no hooks"
-        listed = table.Listed(
+        listed = _listed(
             known=("voltages|M1: V_GB|1.1|not measured",),
             unchecked=("voltages|no hooks",),
         )
@@ -748,7 +784,7 @@ class LinesTest(unittest.TestCase):
             estimate="estimated_gate_body_voltage",
             past=voltages_report_pb2.TimePast(fraction=0.02),
         )
-        listed = table.Listed(
+        listed = _listed(
             taken=listing.Taken(
                 {},
                 {"estimated_gate_body_voltage": "NMOS only"},
@@ -848,7 +884,7 @@ class LinesTest(unittest.TestCase):
         report = voltages_report_pb2.VoltagesReport(
             cell="parent", device_count=1, unchecked="no spec"
         )
-        listed = table.Listed(unchecked=("voltages|no spec yet",))
+        listed = _listed(unchecked=("voltages|no spec yet",))
         found = [
             line
             for line in table.voltages_lines(report, _BLOCK, listed, package)
@@ -874,7 +910,7 @@ class LinesTest(unittest.TestCase):
         reports = _estimated_reports()
         assert reports.voltages is not None
         before = reports.voltages.SerializeToString()
-        listed = table.Listed(
+        listed = _listed(
             taken=listing.Taken(
                 {},
                 {"estimated_gate_body_voltage": "the block's figure"},
@@ -895,7 +931,7 @@ class LinesTest(unittest.TestCase):
         finding.volts, finding.beyond_v, finding.ratio = 2.1, 2.096, 2.1 / 1.95
         finding.over, finding.time_s = True, 1e-9
         finding.past.fraction = 0.02
-        listed = table.Listed(
+        listed = _listed(
             transient_figures={
                 "core": listing.TransientFigure(1.1, 0.05, "the block's claim")
             }
@@ -1045,6 +1081,51 @@ class LinesTest(unittest.TestCase):
             table.UNCHECKED,
         )
 
+    def test_guidelines_rate_not_followed_while_rules_stay_not_ok(self) -> None:
+        """In `lines()`, both declined and undeclined/failing guideline
+        findings are rated Not followed, while rule findings stay Not OK."""
+        reports = _reports()
+        reports.drc = _drc(
+            verification_pb2.DrcRule(name="M1.1", description="M1.1", violations=1)
+        )
+        assert reports.signoff is not None
+        reports.signoff.stated.add(item="vdd: via1", cuts=2, why="room")
+        reports.signoff.findings.add(
+            hazard="matched_cuts",
+            item="M1: mcon",
+            value=0.05,
+            limit=0.12,
+            ratio=0.12 / 0.05,
+            unit="um",
+            at_least=True,
+            may_equal=True,
+            guideline=True,
+        )
+        # Accepted rule (DRC), declined guideline (Redundant cuts), and
+        # undeclined/failing guideline (Matched cuts).
+        found = _results(
+            reports,
+            known=("drc|M1.1||a stub", "redundant_cuts|vdd: via1|2|room"),
+        )
+        self.assertEqual(
+            (found["DRC"].basis, found["DRC"].status), ("rule", table.NOT_OK)
+        )
+        self.assertEqual(
+            (found["Redundant cuts"].basis, found["Redundant cuts"].status),
+            ("guideline", table.NOT_FOLLOWED),
+        )
+        self.assertEqual(
+            (found["Matched cuts"].basis, found["Matched cuts"].status),
+            ("guideline", table.NOT_FOLLOWED),
+        )
+        self.assertTrue(found["Matched cuts"].result.startswith("Fails: "))
+        # Unaccepted/failing rule (DRC) and undeclined/failing guideline
+        # (Redundant cuts).
+        unlisted = _results(reports)
+        self.assertEqual(unlisted["DRC"].status, table.NOT_OK)
+        self.assertEqual(unlisted["Redundant cuts"].status, table.NOT_FOLLOWED)
+        self.assertEqual(unlisted["Matched cuts"].status, table.NOT_FOLLOWED)
+
     def test_matched_cuts_without_a_matched_device_say_so(self) -> None:
         """The matched cuts' check finds the nearest item where none falls
         short, so no finding means no matched device, which its line says;
@@ -1057,7 +1138,7 @@ class LinesTest(unittest.TestCase):
                 cell="toy", pdk="gf180mcuD", checked=[hazard]
             )
             return table.signoff_line(
-                hazard, answer, found, table.Listed((), (), _UNFINISHING)
+                hazard, answer, found, _listed((), (), _UNFINISHING)
             )
 
         answers = signoff_lib.load(pdk_lib.load("gf180mcuD"))
@@ -1084,7 +1165,7 @@ class LinesTest(unittest.TestCase):
             "Accepts no_matched_enclosures (12 cuts of 2 devices): a test's. "
             "Accepts no_matched_enclosures of X1 (4 cuts of 2 devices): a child's"
         )
-        listed = table.Listed((), (), _UNFINISHING)
+        listed = _listed((), (), _UNFINISHING)
         alone = table.signoff_line("matched_cuts", answer, found, listed)
         self.assertEqual((alone.result, alone.status), (accepts, table.NOT_OK))
         found.findings.add(
@@ -1110,7 +1191,7 @@ class LinesTest(unittest.TestCase):
             cell="toy", pdk="gf180mcuD", checked=["mos_capacitor_area"]
         )
         none = table.signoff_line(
-            "mos_capacitor_area", answer, found, table.Listed((), (), _UNFINISHING)
+            "mos_capacitor_area", answer, found, _listed((), (), _UNFINISHING)
         )
         self.assertEqual(
             (none.check, none.result, none.status),
@@ -1126,7 +1207,7 @@ class LinesTest(unittest.TestCase):
         )
         known = ("mos_capacitor_area|MOS capacitors|1.2|a test's",)
         short = table.signoff_line(
-            "mos_capacitor_area", answer, found, table.Listed(known, (), _UNFINISHING)
+            "mos_capacitor_area", answer, found, _listed(known, (), _UNFINISHING)
         )
         self.assertEqual(short.status, table.NOT_OK)
         self.assertIn("Worst 1.1 of 10000 µm², `MOS capacitors`", short.result)
@@ -1143,7 +1224,7 @@ class LinesTest(unittest.TestCase):
         found = report_pb2.SignoffReport(
             cell="toy", pdk="gf180mcuD", checked=["speed_critical_fanout"]
         )
-        listed = table.Listed((), (), _UNFINISHING)
+        listed = _listed((), (), _UNFINISHING)
         none = table.signoff_line("speed_critical_fanout", answer, found, listed)
         self.assertEqual(
             (none.check, none.result, none.status),
@@ -1180,7 +1261,7 @@ class LinesTest(unittest.TestCase):
             "speed_critical_fanout",
             answer,
             stated(11),
-            table.Listed(known, (), _UNFINISHING),
+            _listed(known, (), _UNFINISHING),
         )
         self.assertEqual(declined.status, table.NOT_OK)
         self.assertIn("Worst 1.1 of 10 devices, `clk`", declined.result)
@@ -1195,7 +1276,7 @@ class LinesTest(unittest.TestCase):
         found = report_pb2.SignoffReport(
             cell="toy", pdk="gf180mcuD", checked=["guard_rings"]
         )
-        listed = table.Listed((), (), _UNFINISHING)
+        listed = _listed((), (), _UNFINISHING)
         none = table.signoff_line("guard_rings", answer, found, listed)
         self.assertEqual(
             (none.check, none.result, none.status),
@@ -1215,7 +1296,7 @@ class LinesTest(unittest.TestCase):
         self.assertIn("guard: top room", unlisted.result)
         known = ("guard_rings|guard: top room||a test's decline",)
         declined = table.signoff_line(
-            "guard_rings", answer, room, table.Listed(known, (), _UNFINISHING)
+            "guard_rings", answer, room, _listed(known, (), _UNFINISHING)
         )
         self.assertEqual(declined.status, table.NOT_OK)
         self.assertIn("a test's decline", declined.result)
@@ -1244,7 +1325,7 @@ class LinesTest(unittest.TestCase):
             "redundant_cuts",
             answer,
             found,
-            table.Listed(
+            _listed(
                 tuple(
                     f"redundant_cuts|{s.item}|{s.cuts}|{s.why}" for s in found.stated
                 ),
@@ -1305,7 +1386,7 @@ class LinesTest(unittest.TestCase):
                     "redundant_cuts",
                     answer,
                     found,
-                    table.Listed(known, (), _UNFINISHING, diagram=diagram),
+                    _listed(known, (), _UNFINISHING, diagram=diagram),
                 )
                 self.assertEqual(cuts.result, result)
                 self.assertEqual(cuts.status, table.NOT_OK)
@@ -1334,7 +1415,7 @@ class LinesTest(unittest.TestCase):
             "redundant_cuts",
             answer,
             found,
-            table.Listed(
+            _listed(
                 tuple(
                     f"redundant_cuts|{s.item}|{s.cuts}|{s.why}" for s in found.stated
                 ),
@@ -1358,13 +1439,13 @@ class LinesTest(unittest.TestCase):
             checked=["redundant_cuts"],
             stated=[report_pb2.StatedSingleCuts(item="vdd: via1", cuts=2, why="room")],
         )
-        unlisted = table.signoff_line("redundant_cuts", answer, found, table.Listed())
+        unlisted = table.signoff_line("redundant_cuts", answer, found, _listed())
         self.assertIn("use guideline_declines", unlisted.result)
         changed = table.signoff_line(
             "redundant_cuts",
             answer,
             found,
-            table.Listed(("redundant_cuts|vdd: via1|1|room",)),
+            _listed(("redundant_cuts|vdd: via1|1|room",)),
         )
         self.assertIn("not the 1", changed.result)
 
@@ -1393,7 +1474,7 @@ class LinesTest(unittest.TestCase):
                 checked=["tap_contacts"],
             )
             return table.signoff_line(
-                "tap_contacts", answer, found, table.Listed(known, (), _UNFINISHING)
+                "tap_contacts", answer, found, _listed(known, (), _UNFINISHING)
             )
 
         within = line(("substrate", 4.1))
@@ -1433,9 +1514,7 @@ class LinesTest(unittest.TestCase):
         omissions = signoff_lib.load(pdk_lib.load("gf180mcuD")).left_out.matching
         matching = _reports().matching
         assert matching is not None
-        found = table.matching_line(
-            matching, table.Listed((), (), _UNFINISHING), omissions
-        )
+        found = table.matching_line(matching, _listed((), (), _UNFINISHING), omissions)
         self.assertEqual(found.status, table.OK)
         self.assertIn(
             "MP.3, MP.4, MP.7, MP.8 and MP.10 state no threshold", found.result
@@ -1448,9 +1527,7 @@ class LinesTest(unittest.TestCase):
         sky130 = table.matching_left_out(signoff_lib.load(pdk_lib.load("sky130A")))
         self.assertIn(
             _SIZES,
-            table.matching_line(
-                matching, table.Listed((), (), _UNFINISHING), sky130
-            ).result,
+            table.matching_line(matching, _listed((), (), _UNFINISHING), sky130).result,
         )
 
     def test_a_group_without_some_intents_is_named_so(self) -> None:
@@ -1471,7 +1548,7 @@ class LinesTest(unittest.TestCase):
                 )
             ],
         )
-        found = table.matching_line(report, table.Listed((), (), _UNFINISHING))
+        found = table.matching_line(report, _listed((), (), _UNFINISHING))
         self.assertEqual(
             found.by, "The geometric intents of `M5/M7/M8` (minimal without same well)"
         )
@@ -1502,7 +1579,7 @@ class LinesTest(unittest.TestCase):
                 )
             ],
         )
-        found = table.matching_line(report, table.Listed((), (), _UNFINISHING))
+        found = table.matching_line(report, _listed((), (), _UNFINISHING))
         self.assertIn(
             "Allows unrelated conductors over or under `M1/M2`: the straps stand "
             "over the axis",
@@ -1518,7 +1595,7 @@ class LinesTest(unittest.TestCase):
             verification_pb2.MatchingCrossing(drawing=drawing, percent=percent)
             for drawing, percent in (("", 0.6), ("X3", 0.1), ("first", 0.25))
         )
-        found = table.matching_line(report, table.Listed((), (), _UNFINISHING))
+        found = table.matching_line(report, _listed((), (), _UNFINISHING))
         for words in (
             "Allows unrelated conductors over or under `M1/M2` (0.6 % of a "
             "member's area): the straps stand over the axis",
@@ -1570,7 +1647,7 @@ class LinesTest(unittest.TestCase):
                 )
             ],
         )
-        found = table.matching_line(report, table.Listed((), (), _UNFINISHING))
+        found = table.matching_line(report, _listed((), (), _UNFINISHING))
         for words in (
             "Allows unrelated conductors over or under `X1:M1/M2` in the cell's "
             "own drawing (0.4 % of a member's area): the parent's column crosses "
@@ -1588,9 +1665,9 @@ class LinesTest(unittest.TestCase):
         Matching guidance line, and the Matching line, of the rules, stays
         OK. sky130A has no MP.13, and the rule holds there by intent, on
         its Matching line."""
-        for pdk, failing, passing in (
-            ("gf180mcuD", "Matching guidance", "Matching"),
-            ("sky130A", "Matching", None),
+        for pdk, failing, status, passing in (
+            ("gf180mcuD", "Matching guidance", table.NOT_FOLLOWED, "Matching"),
+            ("sky130A", "Matching", table.NOT_OK, None),
         ):
             with self.subTest(pdk=pdk):
                 report = verification_pb2.MatchingReport(
@@ -1616,10 +1693,10 @@ class LinesTest(unittest.TestCase):
                     for line in table._matching_basis_lines(
                         report,
                         signoff_lib.load(pdk_lib.load(pdk)),
-                        table.Listed((), (), _UNFINISHING),
+                        _listed((), (), _UNFINISHING),
                     )
                 }
-                self.assertEqual(lines[failing].status, table.NOT_OK)
+                self.assertEqual(lines[failing].status, status)
                 self.assertIn("R1/R2: same well falls short", lines[failing].result)
                 if passing is not None:
                     self.assertEqual(lines[passing].status, table.OK)
@@ -1660,7 +1737,7 @@ class LinesTest(unittest.TestCase):
                 )
             ],
         )
-        found = table.matching_line(report, table.Listed((), (), _UNFINISHING))
+        found = table.matching_line(report, _listed((), (), _UNFINISHING))
         self.assertEqual(found.status, table.NOT_OK)
         self.assertTrue(found.result.startswith("Fails: "), found.result)
         for words in (
@@ -1700,7 +1777,7 @@ class LinesTest(unittest.TestCase):
             for line in table._matching_basis_lines(
                 report,
                 signoff_lib.load(pdk_lib.load("gf180mcuD")),
-                table.Listed((), (), _UNFINISHING),
+                _listed((), (), _UNFINISHING),
             )
         }
         self.assertIn(
@@ -1723,7 +1800,7 @@ class LinesTest(unittest.TestCase):
         def line() -> str:
             return table.matching_line(
                 matching,
-                table.Listed((), (), _UNFINISHING),
+                _listed((), (), _UNFINISHING),
                 table.matching_left_out(answers),
             ).result
 
@@ -1739,26 +1816,28 @@ class LinesTest(unittest.TestCase):
         # says nothing of them.
         empty = table.matching_line(
             verification_pb2.MatchingReport(cell="toy", pdk="gf180mcuD"),
-            table.Listed((), (), _UNFINISHING),
+            _listed((), (), _UNFINISHING),
             table.matching_left_out(answers),
         )
         self.assertEqual(empty.result, "No matched group")
 
     def test_a_heading_counts_each_rating(self) -> None:
-        """The block's three ratings, in the user's order, then, after a
+        """The block's ratings, in the user's order, then, after a
         semicolon, what Ledare can't check yet, each only where a line is of
-        it (decided by the user, 2026-10-30), and no count of what isn't
-        listed (2026-10-31)."""
+        it (decided by the user, 2026-10-30 and 2026-11-22), and no count of
+        what isn't listed (2026-10-31); estimate counts stay inside OK,
+        Not OK and Not followed."""
 
         def heading(*statuses: str) -> str:
             return table.heading(
                 "gf180mcuD", [table.Line("DRC", "", "", s) for s in statuses]
             )
 
-        ok, unchecked, not_ok, unsupported = (
+        ok, unchecked, not_ok, not_followed, unsupported = (
             table.OK,
             table.UNCHECKED,
             table.NOT_OK,
+            table.NOT_FOLLOWED,
             table.UNSUPPORTED,
         )
         for statuses, text in (
@@ -1766,17 +1845,51 @@ class LinesTest(unittest.TestCase):
                 (ok, ok, unchecked, not_ok, unsupported, unsupported),
                 "2 OK, 1 Unchecked, 1 Not OK; 2 Unsupported",
             ),
+            (
+                (ok, ok, unchecked, not_followed, unsupported),
+                "2 OK, 1 Unchecked, 1 Not followed; 1 Unsupported",
+            ),
             # A count of 0 isn't listed.
             ((ok, not_ok, unsupported), "1 OK, 1 Not OK; 1 Unsupported"),
             ((unchecked, unsupported), "1 Unchecked; 1 Unsupported"),
             # None Unsupported: no semicolon.
             ((not_ok, ok), "1 OK, 1 Not OK"),
+            ((not_followed, ok, not_followed), "1 OK, 2 Not followed"),
             ((unchecked, unchecked), "2 Unchecked"),
             # What the table doesn't list isn't counted.
             ((ok, table.UNLISTED), "1 OK"),
         ):
             with self.subTest(text=text):
                 self.assertEqual(heading(*statuses), f"## gf180mcuD: {text}")
+        self.assertEqual(
+            table.heading(
+                "sky130A",
+                [
+                    table.Line("Tap contacts", "", "", ok, basis="guideline"),
+                    table.Line(
+                        "Hot carriers",
+                        "",
+                        "",
+                        not_followed,
+                        "against Ledare's rough estimate",
+                        basis="guideline",
+                    ),
+                    table.Line(
+                        "Matched pair size",
+                        "",
+                        "",
+                        not_followed,
+                        "non-minimum size against Ledare's rough estimate",
+                        basis="guideline",
+                    ),
+                    table.Line(
+                        "Redundant cuts", "", "", not_followed, basis="guideline"
+                    ),
+                ],
+                "guidelines",
+            ),
+            "## sky130A guidelines: 1 OK, 3 Not followed (2 against Ledare's estimates)",
+        )
 
     def test_a_placed_blocks_shortfall_is_an_issue(self) -> None:
         """Where every group is unchecked, but a block that it places falls
@@ -1851,8 +1964,8 @@ class LinesTest(unittest.TestCase):
     def test_a_resistor_over_the_current_that_the_pdk_prefers(self) -> None:
         """The guideline beside the resistor current check's figure, on a
         line of its own, marked a guideline: a load within the figure and
-        over the guideline, which the block accepts, Not OK; unlisted, its
-        test's failure."""
+        over the guideline, which the block accepts, Not followed; unlisted,
+        its test's failure."""
         reports = _reports()
         assert (
             reports.resistor_currents is not None
@@ -1884,7 +1997,7 @@ class LinesTest(unittest.TestCase):
             ("Worst 0.77 of 0.5 mA per µm, `R1`", table.OK),
         )
         line = found["Preferred resistor currents"]
-        self.assertEqual(line.status, table.NOT_OK)
+        self.assertEqual(line.status, table.NOT_FOLLOWED)
         self.assertTrue(
             line.by.startswith(
                 "SkyWater's res_high_po, its preferred use, a guideline (a "
@@ -1899,7 +2012,7 @@ class LinesTest(unittest.TestCase):
             "steered, its whole tail",
         )
         failing = _results(reports)["Preferred resistor currents"]
-        self.assertEqual(failing.status, table.NOT_OK)
+        self.assertEqual(failing.status, table.NOT_FOLLOWED)
         self.assertIn("R1 is over its figure", failing.result)
 
     def test_a_check_that_fails_says_what_fails_it(self) -> None:
@@ -2044,7 +2157,7 @@ class LinesTest(unittest.TestCase):
                 "sky130A",
                 answers,
                 reports,
-                table.Listed(unfinishing=_UNFINISHING),
+                _listed(unfinishing=_UNFINISHING),
                 layout=True,
                 spec=True,
             )
@@ -2204,7 +2317,7 @@ class LinesTest(unittest.TestCase):
         assert voltages is not None
         voltages.unchecked = "sky130A answers it unchecked: no figures"
         self.assertEqual(
-            _voltage_row(voltages, _BLOCK, table.Listed()),
+            _voltage_row(voltages, _BLOCK, _listed()),
             table.Line(
                 "Voltages: gate and channel",
                 "",
@@ -2236,7 +2349,7 @@ class LinesTest(unittest.TestCase):
             beyond_v=0.5,
         )
         voltages.forward_biased.add(item="M2: forward V_SB", why="a pad's")
-        stated = _voltage_row(voltages, _BLOCK, table.Listed(), "junctions")
+        stated = _voltage_row(voltages, _BLOCK, _listed(), "junctions")
         self.assertEqual(stated.status, table.OK, stated.result)
         self.assertIn(
             "`M2: forward V_SB` stated forward-biased, marked and ringed",
@@ -2244,7 +2357,7 @@ class LinesTest(unittest.TestCase):
         )
         self.assertNotIn("tolerance", stated.result)
         voltages.forward_biased.add(item="M1: forward V_DB", why="a pad's")
-        stale = _voltage_row(voltages, _BLOCK, table.Listed(), "junctions")
+        stale = _voltage_row(voltages, _BLOCK, _listed(), "junctions")
         self.assertEqual(stale.status, table.NOT_OK)
         self.assertTrue(
             stale.result.startswith("Fails: M1: forward V_DB is "), stale.result
@@ -2252,7 +2365,7 @@ class LinesTest(unittest.TestCase):
         self.assertIn("no condition of the bench forward-biases it", stale.result)
         known = ("voltages|M1: forward V_DB|1|no bench drives the pad",)
         listed = _voltage_row(
-            voltages, _BLOCK, table.Listed(known, (), _UNFINISHING), "junctions"
+            voltages, _BLOCK, _listed(known, (), _UNFINISHING), "junctions"
         )
         self.assertEqual(listed.status, table.NOT_OK)
         self.assertIn(
@@ -2295,7 +2408,7 @@ class LinesTest(unittest.TestCase):
             "gf180mcuD",
             signoff_lib.load(pdk_lib.load("gf180mcuD")),
             reports,
-            table.Listed((), ("high_voltage_wells|no spec yet",), _UNFINISHING),
+            _listed((), ("high_voltage_wells|no spec yet",), _UNFINISHING),
             layout=True,
             spec=True,
         )
@@ -2320,7 +2433,7 @@ class LinesTest(unittest.TestCase):
         )
 
         def lines(why: str) -> list[table.Line]:
-            listed = table.Listed(
+            listed = _listed(
                 unchecked=[f"{check}|{why}" for check in checks] if why else []
             )
             cell, pdk, source = "toy", "sky130A", "a source"
@@ -2413,7 +2526,7 @@ class LinesTest(unittest.TestCase):
             "sky130A",
             signoff_lib.load(pdk_lib.load("sky130A")),
             reports,
-            table.Listed(
+            _listed(
                 unfinishing=_UNFINISHING,
                 unsimulated=("gradients|kept", "monte_carlo|kept"),
             ),
@@ -2433,7 +2546,7 @@ class LinesTest(unittest.TestCase):
         apart = table.spec_line(
             reports.spec,
             reports.postlayout,
-            table.Listed(unsimulated=("gradients|why", "monte_carlo|another")),
+            _listed(unsimulated=("gradients|why", "monte_carlo|another")),
             layout=True,
         )
         self.assertEqual(
@@ -2448,7 +2561,7 @@ class LinesTest(unittest.TestCase):
         listed = table.spec_line(
             reports.spec,
             reports.postlayout,
-            table.Listed(
+            _listed(
                 ("postlayout|delay: delay||slower",),
                 unfinishing=_UNFINISHING,
                 unsimulated=("monte_carlo|kept",),
@@ -2457,7 +2570,7 @@ class LinesTest(unittest.TestCase):
         )
         self.assertEqual(listed.status, table.NOT_OK)
         with self.assertRaisesRegex(ValueError, "isn't <kind>|<why>"):
-            table.Listed(unsimulated=("statistics|kept",)).left_out()
+            _listed(unsimulated=("statistics|kept",)).left_out()
 
     def test_the_spec_line_names_what_it_rests_on(self) -> None:
         """Ledare's estimates and readings that the spec's Monte Carlo tests
@@ -2485,9 +2598,7 @@ class LinesTest(unittest.TestCase):
                 coefficient_percent_um=5.27,
                 tests=["test_delay"],
             )
-        line = table.spec_line(
-            reports.spec, reports.postlayout, table.Listed(), layout=True
-        )
+        line = table.spec_line(reports.spec, reports.postlayout, _listed(), layout=True)
         self.assertEqual(line.status, table.OK)
         self.assertEqual(
             line.resting,
@@ -2512,12 +2623,12 @@ class LinesTest(unittest.TestCase):
         for report in reports.postlayout:
             report.chosen[0].tests[:] = ["test_offset"]
         apart = table.spec_line(
-            reports.spec, reports.postlayout, table.Listed(), layout=True
+            reports.spec, reports.postlayout, _listed(), layout=True
         )
         self.assertEqual(apart.resting, line.resting)
         self.assertIn(": `offset`", apart.result)
         plain = table.spec_line(
-            _reports().spec, _reports().postlayout, table.Listed(), layout=True
+            _reports().spec, _reports().postlayout, _listed(), layout=True
         )
         self.assertEqual((plain.resting, table._rated(plain)), ("", "Spec: OK"))
 
@@ -2546,9 +2657,7 @@ class LinesTest(unittest.TestCase):
                 coefficient_percent_um=5.27,
                 tests=["test_delay"],
             )
-        line = table.spec_line(
-            reports.spec, reports.postlayout, table.Listed(), layout=True
-        )
+        line = table.spec_line(reports.spec, reports.postlayout, _listed(), layout=True)
         self.assertEqual(line.status, table.OK)
         self.assertEqual(
             table._rated(line),
@@ -2563,7 +2672,7 @@ class LinesTest(unittest.TestCase):
         for report in reports.postlayout:
             del report.resting[:]
         unestimated = table.spec_line(
-            reports.spec, reports.postlayout, table.Listed(), layout=True
+            reports.spec, reports.postlayout, _listed(), layout=True
         )
         self.assertEqual(
             unestimated.resting,
@@ -2572,7 +2681,7 @@ class LinesTest(unittest.TestCase):
             "diffusion's length",
         )
         schematic_only = table.spec_line(
-            reports.spec, reports.postlayout, table.Listed(), layout=False
+            reports.spec, reports.postlayout, _listed(), layout=False
         )
         self.assertEqual(
             schematic_only.resting,
@@ -2598,9 +2707,7 @@ class LinesTest(unittest.TestCase):
                     "SKY130's coefficients",
                 ]
             )
-        line = table.spec_line(
-            reports.spec, reports.postlayout, table.Listed(), layout=True
-        )
+        line = table.spec_line(reports.spec, reports.postlayout, _listed(), layout=True)
         self.assertEqual(
             line.resting,
             "before layout, without Ledare's rough estimate of the diffusion's "
@@ -2643,7 +2750,7 @@ class LinesTest(unittest.TestCase):
                 read_back_fingers=6,
                 read_back_scales=[0.0],
             )
-        listed = table.Listed(estimates={"estimated_diffusion_stress": "why | not"})
+        listed = _listed(estimates={"estimated_diffusion_stress": "why | not"})
         line = table.spec_line(reports.spec, reports.postlayout, listed, layout=True)
         self.assertEqual(line.status, table.OK)
         self.assertEqual(
@@ -2717,7 +2824,7 @@ class LinesTest(unittest.TestCase):
                 coefficient_percent_um=5.27,
                 tests=["test_delay"],
             )
-        listed = table.Listed(estimates={"estimated_resistor_mismatch": "why | not"})
+        listed = _listed(estimates={"estimated_resistor_mismatch": "why | not"})
         line = table.spec_line(reports.spec, reports.postlayout, listed, layout=True)
         self.assertEqual(line.status, table.OK)
         self.assertEqual(
@@ -2780,7 +2887,7 @@ class LinesTest(unittest.TestCase):
             "gf180mcuD",
             signoff_lib.load(pdk_lib.load("gf180mcuD")),
             _reports(),
-            table.Listed(unfinishing=_UNFINISHING),
+            _listed(unfinishing=_UNFINISHING),
             layout=True,
             spec=True,
         )
@@ -2816,9 +2923,7 @@ class LinesTest(unittest.TestCase):
             "sky130A",
             signoff_lib.load(pdk_lib.load("sky130A")),
             reports,
-            table.Listed(
-                ("matching|M1/M2: dummies||no room",), (), frozenset({"matching"})
-            ),
+            _listed(("matching|M1/M2: dummies||no room",), (), frozenset({"matching"})),
             layout=True,
             spec=True,
         )
@@ -3099,13 +3204,14 @@ class ParseTest(unittest.TestCase):
                 f"--block={_BLOCK}",
                 "--layout",
                 "--diagram",
+                "--check=drc",
                 "--unfinishing=drc",
-                "--unchecked=drops|clocked",
                 "--transient-figure=sky130A|core|1.1|0.05|why, with | in it",
                 "--process=gf180mcuD",
                 "--report=spec|a_0.txtpb",
                 "--report=spec|a_1.txtpb",
-                "--known=drc|M1.1||why",
+                "--listed=drc|drc.binpb",
+                "--listed-guidelines=guidelines.binpb",
                 "--process=sky130A",
                 "--report=drc|b.binpb",
             ]
@@ -3117,22 +3223,26 @@ class ParseTest(unittest.TestCase):
             (block.label, block.layout, block.spec, block.diagram),
             (_BLOCK, True, False, True),
         )
+        self.assertEqual(block.checks, {"drc"})
         self.assertEqual(block.unfinishing, {"drc"})
-        self.assertEqual(block.unchecked, ["drops|clocked"])
         # The block's own figures for its transients, of every process, as
         # its sign-off table reads them, whole.
         self.assertEqual(
             block.transient_figures, ["sky130A|core|1.1|0.05|why, with | in it"]
         )
         self.assertEqual(
-            [(p.pdk, p.reports, p.known) for p in block.processes],
+            [
+                (p.pdk, p.reports, p.listed, p.listed_guidelines)
+                for p in block.processes
+            ],
             [
                 (
                     "gf180mcuD",
                     {"spec": ["a_0.txtpb", "a_1.txtpb"]},
-                    ["drc|M1.1||why"],
+                    ["drc|drc.binpb"],
+                    ["guidelines.binpb"],
                 ),
-                ("sky130A", {"drc": ["b.binpb"]}, []),
+                ("sky130A", {"drc": ["b.binpb"]}, [], []),
             ],
         )
 
@@ -3163,7 +3273,7 @@ class EstimatesTest(unittest.TestCase):
             "sky130A",
             table.answers_of(pdk_lib.load("sky130A")),
             reports or _estimated_reports(),
-            table.Listed(
+            _listed(
                 (),
                 (),
                 _UNFINISHING,
@@ -3337,7 +3447,7 @@ class EstimatesTest(unittest.TestCase):
             if found.hazard == "tap_contacts":
                 found.held = 0
         line = self._lines(reports=reports)["Tap contacts"]
-        self.assertEqual(line.status, table.NOT_OK)
+        self.assertEqual(line.status, table.NOT_FOLLOWED)
         self.assertIn("a test's fingers", line.result)
         self.assertTrue(line.by.startswith("Ledare's rough estimate, from"), line.by)
 
@@ -3352,13 +3462,13 @@ class EstimatesTest(unittest.TestCase):
         line = self._lines(declined=("estimated_well_bias|why",), reports=reports)[
             "Well bias"
         ]
-        self.assertEqual(line.status, table.NOT_OK)
+        self.assertEqual(line.status, table.NOT_FOLLOWED)
         self.assertIn("held nothing in the block to it", line.result)
         line = self._lines(
             overridden=("sky130A|estimated_tap_contacts|why",),
             figures=("sky130A|estimated_tap_contacts||3",),
         )["Tap contacts"]
-        self.assertEqual(line.status, table.NOT_OK)
+        self.assertEqual(line.status, table.NOT_FOLLOWED)
         self.assertIn("own figure, 3 %", line.result)
 
 
@@ -3408,7 +3518,7 @@ class ElectromigrationEstimatesTest(unittest.TestCase):
             "sky130A",
             table.answers_of(pdk_lib.load("sky130A")),
             _electromigration_reports(),
-            table.Listed(
+            _listed(
                 (),
                 (),
                 _UNFINISHING,
@@ -3511,7 +3621,7 @@ class TwoPdksTest(unittest.TestCase):
                 "estimated_well_bias",
             )
         )
-        listed = table.Listed(
+        listed = _listed(
             (),
             (),
             _UNFINISHING,
@@ -3567,7 +3677,7 @@ class TwoPdksTest(unittest.TestCase):
             "sky130A",
             table.answers_of(pdk_lib.load("sky130A")),
             reports,
-            table.Listed(known, (), _UNFINISHING),
+            _listed(known, (), _UNFINISHING),
             True,
             True,
         )
@@ -3591,17 +3701,18 @@ class TwoPdksTest(unittest.TestCase):
             "sky130A",
             table.answers_of(pdk_lib.load("sky130A")),
             reports,
-            table.Listed(known, (), _UNFINISHING),
+            _listed(known, (), _UNFINISHING),
             True,
             True,
         )
         line = {line.check: line for line in found}["Matched pair size"]
         self.assertEqual(
             (line.status, line.resting),
-            (table.NOT_OK, "non-minimum size against Ledare's rough estimate"),
+            (table.NOT_FOLLOWED, "non-minimum size against Ledare's rough estimate"),
         )
         self.assertIn(
-            "2 Not OK (1 against Ledare's estimate)", table.heading("sky130A", found)
+            "1 Not OK, 1 Not followed (1 against Ledare's estimate)",
+            table.heading("sky130A", found),
         )
 
 
@@ -3663,7 +3774,7 @@ class HotCarriersTest(unittest.TestCase):
         return table.hot_carriers_line(_hot_carriers_report(), _BLOCK, listed)
 
     def test_a_listed_finding_is_not_ok_against_ledares_estimates(self) -> None:
-        line = self._line(table.Listed(known=["hot_carriers|M1: V_DS|1.54|the least"]))
+        line = self._line(_listed(known=["hot_carriers|M1: V_DS|1.54|the least"]))
         self.assertEqual(line.status, table.NOT_OK)
         self.assertEqual(line.check, "Hot carriers")
         self.assertIn(
@@ -3680,7 +3791,7 @@ class HotCarriersTest(unittest.TestCase):
         )
 
     def test_an_unlisted_finding_fails(self) -> None:
-        line = self._line(table.Listed())
+        line = self._line(_listed())
         self.assertEqual(line.status, table.NOT_OK)
         self.assertIn("Fails: M1: V_DS is over its figure", line.result)
 
@@ -3688,13 +3799,13 @@ class HotCarriersTest(unittest.TestCase):
         """No statement leaves the line as a's and e's findings rate it, and
         says that none is stated, as the speed-critical fanout's says of its
         nets."""
-        line = self._line(table.Listed(known=["hot_carriers|M1: V_DS|1.54|the least"]))
+        line = self._line(_listed(known=["hot_carriers|M1: V_DS|1.54|the least"]))
         self.assertIn("No device stated aging-critical", line.result)
         self.assertEqual(line.status, table.NOT_OK)
         within = _hot_carriers_report()
         within.devices[0].drain.over = False
         within.devices[0].drain.ratio = 0.9
-        line = table.hot_carriers_line(within, _BLOCK, table.Listed())
+        line = table.hot_carriers_line(within, _BLOCK, _listed())
         self.assertEqual(line.status, table.OK)
         self.assertIn("No device stated aging-critical", line.result)
 
@@ -3707,7 +3818,7 @@ class HotCarriersTest(unittest.TestCase):
         line = table.hot_carriers_line(
             report,
             _BLOCK,
-            table.Listed(
+            _listed(
                 known=[
                     "hot_carriers|M1: V_DS|1.54|the least",
                     "hot_carriers|M1: aging-critical|1.54|stated, and the least",
@@ -3739,7 +3850,7 @@ class HotCarriersTest(unittest.TestCase):
         else:
             report.longer = 2
             del report.devices[:]
-        return table.hot_carriers_line(report, _BLOCK, table.Listed())
+        return table.hot_carriers_line(report, _BLOCK, _listed())
 
     def test_a_stated_longer_device_says_that_it_isnt_held(self) -> None:
         """M1 at the least length and M2 longer, both stated: the worst
@@ -3770,7 +3881,7 @@ class HotCarriersTest(unittest.TestCase):
 
     def test_a_decline_is_shown_with_its_reason(self) -> None:
         line = self._line(
-            table.Listed(
+            _listed(
                 taken=listing.Taken(
                     {"estimated_hot_carriers": "the least is needed for speed"}, {}, {}
                 )
@@ -3785,7 +3896,7 @@ class HotCarriersTest(unittest.TestCase):
 
     def test_the_blocks_own_fraction_is_said_with_its_reason(self) -> None:
         line = self._line(
-            table.Listed(
+            _listed(
                 taken=listing.Taken(
                     {},
                     {"estimated_hot_carriers": "a test's"},
@@ -3871,7 +3982,7 @@ class DiodeBiasTest(unittest.TestCase):
         return table.diode_bias_line(_diode_bias_report(), _BLOCK, listed)
 
     def test_a_forward_biased_diode_fails(self) -> None:
-        line = self._line(table.Listed())
+        line = self._line(_listed())
         self.assertEqual((line.check, line.status), ("Diode bias", table.NOT_OK))
         self.assertIn("Fails: D1 is forward-biased beyond its junction's", line.result)
         self.assertIn("against ANT.16's reverse bias on gf180mcuD", line.result)
@@ -3885,7 +3996,7 @@ class DiodeBiasTest(unittest.TestCase):
         self.assertEqual(line.resting, "against Ledare's rough estimate")
 
     def test_a_listed_diode_still_fails(self) -> None:
-        line = self._line(table.Listed(known=["diode_bias|D1|2|a kick of the bench"]))
+        line = self._line(_listed(known=["diode_bias|D1|2|a kick of the bench"]))
         self.assertEqual(line.status, table.NOT_OK)
         self.assertIn(
             "the target lists D1 for diode_bias, a rule whose shortfall no block "
@@ -3896,9 +4007,7 @@ class DiodeBiasTest(unittest.TestCase):
 
     def test_a_declined_estimate_fails(self) -> None:
         line = self._line(
-            table.Listed(
-                taken=listing.Taken({"estimated_forward_bias": "measured"}, {}, {})
-            )
+            _listed(taken=listing.Taken({"estimated_forward_bias": "measured"}, {}, {}))
         )
         self.assertEqual(line.status, table.NOT_OK)
         self.assertIn(
@@ -3909,7 +4018,7 @@ class DiodeBiasTest(unittest.TestCase):
 
     def test_the_blocks_own_figure(self) -> None:
         line = self._line(
-            table.Listed(
+            _listed(
                 taken=listing.Taken(
                     {},
                     {"estimated_forward_bias": "its diodes' leakage measured"},
@@ -3931,7 +4040,7 @@ class DiodeBiasTest(unittest.TestCase):
     def test_no_diode(self) -> None:
         reports = _reports()
         assert reports.diode_bias is not None
-        line = table.diode_bias_line(reports.diode_bias, _BLOCK, table.Listed())
+        line = table.diode_bias_line(reports.diode_bias, _BLOCK, _listed())
         self.assertEqual(
             (line.status, line.result, line.by),
             (table.OK, "No diode", "Circuit inventory: no diode"),
@@ -4006,6 +4115,51 @@ class MainTest(unittest.TestCase):
         self.assertIn("| Tap distance: OK | Worst 0.32 of 15 µm, `M3` | ", text)
         self.assertNotIn(table.UNLISTED, text)
 
+    def test_rendered_table_uses_not_ok_in_rules_and_not_followed_in_guidelines(
+        self,
+    ) -> None:
+        """The rendered table's Rules heading and rows use Not OK, while its
+        Guidelines heading (with estimate counts preserved) and rows use
+        Not followed, matching the introduction's legend."""
+        reports = _estimated_reports()
+        assert reports.matching is not None
+        (group,) = [g for g in reports.matching.groups if g.name == "M1/M2"]
+        for rule in group.rules:
+            if rule.rule in ("dummies", "non-minimum size"):
+                rule.passed = False
+        (self.root / "matching.binpb").write_bytes(reports.matching.SerializeToString())
+        listed_path = self.root / "matching_listed.binpb"
+        listed_path.write_bytes(
+            exceptions_pb2.CheckExceptions(
+                check="matching",
+                items=[
+                    exceptions_pb2.ExtractedItem(name="M1/M2: dummies", why="a rule's"),
+                    exceptions_pb2.ExtractedItem(
+                        name="M1/M2: non-minimum size", why="a guideline's"
+                    ),
+                ],
+            ).SerializeToString()
+        )
+        self.arguments.extend(["--check=matching", f"--listed=matching|{listed_path}"])
+        code, text = self._main()
+        self.assertEqual(code, 0)
+        self.assertIn("Not OK where a rule's check identified one", text)
+        self.assertIn("Not followed where a guideline's check identified one", text)
+        self.assertIn("within OK, Not OK and Not followed.", text)
+        self.assertRegex(
+            text,
+            r"## sky130A rules: \d+ OK(?: \([^)]+\))?, 1 Not OK\n",
+        )
+        self.assertRegex(
+            text,
+            r"## sky130A guidelines: \d+ OK(?: \([^)]+\))?, 1 Not followed \(1 against Ledare's estimate\)\n",
+        )
+        self.assertIn("| Matching: Not OK | ", text)
+        self.assertIn(
+            "| Matched pair size: Not followed, non-minimum size against Ledare's rough estimate | ",
+            text,
+        )
+
     def test_it_writes_the_table_where_output_says(self) -> None:
         """A path from where `bazel run` started, its directories made; the
         file is what it prints."""
@@ -4022,7 +4176,13 @@ class MainTest(unittest.TestCase):
         self.assertIn("give --target", printed)
 
     def test_a_pipe_in_a_reason_is_escaped(self) -> None:
-        self.arguments.append("--unchecked=drops|a | in it")
+        drops_path = self.root / "drops.binpb"
+        drops_path.write_bytes(
+            exceptions_pb2.CheckExceptions(
+                check="drops", unchecked_why="a | in it"
+            ).SerializeToString()
+        )
+        self.arguments.extend(["--check=drops", f"--listed=drops|{drops_path}"])
         code, printed = self._main()
         self.assertEqual(code, 0)
         self.assertIn("a \\| in it", printed)
@@ -4030,14 +4190,47 @@ class MainTest(unittest.TestCase):
 
     def test_guideline_decline_argument_has_a_process(self) -> None:
         with self.assertRaisesRegex(ValueError, "names no process"):
-            table.parse(["--guideline-decline=DFM.2|DFM.2_Metal3=1|why"])
+            table.parse(["--listed-guidelines=guidelines.binpb"])
         _, block = table.parse(
-            ["--process=gf180mcuD", "--guideline-decline=DFM.2|DFM.2_Metal3=1|why"]
+            ["--process=gf180mcuD", "--listed-guidelines=guidelines.binpb"]
         )
         self.assertEqual(
-            block.processes[0].guideline_declines,
-            ["DFM.2|DFM.2_Metal3=1|why"],
+            block.processes[0].listed_guidelines,
+            ["guidelines.binpb"],
         )
+
+    def test_listed_rejects_unknown_check_key(self) -> None:
+        with self.assertRaisesRegex(ValueError, "requires --check"):
+            table.parse(["--process=sky130A", "--listed=drc|/tmp/drc.binpb"])
+        with self.assertRaisesRegex(ValueError, "names 'bogus'"):
+            table.parse(
+                [
+                    "--check=drc",
+                    "--check=electromigration",
+                    "--process=sky130A",
+                    "--listed=bogus|/tmp/bogus.binpb",
+                ]
+            )
+        _, block = table.parse(
+            [
+                "--check=drc",
+                "--check=electromigration",
+                "--process=sky130A",
+                "--listed=drc|/tmp/drc.binpb",
+            ]
+        )
+        self.assertEqual(block.checks, {"drc", "electromigration"})
+        self.assertEqual(block.processes[0].listed, ["drc|/tmp/drc.binpb"])
+        # Direct Block construction with an unknown --listed key also fails in render.
+        bad_block = table.Block(
+            label=_BLOCK,
+            layout=True,
+            spec=True,
+            checks={"drc"},
+            processes=[table.Process(pdk="sky130A", listed=["bogus|/tmp/bogus.binpb"])],
+        )
+        with self.assertRaisesRegex(ValueError, "names 'bogus'"):
+            table.render(bad_block, _TARGET)
 
 
 class PurposesTest(unittest.TestCase):
@@ -4152,7 +4345,7 @@ class PackageGuidelineTextTest(unittest.TestCase):
                 self.assertEqual(line.check, "Route end pads")
                 self.assertIn("(DMF.5)", line.by)
                 self.assertEqual(line.basis, "guideline")
-                self.assertEqual(line.status, table.NOT_OK)
+                self.assertEqual(line.status, table.NOT_FOLLOWED)
 
     def test_undeclined_finding_text(self) -> None:
         report = self._report(cell_pb2.Shape.BLOCK)
@@ -4161,7 +4354,7 @@ class PackageGuidelineTextTest(unittest.TestCase):
         line = table._package_guidelines(report, {}, ())[0]
         self.assertIn("no block decline", line.result)
         self.assertIn("cut at (1,2)", line.result)
-        self.assertEqual(line.status, table.NOT_OK)
+        self.assertEqual(line.status, table.NOT_FOLLOWED)
 
     def test_declined_guideline_keeps_its_name_and_rule_source(self) -> None:
         report = self._report(cell_pb2.Shape.BLOCK)
@@ -4174,7 +4367,7 @@ class PackageGuidelineTextTest(unittest.TestCase):
         self.assertEqual(line.check, "Metal routing width and spacing")
         self.assertIn("(DFM.2)", line.by)
         self.assertIn("declined by the block: Keep the compact routing", line.result)
-        self.assertEqual(line.status, table.NOT_OK)
+        self.assertEqual(line.status, table.NOT_FOLLOWED)
 
     def test_g13_end_caps_and_enclosures_have_lines_of_their_own(self) -> None:
         """An end cap's and an enclosure's findings show on lines of their
@@ -4209,7 +4402,7 @@ class PackageGuidelineTextTest(unittest.TestCase):
 
     def test_the_rows_least_spaces_are_visible_with_their_scope(self) -> None:
         """A cell's statement that its rows keep a figure at the PDK's least
-        shows Not OK on that figure's line, with the cells whose rows it
+        shows Not followed on that figure's line, with the cells whose rows it
         keeps and its reason; a line with none is OK."""
         signoff = report_pb2.SignoffReport(cell="toy", pdk="gf180mcuD")
         signoff.stated_least_rows.add(
@@ -4225,7 +4418,7 @@ class PackageGuidelineTextTest(unittest.TestCase):
             "Accepts least_spaces (layers=diff, the block's rows, X1's rows): "
             "the picture's columns pin the rows",
         )
-        self.assertEqual(steps.status, table.NOT_OK)
+        self.assertEqual(steps.status, table.NOT_FOLLOWED)
         self.assertIn("10 % above the least end of the wider gate", steps.by)
         poly = table._rows_line(signoff, 10, _G13_SOURCE, "poly")
         self.assertEqual(poly.check, "Relaxed poly-to-diffusion space")
@@ -4296,7 +4489,7 @@ class PackageGuidelineTextTest(unittest.TestCase):
         )
         line = table._g13_line(signoff, {}, 10, _G13_SOURCE)
         self.assertIn("Accepts least_widths (1): measured clock coupling", line.result)
-        self.assertEqual(line.status, table.NOT_OK)
+        self.assertEqual(line.status, table.NOT_FOLLOWED)
         self.assertIn("10 % above the least width", line.by)
         self.assertIn("(Ledare's reading of the low end of a range)", line.by)
         self.assertIn(
@@ -4326,18 +4519,19 @@ class PackageGuidelineTextTest(unittest.TestCase):
             "1 line with room left at the least width: its mirror image has no "
             "room for the same addition",
         )
-        self.assertEqual(explained.status, table.NOT_OK)
+        self.assertEqual(explained.status, table.NOT_FOLLOWED)
         signoff.g13_lines[0].statement = ""
         signoff.g13_lines[0].why = ""
         uncovered = table._g13_line(signoff, {}, 10, _G13_SOURCE)
         self.assertEqual(uncovered.result, "1 line with room and no recorded outcome")
-        self.assertEqual(uncovered.status, table.NOT_OK)
+        self.assertEqual(uncovered.status, table.NOT_FOLLOWED)
         declined = table._g13_line(
             signoff, {"G13": ({"G13_m3": 1}, "measured load")}, 10, _G13_SOURCE
         )
         self.assertEqual(
             declined.result, "Accepts guideline_declines (1): measured load"
         )
+        self.assertEqual(declined.status, table.NOT_FOLLOWED)
         signoff.g13_lines[0].statement = "least_widths"
         signoff.g13_lines[0].why = "measured clock coupling"
 
@@ -4355,7 +4549,7 @@ class PackageGuidelineTextTest(unittest.TestCase):
         signoff.end_pad_landings.add(cell="toy", cut=cut, metal="m1", along="y")
         (pad,) = table._package_guidelines(report, {}, (), signoff, (), _END_PADS)
         self.assertIn("Accepts no_end_pads (1): measured clock coupling", pad.result)
-        self.assertEqual(pad.status, table.NOT_OK)
+        self.assertEqual(pad.status, table.NOT_FOLLOWED)
 
     def test_generated_pad_blocker_matches_polys_and_rounded_cut_boxes(self) -> None:
         for output, metal in (
@@ -4386,7 +4580,7 @@ class PackageGuidelineTextTest(unittest.TestCase):
     def test_a_pad_that_no_notch_fill_keeps_out_shows_its_reason(self) -> None:
         """A generated landing whose pad a `no_notch_fill` statement keeps
         out, as it needs a same-net fill, shows as the statement's, Not
-        OK with its reason."""
+        followed with its reason."""
         report = self._report(cell_pb2.Shape.GENERATED)
         place = report.guidelines[0].violations[0].places[0]
         place.bounds_nm.x0, place.bounds_nm.y0 = 0, 0
@@ -4405,7 +4599,7 @@ class PackageGuidelineTextTest(unittest.TestCase):
         self.assertEqual(
             line.result, "Accepts no_notch_fill (1): measured clock coupling"
         )
-        self.assertEqual(line.status, table.NOT_OK)
+        self.assertEqual(line.status, table.NOT_FOLLOWED)
 
     def test_g13s_guidelines_are_the_pdks(self) -> None:
         """The guidelines that G13 answers are the PDK's answer: gf180mcuD
@@ -4513,7 +4707,7 @@ class PolyLinesTest(unittest.TestCase):
 
     def test_the_current_against_the_pdk_s_figure(self) -> None:
         line = table.poly_currents_line(
-            _poly_report("poly_currents", 0.3, False, 1.0), "//t", table.Listed()
+            _poly_report("poly_currents", 0.3, False, 1.0), "//t", _listed()
         )
         self.assertEqual((line.check, line.status), ("Poly currents", table.OK))
         self.assertIn("Worst 0.30 of 1 mA per µm, `vdd`", line.result)
@@ -4522,7 +4716,7 @@ class PolyLinesTest(unittest.TestCase):
 
     def test_a_run_over_the_figure_unlisted_fails(self) -> None:
         line = table.poly_currents_line(
-            _poly_report("poly_currents", 1.5, True, 1.0), "//t", table.Listed()
+            _poly_report("poly_currents", 1.5, True, 1.0), "//t", _listed()
         )
         self.assertEqual(line.status, table.NOT_OK)
         self.assertIn("vdd's poly is over its figure", line.result)
@@ -4531,7 +4725,7 @@ class PolyLinesTest(unittest.TestCase):
         """A least, its ratio the width's to the figure, below 1 where it
         falls short, against Ledare's estimates of the width and of the
         drop, each named for what it holds."""
-        listed = table.Listed(known=["narrow_poly|vdd|2|w"])
+        listed = _listed(known=["narrow_poly|vdd|2|w"])
         line = table.poly_currents_line(
             _poly_report("narrow_poly", 1.8, True, 0.36, estimated=True),
             "//t",
@@ -4561,7 +4755,7 @@ class PolyLinesTest(unittest.TestCase):
         line = table.poly_currents_line(
             _poly_report("narrow_poly", 1.8, False, 0.36, True, drop_mv=0.5),
             "//t",
-            table.Listed(),
+            _listed(),
             "narrow_poly",
         )
         self.assertEqual(line.status, table.OK)
@@ -4570,7 +4764,7 @@ class PolyLinesTest(unittest.TestCase):
     def test_the_block_s_own_drop(self) -> None:
         """The block's own drop, 3 mV, in place of the estimate's, leaves the
         run that drops 2 mV uncritical, and the line says what it gives."""
-        listed = table.Listed(
+        listed = _listed(
             taken=listing.Taken(
                 {},
                 {"estimated_narrow_poly_drop": "why"},
@@ -4597,7 +4791,7 @@ class PolyLinesTest(unittest.TestCase):
     def test_a_declined_estimate_leaves_the_line_unchecked(self) -> None:
         for estimate in ("estimated_narrow_poly", "estimated_narrow_poly_drop"):
             with self.subTest(estimate=estimate):
-                listed = table.Listed(taken=listing.Taken({estimate: "why"}, {}, {}))
+                listed = _listed(taken=listing.Taken({estimate: "why"}, {}, {}))
                 line = table.poly_currents_line(
                     _poly_report("narrow_poly", 0.5, False, 0.36, estimated=True),
                     "//t",
@@ -4755,7 +4949,7 @@ def _held_reports(
 def _held_lines(
     circuit: circuit_pb2.Package,
     reports: tuple[list[spec_report_pb2.SpecReport], list[spec_report_pb2.SpecReport]],
-    listed: table.Listed = table.Listed(),
+    listed: table.Listed = _listed(),
     spec: bool = True,
 ) -> dict[str, table.Line]:
     before, after = reports
@@ -4881,8 +5075,8 @@ class SpecHeldTest(unittest.TestCase):
         """An expectation that states `holds` at only some of its
         evaluations holds nothing, whichever passes: one stage's statement
         doesn't cover the other's evaluations, nor one condition's
-        another's. Not OK, saying when it states it, as a spec that states
-        it on a limit that holds nothing at the other evaluations is
+        another's. Not followed, saying when it states it, as a spec that
+        states it on a limit that holds nothing at the other evaluations is
         wrong."""
         circuit = _circuit(("estimated", "estimated_res"))
         unset = holds_pb2.HOLDS_UNSPECIFIED
@@ -4897,7 +5091,7 @@ class SpecHeldTest(unittest.TestCase):
             if measurement.test == "test_drop":
                 measurement.holds = unset
         found = _held_lines(circuit, (before, after))
-        self.assertEqual(found["Top metal"].status, table.NOT_OK)
+        self.assertEqual(found["Top metal"].status, table.NOT_FOLLOWED)
         self.assertEqual(
             found["Top metal"].result,
             "`drop: drop_budget` states `holds=SUPPLY_WIRING` at only some of its "
@@ -4911,7 +5105,7 @@ class SpecHeldTest(unittest.TestCase):
             if measurement.test == "test_spread":
                 measurement.holds = unset
         found = _held_lines(circuit, (before, after))
-        self.assertEqual(found["Resistor size"].status, table.NOT_OK)
+        self.assertEqual(found["Resistor size"].status, table.NOT_FOLLOWED)
         self.assertEqual(
             found["Resistor size"].result,
             "`spread: ratio_3sigma` states `holds=RESISTOR_SIZE` at only some of "
@@ -4926,7 +5120,7 @@ class SpecHeldTest(unittest.TestCase):
         other.condition.corner = "ss"
         after[0].measurements.append(other)
         found = _held_lines(circuit, (before, after))
-        self.assertEqual(found["Top metal"].status, table.NOT_OK)
+        self.assertEqual(found["Top metal"].status, table.NOT_FOLLOWED)
         self.assertIn("(after layout, at some)", found["Top metal"].result)
 
     def test_what_leaves_them_unchecked_is_the_blocks(self) -> None:
@@ -4944,7 +5138,7 @@ class SpecHeldTest(unittest.TestCase):
         found = _held_lines(
             circuit,
             _held_reports(),
-            table.Listed(unsimulated=("monte_carlo|slow",)),
+            _listed(unsimulated=("monte_carlo|slow",)),
         )
         self.assertEqual(found["Resistor size"].status, table.UNCHECKED)
         self.assertEqual(
@@ -4955,7 +5149,7 @@ class SpecHeldTest(unittest.TestCase):
         found = _held_lines(
             circuit,
             _held_reports(declined=True),
-            table.Listed(estimates={"estimated_resistor_mismatch": "why"}),
+            _listed(estimates={"estimated_resistor_mismatch": "why"}),
         )
         self.assertEqual(found["Resistor size"].status, table.UNCHECKED)
         self.assertEqual(
@@ -4978,20 +5172,20 @@ class SpecHeldTest(unittest.TestCase):
         self.assertIn("vary `fixed`: it could state", found["Resistor size"].result)
 
     def test_a_holding_limit_that_falls_short(self) -> None:
-        """Not OK, as its test is, naming it, and what the block accepts of
-        it after layout."""
+        """Not followed, naming the limit, and what the block accepts of it
+        after layout."""
         found = _held_lines(
             _circuit(("estimated", "estimated_res")),
             _held_reports(spread=0.03, drop=0.2),
-            table.Listed(("postlayout|drop: drop_budget||a long feed",)),
+            _listed(("postlayout|drop: drop_budget||a long feed",)),
         )
-        self.assertEqual(found["Resistor size"].status, table.NOT_OK)
+        self.assertEqual(found["Resistor size"].status, table.NOT_FOLLOWED)
         self.assertEqual(
             found["Resistor size"].result,
             "`spread: ratio_3sigma` falls short before layout. "
             "`spread: ratio_3sigma` falls short after layout",
         )
-        self.assertEqual(found["Top metal"].status, table.NOT_OK)
+        self.assertEqual(found["Top metal"].status, table.NOT_FOLLOWED)
         self.assertEqual(
             found["Top metal"].result,
             "`drop: drop_budget` falls short after layout, which its BUILD.bazel "
@@ -5002,9 +5196,9 @@ class SpecHeldTest(unittest.TestCase):
         """A spread that passes before layout and whose test errs after it,
         before it records a measurement, as the guard against samples that
         don't spread does, and a drop that passes at one condition while its
-        test errs at another: each Not OK, with its test's error. A stage
-        that doesn't evaluate a holding limit, with no error of its test,
-        leaves the line Unchecked, saying so."""
+        test errs at another: each Not followed, with its test's error. A
+        stage that doesn't evaluate a holding limit, with no error of its
+        test, leaves the line Unchecked, saying so."""
         circuit = _circuit(("estimated", "estimated_res"))
         before, after = _held_reports()
         (extracted,) = after
@@ -5030,12 +5224,12 @@ class SpecHeldTest(unittest.TestCase):
             message="no operating point",
         )
         found = _held_lines(circuit, (before, after))
-        self.assertEqual(found["Resistor size"].status, table.NOT_OK)
+        self.assertEqual(found["Resistor size"].status, table.NOT_FOLLOWED)
         self.assertEqual(
             found["Resistor size"].result,
             "`spread` [tt, 27 °C, vdd 1.8 V] errs after layout: the samples don't spread",
         )
-        self.assertEqual(found["Top metal"].status, table.NOT_OK)
+        self.assertEqual(found["Top metal"].status, table.NOT_FOLLOWED)
         self.assertEqual(
             found["Top metal"].result,
             "`drop` [ss, 125 °C, vdd 1.62 V] errs after layout: no operating point",
@@ -5090,7 +5284,7 @@ class SpecHeldTest(unittest.TestCase):
             "sky130A",
             answers,
             reports,
-            table.Listed(unfinishing=_UNFINISHING),
+            _listed(unfinishing=_UNFINISHING),
             layout=True,
             spec=True,
         )
@@ -5111,7 +5305,7 @@ class SpecHeldTest(unittest.TestCase):
                 "sky130A",
                 answers,
                 reports,
-                table.Listed(unfinishing=_UNFINISHING),
+                _listed(unfinishing=_UNFINISHING),
                 layout=True,
                 spec=True,
             )
