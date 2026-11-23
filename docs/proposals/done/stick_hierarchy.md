@@ -881,6 +881,7 @@ Two choices of the thread that built Phase 3, which the user didn't overrule:
 | P7, !1070 | The holds that Stick's expansion writes of columns, straps and symmetry statements: `within`, `rail_bound`, `support`, an order's `own` and `label`, `top_to_bottom` and `alike`; each placed row's objects traced to its row's word. |
 | P3b, !1069 | Subcells in the host: a top-level function given to `cells`, its cut read from its declarations, the host's three modes (the plan, a subcell's run, the block's), the crate's rules split into a check of the plan and one after each cut's run, and the drawing in a tool's process at the block's `subcell_depth`. |
 | P4, !1072 | Subcells in the build: the plan an action of its own, then the diagram's template for each level, running each subcell's host run and drawing; `subcell_depth` beside a script; the parameters' single cuts naming a subcell's via by its path. Ledare's fixtures cut a block mirrored, turned a half and a quarter, two levels deep, and across its axis. |
+| A, !1086 | Subcells with arguments in scripts, the user's decision of 2026-11-23 "for completeness": `subcell(fn, *args, **kwargs)` binds a top-level function to plain values, checked at its call with Starlark's binding to its parameters, which a row of cells places, each call a cut of its own named after its function and its arguments, `slice(1)`, its part recording them, so that the subcell's own run calls the function again; a call placed once, and no function placing a call of itself. `cells("row", fn)` and every part and golden of it unchanged. Ledare's fixture `sliced` draws three calls of `slice(i)`, the middle mirrored, each placing a call of `unit(i)`, through DRC and LVS on both PDKs. |
 | P8, !1073 | The topology that no script word wrote: `correspondence` of nodes that the script made, a node paired with itself among them; a landing between two vias (`via(on = ...)`); an access onto a via made before (`landing`, `envelope`), between facing terminals alone, an envelope's vias on the landing's track where the lowering's solve finds them; and frames side by side in `place_rows`, which hold no row of cells, as a diagram's don't. The guard on a matched group's centroids across a derived gap became one implementation (`rows/centroids.rs`), which Stick's front end and the host both run. |
 
 Left out by choice: tracks, columns, bands and joins, as a script states the
@@ -1124,11 +1125,11 @@ place children".
 - **A subcell named by `load`,** `load("x.stk", "name")`, for a block that
   outgrows its file: the def stays in a file of its own, which becomes an input
   of the block's front end, and each diagnostic names its file.
-- **A subcell with arguments, placed many times,** in a diagram or a script: the
-  arrays case, an array's cells each a call of one function. It waits for a
-  block that needs it, the SAR ADC's top level, with a bus and a row per bit
-  (the user's decision 06), and may then bring a loop over Stick's things with
-  it.
+- **A subcell with arguments, placed many times, in a diagram:** the arrays
+  case, an array's cells each a call of one function, which a script has
+  ([What was built](#what-was-built), A). By the user's decision 06 arrays are a
+  script's, so a diagram's subcell still takes none; it waits for a block that
+  needs it, and may then bring a loop over Stick's things with it.
 - **More than one subcell in a row of cells,** or a subcell beside cells, in a
   diagram or a script, once a block needs it.
 - **A script's subcell's own inputs.** Each step of a script's build reads the
@@ -1355,9 +1356,10 @@ the user chose near-IR for Phase 3, which retired 10, 12 and 15.
     `return layout(...)`. "Subcell" is its name.
 06. **Arrays and buses are a script's,** and whatever a diagram can express a
     script can. Kept on 2026-11-22: since Phase 3 a script reaches whatever a
-    diagram reaches (25). Arrays, a subcell with arguments placed many times,
-    wait for a block that needs them, the SAR ADC's top level, as subcells with
-    arguments in a diagram do ([Later](#later)).
+    diagram reaches (25). Built for scripts on 2026-11-23, "for completeness": a
+    script's subcell with arguments, placed many times, `subcell(fn, ...)`
+    ([What was built](#what-was-built), A); a diagram's subcell still takes none
+    ([Later](#later)).
 07. **Digital is out of Stick's scope.** Ledare may grow mixed-signal features,
     which are to use a digital flow.
 08. **A quarter turn's extraction is the framework's to solve,** unseen by a
@@ -1446,6 +1448,8 @@ Of 2026-11-21:
     functions for scripts with subcells; a flat top level evaluated in part for
     a subcell), are in [The form](#the-form) and in decisions/routing.md, "A
     script's program is a function of no parameters, `def layout():`, ...".
+    Extended on 2026-11-23 by 06's arrays: a function of parameters is placed as
+    a call of it with arguments, `subcell(fn, ...)`, each call a subcell.
 
 Two rules that the thread building Phase 2 set, not the user's: one subcell
 stands alone in its row of cells in Phase 2, and a def in another file, named by

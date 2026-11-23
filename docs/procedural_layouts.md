@@ -164,7 +164,7 @@ comes first, as Starlark can't see the name of the variable that holds it:
 | `rail` | the row's name, its net | `contact_rows = 1`, `width = None`, `ring = None` |
 | `resistors` | the row's name, its pattern | `turned = []` |
 | `capacitors` | the row's name, its pattern | `contacts`, `turned = []` |
-| `cells` | the row's name, its pattern of instances or a subcell | `mirrored = []`, `turned = []` |
+| `cells` | the row's name, its pattern of instances, a subcell or a subcell's call | `mirrored = []`, `turned = []` |
 | `least_gap`, `exact_gap` | two neighbouring rows' or frames' names, nm or None |  |
 | `frame` | the frame's name, a list of its rows, from the top down | `gaps = []` |
 | `place_rows` | a list of the rows, from the top down, or of frames, left to right | `gaps = []`, `align = None` |
@@ -350,14 +350,15 @@ place a part of the block's own layout instead, drawn apart: a subcell (below).
 ## Subcells
 
 A script draws parts of its block apart, as subcells, as a diagram does
-([stick_format.md, Subcells](stick_format.md#subcells)): a subcell is a function
-of the script's top level, of no parameters, `def name():`, which a row of cells
-places alone, `cells("row", name)`, its one instance named after the function,
-by which `mirrored` and `turned` name it. Its function draws it as `layout()`
-draws the block: it declares and places its rows, routes them and exports its
-pins. It has no schematic, module or target of its own, its devices and nets
-being its block's, and it places subcells of its own as the block does, the
-calls a tree whose levels the block's `subcell_depth` bounds.
+([stick_format.md, Subcells](stick_format.md#subcells)): a subcell is a call of
+a function of the script's top level, which a row of cells places alone, of one
+of no parameters, `def name():`, by the function, `cells("row", name)`, its one
+instance named after the function, by which `mirrored` and `turned` name it; or
+of one with arguments, `cells("row", subcell(name, ...))` (below). Its function
+draws it as `layout()` draws the block: it declares and places its rows, routes
+them and exports its pins. It has no schematic, module or target of its own, its
+devices and nets being its block's, and it places subcells of its own as the
+block does, the calls a tree whose levels the block's `subcell_depth` bounds.
 `//ledare/tests/script_layout_test`'s `drawn_cut.stk.star` draws the fixture's
 pair apart, abridged:
 
@@ -381,13 +382,87 @@ def layout():
 ```
 
 - **A subcell is told by its call and its value.** A function that a `cells`
-  call is given is a subcell, any other a helper. The host knows it by its
-  value, the one that the top level's own `def` bound, never by its name alone,
-  as the host's words stay bound in the module under theirs: a lambda, a
-  function defined within another, one whose name the top level binds otherwise
-  too, a word of the host's or of Starlark's (`cells("r", row)`), `layout`
-  itself and a function of parameters are refused at the call, each saying what
-  it is.
+  call is given, itself or bound to its arguments by `subcell`, is a subcell's,
+  any other a helper. The host knows it by its value, the one that the top
+  level's own `def` bound, never by its name alone, as the host's words stay
+  bound in the module under theirs: a lambda, a function defined within another,
+  one whose name the top level binds otherwise too, a word of the host's or of
+  Starlark's (`cells("r", row)`, `subcell(row, ...)`) and `layout` itself are
+  refused at the call, each saying what it is, and so is a function of
+  parameters that `cells` is given itself, which `subcell` binds.
+
+- **A subcell with arguments is a call,** `subcell(fn, *args, **kwargs)`, which
+  binds `fn` to plain values, None, a bool, an int within a signed 64 bits, a
+  finite float, a str, or a list or a tuple of those that holds no list or
+  tuple, and which a row of cells places, as an array places its cells, each
+  call a cut of its own. `//ledare/tests/script_layout_test`'s `sliced.stk.star`
+  draws three transistors so, `unit(i)` each, which `slice(i)` places, three
+  calls of each, the middle slice mirrored, abridged:
+
+  ```python
+  def unit(i):
+      """Mi over its tap; its gate's, its drain's and its ground's columns its pins."""
+      place_rows([row("m", "M%d" % i, sd = "down"), rail("ground", "vss")])
+      ...
+
+  def slice(i):
+      """The call of `unit` with the same index, alone in its row of cells."""
+      place_rows([cells("unit", subcell(unit, i))])
+      ...
+
+  def layout():
+      middle = subcell(slice, 1)
+      place_rows([
+          cells("top", subcell(slice, 0)),
+          cells("middle", middle, mirrored = [middle.name]),
+          cells("bottom", subcell(slice, 2)),
+      ])
+      ...
+  ```
+
+  `subcell` checks its call where it stands: each argument a plain value, as the
+  part that carries it to the subcell's own run holds it, each keyword a name as
+  Starlark reads one, and the arguments bound to the function's parameters by
+  Starlark's rules, each refusal naming the argument or the parameter. A value
+  beyond those limits is refused there: a float that isn't finite (NaN equals
+  not even itself, so no call of it is one call), a list that holds a list, a
+  keyword that is no name, `**{"a.b": 0}`. Two calls that bind the same values
+  to the same parameters are one call, `subcell(slice, 1)` and
+  `subcell(slice, i = 1)`, and, of `def slice(i = 0):`, `subcell(slice)` and
+  `subcell(slice, i = 0)`, as the host writes each call's arguments in one form:
+  by position, those that bind the parameters from the first on, as long as each
+  is given a value other than its default's; then by name, sorted, the other
+  parameters given; then those of `**kwargs`, in the call's order, which the
+  function sees as its `**kwargs`' order, so that order is the call's too. Its
+  run calls the function with them so, Starlark giving a parameter left out its
+  default. An argument is its default's value where a script writes the two
+  alike and that text is the value exactly, of a value shared with no one: None,
+  a bool, an int, a str, a float written without an exponent, or a tuple of
+  those, so that 1, 1.0 and True stay apart. A list is never left out, as its
+  default would be the one list that every call shares, nor a float written with
+  an exponent, whose text rounds, `1e30` standing for `1.0000000000000002e30`
+  too (`subcells_call_default_list`, `subcells_call_default_exact`): such an
+  argument is kept, whatever its default, and its call is the function's with
+  it.
+
+- **A call's cut is named after its function and its arguments,** the name of
+  its one instance, by which `mirrored` and `turned` name its cell, and which
+  the call's value gives as its `name`: the function's name, then its arguments
+  in parentheses, joined by `,`, those by name as `name=value`, `slice(1)`,
+  `slice(2,side=left)`, `bank([1,2],True)`. A value is written as a script
+  writes it, but a str is bare where it is a name as Starlark reads one other
+  than `None`, `True`, `False`, `inf` and `nan`, `left`, and else `~` and its
+  characters, each but a letter, a digit and `_` as `~` and its UTF-8 bytes in
+  hex, `"M1 M2"` as `~M1~20M2`; and a float's point is a `p`, `0p5`, its
+  exponent form taken where shorter, `1e20`. So a name is one call's alone,
+  holds no `/`, which a subcell's path keeps for its levels
+  (`slice(1)/unit(1)`), no `.`, which a cell's pins' names keep
+  (`top.slice(0).g0`), and no `|`, `%`, space or quote, so that it names the
+  build's directories as it is (`level_1/slice(1)/`), and holds a `(`, which no
+  function's name holds. A name of more than 120 characters is refused at
+  `subcell`. A call of no arguments, `cells("row", name)` or `subcell(name)`, is
+  named after its function alone, and its part is a diagram's, byte for byte.
+
 - **Its cut is read from its declarations.** A subcell owns the devices of its
   rows, the instances of its rows of cells and what the subcells that it places
   own. Its ports are the nets of its own devices, instances and rails, and of
@@ -400,12 +475,16 @@ def layout():
   read from the metal on either side of it, a script's is read from its
   declarations, as the metal of the layout that places a subcell exists only
   once the subcell's cell does.
+
 - **The call tree is held together** by the rules that hold a diagram's, one
   crate's (`ledare/layout/cuts`), each refusal at the script's line: a subcell
-  is placed once, alone in its row of cells; no subcell places itself, or one
-  that places it; the block's layout and its subcells draw each device and place
-  each instance once between them, and one that none draws is refused at
-  `def layout():`; no pair of the schematic's is split between two layouts; a
+  is placed once, alone in its row of cells, a call placed twice refused at the
+  second, naming the first's line, while calls of one function with other
+  arguments stand anywhere in the tree; no subcell places itself, or one that
+  places it, and no function a call of itself, directly or through others,
+  whatever its arguments; the block's layout and its subcells draw each device
+  and place each instance once between them, and one that none draws is refused
+  at `def layout():`; no pair of the schematic's is split between two layouts; a
   subcell that draws a pair, itself or through those that it places, has a real
   axis at its x = 0, a row whose pattern has a `|` or a row of cells that places
   a subcell with one, turned no quarter, and is turned no quarter itself; a
@@ -436,9 +515,10 @@ def layout():
   deeper than the block's `subcell_depth` is refused at it, naming the depth
   that the block needs. `contact_set` of a subcell's row takes a net of its
   part's ports.
-- **Deferred, as for diagrams, until a block needs them:** a subcell with
-  arguments, placed many times, as an array's cells would be, the SAR ADC's top
-  level's case, and more than one subcell in a row of cells.
+
+- **Deferred, as for diagrams, until a block needs it:** more than one subcell
+  in a row of cells. A diagram's subcell still takes no arguments (the user's
+  decision 06: arrays are a script's).
 
 The host draws a script with subcells in three modes (ledare/layout/procedural/
 script_layout.rs), each writing what Stick's chain writes of a diagram's, so
@@ -449,14 +529,15 @@ and the attribution of what fails, is the diagram's:
    `layout()` down the calls, it runs each cut's function only up to its
    `place_rows`, which records the rows that it takes and stops it, and writes
    each subcell's part at its level, as `stick_declarations --subcells` writes a
-   diagram's, `level_<k>/<def>/part.binpb`, with an empty `call.<callee>` for
-   each subcell that it places;
+   diagram's, `level_<k>/<subcell>/part.binpb`, with an empty `call.<callee>`
+   for each subcell that it places, a call's part recording its function and its
+   arguments (part.proto's `function` and `arguments`), none for a call of none;
 2. **a subcell**, `--part=<part.binpb>` and a
    `--callee=<part.binpb>|<cells.binpb>` for each subcell that it places: its
-   function run whole, its rows placed with its callees' cells, writing what a
-   leaf writes; it plans the tree again, in milliseconds, holds its part to the
-   plan's, and checks its exports and statements against the planned cut once
-   its function has run;
+   function run whole, called with the arguments that its part records, its rows
+   placed with its callees' cells, writing what a leaf writes; it plans the tree
+   again, in milliseconds, holds its part to the plan's, and checks its exports
+   and statements against the planned cut once its function has run;
 3. **the block**, `--subcells=<dir>` and `--subcell-cells=<dir>`, level 1's
    parts and the cells that their drawings drew: `layout()` run whole.
 
@@ -484,15 +565,15 @@ decisions/routing.md, "A diagram's subcells are drawn by chains of their own,
 
 1. **the plan**, an action of its own, `script_layout --plan --parts`, which
    writes each subcell's part at its level,
-   `<block>_<pdk>_layout_script_subcells/level_<k>/<def>/`, and level 1's parts
-   apart, `<block>_<pdk>_layout_script_parts/`;
+   `<block>_<pdk>_layout_script_subcells/level_<k>/<subcell>/`, and level 1's
+   parts apart, `<block>_<pdk>_layout_script_parts/`;
 2. **each level**, from the block's `subcell_depth` down to 1, the deepest
    first, a `map_directory` template that runs, for each of its subcells, the
    host's run of its function (`--part`, a `--callee` for each subcell that it
    places) and the drawing step in its script mode
    (`stick_layout draw --script --part`), which writes its cells,
-   `<block>_<pdk>_layout_script_level_<k>_cells/<def>/`, and its Drawing, and
-   nothing else;
+   `<block>_<pdk>_layout_script_level_<k>_cells/<subcell>/`, and its Drawing,
+   and nothing else;
 3. **the block's** host run and drawing, given level 1's parts and the cells
    that their drawings drew (`--subcells`, `--subcell-cells`), its drawing
    placing and flattening each subcell, so that the block's GDS, LVS,
@@ -506,26 +587,31 @@ the plan and every host run and drawing, a subcell's included, whatever their
 outputs; drawn cells of the same bytes spare only the checks that read them. A
 script's call tree may follow from its parameters, as `drawn_nested_flat`'s
 does, which places no subcell, and whose levels draw nothing. A subcell's steps
-name it by its function, `the procedural layout's subcell pair`. A script
-without subcells plans none, and its levels draw nothing.
-`//ledare/tests/script_layout_test`'s fixtures are drawn so on both PDKs,
-through DRC, LVS, sign-off and the symmetry test: `drawn_cut`, drawn's pair
-drawn apart and placed mirrored; `drawn_turned`, the same subcell turned a half,
-`turned = {"pair": 180}`, as a subcell that draws a pair turns a half or not at
-all; `quarter`, a transistor's subcell turned 90, as one that draws no pair may;
-`drawn_nested`, at `subcell_depth = 2`, the same subcell one level deeper, and
-its variant `drawn_nested_flat`, which places none; and `cut_across`, a block
-with two pairs and `parasitic_symmetry()` cut between its rows across its axis,
-as `ledare/tests/subcell_test`'s `cut_paired` is cut from its diagram, whose
-routes, one side the image of the other, join its mirrored subcells' pins, and
-whose symmetry test compares them as any wire (`cut_across_test`). A tool or a
-test draws them in its process alike, each level's the deepest first and then
-the block, at the depth that the block's reference gives,
+name it by its cut's name, `the procedural layout's subcell pair`,
+`... subcell slice(1)`. A script without subcells plans none, and its levels
+draw nothing. `//ledare/tests/script_layout_test`'s fixtures are drawn so on
+both PDKs, through DRC, LVS, sign-off and the symmetry test: `drawn_cut`,
+drawn's pair drawn apart and placed mirrored; `drawn_turned`, the same subcell
+turned a half, `turned = {"pair": 180}`, as a subcell that draws a pair turns a
+half or not at all; `quarter`, a transistor's subcell turned 90, as one that
+draws no pair may; `drawn_nested`, at `subcell_depth = 2`, the same subcell one
+level deeper, and its variant `drawn_nested_flat`, which places none; and
+`cut_across`, a block with two pairs and `parasitic_symmetry()` cut between its
+rows across its axis, as `ledare/tests/subcell_test`'s `cut_paired` is cut from
+its diagram, whose routes, one side the image of the other, join its mirrored
+subcells' pins, and whose symmetry test compares them as any wire
+(`cut_across_test`); and `sliced`, at `subcell_depth = 2`, three transistors,
+each drawn by a call of `unit` with its index, which a call of `slice` with the
+same index places, three calls at each level, the middle slice mirrored. A tool
+or a test draws them in its process alike, each level's the deepest first and
+then the block, at the depth that the block's reference gives,
 `ScriptLayout(..., subcell_depth = 2)` (below), and each fixture's
 `_goldens_alike_test` holds its drawing there to its build's; `subcells_test`
 draws `drawn_cut` and `drawn_nested` at `drawn`'s schematic and holds the
 refusal of a depth too small. The host's fixtures `subcells_*` hold each plan
-and each refusal (`//ledare/layout/procedural:fixtures_test`), and
+and each refusal (`//ledare/layout/procedural:fixtures_test`),
+`subcells_nested_calls` a call's part with its arguments, and the refusals of a
+call those of `subcells_call_*`; and
 `//ledare/layout/stick:procedural_comparisons_test` holds a script's subcell,
 `subcells_tail`, to a diagram's: the same parts, byte for byte, though each
 reads the cut by its own rule, and the subcell's rows declared and placed alike.
@@ -543,19 +629,21 @@ and the block's own by its name alone:
         "vss_above",                # the block's own layout's via
         "upper/vss_landing",        # the subcell upper's
         "outer/pair/xn_foot",       # pair's, which outer places
+        "slice(1)/unit(1)/vss_landing",  # a call's, by its cut's name
     ],
     "nets": ["vss", "xn"],
     "why": "...",
 }],
 ```
 
-A script's names hold no `/`, so an entry's path is all of it before its last
-`/`. Each run states its own entries by their names there, so two subcells may
-name their vias alike, and a via that its drawing doesn't draw is refused there,
-`nonesuch is no routing object of the layout`. An entry whose path names no
-subcell that the variant draws, as one whose parameters change its call tree may
-leave out, is refused before anything draws, as a stale entry, naming it and the
-paths of the subcells that the variant draws.
+A script's names hold no `/`, nor do its calls' cuts' names, so an entry's path
+is all of it before its last `/`. Each run states its own entries by their names
+there, so two subcells may name their vias alike, and a via that its drawing
+doesn't draw is refused there, `nonesuch is no routing object of the layout`. An
+entry whose path names no subcell that the variant draws, as one whose
+parameters change its call tree may leave out, is refused before anything draws,
+as a stale entry, naming it and the paths of the subcells that the variant
+draws.
 
 ## The routing
 

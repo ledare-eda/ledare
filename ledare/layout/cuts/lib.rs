@@ -35,11 +35,15 @@
 //! A procedural layout's host fills the summary from its plan of each cut
 //! (proposals/done/stick_hierarchy.md, Phase 3, "The form";
 //! procedural_layouts.md, "Subcells"), each item at the call in the script
-//! that declares it, as each field's documentation says. A subcell there is a top-level `def` of the script, of no
-//! parameters, that a `cells` call is given, and its name is the function's.
-//! The host tells it from a host word by the binding's provenance, a `def` in
-//! the script's own text, or by the callable's kind, never by a module name
-//! alone, as a host word's name stays bound in the module. The plan runs
+//! that declares it, as each field's documentation says. A subcell there is a
+//! call of a top-level `def` of the script that a `cells` call is given, the
+//! function itself, of no parameters, named after it, or bound to its
+//! arguments by `subcell`, named after the function and its arguments,
+//! `slice(1)`, each call a cut of its own, which the rules take by its name
+//! as a diagram's `def`. The host tells its function from a host word by the
+//! binding's provenance, a `def` in the script's own text, or by the
+//! callable's kind, never by a module name alone, as a host word's name stays
+//! bound in the module. The plan runs
 //! each cut's function only up to its `place_rows`, so a cut's exports, its
 //! pins, and its statements after its rows, its `pins_at` and its waivers,
 //! aren't known when it checks the tree: it checks the tree but those
@@ -99,7 +103,8 @@ pub enum Words {
     /// diagram.
     Diagram,
     /// A procedural layout's, the host's: a subcell placed as
-    /// `cells("row", name)`, its pins its `export`s, a cell's pin among
+    /// `cells("row", name)` or `cells("row", subcell(name, ...))`, its pins
+    /// its `export`s, a cell's pin among
     /// them; each layout a function's, `layout()` the block's own.
     Script,
 }
@@ -259,10 +264,11 @@ pub struct Drawing<S> {
 /// A row of cells that places a subcell: its call.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Call<S> {
-    /// The subcell's name.
+    /// The subcell's name: a diagram's `def`'s, a script's call's cut's,
+    /// its function's with its arguments where it has some.
     pub subcell: String,
     /// The row of cells, where a diagram's `cells(name())` or a script's
-    /// `cells("row", name)` stands.
+    /// `cells("row", name)` or `cells("row", subcell(name, ...))` stands.
     pub at: S,
     /// The row's turn of the subcell, in degrees, 0, 90, 180 or 270: 0
     /// where the row doesn't turn it.

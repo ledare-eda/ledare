@@ -199,7 +199,7 @@ def planned(
     """The plan of `script`'s subcells in `variant` written into
     `directory` by `host` (`--plan`), at the block's `subcell_depth`, as
     Stick's front end writes a diagram's: each subcell's part and its calls,
-    `level_<k>/<def>/part.binpb` and `call.<callee>`, none for a script
+    `level_<k>/<subcell>/part.binpb` and `call.<callee>`, none for a script
     without subcells (procedural_layouts.md, "Subcells"); and level 1's
     parts apart into `parts`, where given (`--parts`), as the build's plan
     writes them for the block's own steps. A ScriptError where the host

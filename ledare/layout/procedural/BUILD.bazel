@@ -27,6 +27,8 @@ descriptor_set(
 rust_library(
     name = "procedural_layout",
     srcs = [
+        "calls.rs",
+        "calls_tests.rs",
         "cells.rs",
         "cells_tests.rs",
         "centroids.rs",

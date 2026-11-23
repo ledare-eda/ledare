@@ -4058,6 +4058,167 @@ subcells_beyond.stk.star:7:17: the subcell `tail` is placed by the subcell `lowe
     place_rows([cells("tails", tail)])
                 ^^^^^^^^^^^^^^^^^^^^
 
+== subcells_call_default.stk.star
+subcells_call_default.stk.star:18:9: the subcell `tail` is placed by the row of cells `tails` of line 17 too: a subcell is placed once, alone in its row of cells
+        cells("more", subcell(tail, device = "M0")),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== subcells_call_default_exact.stk.star
+level_1/tail(1p0000000000000002e30,True)/part.binpb
+level 1: tail(1p0000000000000002e30,True): devices ["M0"], instances [], subcells [], ports ["bias", "tail", "vss"], axis false, calls tail with [Real(1.0000000000000002e30), Boolean(true)]
+-- the subcell tail(1p0000000000000002e30,True)
+declarations:
+  frame ""
+    row("M0", sd="up", name="tail_exact_bool") at subcells_call_default_exact.stk.star:16
+    tap("vss", name="ground") at subcells_call_default_exact.stk.star:16
+rows' statements:
+  single cuts [bias]: the bias divider's current is well within one cut's
+  no matched enclosures [M1, M2]: the fixtures' pair keeps the least enclosures
+rows:
+  row "tail_exact_bool" offset 1045 envelope -1200 575 1200 2265
+  row "ground" offset 0 envelope -1200 -10 1200 370
+pins:
+  tail_exact_bool.bias.gate.0 bias on m1 at -115 625 115 885
+  tail_exact_bool.tail.sd.1 tail on m1 at -115 1140 115 1950
+  tail_exact_bool.vss.sd.2 vss on m1 at -1135 1140 -905 1950
+  tail_exact_bool.vss.sd.3 vss on m1 at 905 1140 1135 1950
+  ground.rail vss on m1 at -1200 -10 1200 370
+nodes:
+  pin tail_exact_bool.bias.gate.0 source tail_exact_bool.bias.gate.0 native_area auto
+  pin tail_exact_bool.tail.sd.1 source tail_exact_bool.tail.sd.1 native_area auto
+  pin ground_pin source ground.rail native_area off
+segments:
+accesses:
+exports:
+  bias at tail_exact_bool.bias.gate.0
+  tail at tail_exact_bool.tail.sd.1
+  vss at ground_pin
+provenance:
+  tail_exact_bool.bias.gate.0: subcells_call_default_exact.stk.star:17:16: one of the gate straps of `tail_exact_bool` on "bias"
+  tail_exact_bool.tail.sd.1: subcells_call_default_exact.stk.star:19:16: one of the contacts of `tail_exact_bool` on "tail"
+  ground_pin: subcells_call_default_exact.stk.star:21:19: the terminal `ground_pin`, at the rows' pin `ground.rail`
+  row.tail_exact_bool: subcells_call_default_exact.stk.star:16:17: the bound of the row `tail_exact_bool`, as the rows place it
+  row.ground: subcells_call_default_exact.stk.star:16:45: the bound of the row `ground`, as the rows place it
+
+== subcells_call_default_list.stk.star
+level_1/tail([])/part.binpb
+level 1: tail([]): devices ["M0"], instances [], subcells [], ports ["bias", "tail", "vss"], axis false, calls tail with [List(PlainValues { items: [] })]
+-- the subcell tail([])
+declarations:
+  frame ""
+    row("M0", sd="up", name="tail_0") at subcells_call_default_list.stk.star:17
+    tap("vss", name="ground") at subcells_call_default_list.stk.star:17
+rows' statements:
+  single cuts [bias]: the bias divider's current is well within one cut's
+  no matched enclosures [M1, M2]: the fixtures' pair keeps the least enclosures
+rows:
+  row "tail_0" offset 1045 envelope -1200 575 1200 2265
+  row "ground" offset 0 envelope -1200 -10 1200 370
+pins:
+  tail_0.bias.gate.0 bias on m1 at -115 625 115 885
+  tail_0.tail.sd.1 tail on m1 at -115 1140 115 1950
+  tail_0.vss.sd.2 vss on m1 at -1135 1140 -905 1950
+  tail_0.vss.sd.3 vss on m1 at 905 1140 1135 1950
+  ground.rail vss on m1 at -1200 -10 1200 370
+nodes:
+  pin tail_0.bias.gate.0 source tail_0.bias.gate.0 native_area auto
+  pin tail_0.tail.sd.1 source tail_0.tail.sd.1 native_area auto
+  pin ground_pin source ground.rail native_area off
+segments:
+accesses:
+exports:
+  bias at tail_0.bias.gate.0
+  tail at tail_0.tail.sd.1
+  vss at ground_pin
+provenance:
+  tail_0.bias.gate.0: subcells_call_default_list.stk.star:18:16: one of the gate straps of `tail_0` on "bias"
+  tail_0.tail.sd.1: subcells_call_default_list.stk.star:20:16: one of the contacts of `tail_0` on "tail"
+  ground_pin: subcells_call_default_list.stk.star:22:19: the terminal `ground_pin`, at the rows' pin `ground.rail`
+  row.tail_0: subcells_call_default_list.stk.star:17:17: the bound of the row `tail_0`, as the rows place it
+  row.ground: subcells_call_default_list.stk.star:17:45: the bound of the row `ground`, as the rows place it
+
+== subcells_call_itself.stk.star
+subcells_call_itself.stk.star:12:17: the subcell `chain(1)` is placed by the subcell `chain(0)`, a call of the same function, `chain`: a script's subcells are placed in a tree, from `layout()` down, as each is drawn before its placer, and a function places no call of itself, whatever its arguments
+    place_rows([cells("next", subcell(chain, i + 1))])
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== subcells_call_keyword.stk.star
+subcells_call_keyword.stk.star:15:32: `subcell` gives an argument by the name "a.b", which is no name as Starlark reads one: each keyword of a call of `tail` is a name, of letters, digits and `_`, which its cut's name writes as `keyword=value`
+    place_rows([cells("tails", subcell(tail, **{"a.b": 0}))])
+                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== subcells_call_kwargs.stk.star
+level_1/tail(0p5,z=0,a=1)/part.binpb
+level 1: tail(0p5,z=0,a=1): devices ["M0"], instances [], subcells [], ports ["bias", "tail", "vss"], axis false, calls tail with [Real(0.5), z=Integer(0), a=Integer(1)]
+-- the subcell tail(0p5,z=0,a=1)
+declarations:
+  frame ""
+    row("M0", sd="up", name="tail_z_a") at subcells_call_kwargs.stk.star:15
+    tap("vss", name="ground") at subcells_call_kwargs.stk.star:15
+rows' statements:
+  single cuts [bias]: the bias divider's current is well within one cut's
+  no matched enclosures [M1, M2]: the fixtures' pair keeps the least enclosures
+rows:
+  row "tail_z_a" offset 1045 envelope -1200 575 1200 2265
+  row "ground" offset 0 envelope -1200 -10 1200 370
+pins:
+  tail_z_a.bias.gate.0 bias on m1 at -115 625 115 885
+  tail_z_a.tail.sd.1 tail on m1 at -115 1140 115 1950
+  tail_z_a.vss.sd.2 vss on m1 at -1135 1140 -905 1950
+  tail_z_a.vss.sd.3 vss on m1 at 905 1140 1135 1950
+  ground.rail vss on m1 at -1200 -10 1200 370
+nodes:
+  pin tail_z_a.bias.gate.0 source tail_z_a.bias.gate.0 native_area auto
+  pin tail_z_a.tail.sd.1 source tail_z_a.tail.sd.1 native_area auto
+  pin ground_pin source ground.rail native_area off
+segments:
+accesses:
+exports:
+  bias at tail_z_a.bias.gate.0
+  tail at tail_z_a.tail.sd.1
+  vss at ground_pin
+provenance:
+  tail_z_a.bias.gate.0: subcells_call_kwargs.stk.star:16:16: one of the gate straps of `tail_z_a` on "bias"
+  tail_z_a.tail.sd.1: subcells_call_kwargs.stk.star:18:16: one of the contacts of `tail_z_a` on "tail"
+  ground_pin: subcells_call_kwargs.stk.star:20:19: the terminal `ground_pin`, at the rows' pin `ground.rail`
+  row.tail_z_a: subcells_call_kwargs.stk.star:15:17: the bound of the row `tail_z_a`, as the rows place it
+  row.ground: subcells_call_kwargs.stk.star:15:45: the bound of the row `ground`, as the rows place it
+
+== subcells_call_lambda.stk.star
+subcells_call_lambda.stk.star:7:32: `function` is a lambda, which names no subcell: a function that the script's top level defines, `def name(...):`, which the host calls with the arguments that `subcell` is given
+    place_rows([cells("tails", subcell(lambda i: None, 1))])
+                               ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== subcells_call_nan.stk.star
+subcells_call_nan.stk.star:15:32: `subcell`'s argument 1 after `tail` is a float that isn't finite, nan: the host gives a call's arguments to its function again in the subcell's own run, each a plain value: None, a bool, an int within a signed 64 bits, a finite float, a str, or a list or a tuple of those, which holds no list or tuple
+    place_rows([cells("tails", subcell(tail, float("nan")))])
+                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== subcells_call_nested.stk.star
+subcells_call_nested.stk.star:15:32: `subcell`'s argument 1 after `tail` is a list that holds a tuple: the host gives a call's arguments to its function again in the subcell's own run, each a plain value: None, a bool, an int within a signed 64 bits, a finite float, a str, or a list or a tuple of those, which holds no list or tuple
+    place_rows([cells("tails", subcell(tail, [(1,), [2]]))])
+                               ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== subcells_call_twice.stk.star
+subcells_call_twice.stk.star:17:9: the subcell `tail(M0)` is placed by the row of cells `tails` of line 16 too: a subcell is placed once, alone in its row of cells
+        cells("more", subcell(tail, device = "M0")),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== subcells_call_unfit.stk.star
+subcells_call_unfit.stk.star:16:32: this call of `tail` doesn't fit its parameters, `tail(device, sd = "up")`: it gives 3 arguments by position, where the function takes 2 at most
+    place_rows([cells("tails", subcell(tail, "M0", "up", "down"))])
+                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== subcells_call_value.stk.star
+subcells_call_value.stk.star:14:32: `subcell`'s argument 1 after `tail` is a dict: the host gives a call's arguments to its function again in the subcell's own run, each a plain value: None, a bool, an int within a signed 64 bits, a finite float, a str, or a list or a tuple of those, which holds no list or tuple
+    place_rows([cells("tails", subcell(tail, {"vss": "vss"}))])
+                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== subcells_call_word.stk.star
+subcells_call_word.stk.star:7:32: `function` is `row`, a word of the host's or a function of Starlark's, and no function of the script's own: a function that the script's top level defines, `def name(...):`, which the host calls with the arguments that `subcell` is given
+    place_rows([cells("tails", subcell(row, "tail", "M0"))])
+                               ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
 == subcells_drawn_twice.stk.star
 subcells_drawn_twice.stk.star:7:17: "M0" is drawn by the block's own layout too: the block's layout and its subcells draw each device and place each instance once between them, and the subcell `tail` draws it here
     place_rows([row("tail", "M0", sd = "up"), rail("ground", "vss")])
@@ -4067,7 +4228,7 @@ def layout():
     ^^^^^^
 
 == subcells_lambda.stk.star
-subcells_lambda.stk.star:6:17: `pattern` is a lambda, which names no subcell: a row of cells' instances, a str, as "X1 | X2", or a subcell, a function of no parameters that the script's top level defines, `def name():`
+subcells_lambda.stk.star:6:17: `pattern` is a lambda, which names no subcell: a row of cells' instances, a str, as "X1 | X2", or a subcell, a function of no parameters that the script's top level defines, `def name():`, or a call of one with arguments, `subcell(name, ...)`
     place_rows([cells("cells", lambda: None)])
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -4075,6 +4236,112 @@ subcells_lambda.stk.star:6:17: `pattern` is a lambda, which names no subcell: a 
 subcells_layout.stk.star:6:17: `pattern` is `layout`, the block's own program, which the host calls: a row of cells places a subcell, another function of the script's top level, `def name():`
     place_rows([cells("cells", layout)])
                 ^^^^^^^^^^^^^^^^^^^^^^
+
+== subcells_nested_call_twice.stk.star
+subcells_nested_call_twice.stk.star:15:17: the subcell `tail(M0)` is placed twice, first at line 20: a subcell is placed once, alone in its row of cells, as its cut is one part of the block's circuit; a function is placed many times by calls of it with other arguments, `subcell(tail, ...)`, each a subcell of its own
+    place_rows([cells("tails", subcell(tail, "M0"))])
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== subcells_nested_calls.stk.star
+level_2/unit(0,vdd,bias)/part.binpb
+level_2/unit(1,bias,vss)/part.binpb
+level_2/unit(2,bias,vss)/part.binpb
+level_1/slice(0)/part.binpb
+level_1/slice(0)/call.unit(0,vdd,bias)
+level_1/slice(1)/part.binpb
+level_1/slice(1)/call.unit(1,bias,vss)
+level_1/slice(2)/part.binpb
+level_1/slice(2)/call.unit(2,bias,vss)
+level 2: unit(0,vdd,bias): devices ["R0"], instances [], subcells [], ports ["bias", "vdd", "vss"], axis false, calls unit with [Integer(0), Text("vdd"), Text("bias")]
+level 2: unit(1,bias,vss): devices ["R1"], instances [], subcells [], ports ["bias", "vss"], axis false, calls unit with [Integer(1), Text("bias"), Text("vss")]
+level 2: unit(2,bias,vss): devices ["R2"], instances [], subcells [], ports ["bias", "vss"], axis false, calls unit with [Integer(2), Text("bias"), Text("vss")]
+level 1: slice(0): devices ["R0"], instances [], subcells ["unit(0,vdd,bias)"], ports ["bias", "vdd", "vss"], axis false, calls slice with [Integer(0)]
+level 1: slice(1): devices ["R1"], instances [], subcells ["unit(1,bias,vss)"], ports ["bias", "vss"], axis false, calls slice with [Integer(1)]
+level 1: slice(2): devices ["R2"], instances [], subcells ["unit(2,bias,vss)"], ports ["bias", "vss"], axis false, calls slice with [Integer(2)]
+-- the subcell unit(0,vdd,bias)
+declarations:
+  frame ""
+    resistors('R0', name='r') at subcells_nested_calls.stk.star:21
+rows' statements:
+  single cuts [bias]: the bias divider's current is well within one cut's
+  no matched enclosures [M1, M2]: the fixtures' pair keeps the least enclosures
+rows:
+  row "r" offset 0 envelope -860 -1630 860 2810
+pins:
+  r.R0.a vdd on m1 at -315 2140 315 2520
+  r.R0.b bias on m1 at -315 -520 315 -140
+  r.rail vss on m1 at -700 -1480 700 -1100
+nodes:
+  pin a source r.R0.a native_area off
+  pin b source r.R0.b native_area off
+  pin body source r.rail native_area off
+segments:
+accesses:
+exports:
+  vdd at a
+  bias at b
+  vss at body
+provenance:
+  a: subcells_nested_calls.stk.star:22:15: the terminal `a`, at the rows' pin `r.R0.a`
+  b: subcells_nested_calls.stk.star:23:15: the terminal `b`, at the rows' pin `r.R0.b`
+  body: subcells_nested_calls.stk.star:24:19: the terminal `body`, at the rows' pin `r.rail`
+  row.r: subcells_nested_calls.stk.star:21:17: the bound of the row `r`, as the rows place it
+-- the subcell unit(1,bias,vss)
+declarations:
+  frame ""
+    resistors('R1', name='r') at subcells_nested_calls.stk.star:21
+rows' statements:
+  single cuts [bias]: the bias divider's current is well within one cut's
+  no matched enclosures [M1, M2]: the fixtures' pair keeps the least enclosures
+rows:
+  row "r" offset 0 envelope -860 -1630 860 2810
+pins:
+  r.R1.a bias on m1 at -315 2140 315 2520
+  r.R1.b vss on m1 at -315 -520 315 -140
+  r.rail vss on m1 at -700 -1480 700 -1100
+nodes:
+  pin a source r.R1.a native_area off
+  pin b source r.R1.b native_area off
+  pin body source r.rail native_area off
+segments:
+accesses:
+exports:
+  bias at a
+  vss at b
+  vss at body
+provenance:
+  a: subcells_nested_calls.stk.star:22:15: the terminal `a`, at the rows' pin `r.R1.a`
+  b: subcells_nested_calls.stk.star:23:15: the terminal `b`, at the rows' pin `r.R1.b`
+  body: subcells_nested_calls.stk.star:24:19: the terminal `body`, at the rows' pin `r.rail`
+  row.r: subcells_nested_calls.stk.star:21:17: the bound of the row `r`, as the rows place it
+-- the subcell unit(2,bias,vss)
+declarations:
+  frame ""
+    resistors('R2', name='r') at subcells_nested_calls.stk.star:21
+rows' statements:
+  single cuts [bias]: the bias divider's current is well within one cut's
+  no matched enclosures [M1, M2]: the fixtures' pair keeps the least enclosures
+rows:
+  row "r" offset 0 envelope -860 -1630 860 4810
+pins:
+  r.R2.a bias on m1 at -315 4140 315 4520
+  r.R2.b vss on m1 at -315 -520 315 -140
+  r.rail vss on m1 at -700 -1480 700 -1100
+nodes:
+  pin a source r.R2.a native_area off
+  pin b source r.R2.b native_area off
+  pin body source r.rail native_area off
+segments:
+accesses:
+exports:
+  bias at a
+  vss at b
+  vss at body
+provenance:
+  a: subcells_nested_calls.stk.star:22:15: the terminal `a`, at the rows' pin `r.R2.a`
+  b: subcells_nested_calls.stk.star:23:15: the terminal `b`, at the rows' pin `r.R2.b`
+  body: subcells_nested_calls.stk.star:24:19: the terminal `body`, at the rows' pin `r.rail`
+  row.r: subcells_nested_calls.stk.star:21:17: the bound of the row `r`, as the rows place it
 
 == subcells_nested_cycle.stk.star
 subcells_nested_cycle.stk.star:7:17: the subcell `again` places itself: a script's subcells are placed in a tree, from `layout()` down, as each is drawn before its placer
@@ -4132,7 +4399,7 @@ provenance:
   row.ground: subcells_nested_tail.stk.star:15:47: the bound of the row `ground`, as the rows place it
 
 == subcells_nested_twice.stk.star
-subcells_nested_twice.stk.star:10:17: the subcell `tail` is placed twice, first at line 6: a subcell is placed once, alone in its row of cells, as its cut is one part of the block's circuit; a subcell placed many times, with arguments, is to come
+subcells_nested_twice.stk.star:10:17: the subcell `tail` is placed twice, first at line 6: a subcell is placed once, alone in its row of cells, as its cut is one part of the block's circuit; a function is placed many times by calls of it with other arguments, `subcell(tail, ...)`, each a subcell of its own
     place_rows([cells("tails", tail)])
                 ^^^^^^^^^^^^^^^^^^^^
 
@@ -4147,7 +4414,7 @@ def empty():
     ^^^^^
 
 == subcells_parameters.stk.star
-subcells_parameters.stk.star:14:17: the subcell `taking` takes parameters, `taking(net)`: a subcell is a function of no parameters, `def taking():`, which the host calls alone, as a row of cells places it once; a subcell placed many times, with arguments, is to come
+subcells_parameters.stk.star:14:17: the subcell `taking` takes parameters, `taking(net)`: a function of parameters is placed as a call of it with its arguments, `subcell(taking, ...)`, each call a cut of its own, where `cells` places a function of no parameters, `def taking():`, as its call of none
     place_rows([cells("cells", taking)])
                 ^^^^^^^^^^^^^^^^^^^^^^
 
@@ -4308,7 +4575,7 @@ def tail():
     ^^^^
 
 == subcells_word.stk.star
-subcells_word.stk.star:7:17: `pattern` is `row`, a word of the host's or a function of Starlark's, and no function of the script's own: a row of cells' instances, a str, as "X1 | X2", or a subcell, a function of no parameters that the script's top level defines, `def name():`
+subcells_word.stk.star:7:17: `pattern` is `row`, a word of the host's or a function of Starlark's, and no function of the script's own: a row of cells' instances, a str, as "X1 | X2", or a subcell, a function of no parameters that the script's top level defines, `def name():`, or a call of one with arguments, `subcell(name, ...)`
     place_rows([cells("cells", row)])
                 ^^^^^^^^^^^^^^^^^^^
 

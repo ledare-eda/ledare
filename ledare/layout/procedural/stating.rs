@@ -166,7 +166,7 @@ fn placed_instances(recorder: &Recorder, inputs: &Inputs) -> BTreeSet<String> {
         match &row.subcell {
             Some(subcell) => found.extend(
                 inputs
-                    .subcell(subcell)
+                    .subcell(&subcell.name)
                     .and_then(|s| s.part.as_option())
                     .map(|part| part.instances.clone())
                     .unwrap_or_default(),

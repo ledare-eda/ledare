@@ -211,6 +211,19 @@ pub(crate) fn call(text: &str, entry: &str, max_steps: u64) -> (String, u64) {
 }
 
 /// What `text` gives with the tests' parameters once its top level has
+/// run and the function of `calling` has been called with its arguments
+/// ([`evaluate_call`]), `mark` its program's alone.
+///
+/// [`evaluate_call`]: crate::evaluate_call
+pub(crate) fn called_with(text: &str, calling: &crate::Calling) -> String {
+    let script = Script::new(NAME, text.to_string(), parameters());
+    let notes = Notes::default();
+    let (outcome, _) =
+        crate::evaluate_call(&script, program_test_words, &notes, calling, MAX_STEPS);
+    shown(text, notes, outcome)
+}
+
+/// What `text` gives with the tests' parameters once its top level has
 /// run and its function `entry` has been called.
 pub(crate) fn called(text: &str, entry: &str) -> String {
     call(text, entry, MAX_STEPS).0

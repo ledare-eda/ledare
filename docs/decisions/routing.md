@@ -7449,8 +7449,8 @@ device's name, nor the simulations or the spec
 "What a subcell is drawn and checked against"); the rules are
 [stick_format.md, Subcells](../stick_format.md#subcells). A procedural layout's
 subcell has the same part, of the same message, its cut read from its
-declarations rather than its metal ("A script's subcell is a top-level function
-of no parameters that a row of cells places, ...", under Procedural layouts).
+declarations rather than its metal ("A script's subcell is a call of a top-level
+function that a row of cells places, ...", under Procedural layouts).
 
 - **The part** (`stick_frontend::Part`, frontend/part.proto) is found from the
   whole call tree's drawings in the variant, each subcell's after those that it
@@ -9296,9 +9296,9 @@ end's step holds already); the parts as a directory of the front end's own (a
 flag of `stick_declarations`, in the files that Stick's ports edit, for a copy
 that its wrapper makes).
 
-A procedural layout's subcells ("A script's subcell is a top-level function of
-no parameters that a row of cells places, ...") are drawn by this shape too, as
-the host writes what Stick's chain writes (`_script_actions`,
+A procedural layout's subcells ("A script's subcell is a call of a top-level
+function that a row of cells places, ...") are drawn by this shape too, as the
+host writes what Stick's chain writes (`_script_actions`,
 ledare/layout/layout.bzl). The host's plan is step 1's analogue, an action of
 its own (`script_layout --plan --parts`, `LedareScriptPlan`), at the block's
 `subcell_depth`, which `ledare_block` takes beside a script as beside a diagram
@@ -10094,13 +10094,13 @@ False). The names stay the module's after the rebinding, among `Module::names`,
 which is why an unbound name's suggestion may be a word's: a lookup of the
 script's own functions, as the `cells` of a subcell makes, tells them from the
 host's words by the value that the top level's own `def` bound, not by the name
-alone ("A script's subcell is a top-level function ..."). `p()`, `value_in`,
-`pdk()`, `rules()` and `matched_nets` work at the top level. It finds the
-function by its name whatever its visibility, as a subcell's, `_compensation`,
-is found by the name that the plan read from its value. Subcells
-([procedural_layouts.md, Subcells](../procedural_layouts.md#subcells)) need each
-cut as a function that the host can call alone, and one form for every script is
-easier to learn than two. The shared host (`procedural_host`,
+alone ("A script's subcell is a call of a top-level function ..."). `p()`,
+`value_in`, `pdk()`, `rules()` and `matched_nets` work at the top level. It
+finds the function by its name whatever its visibility, as a subcell's,
+`_compensation`, is found by the name that the plan read from its value.
+Subcells ([procedural_layouts.md, Subcells](../procedural_layouts.md#subcells))
+need each cut as a function that the host can call alone, and one form for every
+script is easier to learn than two. The shared host (`procedural_host`,
 `evaluate_calling`) calls the function named, so that a subcell's is called
 alike, and holds whether the top level runs, which a word reads at its call: the
 words' places are the stack's, which can't tell a helper that the top level
@@ -10183,27 +10183,73 @@ finds a correspondence's unpaired pins by the pins' places (the script states
 what it compares, as it states its pairs); a `place_frames` beside `place_rows`
 (the rows are placed once, by one call, where the placement's errors stand).
 
-**A script's subcell is a top-level function of no parameters that a row of
-cells places, `cells("row", name)`, known by the value that the top level's own
-`def` bound; its cut is read from its declarations, not from its metal; and the
-host draws a script with subcells in three modes, its plan, each subcell's run
-and the block's, each writing what Stick's chain writes of a diagram's.** Phase
-3 of [proposals/done/stick_hierarchy.md](../proposals/done/stick_hierarchy.md)
-as near-IR: the user's form (a), one form for every script, each subcell another
+**A script's subcell is a call of a top-level function that a row of cells
+places, `cells("row", name)` of a function of no parameters, or
+`cells("row", subcell(name, ...))` with plain values, each call a cut of its own
+named after its function and its arguments; the function is known by the value
+that the top level's own `def` bound; its cut is read from its declarations, not
+from its metal; and the host draws a script with subcells in three modes, its
+plan, each subcell's run and the block's, each writing what Stick's chain writes
+of a diagram's.** Phase 3 of
+[proposals/done/stick_hierarchy.md](../proposals/done/stick_hierarchy.md) as
+near-IR: the user's form (a), one form for every script, each subcell another
 top-level function, and the reading of the cut from the declarations, which the
-user didn't overrule (2026-11-22); the guide is
+user didn't overrule (2026-11-22); calls with arguments, the arrays that the
+user's decision 06 gives a script, built "for completeness" (the user's decision
+of 2026-11-23); the guide is
 [procedural_layouts.md, Subcells](../procedural_layouts.md#subcells).
 
-- **The form.** A subcell's name is its function's, which its row places as its
-  one instance, and any function that no `cells` call is given is a helper. A
-  diagram's `def` is read from its text, but a script's function is a value: the
-  host knows a subcell by its identity, the values that the top level's own
-  `def`s bound, each the one binding of its name, which the run takes once the
-  top level has run (`procedural_host::function_of`), as each word that the
-  program alone may call stays bound in the module under its name. A lambda, a
-  function defined within another, one whose name the top level binds otherwise
-  too, a word of the host's or of Starlark's, `layout` and a function of
-  parameters are refused at the call.
+- **The form.** A call of no arguments is named after its function, which its
+  row places as its one instance, and any function that no `cells` or `subcell`
+  call is given is a helper. A diagram's `def` is read from its text, but a
+  script's function is a value: the host knows a subcell's function by its
+  identity, the values that the top level's own `def`s bound, each the one
+  binding of its name, which the run takes once the top level has run
+  (`procedural_host::function_of`), as each word that the program alone may call
+  stays bound in the module under its name. A lambda, a function defined within
+  another, one whose name the top level binds otherwise too, a word of the
+  host's or of Starlark's and `layout` are refused at the call, and so is a
+  function of parameters that `cells` is given itself, which `subcell` binds.
+- **Calls with arguments.** `subcell(fn, *args, **kwargs)` binds `fn` to plain
+  values, None, a bool, an int within a signed 64 bits, a finite float, a str,
+  or a list or a tuple of those that holds no list or tuple, each keyword a name
+  as Starlark reads one, checked at its call, each with Starlark's binding of
+  the arguments to the function's parameters (`procedural_host::bind`), and
+  gives a value that a row of cells places; the call's part records the function
+  and the arguments (part.proto's `function` and `arguments`), with which the
+  subcell's own run calls it again (`procedural_host::evaluate_call`). What the
+  limits leave out is refused at `subcell`, naming the argument, as good as
+  support where no block needs it: a float that isn't finite (NaN equals not
+  even itself, so no call of it is one), a nested list, a keyword that is no
+  name. The arguments are written in one form, so that two calls that bind the
+  same values to the same parameters are one: by position those that bind the
+  parameters from the first on as long as each is given a value other than its
+  default's (the `def`'s defaults, as a script writes each,
+  `procedural_host::defaults`), then by name, sorted, the other parameters
+  given, then those of `**kwargs` in the call's order, which is the call's as
+  the function sees it; its run leaves out what the form leaves out, which
+  Starlark defaults again. An argument is its default's value only where the two
+  are written alike and that text is the value exactly, of an immutable scalar,
+  None, a bool, an int, a str or a float written without an exponent, or a tuple
+  of those (`Plain::is_its_text`): Starlark gives the default's text alone, so a
+  float written with an exponent, which the text rounds, and a list, which the
+  default would alias, are kept, as leaving either out would change what the
+  function sees. A call is placed once, one placed twice refused at the second,
+  naming the first's line, and no function places a call of itself, directly or
+  through others, whatever its arguments, so the plan's walk from `layout()`
+  down ends. Its cut's name is the function's, then its arguments in
+  parentheses, `slice(1)`, `slice(2,side=left)`, each value as a script writes
+  it, but a str bare where it is a name other than those of other values and
+  else `~` and its characters, each but a letter, a digit and `_` as `~` and its
+  bytes in hex, and a float's point a `p`: one call's alone, deterministic,
+  readable in a diagnostic, with no `/`, which a subcell's path keeps for its
+  levels, no `.`, which a cell's pins' names keep (`row.instance.port`), no `|`,
+  which the build's `--callee` keeps, and no `%`, space or quote, so that it
+  names the build's tree directories (`level_<k>/slice(1)/`) as it is; and with
+  a `(`, so never a function's name. It names no GDS cell: a subcell's cell is
+  flattened into its block's, which alone a GDS holds. A call of no arguments,
+  `cells("row", name)`, writes no `function` or `arguments`, so its part, a
+  diagram's too, is as before, byte for byte.
 - **The cut.** A subcell owns its rows' devices, its rows of cells' instances
   and its callees' parts; its ports are the nets of its own devices, instances
   and rails, and of its callees' ports, that a device or an instance that it
@@ -10222,7 +10268,7 @@ user didn't overrule (2026-11-22); the guide is
   down the calls, each cut's function only up to its `place_rows`, which records
   the rows that it takes and stops it, and writes each subcell's part and calls
   at its level, as `stick_declarations --subcells` writes a diagram's
-  (`level_<k>/<def>/part.binpb`, `call.<callee>`), refusing a subcell placed
+  (`level_<k>/<subcell>/part.binpb`, `call.<callee>`), refusing a subcell placed
   twice, by one that it places, or deeper than the block's `subcell_depth`, from
   the calls that the variant's run makes, and the crate `cuts`' rules that it
   can hold (`Tree::check_planned`). A subcell's run (`--part`, a `--callee`
@@ -10249,14 +10295,32 @@ user didn't overrule (2026-11-22); the guide is
 ports from the devices' and instances' nets alone (as for a diagram: a subcell's
 own rail of a net that its devices don't touch would be an unpinned piece of
 it); a subcell known by its name in the module (a host word's name stays bound
-there, so `cells("r", row)` would name the word); a word of its own for a
+there, so `cells("r", row)` would name the word); a word needed for every
 subcell, as `subcell(name)` (a row of cells' pattern is where a diagram's call
-stands); the plan reading the `cells` calls from the script's text (a script's
-calls follow from its values and sizes, which only a run gives); a subcell's run
-given its part alone, its exports and waivers checked against the part (a part
-holds no other cut's ownership, which a waiver's refusal names); a subcell's
-function run once, for its plan and its drawing (its callees' cells, which its
-rows place, are drawn between).
+stands, and a function of no parameters is placed so; `subcell` binds arguments,
+which a pattern can't); arguments of any value, a dict or a handle (a run's
+values live on its heap, and the plan and each subcell's run are processes
+apart, which a part carries plain values between); a call named by its arguments
+as written (`f(1)` and `f(i = 1)` would be two cuts drawing the same devices,
+refused only as a device drawn twice), by a hash of them (unreadable in a
+diagnostic and in a single cuts' path), with a `.` between them, `slice.1` (a
+cell's pin, `row.slice.1.g0`, would read as another instance's), or with its
+strs quoted (a quote in a directory's name); a call's identity by its arguments
+without its defaults (`f()` and `f(i = 0)` of `def f(i = 0):` would be two cuts
+of the same devices); a call's `**kwargs` sorted by name (the function would see
+another order than the call gave); nested lists, NaN and keywords that are no
+names supported (a cycle's check, a float's identity apart from its equality and
+an escape of a keyword, for no block that needs them); an argument left out
+where its text equals its default's, whatever its value (a rounded float, or a
+list aliased to the default, would reach the function in its place); a function
+that places calls of itself with other arguments (a recursion whose end only its
+values give, where the plan walks a tree that it can bound); the plan reading
+the `cells` calls from the script's text (a script's calls follow from its
+values and sizes, which only a run gives); a subcell's run given its part alone,
+its exports and waivers checked against the part (a part holds no other cut's
+ownership, which a waiver's refusal names); a subcell's function run once, for
+its plan and its drawing (its callees' cells, which its rows place, are drawn
+between).
 
 **A thing of a script's is a handle, its name a string given first; a record is
 a dict; and the graph's order is the order of the calls.** A word gives a handle

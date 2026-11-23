@@ -26,4 +26,43 @@ message Part {
   // Whether it has a real axis, at its x = 0, which its rows align on: one
   // frame, with a row whose pattern has a `|`.
   bool axis = 6;
+  // Of a script's subcell placed as a call of its function with arguments,
+  // `subcell(fn, ...)` (docs/procedural_layouts.md, "Subcells"): the
+  // function, whose `def` the script's top level states, and the call's
+  // arguments, by position, then by name, as the host binds them to its
+  // parameters, which its run of the subcell calls the function with again;
+  // its name is then the function's with its arguments, `slice(1)`. Both are
+  // empty for a subcell of no arguments, a diagram's among them, which its
+  // name is the function of.
+  string function = 7;
+  repeated Argument arguments = 8;
+}
+
+// An argument of a script's subcell's call (`Part.arguments`).
+message Argument {
+  // The parameter that the call gives it by name, or the name that the
+  // function's `**kwargs` takes it by; empty for one by position.
+  string name = 1;
+  PlainValue value = 2;
+}
+
+// A plain value that a script's subcell is called with: None, a bool, an
+// int, a float, a str, or a list or a tuple of those.
+message PlainValue {
+  oneof kind {
+    // None, where it is true.
+    bool none = 1;
+    bool boolean = 2;
+    int64 integer = 3;
+    double real = 4;
+    string text = 5;
+    // A list or a tuple, of values that hold no list or tuple.
+    PlainValues list = 6;
+    PlainValues tuple = 7;
+  }
+}
+
+// The items of a list or a tuple (`PlainValue`).
+message PlainValues {
+  repeated PlainValue items = 1;
 }

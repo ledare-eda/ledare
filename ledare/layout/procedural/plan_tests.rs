@@ -235,7 +235,7 @@ fn taken(name: &str, instances: &[&str], subcell: Option<&str>) -> crate::record
         ring: None,
         place: Place::end(""),
         taken: true,
-        subcell: subcell.map(String::from),
+        subcell: subcell.map(crate::calls::Called::bare),
     }
 }
 

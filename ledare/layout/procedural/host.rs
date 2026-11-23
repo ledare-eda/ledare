@@ -19,6 +19,7 @@ use statements::Stated;
 use statements_rust_proto::ledare::Statements;
 use tech::Tech;
 
+use crate::calls::Called;
 use crate::checks;
 use crate::recorder::Recorder;
 use crate::words;
@@ -183,13 +184,24 @@ impl Inputs {
         self.depth
     }
 
-    /// The function that a run calls: the block's own layout's, `layout()`
-    /// (`PROGRAM`), or the subcell's whose part it draws.
-    pub(crate) fn entry(&self) -> &str {
-        self.part
-            .as_ref()
-            .map_or(PROGRAM, |part| part.name.as_str())
+    /// What a run calls: the block's own layout's program, `layout()`
+    /// (`PROGRAM`), or the call of the subcell whose part it draws, its
+    /// function with the arguments that its part records.
+    pub(crate) fn entry(&self) -> Entry {
+        match &self.part {
+            None => Entry::Program,
+            Some(part) => Entry::Subcell(Called::of_part(part)),
+        }
     }
+}
+
+/// What a run calls once the script's top level has run: the block's own
+/// layout's program, `layout()`, or a subcell's call, its function with its
+/// arguments (calls.rs).
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Entry {
+    Program,
+    Subcell(Called),
 }
 
 /// The name of `subcell`, its part's.
@@ -377,15 +389,16 @@ pub(crate) fn evaluate(
     stated: Vec<(Stated, String)>,
     max_steps: u64,
 ) -> (Result<Recorder, Diagnostic>, u64) {
-    evaluate_as(inputs, inputs.entry(), Mode::Draw, stated, max_steps)
+    evaluate_as(inputs, &inputs.entry(), Mode::Draw, stated, max_steps)
 }
 
-/// [`evaluate`] of the function `entry`, the run doing what `mode` says:
-/// where it plans, the function's `place_rows` stops it, which the run
-/// gives as done, what the function recorded up to it among it.
+/// [`evaluate`] of `entry`, the program or a subcell's call, the run doing
+/// what `mode` says: where it plans, the function's `place_rows` stops it,
+/// which the run gives as done, what the function recorded up to it among
+/// it.
 pub(crate) fn evaluate_as(
     inputs: &Inputs,
-    entry: &str,
+    entry: &Entry,
     mode: Mode,
     stated: Vec<(Stated, String)>,
     max_steps: u64,
@@ -393,17 +406,26 @@ pub(crate) fn evaluate_as(
     let layout = Layout {
         inputs,
         mode,
-        subcell: entry != PROGRAM,
+        subcell: *entry != Entry::Program,
         recorder: RefCell::new(Recorder::new(stated)),
         stopped: Cell::new(false),
     };
-    let (outcome, steps) = procedural_host::evaluate_calling(
-        &inputs.script,
-        words::host_words,
-        &layout,
-        entry,
-        max_steps,
-    );
+    let (outcome, steps) = match entry {
+        Entry::Program => procedural_host::evaluate_calling(
+            &inputs.script,
+            words::host_words,
+            &layout,
+            PROGRAM,
+            max_steps,
+        ),
+        Entry::Subcell(called) => procedural_host::evaluate_call(
+            &inputs.script,
+            words::host_words,
+            &layout,
+            &called.calling,
+            max_steps,
+        ),
+    };
     let outcome = match outcome {
         Err(_) if layout.stopped.get() => Ok(()),
         outcome => outcome,

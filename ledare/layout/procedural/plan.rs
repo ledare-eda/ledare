@@ -3,12 +3,15 @@
 //! part is a cut of its block's circuit, ..."): the call tree, each
 //! subcell's level and its part, a cut of the block's circuit, which the
 //! host writes as Stick's front end writes a diagram's, under
-//! `level_<k>/<def>/` (`part.binpb`, and an empty `call.<callee>` for each
+//! `level_<k>/<subcell>/` (`part.binpb`, and an empty `call.<callee>` for each
 //! subcell that it places), for the chain of each subcell and of the block.
 //!
-//! A subcell is a function of no parameters that the script's top level
-//! defines, `def name():`, which a row of cells places, `cells("row",
-//! name)` (cells.rs), named after the function. The plan runs, from
+//! A subcell is a call of a function that the script's top level defines,
+//! which a row of cells places: `cells("row", name)` of a function of no
+//! parameters, `def name():`, named after the function, or `cells("row",
+//! subcell(name, ...))` with arguments (cells.rs), named after the function
+//! and its arguments (calls.rs), each call a cut of its own, whose part
+//! records the call. The plan runs, from
 //! `layout()` down the calls, each cut's function only up to its
 //! `place_rows`, which records the rows that it takes and stops it
 //! (rows.rs): each cut is read from its declarations, not from its metal,
@@ -40,7 +43,8 @@ use rows::declarations::CellRow;
 use rows::native::Native;
 use statements::Stated;
 
-use crate::host::{Inputs, Mode, PROGRAM, evaluate_as, parameters_statements};
+use crate::calls::Called;
+use crate::host::{Entry, Inputs, Mode, PROGRAM, evaluate_as, parameters_statements};
 use crate::recorder::Recorder;
 
 /// What a plan's run of one cut's function found of it, up to its
@@ -54,9 +58,13 @@ struct Cut {
     devices: Vec<cuts::Item<Place>>,
     /// The instances of its rows of cells, each at its row's word.
     instances: Vec<cuts::Item<Place>>,
-    /// The subcells that its rows of cells place, each at its row's word,
-    /// with the row's turn of it.
+    /// The subcells that its rows of cells place, each by its cut's name at
+    /// its row's word, with the row's turn of it.
     calls: Vec<cuts::Call<Place>>,
+    /// Each subcell's call that its rows of cells place, by its cut's name.
+    callees: BTreeMap<String, Called>,
+    /// Its own call, a subcell's; None for the block's own layout.
+    called: Option<Called>,
     /// The nets of its rows of taps' rails.
     rails: BTreeSet<String>,
     /// The devices of its rows of transistors, which a statement of the
@@ -71,7 +79,9 @@ struct Cut {
 /// What the plan found of a script's call tree in the variant: the tree, as
 /// the crate `cuts` reads it, each cut's pins and statements empty, as a
 /// cut's function states them after its rows; and each subcell's level and
-/// part, in the order of the tree's subcells, the order of their `def`s.
+/// part, in the order of the tree's subcells, the order of their
+/// functions' `def`s, and of one function's calls the order in which the
+/// walk from `layout()` down finds them.
 pub(crate) struct Planned {
     tree: cuts::Tree<Place>,
     parts: Vec<(usize, Part)>,
@@ -88,9 +98,11 @@ pub(crate) struct Planned {
 /// variant, with its level and its part.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Plan {
-    /// Each subcell, in the order of its `def`, its level, 1 where the
-    /// block's own layout places it and k + 1 where a subcell of level k
-    /// does, and its part.
+    /// Each subcell, a call, in the order of its function's `def`, and of
+    /// one function's calls in the order in which the walk from `layout()`
+    /// down finds them, its level, 1 where the block's own layout places it
+    /// and k + 1 where a subcell of level k does, and its part, which
+    /// records a call's function and arguments.
     pub subcells: Vec<(usize, Part)>,
 }
 
@@ -98,8 +110,8 @@ impl Plan {
     /// The files that the plan writes into a directory, as Stick's front
     /// end writes a diagram's subcells' (`stick_declarations --subcells`),
     /// each by its path in it, and its bytes: each subcell's part,
-    /// `level_<k>/<def>/part.binpb`, a binary `ledare.stick.Part`, and an
-    /// empty `level_<k>/<def>/call.<callee>` for each subcell that it
+    /// `level_<k>/<subcell>/part.binpb`, a binary `ledare.stick.Part`, and an
+    /// empty `level_<k>/<subcell>/call.<callee>` for each subcell that it
     /// places, which stands at the level below. A variant whose layout
     /// places no subcell writes none.
     pub fn files(&self) -> Vec<(PathBuf, Vec<u8>)> {
@@ -274,7 +286,8 @@ fn planned_parts(inputs: &Inputs) -> Result<Vec<(usize, Part)>, Vec<Diagnostic>>
 
 /// The plan of the script of `inputs` in its variant ([`Plan`]), or why
 /// the call tree fails: the error that stops a cut's function before its
-/// rows, a subcell placed twice or by one that it places, a placing deeper
+/// rows, a call placed twice, a subcell placed by one that it places, or a
+/// call of a function that it places a call of, a placing deeper
 /// than the block's `subcell_depth`, or the rules of the crate `cuts` that
 /// a plan holds, each at its place.
 pub fn plan(inputs: &Inputs) -> Result<Plan, Vec<Diagnostic>> {
@@ -410,37 +423,58 @@ pub(crate) fn check_ran(planned: &(Planned, usize), recorder: &Recorder) -> Vec<
 fn planned(inputs: &Inputs) -> Result<Planned, Vec<Diagnostic>> {
     let stated = parameters_statements(inputs).map_err(|error| vec![error])?;
     let defined = procedural_host::defined(inputs.as_script());
-    let block = cut_of(inputs, &stated, &defined, PROGRAM)?;
-    // From the block's own layout down the calls, each subcell's function
-    // run once, a subcell placed twice or by one that it places refused at
-    // the second placing.
+    let block = cut_of(inputs, &stated, &defined, &Entry::Program)?;
+    // From the block's own layout down the calls, each subcell's call run
+    // once, a call placed twice, or one of a function that places it,
+    // whatever its arguments, refused at the second placing.
     let mut cuts: BTreeMap<String, Cut> = BTreeMap::new();
+    let mut found: Vec<String> = Vec::new();
     let mut first: BTreeMap<String, Place> = BTreeMap::new();
     let mut refused: Vec<Diagnostic> = Vec::new();
-    let mut pending: Vec<(cuts::Call<Place>, Vec<String>)> = block
-        .calls
-        .iter()
-        .rev()
-        .map(|c| (c.clone(), Vec::new()))
-        .collect();
-    while let Some((call, placers)) = pending.pop() {
-        let name = &call.subcell;
-        if let Some(placer) = placers.last()
-            && placers.contains(name)
-        {
-            let placed = if placer == name {
+    let callees =
+        |cut: &Cut, placers: Vec<Called>| -> Vec<(cuts::Call<Place>, Called, Vec<Called>)> {
+            (cut.calls.iter().rev())
+                .map(|c| (c.clone(), cut.callees[&c.subcell].clone(), placers.clone()))
+                .collect()
+        };
+    let mut pending = callees(&block, Vec::new());
+    while let Some((call, called, placers)) = pending.pop() {
+        let name = &called.name;
+        let function = &called.calling.function;
+        let earlier = placers.iter().find(|p| p.calling.function == *function);
+        if let (Some(placer), Some(earlier)) = (placers.last(), earlier) {
+            let placed = if placer.name == *name {
                 format!("the subcell `{name}` places itself")
+            } else if earlier.name == *name {
+                format!(
+                    "the subcell `{name}` is placed by the subcell `{}`, which `{name}` \
+                     places, itself or through the subcells that it places",
+                    placer.name
+                )
+            } else if placer.name == earlier.name {
+                format!(
+                    "the subcell `{name}` is placed by the subcell `{}`, a call of the same \
+                     function, `{function}`",
+                    placer.name
+                )
             } else {
                 format!(
-                    "the subcell `{name}` is placed by the subcell `{placer}`, which `{name}` \
-                     places, itself or through the subcells that it places"
+                    "the subcell `{name}` is placed by the subcell `{}`, which `{}`, a call of \
+                     the same function, `{function}`, places, itself or through the subcells \
+                     that it places",
+                    placer.name, earlier.name
                 )
+            };
+            let whatever = if earlier.name == *name {
+                ""
+            } else {
+                ", and a function places no call of itself, whatever its arguments"
             };
             refused.push(Diagnostic::at(
                 &call.at,
                 format!(
                     "{placed}: a script's subcells are placed in a tree, from `layout()` down, \
-                     as each is drawn before its placer"
+                     as each is drawn before its placer{whatever}"
                 ),
             ));
             continue;
@@ -452,29 +486,38 @@ fn planned(inputs: &Inputs) -> Result<Planned, Vec<Diagnostic>> {
                 format!(
                     "the subcell `{name}` is placed twice, first at line {line}: a subcell is \
                      placed once, alone in its row of cells, as its cut is one part of the \
-                     block's circuit; a subcell placed many times, with arguments, is to come"
+                     block's circuit; a function is placed many times by calls of it with other \
+                     arguments, `subcell({function}, ...)`, each a subcell of its own"
                 ),
             ));
             continue;
         }
         first.insert(name.clone(), call.at.clone());
-        let cut = cut_of(inputs, &stated, &defined, name)?;
+        let cut = cut_of(inputs, &stated, &defined, &Entry::Subcell(called.clone()))?;
         let mut deeper = placers.clone();
-        deeper.push(name.clone());
-        pending.extend(cut.calls.iter().rev().map(|c| (c.clone(), deeper.clone())));
+        deeper.push(called.clone());
+        pending.extend(callees(&cut, deeper));
         cuts.insert(name.clone(), cut);
+        found.push(name.clone());
     }
     if !refused.is_empty() {
         refused.sort_by_key(|d| d.range.as_ref().map(|r| r.start));
         return Err(refused);
     }
-    // The subcells in the order of their `def`s, as Stick's front end
-    // holds a diagram's.
-    let order: Vec<&str> = defined
-        .iter()
-        .map(|d| d.name.as_str())
-        .filter(|name| cuts.contains_key(*name))
-        .collect();
+    // The subcells in the order of their functions' `def`s, as Stick's
+    // front end holds a diagram's, and the calls of one function in the
+    // order that the walk from `layout()` down finds them.
+    let def_of = |name: &String| {
+        let function = cuts[name]
+            .called
+            .as_ref()
+            .map(|c| c.calling.function.as_str());
+        defined
+            .iter()
+            .position(|d| Some(d.name.as_str()) == function)
+    };
+    found.sort_by_key(def_of);
+    let order: Vec<&str> = found.iter().map(String::as_str).collect();
     let items = |calls: &[cuts::Call<Place>]| -> Vec<cuts::Item<Place>> {
         calls
             .iter()
@@ -568,37 +611,42 @@ fn planned(inputs: &Inputs) -> Result<Planned, Vec<Diagnostic>> {
     })
 }
 
-/// What the function `entry` of the script of `inputs`, `defined` the
-/// functions that its top level defines, takes as its rows, run as a plan
-/// runs it, up to its `place_rows`, `stated` the parameters' statements
-/// stated before it runs ([`Cut`]); or the error that stops it before its
-/// rows, or that it places none.
+/// What `entry` of the script of `inputs`, the block's own layout's program
+/// or a subcell's call, `defined` the functions that its top level defines,
+/// takes as its rows, run as a plan runs it, up to its `place_rows`,
+/// `stated` the parameters' statements stated before it runs ([`Cut`]); or
+/// the error that stops it before its rows, or that it places none.
 fn cut_of(
     inputs: &Inputs,
     stated: &[(Stated, String)],
     defined: &[Defined],
-    entry: &str,
+    entry: &Entry,
 ) -> Result<Cut, Vec<Diagnostic>> {
     let recorder = evaluate_as(inputs, entry, Mode::Plan, stated.to_vec(), MAX_STEPS)
         .0
         .map_err(|error| vec![error])?;
+    let (function, called) = match entry {
+        Entry::Program => (PROGRAM, None),
+        Entry::Subcell(called) => (called.calling.function.as_str(), Some(called.clone())),
+    };
     let at = defined
         .iter()
-        .find(|d| d.name == entry)
+        .find(|d| d.name == function)
         .map_or_else(|| Place::end(inputs.text()), |d| d.at.clone());
     if recorder.planned.is_none() {
-        let words = if entry == PROGRAM {
-            "the script places no rows: `place_rows([...])` is called once".to_string()
-        } else {
-            format!(
-                "the subcell `{entry}` places no rows: its function, as `layout()` does, calls \
-                 `place_rows([...])` once"
-            )
-        };
-        let place = if entry == PROGRAM {
-            Place::end(inputs.text())
-        } else {
-            at
+        let (words, place) = match &called {
+            None => (
+                "the script places no rows: `place_rows([...])` is called once".to_string(),
+                Place::end(inputs.text()),
+            ),
+            Some(called) => (
+                format!(
+                    "the subcell `{}` places no rows: its function, as `layout()` does, calls \
+                     `place_rows([...])` once",
+                    called.name
+                ),
+                at,
+            ),
         };
         return Err(vec![Diagnostic::at(&place, words)]);
     }
@@ -607,6 +655,8 @@ fn cut_of(
         devices: Vec::new(),
         instances: Vec::new(),
         calls: Vec::new(),
+        callees: BTreeMap::new(),
+        called,
         rails: BTreeSet::new(),
         transistors: BTreeSet::new(),
         axis: false,
@@ -634,13 +684,16 @@ fn cut_of(
             }
             Native::Capacitors(c) => cut.devices.extend(items(c.names.clone())),
             Native::Instances(cells) => match &row.subcell {
-                Some(subcell) => cut.calls.push(cuts::Call {
-                    subcell: subcell.clone(),
-                    at: place.clone(),
-                    turn: (cells.turned.iter())
-                        .find(|(name, _)| name == subcell)
-                        .map_or(0, |&(_, angle)| angle),
-                }),
+                Some(called) => {
+                    cut.calls.push(cuts::Call {
+                        subcell: called.name.clone(),
+                        at: place.clone(),
+                        turn: (cells.turned.iter())
+                            .find(|(name, _)| *name == called.name)
+                            .map_or(0, |&(_, angle)| angle),
+                    });
+                    cut.callees.insert(called.name.clone(), called.clone());
+                }
                 None => {
                     cut.instances.extend(items(cells.names()));
                     cut.axis |= cells.right.is_some();
@@ -814,6 +867,11 @@ fn parts_of(
             ports,
             axis,
             ..Default::default()
+        };
+        // Its call, which its own run calls again.
+        let part = match &cut.called {
+            Some(called) => called.recorded(part),
+            None => part,
         };
         parts.insert(name.clone(), part);
     }

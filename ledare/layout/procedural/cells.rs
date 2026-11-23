@@ -3,7 +3,8 @@
 //! of cells" and "Subcells"): `cells`, Stick's row of cells, the
 //! schematic's instances each placed as the cell that its block's own
 //! layout drew, or a subcell alone, a function of the script's top level,
-//! placed as the cell that its function drew; and, before
+//! or a call of one with arguments that `subcell` gives, placed as the cell
+//! that its function drew; and, before
 //! `place_rows`, the statements that speak of rows of cells alone, `meet`
 //! of two sets of pins that `contact_set` gives, of a row or of a half that
 //! `left` and `right` give, and `exclude_fill`. Each writes what Stick's
@@ -17,8 +18,8 @@
 use circuit_rust_proto::ledare::Instance;
 use circuit_rust_proto::ledare::module::Body;
 use procedural_host::{
-    Call, Defined, Function, Host, Keywords, described, function_of, known_keywords, nearest,
-    no_keywords, str_of, strs,
+    Call, Calling, Defined, Function, Given as Argument, Host, Keywords, PLAIN, Plain, bind,
+    described, function_of, known_keywords, nearest, no_keywords, str_of, strs,
 };
 use rows::declarations::{self as declared, Half, Instances, Pins};
 use rows::native::Native;
@@ -30,12 +31,13 @@ use starlark::values::Value;
 use starlark::values::dict::DictRef;
 use starlark::values::tuple::UnpackTuple;
 
+use crate::calls::{Called, MOST, is_name};
 use crate::host::{Layout, Mode, PROGRAM};
 use crate::recorder::{FillStated, MeetStated};
 use crate::rows::{
     before_placement, declare, new_row_name, refused, row_before_placement, source, turns,
 };
-use crate::values::{HalfValue, PinSetValue, half_text};
+use crate::values::{HalfValue, PinSetValue, SubcellValue, half_text};
 
 /// The instances of the block's module, the schematic's, in its order.
 fn instances<'a>(call: &Call<'a, '_>) -> &'a [Instance] {
@@ -60,9 +62,9 @@ pub(crate) fn row_kind(row: &Native) -> &'static str {
 
 /// The row of cells named `name`, the argument `argument`, that a row's word
 /// declared, with the line of its word's call and the subcell that it
-/// places, if it places one; or the call's failure, naming the nearest, or
-/// the row's kind where it is no row of cells, which `does` says what the
-/// word does with it.
+/// places, by its cut's name, if it places one; or the call's failure,
+/// naming the nearest, or the row's kind where it is no row of cells, which
+/// `does` says what the word does with it.
 fn cells_row(
     call: &Call,
     argument: &str,
@@ -80,7 +82,11 @@ fn cells_row(
         )));
     };
     match &row.row {
-        Native::Instances(cells) => Ok((cells.clone(), call.line(&row.place), row.subcell.clone())),
+        Native::Instances(cells) => Ok((
+            cells.clone(),
+            call.line(&row.place),
+            row.subcell.as_ref().map(|s| s.name.clone()),
+        )),
         other => Err(call.fail(format!(
             "`{name}` is a {} and no row of cells: {does}",
             row_kind(other)
@@ -90,94 +96,196 @@ fn cells_row(
 
 /// What a row of cells' pattern is, as a refusal says it.
 const PATTERN: &str = "a row of cells' instances, a str, as \"X1 | X2\", or a subcell, a function \
-                       of no parameters that the script's top level defines, `def name():`";
+                       of no parameters that the script's top level defines, `def name():`, or a \
+                       call of one with arguments, `subcell(name, ...)`";
 
-/// The subcell that `value`, a row of cells' pattern that is no str, is,
-/// by its function's name: a function of no parameters that the script's
-/// top level defines by a `def` of its own, told from the host's words and
-/// the rest by its identity (`procedural_host::function_of`), never by its
-/// name alone; but not `layout()`, the block's own program. Where the run
-/// draws, the subcell is one of those whose parts and cells its cut is
-/// given (`Inputs::with_subcells`). Anything else is refused at the call.
+/// What `subcell`'s function is, as a refusal says it.
+const FUNCTION: &str = "a function that the script's top level defines, `def name(...):`, which \
+                        the host calls with the arguments that `subcell` is given";
+
+/// The function of the script's own that `value` is, of the word that
+/// `call` makes, its argument `argument`, by its `def` (`Defined`): one
+/// that the script's top level defines by a `def` of its own, told from
+/// the host's words and the rest by its identity
+/// (`procedural_host::function_of`), never by its name alone; but not
+/// `layout()`, the block's own program. Anything else is refused at the
+/// call, saying that the argument is to be `wanted`.
+fn own_function<'v>(
+    call: &Call,
+    argument: &str,
+    value: Value<'v>,
+    wanted: &str,
+    eval: &Evaluator<'v, '_, '_>,
+) -> starlark::Result<Defined> {
+    match function_of(eval, value) {
+        Function::Own(Defined { name, .. }) if name == PROGRAM => Err(call.fail(format!(
+            "`{argument}` is `{PROGRAM}`, the block's own program, which the host calls: a row \
+             of cells places a subcell, another function of the script's top level, `def \
+             name():`"
+        ))),
+        Function::Own(defined) => Ok(defined),
+        Function::Word(word) => Err(call.fail(format!(
+            "`{argument}` is `{word}`, a word of the host's or a function of Starlark's, and no \
+             function of the script's own: {wanted}"
+        ))),
+        Function::Lambda => Err(call.fail(format!(
+            "`{argument}` is a lambda, which names no subcell: {wanted}"
+        ))),
+        Function::Other(name) => Err(call.fail(format!(
+            "`{argument}` is the function `{name}`, which no `def` of the script's top level \
+             defines alone, as a function defined within another or one whose name the top \
+             level binds otherwise too: a subcell is a function of the top level, `def \
+             {name}():`, which the host calls alone"
+        ))),
+        Function::None => Err(call.fail(format!("`{argument}` is {}: {wanted}", described(value)))),
+    }
+}
+
+/// The subcell's call that `value`, a row of cells' pattern that is no str,
+/// is: a call that `subcell` gave, or a function of no parameters that the
+/// script's top level defines by a `def` of its own ([`own_function`]),
+/// its call of none, named after it. Where the run draws, the subcell is
+/// one of those whose parts and cells its cut is given
+/// (`Inputs::with_subcells`). Anything else is refused at the call.
 fn subcell_of<'v>(
     call: &Call,
     value: Value<'v>,
     eval: &Evaluator<'v, '_, '_>,
-) -> starlark::Result<String> {
-    let name = match function_of(eval, value) {
-        Function::Own(Defined { name, .. }) if name == PROGRAM => {
-            return Err(call.fail(format!(
-                "`pattern` is `{PROGRAM}`, the block's own program, which the host calls: a row \
-                 of cells places a subcell, another function of the script's top level, `def \
-                 name():`"
-            )));
-        }
-        Function::Own(Defined {
-            name,
-            parameters: Some(parameters),
-            ..
-        }) => {
-            return Err(call.fail(format!(
-                "the subcell `{name}` takes parameters, `{name}({parameters})`: a subcell is a \
-                 function of no parameters, `def {name}():`, which the host calls alone, as a \
-                 row of cells places it once; a subcell placed many times, with arguments, is to \
-                 come"
-            )));
-        }
-        Function::Own(Defined { name, .. }) => name,
-        Function::Word(word) => {
-            return Err(call.fail(format!(
-                "`pattern` is `{word}`, a word of the host's or a function of Starlark's, and no \
-                 function of the script's own: {PATTERN}"
-            )));
-        }
-        Function::Lambda => {
-            return Err(call.fail(format!(
-                "`pattern` is a lambda, which names no subcell: {PATTERN}"
-            )));
-        }
-        Function::Other(name) => {
-            return Err(call.fail(format!(
-                "`pattern` is the function `{name}`, which no `def` of the script's top level \
-                 defines alone, as a function defined within another or one whose name the top \
-                 level binds otherwise too: a subcell is a function of the top level, `def \
-                 {name}():`, which the host calls alone"
-            )));
-        }
-        Function::None => {
-            return Err(call.fail(format!("`pattern` is {}: {PATTERN}", described(value))));
+) -> starlark::Result<Called> {
+    let called = match SubcellValue::from_value(value) {
+        Some(given) => given.0.clone(),
+        None => {
+            let defined = own_function(call, "pattern", value, PATTERN, eval)?;
+            if let Some(parameters) = &defined.parameters {
+                let name = &defined.name;
+                return Err(call.fail(format!(
+                    "the subcell `{name}` takes parameters, `{name}({parameters})`: a function \
+                     of parameters is placed as a call of it with its arguments, \
+                     `subcell({name}, ...)`, each call a cut of its own, where `cells` places a \
+                     function of no parameters, `def {name}():`, as its call of none"
+                )));
+            }
+            Called::bare(&defined.name)
         }
     };
     let layout = Layout::of(call.host);
-    if layout.mode == Mode::Draw && layout.inputs.subcell(&name).is_none() {
+    if layout.mode == Mode::Draw && layout.inputs.subcell(&called.name).is_none() {
         return Err(call.fail(format!(
-            "the subcell `{name}`'s part and cell aren't given: a layout's subcells are drawn \
+            "the subcell `{}`'s part and cell aren't given: a layout's subcells are drawn \
              before it, the deepest first, each given to its placer, its part and its cell \
              (script_layout's `--callee`, or the block's own layout's `--subcells` and \
-             `--subcell-cells`), once the plan has found their parts (`--plan`)"
+             `--subcell-cells`), once the plan has found their parts (`--plan`)",
+            called.name
         )));
     }
-    Ok(name)
+    Ok(called)
 }
 
-/// Refuses a second row of cells of the cut that places the subcell
-/// `name`, as a subcell is placed once; the plan refuses a second in
+/// Refuses a second row of cells of the cut that places the subcell's call
+/// `called`, as a call is placed once; the plan refuses a second in
 /// another cut.
-fn placed_once(call: &Call, name: &str) -> starlark::Result<()> {
+fn placed_once(call: &Call, called: &Called) -> starlark::Result<()> {
     let recorder = Layout::of(call.host).recorder.borrow();
     let before = recorder
         .rows
         .iter()
-        .find(|row| row.subcell.as_deref() == Some(name));
+        .find(|row| row.subcell.as_ref().is_some_and(|s| s.name == called.name));
     match before {
         Some(row) => Err(call.fail(format!(
-            "the subcell `{name}` is placed by the row of cells `{}` of line {} too: a subcell \
-             is placed once, alone in its row of cells",
+            "the subcell `{}` is placed by the row of cells `{}` of line {} too: a subcell is \
+             placed once, alone in its row of cells",
+            called.name,
             row.name,
             call.line(&row.place)
         ))),
         None => Ok(()),
     }
+}
+
+/// The call of the function `value`, by its `def`, `defined`, with
+/// `positional` and `named`, the arguments that `subcell` is given, each a
+/// plain value, as Starlark binds them to its parameters, in their
+/// binding's form, so that calls that bind the same values to the same
+/// parameters are one, an argument of its parameter's default's value
+/// among them (`procedural_host::Bound`), and named after it
+/// ([`crate::calls::cut_name`]); refused at the call where an argument is
+/// no plain value, is given by a name that is no name as Starlark reads
+/// one, or no parameter takes it, where the function's parameters don't fit
+/// the call, or where its name is too long.
+fn subcell_call<'v>(
+    call: &Call,
+    value: Value<'v>,
+    defined: &Defined,
+    positional: &[Value<'v>],
+    named: &[(String, Value<'v>)],
+) -> starlark::Result<Called> {
+    let function = &defined.name;
+    let plain = |argument: String, value: Value| {
+        Plain::of(value).map_err(|what| {
+            call.fail(format!(
+                "`subcell`'s {argument} is {what}: the host gives a call's arguments to its \
+                 function again in the subcell's own run, each {PLAIN}"
+            ))
+        })
+    };
+    let mut given: Vec<Plain> = Vec::with_capacity(positional.len());
+    for (k, value) in positional.iter().enumerate() {
+        given.push(plain(
+            format!("argument {} after `{function}`", k + 1),
+            *value,
+        )?);
+    }
+    let mut by_name: Vec<(String, Plain)> = Vec::with_capacity(named.len());
+    for (name, value) in named {
+        if !is_name(name) {
+            return Err(call.fail(format!(
+                "`subcell` gives an argument by the name {name:?}, which is no name as Starlark \
+                 reads one: each keyword of a call of `{function}` is a name, of letters, digits \
+                 and `_`, which its cut's name writes as `keyword=value`"
+            )));
+        }
+        by_name.push((name.clone(), plain(format!("`{name}`"), *value)?));
+    }
+    let names: Vec<&str> = by_name.iter().map(|(name, _)| name.as_str()).collect();
+    let signature = format!(
+        "{function}({})",
+        defined.parameters.as_deref().unwrap_or_default()
+    );
+    // An argument of its parameter's default's value binds as one left
+    // out, as Starlark gives the default: compared by the text that a
+    // script writes of each, where that text is the value exactly and the
+    // value is shared with no one, an immutable scalar or a tuple of them,
+    // its floats written without an exponent (`Plain::is_its_text`); a
+    // list, which a default would alias, and a rounded float are kept.
+    let defaults = procedural_host::defaults(value);
+    let at_default = |parameter: &str, at: Argument| {
+        let (argument, plain) = match at {
+            Argument::Position(k) => (positional[k], &given[k]),
+            Argument::Name(k) => (named[k].1, &by_name[k].1),
+        };
+        plain.is_its_text() && defaults.get(parameter) == Some(&argument.to_repr())
+    };
+    let bound = bind(&defined.signature, given.len(), &names, &at_default).map_err(|words| {
+        call.fail(format!(
+            "this call of `{function}` doesn't fit its parameters, `{signature}`: it {words}"
+        ))
+    })?;
+    let (positional, named) = bound.arguments(&given, &by_name);
+    let called = Called::new(Calling {
+        function: function.clone(),
+        positional,
+        named,
+    });
+    if called.name.len() > MOST {
+        return Err(call.fail(format!(
+            "this call's cut is named `{}`, {} characters, where a cut's name holds {MOST} at \
+             most, as it names a directory of the build's and the subcell in each diagnostic: \
+             give `{function}` shorter arguments, as an index that it reads its values by",
+            called.name,
+            called.name.len()
+        )));
+    }
+    Ok(called)
 }
 
 /// `row`'s instances in `half`, left to right: the whole row's, or a
@@ -199,10 +307,12 @@ pub(crate) fn cells_words(builder: &mut GlobalsBuilder) {
     /// left to right about their cells' own y axes, then those of `turned`
     /// turned counterclockwise, as Stick's `cells` says. Or, where
     /// `pattern` is a subcell, a function of no parameters that the
-    /// script's top level defines (`def name():`), the subcell alone, its
-    /// one instance named after the function, which `mirrored` and `turned`
-    /// name, placed as the cell that its function drew (stick_format.md,
-    /// "Subcells").
+    /// script's top level defines (`def name():`), or a call of one with
+    /// arguments that `subcell` gives, the subcell alone, its one instance
+    /// named after its cut, the function's name, with its arguments where
+    /// it has some, `slice(1)`, which `mirrored` and `turned` name, placed
+    /// as the cell that its function drew (stick_format.md, "Subcells";
+    /// procedural_layouts.md, "Subcells").
     fn cells<'v>(
         #[starlark(require = pos)] name: Value<'v>,
         #[starlark(require = pos)] pattern: Value<'v>,
@@ -220,7 +330,7 @@ pub(crate) fn cells_words(builder: &mut GlobalsBuilder) {
         };
         let named = Given::Str(name.clone());
         let (left, right) = match &subcell {
-            Some(subcell) => (vec![subcell.clone()], None),
+            Some(subcell) => (vec![subcell.name.clone()], None),
             None => {
                 let text = str_of(&call, "pattern", pattern, PATTERN)?;
                 declared::instances(text).map_err(|wrong| {
@@ -293,6 +403,28 @@ pub(crate) fn cells_words(builder: &mut GlobalsBuilder) {
             }
         }
         declare(call, "cells", name, Native::Instances(found), None, eval)
+    }
+
+    /// A subcell's call: `function`, a function that the script's top
+    /// level defines by a `def` of its own, bound to `args` by position and
+    /// `kwargs` by name, plain values, which Starlark's rules bind to its
+    /// parameters, checked here; a row of cells places it (`cells("row",
+    /// subcell(fn, ...))`), a cut of its own, which the host draws by
+    /// calling `function` with them again, named after it, `slice(1)`, its
+    /// value's `name` (procedural_layouts.md, "Subcells").
+    fn subcell<'v>(
+        #[starlark(require = pos)] function: Value<'v>,
+        #[starlark(args)] args: UnpackTuple<Value<'v>>,
+        #[starlark(kwargs)] kwargs: DictRef<'v>,
+        eval: &mut Evaluator<'v, '_, '_>,
+    ) -> starlark::Result<Value<'v>> {
+        let call = crate::words::layout_call(eval, "subcell")?;
+        let defined = own_function(&call, "function", function, FUNCTION, eval)?;
+        let named: Vec<(String, Value<'v>)> = (kwargs.iter())
+            .map(|(name, value)| (name.unpack_str().unwrap_or_default().to_string(), value))
+            .collect();
+        let called = subcell_call(&call, function, &defined, &args.items, &named)?;
+        Ok(eval.heap().alloc(SubcellValue(called)))
     }
 
     /// The left half of the mirrored row named `row`, which `contact_set`

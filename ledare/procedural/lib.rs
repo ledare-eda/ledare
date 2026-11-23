@@ -16,9 +16,15 @@
 //!   that the host calls alone, as a subcell's; the words that
 //!   [`program_words`] gives are refused at the script's top level.
 //!   [`defined`] gives the functions that the script's top level defines by
-//!   a `def` of its own, and [`function_of`] tells a value that a word is
-//!   given as a function, one of those or another ([`Function`]), by its
-//!   identity, never by its name alone.
+//!   a `def` of its own, with their parameters ([`Parameter`]), and
+//!   [`function_of`] tells a value that a word is given as a function, one
+//!   of those or another ([`Function`]), by its identity, never by its name
+//!   alone. [`evaluate_call`] runs it, then calls a function of the
+//!   script's own with the arguments of a call that the script made of it
+//!   in another run ([`Calling`]), plain values ([`Plain`]) that bind to its
+//!   parameters by Starlark's rules ([`bind`]), its defaults' values
+//!   ([`defaults`]) among them, as the layout's host calls a
+//!   subcell's function with the arguments that `subcell` was given.
 //! - [`Place`] is where a word's call stands, with the calls of the
 //!   script's own functions that made it.
 //! - [`read_parameters`] reads the parameters as `p()` gives them, as
@@ -35,6 +41,7 @@
 
 #![deny(missing_docs)]
 
+mod calls;
 mod diagnostic;
 mod place;
 mod program;
@@ -45,13 +52,14 @@ mod testing;
 mod values;
 mod words;
 
+pub use calls::{Bound, Calling, Given, PLAIN, Parameter, Plain, bind, defaults};
 pub use diagnostic::Diagnostic;
 pub use place::{Place, line_and_column};
 pub use program::program_words;
 pub use reading::{MessageReading, QuantityReading, Reading, read_parameters};
 pub use run::{
-    Defined, Function, Host, MAX_STEPS, Script, defined, evaluate, evaluate_calling, function_of,
-    globals, steps_error,
+    Defined, Function, Host, MAX_STEPS, Script, defined, evaluate, evaluate_call, evaluate_calling,
+    function_of, globals, steps_error,
 };
 pub use values::{MessageValue, QuantityValue};
 pub use words::{

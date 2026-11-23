@@ -13,6 +13,7 @@ target: "drawn_nested"
 target: "cut_across"
 target: "drawn_nested_flat"
 target: "quarter"
+target: "sliced"
 
 unchecked {
   check: "electromigration"
@@ -68,6 +69,16 @@ guideline_decline {
   target: "quarter"
   why: "a fixture whose subject isn't the butted taps"
   item { name: "M1" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "sliced"
+  why: "a fixture whose subject isn't the butted taps"
+  item { name: "M0" }
+  item { name: "M1" }
+  item { name: "M2" }
 }
 
 guideline_decline {
