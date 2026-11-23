@@ -1,46 +1,55 @@
 schematic(
     ports = [
-        inp("inp"),
-        inp("inn"),
-        out("outp"),
-        out("outn"),
-        bias("ibias"),
+        inp("inp", at = (7, 13)),
+        inp("inn", at = (25, 13)),
+        out("outp", at = (25, 10)),
+        out("outn", at = (7, 10)),
+        bias("ibias", at = (4, 16)),
         supply("vdd"),
         ground("vss"),
     ],
-    drawing = r"""
-                [vdd]                        [vdd]
-                  |                            |
-                  s                            s
-          *-----gM3b---[vdd]          [vdd]---bM4g-----*
-          |       d                            d       |
-          |       |                            |       |
-          *-------*-------[outn]   [outp]------*-------*
-                  |                            |
-                  d                            d
-         [inp]--gM1b---[vss]          [vss]---bM2g---[inn]
-                  s                            s
-                  |                            |
-                  *-------------[tail]---------*
-                                  |
-        [ibias]                   d
-           |                *---gM0b---[vss]
-           *-----*          |     s
-           |     |          |     |
-           d     |          |   [vss]
-   [vss]--bM5g---*----------*
-           s
-           |
-         [vss]
-""",
+    symbol = triangle(
+        left = ["inp", "inn"],
+        right = ["outp", "outn"],
+        top = ["vdd"],
+        bottom = ["ibias", "vss"],
+        names = {"inp": "+", "inn": "−"},
+    ),
     parts = {
-        "M0": nmos("core", size = p().bias, copies = p().tail_ratio),
-        "M1": nmos("core", size = p().input),
-        "M2": nmos("core", size = p().input),
-        "M3": pmos("core", size = p().load),
-        "M4": pmos("core", size = p().load),
-        "M5": nmos("core", size = p().bias),
+        "M0": nmos("core", size = p().bias, copies = p().tail_ratio, at = (16, 20)),
+        "M1": nmos("core", size = p().input, at = (12, 13)),
+        "M2": nmos("core", size = p().input, at = (20, 13), flip = True),
+        "M3": pmos("core", size = p().load, at = (12, 7)),
+        "M4": pmos("core", size = p().load, at = (20, 7), flip = True),
+        "M5": nmos("core", size = p().bias, at = (8, 20), flip = True),
     },
+    wires = [
+        wire("vdd", ["M3.s", y(3), "M4.s"]),
+        wire("inp", [port("inp"), "M1.g"]),
+        wire("inn", [port("inn"), "M2.g"]),
+        wire("outn", ["M3.d", "M1.d"]),
+        wire("outn", ["M3.g", x(9), (12, 10)]),
+        wire("outn", [port("outn"), x(9)]),
+        wire("outp", ["M4.d", "M2.d"]),
+        wire("outp", ["M4.g", x(23), (20, 10)]),
+        wire("outp", [port("outp"), x(23)]),
+        wire("tail", ["M1.s", y(17), "M2.s"]),
+        wire("tail", ["M0.d", y(17)]),
+        wire("ibias", ["M5.g", "M0.g"]),
+        wire("ibias", [port("ibias"), "M5.d"]),
+        wire("ibias", [(8, 16), x(11), y(20)]),
+        wire("vss", ["M5.s", y(24), "M0.s"]),
+    ],
+    labels = [
+        label("vdd", at = (16, 3)),
+        label("vdd", at = "M3.b"),
+        label("vdd", at = "M4.b"),
+        label("vss", at = "M1.b"),
+        label("vss", at = "M2.b"),
+        label("vss", at = (12, 24)),
+        label("vss", at = "M0.b"),
+        label("vss", at = "M5.b"),
+    ],
     intents = [
         symmetric(
             "M1",
