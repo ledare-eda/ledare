@@ -1,28 +1,35 @@
 schematic(
     ports = [
-        inp("pg"),
-        inp("ng"),
-        out("lx"),
+        inp("pg", at = (5, 6)),
+        inp("ng", at = (5, 12)),
+        out("lx", at = (14, 9)),
         supply("vdd"),
         ground("vss"),
     ],
-    drawing = r"""
-               [vdd]
-                |
-                s
-     [pg]-----gMPb---[vdd]
-                d
-                *----[lx]
-                d
-     [ng]-----gMNb---[vss]
-                s
-                |
-               [vss]
-""",
+    symbol = box(
+        left = ["pg", "ng"],
+        right = ["lx"],
+        top = ["vdd"],
+        bottom = ["vss"],
+        size = (6, 6),
+        label = "BUCK",
+    ),
     parts = {
-        "MP": pmos("core", size = p().high_side),
-        "MN": nmos("core", size = p().low_side),
+        "MP": pmos("core", size = p().high_side, at = (10, 6)),
+        "MN": nmos("core", size = p().low_side, at = (10, 12)),
     },
+    wires = [
+        wire("pg", [port("pg"), "MP.g"]),
+        wire("ng", [port("ng"), "MN.g"]),
+        wire("lx", ["MP.d", "MN.d"]),
+        wire("lx", [(10, 9), port("lx")]),
+    ],
+    labels = [
+        label("vdd", at = "MP.s"),
+        label("vdd", at = "MP.b"),
+        label("vss", at = "MN.s"),
+        label("vss", at = "MN.b"),
+    ],
     intents = [
         forward_biased(
             "MN",
