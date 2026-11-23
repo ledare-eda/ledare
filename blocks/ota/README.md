@@ -139,10 +139,10 @@ column with `out`'s and the tail's column with itself, leaves only the diode,
 `framework_tests/stick/ota_unpaired.txt` pins. `clear(load)` and `clear(pair)`
 keep the pair's and the load's rows clear of other nets' metal, which the front
 end checks in the diagram and `finish` in the drawn cell. `x`'s and `out`'s vias
-keep one cut (`single_cuts`), which `BUILD.bazel`'s `redundant_cuts` declines
-say why of: two made the cell 520 nm taller on gf180mcuD, as the diagram drew it
-before the lowering kept the room of DMF.5's end pads, and make the fast OTA's
-on sky130A 320 nm, for no rule that the matching test holds.
+keep one cut (`single_cuts`), which its exceptions file's `redundant_cuts`
+declines say why of: two made the cell 520 nm taller on gf180mcuD, as the
+diagram drew it before the lowering kept the room of DMF.5's end pads, and make
+the fast OTA's on sky130A 320 nm, for no rule that the matching test holds.
 
 No gap between the rows is stated: placed as near as the rules let them, the
 lowering widens them to the room that the routing needs. The gaps that a sweep
@@ -944,7 +944,7 @@ as their targets differ:
 
 What each layout meets (`:<block>_<pdk>_matching`), alike on both PDKs but for
 the numbers (gf180mcuD / sky130A); the rules each group falls short of are those
-that `known_violations` in `BUILD.bazel` lists:
+that `known_violation` in its exceptions file lists:
 
 | Block | Group | Level | Meets | Falls short of |
 | -- | -- | -- | -- | -- |

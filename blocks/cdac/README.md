@@ -228,10 +228,10 @@ and 0.90 to 0.97 fF on sky130A, CD's the least, against a tenth of two units'
 spread at one sigma, 0.081 fF and 0.024 fF between bits of one unit and less
 between larger ones; the spec holds what it does to the steps, a DNL of 0.005
 LSB after layout. Its drops have nothing to read: no DC current flows in it, and
-its spec declares no DC state. `BUILD.bazel` lists each, with why. It meets the
-unit devices, the distance, the same metal and no unrelated conductors; its gate
-and current directions, diffusion lengths, well edges and a MIM above it don't
-apply to plates, and pass, saying so.
+its spec declares no DC state. Its exceptions file lists each, with why. It
+meets the unit devices, the distance, the same metal and no unrelated
+conductors; its gate and current directions, diffusion lengths, well edges and a
+MIM above it don't apply to plates, and pass, saying so.
 
 ## Sign-off
 

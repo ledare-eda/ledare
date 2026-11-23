@@ -186,7 +186,7 @@ mod _reading {
         words::failures(&self::report(report)?).map_err(|fault| raised(error, fault))
     }
 
-    /// An expectation as `known_violations` lists it.
+    /// An expectation as `known_violation` lists it.
     #[pyfunction]
     fn item(test: &str, label: &str) -> String {
         words::item(test, label)

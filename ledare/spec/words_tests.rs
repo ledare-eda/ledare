@@ -497,13 +497,13 @@ fn problems_take_the_targets_entries_after_layout() {
             "test_offset [ss, 125 °C, vdd 1.62 V] offset = 0.025 V, limit <= 0.02".to_owned(),
             "determinism: Traceback\r\nValueError: another circuit\n".to_owned(),
             "test_slew [ss, 125 °C, vdd 1.62 V]: ".to_owned(),
-            "offset: offset falls short at 1 of 2 condition(s), which known_violations doesn't \
-             list for postlayout on sky130A"
+            "offset: offset falls short at 1 of 2 condition(s), which the target's exceptions file \
+             doesn't list for postlayout on sky130A"
                 .to_owned(),
-            "known_violations lists gain: gain for postlayout, which meets its limit at all its \
+            "the target's exceptions file lists gain: gain for postlayout, which meets its limit at all its \
              1 condition(s): remove it from the list"
                 .to_owned(),
-            "known_violations lists z: z for postlayout, which names no expectation of the \
+            "the target's exceptions file lists z: z for postlayout, which names no expectation of the \
              spec's after layout: they are gain: gain, offset: offset"
                 .to_owned(),
         ])
@@ -516,7 +516,7 @@ fn problems_take_the_targets_entries_after_layout() {
     assert_eq!(
         problems(&extracted, &entries, &["test_z".to_owned()]),
         Ok(vec![
-            "known_violations lists z: z for postlayout, which names no expectation of the \
+            "the target's exceptions file lists z: z for postlayout, which names no expectation of the \
              spec's after layout: they are none"
                 .to_owned()
         ])

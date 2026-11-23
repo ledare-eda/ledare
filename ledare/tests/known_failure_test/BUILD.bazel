@@ -2209,7 +2209,7 @@ rendered_table_test(
         "## gf180mcuD rules: 8 OK, 6 Unchecked, 2 Not OK",
         "| Matching: Not OK | Every other rule met. Accepts `M2/M1: common centroid`: a test of known mismatches: the pair's halves side by side. Accepts `M2/M1: current direction`: the pair shares its source, between its halves. Accepts `M2/M1: dummies`: nothing beside the row's ends. Accepts `M2/M1: interdigitation`: the same as common centroid, with $ and \\| and ' in its reason | The geometric intents of `M1/M2` (precise) |",
         "| Symmetry: Not OK | Every other rule met. Accepts `M2/M1: same coupling`: side by side, the halves' drains couple unalike to the source they share | The same coupling of `M1/M2` |",
-        "| Drops: Unchecked | Unchecked, as its BUILD.bazel lists: a test block, whose spec refuses DC states, with $ and \\| and ' in its reason too |  |",
+        "| Drops: Unchecked | Unchecked, as its exceptions file lists: a test block, whose spec refuses DC states, with $ and \\| and ' in its reason too |  |",
     ],
     path = "ledare/tests/known_failure_test/mismatched_signoff.md",
     table = ":mismatched_signoff_table_launcher",

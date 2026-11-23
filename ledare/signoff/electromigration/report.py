@@ -20,15 +20,16 @@ The measured report keeps, for each net carrying at least 1 pA, its worst
 cross-section per metal layer, its worst cut per cut layer, and every
 wire or cut over its limit. Each names its state or activity, condition,
 set of resistances, exit and figure. An over-limit wire or cut fails the
-test unless the target's `known_violations` lists its net and layer for
-this check, such as "vdd: m3", with a bound on the worst ratio it accepts.
-That holds in a child's cell too; `mark_inner` marks what the child's own
-target lists, without excusing it from the parent's verdict.
+test unless the target's exceptions file lists its net and layer for this
+check in a `known_violation`, such as "vdd: m3", with a bound on the worst
+ratio it accepts. That holds in a child's cell too; `mark_inner` marks
+what the child's own target lists, without excusing it from the parent's
+verdict.
 
 A target whose block has no spec, or whose spec declares no DC state and
-no activity, must name `unchecked = {"electromigration": "why"}` in its
-BUILD.bazel. No other target may opt out (`opt_out_verdict`); the test
-marks an accepted opt-out as unchecked. A PDK without limits is an error
+no activity, must name `electromigration` in an `unchecked` entry of its
+exceptions file, with why. No other target may opt out
+(`opt_out_verdict`); the test marks an accepted opt-out as unchecked. A PDK without limits is an error
 of the measurement (`check.measure_layout`), not an opt-out."""
 
 from __future__ import annotations
@@ -43,7 +44,7 @@ from ledare.signoff import pool_reading
 from ledare.signoff.electromigration import electromigration_report_pb2
 from ledare.signoff.electromigration.at import At
 
-# The key that names the check in `known_violations` and `unchecked`
+# The key that names the check in `known_violation` and `unchecked`
 # (ledare/listing.bzl, `CHECKS`).
 CHECK = "electromigration"
 
@@ -55,7 +56,7 @@ READS = "its wires' and cuts' currents"
 @dataclass(frozen=True)
 class Known:
     """A net's layer whose wires the block knows to fall short, an entry of
-    `known_violations` for the check in its BUILD.bazel: the worst of its
+    `known_violation` for the check in its exceptions file: the worst of its
     limit that it accepts, and why."""
 
     at_most: float

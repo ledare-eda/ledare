@@ -192,11 +192,11 @@ don't share to the net that they share, each to a tenth of two units' random
 spread, a resistor's coupling to the capacitances' tolerance. A geometric preset
 label in a report describes geometry only; the listed electrical rules state
 what was actually requested. Where the spec declares no DC state, the drops have
-nothing to read, and the block's target says so once, in its BUILD.bazel:
-`unchecked = {"drops": "why"}`; a group whose drops fall short, or whose members
-are off at the typical state, is listed by group under `drops` in its
-`known_violations`, and a shortfall of the coupling as `M1/M2: same coupling`
-under `symmetry` (see
+nothing to read, and the block's target says so once, in its exceptions file:
+`unchecked { check: "drops" why: "..." }`; a group whose drops fall short, or
+whose members are off at the typical state, is listed by group under `drops` in
+its `known_violation` entries, and a shortfall of the coupling as
+`M1/M2: same coupling` under `symmetry` (see
 [the symmetry test](decisions/verification.md#the-symmetry-test)).
 
 A child's intents remain part of its module. Geometric matching checks continue

@@ -4636,7 +4636,7 @@ per test (a test could widen its interval until it passes).
 
 **The hooks that a check reads are declared, never found by overriding a method
 or by a name, and a spec that answers neither way is an error; a block opts out
-of a check by naming the check, with a reason, in its BUILD.bazel.** A spec
+of a check by naming the check, with a reason, in its exceptions file.** A spec
 answers two questions about its circuit: whether its block has DC states,
 `@operating_point()` on each method that builds one,
 `(self, condition: Condition) -> Block`, exactly one of them `typical=True`, or
@@ -4783,7 +4783,7 @@ ways keeps near each side's balanced current, and at DC no current flows into
 the load. The blocks' READMEs give what each declares and what it measures
 ("Electromigration"). The report says how the pair splits its current at each
 steered DC state, held to no threshold (verification.md). *Rejected:* the
-refusal in the target's BUILD.bazel, as the opt-out is (it answers for the
+refusal in the target's exceptions file, as the opt-out is (it answers for the
 spec's hooks, which a variant shares with its block, and a variant whose use
 holds its inputs apart needs hooks that hold them, a spec of its own, or a
 requirement that states the rate at which its spec's activity slews it); the

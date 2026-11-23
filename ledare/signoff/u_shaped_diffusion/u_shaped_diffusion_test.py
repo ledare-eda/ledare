@@ -166,7 +166,7 @@ class FindingsTest(unittest.TestCase):
                         (problem,) = problems
                         self.assertIn(
                             f"has {count} U{'s' if count > 1 else ''}, not the "
-                            f"{pinned} pinned by guideline_declines",
+                            f"{pinned} that its guideline_decline pins",
                             problem,
                         )
 

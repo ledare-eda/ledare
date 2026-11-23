@@ -2364,7 +2364,7 @@ file lists (`known_violation`, `guideline_decline` and `unchecked`), and the
 PDK's answers to what sign-off checks (ledare/signoff/table.py). Each line's
 words are the reports' and the PDK's, and the block's only where they say what
 it accepts and why, or why a check has nothing to read in it ("Unchecked, as its
-BUILD.bazel lists: ..."):
+exceptions file lists: ..."):
 
 ```markdown
 ## sky130A rules: 16 OK (2 against Ledare's estimates), 1 Not OK (1 against Ledare's estimate)
@@ -2448,8 +2448,8 @@ Ledare's rough estimate", Not OK so only where an item that the estimate holds
 falls short, and what checked it is the estimate, with why the PDK has none;
 declined, it is Unchecked, with the reason; overridden, "against the block's own
 figure, in place of Ledare's estimate", with both figures and the reason. The
-voltage check keeps the one `voltages` key in BUILD.bazel and renders separate
-rows:
+voltage check keeps the one `voltages` key in the exceptions file and renders
+separate rows:
 
 - `Voltages: supply`: the use's highest supply against each device class.
 - `Voltages: gate and channel`: V_GS, V_GD, V_GB and V_DS at the DC states and

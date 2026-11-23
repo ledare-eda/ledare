@@ -790,8 +790,7 @@ guideline). The gap pinned at the least can't hold the room, and at 150 nm, the
 least that holds it, the sources stood 0.44 µm off when they stood 0.51 µm off
 unpinned; releasing the drop's room (`no_end_pads` at its vias) would keep them
 at 0.39 µm, but leave the drop without its pads. The block declines the two
-sources (`_PROCEDURAL_FAR_SOURCES` in `BUILD.bazel`); the latch-up tap distance
-still holds them.
+sources (in its exceptions file); the latch-up tap distance still holds them.
 
 ### Plain pair or quad
 
@@ -995,11 +994,11 @@ to source, 3.702 V, 1.02 of 3.63 V, and on sky130A M5's and M6's gate to drain,
 2.033 V, 1.04 of 1.95 V. No PMOS junction is forward-biased past 0.1 V, SKY130's
 figure and Ledare's rough estimate of GF180MCU's: the worst is 0.072 V on
 gf180mcuD and 0.075 V on sky130A, where without the dummy switches it was 0.29 V
-and 0.33 V (see [Dummy switches](#dummy-switches)). `known_violations` lists the
-five nodes that put the items there on each PDK, each with a bound for its
-overshoot (`_EXCURSIONS` in BUILD.bazel), two pairs of mirror images and the
-latch's tail: the latch's outputs `outp` and `outn`, kicked to 3.652 V and to
-−0.057 V on gf180mcuD, 2.0 V and −0.033 V on sky130A, which put 5 items each
+and 0.33 V (see [Dummy switches](#dummy-switches)). Its exceptions file lists
+the five nodes that put the items there on each PDK, each with a bound for its
+overshoot (`known_violation` under `voltages`), two pairs of mirror images and
+the latch's tail: the latch's outputs `outp` and `outn`, kicked to 3.652 V and
+to −0.057 V on gf180mcuD, 2.0 V and −0.033 V on sky130A, which put 5 items each
 over their figures on gf180mcuD and 9 each on sky130A, and on each 4 more, the
 latch's gates to their drains, between the two, as far in the mirror-image
 activities that kick one or the other, which either covers
@@ -1031,9 +1030,9 @@ declare their groups at the levels their targets ask for" in
   decides, and only bring `fn` and `fp` back to the supply in between.
 
 What the layout meets (`:double_tail_<pdk>_matching`, gf180mcuD / sky130A; the
-rules each group falls short of are those that `known_violations` in
-`BUILD.bazel` lists, alike for the pictures and the authored construction, which
-place the same rows, each at its own gaps):
+rules each group falls short of are those that `known_violation` in its
+exceptions file lists, alike for the pictures and the authored construction,
+which place the same rows, each at its own gaps):
 
 | Group | Level | Meets | Falls short of |
 | -- | -- | -- | -- |

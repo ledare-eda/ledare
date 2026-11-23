@@ -117,7 +117,11 @@ class JudgeTest(unittest.TestCase):
     def test_the_opt_out_and_an_error(self) -> None:
         report = _report(_net("vdd", 0.3, False))
         (problem,) = poly_currents_reading.judge(report, "//t", "why", {})
-        self.assertIn("remove it from its BUILD.bazel", problem)
+        self.assertIn(
+            "remove it from its exceptions file, or, where the file's other "
+            "targets keep it, narrow its entry's `target` to them",
+            problem,
+        )
         report.error = "e"
         self.assertEqual(poly_currents_reading.judge(report, "//t", "", {}), ["e"])
 

@@ -29,8 +29,8 @@ from ledare import exceptions_pb2
 from ledare.signoff import answers_reading, reading
 from ledare.spec import reading as spec_reading
 
-# As in BUILD.bazel: the block's shortfalls, which its tests read, and its
-# target's opt-outs.
+# As in mismatched_exceptions.txtpb: the block's shortfalls, which its tests
+# read, and its target's opt-outs.
 _MATCHING = [
     "matching|M2/M1: common centroid||a test of known mismatches: the pair's "
     "halves side by side",
@@ -55,8 +55,9 @@ _NO_VOLTAGES = (
     "and ' in its reason as well"
 )
 
-# As in BUILD.bazel: what the unfinished block lists on gf180mcuD, for
-# DRC's checks, each under its key, and for its spec after layout.
+# As in unfinished_exceptions.txtpb: what the unfinished block lists on
+# gf180mcuD, for DRC's checks, each under its key, and for its spec after
+# layout.
 _UNFINISHED_DRC = [
     "drc|M1.1||a test of a listed DRC violation: a stub narrower than m1's least",
     "antenna|ANT.16_i_ANT.2||a test of a listed antenna: the gate on 300 um of m1",
@@ -200,7 +201,8 @@ class ReportsTest(unittest.TestCase):
         )
         self.assertIn(
             "so the drops of M1/M2 have nothing to read: its target says so, with "
-            'why, in its BUILD.bazel: unchecked = {"drops": "why"}',
+            'why, in its exceptions file: unchecked { check: "drops" target: '
+            '"<target>" why: "<why>" }',
             printed,
         )
         # Nor can the group's drops be listed in its place.
@@ -461,7 +463,7 @@ class UnfinishedTest(unittest.TestCase):
         # names its row.
         self.assertIn(
             "schematic_only: unextracted falls short at 1 of 1 condition(s), which "
-            "known_violations doesn't list for postlayout on gf180mcuD",
+            "the target's exceptions file doesn't list for postlayout on gf180mcuD",
             printed,
         )
 
@@ -477,12 +479,14 @@ class UnfinishedTest(unittest.TestCase):
         )
         self.assertEqual(code, 1, printed)
         self.assertIn(
-            "known_violations lists area: area for postlayout, which meets its "
+            "the target's exceptions file lists area: area for postlayout, which "
+            "meets its "
             "limit at all its 1 condition(s): remove it from the list",
             printed,
         )
         self.assertIn(
-            "known_violations lists delay: energy for postlayout, which names no "
+            "the target's exceptions file lists delay: energy for postlayout, "
+            "which names no "
             "expectation of the spec's after layout: they are area: area, "
             "schematic_only: unextracted",
             printed,
@@ -490,7 +494,8 @@ class UnfinishedTest(unittest.TestCase):
         code, printed = self._postlayout("sky130A", _UNFINISHED_POSTLAYOUT)
         self.assertEqual(code, 1, printed)
         self.assertIn(
-            "known_violations lists schematic_only: unextracted for postlayout, "
+            "the target's exceptions file lists schematic_only: unextracted for "
+            "postlayout, "
             "which meets its limit at all its 1 condition(s)",
             printed,
         )

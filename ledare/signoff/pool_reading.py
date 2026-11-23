@@ -51,6 +51,14 @@ class Declared(Protocol):
     unchecked: str
 
 
+# What an opt-out's refusal asks of the target's exceptions file, which
+# several targets may share, an entry without `target` being each of theirs.
+_REMOVE = (
+    "remove it from its exceptions file, or, where the file's other targets "
+    "keep it, narrow its entry's `target` to them"
+)
+
+
 def opt_out_problem(
     report: Declared,
     check: str,
@@ -75,21 +83,26 @@ def opt_out_problem(
     target lists; and refuses it where the spec declares one, at which the
     check reads `reads`, so that it can't go stale. A report without
     declarations and refusals is of a block without a spec, as a spec that
-    neither declares nor refuses a hook fails when its class is defined."""
+    neither declares nor refuses a hook fails when its class is defined.
+    Its advice holds for an exceptions file that several targets share,
+    where an entry without `target` is each of theirs: the entry that it
+    gives names the target, and the one that it would have removed may
+    stay for the others."""
+    # The name by which the target's exceptions file names it, "block"
+    # of "//t:block", and "t" of "//t".
+    name = target.rpartition(":" if ":" in target else "/")[2]
     if absent:
         if not no_check:
             return None
         return (
             f"{target}'s unchecked names {check} ({no_check!r}), but "
-            f"{report.cell} has no {absent}, which the check would hold: "
-            "remove it from its BUILD.bazel"
+            f"{report.cell} has no {absent}, which the check would hold: " + _REMOVE
         )
     hooks = list(report.declared)
     if hooks and no_check:
         return (
             f"{target}'s unchecked names {check} ({no_check!r}), but its spec "
-            f"declares {', '.join(hooks)}, at which the check reads {reads}: "
-            "remove it from its BUILD.bazel"
+            f"declares {', '.join(hooks)}, at which the check reads {reads}: " + _REMOVE
         )
     if not hooks and not no_check and not unanswered:
         why = (
@@ -101,8 +114,8 @@ def opt_out_problem(
         )
         return (
             f"{target} {why}, so the {check} check has nothing to read: its "
-            "target says so, with why, in its BUILD.bazel: "
-            f'unchecked = {{"{check}": "why"}}'
+            "target says so, with why, in its exceptions file: "
+            f'unchecked {{ check: "{check}" target: "{name}" why: "<why>" }}'
         )
     return None
 

@@ -1,7 +1,7 @@
 """The matching test's verdict on its check's report: the rules that the
-target lists for the check, `matching` in its `known_violations` (its
-BUILD file; ledare/listing.py), each item a group and a rule as the
-test's failures name them, "M1/M2: dummies" (`known_rules`), marked in the
+target lists for the check, `matching` in its `known_violation` entries
+(its exceptions file; ledare/listing.py), each item a group and a rule as
+the test's failures name them, "M1/M2: dummies" (`known_rules`), marked in the
 report (`mark_known`), the report for people (`summary`), and what fails it
 (`problems`). Apart from the check's action's program
 (ledare/signoff/matching/matching.py), so that an edit of how the test judges

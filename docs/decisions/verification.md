@@ -4525,9 +4525,9 @@ for the relaxation where density is not limited. Every finding is Not followed
 in Guidelines: covered by the block's `least_widths` statement,
 `Accepts least_widths (count): <why>`; or by a decline of `G13` pinned to the
 findings' count by layer (`guideline_decline` in the exceptions file),
-`Accepts guideline_declines (count): <why>`; or explained by the outcome that
-the pass recorded for the line (its mirror image or its matched group had no
-room for the same addition, a facing line wanted the same room, ...), with that
+`Accepts guideline_decline (count): <why>`; or explained by the outcome that the
+pass recorded for the line (its mirror image or its matched group had no room
+for the same addition, a facing line wanted the same room, ...), with that
 reason. One that none covers or explains fails the block's DRC test: the pass
 left the line without saying why. The line names the figure as Ledare's reading
 of the low end of GF180MCU 5.3 item 2's 10 % to 20 %. The check finds each cut
@@ -4716,8 +4716,8 @@ signoff/electromigration/report.py's; the pool checks' readers'; and the spec's
 reading.py's. So a line says what the test decides, and a check that fails says
 what fails it, in its test's words; a hazard that the PDK answers as unchecked
 shows its test's failure too, a listing of it among them, rather than no line;
-and the block's own opt-out reads as the block's ("Unchecked, as its BUILD.bazel
-lists: ..."), apart from what the PDK leaves unchecked, which isn't listed
+and the block's own opt-out reads as the block's ("Unchecked, as its exceptions
+file lists: ..."), apart from what the PDK leaves unchecked, which isn't listed
 (below). So what the block lists reaches tests alone, as "A check's action
 measures, and its test judges by what the block lists" has it, and an edit of a
 listing reruns the block's tests; and a report is read as its action wrote it,

@@ -387,7 +387,7 @@ declare their groups at the levels their targets ask for" in
   sets only the tail current, and moves both sides alike.
 
 What the layout meets, by `:preamp_gf180mcuD_matching` (the rules each group
-falls short of are those that `known_violations` in `BUILD.bazel` lists):
+falls short of are those that `known_violation` in its exceptions file lists):
 
 | Group | Level | Meets | Falls short of |
 | -- | -- | -- | -- |

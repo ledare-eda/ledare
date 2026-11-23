@@ -700,8 +700,9 @@ The stick diagram states the connections that keep one cut (`cuts = "one"` at
 its joins, and `single_cuts` of two nets whole,
 [stick_format.md, Stating a choice](../../docs/stick_format.md#stating-a-choice)),
 and every other connection holds two; the sign-off accepts each with its reason
-(BUILD.bazel, `_REDUNDANT_CUT_DECLINES`), each measured on the diagram's cell
-with its second cuts drawn, which the lowering then finds room for:
+(`guideline_decline` under `redundant_cuts` in its exceptions file), each
+measured on the diagram's cell with its second cuts drawn, which the lowering
+then finds room for:
 
 - two via1s and two via2s each of `f1` and `f2` on the folding nodes' tracks in
   the upper sink row: with two cuts the cell is 260 nm taller;
@@ -830,7 +831,8 @@ MB3 with M0), and minimally with the cascodes' bias (MB1 with MB6, MB3 with
 MB4).
 
 What the layout meets (`:folded_cascode_gf180mcuD_matching`; the rules each
-group falls short of are those that `known_violations` in `BUILD.bazel` lists):
+group falls short of are those that `known_violation` in its exceptions file
+lists):
 
 | Group | Level | Meets | Falls short of |
 | -- | -- | -- | -- |
@@ -869,14 +871,14 @@ for a wider cell and pins that no parent asks for there; only another diagram
 could try that, as this one draws the parameter file's sizes only, and the spec
 after layout would have to show it worth it. So the layout allows other nets'
 conductors over the three groups' gates (`allow_unrelated_conductors` in
-`folded_cascode.stk`, with BUILD.bazel's `_QUAD_METAL` naming the shortfall),
-which the lowering would otherwise keep off them within MP.10's 1 %: `vss`'s
-strap, 0.9 µm wide, crosses the input pair's and the mirror's bands and fits
-between none of their gates, so no layout of these rows keeps it off. The
-matching test measures the groups as before, and the known violations record
-their shortfall. With Ledare's estimate of gf180mcuD's stress, a dummy at each
-end of every row, or two, measured by lengthening the end fingers' diffusion as
-they would, leave the gains, the mean offset and the settling short after layout
+`folded_cascode.stk`, with its exceptions file naming the shortfall), which the
+lowering would otherwise keep off them within MP.10's 1 %: `vss`'s strap, 0.9 µm
+wide, crosses the input pair's and the mirror's bands and fits between none of
+their gates, so no layout of these rows keeps it off. The matching test measures
+the groups as before, and the known violations record their shortfall. With
+Ledare's estimate of gf180mcuD's stress, a dummy at each end of every row, or
+two, measured by lengthening the end fingers' diffusion as they would, leave the
+gains, the mean offset and the settling short after layout
 ([Results](#results)), so the layout draws none.
 
 MB1's two fingers stand at the ends of the lower sink row, where the picture
@@ -1365,10 +1367,10 @@ diffusion's stress. Since it has, by Ledare's rough estimate on gf180mcuD
 (SKY130's coefficients against GF's own reference length;
 proposals/done/diffusion_stress.md, "gf180mcuD's stress, by Ledare's estimate"),
 seven figures fall short after layout, which the block lists as shortfalls
-(`postlayout` in BUILD.bazel), so it is unfinished; no other block uses it. Each
-is the worst over the test's conditions, then with a dummy at each end of every
-row and with two, measured by lengthening the end fingers' diffusion as they
-would, the layout otherwise as it is:
+(`postlayout` in its exceptions file), so it is unfinished; no other block uses
+it. Each is the worst over the test's conditions, then with a dummy at each end
+of every row and with two, measured by lengthening the end fingers' diffusion as
+they would, the layout otherwise as it is:
 
 |  | Without the stress | With the estimate | 1 dummy | 2 dummies | Limit |
 | -- | -- | -- | -- | -- | -- |

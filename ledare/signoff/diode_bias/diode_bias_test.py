@@ -396,7 +396,10 @@ class DeclineTest(unittest.TestCase):
         idle = _measure(unread, spec=_spec(cls=Idle))
         self.assertIn("its spec declares no DC state and no activity", idle.unchecked)
         (needed,) = _judge(idle)
-        self.assertIn('unchecked = {"diode_bias": "why"}', needed)
+        self.assertIn(
+            'unchecked { check: "diode_bias" target: "protected" why: "<why>" }',
+            needed,
+        )
         self.assertEqual(_judge(idle, no_check="idle by design"), [])
 
     def test_a_block_without_a_diode(self) -> None:
