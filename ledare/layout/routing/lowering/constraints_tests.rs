@@ -1,5 +1,5 @@
 //! Relations: pinned variables, freed rows, reflections, sums, tied paths,
-//! lowest values, choices and transient rows. Conflict tests derive their
+//! least values, choices and transient rows. Conflict tests derive their
 //! exact sums and give integral witnesses after removing each needed row.
 
 use std::cell::{Cell, RefCell};
@@ -36,6 +36,24 @@ fn wide(terms: &[(&str, i64)]) -> Vec<(String, i128)> {
         .iter()
         .map(|&(n, k)| (n.to_string(), i128::from(k)))
         .collect()
+}
+
+/// What `least` found of `names`, each in turn, or its failure.
+fn named(
+    found: Result<Vec<(String, i128)>, Error>,
+    names: &[&str],
+) -> Result<Vec<(String, i128)>, Error> {
+    let found = found?;
+    Ok(names
+        .iter()
+        .map(|n| {
+            let (name, value) = found
+                .iter()
+                .find(|(m, _)| m == n)
+                .unwrap_or_else(|| panic!("no value of {n}"));
+            (name.clone(), *value)
+        })
+        .collect())
 }
 
 /// A point in each of two rows' windows, an order between them across the
@@ -163,7 +181,10 @@ fn freed_rows_move_as_little_as_their_relations_let_them() {
         "as far apart as placed",
     );
     assert_eq!(
-        freed.lowest(&names(&["$row.upper"]), false),
+        named(
+            freed.least(&terms(&[("$row.upper", 1)]), &[], &[]),
+            &["$row.upper"]
+        ),
         Ok(wide(&[("$row.upper", 900)]))
     );
     // An attaining point: p=100, q=1100 lies in both windows at upper=900.
@@ -308,7 +329,10 @@ fn two_gaps_held_equal_are_a_sum_of_four_offsets() {
         terms(&[("$row.a", 1), ("$row.b", -1), ("$row.c", -1)])
     );
     assert_eq!(
-        c.lowest(&names(&["$row.b", "$row.c", "$row.a"]), false),
+        named(
+            c.least(&terms(&[("$row.a", 1)]), &[], &names(&["$row.b", "$row.c"])),
+            &["$row.b", "$row.c", "$row.a"]
+        ),
         Ok(wide(&[("$row.b", 700), ("$row.c", 500), ("$row.a", 1200)]))
     );
     let refused = c.summed(&terms(&[("$row.a", 1)]), 3, "a off the grid", &[]);
@@ -379,8 +403,8 @@ fn distances_by_tied_classes_are_the_longest_paths() {
 }
 
 #[test]
-fn lowest_with_a_reflection_takes_the_last_lowest_first() {
-    // lowest takes the last requested coordinate first: c, then a, then b.
+fn least_with_a_reflection_takes_its_objective_then_each_tie_in_turn() {
+    // least takes its objective first, c, then each tie in turn, a, then b.
     // a+b=2c with b>=a>=100 gives c>=100; at c=100 both endpoints
     // must be 100. This feasible point settles the remaining priorities.
     let mut c = constraints(1, &[]);
@@ -388,23 +412,26 @@ fn lowest_with_a_reflection_takes_the_last_lowest_first() {
     add(&mut c, "$zero", "b", 100, "b");
     add(&mut c, "a", "b", 0, "b right of a");
     c.reflected_about("a", "b", "c", "a and b about c", &[], "");
-    assert_eq!(
-        c.lowest(&names(&["a", "b", "c"]), false),
-        Ok(wide(&[("a", 100), ("b", 100), ("c", 100)]))
-    );
+    let abc = |c: &mut Constraints<Native>| {
+        named(
+            c.least(&terms(&[("c", 1)]), &[], &names(&["a", "b"])),
+            &["a", "b", "c"],
+        )
+    };
+    assert_eq!(abc(&mut c), Ok(wide(&[("a", 100), ("b", 100), ("c", 100)])));
     // To distinguish the priorities, also require a+c=400 and b>=a+40.
     // Then c=400-a and b=800-3a, so b>=a+40 gives a<=190.
     // Centre first minimizes c at a=190: (a,b,c)=(190,230,210).
-    // With a last instead, its lower bound wins: (a,b,c)=(100,500,300).
+    // With a first instead, its lower bound wins: (a,b,c)=(100,500,300).
     c.summed(&terms(&[("a", 1), ("c", 1)]), 400, "fixed sum", &[])
         .expect("stated");
     add(&mut c, "a", "b", 40, "b farther right of a");
+    assert_eq!(abc(&mut c), Ok(wide(&[("a", 190), ("b", 230), ("c", 210)])));
     assert_eq!(
-        c.lowest(&names(&["a", "b", "c"]), false),
-        Ok(wide(&[("a", 190), ("b", 230), ("c", 210)]))
-    );
-    assert_eq!(
-        c.lowest(&names(&["b", "c", "a"]), false),
+        named(
+            c.least(&terms(&[("a", 1)]), &[], &names(&["b", "c"])),
+            &["b", "c", "a"]
+        ),
         Ok(wide(&[("b", 500), ("c", 300), ("a", 100)]))
     );
 }
@@ -1239,24 +1266,18 @@ fn a_proof_by_the_points_or_the_metric_is_the_exact_least() {
 
 #[test]
 fn values_that_the_box_decides_are_refused() {
-    for least in [false, true] {
-        let mut c = constraints(1, &[]);
-        c.summed(&terms(&[("a", 1), ("t", -1)]), 50000, "a past t", &[])
-            .expect("stated");
-        c.summed(&terms(&[("y", 1), ("t", -75000)]), 0, "y with t", &[])
-            .expect("stated");
-        let found = if least {
-            c.least(&terms(&[("a", 1)]), &[], &[])
-        } else {
-            c.lowest(&names(&["a"]), false)
-        };
-        assert_eq!(found, Err(Error::BoxDependent(names(&["a"]))));
-        assert_eq!(
-            found.expect_err("refused").message().expect("a message"),
-            "the values that the metric solve found for ['a'] hold only with other \
-             coordinates beyond half its box, which nothing anchors: the box decides them"
-        );
-    }
+    let mut c = constraints(1, &[]);
+    c.summed(&terms(&[("a", 1), ("t", -1)]), 50000, "a past t", &[])
+        .expect("stated");
+    c.summed(&terms(&[("y", 1), ("t", -75000)]), 0, "y with t", &[])
+        .expect("stated");
+    let found = c.least(&terms(&[("a", 1)]), &[], &[]);
+    assert_eq!(found, Err(Error::BoxDependent(names(&["a"]))));
+    assert_eq!(
+        found.expect_err("refused").message().expect("a message"),
+        "the values that the metric solve found for ['a'] hold only with other \
+         coordinates beyond half its box, which nothing anchors: the box decides them"
+    );
 }
 
 /// The native solver, counting its calls of `minimize`, shared by every
@@ -1311,7 +1332,7 @@ fn values_of_differences_need_a_witness_too() {
         let mut c = Constraints::new(1, &[], counting.clone());
         add(&mut c, "$zero", "a", 10, "a past 10");
         add(&mut c, a, b, distance, "another");
-        let found = c.lowest(&names(&["a"]), false);
+        let found = named(c.least(&terms(&[("a", 1)]), &[], &[]), &["a"]);
         if case == "above" {
             assert_eq!(found, Err(Error::BoxDependent(names(&["a"]))), "{case}");
         } else {
@@ -1322,16 +1343,18 @@ fn values_of_differences_need_a_witness_too() {
 }
 
 #[test]
-fn lowest_without_a_point_raises_without_narrowing() {
+fn least_without_a_point_narrows_to_its_conflict() {
+    // a >= 100 and b >= 0 contradict a + b = 50, each of the three needed:
+    // the conflict that a room of none says (`least_gaps::unsolved`).
     let mut c = constraints(1, &[]);
     add(&mut c, "$zero", "a", 100, "a");
     add(&mut c, "$zero", "b", 0, "b");
     c.reflected("a", "b", 50, "a + b", &[], &[], "")
         .expect("stated");
-    assert_eq!(
-        c.lowest(&names(&["a", "b"]), false),
-        Err(Error::held(Held::Unheld, ""))
-    );
+    let conflict = conflict_of(c.least(&terms(&[("b", 1)]), &[], &names(&["a"])));
+    let mut found = reasons(&conflict);
+    found.sort_unstable();
+    assert_eq!(found, ["a", "a + b", "b"]);
 }
 
 /// x, a column 100 nm wide, between `low` and `high` nm, which a wire's
@@ -1488,7 +1511,10 @@ fn freed_states_a_choice_whole_for_the_least_room() {
     // only that alternative at the free upper would instead require
     // t>=upper+110>=1060, contradicting t<=1000.
     assert_eq!(
-        freed.lowest(&names(&["$row.upper"]), false),
+        named(
+            freed.least(&terms(&[("$row.upper", 1)]), &[], &[]),
+            &["$row.upper"]
+        ),
         Ok(wide(&[("$row.upper", 950)]))
     );
     for (name, value) in [("u", 50), ("t", 410)] {
@@ -1496,7 +1522,10 @@ fn freed_states_a_choice_whole_for_the_least_room() {
         add(&mut freed, name, "$zero", -value, "attaining upper");
     }
     assert_eq!(
-        freed.lowest(&names(&["$row.upper"]), false),
+        named(
+            freed.least(&terms(&[("$row.upper", 1)]), &[], &[]),
+            &["$row.upper"]
+        ),
         Ok(wide(&[("$row.upper", 950)]))
     );
     let mut pruned = constraints(5, &[("$row.lower", 0)]);
@@ -1509,7 +1538,7 @@ fn freed_states_a_choice_whole_for_the_least_room() {
         "as far apart as placed",
     );
     assert!(matches!(
-        pruned.lowest(&names(&["$row.upper"]), false),
+        pruned.least(&terms(&[("$row.upper", 1)]), &[], &[]),
         Err(Error::Constraint { .. })
     ));
 }
@@ -2060,11 +2089,20 @@ fn rows_of(c: &Constraints<Native>) -> Vec<Stated> {
 }
 
 #[test]
-fn lowest_gives_each_name_once() {
-    // Each name once, where first: x at 0.
+fn least_gives_each_name_once() {
+    // Each variable once, asked for as often as it is: x at 0, -3 nm up to
+    // the 5 nm grid.
     let mut c = constraints(5, &[]);
     add(&mut c, "$zero", "x", -3, "x past -3");
-    assert_eq!(c.lowest(&names(&["x", "x"]), false), Ok(wide(&[("x", 0)])));
+    let found = c
+        .least(&terms(&[("x", 1)]), &[], &names(&["x", "x"]))
+        .expect("values");
+    let x: Vec<i128> = found
+        .iter()
+        .filter(|(n, _)| n == "x")
+        .map(|(_, v)| *v)
+        .collect();
+    assert_eq!(x, [0]);
 }
 
 #[test]

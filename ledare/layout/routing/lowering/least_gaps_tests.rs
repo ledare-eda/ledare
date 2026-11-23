@@ -423,6 +423,11 @@ mod rooms {
     /// Three small rows, with envelope gaps 240 and 160 nm. No tap reach
     /// limits how far these diagnostic rows may move.
     fn stack() -> Rows {
+        decoded(stack_rows())
+    }
+
+    /// `stack`'s rows, as the request gives them.
+    fn stack_rows() -> placed::Rows {
         let mut native = placed::Rows::default();
         for (name, offset, height) in [("upper", 700, 100), ("middle", 300, 160), ("lower", 0, 140)]
         {
@@ -444,6 +449,33 @@ mod rooms {
                 ..Default::default()
             },
         ];
+        native
+    }
+
+    /// `stack`'s rows, each of frame F; and with `alone`, F standing alone,
+    /// aligned at its bottom row, its envelope the rows'.
+    fn of_frame(alone: bool) -> Rows {
+        use placed_rust_proto::ledare::rows::__buffa::oneof::align::Align as Aligned;
+        let mut native = stack_rows();
+        for r in &mut native.rows {
+            r.frame = "F".into();
+        }
+        if alone {
+            let envelope = rect(0, 0, 100, 800);
+            native.frames.push(placed::Frame {
+                name: "F".into(),
+                rows: vec!["upper".into(), "middle".into(), "lower".into()],
+                envelope: buffa::MessageField::some(envelope.clone()),
+                extent: buffa::MessageField::some(envelope),
+                ..Default::default()
+            });
+            native.align = buffa::MessageField::some(placed::Align {
+                align: Some(Aligned::Side(buffa::EnumValue::from(
+                    placed::align::Side::BOTTOM,
+                ))),
+                ..Default::default()
+            });
+        }
         decoded(native)
     }
 
@@ -639,6 +671,80 @@ mod rooms {
         .expect("reported room")
         .expect("room");
         assert_eq!(reported, held);
+    }
+
+    #[test]
+    fn a_stacks_room_is_that_of_its_rows_as_one_frame() {
+        // The rows where no frames stand are one frame, of no name, aligned
+        // at its bottom row (`framing`), so their room is that of the same
+        // rows as frame F alone, aligned at its bottom: the same least gaps,
+        // held as in `holding_the_pinned_gap_puts_extra_room_in_the_free_gap`
+        // or free, the frame's in F, the stack's of no frame whatever frame
+        // its rows name, and of either no gap between frames. Only the
+        // frame's room is framed.
+        for hold in [false, true] {
+            let rooms: Vec<Room> = [stack(), of_frame(false), of_frame(true)]
+                .iter()
+                .map(|native| {
+                    let mut c = constraints(native);
+                    difference(
+                        &mut c,
+                        "$row.lower",
+                        "$row.upper",
+                        1700,
+                        "1000 more than placed",
+                    );
+                    searched(&c, native, hold, &[])
+                })
+                .collect();
+            let expected = if hold { [240, 1160] } else { [1240, 160] };
+            let frames: Vec<(Vec<i64>, Vec<&str>, bool, usize)> = rooms
+                .iter()
+                .map(|room| {
+                    (
+                        gaps(room),
+                        room.gaps
+                            .as_ref()
+                            .expect("gaps")
+                            .iter()
+                            .map(|g| g.frame.as_str())
+                            .collect(),
+                        room.framed,
+                        room.frames.len(),
+                    )
+                })
+                .collect();
+            assert_eq!(
+                frames,
+                [
+                    (expected.to_vec(), vec!["", ""], false, 0),
+                    (expected.to_vec(), vec!["", ""], false, 0),
+                    (expected.to_vec(), vec!["F", "F"], true, 0),
+                ],
+                "hold={hold}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_stack_carrying_unused_frame_gaps_finds_its_room() {
+        // Both decoders keep a request's frame gaps where no frames stand,
+        // which nothing reads: the stack's room is what it is without them,
+        // held or free, rather than a refusal of a gap of two frames that
+        // aren't there.
+        let mut native = stack_rows();
+        native.frame_gaps = vec![placed::Gap {
+            gap: Some(Gap::Nm(5)),
+            ..Default::default()
+        }];
+        let carrying = decoded(native);
+        for hold in [false, true] {
+            let rooms: Vec<Vec<i64>> = [stack(), carrying.clone()]
+                .iter()
+                .map(|native| gaps(&searched(&constraints(native), native, hold, &[])))
+                .collect();
+            assert_eq!(rooms[0], rooms[1], "hold={hold}");
+        }
     }
 
     #[test]
@@ -947,18 +1053,21 @@ mod rooms {
             let room = searched(&c, &native, false, &[]);
             if !framed && past == 0 {
                 // With sums present, the metric must accept the boundary
-                // too: U=half-box*grid, M=300, so U-(M+160) is the gap.
+                // too: U=half-box*grid, M=300, so U-(M+160) is the gap. The
+                // stack's span is its top row's offset (`framing`), at the
+                // boundary too.
                 let gap = i64::try_from(units * 5).unwrap() - 460;
                 assert_eq!(gaps(&room), [gap, 160]);
                 continue;
             }
             assert!(room.gaps.is_none() && room.conflict.is_none());
             // Frame width=right+100 nm: at the boundary only width is
-            // unanchored; one step past, both width and offset are.
+            // unanchored; one step past, both width and offset are. The
+            // stack's span, its ceiling, is U: one step past, both are.
             let expected = match (framed, past) {
                 (true, 0) => vec!["$width".into()],
                 (true, _) => vec!["$frame.right".into(), "$width".into()],
-                _ => vec!["$row.upper".into()],
+                _ => vec!["$ceiling".into(), "$row.upper".into()],
             };
             assert_eq!(
                 room.undetermined,

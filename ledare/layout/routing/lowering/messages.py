@@ -805,7 +805,7 @@ def _rows_of(message: placed_pb2.Rows, field: str) -> Rows:
             )
         ),
         # rows/placed.rs:185, `aligned` (Rows.aligned, through _core), which
-        # least_gaps.rs's `frames_room` and row_places.rs's `frame_rows` read where
+        # least_gaps.rs's `framing` and row_places.rs's `frame_rows` read where
         # frames stand alone: the first entry per frame, each a row of its
         # frame; it reads none past them.
         *(
