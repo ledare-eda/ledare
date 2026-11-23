@@ -88,6 +88,34 @@ def capacitor_spaces(tech: Tech, shapes: Sequence[Shape]) -> dict[Shape, int]:
     return {shapes[i]: space for i, space in _core.capacitor_spaces(tech._core, shapes)}
 
 
+@dataclass(frozen=True)
+class DeckPlate:
+    """A MIM capacitor's bottom plate as its decks grow it from the drawn
+    one (`CapacitorLayout.plate_reach_nm`): its `layer`, the capacitor's
+    `space`, which every other shape of the layer keeps from it, whatever
+    its net, and its `parts`, each a rectangle of the plate's metal within
+    a top plate grown by the reach, with that reach (spacing.rs,
+    `DeckPlate`)."""
+
+    layer: str
+    space: int
+    parts: tuple[tuple[Rect, Rect], ...]
+
+
+def deck_plates(tech: Tech, shapes: Sequence[Shape]) -> list[DeckPlate]:
+    """The bottom plates of `shapes` as their decks grow them, of each
+    capacitor whose descriptor gives a reach; none on a PDK whose
+    capacitors give none (spacing.rs, `deck_plates`)."""
+    return [
+        DeckPlate(
+            layer,
+            space,
+            tuple((Rect(*part), Rect(*reach)) for part, reach in parts),
+        )
+        for layer, space, parts in _core.deck_plates(tech._core, shapes)
+    ]
+
+
 def obstacles_of(tech: Tech, shapes: Sequence[Shape]) -> list[Obstacle]:
     """`shapes`, with the space other shapes on their layers keep from them,
     of whatever net, where the layout places shapes: the layer's drawn

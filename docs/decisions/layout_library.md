@@ -439,79 +439,134 @@ low end, the increase rounded up to the grid, from the descriptor's
 The pass adds metal without moving a route, pin or child. It keeps the cell's
 box and abutment margins, other nets' pins and cuts, the drawn space between
 nets ("The layout draws two nets' metal at Ledare's relaxed space ..."), the
-spaces of wide metal and of capacitors' bottom plates, the distances that the
-block's spacing statements keep, as their check measures them, and the gates
-that a `same_metal` statement, or a matched group that asks for no unrelated
-conductors, keeps other nets' metal off, but a group, the layout's own or a
-placed block's, that the layout's own `allow_unrelated_conductors` names whole,
-as its lowering keeps nothing of its routing off that group either; a
-`same_metal` member stays kept off, waived or not, and a notch fill still covers
-no transistor's gate, waived or not (`_over_gate`), a guard of the fill's own
-apart from the keep-off. What G13 adds is the layout's own drawing's metal, as
-it runs before the subcells are flattened, so the layout's own waivers are the
-ones it reads, and a subcell's or a placed block's, which cover their own
-drawings alone (verification.md, "A drawing's waiver of a matched group's
-keep-off covers that drawing's conductors alone, ..."), never free its metal. It
-measures a space as DRC does, corner to corner. Free edges receive equal shares
-where possible; a mirrored pair, and a matched group of private lines, receive
-identical additions or none. The lines are decided in rounds, in each of which
-two lines that want the same room both move on to their next choice, so that
-neither the order of drawing nor a mirror of the cell changes what is added. At
-a DFM.2 pair with too little room for the full figure, the largest grid step
-that fits still improves the line. When a whole line cannot widen, a stretch of
-at least 1 µm may widen between already wide metal or a line end, without a new
-width step, notch or rule finding. The pass records why it leaves each line
-below the figure, which G13's check reads (verification.md, "G13's check reads
-the finished cell apart from the width pass, ..."). Each of G13's passes reads
-what is drawn in a canonical order, by layer, rectangle and net, and of the
-shapes or pins that stop an addition names the first by net, then layer, then
-the check that it fails, so that neither the order of drawing nor a mirror of
-the cell changes what it records of why, which the cell's golden hash holds. GDS
-writes the union of a net's metal where G13 added metal, so a polygon-level deck
-sees the new width or pad as the same conductor. A cut at the end of a line at
-most twice the cut's width gets a pad wider than the line by the cut's end
-enclosure on each side, if it fits, on the conductors that the descriptor names
-for the cut (`end_pad_layers`), those that the DMF.5 deck reads: poly at a
-contact, not Metal1, and both metals at a via. A poly pad keeps PL.5a's space
-from COMP. Mirrored cuts get both pads or neither, and a group closed under both
-mirrors, four at a rectangle's corners, all or none, its fill its own image
-under each; a group that isn't closed, as three of the four, gets none. Cuts are
-mirror images, for the pads and the end caps, only where the block states its
-symmetry: a module that states no symmetric or mirrored pairs pairs none of
-them, as two of its cuts may stand mirrored about the cell's centre line by
-coincidence, and pairing them withholds pads that have room; on gf180mcuD the
-current DAC's cuts without a pad went from 97 to 26 so and its relaxed
-enclosures from 22 to 7, and the power switch's from 8 to 6, its enclosures OK.
-The lines keep their pairing. The pads are decided as the lines are, in rounds,
-two that want the same room both going without, so that the order of the cuts
-and a mirror of the cell change nothing. Each child finishes independently
-before its parent. A block may state `least_widths`, `no_end_pads` or
-`no_notch_fill`, scoped by nets and layers, with a reason, where its circuit
+spaces of wide metal and of capacitors' bottom plates, and of a bottom plate as
+its decks grow it, from every addition of the plate's layer, the plate's own
+net's too (below), the distances that the block's spacing statements keep, as
+their check measures them, and the gates that a `same_metal` statement, or a
+matched group that asks for no unrelated conductors, keeps other nets' metal
+off, but a group, the layout's own or a placed block's, that the layout's own
+`allow_unrelated_conductors` names whole, as its lowering keeps nothing of its
+routing off that group either; a `same_metal` member stays kept off, waived or
+not, and a notch fill still covers no transistor's gate, waived or not
+(`_over_gate`), a guard of the fill's own apart from the keep-off. What G13 adds
+is the layout's own drawing's metal, as it runs before the subcells are
+flattened, so the layout's own waivers are the ones it reads, and a subcell's or
+a placed block's, which cover their own drawings alone (verification.md, "A
+drawing's waiver of a matched group's keep-off covers that drawing's conductors
+alone, ..."), never free its metal. It measures a space as DRC does, corner to
+corner. Free edges receive equal shares where possible; a mirrored pair, and a
+matched group of private lines, receive identical additions or none. The lines
+are decided in rounds, in each of which two lines that want the same room both
+move on to their next choice, so that neither the order of drawing nor a mirror
+of the cell changes what is added. At a DFM.2 pair with too little room for the
+full figure, the largest grid step that fits still improves the line. When a
+whole line cannot widen, a stretch of at least 1 µm may widen between already
+wide metal or a line end, without a new width step, notch or rule finding. The
+pass records why it leaves each line below the figure, which G13's check reads
+(verification.md, "G13's check reads the finished cell apart from the width
+pass, ..."). Each of G13's passes reads what is drawn in a canonical order, by
+layer, rectangle and net, and of the shapes or pins that stop an addition names
+the first by net, then layer, then the check that it fails, so that neither the
+order of drawing nor a mirror of the cell changes what it records of why, which
+the cell's golden hash holds. GDS writes the union of a net's metal where G13
+added metal, so a polygon-level deck sees the new width or pad as the same
+conductor. A cut at the end of a line at most twice the cut's width gets a pad
+wider than the line by the cut's end enclosure on each side, if it fits, on the
+conductors that the descriptor names for the cut (`end_pad_layers`), those that
+the DMF.5 deck reads: poly at a contact, not Metal1, and both metals at a via. A
+poly pad keeps PL.5a's space from COMP. Mirrored cuts get both pads or neither,
+and a group closed under both mirrors, four at a rectangle's corners, all or
+none, its fill its own image under each; a group that isn't closed, as three of
+the four, gets none. Cuts are mirror images, for the pads and the end caps, only
+where the block states its symmetry: a module that states no symmetric or
+mirrored pairs pairs none of them, as two of its cuts may stand mirrored about
+the cell's centre line by coincidence, and pairing them withholds pads that have
+room; on gf180mcuD the current DAC's cuts without a pad went from 97 to 26 so
+and its relaxed enclosures from 22 to 7, and the power switch's from 8 to 6, its
+enclosures OK. The lines keep their pairing. The pads are decided as the lines
+are, in rounds, two that want the same room both going without, so that the
+order of the cuts and a mirror of the cell change nothing. Each child finishes
+independently before its parent. A block may state `least_widths`, `no_end_pads`
+or `no_notch_fill`, scoped by nets and layers, with a reason, where its circuit
 needs the least drawing; two of one kind may not cover the same line, and a
 paired net's covers its mirror image too. `no_end_pads` also releases the room
 that the lowering keeps for the pads at its vias' cuts, which G13 draws in; with
 `at`, the routing's vias that it names, it covers only the cuts that they drew,
 which the cell records (`Cell.named_cuts`), so that G13 pads every other end of
-its nets (routing.md, "The lowering keeps the room of the end pad ...").
-*Rejected:* moving existing routes to make room (changes ports and matching),
-widening a child from its parent's room (makes its cell context dependent), a
-fixed extra grid step as the full G13 figure (does not read the PDK's 10 %),
-pads on all cuts (adds metal outside DMF.5's end-landing case), the lines too
-paired only about a stated symmetry (the current DAC's lines below the figure
-went from 12 to 20, each current mirror's from 1 to 3), deciding lines one at a
-time in the order drawn (another order, or a mirror of the cell, widens
-differently), naming the first shape that stops an addition in the order drawn
-(a line between two nets' metal named either by the order in which they were
-drawn, so that a refactor changed the golden hash with no shape moved) or in the
-canonical order (a mirror of the cell names the other), judging pads one cut at
-a time (the first of two that want the same room takes it, by the order of the
-cuts; on the gf180mcuD blocks most such pairs were one net's, which the same-net
-fill now draws together), and measuring spaces along x or y alone (blocks room
-at diagonal corners that DRC passes), and keeping a waived group of the layout's
-own off G13's metal (stricter than its lowering and than a placed block's waived
-group, so a block's waived pair kept G13 from widening its own line beside the
-pair over their gates: the folded cascode's sinks, whose columns of x and out
-now widen over them, 8.67 to 9.05 % of each one's gate area).
+its nets (routing.md, "The lowering keeps the room of the end pad ..."). Where a
+MIM capacitor states how far its decks grow its bottom plate (`plate_reach_nm`,
+pdks_and_tools.md, "A MIM capacitor whose decks read its bottom plate grown
+..."), G13 keeps MIMTM.1's space, 1.2 µm on gf180mcuD, between the plate as its
+decks grow it and every other Metal4, whatever its net. The guarantee is one
+verification of each pass's finished geometry, the widening's strips and each
+reading of the pads with their fills, against all the metal drawn before it
+(`relaxed_rules._plate_breaks`): within each reach, each top plate grown by the
+reach (`spacing.deck_plates`, the Rust's `deck_plates`, which the lowering's
+proof reads too), the plate is the metal that touches it there, transitively,
+drawn before or added, so that an addition grows it through another or through
+metal drawn before; the rest of each shape is other metal, which keeps the space
+from the plate. Each region of the plate owes the fewest additions on any path
+from the plate to it, so that what metal drawn before reaches owes nothing to
+G13, and two sets as small are told apart by their additions' layers and
+rectangles, never by the order in which the pass holds them, so that the same
+geometry withholds the same additions whatever their order (`_grow`, a least
+fixed point); two additions of one layer and rectangle, one metal that
+withholding either leaves standing, go without together. Every addition that a
+pair that doesn't keep the space owes itself to, the piece's and those that grew
+the region, goes without, with its unit or the pads tied to it, as a mirror pair
+and a matched group go alike, as two pads that want the same room both do, and
+the pass reads again until none breaks it, as withholding an addition that
+bridged metal to the plate can leave that metal beside it, and a region that two
+additions reach owes one of them: a pad that grows the plate through a line
+drawn before, which an earlier pass's strip stands 1.18 µm from, goes without,
+though the pair's two shapes were drawn before it. A pair that owes no addition
+is the geometry's before G13, which the deck finds whatever G13 draws, and no
+metal drawn before is ever withheld. Metal that touches the plate is of its
+metal there, and a piece whose gap to the plate is all metal is of one piece
+with it, as the deck reads edges that face each other across no metal: a run
+from a long leg's foot meets the plate that the leg hangs from through the leg,
+and a strip on one side of a leg meets the strip on its other side through it
+(`_gap_filled`). A piece that faces the plate across open space keeps the space
+from it: a long leg widened toward another 1.21 µm off would stand 1.18 µm from
+the other's run, a via's pad wider than its stub faces the leg above beside the
+stub, and a mirrored pair of pads, the one growing the plate past a leg's end,
+stood 1.16 µm apart, which one reading judged together. The same reading judges
+each addition as it is proposed, a filter that leaves the verification little to
+withhold (`_near_plate`): against the plate as grown by what earlier rounds
+added, by the other proposal's strips in a round's conflict check, and by the
+other pad or fill of two that a reading keeps (`CONTESTED_PAD`), with the metal
+drawn near the plate (`Room.plate_metal`), so that the conflict check, which
+reads its proposals alone, reads it too. That check comes after every other, a
+fill's too, so that what else stops an addition keeps its words. A pad, fill or
+strip so withheld says why ("the MIM plate's space"), so that DMF.5's or G13's
+finding stands, explained, rather than a DRC error: the end pads that G13 read
+at a via of two cuts side by side 1.275 µm below a leg's foot, each read again
+with the other's pad, stood 1.14 µm from the decks' plate, of the plate's own
+net (MIMTM.1 ×4 on !1124's turned units, plate_end_pad_test). *Rejected:* moving
+existing routes to make room (changes ports and matching), widening a child from
+its parent's room (makes its cell context dependent), a fixed extra grid step as
+the full G13 figure (does not read the PDK's 10 %), pads on all cuts (adds metal
+outside DMF.5's end-landing case), the lines too paired only about a stated
+symmetry (the current DAC's lines below the figure went from 12 to 20, each
+current mirror's from 1 to 3), deciding lines one at a time in the order drawn
+(another order, or a mirror of the cell, widens differently), naming the first
+shape that stops an addition in the order drawn (a line between two nets' metal
+named either by the order in which they were drawn, so that a refactor changed
+the golden hash with no shape moved) or in the canonical order (a mirror of the
+cell names the other), judging pads one cut at a time (the first of two that
+want the same room takes it, by the order of the cuts; on the gf180mcuD blocks
+most such pairs were one net's, which the same-net fill now draws together), and
+measuring spaces along x or y alone (blocks room at diagonal corners that DRC
+passes), and keeping a waived group of the layout's own off G13's metal
+(stricter than its lowering and than a placed block's waived group, so a block's
+waived pair kept G13 from widening its own line beside the pair over their
+gates: the folded cascode's sinks, whose columns of x and out now widen over
+them, 8.67 to 9.05 % of each one's gate area), holding only the drawn bottom
+plate from other nets' metal (a pad of the plate's own net below a short leg
+stands past it and within the decks' plate's space), and trusting the lowering's
+room for an end pad to hold the plate's space (G13 alone knows the pads that it
+draws; a room that misses one, or that nothing holds from the plate, would draw
+a DRC error).
 
 **G13 fills with a net's metal the notch that an end pad would leave beside more
 of the net, where the fill keeps the rules, and draws the pad with it.**

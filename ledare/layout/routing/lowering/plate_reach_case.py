@@ -13,6 +13,7 @@ on the plate cut's GDS layer its contact space from the top plate."""
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from ledare.layout.cell import Cell, Shape
@@ -21,6 +22,7 @@ from ledare.layout.layout import Layout
 from ledare.layout.routing.graph import Graph, Pin, Segment, Via
 from ledare.layout.routing.lowered import apply_lowering
 from ledare.layout.routing.lowering import Object
+from ledare.layout.statements import Stated
 from ledare.layout.tech import Tech
 from ledare.pdk.pdk import Pdk
 from ledare.schematic.schematic import Block, Netlist, inout
@@ -75,14 +77,23 @@ def _graph(bottom: str, above: str, wire: int) -> Graph:
     )
 
 
-def build(pdk: Pdk, leg: int, held: bool = False) -> Case:
+def build(
+    pdk: Pdk,
+    leg: int,
+    held: bool = False,
+    stated: Sequence[Stated] = (),
+    tight: bool = False,
+) -> Case:
     """The case on `pdk`, lowered: with no leg where `leg` is 0, the plate
     itself each stub's pin, else a leg `leg` nm long below the plate's
     middle, as wide as the stub, its foot, its last stub's width, the pin.
     Where `held`, each unit and its leg an object that keeps other metal of
     the bottom plate's layer the capacitor's space, as a capacitor row's
     bound does, so that the order completion can keep the vias' pads from
-    the plate. Raises what the lowering raises."""
+    the plate; where `tight`, each object ends at its leg's foot, as a
+    capacitor row's bound does, else a stub's width past it. `stated` is
+    stated of the layout before the lowering, as two cuts along x at the
+    vias. Raises what the lowering raises."""
     netlist = Netlist()
     netlist.add(
         "C",
@@ -94,6 +105,7 @@ def build(pdk: Pdk, leg: int, held: bool = False) -> Case:
     )
     block = netlist.build("plate_reach", [inout("top"), inout("bottom")])
     layout = Layout(block, pdk)
+    layout.state(*stated)
     tech = layout.tech
     units = [layout.capacitor_unit("C") for _ in range(2)]
     first = units[0].terminal("C", "b")
@@ -120,7 +132,7 @@ def build(pdk: Pdk, leg: int, held: bool = False) -> Case:
             pins[f"b{k}"] = Shape(bottom, foot, plate.net)
         if held:
             objects[f"unit{k}"] = Object(
-                rect=Rect(b.x0, b.y0 - leg - wire, b.x1, b.y1),
+                rect=Rect(b.x0, b.y0 - leg - (0 if tight else wire), b.x1, b.y1),
                 spaces={bottom: rules.space_nm},
             )
     # A unit's top plate, which its bottom plate encloses by the rules'.

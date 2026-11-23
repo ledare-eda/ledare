@@ -3989,6 +3989,7 @@ class Layout:
                 keep_off,
                 relaxed_rules.capacitor_spacing(self.tech, shapes),
                 spaces,
+                *relaxed_rules.grown_plates(self.tech, shapes),
             )
 
         enclosures = relaxed_rules.end_pads(
@@ -4149,6 +4150,7 @@ class Layout:
                 keep_off,
                 relaxed_rules.capacitor_spacing(self.tech, finished),
                 spaces,
+                *relaxed_rules.grown_plates(self.tech, finished),
             ),
             widths,
         )

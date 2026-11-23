@@ -618,6 +618,37 @@ mod _core {
         ))
     }
 
+    /// The MIM capacitors' bottom plates of `shapes` as their decks grow
+    /// them (`spacing::deck_plates`), each its layer, its capacitor's space
+    /// and its parts, each part and the reach that it lies within as four
+    /// ints.
+    #[pyfunction]
+    #[allow(clippy::type_complexity)]
+    fn deck_plates(
+        tech: &Bound<'_, Tech>,
+        shapes: &Bound<'_, PyAny>,
+    ) -> PyResult<
+        Vec<(
+            String,
+            i64,
+            Vec<((i64, i64, i64, i64), (i64, i64, i64, i64))>,
+        )>,
+    > {
+        let read = read(shapes)?;
+        let out = |r: &Rect| (r.x0, r.y0, r.x1, r.y1);
+        Ok(spacing::deck_plates(&tech.get().tech, &self::shapes(&read))
+            .iter()
+            .map(|plate| {
+                let parts = plate
+                    .parts
+                    .iter()
+                    .map(|(_, part, reach)| (out(part), out(reach)))
+                    .collect();
+                (plate.layer.to_string(), plate.space, parts)
+            })
+            .collect())
+    }
+
     /// The space that each of `shapes` keeps, in their order, and the top
     /// plates' projections (`spacing::obstacles_of`).
     #[pyfunction]
