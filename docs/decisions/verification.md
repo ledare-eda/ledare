@@ -355,27 +355,60 @@ report's module (five imports where one serves, and a reader of every report
 reruns with any of them anyway).
 
 **The checks that read the electromigration check's pool, that check among them,
-share one pair of rules and their tests one verdict on an opt-out, which a block
-without what the check holds neither needs nor may give, and those that read it
-beside it one program's shape; what each reads, measures and judges is its
-own.** The eight are the electromigration check, the voltage check, the resistor
-currents', their guideline's (since 8b-3: "The current that a PDK prefers in a
-resistor is a hazard of its own, ..."), the high-voltage wells', the poly
-currents' and their guideline's, narrow poly's (G2: "The current in a layout's
-poly is held to the PDK's figure per µm of a run's width ..."), and the hot
-carrier check (G21: "A MOSFET at its class's least channel length that ..."),
-which plans a pool of its own beside it (`channels` in `_POOL_CHECKS`). Their
-actions and tests are one pair of rules, `_pool_report` and `_pool_arguments`,
-by the check's key, and `_POOL_CHECKS` (ledare.bzl) holds what differs: each
-one's program, whether it plans the pool, and what it reads beside the circuit,
-the block's spec and the pool. The seven that read the pool beside the
-electromigration check each define `measure`, their function of what they
-measure from (signoff/pool.py's `Given`), which their command line,
-signoff/pool.py's `main`, calls with what it loads from the action's files and a
-sweep with its variant's, and share signoff/pool_measuring.py's steps of
-measuring and signoff/holding.py's rule of tolerance; the eight tests share
-signoff/pool_reading.py's verdict on an opt-out, which names the check by its
-key, as the diode bias test does.
+share one pair of rules and their tests one verdict on an opt-out, the
+electromigration check's, which each of the others follows and which a block
+without what a check holds doesn't need of it, and those that read it beside it
+one program's shape; what each reads, measures and judges is its own.** The
+eight are the electromigration check, the voltage check, the resistor currents',
+their guideline's (since 8b-3: "The current that a PDK prefers in a resistor is
+a hazard of its own, ..."), the high-voltage wells', the poly currents' and
+their guideline's, narrow poly's (G2: "The current in a layout's poly is held to
+the PDK's figure per µm of a run's width ..."), and the hot carrier check (G21:
+"A MOSFET at its class's least channel length that ..."), which plans a pool of
+its own beside it (`channels` in `_POOL_CHECKS`). Their actions and tests are
+one pair of rules, `_pool_report` and `_pool_arguments`, by the check's key, and
+`_POOL_CHECKS` (ledare.bzl) holds what differs: each one's program, whether it
+plans the pool, and what it reads beside the circuit, the block's spec and the
+pool. The seven that read the pool beside the electromigration check each define
+`measure`, their function of what they measure from (signoff/pool.py's `Given`),
+which their command line, signoff/pool.py's `main`, calls with what it loads
+from the action's files and a sweep with its variant's, and share
+signoff/pool_measuring.py's steps of measuring and signoff/holding.py's rule of
+tolerance; the eight tests share signoff/pool_reading.py's verdict on an
+opt-out, which names the check by its key, as the diode bias test does.
+
+The opt-out is the electromigration check's entry alone (the user's decision of
+2026-11-23): the pool simulates nothing where nothing declares a DC state or an
+activity, so that no check of it has anything to read there, and a target says
+so once, in `unchecked` for `electromigration`. Each other check of the pool,
+the diode bias check's included, follows that entry, as `opt_out_follows` in
+`CHECKS` (ledare/listing.bzl) says: the exceptions' extraction
+(`name_exceptions`) gives the check's own file that entry's reason, so that its
+test and its line of the sign-off table give it, as the check's ("Unchecked, as
+its exceptions file lists: ..."), and an edit of the reason reruns their tests
+and the tables alone, as an edit of any reason does. The extraction refuses an
+`unchecked` entry of a check that follows, saying to remove it and to add an
+`electromigration` entry only for a target that needs one and has none, as a
+stray entry would otherwise mean nothing, and an entry of `known_violation` or
+`guideline_decline` of one beside the opt-out that it follows, as of a check
+both listed and unchecked. signoff/pool_reading.py names the check that they
+follow (`OPT_OUT`), which `//ledare/signoff:pool_reading_test` holds to
+`CHECKS`. The diode bias check follows it too, as it reads each diode's
+terminals from the same pool at the same DC states and activities, so that it
+has nothing to read exactly where the voltage check hasn't; its rule, whose
+shortfall no block lists, is no reason for an opt-out of its own, which would
+say nothing else. The drops' opt-out stays their own ("The symmetry test reads
+`symmetry` and `drops`, ..."): they read the symmetry check's pool at the
+typical DC state alone, so a spec that declares activities and no DC state, as a
+comparator's, needs it where the electromigration check needs none. *Rejected:*
+an entry per check, as it was (rc_lowpass and dac_comparator carried six entries
+each and most of Ledare's fixtures five, the same reason in other words: 129
+entries of the eight checks and one of the diode bias check's, in 26 files, and
+each new check of the pool would have added one to each); a follower's test
+reading the electromigration check's extracted file beside its own (its runfiles
+would hold that check's items, an edit of whose every reason would rerun it, and
+its table's line would read another check's listing); the diode bias check's
+opt-out its own (above).
 
 That verdict asks first whether the block has what the check holds, as the check
 reads it, flat, children included, which the check's action counts whatever else
@@ -387,41 +420,43 @@ checks' shapes of the cell's poly, gates and resistors' heads among them, as
 they mesh it (`poly_shapes`), the voltage check's PDK devices (`device_count`)
 and the diode bias check's diodes (`diodes`). A block without it has nothing at
 risk, with a spec or without one: the action reads nothing, once it has held the
-PDK's answer to the form that the check reads, and the test passes without an
-opt-out and refuses one, and every entry of `known_violations`, as the diode
-bias test did first ("Each diode of a block, at every level, ..."). A count of
-zero hides no error of what the block draws: a well that no tap ties is a well,
-whose error the check reports where it reads the cell. Otherwise the opt-out is
-required where nothing declares a DC state or an activity, as the use then
-states no lifetime whose supplies the pool would simulate, but where the PDK
-answers the hazard unchecked, which the report records (`unanswered`), as the
-line is then the PDK's, whatever the target lists ("A line of the sign-off table
-is rated ..."); and refused where the spec declares one, so that it can't go
-stale. The electromigration check holds the conductors that carry the block's
-current, which every layout has, and asks nothing of the kind. *Rejected:* the
-opt-out required wherever the spec declares nothing, whatever the block has, as
-it was (a block of a resistor and a capacitor named the hot carrier check, a
-check of MOSFETs, in its BUILD.bazel, and the capacitor DAC six checks of what
-it doesn't have, which the user found noise); an opt-out allowed but not
-required where the block lacks what the check holds, on any PDK (an entry that
-names a check of what the block doesn't have would stay, saying nothing), which
-the waiver isn't: it allows an opt-out where the block has it, on a PDK that
-answers the hazard unchecked; an opt-out refused there, as on a PDK that answers
-it (a block that has it and whose spec declares nothing would need the opt-out
-on a PDK that answers the hazard and be refused it on one that doesn't, which
-one `unchecked` can't meet); the n-wells that a tap ties alone, so that a
-fixture that draws a well on no net on gf180mcuD alone, to break the tap
-distance's rule, is without one on both PDKs (a cell whose only well no tap ties
-passed as one without a well, where the check reports its error, as the rule's
-independent review found: what the checks validate isn't to be narrowed so that
-every PDK has the same opt-outs, and the waiver above meets that fixture's
-case); the wells and the poly counted from the circuit (the checks read the
-cell, where a drawn well or a run of poly need no device).
+PDK's answer to the form that the check reads, and the test passes, whether the
+target opts out of the electromigration check or not, which changes nothing
+there, and refuses every entry of `known_violations`, as the diode bias test did
+first ("Each diode of a block, at every level, ..."). A count of zero hides no
+error of what the block draws: a well that no tap ties is a well, whose error
+the check reports where it reads the cell. Otherwise the opt-out is required
+where nothing declares a DC state or an activity, as the use then states no
+lifetime whose supplies the pool would simulate, but where the PDK answers the
+hazard unchecked, which the report records (`unanswered`), as the line is then
+the PDK's, whatever the target lists ("A line of the sign-off table is rated
+..."); and refused where the spec declares one, so that it can't go stale, by
+every check that reads the entry, which names it in its failure. So a check that
+follows needs the opt-out only where the electromigration check does, and only
+where the block has what it holds and the PDK answers the hazard. The
+electromigration check holds the conductors that carry the block's current,
+which every layout has, and every PDK gives its limits, so it asks nothing of
+the kind: its test requires the entry wherever nothing declares a DC state or an
+activity, and refuses it elsewhere, by the same verdict. *Rejected:* the opt-out
+required wherever the spec declares nothing, whatever the block has, as it was
+(a block of a resistor and a capacitor named the hot carrier check, a check of
+MOSFETs, in its BUILD.bazel, and the capacitor DAC six checks of what it doesn't
+have, which the user found noise); an opt-out refused where the PDK answers the
+hazard unchecked, as on a PDK that answers it (the electromigration check, whose
+limits every PDK gives, needs it there all the same); the n-wells that a tap
+ties alone, so that a fixture that draws a well on no net on gf180mcuD alone, to
+break the tap distance's rule, is without one on both PDKs (a cell whose only
+well no tap ties passed as one without a well, where the check reports its
+error, as the rule's independent review found: what the checks validate isn't to
+be narrowed so that every PDK has the same opt-outs); the wells and the poly
+counted from the circuit (the checks read the cell, where a drawn well or a run
+of poly need no device).
 
-Another check that reads the pool adds its key to `CHECKS` and `_POOL_CHECKS`
-and writes its report, its measuring and its `measure`, where it holds what a
-block may not have the count of it and the name that its verdict gives the
-shared one (`absent`), its verdict with a command of signoff/reading.py, or of
+Another check that reads the pool adds its key to `CHECKS`, with `opt_out` and
+`opt_out_follows = "electromigration"`, and to `_POOL_CHECKS`, and writes its
+report, its measuring and its `measure`, where it holds what a block may not
+have the count of it and the name that its verdict gives the shared one
+(`absent`), its verdict with a command of signoff/reading.py, or of
 signoff/answers_reading.py where its verdict reads the PDK's sign-off answers,
 and its line of the sign-off table (`_TABLE_CHECKS`), as the guideline of a
 resistor's current did, with the resistor current check's report, measuring and
@@ -483,21 +518,24 @@ item's `target` narrows its entry's).
   test's, which a block author would learn by check).
 - `unchecked` names a check that has nothing to read in the block, the same on
   every PDK: the check requires it there and refuses it where it has something
-  to read, so that it can't go stale, and reports "unchecked: <why>". A check of
-  the pool's refuses it, too, where the block has none of what the check holds,
-  which has nothing at risk ("The checks that read the electromigration check's
-  pool, ..."). What stays in `BUILD.bazel` isn't a check's listing:
-  `unsimulated`, the spec's tests that a target's spec checks leave out, is a
-  choice that changes what the checks' actions run, so its kinds reach them
-  (specs.md, "A target may leave its spec's tests of Monte Carlo samples ...");
-  `declined_estimates` and `estimate_overrides`, what a block takes of Ledare's
-  estimates (blocks.md, "A block declines one of Ledare's estimates ..."), are
-  refused where nothing in the block rests on the estimate (the opposite of
-  `unchecked`'s rule) and checked at load against `ESTIMATES` in `listing.bzl`,
-  `CHECKS`' sibling; and `transient_figures`, a block's own figure for a class's
-  transients in place of the voltage figures that hold them at DC ("A block may
-  hold its devices' transients to a figure of its own, ..."), states the figure
-  that holds the items and accepts no shortfall, so that a line within it is OK.
+  to read, so that it can't go stale, and reports "unchecked: <why>". A check
+  that follows another's opt-out (`opt_out_follows` in `CHECKS`), as each check
+  that reads the electromigration check's pool follows that check's, takes no
+  entry of its own: its file gets the followed entry's reason, which changes
+  nothing for it where the block has none of what it holds, which has nothing at
+  risk ("The checks that read the electromigration check's pool, ..."). What
+  stays in `BUILD.bazel` isn't a check's listing: `unsimulated`, the spec's
+  tests that a target's spec checks leave out, is a choice that changes what the
+  checks' actions run, so its kinds reach them (specs.md, "A target may leave
+  its spec's tests of Monte Carlo samples ..."); `declined_estimates` and
+  `estimate_overrides`, what a block takes of Ledare's estimates (blocks.md, "A
+  block declines one of Ledare's estimates ..."), are refused where nothing in
+  the block rests on the estimate (the opposite of `unchecked`'s rule) and
+  checked at load against `ESTIMATES` in `listing.bzl`, `CHECKS`' sibling; and
+  `transient_figures`, a block's own figure for a class's transients in place of
+  the voltage figures that hold them at DC ("A block may hold its devices'
+  transients to a figure of its own, ..."), states the figure that holds the
+  items and accepts no shortfall, so that a line within it is OK.
 - A check that they serve is strict both ways, and keeps running: it fails on a
   shortfall that isn't listed, on a listed one beyond its `at_most` or that no
   longer falls short, and on an entry that names nothing that it measures; a
@@ -511,27 +549,29 @@ item's `target` narrows its entry's).
   entry without `why`, `at_most` where the check takes none or its absence where
   it does, a rule's item in `guideline_decline` or a guideline's in
   `known_violation`, duplicate items for one target/PDK/check, a check of a
-  layout in a block without one, `postlayout` in a block without a spec, a check
-  both listed and unchecked, an unknown target or PDK, or a mismatch with the
-  target's `unfinished` attribute. Because each check gets its own binary
-  output, editing one entry's reason changes only that check's file and reruns
-  only its tests and the tables. Its program contains no test's judging code and
-  no check's measuring code, and no other action's program contains it.
+  layout in a block without one, `postlayout` in a block without a spec, an
+  `unchecked` entry of a check that follows another's opt-out, a check both
+  listed and unchecked, or listed beside the opt-out that it follows, an unknown
+  target or PDK, or a mismatch with the target's `unfinished` attribute. Because
+  each check gets its own binary output, editing one entry's reason changes only
+  that check's file, and those of the checks that follow its opt-out, and reruns
+  only their tests and the tables. Its program contains no test's judging code
+  and no check's measuring code, and no other action's program contains it.
 - One mechanism serves every check: a check that a block can list adds its key
-  to `CHECKS` in `ledare/listing.bzl` (with `figure`, `opt_out`, `layout`,
-  `spec`, `deck` and `unfinished`; guidelines in `GUIDELINE_CHECKS` and
-  `GUIDELINE_MATCHING_RULES`), and its item-form validator to
-  `ledare/exceptions/` (which `//ledare/exceptions:exceptions_test` holds in
-  strict parity with `CHECKS`). Each test reads its checks' extracted binary
-  files via `--listed=<check>|<rlocation>`, a parent's pool tests read their
-  children's via `--listed-child=<target>|<check>|<rlocation>`, and DRC and the
-  sign-off table read deck declines via `--listed-guidelines=<rlocation>`, from
-  `LedareBlockInfo`'s `exceptions`, `guideline_files`,
-  `electromigration_opt_out` and `children` structs. `ledare/listing.py` parses
-  them into `Entry(why, at_most)` for the checks that the test names, refusing
-  another check's file: the electromigration test reads `electromigration`, the
-  voltage test `voltages`, the symmetry test `symmetry` and `drops`, the
-  matching test `matching`, and the children test the parent's
+  to `CHECKS` in `ledare/listing.bzl` (with `figure`, `opt_out`,
+  `opt_out_follows`, `layout`, `spec`, `deck` and `unfinished`; guidelines in
+  `GUIDELINE_CHECKS` and `GUIDELINE_MATCHING_RULES`), and its item-form
+  validator to `ledare/exceptions/` (which `//ledare/exceptions:exceptions_test`
+  holds in strict parity with `CHECKS`). Each test reads its checks' extracted
+  binary files via `--listed=<check>|<rlocation>`, a parent's pool tests read
+  their children's via `--listed-child=<target>|<check>|<rlocation>`, and DRC
+  and the sign-off table read deck declines via
+  `--listed-guidelines=<rlocation>`, from `LedareBlockInfo`'s `exceptions`,
+  `guideline_files`, `electromigration_opt_out` and `children` structs.
+  `ledare/listing.py` parses them into `Entry(why, at_most)` for the checks that
+  the test names, refusing another check's file: the electromigration test reads
+  `electromigration`, the voltage test `voltages`, the symmetry test `symmetry`
+  and `drops`, the matching test `matching`, and the children test the parent's
   `electromigration_opt_out`. `listing.py` is in tests' programs alone
   (`signoff/reading.py`, `signoff/answers_reading.py`,
   `signoff/matching/matching_reading.py`, `signoff/electromigration/report.py`,
@@ -3421,11 +3461,13 @@ symmetry test requires `drops` there where a group asks for them), and refuses
 it where the spec declares either, so that it can't go stale; with it the test
 reports "unchecked: <why>". A block without a spec lists it too, as the rule is
 that an opt-out names the check, with a reason, wherever the check has nothing
-to read. It is the target's, the same on every PDK, and a variant's own, as each
-is a use; a check both listed and unchecked fails `name_exceptions`. Where the
-target doesn't opt out, the test checks too, before what the action measured,
-that a spec whose block has a differential pair at its inputs marks the hooks
-that hold each input above the other, or says why its use holds neither
+to read. It is the opt-out of every check that reads the check's pool too, which
+each follows ("The checks that read the electromigration check's pool, ..."). It
+is the target's, the same on every PDK, and a variant's own, as each is a use; a
+check both listed and unchecked fails `name_exceptions`. Where the target
+doesn't opt out, the test checks too, before what the action measured, that a
+spec whose block has a differential pair at its inputs marks the hooks that hold
+each input above the other, or says why its use holds neither
 (`steering_problem`, which the action runs and records as the report's
 `steering`; specs.md, "A block with a differential pair at its inputs declares
 its steered states, ..."), and fails, saying what to add, otherwise. The test
@@ -3555,33 +3597,34 @@ layout, and reads no listing: specs.md, "A sweep has two sign-off columns,
 ..."); a parent's devices are measured flat, a child's among them, and the
 parent lists what falls short of them, as its states are its own. A target whose
 spec declares no DC state and no activity, or that has no spec, states no
-lifetime, and names `voltages` in its exceptions file's `unchecked`, which the
-test requires there and refuses elsewhere, as the electromigration test does its
-own. The test judges an activity's items as it does a DC state's, an item held
-by its worst at either (`judged`), and where it fails, prints what the target
-would list to accept every item as a `known_violation` entry (and any existing
-items needing higher bounds separately), ready to paste into its exceptions file
-(`to_list`; "A switching block lists each node that its activities kick past a
-rail, ..."). The schematic's voltages, not the layout's: at DC the wiring,
-passive too, moves a node only by its drop, within the supplies' bound; in a
-transient the schematic has its devices' capacitances and its capacitors but not
-the wiring's, which waits for a block whose wiring couples a node near a figure
-(proposals/done/signoff.md, "The schematic's voltages, not the layout's").
-*Rejected:* simulations of its own (each DC state simulated twice, its requests
-the pool's but for what it saves); the check in the electromigration check's
-action (one program for two checks, an edit of either rerunning both, and a
-report with another check's items); the extracted layout's voltages (simulations
-of their own for every layout and a sweep's every variant, as their results
-would depend on the layout); the signed ranges that SKY130 states (a switch
-whose gate is below its source, or a MOSFET whose drain and source swap, is
-outside "0 to 1.95 V", where its models still hold: proposals/done/signoff.md);
-part 1 alone (it can't bound the forward bias, nor a bench that drives an input
-beyond the supplies); ngspice's own check and CVC (proposals/done/signoff.md,
-"Safe operating voltages"); an activity's first periods, from the initial
-operating point, held too (they start from a state that the use never holds,
-which the electromigration check leaves out for the same reason; "A switching
-block's wires are held over the period that each activity's transient ends with,
-...").
+lifetime, and its opt-out is the electromigration check's, which the check
+follows and the test requires there and refuses elsewhere, as the
+electromigration test does ("The checks that read the electromigration check's
+pool, ..."). The test judges an activity's items as it does a DC state's, an
+item held by its worst at either (`judged`), and where it fails, prints what the
+target would list to accept every item as a `known_violation` entry (and any
+existing items needing higher bounds separately), ready to paste into its
+exceptions file (`to_list`; "A switching block lists each node that its
+activities kick past a rail, ..."). The schematic's voltages, not the layout's:
+at DC the wiring, passive too, moves a node only by its drop, within the
+supplies' bound; in a transient the schematic has its devices' capacitances and
+its capacitors but not the wiring's, which waits for a block whose wiring
+couples a node near a figure (proposals/done/signoff.md, "The schematic's
+voltages, not the layout's"). *Rejected:* simulations of its own (each DC state
+simulated twice, its requests the pool's but for what it saves); the check in
+the electromigration check's action (one program for two checks, an edit of
+either rerunning both, and a report with another check's items); the extracted
+layout's voltages (simulations of their own for every layout and a sweep's every
+variant, as their results would depend on the layout); the signed ranges that
+SKY130 states (a switch whose gate is below its source, or a MOSFET whose drain
+and source swap, is outside "0 to 1.95 V", where its models still hold:
+proposals/done/signoff.md); part 1 alone (it can't bound the forward bias, nor a
+bench that drives an input beyond the supplies); ngspice's own check and CVC
+(proposals/done/signoff.md, "Safe operating voltages"); an activity's first
+periods, from the initial operating point, held too (they start from a state
+that the use never holds, which the electromigration check leaves out for the
+same reason; "A switching block's wires are held over the period that each
+activity's transient ends with, ...").
 
 **A block's statements of its forward-biased junctions are held to the voltage
 check's simulations, on a PDK that marks such a diffusion: a stated junction
@@ -3956,11 +3999,10 @@ simulating nothing (proposals/done/signoff.md, "Resistor current density"):
   and a peak, reported with why no figure holds it: neither PDK's source says
   which its figure is.
 
-A block without a resistor reports none and passes, and refuses an opt-out ("The
+A block without a resistor reports none and passes, and needs no opt-out ("The
 checks that read the electromigration check's pool, ..."); one with a resistor
-opts out as of the voltage check, where nothing declares a DC state or an
-activity, and is refused it elsewhere, so a target with a resistor that opts out
-of that check opts out of this one. *Rejected:* the electromigration check's
+follows the electromigration check's, where nothing declares a DC state or an
+activity, and refuses it elsewhere. *Rejected:* the electromigration check's
 network (a resistor's current is its own, which no network splits, and the
 network's limits are metals' and cuts'); holding a transient to the DC figure,
 as the voltages are (decision 7 holds a model's range at every time point, but a
@@ -3998,16 +4040,16 @@ judges it by signoff/resistor_currents/resistor_currents_reading.py's verdict
 under its own key. A resistor over it fails as over a rule unless the block
 lists it, `R1` with `at_most` of the guideline's figure, a trade-off, as no
 foundry rejects a guideline; the sign-off table's line, "Preferred resistor
-currents", after the figure's, says that it is one. Its opt-out is a key of its
-own, which a target that opts out of `resistor_currents` names too, as each
-check of the pool has its own. gf180mcuD answers it unchecked. It costs each
-layout an action and a test more, each reading the pool in seconds. *Rejected*
-(with !306): a second figure of each class in `ResistorCurrentFigure`, held by
-the same check (above); the guideline's findings in the resistor current check's
-report and test, two keys of one action, as the symmetry test's drops (that
-report would hold two answers' sources, kinds and findings, where every other
-check of the pool reports one hazard's, to save an action of seconds per
-layout); a message of its own (the same quantity in the same form).
+currents", after the figure's, says that it is one. Its opt-out is the
+electromigration check's, as every check's of the pool is. gf180mcuD answers it
+unchecked. It costs each layout an action and a test more, each reading the pool
+in seconds. *Rejected* (with !306): a second figure of each class in
+`ResistorCurrentFigure`, held by the same check (above); the guideline's
+findings in the resistor current check's report and test, two keys of one
+action, as the symmetry test's drops (that report would hold two answers'
+sources, kinds and findings, where every other check of the pool reports one
+hazard's, to save an action of seconds per layout); a message of its own (the
+same quantity in the same form).
 
 ## The poly checks
 
@@ -4053,9 +4095,9 @@ doesn't say whether it is an average, an RMS or a peak, so the check reads the
 DC states alone, as the resistor current check holds those, and a gate's current
 over an activity is its charge, which reverses. SkyWater publishes no figure of
 poly, so sky130A is held to PL.10's by Ledare's rough estimate
-(`estimated_poly_currents`). Its opt-out is the resistor current check's,
+(`estimated_poly_currents`). Its opt-out is the electromigration check's,
 required, of a cell with poly, where nothing declares a DC state or an activity;
-a cell without poly reads nothing, and refuses it. The electromigration check's
+a cell without poly reads nothing, and needs none. The electromigration check's
 own network still joins nothing through poly: none of its limits holds poly, and
 meshing every gate would add to every block's networks and move its figures
 where poly joins metal at two places, for no figure of its own. *Rejected:* poly
@@ -4162,16 +4204,16 @@ means (Magic approximates it by the 5 V diffusion in a well, and the note tags
 1.8 V nets under hvi `lv_net`). A use that states no condition at the rule's
 supply is an error. A block that declares activities and no DC state, as
 switching blocks do, has its wells read over their periods. Its opt-out is the
-voltage check's, of a cell with an n-well; a cell without one reads nothing, and
-refuses it. *Rejected:* the use's highest supply (every SKY130 n-well on a 1.8 V
-supply would fall short at 1.95 V); the supply in the check's code (the rule's
-source names it, so a PDK states it); a net's voltage scaled by its condition's
-supply (a bench's input that the supply doesn't scale would read wrong); the DC
-states alone (a block that declares none would have its wells unmeasured, and
-the pool keeps the periods' voltages); a well's net from the PMOS bodies in it
-(the marker covers the drawn well, and its taps tie it); a deck's answer, by
-Magic's approximation (it sees devices, not a net's voltage, and its rules have
-no names to answer by: pdks_and_tools.md).
+electromigration check's, of a cell with an n-well; a cell without one reads
+nothing, and needs none. *Rejected:* the use's highest supply (every SKY130
+n-well on a 1.8 V supply would fall short at 1.95 V); the supply in the check's
+code (the rule's source names it, so a PDK states it); a net's voltage scaled by
+its condition's supply (a bench's input that the supply doesn't scale would read
+wrong); the DC states alone (a block that declares none would have its wells
+unmeasured, and the pool keeps the periods' voltages); a well's net from the
+PMOS bodies in it (the marker covers the drawn well, and its taps tie it); a
+deck's answer, by Magic's approximation (it sees devices, not a net's voltage,
+and its rules have no names to answer by: pdks_and_tools.md).
 
 ## The hot carrier check
 
@@ -4209,7 +4251,7 @@ signoff/hot_carriers/hot_carriers_main.py), with its test,
   its class and polarity (`min_length_nm`); the report counts the longer, which
   it doesn't hold.
 - A block without a MOSFET has nothing at risk: it reads nothing and passes,
-  with a spec or without one, and refuses an opt-out ("The checks that read the
+  with a spec or without one, and needs no opt-out ("The checks that read the
   electromigration check's pool, ...").
 - Over a period, the current through the channel is the device's static drain
   current, `@m...[id]`: of both PDKs' BSIM4 models (level 54, version 4.5,
@@ -4301,10 +4343,10 @@ pass b (their READMEs). *Rejected:*
 - a time past the figure, as 14.1.4's "the fraction of time a FET conducts"
   suggests (no figure ties a fraction of time to a lifetime, and the worst time
   is the strictest reading, as the voltage check's);
-- a hazard for each guideline (two actions and two tests a layout, and every
-  opt-out twice, for one device's findings from one pool's readings), or b a
-  line of its own (a second line of the same devices, conditions and figures,
-  where the one line names the stated devices);
+- a hazard for each guideline (two actions and two tests a layout, for one
+  device's findings from one pool's readings), or b a line of its own (a second
+  line of the same devices, conditions and figures, where the one line names the
+  stated devices);
 - for b, its most |V_DS| whatever its current (14.1.4.1 b is among the
   hot-carrier guidelines, and their damage needs a current through the channel
   at a high field: the measure flagged a device that stands off across the
@@ -4361,9 +4403,10 @@ signoff/diode_bias/diode_bias_main.py), with its test,
   which counts the block's diodes of each junction beside its MOSFETs
   (`VoltagesReport.junction_diodes`), so that a block whose diodes alone rest on
   a figure may give its own.
-- It opts out, as of the voltage check, where its spec declares nothing. A block
-  without a diode has nothing at risk: it reads nothing and passes, without an
-  opt-out, which is refused, as of every check of the pool ("The checks that
+- Its opt-out is the electromigration check's, which it follows where its spec
+  declares nothing, as it reads the same pool at the same DC states and
+  activities. A block without a diode has nothing at risk: it reads nothing and
+  passes, and needs no opt-out, as of every check of the pool ("The checks that
   read the electromigration check's pool, ...").
 
 *Rejected:* a guideline, which a block declines in `guideline_decline` (a diode

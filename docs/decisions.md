@@ -410,14 +410,16 @@ check holds a PDK's figure (or an exact count for `redundant_cuts` and
 `u_shaped_diffusion`). One build action per target (`name_exceptions`) validates
 the file against `CHECKS` (`ledare/listing.bzl`) and extracts a binary file per
 process and check (and one for deck guidelines), so editing a reason reruns only
-that check's tests and the tables. A check that they serve is strict both ways
-and keeps running, and `unfinished` in `BUILD.bazel` is held equal to the file's
-unfinishing processes. What a block takes of Ledare's estimates stays in
-`BUILD.bazel` (`declined_estimates = {"<estimate>": "why"}` and
-`estimate_overrides`, by PDK, checked at load against `ESTIMATES`, `CHECKS`'
-sibling, and refused where nothing in the block rests on the estimate), as does
-a block's own figure for a class's transients (`transient_figures`, by PDK),
-which states the figure that holds the items and accepts no shortfall.
+that check's tests and the tables, but the electromigration opt-out's reason
+also those of the checks that follow it (`opt_out_follows`). A check that they
+serve is strict both ways and keeps running, and `unfinished` in `BUILD.bazel`
+is held equal to the file's unfinishing processes. What a block takes of
+Ledare's estimates stays in `BUILD.bazel`
+(`declined_estimates = {"<estimate>": "why"}` and `estimate_overrides`, by PDK,
+checked at load against `ESTIMATES`, `CHECKS`' sibling, and refused where
+nothing in the block rests on the estimate), as does a block's own figure for a
+class's transients (`transient_figures`, by PDK), which states the figure that
+holds the items and accepts no shortfall.
 [Details](decisions/verification.md#reports-and-their-tests);
 [declines and overrides](decisions/blocks.md#all-blocks).
 

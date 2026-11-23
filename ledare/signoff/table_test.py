@@ -2424,8 +2424,9 @@ class LinesTest(unittest.TestCase):
         """A block without what a check holds, as a block of capacitors
         without a spec, its line OK, as nothing is at risk, saying so, by
         the count that found it, not the hazard's source, whose figure held
-        nothing; and Not OK where its exceptions file names the check in
-        `unchecked`, which the check's test refuses."""
+        nothing; and so where its exceptions file names the electromigration
+        check in `unchecked`, whose reason the extraction gives the file of
+        each check that follows its opt-out, which changes nothing there."""
         rule = high_voltage_well_rule_pb2.HighVoltageWellRule(
             well="nwell", above=Quantity(value=1.8, unit="V"), marker="hvi"
         )
@@ -2502,9 +2503,10 @@ class LinesTest(unittest.TestCase):
                 ("No diode", table.OK, "Circuit inventory: no diode"),
             ],
         )
-        for line in lines("capacitors only"):
-            self.assertEqual(line.status, table.NOT_OK)
-            self.assertIn("which the check would hold: remove it", line.result)
+        self.assertEqual(
+            [(line.result, line.status, line.by) for line in lines("capacitors only")],
+            [(line.result, line.status, line.by) for line in lines("")],
+        )
 
     def test_a_block_without_a_layout(self) -> None:
         found = _results(table.Reports(spec=_reports().spec), layout=False)

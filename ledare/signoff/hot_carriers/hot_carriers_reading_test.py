@@ -393,20 +393,21 @@ class OptOutTest(unittest.TestCase):
         )
         problems = reading.judge(report, "//t", "", {})
         self.assertIn(
-            'unchecked { check: "hot_carriers" target: "t" why: "<why>" }',
+            'unchecked { check: "electromigration" target: "t" why: "<why>" }',
             problems[0],
         )
         self.assertEqual(reading.judge(report, "//t", "nothing to read", {}), [])
 
     def test_a_block_without_a_mosfet(self) -> None:
-        """Nothing is at risk, with a spec or without one: no opt-out, which
-        is refused, and the summary says so."""
+        """Nothing is at risk, with a spec or without one: no opt-out, and
+        the electromigration check's changes nothing, and the summary says
+        so."""
         report = report_pb2.HotCarriersReport(
             cell="toy", pdk="gf180mcuD", source="s", guideline=True
         )
         self.assertEqual(reading.judge(report, "//t", "", {}), [])
-        (refused,) = reading.judge(report, "//t", "nothing to read", {})
-        self.assertIn("toy has no MOSFET, which the check would hold", refused)
+        self.assertEqual(reading.judge(report, "//t", "nothing to read", {}), [])
+        self.assertEqual(report.unchecked, "")
         self.assertEqual(
             reading.summary(report),
             "Hot carriers of toy on gf180mcuD, held to s, a guideline\n  No MOSFET",

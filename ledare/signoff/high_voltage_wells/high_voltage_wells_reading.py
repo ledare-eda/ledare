@@ -1,18 +1,18 @@
 """The high-voltage wells' test's verdict on its check's report, from the
-report alone (`judge`): its target's opt-out, which must say what the spec
-declares (signoff/pool_reading.py's `opt_out_verdict`, as the other checks
-that
-read the electromigration check's pool hold theirs); what kept the check
-from measuring (`error`); and a net above the rule's voltage with a well
-that the marker doesn't cover, which the target's `known_violations`
-doesn't list for the check, and an entry that no longer falls short or
-names no net that a well is on (`known_problems`), each item as
-`known_violations` names it, the net, "vdd" or "X1/mid"
-(ledare/listing.py); and the report for people (`summary`). The check
-holds a rule, not a figure, so an entry states no `at_most`. Apart from the
-action's program, high_voltage_wells_main.py, so that an edit of how the
-test judges reruns no action (decisions/verification.md, "No action's
-program contains a test's judging code")."""
+report alone (`judge`): its target's opt-out, the electromigration check's,
+which it follows, which must say what the spec declares where the block has
+what the check holds (signoff/pool_reading.py's `opt_out_verdict`, as the
+other checks that read the electromigration check's pool hold it); what kept
+the check from measuring (`error`); and a net above the rule's voltage with
+a well that the marker doesn't cover, which the target's `known_violations`
+doesn't list for the check, and an entry that no longer falls short or names
+no net that a well is on (`known_problems`), each item as `known_violations`
+names it, the net, "vdd" or "X1/mid" (ledare/listing.py); and the report for
+people (`summary`). The check holds a rule, not a figure, so an entry states
+no `at_most`. Apart from the action's program, high_voltage_wells_main.py,
+so that an edit of how the test judges reruns no action
+(decisions/verification.md, "No action's program contains a test's judging
+code")."""
 
 from __future__ import annotations
 
@@ -32,9 +32,8 @@ CHECK = "high_voltage_wells"
 READS = "its wells' nets"
 
 # What the check holds, as its failures name it: a block without one has
-# nothing at risk, and its test refuses an opt-out
-# (signoff/pool_reading.py's
-# `opt_out_problem`).
+# nothing at risk, and its test needs no opt-out
+# (signoff/pool_reading.py's `opt_out_problem`).
 SUBJECT = "n-well"
 
 _Finding = high_voltage_wells_report_pb2.WellFinding
@@ -101,15 +100,16 @@ def judge(
     known: Mapping[str, listing.Entry],
 ) -> list[str]:
     """What fails `report`, which `target`'s action wrote, from the report
-    alone: its target's opt-out (`no_check`, why its `unchecked` names the
-    check), refused where the cell has no n-well (`SUBJECT`),
-    must else say what the spec declares, failing it whatever was
-    measured, and a listed net is stale where the check measures nothing
-    (`pool_reading.opt_out_verdict`); what kept the check from measuring
-    (`error`); and a shortfall must be what `known` lists, the target's
-    entries of `known_violations` for the check (`known_problems`). It
-    marks `report` as the target sees it: unchecked for the opt-out's
-    reason, and each listed net with its entry."""
+    alone: its target's opt-out (`no_check`, why the electromigration
+    check's `unchecked` entry, which it follows, says that the check has
+    nothing to read), no concern of its own where the cell has no n-well
+    (`SUBJECT`), which must else say what the spec declares, failing it
+    whatever was measured, and a listed net is stale where the check
+    measures nothing (`pool_reading.opt_out_verdict`); what kept the check
+    from measuring (`error`); and a shortfall must be what `known` lists,
+    the target's entries of `known_violations` for the check
+    (`known_problems`). It marks `report` as the target sees it: unchecked
+    for the opt-out's reason, and each listed net with its entry."""
     verdict = pool_reading.opt_out_verdict(
         report,
         CHECK,

@@ -124,9 +124,10 @@ class JudgeTest(unittest.TestCase):
         check's key and what it reads."""
         (refused,) = resistor_currents_reading.judge(_report(), TARGET, "logic", {})
         self.assertIn(
-            "unchecked names resistor_currents ('logic'), but its spec declares "
-            "the DC state steered, at which the check reads its resistors' "
-            "currents",
+            "unchecked names electromigration ('logic'), which the "
+            "resistor_currents check follows, but its spec declares the DC "
+            "state steered, at which the resistor_currents check reads its "
+            "resistors' currents",
             refused,
         )
 

@@ -12,8 +12,8 @@ use exceptions_rust_proto::ledare::{
 };
 
 use crate::{
-    CheckSpec, ITEM_CHECKS, ItemValidator, TargetSpec, ValidationContext, cli, is_guideline_item,
-    opt_out_message, parse_and_extract, parse_problems, validate_message,
+    CheckSpec, Extracted, ITEM_CHECKS, ItemValidator, TargetSpec, ValidationContext, cli,
+    is_guideline_item, opt_out_message, parse_and_extract, parse_problems, validate_message,
 };
 
 const WHY: &str = "a test of the exceptions file";
@@ -200,6 +200,7 @@ fn parse_bzl_checks(tokens: &[BzlTok]) -> BTreeMap<String, CheckSpec> {
         let mut opt_out = None;
         let mut spec = None;
         let mut unfinished = None;
+        let mut opt_out_follows = None;
         while tokens.get(pos) != Some(&BzlTok::Punct(')')) {
             let field = match tokens.get(pos) {
                 Some(BzlTok::Ident(s)) => {
@@ -209,15 +210,20 @@ fn parse_bzl_checks(tokens: &[BzlTok]) -> BTreeMap<String, CheckSpec> {
                 other => panic!("expected struct field name, got {other:?}"),
             };
             expect_bzl_punct(tokens, &mut pos, '=');
-            let val = parse_bzl_bool(tokens, &mut pos);
-            match field {
-                "figure" => figure = Some(val),
-                "layout" => layout = Some(val),
-                "opt_out" => opt_out = Some(val),
-                "spec" => spec = Some(val),
-                "unfinished" => unfinished = Some(val),
-                "deck" => {}
-                other => panic!("unexpected field {other} in CHECKS[{key}]"),
+            if field == "opt_out_follows" {
+                let followed = parse_bzl_str(tokens, &mut pos);
+                opt_out_follows = Some((!followed.is_empty()).then_some(followed));
+            } else {
+                let val = parse_bzl_bool(tokens, &mut pos);
+                match field {
+                    "figure" => figure = Some(val),
+                    "layout" => layout = Some(val),
+                    "opt_out" => opt_out = Some(val),
+                    "spec" => spec = Some(val),
+                    "unfinished" => unfinished = Some(val),
+                    "deck" => {}
+                    other => panic!("unexpected field {other} in CHECKS[{key}]"),
+                }
             }
             if tokens.get(pos) == Some(&BzlTok::Punct(',')) {
                 pos += 1;
@@ -232,6 +238,7 @@ fn parse_bzl_checks(tokens: &[BzlTok]) -> BTreeMap<String, CheckSpec> {
                 opt_out: opt_out.expect("opt_out set"),
                 spec: spec.expect("spec set"),
                 unfinished: unfinished.expect("unfinished set"),
+                opt_out_follows: opt_out_follows.expect("opt_out_follows set"),
             },
         );
         if tokens.get(pos) == Some(&BzlTok::Punct(',')) {
@@ -372,6 +379,30 @@ fn entry_text(
     format!(
         "target: \"t\"\n{kind} {{\n  check: \"{check}\"\n  pdk: \"{pdk}\"\n  why: \"{why}\"\n  item {{ name: \"{item}\"{at_most_part} }}\n}}\n"
     )
+}
+
+/// That `check`, which follows the electromigration check's opt-out, refuses
+/// an `unchecked` entry of its own, with or without a layout.
+fn assert_follows(check: &str) {
+    let text = format!("target: \"t\"\nunchecked {{ check: \"{check}\" why: \"w\" }}\n");
+    for layout in [true, false] {
+        assert_one(
+            &problems_with(
+                &text,
+                TestOpts {
+                    layout,
+                    ..Default::default()
+                },
+            ),
+            &[
+                &format!("{SOURCE}:2:"),
+                &format!(
+                    "unchecked: {check} follows electromigration's opt-out, which says that {check} has nothing to read too"
+                ),
+                "remove this entry, and only where a target that it names needs that opt-out and has none, add an unchecked entry for electromigration with that target",
+            ],
+        );
+    }
 }
 
 fn assert_one(found: &[String], parts: &[&str]) {
@@ -1119,6 +1150,7 @@ fn figure_at_most_and_custom_rules() {
                     opt_out: true,
                     spec: false,
                     unfinished: false,
+                    opt_out_follows: None,
                 },
             ),
             (
@@ -1129,6 +1161,7 @@ fn figure_at_most_and_custom_rules() {
                     opt_out: false,
                     spec: false,
                     unfinished: false,
+                    opt_out_follows: None,
                 },
             ),
         ])
@@ -1448,20 +1481,7 @@ fn voltages() {
         )),
         &["has no at_most", "which voltages holds"],
     );
-    assert_eq!(
-        problems("target: \"t\"\nunchecked { check: \"voltages\" why: \"w\" }\n"),
-        Vec::<String>::new()
-    );
-    assert_one(
-        &problems_with(
-            "target: \"t\"\nunchecked { check: \"voltages\" why: \"w\" }\n",
-            TestOpts {
-                layout: false,
-                ..Default::default()
-            },
-        ),
-        &["t's voltages can't be unchecked: t has no layout"],
-    );
+    assert_follows("voltages");
 }
 
 #[test]
@@ -1495,22 +1515,7 @@ fn resistor_and_poly_and_high_voltage_and_hot_carriers() {
             &problems(&entry_text(kind, check, "sky130A", "R1", None, WHY)),
             &["has no at_most", &format!("which {check} holds")],
         );
-        assert_eq!(
-            problems(&format!(
-                "target: \"t\"\nunchecked {{ check: \"{check}\" why: \"w\" }}\n"
-            )),
-            Vec::<String>::new()
-        );
-        assert_one(
-            &problems_with(
-                &format!("target: \"t\"\nunchecked {{ check: \"{check}\" why: \"w\" }}\n"),
-                TestOpts {
-                    layout: false,
-                    ..Default::default()
-                },
-            ),
-            &[&format!("t's {check} can't be unchecked: t has no layout")],
-        );
+        assert_follows(check);
     }
 
     for check in ["poly_currents", "narrow_poly"] {
@@ -1551,12 +1556,7 @@ fn resistor_and_poly_and_high_voltage_and_hot_carriers() {
             )),
             &["has no at_most", &format!("which {check} holds")],
         );
-        assert_eq!(
-            problems(&format!(
-                "target: \"t\"\nunchecked {{ check: \"{check}\" why: \"w\" }}\n"
-            )),
-            Vec::<String>::new()
-        );
+        assert_follows(check);
     }
 
     // high_voltage_wells
@@ -1597,10 +1597,7 @@ fn resistor_and_poly_and_high_voltage_and_hot_carriers() {
         )),
         &["has at_most, but high_voltage_wells holds no PDK's figure"],
     );
-    assert_eq!(
-        problems("target: \"t\"\nunchecked { check: \"high_voltage_wells\" why: \"w\" }\n"),
-        Vec::<String>::new()
-    );
+    assert_follows("high_voltage_wells");
 
     // hot_carriers
     for item in [
@@ -1659,10 +1656,7 @@ fn resistor_and_poly_and_high_voltage_and_hot_carriers() {
         )),
         &["has no at_most", "which hot_carriers holds"],
     );
-    assert_eq!(
-        problems("target: \"t\"\nunchecked { check: \"hot_carriers\" why: \"w\" }\n"),
-        Vec::<String>::new()
-    );
+    assert_follows("hot_carriers");
 }
 
 #[test]
@@ -1699,20 +1693,262 @@ fn diode_bias_undeclinable() {
         &meta.guideline_checks,
         &meta.guideline_matching_rules
     ));
+    assert_follows("diode_bias");
+}
+
+#[test]
+fn the_pool_checks_follow_the_electromigration_opt_out() {
+    // Each check that reads the electromigration check's pool follows its
+    // opt-out, and no other check does.
+    let meta = listing_metadata();
+    let followers: BTreeSet<&str> = meta
+        .checks
+        .iter()
+        .filter_map(|(name, spec)| {
+            let followed = spec.opt_out_follows.as_deref()?;
+            assert_eq!(followed, "electromigration", "{name} follows {followed}");
+            Some(name.as_str())
+        })
+        .collect();
     assert_eq!(
-        problems("target: \"t\"\nunchecked { check: \"diode_bias\" why: \"w\" }\n"),
-        Vec::<String>::new()
+        followers,
+        BTreeSet::from([
+            "diode_bias",
+            "high_voltage_wells",
+            "hot_carriers",
+            "narrow_poly",
+            "poly_currents",
+            "preferred_resistor_currents",
+            "resistor_currents",
+            "voltages",
+        ])
     );
-    assert_one(
-        &problems_with(
-            "target: \"t\"\nunchecked { check: \"diode_bias\" why: \"w\" }\n",
-            TestOpts {
-                layout: false,
-                ..Default::default()
-            },
+    assert!(cli::check_opt_out_follows(&meta.checks).is_ok());
+
+    // Each follower's file gets the electromigration entry's reason, on
+    // every process; the drops keep their own, and a check without an
+    // opt-out none.
+    let readers = BTreeMap::from([("t".to_string(), TargetSpec::new(KNOWN_PDKS))]);
+    let known = known_pdks_set();
+    let empty_unfinished = BTreeSet::new();
+    let ctx = ValidationContext {
+        source: SOURCE,
+        target: "t",
+        readers: &readers,
+        checks: &meta.checks,
+        guideline_checks: &meta.guideline_checks,
+        guideline_matching_rules: &meta.guideline_matching_rules,
+        known_pdks: Some(&known),
+        unfinished_pdks: &empty_unfinished,
+        item_checks: None,
+    };
+    let drops = "unchecked { check: \"drops\" why: \"clocked\" }\n";
+    let opted = parse_and_extract(
+        &format!(
+            "target: \"t\"\nunchecked {{ check: \"electromigration\" why: \"no DC state\" }}\n{drops}"
         ),
-        &["t's diode_bias can't be unchecked: t has no layout"],
+        &ctx,
+    )
+    .expect("extracts with the opt-out");
+    let plain =
+        parse_and_extract(&format!("target: \"t\"\n{drops}"), &ctx).expect("extracts without");
+    let why = |extracted: &Extracted, pdk: &str, check: &str| {
+        extracted.checks[&(pdk.to_string(), check.to_string())]
+            .unchecked_why
+            .clone()
+    };
+    for pdk in KNOWN_PDKS {
+        for check in followers.iter().copied().chain(["electromigration"]) {
+            assert_eq!(why(&opted, pdk, check).as_deref(), Some("no DC state"));
+            assert_eq!(why(&plain, pdk, check), None);
+        }
+        assert_eq!(why(&opted, pdk, "drops").as_deref(), Some("clocked"));
+        assert_eq!(why(&opted, pdk, "matching"), None);
+    }
+
+    // The opt-out leaves a follower nothing to list.
+    assert_one(
+        &problems(
+            "target: \"t\"\nunchecked { check: \"electromigration\" why: \"w\" }\nknown_violation {\n  check: \"voltages\"\n  pdk: \"sky130A\"\n  why: \"w\"\n  item { name: \"fn: overshoot\" at_most: 1.2 }\n}\n",
+        ),
+        &[
+            &format!("{SOURCE}:4:"),
+            "unchecked says, by electromigration's opt-out, which voltages follows, that voltages has nothing to read for t",
+        ],
     );
+
+    // What the extraction refuses of `CHECKS` (cli.rs's `parse_checks`).
+    let spec = |opt_out: bool, follows: Option<&str>| CheckSpec {
+        figure: false,
+        layout: true,
+        opt_out,
+        spec: false,
+        unfinished: false,
+        opt_out_follows: follows.map(str::to_string),
+    };
+    for (checks, problem) in [
+        (
+            vec![("a", spec(true, Some("b")))],
+            "--check=a follows b's opt-out, which no --check names",
+        ),
+        (
+            vec![("a", spec(false, Some("b"))), ("b", spec(true, None))],
+            "--check=a follows b's opt-out, but has no opt_out",
+        ),
+        (
+            vec![
+                ("a", spec(true, Some("b"))),
+                ("b", spec(true, Some("c"))),
+                ("c", spec(true, None)),
+            ],
+            "--check=a follows b's opt-out, which isn't an opt-out of its own",
+        ),
+        (
+            vec![("a", spec(true, Some("b"))), ("b", spec(false, None))],
+            "--check=a follows b's opt-out, which isn't an opt-out of its own",
+        ),
+    ] {
+        let checks: BTreeMap<String, CheckSpec> = checks
+            .into_iter()
+            .map(|(name, spec)| (name.to_string(), spec))
+            .collect();
+        assert_eq!(
+            cli::check_opt_out_follows(&checks),
+            Err(problem.to_string())
+        );
+    }
+}
+
+/// `text` extracted for `target`, one of `a` and `b` (`ab_readers`), with
+/// `CHECKS` as listing.bzl states it.
+fn extract_ab(text: &str, target: &str) -> Result<Extracted, crate::ExceptionsError> {
+    let meta = listing_metadata();
+    let readers = ab_readers();
+    let known = known_pdks_set();
+    let empty_unfinished = BTreeSet::new();
+    parse_and_extract(
+        text,
+        &ValidationContext {
+            source: SOURCE,
+            target,
+            readers: &readers,
+            checks: &meta.checks,
+            guideline_checks: &meta.guideline_checks,
+            guideline_matching_rules: &meta.guideline_matching_rules,
+            known_pdks: Some(&known),
+            unfinished_pdks: &empty_unfinished,
+            item_checks: None,
+        },
+    )
+}
+
+#[test]
+fn a_followed_opt_out_scoped_to_one_target_leaves_its_siblings() {
+    // A file that two targets share, whose electromigration opt-out is a's
+    // alone, and which lists a shortfall of the voltage check, which
+    // follows that opt-out, for b alone, which never opted out.
+    let opt_out =
+        "unchecked {\n  check: \"electromigration\"\n  target: \"a\"\n  why: \"no DC state\"\n}\n";
+    let listing = |target: &str| {
+        format!(
+            "known_violation {{\n  check: \"voltages\"\n  pdk: \"sky130A\"\n  target: \"{target}\"\n  why: \"kicked\"\n  item {{ name: \"fn: overshoot\" at_most: 1.2 }}\n}}\n"
+        )
+    };
+    let head = "target: \"a\"\ntarget: \"b\"\n";
+    let shared = format!("{head}{opt_out}{}", listing("b"));
+    let baseline = format!("{head}{}", listing("b"));
+
+    // a's voltage file gets the reason, on every process.
+    let a = extract_ab(&shared, "a").expect("a extracts");
+    for pdk in KNOWN_PDKS {
+        let voltages = &a.checks[&(pdk.to_string(), "voltages".to_string())];
+        assert_eq!(voltages.unchecked_why.as_deref(), Some("no DC state"));
+        assert!(voltages.items.is_empty());
+    }
+
+    // b's files are what they would be without a's opt-out: its listing,
+    // and no reason inherited.
+    let b = extract_ab(&shared, "b").expect("b extracts");
+    let b_alone = extract_ab(&baseline, "b").expect("the baseline extracts");
+    assert_eq!(b.checks.len(), b_alone.checks.len());
+    for (key, message) in &b.checks {
+        assert_eq!(
+            message.encode_to_vec(),
+            b_alone.checks[key].encode_to_vec(),
+            "{key:?}"
+        );
+    }
+    let b_voltages = &b.checks[&("sky130A".to_string(), "voltages".to_string())];
+    assert_eq!(b_voltages.unchecked_why, None);
+    assert_eq!(
+        b_voltages
+            .items
+            .iter()
+            .map(|item| item.name.as_str())
+            .collect::<Vec<_>>(),
+        vec!["fn: overshoot"]
+    );
+
+    // The listing scoped to a, beside the opt-out that its check follows,
+    // fails the extraction for either target.
+    let refused = format!("{head}{opt_out}{}", listing("a"));
+    for target in ["a", "b"] {
+        let error = extract_ab(&refused, target).expect_err("a's listing is refused");
+        assert_one(
+            &error.problems,
+            &[
+                "by electromigration's opt-out, which voltages follows, that voltages has nothing to read for a",
+            ],
+        );
+    }
+}
+
+#[test]
+fn cli_refuses_malformed_opt_out_follows() {
+    // `CHECKS` as listing.bzl states it, but with a follower whose followed
+    // check no --check names, through the command line, as an action runs it:
+    // an argument error, exit code 2, naming the check.
+    let tmp = TempDir::new("cli_follows");
+    let root = tmp.path();
+    let src = root.join("t_exceptions.txtpb");
+    fs::write(&src, "target: \"t\"\n").unwrap();
+    let mut args = vec![
+        format!("--file={}", src.display()),
+        "--target=t".to_string(),
+        "--reader=t|gf180mcuD|1|1".to_string(),
+    ];
+    let metadata = cli_metadata_args();
+    assert!(
+        metadata
+            .iter()
+            .any(|arg| arg.starts_with("--check=voltages|"))
+    );
+    args.extend(metadata.into_iter().map(|arg| {
+        if arg.starts_with("--check=voltages|") {
+            arg.replace("|electromigration", "|nowhere")
+        } else {
+            arg
+        }
+    }));
+    let mut stderr = Vec::new();
+    assert_eq!(cli::run(&args, &mut stderr), 2);
+    let printed = String::from_utf8_lossy(&stderr);
+    assert!(
+        printed.contains("--check=voltages follows nowhere's opt-out, which no --check names"),
+        "stderr={printed}"
+    );
+
+    // A --check of the six parts before the follow was stated.
+    let mut args = vec![
+        format!("--file={}", src.display()),
+        "--target=t".to_string(),
+        "--reader=t|gf180mcuD|1|1".to_string(),
+        "--check=drc|0|1|0|0|1".to_string(),
+    ];
+    args.push("--known-pdk=gf180mcuD".to_string());
+    let mut stderr = Vec::new();
+    assert_eq!(cli::run(&args, &mut stderr), 2);
+    assert!(String::from_utf8_lossy(&stderr).contains("|<unfinished>|<opt_out_follows>"));
 }
 
 #[test]
@@ -3078,8 +3314,13 @@ fn cli_metadata_args() -> Vec<String> {
     }
     for (name, spec) in &meta.checks {
         args.push(format!(
-            "--check={name}|{}|{}|{}|{}|{}",
-            spec.figure, spec.layout, spec.opt_out, spec.spec, spec.unfinished
+            "--check={name}|{}|{}|{}|{}|{}|{}",
+            spec.figure,
+            spec.layout,
+            spec.opt_out,
+            spec.spec,
+            spec.unfinished,
+            spec.opt_out_follows.as_deref().unwrap_or_default()
         ));
     }
     for (pdk, names) in &meta.guideline_checks {

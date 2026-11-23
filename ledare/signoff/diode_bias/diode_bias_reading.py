@@ -1,18 +1,19 @@
-"""The diode bias test's verdict on its check's report, from the report
-alone (`judge`): its target's opt-out, which must say what the spec
-declares where the block has a diode (signoff/pool_reading.py's
-`opt_out_verdict`, as the other checks that read the electromigration
-check's pool hold theirs), and is refused where it has none, as nothing
-is then at risk; what kept the check from measuring (`error`); what the
-target takes of Ledare's estimate of the figure, which it may override
-and not decline (`as_taken`); and a forward-biased diode, over its
-junction's figure, which fails the test whatever the target lists, as
-its rule, ANT.16's or SkyWater's AntennaDiode's reverse bias, is no
-block's to accept (`rule_problems`), each diode named by the path of its
-instances, "D1" or "X1:D1"; and the report for people (`summary`). Apart
-from the action's program, diode_bias_main.py, so that an edit of how the
-test judges reruns no action (decisions/verification.md, "No action's
-program contains a test's judging code")."""
+"""The diode bias test's verdict on its check's report, from the report alone
+(`judge`): its target's opt-out, the electromigration check's, which it
+follows, which must say what the spec declares where the block has a diode
+(signoff/pool_reading.py's `opt_out_verdict`, as the other checks that read
+the electromigration check's pool hold it), and is no concern of its own
+where it has none, as nothing is then at risk; what kept the check from
+measuring (`error`); what the target takes of Ledare's estimate of the
+figure, which it may override and not decline (`as_taken`); and a
+forward-biased diode, over its junction's figure, which fails the test
+whatever the target lists, as its rule, ANT.16's or SkyWater's
+AntennaDiode's reverse bias, is no block's to accept (`rule_problems`), each
+diode named by the path of its instances, "D1" or "X1:D1"; and the report
+for people (`summary`). Apart from the action's program, diode_bias_main.py,
+so that an edit of how the test judges reruns no action
+(decisions/verification.md, "No action's program contains a test's judging
+code")."""
 
 from __future__ import annotations
 
@@ -32,9 +33,8 @@ CHECK = "diode_bias"
 READS = "its diodes' terminals"
 
 # What the check holds, as its failures name it: a block without one has
-# nothing at risk, and its test refuses an opt-out
-# (signoff/pool_reading.py's
-# `opt_out_problem`).
+# nothing at risk, and its test needs no opt-out
+# (signoff/pool_reading.py's `opt_out_problem`).
 SUBJECT = "diode"
 
 _Finding = diode_bias_report_pb2.DiodeFinding
@@ -154,17 +154,18 @@ def judge(
     taken: listing.Taken,
 ) -> list[str]:
     """What fails `report`, which `target`'s action wrote, from the report
-    alone: of a block without a diode (`SUBJECT`), an opt-out (`no_check`,
-    why its `unchecked` names the check) or an entry of `known`, the
+    alone: of a block without a diode (`SUBJECT`), an entry of `known`, the
     target's listed shortfalls of the check, each refused as nothing is at
-    risk; else its opt-out must say what the spec declares, failing it
-    whatever was measured (`pool_reading.opt_out_verdict`); what kept the
-    check from measuring (`error`); what is wrong with what the target
-    takes of Ledare's estimate (`as_taken`); and, as it takes it, each
-    diode over its figure and each listed shortfall, which its rule accepts
-    none of (`rule_problems`). It marks `report` as the target sees it:
-    unchecked for the opt-out's reason, and each diode held to the block's
-    own figure."""
+    risk; else its opt-out (`no_check`, why the electromigration check's
+    `unchecked` entry, which it follows, says that the check has nothing to
+    read), which must say what the spec declares, failing it whatever was
+    measured (`pool_reading.opt_out_verdict`); what kept the check from
+    measuring (`error`); what is wrong with what the target takes of
+    Ledare's estimate (`as_taken`); and, as it takes it, each diode over its
+    figure and each listed shortfall, which its rule accepts none of
+    (`rule_problems`). It marks `report` as the target sees it: unchecked
+    for the opt-out's reason, and each diode held to the block's own figure.
+    """
     verdict = pool_reading.opt_out_verdict(
         report,
         CHECK,

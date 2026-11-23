@@ -7,41 +7,13 @@
 target: "dac_comparator"
 
 # Nothing declares its DC states or its activity, nor its use's supplies, until
-# it has a spec.
+# it has a spec. Every check that reads the electromigration check's pool
+# follows this opt-out.
 unchecked {
   check: "electromigration"
-  why: "no spec yet, so nothing declares its DC states or its activity: a "
-       "comparator and the capacitor arrays that it switches"
-}
-
-unchecked {
-  check: "voltages"
   why: "no spec yet, so nothing declares its DC states or its activity, nor "
-       "states its use's supplies"
-}
-
-unchecked {
-  check: "high_voltage_wells"
-  why: "no spec yet, so nothing declares its DC states, at which its wells' "
-       "nets would be read"
-}
-
-unchecked {
-  check: "poly_currents"
-  why: "no spec yet, so nothing declares its DC states, at which its poly's "
-       "currents would be read"
-}
-
-unchecked {
-  check: "narrow_poly"
-  why: "no spec yet, so nothing declares its DC states, at which its poly's "
-       "currents would be read"
-}
-
-unchecked {
-  check: "hot_carriers"
-  why: "no spec yet, so nothing declares its DC states or its activity, at "
-       "which its MOSFETs' currents and voltages would be read"
+       "states its use's supplies: a comparator and the capacitor arrays that "
+       "it switches"
 }
 
 # Single cuts stated in the routing parameters and children's diagrams, pinned

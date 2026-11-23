@@ -1,17 +1,16 @@
-"""The hot carrier test's verdict on its check's report, from the report
-alone (`judge`): its target's opt-out, which must say what the spec
-declares (signoff/pool_reading.py's `opt_out_verdict`, as the other checks
-that
-read the electromigration check's pool hold theirs); what kept the check
-from measuring (`error`); what the target takes of Ledare's estimates of
-the figures, a decline, whose findings nothing then judges, or its own
-figure, which holds each finding in the estimate's place (`as_taken`);
-and a finding over its figure that the target's `known_violations`
-doesn't list for the check, or more over it than the entry accepts, and
-an entry that no longer falls short or names no finding that the check
-measures (`known_problems`), each item a device and a finding, "M3:
-V_DS", "X1:M3: bidirectional", "M3: aging-critical"; and the report for
-people (`summary`).
+"""The hot carrier test's verdict on its check's report, from the report alone
+(`judge`): its target's opt-out, the electromigration check's, which it
+follows, which must say what the spec declares where the block has what the
+check holds (signoff/pool_reading.py's `opt_out_verdict`, as the other
+checks that read the electromigration check's pool hold it); what kept the
+check from measuring (`error`); what the target takes of Ledare's estimates
+of the figures, a decline, whose findings nothing then judges, or its own
+figure, which holds each finding in the estimate's place (`as_taken`); and a
+finding over its figure that the target's `known_violations` doesn't list
+for the check, or more over it than the entry accepts, and an entry that no
+longer falls short or names no finding that the check measures
+(`known_problems`), each item a device and a finding, "M3: V_DS", "X1:M3:
+bidirectional", "M3: aging-critical"; and the report for people (`summary`).
 Apart from the action's program, hot_carriers_main.py, so that an edit of
 how the test judges reruns no action (decisions/verification.md, "No
 action's program contains a test's judging code")."""
@@ -37,9 +36,8 @@ NAME = "hot carrier"
 READS = "its MOSFETs' currents and voltages"
 
 # What the check holds, as its failures name it: a block without one has
-# nothing at risk, and its test refuses an opt-out
-# (signoff/pool_reading.py's
-# `opt_out_problem`).
+# nothing at risk, and its test needs no opt-out
+# (signoff/pool_reading.py's `opt_out_problem`).
 SUBJECT = "MOSFET"
 
 # The fields of the answer that its figures are, as an estimate's fill
@@ -266,14 +264,15 @@ def judge(
     taken: listing.Taken | None = None,
 ) -> list[str]:
     """What fails `report`, which `target`'s action wrote, from the report
-    alone: its target's opt-out (`no_check`, why its `unchecked` names the
-    check), refused where the block has no MOSFET (`SUBJECT`), must else
-    say what the spec declares, failing it whatever was measured, and a
-    listed finding is stale where the check measures nothing
-    (`pool_reading.opt_out_verdict`); what kept the check from measuring
-    (`error`); what the target takes of Ledare's estimates of the figures
-    (`as_taken`), where nothing rests on them without a MOSFET; and a
-    shortfall must be what `known` lists, the target's entries of
+    alone: its target's opt-out (`no_check`, why the electromigration
+    check's `unchecked` entry, which it follows, says that the check has
+    nothing to read), no concern of its own where the block has no MOSFET
+    (`SUBJECT`), which must else say what the spec declares, failing it
+    whatever was measured, and a listed finding is stale where the check
+    measures nothing (`pool_reading.opt_out_verdict`); what kept the check
+    from measuring (`error`); what the target takes of Ledare's estimates of
+    the figures (`as_taken`), where nothing rests on them without a MOSFET;
+    and a shortfall must be what `known` lists, the target's entries of
     `known_violations` for the check (`known_problems`). It marks `report`
     as the target sees it: unchecked for the opt-out's reason, and each
     listed finding with its entry."""

@@ -119,9 +119,9 @@ fn parse_checks(raw_checks: &[String]) -> Result<BTreeMap<String, CheckSpec>, St
     let mut checks = BTreeMap::new();
     for raw in raw_checks {
         let parts: Vec<&str> = raw.split('|').collect();
-        if parts.len() != 6 || parts[0].is_empty() {
+        if parts.len() != 7 || parts[0].is_empty() {
             return Err(format!(
-                "--check={} must be <name>|<figure>|<layout>|<opt_out>|<spec>|<unfinished>",
+                "--check={} must be <name>|<figure>|<layout>|<opt_out>|<spec>|<unfinished>|<opt_out_follows>",
                 py_repr(raw)
             ));
         }
@@ -138,10 +138,41 @@ fn parse_checks(raw_checks: &[String]) -> Result<BTreeMap<String, CheckSpec>, St
                 opt_out: parse_bool(parts[3], &flag, "opt_out")?,
                 spec: parse_bool(parts[4], &flag, "spec")?,
                 unfinished: parse_bool(parts[5], &flag, "unfinished")?,
+                opt_out_follows: (!parts[6].is_empty()).then(|| parts[6].to_string()),
             },
         );
     }
+    check_opt_out_follows(&checks)?;
     Ok(checks)
+}
+
+/// That each check that follows another's opt-out can opt out, and follows
+/// one whose opt-out is its own: the entry whose reason its file gets.
+pub(crate) fn check_opt_out_follows(checks: &BTreeMap<String, CheckSpec>) -> Result<(), String> {
+    for (name, spec) in checks {
+        let Some(followed) = &spec.opt_out_follows else {
+            continue;
+        };
+        if !spec.opt_out {
+            return Err(format!(
+                "--check={name} follows {followed}'s opt-out, but has no opt_out"
+            ));
+        }
+        match checks.get(followed) {
+            Some(rules) if rules.opt_out && rules.opt_out_follows.is_none() => {}
+            Some(_) => {
+                return Err(format!(
+                    "--check={name} follows {followed}'s opt-out, which isn't an opt-out of its own"
+                ));
+            }
+            None => {
+                return Err(format!(
+                    "--check={name} follows {followed}'s opt-out, which no --check names"
+                ));
+            }
+        }
+    }
+    Ok(())
 }
 
 fn parse_pair_map(

@@ -7,18 +7,13 @@
 target: "cdac"
 
 # Its spec declares no DC state, and no activity of its own: its plates switch
-# when its parent drives them, so its use states no lifetime.
+# when its parent drives them, so its use states no lifetime. Every check that
+# reads the electromigration check's pool follows this opt-out.
 unchecked {
   check: "electromigration"
-  why: "capacitors only; the DAC comparator, its only parent, has no spec yet, "
-       "so its switching current is unchecked"
-}
-
-unchecked {
-  check: "voltages"
   why: "capacitors only, with no DC state and no activity of its own; the DAC "
        "comparator, its only parent, has no spec yet, so nothing states the "
-       "supplies that drive its plates"
+       "supplies that drive its plates or the current that they switch"
 }
 
 unchecked {

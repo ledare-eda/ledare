@@ -21,30 +21,6 @@ unchecked {
        "spec declares no DC state and no activity"
 }
 
-unchecked {
-  check: "voltages"
-  why: "a fixture of the stick diagrams' actions, which simulates nothing: its "
-       "spec declares no DC state and no activity"
-}
-
-unchecked {
-  check: "poly_currents"
-  why: "a fixture of the stick diagrams' actions, which simulates nothing: its "
-       "spec declares no DC state and no activity"
-}
-
-unchecked {
-  check: "narrow_poly"
-  why: "a fixture of the stick diagrams' actions, which simulates nothing: its "
-       "spec declares no DC state and no activity"
-}
-
-unchecked {
-  check: "hot_carriers"
-  why: "a fixture of the stick diagrams' actions, which simulates nothing: its "
-       "spec declares no DC state and no activity"
-}
-
 known_violation {
   check: "matching"
   target: "over_precise_def"

@@ -1289,10 +1289,11 @@ whose block has nothing to read, as a spec that refuses DC states and activities
 (`no_dc_state` and `no_activity`) or a block without a spec, says so with an
 `unchecked` entry (`check: "electromigration"`), the same on every PDK, which
 the test requires there and refuses where the spec declares either; it then
-reports the block as unchecked. A block that places others is measured with its
-children's cells, flat (see [Blocks of blocks](#blocks-of-blocks)). A variant
-states its own exceptions (or shares its block's file). The check, which solves
-every time of each activity's period, runs in its report action, with no
+reports the block as unchecked. That entry is the opt-out of every test that
+reads its simulations too (below). A block that places others is measured with
+its children's cells, flat (see [Blocks of blocks](#blocks-of-blocks)). A
+variant states its own exceptions (or shares its block's file). The check, which
+solves every time of each activity's period, runs in its report action, with no
 deadline of its own: the comparators' and the switched-capacitor stage's
 amplifiers' take 32 to 77 s at a load near 40 on 32 cores; the test, which reads
 the report, is small.
@@ -1322,13 +1323,13 @@ other quantity. It passes if the target's exceptions file lists in
 covers it and its cause, `fn: overshoot`, with the worst ratio of the items of
 that cause that it covers that it accepts (`at_most`) and why, and no node and
 cause that cover none; an item that no node puts there, or a class over its
-figure against the supply, `core: supply`, is listed by its item. A target that
-opts out of the electromigration test opts out of it too (`unchecked` with
-`check: "voltages"`). Its summary groups the items over their figures by the
-nodes that cover them, then by where and when. Where it fails, it prints what
-the target would list to accept what it found: a small cover of the items by
-their nodes for each cause, each node with an `at_most` for each cause, the
-largest over its items of that cause of each one's ratio and two of its
+figure against the supply, `core: supply`, is listed by its item. Its opt-out is
+the electromigration test's: the target names no `voltages` in `unchecked`,
+which its exceptions file refuses. Its summary groups the items over their
+figures by the nodes that cover them, then by where and when. Where it fails, it
+prints what the target would list to accept what it found: a small cover of the
+items by their nodes for each cause, each node with an `at_most` for each cause,
+the largest over its items of that cause of each one's ratio and two of its
 tolerances, rounded up to a hundredth (`fn: PMOS forward bias`,
 `fn: overshoot`), and each item that no node puts there, which the block lists
 in its exceptions file with its cause's reason and the stimulus that it depends
@@ -1405,20 +1406,24 @@ none, Ledare's rough estimate of the same. A diode over it, `D1` or `X1:D1`,
 fails the test, and no block lists it: the block keeps the diode reverse-biased,
 or gives the estimate a figure of its own in `estimate_overrides`, with why,
 which holds its MOSFETs of that junction too. A decline of that estimate fails
-where it holds a diode. A target that opts out of the voltage test opts out of
-the seven too, each by an `unchecked` entry in its exceptions file
-(`"resistor_currents"`, `"preferred_resistor_currents"`, `"high_voltage_wells"`,
-`"poly_currents"`, `"narrow_poly"`, `"hot_carriers"` and `"diode_bias"`), but
-not of a test whose subject the block doesn't have: the resistor current tests
+where it holds a diode. The electromigration test's opt-out is each of the
+seven's too, as the voltage test's: the exceptions file's extraction gives each
+its reason, which its test reports and its line of the sign-off table gives, and
+refuses an `unchecked` entry of its own (`"resistor_currents"`,
+`"preferred_resistor_currents"`, `"high_voltage_wells"`, `"poly_currents"`,
+`"narrow_poly"`, `"hot_carriers"` or `"diode_bias"`), saying to remove it, and
+to add an `electromigration` entry only for a target that needs one and has none
+([decisions/verification.md](decisions/verification.md#reports-and-their-tests),
+"The checks that read the electromigration check's pool, ..."). A test whose
+subject the block doesn't have needs no opt-out: the resistor current tests
 where it has no resistor, the high-voltage wells' where its cells have no
 n-well, the poly tests where they have no poly, the hot carrier test where it
 has no MOSFET, the diode bias test where it has no diode, and the voltage test
 itself where it has no device. Such a test has nothing at risk, whatever the
-spec declares: it passes, its line OK ("No MOSFET"), and fails where the
-exceptions file names it. Nor need it opt out of a test whose hazard the PDK
-answers unchecked, as GF180MCU answers the high-voltage wells', whose line is
-the PDK's whatever the target lists; it may, so that one `unchecked` entry
-serves every PDK.
+spec declares: it passes, its line OK ("No MOSFET"), with the opt-out or without
+it. Nor does a test whose hazard the PDK answers unchecked need it, as GF180MCU
+answers the high-voltage wells', whose line is the PDK's whatever the target
+lists.
 
 A block's accepted shortfalls, guideline declines and check opt-outs live in a
 textproto exceptions file beside its other files (`ledare.Exceptions`,
@@ -1517,21 +1522,22 @@ as capacitors, whose gate area together exceeds the figure, and
 `speed_critical_fanout`, a net that the block states speed-critical, `clk`, a
 placed block's by its path, `X1/clk`, that drives the gates of more devices than
 the figure, the last three of which the sign-off test reads, which hold a
-figure; of which `electromigration`, `voltages`, `resistor_currents`,
-`preferred_resistor_currents`, `poly_currents`, `narrow_poly`, `hot_carriers`,
-`diode_bias`, `high_voltage_wells` and `drops` can be unchecked. One build
-action per target (`:<name>_exceptions`) validates the file — failing with the
-file's line on an unknown check, target or PDK, an item out of its form, an
-entry without `why`, `at_most` where the check takes none or its absence where
-it does, a rule in `guideline_decline` or a guideline in `known_violation`, a
-check of a layout in a block without one, `postlayout` in a block without a
-spec, a check both listed and unchecked, or a mismatch with `unfinished` — and
-extracts a binary file per process and check, so editing one reason reruns only
-that check's tests and the tables. Each check's test is strict both ways: it
-fails on a shortfall that isn't listed, and on an entry that no longer falls
-short, exceeds its `at_most` or names nothing that it measures, and keeps
-checking the rest; the DRC test also on a rule listed under another key than its
-own, which it names.
+figure; of which `electromigration` and `drops` can be unchecked, and the checks
+that read the electromigration test's simulations follow its entry
+(`opt_out_follows`). One build action per target (`:<name>_exceptions`)
+validates the file — failing with the file's line on an unknown check, target or
+PDK, an item out of its form, an entry without `why`, `at_most` where the check
+takes none or its absence where it does, a rule in `guideline_decline` or a
+guideline in `known_violation`, a check of a layout in a block without one,
+`postlayout` in a block without a spec, an `unchecked` entry of a check that
+follows another's, a check both listed and unchecked, or a mismatch with
+`unfinished` — and extracts a binary file per process and check, so editing one
+reason reruns only that check's tests and the tables, and the electromigration
+opt-out's reason those of the checks that follow it too. Each check's test is
+strict both ways: it fails on a shortfall that isn't listed, and on an entry
+that no longer falls short, exceeds its `at_most` or names nothing that it
+measures, and keeps checking the rest; the DRC test also on a rule listed under
+another key than its own, which it names.
 
 A listing either accepts a trade-off or marks the block unfinished. A shortfall
 of `drc`, of `antenna`, of `tap_distance` (a foundry's rule, which GF180MCU's

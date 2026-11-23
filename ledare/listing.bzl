@@ -74,8 +74,16 @@ def _line_break(text):
 #   one lists none of it;
 # - `opt_out`: whether the check can have nothing to read in a block, so
 #   that a target may name it in `unchecked`, which its test then
-#   requires there and refuses elsewhere, and, of a check of what a block
-#   may not have, where the block has none of it;
+#   requires there and refuses elsewhere, but where it follows another
+#   check's opt-out;
+# - `opt_out_follows`: the key of the check whose `unchecked` entry is
+#   this check's opt-out too, or "" for a check whose opt-out, if any, is
+#   its own: each check that reads the electromigration check's pool
+#   follows that check's, as both have nothing to read where nothing
+#   declares a DC state or an activity: a target names `electromigration`
+#   alone, an entry of the check's own is refused, and the extraction
+#   gives the check's file that entry's reason (decisions/verification.md,
+#   "The checks that read the electromigration check's pool, ...");
 # - `deck`: whether DRC's action runs it, so that the DRC test reads it:
 #   `drc`, and a hazard of the catalogue (`Signoff` in
 #   ledare/pdk/signoff.proto) that a deck answers, by its field, whose
@@ -96,6 +104,7 @@ CHECKS = {
         figure = False,
         layout = True,
         opt_out = False,
+        opt_out_follows = "",
         deck = True,
         spec = False,
         unfinished = True,
@@ -111,6 +120,7 @@ CHECKS = {
         figure = False,
         layout = True,
         opt_out = False,
+        opt_out_follows = "",
         deck = False,
         spec = False,
         unfinished = False,
@@ -127,6 +137,7 @@ CHECKS = {
         figure = True,
         layout = True,
         opt_out = False,
+        opt_out_follows = "",
         deck = False,
         spec = False,
         unfinished = False,
@@ -149,6 +160,7 @@ CHECKS = {
         figure = False,
         layout = True,
         opt_out = False,
+        opt_out_follows = "",
         deck = False,
         spec = False,
         unfinished = True,
@@ -158,7 +170,7 @@ CHECKS = {
     # ANT.16), at the DC states and over the activities that the
     # electromigration check's pool simulates (ledare/signoff/
     # diode_bias/diode_bias.py): a hazard of the catalogue that Ledare's check
-    # answers, which a target opts out of as of `voltages`. A circuit
+    # answers, whose opt-out is the electromigration check's. A circuit
     # without a diode has none, which no opt-out needs to say. A rule whose
     # shortfall no block accepts, so that every item is refused: the
     # credit that the antenna decks give a diode rests on it.
@@ -166,6 +178,7 @@ CHECKS = {
         figure = False,
         layout = True,
         opt_out = True,
+        opt_out_follows = "electromigration",
         deck = False,
         spec = False,
         unfinished = False,
@@ -175,6 +188,7 @@ CHECKS = {
         figure = False,
         layout = True,
         opt_out = False,
+        opt_out_follows = "",
         deck = True,
         spec = False,
         unfinished = True,
@@ -182,19 +196,27 @@ CHECKS = {
     # The matched groups' drops at the block's typical DC state, which the
     # symmetry test takes (decisions/verification.md, "The symmetry test
     # compares the members of matched groups, ..."): a check of its own,
-    # as they alone read a DC state, which a spec may refuse.
+    # as they alone read a DC state, which a spec may refuse, with an opt-out
+    # of its own, as a spec that declares activities alone needs it.
     "drops": struct(
         figure = False,
         layout = True,
         opt_out = True,
+        opt_out_follows = "",
         deck = False,
         spec = False,
         unfinished = False,
     ),
+    # The current in the layout's wires and cuts against the PDK's limits,
+    # at the DC states and over the activities that its pool simulates
+    # (ledare/signoff/electromigration): an item is a net and a layer, "vdd:
+    # m3". Its opt-out, where nothing declares a DC state or an activity,
+    # is every check's that reads its pool.
     "electromigration": struct(
         figure = True,
         layout = True,
         opt_out = True,
+        opt_out_follows = "",
         deck = False,
         spec = False,
         unfinished = False,
@@ -212,6 +234,7 @@ CHECKS = {
         figure = False,
         layout = True,
         opt_out = False,
+        opt_out_follows = "",
         deck = False,
         spec = False,
         unfinished = False,
@@ -220,11 +243,12 @@ CHECKS = {
     # (ledare/signoff/high_voltage_wells/high_voltage_wells.py): a hazard of the
     # catalogue that Ledare's check answers, a rule, which reads the drawn
     # cell and the DC states that the electromigration check's pool
-    # simulates, so a target opts out of it as of `voltages`.
+    # simulates, whose opt-out is the electromigration check's.
     "high_voltage_wells": struct(
         figure = False,
         layout = True,
         opt_out = True,
+        opt_out_follows = "electromigration",
         deck = False,
         spec = False,
         unfinished = False,
@@ -235,12 +259,14 @@ CHECKS = {
     # over the activities that the electromigration check's pool simulates
     # (ledare/signoff/hot_carriers/hot_carriers.py): a hazard of the catalogue
     # that Ledare's check answers by its estimates, an item a device and a
-    # finding, "M3: V_DS", by the worst ratio, which a target opts out of as
-    # of `voltages`. A guideline, so a listed shortfall is a trade-off.
+    # finding, "M3: V_DS", by the worst ratio, whose opt-out is the
+    # electromigration check's. A guideline, so a listed shortfall is a
+    # trade-off.
     "hot_carriers": struct(
         figure = True,
         layout = True,
         opt_out = True,
+        opt_out_follows = "electromigration",
         deck = False,
         spec = False,
         unfinished = False,
@@ -256,6 +282,7 @@ CHECKS = {
         figure = True,
         layout = True,
         opt_out = False,
+        opt_out_follows = "",
         deck = False,
         spec = False,
         unfinished = False,
@@ -266,6 +293,7 @@ CHECKS = {
         figure = False,
         layout = True,
         opt_out = False,
+        opt_out_follows = "",
         deck = False,
         spec = False,
         unfinished = False,
@@ -283,6 +311,7 @@ CHECKS = {
         figure = True,
         layout = True,
         opt_out = False,
+        opt_out_follows = "",
         deck = False,
         spec = False,
         unfinished = False,
@@ -291,12 +320,13 @@ CHECKS = {
     # guideline beside `poly_currents`' figure (GF180MCU's 5.3 item 4),
     # which the same code holds in an action and a test of their own: a
     # hazard of the catalogue, an item a net, by the worst ratio of the
-    # width to its narrowest such run, which a target opts out of as of
-    # `poly_currents`. A guideline, so a listed shortfall is a trade-off.
+    # width to its narrowest such run, whose opt-out is the electromigration
+    # check's. A guideline, so a listed shortfall is a trade-off.
     "narrow_poly": struct(
         figure = True,
         layout = True,
         opt_out = True,
+        opt_out_follows = "electromigration",
         deck = False,
         spec = False,
         unfinished = False,
@@ -306,12 +336,13 @@ CHECKS = {
     # simulates, poly meshed in each net's network
     # (ledare/signoff/poly_currents/poly_currents.py, GF180MCU's PL.10): a
     # hazard of the catalogue that Ledare's check answers, an item a net,
-    # by its worst run's ratio, which a target opts out of as of
-    # `resistor_currents`.
+    # by its worst run's ratio, whose opt-out is the electromigration
+    # check's.
     "poly_currents": struct(
         figure = True,
         layout = True,
         opt_out = True,
+        opt_out_follows = "electromigration",
         deck = False,
         spec = False,
         unfinished = False,
@@ -323,6 +354,7 @@ CHECKS = {
         figure = False,
         layout = True,
         opt_out = False,
+        opt_out_follows = "",
         deck = False,
         spec = True,
         unfinished = True,
@@ -331,13 +363,13 @@ CHECKS = {
     # the PDK prefers, a guideline beside `resistor_currents`' figure
     # (SKY130's "preferred use" of res_high_po), which the same code holds
     # in an action and a test of their own: a hazard of the catalogue, an
-    # item a resistor, which a target opts out of as of
-    # `resistor_currents`. A guideline, so a listed shortfall is a
-    # trade-off.
+    # item a resistor, whose opt-out is the electromigration check's. A
+    # guideline, so a listed shortfall is a trade-off.
     "preferred_resistor_currents": struct(
         figure = True,
         layout = True,
         opt_out = True,
+        opt_out_follows = "electromigration",
         deck = False,
         spec = False,
         unfinished = False,
@@ -352,6 +384,7 @@ CHECKS = {
         figure = False,
         layout = True,
         opt_out = False,
+        opt_out_follows = "",
         deck = False,
         spec = False,
         unfinished = False,
@@ -359,12 +392,13 @@ CHECKS = {
     # Each resistor's current per um of its width against the PDK's figure,
     # at the DC states that the electromigration check's pool simulates
     # (ledare/signoff/resistor_currents/resistor_currents.py): a hazard of the
-    # catalogue that Ledare's check answers, which a target opts out of as
-    # of `voltages`.
+    # catalogue that Ledare's check answers, whose opt-out is the
+    # electromigration check's.
     "resistor_currents": struct(
         figure = True,
         layout = True,
         opt_out = True,
+        opt_out_follows = "electromigration",
         deck = False,
         spec = False,
         unfinished = False,
@@ -380,6 +414,7 @@ CHECKS = {
         figure = False,
         layout = True,
         opt_out = False,
+        opt_out_follows = "",
         deck = False,
         spec = False,
         unfinished = False,
@@ -396,6 +431,7 @@ CHECKS = {
         figure = False,
         layout = True,
         opt_out = False,
+        opt_out_follows = "",
         deck = False,
         spec = False,
         unfinished = False,
@@ -416,6 +452,7 @@ CHECKS = {
         figure = True,
         layout = True,
         opt_out = False,
+        opt_out_follows = "",
         deck = False,
         spec = False,
         unfinished = False,
@@ -426,6 +463,7 @@ CHECKS = {
         figure = False,
         layout = True,
         opt_out = False,
+        opt_out_follows = "",
         deck = False,
         spec = False,
         unfinished = False,
@@ -442,6 +480,7 @@ CHECKS = {
         figure = True,
         layout = True,
         opt_out = False,
+        opt_out_follows = "",
         deck = False,
         spec = False,
         unfinished = False,
@@ -458,6 +497,7 @@ CHECKS = {
         figure = True,
         layout = True,
         opt_out = False,
+        opt_out_follows = "",
         deck = False,
         spec = False,
         unfinished = True,
@@ -473,21 +513,24 @@ CHECKS = {
         figure = False,
         layout = True,
         opt_out = False,
+        opt_out_follows = "",
         deck = False,
         spec = False,
         unfinished = False,
     ),
     # The voltages across each device's terminals against the PDK's
     # figures, at the use's supplies (ledare/signoff/voltages/voltages.py):
-    # a hazard of the catalogue that Ledare's check answers, which a target
-    # with nothing that declares a DC state or an activity opts out of, as
-    # its use states no lifetime. An item is the node that puts what falls
-    # short over its figure and the cause, or, where no node does, a device
-    # and a quantity, or a class and its supply.
+    # a hazard of the catalogue that Ledare's check answers, whose opt-out,
+    # where nothing declares a DC state or an activity, as its use then
+    # states no lifetime, is the electromigration check's. An item is the
+    # node that puts what falls short over its figure and the cause, or,
+    # where no node does, a device and a quantity, or a class and its
+    # supply.
     "voltages": struct(
         figure = True,
         layout = True,
         opt_out = True,
+        opt_out_follows = "electromigration",
         deck = False,
         spec = False,
         unfinished = False,
@@ -504,6 +547,7 @@ CHECKS = {
         figure = False,
         layout = True,
         opt_out = False,
+        opt_out_follows = "",
         deck = False,
         spec = False,
         unfinished = False,

@@ -1,12 +1,21 @@
 """Tests of what the tests of the checks that read the electromigration
 check's pool share of their verdicts (pool_reading.py), on reports made up
 for them: what a target lists for a check, and the verdict on its opt-out,
-of one check, and, of each check whose subject a block may lack, by the
-check's own verdict, the opt-out of a block without it. Each check's own
-test holds its key and what it reads."""
+the electromigration check's, which each other check of the pool follows,
+of that check and of one that follows it, and, of each check whose subject
+a block may lack, by the check's own verdict, the opt-out of a block
+without it; and that the checks that follow it are those that `CHECKS`
+(ledare/listing.bzl) says follow it, which BUILD.bazel passes, each
+`--follows=<check>|<followed>`. Each check's own test holds its key and
+what it reads.
+
+Usage: pool_reading_test.py [--follows=<check>|<followed> ...]
+"""
 
 from __future__ import annotations
 
+import argparse
+import sys
 import tempfile
 import unittest
 from collections.abc import Callable
@@ -31,6 +40,8 @@ from ledare.signoff.resistor_currents import (
 from ledare.signoff.voltages import voltages_reading, voltages_report_pb2
 
 TARGET = "//t:block"
+
+ARGS = argparse.Namespace(follows=[])
 
 
 class ListingTest(unittest.TestCase):
@@ -68,6 +79,33 @@ class ListingTest(unittest.TestCase):
                 pool_reading.read([f"electromigration|{em_path}"], "voltages")
 
 
+class FollowsTest(unittest.TestCase):
+    def test_the_checks_of_the_pool_follow_the_electromigration_opt_out(
+        self,
+    ) -> None:
+        """Every check that follows another's opt-out in `CHECKS` follows
+        `OPT_OUT`, as this module's verdict says, and those that do are the
+        checks that read its pool beside it, whose verdicts this module
+        holds the opt-out of."""
+        followed = dict(argument.split("|", 1) for argument in ARGS.follows)
+        self.assertEqual(set(followed.values()), {pool_reading.OPT_OUT})
+        self.assertEqual(
+            sorted(followed),
+            sorted(
+                {
+                    diode_bias_reading.CHECK,
+                    high_voltage_wells_reading.CHECK,
+                    hot_carriers_reading.CHECK,
+                    poly_currents_reading.CHECK,
+                    poly_currents_reading.NARROW,
+                    resistor_currents_reading.CHECK,
+                    resistor_currents_reading.PREFERRED,
+                    voltages_reading.CHECK,
+                }
+            ),
+        )
+
+
 def _report(
     declared: list[str] | None = None, no_activity: str = ""
 ) -> voltages_report_pb2.VoltagesReport:
@@ -80,24 +118,39 @@ def _report(
     )
 
 
-def _problem(report: voltages_report_pb2.VoltagesReport, no_check: str) -> str | None:
+def _problem(
+    report: voltages_report_pb2.VoltagesReport,
+    no_check: str,
+    check: str = "voltages",
+) -> str | None:
     return pool_reading.opt_out_problem(
-        report, "voltages", "its nets", target=TARGET, no_check=no_check
+        report, check, "its nets", target=TARGET, no_check=no_check
     )
 
 
 class OptOutTest(unittest.TestCase):
-    """The opt-out, required where the spec declares nothing and refused
-    where it declares something, named by the check's key."""
+    """The opt-out, the electromigration check's, required where the spec
+    declares nothing and refused where it declares something, of that
+    check and of one that follows it, named by the electromigration
+    check's key."""
 
     def test_refused_where_the_spec_declares_a_hook(self) -> None:
         declaring = _report(["the DC state typical"])
         self.assertEqual(
+            _problem(declaring, "logic", pool_reading.OPT_OUT),
+            "//t:block's unchecked names electromigration ('logic'), but its "
+            "spec declares the DC state typical, at which the check reads its "
+            "nets: remove it from its exceptions file, or, where the file's "
+            "other targets keep it, narrow its entry's `target` to them",
+        )
+        self.assertIsNone(_problem(declaring, "", pool_reading.OPT_OUT))
+        self.assertEqual(
             _problem(declaring, "logic"),
-            "//t:block's unchecked names voltages ('logic'), but its spec "
-            "declares the DC state typical, at which the check reads its nets: "
-            "remove it from its exceptions file, or, where the file's other "
-            "targets keep it, narrow its entry's `target` to them",
+            "//t:block's unchecked names electromigration ('logic'), which the "
+            "voltages check follows, but its spec declares the DC state "
+            "typical, at which the voltages check reads its nets: remove it "
+            "from its exceptions file, or, where the file's other targets keep "
+            "it, narrow its entry's `target` to them",
         )
         self.assertIsNone(_problem(declaring, ""))
 
@@ -107,8 +160,17 @@ class OptOutTest(unittest.TestCase):
             "//t:block has a spec that declares no DC state and no activity "
             "(no_operating_point='clocked', no_activity='idle'), so the "
             "voltages check has nothing to read: its target says so, with why, "
-            'in its exceptions file: unchecked { check: "voltages" target: "block" '
-            'why: "<why>" }',
+            "in its exceptions file, by the electromigration check's opt-out, "
+            "which the voltages check follows: "
+            'unchecked { check: "electromigration" target: "block" why: "<why>" }',
+        )
+        self.assertEqual(
+            _problem(_report(no_activity="idle"), "", pool_reading.OPT_OUT),
+            "//t:block has a spec that declares no DC state and no activity "
+            "(no_operating_point='clocked', no_activity='idle'), so the "
+            "electromigration check has nothing to read: its target says so, "
+            "with why, in its exceptions file: "
+            'unchecked { check: "electromigration" target: "block" why: "<why>" }',
         )
         problem = _problem(_report(), "")
         assert problem is not None
@@ -117,8 +179,9 @@ class OptOutTest(unittest.TestCase):
 
     def test_waived_where_the_pdk_answers_the_hazard_unchecked(self) -> None:
         """Not required, as the line is the PDK's, whatever the target lists,
-        though allowed; still refused where the spec declares a hook, and
-        where the block has none of what the check holds."""
+        though allowed, as the electromigration check needs it; still
+        refused where the spec declares a hook, and no concern of the
+        check's where the block has none of what it holds."""
 
         def problem(
             report: voltages_report_pb2.VoltagesReport, no_check: str, absent: str = ""
@@ -137,7 +200,7 @@ class OptOutTest(unittest.TestCase):
         self.assertIsNone(problem(_report(), ""))
         self.assertIsNone(problem(_report(), "why"))
         self.assertIsNotNone(problem(_report(["the DC state typical"]), "why"))
-        self.assertIsNotNone(problem(_report(), "why", absent="device"))
+        self.assertIsNone(problem(_report(), "why", absent="device"))
 
     def test_the_verdict_where_the_opt_out_decides_it(self) -> None:
         """A wrong opt-out fails whatever was measured; a right one marks the
@@ -145,11 +208,14 @@ class OptOutTest(unittest.TestCase):
         neither, the check's findings decide."""
 
         def verdict(
-            report: voltages_report_pb2.VoltagesReport, no_check: str, listed: list[str]
+            report: voltages_report_pb2.VoltagesReport,
+            no_check: str,
+            listed: list[str],
+            check: str = "voltages",
         ) -> list[str] | None:
             return pool_reading.opt_out_verdict(
                 report,
-                "voltages",
+                check,
                 "its nets",
                 target=TARGET,
                 no_check=no_check,
@@ -157,8 +223,11 @@ class OptOutTest(unittest.TestCase):
             )
 
         declaring = _report(["the DC state typical"])
+        refused = verdict(declaring, "logic", ["vdd: m1"], pool_reading.OPT_OUT)
+        self.assertEqual(refused, [_problem(declaring, "logic", pool_reading.OPT_OUT)])
         refused = verdict(declaring, "logic", ["M1: V_GS"])
         self.assertEqual(refused, [_problem(declaring, "logic")])
+        self.assertEqual(declaring.unchecked, "")
         self.assertIsNone(verdict(declaring, "", ["M1: V_GS"]))
         bare = _report()
         self.assertEqual(
@@ -171,43 +240,41 @@ class OptOutTest(unittest.TestCase):
         self.assertEqual(bare.unchecked, "a test block")
         self.assertEqual(verdict(bare, "a test block", []), [])
 
-    def test_refused_where_the_block_has_none_of_what_the_check_holds(
+    def test_no_concern_where_the_block_has_none_of_what_the_check_holds(
         self,
     ) -> None:
         """Whatever the spec declares, or without one: no opt-out is needed,
-        one is refused, and so is every entry, as nothing is at risk."""
+        the electromigration check's changes nothing, and every entry is
+        refused, as nothing is at risk."""
         for declared in ([], ["the DC state typical"]):
-            report = _report(declared)
-            self.assertIsNone(
-                pool_reading.opt_out_problem(
-                    report,
-                    "voltages",
-                    "its nets",
-                    target=TARGET,
-                    no_check="",
-                    absent="device",
+            for no_check in ("", "a test block"):
+                report = _report(declared)
+                self.assertIsNone(
+                    pool_reading.opt_out_problem(
+                        report,
+                        "voltages",
+                        "its nets",
+                        target=TARGET,
+                        no_check=no_check,
+                        absent="device",
+                    )
                 )
-            )
-            self.assertEqual(
-                pool_reading.opt_out_verdict(
-                    report,
-                    "voltages",
-                    "its nets",
-                    target=TARGET,
-                    no_check="a test block",
-                    listed=["M1: V_GS"],
-                    absent="device",
-                ),
-                [
-                    "the target lists M1: V_GS for voltages, but block has no "
-                    "device on sky130A: remove it",
-                    "//t:block's unchecked names voltages ('a test block'), but "
-                    "block has no device, which the check would hold: remove it "
-                    "from its exceptions file, or, where the file's other "
-                    "targets keep it, narrow its entry's `target` to them",
-                ],
-            )
-            self.assertEqual(report.unchecked, "")
+                self.assertEqual(
+                    pool_reading.opt_out_verdict(
+                        report,
+                        "voltages",
+                        "its nets",
+                        target=TARGET,
+                        no_check=no_check,
+                        listed=["M1: V_GS"],
+                        absent="device",
+                    ),
+                    [
+                        "the target lists M1: V_GS for voltages, but block has no "
+                        "device on sky130A: remove it",
+                    ],
+                )
+                self.assertEqual(report.unchecked, "")
         # A PDK that answers the hazard unchecked leaves its reason.
         unanswered = _report()
         unanswered.unchecked = "sky130A answers it unchecked: none"
@@ -217,7 +284,7 @@ class OptOutTest(unittest.TestCase):
                 "voltages",
                 "its nets",
                 target=TARGET,
-                no_check="",
+                no_check="a test block",
                 listed=[],
                 absent="device",
             ),
@@ -228,7 +295,8 @@ class OptOutTest(unittest.TestCase):
 
 # A check's verdict on a report of a block on sky130A with `held` of what
 # the check holds, whose spec declares `declared`, where the target's
-# `unchecked` names the check for `no_check`.
+# `unchecked` names the electromigration check, which the check follows,
+# for `no_check`.
 _Verdict = Callable[[int, list[str], str], list[str]]
 
 _TAKEN = listing.Taken({}, {}, {})
@@ -237,26 +305,27 @@ _TAKEN = listing.Taken({}, {}, {})
 class SubjectTest(unittest.TestCase):
     """Of each check whose subject a block may lack, by the check's own
     verdict: a block without it, whatever its spec declares or without
-    one, passes without an opt-out and refuses one; a block with it whose
-    spec declares nothing needs one, as before."""
+    one, passes, the electromigration check's opt-out or none; a block with
+    it needs that opt-out where its spec declares nothing, and refuses it
+    where it declares a hook, as before."""
 
-    def _holds(self, check: str, subject: str, verdict: _Verdict) -> None:
+    def _holds(self, check: str, verdict: _Verdict) -> None:
         for declared in ([], ["the DC state typical"]):
             self.assertEqual(verdict(0, declared, ""), [])
-            (refused,) = verdict(0, declared, "a test block")
-            self.assertEqual(
-                refused,
-                f"//t:block's unchecked names {check} ('a test block'), but "
-                f"block has no {subject}, which the check would hold: remove it "
-                "from its exceptions file, or, where the file's other targets "
-                "keep it, narrow its entry's `target` to them",
-            )
+            self.assertEqual(verdict(0, declared, "a test block"), [])
         (needed,) = verdict(1, [], "")
+        self.assertIn(f"which the {check} check follows", needed)
         self.assertIn(
-            f'unchecked {{ check: "{check}" target: "block" why: "<why>" }}',
+            'unchecked { check: "electromigration" target: "block" why: "<why>" }',
             needed,
         )
         self.assertEqual(verdict(1, [], "a test block"), [])
+        (refused,) = verdict(1, ["the DC state typical"], "a test block")
+        self.assertIn(
+            f"unchecked names electromigration ('a test block'), which the "
+            f"{check} check follows",
+            refused,
+        )
 
     def test_mosfets(self) -> None:
         def verdict(held: int, declared: list[str], no_check: str) -> list[str]:
@@ -265,7 +334,7 @@ class SubjectTest(unittest.TestCase):
             )
             return hot_carriers_reading.judge(report, TARGET, no_check, {}, _TAKEN)
 
-        self._holds("hot_carriers", "MOSFET", verdict)
+        self._holds("hot_carriers", verdict)
 
     def test_resistors(self) -> None:
         for check in (
@@ -283,7 +352,7 @@ class SubjectTest(unittest.TestCase):
                     report, TARGET, no_check, {}, check
                 )
 
-            self._holds(check, "resistor", verdict)
+            self._holds(check, verdict)
 
     def test_n_wells(self) -> None:
         def verdict(held: int, declared: list[str], no_check: str) -> list[str]:
@@ -292,7 +361,7 @@ class SubjectTest(unittest.TestCase):
             )
             return high_voltage_wells_reading.judge(report, TARGET, no_check, {})
 
-        self._holds("high_voltage_wells", "n-well", verdict)
+        self._holds("high_voltage_wells", verdict)
 
     def test_poly(self) -> None:
         for check in (poly_currents_reading.CHECK, poly_currents_reading.NARROW):
@@ -307,7 +376,7 @@ class SubjectTest(unittest.TestCase):
                     report, TARGET, no_check, {}, check, _TAKEN
                 )
 
-            self._holds(check, "poly", verdict)
+            self._holds(check, verdict)
 
     def test_devices(self) -> None:
         def verdict(held: int, declared: list[str], no_check: str) -> list[str]:
@@ -316,7 +385,7 @@ class SubjectTest(unittest.TestCase):
             )
             return voltages_reading.judge(report, TARGET, no_check, {})
 
-        self._holds("voltages", "device", verdict)
+        self._holds("voltages", verdict)
 
     def test_diodes(self) -> None:
         def verdict(held: int, declared: list[str], no_check: str) -> list[str]:
@@ -325,8 +394,11 @@ class SubjectTest(unittest.TestCase):
             )
             return diode_bias_reading.judge(report, TARGET, no_check, {}, _TAKEN)
 
-        self._holds("diode_bias", "diode", verdict)
+        self._holds("diode_bias", verdict)
 
 
 if __name__ == "__main__":
-    unittest.main()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--follows", action="append", default=[])
+    ARGS, rest = parser.parse_known_args()
+    unittest.main(argv=sys.argv[:1] + rest)

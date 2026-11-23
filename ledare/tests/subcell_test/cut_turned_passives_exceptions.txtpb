@@ -8,33 +8,3 @@ unchecked {
   why: "a fixture of passives in subcells turned a quarter, which simulates "
        "nothing: its spec declares no DC state and no activity"
 }
-
-unchecked {
-  check: "voltages"
-  why: "a fixture of passives in subcells turned a quarter, which simulates "
-       "nothing: its spec declares no DC state and no activity"
-}
-
-unchecked {
-  check: "resistor_currents"
-  why: "a fixture of passives in subcells turned a quarter, which simulates "
-       "nothing: its spec declares no DC state and no activity"
-}
-
-unchecked {
-  check: "poly_currents"
-  why: "a fixture of passives in subcells turned a quarter, which simulates "
-       "nothing: its spec declares no DC state and no activity"
-}
-
-unchecked {
-  check: "preferred_resistor_currents"
-  why: "a fixture of passives in subcells turned a quarter, which simulates "
-       "nothing: its spec declares no DC state and no activity"
-}
-
-unchecked {
-  check: "narrow_poly"
-  why: "a fixture of passives in subcells turned a quarter, which simulates "
-       "nothing: its spec declares no DC state and no activity"
-}

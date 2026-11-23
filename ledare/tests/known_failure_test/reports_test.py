@@ -47,12 +47,10 @@ _SYMMETRY = [
 _NO_DROPS = (
     "a test block, whose spec refuses DC states, with $ and | and ' in its reason too"
 )
+# The electromigration check's opt-out, which the extraction gives the file
+# of each check that follows it, as the voltage check's.
 _NO_ELECTROMIGRATION = (
     "a test block, whose spec refuses DC states, with $ and | and ' in its reason"
-)
-_NO_VOLTAGES = (
-    "a test block, whose spec refuses DC states and activities, with $ and | "
-    "and ' in its reason as well"
 )
 
 # As in unfinished_exceptions.txtpb: what the unfinished block lists on
@@ -251,8 +249,9 @@ class ReportsTest(unittest.TestCase):
 
     def test_voltages(self) -> None:
         """The block's spec declares no DC state and no activity, which the
-        report says, so the test requires its opt-out, which every entry
-        then names nothing of."""
+        report says, so the test requires its opt-out, the electromigration
+        check's, which it follows, and which every entry then names nothing
+        of."""
 
         def test(
             *, known: Sequence[str] = (), unchecked: Sequence[str] = ()
@@ -265,14 +264,14 @@ class ReportsTest(unittest.TestCase):
                 *_listed_args(known=known, unchecked=unchecked),
             )
 
-        code, printed = test(unchecked=[f"voltages|{_NO_VOLTAGES}"])
+        code, printed = test(unchecked=[f"voltages|{_NO_ELECTROMIGRATION}"])
         self.assertEqual(code, 0, printed)
-        self.assertIn(f"unchecked: {_NO_VOLTAGES}", printed)
+        self.assertIn(f"unchecked: {_NO_ELECTROMIGRATION}", printed)
         code, printed = test()
         self.assertEqual(code, 1, printed)
         self.assertIn("so the voltages check has nothing to read", printed)
         code, printed = test(
-            unchecked=[f"voltages|{_NO_VOLTAGES}"],
+            unchecked=[f"voltages|{_NO_ELECTROMIGRATION}"],
             known=["voltages|M1: V_GS|1.2|why"],
         )
         self.assertEqual(code, 1, printed)
@@ -283,9 +282,10 @@ class ReportsTest(unittest.TestCase):
     def test_the_checks_beside_the_voltage_check(self) -> None:
         """The resistor current test, its guideline's and the high-voltage
         wells', which read the pool as the voltage test does, of a block
-        without a resistor or an n-well: though its spec declares
-        no DC state and no activity, each passes without an opt-out, and
-        refuses one, and an entry, as nothing is at risk."""
+        without a resistor or an n-well: though its spec declares no DC
+        state and no activity, each passes without an opt-out, and with the
+        electromigration check's, which each follows, and refuses an entry,
+        as nothing is at risk."""
         for check, item, subject in (
             ("resistor_currents", "R1|1.2", "resistor"),
             ("preferred_resistor_currents", "R1|1.2", "resistor"),
@@ -309,9 +309,8 @@ class ReportsTest(unittest.TestCase):
 
                 code, printed = test()
                 self.assertEqual(code, 0, printed)
-                code, printed = test(unchecked=[f"{check}|{_NO_VOLTAGES}"])
-                self.assertEqual(code, 1, printed)
-                self.assertIn(f"has no {subject}, which the check would hold", printed)
+                code, printed = test(unchecked=[f"{check}|{_NO_ELECTROMIGRATION}"])
+                self.assertEqual(code, 0, printed)
                 code, printed = test(known=[f"{check}|{item}|why"])
                 self.assertEqual(code, 1, printed)
                 self.assertIn(f"has no {subject} on gf180mcuD: remove it", printed)

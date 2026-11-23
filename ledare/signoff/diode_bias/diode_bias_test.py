@@ -379,7 +379,8 @@ class DeclineTest(unittest.TestCase):
 
     def test_an_opt_out(self) -> None:
         """A block whose spec declares a DC state can't opt out; one whose
-        spec declares nothing must, and the check measures nothing."""
+        spec declares nothing must, by the electromigration check's opt-out,
+        which the check follows, and the check measures nothing."""
         (refused,) = _judge(self._over(), no_check="no figure")
         self.assertIn("but its spec declares the DC state midway", refused)
 
@@ -397,15 +398,15 @@ class DeclineTest(unittest.TestCase):
         self.assertIn("its spec declares no DC state and no activity", idle.unchecked)
         (needed,) = _judge(idle)
         self.assertIn(
-            'unchecked { check: "diode_bias" target: "protected" why: "<why>" }',
+            'unchecked { check: "electromigration" target: "protected" why: "<why>" }',
             needed,
         )
         self.assertEqual(_judge(idle, no_check="idle by design"), [])
 
     def test_a_block_without_a_diode(self) -> None:
         """The electromigration tests' inverter has no diode: nothing is at
-        risk, so the check reads nothing, its test passes, and an opt-out
-        or an entry is refused."""
+        risk, so the check reads nothing, its test passes, the
+        electromigration check's opt-out or none, and an entry is refused."""
 
         def unread(
             spec: Spec[Any, Any], conditions: Sequence[Condition]
@@ -417,8 +418,7 @@ class DeclineTest(unittest.TestCase):
         self.assertEqual(list(report.findings), [])
         self.assertEqual(_judge(report), [])
         self.assertIn("  No diode", diode_bias_reading.summary(report))
-        (opted,) = _judge(report, no_check="no diode")
-        self.assertIn("has no diode, which the check would hold", opted)
+        self.assertEqual(_judge(report, no_check="no diode"), [])
         (listed,) = _judge(report, {"D1": listing.Entry("why", 1.0)})
         self.assertIn("has no diode on gf180mcuD: remove it", listed)
 

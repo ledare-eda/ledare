@@ -1,25 +1,25 @@
 """The voltage test's verdict on its check's report, from the report alone
-(`judge`): its target's opt-out, which must say what the spec declares
-(signoff/pool_reading.py's `opt_out_verdict`, as the other checks that
-read the
-electromigration check's pool hold theirs); what kept the check from
-measuring (`error`); the target's own figures for its devices'
+(`judge`): its target's opt-out, the electromigration check's, which it
+follows, which must say what the spec declares where the block has what the
+check holds (signoff/pool_reading.py's `opt_out_verdict`, as the other
+checks that read the electromigration check's pool hold it); what kept the
+check from measuring (`error`); the target's own figures for its devices'
 transients by class, in place of the figures that hold them at DC, each a
 peak and a duty cycle, which an item over its DC figure over a period meets
 or doesn't, and which is refused where it holds nothing (`own_figures`);
-and, strict both ways, an item over its figure, at the
-DC states and over the activities' periods alike, that no entry of a node
-that covers it (`coverage`) for the cause that puts it there, "fn:
-overshoot", accepts in the target's `known_violations` for the check, or,
-where no node puts it there, no entry of its item, "M3: V_GS" or "core:
-supply" (ledare/listing.py), and an entry that covers nothing, no longer
-falls short or names nothing that the check holds to a figure
-(`known_problems`); the report for people, its items over their figures by
-the nodes that cover them (`summary`); and what the target would list to
-accept what it doesn't, ready to paste (`to_list`). Apart from the
-action's program, voltages_main.py, so that an edit of how the test judges
-reruns no action (decisions/verification.md, "No action's program contains
-a test's judging code")."""
+and, strict both ways, an item over its figure, at the DC states and over
+the activities' periods alike, that no entry of a node that covers it
+(`coverage`) for the cause that puts it there, "fn: overshoot", accepts in
+the target's `known_violations` for the check, or, where no node puts it
+there, no entry of its item, "M3: V_GS" or "core: supply"
+(ledare/listing.py), and an entry that covers nothing, no longer falls short
+or names nothing that the check holds to a figure (`known_problems`); the
+report for people, its items over their figures by the nodes that cover them
+(`summary`); and what the target would list to accept what it doesn't, ready
+to paste (`to_list`). Apart from the action's program, voltages_main.py, so
+that an edit of how the test judges reruns no action
+(decisions/verification.md, "No action's program contains a test's judging
+code")."""
 
 from __future__ import annotations
 
@@ -43,9 +43,8 @@ CHECK = "voltages"
 READS = "its devices' terminals' voltages"
 
 # What the check holds, as its failures name it: a block without one has
-# nothing at risk, and its test refuses an opt-out
-# (signoff/pool_reading.py's
-# `opt_out_problem`).
+# nothing at risk, and its test needs no opt-out
+# (signoff/pool_reading.py's `opt_out_problem`).
 SUBJECT = "device"
 
 # What a kind of figures is, for people, as the test and the sign-off table
@@ -706,15 +705,16 @@ def judge(
     known: Mapping[str, listing.Entry],
 ) -> list[str]:
     """What fails `report`, which `target`'s action wrote, from the report
-    alone: its target's opt-out (`no_check`, why its `unchecked` names the
-    check), refused where the block has no device (`SUBJECT`), must else
-    say what the spec declares, failing it whatever was measured, and a
-    listed item is stale where the check measures nothing
-    (`pool_reading.opt_out_verdict`); what kept the check from measuring
-    (`error`); and a shortfall must be what `known` lists, the target's
-    entries of `known_violations` for the check (`known_problems`). It
-    marks `report` as the target sees it: unchecked for the opt-out's
-    reason, and each listed item with its entry."""
+    alone: its target's opt-out (`no_check`, why the electromigration
+    check's `unchecked` entry, which it follows, says that the check has
+    nothing to read), no concern of its own where the block has no device
+    (`SUBJECT`), which must else say what the spec declares, failing it
+    whatever was measured, and a listed item is stale where the check
+    measures nothing (`pool_reading.opt_out_verdict`); what kept the check
+    from measuring (`error`); and a shortfall must be what `known` lists,
+    the target's entries of `known_violations` for the check
+    (`known_problems`). It marks `report` as the target sees it: unchecked
+    for the opt-out's reason, and each listed item with its entry."""
     verdict = pool_reading.opt_out_verdict(
         report,
         CHECK,

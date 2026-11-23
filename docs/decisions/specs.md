@@ -4651,22 +4651,23 @@ import, and ty checks a hook's signature and the keywords. A refusal is a fact
 of the circuit, not an excusal: a check that reads the hook fails unless its
 target opts out of the check (`unchecked`: the symmetry test's `drops` where it
 refuses DC states and a group asks for the drops, the electromigration test's
-where it refuses both). Both refusals stay, so that a block that is biased and
-also switches hard, as a charge pump is, can't skip the activity question. A
-block with a differential pair at its inputs also says which hooks hold each
-input above the other, or why its use holds neither (below, "A block with a
-differential pair at its inputs declares its steered states, ..."). *Rejected:*
-`Spec.operating_point`, a method of the base class that returned None unless a
-spec overrode it (a misnamed override defined a method that nothing called, and
-the drops went unchecked); keeping it with a check that some spec overrides it
-(a misnamed override is still a new method); a default refusal (the omission
-that the rule is for); refusals in `ledare_block` (they describe the circuit;
-opting out of a check is the use's); the refusal as a class decorator (Python
-calls `__init_subclass__` before it applies one, so seeing it needs frame
-inspection); a lone state typical without its mark, or states read from a helper
-base (a default that decides where the drops are taken, or a hook that no line
-of the spec declares); inferring that a block switches from its `CLOCK` ports (a
-charge pump's `UP` and `DN`, and an inverter's input, are signal ports).
+where it refuses both, which every check that reads its simulations follows).
+Both refusals stay, so that a block that is biased and also switches hard, as a
+charge pump is, can't skip the activity question. A block with a differential
+pair at its inputs also says which hooks hold each input above the other, or why
+its use holds neither (below, "A block with a differential pair at its inputs
+declares its steered states, ..."). *Rejected:* `Spec.operating_point`, a method
+of the base class that returned None unless a spec overrode it (a misnamed
+override defined a method that nothing called, and the drops went unchecked);
+keeping it with a check that some spec overrides it (a misnamed override is
+still a new method); a default refusal (the omission that the rule is for);
+refusals in `ledare_block` (they describe the circuit; opting out of a check is
+the use's); the refusal as a class decorator (Python calls `__init_subclass__`
+before it applies one, so seeing it needs frame inspection); a lone state
+typical without its mark, or states read from a helper base (a default that
+decides where the drops are taken, or a hook that no line of the spec declares);
+inferring that a block switches from its `CLOCK` ports (a charge pump's `UP` and
+`DN`, and an inverter's input, are signal ports).
 
 **A spec's typical DC state is where the symmetry test takes the drops.** Each
 state's testbench places the block under test once, at inputs that its tests use
