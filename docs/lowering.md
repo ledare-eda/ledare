@@ -1268,8 +1268,9 @@ states how far its decks' bottom plate reaches (`plate_reach_nm`, gf180mcuD's
 1.06 µm), the proof holds every routed shape of the plate's layer the
 capacitor's space from the plate so grown, within the metal drawn before the
 routing that touches it, the plate's own net's and one conductor with it too,
-but a segment that runs on from a leg out of the reach within the leg's width;
-so a via on the plate itself, or a pad within 1.2 µm of where a leg leaves the
+but a segment that runs on from a leg out of the reach within the leg's width,
+and the room of each end pad on that layer as it holds a pad; so a via on the
+plate itself, or a pad or its room within 1.2 µm of where a leg leaves the
 decks' plate, is refused, or steered off where an object holds the plate. A
 routed cut keeps a top plate's contact space where it is on the plate cut's GDS
 layer, gf180mcuD's via4 0.4 µm from FuseTop (MIMTM.5), and sky130A's via3 0.4 µm
@@ -1282,6 +1283,24 @@ Terminal windows and fixed-object bounds must describe the actual placed
 geometry. Inspect the finished cell and run the normal verification flow. A
 geometrically reflected route can still have unequal surroundings and
 parasitics.
+
+A limit of the end pads' rooms: the room that the lowering keeps for the end pad
+at a via's cut (decisions/routing.md, "The lowering keeps the room of the end
+pad ...") reads the line's end once, where G13 reads a cell's cuts up to four
+times, each reading among the pads that the earlier drew
+(`relaxed_rules.end_pads`): one of two cuts side by side on a pad reads the
+other's pad at its far station as the line, and pads past it. The room less its
+growth can then fall short of G13's pad by up to about 120 nm on each side, on
+gf180mcuD where G13's width pass can't widen the via's pad: a 280 nm m4 pad
+under two cuts is padded 400, then 520, then 640 nm about the cut, its room 430.
+A room that reads again as G13 does (the branch `t3/end-room-rereading-wip`)
+moved ten gf180mcuD blocks' layout goldens and left the folded cascode's decide
+pass past CP-SAT's work limit, so it waits for a decision of its own. Meanwhile
+G13 keeps the drawing sound: it draws no pad that the finished cell has no room
+for, skipping it with the reason that its outcome records, as beside a MIM
+capacitor's bottom plate as its decks grow it ("the MIM plate's space", !1133;
+decisions/layout_library.md, "A finished cell draws G13's wider metal lines
+..."), and the deck's DMF.5 rating reports the end left without its pad.
 
 A limit that a client meets: beside a row of cells the lowering offers a wire's
 side against the whole row alone, left, right, above or below it, so a wire

@@ -1004,8 +1004,8 @@ pub struct Candidating<'a> {
     /// The parts of the MIM capacitors' bottom plates as the decks grow
     /// them (`spacing::deck_plates`), each at its rectangle, held by the
     /// object that holds its shape, with the capacitor's space, which the
-    /// proof keeps every routed shape of its layer from, whatever its net
-    /// (`proofs::deck_plates_lacked`).
+    /// proof keeps every routed shape of its layer from, and every room of
+    /// an end pad on it, whatever its net (`proofs::deck_plates_lacked`).
     pub deck: &'a [(Footprint, i64)],
     /// The graph's vias, whose pads a candidate keeps from `deck`'s parts
     /// though the proof takes them as one conductor with the plate: a
@@ -1288,7 +1288,8 @@ fn order_candidates<S: Solver + Clone>(
     }
     // A MIM capacitor's bottom plate as the decks grow it: its space from
     // each part, whatever the net, but for a segment that the proof takes
-    // as one conductor with it, which may run on out of its reach.
+    // as one conductor with it, which may run on out of its reach; and from
+    // each room of an end pad on its layer, which never runs on.
     for (part, space) in given.deck {
         for a in routing.iter().filter(|a| a.layer == part.layer) {
             if !(given.one)(a, part) || given.vias.contains(&a.owner) {
@@ -1300,6 +1301,15 @@ fn order_candidates<S: Solver + Clone>(
                     (&a.layer, &part.layer),
                 )?;
             }
+        }
+        for a in rooms.iter().filter(|a| a.layer == part.layer) {
+            offer(
+                constraints,
+                a,
+                part,
+                Some(i128::from(*space)),
+                (&a.layer, &part.layer),
+            )?;
         }
     }
     // A shape drawn before the routing on the GDS layer of a routing
