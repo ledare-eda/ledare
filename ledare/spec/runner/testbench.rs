@@ -15,6 +15,8 @@
 //! valid, as `Netlist.build` validates one (`problems`), its pulses' times
 //! what ngspice simulates as they are written (`pulse_times_hold`).
 
+use std::collections::BTreeMap;
+
 use buffa::{EnumValue, Message, MessageField};
 use circuit_rust_proto::ledare::{
     Connection, CurrentSource, Device, IdealCapacitor, IdealInductor, IdealResistor, Instance,
@@ -66,19 +68,6 @@ pub fn built(
         .find(|found| found.name == package.top)
         .ok_or_else(|| format!("the block's package has no module {}", package.top))?;
     let ports: Vec<String> = top.ports.iter().map(|port| port.name.clone()).collect();
-    let mut pins = schematic_parser::PinNames::new();
-    for element in &fixture.elements {
-        let kind = kind(element).ok_or_else(|| format!("{name}'s {} has no kind", element.name))?;
-        let names = match kind {
-            ElementKind::Dut => ports.clone(),
-            other => other.pins().iter().map(|pin| pin.to_string()).collect(),
-        };
-        pins.insert(element.name.clone(), names);
-    }
-    // Its lines end as the checker parsed them (`file_drawing`).
-    let text = file_drawing::lines(&fixture.drawing.text);
-    let connectivity = schematic_parser::parse(&text, &pins)
-        .map_err(|error| format!("{file}: {name}'s drawing doesn't parse: {}", error.message))?;
     let ground = fixture.ground.name.as_str();
     let renamed = |net: &str| -> Result<String, String> {
         if net == ground {
@@ -93,24 +82,67 @@ pub fn built(
         Ok(net.to_string())
     };
     let mut nets: Vec<String> = Vec::new();
-    for label in &connectivity.labeled_nets {
-        nets.push(renamed(label)?);
+    let mut pin_nets: BTreeMap<(String, String), String> = BTreeMap::new();
+    if fixture.drawing.is_set() {
+        let mut pins = schematic_parser::PinNames::new();
+        for element in &fixture.elements {
+            let kind =
+                kind(element).ok_or_else(|| format!("{name}'s {} has no kind", element.name))?;
+            let names = match kind {
+                ElementKind::Dut => ports.clone(),
+                other => other.pins().iter().map(|pin| pin.to_string()).collect(),
+            };
+            pins.insert(element.name.clone(), names);
+        }
+        // Its lines end as the checker parsed them (`file_drawing`).
+        let text = file_drawing::lines(&fixture.drawing.text);
+        let connectivity = schematic_parser::parse(&text, &pins).map_err(|error| {
+            format!("{file}: {name}'s drawing doesn't parse: {}", error.message)
+        })?;
+        for label in &connectivity.labeled_nets {
+            nets.push(renamed(label)?);
+        }
+        for element in &fixture.elements {
+            let drawn = connectivity
+                .elements
+                .iter()
+                .find(|drawn| drawn.name == element.name)
+                .ok_or_else(|| format!("{file}: {} is not in {name}'s drawing", element.name))?;
+            for pin in &drawn.pins {
+                if let Some(net) = &pin.net {
+                    pin_nets.insert((element.name.clone(), pin.name.clone()), net.clone());
+                }
+            }
+        }
+    } else {
+        for element in &fixture.elements {
+            let _ =
+                kind(element).ok_or_else(|| format!("{name}'s {} has no kind", element.name))?;
+        }
+        let connectivity =
+            spec_format::resolve_geometry_fixture(fixture, &ports, true).map_err(|errors| {
+                let messages: Vec<String> = errors.into_iter().map(|e| e.message).collect();
+                format!(
+                    "{file}: {name}'s geometry fixture fails connectivity:\n  {}",
+                    messages.join("\n  ")
+                )
+            })?;
+        for net in connectivity.nets.keys() {
+            nets.push(renamed(net)?);
+        }
+        for (part, pins) in connectivity.pin_nets {
+            for (pin, net) in pins {
+                pin_nets.insert((part.clone(), pin), net);
+            }
+        }
     }
     let mut instances = Vec::new();
     let mut devices = Vec::new();
     let mut chains: Vec<Module> = Vec::new();
     for element in &fixture.elements {
-        let drawn = connectivity
-            .elements
-            .iter()
-            .find(|drawn| drawn.name == element.name)
-            .ok_or_else(|| format!("{file}: {} is not in {name}'s drawing", element.name))?;
         let mut on = |pin: &str| -> Result<String, String> {
-            let net = drawn
-                .pins
-                .iter()
-                .find(|found| found.name == pin)
-                .and_then(|found| found.net.as_deref())
+            let net = pin_nets
+                .get(&(element.name.clone(), pin.to_string()))
                 .ok_or_else(|| {
                     format!(
                         "{file}: pin {pin} of {}'s {} is not connected",

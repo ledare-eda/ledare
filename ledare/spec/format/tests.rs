@@ -467,7 +467,7 @@ fn a_call_takes_its_words_arguments() {
     assert_eq!(
         bench_with("ground = \"vss\",", "ground = \"vss\", earth = \"vss\","),
         [
-            "bench:13:21: fixture has no keyword earth: fixture's keywords are parameters, drawing, ground and elements"
+            "bench:13:21: fixture has no keyword earth: fixture's keywords are parameters, drawing, ground, elements, wires and labels"
         ]
     );
     assert_eq!(
@@ -2971,7 +2971,7 @@ fn a_doc_stands_last_on_each_entry_and_its_model_keeps_it() {
 
 #[test]
 fn a_doc_is_refused_off_an_entry_blank_or_before_another_keyword() {
-    let bench_entries = "a doc stands on an entry, fixture(...), an element and a measurement";
+    let bench_entries = "a doc stands on an entry, fixture(...), an element, wire(...), label(...) and a measurement";
     let spec_entries =
         "a doc stands on an entry, test(...), an expectation, dc_state(...) and activity(...)";
     assert_eq!(

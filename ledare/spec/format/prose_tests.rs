@@ -214,7 +214,7 @@ fn a_block_stands_where_prose_does_alone() {
     round_trips_bench(&read_bench(&tidy).expect("reads"));
     assert_eq!(
         refused(bench("\"\"\"a\"\"\"", "\"V\"", "\"DUT\"", "\"a\"")),
-        [not("ground, a net of the drawing,")]
+        [not("ground, a net of the fixture,")]
     );
     assert_eq!(
         refused(bench("\"a\"", "\"\"\"V\"\"\"", "\"DUT\"", "\"a\"")),

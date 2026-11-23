@@ -40,6 +40,7 @@ mod diagnostic;
 pub mod estimates;
 mod expression;
 pub mod formulas;
+mod geometry;
 mod names;
 mod print;
 mod prose;
@@ -52,6 +53,8 @@ mod walk;
 
 #[cfg(test)]
 mod formulas_tests;
+#[cfg(test)]
+mod geometry_tests;
 #[cfg(test)]
 mod print_tests;
 #[cfg(test)]
@@ -70,8 +73,13 @@ pub use expression::{
     names, shown, slice_of, sliced, tree, written_quantity,
 };
 pub use formulas::{Expanded, Factor, Formulas, MOST_AXES, Values, placed};
+pub use geometry::{
+    Axis, connectivity_input, convert_bench, driver_symbol, fixture_places, fixture_scene,
+    format_element_value, infer_dut_ports, resolve_geometry_fixture, shift_bench,
+    strip_fixture_geometry,
+};
 pub use names::keyed_read;
-pub use print::{WIDTH, format, print_bench, print_spec};
+pub use print::{WIDTH, canonical_expression, format, print_bench, print_spec};
 pub use read::{MOST_LENGTH, MOST_NESTING, MOST_OPERATORS, read_bench, read_spec};
 pub use roles::{Binds, DRIVER_INTERFACE, DRIVER_PINS, ElementKind, ROLES, Role, port_words, role};
 pub use schema::{

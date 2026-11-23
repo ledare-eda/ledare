@@ -1,0 +1,25 @@
+schematic(
+    ports = [
+        inp("a", at = (4, 10)),
+        out("y", at = (18, 10)),
+        supply("vdd"),
+        ground("vss"),
+    ],
+    parts = {
+        "MP": pmos("core", size = p().pmos, at = (12, 6)),
+        "MN": nmos("core", size = p().nmos, at = (12, 14)),
+    },
+    wires = [
+        wire("a", ["MP.g", x(8), "MN.g"]),
+        wire("a", [port("a"), x(8)]),
+        wire("y", ["MP.d", "MN.d"]),
+        wire("y", [(12, 10), port("y")]),
+    ],
+    labels = [
+        label("vdd", at = "MP.s"),
+        label("vdd", at = "MP.b"),
+        label("vss", at = "MN.s"),
+        label("vss", at = "MN.b"),
+    ],
+    doc = "CMOS inverter fixture without an explicit symbol to exercise default_box fallback.",
+)

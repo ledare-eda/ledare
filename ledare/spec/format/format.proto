@@ -140,8 +140,9 @@ message Bench {
 }
 
 // A testbench: the block under test with its sources, loads and feedback,
-// drawn as one of Ledare's ASCII schematics (docs/schematic_syntax.md),
-// each element's kind and value beside the drawing.
+// either in geometry form (each element placed with `at`, connected by
+// `wires` and `labels`, docs/bench_format.md) or as a legacy ASCII drawing
+// (`drawing`, docs/schematic_syntax.md), never both in one fixture.
 message Fixture {
   string name = 1;
   Place place = 2;
@@ -149,12 +150,17 @@ message Fixture {
   // `parameters = [common_mode := parameter("V")]`, which its elements'
   // values read by name and each use of it gives.
   repeated FixtureParameter parameters = 3;
+  // Legacy ASCII drawing; unset in a geometry fixture.
   Drawing drawing = 4;
-  // The drawn net that is the circuit's ground, as "vss".
+  // The net that is the circuit's ground, as "vss".
   Reference ground = 5;
-  // Every element that the drawing draws, in the netlist's order.
+  // Every element of the fixture, in the netlist's order.
   repeated Element elements = 6;
   string doc = 7;
+  // Wires in a geometry fixture; empty in an ASCII drawing fixture.
+  repeated Wire wires = 8;
+  // Net labels in a geometry fixture; empty in an ASCII drawing fixture.
+  repeated Label labels = 9;
 }
 
 message FixtureParameter {
@@ -171,7 +177,66 @@ message Drawing {
   Place place = 2;
 }
 
-// An element of a drawing, by its name there, and its kind and value.
+// A point on the schematic grid, `(x, y)`, non-negative whole steps, with
+// `y` increasing downward (docs/schematic_format.md, "The grid").
+message GridPoint {
+  int32 x = 1;
+  int32 y = 2;
+  Place place = 3;
+}
+
+// A pin of an element in a geometry fixture, written `"Elem.pin"`.
+message PinRef {
+  string part = 1;
+  string pin = 2;
+  Place place = 3;
+}
+
+// A wire in a geometry fixture: `wire("net", [steps...], doc = ...)`.
+message Wire {
+  string net = 1;
+  Place place = 2;
+  repeated WireStep steps = 3;
+  string doc = 4;
+}
+
+// One step along a wire: a pin reference, a grid point, or an `x(n)` /
+// `y(n)` track. A fixture has no ports, so there is no `port(...)` step.
+message WireStep {
+  Place place = 1;
+  oneof kind {
+    PinRef pin = 2;
+    GridPoint point = 3;
+    int32 track_x = 4;
+    int32 track_y = 5;
+  }
+}
+
+// Which side of a point or wire a non-ground label stands on.
+enum LabelSide {
+  LABEL_SIDE_UNSPECIFIED = 0;
+  TOP = 1;
+  BOTTOM = 2;
+  LEFT = 3;
+  RIGHT = 4;
+}
+
+// A net label in a geometry fixture: `label("net", at = ..., side = ...,
+// doc = ...)`.
+message Label {
+  string net = 1;
+  Place place = 2;
+  oneof at {
+    PinRef pin = 3;
+    GridPoint point = 4;
+  }
+  LabelSide side = 5;
+  Place side_place = 6;
+  string doc = 7;
+}
+
+// An element of a fixture, by its name there, and its kind, value and
+// optional geometry placement.
 message Element {
   string name = 1;
   Place place = 2;
@@ -192,6 +257,13 @@ message Element {
     Driver driver = 10;
   }
   string doc = 9;
+  // Geometry placement (geometry fixtures only; unset in ASCII `drawing`
+  // fixtures). `at` is `(x, y)` on the schematic grid; `flip` mirrors
+  // horizontally (`flip = True`); `turn` rotates counterclockwise by 0, 90,
+  // 180 or 270 degrees.
+  GridPoint at = 11;
+  bool flip = 12;
+  int32 turn = 13;
 }
 
 // The block under test, `dut()`; or, as a driver's gate alone, a child

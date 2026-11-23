@@ -16,7 +16,7 @@
 //! reason are prose, a `"..."` string or a `"""` block read as its words
 //! (prose.rs); any other string is a `"..."` string.
 
-use buffa::MessageField;
+use buffa::{EnumValue, MessageField};
 use ruff_python_ast::token::TokenKind;
 use ruff_python_ast::{
     Expr as Py, ExprCall, ModModule, Number, PySourceType, Stmt, StmtAssign, StringFlags, UnaryOp,
@@ -30,9 +30,10 @@ use crate::formulas::AXES;
 use crate::model::{
     Activity, Argument, Axis, Bench, Binding, Case, ConditionOverride, Conditions, DcState,
     Drawing, Driver, Dut, Element, Expectation, Expression, Expressions, Fixture, FixtureParameter,
-    FixtureUse, Flag, Formula, Gradients, Instance, Keyed, Measure, MonteCarlo, Names, Numbers,
-    Passive, Place, Pulse, Pwl, PwlPoint, Range, Reason, Reference, References, Source, Spec,
-    Sweep, Table, Test, Tolerance, argument, axis, element, expectation, formula, measure, source,
+    FixtureUse, Flag, Formula, Gradients, GridPoint, Instance, Keyed, Label, LabelSide, Measure,
+    MonteCarlo, Names, Numbers, Passive, PinRef, Place, Pulse, Pwl, PwlPoint, Range, Reason,
+    Reference, References, Source, Spec, Sweep, Table, Test, Tolerance, Wire, WireStep, argument,
+    axis, element, expectation, formula, label, measure, source, wire_step,
 };
 use crate::names::{self, Key};
 use crate::print;
@@ -626,7 +627,9 @@ impl<'t> Reader<'t> {
             if name == names::DOC && (signature.doc || !signature.others) {
                 documented = true;
                 let entries = match self.file {
-                    File::Bench => "fixture(...), an element and a measurement",
+                    File::Bench => {
+                        "fixture(...), an element, wire(...), label(...) and a measurement"
+                    }
                     File::Spec => "test(...), an expectation, dc_state(...) and activity(...)",
                 };
                 if !signature.doc {
@@ -992,26 +995,428 @@ impl<'t> Reader<'t> {
             0,
             &[
                 ("parameters", false),
-                ("drawing", true),
+                ("drawing", false),
                 ("ground", true),
                 ("elements", true),
+                ("wires", false),
+                ("labels", false),
             ],
         );
         let bound = self.bind(call, &FIXTURE)?;
-        let drawing = self.drawing(bound.keyword("drawing")?);
-        let ground = self.reference(bound.keyword("ground")?, "ground, a net of the drawing,");
-        let elements = self.elements(bound.keyword("elements")?);
+        let kw_range = |kw: &str| {
+            bound
+                .keywords
+                .iter()
+                .find(|(k, _, _)| *k == kw)
+                .map(|(_, r, _)| *r)
+        };
+        let has_drawing = bound.keyword("drawing").is_some();
+        let drawing = bound.keyword("drawing").map(|expr| self.drawing(expr));
+        let ground = self.reference(bound.keyword("ground")?, "ground, a net of the fixture,");
+        let elements_read = self.elements(bound.keyword("elements")?);
         let parameters = match bound.keyword("parameters") {
             Some(parameters) => self.fixture_parameters(parameters),
             None => Some(Vec::new()),
         };
+        let wires_range = kw_range("wires");
+        let labels_range = kw_range("labels");
+        let wires = match bound.keyword("wires") {
+            Some(expr) => self.wires(expr),
+            None => Some(Vec::new()),
+        };
+        let labels = match bound.keyword("labels") {
+            Some(expr) => self.labels(expr),
+            None => Some(Vec::new()),
+        };
+        let mut ok = true;
+        if has_drawing {
+            if let Some(r) = wires_range {
+                self.error(
+                    r,
+                    format!(
+                        "fixture {name} has both drawing = ... and wires = ...: use either drawing (ASCII) or geometry (at, wires, labels), not both"
+                    ),
+                );
+                ok = false;
+            }
+            if let Some(r) = labels_range {
+                self.error(
+                    r,
+                    format!(
+                        "fixture {name} has both drawing = ... and labels = ...: use either drawing (ASCII) or geometry (at, wires, labels), not both"
+                    ),
+                );
+                ok = false;
+            }
+            if let Some(ref elems) = elements_read {
+                for (elem, placement_range, _) in elems {
+                    if let Some(r) = placement_range {
+                        self.error(
+                            *r,
+                            format!(
+                                "element {} sets at/flip/turn in fixture {name}, which has drawing = ...: remove drawing or remove placement keywords",
+                                elem.name
+                            ),
+                        );
+                        ok = false;
+                    }
+                }
+            }
+        } else if let (Some(elems), Some(ws), Some(ls)) = (&elements_read, &wires, &labels) {
+            if elems.is_empty() && ws.is_empty() && ls.is_empty() {
+                self.error(
+                    call.range(),
+                    format!(
+                        "fixture {name} needs drawing = ... or geometry (elements with at = (x, y))"
+                    ),
+                );
+                ok = false;
+            }
+            for (elem, _, elem_range) in elems {
+                if elem.at.is_unset() {
+                    self.error(
+                        *elem_range,
+                        format!(
+                            "element {} needs at = (x, y) in geometry fixture {name} (or add drawing = r\"\"\"...\"\"\" to fixture)",
+                            elem.name
+                        ),
+                    );
+                    ok = false;
+                }
+            }
+        }
+        if !ok {
+            return None;
+        }
+        let drawing = match drawing {
+            Some(Some(d)) => MessageField::some(d),
+            Some(None) => return None,
+            None => MessageField::none(),
+        };
+        let elements = elements_read?
+            .into_iter()
+            .map(|(elem, _, _)| elem)
+            .collect();
         Some(Fixture {
             name,
             place: self.place(range).into(),
             parameters: parameters?,
-            drawing: drawing?.into(),
+            drawing,
             ground: ground?.into(),
-            elements: elements?,
+            elements,
+            wires: wires?,
+            labels: labels?,
+            doc: bound.doc,
+            ..Default::default()
+        })
+    }
+
+    /// A non-negative 32-bit whole number literal, for grid coordinates and tracks.
+    fn nonneg_i32(&mut self, expr: &Py, what: &str) -> Option<i32> {
+        match expr {
+            Py::UnaryOp(unary)
+                if unary.op == UnaryOp::USub && matches!(&*unary.operand, Py::NumberLiteral(_)) =>
+            {
+                self.fail(
+                    expr.range(),
+                    format!("{what} must be non-negative: grid coordinates are >= 0"),
+                )
+            }
+            Py::NumberLiteral(number) => match &number.value {
+                Number::Int(int) => match int.as_i64().and_then(|v| i32::try_from(v).ok()) {
+                    Some(v) if v >= 0 => Some(v),
+                    _ => self.fail(
+                        expr.range(),
+                        format!("{what} is out of range for a non-negative 32-bit grid coordinate"),
+                    ),
+                },
+                _ => self.fail(
+                    expr.range(),
+                    format!("{what} is a non-negative whole number, as 10"),
+                ),
+            },
+            Py::Name(name) => self.fail(
+                expr.range(),
+                names::not_written(&format!("{what} is a non-negative whole number"), &name.id),
+            ),
+            other => self.fail(
+                other.range(),
+                format!("{what} is a non-negative whole number, as 10"),
+            ),
+        }
+    }
+
+    /// A grid point `(x, y)` of two non-negative whole numbers, parenthesized.
+    fn grid_point(&mut self, expr: &Py, what: &str) -> Option<GridPoint> {
+        match expr {
+            Py::Tuple(tuple) if tuple.parenthesized && tuple.elts.len() == 2 => {
+                let x = self.nonneg_i32(&tuple.elts[0], &format!("{what}'s x"));
+                let y = self.nonneg_i32(&tuple.elts[1], &format!("{what}'s y"));
+                Some(GridPoint {
+                    x: x?,
+                    y: y?,
+                    place: self.place(expr.range()).into(),
+                    ..Default::default()
+                })
+            }
+            Py::List(_) => self.fail(
+                expr.range(),
+                format!("{what} is a tuple (x, y), not a list [x, y]"),
+            ),
+            other => self.fail(
+                other.range(),
+                format!("{what} is a grid point (x, y) of two non-negative whole numbers"),
+            ),
+        }
+    }
+
+    /// A pin reference `"Elem.pin"` inside a geometry fixture's wire or label.
+    fn pin_ref(&mut self, expr: &Py, what: &str) -> Option<PinRef> {
+        let (text, range) = self.string(expr, what)?;
+        let Some((part, pin)) = text.split_once('.') else {
+            return self.fail(
+                range,
+                format!(
+                    "{what} is a pin reference \"Elem.pin\", got {}",
+                    print::quote(&text)
+                ),
+            );
+        };
+        if part.is_empty() || pin.is_empty() {
+            return self.fail(
+                range,
+                format!(
+                    "{what} is a pin reference \"Elem.pin\", got {}",
+                    print::quote(&text)
+                ),
+            );
+        }
+        Some(PinRef {
+            part: part.to_string(),
+            pin: pin.to_string(),
+            place: self.place(range).into(),
+            ..Default::default()
+        })
+    }
+
+    /// `flip = True | False` (default `False`, omitted by canonical printing).
+    fn flip(&mut self, expr: &Py) -> Option<bool> {
+        match expr {
+            Py::BooleanLiteral(literal) => Some(literal.value),
+            other => self.fail(other.range(), "flip is True or False"),
+        }
+    }
+
+    /// `turn = 0 | 90 | 180 | 270` (default `0`, omitted by canonical printing).
+    fn turn(&mut self, expr: &Py) -> Option<i32> {
+        match expr {
+            Py::NumberLiteral(number) => match &number.value {
+                Number::Int(int) => match int.as_i64() {
+                    Some(0) => Some(0),
+                    Some(90) => Some(90),
+                    Some(180) => Some(180),
+                    Some(270) => Some(270),
+                    _ => self.fail(expr.range(), "turn is 0, 90, 180 or 270"),
+                },
+                _ => self.fail(expr.range(), "turn is 0, 90, 180 or 270"),
+            },
+            other => self.fail(other.range(), "turn is 0, 90, 180 or 270"),
+        }
+    }
+
+    fn wires(&mut self, expr: &Py) -> Option<Vec<Wire>> {
+        let Py::List(list) = expr else {
+            return self.fail(
+                expr.range(),
+                "wires is a list of wire(\"net\", [...]) statements",
+            );
+        };
+        let mut wires = Vec::with_capacity(list.elts.len());
+        let mut ok = true;
+        for item in &list.elts {
+            match self.wire(item) {
+                Some(wire) => wires.push(wire),
+                None => ok = false,
+            }
+        }
+        ok.then_some(wires)
+    }
+
+    fn wire(&mut self, expr: &Py) -> Option<Wire> {
+        const WIRE: Signature = entry(2, 2, &[]);
+        let (call, _) = self.call_of(expr, &["wire"], "an entry of wires")?;
+        if let Some(when_kw) = call
+            .arguments
+            .keywords
+            .iter()
+            .find(|kw| kw.arg.as_ref().is_some_and(|a| a.id.as_str() == "when"))
+        {
+            return self.fail(
+                when_kw.range,
+                "a fixture's wire takes no when: fixtures have no variants",
+            );
+        }
+        let bound = self.bind(call, &WIRE)?;
+        let net = self.string(bound.positional[0], "wire's net");
+        let steps = match bound.positional[1] {
+            Py::List(list) => {
+                let mut steps = Vec::with_capacity(list.elts.len());
+                let mut ok = true;
+                for item in &list.elts {
+                    match self.wire_step(item) {
+                        Some(step) => steps.push(step),
+                        None => ok = false,
+                    }
+                }
+                ok.then_some(steps)
+            }
+            other => self.fail(
+                other.range(),
+                "wire's steps is a list of pin references, points and tracks, [...]",
+            ),
+        };
+        Some(Wire {
+            net: net?.0,
+            place: self.place(call.range()).into(),
+            steps: steps?,
+            doc: bound.doc,
+            ..Default::default()
+        })
+    }
+
+    fn wire_step(&mut self, expr: &Py) -> Option<WireStep> {
+        let place = self.place(expr.range()).into();
+        let kind = match expr {
+            Py::StringLiteral(_) => {
+                wire_step::Kind::Pin(Box::new(self.pin_ref(expr, "a wire step")?))
+            }
+            Py::Tuple(_) => wire_step::Kind::Point(Box::new(self.grid_point(expr, "a wire step")?)),
+            Py::List(_) => {
+                return self.fail(
+                    expr.range(),
+                    "a point in a wire is a tuple (x, y), not a list [x, y]",
+                );
+            }
+            Py::Call(call) => {
+                const TRACK: Signature = signature(1, 1, &[]);
+                match word_of(call) {
+                    Some("x") => {
+                        let bound = self.bind(call, &TRACK)?;
+                        let v = self.nonneg_i32(bound.positional[0], "x(...)'s coordinate")?;
+                        wire_step::Kind::TrackX(v)
+                    }
+                    Some("y") => {
+                        let bound = self.bind(call, &TRACK)?;
+                        let v = self.nonneg_i32(bound.positional[0], "y(...)'s coordinate")?;
+                        wire_step::Kind::TrackY(v)
+                    }
+                    Some("port") => {
+                        return self.fail(
+                            call.range(),
+                            "a fixture has no ports, so wire steps take no port(...): connect element pins (\"DUT.inp\"), points ((x, y)), and tracks (x(n), y(n))",
+                        );
+                    }
+                    _ => {
+                        return self.fail(
+                            call.range(),
+                            "a wire step is a pin reference \"Elem.pin\", a point (x, y), or a track x(n) or y(n)",
+                        );
+                    }
+                }
+            }
+            other => {
+                return self.fail(
+                    other.range(),
+                    "a wire step is a pin reference \"Elem.pin\", a point (x, y), or a track x(n) or y(n)",
+                );
+            }
+        };
+        Some(WireStep {
+            place,
+            kind: Some(kind),
+            ..Default::default()
+        })
+    }
+
+    fn labels(&mut self, expr: &Py) -> Option<Vec<Label>> {
+        let Py::List(list) = expr else {
+            return self.fail(
+                expr.range(),
+                "labels is a list of label(\"net\", at = ...) statements",
+            );
+        };
+        let mut labels = Vec::with_capacity(list.elts.len());
+        let mut ok = true;
+        for item in &list.elts {
+            match self.label(item) {
+                Some(label) => labels.push(label),
+                None => ok = false,
+            }
+        }
+        ok.then_some(labels)
+    }
+
+    fn label(&mut self, expr: &Py) -> Option<Label> {
+        const LABEL: Signature = entry(1, 1, &[("at", true), ("side", false)]);
+        let (call, _) = self.call_of(expr, &["label"], "an entry of labels")?;
+        if let Some(when_kw) = call
+            .arguments
+            .keywords
+            .iter()
+            .find(|kw| kw.arg.as_ref().is_some_and(|a| a.id.as_str() == "when"))
+        {
+            return self.fail(
+                when_kw.range,
+                "a fixture's label takes no when: fixtures have no variants",
+            );
+        }
+        let bound = self.bind(call, &LABEL)?;
+        let net = self.string(bound.positional[0], "label's net");
+        let at_expr = bound.keyword("at")?;
+        let at = match at_expr {
+            Py::StringLiteral(_) => self
+                .pin_ref(at_expr, "label's at")
+                .map(|p| label::At::Pin(Box::new(p))),
+            Py::Tuple(_) => self
+                .grid_point(at_expr, "label's at")
+                .map(|pt| label::At::Point(Box::new(pt))),
+            Py::List(_) => self.fail(
+                at_expr.range(),
+                "label's at is \"Elem.pin\" or a tuple (x, y), not a list [x, y]",
+            ),
+            other => self.fail(other.range(), "label's at is \"Elem.pin\" or (x, y)"),
+        };
+        let side = match bound.keyword("side") {
+            None | Some(Py::NoneLiteral(_)) => Some((
+                EnumValue::from(LabelSide::LABEL_SIDE_UNSPECIFIED),
+                MessageField::none(),
+            )),
+            Some(side_expr) => self.string(side_expr, "label's side").and_then(|(s, r)| {
+                let parsed = match s.as_str() {
+                    "top" => LabelSide::TOP,
+                    "bottom" => LabelSide::BOTTOM,
+                    "left" => LabelSide::LEFT,
+                    "right" => LabelSide::RIGHT,
+                    _ => {
+                        return self.fail(
+                            r,
+                            format!(
+                                "label's side is {}: expected \"top\", \"bottom\", \"left\" or \"right\"",
+                                print::quote(&s)
+                            ),
+                        );
+                    }
+                };
+                Some((EnumValue::from(parsed), self.place(r).into()))
+            }),
+        };
+        let (side, side_place) = side?;
+        Some(Label {
+            net: net?.0,
+            place: self.place(call.range()).into(),
+            at: Some(at?),
+            side,
+            side_place,
             doc: bound.doc,
             ..Default::default()
         })
@@ -1066,7 +1471,7 @@ impl<'t> Reader<'t> {
         ok.then_some(parameters)
     }
 
-    fn elements(&mut self, expr: &Py) -> Option<Vec<Element>> {
+    fn elements(&mut self, expr: &Py) -> Option<Vec<(Element, Option<TextRange>, TextRange)>> {
         let entries = self.dict(expr, "elements", Key::Element)?;
         let words: Vec<&str> = ElementKind::ALL.iter().map(|kind| kind.word()).collect();
         let mut elements = Vec::new();
@@ -1089,14 +1494,23 @@ impl<'t> Reader<'t> {
                 ok = false;
                 continue;
             }
-            const DUT: Signature = entry(0, 0, &[]);
+            const DUT: Signature = entry(0, 0, &[("at", false), ("flip", false), ("turn", false)]);
             const SOURCE: Signature = entry(
                 1,
                 1,
-                &[("ac", false), ("ac_phase", false), ("transient", false)],
+                &[
+                    ("ac", false),
+                    ("ac_phase", false),
+                    ("transient", false),
+                    ("at", false),
+                    ("flip", false),
+                    ("turn", false),
+                ],
             );
-            const PASSIVE: Signature = entry(1, 1, &[]);
-            const DRIVER: Signature = entry(1, 1, &[]);
+            const PASSIVE: Signature =
+                entry(1, 1, &[("at", false), ("flip", false), ("turn", false)]);
+            const DRIVER: Signature =
+                entry(1, 1, &[("at", false), ("flip", false), ("turn", false)]);
             let signature = match kind {
                 ElementKind::Dut => &DUT,
                 ElementKind::VoltageSource | ElementKind::CurrentSource => &SOURCE,
@@ -1106,6 +1520,41 @@ impl<'t> Reader<'t> {
             let Some(bound) = self.bind(call, signature) else {
                 ok = false;
                 continue;
+            };
+            let placement_range = bound
+                .keywords
+                .iter()
+                .find(|(k, _, _)| matches!(*k, "at" | "flip" | "turn"))
+                .map(|(_, r, _)| *r);
+            let at = match bound.keyword("at") {
+                Some(expr) => match self.grid_point(expr, "at") {
+                    Some(pt) => MessageField::some(pt),
+                    None => {
+                        ok = false;
+                        MessageField::none()
+                    }
+                },
+                None => MessageField::none(),
+            };
+            let flip = match bound.keyword("flip") {
+                Some(expr) => match self.flip(expr) {
+                    Some(v) => v,
+                    None => {
+                        ok = false;
+                        false
+                    }
+                },
+                None => false,
+            };
+            let turn = match bound.keyword("turn") {
+                Some(expr) => match self.turn(expr) {
+                    Some(v) => v,
+                    None => {
+                        ok = false;
+                        0
+                    }
+                },
+                None => 0,
             };
             let read = match kind {
                 ElementKind::Dut => Some(element::Kind::Dut(Box::default())),
@@ -1129,13 +1578,20 @@ impl<'t> Reader<'t> {
                     .map(|driver| element::Kind::Driver(Box::new(driver))),
             };
             match read {
-                Some(kind) => elements.push(Element {
-                    name,
-                    place: self.place(range).into(),
-                    kind: Some(kind),
-                    doc: bound.doc,
-                    ..Default::default()
-                }),
+                Some(kind) => elements.push((
+                    Element {
+                        name,
+                        place: self.place(range).into(),
+                        kind: Some(kind),
+                        doc: bound.doc,
+                        at,
+                        flip,
+                        turn,
+                        ..Default::default()
+                    },
+                    placement_range,
+                    range,
+                )),
                 None => ok = false,
             }
         }

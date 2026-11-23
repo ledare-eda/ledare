@@ -89,6 +89,20 @@ fn error_at(message: impl Into<String>, x: usize, y: usize) -> ParseError {
     }
 }
 
+/// Summary of one element's connections in an ASCII drawing, independent of any
+/// declared port order.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ElementPins {
+    pub name: String,
+    /// Distinct explicit pin labels touching this element, in first-seen order.
+    pub labeled_pins: Vec<String>,
+    /// Whether this element has any wire connection without an explicit pin label.
+    pub has_unlabeled: bool,
+    /// 1-based position of the element's name.
+    pub line: usize,
+    pub column: usize,
+}
+
 /// Pin names of elements, in pin order.
 pub type PinNames = HashMap<String, Vec<String>>;
 
@@ -101,6 +115,18 @@ pub fn parse(drawing: &str, pin_names: &PinNames) -> Result<Connectivity> {
     grid.join_adjacent_points(&labels);
     grid.process_net_labels(&labels.nets)?;
     grid.process_elements(&labels, pin_names)
+}
+
+/// Inspects `drawing` using the same wire, label, and element-probing rules as
+/// [`parse`], returning each element's explicit pin labels and whether it has
+/// any unlabeled connections (sorted by element name).
+pub fn inspect_elements(drawing: &str) -> Result<Vec<ElementPins>> {
+    let mut grid = Grid::new(drawing)?;
+    grid.process_wires()?;
+    let labels = grid.find_labels()?;
+    grid.join_adjacent_points(&labels);
+    grid.process_net_labels(&labels.nets)?;
+    grid.inspect_probed_elements(&labels)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -627,7 +653,12 @@ impl Grid {
         }
     }
 
-    fn process_elements(&mut self, labels: &Labels, pin_names: &PinNames) -> Result<Connectivity> {
+    /// Probes every element in `labels` for its touching explicit pin labels
+    /// (in first-seen probe order, deduplicating repeated hits on the same
+    /// label) and its unlabeled wire connections, enforcing element uniqueness,
+    /// pin-list placement, single-element ownership of every pin label, and
+    /// that no orphan pin label sits away from every element.
+    fn probe_elements(&mut self, labels: &Labels) -> Result<Vec<ProbedElement>> {
         // For each cell, the indices of the pin labels covering it. A pin
         // list's opening parenthesis is covered by all labels of the list.
         let mut pin_label_map: Vec<Vec<usize>> = vec![Vec::new(); self.width * self.height];
@@ -646,8 +677,7 @@ impl Grid {
         let mut connected_cells: Vec<Option<usize>> = vec![None; self.width * self.height];
 
         let mut seen: BTreeSet<&str> = BTreeSet::new();
-        // Per element: pin slots holding a net (root point), or None.
-        let mut element_pins: Vec<Vec<Option<usize>>> = Vec::new();
+        let mut probed = Vec::with_capacity(labels.elements.len());
 
         for (index, element) in labels.elements.iter().enumerate() {
             if !seen.insert(&element.name) {
@@ -657,10 +687,9 @@ impl Grid {
                     element.y,
                 ));
             }
-            let mut connections = Connections {
-                labeled: Vec::new(),
-                unlabeled: Vec::new(),
-            };
+            let mut labeled_indices: Vec<usize> = Vec::new();
+            let mut seen_label_indices: BTreeSet<usize> = BTreeSet::new();
+            let mut unlabeled_roots: Vec<usize> = Vec::new();
             let (start, end, y) = (
                 element.start_x as isize,
                 element.end_x as isize,
@@ -694,7 +723,7 @@ impl Grid {
                 connected_cells[cell] = Some(index);
                 if pin_label_map[cell].is_empty() {
                     let root = self.nets.find(point);
-                    connections.unlabeled.push(root);
+                    unlabeled_roots.push(root);
                     continue;
                 }
                 for &label_index in &pin_label_map[cell] {
@@ -723,26 +752,15 @@ impl Grid {
                         ));
                     }
                     used_pin_labels[label_index] = Some(index);
-                    let number = self.pin_number(&element.name, label, pin_names)?;
-                    if connections.labeled.len() <= number {
-                        connections.labeled.resize(number + 1, None);
+                    if seen_label_indices.insert(label_index) {
+                        labeled_indices.push(label_index);
                     }
-                    if let Some(other) = connections.labeled[number]
-                        && other != label_index
-                    {
-                        return Err(error_at(
-                            format!(
-                                "pin '{}' of element {} is labeled more than once",
-                                label.name, element.name
-                            ),
-                            label.start_x,
-                            label.y,
-                        ));
-                    }
-                    connections.labeled[number] = Some(label_index);
                 }
             }
-            element_pins.push(self.assign_pins(&connections, labels));
+            probed.push(ProbedElement {
+                labeled_indices,
+                unlabeled_roots,
+            });
         }
 
         if let Some(i) = used_pin_labels.iter().position(Option::is_none) {
@@ -752,6 +770,74 @@ impl Grid {
                 label.start_x,
                 label.y,
             ));
+        }
+
+        Ok(probed)
+    }
+
+    fn inspect_probed_elements(&mut self, labels: &Labels) -> Result<Vec<ElementPins>> {
+        let probed = self.probe_elements(labels)?;
+        let mut result = Vec::with_capacity(labels.elements.len());
+        for (element, item) in labels.elements.iter().zip(probed) {
+            let mut labeled_pins = Vec::with_capacity(item.labeled_indices.len());
+            let mut seen_names: BTreeSet<&str> = BTreeSet::new();
+            for label_index in item.labeled_indices {
+                let label = &labels.pins[label_index];
+                if !seen_names.insert(&label.name) {
+                    return Err(error_at(
+                        format!(
+                            "pin '{}' of element {} is labeled more than once",
+                            label.name, element.name
+                        ),
+                        label.start_x,
+                        label.y,
+                    ));
+                }
+                labeled_pins.push(label.name.clone());
+            }
+            result.push(ElementPins {
+                name: element.name.clone(),
+                labeled_pins,
+                has_unlabeled: !item.unlabeled_roots.is_empty(),
+                line: element.y + 1,
+                column: element.start_x + 1,
+            });
+        }
+        result.sort_by(|a, b| a.name.cmp(&b.name));
+        Ok(result)
+    }
+
+    fn process_elements(&mut self, labels: &Labels, pin_names: &PinNames) -> Result<Connectivity> {
+        let probed = self.probe_elements(labels)?;
+        // Per element: pin slots holding a net (root point), or None.
+        let mut element_pins: Vec<Vec<Option<usize>>> = Vec::with_capacity(probed.len());
+
+        for (element, item) in labels.elements.iter().zip(probed) {
+            let mut connections = Connections {
+                labeled: Vec::new(),
+                unlabeled: item.unlabeled_roots,
+            };
+            for label_index in item.labeled_indices {
+                let label = &labels.pins[label_index];
+                let number = self.pin_number(&element.name, label, pin_names)?;
+                if connections.labeled.len() <= number {
+                    connections.labeled.resize(number + 1, None);
+                }
+                if let Some(other) = connections.labeled[number]
+                    && other != label_index
+                {
+                    return Err(error_at(
+                        format!(
+                            "pin '{}' of element {} is labeled more than once",
+                            label.name, element.name
+                        ),
+                        label.start_x,
+                        label.y,
+                    ));
+                }
+                connections.labeled[number] = Some(label_index);
+            }
+            element_pins.push(self.assign_pins(&connections, labels));
         }
 
         self.connectivity(labels, pin_names, &element_pins)
@@ -876,6 +962,14 @@ impl Grid {
             labeled_nets: labeled_nets.into_iter().collect(),
         })
     }
+}
+
+/// Raw connections probed around one element before assigning pin slots.
+struct ProbedElement {
+    /// Distinct indices into `Labels::pins` touching this element, in probe order.
+    labeled_indices: Vec<usize>,
+    /// Nets (root points) connected without a pin label, in the order found.
+    unlabeled_roots: Vec<usize>,
 }
 
 /// The connections found next to one element.

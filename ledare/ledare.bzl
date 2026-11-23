@@ -894,6 +894,123 @@ _schematic_render = rule(
     },
 )
 
+_BenchScenesInfo = provider(
+    doc = "The directory of resolved `Scene` protos (`<fixture>.scene.binpb`) for a block's geometry bench fixtures on one PDK.",
+    fields = {
+        "pdk": "The process name.",
+        "scenes_dir": "Tree artifact directory containing `<fixture>.scene.binpb` files (empty if all fixtures use legacy ASCII `drawing`).",
+    },
+)
+
+def _bench_scenes_impl(ctx):
+    info = ctx.attr.block[LedareBlockInfo]
+    circ = ctx.attr.circuit[_SchematicCircuitInfo]
+    if not info.spec_data:
+        fail("%s: %s has no spec_data, so it has no bench scenes" % (ctx.label, info.block))
+    out_dir = ctx.actions.declare_directory(ctx.label.name)
+    args = [
+        "--bench=" + info.spec_data.bench.path,
+        "--circuit=" + circ.circuit.path,
+        "--out-dir=" + out_dir.path,
+        "--name=" + info.spec_data.bench.short_path,
+    ]
+    inputs = [info.spec_data.bench, circ.circuit]
+    if circ.symbol:
+        args.append("--symbol=" + circ.symbol.path)
+        inputs.append(circ.symbol)
+    single_cpu_action(
+        ctx,
+        runner = ctx.attr._bench_scenes[DefaultInfo].files_to_run,
+        args = args,
+        inputs = inputs,
+        outputs = [out_dir],
+        mnemonic = "LedareBenchScenes",
+        progress_message = "Checking bench fixture scenes of %{label}",
+    )
+    return [
+        DefaultInfo(files = depset([out_dir]), data_runfiles = ctx.runfiles(files = [out_dir])),
+        _BenchScenesInfo(scenes_dir = out_dir, pdk = ctx.attr.pdk),
+    ]
+
+# Checks every geometry fixture's picture in a block's `.bench` file against
+# its schematic circuit (and optional symbol) on one PDK, writing
+# `<fixture>.scene.binpb` files into a directory artifact (empty when all
+# fixtures still use legacy ASCII `drawing`).
+_bench_scenes = rule(
+    implementation = _bench_scenes_impl,
+    attrs = {
+        "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
+        "circuit": attr.label(mandatory = True, providers = [_SchematicCircuitInfo]),
+        "pdk": attr.string(mandatory = True),
+        "_bench_scenes": attr.label(
+            default = "//ledare/spec/format:bench_scenes",
+            executable = True,
+            cfg = "exec",
+        ),
+    },
+)
+
+def _bench_render_impl(ctx):
+    scenes = ctx.attr.scenes[_BenchScenesInfo]
+    out_dir = ctx.actions.declare_directory(ctx.label.name)
+    single_cpu_action(
+        ctx,
+        runner = ctx.attr._bench_render[DefaultInfo].files_to_run,
+        args = [
+            "--scenes-dir=" + scenes.scenes_dir.path,
+            "--out-dir=" + out_dir.path,
+        ],
+        inputs = [scenes.scenes_dir],
+        outputs = [out_dir],
+        mnemonic = "LedareBenchRender",
+        progress_message = "Rendering bench fixtures of %{label}",
+    )
+    return [
+        DefaultInfo(files = depset([out_dir]), data_runfiles = ctx.runfiles(files = [out_dir])),
+    ]
+
+# Manual render target (`name_<pdk>_bench_render`) for a block's geometry bench
+# fixtures: renders `<fixture>.svg` and `<fixture>.png` for every geometry
+# fixture in `<name>_<pdk>_bench_scenes`. Fails cleanly if all fixtures still
+# use legacy ASCII `drawing`.
+_bench_render = rule(
+    implementation = _bench_render_impl,
+    attrs = {
+        "scenes": attr.label(mandatory = True, providers = [_BenchScenesInfo]),
+        "_bench_render": attr.label(
+            default = "//ledare/spec/format:bench_render",
+            executable = True,
+            cfg = "exec",
+        ),
+    },
+)
+
+def _bench_scenes_test_impl(ctx):
+    dirs = [target[_BenchScenesInfo].scenes_dir for target in ctx.attr.scenes]
+    script = ctx.actions.declare_file(ctx.label.name + ".sh")
+    ctx.actions.write(
+        output = script,
+        content = "#!/bin/sh\nexit 0\n",
+        is_executable = True,
+    )
+    return [
+        DefaultInfo(
+            executable = script,
+            runfiles = ctx.runfiles(files = dirs),
+        ),
+    ]
+
+# Lightweight test target (`name_bench_scenes_test`) that depends on every
+# `<name>_<pdk>_bench_scenes` target so `bazel test //...` and
+# `--build_tests_only` always validate every geometry fixture's picture.
+_bench_scenes_test = rule(
+    implementation = _bench_scenes_test_impl,
+    test = True,
+    attrs = {
+        "scenes": attr.label_list(mandatory = True, providers = [_BenchScenesInfo]),
+    },
+)
+
 _ProtoSetsInfo = provider(
     doc = "The descriptor sets of the proto_libraries that a library depends on, at any depth.",
     fields = {"sets": "A depset of the Files of their descriptor sets."},
@@ -5735,6 +5852,27 @@ def _block_checks(
                 tags = ["manual"],
                 visibility = visibility,
             )
+        if spec:
+            _bench_scenes(
+                name = name + "_" + pdk + "_bench_scenes",
+                block = block,
+                circuit = ":" + name + "_" + pdk + "_schematic_circuit",
+                pdk = pdk,
+                visibility = visibility,
+            )
+            _bench_render(
+                name = name + "_" + pdk + "_bench_render",
+                scenes = ":" + name + "_" + pdk + "_bench_scenes",
+                tags = ["manual"],
+                visibility = visibility,
+            )
+
+    if spec:
+        _bench_scenes_test(
+            name = name + "_bench_scenes_test",
+            size = "small",
+            scenes = [":%s_%s_bench_scenes" % (name, pdk) for pdk in processes],
+        )
 
     # That the circuit's library in Rust answers its circuit from its
     # schematic on each process as the Python does, made again by its PDK's
@@ -5919,7 +6057,8 @@ def _block_checks(
 
     # That no program of its actions, its layout's, its checks' reports',
     # their planning's and simulations', those of its circuits and
-    # parameters in binary and its layout's render, contains a library
+    # parameters in binary, its layout's render, and its bench's scenes
+    # and render, contains a library
     # tagged `judges`, a test's judging code, nor names a judging library's
     # source, so that an edit of how a test judges reruns its tests alone
     # (decisions/verification.md, "No action's program contains a test's
@@ -5936,7 +6075,7 @@ def _block_checks(
         actions = sorted(signoff_reports.values()) + [
             ":%s_%s_%s" % (name, pdk, target)
             for pdk in processes
-            for target in ["schematic_circuit", "parameters_binary"] + (["render"] if layout else [])
+            for target in ["schematic_circuit", "parameters_binary"] + (["render"] if layout else []) + (["bench_render"] if spec else [])
         ],
     )
 

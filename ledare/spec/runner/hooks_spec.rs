@@ -46,7 +46,10 @@ use std::process::ExitCode;
 use buffa::Message;
 use data_spec_rust_proto::ledare::spec::DataSpec;
 use spec_format::model::{Bench, Expression, FixtureUse, Formula, Spec, axis, element, formula};
-use spec_format::{At, Diagnostic, File, print_bench, print_spec, read_bench, read_spec, tree};
+use spec_format::{
+    At, Diagnostic, File, print_bench, print_spec, read_bench, read_spec, strip_fixture_geometry,
+    tree,
+};
 
 const USAGE: &str = "usage: hooks_spec --data=<DataSpec> --out=<DataSpec>";
 
@@ -120,9 +123,10 @@ fn kept_formulas(formulas: &[Formula], mut read: BTreeSet<String>) -> Vec<Formul
 }
 
 /// What `spec`'s hooks read of it and of `bench`: the spec's hooks and
-/// reasons, and the bench's fixtures that they use, without docs, each with
-/// the formulas that it reads.
-fn hooks(bench: &Bench, spec: &Spec) -> (Bench, Spec) {
+/// reasons, and the bench's fixtures that they use, without docs and with
+/// geometry fixtures stripped of coordinates, orientations and wires into
+/// canonical pin-label form, each with the formulas that it reads.
+fn hooks(bench: &Bench, spec: &Spec) -> Result<(Bench, Spec), Vec<Diagnostic>> {
     let mut hooked = spec.clone();
     hooked.tests.clear();
     for state in &mut hooked.dc_states {
@@ -169,6 +173,7 @@ fn hooks(bench: &Bench, spec: &Spec) -> (Bench, Spec) {
         .fixtures
         .retain(|fixture| used.contains(&fixture.name));
     let mut read = BTreeSet::new();
+    let mut diagnostics = Vec::new();
     for fixture in &mut fixtures.fixtures {
         fixture.doc.clear();
         for drawn in &mut fixture.elements {
@@ -185,9 +190,15 @@ fn hooks(bench: &Bench, spec: &Spec) -> (Bench, Spec) {
             };
             read.extend(read_in(values));
         }
+        if let Err(errors) = strip_fixture_geometry(fixture) {
+            diagnostics.extend(errors);
+        }
+    }
+    if !diagnostics.is_empty() {
+        return Err(diagnostics);
     }
     fixtures.formulas = kept_formulas(&bench.formulas, read);
-    (fixtures, hooked)
+    Ok((fixtures, hooked))
 }
 
 /// A bench's and a spec's texts, each with the path that an error names.
@@ -308,7 +319,7 @@ fn hooked(found: &DataSpec) -> Result<(String, String), Vec<String>> {
     if !unbound.is_empty() {
         return Err(source.rendered(&unbound));
     }
-    let (bench, spec) = hooks(&bench, &spec);
+    let (bench, spec) = hooks(&bench, &spec).map_err(|errors| source.rendered(&errors))?;
     let (bench, spec) = (print_bench(&bench), print_spec(&spec));
     // What it wrote reads back, as the class reads it; else its fault, in
     // the derived text.
@@ -478,7 +489,8 @@ spec(
         let (bench, spec) = hooks(
             &read_bench(bench).expect("the bench reads"),
             &read_spec(spec).expect("the spec reads"),
-        );
+        )
+        .expect("hooks strip cleanly");
         (print_bench(&bench), print_spec(&spec))
     }
 
@@ -585,5 +597,113 @@ spec(
         ] {
             assert_ne!(texts(&bench, &spec), hooked, "{bench}\n{spec}");
         }
+    }
+
+    const GEOM_BENCH: &str = r#"half = condition().vdd / 2
+quarter = condition().vdd / 4
+
+midway = fixture(
+    ground = "vss",
+    elements = {
+        "DUT": dut(at = (18, 10)),
+        "VDD": vsource(condition().vdd, at = (6, 4), doc = "The supply."),
+        "VA": vsource(half, at = (6, 14)),
+    },
+    wires = [
+        wire("a", ["VA.p", y(10), "DUT.a"], doc = "Input wire."),
+    ],
+    labels = [
+        label("vdd", at = "VDD.p"),
+        label("vdd", at = "DUT.vdd"),
+        label("vss", at = "VDD.n"),
+        label("vss", at = "VA.n"),
+        label("vss", at = "DUT.vss"),
+        label("y", at = "DUT.y", side = "right", doc = "Output."),
+    ],
+    doc = "Its input at half the supply.",
+)
+
+bench(
+    measurements = {},
+)
+"#;
+
+    #[test]
+    fn geometry_fixture_strips_coordinates_wires_and_label_order() {
+        let hooked = texts(GEOM_BENCH, SPEC);
+        assert!(hooked.0.contains("at = (0, 0)"), "{}", hooked.0);
+        assert!(!hooked.0.contains("wires ="), "{}", hooked.0);
+        assert!(!hooked.0.contains("side ="), "{}", hooked.0);
+        assert!(!hooked.0.contains("doc ="), "{}", hooked.0);
+        // Derived text reads back and is a fixed point.
+        assert_eq!(texts(&hooked.0, &hooked.1), hooked);
+
+        // Moving elements, flipping/turning, rerouting wire tracks, reordering
+        // labels, and editing docs leave hooks output byte-identical.
+        let moved = GEOM_BENCH
+            .replace("(18, 10)", "(30, 22)")
+            .replace("at = (6, 4)", "at = (10, 8), flip = True, turn = 180")
+            .replace("y(10)", "x(12), y(16)")
+            .replace("side = \"right\"", "side = \"top\"")
+            .replace("Input wire.", "Moved wire.");
+        assert_eq!(texts(&moved, SPEC), hooked);
+
+        let reordered_labels = GEOM_BENCH.replace(
+            r#"        label("vdd", at = "VDD.p"),
+        label("vdd", at = "DUT.vdd"),"#,
+            r#"        label("vdd", at = "DUT.vdd"),
+        label("vdd", at = "VDD.p"),"#,
+        );
+        assert_eq!(texts(&reordered_labels, SPEC), hooked);
+
+        // Changing actual electrical connectivity changes hooks output.
+        let rewired = GEOM_BENCH.replace("wire(\"a\",", "wire(\"other\",");
+        assert_ne!(texts(&rewired, SPEC), hooked);
+    }
+
+    #[test]
+    fn geometry_fixture_refuses_missing_ground_pinless_wire_and_case_collision() {
+        let run_hooked = |bench: &str| {
+            hooked(&DataSpec {
+                bench: bench.to_string(),
+                spec: SPEC.to_string(),
+                bench_path: "test.bench".to_string(),
+                spec_path: "test.spec".to_string(),
+                ..Default::default()
+            })
+        };
+
+        // Missing ground fails at the original `ground = "missing"` line (line 5).
+        let missing_ground = GEOM_BENCH.replace("ground = \"vss\"", "ground = \"missing\"");
+        let errs = run_hooked(&missing_ground).unwrap_err();
+        assert!(
+            errs.iter()
+                .any(|e| e.contains("test.bench:5:") && e.contains("has no net missing")),
+            "{errs:?}"
+        );
+
+        // Pinless floating wire fails at its source line.
+        let pinless = GEOM_BENCH.replace(
+            "wire(\"a\", [\"VA.p\", y(10), \"DUT.a\"], doc = \"Input wire.\"),",
+            "wire(\"a\", [\"VA.p\", y(10), \"DUT.a\"], doc = \"Input wire.\"),\n        wire(\"spare\", [(2, 2), (6, 2)]),",
+        );
+        let errs = run_hooked(&pinless).unwrap_err();
+        assert!(
+            errs.iter()
+                .any(|e| e.contains("test.bench:") && e.contains("on no element pin")),
+            "{errs:?}"
+        );
+
+        // Case-only net collision fails at the conflicting label.
+        let case_clash = GEOM_BENCH.replace(
+            "label(\"vdd\", at = \"DUT.vdd\"),",
+            "label(\"VDD\", at = \"DUT.vdd\"),",
+        );
+        let errs = run_hooked(&case_clash).unwrap_err();
+        assert!(
+            errs.iter()
+                .any(|e| e.contains("test.bench:") && e.contains("differ only in case")),
+            "{errs:?}"
+        );
     }
 }

@@ -1,0 +1,87 @@
+half = condition().vdd / 2
+edge = q("20e-12 s")
+
+operating = fixture(
+    ground = "vss",
+    elements = {
+        "DUT": dut(at = (18, 12)),
+        "VDD": vsource(condition().vdd, at = (4, 6)),
+        "VIN": vsource(half, ac = q("1 V"), at = (4, 18)),
+        "LF": inductor(q("1 nH"), at = (28, 12), turn = 90),
+        "IBIAS": isource(q("1 uA"), at = (34, 6)),
+        "RL": resistor(q("100 kohm"), at = (38, 18)),
+        "CL": capacitor(q("10 fF"), at = (48, 18)),
+    },
+    wires = [
+        wire("a", ["VIN.p", "DUT.a"]),
+        wire("y", ["DUT.y", "LF.a"]),
+        wire("out", ["LF.b", "CL.a"]),
+        wire("out", ["IBIAS.n", y(12)]),
+        wire("out", ["RL.a", y(12)]),
+    ],
+    labels = [
+        label("a", at = (10, 12), side = "top"),
+        label("out", at = (48, 12), side = "right"),
+        label("vdd", at = "VDD.p"),
+        label("vdd", at = "DUT.vdd"),
+        label("vdd", at = "IBIAS.p"),
+        label("vss", at = "VDD.n"),
+        label("vss", at = "VIN.n"),
+        label("vss", at = "DUT.vss"),
+        label("vss", at = "RL.b"),
+        label("vss", at = "CL.b"),
+    ],
+    doc = "DC and AC operating point fixture exercising all five ideal element symbols.",
+)
+
+driven = fixture(
+    ground = "vss",
+    elements = {
+        "DUT": dut(at = (32, 12)),
+        "XDRV": driver(dut(), at = (18, 12)),
+        "VDD": vsource(condition().vdd, at = (4, 6)),
+        "VA": vsource(
+            q("0 V"),
+            transient = pulse(
+                q("0 V"),
+                condition().vdd,
+                delay = q("2.5e-9 s"),
+                rise = edge,
+                fall = edge,
+                width = q("5e-9 s") - edge,
+                period = q("10e-9 s"),
+            ),
+            at = (4, 18),
+        ),
+        "CL": capacitor(q("10 fF"), at = (42, 18)),
+    },
+    wires = [
+        wire("asource", ["VA.p", "XDRV.a"]),
+        wire("a", ["XDRV.y", "DUT.a"]),
+        wire("y", ["DUT.y", "CL.a"]),
+    ],
+    labels = [
+        label("asource", at = (10, 12), side = "top"),
+        label("y", at = (42, 12), side = "right"),
+        label("vdd", at = "VDD.p"),
+        label("vdd", at = "XDRV.vdd"),
+        label("vdd", at = "DUT.vdd"),
+        label("vss", at = "VDD.n"),
+        label("vss", at = "VA.n"),
+        label("vss", at = "XDRV.vss"),
+        label("vss", at = "DUT.vss"),
+        label("vss", at = "CL.b"),
+    ],
+    doc = "Driven logic switching fixture exercising driver(dut()) and pulsed vsource.",
+)
+
+bench(
+    measurements = {
+        "op": operating_point(operating, voltages = ["y", "out"], currents = ["VDD", "VIN"]),
+        "driven_op": operating_point(
+            driven,
+            voltages = ["asource", "a", "y"],
+            currents = ["VDD", "VA"],
+        ),
+    },
+)

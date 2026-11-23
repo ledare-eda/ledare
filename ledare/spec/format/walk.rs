@@ -9,7 +9,7 @@ use buffa::{MessageField, ProtoBox};
 
 use crate::model::{
     Axis, Bench, Expression, FixtureUse, Formula, Place, Reason, Reference, Spec, argument, axis,
-    element, expectation, formula, measure, source,
+    element, expectation, formula, label, measure, source, wire_step,
 };
 
 fn unplace<P: ProtoBox<Place>>(place: &mut MessageField<Place, P>) {
@@ -119,6 +119,9 @@ impl Walk<'_> {
             self.reference(&mut fixture.ground);
             for drawn in &mut fixture.elements {
                 unplace(&mut drawn.place);
+                if let Some(at) = drawn.at.as_option_mut() {
+                    unplace(&mut at.place);
+                }
                 match &mut drawn.kind {
                     Some(element::Kind::VoltageSource(source))
                     | Some(element::Kind::CurrentSource(source)) => {
@@ -152,6 +155,26 @@ impl Walk<'_> {
                     | Some(element::Kind::Capacitor(passive))
                     | Some(element::Kind::Inductor(passive)) => self.field(&mut passive.value),
                     Some(element::Kind::Dut(_)) | Some(element::Kind::Driver(_)) | None => {}
+                }
+            }
+            for wire in &mut fixture.wires {
+                unplace(&mut wire.place);
+                for step in &mut wire.steps {
+                    unplace(&mut step.place);
+                    match &mut step.kind {
+                        Some(wire_step::Kind::Pin(pin)) => unplace(&mut pin.place),
+                        Some(wire_step::Kind::Point(point)) => unplace(&mut point.place),
+                        Some(wire_step::Kind::TrackX(_) | wire_step::Kind::TrackY(_)) | None => {}
+                    }
+                }
+            }
+            for label in &mut fixture.labels {
+                unplace(&mut label.place);
+                unplace(&mut label.side_place);
+                match &mut label.at {
+                    Some(label::At::Pin(pin)) => unplace(&mut pin.place),
+                    Some(label::At::Point(point)) => unplace(&mut point.place),
+                    None => {}
                 }
             }
         }
