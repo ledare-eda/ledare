@@ -2597,16 +2597,18 @@ bounding box beside it, and the SHA-256 of the rows' description (`describe()`);
 or, if it can't be drawn, the error, word for word but for its places in source
 files, a Python file's line and a schematic file's line, column and carets,
 which an edit above them would move (a block's own layout that can't be drawn
-fails its layout action instead, and its golden test fails to build). A block's
-cells are named after the hash of its schematic's circuit, and the names are
-part of what is drawn, so a change to a block's schematic changes its entries
-even if it draws the same shapes. The tests take seconds. One that fails names
-each entry that changed and how: which of those facts changed, or that the
-drawing or only the description differs, or how the error changed. Its summary
-names the entries that drew before and now fail, including when `--update`
-accepts the new errors. It also writes the golden file that `--update` would
-write, with every error in full, to
-`bazel-testlogs/<package>/<test>/test.outputs/`.
+fails its layout action instead, and its golden test fails to build). A size
+variant's error leaves out the listing of the rows that ends a placement's error
+(`Rows:` or `Rows of frame(...):`, to the end), which every refused variant
+repeats: what can't hold is pinned. A block's cells are named after the hash of
+its schematic's circuit, and the names are part of what is drawn, so a change to
+a block's schematic changes its entries even if it draws the same shapes. The
+tests take seconds. One that fails names each entry that changed and how: which
+of those facts changed, or that the drawing or only the description differs, or
+how the error changed. Its summary names the entries that drew before and now
+fail, including when `--update` accepts the new errors. It also writes the
+golden file that `--update` would write, with every error as its entry pins it,
+not shortened, to `bazel-testlogs/<package>/<test>/test.outputs/`.
 
 An expensive golden test of size variants sets `layout_golden_test`'s
 `shard_count`. Bazel distributes the ordered entries round-robin, and each shard

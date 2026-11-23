@@ -48,8 +48,14 @@ with their parity which way finger groups are flipped to share diffusion;
 lengths change the gates' pitch; widths change the rows' heights, and
 some give fingers an odd number of steps of the PDKs' 5 nm grid. A variant
 that can't be drawn (say, fingers that can't be split evenly between a
-device's places) is pinned by its error. Parameters without MosfetSize
-fields have no variants: a `ledare.Length` or a number may be a width, a
+device's places) is pinned by its error without the listing of the rows
+that ends it (`without_listing`): what can't hold. That text is what the
+test prints of the entry when it differs, and what the golden file that
+it writes to its outputs holds. The listing is what the diagram declares,
+the same in every entry that holds it, which a change of the listing's
+wording would otherwise move in each. An error of the parameters
+themselves, drawn without changes, is pinned whole.
+Parameters without MosfetSize fields have no variants: a `ledare.Length` or a number may be a width, a
 spacing or a ratio, which a change made without knowing the block can't
 tell apart. A test given changes for such parameters fails, as it would
 pin nothing. Which changes framework_tests draws, and why, is in "The
@@ -85,6 +91,7 @@ from __future__ import annotations
 import argparse
 import copy
 import functools
+import re
 import sys
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
@@ -200,6 +207,25 @@ def variants(
                 )
 
 
+# The listing of the rows that ends a placement's error: after a blank
+# line, a line "Rows:" (`Layout.finish`, rows/messages.rs's `rendered`) or
+# "Rows of frame('core', ...):", the frame's name as Python's repr writes
+# it (`rendered`), and the rows to the end. No other heading is one.
+_LISTING = re.compile(
+    r"\n\nRows(?: of frame\((?:'(?:[^'\\\n]|\\.)*'|\"(?:[^\"\\\n]|\\.)*\"), \.\.\.\))?:"
+    r"\n.*\Z",
+    re.DOTALL,
+)
+
+
+def without_listing(text: str) -> str:
+    """An error's `text` without the listing of the rows that ends it, as
+    a placement's error ends: what can't hold. A blank line elsewhere, as
+    between a `fail`'s paragraphs, keeps what follows it, and a text
+    without the listing is kept whole."""
+    return _LISTING.sub("", text, count=1)
+
+
 def _entry(
     name: str,
     generator: Drawer,
@@ -207,7 +233,11 @@ def _entry(
     pdk: pdk_lib.Pdk,
     unrecognised: list[str],
     children: Sequence[ChildLayout],
+    variant: bool = False,
 ) -> golden.Entry:
+    """The entry `name` of what `generator` draws from the parameters that
+    `make` makes on `pdk`: its drawing, or the error that kept it from
+    being drawn, without its rows' listing if it is a size `variant`."""
     try:
         params = make()
         # A parent's children drawn first; a block without any draws alone.
@@ -217,7 +247,10 @@ def _entry(
             else generator.draw(params, pdk)
         )
     except ValueError as error:
-        return golden.failed(name, error)
+        failed = golden.failed(name, error)
+        if variant:
+            return golden.Entry(name, error=without_listing(failed.error))
+        return failed
     try:
         fingers.fingers(layout.cell, layout.schematic.package)
     except fingers.FingerError as error:
@@ -271,7 +304,9 @@ def entries(
         for variant, make in variants(p, pdk.grid_nm, changes) if changes else ():
             name = f"{pdk.name} {variant}"
             pending.append(
-                functools.partial(_entry, name, generator, make, pdk, found, children)
+                functools.partial(
+                    _entry, name, generator, make, pdk, found, children, variant=True
+                )
             )
     for make_entry in shard.select(pending):
         yield make_entry()
