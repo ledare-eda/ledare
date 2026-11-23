@@ -11,7 +11,7 @@ spec(
     },
     tests = {
         "supply": test(
-            measures = {"supply": bench().supply},
+            measures = [supply := bench().supply],
             expect = [at_most(supply.currents["VDD"], q("1 A"), label = "supply")],
         ),
     },

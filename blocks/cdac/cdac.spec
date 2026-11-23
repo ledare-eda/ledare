@@ -5,7 +5,7 @@ spec(
     no_activity = "its plates switch when its parent drives them",
     tests = {
         "linearity": test(
-            measures = {"weights": bench().weights},
+            measures = [weights := bench().weights],
             expect = [
                 at_most(
                     every(weights.dnl_magnitude[1:]),
@@ -47,7 +47,7 @@ spec(
             """,
         ),
         "mismatch": test(
-            measures = {"weights": monte_carlo(bench().weights, samples = 50)},
+            measures = [weights := monte_carlo(bench().weights, samples = 50)],
             expect = [
                 at_most(
                     every(3 * sigma(weights.dnl[1:])),

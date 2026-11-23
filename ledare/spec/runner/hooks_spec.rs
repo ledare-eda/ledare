@@ -466,7 +466,7 @@ spec(
     no_steering = "a test's own reason",
     tests = {
         "supply": test(
-            measures = {"supply": bench().supply},
+            measures = [supply := bench().supply],
             expect = [at_most(supply.currents["VDD"], budget, label = "supply")],
             doc = "The supply current.",
         ),

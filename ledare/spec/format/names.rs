@@ -18,11 +18,13 @@ use ruff_python_ast::token::TokenKind;
 use ruff_python_parser::Mode;
 use ruff_text_size::Ranged;
 
-/// The kinds of name that a key of the model takes.
+/// The kinds of name that the model's entries take.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Key {
     /// A fixture, a measurement, a test, a DC state, an activity, a
-    /// fixture's parameter, a test's measure.
+    /// fixture's parameter, a test's measure: a dict's key, or, where the
+    /// file's expressions read it by its bare name, a fixture's parameter
+    /// and a test's measure, its label, `level := parameter("V")`.
     Name,
     /// An element of a drawing.
     Element,
@@ -204,6 +206,14 @@ pub const RENAMED: &[(&str, &str)] = &[
     ("p", "p()"),
     ("r", "r()"),
 ];
+
+/// A test's measure as a file writes it, labelled with its name, which its
+/// expectations read.
+pub const MEASURE_EXAMPLE: &str = "curve := bench().transfer_curve";
+
+/// A fixture's parameter as a file writes it, labelled with its name, which
+/// its elements' values read, and stating its dimension.
+pub const PARAMETER_EXAMPLE: &str = "common_mode := parameter(\"V\")";
 
 /// What a second key of one name in `what` is.
 pub fn twice(what: &str, name: &str) -> String {

@@ -47,14 +47,14 @@ const RESULT: &str = "ledare.runner_test.ProbeResult";
 const TESTS: &str = r#"
         "response": test(
             conditions = corners("tt", "ss") * supplies(1.0, 1.1, 1.2),
-            measures = {"gain": bench().gain},
+            measures = [gain := bench().gain],
             expect = [
                 at_most(layout().area, q("1 um^2"), label = "area"),
                 at_least(gain.gain, q("2 V/V"), label = "gain"),
             ],
         ),
         "mismatch": test(
-            measures = {"gains": monte_carlo(bench().gain, samples = 3)},
+            measures = [gains := monte_carlo(bench().gain, samples = 3)],
             expect = [
                 at_most(3 * sigma(gains.gain), q("1 V/V"), label = "spread"),
                 at_most(abs(mean(gains.gain) - q("5 V/V")), q("1 V/V"), label = "mean"),
@@ -62,7 +62,7 @@ const TESTS: &str = r#"
             ],
         ),
         "slopes": test(
-            measures = {"gains": gradients(bench().gain)},
+            measures = [gains := gradients(bench().gain)],
             expect = [
                 at_most(threshold_sensitivity(gains.gain), q("1 (V/V)/(V/m)"), label = "slope"),
             ],
@@ -1740,7 +1740,7 @@ fn sampled_test(expect: &str) -> crate::evaluation::Recorded {
     let extracted = Extracted::new(pool, &responses).expect("extractions");
     let spec = spec(&format!(
         r#""mismatch": test(
-            measures = {{"gains": monte_carlo(bench().gain, samples = 3)}},
+            measures = [gains := monte_carlo(bench().gain, samples = 3)],
             expect = [{expect}],
         ),"#
     ));
@@ -2094,7 +2094,7 @@ fn evaluated(
     let extracted = Extracted::new(pool, &responses).expect("extractions");
     let spec = spec(&format!(
         r#""mismatch": test(
-            measures = {{{measures}}},
+            measures = [{measures}],
             expect = [{expect}],
         ),"#
     ));
@@ -2139,7 +2139,7 @@ fn a_limit_records_the_guideline_that_it_holds() {
     let block = reported();
     let length = ("um", buffa_descriptor::reflect::Value::F64(6.0));
     let found = evaluated(
-        r#""gains": monte_carlo(bench().gain, samples = 3)"#,
+        r#"gains := monte_carlo(bench().gain, samples = 3)"#,
         r#"at_most(3 * sigma(gains.gain), q("10 V/V"), label = "spread", holds = "RESISTOR_SIZE")"#,
         &block,
         length.clone(),
@@ -2151,7 +2151,7 @@ fn a_limit_records_the_guideline_that_it_holds() {
     );
     // As the expectation core holds it: resistors' size by a spread alone.
     let found = evaluated(
-        r#""gains": monte_carlo(bench().gain, samples = 3)"#,
+        r#"gains := monte_carlo(bench().gain, samples = 3)"#,
         r#"at_most(abs(mean(gains.gain)), q("10 V/V"), label = "level", holds = "RESISTOR_SIZE")"#,
         &block,
         length,
@@ -2257,7 +2257,7 @@ fn a_statistic_reads_an_expression_of_each_samples_figures() {
     ] {
         let unit = samples[0].unit.clone().expect("a unit");
         let found = evaluated(
-            r#""gains": monte_carlo(bench().gain, samples = 3)"#,
+            r#"gains := monte_carlo(bench().gain, samples = 3)"#,
             &format!(r#"at_most(3 * sigma({argument}), q("100 {unit}"), label = "spread")"#),
             &block,
             ("um", buffa_descriptor::reflect::Value::F64(6.0)),
@@ -2284,7 +2284,7 @@ fn a_report_records_each_condition_s_axes_of_the_block_s_own() {
     let tests = r#"
         "swept": test(
             conditions = sweep("level", q("0.5 V"), q("900 mV")),
-            measures = {"gain": bench().gain},
+            measures = [gain := bench().gain],
             expect = [at_least(gain.fraction * condition()["level"], q("1 mV"), label = "level")],
         ),
 "#;

@@ -122,13 +122,13 @@ const UNTIDY_BENCH: &str = r#"follower=fixture(ground='vss',drawing="""
    [vss]    [vss]
 
       DUT([inp] [inp] [vdd] [vss])
-""",elements={"DUT":dut(),"VDD":vsource((condition().vdd)),'VIN':vsource(condition() . vdd/2,ac=q('1 V'),),},parameters={'common_mode':"V"},doc='A follower.')
+""",elements={"DUT":dut(),"VDD":vsource((condition().vdd)),'VIN':vsource(condition() . vdd/2,ac=q('1 V'),),},parameters=[common_mode:=parameter( 'V' )],doc='A follower.')
 bench(measurements={"offset":amplifier_offset(follower,inp="inp",held='out',at=pvt(supply=1,temperature=27.0,corner="tt")),
 "gain":loop_gain(testbench(follower,common_mode=(condition().vdd)/2),currents=['VDD'],start=q("1 Hz")*1E0,per_decade=0x14,),})
 "#;
 
 const TIDY_BENCH: &str = r#"follower = fixture(
-    parameters = {"common_mode": "V"},
+    parameters = [common_mode := parameter("V")],
     drawing = r"""
    [vdd]    [inp]
      |        |
@@ -167,7 +167,7 @@ bench(
 )
 "#;
 
-const UNTIDY_SPEC: &str = r#"spec(tests={"t":test(expect=[at_most(((3*sigma(offsets . offset))),r().max_offset,label='o',),],measures={"offsets":monte_carlo(bench().offset,samples=50)},
+const UNTIDY_SPEC: &str = r#"spec(tests={"t":test(expect=[at_most(((3*sigma(offsets . offset))),r().max_offset,label='o',),],measures=[offsets:=monte_carlo(bench().offset,samples=50)],
     conditions=(corners()*temperatures(-40,27.5))*supplies(1,0.9),),},no_activity="x",dc_states={"follower":dc_state(bench().follower,typical=True,steered="inp")},activities={},)"#;
 
 const TIDY_SPEC: &str = r#"spec(
@@ -178,7 +178,7 @@ const TIDY_SPEC: &str = r#"spec(
     tests = {
         "t": test(
             conditions = corners() * temperatures(-40, 27.5) * supplies(1.0, 0.9),
-            measures = {"offsets": monte_carlo(bench().offset, samples = 50)},
+            measures = [offsets := monte_carlo(bench().offset, samples = 50)],
             expect = [at_most(3 * sigma(offsets.offset), r().max_offset, label = "o")],
         ),
     },

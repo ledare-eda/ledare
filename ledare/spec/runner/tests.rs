@@ -318,7 +318,7 @@ follower = fixture(
 )
 
 open = fixture(
-    parameters = {"level": "V"},
+    parameters = [level := parameter("V")],
     drawing = """
    [vdd]     [inp]
      |         |
@@ -377,19 +377,19 @@ spec(
 const TESTS: &str = r#"
         "response": test(
             conditions = corners("tt", "ss") * supplies(1.0, 1.1, 1.2),
-            measures = {"gain": bench().gain, "nominal": bench().nominal_gain},
+            measures = [gain := bench().gain, nominal := bench().nominal_gain],
             expect = [at_least(gain.gain, q("1 V/V"), label = "gain")],
         ),
         "open": test(
-            measures = {"open": bench().open_gain},
+            measures = [open := bench().open_gain],
             expect = [at_least(open.gain, q("1 V/V"), label = "gain")],
         ),
         "mismatch": test(
-            measures = {"gains": monte_carlo(bench().gain, samples = 3)},
+            measures = [gains := monte_carlo(bench().gain, samples = 3)],
             expect = [at_most(sigma(gains.gain), q("1 V/V"), label = "sigma")],
         ),
         "slopes": test(
-            measures = {"gains": gradients(bench().gain)},
+            measures = [gains := gradients(bench().gain)],
             expect = [at_most(threshold_sensitivity(gains.gain), q("1 m"), label = "slope")],
         ),
         "area": test(expect = [at_most(layout().area, q("1 m^2"), label = "area")]),
@@ -1217,7 +1217,7 @@ fn a_spec_that_measures_nothing_plans_no_call() {
     // It is checked all the same: a test that reads an instance of the
     // bench names one that it lacks.
     let measured = r#""gain": test(
-            measures = {"gain": bench().gain},
+            measures = [gain := bench().gain],
             expect = [at_least(gain.gain, q("1 V/V"), label = "gain")],
         ),"#;
     let refused = planned_of(bench, &spec_text(measured), &[], 1, &[])
@@ -1403,7 +1403,7 @@ fn a_calls_parameters_are_its_instances_evaluated() {
 fn a_role_bound_to_the_ground_is_refused() {
     let types = [probe(false)];
     let unsimulated: [String; 0] = [];
-    let tests = r#""grounded": test(measures = {"g": bench().grounded}, expect = [at_least(g.gain, q("1 V/V"), label = "gain")]),"#;
+    let tests = r#""grounded": test(measures = [g := bench().grounded], expect = [at_least(g.gain, q("1 V/V"), label = "gain")]),"#;
     let errors = planned(tests, &types, 1, &unsimulated).expect_err("a refusal");
     assert_eq!(
         errors,
@@ -1417,7 +1417,7 @@ fn a_role_bound_to_the_ground_is_refused() {
 fn a_search_needs_its_stages_of_the_schedule() {
     let types = [probe(true)];
     let unsimulated: [String; 0] = [];
-    let tests = r#""open": test(measures = {"open": bench().open_gain}, expect = [at_least(open.gain, q("1 V/V"), label = "gain")]),"#;
+    let tests = r#""open": test(measures = [open := bench().open_gain], expect = [at_least(open.gain, q("1 V/V"), label = "gain")]),"#;
     let errors = planned(tests, &types, 2, &unsimulated).expect_err("a refusal");
     assert_eq!(
         errors,
@@ -1448,7 +1448,7 @@ fn unsimulated_kinds_leave_their_tests_out() {
         Err("unsimulated: sweeps is no simulation that a spec check leaves out; those are gradients, monte_carlo".to_string())
     );
     let only = spec_format::read_spec(&spec_text(
-        r#""mismatch": test(measures = {"gains": monte_carlo(bench().gain, samples = 3)}, expect = [at_most(sigma(gains.gain), q("1 V/V"), label = "sigma")]),"#,
+        r#""mismatch": test(measures = [gains := monte_carlo(bench().gain, samples = 3)], expect = [at_most(sigma(gains.gain), q("1 V/V"), label = "sigma")]),"#,
     ))
     .expect("a spec");
     let given = ["gradients".to_string()];
@@ -1539,7 +1539,7 @@ fn a_testbench_module_is_held_to_validate_py_s_rules_of_names() {
 const SWEPT: &str = r#"
         "swept": test(
             conditions = corners("tt", "ss") * sweep("level", q("0.5 V"), q("900 mV")) * supplies(1.1, 1.2),
-            measures = {"open": bench().swept_gain},
+            measures = [open := bench().swept_gain],
             expect = [at_least(open.gain, q("1 V/V"), label = "gain")],
         ),
 "#;

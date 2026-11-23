@@ -3,7 +3,7 @@ spec(
     no_activity = "a fixture of a script's build, whose spec checks it at one bias alone",
     tests = {
         "current": test(
-            measures = {"across": bench().across},
+            measures = [across := bench().across],
             expect = [between(across.currents["VIN"], q("1e-9 A"), q("1e-2 A"), label = "current")],
             doc = """
                 The current through its chains across the supply, within loose bounds: the cheapest

@@ -7,7 +7,7 @@ spec(
     tests = {
         "cutoff": test(
             conditions = pvt,
-            measures = {"response": bench().response, "capacitance": bench().input_capacitance},
+            measures = [response := bench().response, capacitance := bench().input_capacitance],
             expect = [
                 within_relative(
                     response.bandwidth,

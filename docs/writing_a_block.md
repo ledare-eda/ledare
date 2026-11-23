@@ -483,7 +483,7 @@ spec(
     tests = {
         "decisions": test(
             conditions = decisions,
-            measures = {"cycles": bench().decisions},
+            measures = [cycles := bench().decisions],
             expect = [
                 is_true(every(cycles.cycles.decided), label = "correct_decisions"),
                 at_most(
@@ -576,13 +576,13 @@ The notes below say what each part of a spec states
   requirements, and other tests are a spec of their own, as the low-offset OTA's
   (`ota_low_offset.spec`) beside the OTA's, of one bench.
 
-- A test names each instance of the bench that it reads,
-  `measures = {"cycles": bench().decisions}`, and reads its result by that name,
-  which is the test's own, so that two results of one type stay apart. An
-  instance whose parameters a value of the requirements or the condition gives
-  binds it in the bench, `testbench(fixture, level = ...)` or a parameter of the
-  instance's, so that the spec restates nothing that the bench measures
-  ([bench_format.md](bench_format.md#measurements)).
+- A test names each instance of the bench that it reads, labelled where it
+  stands, `measures = [cycles := bench().decisions]`, and reads its result by
+  that name, which is the test's own, so that two results of one type stay
+  apart. An instance whose parameters a value of the requirements or the
+  condition gives binds it in the bench, `testbench(fixture, level = ...)` or a
+  parameter of the instance's, so that the spec restates nothing that the bench
+  measures ([bench_format.md](bench_format.md#measurements)).
 
 - For statistics, a test measures a population of an instance,
   `monte_carlo(bench().offset, samples = 50)` or `gradients(bench().offset)`,
@@ -783,7 +783,7 @@ formula of the spec's,
 
 ```python
 "gradient": test(
-    measures = {"cases": gradients(bench().offset)},
+    measures = [cases := gradients(bench().offset)],
     expect = [
         at_most(
             threshold_sensitivity(cases.offset),

@@ -200,7 +200,7 @@ fn a_block_stands_where_prose_does_alone() {
     // name, a net that a measurement binds and a list of them.
     let bench = |ground: &str, dimension: &str, element: &str, net: &str| {
         format!(
-            "f = fixture(\n    parameters = {{\"x\": {dimension}}},\n    drawing = r\"\"\"\n [a]\n\"\"\",\n    ground = {ground},\n    elements = {{{element}: dut()}},\n)\n\nbench(\n    measurements = {{\n        \"m\": t(f, inp = {net}, nets = [{net}]),\n    }},\n)\n"
+            "f = fixture(\n    parameters = [x := parameter({dimension})],\n    drawing = r\"\"\"\n [a]\n\"\"\",\n    ground = {ground},\n    elements = {{{element}: dut()}},\n)\n\nbench(\n    measurements = {{\n        \"m\": t(f, inp = {net}, nets = [{net}]),\n    }},\n)\n"
         )
     };
     let refused = |text: String| -> Vec<String> {

@@ -9,7 +9,9 @@
 //! keyword before `=` inside a call, and any other bare name is one that
 //! the file binds, as in Stick (docs/stick_format.md, "Words, keywords and
 //! names"): a bench binds its fixtures at its top, `follower =
-//! fixture(...)`, and its measurements read them by name. A file holds no
+//! fixture(...)`, and its measurements read them by name; a fixture's
+//! parameters and a test's measures are labelled where they stand, as
+//! Stick labels a thing, `curve := bench().transfer_curve`. A file holds no
 //! comment: a note is an entry's `doc`, which its model keeps. A doc and a
 //! reason are prose, a `"..."` string or a `"""` block read as its words
 //! (prose.rs); any other string is a `"..."` string.
@@ -51,18 +53,18 @@ pub const MOST_NESTING: usize = 64;
 /// The most tokens that may deepen a tree that an expression and the
 /// brackets around it hold between their commas: every token but a name, a
 /// number, a string or `True`, `False` and `None`, which are leaves, a comma,
-/// a closing bracket, a newline or a comment, a keyword argument's `=` and a
-/// dict entry's `:`. Each operator, `.`, `if` and `else`, `lambda`, `not`,
-/// `and`, `or`, a comparison and each opening bracket, of a call, a subscript,
-/// a group or a collection, is charged, as a chain of any of them is a chain
-/// of nodes, some of which Ruff's parser reads by recursion, so that no
-/// construct is left out by being named, and neither the parsing nor the
-/// tree's dropping recurses deeply. More than an expression's depth,
-/// `quantity::evaluator::MOST_DEPTH`, allows, so that it refuses only what
-/// would be refused anyway; the OTA's files charge at most 12. At this
-/// budget and `MOST_NESTING`, reading a spec takes at most 544 KiB of stack
-/// in the tests' fastbuild, of a chain of starred arguments' nested calls,
-/// where a test's thread has 2 MiB.
+/// a closing bracket, a newline or a comment, a keyword argument's `=`, a
+/// dict entry's `:` and a label's `:=` in a list. Each operator, `.`, `if`
+/// and `else`, `lambda`, `not`, `and`, `or`, a comparison and each opening
+/// bracket, of a call, a subscript, a group or a collection, is charged, as
+/// a chain of any of them is a chain of nodes, some of which Ruff's parser
+/// reads by recursion, so that no construct is left out by being named, and
+/// neither the parsing nor the tree's dropping recurses deeply. More than
+/// an expression's depth, `quantity::evaluator::MOST_DEPTH`, allows, so
+/// that it refuses only what would be refused anyway; the OTA's files
+/// charge at most 12. At this budget and `MOST_NESTING`, reading a spec
+/// takes at most 544 KiB of stack in the tests' fastbuild, of a chain of
+/// starred arguments' nested calls, where a test's thread has 2 MiB.
 pub const MOST_OPERATORS: usize = 256;
 
 /// Reads `text`, a bench file: its model, or every diagnostic of reading it,
@@ -803,6 +805,88 @@ impl<'t> Reader<'t> {
         ok.then_some(entries)
     }
 
+    /// The entries of a list of labelled entries, each `name := value`, as
+    /// Stick labels a thing where it stands, which the file's expressions
+    /// read by its bare name in its test or its fixture: each name the
+    /// file's, once in the list, as another test may name its own so. `what`
+    /// names the entries and `example` writes one. A dict, the form of an
+    /// earlier version, is refused with its first entry as it is written now,
+    /// its value as `now` writes the dict's.
+    fn labelled<'e>(
+        &mut self,
+        expr: &'e Py,
+        what: &str,
+        example: &str,
+        now: fn(&str) -> String,
+    ) -> Option<Vec<(String, TextRange, &'e Py)>> {
+        let items = match expr {
+            Py::List(list) => &list.elts,
+            Py::Dict(dict) => {
+                let first = dict.items.first().and_then(|item| {
+                    let Some(Py::StringLiteral(key)) = &item.key else {
+                        return None;
+                    };
+                    let value = item.value.range();
+                    Some((
+                        key.value.to_str().to_string(),
+                        &self.text[value.start().to_usize()..value.end().to_usize()],
+                    ))
+                });
+                let entry = match first {
+                    Some((key, value)) if names::is_name(&key) && !value.contains('\n') => {
+                        format!("{key:?}: {value} as {key} := {}", now(value))
+                    }
+                    _ => format!("each entry as {example}"),
+                };
+                return self.fail(
+                    dict.range,
+                    format!(
+                        "{what} are labelled where they stand, in a list, each name bare before :=: write {entry}, and the braces as brackets"
+                    ),
+                );
+            }
+            other => {
+                return self.fail(
+                    other.range(),
+                    format!("{what} are a list, each labelled, as [{example}]"),
+                );
+            }
+        };
+        let mut entries: Vec<(String, TextRange, &'e Py)> = Vec::new();
+        let mut ok = true;
+        for item in items {
+            let Py::Named(named) = item else {
+                self.error(
+                    item.range(),
+                    format!("each of {what} is labelled with its name, as {example}"),
+                );
+                ok = false;
+                continue;
+            };
+            let Py::Name(name) = &*named.target else {
+                self.error(named.target.range(), "`:=` labels with a name");
+                ok = false;
+                continue;
+            };
+            let id = name.id.to_string();
+            if let Some(why) = self
+                .identifier_refusal(&id, name.range)
+                .or_else(|| names::refusal(&id, what, Key::Name))
+            {
+                self.error(name.range, why);
+                ok = false;
+                continue;
+            }
+            if entries.iter().any(|(seen, _, _)| *seen == id) {
+                self.error(name.range, names::twice(what, &id));
+                ok = false;
+                continue;
+            }
+            entries.push((id, name.range, &*named.value));
+        }
+        ok.then_some(entries)
+    }
+
     /// A number literal, negative or not.
     fn number(&mut self, expr: &Py, what: &str) -> Option<f64> {
         let (negative, literal) = match expr {
@@ -946,12 +1030,24 @@ impl<'t> Reader<'t> {
         }
     }
 
+    /// A fixture's parameters, `[common_mode := parameter("V")]`, each
+    /// labelled with its name, which its elements' values read, and stating
+    /// its dimension.
     fn fixture_parameters(&mut self, expr: &Py) -> Option<Vec<FixtureParameter>> {
-        let entries = self.dict(expr, "a fixture's parameters", Key::Name)?;
+        let entries = self.labelled(
+            expr,
+            "a fixture's parameters",
+            names::PARAMETER_EXAMPLE,
+            |dimension| format!("parameter({dimension})"),
+        )?;
         let mut parameters = Vec::new();
         let mut ok = true;
         for (name, range, value) in entries {
-            let Some((dimension, at)) = self.string(value, "a parameter's dimension") else {
+            let dimension = self
+                .call_of(value, &["parameter"], &format!("parameter {name}"))
+                .and_then(|(call, _)| self.bind(call, &signature(1, 1, &[])))
+                .and_then(|bound| self.string(bound.positional[0], "a parameter's dimension"));
+            let Some((dimension, at)) = dimension else {
                 ok = false;
                 continue;
             };
@@ -1867,8 +1963,10 @@ impl<'t> Reader<'t> {
         })
     }
 
+    /// A test's measures, `[curve := bench().transfer_curve]`, each labelled
+    /// with the name that its expectations read it by.
     fn measures(&mut self, expr: &Py) -> Option<Vec<Measure>> {
-        let entries = self.dict(expr, "measures", Key::Name)?;
+        let entries = self.labelled(expr, "measures", names::MEASURE_EXAMPLE, str::to_string)?;
         let mut measures = Vec::new();
         let mut ok = true;
         for (name, range, value) in entries {
@@ -2248,6 +2346,9 @@ pub(crate) fn bounded(
             | TokenKind::NonLogicalNewline => continue,
             TokenKind::Equal if within == TokenKind::Lpar => continue,
             TokenKind::Colon if within == TokenKind::Lbrace => continue,
+            // A label's `:=`, in a list of labelled entries, as a dict
+            // entry's `:`.
+            TokenKind::ColonEqual if within == TokenKind::Lsqb => continue,
             TokenKind::Comma | TokenKind::Newline => {
                 levels.last_mut().expect("a level").1 = 0;
                 continue;

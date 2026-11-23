@@ -159,7 +159,7 @@ fn clkb_is_a_source_of_the_fixture() {
     assert_eq!(
         refused,
         [
-            "strongarm.bench:107:29: CLP is a capacitor of clocked, where other_clocks binds a voltage source of the fixture, by its element's name: of its elements, VCLK, VCLKB, VDD, VINN and VINP are"
+            "strongarm.bench:111:29: CLP is a capacitor of clocked, where other_clocks binds a voltage source of the fixture, by its element's name: of its elements, VCLK, VCLKB, VDD, VINN and VINP are"
         ]
     );
 }

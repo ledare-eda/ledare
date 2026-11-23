@@ -1,5 +1,5 @@
 mirror = fixture(
-    parameters = {"input_current": "A"},
+    parameters = [input_current := parameter("A")],
     drawing = r"""
    [vdd]     [vdd]     [iout]
      |         |          |

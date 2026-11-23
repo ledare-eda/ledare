@@ -65,7 +65,7 @@ cycled = fixture(
 )
 
 cycling = fixture(
-    parameters = {"period": "s"},
+    parameters = [period := parameter("s")],
     drawing = r"""
    [vdd]   [insource]  [out]
      |         |         |

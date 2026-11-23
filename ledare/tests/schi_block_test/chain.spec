@@ -3,7 +3,7 @@ spec(
     no_activity = "a fixture of a drawn schematic's build, whose spec checks it at one bias alone",
     tests = {
         "current": test(
-            measures = {"supply": bench().supply},
+            measures = [supply := bench().supply],
             expect = [
                 between(supply.currents["VDD"], q("1e-9 A"), q("1e-2 A"), label = "supply_current"),
             ],

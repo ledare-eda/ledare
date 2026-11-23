@@ -3,10 +3,10 @@ spec(
     no_activity = "a fixture of Ledare's estimates, a resistor alone",
     tests = {
         "spread": test(
-            measures = {
-                "currents": monte_carlo(bench().current, samples = 64),
-                "nominal": bench().current,
-            },
+            measures = [
+                currents := monte_carlo(bench().current, samples = 64),
+                nominal := bench().current,
+            ],
             expect = [
                 at_most(
                     to(

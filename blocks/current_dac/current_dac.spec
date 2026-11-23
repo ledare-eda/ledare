@@ -58,7 +58,7 @@ spec(
         "transfer": test(
             conditions = pvt
             * sweep("output_case", q("0 1"), q("1 1"), q("2 1"), q("3 1"), q("4 1")),
-            measures = {"curve": bench().transfer},
+            measures = [curve := bench().transfer],
             expect = [
                 within(each(curve.linearity), q("0 LSB"), r().max_systematic_error, label = "{}"),
                 within(curve.gain_error, q("0 1"), r().max_gain_error, label = "gain_error"),
@@ -87,7 +87,7 @@ spec(
         ),
         "transfer_into_receiver": test(
             conditions = pvt * sweep("output_case", q("5 1")),
-            measures = {"curve": bench().receiver_transfer},
+            measures = [curve := bench().receiver_transfer],
             expect = [
                 within(each(curve.linearity), q("0 LSB"), r().max_systematic_error, label = "{}"),
                 within(curve.gain_error, q("0 1"), r().max_gain_error, label = "gain_error"),
@@ -113,7 +113,7 @@ spec(
             doc = "A fixed area ceiling makes a sweep pay for larger matching units.",
         ),
         "matching": test(
-            measures = {"curves": monte_carlo(bench().middle_transfer, samples = 100)},
+            measures = [curves := monte_carlo(bench().middle_transfer, samples = 100)],
             expect = [
                 at_most(
                     each(3 * sigma(curves.linearity)),
@@ -129,7 +129,7 @@ spec(
             """,
         ),
         "gradient": test(
-            measures = {"cases": gradients(bench().middle_transfer)},
+            measures = [cases := gradients(bench().middle_transfer)],
             expect = [
                 at_most(
                     each(threshold_sensitivity(cases.linearity)),
@@ -155,7 +155,7 @@ spec(
         ),
         "code_transition": test(
             conditions = pvt * sweep("transition", q("0 1"), q("1 1"), q("2 1"), q("3 1")),
-            measures = {"response": bench().transition},
+            measures = [response := bench().transition],
             expect = [
                 at_most(response.absolute_error[0], r().max_sampled_error, label = "sampled_error"),
                 at_most(response.settling, r().max_settling_time, label = "settling"),

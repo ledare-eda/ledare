@@ -43,7 +43,7 @@ spec(
     },
     tests = {
         "response": test(
-            measures = {"gain": bench().gain},
+            measures = [gain := bench().gain],
             expect = [at_least(gain.gain, q("1 V/V"), label = "gain")],
         ),
     },
@@ -157,7 +157,7 @@ fn a_fixture_s_parameter_named_doc_is_given_through_testbench() {
     // `doc` is an entry's keyword, and testbench(...) is no entry: the open
     // fixture's level renamed `doc` builds the same testbenches.
     let bench = BENCH
-        .replace("{\"level\": \"V\"}", "{\"doc\": \"V\"}")
+        .replace("level := parameter(\"V\")", "doc := parameter(\"V\")")
         .replace("isource(level /", "isource(doc /")
         .replace("level = ", "doc = ");
     let spec = SPEC.replace("level = ", "doc = ");

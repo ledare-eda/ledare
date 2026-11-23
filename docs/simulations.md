@@ -15,14 +15,14 @@ pool, not a bench API for blocks.
 
 ## A spec's simulations
 
-A test names the instances of the bench that it reads, each by a name of its
-own, and reads each one's result by that name, as the OTA's frequency response
-does ([ota.spec](../blocks/ota/ota.spec)):
+A test names the instances of the bench that it reads, each labelled with a name
+of its own, and reads each one's result by that name, as the OTA's frequency
+response does ([ota.spec](../blocks/ota/ota.spec)):
 
 ```python
 "frequency_response": test(
     conditions = pvt,
-    measures = {"dc_gain": bench().dc_gain, "loop": bench().loop},
+    measures = [dc_gain := bench().dc_gain, loop := bench().loop],
     expect = [
         at_least(
             dc_gain.dc_gain,

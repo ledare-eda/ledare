@@ -1,7 +1,7 @@
 half_supply = condition().vdd / 2
 
 inputs = fixture(
-    parameters = {"held": "V"},
+    parameters = [held := parameter("V")],
     drawing = r"""
    [vdd]    [vdd]     [inp]    [inn]    [outp]   [outn]
      |        |         |        |        |        |
