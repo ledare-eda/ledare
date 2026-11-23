@@ -49,7 +49,14 @@ from ledare.sim.simulator import (
     probe_vector,
     probed,
 )
-from ledare.sim.tolerances import STATIC_RELTOL, TRANSIENT_RELTOL, VNTOL, reltol
+from ledare.sim.tolerances import (
+    DEFAULT_VNTOL_OPTION,
+    STATIC_RELTOL,
+    STATIC_RELTOL_OPTION,
+    TRANSIENT_RELTOL,
+    VNTOL,
+    reltol,
+)
 
 _R = 1e3
 _C = 1e-6
@@ -427,10 +434,15 @@ class SolverTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "sets reltol alone"):
                     reltol(option)
 
-    def test_no_deck_sets_vntol(self) -> None:
+    def test_no_deck_without_a_gradient_sets_vntol(self) -> None:
         """`VNTOL` is ngspice's default, 1 uV, which holds only while no
-        deck that Ledare writes and no PDK's `spiceinit` sets vntol."""
+        deck that Ledare writes without a gradient and no PDK's `spiceinit`
+        sets vntol; a deck under a gradient restores it as that default
+        (`DEFAULT_VNTOL_OPTION`)."""
         self.assertEqual(VNTOL, 1e-6)
+        self.assertEqual(
+            float(DEFAULT_VNTOL_OPTION.removeprefix("option vntol=")), VNTOL
+        )
         deck = _Simulator(None).deck(_source_bench(), [Op()], Path("/out"))
         self.assertNotIn("vntol", deck.lower())
         for analysis in (
@@ -1059,6 +1071,107 @@ class GradientTest(unittest.TestCase):
             SimulationError, "blocks of module .* at different places"
         ):
             simulator.deck(self._inverters(-1e5, 1e5), [Op()], Path("/out"))
+
+    def test_static_analyses_converge_further_under_a_gradient(self) -> None:
+        """Under a gradient, an `Op` and a `Dc` converge at reltol=1e-9 and
+        vntol=1e-12, a gradient's figure being a difference far below the
+        microvolt to which the default vntol converges, and each then
+        restores the default vntol, which ngspice keeps across analyses; no
+        other analysis changes, nor a deck without a gradient."""
+        simulator = _Simulator(pdk_lib.load("sky130A"), gradient=self._GRADIENT)
+        bench = self._inverters(1e5)
+        op = Op()
+        dc = Dc("VDD", 0, 1.8, 0.1)
+        ac = Ac(1e3, 1e6)
+        tran = Tran(1e-9, 1e-8)
+        tight = "option reltol=1e-9\noption vntol=1e-12\n"
+        restored = "option vntol=1e-6\n"
+        deck = simulator.deck(bench, [op, ac, dc, tran], Path("/out"))
+        self.assertIn(f"{tight}op\n{restored}write /out/0_0.raw all\n", deck)
+        self.assertIn(f"{tight}dc VVDD 0.0 1.8 0.1\n{restored}write ", deck)
+        self.assertIn(f"destroy all\n{ac.command()}\nwrite ", deck)
+        self.assertIn(f"destroy all\n{tran.command()}\nwrite ", deck)
+        self.assertNotIn(STATIC_RELTOL_OPTION, deck)
+        self.assertEqual(deck.count("vntol"), 4)
+        # Without an `Op` or a `Dc`, a deck sets no vntol.
+        for analyses in ([ac], [tran]):
+            with self.subTest(analyses=analyses):
+                alone = simulator.deck(bench, analyses, Path("/out"))
+                self.assertNotIn("vntol", alone)
+        # Without a gradient, nothing changes.
+        plain = _Simulator(pdk_lib.load("sky130A")).deck(bench, [op, ac], Path("/out"))
+        self.assertIn(f"{STATIC_RELTOL_OPTION}\nop\nwrite ", plain)
+        self.assertNotIn("vntol", plain)
+
+    def test_a_gradient_s_operating_point_leaves_its_session_s_vntol(self) -> None:
+        """A gradient that shifts no finger, a current factor's along x with
+        every finger at x=0, leaves the netlist as it is without one, so its
+        deck shares its lines with a deck without a gradient, and a solver
+        session may simulate both (ledare/spec/merge/lib.rs): what the
+        gradient's `Op` tightens doesn't reach the other request, whose
+        operating points are the same, to the bit, after it as alone."""
+        pdk = pdk_lib.load("sky130A")
+        module = circuit_pb2.Module(
+            name="inverter_extracted",
+            kind=circuit_pb2.Module.TESTBENCH,
+            ports=[circuit_pb2.Port(name=n) for n in ("a", "y", "vdd", "vss")],
+            external_spice=circuit_pb2.ExternalSpice(
+                subckt="inverter_extracted",
+                spice=".subckt inverter_extracted a y vdd vss\n"
+                "X0 y a vss vss sky130_fd_pr__nfet_01v8 w=0.42 l=0.15\n"
+                "X1 y a vdd vdd sky130_fd_pr__pfet_01v8 w=1.26 l=0.15\n"
+                ".ends inverter_extracted\n",
+            ),
+        )
+        dut = replace(
+            Block(circuit_pb2.Package(top=module.name, modules=[module])),
+            places=Places(
+                lambda: (
+                    Place("MN", "nmos", 0, 1000, instance="X0"),
+                    Place("MP", "pmos", 0, -1000, instance="X1"),
+                )
+            ),
+        )
+        netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+        netlist.add("DUT", dut, a="in", y="out", vdd="vdd", vss=GROUND)
+        netlist.add("VDD", parts.vsource(1.8), p="vdd", n=GROUND)
+        netlist.add("VIN", parts.vsource(0.8), p="in", n=GROUND)
+        bench = netlist.build("testbench", [ground(GROUND)])
+        plain = _Simulator(pdk)
+        gradient = replace(plain, gradient=Gradient("current_factor", "nmos", 1, 0, 10))
+        tight = gradient.lowered(bench, [Op(sources={"VIN": 0.9})])
+        scan = plain.lowered(
+            bench, [Op(sources={"VIN": 0.1 + i * 0.008}) for i in range(201)]
+        )
+        prefix = tight.request.deck[: tight.shared]
+        self.assertEqual(prefix, scan.request.deck[: scan.shared])
+        # The session's deck: the shared lines, the gradient's own, then
+        # the scan's, as the merge tool joins them.
+        own = tight.request.deck[tight.shared :].removesuffix(".endc\n.end\n")
+        together = session_pb2.SessionRequest()
+        together.CopyFrom(scan.request)
+        together.deck = (
+            prefix
+            + own.replace("0_0.raw", "tight.raw")
+            + scan.request.deck[scan.shared :]
+        )
+        together.outputs.add(name="tight.raw", plot_prefix=Op.plot_prefix)
+        ngspice, environment = _ngspice()
+        root = pdk_lib.models_root(pdk)
+        after = kernel.execute(together, root, ngspice, environment, timeout=120)
+        alone = kernel.execute(scan.request, root, ngspice, environment, timeout=120)
+        self.assertEqual(
+            [w.raw for w in after.waveforms if w.name != "tight.raw"],
+            [w.raw for w in alone.waveforms],
+        )
+
+    def test_ngspice_runs_a_gradient_s_tolerances(self) -> None:
+        """ngspice simulates a deck under a gradient, its `Op` at the
+        gradient's tolerances and its `Ac` after it at the default vntol."""
+        gradient = _Simulator(pdk_lib.load("sky130A"), gradient=self._GRADIENT)
+        op, ac = gradient.run(self._inverters(0.0), [Op(), Ac(1e3, 1e6)])
+        self.assertTrue(math.isfinite(op.scalar_v("y1")))
+        self.assertEqual(len(ac.x), 61)
 
 
 class ProbeTest(unittest.TestCase):

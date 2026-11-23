@@ -3591,13 +3591,14 @@ at each state, meets it: 5.6 µV for a gate at 3.63 V over a source at 0. reltol
 is read strictly from the option that the `Op`'s command says (tolerances.py's
 `STATIC_RELTOL`), so that a change of the `Op`'s tolerance moves it, and vntol
 is ngspice's default (`VNTOL`), which a test of simulator.py checks that no deck
-and no PDK's `spiceinit` sets; part 1's supply, which bounds the states'
-differences, is held as a node at it against ground. A transient's time points
-are held by the same rule within the transient's own reltol, 1e-3, read strictly
-from the option that `Tran`'s command says (`TRANSIENT_RELTOL`), each within its
-own: a quantity is over its figure where it is beyond it by more than its
-tolerance at any time, which needn't be the time where it is worst, and a DC
-state is a series of one time, so that one function holds both
+without a gradient and no PDK's `spiceinit` sets, as no check simulates under a
+gradient, whose static analyses converge further; part 1's supply, which bounds
+the states' differences, is held as a node at it against ground. A transient's
+time points are held by the same rule within the transient's own reltol, 1e-3,
+read strictly from the option that `Tran`'s command says (`TRANSIENT_RELTOL`),
+each within its own: a quantity is over its figure where it is beyond it by more
+than its tolerance at any time, which needn't be the time where it is worst, and
+a DC state is a series of one time, so that one function holds both
 (signoff/voltages/voltages.py's `_findings`): 3.6 mV for a gate at 3.63 V over a
 source at 0. A node exactly at a supply that meets a figure, gf180mcuD's 3.63 V
 across a gate, meets it. *Rejected:* a fixed tolerance chosen by hand (a
@@ -5274,18 +5275,18 @@ bound (`at_least`). A spread's sign is structural, as `sigma` isn't negative:
 its scalings track it (`Estimate.negated`), never its value, which rounds. A
 drop's is its value's, and one below zero by no more than the simulator's noise,
 twice ngspice's vntol in a difference of two nodes, 2 uV (tolerances.py's
-`VNTOL`, the default, as no deck sets it), is a drop of zero, as a solver may
-give one at -1e-7 V: only one further below is refused. The guideline is held by
-the limit's upper bound, of `at_most`, `between` or the `within` helpers, as a
-budget's; a lower bound is the spec's own. A limit holds a guideline only where
-its spec states `holds` at every one of its evaluations, before and after layout
-and at every condition: one that states it at only some fails the line, saying
-when, as one stage's or condition's statement would otherwise cover another's
-pass. The table holds a limit's tests complete at every stage at which it holds,
-as the spec's test holds them: an error of one, a test that raised or made no
-expectation at a condition, fails the line, where a pass at another stage or
-condition would hide it, and a stage that doesn't evaluate the limit, with no
-error, leaves the line Unchecked. Each kind:
+`VNTOL`, the default, as no deck without a gradient sets it), is a drop of zero,
+as a solver may give one at -1e-7 V: only one further below is refused. The
+guideline is held by the limit's upper bound, of `at_most`, `between` or the
+`within` helpers, as a budget's; a lower bound is the spec's own. A limit holds
+a guideline only where its spec states `holds` at every one of its evaluations,
+before and after layout and at every condition: one that states it at only some
+fails the line, saying when, as one stage's or condition's statement would
+otherwise cover another's pass. The table holds a limit's tests complete at
+every stage at which it holds, as the spec's test holds them: an error of one, a
+test that raised or made no expectation at a condition, fails the line, where a
+pass at another stage or condition would hide it, and a stage that doesn't
+evaluate the limit, with no error, leaves the line Unchecked. Each kind:
 
 - `RESISTOR_SIZE`, of GF180MCU's 5.4 item 4, "For better resistor accuracy, it
   is better to use wider and longer resistors": in a block with a resistor, at

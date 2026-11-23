@@ -620,7 +620,7 @@ sign-off's tap distance). What the two cost the picture, before step 8c
   rows' gates, on `x`, and beside the lower row's diode straps. After layout the
   loop's phase margin falls by 0.15° on gf180mcuD and 0.04° on sky130A, its
   unity-gain frequency by under 0.1 %, and the rest of the spec within its last
-  digit, but for the gradients' figures, at the solver's noise (Gradients).
+  digit, but for the gradients' figures, then at the solver's error (Gradients).
 - The extractions: 224 rather than 210 resistors on gf180mcuD, and 16,962 rather
   than 13,266 on sky130A, `vdd`'s and `vss`'s networks 43 and 46 % larger, so
   that the spec's 74 solves after layout took about half as long again there.
@@ -834,13 +834,15 @@ operating point's include 0.9 and 1.1 of the supply, 1.083 on sky130A):
 | Output range | 0.576 to 1.538 V | 0.583 to 1.541 V | 1.137 to 2.367 V | 1.146 to 2.382 V | the reference ±10 % |
 | 3-sigma offset (100 samples; its 95 % bound) | 1.442 mV (1.635) | 1.451 mV (1.644) | 2.188 mV (2.480) | 2.186 mV (2.478) | 1.76 mV, 3.22 mV |
 | Area | 3417 µm² |  | 1066 µm² |  | 4420 µm², 1291 µm² |
-| Offset per threshold gradient, worst (µV per mV/mm) | 0.057 µm | 0.056 µm | 0.028 µm | 0.029 µm | 17.6 µm, 32.2 µm |
-| Offset per current-factor gradient, worst | 0.037 µV per %/mm | 0.037 µV per %/mm | 0.127 µV per %/mm | 0.129 µV per %/mm | 176, 322 µV per %/mm |
+| Offset per threshold gradient, worst (µV per mV/mm) | 0.053 µm | 0.056 µm | 0.027 µm | 0.029 µm | 17.6 µm, 32.2 µm |
+| Offset per current-factor gradient, worst | 0.037 µV per %/mm | 0.038 µV per %/mm | 0.128 µV per %/mm | 0.127 µV per %/mm | 176, 322 µV per %/mm |
 
-These are the diagram's layout's figures (2026-11-20). Against the picture's on
-the same day, its port moved none of the spec's figures but the gradients', the
-solver's noise at the fingers' places (below), and the unity-gain frequency's
-last digit, and the cell is 2.2 % smaller on gf180mcuD and 4.0 % on sky130A.
+These are the diagram's layout's figures (2026-11-20), the gradients' as the
+analyses under a gradient converge since 2026-11-23 (Gradients). Against the
+picture's on the same day, its port moved none of the spec's figures but the
+gradients', then the solver's error at the fingers' places (below), and the
+unity-gain frequency's last digit, and the cell is 2.2 % smaller on gf180mcuD
+and 4.0 % on sky130A.
 
 The offset without mismatch moves most at 0.9 of the supply, at fs and -40 °C on
 sky130A and at ss and 125 °C on gf180mcuD; at tt and 27 °C, 0.9 of the supply
@@ -868,22 +870,27 @@ polarities (gf180mcuD / sky130A):
 
 | Picture | Threshold (µV per mV/mm) | Current factor (µV per %/mm) |
 | -- | -- | -- |
-| plain, schematic | 11.7 / 69.6 µm | 14.2 / 41.3 |
-| quads, schematic | 0.028 / 0.057 µm | 0.127 / 0.037 |
-| quads, extracted | 0.029 / 0.056 µm | 0.129 / 0.037 |
+| plain, schematic | 11.8 / 69.6 µm | 14.3 / 41.3 |
+| quads, schematic | 0.027 / 0.053 µm | 0.128 / 0.037 |
+| quads, extracted | 0.029 / 0.056 µm | 0.127 / 0.038 |
 | limit | 32.2 / 17.6 µm | 322 / 176 |
 
 The quads' figures are at the fingers' places in the diagram's cells; in the
 picture's, which placed the rows otherwise, they were 0.095 / 0.085 µm and 0.127
-/ 0.044 before layout and 0.026 / 0.060 µm and 0.117 / 0.039 after.
+/ 0.044 before layout and 0.026 / 0.060 µm and 0.117 / 0.039 after, at the
+decks' earlier tolerance (below).
 
-- The quads' figures, a hundredth of the plain pair's and less, are at the
-  solver's numerical noise: ngspice's SPARSE solver, which the decks used before
-  KLU (!231), gave 0.023 / 0.054 µm and 0.111 / 0.038 before layout, and
-  gf180mcuD's threshold figure before layout was 0.029 µm, a four hundredth of
-  the plain pair's, before step 8c's metal around the matched contacts moved the
-  rows (0.095 µm, a 124th, since), with the members' centroids at one place
-  before and after: what moves it is the noise, not the cancelling.
+- The quads' figures, a hundredth of the plain pair's and less, are what the
+  quads leave, converged. Until 2026-11-23 the decks' operating points converged
+  to about a microvolt, which was most of these figures: they moved with any
+  change of the fingers' places (gf180mcuD's threshold figure before layout went
+  from 0.029 to 0.095 µm as step 8c moved the rows, with the members' centroids
+  at one place), and differed between machines from the same decks (sky130A's
+  current factor before layout was 0.72 µV per %/mm on macOS and 0.037 on
+  Linux). Under a gradient the static analyses now converge far below that
+  ([decisions/netlists_and_simulation.md](../../docs/decisions/netlists_and_simulation.md#the-simulator),
+  "Every deck selects the KLU solver, ..."), and the figures are the same on
+  every machine.
 - The plain pair's NMOS part along x is its centroids' distance, 10.08 µm
   (gf180mcuD) and 42.24 µm (sky130A), times the follower's gain. For the
   threshold, the load's part is its distance (13.7 and 42.2 µm) times its
@@ -901,13 +908,14 @@ picture's, which placed the rows otherwise, they were 0.095 / 0.085 µm and 0.12
 - `ota_gradient_test` checks that the quads' members' centroids are at one
   place, the pair's and the load's, in the cells that its layout actions drew,
   and measures both at these places, running the spec's `test_gradient` as a
-  sweep does: the quads' figures at most 0.5 µm and 0.5 µV per %/mm, the noise's
-  ceiling, and the plain pair's at least 5 µm and 5 µV per %/mm, whatever
-  gradient the spec assumes; and that the plain pair fails the threshold's limit
-  on sky130A and passes the others, as above. It held the plain pair's figures
-  to a hundred times the quads' until the noise, which any change of the
-  fingers' places moves, took that ratio to 124 on gf180mcuD. It is the
-  regression of finding 10.
+  sweep does: the quads' figures at most 0.5 µm and 0.5 µV per %/mm, a tenth of
+  the plain pair's least, and the plain pair's at least 5 µm and 5 µV per %/mm,
+  whatever gradient the spec assumes; and that the plain pair fails the
+  threshold's limit on sky130A and passes the others, as above. It held the
+  plain pair's figures to a hundred times the quads' until the solver's error,
+  which any change of the fingers' places moved, took that ratio to 124 on
+  gf180mcuD; and that error took sky130A's current factor over its ceiling on
+  macOS alone. It is the regression of finding 10.
 - At 1 mV/mm, which the double tail's README calls large, the plain pair's
   offset is a two-hundredth (gf180mcuD) and a twentieth (sky130A) of the quads'
   3-sigma random offsets after layout. The quads buy little against so small a

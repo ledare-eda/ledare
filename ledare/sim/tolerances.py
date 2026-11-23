@@ -19,6 +19,21 @@ import re
 STATIC_RELTOL_OPTION = "option reltol=1e-6"
 DEFAULT_RELTOL_OPTION = "option reltol=1e-3"
 
+# Under a gradient across the die, `Op` and `Dc` converge much further, in
+# place of STATIC_RELTOL_OPTION: a gradient's figure is the difference of two
+# cases' values over a small reference gradient, which a common centroid
+# cancels to tens of nanovolts, and KLU's operating points at reltol=1e-6 and
+# ngspice's default vntol stop up to a microvolt short, so that a common
+# centroid's figure was that error, which the last bits of ngspice's
+# arithmetic draw, and differed between machines. Both tolerances, as
+# tightening either alone leaves the error (decisions/netlists_and_simulation.md).
+GRADIENT_STATIC_OPTIONS = "option reltol=1e-9\noption vntol=1e-12"
+# ngspice keeps vntol across analyses, and across the requests that a solver
+# session simulates, so an analysis that tightens it restores its default
+# after itself: no other command sees it, in its deck or its session, where a
+# request without a gradient may follow it (`_converged` in simulator.py).
+DEFAULT_VNTOL_OPTION = "option vntol=1e-6"
+
 
 def reltol(option: str) -> float:
     """The relative tolerance that `option`, "option reltol=<value>", sets,
@@ -39,6 +54,8 @@ STATIC_RELTOL = reltol(STATIC_RELTOL_OPTION)
 # same check's activities, whose every time point ngspice converges to it.
 TRANSIENT_RELTOL = reltol(DEFAULT_RELTOL_OPTION)
 # ngspice's absolute tolerance of a node's voltage, `vntol`, in volts: its
-# default, as no deck and no PDK's `spiceinit` sets it, which a test of
-# the simulator checks of every deck and both PDKs' descriptors.
+# default, as no PDK's `spiceinit` sets it and no analysis but an `Op` or a
+# `Dc` under a gradient, which restores it after itself (DEFAULT_VNTOL_OPTION)
+# and which no check that holds a value to a figure reads; a test of the
+# simulator checks both PDKs' descriptors and every deck without a gradient.
 VNTOL = 1e-6
