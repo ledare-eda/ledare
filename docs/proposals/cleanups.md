@@ -1,6 +1,6 @@
 # Proposal: cleanups that building blocks left
 
-Status: a list of steps, none built. Written on 2026-11-23 from the entries of
+Status: a list of steps, being built. Written on 2026-11-23 from the entries of
 [framework_feedback.md](framework_feedback.md) that asked for no new feature.
 When a step is done, remove it here; git keeps the list's history.
 
@@ -9,10 +9,9 @@ When a step is done, remove it here; git keeps the list's history.
 A step here leaves Ledare's code smaller, in one place rather than two, or
 harder to misuse, and adds nothing that an author or a maintainer must learn: no
 syntax, no parameter, no tool, no report and no check. One step adds a test, A9,
-which replaces a check that is run by hand today, and one, A10, revises a
-recorded decision, as the user decided on 2026-11-23. A cleanup that turns out
-to need any of the others isn't this proposal's: stop, remove the step, and say
-why in the merge request.
+which replaces a check that is run by hand today. A cleanup that turns out to
+need any of the others isn't this proposal's: stop, remove the step, and say why
+in the merge request.
 
 None of these is urgent, and none fixes a wrong result. They are worth doing
 because each is small and has a clear end.
@@ -77,28 +76,6 @@ The groups are by what a step reruns, as that is what a step costs:
   `measure_target` calls after it reads the pool, and the test with its
   fixture's readings. It reruns the voltage reports, with the same bytes.
 
-- **A4. `_children_of` keeps a child's `LedareBlockInfo` whole.** It copies 14
-  of the provider's fields into a struct (ledare/ledare.bzl, line 371), and each
-  rule that reads one more field of a child widens the copy. *Step:* the struct
-  holds the provider, beside the three things that aren't the provider's
-  (`cells`, `circuits`, `symbols`), and each rule reads what it needs. No
-  action's command line should change.
-
-- **A5. The macros' loading checks return their problems.** `_processes` and
-  `_check_children` (ledare/ledare.bzl, lines 1968 and 2066) call `fail()`,
-  which no analysis test can exercise, so their cases and messages are untested.
-  *Step:* each returns its problems, the macro fails on them, and Skylib unit
-  tests hold the cases.
-
-- **A6. The aggregate suites in a package of their own.** blocks/BUILD.bazel
-  defines a `<check>_tests` suite of every block's tests for each check (line
-  108), so `//blocks:all`, named for the root package's own tests, runs every
-  block's: 1515 tests with it against 834 without, when measured for !380.
-  *Step:* the suites in `//blocks/suites`, with docs/writing_a_block.md's
-  examples of them. The suites find the blocks with `subpackages`, which is
-  relative to their own package, so the move needs another way to list them; if
-  that takes a second list of the blocks, drop the step.
-
 - **A7. The sweep's workers: `spawn`, and a default from the machine.**
   ledare/sweep/sweep.py forks its workers (`get_context("fork")`), and Python
   3.12 warns that a fork of a process that holds threads may deadlock the child.
@@ -123,39 +100,6 @@ The groups are by what a step reruns, as that is what a step costs:
   broke it without a failure. *Step:* an analysis test over the actions'
   programs, with an aspect that collects their dependencies and fails on any
   library tagged `judges`. No library carries the tag today.
-
-- **A10. The electromigration check's opt-out covers the checks that read its
-  pool** (the user's decision of 2026-11-23). Eight checks read one pool of
-  simulations: the electromigration check, the voltage check, the resistor
-  currents' and their guideline's, the high-voltage wells', the poly currents',
-  narrow poly's and the hot carrier check. A block whose spec declares no DC
-  state and no activity has nothing to simulate, and opts out of each of them
-  that holds something it has, by an `unchecked` entry with a reason in its
-  exceptions file. So rc_lowpass and dac_comparator carry six entries each and
-  most of Ledare's fixtures five, the same reason in other words: 129 entries in
-  about 29 files, and each new check of the pool adds one to each. *Step:* the
-  other seven follow the electromigration check's entry, whose reason their
-  lines of the sign-off table give, and their 103 entries go; `CHECKS` in
-  ledare/listing.bzl says which check's opt-out a check follows. A check of the
-  seven needs an opt-out only where the electromigration check does
-  (`opt_out_problem` in signoff/pool_reading.py: where nothing declares a DC
-  state or an activity, the block has what the check holds, and the PDK answers
-  the hazard); confirm that the electromigration test holds its own by the same
-  rule. The drops' opt-out, of the symmetry check's pool, stays its own, and
-  whether the diode bias check's follows is the step's to settle. The merge
-  request revises decisions/verification.md's "The checks that read the
-  electromigration check's pool, ... share one pair of rules and their tests one
-  verdict on an opt-out, ...".
-
-- **A11. The tests' and the tables' words name the exceptions file.** A target's
-  accepted shortfalls and opt-outs moved from its BUILD.bazel to its exceptions
-  file ([exceptions_file.md](done/exceptions_file.md)), whose port kept the
-  tables' text as it was, to check itself by. So a failing test still says
-  "remove it from its BUILD.bazel" (signoff/pool_reading.py), and a table
-  "Unchecked, as its BUILD.bazel lists: ..." (signoff/table.py, and two other
-  readers, signoff/reading.py and signoff/voltages/voltages_reading.py). *Step:*
-  they name the exceptions file. Every table with a listed entry changes, by
-  those words alone.
 
 ## B. One rerun of every block's Python actions
 
@@ -259,12 +203,6 @@ and with them the simulations, shouldn't.
 
 Each of these can move a layout, a message or a figure. Each is a merge request
 of its own, which says what moved.
-
-- **D1. One room solver.** layout/routing/lowering/least_gaps.rs finds the
-  frames' room by `frames_room` beside `lowest_room`, kept so that every
-  one-frame layout's room stayed what it was; a fix in one misses the other.
-  *Step:* one solver, a one-frame layout being one frame. It may move one-frame
-  rooms' tie-breaks and messages, with the goldens as its check.
 
 - **D2. A strap stack's cuts are drawn from the straps' final shapes.**
   `strap_stack` in layout/devices/mos.rs puts the cuts between two strap layers
