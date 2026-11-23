@@ -321,17 +321,24 @@ pub fn check_pairs_among(
     // A subcell with an axis mirrors each pair of what it owns about it,
     // its own rows' check having held them to the schematic's, where it
     // stands alone in its row, on the row's axis: one among other cells is
-    // refused, as the placement refuses it.
+    // refused, as the placement refuses it, and so is one that draws a
+    // member of a pair, whose place against the block's axis its row keeps
+    // (`instances::Subcell::alone`). Any other stands among a row's cells.
     if !parts.is_empty() {
         let pairs = symmetry::pairs(module)?;
         let mirrors = symmetry::mirrored(module)?;
+        let alone = |part: &&Part| {
+            part.axis || (pairs.iter().chain(&mirrors)).any(|(a, b)| owns(part, a) || owns(part, b))
+        };
         for (k, row) in passive.iter().enumerate() {
             let Native::Instances(instances) = row else {
                 continue;
             };
             let names = instances.names();
             if names.len() > 1
-                && let Some(name) = names.iter().find(|n| parts.contains_key(n.as_str()))
+                && let Some(name) = names
+                    .iter()
+                    .find(|n| parts.get(n.as_str()).is_some_and(alone))
             {
                 let listed = &Native::Instances(instances.clone());
                 return Err(Failure::Rows(located(

@@ -275,6 +275,18 @@ pub struct Call<S> {
     pub turn: i64,
 }
 
+/// A row of cells that places subcells among other cells, subcells or the
+/// circuit's instances, which a script's row may (procedural_layouts.md,
+/// "Subcells"; [`Tree::among_refused`]): a diagram's front end places a
+/// subcell alone in its row, and gives none.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Among<S> {
+    /// The subcells that it places, each by its name.
+    pub subcells: Vec<String>,
+    /// The row of cells, where a script's `cells("row", [...])` stands.
+    pub at: S,
+}
+
 /// A subcell's cut of its block's circuit in a variant, and what the rules
 /// read of its layout.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -660,6 +672,56 @@ impl<S: Clone> Tree<S> {
                          stands with that axis on the row's, about which the block's pairs and its \
                          fill are mirrored, so turn it 180, or not at all",
                         call.subcell, call.turn
+                    ),
+                ));
+            }
+        }
+        found
+    }
+
+    /// Each subcell of `rows`, rows of cells that place subcells among other
+    /// cells, that stands alone in its row, each refused at its row, in a
+    /// script's words, the only front end that gives such rows: one with an
+    /// axis of its own ([`Cut::axis`]), as the row's centring among other
+    /// cells would move it off the row's; and one that draws a member of a
+    /// pair of the schematic's, itself or through the subcells that it
+    /// places, as its place against the block's axis, on which the pair's
+    /// symmetry rests, is its row's to keep, which the centring would decide
+    /// silently (a pair split between two cuts, which the plan refuses
+    /// too, among them). Any other stands among a row's cells as a placed
+    /// block's cell does. The rows' placement holds the same rule of the
+    /// subcells that it is given (rows/instances.rs, `Subcell::alone`).
+    pub fn among_refused(&self, rows: &[Among<S>]) -> Vec<Refusal<S>> {
+        let mut found = Vec::new();
+        for row in rows {
+            for name in &row.subcells {
+                let Some(index) = self.subcells.iter().position(|s| s.name == *name) else {
+                    continue;
+                };
+                let owns = self.owns(index);
+                let member = (self.pairs.iter())
+                    .find(|(a, b)| owns.contains(a.as_str()) || owns.contains(b.as_str()));
+                let why = match (self.subcells[index].axis, member) {
+                    (true, _) => "has an axis of its own, at its x = 0, which the row's centring \
+                                  among other cells would move off the row's"
+                        .to_string(),
+                    (false, Some((a, b))) => {
+                        let drawn = if owns.contains(a.as_str()) { a } else { b };
+                        format!(
+                            "draws {drawn:?}, a member of the pair {a:?} and {b:?} of the \
+                             schematic's, whose place against the block's axis, on which the \
+                             pair's symmetry rests, the row keeps, where the centring among \
+                             other cells would decide it silently"
+                        )
+                    }
+                    (false, None) => continue,
+                };
+                found.push(Refusal::new(
+                    row.at.clone(),
+                    format!(
+                        "the subcell `{name}` stands among other cells of its row of cells, but \
+                         {why}: a subcell with an axis, or one that draws a member of a pair, \
+                         stands alone in its row, its call the row's whole pattern"
                     ),
                 ));
             }

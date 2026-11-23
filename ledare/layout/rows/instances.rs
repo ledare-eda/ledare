@@ -101,10 +101,11 @@ pub struct Children<'a> {
     pub subcells: &'a BTreeMap<String, Subcell>,
 }
 
-/// Why a subcell stands alone in its row, after "the subcell <name> ", in
-/// the words that the rows' crate and `Layout` refuse a row of cells that
-/// places one among other cells by.
-pub const ALONE: &str = "stands among other cells of the row: a subcell stands alone in its row, as its call is its row's whole pattern, so that its axis stands on the row's";
+/// Why a subcell that has an axis of its own, or that draws a member of a
+/// pair of the schematic's, stands alone in its row ([`Subcell::alone`]),
+/// after "the subcell <name> ", in the words that the rows' crate and
+/// `Layout` refuse a row of cells that places one among other cells by.
+pub const ALONE: &str = "stands among other cells of the row: a subcell with an axis of its own, or one that draws a member of a pair of the schematic's, stands alone in its row, its call the row's whole pattern, as the row's centring would move its axis off the row's, or its place against the block's axis, on which the pair's symmetry rests";
 
 /// Why a subcell that draws a pair of the schematic's isn't turned a
 /// quarter, after "the subcell <name> is turned <turn>, ", in the words
@@ -120,16 +121,36 @@ pub const PAIRED_TURN: &str = "but draws a pair of the schematic's about its axi
 /// that cross its cut, its part's ports, which its pins are of; whether
 /// its cell has an axis of its own, at its x = 0, which its rows align on,
 /// as its part says (`Part.axis`), where a block's cell has one if its
-/// module declares pairs ([`declares_pairs`]); and whether it draws a pair
+/// module declares pairs ([`declares_pairs`]); whether it draws a pair
 /// that the schematic declares, symmetric or mirrored, both of whose
 /// members it owns ([`declared_pairs`]), which its axis mirrors
-/// ([`PAIRED_TURN`]). A subcell is
-/// transparent: its shapes' nets are the layout's own, unprefixed, and the
-/// blocks that it places stand at their own paths ([`own`]).
+/// ([`PAIRED_TURN`]); and whether it draws a member of such a pair, one or
+/// both, which makes it stand alone in its row ([`Subcell::alone`]). A
+/// subcell is transparent: its shapes' nets are the layout's own,
+/// unprefixed, and the blocks that it places stand at their own paths
+/// ([`own`]).
 pub struct Subcell {
     pub ports: BTreeSet<String>,
     pub axis: bool,
     pub paired: bool,
+    pub member: bool,
+}
+
+impl Subcell {
+    /// Whether it stands alone in its row of cells ([`ALONE`]): where it
+    /// has an axis of its own, which the row's centring among other cells
+    /// would move off the row's; or where it draws a member of a pair of
+    /// the schematic's, as a subcell that draws one member, whose image
+    /// another cut draws, is placed against the block's axis by its row,
+    /// which the pair's symmetry rests on, and centring among other cells
+    /// would decide that place silently. One that draws both members has an
+    /// axis, as the cut rules hold it (crate `cuts`). Any other stands among
+    /// a row's cells as a child block's cell does: a script's array of
+    /// subcells (procedural_layouts.md, "Subcells"); a diagram's front end
+    /// places a subcell alone whatever it draws.
+    pub fn alone(&self) -> bool {
+        self.axis || self.member
+    }
 }
 
 /// A placed cell's pin: its port, its metal where the row puts it on the
@@ -1938,10 +1959,14 @@ pub fn drawn_in(
             }
         )));
     }
-    // A subcell stands alone in its row (stick_format.md, "Subcells"), so
-    // that its own axis, where its part has one, stands on the row's.
+    // A subcell with an axis of its own, or one that draws a member of a
+    // pair of the schematic's, stands alone in its row ([`Subcell::alone`];
+    // stick_format.md, "Subcells"), so that its own axis, or its place
+    // against the block's, stands on the row's.
     if names.len() > 1
-        && let Some(name) = names.iter().find(|n| children.subcells.contains_key(*n))
+        && let Some(name) = names
+            .iter()
+            .find(|n| children.subcells.get(*n).is_some_and(Subcell::alone))
     {
         return Err(refused(format!("the subcell {name} {}", ALONE)));
     }

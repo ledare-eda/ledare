@@ -356,20 +356,73 @@ class SubcellsRowsTest(unittest.TestCase):
         self.assertNotEqual(self.reversed_request, self.request)
         self.assertEqual(self.reversed_rows, self.rows)
 
-    def test_a_subcell_among_other_cells_is_refused_before_placement(self) -> None:
-        # first beside X2, X3 and X4: refused before any request is sent,
-        # as the row's centring would move a subcell's own axis off the
-        # row's.
+    def test_a_subcell_with_an_axis_stands_alone_in_its_row(self) -> None:
+        # first, which has no axis of its own and draws no member of a pair,
+        # beside X2, X3 and X4: placed, as a placed block's cell would be,
+        # as a script's row may place it (a diagram's front end places a
+        # subcell alone in its row, whatever it draws).
+        recorder = _Recorder(native._placement)
+        with mock.patch.object(native, "_placement", recorder):
+            self.layout().place_rows(native.instances("first X2 X3 X4", name="rest"))
+        self.assertEqual(len(recorder.requests), 1)
+        # With an axis of its own: refused before any request is sent, as
+        # the row's centring would move its axis off the row's.
+        axis = []
+        for given in self.subcells:
+            copy = placement_pb2.Subcell()
+            copy.CopyFrom(given)
+            copy.part.axis = True
+            axis.append(copy)
+        layout = Layout(
+            self.block,
+            self.pdk,
+            ChildCells(
+                ChildCell.of_library(c, f"//test:{c.top}") for c in self.libraries
+            ),
+            axis,
+        )
         recorder = _Recorder(native._placement)
         with (
             mock.patch.object(native, "_placement", recorder),
             self.assertRaisesRegex(
                 LayoutError,
                 r"instances\('first X2 X3 X4', name='rest'\): the subcell first stands "
-                "among other cells of the row: a subcell stands alone in its row",
+                "among other cells of the row: a subcell with an axis of its own, or one "
+                "that draws a member of a pair of the schematic's, stands alone in its row",
             ),
         ):
-            self.layout().place_rows(native.instances("first X2 X3 X4", name="rest"))
+            layout.place_rows(native.instances("first X2 X3 X4", name="rest"))
+        self.assertEqual(recorder.requests, [])
+
+    def test_a_subcell_that_draws_a_pairs_member_stands_alone_in_its_row(self) -> None:
+        # first, without an axis, drawing X1, a member of the pair X1 and X2
+        # that `top` declares here, whose X2 stands beside it: refused before
+        # any request is sent, as its row keeps its place against the block's
+        # axis, which the pair's symmetry rests on.
+        modules = list(_package().modules)
+        for module in modules:
+            if module.name == "top":
+                pair = module.netlist.intents.add().symmetry
+                pair.a, pair.b = "X1", "X2"
+        layout = Layout(
+            Block.of_package(circuit_pb2.Package(top="top", modules=modules)),
+            self.pdk,
+            ChildCells(
+                ChildCell.of_library(c, f"//test:{c.top}") for c in self.libraries
+            ),
+            self.subcells,
+        )
+        recorder = _Recorder(native._placement)
+        with (
+            mock.patch.object(native, "_placement", recorder),
+            self.assertRaisesRegex(
+                LayoutError,
+                r"instances\('first X2 X3 X4', name='rest'\): the subcell first stands "
+                "among other cells of the row: a subcell with an axis of its own, or one "
+                "that draws a member of a pair of the schematic's, stands alone in its row",
+            ),
+        ):
+            layout.place_rows(native.instances("first X2 X3 X4", name="rest"))
         self.assertEqual(recorder.requests, [])
 
     def test_the_subcells_rows_are_placed_alike_by_place_rows_and_in_python(

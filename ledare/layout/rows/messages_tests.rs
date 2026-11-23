@@ -1227,29 +1227,50 @@ mod subcells {
     }
 
     #[test]
-    fn a_subcell_stands_alone_in_its_row() {
-        // chain beside X4, and chain in a mirrored row's half: refused
-        // before either is placed, as the row's centring would move a
-        // subcell's own axis off the row's.
+    fn a_subcell_with_an_axis_or_a_pairs_member_stands_alone_in_its_row() {
         let pdk = "sky130A";
+        let beside = cells_row(&["chain", "X4"], &[], &[]);
+        let halves = Instances {
+            right: Some(vec!["X4".to_string()]),
+            ..cells_row(&["chain"], &[], &[])
+        };
+        // chain, without an axis, and drawing no member of a pair, stands
+        // beside X4, as a placed block does.
+        let drawn = among(pdk, "top", &[chain(pdk)], &beside).expect("placed");
+        let placed: Vec<&str> = drawn.cells.iter().map(|c| c.instance.as_str()).collect();
+        assert_eq!(placed, ["chain", "X4"]);
+        // With an axis of its own: refused before either is placed, as the
+        // row's centring would move it off the row's.
+        let mut axis = chain(pdk);
+        axis.part.as_option_mut().expect("its part").axis = true;
         for (row, code) in [
-            (
-                cells_row(&["chain", "X4"], &[], &[]),
-                "instances('chain X4', name='cells')",
-            ),
-            (
-                Instances {
-                    right: Some(vec!["X4".to_string()]),
-                    ..cells_row(&["chain"], &[], &[])
-                },
-                "instances('chain | X4', name='cells')",
-            ),
+            (&beside, "instances('chain X4', name='cells')"),
+            (&halves, "instances('chain | X4', name='cells')"),
         ] {
             assert_eq!(
-                among(pdk, "top", &[chain(pdk)], &row).unwrap_err(),
+                among(pdk, "top", std::slice::from_ref(&axis), row).unwrap_err(),
                 format!("cut.stk:3: {code}: the subcell chain {}", instances::ALONE)
             );
         }
+        // Drawing XP, a member of dac's pair XP and XN, whose other member
+        // another cut draws, without an axis: refused too, as its row keeps
+        // its place against the block's axis.
+        let member = subcell(
+            "half",
+            &[],
+            &["XP"],
+            &["topp", "vss"],
+            false,
+            subcell_chain(pdk),
+        );
+        let row = cells_row(&["half", "XC"], &[], &[]);
+        assert_eq!(
+            among(pdk, "dac", &[member], &row).unwrap_err(),
+            format!(
+                "cut.stk:3: instances('half XC', name='cells'): the subcell half {}",
+                instances::ALONE
+            )
+        );
     }
 
     #[test]

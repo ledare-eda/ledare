@@ -29,6 +29,7 @@ use starlark::eval::Evaluator;
 use starlark::starlark_module;
 use starlark::values::Value;
 use starlark::values::dict::DictRef;
+use starlark::values::list::ListRef;
 use starlark::values::tuple::UnpackTuple;
 
 use crate::calls::{Called, MOST, is_name};
@@ -61,16 +62,16 @@ pub(crate) fn row_kind(row: &Native) -> &'static str {
 }
 
 /// The row of cells named `name`, the argument `argument`, that a row's word
-/// declared, with the line of its word's call and the subcell that it
-/// places, by its cut's name, if it places one; or the call's failure,
-/// naming the nearest, or the row's kind where it is no row of cells, which
-/// `does` says what the word does with it.
+/// declared, with the line of its word's call and the subcells among its
+/// cells, by their cuts' names; or the call's failure, naming the nearest,
+/// or the row's kind where it is no row of cells, which `does` says what
+/// the word does with it.
 fn cells_row(
     call: &Call,
     argument: &str,
     name: &str,
     does: &str,
-) -> starlark::Result<(Instances, u32, Option<String>)> {
+) -> starlark::Result<(Instances, u32, Vec<String>)> {
     let recorder = Layout::of(call.host).recorder.borrow();
     let Some(row) = recorder.row(name) else {
         let hint = match nearest(name, recorder.rows.iter().map(|r| r.name.as_str())) {
@@ -85,7 +86,7 @@ fn cells_row(
         Native::Instances(cells) => Ok((
             cells.clone(),
             call.line(&row.place),
-            row.subcell.as_ref().map(|s| s.name.clone()),
+            row.subcells.iter().map(|s| s.name.clone()).collect(),
         )),
         other => Err(call.fail(format!(
             "`{name}` is a {} and no row of cells: {does}",
@@ -97,7 +98,14 @@ fn cells_row(
 /// What a row of cells' pattern is, as a refusal says it.
 const PATTERN: &str = "a row of cells' instances, a str, as \"X1 | X2\", or a subcell, a function \
                        of no parameters that the script's top level defines, `def name():`, or a \
-                       call of one with arguments, `subcell(name, ...)`";
+                       call of one with arguments, `subcell(name, ...)`, or a list of the row's \
+                       cells, each an instance's name, a subcell or a call, `\"|\"` the axis of a \
+                       row of instances";
+
+/// What an item of a row of cells' list is, as a refusal says it.
+const ITEM: &str = "a cell of the row, an instance's name, a str, a subcell, a function of no \
+                    parameters that the script's top level defines, or a call of one, \
+                    `subcell(name, ...)`; or `\"|\"`, the axis of a row of instances";
 
 /// What `subcell`'s function is, as a refusal says it.
 const FUNCTION: &str = "a function that the script's top level defines, `def name(...):`, which \
@@ -141,21 +149,25 @@ fn own_function<'v>(
     }
 }
 
-/// The subcell's call that `value`, a row of cells' pattern that is no str,
-/// is: a call that `subcell` gave, or a function of no parameters that the
-/// script's top level defines by a `def` of its own ([`own_function`]),
-/// its call of none, named after it. Where the run draws, the subcell is
-/// one of those whose parts and cells its cut is given
-/// (`Inputs::with_subcells`). Anything else is refused at the call.
+/// The subcell's call that `value`, the argument `argument`, a row of
+/// cells' pattern, or an item of its list, that is no str, is: a call that
+/// `subcell` gave, or a function of no parameters that the script's top
+/// level defines by a `def` of its own ([`own_function`]), its call of
+/// none, named after it. Where the run draws, the subcell is one of those
+/// whose parts and cells its cut is given (`Inputs::with_subcells`).
+/// Anything else is refused at the call, saying that the argument is to be
+/// `wanted`.
 fn subcell_of<'v>(
     call: &Call,
+    argument: &str,
     value: Value<'v>,
+    wanted: &str,
     eval: &Evaluator<'v, '_, '_>,
 ) -> starlark::Result<Called> {
     let called = match SubcellValue::from_value(value) {
         Some(given) => given.0.clone(),
         None => {
-            let defined = own_function(call, "pattern", value, PATTERN, eval)?;
+            let defined = own_function(call, argument, value, wanted, eval)?;
             if let Some(parameters) = &defined.parameters {
                 let name = &defined.name;
                 return Err(call.fail(format!(
@@ -189,7 +201,7 @@ fn placed_once(call: &Call, called: &Called) -> starlark::Result<()> {
     let before = recorder
         .rows
         .iter()
-        .find(|row| row.subcell.as_ref().is_some_and(|s| s.name == called.name));
+        .find(|row| row.subcells.iter().any(|s| s.name == called.name));
     match before {
         Some(row) => Err(call.fail(format!(
             "the subcell `{}` is placed by the row of cells `{}` of line {} too: a subcell is \
@@ -288,6 +300,86 @@ fn subcell_call<'v>(
     Ok(called)
 }
 
+/// A row of cells' cells as its list names them ([`listed`]): its left
+/// half's, or its whole row's, by their names; its right half's, where it
+/// has an axis; and the calls of the subcells among them.
+type Listed = (Vec<String>, Option<Vec<String>>, Vec<Called>);
+
+/// The cells of a row that `items`, a row of cells' list, names, left to
+/// right, `"|"` among them once for a mirrored row's axis: the left half's,
+/// or the whole row's, the right half's, where it has an axis, by their
+/// names, an instance's its own and a subcell's its cut's, and the calls of
+/// the subcells among them. Refused at the call: an empty list, an item
+/// that is no cell, a str that is no one name, a second `"|"`, a call that
+/// stands in the list twice, and a subcell in a list with an axis, as a
+/// mirrored row's halves are each other's images, each two cells at
+/// mirrored places one cell, which two calls never are, each a cut and a
+/// cell of its own.
+fn listed<'v>(
+    call: &Call,
+    items: &[Value<'v>],
+    eval: &Evaluator<'v, '_, '_>,
+) -> starlark::Result<Listed> {
+    if items.is_empty() {
+        return Err(call.fail(format!("`pattern` is an empty list: {PATTERN}")));
+    }
+    let mut left: Vec<String> = Vec::new();
+    let mut right: Option<Vec<String>> = None;
+    let mut calls: Vec<Called> = Vec::new();
+    for (k, item) in items.iter().enumerate() {
+        let argument = format!("`pattern`'s item {}", k + 1);
+        let name = match item.unpack_str() {
+            Some("|") if right.is_some() => {
+                return Err(call.fail(format!(
+                    "{argument} is a second `\"|\"`: a row of cells has one axis, between its \
+                     halves"
+                )));
+            }
+            Some("|") => {
+                right = Some(Vec::new());
+                continue;
+            }
+            Some(text)
+                if text.is_empty() || text.contains(|c: char| c.is_whitespace() || c == '|') =>
+            {
+                return Err(call.fail(format!(
+                    "{argument} is {text:?}, which is no one instance's name: each item of the \
+                     list is {ITEM}"
+                )));
+            }
+            Some(text) => text.to_string(),
+            None => {
+                let wanted = format!("each item of the list is {ITEM}");
+                let called = subcell_of(call, &argument, *item, &wanted, eval)?;
+                if calls.iter().any(|c| c.name == called.name) {
+                    return Err(call.fail(format!(
+                        "the subcell `{}` stands in this row of cells twice: a subcell is placed \
+                         once",
+                        called.name
+                    )));
+                }
+                let name = called.name.clone();
+                calls.push(called);
+                name
+            }
+        };
+        match &mut right {
+            Some(half) => half.push(name),
+            None => left.push(name),
+        }
+    }
+    if let (Some(_), Some(called)) = (&right, calls.first()) {
+        return Err(call.fail(format!(
+            "`pattern` places the subcell `{}` in a row with an axis, `\"|\"`: a mirrored row's \
+             halves are each other's images, each two cells at mirrored places one cell, and \
+             each call of a subcell is a cut and a cell of its own, placed once, so a subcell \
+             stands in a row without one; `mirrored` mirrors its cell there",
+            called.name
+        )));
+    }
+    Ok((left, right, calls))
+}
+
 /// `row`'s instances in `half`, left to right: the whole row's, or a
 /// mirrored row's half's.
 fn of_half(row: &Instances, half: Half) -> Vec<String> {
@@ -312,7 +404,13 @@ pub(crate) fn cells_words(builder: &mut GlobalsBuilder) {
     /// named after its cut, the function's name, with its arguments where
     /// it has some, `slice(1)`, which `mirrored` and `turned` name, placed
     /// as the cell that its function drew (stick_format.md, "Subcells";
-    /// procedural_layouts.md, "Subcells").
+    /// procedural_layouts.md, "Subcells"). Or, where `pattern` is a list,
+    /// the row's cells left to right, each an instance or a subcell, by its
+    /// name or its value, `"|"` among them for the axis of a row of
+    /// instances, as a subcell stands in no row with one: a subcell stands
+    /// among other cells where it has no axis of its own and draws no member
+    /// of a pair of the schematic's, which the plan holds (crate `cuts`,
+    /// `Tree::among_refused`) and the rows' placement too.
     fn cells<'v>(
         #[starlark(require = pos)] name: Value<'v>,
         #[starlark(require = pos)] pattern: Value<'v>,
@@ -324,19 +422,17 @@ pub(crate) fn cells_words(builder: &mut GlobalsBuilder) {
         let keywords = Keywords::new(kwargs);
         known_keywords(&call, "cells", &keywords, &["mirrored", "turned"])?;
         let name = new_row_name(&call, name)?;
-        let subcell = match pattern.unpack_str() {
-            Some(_) => None,
-            None => Some(subcell_of(&call, pattern, eval)?),
-        };
         let named = Given::Str(name.clone());
-        let (left, right) = match &subcell {
-            Some(subcell) => (vec![subcell.name.clone()], None),
-            None => {
-                let text = str_of(&call, "pattern", pattern, PATTERN)?;
-                declared::instances(text).map_err(|wrong| {
-                    refused(&call, &declared::instances_call(text, &named), wrong)
-                })?
-            }
+        // Its cells, and the calls of the subcells among them.
+        let (left, right, calls) = if let Some(text) = pattern.unpack_str() {
+            let (left, right) = declared::instances(text)
+                .map_err(|wrong| refused(&call, &declared::instances_call(text, &named), wrong))?;
+            (left, right, Vec::new())
+        } else if let Some(list) = ListRef::from_value(pattern) {
+            listed(&call, list.content(), eval)?
+        } else {
+            let called = subcell_of(&call, "pattern", pattern, PATTERN, eval)?;
+            (vec![called.name.clone()], None, vec![called])
         };
         let mirrored = match keywords.given("mirrored") {
             None => Vec::new(),
@@ -365,19 +461,15 @@ pub(crate) fn cells_words(builder: &mut GlobalsBuilder) {
         };
         declared::check_instances(&found)
             .map_err(|wrong| refused(&call, &declared::instances_repr(&found), wrong))?;
-        if let Some(subcell) = subcell {
-            placed_once(&call, &subcell)?;
-            let value = declare(call, "cells", name, Native::Instances(found), None, eval)?;
-            let layout = Layout::of(Host::of(eval));
-            if let Some(row) = layout.recorder.borrow_mut().rows.last_mut() {
-                row.subcell = Some(subcell);
-            }
-            return Ok(value);
+        for called in &calls {
+            placed_once(&call, called)?;
         }
-        // Each an instance of the schematic's, which no row of cells
-        // declared before places, as Stick's front end holds a diagram's.
+        // Each other cell an instance of the schematic's, which no row of
+        // cells declared before places, as Stick's front end holds a
+        // diagram's.
         let all = instances(&call);
-        for instance in found.names() {
+        let others = (found.names().into_iter()).filter(|n| !calls.iter().any(|c| c.name == *n));
+        for instance in others {
             if !all.iter().any(|i| i.name == instance) {
                 let top = &Layout::of(call.host).inputs.module().name;
                 let hint = match nearest(&instance, all.iter().map(|i| i.name.as_str())) {
@@ -402,7 +494,14 @@ pub(crate) fn cells_words(builder: &mut GlobalsBuilder) {
                 )));
             }
         }
-        declare(call, "cells", name, Native::Instances(found), None, eval)
+        let value = declare(call, "cells", name, Native::Instances(found), None, eval)?;
+        if !calls.is_empty() {
+            let layout = Layout::of(Host::of(eval));
+            if let Some(row) = layout.recorder.borrow_mut().rows.last_mut() {
+                row.subcells = calls;
+            }
+        }
+        Ok(value)
     }
 
     /// A subcell's call: `function`, a function that the script's top
@@ -479,7 +578,7 @@ pub(crate) fn cells_words(builder: &mut GlobalsBuilder) {
             }
         };
         let net = str_of(&call, "net", net, "a net's name, a str")?.to_string();
-        let (cells, _, subcell) = cells_row(
+        let (cells, _, subcells) = cells_row(
             &call,
             "row",
             &name,
@@ -491,37 +590,43 @@ pub(crate) fn cells_words(builder: &mut GlobalsBuilder) {
                 cells.left.join(" ")
             )));
         }
-        // An instance of the set's that joins the net, through the
-        // schematic's connections, as Stick's front end reads a row of
-        // cells' sets: whether a pin of it stands where the set needs it is
-        // the rows' placement's to find. A subcell's pins are its part's
-        // ports, which a plan, finding the parts from the block's layout
-        // down, doesn't know yet as it runs its placer.
+        // A cell of the set's that joins the net, each by its own: an
+        // instance through the schematic's connections, as Stick's front
+        // end reads a row of cells' sets, whether a pin of it stands where
+        // the set needs it being the rows' placement's to find; a subcell by
+        // its part's ports, which a plan, finding the parts from the block's
+        // layout down, doesn't know yet as it runs its placer.
         let names = of_half(&cells, half);
         let layout = Layout::of(call.host);
-        let joins = match &subcell {
-            Some(_) if layout.mode == Mode::Plan => true,
-            Some(subcell) => layout
-                .inputs
-                .subcell(subcell)
-                .and_then(|s| s.part.as_option())
-                .is_some_and(|part| part.ports.contains(&net)),
-            None => instances(&call)
-                .iter()
-                .any(|i| names.contains(&i.name) && i.connections.iter().any(|c| c.net == net)),
-        };
+        let joins = names.iter().any(|cell| {
+            if !subcells.contains(cell) {
+                return instances(&call)
+                    .iter()
+                    .any(|i| i.name == *cell && i.connections.iter().any(|c| c.net == net));
+            }
+            layout.mode == Mode::Plan
+                || (layout.inputs.subcell(cell))
+                    .and_then(|s| s.part.as_option())
+                    .is_some_and(|part| part.ports.contains(&net))
+        });
         if !joins {
             let whose = match half {
                 Half::Whole => format!("`{name}`"),
                 Half::Left => format!("the left half of `{name}`"),
                 Half::Right => format!("the right half of `{name}`"),
             };
-            let why = match &subcell {
-                Some(subcell) => format!(
+            let among: Vec<&String> = names.iter().filter(|n| subcells.contains(n)).collect();
+            let why = match among.as_slice() {
+                [] => "none of its instances joins it".to_string(),
+                [subcell] if names.len() == 1 => format!(
                     "the subcell `{subcell}`'s pins are its part's ports, the nets that cross its \
                      cut, and {net:?} is none of them"
                 ),
-                None => "none of its instances joins it".to_string(),
+                _ => format!(
+                    "none of its cells joins it, an instance's pins being of the nets that the \
+                     schematic joins it to and a subcell's its part's ports, the nets that cross \
+                     its cut, and {net:?} is none of them"
+                ),
             };
             return Err(call.fail(format!("{whose} has no pin of {net:?}: {why}")));
         }

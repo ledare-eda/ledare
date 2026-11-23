@@ -38,10 +38,11 @@ pub(crate) struct Declared {
     pub place: Place,
     /// Whether `place_rows` took it.
     pub taken: bool,
-    /// Of a row of cells that places a subcell, its call (`Called`), whose
-    /// cut's name, its function's with its arguments, its declaration
-    /// places as its one instance.
-    pub subcell: Option<Called>,
+    /// Of a row of cells, the calls of the subcells among its cells
+    /// (`Called`), left to right, each of which its declaration places as
+    /// an instance of its cut's name, its function's with its arguments:
+    /// none of a row of the schematic's instances alone.
+    pub subcells: Vec<Called>,
 }
 
 /// A gap between two rows as its word stated it, which states nothing

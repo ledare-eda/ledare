@@ -1,0 +1,51 @@
+"""paired.stk.star, its row of cells written as a list of its cells, `"|"` its axis.
+
+What paired's script draws: two of the child, X1 mirrored left of the row's
+axis and X2 right of it, written `["X1", "|", "X2"]` in place of
+`"X1 | X2"`, which writes the same declaration.
+"""
+
+def _joined(net, pins):
+    """`net`'s pins, X1's half and X2's, left to right, joined on m4.
+
+    X1's pins land on m4 and join left to right; X2's are their image about
+    the row's axis, each pin attached to its mirror image; the two halves
+    join across the axis. Gives the segment across it.
+    """
+    half = len(pins) // 2
+    left, right = pins[:half], pins[half:]
+    lands = [land("%s_land%d" % (net, i), pin, top = "m4") for i, pin in enumerate(left)]
+    links = [
+        segment("%s_link%d" % (net, i), lands[i], lands[i + 1], layer = "m4", direction = "right")
+        for i in range(len(lands) - 1)
+    ]
+    side = image(
+        net + "_side",
+        lands + links,
+        kind = "mirror_x",
+        attach = dict(zip(left, reversed(right))),
+        about = (left[-1], right[0]),
+    )
+    return segment(
+        net + "_across",
+        lands[-1],
+        side.counterpart(lands[-1]),
+        layer = "m4",
+        direction = "right",
+    )
+
+def layout():
+    """The pair of cells, each net's pins joined on m4, and the pins."""
+    place_rows([cells("pair", ["X1", "|", "X2"], mirrored = ["X1"])])
+
+    across_in = _joined("in", contacts("pair", "in"))
+    across_vss = _joined("vss", contacts("pair", "vss"))
+    across_out = _joined("out", contacts("pair", "out"))
+    above(across_in, across_vss, across_out, layers = ["m4"], name = "lanes")
+
+    export("in", across_in)
+    export("out", across_out)
+
+    # Each child's ground pin, passed through as the block's.
+    for pin in contacts("pair", "vss"):
+        export("vss", pin)

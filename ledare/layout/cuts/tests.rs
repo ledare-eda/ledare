@@ -1139,3 +1139,71 @@ fn a_parts_eligible_groups_are_those_of_which_it_names_all_that_it_draws() {
         None
     );
 }
+
+#[test]
+fn a_subcell_among_other_cells_stands_alone_where_it_has_an_axis_or_draws_a_pair_member() {
+    // `bit0` and `bit1`, without axes, beside each other and `X9` in one
+    // row; `core`, with one, beside `bit2`; `half`, without one, drawing
+    // M1, whose pair's M2 the block draws, beside `bit3`.
+    let bit = |name: &str, device: &'static str, at: At| Cut {
+        axis: false,
+        ..cut(name, drawing(at, &[(device, at)], &[], &[]))
+    };
+    let mut found = tree(
+        drawing("block", &[("M2", "m2 row")], &[("X9", "bits")], &[]),
+        vec![
+            bit("bit0", "M10", "def bit0"),
+            bit("bit1", "M11", "def bit1"),
+            cut(
+                "core",
+                drawing("def core", &[("M12", "def core")], &[], &[]),
+            ),
+            bit("bit2", "M13", "def bit2"),
+            bit("half", "M1", "def half"),
+            bit("bit3", "M14", "def bit3"),
+        ],
+    );
+    found.pairs = vec![pair("M1", "M2")];
+    let rows = [
+        Among {
+            subcells: vec!["bit0".to_string(), "bit1".to_string()],
+            at: "bits",
+        },
+        Among {
+            subcells: vec!["core".to_string(), "bit2".to_string()],
+            at: "cores",
+        },
+        Among {
+            subcells: vec!["half".to_string(), "bit3".to_string()],
+            at: "halves",
+        },
+    ];
+    let refused: Vec<(At, String)> = found
+        .among_refused(&rows)
+        .into_iter()
+        .map(|r| (r.at, r.message))
+        .collect();
+    assert_eq!(
+        refused,
+        [
+            (
+                "cores",
+                "the subcell `core` stands among other cells of its row of cells, but has an axis \
+                 of its own, at its x = 0, which the row's centring among other cells would move \
+                 off the row's: a subcell with an axis, or one that draws a member of a pair, \
+                 stands alone in its row, its call the row's whole pattern"
+                    .to_string()
+            ),
+            (
+                "halves",
+                "the subcell `half` stands among other cells of its row of cells, but draws \
+                 \"M1\", a member of the pair \"M1\" and \"M2\" of the schematic's, whose place \
+                 against the block's axis, on which the pair's symmetry rests, the row keeps, \
+                 where the centring among other cells would decide it silently: a subcell with \
+                 an axis, or one that draws a member of a pair, stands alone in its row, its \
+                 call the row's whole pattern"
+                    .to_string()
+            ),
+        ]
+    );
+}

@@ -882,6 +882,7 @@ Two choices of the thread that built Phase 3, which the user didn't overrule:
 | P3b, !1069 | Subcells in the host: a top-level function given to `cells`, its cut read from its declarations, the host's three modes (the plan, a subcell's run, the block's), the crate's rules split into a check of the plan and one after each cut's run, and the drawing in a tool's process at the block's `subcell_depth`. |
 | P4, !1072 | Subcells in the build: the plan an action of its own, then the diagram's template for each level, running each subcell's host run and drawing; `subcell_depth` beside a script; the parameters' single cuts naming a subcell's via by its path. Ledare's fixtures cut a block mirrored, turned a half and a quarter, two levels deep, and across its axis. |
 | A, !1086 | Subcells with arguments in scripts, the user's decision of 2026-11-23 "for completeness": `subcell(fn, *args, **kwargs)` binds a top-level function to plain values, checked at its call with Starlark's binding to its parameters, which a row of cells places, each call a cut of its own named after its function and its arguments, `slice(1)`, its part recording them, so that the subcell's own run calls the function again; a call placed once, and no function placing a call of itself. `cells("row", fn)` and every part and golden of it unchanged. Ledare's fixture `sliced` draws three calls of `slice(i)`, the middle mirrored, each placing a call of `unit(i)`, through DRC and LVS on both PDKs. |
+| A2 | Several cells in a script's row of cells: a list pattern, `cells("bits", [subcell(bit, i) for i in range(n)])`, its subcells and the schematic's instances side by side. The rule that a subcell stands alone in its row, the rows' crate's and `Layout`'s, narrowed, with the Stick thread's agreement, to a subcell with an axis of its own or one that draws a member of a pair; the plan refuses either among other cells at its row (crate `cuts`, `Tree::among_refused`), and a subcell in a row with an axis at its `cells`, as a mirrored row's halves are each other's images and each call a cell of its own. A diagram's front end still places a subcell alone. Ledare's fixtures `sliced_row`, three calls of `slice(i)` in one row, the middle mirrored, beside an instance, and `paired_list`, `paired`'s mirrored row written as a list, through DRC and LVS on both PDKs. |
 | P8, !1073 | The topology that no script word wrote: `correspondence` of nodes that the script made, a node paired with itself among them; a landing between two vias (`via(on = ...)`); an access onto a via made before (`landing`, `envelope`), between facing terminals alone, an envelope's vias on the landing's track where the lowering's solve finds them; and frames side by side in `place_rows`, which hold no row of cells, as a diagram's don't. The guard on a matched group's centroids across a derived gap became one implementation (`rows/centroids.rs`), which Stick's front end and the host both run. |
 
 Left out by choice: tracks, columns, bands and joins, as a script states the
@@ -1131,7 +1132,9 @@ place children".
   script's, so a diagram's subcell still takes none; it waits for a block that
   needs it, and may then bring a loop over Stick's things with it.
 - **More than one subcell in a row of cells,** or a subcell beside cells, in a
-  diagram or a script, once a block needs it.
+  diagram, once a block needs it: a script's row places them where the subcell
+  has no axis and draws no member of a pair ([What was built](#what-was-built),
+  A2).
 - **A script's subcell's own inputs.** Each step of a script's build reads the
   script whole, so an edit of one function, a comment's included, reruns the
   plan and every subcell's run and drawing, where a diagram's derived sources

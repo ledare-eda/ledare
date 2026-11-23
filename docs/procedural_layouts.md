@@ -164,7 +164,7 @@ comes first, as Starlark can't see the name of the variable that holds it:
 | `rail` | the row's name, its net | `contact_rows = 1`, `width = None`, `ring = None` |
 | `resistors` | the row's name, its pattern | `turned = []` |
 | `capacitors` | the row's name, its pattern | `contacts`, `turned = []` |
-| `cells` | the row's name, its pattern of instances, a subcell or a subcell's call | `mirrored = []`, `turned = []` |
+| `cells` | the row's name, its pattern of instances, a subcell, a subcell's call, or a list of its cells | `mirrored = []`, `turned = []` |
 | `least_gap`, `exact_gap` | two neighbouring rows' or frames' names, nm or None |  |
 | `frame` | the frame's name, a list of its rows, from the top down | `gaps = []` |
 | `place_rows` | a list of the rows, from the top down, or of frames, left to right | `gaps = []`, `align = None` |
@@ -251,11 +251,16 @@ A block that places other blocks places them in rows of cells, as a diagram does
 declares one, the schematic's instances of its pattern, each placed as the cell
 that its block's own layout drew, `|` its axis where it is mirrored, `mirrored`
 the instances mirrored left to right and `turned` each one's counterclockwise
-turn, as a row of resistors' (`turned = ["X2"]` turns X2 a half). The block's
-BUILD names the blocks in `children`, and the build gives each child's cells to
-both the script's actions; an instance that the schematic lacks, or that a row
-of cells declared before places, is refused at the call. The parent fixture
-`paired` places `drawn` twice, X1 mirrored:
+turn, as a row of resistors' (`turned = ["X2"]` turns X2 a half). The pattern
+may be a list of the row's cells instead, left to right, each an instance's
+name, a subcell or a subcell's call ([Subcells](#subcells)), and `"|"` the axis
+of a row of the schematic's instances: `["XP", "|", "XN"]` writes what
+`"XP | XN"` does (`cells_list.stk.star`), as
+`//ledare/tests/script_layout_test`'s `paired_list` draws `paired`'s row. The
+block's BUILD names the blocks in `children`, and the build gives each child's
+cells to both the script's actions; an instance that the schematic lacks, or
+that a row of cells declared before places, is refused at the call. The parent
+fixture `paired` places `drawn` twice, X1 mirrored:
 
 ```python
 place_rows([cells("pair", "X1 | X2", mirrored = ["X1"])])
@@ -351,16 +356,17 @@ place a part of the block's own layout instead, drawn apart: a subcell (below).
 
 A script draws parts of its block apart, as subcells, as a diagram does
 ([stick_format.md, Subcells](stick_format.md#subcells)): a subcell is a call of
-a function of the script's top level, which a row of cells places alone, of one
-of no parameters, `def name():`, by the function, `cells("row", name)`, its one
+a function of the script's top level, which a row of cells places, of one of no
+parameters, `def name():`, by the function, `cells("row", name)`, its one
 instance named after the function, by which `mirrored` and `turned` name it; or
-of one with arguments, `cells("row", subcell(name, ...))` (below). Its function
-draws it as `layout()` draws the block: it declares and places its rows, routes
-them and exports its pins. It has no schematic, module or target of its own, its
-devices and nets being its block's, and it places subcells of its own as the
-block does, the calls a tree whose levels the block's `subcell_depth` bounds.
-`//ledare/tests/script_layout_test`'s `drawn_cut.stk.star` draws the fixture's
-pair apart, abridged:
+of one with arguments, `cells("row", subcell(name, ...))` (below); alone in its
+row, or, where it has no axis of its own and draws no member of a pair, among
+other cells (below). Its function draws it as `layout()` draws the block: it
+declares and places its rows, routes them and exports its pins. It has no
+schematic, module or target of its own, its devices and nets being its block's,
+and it places subcells of its own as the block does, the calls a tree whose
+levels the block's `subcell_depth` bounds. `//ledare/tests/script_layout_test`'s
+`drawn_cut.stk.star` draws the fixture's pair apart, abridged:
 
 ```python
 def pair():
@@ -478,23 +484,24 @@ def layout():
 
 - **The call tree is held together** by the rules that hold a diagram's, one
   crate's (`ledare/layout/cuts`), each refusal at the script's line: a subcell
-  is placed once, alone in its row of cells, a call placed twice refused at the
-  second, naming the first's line, while calls of one function with other
-  arguments stand anywhere in the tree; no subcell places itself, or one that
-  places it, and no function a call of itself, directly or through others,
-  whatever its arguments; the block's layout and its subcells draw each device
-  and place each instance once between them, and one that none draws is refused
-  at `def layout():`; no pair of the schematic's is split between two layouts; a
-  subcell that draws a pair, itself or through those that it places, has a real
-  axis at its x = 0, a row whose pattern has a `|` or a row of cells that places
-  a subcell with one, turned no quarter, and is turned no quarter itself; a
-  subcell is named after no device or instance of the circuit, states no
-  `pins_at`, as its pins are its placer's to join, at no edge of the block's,
-  waives (`allow_unrelated_conductors`) only a matched group that it draws whole
-  itself, and states the same metal (`same_metal`) of its own rows' devices
-  alone, of the devices that it names directly, where the block's own layout may
-  name any: of a group whole, or, at `"none"`, of every member that its rows
-  draw of a group that other layouts draw too, as a diagram's subcell may
+  is placed once, a call placed twice refused at the second, naming the first's
+  line, alone in its row of cells where it has an axis or draws a member of a
+  pair, while calls of one function with other arguments stand anywhere in the
+  tree; no subcell places itself, or one that places it, and no function a call
+  of itself, directly or through others, whatever its arguments; the block's
+  layout and its subcells draw each device and place each instance once between
+  them, and one that none draws is refused at `def layout():`; no pair of the
+  schematic's is split between two layouts; a subcell that draws a pair, itself
+  or through those that it places, has a real axis at its x = 0, a row whose
+  pattern has a `|` or a row of cells that places a subcell with one, turned no
+  quarter, and is turned no quarter itself; a subcell is named after no device
+  or instance of the circuit, states no `pins_at`, as its pins are its placer's
+  to join, at no edge of the block's, waives (`allow_unrelated_conductors`) only
+  a matched group that it draws whole itself, and states the same metal
+  (`same_metal`) of its own rows' devices alone, of the devices that it names
+  directly, where the block's own layout may name any: of a group whole, or, at
+  `"none"`, of every member that its rows draw of a group that other layouts
+  draw too, as a diagram's subcell may
   ([stick_format.md, Subcells](stick_format.md#subcells)); a part at `"equal"`
   is refused at its statement, and one that leaves out a member that its rows
   draw after its run. A subcell's run doesn't see the block's own layout's
@@ -516,8 +523,35 @@ def layout():
   that the block needs. `contact_set` of a subcell's row takes a net of its
   part's ports.
 
-- **Deferred, as for diagrams, until a block needs it:** more than one subcell
-  in a row of cells. A diagram's subcell still takes no arguments (the user's
+- **Several cells in a row.** A row of cells' list places subcells side by side,
+  and beside the schematic's instances, as an array places its cells,
+  `cells("bits", [subcell(bit, i) for i in range(n)])`, each named in `mirrored`
+  and `turned` by its name, its pins its own, `contact_set` and `left` and
+  `right` taking each cell's. A subcell among other cells has no axis of its own
+  and draws no member of a pair of the schematic's: the row's centring would
+  move its axis off the row's, or decide silently its place against the block's
+  axis, on which the pair's symmetry rests. The plan refuses one that does at
+  its row, and the rows' placement too, as it refuses a diagram's
+  (decisions/routing.md, "A row of cells places the schematic's instances as the
+  cells that their ..."). `//ledare/tests/script_layout_test`'s
+  `sliced_row.stk.star` places `sliced`'s three slices in one row, the middle
+  one mirrored, beside X3, an instance of `drawn`:
+
+  ```python
+  middle = subcell(slice, 1)
+  place_rows([cells(
+      "row",
+      [subcell(slice, 0), middle, subcell(slice, 2), "X3"],
+      mirrored = [middle.name],
+  )])
+  ```
+
+  A subcell stands in no row with an axis, `"|"`, which is refused at its
+  `cells`: a mirrored row's halves are each other's images, each two cells at
+  mirrored places one cell, and each call of a subcell is a cut and a cell of
+  its own, placed once, so it would stand across the axis from another cell
+  (`subcells_row_mirrored`); `mirrored` mirrors its cell in a row without one. A
+  diagram's subcell stands alone in its row and takes no arguments (the user's
   decision 06: arrays are a script's).
 
 The host draws a script with subcells in three modes (ledare/layout/procedural/
@@ -602,16 +636,19 @@ its diagram, whose routes, one side the image of the other, join its mirrored
 subcells' pins, and whose symmetry test compares them as any wire
 (`cut_across_test`); and `sliced`, at `subcell_depth = 2`, three transistors,
 each drawn by a call of `unit` with its index, which a call of `slice` with the
-same index places, three calls at each level, the middle slice mirrored. A tool
-or a test draws them in its process alike, each level's the deepest first and
-then the block, at the depth that the block's reference gives,
-`ScriptLayout(..., subcell_depth = 2)` (below), and each fixture's
-`_goldens_alike_test` holds its drawing there to its build's; `subcells_test`
-draws `drawn_cut` and `drawn_nested` at `drawn`'s schematic and holds the
-refusal of a depth too small. The host's fixtures `subcells_*` hold each plan
-and each refusal (`//ledare/layout/procedural:fixtures_test`),
-`subcells_nested_calls` a call's part with its arguments, and the refusals of a
-call those of `subcells_call_*`; and
+same index places, three calls at each level, the middle slice mirrored; and
+`sliced_row`, the same slices side by side in one row, the middle one mirrored,
+beside X3, an instance of `drawn`. A tool or a test draws them in its process
+alike, each level's the deepest first and then the block, at the depth that the
+block's reference gives, `ScriptLayout(..., subcell_depth = 2)` (below), and
+each fixture's `_goldens_alike_test` holds its drawing there to its build's;
+`subcells_test` draws `drawn_cut` and `drawn_nested` at `drawn`'s schematic and
+holds the refusal of a depth too small. The host's fixtures `subcells_*` hold
+each plan and each refusal (`//ledare/layout/procedural:fixtures_test`),
+`subcells_nested_calls` a call's part with its arguments, the refusals of a call
+those of `subcells_call_*`, `subcells_row` three calls in one row, and
+`subcells_row_*` the refusals of a row's list, of a subcell with an axis and of
+one that draws a pair's member among other cells; and
 `//ledare/layout/stick:procedural_comparisons_test` holds a script's subcell,
 `subcells_tail`, to a diagram's: the same parts, byte for byte, though each
 reads the cut by its own rule, and the subcell's rows declared and placed alike.

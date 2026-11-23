@@ -278,6 +278,68 @@ cells_land_below.stk.star:11:5: a landing rises from the cell's pin `comparator.
     land("vdd_rise", vdd, top = "m1")
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+== cells_list.stk.star on sky130A
+declarations:
+  frame ""
+    instances('XC', name='comparator') at cells_list.stk.star:17
+    instances('XP | XN', name='arrays', mirrored=('XP',)) at cells_list.stk.star:18
+    gaps 0
+  meet contact_set("comparator", "topp") above contact_set(left("arrays"), "topp") at cells_list.stk.star:19
+  meet contact_set("comparator", "topn") above contact_set(right("arrays"), "topn") at cells_list.stk.star:20
+  fill group XP, XN
+rows' statements:
+rows:
+  row "comparator" offset 1200 envelope -1500 1200 2000 3200
+  row "arrays" offset 0 envelope -1800 0 1800 1200
+pins:
+  comparator.XC.vss vss on m1 at -1500 1200 2000 1500
+  comparator.XC.vdd vdd on m1 at -1500 2900 2000 3200
+  comparator.XC.inp topp on m3 at -700 1200 -400 1600
+  comparator.XC.inn topn on m3 at 400 1200 700 1600
+  arrays.XP.vss vss on m1 at -1800 0 -200 300
+  arrays.XP.top topp on m3 at -700 800 -400 1200
+  arrays.XN.vss vss on m1 at 200 0 1800 300
+  arrays.XN.top topn on m3 at 400 800 700 1200
+nodes:
+  via vss_rise m1 to m2 at arrays.XP.vss
+  pin arrays.XP.vss source arrays.XP.vss native_area off
+  boundary vss_bottom on m2 side BOTTOM
+  pin arrays.XN.vss source arrays.XN.vss native_area off
+  via vss_side.vss_rise m1 to m2 at arrays.XN.vss
+  boundary vss_side.vss_bottom on m2 side BOTTOM
+segments:
+  vss_fall on m2: vss_rise down to vss_bottom
+  vss_side.vss_fall on m2: vss_side.vss_rise down to vss_side.vss_bottom
+accesses:
+exports:
+  vss at vss_fall
+  vss at vss_side.vss_fall
+correspondences:
+  vss_side: mirror_x about arrays.XP.vss, arrays.XN.vss
+    vss_rise ~ vss_side.vss_rise
+    arrays.XP.vss ~ arrays.XN.vss
+    vss_bottom ~ vss_side.vss_bottom
+passes through:
+  vdd: comparator.XC.vdd
+  topp: arrays.XP.top
+meets:
+  meet(contact_set("comparator", "topp"), contact_set(left("arrays"), "topp")): comparator.XC.inp with arrays.XP.top, of "topp", at cells_list.stk.star:19:5
+  meet(contact_set("comparator", "topn"), contact_set(right("arrays"), "topn")): comparator.XC.inn with arrays.XN.top, of "topn", at cells_list.stk.star:20:5
+excluded from the fill:
+  XP, XN: the arrays' areas, merged over the gap between them
+provenance:
+  vss_rise: cells_list.stk.star:30:12: the via `vss_rise`, m1 to m2, landing on the cell's pin `arrays.XP.vss`
+  arrays.XP.vss: cells_list.stk.star:29:24: one of the pins of `arrays` on "vss"
+  vss_bottom: cells_list.stk.star:34:9: the boundary `vss_bottom` on m2, at the cell's bottom edge
+  arrays.XN.vss: cells_list.stk.star:29:24: one of the pins of `arrays` on "vss"
+  vss_side.vss_rise: cells_list.stk.star:38:12: the image of the via `vss_rise` under the image `vss_side`
+  vss_side.vss_bottom: cells_list.stk.star:38:12: the image of the boundary `vss_bottom` under the image `vss_side`
+  vss_fall: cells_list.stk.star:31:12: the segment `vss_fall` on m2, from `vss_rise` down to `vss_bottom`
+  vss_side.vss_fall: cells_list.stk.star:38:12: the image of the segment `vss_fall` under the image `vss_side`
+  vss_side: cells_list.stk.star:38:12: the image `vss_side`, mirror_x of 2 things
+  row.comparator: cells_list.stk.star:17:18: the bound of the row `comparator`, as the rows place it
+  row.arrays: cells_list.stk.star:18:14: the bound of the row `arrays`, as the rows place it
+
 == cells_meet_after.stk.star on sky130A
 cells_meet_after.stk.star:8:5: `meet` states how two rows of cells stand, which the rows are placed by, but the rows were placed at line 7: state it before `place_rows`
     meet(contact_set("comparator", "topp"), contact_set(left("arrays"), "topp"))
@@ -4228,7 +4290,7 @@ def layout():
     ^^^^^^
 
 == subcells_lambda.stk.star
-subcells_lambda.stk.star:6:17: `pattern` is a lambda, which names no subcell: a row of cells' instances, a str, as "X1 | X2", or a subcell, a function of no parameters that the script's top level defines, `def name():`, or a call of one with arguments, `subcell(name, ...)`
+subcells_lambda.stk.star:6:17: `pattern` is a lambda, which names no subcell: a row of cells' instances, a str, as "X1 | X2", or a subcell, a function of no parameters that the script's top level defines, `def name():`, or a call of one with arguments, `subcell(name, ...)`, or a list of the row's cells, each an instance's name, a subcell or a call, `"|"` the axis of a row of instances
     place_rows([cells("cells", lambda: None)])
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -4423,6 +4485,126 @@ subcells_quarter.stk.star:13:9: the subcell `core` is turned 90, but draws a pai
         cells("cores", core, turned = {"core": 90}),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+== subcells_row.stk.star
+level_1/unit(0,vdd,bias)/part.binpb
+level_1/unit(1,bias,vss)/part.binpb
+level_1/unit(2,bias,vss)/part.binpb
+level 1: unit(0,vdd,bias): devices ["R0"], instances [], subcells [], ports ["bias", "vdd", "vss"], axis false, calls unit with [Integer(0), Text("vdd"), Text("bias")]
+level 1: unit(1,bias,vss): devices ["R1"], instances [], subcells [], ports ["bias", "vss"], axis false, calls unit with [Integer(1), Text("bias"), Text("vss")]
+level 1: unit(2,bias,vss): devices ["R2"], instances [], subcells [], ports ["bias", "vss"], axis false, calls unit with [Integer(2), Text("bias"), Text("vss")]
+-- the subcell unit(0,vdd,bias)
+declarations:
+  frame ""
+    resistors('R0', name='r') at subcells_row.stk.star:16
+rows' statements:
+  single cuts [bias]: the bias divider's current is well within one cut's
+  no matched enclosures [M1, M2]: the fixtures' pair keeps the least enclosures
+rows:
+  row "r" offset 0 envelope -860 -1630 860 2810
+pins:
+  r.R0.a vdd on m1 at -315 2140 315 2520
+  r.R0.b bias on m1 at -315 -520 315 -140
+  r.rail vss on m1 at -700 -1480 700 -1100
+nodes:
+  pin a source r.R0.a native_area off
+  pin b source r.R0.b native_area off
+  pin body source r.rail native_area off
+segments:
+accesses:
+exports:
+  vdd at a
+  bias at b
+  vss at body
+provenance:
+  a: subcells_row.stk.star:17:15: the terminal `a`, at the rows' pin `r.R0.a`
+  b: subcells_row.stk.star:18:15: the terminal `b`, at the rows' pin `r.R0.b`
+  body: subcells_row.stk.star:19:19: the terminal `body`, at the rows' pin `r.rail`
+  row.r: subcells_row.stk.star:16:17: the bound of the row `r`, as the rows place it
+-- the subcell unit(1,bias,vss)
+declarations:
+  frame ""
+    resistors('R1', name='r') at subcells_row.stk.star:16
+rows' statements:
+  single cuts [bias]: the bias divider's current is well within one cut's
+  no matched enclosures [M1, M2]: the fixtures' pair keeps the least enclosures
+rows:
+  row "r" offset 0 envelope -860 -1630 860 2810
+pins:
+  r.R1.a bias on m1 at -315 2140 315 2520
+  r.R1.b vss on m1 at -315 -520 315 -140
+  r.rail vss on m1 at -700 -1480 700 -1100
+nodes:
+  pin a source r.R1.a native_area off
+  pin b source r.R1.b native_area off
+  pin body source r.rail native_area off
+segments:
+accesses:
+exports:
+  bias at a
+  vss at b
+  vss at body
+provenance:
+  a: subcells_row.stk.star:17:15: the terminal `a`, at the rows' pin `r.R1.a`
+  b: subcells_row.stk.star:18:15: the terminal `b`, at the rows' pin `r.R1.b`
+  body: subcells_row.stk.star:19:19: the terminal `body`, at the rows' pin `r.rail`
+  row.r: subcells_row.stk.star:16:17: the bound of the row `r`, as the rows place it
+-- the subcell unit(2,bias,vss)
+declarations:
+  frame ""
+    resistors('R2', name='r') at subcells_row.stk.star:16
+rows' statements:
+  single cuts [bias]: the bias divider's current is well within one cut's
+  no matched enclosures [M1, M2]: the fixtures' pair keeps the least enclosures
+rows:
+  row "r" offset 0 envelope -860 -1630 860 4810
+pins:
+  r.R2.a bias on m1 at -315 4140 315 4520
+  r.R2.b vss on m1 at -315 -520 315 -140
+  r.rail vss on m1 at -700 -1480 700 -1100
+nodes:
+  pin a source r.R2.a native_area off
+  pin b source r.R2.b native_area off
+  pin body source r.rail native_area off
+segments:
+accesses:
+exports:
+  bias at a
+  vss at b
+  vss at body
+provenance:
+  a: subcells_row.stk.star:17:15: the terminal `a`, at the rows' pin `r.R2.a`
+  b: subcells_row.stk.star:18:15: the terminal `b`, at the rows' pin `r.R2.b`
+  body: subcells_row.stk.star:19:19: the terminal `body`, at the rows' pin `r.rail`
+  row.r: subcells_row.stk.star:16:17: the bound of the row `r`, as the rows place it
+
+== subcells_row_axis.stk.star
+subcells_row_axis.stk.star:32:9: the subcell `core` stands among other cells of its row of cells, but has an axis of its own, at its x = 0, which the row's centring among other cells would move off the row's: a subcell with an axis, or one that draws a member of a pair, stands alone in its row, its call the row's whole pattern
+        cells("middle", [core, subcell(unit, 0, "vdd", "bias")]),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== subcells_row_axis_twice.stk.star
+subcells_row_axis_twice.stk.star:21:17: `pattern`'s item 4 is a second `"|"`: a row of cells has one axis, between its halves
+    place_rows([cells("units", [subcell(unit, 0, "vdd", "bias"), "|", subcell(unit, 1, "bias", "vss"), "|"])])
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== subcells_row_member.stk.star
+subcells_row_member.stk.star:23:17: the pair "M1" and "M2" is split between the block's own layout and the subcell `half`: a pair stands in one layout, about its axis, as no statement holds a point of one solve against one of another
+    place_rows([row("half", "M1", sd = "up")])
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+subcells_row_member.stk.star:35:9: the subcell `half` stands among other cells of its row of cells, but draws "M1", a member of the pair "M1" and "M2" of the schematic's, whose place against the block's axis, on which the pair's symmetry rests, the row keeps, where the centring among other cells would decide it silently: a subcell with an axis, or one that draws a member of a pair, stands alone in its row, its call the row's whole pattern
+        cells("left", [half, subcell(unit, 0, "vdd", "bias")]),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== subcells_row_mirrored.stk.star
+subcells_row_mirrored.stk.star:23:17: `pattern` places the subcell `unit(0,vdd,bias)` in a row with an axis, `"|"`: a mirrored row's halves are each other's images, each two cells at mirrored places one cell, and each call of a subcell is a cut and a cell of its own, placed once, so a subcell stands in a row without one; `mirrored` mirrors its cell there
+    place_rows([cells("units", [first, "|", subcell(unit, 1, "bias", "vss")], mirrored = [first.name])])
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== subcells_row_twice.stk.star
+subcells_row_twice.stk.star:21:17: the subcell `unit(0,vdd,bias)` stands in this row of cells twice: a subcell is placed once
+    place_rows([cells("units", [subcell(unit, 0, "vdd", "bias"), subcell(unit, i = 0, a = "vdd", b = "bias")])])
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
 == subcells_same_metal_other.stk.star
 level_1/tail/part.binpb
 level 1: tail: devices ["M0"], instances [], subcells [], ports ["bias", "tail", "vss"], axis false
@@ -4575,7 +4757,7 @@ def tail():
     ^^^^
 
 == subcells_word.stk.star
-subcells_word.stk.star:7:17: `pattern` is `row`, a word of the host's or a function of Starlark's, and no function of the script's own: a row of cells' instances, a str, as "X1 | X2", or a subcell, a function of no parameters that the script's top level defines, `def name():`, or a call of one with arguments, `subcell(name, ...)`
+subcells_word.stk.star:7:17: `pattern` is `row`, a word of the host's or a function of Starlark's, and no function of the script's own: a row of cells' instances, a str, as "X1 | X2", or a subcell, a function of no parameters that the script's top level defines, `def name():`, or a call of one with arguments, `subcell(name, ...)`, or a list of the row's cells, each an instance's name, a subcell or a call, `"|"` the axis of a row of instances
     place_rows([cells("cells", row)])
                 ^^^^^^^^^^^^^^^^^^^
 

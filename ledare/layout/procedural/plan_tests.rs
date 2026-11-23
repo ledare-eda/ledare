@@ -235,7 +235,10 @@ fn taken(name: &str, instances: &[&str], subcell: Option<&str>) -> crate::record
         ring: None,
         place: Place::end(""),
         taken: true,
-        subcell: subcell.map(crate::calls::Called::bare),
+        subcells: subcell
+            .map(crate::calls::Called::bare)
+            .into_iter()
+            .collect(),
     }
 }
 
