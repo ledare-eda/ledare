@@ -101,7 +101,7 @@ from ledare.signoff import (
 from ledare.signoff.drc import drc_check, klayout_report
 from ledare.signoff.electromigration.measure import measure
 from ledare.signoff.electromigration.poly import measure_poly_entering
-from ledare.signoff.electromigration.simulation import limits_of
+from ledare.signoff.electromigration.simulation import VoltageReadings, limits_of
 from ledare.signoff.high_voltage_wells import high_voltage_wells
 from ledare.signoff.matching import matching
 from ledare.signoff.poly_currents import poly_currents
@@ -693,22 +693,18 @@ class ConformanceTest(unittest.TestCase):
                 at.condition: fixture.supply_v
                 for at in [*fixture.states, *fixture.periods]
             }
-            found = [
-                # The use's highest supply, against the PDK's figures alone,
-                # as the check holds it (signoff/voltages/voltages.py's
-                # `measure_target`).
-                *voltages.supply_findings(
-                    self.pdk.descriptor.signoff.voltages.limits,
-                    [d.device for d in devices],
-                    fixture.supply_v,
-                ),
-                *voltages.terminal_findings(
-                    answer.limits, devices, fixture.states, supplies
-                ),
-                *voltages.transient_findings(
-                    answer.limits, devices, fixture.periods, supplies
-                ),
-            ]
+            # Measured as the check measures a block, the use's highest
+            # supply against the PDK's figures alone
+            # (signoff/voltages/voltages.py's `measure_devices`).
+            measured = voltages.measure_devices(
+                self.pdk.descriptor.signoff.voltages.limits,
+                answer.limits,
+                devices,
+                lambda: VoltageReadings(fixture.states, fixture.periods),
+                fixture.supply_v,
+                supplies,
+            )
+            found = [*measured.supplies, *measured.terminals, *measured.transients]
             within = [f.item for f in found if not f.unchecked and not f.over]
             self.assertEqual(within, [], "figures that the check holds no quantity to")
             # Over a period, each stays past its figure for a time that the

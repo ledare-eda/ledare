@@ -716,6 +716,89 @@ class TransientsTest(unittest.TestCase):
             )
 
 
+class MeasureDevicesTest(unittest.TestCase):
+    """Parts 1 to 3 at once, as the check's action measures a block's
+    devices and the conformance test its fixture's (`measure_devices`)."""
+
+    def test_the_three_parts(self) -> None:
+        """The use's highest supply against the PDK's own figures alone, and
+        the terminals at the DC states and over the periods against the
+        figures given, here the PDK's with its gate to body filled; none of
+        either where the readings give none."""
+        own = _limits(SKY130)
+        filled = pdk_pb2.VoltageFigures()
+        filled.CopyFrom(own)
+        (core,) = [m for m in filled.mosfets if m.device_class == "core"]
+        core.nmos.gate_body.CopyFrom(
+            pdk_pb2.VoltageFigure(at_most=Quantity(value=1.95, unit="V"))
+        )
+        states: dict[At, Voltages] = {
+            At("high", "tt"): {"M1": {"d": 1.0, "g": 2.0, "s": 0.0, "b": 0.0}}
+        }
+        times = np.array([0.0, 1e-9])
+        periods = {
+            At("rising", "tt"): VoltageWaveforms(
+                times,
+                {
+                    "M1": {
+                        "d": np.array([0.0, 1.8]),
+                        "g": np.array([2.1, 0.0]),
+                        "s": np.zeros(2),
+                        "b": np.zeros(2),
+                    }
+                },
+            )
+        }
+        devices = [_top(NMOS)]
+        found = voltages.measure_devices(
+            own,
+            filled,
+            devices,
+            lambda: VoltageReadings(states, periods),
+            1.98,
+            SUPPLIES,
+            "a source",
+        )
+        self.assertEqual(
+            found.supplies, voltages.supply_findings(own, [NMOS], 1.98, "a source")
+        )
+        self.assertEqual(
+            found.terminals,
+            voltages.terminal_findings(filled, devices, states, SUPPLIES, "a source"),
+        )
+        self.assertEqual(
+            found.transients,
+            voltages.transient_findings(filled, devices, periods, SUPPLIES, "a source"),
+        )
+        (gate_body,) = [f for f in found.terminals if f.quantity == "V_GB"]
+        self.assertEqual((gate_body.unchecked, gate_body.limit_v), ("", 1.95))
+        self.assertTrue(found.transients)
+        none = voltages.measure_devices(
+            own, filled, devices, lambda: VoltageReadings({}, {}), 1.98, SUPPLIES
+        )
+        self.assertEqual((none.terminals, none.transients), ([], []))
+        self.assertEqual(none.supplies, voltages.supply_findings(own, [NMOS], 1.98))
+
+    def test_the_supply_is_held_before_anything_is_read(self) -> None:
+        """A class without figures fails part 1, which needs no reading,
+        before the readings are asked for."""
+
+        def unread() -> VoltageReadings:
+            raise AssertionError("read")
+
+        with self.assertRaisesRegex(
+            voltages.VoltagesError, "no voltage figures of class native"
+        ):
+            voltages.measure_devices(
+                _limits(GF180),
+                _limits(GF180),
+                [_top(_mosfet(circuit_pb2.NMOS, "native"))],
+                unread,
+                1.98,
+                SUPPLIES,
+            )
+
+
 class TimePastTest(unittest.TestCase):
     """How long a quantity stays past its figure in a period: where its
     excess, its value less its tolerance and its figure, is above 0, linear
@@ -1081,6 +1164,38 @@ class MeasureTargetTest(unittest.TestCase):
         unset.signoff.voltages.Clear()
         report = voltages.measure_target(bare, pdk_lib.Pdk(unset), None, "//t", nothing)
         self.assertIn("signoff.voltages) is unanswered", report.error)
+
+    def test_a_class_without_figures_fails_before_the_pool_is_read(self) -> None:
+        """A descriptor that answers with voltage figures, but none of the
+        inverter's class: the report says so, as part 1 finds it, before it
+        records a DC state or reads the pool, whose own failure would hide
+        it."""
+        classless = pdk_pb2.Pdk()
+        classless.CopyFrom(GF180.descriptor)
+        mosfets = classless.signoff.voltages.limits.mosfets
+        kept = [m for m in mosfets if m.device_class != "core"]
+        self.assertLess(len(kept), len(mosfets))
+        del mosfets[:]
+        mosfets.extend(kept)
+        reads: list[Sequence[Condition]] = []
+
+        def reading(
+            spec: Spec[Any, Any], conditions: Sequence[Condition]
+        ) -> VoltageReadings:
+            reads.append(conditions)
+            return _midway(spec, conditions)
+
+        spec = inverter_spec()
+        report = voltages.measure_target(
+            spec.dut.package, pdk_lib.Pdk(classless), spec, "//t:inverter", reading
+        )
+        self.assertEqual(
+            report.error,
+            "the descriptor gives no voltage figures of class core (signoff.voltages)",
+        )
+        self.assertEqual(list(report.states), [])
+        self.assertEqual(reads, [])
+        self.assertEqual((list(report.supplies), list(report.terminals)), ([], []))
 
     def test_unchecked_and_what_keeps_it_from_measuring(self) -> None:
         """Unchecked as signoff/pool_measuring_test.py holds it, by the
