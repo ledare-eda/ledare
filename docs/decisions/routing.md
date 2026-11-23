@@ -6077,17 +6077,19 @@ and hydrogen passivation.
   the blocks that it places, ..."), or, of a block that a Python layout places
   by `Cell.place`, which no row records, in the block's own cell, by the
   records' rule (placed_gates.py), and G13 keeps off them as off the layout's
-  own, and off every placed group that asks for no unrelated conductors, of
-  other nets than each member's own, but one that the layout's own waiver names
-  whole, as its lowering keeps nothing of its own routing off that group either.
-  A member whose gates neither a record nor its cell gives, as a block drawn
-  elsewhere, `finish` refuses, as nothing would measure the metal over it.
-  *Rejected:* inheriting a child's own statement (it would need a record of the
-  child's statements, moving the records golden of every block that states one,
-  and no placer could opt out); every placed group that asks for the same metal
-  held by default at `"equal"` (it would change every parent's solve, and refuse
-  drawings that no one asked to hold); a member named by the child's own name in
-  the parent's statement (two placed blocks of one module would share it).
+  own, and off every group, the layout's own or a placed block's, that asks for
+  no unrelated conductors, of other nets than each member's own, but one that
+  the layout's own waiver names whole, as its lowering keeps nothing of its own
+  routing off that group either (layout_library.md, "A finished cell draws G13's
+  wider metal lines ..."). A member whose gates neither a record nor its cell
+  gives, as a block drawn elsewhere, `finish` refuses, as nothing would measure
+  the metal over it. *Rejected:* inheriting a child's own statement (it would
+  need a record of the child's statements, moving the records golden of every
+  block that states one, and no placer could opt out); every placed group that
+  asks for the same metal held by default at `"equal"` (it would change every
+  parent's solve, and refuse drawings that no one asked to hold); a member named
+  by the child's own name in the parent's statement (two placed blocks of one
+  module would share it).
 - **What metal counts.** What the matching test's same metal reads, so that a
   statement held is one that it passes: every conductor that it reads over a
   gate (`li`, the metals and a MIM capacitor's top plate, `techniques.COVERING`,
@@ -6109,8 +6111,8 @@ and hydrogen passivation.
   by their scope, `Shape.scope`), each drawing's fingers among its own shapes
   alone (`techniques.drawn_gates`), never among a placed block's, whose fingers
   are its own module's and whose nets meet the cell's only through its ports. So
-  G13 widens no line over a subcell's matched gates, and `finish` counts a
-  member's fingers that a subcell draws.
+  G13 widens no line over a subcell's matched gates that it keeps off as its
+  own, and `finish` counts a member's fingers that a subcell draws.
 - **The front end** checks that each member is in a row of transistors that the
   statement may name: of any diagram of the call tree, the subcells' at any
   depth, where the block's own layout states it, and of its own diagram where a

@@ -485,8 +485,9 @@ def nmos_fold():
                 ["M3", "M4"],
                 why = """
                     the columns of bp, the folding nodes, the inputs and vdd stand near the axis and
-                    cross the sinks' rows over their gates; standing them beside the rows would make
-                    the cell wider
+                    cross the sinks' rows over their gates, and f1's and f2's m2 collectors along
+                    the upper sink row reach over its gates' ends; standing them beside the rows
+                    would make the cell wider
                 """,
             ),
             leave_open(

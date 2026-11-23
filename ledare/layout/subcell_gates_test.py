@@ -27,9 +27,16 @@ from pathlib import Path
 
 from ledare.layout import layout as layout_lib
 from ledare.layout import matched_pair_case, techniques
-from ledare.layout.cell import from_library
+from ledare.layout.cell import Cell, Shape, from_library
 from ledare.layout.geometry import Rect
-from ledare.layout.layout import Layout, LayoutError, row, same_metal, tap
+from ledare.layout.layout import (
+    Layout,
+    LayoutError,
+    allow_unrelated_conductors,
+    row,
+    same_metal,
+    tap,
+)
 from ledare.layout.routing import graph as core
 from ledare.layout.routing import graph_texts
 from ledare.layout.routing.lowered import apply_lowering, objects_of
@@ -45,18 +52,24 @@ _PORTS = ("a", "b", "vss", "x")
 
 _KEPT = same_metal("M1", "M2", coverage="none")
 
+_WAIVED = allow_unrelated_conductors("M1", "M2", why="the pair's crossings measured")
+
 _PDKS = ("gf180mcuD", "sky130A")
 
 
 def _pair(
-    pdk: pdks.Pdk, match: matched_pair_case.Match, stated: bool
+    pdk: pdks.Pdk, match: matched_pair_case.Match, stated: bool, waived: bool = False
 ) -> placement_pb2.Subcell:
     """The subcell `pair`: the pair's rows and their graph lowered, as its
     own drawing; where `stated`, stating the same metal of M1 and M2 and
     lowering with it, so that T stands off their gates, and else with T over
-    them. It leaves m4 open, which its drawing doesn't use."""
+    them; where `waived`, waiving the keep-off of unrelated conductors over
+    them itself (`_WAIVED`). It leaves m4 open, which its drawing doesn't
+    use."""
     part = part_pb2.Part(name="pair", devices=["M1", "M2", "M3"], ports=list(_PORTS))
     layout, rows = matched_pair_case.placed(pdk, match, "cut", part)
+    if waived:
+        layout.state(_WAIVED)
     off: tuple[core.SameMetal, ...] = ()
     if stated:
         layout.state(_KEPT)
@@ -99,11 +112,14 @@ def _block(
     *,
     stated: bool = True,
     match: matched_pair_case.Match = moderate_match,
+    waived: bool = False,
 ) -> Layout:
     """The block's own layout, unfinished, that places `pair` at `depth`, 1
-    or 2, on `pdk_name`, `pair` stating the same metal where `stated`."""
+    or 2, on `pdk_name`, `pair` stating the same metal where `stated`, and
+    waiving the keep-off of unrelated conductors over M1 and M2 where
+    `waived`."""
     pdk = matched_pair_case.drawn_cuts_pdk(pdk_name)
-    subcell = _pair(pdk, match, stated)
+    subcell = _pair(pdk, match, stated, waived)
     if depth == 2:
         part = part_pb2.Part(
             name="outer",
@@ -283,6 +299,49 @@ class SubcellGatesTest(unittest.TestCase):
                     },
                 )
 
+    def test_g13_adds_the_blocks_metal_over_a_group_that_the_block_waives(
+        self,
+    ) -> None:
+        # The block copies x's whole pin of `pair`, a line beside the pair,
+        # which G13 widens over M2's gate, on x, no terminal of M2's, where
+        # the block's own waiver names the group, and not where it doesn't.
+        # Of the same metal, which a waiver doesn't free, it keeps every
+        # net off the gates still.
+        for waived in (False, True):
+            with self.subTest(waived=waived):
+                layout = _block("gf180mcuD", 1, match=precise_match)
+                gates = _subcell_gates(layout)
+                if waived:
+                    layout.state(_WAIVED)
+                kept = layout._kept_off_gates()
+                self.assertEqual(len(kept), 0 if waived else 4)
+                cell = layout.finish()
+                self.assertEqual(bool(_unrelated_strips(cell, gates)), waived)
+        layout = _block("gf180mcuD", 1, match=precise_match)
+        layout.state(_WAIVED, _KEPT)
+        gates = _subcell_gates(layout)
+        self.assertEqual(
+            {k.rect: k.nets for k in layout._kept_off_gates()},
+            {g: frozenset() for c in gates.values() for g in c},
+        )
+        self.assertEqual(_unrelated_strips(layout.finish(), gates), [])
+
+    def test_a_subcells_waiver_frees_none_of_the_blocks_metal(self) -> None:
+        # `pair` waives the group in its own drawing, which covers its own
+        # metal alone: the block, which doesn't, keeps its own off the
+        # gates, at either depth.
+        for depth in (1, 2):
+            with self.subTest(depth=depth):
+                layout = _block(
+                    "gf180mcuD", depth, stated=False, match=precise_match, waived=True
+                )
+                gates = _subcell_gates(layout)
+                self.assertEqual(
+                    sorted(k.rect for k in layout._kept_off_gates()),
+                    sorted(g for c in gates.values() for g in c),
+                )
+                self.assertEqual(_unrelated_strips(layout.finish(), gates), [])
+
     def test_a_placed_blocks_finger_is_no_gate_of_the_group_though_its_metal_counts(
         self,
     ) -> None:
@@ -340,6 +399,24 @@ class SubcellGatesTest(unittest.TestCase):
                     any(c.overlaps(g) for c in _column(kept) for g in gates)
                 )
                 kept.finish()
+
+
+def _unrelated_strips(cell: Cell, gates: dict[str, list[Rect]]) -> list[Shape]:
+    """The relaxed strips that `cell`'s own drawing's G13 added (scope "")
+    over a gate of `gates`, M1's or M2's, of another net than the
+    member's own, a, b or vss."""
+    nets = {"M1": {"a", "vss"}, "M2": {"b", "vss"}}
+    return [
+        s
+        for s in cell.shapes
+        if s.relaxed_strip
+        and not s.scope
+        and any(
+            s.net not in nets[member] and s.rect.overlaps(g)
+            for member, rects in gates.items()
+            for g in rects
+        )
+    ]
 
 
 def _column(layout: Layout) -> list[Rect]:

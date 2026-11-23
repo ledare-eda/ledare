@@ -392,7 +392,8 @@ layout(
             ["M3", "M4"],
             why = """
                 the columns of bp, the inputs, out, vdd and x stand near the axis and cross the
-                sinks' rows over their gates; standing them beside the rows would make the cell
+                sinks' rows over their gates, and f1's and f2's m2 collectors along the upper sink
+                row reach over its gates' ends; standing them beside the rows would make the cell
                 wider, with pins that no parent asks for there
             """,
         ),

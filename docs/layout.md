@@ -1750,19 +1750,22 @@ grid (30 nm on m3), where the cell, with its children, has room, without moving
 a wire, a pin or a child. It keeps the cell's box, abutment margins, other nets'
 pins and cuts, the spaces of wide metal and of capacitors' bottom plates, the
 block's spacing statements and the gates kept off other nets' metal
-(`same_metal`, and a matched group that asks for no unrelated conductors), and
-widens a mirrored pair, and a matched group's private lines, alike or not at
-all. Beside a DFM.2 neighbour at the least space it takes the largest grid step
-that fits, and it may widen a stretch of at least 1 µm when already wide metal
-supports its ends. It then pads each cut that Ledare generated in the cell, at
-the end of a line at most twice the cut's width, by the cut's end enclosure on
-each side, where room allows, on the conductors that the descriptor names for
-the cut (`end_pad_layers`: poly at a contact, both metals at a via); mirrored
-cuts get both pads or neither. A pad that would stand nearer than the layer's
-space to more of its net, leaving a notch, is drawn with that net's metal
-filling the room between them over the run along which they face each other,
-where the fill keeps the rules: other nets' spaces, pins, cuts and gates, no
-capacitor's bottom plate joined and no transistor's gate covered. Two pads of
+(`same_metal`, and a matched group that asks for no unrelated conductors, but
+one that the layout's own `allow_unrelated_conductors` waives, as its lowering
+doesn't keep its routing off that group either; what G13 adds is the layout's
+own drawing's metal, which a subcell's or a placed block's waiver doesn't
+cover), and widens a mirrored pair, and a matched group's private lines, alike
+or not at all. Beside a DFM.2 neighbour at the least space it takes the largest
+grid step that fits, and it may widen a stretch of at least 1 µm when already
+wide metal supports its ends. It then pads each cut that Ledare generated in the
+cell, at the end of a line at most twice the cut's width, by the cut's end
+enclosure on each side, where room allows, on the conductors that the descriptor
+names for the cut (`end_pad_layers`: poly at a contact, both metals at a via);
+mirrored cuts get both pads or neither. A pad that would stand nearer than the
+layer's space to more of its net, leaving a notch, is drawn with that net's
+metal filling the room between them over the run along which they face each
+other, where the fill keeps the rules: other nets' spaces, pins, cuts and gates,
+no capacitor's bottom plate joined and no transistor's gate covered. Two pads of
 one net that would leave a notch between them are filled together. A fill joins
 only metal that its layer already joins: a notch beside metal that only other
 layers join to the pad's, at a corner, or over a run narrower than a line, keeps

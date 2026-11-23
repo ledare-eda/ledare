@@ -835,9 +835,9 @@ group falls short of are those that `known_violations` in `BUILD.bazel` lists):
 | Group | Level | Meets | Falls short of |
 | -- | -- | -- | -- |
 | M1, M2 | precise | minimal | dummies, no unrelated conductors (13.7 % of each one's gate area, under `m3` of `ibias`, `vdd` and `vss`) |
-| M3, M4 | precise | minimal | dummies, no unrelated conductors (8.67 %, under `m3` of `bp`, `inn`, `inp`, `out`, `vdd` and `x`) |
+| M3, M4 | precise | minimal | dummies, no unrelated conductors (9.05 %, under `m3` of `bp`, `inn`, `inp`, `out`, `vdd` and `x`, and `m2` of `f2` over M3's and of `f1` over M4's) |
 | M9, M10 | precise | minimal | dummies, no unrelated conductors (12.1 % each, under `m3` of `ibias` and `vss`) |
-| MB1, M3, M4 | moderate | minimal | interdigitation (centroids 3.93 µm apart along y, 0.50 of the group's extent there, 7.87 µm), dummies, same diffusion lengths (174 % apart), same metal (14.6 % of each sink's gate area, none of MB1's), same wiring (on `vss`, MB1's sources 8.33 ohms a finger against the sinks' 5.52, 33.7 % apart; on `ibias`, 29.4 % in the picture's layout) |
+| MB1, M3, M4 | moderate | minimal | interdigitation (centroids 3.93 µm apart along y, 0.50 of the group's extent there, 7.87 µm), dummies, same diffusion lengths (174 % apart), same metal (15.0 % of each sink's gate area, none of MB1's), same wiring (on `vss`, MB1's sources 8.33 ohms a finger against the sinks' 5.52, 33.7 % apart; on `ibias`, 29.4 % in the picture's layout) |
 | MB1, MB2 | moderate | minimal | interdigitation (centroids 14.4 µm apart along y, all of the group's extent there), dummies, same diffusion lengths (29.8 % apart), same wiring (on `vss`, MB1's 8.33 ohms a finger against MB2's 6.52, 21.7 %; on `ibias`, 14.1 % in the picture's layout) |
 | MB3, M0 | moderate | minimal | dummies, same diffusion lengths (139 % apart), same wiring (on `vdd`, MB3's sources 7.13 ohms a finger against M0's 5.79, 18.8 %) |
 | M5, M6; M7, M8 | minimal | minimal |  |
@@ -855,8 +855,9 @@ their dummies' gates routed to `vss`. And the ports' straps over the cell's
 height run over their gates near the axis, and the columns that cross the sinks'
 rows over theirs: in the diagram's layout, `m3` of `ibias`, `vdd` and `vss`
 covers 13.7 % of each input's gate area, the supplies' straps 0.90 µm wide
-(finding 6); of `bp`, `inn`, `inp`, `out`, `vdd` and `x` 8.67 % of each sink's;
-and of `ibias` and `vss` 12.1 % of each of the mirror's members'. In the
+(finding 6); of `bp`, `inn`, `inp`, `out`, `vdd` and `x`, with `m2` of `f1` and
+`f2`, the folding nodes' collectors along the upper sink row, 9.05 % of each
+sink's; and of `ibias` and `vss` 12.1 % of each of the mirror's members'. In the
 picture's layout `x`'s and `out`'s columns crossed the input pair too, and
 `bnc`'s the sinks: 18.5, 11.7 and 22.3 % of the input pair's, the sinks' and the
 mirror's gate area at 0.56 µm long (Results), 17, 11.7 and 18.5 % at 0.5 µm, and
@@ -883,7 +884,7 @@ wanted puts them, as the sinks' dummies and at their centroid along x. But both
 are in one of the sinks' two rows, so MB1's centroid is 3.93 µm from the sinks'
 along y, half the group's extent there, 7.87 µm; they end the row's diffusion,
 so their stress term, 1/(SA + L/2) + 1/(SB + L/2), is 1.09 per µm against the
-sinks' 0.212; the columns over the sinks' array cover 14.6 % of the sinks' gate
+sinks' 0.212; the columns over the sinks' array cover 15.0 % of the sinks' gate
 area and miss MB1, and the same share for MB1 can't hold
 (`same_metal("MB1", "M3", "M4", coverage="equal")`, which the lowering refused
 on the picture), as no column reaches MB1's gates, at the row's ends; and
