@@ -6,6 +6,7 @@ use declarations_rust_proto::ledare::procedural as proto;
 use procedural_host::Place;
 
 use crate::place::to_proto;
+use crate::symbol::DeclaredSymbol;
 
 /// A port that `ports` took.
 #[derive(Clone, Debug)]
@@ -52,19 +53,23 @@ pub(crate) struct Intent {
     pub intent: proto::declared_intent::Intent,
 }
 
-/// What a port's or an intent's word gave, which `ports` or `intents` is to
-/// take.
+/// What a port's, an intent's, a symbol's or a pin's word gave, which
+/// `ports`, `intents`, `symbol` or `drawn` is to take.
 #[derive(Clone, Debug)]
 pub(crate) enum Gave {
     /// A port, by its name.
     Port(String),
     /// An intent, by its word.
     Intent(&'static str),
+    /// A block symbol (`box`, `triangle`, `trapezoid` or `drawn`), by its word.
+    Symbol(&'static str),
+    /// A symbol pin (`pin`), to be passed to `drawn(pins = ...)`.
+    Pin,
 }
 
-/// A value that a port's or an intent's word gave: what it is, where its
-/// word was called, and whether `ports` or `intents` took it. A value that
-/// neither took is an error after the run (`checks::check`).
+/// A value that a port's, an intent's, a symbol's or a pin's word gave: what
+/// it is, where its word was called, and whether its consumer took it. A value
+/// that nothing took is an error after the run (`checks::check`).
 #[derive(Clone, Debug)]
 pub(crate) struct Given {
     pub gave: Gave,
@@ -83,8 +88,11 @@ pub(crate) struct Recorder {
     pub intents: Vec<Intent>,
     /// The call of `intents`; `None` until it is called.
     pub intents_place: Option<Place>,
-    /// The values that the ports' and the intents' words gave, in the order
-    /// of their calls.
+    /// The block symbol that `symbol` took, and its call; `None` until it is
+    /// called. Never written into `Declarations`.
+    pub symbol: Option<DeclaredSymbol>,
+    /// The values that the ports', intents', symbols' and pins' words gave, in
+    /// the order of their calls.
     pub given: Vec<Given>,
 }
 

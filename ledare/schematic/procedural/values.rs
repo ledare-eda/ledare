@@ -13,6 +13,7 @@ use allocative::Allocative;
 use circuit_rust_proto::ledare::{Port, port};
 use declarations_rust_proto::ledare::procedural as proto;
 use procedural_host::Place;
+use schematic_geometry::GridPoint;
 use schematic_words::{MosfetSize, Net, edge_word};
 use starlark::starlark_simple_value;
 use starlark::values::list::AllocList;
@@ -21,6 +22,8 @@ use starlark::values::{
     Heap, NoSerialize, ProvidesStaticType, StarlarkPagablePanic, StarlarkValue, Value,
     starlark_value,
 };
+
+use crate::symbol::SymbolSpec;
 
 /// A child: the circuit of the child that the block's BUILD names for a
 /// field of its parameters.
@@ -196,3 +199,51 @@ impl fmt::Display for DummySizeValue {
 
 #[starlark_value(type = "dummy_switch_size")]
 impl<'v> StarlarkValue<'v> for DummySizeValue {}
+
+/// A block symbol, as `box`, `triangle`, `trapezoid` or `drawn` gives it: it
+/// states nothing until `symbol` takes it.
+#[derive(Debug, ProvidesStaticType, NoSerialize, StarlarkPagablePanic, Allocative)]
+#[allocative(skip)]
+pub(crate) struct SymbolValue {
+    /// Its word: `"box"`, `"triangle"`, `"trapezoid"` or `"drawn"`.
+    pub word: &'static str,
+    /// The symbol specification.
+    pub spec: SymbolSpec,
+    /// Its index in the values that the words gave (`Recorder::given`).
+    pub given: usize,
+}
+
+starlark_simple_value!(SymbolValue);
+
+impl fmt::Display for SymbolValue {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "<symbol {}>", self.word)
+    }
+}
+
+#[starlark_value(type = "symbol")]
+impl<'v> StarlarkValue<'v> for SymbolValue {}
+
+/// A symbol pin, as `pin` gives it: it states nothing until `drawn` takes it
+/// in its `pins` dict.
+#[derive(Debug, ProvidesStaticType, NoSerialize, StarlarkPagablePanic, Allocative)]
+#[allocative(skip)]
+pub(crate) struct PinValue {
+    /// Pin grid coordinate relative to the symbol's origin.
+    pub at: GridPoint,
+    /// Outward direction (`"left"`, `"right"`, `"up"` or `"down"`).
+    pub direction: String,
+    /// Its index in the values that the words gave (`Recorder::given`).
+    pub given: usize,
+}
+
+starlark_simple_value!(PinValue);
+
+impl fmt::Display for PinValue {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "<pin ({}, {}) {}>", self.at.x, self.at.y, self.direction)
+    }
+}
+
+#[starlark_value(type = "pin")]
+impl<'v> StarlarkValue<'v> for PinValue {}

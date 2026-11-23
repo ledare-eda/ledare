@@ -23,6 +23,15 @@ ports(
     [inp(net, edge = "bottom") for bit in controls for net in (bit, bit + "n")],
 )
 
+symbol(trapezoid(
+    left = [net for bit in controls for net in (bit, bit + "n")],
+    right = ["outp", "outn"],
+    top = ["vdd"],
+    bottom = ["ibias", "vss"],
+    size = (12, 14),
+    label = "IDAC",
+))
+
 # The sources, each its weight in units, with its drain: M0 the reference's
 # diode, M1 to M3 the bits' and M4 the dummy LSB's.
 sources = [

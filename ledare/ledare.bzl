@@ -322,7 +322,7 @@ _SchematicCircuitInfo = provider(
         "circuit": "The File of the circuit, a binary Package.",
         "pdk": "The process.",
         "scene": "The File of the resolved Scene (`name_<pdk>_scene.binpb`) for a `.schi` block, or None.",
-        "symbol": "The File of the block's Symbol (`name_<pdk>_symbol.binpb`) for a `.schi` block, or None.",
+        "symbol": "The File of the block's Symbol (`name_<pdk>_symbol.binpb`) for a schematic file (`.schi` or `.schi.star`), or None.",
     },
 )
 
@@ -336,9 +336,9 @@ whose schematic files place it (`_children_circuits`).""",
         "circuits": """Dict from each of the block's processes to the File
 of its circuit there, a binary Package.""",
         "symbols": """Dict from each of the block's processes to the File
-of its schematic Symbol there (for `.schi` blocks; empty otherwise). Never
-carries `scene`, so editing a child's internal drawing does not rebuild a
-parent.""",
+of its schematic Symbol there (for `.schi` and `.schi.star` blocks; empty
+otherwise). Never carries `scene`, so editing a child's internal drawing does
+not rebuild a parent.""",
     },
 )
 
@@ -808,38 +808,14 @@ _schematic_circuit = rule(
 
 def _schematic_render_impl(ctx):
     circ = ctx.attr.circuit[_SchematicCircuitInfo]
-    if not circ.scene or not circ.symbol:
-        fail("%s: schematic rendering requires a `.schi` block (no Scene/Symbol produced for %s)" % (ctx.label, ctx.attr.circuit.label))
+    if not circ.symbol:
+        fail("%s: schematic rendering requires a schematic file (`.schi` or `.schi.star`) block (no Symbol produced for %s)" % (ctx.label, ctx.attr.circuit.label))
     info = ctx.attr.block[LedareBlockInfo]
     stem = ctx.label.name.removesuffix("_schematic_render")
-    module = info.script.file.basename.removesuffix(".schi")
-    schematic_svg = ctx.actions.declare_file(stem + "_schematic.svg")
-    schematic_png = ctx.actions.declare_file(stem + "_schematic.png")
+    module = schematic_stem(info.script.file.basename)
     symbol_svg = ctx.actions.declare_file(stem + "_symbol.svg")
     symbol_png = ctx.actions.declare_file(stem + "_symbol.png")
 
-    ctx.actions.run(
-        executable = ctx.executable._schematic_svg,
-        arguments = [
-            "--scene=" + circ.scene.path,
-            "--out=" + schematic_svg.path,
-        ],
-        inputs = [circ.scene],
-        outputs = [schematic_svg],
-        mnemonic = "LedareSchematicSvg",
-        progress_message = "Rendering schematic SVG of %{label}",
-    )
-    ctx.actions.run(
-        executable = ctx.executable._schematic_png,
-        arguments = [
-            "--scene=" + circ.scene.path,
-            "--out=" + schematic_png.path,
-        ],
-        inputs = [circ.scene],
-        outputs = [schematic_png],
-        mnemonic = "LedareSchematicPng",
-        progress_message = "Rendering schematic PNG of %{label}",
-    )
     ctx.actions.run(
         executable = ctx.executable._schematic_svg,
         arguments = [
@@ -863,6 +839,40 @@ def _schematic_render_impl(ctx):
         mnemonic = "LedareSymbolPng",
         progress_message = "Rendering symbol PNG of %{label}",
     )
+    if not circ.scene:
+        outputs = [symbol_svg, symbol_png]
+        return [
+            DefaultInfo(files = depset(outputs), data_runfiles = ctx.runfiles(files = outputs)),
+            OutputGroupInfo(
+                symbol_svg = depset([symbol_svg]),
+                symbol_png = depset([symbol_png]),
+            ),
+        ]
+
+    schematic_svg = ctx.actions.declare_file(stem + "_schematic.svg")
+    schematic_png = ctx.actions.declare_file(stem + "_schematic.png")
+    ctx.actions.run(
+        executable = ctx.executable._schematic_svg,
+        arguments = [
+            "--scene=" + circ.scene.path,
+            "--out=" + schematic_svg.path,
+        ],
+        inputs = [circ.scene],
+        outputs = [schematic_svg],
+        mnemonic = "LedareSchematicSvg",
+        progress_message = "Rendering schematic SVG of %{label}",
+    )
+    ctx.actions.run(
+        executable = ctx.executable._schematic_png,
+        arguments = [
+            "--scene=" + circ.scene.path,
+            "--out=" + schematic_png.path,
+        ],
+        inputs = [circ.scene],
+        outputs = [schematic_png],
+        mnemonic = "LedareSchematicPng",
+        progress_message = "Rendering schematic PNG of %{label}",
+    )
     outputs = [schematic_svg, schematic_png, symbol_svg, symbol_png]
     return [
         DefaultInfo(files = depset(outputs), data_runfiles = ctx.runfiles(files = outputs)),
@@ -874,11 +884,12 @@ def _schematic_render_impl(ctx):
         ),
     ]
 
-# Manual render target (`name_<pdk>_schematic_render`) for a `.schi` block or
-# variant: renders `<name>_<pdk>_schematic.svg`, `<name>_<pdk>_schematic.png`,
-# `<name>_<pdk>_symbol.svg`, and `<name>_<pdk>_symbol.png` from the resolved
-# Scene and Symbol produced by `name_<pdk>_schematic_circuit`. Fails cleanly
-# if run on an unported ASCII `.schi` block (whose Scene is empty).
+# Manual render target (`name_<pdk>_schematic_render`) for a schematic file
+# (`.schi` or `.schi.star`) block or variant: renders `<name>_<pdk>_symbol.svg`
+# and `<name>_<pdk>_symbol.png` from the block's Symbol, and for `.schi` blocks
+# also renders `<name>_<pdk>_schematic.svg` and `<name>_<pdk>_schematic.png`
+# from its resolved Scene. Fails cleanly if run on an unported ASCII `.schi`
+# block (whose Scene is empty).
 _schematic_render = rule(
     implementation = _schematic_render_impl,
     attrs = {
@@ -3372,7 +3383,7 @@ def ledare_block(
         unsimulated = unsimulated,
         declined_estimates = declined_estimates,
         estimate_overrides = estimate_overrides,
-        schematic_render = bool(schematic and schematic.endswith(".schi")),
+        schematic_render = bool(schematic),
     )
 
     # The circuit that a schematic file's generated module builds from the
@@ -5673,7 +5684,7 @@ def _block_checks(
         estimates, by process, with why, as `declined_estimates`.
       schematic_render: Whether to declare the manual
         `<name>_<pdk>_schematic_render` target on each process (true for
-        `.schi` blocks and variants).
+        schematic file blocks, `.schi` and `.schi.star`, and variants).
     """
 
     _package_check_suites()

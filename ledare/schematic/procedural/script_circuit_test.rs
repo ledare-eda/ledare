@@ -13,6 +13,7 @@ use buffa::Message;
 use circuit_rust_proto::ledare::Package;
 use declarations_rust_proto::ledare::procedural::IntentSources;
 use net_images_rust_proto::ledare::NetImages;
+use symbol_rust_proto::ledare::schematic::Symbol;
 
 /// The file that an rlocation path, an argument of the test's, names.
 fn runfile(runfiles: &runfiles::Runfiles, flag: &str) -> String {
@@ -108,10 +109,8 @@ fn main() {
     let circuit = std::fs::read(outputs.join("circuit.binpb")).expect("the circuit");
     let package = Package::decode_from_slice(&circuit).expect("a binary ledare.Package");
     assert!(package.top.starts_with("fixture_"), "{}", package.top);
-    let images = NetImages::decode_from_slice(
-        &std::fs::read(outputs.join("images.binpb")).expect("the images"),
-    )
-    .expect("a binary ledare.NetImages");
+    let images_bytes = std::fs::read(outputs.join("images.binpb")).expect("the images");
+    let images = NetImages::decode_from_slice(&images_bytes).expect("a binary ledare.NetImages");
     let mapped: Vec<(&str, &str)> = images
         .images
         .iter()
@@ -137,7 +136,8 @@ fn main() {
         circuit,
         "the sources change no circuit"
     );
-    let written = IntentSources::decode_from_slice(&std::fs::read(&sources).expect("sources"))
+    let sources_bytes = std::fs::read(&sources).expect("sources");
+    let written = IntentSources::decode_from_slice(&sources_bytes)
         .expect("a binary ledare.procedural.IntentSources");
     let given: Vec<&str> = written
         .intents
@@ -147,6 +147,100 @@ fn main() {
     assert_eq!(given.len(), 37, "{given:?}");
     assert_eq!(given[0], "precise_match");
     assert_eq!(given[36], "CommonCentroid");
+
+    // Prepending `symbol(...)` before `ports(...)` shifts line numbers in
+    // `Declarations` (changing `Declarations`'s bytes), yet `script_circuit`
+    // must produce byte-identical `circuit.binpb`, `images.binpb`, and
+    // `sources.binpb`.
+    let reads_source = std::fs::read_to_string(runfile(&runfiles, "--reads")).expect("read script");
+    let shifted_script = temporary.join("with_symbol_before.schi.star");
+    std::fs::write(
+        &shifted_script,
+        format!(
+            "symbol(box(\n\
+                 left = [\"inp\", \"inn\", \"bias\"],\n\
+                 right = [\"outp\", \"outn\"],\n\
+                 top = [\"vdd\"],\n\
+                 bottom = [\"vss\"],\n\
+                 label = \"DIFF\",\n\
+             ))\n\n\
+             {reads_source}"
+        ),
+    )
+    .expect("write shifted script");
+    let shifted_reads = temporary.join("shifted_reads.binpb");
+    let shifted_symbol = temporary.join("shifted_symbol.binpb");
+    let shifted_declared = run(
+        &runfile(&runfiles, "--script_declarations"),
+        &[
+            format!("--script={}", shifted_script.display()),
+            "--name=blocks/fixture/fixture.schi.star".to_string(),
+            format!("--descriptors={}", runfile(&runfiles, "--descriptors")),
+            "--message=ledare.procedural_test.ProceduralTestParameters".to_string(),
+            format!("--parameters={}", runfile(&runfiles, "--parameters")),
+            format!("--child=left={}", runfile(&runfiles, "--left")),
+            format!("--child=right={}", runfile(&runfiles, "--right")),
+            format!("--output={}", shifted_reads.display()),
+            format!("--symbol={}", shifted_symbol.display()),
+        ],
+    );
+    assert_eq!(
+        shifted_declared.status.code(),
+        Some(0),
+        "stdout:\n{}\nstderr:\n{}",
+        String::from_utf8_lossy(&shifted_declared.stdout),
+        String::from_utf8_lossy(&shifted_declared.stderr),
+    );
+    assert_ne!(
+        std::fs::read(&shifted_reads).expect("shifted declarations"),
+        std::fs::read(&reads).expect("baseline declarations"),
+        "prepending symbol(...) must shift source spans in Declarations"
+    );
+    let decoded_symbol =
+        Symbol::decode_from_slice(&std::fs::read(&shifted_symbol).expect("shifted symbol"))
+            .expect("a binary ledare.schematic.Symbol");
+    assert_eq!(decoded_symbol.pins.len(), 7);
+    assert_eq!(decoded_symbol.texts[0].text, "DIFF");
+
+    let shifted_outputs = temporary.join("shifted_outputs");
+    std::fs::create_dir_all(&shifted_outputs).expect("shifted output directory");
+    let shifted_sources = shifted_outputs.join("sources.binpb");
+    let shifted_finished = run(
+        &finish,
+        &arguments(
+            &runfiles,
+            &shifted_reads,
+            "--reads",
+            &shifted_outputs,
+            &["--script"],
+            &[
+                format!("--script={}", shifted_script.display()),
+                format!("--sources={}", shifted_sources.display()),
+            ],
+        ),
+    );
+    assert_eq!(
+        shifted_finished.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&shifted_finished.stderr)
+    );
+    assert_eq!(
+        std::fs::read(shifted_outputs.join("circuit.binpb")).expect("shifted circuit"),
+        circuit,
+        "prepending symbol(...) must keep finished Package bytes identical"
+    );
+    assert_eq!(
+        std::fs::read(shifted_outputs.join("images.binpb")).expect("shifted images"),
+        images_bytes,
+        "prepending symbol(...) must keep finished NetImages bytes identical"
+    );
+    assert_eq!(
+        std::fs::read(&shifted_sources).expect("shifted sources"),
+        sources_bytes,
+        "prepending symbol(...) must keep finished IntentSources bytes identical"
+    );
+
     for name in ["circuit.binpb", "images.binpb", "sources.binpb"] {
         std::fs::remove_file(outputs.join(name)).expect("an output removed");
     }

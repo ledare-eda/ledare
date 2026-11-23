@@ -16,13 +16,17 @@
 //! host's. The macro needs each function's name when it compiles, so the
 //! host names its words itself, and its test holds them, with every host's,
 //! to the vocabulary's tables, every one and no other but its own (`p`,
-//! `value_in`, `child`, `ports`, `intents`, `instance` and `no_connect`).
+//! `value_in`, `child`, `ports`, `intents`, `symbol`, `box`, `triangle`,
+//! `trapezoid`, `drawn`, `pin`, `instance` and `no_connect`).
+
+use std::collections::BTreeMap;
 
 use declarations_rust_proto::ledare::procedural as proto;
 use procedural_host::{
     Call, Keywords, MessageValue, Reading, bool_of, described, known_keywords, listed, no_keywords,
     str_of, strs,
 };
+use schematic_geometry as sg;
 use schematic_words::{
     AGING_CRITICAL, BIAS, CAPACITOR, CLOCK, COPIES, DIODE, DUMMY_SWITCH, DUMMY_SWITCH_SIZE,
     DeviceWord, FORWARD_BIASED, GROUND, GroupWord, INOUT, INP, Keyword, MosfetSize, NMOS, Name,
@@ -40,7 +44,10 @@ use starlark::values::{UnpackValue, Value};
 
 use crate::host::Schematic;
 use crate::recorder::{Body, DeclaredPort, Gave, Intent, Part};
-use crate::values::{ChildValue, DummySizeValue, IntentValue, NoConnectValue, PortValue};
+use crate::symbol::{DeclaredSymbol, SymbolSpec};
+use crate::values::{
+    ChildValue, DummySizeValue, IntentValue, NoConnectValue, PinValue, PortValue, SymbolValue,
+};
 
 /// The names of `keywords`, in their order.
 fn names(keywords: &[Keyword]) -> Vec<&'static str> {
@@ -864,10 +871,329 @@ group_words!(
     equal_coupling_per_unit,
 );
 
-/// Every word of the host's: its own and the ports' and the devices', the
-/// intents' and the group properties'.
+/// Keywords accepted by the outline symbol words (`box`, `triangle`,
+/// `trapezoid`).
+const OUTLINE_KEYWORDS: &[&str] = &[
+    "left", "right", "top", "bottom", "size", "names", "label", "art",
+];
+
+/// Keywords accepted by `drawn(...)`.
+const DRAWN_KEYWORDS: &[&str] = &["box", "pins", "art"];
+
+/// A signed 32-bit integer tuple pair `(x, y)`.
+///
+/// `verb` is `"is"` when `value` is the keyword argument itself (`size`,
+/// `at`) and `"holds"` when `value` is an element of it (a corner of
+/// `drawn`'s `box`).
+fn grid_point(
+    call: &Call,
+    keyword: &str,
+    verb: &str,
+    value: Value,
+    wanted: &str,
+) -> starlark::Result<(i32, i32)> {
+    let Some(tuple) = TupleRef::from_value(value) else {
+        return Err(call.fail(format!("`{keyword}` {verb} {}: {wanted}", described(value))));
+    };
+    let &[x, y] = tuple.content() else {
+        return Err(call.fail(format!("`{keyword}` {verb} {}: {wanted}", value.to_repr())));
+    };
+    for coord in [x, y] {
+        if coord.get_type() != "int" {
+            return Err(call.fail(format!("`{keyword}` holds {}: {wanted}", described(coord))));
+        }
+    }
+    Ok((
+        int_of(call, keyword, x, 32, wanted)? as i32,
+        int_of(call, keyword, y, 32, wanted)? as i32,
+    ))
+}
+
+/// An outline side's slot list: a list of port-name strings or `None`.
+fn outline_slots(call: &Call, side: &str, value: Value) -> starlark::Result<Vec<Option<String>>> {
+    const WANTED: &str = "a list of port names or None";
+    let Some(list) = ListRef::from_value(value) else {
+        return Err(call.fail(format!("`{side}` is {}: {WANTED}", described(value))));
+    };
+    let mut slots = Vec::with_capacity(list.content().len());
+    for item in list.content() {
+        if item.is_none() {
+            slots.push(None);
+        } else if let Some(name) = item.unpack_str() {
+            slots.push(Some(name.to_string()));
+        } else {
+            return Err(call.fail(format!("`{side}` holds {}: {WANTED}", described(*item))));
+        }
+    }
+    Ok(slots)
+}
+
+/// An outline's `names` dict: port name to display text.
+fn outline_names(call: &Call, value: Value) -> starlark::Result<BTreeMap<String, String>> {
+    const WANTED: &str = "a dict from port name to display text";
+    let Some(dict) = DictRef::from_value(value) else {
+        return Err(call.fail(format!("`names` is {}: {WANTED}", described(value))));
+    };
+    let mut names = BTreeMap::new();
+    for (key, val) in dict.iter() {
+        let Some(port) = key.unpack_str() else {
+            return Err(call.fail(format!("`names` has key {}: {WANTED}", described(key))));
+        };
+        let Some(display) = val.unpack_str() else {
+            return Err(call.fail(format!(
+                "`names` maps `{port}` to {}: {WANTED}",
+                described(val)
+            )));
+        };
+        names.insert(port.to_string(), display.to_string());
+    }
+    Ok(names)
+}
+
+/// An outline symbol (`box`, `triangle` or `trapezoid`), which `symbol(...)`
+/// takes.
+fn outline_word<'v>(
+    kind: sg::OutlineKind,
+    word: &'static str,
+    kwargs: DictRef<'v>,
+    eval: &mut Evaluator<'v, '_, '_>,
+) -> starlark::Result<Value<'v>> {
+    let call = Call::new(eval);
+    let keywords = Keywords::new(kwargs);
+    known_keywords(&call, word, &keywords, OUTLINE_KEYWORDS)?;
+    let left = match keywords.given("left") {
+        None => Vec::new(),
+        Some(value) => outline_slots(&call, "left", value)?,
+    };
+    let right = match keywords.given("right") {
+        None => Vec::new(),
+        Some(value) => outline_slots(&call, "right", value)?,
+    };
+    let top = match keywords.given("top") {
+        None => Vec::new(),
+        Some(value) => outline_slots(&call, "top", value)?,
+    };
+    let bottom = match keywords.given("bottom") {
+        None => Vec::new(),
+        Some(value) => outline_slots(&call, "bottom", value)?,
+    };
+    let size = match keywords.given("size") {
+        None => None,
+        Some(value) => Some(grid_point(
+            &call,
+            "size",
+            "is",
+            value,
+            "an integer pair `(w, h)`",
+        )?),
+    };
+    let names = match keywords.given("names") {
+        None => BTreeMap::new(),
+        Some(value) => outline_names(&call, value)?,
+    };
+    let label = match keywords.given("label") {
+        None => None,
+        Some(value) => Some(str_of(&call, "label", value, "an interior label, a str")?.to_string()),
+    };
+    let art = match keywords.given("art") {
+        None => None,
+        Some(value) => Some(str_of(&call, "art", value, "SVG artwork, a str")?.to_string()),
+    };
+    let spec = SymbolSpec::Outline(sg::OutlineSpec {
+        kind,
+        left,
+        right,
+        top,
+        bottom,
+        size,
+        names,
+        label,
+        art,
+    });
+    let given = Schematic::of(call.host)
+        .recorder
+        .borrow_mut()
+        .give(Gave::Symbol(word), &call.place);
+    Ok(eval.heap().alloc(SymbolValue { word, spec, given }))
+}
+
+/// The block symbol words: `symbol`, `box`, `triangle`, `trapezoid`, `drawn`
+/// and `pin` (proposals/schematic_geometry.md, Step 5A).
+#[starlark_module]
+fn symbol_words(builder: &mut GlobalsBuilder) {
+    /// The block's symbol, for parents and testbenches; called at most once.
+    fn symbol<'v>(
+        #[starlark(require = pos)] spec: Value<'v>,
+        #[starlark(kwargs)] kwargs: DictRef<'v>,
+        eval: &mut Evaluator<'v, '_, '_>,
+    ) -> starlark::Result<NoneType> {
+        let call = Call::new(eval);
+        no_keywords(&call, "symbol", kwargs)?;
+        let first = Schematic::of(call.host)
+            .recorder
+            .borrow()
+            .symbol
+            .as_ref()
+            .map(|declared| call.line(&declared.place));
+        if let Some(line) = first {
+            return Err(call.fail(format!(
+                "`symbol` is called once at most, and was at line {line}"
+            )));
+        }
+        let Some(sym) = SymbolValue::from_value(spec) else {
+            return Err(call.fail(format!(
+                "`symbol` is {}: a symbol, as `box(...)`, `triangle(...)`, `trapezoid(...)` or \
+                 `drawn(...)` gives one",
+                described(spec)
+            )));
+        };
+        let mut recorder = Schematic::of(call.host).recorder.borrow_mut();
+        recorder.given[sym.given].taken = true;
+        recorder.symbol = Some(DeclaredSymbol {
+            spec: sym.spec.clone(),
+            place: call.place,
+        });
+        Ok(NoneType)
+    }
+
+    /// A rectangular block symbol outline.
+    fn r#box<'v>(
+        #[starlark(kwargs)] kwargs: DictRef<'v>,
+        eval: &mut Evaluator<'v, '_, '_>,
+    ) -> starlark::Result<Value<'v>> {
+        outline_word(sg::OutlineKind::Box, "box", kwargs, eval)
+    }
+
+    /// A triangular block symbol outline (flat left, apex right).
+    fn triangle<'v>(
+        #[starlark(kwargs)] kwargs: DictRef<'v>,
+        eval: &mut Evaluator<'v, '_, '_>,
+    ) -> starlark::Result<Value<'v>> {
+        outline_word(sg::OutlineKind::Triangle, "triangle", kwargs, eval)
+    }
+
+    /// A trapezoidal block symbol outline (long left, short right).
+    fn trapezoid<'v>(
+        #[starlark(kwargs)] kwargs: DictRef<'v>,
+        eval: &mut Evaluator<'v, '_, '_>,
+    ) -> starlark::Result<Value<'v>> {
+        outline_word(sg::OutlineKind::Trapezoid, "trapezoid", kwargs, eval)
+    }
+
+    /// A pin of a `drawn(...)` symbol: its grid coordinate and outward
+    /// direction.
+    fn pin<'v>(
+        #[starlark(require = pos)] at: Value<'v>,
+        #[starlark(require = pos)] direction: Value<'v>,
+        #[starlark(kwargs)] kwargs: DictRef<'v>,
+        eval: &mut Evaluator<'v, '_, '_>,
+    ) -> starlark::Result<Value<'v>> {
+        let call = Call::new(eval);
+        no_keywords(&call, "pin", kwargs)?;
+        let (x, y) = grid_point(&call, "at", "is", at, "an integer pair `(x, y)`")?;
+        const DIRECTIONS: &str = "a direction is \"left\", \"right\", \"up\" or \"down\"";
+        let direction = match direction.unpack_str() {
+            Some(named) if sg::Direction::parse(named).is_some() => named.to_string(),
+            Some(_) => {
+                return Err(call.fail(format!(
+                    "`direction` is {}: {DIRECTIONS}",
+                    direction.to_repr()
+                )));
+            }
+            None => {
+                return Err(call.fail(format!(
+                    "`direction` is {}: {DIRECTIONS}",
+                    described(direction)
+                )));
+            }
+        };
+        let given = Schematic::of(call.host)
+            .recorder
+            .borrow_mut()
+            .give(Gave::Pin, &call.place);
+        Ok(eval.heap().alloc(PinValue {
+            at: sg::GridPoint::new(x, y),
+            direction,
+            given,
+        }))
+    }
+
+    /// A custom block symbol with explicit box, pins and SVG subset artwork.
+    fn drawn<'v>(
+        #[starlark(kwargs)] kwargs: DictRef<'v>,
+        eval: &mut Evaluator<'v, '_, '_>,
+    ) -> starlark::Result<Value<'v>> {
+        let call = Call::new(eval);
+        let keywords = Keywords::new(kwargs);
+        known_keywords(&call, "drawn", &keywords, DRAWN_KEYWORDS)?;
+        let Some(box_val) = keywords.get("box") else {
+            return Err(call.fail("`drawn` takes `box = `, which is left out"));
+        };
+        const BOX_WANTED: &str = "a pair of integer corners, `((x1, y1), (x2, y2))`";
+        let Some(corners) = TupleRef::from_value(box_val) else {
+            return Err(call.fail(format!("`box` is {}: {BOX_WANTED}", described(box_val))));
+        };
+        let &[min_val, max_val] = corners.content() else {
+            return Err(call.fail(format!("`box` is {}: {BOX_WANTED}", box_val.to_repr())));
+        };
+        let (x1, y1) = grid_point(&call, "box", "holds", min_val, BOX_WANTED)?;
+        let (x2, y2) = grid_point(&call, "box", "holds", max_val, BOX_WANTED)?;
+
+        let Some(pins_val) = keywords.get("pins") else {
+            return Err(call.fail("`drawn` takes `pins = `, which is left out"));
+        };
+        const PINS_WANTED: &str = "a dict from port name to `pin((x, y), direction)`";
+        let Some(dict) = DictRef::from_value(pins_val) else {
+            return Err(call.fail(format!("`pins` is {}: {PINS_WANTED}", described(pins_val))));
+        };
+        let mut pins = Vec::with_capacity(dict.len());
+        let mut taken_pins = Vec::with_capacity(dict.len());
+        for (key, val) in dict.iter() {
+            let Some(name) = key.unpack_str() else {
+                return Err(call.fail(format!("`pins` has key {}: {PINS_WANTED}", described(key))));
+            };
+            let Some(pin_val) = PinValue::from_value(val) else {
+                return Err(call.fail(format!(
+                    "`pins` maps `{name}` to {}: {PINS_WANTED}",
+                    described(val)
+                )));
+            };
+            pins.push(sg::SymbolPinSpec::new(
+                name.to_string(),
+                pin_val.at,
+                pin_val.direction.clone(),
+            ));
+            taken_pins.push(pin_val.given);
+        }
+
+        let Some(art_val) = keywords.get("art") else {
+            return Err(call.fail("`drawn` takes `art = `, which is left out"));
+        };
+        let art = str_of(&call, "art", art_val, "SVG artwork, a str")?.to_string();
+
+        let mut recorder = Schematic::of(call.host).recorder.borrow_mut();
+        for pin_given in taken_pins {
+            recorder.given[pin_given].taken = true;
+        }
+        let given = recorder.give(Gave::Symbol("drawn"), &call.place);
+        Ok(eval.heap().alloc(SymbolValue {
+            word: "drawn",
+            spec: SymbolSpec::Drawn {
+                box_min: sg::GridPoint::new(x1, y1),
+                box_max: sg::GridPoint::new(x2, y2),
+                pins,
+                art,
+            },
+            given,
+        }))
+    }
+}
+
+/// Every word of the host's: its own, the ports', the devices', the symbols',
+/// the intents' and the group properties'.
 pub(crate) fn host_words(builder: &mut GlobalsBuilder) {
     words(builder);
+    symbol_words(builder);
     intent_words(builder);
     group_words(builder);
 }

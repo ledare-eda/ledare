@@ -313,7 +313,7 @@ def script_circuit_actions(ctx, info, pdk, parameters, pdk_descriptor, front_end
       A struct of `declarations` (the File of the declarations), `scene` (the
       File of the resolved `ledare.schematic.Scene` for `.schi` files, else
       None), and `symbol` (the File of the block's `ledare.schematic.Symbol`
-      for `.schi` files, else None).
+      for both `.schi` and `.schi.star` files).
     """
     script = info.script
     extension = schematic_kind(script.file.basename)
@@ -334,12 +334,11 @@ def script_circuit_actions(ctx, info, pdk, parameters, pdk_descriptor, front_end
     child_args = ["--child=%s=%s" % (field, file.path) for field, file in children]
     child_files = [file for _, file in children]
     scene = None
-    symbol = None
-    front_end_extra_args = []
-    front_end_outputs = [declarations]
+    symbol = ctx.actions.declare_file(stem + "_symbol.binpb")
+    front_end_extra_args = ["--symbol=" + symbol.path]
+    front_end_outputs = [declarations, symbol]
     if extension == ".schi":
         scene = ctx.actions.declare_file(stem + "_scene.binpb")
-        symbol = ctx.actions.declare_file(stem + "_symbol.binpb")
         front_end_extra_args = child_symbol_args + [
             "--scene=" + scene.path,
             "--symbol=" + symbol.path,
@@ -360,9 +359,14 @@ def script_circuit_actions(ctx, info, pdk, parameters, pdk_descriptor, front_end
         progress_message = kind.progress_message,
     )
 
-    # Note: `scene`, `symbol`, and child symbols are never inputs to the
-    # finish action (`script_circuit`), so layout/picture-only edits do not
-    # rebuild the circuit or downstream simulations if declarations are unchanged.
+    # `scene`, `symbol`, and child symbols are never inputs to `script_circuit`,
+    # keeping the finish strictly circuit-only and independent of child symbols.
+    # Editing `symbol(...)` still reruns the front end, `script_circuit` (which
+    # reads `script.file` for diagnostics and `declarations` with its source
+    # spans), and the generated Python module (which embeds `script.file`, so
+    # Python layouts importing it rerun), while `circuit` and `images` stay
+    # byte-identical so downstream actions depending only on the circuit or net
+    # images keep their cache entries.
     ctx.actions.run(
         executable = finish,
         arguments = [
