@@ -31,8 +31,10 @@ def _violations_impl(ctx):
     for field, child_target in ctx.attr.children.items():
         override = child_target[LedareBlockInfo]
         child = _fields(children[field])
-        child["exceptions"] = override.exceptions
-        child["electromigration_opt_out"] = override.electromigration_opt_out
+        child_info = _fields(child["info"])
+        child_info["exceptions"] = override.exceptions
+        child_info["electromigration_opt_out"] = override.electromigration_opt_out
+        child["info"] = LedareBlockInfo(**child_info)
         children[field] = struct(**child)
     fields["children"] = children
     return [LedareBlockInfo(**fields)]

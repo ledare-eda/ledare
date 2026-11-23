@@ -383,22 +383,18 @@ def _children_of(targets, cells = [], circuits = []):
         file, which reads them; none for one of Python's.
 
     Returns:
-      A dict from each field to a struct of the child's `block`, its label,
-      `generator`, "module:function", `processes` and `parameters_files`,
-      a dict from each process to the File of its built parameters there;
-      `cells`, a dict from each process to the File of the cells that its
-      layout action drew there, which the parent's layout action places,
-      empty without `cells`; `circuits`, a dict from each process to the
-      File of its circuit from its schematic there, which the front end's
-      action of the parent's schematic file reads, empty without
-      `circuits`; `children`, its own, as this gives them, whose layouts
-      draw the blocks that it places (`_child_layout_arguments`);
-      `diagram` and `layout_script`, which a tool's reference to its
-      layout names (`_drawer_reference`);
-      its use, `spec`, `spec_file`, `spec_libraries`, `requirements_files`,
-      `layout` and `electromigration_opt_out`, which the parent's children
-      test reads; and its `exceptions`, which the parent's electromigration
-      test reads; as its own LedareBlockInfo has them.
+      A dict from each field to a struct of the child's `info`, its own
+      LedareBlockInfo, whole, from which each rule reads what it needs (its
+      `children` are its own, as this gives them); and the three things
+      that aren't the provider's: `cells`, a dict from each process to the
+      File of the cells that its layout action drew there, which the
+      parent's layout action places, empty without `cells`; `circuits`, a
+      dict from each process to the File of its circuit from its schematic
+      there, which the front end's action of the parent's schematic file
+      reads, empty without `circuits`; and `symbols`, a dict from each
+      process to the File of its schematic symbol there, where its
+      schematic is a file, empty without `circuits` or for one of
+      Python's.
     """
     drawn = {found.block: found.cells for found in [target[_BlockCellsInfo] for target in cells]}
     built = {found.block: found.circuits for found in [target[_BlockCircuitsInfo] for target in circuits]}
@@ -407,22 +403,9 @@ def _children_of(targets, cells = [], circuits = []):
     for field, target in targets.items():
         info = target[LedareBlockInfo]
         children[field] = struct(
-            block = info.block,
+            info = info,
             cells = drawn.get(info.block, {}),
             circuits = built.get(info.block, {}),
-            children = info.children,
-            diagram = info.diagram,
-            electromigration_opt_out = info.electromigration_opt_out,
-            exceptions = info.exceptions,
-            generator = info.generator,
-            layout = info.layout,
-            layout_script = info.layout_script,
-            parameters_files = info.parameters_files,
-            processes = info.processes,
-            requirements_files = info.requirements_files,
-            spec = info.spec,
-            spec_file = info.spec_file,
-            spec_libraries = info.spec_libraries,
             symbols = built_symbols.get(info.block, {}),
         )
     return children
@@ -459,7 +442,8 @@ def _child_arguments(children, pdk, path, prefix = "", uses = False, cooler_exem
     """
     args = []
     files = []
-    for field, child in children.items():
+    for field, found in children.items():
+        child = found.info
         check_process(child, pdk)
         file = child.parameters_files[pdk]
         args.append("--child=%s%s|%s|%s|%s" % (prefix, field, child.block, child.generator, path(file)))
@@ -1517,7 +1501,7 @@ def _block_libraries_impl(ctx):
         # What makes a class of a child's spec of data, which the children
         # test imports by the child's reference to read its use, the same
         # for every such child; its gradients' module it doesn't import.
-        data = [child for child in info.children.values() if child.spec_libraries]
+        data = [child for child in info.children.values() if child.info.spec_libraries]
         library = ctx.attr._data_spec if data else None
     elif ctx.attr.which == "spec":
         library = info.spec_libraries
@@ -1678,9 +1662,8 @@ def _drawer_reference(info, path):
     (ledare/layout/procedural/script_layout.py, `ScriptLayout.of`).
 
     Args:
-      info: The block's LedareBlockInfo, or a child's struct, as
-        `_children_of` gives it: its `layout`, `diagram`, `layout_script`
-        and `generator`.
+      info: The block's LedareBlockInfo, or a child's: its `layout`,
+        `diagram`, `layout_script` and `generator`.
       path: The function that gives a File's path as the tool finds it.
 
     Returns:
@@ -1755,11 +1738,11 @@ def _child_layout_arguments(children, path):
         below = []
         for prefix, found in level:
             for field, child in found.items():
-                if child.layout:
-                    reference = _drawer_reference(child, path)
+                if child.info.layout:
+                    reference = _drawer_reference(child.info, path)
                     args.append("--child-layout=%s%s|%s" % (prefix, field, reference.reference))
                     files += reference.files
-                    below.append((prefix + field + ".", child.children))
+                    below.append((prefix + field + ".", child.info.children))
         level = below
     if level:
         fail("a block's children are nested more than 100 deep")
@@ -3867,7 +3850,7 @@ def _listed_child_arguments(ctx, children, pdk, checks):
     args = []
     files = []
     seen = {}
-    for child in children.values():
+    for child in [found.info for found in children.values()]:
         if child.block in seen:
             continue
         seen[child.block] = True
@@ -3952,15 +3935,16 @@ def _profile_arguments_impl(ctx):
     # which the layout places, as its action's are (child_cells.py).
     children = []
     child_files = []
-    for field, child in info.children.items():
+    for field, found in info.children.items():
+        child = found.info
         check_process(child, pdk)
-        if pdk not in child.cells:
+        if pdk not in found.cells:
             fail("%s: its child in `%s`, %s, has no layout on %s, which its layout would place" % (info.block, field, child.block, pdk))
         children += [
             "--child=%s|%s|%s|%s" % (field, child.block, child.generator, _rlocationpath(ctx, child.parameters_files[pdk])),
-            "--child-cells=%s|%s" % (field, _rlocationpath(ctx, child.cells[pdk])),
+            "--child-cells=%s|%s" % (field, _rlocationpath(ctx, found.cells[pdk])),
         ]
-        child_files += [child.parameters_files[pdk], child.cells[pdk]]
+        child_files += [child.parameters_files[pdk], found.cells[pdk]]
     own = _drawer_reference(info, lambda file: _rlocationpath(ctx, file))
     out = _arguments_file(ctx, [
         "--layout=" + own.reference,
@@ -4328,7 +4312,7 @@ def _tested_cells(children, pdk):
                 cells = child.cells.get(pdk)
                 if cells and cells not in found:
                     found.append(cells)
-                below.append(child.children)
+                below.append(child.info.children)
         level = below
     if level:
         fail("a block's children are nested more than 100 deep")
@@ -5529,7 +5513,7 @@ def _children_arguments_impl(ctx):
             listed_args.append("--listed=electromigration|" + _rlocationpath(ctx, info.electromigration_opt_out))
             listed_files.append(info.electromigration_opt_out)
         seen_children = {}
-        for child in info.children.values():
+        for child in [found.info for found in info.children.values()]:
             if child.block in seen_children:
                 continue
             seen_children[child.block] = True
@@ -6151,7 +6135,7 @@ def _draws_diagram(info):
             return False
         if [found for found in level if found.diagram]:
             return True
-        level = [child for found in level for child in found.children.values()]
+        level = [child.info for found in level for child in found.children.values()]
     fail("a block's children are nested more than 100 deep")
 
 def _signoff_table_arguments_impl(ctx):

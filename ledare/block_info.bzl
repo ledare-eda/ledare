@@ -49,24 +49,26 @@ comes from `name_library`. A
 variant's is its own, e.g. "//blocks/buffer:inverter_x3".""",
         "children": """Dict from a field of the block's parameters to
 the child that fills it in, for a parent (`ledare_block`'s `children`): a
-struct of the child's `block`, its label, `generator`, `processes` and
+struct of the child's `info`, its own LedareBlockInfo, whole, from which
+each rule reads what it needs (its `block`, `generator` and
 `parameters_files`, from which the children test and a variant's
-parameters are built; `cells`, a dict from each of the parent's processes
-to the File of the cells that the child's layout action drew there, which
-the parent's layout action places (from the child's `name_<pdk>_gds`), for
-a parent with a layout, else empty; `circuits`, a dict from each of its
-processes to the File of its circuit from its schematic there, which the
-host's action of the parent's script reads (from the child's
-`name_<pdk>_schematic_circuit`), for a parent whose schematic is a script,
-else empty; `symbols`, a dict from each of its processes to the File of
-its schematic symbol (`name_<pdk>_symbol.binpb`) where the child's schematic
-is a file (`.schi` or `.schi.star`), else empty (never its `scene`); its use, `spec`,
-`requirements_files`, `layout` and `electromigration_opt_out`, which the
-children test reads (`cooler`); and its `exceptions`, which the parent's
-electromigration test reads (its
-report action, the children alone, which say whose cells hold its wires);
-as the child's own LedareBlockInfo has them. Empty for a block that names
-no children; a variant's are its block's.""",
+parameters are built; its use, `spec`, `requirements_files`, `layout` and
+`electromigration_opt_out`, which the children test reads (`cooler`); its
+`exceptions`, which the parent's electromigration test reads, its report
+action, the children alone, which say whose cells hold its wires; its own
+`children`, alike); and the three things that aren't the provider's:
+`cells`, a dict from each of the child's processes to the File of the
+cells that the child's layout action drew there, which the parent's layout
+action places (from the child's `name_<pdk>_gds`), for a parent with a
+layout, else empty; `circuits`, a dict from each of the child's processes
+to the File of its circuit from its schematic there, which the front end's
+action of the parent's schematic file reads (from the child's
+`name_<pdk>_schematic_circuit`), for a parent whose schematic is a file, a
+script or a drawn schematic (`.schi.star` or `.schi`), else empty; and
+`symbols`, a dict from each of the child's processes to the File of its
+schematic symbol (`name_<pdk>_symbol.binpb`) where both the parent's and
+the child's schematics are files, else empty (never its `scene`). Empty
+for a block that names no children; a variant's are its block's.""",
         "circuit_writer": """The FilesToRunProvider of the binary that
 writes the block's circuit from its schematic alone, and the images of its
 nets under its schematic's pairs, from a parameter file on a process
