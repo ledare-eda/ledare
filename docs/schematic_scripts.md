@@ -121,7 +121,12 @@ Nothing else: no PDK, no file, no clock, no environment, no `print` and no
 `load`. A script that must differ between PDKs reads a parameter, as each PDK
 has its own parameters. Starlark's own functions are there: `len`, `range`,
 `enumerate`, `zip`, `sorted`, `dict`, `fail`, and the others that its
-specification names. Format strings with `%` and `+`: f-strings are off.
+specification names. Format strings with `%` and `+`: f-strings are off. `/`
+divides two ints to a float, `3 / 2` to 1.5, and `//` to their floor, 1.
+`//:format` leaves `/` as it is, as buildifier's fix of its integer-division
+warning would write `//` and change what the script means, but its check warns
+of a `/` between ints: write `float(a) / b` for a true division, or `a // b` for
+a floor.
 
 ## The words
 

@@ -150,11 +150,16 @@ attributes of the handles that the routing's words give (below).
 Nothing else: no file, clock or environment, no circuit beyond `matched_nets`,
 and no result of the lowering, which runs after the script, in the drawing's
 action. Starlark's own functions are there; f-strings, `print`, `struct`, `json`
-and `load` aren't. So a script can't list its circuit's devices, nor read which
-net each one's terminals are on: it names its rows' devices as its schematic
-names them, as a diagram does, and where the schematic makes the names by a
-rule, the script states the rule again: `//framework_tests:current_dac_bits`'s
-letters of the bits, which skip the dummy LSB's `d`, are the DAC's schematic's
+and `load` aren't. `/` divides two ints to a float, `3 / 2` to 1.5, and `//` to
+their floor, 1. `//:format` leaves `/` as it is, as buildifier's fix of its
+integer-division warning would write `//` and change what the script means, but
+its check warns of a `/` between ints: write `float(a) / b` for a true division,
+or `a // b` for a floor. So a script can't list its circuit's devices, nor read
+which net each one's terminals are on: it names its rows' devices as its
+schematic names them, as a diagram does, and where the schematic makes the names
+by a rule, the script states the rule again:
+`//framework_tests:current_dac_bits`'s letters of the bits, which skip the dummy
+LSB's `d`, are the DAC's schematic's
 ([proposals/expressivity_gaps.md](proposals/expressivity_gaps.md), R68).
 
 ## The rows
