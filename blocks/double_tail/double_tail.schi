@@ -2,96 +2,130 @@ dummies = p().dummy_switches != None
 
 schematic(
     ports = [
-        inp("inp"),
-        inp("inn"),
-        clock("clk", complement = "clkb"),
-        clock("clkb", complement = "clk"),
-        out("outp"),
-        out("outn"),
+        inp("inp", at = (11, 18)),
+        inp("inn", at = (29, 18)),
+        clock("clk", complement = "clkb", at = (14, 26)),
+        clock("clkb", complement = "clk", at = (50, 8)),
+        out("outp", at = (43, 19)),
+        out("outn", at = (69, 19)),
         supply("vdd"),
         ground("vss"),
     ],
-    drawing = [
-        sheet(
-            r"""
-         [vdd]                  [vdd]                      [vdd]
-           |                      |                          |
-           s                      s                          s
-   [clk]--gM3b--[vdd]     [clk]--gM4b--[vdd]        [clkb]--gM11b--[vdd]
-           d                      d                          d
-           |                      |                          |
-           *---[fn]               *---[fp]                [tail2]
-           |                      |
-           d                      d              [tail2]               [tail2]
-   [inp]--gM1b--[vss]     [inn]--gM2b--[vss]        |                     |
-           s                      s                 s                     s
-           |                      |         [outn]-gM9b-[vdd]     [outp]-gM10b-[vdd]
-           *-------[tail1]--------*                 d                     d
-                      |                             |                     |
-                      d                             *---[outp]            *---[outn]
-               [clk]-gM0b-[vss]                     |                     |
-                      s                             d                     d
-                      |                     [outn]-gM7b-[vss]     [outp]-gM8b-[vss]
-                    [vss]                           s                     s
-                                                    |                     |
-                                                  [vss]                 [vss]
-
-                                                  [outp]                [outn]
-                                                    |                     |
-                                                    d                     d
-                                             [fn]-gM5b-[vss]       [fp]-gM6b-[vss]
-                                                    s                     s
-                                                    |                     |
-                                                  [vss]                 [vss]
-""",
-            doc = "The circuit, as drawn.",
-        ),
-        sheet(
-            r"""
-          [fn]                   [fp]                    [tail2]
-            |                      |                        |
-            s                      s                        s
-   [clkb]--gMD3b--[vdd]   [clkb]--gMD4b--[vdd]      [clk]--gMD11b--[vdd]
-            d                      d                        d
-            |                      |                        |
-          [fn]                   [fp]                    [tail2]
-""",
+    symbol = triangle(
+        left = ["inp", "clk", "inn"],
+        right = ["outp", "outn"],
+        top = ["vdd"],
+        bottom = ["clkb", "vss"],
+        size = (8, 8),
+        names = {"inp": "+", "inn": "−", "clk": ""},
+        art = r"""
+            <polyline points="-3,-0.45 -2.2,0 -3,0.45" class="mark"/>
+            <polyline points="-1.1,0.5 -0.45,0.5 -0.15,-0.5 0.55,-0.5" class="thin"/>
+            <polyline points="-0.75,0.5 -0.1,0.5 0.2,-0.5 0.9,-0.5" class="thin"/>
+        """,
+    ),
+    parts = {
+        "M0": nmos("core", size = p().tail1, at = (20, 26)),
+        "M1": nmos("core", size = p().input, at = (16, 18)),
+        "M2": nmos("core", size = p().input, at = (24, 18), flip = True),
+        "M3": pmos("core", size = p().precharge, at = (16, 8), flip = True),
+        "M4": pmos("core", size = p().precharge, at = (24, 8)),
+        "M5": nmos("core", size = p().switches, at = (43, 26)),
+        "M6": nmos("core", size = p().switches, at = (69, 26), flip = True),
+        "M7": nmos("core", size = p().latch_n, at = (51, 26), flip = True),
+        "M8": nmos("core", size = p().latch_n, at = (61, 26)),
+        "M9": pmos("core", size = p().latch_p, at = (51, 18), flip = True),
+        "M10": pmos("core", size = p().latch_p, at = (61, 18)),
+        "M11": pmos("core", size = p().tail2, at = (56, 8)),
+        "MD3": pmos(
+            "core",
+            size = dummy_switch_size(p().precharge, p().dummy_switches.precharge),
+            at = (8, 8),
             when = dummies,
             doc = """
                 The dummy switches (`dummy_switches`): MD3 and MD4 on fn and fp, gated by clkb, and
                 MD11 on tail2, gated by clk, each with its drain and source on its node.
             """,
         ),
-    ],
-    parts = {
-        "M0": nmos("core", size = p().tail1),
-        "M1": nmos("core", size = p().input),
-        "M2": nmos("core", size = p().input),
-        "M3": pmos("core", size = p().precharge),
-        "M4": pmos("core", size = p().precharge),
-        "M5": nmos("core", size = p().switches),
-        "M6": nmos("core", size = p().switches),
-        "M7": nmos("core", size = p().latch_n),
-        "M8": nmos("core", size = p().latch_n),
-        "M9": pmos("core", size = p().latch_p),
-        "M10": pmos("core", size = p().latch_p),
-        "M11": pmos("core", size = p().tail2),
-        "MD3": pmos(
-            "core",
-            size = dummy_switch_size(p().precharge, p().dummy_switches.precharge),
-            when = dummies,
-        ),
         "MD4": pmos(
             "core",
             size = dummy_switch_size(p().precharge, p().dummy_switches.precharge),
+            at = (32, 8),
+            flip = True,
             when = dummies,
         ),
         "MD11": pmos(
             "core",
             size = dummy_switch_size(p().tail2, p().dummy_switches.tail2),
+            at = (64, 8),
+            flip = True,
             when = dummies,
         ),
     },
+    wires = [
+        wire("vdd", ["M3.s", y(4), "M11.s"], doc = "The circuit, as drawn."),
+        wire("vdd", ["M4.s", y(4)]),
+        wire("clk", ["M3.g", "M4.g"]),
+        wire("clk", [port("clk"), "M0.g"]),
+        wire("clkb", [port("clkb"), "M11.g"]),
+        wire("inp", [port("inp"), "M1.g"]),
+        wire("inn", ["M2.g", port("inn")]),
+        wire("fn", ["M3.d", "M1.d"]),
+        wire("fn", [(16, 15), x(38), "M5.g"]),
+        wire("fn", ["MD3.d", y(11), x(16)], when = dummies),
+        wire("fn", ["MD3.s", y(5), x(12), y(11)], when = dummies),
+        wire("fp", ["M4.d", "M2.d"]),
+        wire("fp", [(24, 13), x(74), "M6.g"]),
+        wire("fp", ["MD4.d", y(11), x(24)], when = dummies),
+        wire("fp", ["MD4.s", y(5), x(28), y(11)], when = dummies),
+        wire("tail1", ["M1.s", y(22), "M2.s"]),
+        wire("tail1", ["M0.d", y(22)]),
+        wire("tail2", ["M9.s", y(15), "M10.s"]),
+        wire("tail2", ["M11.d", y(15)]),
+        wire("tail2", ["MD11.s", y(5), x(60), y(15)], when = dummies),
+        wire("tail2", ["MD11.d", y(11), x(60)], when = dummies),
+        wire("outp", ["M9.d", "M7.d"]),
+        wire("outp", ["M10.g", x(57), "M8.g"]),
+        wire("outp", [(51, 21), x(57)]),
+        wire("outp", ["M5.d", (51, 22)]),
+        wire("outp", [port("outp"), (43, 22)]),
+        wire("outn", ["M10.d", "M8.d"]),
+        wire("outn", ["M9.g", x(55), "M7.g"]),
+        wire("outn", [(61, 23), x(55)]),
+        wire("outn", ["M6.d", (61, 22)]),
+        wire("outn", [port("outn"), (69, 22)]),
+        wire("vss", ["M0.s", y(30), "M6.s"]),
+        wire("vss", ["M5.s", y(30)]),
+        wire("vss", ["M7.s", y(30)]),
+        wire("vss", ["M8.s", y(30)]),
+    ],
+    labels = [
+        label("vdd", at = (36, 4)),
+        label("vdd", at = "M3.b"),
+        label("vdd", at = "M4.b"),
+        label("vdd", at = "M9.b"),
+        label("vdd", at = "M10.b"),
+        label("vdd", at = "M11.b"),
+        label("vdd", at = "MD3.b", when = dummies),
+        label("vdd", at = "MD4.b", when = dummies),
+        label("vdd", at = "MD11.b", when = dummies),
+        label("clk", at = (20, 8), side = "top"),
+        label("clk", at = "MD11.g", when = dummies),
+        label("clkb", at = "MD3.g", when = dummies),
+        label("clkb", at = "MD4.g", when = dummies),
+        label("fn", at = (35, 15), side = "bottom"),
+        label("fp", at = (35, 13), side = "top"),
+        label("tail1", at = (18, 22), side = "top"),
+        label("tail2", at = (53, 15), side = "top"),
+        label("vss", at = (36, 30)),
+        label("vss", at = "M0.b"),
+        label("vss", at = "M1.b"),
+        label("vss", at = "M2.b"),
+        label("vss", at = "M5.b"),
+        label("vss", at = "M6.b"),
+        label("vss", at = "M7.b"),
+        label("vss", at = "M8.b"),
+    ],
     intents = [
         symmetric(
             "M1",
