@@ -59,6 +59,7 @@ from ledare.schematic.schematic import (
     no_connect,
     out,
 )
+from ledare.schematic.testing import fragment
 from ledare.signoff import reading, verification_pb2
 from ledare.signoff.matching import (
     matching,
@@ -1530,7 +1531,7 @@ def _parent(
     netlist = Netlist()
     for i, (block, _) in enumerate(children, 1):
         netlist.add(f"X{i}", block, a=f"a{i}", b=f"b{i}", g="g", s="s", vss="vss")
-    parent = netlist.build(name, [inout(net) for net in netlist.nets])
+    parent = fragment(netlist, name)
     cell = Cell(parent.name)
     for i, (_, child) in enumerate(children, 1):
         cell.place(f"X{i}", child).move(10000 * (i - 1), 0)
@@ -1749,14 +1750,14 @@ class PlacedTest(unittest.TestCase):
         )
         netlist = Netlist()
         netlist.add("X1", middle, **{pin: pin for pin in middle.pins})
-        top = netlist.build("top", [inout(net) for net in netlist.nets])
+        top = fragment(netlist, "top")
         cell = Cell(top.name)
         cell.place("X1", middle_cell)
         cell.freeze()
         netlist = Netlist()
         netlist.add("X1", middle, **{pin: pin for pin in middle.pins})
         netlist.add("X2", middle, **{pin: pin for pin in middle.pins})
-        twice = netlist.build("twice", [inout(net) for net in netlist.nets])
+        twice = fragment(netlist, "twice")
         twice_cell = Cell(twice.name)
         twice_cell.place("X1", middle_cell)
         twice_cell.place("X2", middle_cell).move(40000, 0)
@@ -1830,7 +1831,7 @@ class PlacedTest(unittest.TestCase):
         netlist = Netlist()
         netlist.add("X1", self.child, a="a", b="b", g="g", s="s", vss="vss")
         netlist.add("MP", core.nmos(w=1000, l=500), d="d", g="gp", s="s", b="vss")
-        parent = netlist.build("parent", [inout(net) for net in netlist.nets])
+        parent = fragment(netlist, "parent")
 
         def compactness(x: int) -> verification_pb2.MatchingRule:
             """Compactness of X1's group with MP at `x`."""
@@ -1858,7 +1859,7 @@ class PlacedTest(unittest.TestCase):
         middle, middle_cell = _parent("middle", [(self.child, self.cell)] * 2, OVER_MA)
         netlist = Netlist()
         netlist.add("X1", middle, **{pin: pin for pin in middle.pins})
-        top = netlist.build("top", [inout(net) for net in netlist.nets])
+        top = fragment(netlist, "top")
         cell = Cell(top.name)
         cell.place("X1", middle_cell)
         cell.freeze()
@@ -2080,7 +2081,7 @@ def _own(p: NoParameters, pdk: Pdk) -> Block:
         netlist.add(
             name, made(NoParameters(), pdk), a="a", b="b", g="g", s="s", vss="vss"
         )
-    return netlist.build("own", [inout(net) for net in netlist.nets])
+    return fragment(netlist, "own")
 
 
 _OWN = Generator("own", NoParameters, _own, _PARENT_MODULE)
@@ -2104,7 +2105,7 @@ def _placing(p: NoParameters, pdk: Pdk) -> Block:
         s="s",
         vss="vss",
     )
-    return netlist.build("placing", [inout(net) for net in netlist.nets])
+    return fragment(netlist, "placing")
 
 
 _PLACING = Generator("placing", NoParameters, _placing, _PARENT_MODULE)
@@ -2505,7 +2506,7 @@ class ReportTest(unittest.TestCase):
         for name in ("X1", "X2"):
             netlist.add(name, child, a="a", b="b", g="g", s="s", vss="vss")
         netlist.add_intents(*moderate_match(("X1", "X2")))
-        block = netlist.build("twins", [inout(net) for net in netlist.nets])
+        block = fragment(netlist, "twins")
         cell = Cell(block.name)
         cell.freeze()
         report = _report(
@@ -2710,7 +2711,7 @@ class AllowedTest(unittest.TestCase):
         x1.freeze()
         netlist = Netlist()
         netlist.add("X1", block, a="a1", b="b1", g="g", s="s", vss="vss")
-        parent = netlist.build("parent", [inout(net) for net in netlist.nets])
+        parent = fragment(netlist, "parent")
         top = Cell(parent.name)
         top.place("X1", x1)
         top.add("m4", Rect(700, -1000, 1000, 2000), "x")

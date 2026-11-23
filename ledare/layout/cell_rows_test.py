@@ -45,6 +45,7 @@ from ledare.schematic.schematic import (
     out,
     supply,
 )
+from ledare.schematic.testing import fragment
 from ledare.tests.chain_fixture import testing
 
 _PORTS = [inp("a"), out("y"), supply("vdd"), ground("vss")]
@@ -127,7 +128,7 @@ def _cell(
         s=nets[-1],
         b=nets[-1],
     )
-    block = netlist.build(name, [out(n) for n in nets])
+    block = fragment(netlist, name, out)
     cell = cell_pb2.Cell(name=block.name)
     for net, shapes in ports.items():
         for layer, r in shapes:

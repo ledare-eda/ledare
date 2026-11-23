@@ -66,6 +66,7 @@ from ledare.schematic.schematic import (
     out,
     supply,
 )
+from ledare.schematic.testing import fragment
 from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.entering import Currents, Entering
 from ledare.signoff.electromigration.simulation import Voltages, VoltageWaveforms
@@ -912,35 +913,33 @@ def voltage_fixture(pdk: Pdk, held: pdk_pb2.VoltageFigures) -> VoltageFixture:
     whose descriptor answers the hazard by them, and Ledare's check finds
     each of them exceeded."""
     netlist = Netlist()
-    nets: list[str] = []
-
-    def add(name: str, part: Part, **terminals: str) -> None:
-        netlist.add(name, part, **terminals)
-        nets.extend(terminals.values())
-
     for k, device_class in enumerate(pdk.descriptor.device_classes):
         cls = pdk.device_class(device_class.name)
         size = {"w": cls.min_width_nm, "l": cls.min_length_nm}
-        add(f"MN{k}", cls.nmos(**size), d=f"dn{k}", g=f"gn{k}", s=f"sn{k}", b=f"bn{k}")
-        add(f"MP{k}", cls.pmos(**size), d=f"dp{k}", g=f"gp{k}", s=f"sp{k}", b=f"bp{k}")
+        netlist.add(
+            f"MN{k}", cls.nmos(**size), d=f"dn{k}", g=f"gn{k}", s=f"sn{k}", b=f"bn{k}"
+        )
+        netlist.add(
+            f"MP{k}", cls.pmos(**size), d=f"dp{k}", g=f"gp{k}", s=f"sp{k}", b=f"bp{k}"
+        )
     for k, resistor_class in enumerate(pdk.descriptor.resistor_classes):
         resistor = pdk.resistor_class(resistor_class.name).resistor(
             l=resistor_class.min_length_nm
         )
-        add(f"R{k}", resistor, a=f"ra{k}", b=f"rb{k}", body=f"rbody{k}")
+        netlist.add(f"R{k}", resistor, a=f"ra{k}", b=f"rb{k}", body=f"rbody{k}")
     for k, capacitor_class in enumerate(pdk.descriptor.capacitor_classes):
         capacitor = pdk.capacitor_class(capacitor_class.name).capacitor(
             w=capacitor_class.min_width_nm, l=capacitor_class.min_length_nm
         )
-        add(f"C{k}", capacitor, a=f"ca{k}", b=f"cb{k}")
+        netlist.add(f"C{k}", capacitor, a=f"ca{k}", b=f"cb{k}")
     for k, diode_class in enumerate(pdk.descriptor.diode_classes):
         diode = pdk.diode_class(diode_class.name).diode(
             w=diode_class.min_width_nm, l=diode_class.min_length_nm
         )
-        add(f"D{k}", diode, a=f"da{k}", c=f"dc{k}")
+        netlist.add(f"D{k}", diode, a=f"da{k}", c=f"dc{k}")
     # Every terminal on a port of its own, which a DC state may hold at any
     # voltage, so that no gate floats.
-    block = netlist.build("voltages", [inp(net) for net in nets])
+    block = fragment(netlist, "voltages", inp)
     devices = operating_point.flat_devices(block)
     limits = pdk.descriptor.signoff.voltages.limits
     rest = {name: _beyond(device, "V_GS", 0.0) for name, _, device in devices}
@@ -998,15 +997,12 @@ def resistor_fixture(
     that it serves every PDK whose answer gives them, and Ledare's check
     finds each of them exceeded."""
     netlist = Netlist()
-    nets: list[str] = []
     for k, resistor_class in enumerate(pdk.descriptor.resistor_classes):
         resistor = pdk.resistor_class(resistor_class.name).resistor(
             l=resistor_class.min_length_nm
         )
-        terminals = {"a": f"ra{k}", "b": f"rb{k}", "body": f"rbody{k}"}
-        netlist.add(f"R{k}", resistor, **terminals)
-        nets.extend(terminals.values())
-    block = netlist.build("resistor_currents", [inp(net) for net in nets])
+        netlist.add(f"R{k}", resistor, a=f"ra{k}", b=f"rb{k}", body=f"rbody{k}")
+    block = fragment(netlist, "resistor_currents", inp)
     devices = resistor_currents.resistors(operating_point.flat_devices(block))
     rest = {flat: {"a": 0.0, "b": 0.0, "body": 0.0} for flat, _, _ in devices}
     states: dict[At, Currents] = {}

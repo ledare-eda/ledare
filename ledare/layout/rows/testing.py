@@ -49,7 +49,8 @@ from ledare.layout.rows.native import (
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2
-from ledare.schematic.schematic import Netlist, inout
+from ledare.schematic.schematic import Netlist
+from ledare.schematic.testing import fragment
 
 # The PDKs that the tests draw on. A new PDK's name goes here, and its
 # descriptor in the "testing" target's deps.
@@ -86,9 +87,10 @@ def varied(
 
 
 def devices(netlist: Netlist) -> dict[str, circuit_pb2.Mosfet]:
-    """The MOSFETs of `netlist`, by name, as layouts get them: in a block
-    whose every net is a port, so that each gate has a path to one."""
-    block = netlist.build("rows", [inout(net) for net in netlist.nets])
+    """The MOSFETs of `netlist`, by name, as layouts get them: in a
+    fragment of a circuit (`fragment`), so that each gate has a path to a
+    port."""
+    block = fragment(netlist, "rows")
     return {d.name: d.mosfet for d in block.module.netlist.devices}
 
 

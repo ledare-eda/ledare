@@ -26,6 +26,29 @@ py_library(
     ],
 )
 
+# Helpers for tests that build schematics: a fragment of a circuit, every
+# net a port. Blocks can't import it.
+py_library(
+    name = "testing",
+    testonly = True,
+    srcs = ["testing.py"],
+    deps = [":schematic"],
+)
+
+py_test(
+    name = "testing_test",
+    size = "small",
+    srcs = ["testing_test.py"],
+    deps = [
+        ":schematic",
+        ":testing",
+        "//ledare/circuit",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:sky130A_descriptor",
+    ],
+)
+
 py_test(
     name = "schematic_test",
     size = "small",

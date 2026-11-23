@@ -172,6 +172,7 @@ py_test(
         "//ledare/pdk:sky130A_descriptor",
         "//ledare/pdk:sky130A_signoff",
         "//ledare/schematic",
+        "//ledare/schematic:testing",
         "//ledare/signoff:reading",
         "//ledare/signoff:verification_py_pb2",
     ],
