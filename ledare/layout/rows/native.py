@@ -1168,7 +1168,7 @@ def _view(
         if extra.HasField("tap_distance"):
             t = extra.tap_distance
             distance = TapDistance(
-                Furthest(t.distance, t.x, t.y), t.limit, tuple(t.taps)
+                Furthest(t.distance, t.x, t.y, t.tolerance), t.limit, tuple(t.taps)
             )
         native.append(
             NativeRow(

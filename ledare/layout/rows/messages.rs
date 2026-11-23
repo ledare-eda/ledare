@@ -1172,6 +1172,7 @@ fn placed_message(p: &Placement) -> message::Placed {
                         distance: t.furthest.distance,
                         x: t.furthest.x,
                         y: t.furthest.y,
+                        tolerance: t.furthest.tolerance,
                         limit: t.limit,
                         taps: t.taps.clone(),
                         ..Default::default()

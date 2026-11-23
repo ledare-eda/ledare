@@ -1005,8 +1005,11 @@ holds it alone; or, where only the nearest tap rows either side hold it
 together, F, the furthest point's distance from both together (the greatest,
 over its points, of the nearer of the two), and S, the greatest sum of a point's
 distances to each (the module's `widest_sum`). Each reach keeps the row's
-distance, measured again, within L − t, t being the module's tolerance
-(`TOLERANCE_NM`), by which its measure may exceed the furthest point's distance.
+distance, measured again, within L − t, t being the module's tolerance, by which
+its measure may exceed the furthest point's distance, which each measure carries
+beside its value (`Furthest`'s `tolerance`, the module's `TOLERANCE_NM`), so
+that a reach reads t from the measure that it is derived from: the nearer tap
+row's alone in L − t − d, and both together's in L − t − F and in 2(L − t) − S.
 L is what the rules allow the row at its space to an n-well
 (`Tech.tap_distance`), which only grows as the gaps widen, and a rule of several
 steps allows more at a wider space, never less (`DescriptorTest` holds each

@@ -223,7 +223,8 @@ fn two_tap_rows_may_move_apart_by_what_is_left_of_twice_it() {
         (h.both.unwrap().distance, h.summed.unwrap().distance),
         (far, summed)
     );
-    let (l, t) = (limit as f64, TOLERANCE_NM);
+    let (l, t) = (limit as f64, h.both.unwrap().tolerance);
+    assert_eq!(t, ::taps::TOLERANCE_NM);
     let slack = (2.0 * (l - t) - summed).floor() as i64;
     assert!(slack > (l - t - far).floor() as i64);
     let hold = holds(&found.held).unwrap();
@@ -262,6 +263,7 @@ fn equally_near_tap_rows_hold_a_row_by_the_lower() {
         distance: 3000.0,
         x: 0.0,
         y: 0.0,
+        tolerance: ::taps::TOLERANCE_NM,
     };
     let held = Held {
         row: 1,
@@ -290,6 +292,7 @@ fn equally_near_tap_rows_hold_a_row_by_the_lower_at_every_step() {
         distance: 3000.0,
         x: 0.0,
         y: 0.0,
+        tolerance: ::taps::TOLERANCE_NM,
     };
     let found = steps(
         1,
@@ -303,6 +306,62 @@ fn equally_near_tap_rows_hold_a_row_by_the_lower_at_every_step() {
     let taps: Vec<_> = found.iter().map(|s| s.hold.taps.clone()).collect();
     assert_eq!(taps, [vec![0], vec![0]]);
     assert_eq!(found[1].needs, [(50_000, 1000)]);
+}
+
+#[test]
+fn a_slack_leaves_out_the_tolerance_that_its_measure_carries() {
+    // Each reach leaves out of the limit the tolerance that its measure
+    // carries, by which that measure, taken again, may exceed the furthest
+    // point's distance (decisions/rows.md, "As a lowering spreads the rows,
+    // ..."): the nearer tap row's alone, and of two that hold the row
+    // together, `both`'s, in L - t - F and in 2(L - t) - S alike, never the
+    // sum's own. Tolerances other than the search's show which is read.
+    let at = |distance: f64, tolerance: f64| Furthest {
+        distance,
+        x: 0.0,
+        y: 0.0,
+        tolerance,
+    };
+    let alone = |tolerance: f64| Held {
+        row: 1,
+        limit: 6000,
+        sides: vec![0],
+        alone: vec![at(3000.0, tolerance)],
+        both: None,
+        summed: None,
+        actual: at(3000.0, tolerance),
+    };
+    for (tolerance, slack) in [(0.0, 3000), (7.5, 2992), (250.0, 2750)] {
+        let [hold] = &holds(&[alone(tolerance)]).unwrap()[..] else {
+            panic!("one hold");
+        };
+        assert_eq!(hold.slack, slack, "{tolerance}");
+    }
+    // Neither tap row holds the row alone, 7 um from each against 6 um.
+    let together = |both: f64, summed: f64| Held {
+        row: 1,
+        limit: 6000,
+        sides: vec![0, 2],
+        alone: vec![at(7000.0, 1.0), at(7000.0, 1.0)],
+        both: Some(at(5000.0, both)),
+        summed: Some(at(9000.0, summed)),
+        actual: at(5000.0, both),
+    };
+    // max(6000 - 100 - 5000, 2 (6000 - 100) - 9000) = 2800, which the
+    // sum's tolerance, 1 nm, would make 2998.
+    for (both, summed, slack) in [(100.0, 1.0, 2800), (0.0, 100.0, 3000)] {
+        let [hold] = &holds(&[together(both, summed)]).unwrap()[..] else {
+            panic!("one hold");
+        };
+        assert_eq!(hold.slack, slack, "{both} {summed}");
+    }
+    // Without the sum, L - t - F alone: 6000 - 100 - 5000.
+    let mut far = together(100.0, 1.0);
+    far.summed = None;
+    let [hold] = &holds(&[far]).unwrap()[..] else {
+        panic!("one hold");
+    };
+    assert_eq!(hold.slack, 900);
 }
 
 #[test]

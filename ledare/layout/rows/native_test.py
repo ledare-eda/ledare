@@ -245,12 +245,12 @@ class NativeTest(unittest.TestCase):
                             drawn.ncomp,
                         )
                     )
-                    far = alone.furthest(r.active).distance
+                    far = alone.furthest(r.active)
                     steps = tech.tap_limits(
                         "core", functools.partial(spaces.well_space, r.active)
                     )
                     limit = steps[-1][0]
-                    slack = math.floor(limit - distance.TOLERANCE_NM - far)
+                    slack = math.floor(limit - far.tolerance - far.distance)
                     held = (
                         f"row {name} within its latch-up distance at every step of it"
                         if len(steps) > 1

@@ -3933,8 +3933,9 @@ mod _core {
         distances: taps::Distances,
     }
 
-    fn furthest(found: taps::Furthest) -> (f64, f64, f64) {
-        (found.distance, found.x, found.y)
+    /// A `taps::Furthest` as taps.py's `Furthest` takes it.
+    fn furthest(found: taps::Furthest) -> (f64, f64, f64, f64) {
+        (found.distance, found.x, found.y, found.tolerance)
     }
 
     #[pymethods]
@@ -3960,8 +3961,9 @@ mod _core {
             Ok(self.distances.region(&self::rect(rect)?))
         }
 
-        /// The furthest point of `diffusion`: its distance, x and y.
-        fn furthest(&self, diffusion: &Bound<'_, PyAny>) -> PyResult<(f64, f64, f64)> {
+        /// The furthest point of `diffusion`: its distance, x, y and
+        /// tolerance.
+        fn furthest(&self, diffusion: &Bound<'_, PyAny>) -> PyResult<(f64, f64, f64, f64)> {
             Ok(self::furthest(self.distances.furthest(&rect(diffusion)?)))
         }
 
@@ -3988,14 +3990,14 @@ mod _core {
     }
 
     /// The greatest sum of a point of `diffusion`'s distances in `a` and in
-    /// `b` (`taps::widest_sum`): its sum, x and y; AssertionError where
-    /// their wells differ.
+    /// `b` (`taps::widest_sum`): its sum, x, y and tolerance;
+    /// AssertionError where their wells differ.
     #[pyfunction]
     fn tap_widest_sum(
         a: &Bound<'_, TapDistances>,
         b: &Bound<'_, TapDistances>,
         diffusion: &Bound<'_, PyAny>,
-    ) -> PyResult<(f64, f64, f64)> {
+    ) -> PyResult<(f64, f64, f64, f64)> {
         taps::widest_sum(&a.get().distances, &b.get().distances, &rect(diffusion)?)
             .map(furthest)
             .map_err(|other| PyAssertionError::new_err(other.to_string()))

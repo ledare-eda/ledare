@@ -347,7 +347,7 @@ def _gaps() -> Iterator[tuple[Gap]]:
 
 def _tap_fields(t: TapDistance) -> tuple[Any, ...]:
     far = t.furthest
-    return (far.distance, far.x, far.y, t.limit, list(t.taps))
+    return (far.distance, far.x, far.y, far.tolerance, t.limit, list(t.taps))
 
 
 def _ring_fields(r: NativeRing) -> tuple[Any, ...]:
@@ -376,17 +376,18 @@ def _native_contacts() -> Iterator[tuple[NativeContact]]:
 
 
 def _tap_distances() -> Iterator[tuple[TapDistance]]:
-    for distance, x, y in (
-        (0.0, 0.0, 0.0),
-        (3000.125, 1.5, -2.25),
-        (1e10, 1e15, -1e15),
-        (0.3, 0.1, 0.2),
-        (12345.678901, -6789.123456, 98765.4321),
-        (float("inf"), 0.0, 0.0),
+    for distance, x, y, tolerance in (
+        (0.0, 0.0, 0.0, 5.0),
+        (3000.125, 1.5, -2.25, 5.0),
+        (1e10, 1e15, -1e15, 0.0),
+        (0.3, 0.1, 0.2, 0.125),
+        (12345.678901, -6789.123456, 98765.4321, 5.0),
+        (float("inf"), 0.0, 0.0, 5.0),
     ):
         for taps in (("t",), ("below", "above")):
             for limit in (0, 6000, 15000, 123456, 20001):
-                yield (TapDistance(Furthest(distance, x, y), limit, taps),)
+                found = Furthest(distance, x, y, tolerance)
+                yield (TapDistance(found, limit, taps),)
 
 
 def _moved_distances() -> Iterator[tuple[TapDistance, int, int]]:
