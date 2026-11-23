@@ -1075,8 +1075,9 @@ and a diagram that it can't draw fails at the diagram's places.
   layout's own to join; a block made of blocks places them in its diagram's row
   of cells instead (see [Blocks of blocks](#blocks-of-blocks));
   `layout.resistors` and `layout.capacitor` draw PDK resistors and MIM
-  capacitors (see [blocks/rc_lowpass](../blocks/rc_lowpass)), and a row of
-  resistors or of a capacitor among a diagram's rows (`resistors(...)`,
+  capacitors (see
+  [ledare/tests/passives_fixture](../ledare/tests/passives_fixture)), and a row
+  of resistors or of a capacitor among a diagram's rows (`resistors(...)`,
   `capacitors(...)`), a script's or `layout.place_rows`', draws them where the
   routing takes their terminals; `layout.add`, `via` and `pin` draw shapes
   directly.

@@ -8,7 +8,7 @@
 # for. Its origin isn't recorded: it has been this since the block was
 # added, as a constant of its spec. Corners vary only the transistors, so
 # the spread is that of temperature: at the worst temperature the cutoff
-# is 8.04 MHz before layout and 7.65 MHz after, 6.5 and 11.1 % below the
+# is 8.04 MHz before layout and 7.63 MHz after, 6.5 and 11.2 % below the
 # target of 8.6 MHz.
 max_cutoff_error { value: 0.15 unit: "1" }
 

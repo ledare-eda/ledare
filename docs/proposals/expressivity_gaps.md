@@ -1,16 +1,17 @@
 # Proposal: closing the open Stick expressivity gaps
 
 Status: decided by the user on 2026-11-23
-([The user's decisions](#the-users-decisions)); nothing built. Written that day
-from a review of the ports' table of what a stick diagram can't say, read at
-46367cda3, and from the user's answers to the review's questions. Probes were
-run for it at 121a1036f ([the appendix](#appendix-the-probes)). It was revised
-three times before the decisions, after its review, a re-check and the Stick
-thread's finding of R66's cause: the row's bound holds the clearance, the leg's
-length is the PDK's, the array's single cuts name their vias, the tie reaches
-`vss` by its rail continued, and the host's check of a stub's order says what
-the order must hold. Every step is work for now: when the last one merges, this
-file moves to `done/`.
+([The user's decisions](#the-users-decisions)). Built: step 5, the RC low-pass
+drawn from its diagram. Written that day from a review of the ports' table of
+what a stick diagram can't say, read at 46367cda3, and from the user's answers
+to the review's questions. Probes were run for it at 121a1036f
+([the appendix](#appendix-the-probes)). It was revised three times before the
+decisions, after its review, a re-check and the Stick thread's finding of R66's
+cause: the row's bound holds the clearance, the leg's length is the PDK's, the
+array's single cuts name their vias, the tie reaches `vss` by its rail
+continued, and the host's check of a stub's order says what the order must hold.
+Every step is work for now: when the last one merges, this file moves to
+`done/`.
 
 ## Why
 

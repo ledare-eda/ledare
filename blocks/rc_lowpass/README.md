@@ -4,22 +4,36 @@ A first-order low-pass filter from a high-resistance poly resistor and a MIM
 capacitor.
 
 - `rc_lowpass.schi`: the schematic, drawn
-  ([schematic_format.md](../../docs/schematic_format.md)). The build writes
-  `rc_lowpass.py` from it, whose `rc_lowpass` is the generator that the layout
-  imports.
-- `rc_lowpass_layout.py`: the layout: the resistor upright above its substrate
-  tap, the columns of the input and the output, the capacitor, and the ground's
-  column beside the capacitor's bottom plate. The pins are the columns, over the
-  cell's height; a parent's wires can't cross the capacitor on its plates'
-  metals (`m3` and `m4` on SKY130, `m4` and `m5` on GF180MCU). Post-layout, the
-  cutoff at 27 °C is 5 % lower than in the schematic on SKY130 (8.10 MHz) and 2
-  % lower on GF180MCU (18.3 MHz), mostly from the capacitance Magic extracts
-  between the top plate's metal and the bottom plate. On SKY130, `route` takes
-  the ground connection from the resistor's tap below the capacitor's top plate:
-  no met1 edge lies under it (capm.10 by the decks' reading one metal up, with
-  no spacing margin). The layout is 27.35 × 25.43 µm (696 µm²), from 27.35 ×
-  25.29 µm before that detour; a layer-spacing margin had made it 27.35 × 25.66
-  µm.
+  ([schematic_format.md](../../docs/schematic_format.md)). The build reads it,
+  with no Python of the block's, into the circuit that the diagram's layout
+  actions draw and that LVS and the spec check.
+- `rc_lowpass.stk`: the layout, a stick diagram
+  ([stick_format.md](../../docs/stick_format.md)) of one frame and two rows, as
+  the Miller OTA's compensation is drawn: the capacitor's row, its bottom
+  plate's cuts on the left of its top plates, above a row of the resistor laid
+  across, turned 90, terminal a at its left end, over its own substrate tap,
+  whose `m1` rail is its body. Three columns on `m3`, each a pin from the cell's
+  bottom edge to its top, 330 nm wide on SKY130, where a parent's via2 from
+  below or via3 from above lands on it, and m3's least on GF180MCU, which both
+  pads fit, as the inverter's are: the ground's and the input's on the left, the
+  output's on the right. The tap's rail continues to the ground's column; the
+  resistor's ends are strapped to the input's and the output's columns; and the
+  capacitor's terminals, on the metal above its bottom plate (`m4` on SKY130,
+  `m5` on GF180MCU), are strapped on it out of the row, b to the ground's column
+  and a to the output's. The lowering keeps the plate's space and its top
+  plate's no-straddle layers, so the diagram states neither. A parent's wires
+  can't cross the capacitor on its plates' metals (`m3` and `m4` on SKY130, `m4`
+  and `m5` on GF180MCU). The diagram replaced a Python layout that stood the
+  resistor upright beside the capacitor (proposals/expressivity_gaps.md, step
+  5), and moved the cell from 695.5 to 601.4 µm² on SKY130 (25.90 × 23.22 µm)
+  and from 603.0 to 637.8 µm² on GF180MCU (25.49 × 25.02 µm), whose resistor, 10
+  µm long, stood beside the capacitor within its height, and now adds a row's
+  height below it. Post-layout, the worst cutoff over temperature is 7.63 MHz on
+  SKY130 and 16.93 MHz on GF180MCU, 5 % and 1.5 % below the schematic's, mostly
+  from the capacitance that Magic extracts between the top plate's metal and the
+  bottom plate; the input's capacitance, which the capacitance budget holds at
+  its most over the conditions, is 863.2 fF at most on SKY130, its least the
+  same, and 830.9 fF at most on GF180MCU, 829.2 fF at the least.
 - `rc_lowpass.bench` and `rc_lowpass.spec`: the bench and spec, as data
   ([bench_format.md](../../docs/bench_format.md)), which the runner checks the
   filter against. The bench is the unloaded filter, its input driven by a source

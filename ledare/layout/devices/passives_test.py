@@ -337,7 +337,8 @@ class LayoutTest(unittest.TestCase):
 
     def test_devices_are_drawn_where_they_are_placed(self) -> None:
         """The resistor, the columns of a and b, the capacitor and the
-        column of vss, left to right, as rc_lowpass has them."""
+        column of vss, left to right, as the passives fixture's RC has
+        them."""
         layout = self.layout
         r = layout.resistors("R")
         pitch = layout.column_pitch()

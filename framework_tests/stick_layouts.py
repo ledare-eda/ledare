@@ -142,6 +142,7 @@ SCHEMATICS = {
     "ota_low_offset": "ota.ota:ota",
     "power_switch": "power_switch.power_switch:power_switch",
     "preamp": "preamp.preamp:preamp",
+    "rc_lowpass": "rc_lowpass.rc_lowpass:rc_lowpass",
     "resistor_preamp": "resistor_preamp.resistor_preamp:resistor_preamp",
     "strongarm": "strongarm.strongarm:strongarm",
     "voltage_divider": "voltage_divider.voltage_divider:voltage_divider",
