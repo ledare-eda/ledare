@@ -1,5 +1,5 @@
 """What `cut_paired`'s build drew, on each PDK, holds of symmetry across a
-cut (proposals/stick_hierarchy.md, "Symmetry across a cut"):
+cut (proposals/done/stick_hierarchy.md, "Symmetry across a cut"):
 
 - each subcell, as its own chain drew it, before the flatten: its row of
   transistors mirrored about its x = 0, its active centred there; its pins

@@ -6,7 +6,7 @@ width along x: so in `mim`'s own extraction the capacitor is 5 um wide and 8
 um long, as its schematic states it. `capped` places `mim` turned a
 quarter. Its LVS matches, properties too, as netgen compares the child's
 cell on its own, as it was drawn, and then the parent's instance of it,
-which the proposal expects (proposals/stick_hierarchy.md, "Mirrored and
+which the proposal expects (proposals/done/stick_hierarchy.md, "Mirrored and
 turned cells"); the gf180mcuD and sky130A setups take the MIM capacitor
 for a black box, whose sizes netgen doesn't compare, so Ledare's own
 comparison of them in that frame (signoff/lvs/mim_sizes.py) finds none

@@ -330,7 +330,7 @@ ledare_block(
 # its own layout action drew them, the rows' step as `--cells` and the
 # drawing as `--child-cells` with the child's target, which its errors
 # name; its front end and its expansion read none, as the placed rows carry
-# the cells' pins (proposals/stick_hierarchy.md, step 5).
+# the cells' pins (proposals/done/stick_hierarchy.md, step 5).
 proto_library(
     name = "grandparent_drawn_proto",
     srcs = ["grandparent_drawn.proto"],
@@ -1433,7 +1433,7 @@ descriptor_set(
 # through as its own (`pass_through`), so that its LVS compares the
 # capacitor of a turned child with nothing of the parent's own drawn: the
 # proposal expects LVS, which compares the child's cell on its own, width
-# along x, not to see the turn (proposals/stick_hierarchy.md, "Mirrored and
+# along x, not to see the turn (proposals/done/stick_hierarchy.md, "Mirrored and
 # turned cells").
 ledare_block(
     name = "capped",

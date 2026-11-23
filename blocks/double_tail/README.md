@@ -728,17 +728,18 @@ pictures drew those too. Of the 42 size variants of each that Ledare's tests pin
 each half as wide, or twice the length, on both PDKs), the pictures drew 21 and
 the procedural layout draws 22, ten and twelve fewer than before the input
 pair's keep-off refused a clock column over its gates (MP.10); the stick diagram
-draws 19 ("The stick diagram"). Neither the pictures nor the procedural layout
-drew eight: an odd number of a tail's fingers can't be split between its two
-places, and with the dummy switches neither drew the precharge switches in two
-fingers, as M3 then has `fn` at both ends, so that its gates and M4's no longer
-meet on the axis, where `clk` lands. The pictures didn't draw the NMOS latch's
-one more finger on gf180mcuD, where M11's `clkb` gate, which K rises from, and
-`outn`'s gate access then stand at one x, which the picture drew side by side.
-The pictures drew the feedback at every size where the authored construction
-takes its branches to the axis side, as their spine could stand over a gate's
-access, the pads of the vias that one run joins overlapping, and they drew the
-ground joints wherever the authored construction does, as straps at one x join.
+draws the same 22 ("The stick diagram"). Neither the pictures nor the procedural
+layout drew eight: an odd number of a tail's fingers can't be split between its
+two places, and with the dummy switches neither drew the precharge switches in
+two fingers, as M3 then has `fn` at both ends, so that its gates and M4's no
+longer meet on the axis, where `clk` lands. The pictures didn't draw the NMOS
+latch's one more finger on gf180mcuD, where M11's `clkb` gate, which K rises
+from, and `outn`'s gate access then stand at one x, which the picture drew side
+by side. The pictures drew the feedback at every size where the authored
+construction takes its branches to the axis side, as their spine could stand
+over a gate's access, the pads of the vias that one run joins overlapping, and
+they drew the ground joints wherever the authored construction does, as straps
+at one x join.
 
 Its sizes are the double tail's: `double_tail_procedural` is a block over the
 double tail's schematic, spec, parameters' message, parameter files and

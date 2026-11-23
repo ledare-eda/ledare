@@ -9,12 +9,12 @@ until its port, which the sweeps below measured. The authored construction, in
 construction became the layout of a block of its own,
 `voltage_divider_procedural`, a procedural layout, `voltage_divider.stk.star`,
 which drew its cells byte for byte until its pins moved to the diagram's M3
-straps and column at the cell's edges (P9b-D of proposals/stick_hierarchy.md).
-**The measurements below are historical:** the pictures' and the authored
-construction's, with its pins in the row, when each was the layout. Schematic
-parameters and spec limits are the block's. The spec's current results at the
-parameter files' sizes, on both PDKs before and after layout, are in the
-qualification tables, which
+straps and column at the cell's edges (P9b-D of
+proposals/done/stick_hierarchy.md). **The measurements below are historical:**
+the pictures' and the authored construction's, with its pins in the row, when
+each was the layout. Schematic parameters and spec limits are the block's. The
+spec's current results at the parameter files' sizes, on both PDKs before and
+after layout, are in the qualification tables, which
 `bazel run //blocks/voltage_divider:voltage_divider_qualification_table` renders
 for the diagram and
 `bazel run //blocks/voltage_divider:voltage_divider_procedural_qualification_table`

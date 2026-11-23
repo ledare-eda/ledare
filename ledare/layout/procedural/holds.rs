@@ -1,6 +1,6 @@
 //! What holds the routing to the placed rows beside the orders, and what
 //! the `Expanded` says of the drawing as a whole, as Stick's expansion
-//! writes each of a diagram (proposals/stick_hierarchy.md, Phase 3, P7):
+//! writes each of a diagram (proposals/done/stick_hierarchy.md, Phase 3, P7):
 //!
 //! - `within`: the graph's `Within`, an item held across x within a rows'
 //!   object, by its points, as Stick holds a column written between a

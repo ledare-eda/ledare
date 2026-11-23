@@ -1,5 +1,5 @@
 //! The rows of cells' words, as `#[starlark_module]` functions
-//! (proposals/stick_hierarchy.md, "Phase 3"; procedural_layouts.md, "Rows
+//! (proposals/done/stick_hierarchy.md, "Phase 3"; procedural_layouts.md, "Rows
 //! of cells" and "Subcells"): `cells`, Stick's row of cells, the
 //! schematic's instances each placed as the cell that its block's own
 //! layout drew, or a subcell alone, a function of the script's top level,

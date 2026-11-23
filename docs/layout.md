@@ -1380,8 +1380,8 @@ that its top plate's column, which its own layout places, stands under an input
 rails go on across the arrays' tops to the cell's edges, at their own width, and
 each array's ground column, on m2, goes on up from the array's top edge to the
 ground rail, which a via1 joins
-([proposals/stick_hierarchy.md](proposals/stick_hierarchy.md), "The DAC
-comparator").
+([proposals/done/stick_hierarchy.md](proposals/done/stick_hierarchy.md), "The
+DAC comparator").
 
 ## Resistors and capacitors
 

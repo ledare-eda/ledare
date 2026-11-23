@@ -46,9 +46,9 @@ golden test, `:dac_comparator_layout_golden`, and `:dac_comparator_purity`.
 ## Layout
 
 The layout is its stick diagram, `dac_comparator.stk`, which the framework draws
-([proposals/stick_hierarchy.md](../../docs/proposals/stick_hierarchy.md), "The
-DAC comparator"). Each block's pins are where its own layout puts them, before
-this one places it (see "Cells that abut their neighbours" in
+([proposals/done/stick_hierarchy.md](../../docs/proposals/done/stick_hierarchy.md),
+"The DAC comparator"). Each block's pins are where its own layout puts them,
+before this one places it (see "Cells that abut their neighbours" in
 [layout.md](../../docs/layout.md#cells-that-abut-their-neighbours)):
 
 - The comparator, `//blocks/strongarm`, a row of cells of its own on the frame's

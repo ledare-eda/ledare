@@ -1010,8 +1010,8 @@ py_test(
 
 # The folded cascode's diagram cut into two subcells, Ledare's specimen of
 # subcells at scale on a real circuit with pairs (stick_format.md,
-# "Subcells"; proposals/stick_hierarchy.md, Phase 2, step 13): a snapshot of
-# the block's diagram, which may drift from it, cut between its tap rows
+# "Subcells"; proposals/done/stick_hierarchy.md, Phase 2, step 13): a
+# snapshot of the block's diagram, which may drift from it, cut between its tap rows
 # vdd_mid and vss_mid into `pmos_load` and `nmos_fold`, each drawn by a
 # chain of its own and placed alone in a row of cells of the block's own
 # layout (folded_cascode_cut.stk), over the block's schematic and its

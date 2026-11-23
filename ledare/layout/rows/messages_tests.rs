@@ -1190,7 +1190,7 @@ mod subcells {
         // core, which owns latch's pair, M1 and M2, with its part's axis,
         // turned 90 or 270, mirrored or not: refused for the pair that it
         // mirrors about its axis, which the turn would lay across the
-        // row's (proposals/stick_hierarchy.md, "Symmetry across a cut").
+        // row's (proposals/done/stick_hierarchy.md, "Symmetry across a cut").
         // chain, with an axis too but no pair of top's, isn't refused: it
         // stands turned, as a child block's cell does.
         let pdk = "sky130A";

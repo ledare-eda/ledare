@@ -20,12 +20,16 @@ the edit tools and the routing view read. A script is for what a diagram can't
 state: routes that the sizes choose between, read from the placed rows and the
 PDK's figures, and constructions that a loop or a function says better than a
 text that writes every thing out, as an image of one side made from the other. A
-block that places other blocks is drawn from a diagram or a script, either of
-which places them in rows of cells ([Rows of cells](#rows-of-cells)), as the
-buffer's diagram does; where neither can, and for a block that draws passives or
-shapes directly, it is drawn in Python (`layout_py`), by `Layout`'s direct
-drawing: `Cell.place` places a child's cell, which the layout joins with wires,
-vias and pins of its own
+script reaches whatever a diagram reaches, children, subcells, frames and every
+item of the graph that a diagram's expansion writes, as the escape hatch for
+what a diagram can't say; it doesn't have a diagram's conveniences, tracks,
+columns, joins and symmetry statements, and states the graph that they expand to
+in the IR's own words, at more length. A block that places other blocks is drawn
+from a diagram or a script, either of which places them in rows of cells
+([Rows of cells](#rows-of-cells)), as the buffer's diagram does; where neither
+can, and for a block that draws passives or shapes directly, it is drawn in
+Python (`layout_py`), by `Layout`'s direct drawing: `Cell.place` places a
+child's cell, which the layout joins with wires, vias and pins of its own
 ([layout.md, Blocks of blocks](layout.md#blocks-of-blocks)), and `resistors` and
 `capacitor` draw its passives.
 
@@ -103,20 +107,21 @@ def layout():
 ```
 
 Every word that declares, states or routes, `place_rows` and the rows' words
-among them, runs in `layout()` or in a function that it calls: one that the top
-level calls, through a helper too, is refused at its call, naming `layout()`,
-before its arguments are read. The reading words, `p()`, `value_in`, `pdk()`,
-`rules()` and `matched_nets`, work at the top level and in functions alike. The
-program is the module's own `def layout():`, a statement of the top level: a
-script that defines no `layout`, one that binds the name otherwise (a value, a
-lambda, a function that another makes, a `def` within an `if`, or a second
-binding), and a `layout` that takes parameters (the script reads the variant's
-by `p()`) are refused before the top level runs, at the binding; one that
-returns a value (the host reads what the words recorded) once it has run; each
-saying what to write. A value that a helper reads is the top level's or the
-helper's argument: a name that `layout()` assigns is its own, which no other
-function sees, so the double tail's `_supply` takes the placed rows from
-`layout()`, and reads `r`, the top level's `rules()`.
+among them, runs in `layout()`, in a subcell's function ([Subcells](#subcells)),
+which the host calls as it calls `layout()`, or in a function that either calls:
+one that the top level calls, through a helper too, is refused at its call,
+naming `layout()`, before its arguments are read. The reading words, `p()`,
+`value_in`, `pdk()`, `rules()` and `matched_nets`, work at the top level and in
+functions alike. The program is the module's own `def layout():`, a statement of
+the top level: a script that defines no `layout`, one that binds the name
+otherwise (a value, a lambda, a function that another makes, a `def` within an
+`if`, or a second binding), and a `layout` that takes parameters (the script
+reads the variant's by `p()`) are refused before the top level runs, at the
+binding; one that returns a value (the host reads what the words recorded) once
+it has run; each saying what to write. A value that a helper reads is the top
+level's or the helper's argument: a name that `layout()` assigns is its own,
+which no other function sees, so the double tail's `_supply` takes the placed
+rows from `layout()`, and reads `r`, the top level's `rules()`.
 
 ## What it reads
 
@@ -138,9 +143,9 @@ A script reads these at its top level and in its functions alike:
   `b`, `capacitance` and `resistance`, as routing/assistance.py's `MatchedNets`
   finds and checks it.
 
-Within `layout()` alone, as the words that give them run there, it reads the
-placed rows, the value that `place_rows` gives, and the attributes of the
-handles that the routing's words give (below).
+Within `layout()` and a subcell's function alone, as the words that give them
+run there, it reads the placed rows, the value that `place_rows` gives, and the
+attributes of the handles that the routing's words give (below).
 
 Nothing else: no file, clock or environment, no circuit beyond `matched_nets`,
 and no result of the lowering, which runs after the script, in the drawing's
@@ -183,8 +188,9 @@ every pin of them by name, a contact's (`pair.outn.sd.2`), a tap row's rail
 (`pair.X1.inp`), each with `name`, `net`, `layer` and `rect`, `rect` one of
 `x0`, `y0`, `x1`, `y1`, `cx` and `cy` in nm. A word that reads the rows before
 it, a row's word after it, a row that no `place_rows` takes and a second
-`place_rows` are errors at their calls. `least_spaces` of `"poly"` or `"diff"`,
-which the rows draw by, comes before it.
+`place_rows` of one layout, the block's own or a subcell's, are errors at their
+calls. `least_spaces` of `"poly"` or `"diff"`, which the rows draw by, comes
+before it.
 
 **Frames stand side by side** where `place_rows` is given frames in place of
 rows, as a diagram's frames stand ([stick_format.md](stick_format.md)) and
@@ -407,14 +413,20 @@ def layout():
   `pins_at`, as its pins are its placer's to join, at no edge of the block's,
   waives (`allow_unrelated_conductors`) only a matched group that it draws whole
   itself, and states the same metal (`same_metal`) of its own rows' devices
-  alone, where the block's own layout may name any; a statement that names a
-  placed block's group by its members' paths names a block that its layout's
-  rows of cells place, or the subcells that they place, at any level; and a
-  placing deeper than the block's `subcell_depth` is refused at it, naming the
-  depth that the block needs. `contact_set` of a subcell's row takes a net of
-  its part's ports.
-- **Deferred, as for diagrams:** a subcell with arguments, placed many times, as
-  an array's cells would be, and more than one subcell in a row of cells.
+  alone, of the devices that it names directly, where the block's own layout may
+  name any; either statement may name a child block's matched group whole by its
+  members' paths, where the subcell places that child, in its own rows of cells
+  or through the subcells that it places, as a subcell's
+  `same_metal(["X1/M1", "X1/M2"], coverage = "equal")` of a child X1 in its row
+  of cells, whose group the child draws whole; a statement that names a placed
+  block's group by its members' paths names a block that its layout's rows of
+  cells place, or the subcells that they place, at any level; and a placing
+  deeper than the block's `subcell_depth` is refused at it, naming the depth
+  that the block needs. `contact_set` of a subcell's row takes a net of its
+  part's ports.
+- **Deferred, as for diagrams, until a block needs them:** a subcell with
+  arguments, placed many times, as an array's cells would be, the SAR ADC's top
+  level's case, and more than one subcell in a row of cells.
 
 The host draws a script with subcells in three modes (ledare/layout/procedural/
 script_layout.rs), each writing what Stick's chain writes of a diagram's, so
@@ -899,16 +911,20 @@ conflict.stk.star:28:16: called here
                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 ```
 
-A script's orders carry no label, so a conflict names one `order <name>`, and
-shows its place and callers after the others. The host bounds a script's work as
-a schematic script's: its calls nest 49 deep, `layout()` among them, and it
-takes 1,000,000 steps at most, its top level's and its program's together.
+A script's order without a `label` names itself in a conflict by its name,
+`order <name>`, and shows its place and callers after the others. The host
+bounds a script's work as a schematic script's: its calls nest 49 deep,
+`layout()` among them, and it takes 1,000,000 steps at most, its top level's and
+its program's together.
 
 ## What the build does with it
 
 The framework draws the script on each of the block's processes, and each
 variant's at the variant's own parameters, in two build actions
-(ledare/layout/layout.bzl, `_script_actions`):
+(ledare/layout/layout.bzl, `_script_actions`), after the plan, which always
+runs, and the levels that draw its subcells, which make no drawing actions where
+the plan finds none
+([Building a script with subcells](#building-a-script-with-subcells)):
 
 1. **the host's** (`LedareScriptLayout`), `script_layout`
    (ledare/layout/procedural/), evaluates the script, given the children's cells

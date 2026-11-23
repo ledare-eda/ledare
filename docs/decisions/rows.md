@@ -249,7 +249,7 @@ spanning the rows of cells as a tap row spans the transistors' diffusion: the
 rows' refusal of a frame where no row has transistors holds where no row of
 cells stands, as among passive rows alone, whose resistors tie their own
 substrate, but a parent's cells stand on a substrate that it may tie beside them
-(proposals/stick_hierarchy.md, "What the placement does"). The rows' checks
+(proposals/done/stick_hierarchy.md, "What the placement does"). The rows' checks
 require every transistor row to have a tap of its bulk within the PDK's latch-up
 distance (in its well, for PMOS), and implants and wells follow from the rows.
 Tap rows span the rows, so they also shield rows from each other. A well is
@@ -536,7 +536,7 @@ to read (G7, the forward-biased diffusions that rings surround).
 - **What a ring surrounds.** Rows on its net, transistors whose bulk it is and
   its taps, so that a ring of the substrate's taps surrounds NMOS rows and a
   ring of a well's taps PMOS rows, in its well; no passive row and no row of
-  cells (a ring around cells is later work: proposals/stick_hierarchy.md,
+  cells (a ring around cells is later work: proposals/done/stick_hierarchy.md,
   "Later"), which the placement refuses where it stands among all the rows as
   declared, after its own source, so that one between an outer ring's tap and
   its inner ring's is found too (rows/native.rs's `ringless`); in no other ring

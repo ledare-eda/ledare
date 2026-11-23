@@ -25,7 +25,7 @@
 //! - a subcell of passives that its rows turn, of the front end's check
 //!   block `rc`, writes the part that owns its devices and its rows'
 //!   declarations with both turns, which a parent that places it composes
-//!   (proposals/stick_hierarchy.md, Phase 2);
+//!   (proposals/done/stick_hierarchy.md, Phase 2);
 //! - a directory that an earlier run wrote is refused before anything is
 //!   written where it holds what this run doesn't write: the block's own
 //!   derived source under the diagram's name, once a note names it

@@ -33,9 +33,9 @@
 //! asks ([`Words`]): a diagram's `pass_through`, a script's `export`.
 //!
 //! A procedural layout's host fills the summary from its plan of each cut
-//! (proposals/stick_hierarchy.md, Phase 3 as near-IR, "Subcells"), each item
-//! at the call in the script that declares it, as each field's documentation
-//! says. A subcell there is a top-level `def` of the script, of no
+//! (proposals/done/stick_hierarchy.md, Phase 3, "The form";
+//! procedural_layouts.md, "Subcells"), each item at the call in the script
+//! that declares it, as each field's documentation says. A subcell there is a top-level `def` of the script, of no
 //! parameters, that a `cells` call is given, and its name is the function's.
 //! The host tells it from a host word by the binding's provenance, a `def` in
 //! the script's own text, or by the callable's kind, never by a module name
@@ -421,7 +421,7 @@ impl<S: Clone> Tree<S> {
     ///   each instance, of the block's circuit in exactly one layout: one
     ///   that two draw is refused at the second's row, and, in a layout with
     ///   subcells ([`Tree::has_subcells`]), one that none draws at the
-    ///   block's layout (proposals/stick_hierarchy.md, "What a subcell is
+    ///   block's layout (proposals/done/stick_hierarchy.md, "What a subcell is
     ///   drawn and checked against"). A layout without subcells leaves that
     ///   to `Layout.finish`, which counts the devices that the cell draws;
     /// - no pair of the schematic's, symmetric or mirrored, is split between
@@ -633,7 +633,7 @@ impl<S: Clone> Tree<S> {
         // schematic's, itself or through the subcells that it calls, as it
         // owns what they own, is refused for good, as the turn would lay the
         // axis that it mirrors the pair about across the row's
-        // (proposals/stick_hierarchy.md, "Symmetry across a cut").
+        // (proposals/done/stick_hierarchy.md, "Symmetry across a cut").
         let calls = drawings
             .iter()
             .flat_map(|drawing| &drawing.calls)

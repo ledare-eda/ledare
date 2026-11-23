@@ -1444,7 +1444,7 @@ fn a_track_edit_in_a_row_of_cells_keeps_its_list_and_the_rows_turns() {
 /// its centre across the columns from a lone cell too, a row of cells
 /// without halves: each pin set of the cell and the partner net's, which
 /// the expansion takes where two of their pins stand at each other's mirror
-/// places (proposals/stick_hierarchy.md, "Symmetry over cells"), with the
+/// places (proposals/done/stick_hierarchy.md, "Symmetry over cells"), with the
 /// sets that are their own images after them.
 #[test]
 fn a_mirror_x_takes_its_centre_from_a_lone_cells_pins_where_nothing_else_gives_it() {

@@ -386,7 +386,7 @@ framework's build actions draw with no Python of the block's, or `layout_py`
 with `layout_py_srcs`; a diagram or a script places its children and its
 subcells too, the levels of which `subcell_depth` bounds, and nothing of the
 block's Python stays beside either (proposals/done/stick_blocks.md, step 3;
-proposals/done/procedural_layouts.md, step 4; proposals/stick_hierarchy.md,
+proposals/done/procedural_layouts.md, step 4; proposals/done/stick_hierarchy.md,
 steps 5 and 11, and Phase 3; the repo owner's direction on !685).**
 `ledare_block`'s `layout` names the diagram or the script in the block's
 package, told apart by its extension, as `schematic` tells its kinds apart, and
@@ -1781,35 +1781,35 @@ ends they draw them. Of the 42 size variants of each that Ledare's tests pin
 three changes"), the pictures drew 21 and the procedural layout 22, ten and
 twelve fewer than before the input pair's keep-off refused a clock column over
 its gates, neither the precharge switches in two fingers with the dummy
-switches, and the stick diagram that replaced the pictures draws 19; the
-pictures draw the feedback wherever the procedural layout takes the axis side
-(their spine may stand over a gate's access), and the joints wherever it does.
-Its value is in those routes, which the double tail's sizes take one side of, so
-its checks reach the other sides too, at little cost. It is a block over the
-double tail's schematic (`double_tail.schi`, whose module the double tail
-makes), spec, parameters' message, parameter files and requirements, which the
-BUILD file states once for both, as the low-offset OTA is a block over the OTA's
-schematic ("`ota_fast` is a variant of the OTA; `ota_low_offset` is a block of
-its own."), and states its own single cuts in its parameters, as a script's
-block does. A block's layout is one kind ("A block's layout is its stick
-diagram, its procedural layout or Python, one of them: ..."), and a variant
-draws with its block's, so a script can't be a variant's layout beside the
-double tail's pictures (proposals/done/stick_blocks.md, Decided, 8): the variant
-`double_tail_authored`, which drew the construction in Python where its
-parameters chose it, `routing: AUTHORED`, went with the parameter, and the block
-took its sizes, its listings and its goldens, which draw the same cells, byte
-for byte. Its whole suite runs on both PDKs, the spec after layout, the sign-off
-checks and the electromigration test among them, but for its spec's Monte Carlo
-and gradients, which it leaves unsimulated, which marks it unfinished (specs.md,
-"A target may leave its spec's tests of Monte Carlo samples ..."): nothing
-places it, and it routes the double tail's rows at the double tail's sizes,
-whose offsets the double tail's own tests measure. A sweep of its sizes is its
-own, `double_tail_procedural_sweep`. The Python that it was ported from,
-`double_tail_authored_layout.py`, was the block's test code (`testonly`), to
-which a parity test held the script's graph, rows' declarations and statements,
-byte for byte but for the rows' sources, at its sizes and each size variant
-whose rows place, until step 8 deleted it with `Design`; the script is the
-block's only layout, which its goldens, DRC, LVS, sign-off and spec hold.
+switches, and the stick diagram that replaced the pictures draws the same 22 as
+the procedural layout; the pictures draw the feedback wherever the procedural
+layout takes the axis side (their spine may stand over a gate's access), and the
+joints wherever it does. Its value is in those routes, which the double tail's
+sizes take one side of, so its checks reach the other sides too, at little cost.
+It is a block over the double tail's schematic (`double_tail.schi`, whose module
+the double tail makes), spec, parameters' message, parameter files and
+requirements, which the BUILD file states once for both, as the low-offset OTA
+is a block over the OTA's schematic ("`ota_fast` is a variant of the OTA;
+`ota_low_offset` is a block of its own."), and states its own single cuts in its
+parameters, as a script's block does. A block's layout is one kind ("A block's
+layout is its stick diagram, its procedural layout or Python, one of them:
+..."), and a variant draws with its block's, so a script can't be a variant's
+layout beside the double tail's pictures (proposals/done/stick_blocks.md,
+Decided, 8): the variant `double_tail_authored`, which drew the construction in
+Python where its parameters chose it, `routing: AUTHORED`, went with the
+parameter, and the block took its sizes, its listings and its goldens, which
+draw the same cells, byte for byte. Its whole suite runs on both PDKs, the spec
+after layout, the sign-off checks and the electromigration test among them, but
+for its spec's Monte Carlo and gradients, which it leaves unsimulated, which
+marks it unfinished (specs.md, "A target may leave its spec's tests of Monte
+Carlo samples ..."): nothing places it, and it routes the double tail's rows at
+the double tail's sizes, whose offsets the double tail's own tests measure. A
+sweep of its sizes is its own, `double_tail_procedural_sweep`. The Python that
+it was ported from, `double_tail_authored_layout.py`, was the block's test code
+(`testonly`), to which a parity test held the script's graph, rows' declarations
+and statements, byte for byte but for the rows' sources, at its sizes and each
+size variant whose rows place, until step 8 deleted it with `Design`; the script
+is the block's only layout, which its goldens, DRC, LVS, sign-off and spec hold.
 Ledare's tests, in `framework_tests`, as they check a procedural layout at sizes
 that no target uses: DRC and LVS of the five size variants that take the
 extension, the axis-side branches and joints off the axis, each drawn through
@@ -3730,7 +3730,7 @@ on top fails below 0.75 times on sky130A, and `mid` on top from 2.35 on sky130A
 and 2.9 on gf180mcuD; the ports' tracks on `m5` (no order with the `m4` tracks,
 but two vias on each pin, and `m5` over cells that would need to leave it open);
 keeping Python's `connect`, which searched each net's height
-(proposals/stick_hierarchy.md, step 7, a parent's wires the lowering's).
+(proposals/done/stick_hierarchy.md, step 7, a parent's wires the lowering's).
 
 ## Power switch
 
