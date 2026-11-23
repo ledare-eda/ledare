@@ -206,7 +206,7 @@ fn the_transfer_curve_sweeps_a_source() {
     assert_eq!(
         bench_with("source = \"VIN\",", "source = \"in\","),
         [
-            "buffer.bench:128:22: in is a net of transfer, where source binds a voltage source of the fixture, by its element's name: of its elements, VDD and VIN are"
+            "buffer.bench:136:22: in is a net of transfer, where source binds a voltage source of the fixture, by its element's name: of its elements, VDD and VIN are"
         ]
     );
 }

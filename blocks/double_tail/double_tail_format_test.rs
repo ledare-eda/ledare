@@ -144,8 +144,8 @@ fn the_precharged_nets_are_inside_the_block() {
     assert_eq!(
         refused,
         [
-            "double_tail.bench:132:27: fn isn't a net inside clocked's block under test, where precharged binds a net inside the block under test, by its path, as DUT.tail: its block under test is DUT",
-            "double_tail.bench:132:33: fp isn't a net inside clocked's block under test, where precharged binds a net inside the block under test, by its path, as DUT.tail: its block under test is DUT"
+            "double_tail.bench:164:27: fn isn't a net inside clocked's block under test, where precharged binds a net inside the block under test, by its path, as DUT.tail: its block under test is DUT",
+            "double_tail.bench:164:33: fp isn't a net inside clocked's block under test, where precharged binds a net inside the block under test, by its path, as DUT.tail: its block under test is DUT"
         ]
     );
 }
@@ -157,19 +157,19 @@ fn the_warm_up_is_a_count() {
     let refused = bench_with("warm_up = 0,", "warm_up = q(\"0 V\"),");
     assert_eq!(
         refused,
-        ["double_tail.bench:223:23: warm_up is a number, and this is in V"]
+        ["double_tail.bench:255:23: warm_up is a number, and this is in V"]
     );
 }
 
 #[test]
 fn the_dac_is_a_capacitance() {
     let refused = bench_with(
-        "\"CDN\": capacitor(r().dac_capacitance),",
-        "\"CDN\": capacitor(r().load * condition().vdd),",
+        "\"CDN\": capacitor(r().dac_capacitance, at = (32, 30), turn = 90),",
+        "\"CDN\": capacitor(r().load * condition().vdd, at = (32, 30), turn = 90),",
     );
     assert_eq!(
         refused,
-        ["double_tail.bench:95:26: CDN's capacitance is of dimension F, and this is in F*V"]
+        ["double_tail.bench:90:26: CDN's capacitance is of dimension F, and this is in F*V"]
     );
 }
 

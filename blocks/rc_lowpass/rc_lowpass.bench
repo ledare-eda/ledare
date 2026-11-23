@@ -1,22 +1,21 @@
 passband = p().target_cutoff / 100
 
 unloaded = fixture(
-    drawing = r"""
-   [in]
-     |
-     p
-    VIN
-     n
-     |
-   [vss]
-
-      DUT([in] [out] [vss])
-""",
     ground = "vss",
     elements = {
-        "DUT": dut(),
-        "VIN": vsource(q("0 V"), ac = q("1 V")),
+        "DUT": dut(at = (16, 6)),
+        "VIN": vsource(q("0 V"), ac = q("1 V"), at = (4, 10)),
     },
+    wires = [
+        wire("in", ["VIN.p", "DUT.in"]),
+        wire("out", ["DUT.out", (21, 6)]),
+    ],
+    labels = [
+        label("in", at = (9, 6), side = "top"),
+        label("out", at = (21, 6), side = "right"),
+        label("vss", at = "VIN.n"),
+        label("vss", at = "DUT.vss"),
+    ],
     doc = "The filter's input driven by a source of 0 V and 1 V of AC, its output unloaded.",
 )
 

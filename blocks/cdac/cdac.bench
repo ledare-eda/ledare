@@ -1,26 +1,46 @@
 weighed = fixture(
-    drawing = r"""
-  [top]        [b0]         [b1]         [b2]         [b3]         [b4]         [bd]
-    |            |            |            |            |            |            |
-    p            p            p            p            p            p            p
-  VTOP          VB0          VB1          VB2          VB3          VB4          VBD
-    n            n            n            n            n            n            n
-    |            |            |            |            |            |            |
-  [vss]        [vss]        [vss]        [vss]        [vss]        [vss]        [vss]
-
-      DUT([top] [b0] [b1] [b2] [b3] [b4] [bd] [vss])
-""",
     ground = "vss",
     elements = {
-        "DUT": dut(),
-        "VTOP": vsource(q("0 V"), ac = q("1 V"), doc = "The top plate, driven by 1 V of AC."),
-        "VB0": vsource(q("0 V")),
-        "VB1": vsource(q("0 V")),
-        "VB2": vsource(q("0 V")),
-        "VB3": vsource(q("0 V")),
-        "VB4": vsource(q("0 V")),
-        "VBD": vsource(q("0 V")),
+        "DUT": dut(at = (58, 14)),
+        "VTOP": vsource(
+            q("0 V"),
+            ac = q("1 V"),
+            at = (70, 24),
+            doc = "The top plate, driven by 1 V of AC.",
+        ),
+        "VB0": vsource(q("0 V"), at = (4, 24)),
+        "VB1": vsource(q("0 V"), at = (12, 24)),
+        "VB2": vsource(q("0 V"), at = (20, 24)),
+        "VB3": vsource(q("0 V"), at = (28, 24)),
+        "VB4": vsource(q("0 V"), at = (36, 24)),
+        "VBD": vsource(q("0 V"), at = (44, 24)),
     },
+    wires = [
+        wire("b0", ["VB0.p", "DUT.b0"]),
+        wire("b1", ["VB1.p", "DUT.b1"]),
+        wire("b2", ["VB2.p", "DUT.b2"]),
+        wire("b3", ["VB3.p", "DUT.b3"]),
+        wire("b4", ["VB4.p", "DUT.b4"]),
+        wire("bd", ["VBD.p", "DUT.bd"]),
+        wire("top", ["DUT.top", "VTOP.p"]),
+    ],
+    labels = [
+        label("b0", at = (4, 20), side = "right"),
+        label("b1", at = (12, 20), side = "right"),
+        label("b2", at = (20, 20), side = "right"),
+        label("b3", at = (28, 20), side = "right"),
+        label("b4", at = (36, 20), side = "right"),
+        label("bd", at = (44, 20), side = "right"),
+        label("top", at = (66, 14), side = "top"),
+        label("vss", at = "DUT.vss"),
+        label("vss", at = "VTOP.n"),
+        label("vss", at = "VB0.n"),
+        label("vss", at = "VB1.n"),
+        label("vss", at = "VB2.n"),
+        label("vss", at = "VB3.n"),
+        label("vss", at = "VB4.n"),
+        label("vss", at = "VBD.n"),
+    ],
     doc = """
         The array, its top plate driven by a source of 0 V and 1 V of AC, each bottom plate held at
         AC ground by a source of its own, of 0 V: each bit's, LSB first, then the dummy LSB's, the

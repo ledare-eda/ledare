@@ -1,23 +1,33 @@
 mirror = fixture(
     parameters = [input_current := parameter("A")],
-    drawing = r"""
-   [vdd]     [vdd]     [iout]
-     |         |          |
-     p         p          p
-    VDD       IIN       VOUT
-     n         n          n
-     |         |          |
-   [vss]     [iin]      [vss]
-
-      DUT([iin] [iout] [vss])
-""",
     ground = "vss",
     elements = {
-        "DUT": dut(),
-        "VDD": vsource(condition().vdd),
-        "IIN": isource(input_current, doc = "The input current, from the supply into iin."),
-        "VOUT": vsource(condition().vdd / 2, doc = "The output held at half the supply."),
+        "DUT": dut(at = (24, 14)),
+        "VDD": vsource(condition().vdd, at = (4, 8)),
+        "IIN": isource(
+            input_current,
+            at = (15, 8),
+            doc = "The input current, from the supply into iin.",
+        ),
+        "VOUT": vsource(
+            condition().vdd / 2,
+            at = (33, 18),
+            doc = "The output held at half the supply.",
+        ),
     },
+    wires = [
+        wire("vdd", ["VDD.p", y(4), "IIN.p"]),
+        wire("iin", ["IIN.n", "DUT.iin"]),
+        wire("iout", ["DUT.iout", "VOUT.p"]),
+    ],
+    labels = [
+        label("vdd", at = (9, 4), side = "top"),
+        label("iin", at = (18, 14), side = "top"),
+        label("iout", at = (30, 14), side = "top"),
+        label("vss", at = "VDD.n"),
+        label("vss", at = "DUT.vss"),
+        label("vss", at = "VOUT.n"),
+    ],
     doc = "The mirror with input_current into its input and its output held at half the supply.",
 )
 

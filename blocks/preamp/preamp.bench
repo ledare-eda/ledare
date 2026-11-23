@@ -2,27 +2,48 @@ half_supply = condition().vdd / 2
 
 inputs = fixture(
     parameters = [held := parameter("V")],
-    drawing = r"""
-   [vdd]    [vdd]     [inp]    [inn]    [outp]   [outn]
-     |        |         |        |        |        |
-     p        p         p        p        a        a
-    VDD     IBIAS      VINP     VINN     CLP      CLN
-     n        n         n        n        b        b
-     |        |         |        |        |        |
-   [vss]   [ibias]    [vss]    [vss]    [vss]    [vss]
-
-      DUT([inp] [inn] [outp] [outn] [ibias] [vdd] [vss])
-""",
     ground = "vss",
     elements = {
-        "DUT": dut(),
-        "VDD": vsource(condition().vdd),
-        "IBIAS": isource(p().bias_current, doc = "The bias current, from the supply into ibias."),
-        "VINP": vsource(half_supply + held / 2, ac = q("0.5 V")),
-        "VINN": vsource(half_supply - held / 2, ac = q("0.5 V"), ac_phase = q("180 deg")),
-        "CLP": capacitor(r().load, doc = "The comparator's input, on each output."),
-        "CLN": capacitor(r().load),
+        "DUT": dut(at = (31, 15)),
+        "VDD": vsource(condition().vdd, at = (4, 6)),
+        "IBIAS": isource(
+            p().bias_current,
+            at = (21, 26),
+            doc = "The bias current, from the supply into ibias.",
+        ),
+        "VINP": vsource(half_supply + held / 2, ac = q("0.5 V"), at = (4, 17)),
+        "VINN": vsource(
+            half_supply - held / 2,
+            ac = q("0.5 V"),
+            ac_phase = q("180 deg"),
+            at = (4, 25),
+        ),
+        "CLP": capacitor(r().load, at = (48, 20), doc = "The comparator's input, on each output."),
+        "CLN": capacitor(r().load, at = (39, 20)),
     },
+    wires = [
+        wire("inp", ["VINP.p", "DUT.inp"]),
+        wire("inn", ["VINN.p", y(21), x(25), "DUT.inn"]),
+        wire("ibias", ["IBIAS.n", y(30), "DUT.ibias"]),
+        wire("outp", ["DUT.outp", "CLP.a"]),
+        wire("outn", ["DUT.outn", "CLN.a"]),
+    ],
+    labels = [
+        label("inp", at = (16, 14), side = "top"),
+        label("inn", at = (16, 21), side = "bottom"),
+        label("ibias", at = (26, 30), side = "bottom"),
+        label("outp", at = (43, 14), side = "top"),
+        label("outn", at = (37, 16), side = "bottom"),
+        label("vdd", at = "VDD.p"),
+        label("vdd", at = "IBIAS.p"),
+        label("vdd", at = "DUT.vdd"),
+        label("vss", at = "VDD.n"),
+        label("vss", at = "VINP.n"),
+        label("vss", at = "VINN.n"),
+        label("vss", at = "DUT.vss"),
+        label("vss", at = "CLP.b"),
+        label("vss", at = "CLN.b"),
+    ],
     doc = """
         The preamplifier biased by its bias current, its inputs held apart by held about half the
         supply, the common mode of a capacitor DAC's top plates, as a SAR holds them while its

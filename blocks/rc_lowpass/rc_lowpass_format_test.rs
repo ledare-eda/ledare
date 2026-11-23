@@ -180,7 +180,7 @@ fn the_input_capacitance_reads_a_voltage_source() {
             "source = \"in\",\n            frequency"
         ),
         [
-            "rc_lowpass.bench:40:22: in is a net of unloaded, where source binds a voltage source of the fixture, by its element's name: of its elements, VIN is one"
+            "rc_lowpass.bench:39:22: in is a net of unloaded, where source binds a voltage source of the fixture, by its element's name: of its elements, VIN is one"
         ]
     );
 }

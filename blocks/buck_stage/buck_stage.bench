@@ -10,28 +10,35 @@ ng_falls = ng_rises + low
 
 conducting = fixture(
     parameters = [gate := parameter("V")],
-    drawing = r"""
-   [vdd]     [pg]      [ng]      [lx]
-     |         |         |         |
-     p         p         p         p
-    VDD       VPG       VNG       LOAD
-     n         n         n         n
-     |         |         |         |
-   [vss]     [vss]     [vss]     [vss]
-
-      DUT([pg] [ng] [lx] [vdd] [vss])
-""",
     ground = "vss",
     elements = {
-        "VDD": vsource(condition().vdd),
-        "VPG": vsource(gate),
-        "VNG": vsource(gate),
-        "DUT": dut(),
+        "VDD": vsource(condition().vdd, at = (4, 6)),
+        "VPG": vsource(gate, at = (4, 17)),
+        "VNG": vsource(gate, at = (13, 22)),
+        "DUT": dut(at = (26, 15)),
         "LOAD": isource(
             r().load_current,
+            at = (36, 20),
             doc = "The load's current, drawn out of lx as the inductor draws it.",
         ),
     },
+    wires = [
+        wire("pg", ["VPG.p", "DUT.pg"]),
+        wire("ng", ["VNG.p", "DUT.ng"]),
+        wire("lx", ["DUT.lx", "LOAD.p"]),
+    ],
+    labels = [
+        label("pg", at = (18, 14), side = "top"),
+        label("ng", at = (18, 16), side = "bottom"),
+        label("lx", at = (33, 15), side = "top"),
+        label("vdd", at = "VDD.p"),
+        label("vdd", at = "DUT.vdd"),
+        label("vss", at = "VDD.n"),
+        label("vss", at = "VPG.n"),
+        label("vss", at = "VNG.n"),
+        label("vss", at = "DUT.vss"),
+        label("vss", at = "LOAD.n"),
+    ],
     doc = """
         One switch held on, the other off, both gates at gate: the high side at ground, through MP
         from vdd, or the low side at the supply, through MN from vss, which then holds lx below it.
@@ -39,20 +46,9 @@ conducting = fixture(
 )
 
 converter = fixture(
-    drawing = r"""
-   [vdd]     [pg]      [ng]      [lx]      [lxl]     [out]     [out]
-     |         |         |         |         |         |         |
-     p         p         p         p         a         a         a
-    VDD       VPG       VNG        VL        L         C         R
-     n         n         n         n         b         b         b
-     |         |         |         |         |         |         |
-   [vss]     [vss]     [vss]     [lxl]     [out]     [vss]     [vss]
-
-      DUT([pg] [ng] [lx] [vdd] [vss])
-""",
     ground = "vss",
     elements = {
-        "VDD": vsource(condition().vdd),
+        "VDD": vsource(condition().vdd, at = (4, 6)),
         "VPG": vsource(
             condition().vdd,
             transient = pulse(
@@ -64,6 +60,7 @@ converter = fixture(
                 width = high - edge,
                 period = period,
             ),
+            at = (4, 17),
             doc = "pg: high, MP off; low from its fall to its rise, MP on.",
         ),
         "VNG": vsource(
@@ -77,19 +74,49 @@ converter = fixture(
                 width = low - edge,
                 period = period,
             ),
+            at = (4, 26),
             doc = "ng: low, MN off; high from its rise to its fall, MN on.",
         ),
-        "DUT": dut(),
-        "VL": vsource(q("0 V"), doc = "The meter of the inductor's current."),
-        "L": inductor(r().inductor),
-        "C": capacitor(r().output_capacitor),
+        "DUT": dut(at = (27, 15)),
+        "VL": vsource(
+            q("0 V"),
+            at = (36, 15),
+            turn = 90,
+            doc = "The meter of the inductor's current.",
+        ),
+        "L": inductor(r().inductor, at = (46, 15), turn = 90),
+        "C": capacitor(r().output_capacitor, at = (54, 21)),
         "R": resistor(
             r().duty_cycle * condition().vdd / r().load_current,
+            at = (66, 21),
             doc = """
                 The load, which draws the load's current at the output that the duty cycle sets.
             """,
         ),
     },
+    wires = [
+        wire("pg", ["VPG.p", "DUT.pg"]),
+        wire("ng", ["VNG.p", y(22), x(20), "DUT.ng"]),
+        wire("lx", ["DUT.lx", "VL.p"]),
+        wire("lxl", ["VL.n", "L.a"]),
+        wire("out", ["L.b", "R.a"]),
+        wire("out", ["C.a", y(15)]),
+    ],
+    labels = [
+        label("pg", at = (14, 14), side = "top"),
+        label("ng", at = (14, 22), side = "bottom"),
+        label("lx", at = (32, 15), side = "top"),
+        label("lxl", at = (41, 15), side = "top"),
+        label("out", at = (60, 15), side = "top"),
+        label("vdd", at = "VDD.p"),
+        label("vdd", at = "DUT.vdd"),
+        label("vss", at = "VDD.n"),
+        label("vss", at = "VPG.n"),
+        label("vss", at = "VNG.n"),
+        label("vss", at = "DUT.vss"),
+        label("vss", at = "C.b"),
+        label("vss", at = "R.b"),
+    ],
     doc = """
         The converter around the stage: its gates driven apart, with the dead times between them,
         and lx into the inductor, through a meter of its current, then the output capacitor and the
