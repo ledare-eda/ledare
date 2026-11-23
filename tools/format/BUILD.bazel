@@ -165,6 +165,115 @@ py_test(
     ],
 )
 
+# Buildifier's lint warnings that its fix fixes: all of them but
+# integer-division, whose fix writes `a // b` for `a / b`. Ledare's Starlark
+# divides two ints to a float, `3 / 2` to 1.5, where `3 // 2` is 1,
+# so that fix would change what a script means, a layout's or a schematic's.
+# The check still warns of it, so that a script writes `float(a) / b` for a
+# true division, or `a // b` for a floor (procedural_layouts.md, "What it
+# reads"). buildifier_warnings_test holds the list to buildifier's own, less
+# that one, and that the fix leaves `/` alone.
+_FIX_WARNINGS = [
+    "allowed-symbol-load-locations",
+    "attr-applicable_licenses",
+    "attr-cfg",
+    "attr-license",
+    "attr-licenses",
+    "attr-non-empty",
+    "attr-output-default",
+    "attr-single-file",
+    "build-args-kwargs",
+    "bzl-visibility",
+    "confusing-name",
+    "constant-glob",
+    "ctx-actions",
+    "ctx-args",
+    "deprecated-function",
+    "depset-items",
+    "depset-iteration",
+    "depset-union",
+    "dict-concatenation",
+    "dict-method-named-arg",
+    "duplicated-name",
+    "filetype",
+    "function-docstring",
+    "function-docstring-args",
+    "function-docstring-header",
+    "function-docstring-return",
+    "git-repository",
+    "http-archive",
+    "keyword-positional-params",
+    "list-append",
+    "load",
+    "make-location",
+    "module-docstring",
+    "name-conventions",
+    "native-android",
+    "native-build",
+    "native-cc-binary",
+    "native-cc-common",
+    "native-cc-debug-package-info",
+    "native-cc-fdo-prefetch-hints",
+    "native-cc-fdo-profile",
+    "native-cc-import",
+    "native-cc-info",
+    "native-cc-library",
+    "native-cc-memprof-profile",
+    "native-cc-objc-import",
+    "native-cc-objc-library",
+    "native-cc-propeller-optimize",
+    "native-cc-proto",
+    "native-cc-shared-library",
+    "native-cc-shared-library-hint-info",
+    "native-cc-shared-library-info",
+    "native-cc-test",
+    "native-cc-toolchain",
+    "native-cc-toolchain-suite",
+    "native-java-binary",
+    "native-java-common",
+    "native-java-import",
+    "native-java-info",
+    "native-java-library",
+    "native-java-lite-proto",
+    "native-java-package-config",
+    "native-java-plugin",
+    "native-java-plugin-info",
+    "native-java-proto",
+    "native-java-runtime",
+    "native-java-test",
+    "native-java-toolchain",
+    "native-package",
+    "native-proto",
+    "native-proto-common",
+    "native-proto-info",
+    "native-proto-lang-toolchain",
+    "native-proto-lang-toolchain-info",
+    "native-py",
+    "native-sh-binary",
+    "native-sh-library",
+    "native-sh-test",
+    "no-effect",
+    "output-group",
+    "overly-nested-depset",
+    "package-name",
+    "package-on-top",
+    "positional-args",
+    "print",
+    "provider-params",
+    "redefined-variable",
+    "repository-name",
+    "return-value",
+    "rule-impl-return",
+    "skylark-comment",
+    "skylark-docstring",
+    "string-iteration",
+    "uninitialized",
+    "unnamed-macro",
+    "unreachable",
+    "unsorted-dict-items",
+    "unused-variable",
+]
+
 # rules_lint's language dispatch does not include .txtpb, .stk, .schi or .bench files,
 # and gives .spec files to Python's, which ruff_format leaves to spec_format. C and C++
 # are formatted by the pinned clang-format, in Google's style (//:.clang-format).
@@ -195,12 +304,37 @@ format_multirun(
         "-mode=check",
         "-warnings=all",
     ],
-    # The check's lint warnings, fixed where buildifier can fix them.
+    # The check's lint warnings, fixed where buildifier can fix them, but
+    # integer-division (_FIX_WARNINGS).
     starlark_fix_args = [
         "-lint=fix",
         "-mode=fix",
-        "-warnings=all",
+        "-warnings=" + ",".join(_FIX_WARNINGS),
     ],
+)
+
+# `//:format`'s own Starlark fix leaves `/` in a script as it is, and its
+# check warns of it, through the targets that `//:format` and
+# `//:format.check` run; and the fix's warnings are buildifier's own, all but
+# integer-division. Small: three runs of buildifier.
+py_test(
+    name = "buildifier_warnings_test",
+    size = "small",
+    srcs = ["buildifier_warnings_test.py"],
+    args = [
+        "--buildifier=$(rlocationpath @buildifier_prebuilt//:buildifier)",
+        "--fix-warnings=" + ",".join(_FIX_WARNINGS),
+    ],
+    data = [
+        ":code_format_Starlark_with_buildifier",
+        ":code_format_Starlark_with_buildifier.check",
+        "@buildifier_prebuilt//:buildifier",
+    ],
+    env = {
+        "STARLARK_CHECK_RUNFILE": "$(rlocationpath :code_format_Starlark_with_buildifier.check)",
+        "STARLARK_FORMAT_RUNFILE": "$(rlocationpath :code_format_Starlark_with_buildifier)",
+    },
+    deps = ["@rules_python//python/runfiles"],
 )
 
 py_test(
