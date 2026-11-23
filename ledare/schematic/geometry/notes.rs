@@ -10,6 +10,7 @@ use scene_rust_proto::ledare::schematic::{self as scene_proto, LabelKind, StyleN
 use crate::check::{CheckedScene, ResolvedLabelKind};
 use crate::coords::{Direction, FloatBox, GridBox, GridPoint, TextAnchor, Turn};
 use crate::input::{DeviceKind, PartKind, PortRole, SourceSpan, WireStep};
+use crate::symbols::passive_text_artwork_extent;
 use crate::wire::Segment;
 
 /// Fixed character width in grid steps used by `TEXT_OVERFLOW` and provisional
@@ -32,6 +33,15 @@ const PART_LINE_STEP_COMPACT_GRID: f64 = 0.56;
 /// Horizontal padding (in grid steps) between a symbol's box edge and its
 /// provisional part text block.
 const PART_TEXT_PAD_GRID: f64 = 0.28;
+
+/// Uniform clearance (in grid steps) between a 2-terminal passive or ideal
+/// source symbol's artwork extent and its default part text block.
+const PASSIVE_TEXT_CLEARANCE_GRID: f64 = 0.35;
+
+/// Minimum clearance (in grid steps) between a 2-terminal passive or ideal
+/// source symbol's artwork extent and the inner edge of its effective text
+/// room when shifting text toward the symbol.
+const PASSIVE_TEXT_MIN_CLEARANCE_GRID: f64 = 0.20;
 
 /// Horizontal offset (in grid steps) separating a left/right net label's text
 /// anchor from its attachment point.
@@ -103,6 +113,10 @@ pub struct PartPinLabel {
     /// horizontal elbow along `pin_dir` before turning upright (matching
     /// `SceneLabel.elbow`).
     pub elbow: bool,
+    /// `true` when this label is attached directly to a pin of the part being
+    /// laid out (used to restrict side-room bulk-elbow band shifting to the
+    /// part's own side pins rather than neighboring parts' pins).
+    pub own_pin: bool,
     /// `Some(b)` with `b != at` when this obstacle represents a finite
     /// orthogonal wire segment `at..b` intersecting `text_room`; `Some(at)`
     /// when it represents an upward semicircular crossing bridge of radius
@@ -197,14 +211,106 @@ pub fn vertical_wire_room_entry(
     }
 }
 
+/// Resolves the canonical outward direction of a label consistently across
+/// obstacle collection, part-text layout, and SVG rendering.
+///
+/// Supply labels always draw upward, ground labels always draw downward, and
+/// net labels use their explicit `side`, then their attached `pin_dir`,
+/// defaulting to [`Direction::Right`] when neither is specified.
+pub const fn effective_label_side(
+    kind: LabelKind,
+    side: Option<Direction>,
+    pin_dir: Option<Direction>,
+) -> Direction {
+    match kind {
+        LabelKind::SUPPLY => Direction::Up,
+        LabelKind::GROUND => Direction::Down,
+        LabelKind::NET | LabelKind::LABEL_KIND_UNSPECIFIED => match side {
+            Some(d) => d,
+            None => match pin_dir {
+                Some(d) => d,
+                None => Direction::Right,
+            },
+        },
+    }
+}
+
+/// Computes the effective floating-point text room for `symbol_id`.
+///
+/// The three outer edges always match `text_room`. For narrow built-in
+/// 2-terminal passive symbols whose default `0.35`-step artwork clearance sits
+/// inside the integer box boundary (`device:resistor_2t`,
+/// `device:ideal_resistor`, `device:diode`, `device:inductor`), the box-facing
+/// edge extends inward to `center ± (ext + 0.20)` so text stays inside the
+/// effective room while remaining at least `0.20` grid steps clear of the
+/// symbol artwork. For wider symbols (`device:capacitor`, `device:vsource`,
+/// `device:isource`) and all non-passive symbols, the box-facing edge stays at
+/// `text_room`'s integer boundary.
+pub fn part_text_room_for_symbol(
+    symbol_id: &str,
+    part_box: GridBox,
+    text_room: GridBox,
+) -> FloatBox {
+    let mut eff = FloatBox::new(
+        f64::from(text_room.min_x),
+        f64::from(text_room.min_y),
+        f64::from(text_room.max_x),
+        f64::from(text_room.max_y),
+    );
+    let Some(ext) = passive_text_artwork_extent(symbol_id) else {
+        return eff;
+    };
+    let inner_dist = if ext + PASSIVE_TEXT_CLEARANCE_GRID >= 1.0 {
+        1.0
+    } else {
+        ext + PASSIVE_TEXT_MIN_CLEARANCE_GRID
+    };
+    let is_right = text_room.min_x >= part_box.max_x;
+    let is_left = text_room.max_x <= part_box.min_x;
+    let is_above = !is_right && !is_left && text_room.max_y <= part_box.min_y;
+    let is_below = !is_right && !is_left && text_room.min_y >= part_box.max_y;
+
+    if is_right && text_room.min_x == part_box.max_x && part_box.width() == 2 {
+        let center_x = (f64::from(part_box.min_x) + f64::from(part_box.max_x)) * 0.5;
+        eff.min_x = center_x + inner_dist;
+    } else if is_left && text_room.max_x == part_box.min_x && part_box.width() == 2 {
+        let center_x = (f64::from(part_box.min_x) + f64::from(part_box.max_x)) * 0.5;
+        eff.max_x = center_x - inner_dist;
+    } else if is_above && text_room.max_y == part_box.min_y && part_box.height() == 2 {
+        let center_y = (f64::from(part_box.min_y) + f64::from(part_box.max_y)) * 0.5;
+        eff.max_y = center_y - inner_dist;
+    } else if is_below && text_room.min_y == part_box.max_y && part_box.height() == 2 {
+        let center_y = (f64::from(part_box.min_y) + f64::from(part_box.max_y)) * 0.5;
+        eff.min_y = center_y + inner_dist;
+    }
+    eff
+}
+
 /// Computes the canonical upright placement and provisional bounding boxes for
 /// each non-empty line of part text inside `text_room`, avoiding labels and
 /// vertical wires attached to the part's own pins (such as a MOSFET bulk
 /// `vdd`/`vss` elbow or an instance's top `vdd` supply bar or rail wire).
 ///
+/// Convenience wrapper around [`layout_part_text_for_symbol`] with no
+/// symbol-specific artwork offset.
+pub fn layout_part_text(
+    part_box: GridBox,
+    text_room: GridBox,
+    lines: &[&str],
+    attached_labels: &[PartPinLabel],
+) -> Vec<PartTextLine> {
+    layout_part_text_for_symbol("", part_box, text_room, lines, attached_labels)
+}
+
+/// Computes the canonical upright placement and provisional bounding boxes for
+/// each non-empty line of part text for `symbol_id` inside its effective text
+/// room ([`part_text_room_for_symbol`]), avoiding labels, wires, and crossing
+/// bridges touching the room.
+///
 /// Both `TEXT_OVER_WIRE` / `TEXT_OVERFLOW` and the SVG renderer call this exact
 /// function so style checks cover the drawing the user sees.
-pub fn layout_part_text(
+pub fn layout_part_text_for_symbol(
+    symbol_id: &str,
     part_box: GridBox,
     text_room: GridBox,
     lines: &[&str],
@@ -220,20 +326,35 @@ pub fn layout_part_text(
     let is_above = !is_right && !is_left && text_room.max_y <= part_box.min_y;
     let is_below = !is_right && !is_left && text_room.min_y >= part_box.max_y;
 
+    let passive_ext = passive_text_artwork_extent(symbol_id);
+    let eff_room = part_text_room_for_symbol(symbol_id, part_box, text_room);
+
     let n = non_empty.len() as f64;
     let half_h = TEXT_LINE_HEIGHT_GRID * 0.5;
 
     let (x, anchor, first_y, line_step) = if is_right || is_left {
         let (x, anchor) = if is_right {
-            (
-                f64::from(text_room.min_x) + PART_TEXT_PAD_GRID,
-                TextAnchor::Start,
-            )
+            let x = if let Some(ext) = passive_ext
+                && text_room.min_x == part_box.max_x
+                && part_box.width() == 2
+            {
+                let center_x = (f64::from(part_box.min_x) + f64::from(part_box.max_x)) * 0.5;
+                center_x + ext + PASSIVE_TEXT_CLEARANCE_GRID
+            } else {
+                f64::from(text_room.min_x) + PART_TEXT_PAD_GRID
+            };
+            (x, TextAnchor::Start)
         } else {
-            (
-                f64::from(text_room.max_x) - PART_TEXT_PAD_GRID,
-                TextAnchor::End,
-            )
+            let x = if let Some(ext) = passive_ext
+                && text_room.max_x == part_box.min_x
+                && part_box.width() == 2
+            {
+                let center_x = (f64::from(part_box.min_x) + f64::from(part_box.max_x)) * 0.5;
+                center_x - ext - PASSIVE_TEXT_CLEARANCE_GRID
+            } else {
+                f64::from(text_room.max_x) - PART_TEXT_PAD_GRID
+            };
+            (x, TextAnchor::End)
         };
 
         // Check whether a label attached to this part enters this text_room
@@ -251,28 +372,50 @@ pub fn layout_part_text(
         let mut has_upper_obstacle = false;
         let mut has_lower_obstacle = false;
         let mut obstacle_y: Option<f64> = None;
+        let mut side_label_boxes: Vec<FloatBox> = Vec::new();
+        let mut side_wire_segments: Vec<(GridPoint, GridPoint)> = Vec::new();
+        let mut side_bridge_points: Vec<GridPoint> = Vec::new();
 
         for lbl in attached_labels {
-            if lbl.wire_end.is_some()
-                || lbl.at.x != boundary_x
-                || lbl.pin_dir != Some(expected_pin_dir)
-            {
+            if let Some(end) = lbl.wire_end {
+                if end == lbl.at {
+                    side_bridge_points.push(lbl.at);
+                } else if eff_room.intersects_segment(lbl.at, end) {
+                    side_wire_segments.push((lbl.at, end));
+                }
                 continue;
             }
-            let ay = f64::from(lbl.at.y);
-            match lbl.kind {
-                LabelKind::SUPPLY => {
-                    has_upper_obstacle = true;
-                    obstacle_y = Some(ay);
+            if lbl.own_pin
+                && lbl.at.x == boundary_x
+                && lbl.pin_dir == Some(expected_pin_dir)
+                && lbl.at.y >= text_room.min_y
+                && lbl.at.y <= text_room.max_y
+            {
+                let ay = f64::from(lbl.at.y);
+                match lbl.kind {
+                    LabelKind::SUPPLY => {
+                        has_upper_obstacle = true;
+                        obstacle_y = Some(ay);
+                    }
+                    LabelKind::GROUND => {
+                        has_lower_obstacle = true;
+                        obstacle_y = Some(ay);
+                    }
+                    LabelKind::NET | LabelKind::LABEL_KIND_UNSPECIFIED => {
+                        has_lower_obstacle = true;
+                        obstacle_y = Some(ay - 0.2);
+                    }
                 }
-                LabelKind::GROUND => {
-                    has_lower_obstacle = true;
-                    obstacle_y = Some(ay);
-                }
-                LabelKind::NET | LabelKind::LABEL_KIND_UNSPECIFIED => {
-                    has_lower_obstacle = true;
-                    obstacle_y = Some(ay - 0.2);
-                }
+                continue;
+            }
+            let dir = effective_label_side(lbl.kind, lbl.side, lbl.pin_dir);
+            let lb =
+                layout_label_for_len(lbl.at, lbl.text_len, lbl.kind, dir, lbl.pin_dir, lbl.elbow)
+                    .bounds;
+            let ov_x = lb.max_x.min(eff_room.max_x) - lb.min_x.max(eff_room.min_x);
+            let ov_y = lb.max_y.min(eff_room.max_y) - lb.min_y.max(eff_room.min_y);
+            if ov_x > 1e-9 && ov_y > 1e-9 {
+                side_label_boxes.push(lb);
             }
         }
 
@@ -295,34 +438,444 @@ pub fn layout_part_text(
                 ),
             };
 
-        let cy = (band_min_y + band_max_y) * 0.5;
-        let first_y = cy - (n - 1.0) * line_step * 0.5;
-        (x, anchor, first_y, line_step)
+        let default_cy = (band_min_y + band_max_y) * 0.5;
+        let line_widths: Vec<f64> = non_empty
+            .iter()
+            .map(|line| (line.chars().count() as f64) * CHAR_WIDTH_GRID)
+            .collect();
+        let line_x_span = |cx: f64, w: f64| -> (f64, f64) {
+            match anchor {
+                TextAnchor::Start => (cx, cx + w),
+                TextAnchor::End => (cx - w, cx),
+                TextAnchor::Middle => (cx - w * 0.5, cx + w * 0.5),
+            }
+        };
+
+        let default_hits_label = !side_label_boxes.is_empty()
+            && line_widths.iter().enumerate().any(|(i, &w)| {
+                let (min_x, max_x) = line_x_span(x, w);
+                let y = default_cy + ((i as f64) - (n - 1.0) * 0.5) * line_step;
+                let min_y = y - half_h;
+                let max_y = y + half_h;
+                side_label_boxes.iter().any(|ob| {
+                    let ox = max_x.min(ob.max_x) - min_x.max(ob.min_x);
+                    let oy = max_y.min(ob.max_y) - min_y.max(ob.min_y);
+                    ox > 1e-9 && oy > 1e-9
+                })
+            });
+        let default_hits_wire_or_bridge = passive_ext.is_some()
+            && (!side_wire_segments.is_empty() || !side_bridge_points.is_empty())
+            && line_widths.iter().enumerate().any(|(i, &w)| {
+                let (min_x, max_x) = line_x_span(x, w);
+                let y = default_cy + ((i as f64) - (n - 1.0) * 0.5) * line_step;
+                let lb = FloatBox::new(min_x, y - half_h, max_x, y + half_h);
+                side_wire_segments
+                    .iter()
+                    .any(|&(a, b)| lb.intersects_segment(a, b))
+                    || side_bridge_points
+                        .iter()
+                        .any(|&bp| box_intersects_bridge_arc(lb, bp, WIRE_BRIDGE_RADIUS_GRID))
+            });
+
+        let (final_x, final_cy) = if !default_hits_label && !default_hits_wire_or_bridge {
+            (x, default_cy)
+        } else {
+            let total_h = (n - 1.0) * line_step + TEXT_LINE_HEIGHT_GRID;
+            let max_line_w = line_widths.iter().copied().fold(0.0_f64, f64::max);
+            let cy_lo = band_min_y + total_h * 0.5;
+            let cy_hi = band_max_y - total_h * 0.5;
+
+            let score_side = |cx: f64,
+                              cy: f64,
+                              shifted: usize|
+             -> (usize, usize, usize, usize, usize, i64, i64) {
+                let mut overflows = 0usize;
+                let line_boxes: Vec<FloatBox> = line_widths
+                    .iter()
+                    .enumerate()
+                    .map(|(i, &w)| {
+                        let (min_x, max_x) = line_x_span(cx, w);
+                        let y = cy + ((i as f64) - (n - 1.0) * 0.5) * line_step;
+                        let b = FloatBox::new(min_x, y - half_h, max_x, y + half_h);
+                        if b.min_x < eff_room.min_x - 1e-9
+                            || b.max_x > eff_room.max_x + 1e-9
+                            || b.min_y < band_min_y - 1e-9
+                            || b.max_y > band_max_y + 1e-9
+                        {
+                            overflows = 1;
+                        }
+                        b
+                    })
+                    .collect();
+
+                let mut wire_crossings = 0usize;
+                let mut wire_near_hits = 0usize;
+                let mut overlap = 0.0_f64;
+                for &(a, b) in &side_wire_segments {
+                    if line_boxes.iter().any(|lb| lb.intersects_segment(a, b)) {
+                        wire_crossings += 1;
+                    }
+                    let mut hit_near = false;
+                    for lb in &line_boxes {
+                        let pad = FloatBox::new(
+                            lb.min_x - 0.10,
+                            lb.min_y - 0.10,
+                            lb.max_x + 0.10,
+                            lb.max_y + 0.10,
+                        );
+                        if pad.intersects_segment(a, b) {
+                            hit_near = true;
+                            if a.x == b.x {
+                                let ox = f64::from(a.x);
+                                overlap +=
+                                    (lb.max_x.min(ox + 0.10) - lb.min_x.max(ox - 0.10)).max(0.0);
+                            } else {
+                                let oy = f64::from(a.y);
+                                overlap +=
+                                    (lb.max_y.min(oy + 0.10) - lb.min_y.max(oy - 0.10)).max(0.0);
+                            }
+                        }
+                    }
+                    if hit_near {
+                        wire_near_hits += 1;
+                    }
+                }
+
+                let near_bridge_r = WIRE_BRIDGE_RADIUS_GRID + 0.10;
+                for &bp in &side_bridge_points {
+                    if line_boxes
+                        .iter()
+                        .any(|lb| box_intersects_bridge_arc(*lb, bp, WIRE_BRIDGE_RADIUS_GRID))
+                    {
+                        wire_crossings += 1;
+                    }
+                    let mut hit_near = false;
+                    let bx = f64::from(bp.x);
+                    let by = f64::from(bp.y);
+                    for lb in &line_boxes {
+                        if box_intersects_bridge_arc(*lb, bp, near_bridge_r) {
+                            hit_near = true;
+                            let top_y = lb.max_y.min(by);
+                            let nx = bx.clamp(lb.min_x, lb.max_x);
+                            let ny = by.clamp(lb.min_y, top_y);
+                            let dist = ((nx - bx).powi(2) + (ny - by).powi(2)).sqrt();
+                            overlap += (near_bridge_r - dist).max(0.0);
+                        }
+                    }
+                    if hit_near {
+                        wire_near_hits += 1;
+                    }
+                }
+
+                let mut label_hits = 0usize;
+                for &ob in &side_label_boxes {
+                    let mut hit_lbl = false;
+                    for lb in &line_boxes {
+                        let ov_x = lb.max_x.min(ob.max_x) - lb.min_x.max(ob.min_x);
+                        let ov_y = lb.max_y.min(ob.max_y) - lb.min_y.max(ob.min_y);
+                        if ov_x > 1e-9 && ov_y > 1e-9 {
+                            hit_lbl = true;
+                            overlap += ov_x * ov_y;
+                        }
+                    }
+                    if hit_lbl {
+                        label_hits += 1;
+                    }
+                }
+
+                let dist = ((cx - x).abs() + (cy - default_cy).abs()) * 1000.0;
+                (
+                    overflows,
+                    wire_crossings,
+                    label_hits,
+                    shifted,
+                    wire_near_hits,
+                    (overlap * 1000.0).round() as i64,
+                    dist.round() as i64,
+                )
+            };
+
+            let mut cand_xs: Vec<f64> = vec![x];
+            let mut push_cx = |cx: f64| {
+                let fits = if is_right {
+                    cx >= eff_room.min_x - 1e-9 && cx + max_line_w <= eff_room.max_x + 1e-9
+                } else {
+                    cx <= eff_room.max_x + 1e-9 && cx - max_line_w >= eff_room.min_x - 1e-9
+                };
+                if fits && !cand_xs.iter().any(|&prev| (prev - cx).abs() <= 1e-9) {
+                    cand_xs.push(cx);
+                }
+            };
+
+            // Collect all sorted horizontal obstacle breakpoints clamped to
+            // `[eff_room.min_x, eff_room.max_x]` so any feasible gap `(lo, hi)`
+            // wider than a line width `w` yields exact gap-centered, padded,
+            // and flush horizontal anchor candidates.
+            let mut x_breaks: Vec<f64> = vec![eff_room.min_x, eff_room.max_x];
+            let clamp_x = |v: f64| v.clamp(eff_room.min_x, eff_room.max_x);
+            for &ob in &side_label_boxes {
+                x_breaks.push(clamp_x(ob.min_x));
+                x_breaks.push(clamp_x(ob.max_x));
+            }
+            for &(a, b) in &side_wire_segments {
+                x_breaks.push(clamp_x(f64::from(a.x.min(b.x))));
+                x_breaks.push(clamp_x(f64::from(a.x.max(b.x))));
+            }
+            for &bp in &side_bridge_points {
+                let bx = f64::from(bp.x);
+                x_breaks.push(clamp_x(bx - WIRE_BRIDGE_RADIUS_GRID));
+                x_breaks.push(clamp_x(bx + WIRE_BRIDGE_RADIUS_GRID));
+            }
+            x_breaks.sort_by(f64::total_cmp);
+            x_breaks.dedup_by(|a, b| (*a - *b).abs() <= 1e-9);
+
+            let mut unique_widths: Vec<f64> = Vec::with_capacity(line_widths.len());
+            for &w in &line_widths {
+                if !unique_widths.iter().any(|&prev| (prev - w).abs() <= 1e-9) {
+                    unique_widths.push(w);
+                }
+            }
+
+            if is_right {
+                push_cx(eff_room.min_x);
+                for i in 0..x_breaks.len() {
+                    let lo = x_breaks[i];
+                    for &hi in &x_breaks[(i + 1)..] {
+                        let gap = hi - lo;
+                        for &w in &unique_widths {
+                            if gap > w + 1e-9 {
+                                push_cx((lo + hi - w) * 0.5);
+                                push_cx(hi - w);
+                                let pad15 = (lo + 0.15).min(hi - w);
+                                if pad15 > lo + 1e-9 {
+                                    push_cx(pad15);
+                                }
+                                let pad10 = (lo + 0.10).min(hi - w);
+                                if pad10 > lo + 1e-9 {
+                                    push_cx(pad10);
+                                }
+                                if hi - w - 0.15 > lo + 1e-9 {
+                                    push_cx(hi - w - 0.15);
+                                }
+                                if hi - w - 0.10 > lo + 1e-9 {
+                                    push_cx(hi - w - 0.10);
+                                }
+                            }
+                        }
+                    }
+                }
+                for &ob in &side_label_boxes {
+                    push_cx(ob.max_x + 0.10);
+                    push_cx((ob.min_x - 0.10 - max_line_w).max(eff_room.min_x));
+                }
+                for &(a, b) in &side_wire_segments {
+                    let seg_min_x = f64::from(a.x.min(b.x));
+                    let seg_max_x = f64::from(a.x.max(b.x));
+                    push_cx(seg_max_x + 0.15);
+                    push_cx(seg_max_x + 0.10);
+                    push_cx((seg_min_x - 0.15 - max_line_w).max(eff_room.min_x));
+                }
+                for &bp in &side_bridge_points {
+                    let bx = f64::from(bp.x);
+                    push_cx(bx + WIRE_BRIDGE_RADIUS_GRID + 0.15);
+                    push_cx(bx + WIRE_BRIDGE_RADIUS_GRID + 0.10);
+                    push_cx((bx - WIRE_BRIDGE_RADIUS_GRID - 0.15 - max_line_w).max(eff_room.min_x));
+                }
+            } else {
+                push_cx(eff_room.max_x);
+                for i in 0..x_breaks.len() {
+                    let lo = x_breaks[i];
+                    for &hi in &x_breaks[(i + 1)..] {
+                        let gap = hi - lo;
+                        for &w in &unique_widths {
+                            if gap > w + 1e-9 {
+                                push_cx((lo + hi + w) * 0.5);
+                                push_cx(lo + w);
+                                let pad15 = (hi - 0.15).max(lo + w);
+                                if pad15 < hi - 1e-9 {
+                                    push_cx(pad15);
+                                }
+                                let pad10 = (hi - 0.10).max(lo + w);
+                                if pad10 < hi - 1e-9 {
+                                    push_cx(pad10);
+                                }
+                                if lo + w + 0.15 < hi - 1e-9 {
+                                    push_cx(lo + w + 0.15);
+                                }
+                                if lo + w + 0.10 < hi - 1e-9 {
+                                    push_cx(lo + w + 0.10);
+                                }
+                            }
+                        }
+                    }
+                }
+                for &ob in &side_label_boxes {
+                    push_cx(ob.min_x - 0.10);
+                    push_cx((ob.max_x + 0.10 + max_line_w).min(eff_room.max_x));
+                }
+                for &(a, b) in &side_wire_segments {
+                    let seg_min_x = f64::from(a.x.min(b.x));
+                    let seg_max_x = f64::from(a.x.max(b.x));
+                    push_cx(seg_min_x - 0.15);
+                    push_cx(seg_min_x - 0.10);
+                    push_cx((seg_max_x + 0.15 + max_line_w).min(eff_room.max_x));
+                }
+                for &bp in &side_bridge_points {
+                    let bx = f64::from(bp.x);
+                    push_cx(bx - WIRE_BRIDGE_RADIUS_GRID - 0.15);
+                    push_cx(bx - WIRE_BRIDGE_RADIUS_GRID - 0.10);
+                    push_cx((bx + WIRE_BRIDGE_RADIUS_GRID + 0.15 + max_line_w).min(eff_room.max_x));
+                }
+            }
+
+            let mut best_score = score_side(x, default_cy, 0);
+            let mut best_pos = (x, default_cy);
+
+            for cx in cand_xs {
+                let mut cand_cys: Vec<f64> = vec![default_cy];
+                let mut hard_forbidden: Vec<(f64, f64)> = Vec::new();
+                let mut padded_forbidden: Vec<(f64, f64)> = Vec::new();
+
+                for &ob in &side_label_boxes {
+                    for (i, &w) in line_widths.iter().enumerate() {
+                        let (lx_min, lx_max) = line_x_span(cx, w);
+                        if lx_max.min(ob.max_x) - lx_min.max(ob.min_x) <= 1e-9 {
+                            continue;
+                        }
+                        let y_offset = ((i as f64) - (n - 1.0) * 0.5) * line_step;
+                        cand_cys.push((ob.min_y - 0.25) - half_h - y_offset);
+                        cand_cys.push((ob.max_y + 0.25) + half_h - y_offset);
+                        let interval = (ob.min_y - half_h - y_offset, ob.max_y + half_h - y_offset);
+                        hard_forbidden.push(interval);
+                        padded_forbidden.push(interval);
+                    }
+                }
+
+                for &(a, b) in &side_wire_segments {
+                    let seg_min_x = f64::from(a.x.min(b.x));
+                    let seg_max_x = f64::from(a.x.max(b.x));
+                    let seg_min_y = f64::from(a.y.min(b.y));
+                    let seg_max_y = f64::from(a.y.max(b.y));
+                    for (i, &w) in line_widths.iter().enumerate() {
+                        let (lx_min, lx_max) = line_x_span(cx, w);
+                        let y_offset = ((i as f64) - (n - 1.0) * 0.5) * line_step;
+                        if lx_max >= seg_min_x - 1e-9 && lx_min <= seg_max_x + 1e-9 {
+                            hard_forbidden.push((
+                                seg_min_y - half_h - y_offset,
+                                seg_max_y + half_h - y_offset,
+                            ));
+                        }
+                        if lx_max >= seg_min_x - 0.10 - 1e-9 && lx_min <= seg_max_x + 0.10 + 1e-9 {
+                            padded_forbidden.push((
+                                seg_min_y - half_h - 0.10 - y_offset,
+                                seg_max_y + half_h + 0.10 - y_offset,
+                            ));
+                        }
+                    }
+                }
+
+                let near_bridge_r = WIRE_BRIDGE_RADIUS_GRID + 0.10;
+                for &bp in &side_bridge_points {
+                    let bx = f64::from(bp.x);
+                    let by = f64::from(bp.y);
+                    for (i, &w) in line_widths.iter().enumerate() {
+                        let (lx_min, lx_max) = line_x_span(cx, w);
+                        let dx = (bx - bx.clamp(lx_min, lx_max)).abs();
+                        let y_offset = ((i as f64) - (n - 1.0) * 0.5) * line_step;
+                        if dx <= WIRE_BRIDGE_RADIUS_GRID {
+                            let dy_max = (WIRE_BRIDGE_RADIUS_GRID * WIRE_BRIDGE_RADIUS_GRID
+                                - dx * dx)
+                                .max(0.0)
+                                .sqrt();
+                            hard_forbidden
+                                .push((by - dy_max - half_h - y_offset, by + half_h - y_offset));
+                        }
+                        if dx <= near_bridge_r {
+                            let dy_max = (near_bridge_r * near_bridge_r - dx * dx).max(0.0).sqrt();
+                            padded_forbidden
+                                .push((by - dy_max - half_h - y_offset, by + half_h - y_offset));
+                        }
+                    }
+                }
+
+                let push_gap_centers = |mut intervals: Vec<(f64, f64)>, out: &mut Vec<f64>| {
+                    if cy_lo > cy_hi + 1e-9 {
+                        return;
+                    }
+                    intervals.sort_by(|a, b| a.0.total_cmp(&b.0));
+                    let mut cursor = cy_lo;
+                    for (lo, hi) in intervals {
+                        if lo > cursor + 1e-9 {
+                            let gap_hi = lo.min(cy_hi);
+                            if gap_hi >= cursor - 1e-9 {
+                                out.push((cursor + gap_hi) * 0.5);
+                            }
+                        }
+                        if hi > cursor {
+                            cursor = hi;
+                        }
+                        if cursor > cy_hi + 1e-9 {
+                            break;
+                        }
+                    }
+                    if cursor <= cy_hi + 1e-9 {
+                        out.push((cursor + cy_hi) * 0.5);
+                    }
+                };
+
+                let mut cell_stops: Vec<f64> = Vec::new();
+                if cy_lo <= cy_hi + 1e-9 {
+                    cell_stops.push(cy_lo);
+                    cell_stops.push(cy_hi);
+                    for &(lo, hi) in hard_forbidden.iter().chain(&padded_forbidden) {
+                        cell_stops.push(lo.clamp(cy_lo, cy_hi));
+                        cell_stops.push(hi.clamp(cy_lo, cy_hi));
+                    }
+                    cell_stops.sort_by(f64::total_cmp);
+                }
+
+                push_gap_centers(padded_forbidden, &mut cand_cys);
+                push_gap_centers(hard_forbidden, &mut cand_cys);
+                if cy_lo <= cy_hi + 1e-9 {
+                    cand_cys.push(cy_lo);
+                    cand_cys.push(cy_hi);
+                    for pair in cell_stops.windows(2) {
+                        if pair[1] - pair[0] > 1e-9 {
+                            cand_cys.push((pair[0] + pair[1]) * 0.5);
+                        }
+                    }
+                }
+
+                for cand_cy in cand_cys {
+                    if cand_cy >= cy_lo - 1e-9 && cand_cy <= cy_hi + 1e-9 {
+                        let shifted = usize::from(
+                            (cx - x).abs() > 1e-9 || (cand_cy - default_cy).abs() > 1e-9,
+                        );
+                        let sc = score_side(cx, cand_cy, shifted);
+                        if sc < best_score {
+                            best_score = sc;
+                            best_pos = (cx, cand_cy);
+                        }
+                    }
+                }
+            }
+
+            best_pos
+        };
+
+        let first_y = final_cy - (n - 1.0) * line_step * 0.5;
+        (final_x, anchor, first_y, line_step)
     } else {
         // Text room above or below the symbol (instances, or 90°/270° rotated
         // devices).
         let room_cx = (f64::from(text_room.min_x) + f64::from(text_room.max_x)) * 0.5;
-        let boundary_y = if is_above {
-            Some(text_room.max_y)
-        } else if is_below {
-            Some(text_room.min_y)
-        } else {
-            None
-        };
-
-        let expected_dir = if is_above {
-            Some(Direction::Up)
-        } else if is_below {
-            Some(Direction::Down)
-        } else {
-            None
-        };
 
         // Collect finite orthogonal wire segments, upward crossing bridges
-        // intersecting `text_room`, and boundary labels whose resolved
-        // `layout_label_for_len` bounds intrude vertically into `text_room`.
-        // Every candidate placement (unshifted or vertically shifted) is then
-        // scored against these exact 2D shapes.
+        // intersecting `text_room`, and scene labels whose resolved
+        // `layout_label_for_len` bounds overlap `eff_room` (including side-pin
+        // supply/ground elbows and nearby wire-point labels). Every candidate
+        // placement (unshifted or vertically shifted) is then scored against
+        // these exact 2D shapes.
         let mut wire_segments: Vec<(GridPoint, GridPoint)> = Vec::new();
         let mut bridge_points: Vec<GridPoint> = Vec::new();
         let mut label_boxes: Vec<FloatBox> = Vec::new();
@@ -330,38 +883,19 @@ pub fn layout_part_text(
             if let Some(end) = lbl.wire_end {
                 if end == lbl.at {
                     bridge_points.push(lbl.at);
-                } else if segment_intersects_box(lbl.at, end, text_room) {
+                } else if eff_room.intersects_segment(lbl.at, end) {
                     wire_segments.push((lbl.at, end));
                 }
                 continue;
             }
-            let Some(by) = boundary_y else {
-                continue;
-            };
-            let effective_side = match lbl.kind {
-                LabelKind::SUPPLY => Some(Direction::Up),
-                LabelKind::GROUND => Some(Direction::Down),
-                LabelKind::NET | LabelKind::LABEL_KIND_UNSPECIFIED => lbl.side.or(lbl.pin_dir),
-            };
-            if lbl.at.y != by
-                || !expected_dir.is_none_or(|ed| effective_side.is_none_or(|d| d == ed))
-            {
-                continue;
-            }
-            if let Some(dir) = expected_dir {
-                let lb = layout_label_for_len(
-                    lbl.at,
-                    lbl.text_len,
-                    lbl.kind,
-                    dir,
-                    lbl.pin_dir,
-                    lbl.elbow,
-                )
-                .bounds;
-                if (is_below && lb.max_y > f64::from(by)) || (is_above && lb.min_y < f64::from(by))
-                {
-                    label_boxes.push(lb);
-                }
+            let dir = effective_label_side(lbl.kind, lbl.side, lbl.pin_dir);
+            let lb =
+                layout_label_for_len(lbl.at, lbl.text_len, lbl.kind, dir, lbl.pin_dir, lbl.elbow)
+                    .bounds;
+            let ov_x = lb.max_x.min(eff_room.max_x) - lb.min_x.max(eff_room.min_x);
+            let ov_y = lb.max_y.min(eff_room.max_y) - lb.min_y.max(eff_room.min_y);
+            if ov_x > 1e-9 && ov_y > 1e-9 {
+                label_boxes.push(lb);
             }
         }
 
@@ -370,8 +904,8 @@ pub fn layout_part_text(
             .map(|line| (line.chars().count() as f64) * CHAR_WIDTH_GRID)
             .collect();
         let max_line_w = line_widths.iter().copied().fold(0.0_f64, f64::max);
-        let room_min = f64::from(text_room.min_x);
-        let room_max = f64::from(text_room.max_x);
+        let room_min = eff_room.min_x;
+        let room_max = eff_room.max_x;
         let candidates = [
             (room_cx, TextAnchor::Middle),
             (room_min + 0.15, TextAnchor::Start),
@@ -379,15 +913,31 @@ pub fn layout_part_text(
         ];
 
         let total_h = (n - 1.0) * PART_LINE_STEP_GRID + TEXT_LINE_HEIGHT_GRID;
-        let room_min_y = f64::from(text_room.min_y);
-        let room_max_y = f64::from(text_room.max_y);
+        let room_min_y = eff_room.min_y;
+        let room_max_y = eff_room.max_y;
         let default_cy = if is_above {
-            let desired_bottom = room_max_y - 0.48;
+            let desired_bottom = if let Some(ext) = passive_ext
+                && text_room.max_y == part_box.min_y
+                && part_box.height() == 2
+            {
+                let center_y = (f64::from(part_box.min_y) + f64::from(part_box.max_y)) * 0.5;
+                center_y - ext - PASSIVE_TEXT_CLEARANCE_GRID
+            } else {
+                room_max_y - 0.48
+            };
             let desired_cy = desired_bottom - total_h * 0.5;
             let min_cy = room_min_y + total_h * 0.5 + 0.15;
             desired_cy.max(min_cy)
         } else if is_below {
-            let desired_top = room_min_y + 0.48;
+            let desired_top = if let Some(ext) = passive_ext
+                && text_room.min_y == part_box.max_y
+                && part_box.height() == 2
+            {
+                let center_y = (f64::from(part_box.min_y) + f64::from(part_box.max_y)) * 0.5;
+                center_y + ext + PASSIVE_TEXT_CLEARANCE_GRID
+            } else {
+                room_min_y + 0.48
+            };
             let desired_cy = desired_top + total_h * 0.5;
             let max_cy = room_max_y - total_h * 0.5 - 0.15;
             desired_cy.min(max_cy)
@@ -1482,16 +2032,24 @@ fn check_four_way_junctions(scene: &CheckedScene<'_>, notes: &mut Vec<scene_prot
     }
 }
 
-/// Collects the labels and vertically-wired pins attached to `part_idx`'s own
-/// pins so [`layout_part_text`] reproduces the exact avoidance shifts drawn by
-/// `schematic_svg` (including top/bottom rail wires leaving an instance's
-/// `text_room` boundary).
+/// Collects the labels, wires, and crossing bridges touching `part_idx`'s
+/// text room so [`layout_part_text_for_symbol`] reproduces the exact avoidance
+/// shifts drawn by `schematic_svg`.
+///
+/// Forwards every non-implicit scene label whose resolved bounds overlap
+/// `eff_room`, plus (for left/right side rooms) any label attached to
+/// `part_idx`'s own pins so boundary bulk-elbow avoidance remains unchanged.
 fn attached_pin_labels(
     scene: &CheckedScene<'_>,
     part_idx: usize,
     bridges: &BridgeIndex<'_>,
 ) -> Vec<PartPinLabel> {
     let part = &scene.parts[part_idx];
+    let room = part.text_room_world;
+    let is_right = room.min_x >= part.box_world.max_x;
+    let is_left = room.max_x <= part.box_world.min_x;
+    let eff_room = part_text_room_for_symbol(&part.symbol_id, part.box_world, room);
+
     let mut obstacles: Vec<PartPinLabel> = scene
         .labels
         .iter()
@@ -1499,22 +2057,34 @@ fn attached_pin_labels(
             if label.implicit {
                 return None;
             }
-            let pin_ref = label.pin.as_ref()?;
-            if pin_ref.part != part.name {
-                return None;
-            }
             let kind = match label.kind {
                 ResolvedLabelKind::Net => LabelKind::NET,
                 ResolvedLabelKind::Supply => LabelKind::SUPPLY,
                 ResolvedLabelKind::Ground => LabelKind::GROUND,
             };
+            let text_len = label.net.chars().count();
+            let dir = effective_label_side(kind, Some(label.side), label.pin_dir);
+            let lb =
+                layout_label_for_len(label.at, text_len, kind, dir, label.pin_dir, label.elbow)
+                    .bounds;
+            let ov_x = lb.max_x.min(eff_room.max_x) - lb.min_x.max(eff_room.min_x);
+            let ov_y = lb.max_y.min(eff_room.max_y) - lb.min_y.max(eff_room.min_y);
+            let own_pin = label
+                .pin
+                .as_ref()
+                .is_some_and(|pin_ref| pin_ref.part == part.name);
+            let is_own_side_pin = (is_right || is_left) && own_pin;
+            if !is_own_side_pin && (ov_x <= 1e-9 || ov_y <= 1e-9) {
+                return None;
+            }
             Some(PartPinLabel {
                 at: label.at,
                 pin_dir: label.pin_dir,
-                side: Some(label.side),
+                side: Some(dir),
                 kind,
-                text_len: label.net.chars().count(),
+                text_len,
                 elbow: label.elbow,
+                own_pin,
                 wire_end: None,
             })
         })
@@ -1530,6 +2100,7 @@ fn attached_pin_labels(
                     kind: LabelKind::NET,
                     text_len: 0,
                     elbow: false,
+                    own_pin: false,
                     wire_end: Some(s.b),
                 });
             }
@@ -1544,6 +2115,7 @@ fn attached_pin_labels(
             kind: LabelKind::NET,
             text_len: 0,
             elbow: false,
+            own_pin: false,
             wire_end: Some(bp),
         });
     }
@@ -1778,7 +2350,13 @@ fn check_text_over_wire(
             part_in.child_module.as_str(),
         );
         let attached = attached_pin_labels(scene, idx, bridges);
-        let placed = layout_part_text(part.box_world, part.text_room_world, &lines, &attached);
+        let placed = layout_part_text_for_symbol(
+            &part.symbol_id,
+            part.box_world,
+            part.text_room_world,
+            &lines,
+            &attached,
+        );
         if placed.is_empty() {
             continue;
         }
@@ -1862,11 +2440,12 @@ fn check_text_overflow(
 ) {
     for (idx, part) in scene.parts.iter().enumerate() {
         let room = part.text_room_world;
-        let room_min_x = f64::from(room.min_x);
-        let room_max_x = f64::from(room.max_x);
-        let room_min_y = f64::from(room.min_y);
-        let room_max_y = f64::from(room.max_y);
-        let room_width = room.width() as f64;
+        let eff_room = part_text_room_for_symbol(&part.symbol_id, part.box_world, room);
+        let room_min_x = eff_room.min_x;
+        let room_max_x = eff_room.max_x;
+        let room_min_y = eff_room.min_y;
+        let room_max_y = eff_room.max_y;
+        let room_width = eff_room.max_x - eff_room.min_x;
 
         let part_in = &scene.input.parts[idx];
         let shown_class = display_device_class(part.kind.as_str(), part_in.device_class.as_str());
@@ -1881,7 +2460,8 @@ fn check_text_overflow(
         .collect();
         let texts: Vec<&str> = entries.iter().map(|(_, text)| *text).collect();
         let attached = attached_pin_labels(scene, idx, bridges);
-        let placed = layout_part_text(part.box_world, room, &texts, &attached);
+        let placed =
+            layout_part_text_for_symbol(&part.symbol_id, part.box_world, room, &texts, &attached);
 
         for ((role, text), line) in entries.into_iter().zip(placed) {
             let lb = line.bounds;

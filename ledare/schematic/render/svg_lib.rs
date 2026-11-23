@@ -21,8 +21,9 @@ use scene_rust_proto::ledare::schematic::{
 };
 use schematic_geometry::{
     BridgeIndex, Direction, FloatBox, GridBox, GridPoint, LabelLayout, PartPinLabel, Point,
-    TextAnchor, Transform, Turn, WIRE_BRIDGE_RADIUS_GRID, display_device_class, layout_label,
-    layout_part_text, segment_intersects_box, validate_symbol,
+    TextAnchor, Transform, Turn, WIRE_BRIDGE_RADIUS_GRID, display_device_class,
+    effective_label_side, layout_label, layout_part_text_for_symbol, part_text_room_for_symbol,
+    segment_intersects_box, validate_symbol,
 };
 use symbol_rust_proto::ledare::schematic::{
     self as symbol_proto, Symbol, SymbolPin, path_segment, shape,
@@ -1145,9 +1146,9 @@ struct TextPlacement {
 }
 
 /// Computes crisp upright placements for a part's text lines inside its
-/// `text_room` by calling [`schematic_geometry::layout_part_text`], keeping the
-/// rendered positions identical to the boxes checked by `TEXT_OVER_WIRE` and
-/// `TEXT_OVERFLOW`.
+/// `text_room` by calling [`schematic_geometry::layout_part_text_for_symbol`],
+/// keeping the rendered positions identical to the boxes checked by
+/// `TEXT_OVER_WIRE` and `TEXT_OVERFLOW`.
 fn compute_part_text_placements(
     part: &ScenePart,
     labels: &[SceneLabel],
@@ -1181,34 +1182,41 @@ fn compute_part_text_placements(
         .map(GridBox::from_proto)
         .unwrap_or(part_box);
 
+    let is_right = room.min_x >= part_box.max_x;
+    let is_left = room.max_x <= part_box.min_x;
+    let eff_room = part_text_room_for_symbol(&part.symbol_id, part_box, room);
+
     let mut attached: Vec<PartPinLabel> = labels
         .iter()
         .filter_map(|lbl| {
-            let pin_ref = lbl.pin.as_option()?;
-            if pin_ref.part != part.name {
+            let at = lbl.at.as_option().map(GridPoint::from_proto)?;
+            let pin_dir = lbl.pin.as_option().and_then(|pin_ref| {
+                pin_dirs
+                    .get(&(pin_ref.part.as_str(), pin_ref.pin.as_str()))
+                    .copied()
+            });
+            let kind = lbl.kind.as_known().unwrap_or(LabelKind::NET);
+            let explicit_side = lbl.side.as_known().and_then(Direction::from_proto);
+            let dir = effective_label_side(kind, explicit_side, pin_dir);
+            let lb = layout_label(at, &lbl.net, kind, dir, pin_dir, lbl.elbow).bounds;
+            let ov_x = lb.max_x.min(eff_room.max_x) - lb.min_x.max(eff_room.min_x);
+            let ov_y = lb.max_y.min(eff_room.max_y) - lb.min_y.max(eff_room.min_y);
+            let own_pin = lbl
+                .pin
+                .as_option()
+                .is_some_and(|pin_ref| pin_ref.part == part.name);
+            let is_own_side_pin = (is_right || is_left) && own_pin;
+            if !is_own_side_pin && (ov_x <= 1e-9 || ov_y <= 1e-9) {
                 return None;
             }
-            let at = lbl.at.as_option().map(GridPoint::from_proto)?;
-            let pin_dir = pin_dirs
-                .get(&(pin_ref.part.as_str(), pin_ref.pin.as_str()))
-                .copied();
-            let kind = lbl.kind.as_known().unwrap_or(LabelKind::NET);
-            let side = lbl
-                .side
-                .as_known()
-                .and_then(Direction::from_proto)
-                .or(match kind {
-                    LabelKind::SUPPLY => Some(Direction::Up),
-                    LabelKind::GROUND => Some(Direction::Down),
-                    _ => pin_dir,
-                });
             Some(PartPinLabel {
                 at,
                 pin_dir,
-                side,
+                side: Some(dir),
                 kind,
                 text_len: lbl.net.chars().count(),
                 elbow: lbl.elbow,
+                own_pin,
                 wire_end: None,
             })
         })
@@ -1226,6 +1234,7 @@ fn compute_part_text_placements(
                     kind: LabelKind::NET,
                     text_len: 0,
                     elbow: false,
+                    own_pin: false,
                     wire_end: Some(b),
                 });
             }
@@ -1240,12 +1249,13 @@ fn compute_part_text_placements(
             kind: LabelKind::NET,
             text_len: 0,
             elbow: false,
+            own_pin: false,
             wire_end: Some(bp),
         });
     }
 
     let texts: Vec<&str> = entries.iter().map(|(_, t)| *t).collect();
-    let laid_out = layout_part_text(part_box, room, &texts, &attached);
+    let laid_out = layout_part_text_for_symbol(&part.symbol_id, part_box, room, &texts, &attached);
     entries
         .into_iter()
         .zip(laid_out)
@@ -2245,11 +2255,13 @@ fn resolved_label_layout(
     pin_dirs: &BTreeMap<(&str, &str), Direction>,
 ) -> LabelLayout {
     let kind = label.kind.as_known().unwrap_or(LabelKind::NET);
-    let side = label
-        .side
-        .as_known()
-        .and_then(Direction::from_proto)
-        .unwrap_or(Direction::Right);
+    let pin_dir = label.pin.as_option().and_then(|pin_ref| {
+        pin_dirs
+            .get(&(pin_ref.part.as_str(), pin_ref.pin.as_str()))
+            .copied()
+    });
+    let explicit_side = label.side.as_known().and_then(Direction::from_proto);
+    let side = effective_label_side(kind, explicit_side, pin_dir);
     let elbow_dir = elbow_direction(label, pin_dirs);
     layout_label(at, &label.net, kind, side, elbow_dir, label.elbow)
 }

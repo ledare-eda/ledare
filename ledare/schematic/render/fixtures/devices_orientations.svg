@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="90 75.7 1960 2568.6" width="1960" height="2568.6">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="90 75.7 1960 2555" width="1960" height="2555">
   <title>devices_orientations — Built-in device symbols across all 8 flip × turn orientations.</title>
   <style>
     .bg { fill: #ffffff; }
@@ -38,7 +38,7 @@
     .ta-middle { text-anchor: middle; }
     .ta-end { text-anchor: end; }
   </style>
-  <rect class="bg" x="90" y="75.7" width="1960" height="2568.6"/>
+  <rect class="bg" x="90" y="75.7" width="1960" height="2555"/>
   <g class="parts">
     <g class="part nmos" data-part="MN_0">
       <title>MN_0 (nmos, core, 2µ/0.5µ) — nmos (flip=false, turn=0°)</title>
@@ -640,9 +640,9 @@
       <line class="pin" x1="160" y1="1365" x2="160" y2="1400"/>
       <g class="pin-target" data-pin="C_0.a" data-net=""><circle class="pin-hit" cx="160" cy="1320" r="4"/><title>C_0.a</title></g>
       <g class="pin-target" data-pin="C_0.b" data-net=""><circle class="pin-hit" cx="160" cy="1400" r="4"/><title>C_0.b</title></g>
-      <text class="part-name ta-start" x="185.6" y="1348.4" dy="0.35em">C_0</text>
-      <text class="part-class ta-start" x="185.6" y="1360" dy="0.35em">mim</text>
-      <text class="part-size ta-start" x="185.6" y="1371.6" dy="0.35em">1.2pF</text>
+      <text class="part-name ta-start" x="182" y="1348.4" dy="0.35em">C_0</text>
+      <text class="part-class ta-start" x="182" y="1360" dy="0.35em">mim</text>
+      <text class="part-size ta-start" x="182" y="1371.6" dy="0.35em">1.2pF</text>
     </g>
     <g class="part capacitor" data-part="C_f0">
       <title>C_f0 (capacitor, mim, 1.2pF) — capacitor (flip=true, turn=0°)</title>
@@ -652,9 +652,9 @@
       <line class="pin" x1="420" y1="1365" x2="420" y2="1400"/>
       <g class="pin-target" data-pin="C_f0.a" data-net=""><circle class="pin-hit" cx="420" cy="1320" r="4"/><title>C_f0.a</title></g>
       <g class="pin-target" data-pin="C_f0.b" data-net=""><circle class="pin-hit" cx="420" cy="1400" r="4"/><title>C_f0.b</title></g>
-      <text class="part-name ta-end" x="394.4" y="1348.4" dy="0.35em">C_f0</text>
-      <text class="part-class ta-end" x="394.4" y="1360" dy="0.35em">mim</text>
-      <text class="part-size ta-end" x="394.4" y="1371.6" dy="0.35em">1.2pF</text>
+      <text class="part-name ta-end" x="398" y="1348.4" dy="0.35em">C_f0</text>
+      <text class="part-class ta-end" x="398" y="1360" dy="0.35em">mim</text>
+      <text class="part-size ta-end" x="398" y="1371.6" dy="0.35em">1.2pF</text>
     </g>
     <g class="part capacitor" data-part="C_90">
       <title>C_90 (capacitor, mim, 1.2pF) — capacitor (flip=false, turn=90°)</title>
@@ -664,9 +664,9 @@
       <line class="pin" x1="685" y1="1360" x2="720" y2="1360"/>
       <g class="pin-target" data-pin="C_90.a" data-net=""><circle class="pin-hit" cx="640" cy="1360" r="4"/><title>C_90.a</title></g>
       <g class="pin-target" data-pin="C_90.b" data-net=""><circle class="pin-hit" cx="720" cy="1360" r="4"/><title>C_90.b</title></g>
-      <text class="part-name ta-middle" x="680" y="1301.7" dy="0.35em">C_90</text>
-      <text class="part-class ta-middle" x="680" y="1313.3" dy="0.35em">mim</text>
-      <text class="part-size ta-middle" x="680" y="1324.9" dy="0.35em">1.2pF</text>
+      <text class="part-name ta-middle" x="680" y="1309.3" dy="0.35em">C_90</text>
+      <text class="part-class ta-middle" x="680" y="1320.9" dy="0.35em">mim</text>
+      <text class="part-size ta-middle" x="680" y="1332.5" dy="0.35em">1.2pF</text>
     </g>
     <g class="part capacitor" data-part="C_f90">
       <title>C_f90 (capacitor, mim, 1.2pF) — capacitor (flip=true, turn=90°)</title>
@@ -676,9 +676,9 @@
       <line class="pin" x1="945" y1="1360" x2="980" y2="1360"/>
       <g class="pin-target" data-pin="C_f90.a" data-net=""><circle class="pin-hit" cx="900" cy="1360" r="4"/><title>C_f90.a</title></g>
       <g class="pin-target" data-pin="C_f90.b" data-net=""><circle class="pin-hit" cx="980" cy="1360" r="4"/><title>C_f90.b</title></g>
-      <text class="part-name ta-middle" x="940" y="1395.1" dy="0.35em">C_f90</text>
-      <text class="part-class ta-middle" x="940" y="1406.7" dy="0.35em">mim</text>
-      <text class="part-size ta-middle" x="940" y="1418.3" dy="0.35em">1.2pF</text>
+      <text class="part-name ta-middle" x="940" y="1387.5" dy="0.35em">C_f90</text>
+      <text class="part-class ta-middle" x="940" y="1399.1" dy="0.35em">mim</text>
+      <text class="part-size ta-middle" x="940" y="1410.7" dy="0.35em">1.2pF</text>
     </g>
     <g class="part capacitor" data-part="C_180">
       <title>C_180 (capacitor, mim, 1.2pF) — capacitor (flip=false, turn=180°)</title>
@@ -688,9 +688,9 @@
       <line class="pin" x1="1200" y1="1355" x2="1200" y2="1320"/>
       <g class="pin-target" data-pin="C_180.a" data-net=""><circle class="pin-hit" cx="1200" cy="1400" r="4"/><title>C_180.a</title></g>
       <g class="pin-target" data-pin="C_180.b" data-net=""><circle class="pin-hit" cx="1200" cy="1320" r="4"/><title>C_180.b</title></g>
-      <text class="part-name ta-end" x="1174.4" y="1348.4" dy="0.35em">C_180</text>
-      <text class="part-class ta-end" x="1174.4" y="1360" dy="0.35em">mim</text>
-      <text class="part-size ta-end" x="1174.4" y="1371.6" dy="0.35em">1.2pF</text>
+      <text class="part-name ta-end" x="1178" y="1348.4" dy="0.35em">C_180</text>
+      <text class="part-class ta-end" x="1178" y="1360" dy="0.35em">mim</text>
+      <text class="part-size ta-end" x="1178" y="1371.6" dy="0.35em">1.2pF</text>
     </g>
     <g class="part capacitor" data-part="C_f180">
       <title>C_f180 (capacitor, mim, 1.2pF) — capacitor (flip=true, turn=180°)</title>
@@ -700,9 +700,9 @@
       <line class="pin" x1="1460" y1="1355" x2="1460" y2="1320"/>
       <g class="pin-target" data-pin="C_f180.a" data-net=""><circle class="pin-hit" cx="1460" cy="1400" r="4"/><title>C_f180.a</title></g>
       <g class="pin-target" data-pin="C_f180.b" data-net=""><circle class="pin-hit" cx="1460" cy="1320" r="4"/><title>C_f180.b</title></g>
-      <text class="part-name ta-start" x="1485.6" y="1348.4" dy="0.35em">C_f180</text>
-      <text class="part-class ta-start" x="1485.6" y="1360" dy="0.35em">mim</text>
-      <text class="part-size ta-start" x="1485.6" y="1371.6" dy="0.35em">1.2pF</text>
+      <text class="part-name ta-start" x="1482" y="1348.4" dy="0.35em">C_f180</text>
+      <text class="part-class ta-start" x="1482" y="1360" dy="0.35em">mim</text>
+      <text class="part-size ta-start" x="1482" y="1371.6" dy="0.35em">1.2pF</text>
     </g>
     <g class="part capacitor" data-part="C_270">
       <title>C_270 (capacitor, mim, 1.2pF) — capacitor (flip=false, turn=270°)</title>
@@ -712,9 +712,9 @@
       <line class="pin" x1="1715" y1="1360" x2="1680" y2="1360"/>
       <g class="pin-target" data-pin="C_270.a" data-net=""><circle class="pin-hit" cx="1760" cy="1360" r="4"/><title>C_270.a</title></g>
       <g class="pin-target" data-pin="C_270.b" data-net=""><circle class="pin-hit" cx="1680" cy="1360" r="4"/><title>C_270.b</title></g>
-      <text class="part-name ta-middle" x="1720" y="1395.1" dy="0.35em">C_270</text>
-      <text class="part-class ta-middle" x="1720" y="1406.7" dy="0.35em">mim</text>
-      <text class="part-size ta-middle" x="1720" y="1418.3" dy="0.35em">1.2pF</text>
+      <text class="part-name ta-middle" x="1720" y="1387.5" dy="0.35em">C_270</text>
+      <text class="part-class ta-middle" x="1720" y="1399.1" dy="0.35em">mim</text>
+      <text class="part-size ta-middle" x="1720" y="1410.7" dy="0.35em">1.2pF</text>
     </g>
     <g class="part capacitor" data-part="C_f270">
       <title>C_f270 (capacitor, mim, 1.2pF) — capacitor (flip=true, turn=270°)</title>
@@ -724,9 +724,9 @@
       <line class="pin" x1="1975" y1="1360" x2="1940" y2="1360"/>
       <g class="pin-target" data-pin="C_f270.a" data-net=""><circle class="pin-hit" cx="2020" cy="1360" r="4"/><title>C_f270.a</title></g>
       <g class="pin-target" data-pin="C_f270.b" data-net=""><circle class="pin-hit" cx="1940" cy="1360" r="4"/><title>C_f270.b</title></g>
-      <text class="part-name ta-middle" x="1980" y="1301.7" dy="0.35em">C_f270</text>
-      <text class="part-class ta-middle" x="1980" y="1313.3" dy="0.35em">mim</text>
-      <text class="part-size ta-middle" x="1980" y="1324.9" dy="0.35em">1.2pF</text>
+      <text class="part-name ta-middle" x="1980" y="1309.3" dy="0.35em">C_f270</text>
+      <text class="part-class ta-middle" x="1980" y="1320.9" dy="0.35em">mim</text>
+      <text class="part-size ta-middle" x="1980" y="1332.5" dy="0.35em">1.2pF</text>
     </g>
     <g class="part diode" data-part="D_0">
       <title>D_0 (diode, ndiode, 2µ×2µ) — diode (flip=false, turn=0°)</title>
@@ -736,9 +736,9 @@
       <line class="pin" x1="160" y1="1610" x2="160" y2="1640"/>
       <g class="pin-target" data-pin="D_0.a" data-net=""><circle class="pin-hit" cx="160" cy="1560" r="4"/><title>D_0.a</title></g>
       <g class="pin-target" data-pin="D_0.c" data-net=""><circle class="pin-hit" cx="160" cy="1640" r="4"/><title>D_0.c</title></g>
-      <text class="part-name ta-start" x="185.6" y="1588.4" dy="0.35em">D_0</text>
-      <text class="part-class ta-start" x="185.6" y="1600" dy="0.35em">ndiode</text>
-      <text class="part-size ta-start" x="185.6" y="1611.6" dy="0.35em">2µ×2µ</text>
+      <text class="part-name ta-start" x="179" y="1588.4" dy="0.35em">D_0</text>
+      <text class="part-class ta-start" x="179" y="1600" dy="0.35em">ndiode</text>
+      <text class="part-size ta-start" x="179" y="1611.6" dy="0.35em">2µ×2µ</text>
     </g>
     <g class="part diode" data-part="D_f0">
       <title>D_f0 (diode, ndiode, 2µ×2µ) — diode (flip=true, turn=0°)</title>
@@ -748,9 +748,9 @@
       <line class="pin" x1="420" y1="1610" x2="420" y2="1640"/>
       <g class="pin-target" data-pin="D_f0.a" data-net=""><circle class="pin-hit" cx="420" cy="1560" r="4"/><title>D_f0.a</title></g>
       <g class="pin-target" data-pin="D_f0.c" data-net=""><circle class="pin-hit" cx="420" cy="1640" r="4"/><title>D_f0.c</title></g>
-      <text class="part-name ta-end" x="394.4" y="1588.4" dy="0.35em">D_f0</text>
-      <text class="part-class ta-end" x="394.4" y="1600" dy="0.35em">ndiode</text>
-      <text class="part-size ta-end" x="394.4" y="1611.6" dy="0.35em">2µ×2µ</text>
+      <text class="part-name ta-end" x="401" y="1588.4" dy="0.35em">D_f0</text>
+      <text class="part-class ta-end" x="401" y="1600" dy="0.35em">ndiode</text>
+      <text class="part-size ta-end" x="401" y="1611.6" dy="0.35em">2µ×2µ</text>
     </g>
     <g class="part diode" data-part="D_90">
       <title>D_90 (diode, ndiode, 2µ×2µ) — diode (flip=false, turn=90°)</title>
@@ -760,9 +760,9 @@
       <line class="pin" x1="690" y1="1600" x2="720" y2="1600"/>
       <g class="pin-target" data-pin="D_90.a" data-net=""><circle class="pin-hit" cx="640" cy="1600" r="4"/><title>D_90.a</title></g>
       <g class="pin-target" data-pin="D_90.c" data-net=""><circle class="pin-hit" cx="720" cy="1600" r="4"/><title>D_90.c</title></g>
-      <text class="part-name ta-middle" x="680" y="1541.7" dy="0.35em">D_90</text>
-      <text class="part-class ta-middle" x="680" y="1553.3" dy="0.35em">ndiode</text>
-      <text class="part-size ta-middle" x="680" y="1564.9" dy="0.35em">2µ×2µ</text>
+      <text class="part-name ta-middle" x="680" y="1552.3" dy="0.35em">D_90</text>
+      <text class="part-class ta-middle" x="680" y="1563.9" dy="0.35em">ndiode</text>
+      <text class="part-size ta-middle" x="680" y="1575.5" dy="0.35em">2µ×2µ</text>
     </g>
     <g class="part diode" data-part="D_f90">
       <title>D_f90 (diode, ndiode, 2µ×2µ) — diode (flip=true, turn=90°)</title>
@@ -772,9 +772,9 @@
       <line class="pin" x1="950" y1="1600" x2="980" y2="1600"/>
       <g class="pin-target" data-pin="D_f90.a" data-net=""><circle class="pin-hit" cx="900" cy="1600" r="4"/><title>D_f90.a</title></g>
       <g class="pin-target" data-pin="D_f90.c" data-net=""><circle class="pin-hit" cx="980" cy="1600" r="4"/><title>D_f90.c</title></g>
-      <text class="part-name ta-middle" x="940" y="1635.1" dy="0.35em">D_f90</text>
-      <text class="part-class ta-middle" x="940" y="1646.7" dy="0.35em">ndiode</text>
-      <text class="part-size ta-middle" x="940" y="1658.3" dy="0.35em">2µ×2µ</text>
+      <text class="part-name ta-middle" x="940" y="1624.5" dy="0.35em">D_f90</text>
+      <text class="part-class ta-middle" x="940" y="1636.1" dy="0.35em">ndiode</text>
+      <text class="part-size ta-middle" x="940" y="1647.7" dy="0.35em">2µ×2µ</text>
     </g>
     <g class="part diode" data-part="D_180">
       <title>D_180 (diode, ndiode, 2µ×2µ) — diode (flip=false, turn=180°)</title>
@@ -784,9 +784,9 @@
       <line class="pin" x1="1200" y1="1590" x2="1200" y2="1560"/>
       <g class="pin-target" data-pin="D_180.a" data-net=""><circle class="pin-hit" cx="1200" cy="1640" r="4"/><title>D_180.a</title></g>
       <g class="pin-target" data-pin="D_180.c" data-net=""><circle class="pin-hit" cx="1200" cy="1560" r="4"/><title>D_180.c</title></g>
-      <text class="part-name ta-end" x="1174.4" y="1588.4" dy="0.35em">D_180</text>
-      <text class="part-class ta-end" x="1174.4" y="1600" dy="0.35em">ndiode</text>
-      <text class="part-size ta-end" x="1174.4" y="1611.6" dy="0.35em">2µ×2µ</text>
+      <text class="part-name ta-end" x="1181" y="1588.4" dy="0.35em">D_180</text>
+      <text class="part-class ta-end" x="1181" y="1600" dy="0.35em">ndiode</text>
+      <text class="part-size ta-end" x="1181" y="1611.6" dy="0.35em">2µ×2µ</text>
     </g>
     <g class="part diode" data-part="D_f180">
       <title>D_f180 (diode, ndiode, 2µ×2µ) — diode (flip=true, turn=180°)</title>
@@ -796,9 +796,9 @@
       <line class="pin" x1="1460" y1="1590" x2="1460" y2="1560"/>
       <g class="pin-target" data-pin="D_f180.a" data-net=""><circle class="pin-hit" cx="1460" cy="1640" r="4"/><title>D_f180.a</title></g>
       <g class="pin-target" data-pin="D_f180.c" data-net=""><circle class="pin-hit" cx="1460" cy="1560" r="4"/><title>D_f180.c</title></g>
-      <text class="part-name ta-start" x="1485.6" y="1588.4" dy="0.35em">D_f180</text>
-      <text class="part-class ta-start" x="1485.6" y="1600" dy="0.35em">ndiode</text>
-      <text class="part-size ta-start" x="1485.6" y="1611.6" dy="0.35em">2µ×2µ</text>
+      <text class="part-name ta-start" x="1479" y="1588.4" dy="0.35em">D_f180</text>
+      <text class="part-class ta-start" x="1479" y="1600" dy="0.35em">ndiode</text>
+      <text class="part-size ta-start" x="1479" y="1611.6" dy="0.35em">2µ×2µ</text>
     </g>
     <g class="part diode" data-part="D_270">
       <title>D_270 (diode, ndiode, 2µ×2µ) — diode (flip=false, turn=270°)</title>
@@ -808,9 +808,9 @@
       <line class="pin" x1="1710" y1="1600" x2="1680" y2="1600"/>
       <g class="pin-target" data-pin="D_270.a" data-net=""><circle class="pin-hit" cx="1760" cy="1600" r="4"/><title>D_270.a</title></g>
       <g class="pin-target" data-pin="D_270.c" data-net=""><circle class="pin-hit" cx="1680" cy="1600" r="4"/><title>D_270.c</title></g>
-      <text class="part-name ta-middle" x="1720" y="1635.1" dy="0.35em">D_270</text>
-      <text class="part-class ta-middle" x="1720" y="1646.7" dy="0.35em">ndiode</text>
-      <text class="part-size ta-middle" x="1720" y="1658.3" dy="0.35em">2µ×2µ</text>
+      <text class="part-name ta-middle" x="1720" y="1624.5" dy="0.35em">D_270</text>
+      <text class="part-class ta-middle" x="1720" y="1636.1" dy="0.35em">ndiode</text>
+      <text class="part-size ta-middle" x="1720" y="1647.7" dy="0.35em">2µ×2µ</text>
     </g>
     <g class="part diode" data-part="D_f270">
       <title>D_f270 (diode, ndiode, 2µ×2µ) — diode (flip=true, turn=270°)</title>
@@ -820,9 +820,9 @@
       <line class="pin" x1="1970" y1="1600" x2="1940" y2="1600"/>
       <g class="pin-target" data-pin="D_f270.a" data-net=""><circle class="pin-hit" cx="2020" cy="1600" r="4"/><title>D_f270.a</title></g>
       <g class="pin-target" data-pin="D_f270.c" data-net=""><circle class="pin-hit" cx="1940" cy="1600" r="4"/><title>D_f270.c</title></g>
-      <text class="part-name ta-middle" x="1980" y="1541.7" dy="0.35em">D_f270</text>
-      <text class="part-class ta-middle" x="1980" y="1553.3" dy="0.35em">ndiode</text>
-      <text class="part-size ta-middle" x="1980" y="1564.9" dy="0.35em">2µ×2µ</text>
+      <text class="part-name ta-middle" x="1980" y="1552.3" dy="0.35em">D_f270</text>
+      <text class="part-class ta-middle" x="1980" y="1563.9" dy="0.35em">ndiode</text>
+      <text class="part-size ta-middle" x="1980" y="1575.5" dy="0.35em">2µ×2µ</text>
     </g>
     <g class="part vsource" data-part="V_0">
       <title>V_0 (vsource, 1.8V) — vsource (flip=false, turn=0°)</title>
@@ -833,8 +833,8 @@
       <text class="mark-text ta-middle" x="160" y="1847.6" dy="0.35em">−</text>
       <g class="pin-target" data-pin="V_0.p" data-net=""><circle class="pin-hit" cx="160" cy="1800" r="4"/><title>V_0.p</title></g>
       <g class="pin-target" data-pin="V_0.n" data-net=""><circle class="pin-hit" cx="160" cy="1880" r="4"/><title>V_0.n</title></g>
-      <text class="part-name ta-start" x="185.6" y="1834.2" dy="0.35em">V_0</text>
-      <text class="part-size ta-start" x="185.6" y="1845.8" dy="0.35em">1.8V</text>
+      <text class="part-name ta-start" x="184" y="1834.2" dy="0.35em">V_0</text>
+      <text class="part-size ta-start" x="184" y="1845.8" dy="0.35em">1.8V</text>
     </g>
     <g class="part vsource" data-part="V_f0">
       <title>V_f0 (vsource, 1.8V) — vsource (flip=true, turn=0°)</title>
@@ -845,8 +845,8 @@
       <text class="mark-text ta-middle" x="420" y="1847.6" dy="0.35em">−</text>
       <g class="pin-target" data-pin="V_f0.p" data-net=""><circle class="pin-hit" cx="420" cy="1800" r="4"/><title>V_f0.p</title></g>
       <g class="pin-target" data-pin="V_f0.n" data-net=""><circle class="pin-hit" cx="420" cy="1880" r="4"/><title>V_f0.n</title></g>
-      <text class="part-name ta-end" x="394.4" y="1834.2" dy="0.35em">V_f0</text>
-      <text class="part-size ta-end" x="394.4" y="1845.8" dy="0.35em">1.8V</text>
+      <text class="part-name ta-end" x="396" y="1834.2" dy="0.35em">V_f0</text>
+      <text class="part-size ta-end" x="396" y="1845.8" dy="0.35em">1.8V</text>
     </g>
     <g class="part vsource" data-part="V_90">
       <title>V_90 (vsource, 1.8V) — vsource (flip=false, turn=90°)</title>
@@ -857,8 +857,8 @@
       <text class="mark-text ta-middle" x="687.6" y="1840" dy="0.35em">−</text>
       <g class="pin-target" data-pin="V_90.p" data-net=""><circle class="pin-hit" cx="640" cy="1840" r="4"/><title>V_90.p</title></g>
       <g class="pin-target" data-pin="V_90.n" data-net=""><circle class="pin-hit" cx="720" cy="1840" r="4"/><title>V_90.n</title></g>
-      <text class="part-name ta-middle" x="680" y="1793.3" dy="0.35em">V_90</text>
-      <text class="part-size ta-middle" x="680" y="1804.9" dy="0.35em">1.8V</text>
+      <text class="part-name ta-middle" x="680" y="1798.9" dy="0.35em">V_90</text>
+      <text class="part-size ta-middle" x="680" y="1810.5" dy="0.35em">1.8V</text>
     </g>
     <g class="part vsource" data-part="V_f90">
       <title>V_f90 (vsource, 1.8V) — vsource (flip=true, turn=90°)</title>
@@ -869,8 +869,8 @@
       <text class="mark-text ta-middle" x="947.6" y="1840" dy="0.35em">−</text>
       <g class="pin-target" data-pin="V_f90.p" data-net=""><circle class="pin-hit" cx="900" cy="1840" r="4"/><title>V_f90.p</title></g>
       <g class="pin-target" data-pin="V_f90.n" data-net=""><circle class="pin-hit" cx="980" cy="1840" r="4"/><title>V_f90.n</title></g>
-      <text class="part-name ta-middle" x="940" y="1875.1" dy="0.35em">V_f90</text>
-      <text class="part-size ta-middle" x="940" y="1886.7" dy="0.35em">1.8V</text>
+      <text class="part-name ta-middle" x="940" y="1869.5" dy="0.35em">V_f90</text>
+      <text class="part-size ta-middle" x="940" y="1881.1" dy="0.35em">1.8V</text>
     </g>
     <g class="part vsource" data-part="V_180">
       <title>V_180 (vsource, 1.8V) — vsource (flip=false, turn=180°)</title>
@@ -881,8 +881,8 @@
       <text class="mark-text ta-middle" x="1200" y="1832.4" dy="0.35em">−</text>
       <g class="pin-target" data-pin="V_180.p" data-net=""><circle class="pin-hit" cx="1200" cy="1880" r="4"/><title>V_180.p</title></g>
       <g class="pin-target" data-pin="V_180.n" data-net=""><circle class="pin-hit" cx="1200" cy="1800" r="4"/><title>V_180.n</title></g>
-      <text class="part-name ta-end" x="1174.4" y="1834.2" dy="0.35em">V_180</text>
-      <text class="part-size ta-end" x="1174.4" y="1845.8" dy="0.35em">1.8V</text>
+      <text class="part-name ta-end" x="1176" y="1834.2" dy="0.35em">V_180</text>
+      <text class="part-size ta-end" x="1176" y="1845.8" dy="0.35em">1.8V</text>
     </g>
     <g class="part vsource" data-part="V_f180">
       <title>V_f180 (vsource, 1.8V) — vsource (flip=true, turn=180°)</title>
@@ -893,8 +893,8 @@
       <text class="mark-text ta-middle" x="1460" y="1832.4" dy="0.35em">−</text>
       <g class="pin-target" data-pin="V_f180.p" data-net=""><circle class="pin-hit" cx="1460" cy="1880" r="4"/><title>V_f180.p</title></g>
       <g class="pin-target" data-pin="V_f180.n" data-net=""><circle class="pin-hit" cx="1460" cy="1800" r="4"/><title>V_f180.n</title></g>
-      <text class="part-name ta-start" x="1485.6" y="1834.2" dy="0.35em">V_f180</text>
-      <text class="part-size ta-start" x="1485.6" y="1845.8" dy="0.35em">1.8V</text>
+      <text class="part-name ta-start" x="1484" y="1834.2" dy="0.35em">V_f180</text>
+      <text class="part-size ta-start" x="1484" y="1845.8" dy="0.35em">1.8V</text>
     </g>
     <g class="part vsource" data-part="V_270">
       <title>V_270 (vsource, 1.8V) — vsource (flip=false, turn=270°)</title>
@@ -905,8 +905,8 @@
       <text class="mark-text ta-middle" x="1712.4" y="1840" dy="0.35em">−</text>
       <g class="pin-target" data-pin="V_270.p" data-net=""><circle class="pin-hit" cx="1760" cy="1840" r="4"/><title>V_270.p</title></g>
       <g class="pin-target" data-pin="V_270.n" data-net=""><circle class="pin-hit" cx="1680" cy="1840" r="4"/><title>V_270.n</title></g>
-      <text class="part-name ta-middle" x="1720" y="1875.1" dy="0.35em">V_270</text>
-      <text class="part-size ta-middle" x="1720" y="1886.7" dy="0.35em">1.8V</text>
+      <text class="part-name ta-middle" x="1720" y="1869.5" dy="0.35em">V_270</text>
+      <text class="part-size ta-middle" x="1720" y="1881.1" dy="0.35em">1.8V</text>
     </g>
     <g class="part vsource" data-part="V_f270">
       <title>V_f270 (vsource, 1.8V) — vsource (flip=true, turn=270°)</title>
@@ -917,8 +917,8 @@
       <text class="mark-text ta-middle" x="1972.4" y="1840" dy="0.35em">−</text>
       <g class="pin-target" data-pin="V_f270.p" data-net=""><circle class="pin-hit" cx="2020" cy="1840" r="4"/><title>V_f270.p</title></g>
       <g class="pin-target" data-pin="V_f270.n" data-net=""><circle class="pin-hit" cx="1940" cy="1840" r="4"/><title>V_f270.n</title></g>
-      <text class="part-name ta-middle" x="1980" y="1793.3" dy="0.35em">V_f270</text>
-      <text class="part-size ta-middle" x="1980" y="1804.9" dy="0.35em">1.8V</text>
+      <text class="part-name ta-middle" x="1980" y="1798.9" dy="0.35em">V_f270</text>
+      <text class="part-size ta-middle" x="1980" y="1810.5" dy="0.35em">1.8V</text>
     </g>
     <g class="part isource" data-part="I_0">
       <title>I_0 (isource, 20µA) — isource (flip=false, turn=0°)</title>
@@ -929,8 +929,8 @@
       <polygon class="fill" points="160,2090.4 156.6,2084.4 163.4,2084.4"/>
       <g class="pin-target" data-pin="I_0.p" data-net=""><circle class="pin-hit" cx="160" cy="2040" r="4"/><title>I_0.p</title></g>
       <g class="pin-target" data-pin="I_0.n" data-net=""><circle class="pin-hit" cx="160" cy="2120" r="4"/><title>I_0.n</title></g>
-      <text class="part-name ta-start" x="185.6" y="2074.2" dy="0.35em">I_0</text>
-      <text class="part-size ta-start" x="185.6" y="2085.8" dy="0.35em">20µA</text>
+      <text class="part-name ta-start" x="184" y="2074.2" dy="0.35em">I_0</text>
+      <text class="part-size ta-start" x="184" y="2085.8" dy="0.35em">20µA</text>
     </g>
     <g class="part isource" data-part="I_f0">
       <title>I_f0 (isource, 20µA) — isource (flip=true, turn=0°)</title>
@@ -941,8 +941,8 @@
       <polygon class="fill" points="420,2090.4 423.4,2084.4 416.6,2084.4"/>
       <g class="pin-target" data-pin="I_f0.p" data-net=""><circle class="pin-hit" cx="420" cy="2040" r="4"/><title>I_f0.p</title></g>
       <g class="pin-target" data-pin="I_f0.n" data-net=""><circle class="pin-hit" cx="420" cy="2120" r="4"/><title>I_f0.n</title></g>
-      <text class="part-name ta-end" x="394.4" y="2074.2" dy="0.35em">I_f0</text>
-      <text class="part-size ta-end" x="394.4" y="2085.8" dy="0.35em">20µA</text>
+      <text class="part-name ta-end" x="396" y="2074.2" dy="0.35em">I_f0</text>
+      <text class="part-size ta-end" x="396" y="2085.8" dy="0.35em">20µA</text>
     </g>
     <g class="part isource" data-part="I_90">
       <title>I_90 (isource, 20µA) — isource (flip=false, turn=90°)</title>
@@ -953,8 +953,8 @@
       <polygon class="fill" points="690.4,2080 684.4,2083.4 684.4,2076.6"/>
       <g class="pin-target" data-pin="I_90.p" data-net=""><circle class="pin-hit" cx="640" cy="2080" r="4"/><title>I_90.p</title></g>
       <g class="pin-target" data-pin="I_90.n" data-net=""><circle class="pin-hit" cx="720" cy="2080" r="4"/><title>I_90.n</title></g>
-      <text class="part-name ta-middle" x="680" y="2033.3" dy="0.35em">I_90</text>
-      <text class="part-size ta-middle" x="680" y="2044.9" dy="0.35em">20µA</text>
+      <text class="part-name ta-middle" x="680" y="2038.9" dy="0.35em">I_90</text>
+      <text class="part-size ta-middle" x="680" y="2050.5" dy="0.35em">20µA</text>
     </g>
     <g class="part isource" data-part="I_f90">
       <title>I_f90 (isource, 20µA) — isource (flip=true, turn=90°)</title>
@@ -965,8 +965,8 @@
       <polygon class="fill" points="950.4,2080 944.4,2076.6 944.4,2083.4"/>
       <g class="pin-target" data-pin="I_f90.p" data-net=""><circle class="pin-hit" cx="900" cy="2080" r="4"/><title>I_f90.p</title></g>
       <g class="pin-target" data-pin="I_f90.n" data-net=""><circle class="pin-hit" cx="980" cy="2080" r="4"/><title>I_f90.n</title></g>
-      <text class="part-name ta-middle" x="940" y="2115.1" dy="0.35em">I_f90</text>
-      <text class="part-size ta-middle" x="940" y="2126.7" dy="0.35em">20µA</text>
+      <text class="part-name ta-middle" x="940" y="2109.5" dy="0.35em">I_f90</text>
+      <text class="part-size ta-middle" x="940" y="2121.1" dy="0.35em">20µA</text>
     </g>
     <g class="part isource" data-part="I_180">
       <title>I_180 (isource, 20µA) — isource (flip=false, turn=180°)</title>
@@ -977,8 +977,8 @@
       <polygon class="fill" points="1200,2069.6 1203.4,2075.6 1196.6,2075.6"/>
       <g class="pin-target" data-pin="I_180.p" data-net=""><circle class="pin-hit" cx="1200" cy="2120" r="4"/><title>I_180.p</title></g>
       <g class="pin-target" data-pin="I_180.n" data-net=""><circle class="pin-hit" cx="1200" cy="2040" r="4"/><title>I_180.n</title></g>
-      <text class="part-name ta-end" x="1174.4" y="2074.2" dy="0.35em">I_180</text>
-      <text class="part-size ta-end" x="1174.4" y="2085.8" dy="0.35em">20µA</text>
+      <text class="part-name ta-end" x="1176" y="2074.2" dy="0.35em">I_180</text>
+      <text class="part-size ta-end" x="1176" y="2085.8" dy="0.35em">20µA</text>
     </g>
     <g class="part isource" data-part="I_f180">
       <title>I_f180 (isource, 20µA) — isource (flip=true, turn=180°)</title>
@@ -989,8 +989,8 @@
       <polygon class="fill" points="1460,2069.6 1456.6,2075.6 1463.4,2075.6"/>
       <g class="pin-target" data-pin="I_f180.p" data-net=""><circle class="pin-hit" cx="1460" cy="2120" r="4"/><title>I_f180.p</title></g>
       <g class="pin-target" data-pin="I_f180.n" data-net=""><circle class="pin-hit" cx="1460" cy="2040" r="4"/><title>I_f180.n</title></g>
-      <text class="part-name ta-start" x="1485.6" y="2074.2" dy="0.35em">I_f180</text>
-      <text class="part-size ta-start" x="1485.6" y="2085.8" dy="0.35em">20µA</text>
+      <text class="part-name ta-start" x="1484" y="2074.2" dy="0.35em">I_f180</text>
+      <text class="part-size ta-start" x="1484" y="2085.8" dy="0.35em">20µA</text>
     </g>
     <g class="part isource" data-part="I_270">
       <title>I_270 (isource, 20µA) — isource (flip=false, turn=270°)</title>
@@ -1001,8 +1001,8 @@
       <polygon class="fill" points="1709.6,2080 1715.6,2076.6 1715.6,2083.4"/>
       <g class="pin-target" data-pin="I_270.p" data-net=""><circle class="pin-hit" cx="1760" cy="2080" r="4"/><title>I_270.p</title></g>
       <g class="pin-target" data-pin="I_270.n" data-net=""><circle class="pin-hit" cx="1680" cy="2080" r="4"/><title>I_270.n</title></g>
-      <text class="part-name ta-middle" x="1720" y="2115.1" dy="0.35em">I_270</text>
-      <text class="part-size ta-middle" x="1720" y="2126.7" dy="0.35em">20µA</text>
+      <text class="part-name ta-middle" x="1720" y="2109.5" dy="0.35em">I_270</text>
+      <text class="part-size ta-middle" x="1720" y="2121.1" dy="0.35em">20µA</text>
     </g>
     <g class="part isource" data-part="I_f270">
       <title>I_f270 (isource, 20µA) — isource (flip=true, turn=270°)</title>
@@ -1013,8 +1013,8 @@
       <polygon class="fill" points="1969.6,2080 1975.6,2083.4 1975.6,2076.6"/>
       <g class="pin-target" data-pin="I_f270.p" data-net=""><circle class="pin-hit" cx="2020" cy="2080" r="4"/><title>I_f270.p</title></g>
       <g class="pin-target" data-pin="I_f270.n" data-net=""><circle class="pin-hit" cx="1940" cy="2080" r="4"/><title>I_f270.n</title></g>
-      <text class="part-name ta-middle" x="1980" y="2033.3" dy="0.35em">I_f270</text>
-      <text class="part-size ta-middle" x="1980" y="2044.9" dy="0.35em">20µA</text>
+      <text class="part-name ta-middle" x="1980" y="2038.9" dy="0.35em">I_f270</text>
+      <text class="part-size ta-middle" x="1980" y="2050.5" dy="0.35em">20µA</text>
     </g>
     <g class="part inductor" data-part="L_0">
       <title>L_0 (inductor, 10nH) — inductor (flip=false, turn=0°)</title>
@@ -1023,8 +1023,8 @@
       <line class="pin" x1="160" y1="2344" x2="160" y2="2360"/>
       <g class="pin-target" data-pin="L_0.a" data-net=""><circle class="pin-hit" cx="160" cy="2280" r="4"/><title>L_0.a</title></g>
       <g class="pin-target" data-pin="L_0.b" data-net=""><circle class="pin-hit" cx="160" cy="2360" r="4"/><title>L_0.b</title></g>
-      <text class="part-name ta-start" x="185.6" y="2314.2" dy="0.35em">L_0</text>
-      <text class="part-size ta-start" x="185.6" y="2325.8" dy="0.35em">10nH</text>
+      <text class="part-name ta-start" x="173" y="2314.2" dy="0.35em">L_0</text>
+      <text class="part-size ta-start" x="173" y="2325.8" dy="0.35em">10nH</text>
     </g>
     <g class="part inductor" data-part="L_f0">
       <title>L_f0 (inductor, 10nH) — inductor (flip=true, turn=0°)</title>
@@ -1033,8 +1033,8 @@
       <line class="pin" x1="420" y1="2344" x2="420" y2="2360"/>
       <g class="pin-target" data-pin="L_f0.a" data-net=""><circle class="pin-hit" cx="420" cy="2280" r="4"/><title>L_f0.a</title></g>
       <g class="pin-target" data-pin="L_f0.b" data-net=""><circle class="pin-hit" cx="420" cy="2360" r="4"/><title>L_f0.b</title></g>
-      <text class="part-name ta-end" x="394.4" y="2314.2" dy="0.35em">L_f0</text>
-      <text class="part-size ta-end" x="394.4" y="2325.8" dy="0.35em">10nH</text>
+      <text class="part-name ta-end" x="407" y="2314.2" dy="0.35em">L_f0</text>
+      <text class="part-size ta-end" x="407" y="2325.8" dy="0.35em">10nH</text>
     </g>
     <g class="part inductor" data-part="L_90">
       <title>L_90 (inductor, 10nH) — inductor (flip=false, turn=90°)</title>
@@ -1043,8 +1043,8 @@
       <line class="pin" x1="704" y1="2320" x2="720" y2="2320"/>
       <g class="pin-target" data-pin="L_90.a" data-net=""><circle class="pin-hit" cx="640" cy="2320" r="4"/><title>L_90.a</title></g>
       <g class="pin-target" data-pin="L_90.b" data-net=""><circle class="pin-hit" cx="720" cy="2320" r="4"/><title>L_90.b</title></g>
-      <text class="part-name ta-middle" x="680" y="2273.3" dy="0.35em">L_90</text>
-      <text class="part-size ta-middle" x="680" y="2284.9" dy="0.35em">10nH</text>
+      <text class="part-name ta-middle" x="680" y="2289.9" dy="0.35em">L_90</text>
+      <text class="part-size ta-middle" x="680" y="2301.5" dy="0.35em">10nH</text>
     </g>
     <g class="part inductor" data-part="L_f90">
       <title>L_f90 (inductor, 10nH) — inductor (flip=true, turn=90°)</title>
@@ -1053,8 +1053,8 @@
       <line class="pin" x1="964" y1="2320" x2="980" y2="2320"/>
       <g class="pin-target" data-pin="L_f90.a" data-net=""><circle class="pin-hit" cx="900" cy="2320" r="4"/><title>L_f90.a</title></g>
       <g class="pin-target" data-pin="L_f90.b" data-net=""><circle class="pin-hit" cx="980" cy="2320" r="4"/><title>L_f90.b</title></g>
-      <text class="part-name ta-middle" x="940" y="2355.1" dy="0.35em">L_f90</text>
-      <text class="part-size ta-middle" x="940" y="2366.7" dy="0.35em">10nH</text>
+      <text class="part-name ta-middle" x="940" y="2338.5" dy="0.35em">L_f90</text>
+      <text class="part-size ta-middle" x="940" y="2350.1" dy="0.35em">10nH</text>
     </g>
     <g class="part inductor" data-part="L_180">
       <title>L_180 (inductor, 10nH) — inductor (flip=false, turn=180°)</title>
@@ -1063,8 +1063,8 @@
       <line class="pin" x1="1200" y1="2296" x2="1200" y2="2280"/>
       <g class="pin-target" data-pin="L_180.a" data-net=""><circle class="pin-hit" cx="1200" cy="2360" r="4"/><title>L_180.a</title></g>
       <g class="pin-target" data-pin="L_180.b" data-net=""><circle class="pin-hit" cx="1200" cy="2280" r="4"/><title>L_180.b</title></g>
-      <text class="part-name ta-end" x="1174.4" y="2314.2" dy="0.35em">L_180</text>
-      <text class="part-size ta-end" x="1174.4" y="2325.8" dy="0.35em">10nH</text>
+      <text class="part-name ta-end" x="1187" y="2314.2" dy="0.35em">L_180</text>
+      <text class="part-size ta-end" x="1187" y="2325.8" dy="0.35em">10nH</text>
     </g>
     <g class="part inductor" data-part="L_f180">
       <title>L_f180 (inductor, 10nH) — inductor (flip=true, turn=180°)</title>
@@ -1073,8 +1073,8 @@
       <line class="pin" x1="1460" y1="2296" x2="1460" y2="2280"/>
       <g class="pin-target" data-pin="L_f180.a" data-net=""><circle class="pin-hit" cx="1460" cy="2360" r="4"/><title>L_f180.a</title></g>
       <g class="pin-target" data-pin="L_f180.b" data-net=""><circle class="pin-hit" cx="1460" cy="2280" r="4"/><title>L_f180.b</title></g>
-      <text class="part-name ta-start" x="1485.6" y="2314.2" dy="0.35em">L_f180</text>
-      <text class="part-size ta-start" x="1485.6" y="2325.8" dy="0.35em">10nH</text>
+      <text class="part-name ta-start" x="1473" y="2314.2" dy="0.35em">L_f180</text>
+      <text class="part-size ta-start" x="1473" y="2325.8" dy="0.35em">10nH</text>
     </g>
     <g class="part inductor" data-part="L_270">
       <title>L_270 (inductor, 10nH) — inductor (flip=false, turn=270°)</title>
@@ -1083,8 +1083,8 @@
       <line class="pin" x1="1696" y1="2320" x2="1680" y2="2320"/>
       <g class="pin-target" data-pin="L_270.a" data-net=""><circle class="pin-hit" cx="1760" cy="2320" r="4"/><title>L_270.a</title></g>
       <g class="pin-target" data-pin="L_270.b" data-net=""><circle class="pin-hit" cx="1680" cy="2320" r="4"/><title>L_270.b</title></g>
-      <text class="part-name ta-middle" x="1720" y="2355.1" dy="0.35em">L_270</text>
-      <text class="part-size ta-middle" x="1720" y="2366.7" dy="0.35em">10nH</text>
+      <text class="part-name ta-middle" x="1720" y="2338.5" dy="0.35em">L_270</text>
+      <text class="part-size ta-middle" x="1720" y="2350.1" dy="0.35em">10nH</text>
     </g>
     <g class="part inductor" data-part="L_f270">
       <title>L_f270 (inductor, 10nH) — inductor (flip=true, turn=270°)</title>
@@ -1093,8 +1093,8 @@
       <line class="pin" x1="1956" y1="2320" x2="1940" y2="2320"/>
       <g class="pin-target" data-pin="L_f270.a" data-net=""><circle class="pin-hit" cx="2020" cy="2320" r="4"/><title>L_f270.a</title></g>
       <g class="pin-target" data-pin="L_f270.b" data-net=""><circle class="pin-hit" cx="1940" cy="2320" r="4"/><title>L_f270.b</title></g>
-      <text class="part-name ta-middle" x="1980" y="2273.3" dy="0.35em">L_f270</text>
-      <text class="part-size ta-middle" x="1980" y="2284.9" dy="0.35em">10nH</text>
+      <text class="part-name ta-middle" x="1980" y="2289.9" dy="0.35em">L_f270</text>
+      <text class="part-size ta-middle" x="1980" y="2301.5" dy="0.35em">10nH</text>
     </g>
     <g class="part ideal_resistor" data-part="RL_0">
       <title>RL_0 (ideal_resistor, 50Ω) — ideal_resistor (flip=false, turn=0°)</title>
@@ -1103,8 +1103,8 @@
       <line class="pin" x1="160" y1="2584" x2="160" y2="2600"/>
       <g class="pin-target" data-pin="RL_0.a" data-net=""><circle class="pin-hit" cx="160" cy="2520" r="4"/><title>RL_0.a</title></g>
       <g class="pin-target" data-pin="RL_0.b" data-net=""><circle class="pin-hit" cx="160" cy="2600" r="4"/><title>RL_0.b</title></g>
-      <text class="part-name ta-start" x="185.6" y="2554.2" dy="0.35em">RL_0</text>
-      <text class="part-size ta-start" x="185.6" y="2565.8" dy="0.35em">50Ω</text>
+      <text class="part-name ta-start" x="176" y="2554.2" dy="0.35em">RL_0</text>
+      <text class="part-size ta-start" x="176" y="2565.8" dy="0.35em">50Ω</text>
     </g>
     <g class="part ideal_resistor" data-part="RL_f0">
       <title>RL_f0 (ideal_resistor, 50Ω) — ideal_resistor (flip=true, turn=0°)</title>
@@ -1113,8 +1113,8 @@
       <line class="pin" x1="420" y1="2584" x2="420" y2="2600"/>
       <g class="pin-target" data-pin="RL_f0.a" data-net=""><circle class="pin-hit" cx="420" cy="2520" r="4"/><title>RL_f0.a</title></g>
       <g class="pin-target" data-pin="RL_f0.b" data-net=""><circle class="pin-hit" cx="420" cy="2600" r="4"/><title>RL_f0.b</title></g>
-      <text class="part-name ta-end" x="394.4" y="2554.2" dy="0.35em">RL_f0</text>
-      <text class="part-size ta-end" x="394.4" y="2565.8" dy="0.35em">50Ω</text>
+      <text class="part-name ta-end" x="404" y="2554.2" dy="0.35em">RL_f0</text>
+      <text class="part-size ta-end" x="404" y="2565.8" dy="0.35em">50Ω</text>
     </g>
     <g class="part ideal_resistor" data-part="RL_90">
       <title>RL_90 (ideal_resistor, 50Ω) — ideal_resistor (flip=false, turn=90°)</title>
@@ -1123,8 +1123,8 @@
       <line class="pin" x1="704" y1="2560" x2="720" y2="2560"/>
       <g class="pin-target" data-pin="RL_90.a" data-net=""><circle class="pin-hit" cx="640" cy="2560" r="4"/><title>RL_90.a</title></g>
       <g class="pin-target" data-pin="RL_90.b" data-net=""><circle class="pin-hit" cx="720" cy="2560" r="4"/><title>RL_90.b</title></g>
-      <text class="part-name ta-middle" x="680" y="2513.3" dy="0.35em">RL_90</text>
-      <text class="part-size ta-middle" x="680" y="2524.9" dy="0.35em">50Ω</text>
+      <text class="part-name ta-middle" x="680" y="2526.9" dy="0.35em">RL_90</text>
+      <text class="part-size ta-middle" x="680" y="2538.5" dy="0.35em">50Ω</text>
     </g>
     <g class="part ideal_resistor" data-part="RL_f90">
       <title>RL_f90 (ideal_resistor, 50Ω) — ideal_resistor (flip=true, turn=90°)</title>
@@ -1133,8 +1133,8 @@
       <line class="pin" x1="964" y1="2560" x2="980" y2="2560"/>
       <g class="pin-target" data-pin="RL_f90.a" data-net=""><circle class="pin-hit" cx="900" cy="2560" r="4"/><title>RL_f90.a</title></g>
       <g class="pin-target" data-pin="RL_f90.b" data-net=""><circle class="pin-hit" cx="980" cy="2560" r="4"/><title>RL_f90.b</title></g>
-      <text class="part-name ta-middle" x="940" y="2595.1" dy="0.35em">RL_f90</text>
-      <text class="part-size ta-middle" x="940" y="2606.7" dy="0.35em">50Ω</text>
+      <text class="part-name ta-middle" x="940" y="2581.5" dy="0.35em">RL_f90</text>
+      <text class="part-size ta-middle" x="940" y="2593.1" dy="0.35em">50Ω</text>
     </g>
     <g class="part ideal_resistor" data-part="RL_180">
       <title>RL_180 (ideal_resistor, 50Ω) — ideal_resistor (flip=false, turn=180°)</title>
@@ -1143,8 +1143,8 @@
       <line class="pin" x1="1200" y1="2536" x2="1200" y2="2520"/>
       <g class="pin-target" data-pin="RL_180.a" data-net=""><circle class="pin-hit" cx="1200" cy="2600" r="4"/><title>RL_180.a</title></g>
       <g class="pin-target" data-pin="RL_180.b" data-net=""><circle class="pin-hit" cx="1200" cy="2520" r="4"/><title>RL_180.b</title></g>
-      <text class="part-name ta-end" x="1174.4" y="2554.2" dy="0.35em">RL_180</text>
-      <text class="part-size ta-end" x="1174.4" y="2565.8" dy="0.35em">50Ω</text>
+      <text class="part-name ta-end" x="1184" y="2554.2" dy="0.35em">RL_180</text>
+      <text class="part-size ta-end" x="1184" y="2565.8" dy="0.35em">50Ω</text>
     </g>
     <g class="part ideal_resistor" data-part="RL_f180">
       <title>RL_f180 (ideal_resistor, 50Ω) — ideal_resistor (flip=true, turn=180°)</title>
@@ -1153,8 +1153,8 @@
       <line class="pin" x1="1460" y1="2536" x2="1460" y2="2520"/>
       <g class="pin-target" data-pin="RL_f180.a" data-net=""><circle class="pin-hit" cx="1460" cy="2600" r="4"/><title>RL_f180.a</title></g>
       <g class="pin-target" data-pin="RL_f180.b" data-net=""><circle class="pin-hit" cx="1460" cy="2520" r="4"/><title>RL_f180.b</title></g>
-      <text class="part-name ta-start" x="1485.6" y="2554.2" dy="0.35em">RL_f180</text>
-      <text class="part-size ta-start" x="1485.6" y="2565.8" dy="0.35em">50Ω</text>
+      <text class="part-name ta-start" x="1476" y="2554.2" dy="0.35em">RL_f180</text>
+      <text class="part-size ta-start" x="1476" y="2565.8" dy="0.35em">50Ω</text>
     </g>
     <g class="part ideal_resistor" data-part="RL_270">
       <title>RL_270 (ideal_resistor, 50Ω) — ideal_resistor (flip=false, turn=270°)</title>
@@ -1163,8 +1163,8 @@
       <line class="pin" x1="1696" y1="2560" x2="1680" y2="2560"/>
       <g class="pin-target" data-pin="RL_270.a" data-net=""><circle class="pin-hit" cx="1760" cy="2560" r="4"/><title>RL_270.a</title></g>
       <g class="pin-target" data-pin="RL_270.b" data-net=""><circle class="pin-hit" cx="1680" cy="2560" r="4"/><title>RL_270.b</title></g>
-      <text class="part-name ta-middle" x="1720" y="2595.1" dy="0.35em">RL_270</text>
-      <text class="part-size ta-middle" x="1720" y="2606.7" dy="0.35em">50Ω</text>
+      <text class="part-name ta-middle" x="1720" y="2581.5" dy="0.35em">RL_270</text>
+      <text class="part-size ta-middle" x="1720" y="2593.1" dy="0.35em">50Ω</text>
     </g>
     <g class="part ideal_resistor" data-part="RL_f270">
       <title>RL_f270 (ideal_resistor, 50Ω) — ideal_resistor (flip=true, turn=270°)</title>
@@ -1173,8 +1173,8 @@
       <line class="pin" x1="1956" y1="2560" x2="1940" y2="2560"/>
       <g class="pin-target" data-pin="RL_f270.a" data-net=""><circle class="pin-hit" cx="2020" cy="2560" r="4"/><title>RL_f270.a</title></g>
       <g class="pin-target" data-pin="RL_f270.b" data-net=""><circle class="pin-hit" cx="1940" cy="2560" r="4"/><title>RL_f270.b</title></g>
-      <text class="part-name ta-middle" x="1980" y="2513.3" dy="0.35em">RL_f270</text>
-      <text class="part-size ta-middle" x="1980" y="2524.9" dy="0.35em">50Ω</text>
+      <text class="part-name ta-middle" x="1980" y="2526.9" dy="0.35em">RL_f270</text>
+      <text class="part-size ta-middle" x="1980" y="2538.5" dy="0.35em">50Ω</text>
     </g>
   </g>
 </svg>
