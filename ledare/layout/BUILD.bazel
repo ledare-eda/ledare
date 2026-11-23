@@ -899,6 +899,9 @@ rust_library(
         "//ledare:parameters_rust_proto",
         "//ledare/circuit:circuit_rust",
         "//ledare/circuit:circuit_rust_proto",
+        # Which matched group a statement of the same metal means, the one
+        # resolution that the front ends make too (`same_metal_group`).
+        "//ledare/layout/cuts",
         "//ledare/layout/devices:devices_rust",
         "//ledare/layout/rows:placed_rust",
         "@crates//:num-bigint",
@@ -962,6 +965,7 @@ pyo3_module(
         ":statements_rust",
         ":tech_rust",
         "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout/cuts",
         "//ledare/layout/devices:devices_rust",
         "//ledare/layout/rows:placed_rust",
         "//ledare/layout/taps:taps_rust",

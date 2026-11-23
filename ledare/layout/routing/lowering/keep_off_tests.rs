@@ -923,10 +923,7 @@ fn declarations_refuse_reserved_names_missing_members_and_missing_fingers() {
             0,
             "statements of the same metal need unique, nonempty names without a $ prefix",
         ),
-        (
-            1,
-            "name the members of a matched group, at least two devices",
-        ),
+        (1, "names part of the matched group M1/M2"),
         (2, "doesn't ask for the same metal"),
         (3, "is finished"),
         (4, "M2 has 1 of its 6 fingers drawn before the routing"),
@@ -1261,4 +1258,125 @@ fn a_place_off_a_gate_is_a_choice_of_the_same_metal() {
         .map(|c| (c.chooses, c.options.len()))
         .collect();
     assert_eq!(kinds, [(Chooses::SameMetal, 2)]);
+}
+
+/// `pair_request`'s M1 and M2 with M3, a third member of their group, which
+/// asks for `intent`, that no shape here draws: a group split across cuts,
+/// of which the request draws M1 and M2; stated of M1 and M2 alone by "e"
+/// at `coverage` where given; a subcell's request, a cut's, where `cut`.
+fn split_request(intent: match_group::Geometry, coverage: Option<Coverage>, cut: bool) -> Request {
+    let mut req = pair_request(intent, coverage);
+    let module::Body::Netlist(net) = req.circuit.module.body.as_mut().unwrap() else {
+        unreachable!()
+    };
+    net.devices.push(mosfet("M3", "d3", "g", "s", "b"));
+    net.intents = vec![group(&["M1", "M2", "M3"], &[intent])];
+    req.circuit.cut = cut;
+    req
+}
+
+#[test]
+fn a_cuts_same_metal_of_part_of_a_group_holds_the_members_that_it_names() {
+    let channels = [Rect::new(0, 0, 500, 1000), Rect::new(1000, 0, 1500, 1000)];
+    let column = footprint(
+        "col",
+        "m2",
+        [Expr::new("p.x", -100), Expr::new("p.x", 100)],
+        [fixed(-500), fixed(1500)],
+    );
+    // A subcell's: M1 and M2, the members that it draws, each with all its
+    // fingers, as the statement names them; M3, which no shape draws, is
+    // none of its, and short of none of its fingers.
+    let mut c = Constraints::new(5, &[], metric::Native);
+    between(&mut c, "p.x", 200, 1800);
+    c.ties.push("p.x".into());
+    let req = split_request(EQ, Some(Coverage::NONE), true);
+    let held = keep(&req, &mut c, channels, std::slice::from_ref(&column), None).unwrap();
+    assert_eq!(held.gates.len(), 2);
+    assert!(held.ruled_out.is_none());
+    let x = i64::try_from(solved(&mut c)["p.x"]).expect("a coordinate");
+    let at = Rect::new(x - 100, -500, x + 100, 1500);
+    assert_eq!(
+        channels.iter().map(|g| overlap(at, *g)).sum::<i128>(),
+        0,
+        "the column at {x}"
+    );
+    // A leaf's, not a cut's, names the group whole, so part of one is
+    // refused, by `Layout.state`'s check; and a cut's at "equal" is too.
+    for (coverage, cut, words) in [
+        (
+            Coverage::NONE,
+            false,
+            "names part of the matched group M1/M2/M3: a block's own layout states the same \
+             metal of a group whole",
+        ),
+        (
+            Coverage::EQUAL,
+            true,
+            "names part of the matched group M1/M2/M3, which a subcell states at coverage \
+             \"none\" alone",
+        ),
+    ] {
+        let mut c = Constraints::new(5, &[], metric::Native);
+        let req = split_request(EQ, Some(coverage), cut);
+        let text = refused_text(keep(&req, &mut c, channels, &[], None));
+        assert!(text.contains(words), "{text}");
+    }
+}
+
+#[test]
+fn a_cuts_default_hold_counts_the_modules_members_and_holds_those_that_it_draws() {
+    // The group M1/M2/M3 asks for no unrelated conductors, and the cut
+    // draws M1 alone: the group is held, as its MOSFETs are the module's,
+    // M1 with its gates, M2 and M3 of none, of no area.
+    let req = split_request(NC, None, true);
+    let IntentGroups { groups, .. } = intent_groups(&req);
+    assert_eq!(
+        groups,
+        [(
+            "no unrelated conductors over M1/M2/M3".to_string(),
+            ["M1", "M2", "M3"].map(String::from).to_vec()
+        )]
+    );
+    let shapes: Vec<Shape> = finger(Rect::new(0, 0, 500, 1000), "d1").into();
+    let (area, before) = own_intent(&req, &shapes).unwrap();
+    for (member, gates) in [("M1", 500_000), ("M2", 0), ("M3", 0)] {
+        assert_eq!(area.get(member), Some(&BigInt::from(gates)), "{member}");
+        assert_eq!(before.get(member), Some(&BigInt::zero()), "{member}");
+    }
+    // A column of x over the finger: kept within 1 % of M1's gate area, by
+    // a crossing 5 nm deep at most; no budget row of M2's or M3's, which no
+    // crossing reaches, and no refusal over them, of no gates.
+    let column = footprint(
+        "col",
+        "m2",
+        [Expr::new("p.x", 0), Expr::new("p.x", 505)],
+        [fixed(-500), fixed(1500)],
+    );
+    let mut c = Constraints::new(5, &[], metric::Native);
+    between(&mut c, "p.x", 400, 1000);
+    c.ties.push("p.x".into());
+    let kept = kept_with(
+        &req,
+        &mut c,
+        std::slice::from_ref(&column),
+        &shapes,
+        &Ordered::new(),
+        &Ordered::new(),
+        &Ordered::new(),
+        None,
+    )
+    .unwrap();
+    assert!(kept.ruled_out.is_none());
+    let held: Vec<(&str, usize)> = (kept.held.iter())
+        .map(|h| (h.member.as_str(), h.gates.len()))
+        .collect();
+    assert_eq!(held, [("M1", 1), ("M2", 0), ("M3", 0)]);
+    assert_eq!(solved(&mut c)["p.x"], 495);
+    // The drawing's check passes the members of no gates, whose 1 % of
+    // nothing is nothing, and refuses a fill over M1's gate past it.
+    check_held(&kept.held, &[], &shapes).unwrap();
+    let fill = Shape::new("m1", Rect::new(0, 0, 500, 20), "x");
+    let text = refused_text(check_held(&kept.held, &[("fill".into(), fill)], &shapes));
+    assert!(text.contains("of M1's"), "{text}");
 }

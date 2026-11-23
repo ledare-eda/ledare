@@ -233,6 +233,7 @@ _SORTED: dict[str, Callable[[Any], Any]] = {
     "tap_rows": _serialized,
     "transistor_rows": _serialized,
     "allow_unrelated_conductors": _serialized,
+    "partial_same_metal": _serialized,
     "gaps_alike": _serialized,
     "subcells": lambda s: s.path,
 }

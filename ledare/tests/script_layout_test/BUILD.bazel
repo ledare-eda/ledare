@@ -998,6 +998,7 @@ py_test(
             "drawn.stk.star",
             "drawn_cut.stk.star",
             "drawn_nested.stk.star",
+            "split_group.stk.star",
         )
     ] + [
         "--parameters=%s=$(rlocationpath :drawn_%s_parameters.txtpb)" % (pdk, pdk)
@@ -1008,6 +1009,7 @@ py_test(
         "drawn.stk.star",
         "drawn_cut.stk.star",
         "drawn_nested.stk.star",
+        "split_group.stk.star",
         ":drawn_gf180mcuD_parameters.txtpb",
         ":drawn_parameters_descriptors",
         ":drawn_sky130A_parameters.txtpb",
@@ -1018,7 +1020,9 @@ py_test(
         ":drawn",
         ":drawn_py_pb2",
         "//ledare/layout",
+        "//ledare/layout:cells",
         "//ledare/layout:errors",
+        "//ledare/layout:techniques",
         "//ledare/layout/procedural:script",
         "//ledare/layout/stick:diagram",
         "//ledare/pdk",

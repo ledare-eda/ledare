@@ -1,0 +1,76 @@
+# proto-file: ledare/circuit/circuit.proto
+# proto-message: ledare.Package
+# The block of the check fixtures whose matched group is split across
+# subcells: M1, M2 and M3 on one gate, g, each its own drain, a group that
+# asks for the same metal and is no pair, so that each may stand in a
+# diagram of its own.
+top: "split"
+modules {
+  name: "split"
+  kind: MANUFACTURABLE
+  ports { name: "a" direction: OUTPUT role: SIGNAL edge: TOP }
+  ports { name: "b" direction: OUTPUT role: SIGNAL edge: TOP }
+  ports { name: "c" direction: OUTPUT role: SIGNAL edge: TOP }
+  ports { name: "g" direction: INPUT role: BIAS edge: BOTTOM }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: [ "a", "b", "c", "g", "vss" ]
+
+    devices {
+      name: "M1"
+      mosfet {
+        d: "a"
+        g: "g"
+        s: "vss"
+        b: "vss"
+        cell: "nfet"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 2
+        multiplier: 1
+      }
+    }
+
+    devices {
+      name: "M2"
+      mosfet {
+        d: "b"
+        g: "g"
+        s: "vss"
+        b: "vss"
+        cell: "nfet"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 2
+        multiplier: 1
+      }
+    }
+
+    devices {
+      name: "M3"
+      mosfet {
+        d: "c"
+        g: "g"
+        s: "vss"
+        b: "vss"
+        cell: "nfet"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 2
+        multiplier: 1
+      }
+    }
+    intents {
+      match {
+        members: [ "M1", "M2", "M3" ]
+        geometry: [ UNIT_DEVICES, EQUAL_METAL_COVERAGE ]
+      }
+    }
+  }
+}

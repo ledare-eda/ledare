@@ -851,7 +851,7 @@ class BindingRulesTest(unittest.TestCase):
         # its now empty set is too small despite two valid yielded names.
         self.assertEqual(
             stated_problem(NamedSame(cast(Any, iter(("M1", "M2"))), "none")),
-            "same: name the members of a matched group, at least two devices",
+            "same: name the members of a matched group, at least one device",
         )
 
     def test_unrecordable_gaps_pass_but_duplicate_unpacking_keeps_its_value_errors(

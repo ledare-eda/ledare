@@ -1,0 +1,80 @@
+"""
+    A subcell states the same metal of its part of a split group at coverage "equal": shares
+    compared across separate solves can't be held by either solve, so a subcell states part of a
+    group at "none" alone.
+"""
+
+
+def unit_a():
+    """M1, whose drain, a, and gate, g, cross the cut."""
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    left_end(row_m, bottom),
+                    a_col := column("a", to = "top", pin = "top"),
+                    g_col := column("g", to = "bottom", pin = "bottom"),
+                    right_end(row_m, bottom),
+                ],
+                rows = [
+                    t_a := track(wire("a", [contacts(row_m, "a"), a_col])),
+                    row_m := row("M1", sd = "up"),
+                    t_g := track(wire("g", [gate(row_m, "g"), g_col])),
+                    bottom := rail("vss", contacts(row_m, "vss"), pin = True),
+                ],
+            ),
+        ],
+        statements = [
+            same_metal(["M1"], coverage = "equal"),
+        ],
+    )
+
+
+def unit_b():
+    """M2, whose drain, b, and gate, g, cross the cut."""
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    left_end(row_m, bottom),
+                    b_col := column("b", to = "top", pin = "top"),
+                    g_col := column("g", to = "bottom", pin = "bottom"),
+                    right_end(row_m, bottom),
+                ],
+                rows = [
+                    t_b := track(wire("b", [contacts(row_m, "b"), b_col])),
+                    row_m := row("M2", sd = "up"),
+                    t_g := track(wire("g", [gate(row_m, "g"), g_col])),
+                    bottom := rail("vss", contacts(row_m, "vss"), pin = True),
+                ],
+            ),
+        ],
+        statements = [
+            same_metal(["M2"], coverage = "none"),
+        ],
+    )
+
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(lefts, rights, row_m, bottom),
+                c_col := column("c", to = "top", pin = "top"),
+                g_col := column("g", to = "bottom", pin = "bottom"),
+                right_end(lefts, rights, row_m, bottom),
+            ],
+            rows = [
+                lefts := cells(unit_a()),
+                rights := cells(unit_b()),
+                t_c := track(wire("c", [contacts(row_m, "c"), c_col])),
+                row_m := row("M3", sd = "up"),
+                t_g := track(wire("g", [gate(row_m, "g"), g_col])),
+                bottom := rail("vss", contacts(row_m, "vss"), pin = True),
+            ],
+        ),
+    ],
+    statements = [
+        same_metal(["M1", "M2", "M3"], coverage = "none"),
+    ],
+)

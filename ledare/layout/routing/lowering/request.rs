@@ -55,12 +55,15 @@ impl Rule {
 /// The schematic that a request draws (`Circuit`): its name; its module,
 /// whose netlist gives the nets in their order and the devices and intents
 /// that the statements read, and whose ports the lowering checks its exports
-/// against; and the edges that its ports declare, by port.
+/// against; the edges that its ports declare, by port; and whether it draws
+/// a subcell's own drawing, a cut of the block's circuit, whose statement
+/// of the same metal may name part of a matched group (`cut`).
 #[derive(Clone, Debug)]
 pub struct Circuit {
     pub name: String,
     pub module: Module,
     pub edges: Ordered<String, Edge>,
+    pub cut: bool,
 }
 
 /// What is drawn before the routing that a request draws (`Placed`): every

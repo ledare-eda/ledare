@@ -467,6 +467,7 @@ pub(crate) fn placement(inputs: &Inputs<'_>) -> Result<(PlaceRequest, Rows), Fai
         rows: None,
         bare: true,
         lowerings: 0,
+        cut: inputs.part.is_some(),
     };
     // The pins that the block's parameters state are the block's: a
     // subcell's are its part's ports, which its own rows pin.

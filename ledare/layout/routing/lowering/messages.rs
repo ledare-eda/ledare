@@ -194,6 +194,7 @@ fn circuit_of(message: &lowering::Circuit, field: &str) -> Result<Circuit, Strin
         name: message.name.clone(),
         module: module.clone(),
         edges,
+        cut: message.cut,
     })
 }
 

@@ -213,6 +213,7 @@ fn native_request(
                 ..Default::default()
             },
             edges: Ordered::new(),
+            cut: false,
         },
         stated: Vec::new(),
         placed: request::Placed {

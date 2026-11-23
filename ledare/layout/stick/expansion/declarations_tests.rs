@@ -124,6 +124,7 @@ fn facts() -> Facts {
             metals,
             ..Default::default()
         },
+        cut: false,
     }
 }
 

@@ -268,6 +268,9 @@ fn checked_layout<'a>(
         rows,
         bare: rows.is_none(),
         lowerings: 0,
+        // A subcell's run, whose statement of the same metal may name part
+        // of a matched group.
+        cut: inputs.part().is_some(),
     }
 }
 

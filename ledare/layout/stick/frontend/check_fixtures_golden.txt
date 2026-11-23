@@ -1784,10 +1784,10 @@ passes on: gf180mcuD, sky130A
 
 == subcells_same_metal_refused.stk
 passes on: 
-subcells_same_metal_refused.stk:31:13: `same_metal` in the subcell `amp` names "M1", which the subcell `pair` draws: a subcell states the same metal of a group that its own rows draw whole, and one that other diagrams draw is the block's own layout's to state, as its cell holds every diagram's gates (in gf180mcuD, sky130A)
+subcells_same_metal_refused.stk:31:13: `same_metal` in the subcell `amp` names "M1", which the subcell `pair` draws: a subcell states the same metal of the members of a group that its own rows draw, and a group that other diagrams draw too is the block's own layout's to state whole, as its cell holds every diagram's gates (in gf180mcuD, sky130A)
             same_metal(["M1", "M2"], coverage = "none"),
             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-subcells_same_metal_refused.stk:31:13: `same_metal` in the subcell `amp` names "M2", which the subcell `pair` draws: a subcell states the same metal of a group that its own rows draw whole, and one that other diagrams draw is the block's own layout's to state, as its cell holds every diagram's gates (in gf180mcuD, sky130A)
+subcells_same_metal_refused.stk:31:13: `same_metal` in the subcell `amp` names "M2", which the subcell `pair` draws: a subcell states the same metal of the members of a group that its own rows draw, and a group that other diagrams draw too is the block's own layout's to state whole, as its cell holds every diagram's gates (in gf180mcuD, sky130A)
             same_metal(["M1", "M2"], coverage = "none"),
             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -1805,6 +1805,24 @@ subcells_split_pair.stk:22:21: the pair "M1" and "M2" is split between the block
 subcells_split_pair.stk:30:13: `allow_unrelated_conductors` in the subcell `half` waives a matched group whose "M2" the block's own layout draws: a group that several diagrams draw is waived by the block's own layout alone, as matching measures it on the block's cell, and a subcell's waiver covers its own drawing (in gf180mcuD, sky130A)
             allow_unrelated_conductors(["M1", "M2"], why = "a group that the block draws too"),
             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== subcells_split_same_metal.stk
+passes on: gf180mcuD, sky130A
+
+== subcells_split_same_metal_equal.stk
+passes on: 
+subcells_split_same_metal_equal.stk:28:13: the device M1 is part of the matched group M1/M2/M3, which a subcell states at coverage "none" alone: the members' shares compared across separate solves can't be held by either solve, so the block's own layout states the group's equal coverage whole (in gf180mcuD, sky130A)
+            same_metal(["M1"], coverage = "equal"),
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== subcells_split_same_metal_unstated.stk
+passes on: 
+subcells_split_same_metal_unstated.stk:27:13: `same_metal` in the subcell `unit_a` names part of the matched group M1/M2/M3, which the block's own layout doesn't state at coverage "none": a subcell's statement holds its own routing off the members that it draws, and the block's own layout states the group whole at "none", which holds the block's routing and checks the whole group's coverage (in gf180mcuD, sky130A)
+            same_metal(["M1"], coverage = "none"),
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+subcells_split_same_metal_unstated.stk:52:13: `same_metal` in the subcell `unit_b` names part of the matched group M1/M2/M3, which the block's own layout doesn't state at coverage "none": a subcell's statement holds its own routing off the members that it draws, and the block's own layout states the group whole at "none", which holds the block's routing and checks the whole group's coverage (in gf180mcuD, sky130A)
+            same_metal(["M2"], coverage = "none"),
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == subcells_switches.stk
 passes on: gf180mcuD, sky130A

@@ -112,6 +112,22 @@ class AllowUnrelatedStatement:
 
 
 @dataclass(frozen=True)
+class PartialSameMetalStatement:
+    """A subcell's own statement of the same metal over part of a matched
+    group, the members that it draws, as a cell records it (cell.proto's
+    `PartialSameMetal`): its members; the scope of the drawing that stated
+    it, "" for the cell's own, a subcell's path once its placer flattened it
+    (`Shape.scope`); and the groups that it may mean, each its members
+    sorted, as the subcell's own drawing found them. The block's own
+    `finish` refuses it unless the block states one of them whole at
+    coverage "none"."""
+
+    members: tuple[str, ...]
+    scope: str = ""
+    eligible: tuple[tuple[str, ...], ...] = ()
+
+
+@dataclass(frozen=True)
 class GapsAlikeStatement:
     """A statement that gaps between native rows are held equal, as a cell
     records it (`Layout.state` of `alike(...)`, cell.proto's `GapsAlike`):
@@ -426,6 +442,10 @@ class Cell:
         # The matched groups over whose gates the block allows other nets'
         # conductors, each with its reason (see cell.proto).
         self.allow_unrelated_conductors: list[AllowUnrelatedStatement] = []
+        # A subcell's statements of the same metal over part of a matched
+        # group, and those of the subcells that it flattened (see
+        # cell.proto).
+        self.partial_same_metal: list[PartialSameMetalStatement] = []
         # The gaps between the rows held equal, each statement with its gaps
         # as they stand and its reason (see cell.proto).
         self.gaps_alike: list[GapsAlikeStatement] = []
@@ -617,6 +637,14 @@ class Cell:
         for allowed in self.allow_unrelated_conductors:
             geometry.allow_unrelated_conductors.add(
                 members=allowed.members, why=allowed.why
+            )
+        for partial in self.partial_same_metal:
+            geometry.partial_same_metal.add(
+                members=partial.members,
+                scope=partial.scope,
+                eligible=[
+                    cell_pb2.SameMetalGroup(members=group) for group in partial.eligible
+                ],
             )
         geometry.gaps_alike.extend(_gaps_alike_proto(held) for held in self.gaps_alike)
         geometry.least_widths.extend(_relaxation_proto(s) for s in self.least_widths)
@@ -1071,6 +1099,14 @@ def from_library(library: cell_pb2.Library) -> Cell:
             cell.allow_unrelated_conductors = [
                 AllowUnrelatedStatement(tuple(s.members), s.why)
                 for s in proto.geometry.allow_unrelated_conductors
+            ]
+            cell.partial_same_metal = [
+                PartialSameMetalStatement(
+                    tuple(s.members),
+                    s.scope,
+                    tuple(tuple(g.members) for g in s.eligible),
+                )
+                for s in proto.geometry.partial_same_metal
             ]
             cell.gaps_alike = [_gaps_alike_record(s) for s in proto.geometry.gaps_alike]
             cell.least_widths = [

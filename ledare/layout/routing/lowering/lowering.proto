@@ -71,6 +71,12 @@ message Circuit {
   ledare.Module module = 2;
   // The edges that its ports declare, by port, in their order.
   repeated PortEdge edges = 3;
+  // Whether the request draws a subcell's own drawing, a cut of the
+  // block's circuit, whose module stays whole with the part's ports
+  // (`Snapshot.ports`): its statement of the same metal may name part of a
+  // matched group, the members that it draws, at coverage "none"
+  // (`statements::matched_statement_problem`).
+  bool cut = 4;
 }
 
 message PortEdge {

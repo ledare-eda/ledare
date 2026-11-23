@@ -2847,9 +2847,11 @@ impl<'a> Checker<'a> {
                 // Which diagram draws each device is the call tree's to
                 // check (`parts::check_tree`): the block's own layout may
                 // name the devices that its subcells draw.
-                StatementKind::SameMetal { devices, .. } => self.group(devices, range, true),
+                StatementKind::SameMetal { devices, coverage } => {
+                    self.group(devices, range, Some(*coverage));
+                }
                 StatementKind::AllowUnrelatedConductors { devices } => {
-                    self.group(devices, range, false);
+                    self.group(devices, range, None);
                 }
                 StatementKind::LeastSpaces { nets, layers } => {
                     let rows_figures = layers.iter().any(|l| l == "poly" || l == "diff");
@@ -3209,11 +3211,16 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// `same_metal`'s or `allow_unrelated_conductors`' devices: none twice,
-    /// MOSFETs for `same_metal`, and exactly the members of one matched group
-    /// that asks for what the statement serves; of a placed block's group,
-    /// named by its members' paths, [`Checker::placed_group`].
-    fn group(&mut self, devices: &[String], range: Span, same_metal: bool) {
+    /// `same_metal`'s, of `coverage`, or `allow_unrelated_conductors`'
+    /// devices, where `coverage` is None: none twice, MOSFETs for
+    /// `same_metal`, and exactly the members of one matched group that asks
+    /// for what the statement serves, but a subcell's `same_metal` at
+    /// coverage "none", which may name part of one, whose other members
+    /// other diagrams draw, as the call tree checks, with the block's own
+    /// statement of it whole (`parts::unrowed_same_metal`); of a placed
+    /// block's group, named by its members' paths, [`Checker::placed_group`].
+    fn group(&mut self, devices: &[String], range: Span, coverage: Option<Coverage>) {
+        let same_metal = coverage.is_some();
         if devices.iter().any(|d| d.contains('/')) {
             self.placed_group(devices, range, same_metal);
             return;
@@ -3250,7 +3257,48 @@ impl<'a> Checker<'a> {
                 }
             })
             .collect();
-        if !asking.iter().any(|g| g.members == members) {
+        // Which group a `same_metal` means, by the one resolution that
+        // `Layout.state`, the lowering and the call tree's checks make
+        // (`cuts::same_metal_group`): a group whole, or a subcell's part of
+        // one at "none", which the call tree holds (`parts`).
+        let meant = coverage.map(|coverage| {
+            let groups: Vec<cuts::MatchedGroup> = (self.facts.groups.iter())
+                .map(|g| cuts::MatchedGroup {
+                    members: g.members.iter().map(String::as_str).collect(),
+                    same_metal: g.equal_metal_coverage,
+                })
+                .collect();
+            let set: BTreeSet<&str> = members.iter().map(String::as_str).collect();
+            let none = coverage == Coverage::None;
+            match cuts::same_metal_group(&set, &groups, self.facts.cut, none) {
+                cuts::Meant::Whole | cuts::Meant::Part(_) => Ok(()),
+                cuts::Meant::PartEqual(group) => {
+                    Err(Some(group.iter().copied().collect::<Vec<_>>().join("/")))
+                }
+                _ => Err(None),
+            }
+        });
+        match meant {
+            Some(Ok(())) => return,
+            Some(Err(Some(group))) => {
+                let named = match members.as_slice() {
+                    [one] => format!("the device {one} is"),
+                    _ => format!("the devices {} are", members.join(", ")),
+                };
+                self.fail(
+                    range,
+                    format!(
+                        "{named} part of the matched group {group}, which a subcell states at \
+                         coverage \"none\" alone: the members' shares compared across separate \
+                         solves can't be held by either solve, so the block's own layout states \
+                         the group's equal coverage whole"
+                    ),
+                );
+                return;
+            }
+            _ => {}
+        }
+        if same_metal || !asking.iter().any(|g| g.members == members) {
             let (what, property) = if same_metal {
                 ("the same metal", "EqualMetalCoverage")
             } else {

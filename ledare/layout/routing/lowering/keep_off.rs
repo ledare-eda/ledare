@@ -406,6 +406,7 @@ fn waivers_checked(request: &Request) -> Result<(), Error> {
                 request.placed.frozen,
                 s,
                 &groups,
+                request.circuit.cut,
             )
         {
             return Err(Error::Refused(wrong));
@@ -1158,6 +1159,7 @@ fn stated_gates(
                 request.placed.frozen,
                 &stated,
                 &groups,
+                request.circuit.cut,
             )
         });
         if let Some(wrong) = wrong {

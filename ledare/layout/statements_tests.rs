@@ -238,10 +238,11 @@ fn each_statement_is_written_typed_or_refused() {
             Stated::Widened(width(&["a", "b"], 400, &["m2", "m3"])),
             "ok width((\"a\", \"b\"), 400, layers=(\"m2\", \"m3\"))",
         ),
-        // Same-metal rule: at least two distinct members, not one.
+        // Same-metal rule: at least one member, as a subcell's drawing
+        // may name the one member of a group that it draws.
         (
             Stated::SameMetal(same(&["M1"], Coverage::Nothing)),
-            "err same_metal(\"M1\", coverage=\"none\"): name the members of a matched group, at least two devices",
+            "ok same_metal(\"M1\", coverage=\"none\")",
         ),
         // Two distinct members exist, then the duplicate rule finds M1 twice.
         (
@@ -1109,7 +1110,7 @@ fn spacing_from_a_shield_is_relevant_to_either_statement_in_either_orientation()
 fn the_same_metal_is_of_a_matched_group_that_asks_for_it() {
     let module = block();
     let check = |frozen, statement: SameMetal| {
-        block_same_metal_problem(&module, "blk", frozen, &statement).unwrap_or_default()
+        block_same_metal_problem(&module, "blk", frozen, &statement, false).unwrap_or_default()
     };
     for (frozen, statement, expected) in [
         (
@@ -1141,6 +1142,11 @@ fn the_same_metal_is_of_a_matched_group_that_asks_for_it() {
     ] {
         assert_eq!(check(frozen, statement), expected);
     }
+    // A block's own layout names a group whole: part of one is refused.
+    assert_eq!(
+        check(false, same(&["M1"], Coverage::Nothing)),
+        "same_metal(\"M1\", coverage=\"none\"): names part of the matched group M1/M2: a block's own layout states the same metal of a group whole, and only a subcell's drawing states it of part of one, the members that it draws",
+    );
     let names: Vec<String> = mosfets(&module).into_iter().map(|(n, _)| n).collect();
     assert_eq!(names, ["M1", "M2", "M4"]);
     // A module of SPICE text has no netlist: no MOSFETs.
@@ -1149,6 +1155,61 @@ fn the_same_metal_is_of_a_matched_group_that_asks_for_it() {
         ..Default::default()
     };
     assert!(mosfets(&spice).is_empty());
+}
+
+#[test]
+fn a_subcell_states_the_same_metal_of_part_of_a_group_at_none_alone() {
+    // A subcell's drawing, a cut of the block's circuit, may name the
+    // members of a group that it draws, where other drawings draw the rest,
+    // at coverage "none"; the block's own layout states the group whole.
+    let module = block();
+    let check = |cut, statement: SameMetal| {
+        block_same_metal_problem(&module, "blk", false, &statement, cut).unwrap_or_default()
+    };
+    for (cut, statement, expected) in [
+        (true, same(&["M1"], Coverage::Nothing), ""),
+        // M2 is of M1/M2, which asks for the same metal, and of M2/M4,
+        // which doesn't.
+        (true, same(&["M2"], Coverage::Nothing), ""),
+        (
+            true,
+            same(&["M1"], Coverage::Equal),
+            "same_metal(\"M1\", coverage=\"equal\"): names part of the matched group M1/M2, which a subcell states at coverage \"none\" alone: the members' shares compared across separate solves can't be held by either solve, so the block's own layout states the group's equal coverage whole",
+        ),
+        (
+            true,
+            same(&["M4"], Coverage::Nothing),
+            "same_metal(\"M4\", coverage=\"none\"): the group M2/M4, of which it names part, doesn't ask for the same metal (EqualMetalCoverage, which the moderate and precise presets include), the intent that it serves",
+        ),
+        (
+            true,
+            same(&["M1", "M4"], Coverage::Nothing),
+            "same_metal(\"M1\", \"M4\", coverage=\"none\"): M1 and M4 aren't a matched group of blk's, whose intent it serves",
+        ),
+        // A whole group keeps the rule of a block's, at either coverage.
+        (true, same(&["M2", "M1"], Coverage::Equal), ""),
+        (true, same(&["M1", "M2"], Coverage::Nothing), ""),
+        (
+            false,
+            same(&["M1"], Coverage::Nothing),
+            "same_metal(\"M1\", coverage=\"none\"): names part of the matched group M1/M2: a block's own layout states the same metal of a group whole, and only a subcell's drawing states it of part of one, the members that it draws",
+        ),
+    ] {
+        assert_eq!(check(cut, statement), expected);
+    }
+    // The one check of a statement's members passes the cut on, and a
+    // waiver names a group whole in a cut too.
+    let stated = |statement: Stated, cut| {
+        matched_statement_problem(&module, "blk", false, &statement, &[], cut).unwrap_or_default()
+    };
+    assert_eq!(
+        stated(Stated::SameMetal(same(&["M1"], Coverage::Nothing)), true),
+        ""
+    );
+    assert_ne!(
+        stated(Stated::SameMetal(same(&["M1"], Coverage::Nothing)), false),
+        ""
+    );
 }
 
 #[test]
@@ -1191,7 +1252,8 @@ fn finished_and_generated_checks_report_the_first_rule() {
             &module,
             "blk",
             true,
-            &same(&["missing", "M1"], Coverage::Equal)
+            &same(&["missing", "M1"], Coverage::Equal),
+            false
         )
         .as_deref(),
         Some("same_metal(\"missing\", \"M1\", coverage=\"equal\"): blk is finished")
@@ -2122,7 +2184,8 @@ fn a_statement_by_paths_names_one_placed_group_whole() {
     let module = block();
     let groups = placed_groups();
     let check = |frozen: bool, statement: Stated| {
-        matched_statement_problem(&module, "blk", frozen, &statement, &groups).unwrap_or_default()
+        matched_statement_problem(&module, "blk", frozen, &statement, &groups, false)
+            .unwrap_or_default()
     };
     let waiver = |members: &[&str]| {
         Stated::AllowUnrelatedConductors(AllowUnrelatedConductors {
@@ -2588,10 +2651,10 @@ mod as_written {
                 same(s("M1"), s("none")),
                 "ok same_metal(\"M\", \"1\", coverage=\"none\")",
             ),
-            // String MM has only one distinct character: cardinality fails before duplicate checking.
+            // String MM has one distinct character, one member, named twice.
             (
                 same(s("MM"), s("equal")),
-                "err same_metal(\"M\", \"M\", coverage=\"equal\"): name the members of a matched group, at least two devices",
+                "err same_metal(\"M\", \"M\", coverage=\"equal\"): names M twice",
             ),
             // Member selector 5 is not iterable.
             (
@@ -2601,7 +2664,7 @@ mod as_written {
             // An empty member tuple has zero distinct members; the displayed list is empty.
             (
                 same(t(&[]), s("equal")),
-                "err same_metal(, coverage=\"equal\"): name the members of a matched group, at least two devices",
+                "err same_metal(, coverage=\"equal\"): name the members of a matched group, at least one device",
             ),
             // Relation must belong to {left of,right of,below,above}: beside does not.
             (
@@ -3191,10 +3254,7 @@ mod as_written {
                 widened(t(&[s("a")]), Value::Int(0), t(&[s(" ")])),
                 "0: a width is a whole number of nm, more than 0",
             ),
-            (
-                same(t(&[s("a"), s("a")]), s("bad")),
-                "name the members of a matched group, at least two devices",
-            ),
+            (same(t(&[s("a"), s("a")]), s("bad")), "names a twice"),
             (
                 same(t(&[s("a"), s("b"), s("a")]), s("bad")),
                 "names a twice",
@@ -3237,5 +3297,49 @@ mod as_written {
         ] {
             refused_by_rule(statement, words);
         }
+    }
+}
+
+#[test]
+fn an_exact_group_that_asks_for_no_same_metal_masks_no_cuts_part_of_a_larger_one() {
+    // M1/M2/M4 asks for the same metal, M1/M2 is a group of its own that
+    // doesn't: a cut that draws M1 and M2 states its part of M1/M2/M4 at
+    // "none"; a leaf's, and a cut's at "equal", stay exact, and are refused
+    // for M1/M2, whatever the groups' order.
+    let group = |members: &[&str], equal: bool| Intent {
+        kind: Some(intent::Kind::Match(Box::new(MatchGroup {
+            members: v(members),
+            geometry: if equal {
+                vec![EnumValue::from(match_group::Geometry::EQUAL_METAL_COVERAGE)]
+            } else {
+                vec![EnumValue::from(match_group::Geometry::UNIT_DEVICES)]
+            },
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    for intents in [
+        vec![
+            group(&["M1", "M2"], false),
+            group(&["M1", "M2", "M4"], true),
+        ],
+        vec![
+            group(&["M1", "M2", "M4"], true),
+            group(&["M1", "M2"], false),
+        ],
+    ] {
+        let mut module = block();
+        let Some(module::Body::Netlist(netlist)) = &mut module.body else {
+            unreachable!()
+        };
+        netlist.intents = intents;
+        let check = |cut, coverage| {
+            block_same_metal_problem(&module, "blk", false, &same(&["M1", "M2"], coverage), cut)
+                .unwrap_or_default()
+        };
+        assert_eq!(check(true, Coverage::Nothing), "");
+        let not_asking = "the group M1/M2 doesn't ask for the same metal";
+        assert!(check(false, Coverage::Nothing).contains(not_asking));
+        assert!(check(true, Coverage::Equal).contains(not_asking));
     }
 }

@@ -339,6 +339,22 @@ layout(
     block of its call tree. Unlike a waiver, it holds the finished group: every
     drawing's metal over the members' gates counts, a placed block's own among
     it, so a subcell's own metal over one fails the block's `"none"`;
+  - a group split across diagrams, some of its members drawn by a subcell and
+    the rest by others, the block's own layout or other subcells, is the block's
+    own layout's to state whole, at `"none"` where a subcell states its part. A
+    subcell may then state the same metal of its part,
+    `same_metal(["M1"], coverage = "none")`: every member of the group that its
+    own rows draw, and only those. Its lowering keeps its own routing off those
+    members' gates, and its `finish` checks them; the block's statement holds
+    the block's routing and checks the whole group's coverage. A subcell's part
+    at `"equal"` is refused, as shares compared across separate solves can't be
+    held by either solve, and so is its part where the block's own layout
+    doesn't state the group whole at `"none"`, where the front end knows it: in
+    the whole file's check, not a derived source's alone, whose block's own
+    `finish` holds it (`Geometry.partial_same_metal`). A group that a subcell
+    draws whole it names whole, as before. Without a statement, a subcell's
+    lowering holds the members that it draws of a group that asks for no
+    unrelated conductors, and none that it doesn't draw;
   - no name of a subcell's own, a formula's or a label's, is a top-level formula
     that its top-level formulas read: its derived source would bind it twice.
     Rename its own.
@@ -2257,7 +2273,7 @@ exclude_fill(*rows: Ref<Cells>, why: Text) -> Statement
 | `no_end_pads(nets = [...], layers = [...], why = "...")` | The layout's statement of that name, of nets and layers: G13 draws no end pad at the cuts of those nets' lines on those metals, and the lowering keeps no room for one ([decisions/routing.md](decisions/routing.md#routing-statements), "The lowering keeps the room of the end pad ..."). |
 | `no_end_pads(layers = [...], at = [a, b], why = "...")` | The same at the vias of the joins that it names alone, the layout's `no_end_pads(..., at = ...)`: the vias that each join makes, which its `cuts` would name (see [Stating a choice](#stating-a-choice)), a `via` join's on its column, a strap's landing's on its rail, and a `contacts` or `gate` join's, or a part's, at each of its contacts or gate straps, the station of a column that rises from one among them. Its nets are its joins', so it takes no `nets`. G13 pads every other end of those nets, and the lowering keeps their rooms. A join and its image under a symmetry statement are named alike, on the same layers: G13 pads mirror images alike or not at all. |
 | `clear(row)`, `clear(first, last)` | No wire or column passes over the row except those of nets that its own transistors (dummies too) are on. With two names: over everything from `first` to `last` in `rows`, rails and channels too, except those of nets that the transistors and rails from `first` to `last` are on. |
-| `same_metal(devices, coverage = "none")` | The layout's technique of that name, for the members of one matched group that asks for the same metal (`EqualMetalCoverage`), the schematic's own, or a placed block's named by its members' paths (`["X1/M1", "X1/M2"]`): no metal over their gates (`"none"`), or the same share of each one's gates under each metal, within 1 % (`"equal"`). |
+| `same_metal(devices, coverage = "none")` | The layout's technique of that name, for the members of one matched group that asks for the same metal (`EqualMetalCoverage`), the schematic's own, or a placed block's named by its members' paths (`["X1/M1", "X1/M2"]`): no metal over their gates (`"none"`), or the same share of each one's gates under each metal, within 1 % (`"equal"`). A subcell may name, at `"none"`, its part of a group that other diagrams draw too (see [Subcells](#subcells)). |
 | `width(nets, value, layers = [...])` | Wires, columns and straps of those nets have that width, more than 0 nm, on the metals from m2 up that `layers` names, or without `layers` on all of them. |
 | `shield(net, by = net)` | The layout's technique of that name: along each column of `net` on m3 or above, at every height, the nearest metal of the column's layer on each side that isn't `net`'s (a column, a wire or a via) is of the `by` net, a supply or ground, and lands on a rail of `by` or is its pin, or a cell's pin of it that `pass_through` passes, with no other net's column on a neighbouring metal over the column or between them. |
 | `allow_unrelated_conductors(devices, why = "...")` | The layout's technique of that name: the lowering doesn't keep this drawing's other nets' routing off the gates of the matched group that asks for no unrelated conductors, named by all its members, the schematic's own, or a placed block's by their paths (`["X1/M1", "X1/M2"]`); one statement for each group. |
@@ -2515,25 +2531,27 @@ rows or the drawn cell, as below.
 - **`same_metal(devices, coverage = c)`.** `resolve`: the devices are one
   matched group that asks for the same metal, in rows of transistors: the
   block's own layout's or any subcell's of its call tree, at any depth, where
-  the block's own layout states it, and the diagram's own where a subcell does
-  (see [Subcells](#subcells)); or, by their paths, one such group of a block
-  that the diagram's rows of cells, or its callees', place. The expansion writes
-  the paths as written, and the lowering finds a placed block's members' gates
-  in the rows' records. The lowering: the IR's `SameMetal`; it refuses a member
-  whose fingers aren't all drawn before the routing, and keeps every shape that
-  it draws on a conductor that the matching test reads off the members' gates
-  (`"none"`), or places what crosses them so that their shares match within 1 %
-  (`"equal"`); where no place holds, it refuses with the choice that can't.
-  `finish`: no shape of any net on those conductors over a member's gate, or
-  each conductor's shares within 1 %, and each member's fingers times its
-  multiplier in the cell (`techniques.covered_gates`): the gates that the cell's
-  own drawings draw, its own and its subcells', each recognised in the drawing
-  that drew it, or a placed block's, where the rows' records put them, or, of a
-  block that a Python layout places by `Cell.place`, recognised in its own cell
-  (placed_gates.py), under every drawing's metal, the finished group's coverage,
-  so a subcell's or a placed block's own metal over a gate fails the block's
-  `"none"`. G13 widens no line over them. Sign-off: the matching test measures
-  the group by every rule that it asks for, whatever is stated.
+  the block's own layout states it, and the diagram's own where a subcell does,
+  or, of a subcell, at `"none"`, the part of a group that its own rows draw
+  where others draw the rest, which the block's own layout states whole at
+  `"none"` (see [Subcells](#subcells)); or, by their paths, one such group of a
+  block that the diagram's rows of cells, or its callees', place. The expansion
+  writes the paths as written, and the lowering finds a placed block's members'
+  gates in the rows' records. The lowering: the IR's `SameMetal`; it refuses a
+  member whose fingers aren't all drawn before the routing, and keeps every
+  shape that it draws on a conductor that the matching test reads off the
+  members' gates (`"none"`), or places what crosses them so that their shares
+  match within 1 % (`"equal"`); where no place holds, it refuses with the choice
+  that can't. `finish`: no shape of any net on those conductors over a member's
+  gate, or each conductor's shares within 1 %, and each member's fingers times
+  its multiplier in the cell (`techniques.covered_gates`): the gates that the
+  cell's own drawings draw, its own and its subcells', each recognised in the
+  drawing that drew it, or a placed block's, where the rows' records put them,
+  or, of a block that a Python layout places by `Cell.place`, recognised in its
+  own cell (placed_gates.py), under every drawing's metal, the finished group's
+  coverage, so a subcell's or a placed block's own metal over a gate fails the
+  block's `"none"`. G13 widens no line over them. Sign-off: the matching test
+  measures the group by every rule that it asks for, whatever is stated.
 - **`allow_unrelated_conductors(devices, why = ...)`.** `resolve`: the devices
   are all of one group that asks for no unrelated conductors, the block's own,
   or, by their paths, a placed block's, as for `same_metal`. The lowering: it
@@ -3008,13 +3026,20 @@ schematic; a row of cells that calls a subcell places no instance, and its
   layer, as `Layout.finish` does.
 - **Same metal:** a `same_metal`'s devices, none twice, are MOSFETs and exactly
   the members of one matched group of the schematic's that asks for the same
-  metal (`EqualMetalCoverage`), and each is in a row of transistors of the
-  diagram, or, in the block's own layout, of any diagram of its call tree; or,
-  named by their paths, all paths, each from an instance of the schematic's,
-  exactly the members of one group of a block that the schematic places, at any
-  depth, that asks for it and that a lowering holds (two MOSFET members or
-  more), each a MOSFET, a block that a subcell places by its own rows of cells
-  or its callees'.
+  metal (`EqualMetalCoverage`), or, in a subcell at `"none"`, part of one, every
+  member that its own rows draw, where the block's own layout states the group
+  whole at `"none"`. A group of exactly its devices that asks for the same metal
+  is meant first, whatever larger group holds them too. Where the part may mean
+  several larger groups, each of which it names every member that it draws of,
+  and of which another diagram draws the rest, the block's own layout states any
+  one of them whole: the subcell's routing is kept off the members that it names
+  whichever is meant. Groups are compared as sets of members, never by their
+  order. And each is in a row of transistors of the diagram, or, in the block's
+  own layout, of any diagram of its call tree; or, named by their paths, all
+  paths, each from an instance of the schematic's, exactly the members of one
+  group of a block that the schematic places, at any depth, that asks for it and
+  that a lowering holds (two MOSFET members or more), each a MOSFET, a block
+  that a subcell places by its own rows of cells or its callees'.
 - **Unrelated conductors:** an `allow_unrelated_conductors`' devices, none
   twice, are all the members of one matched group of the schematic's that asks
   for no unrelated conductors (`NoUnrelatedConductors`); or, by their paths, of

@@ -33,7 +33,7 @@ use std::path::PathBuf;
 
 use buffa::Message;
 use circuit_rust_proto::ledare::module::Body;
-use circuit_rust_proto::ledare::{device, intent};
+use circuit_rust_proto::ledare::{device, intent, match_group};
 use part_rust_proto::ledare::stick::Part;
 use procedural_host::{Defined, Diagnostic, MAX_STEPS, Place, line_and_column};
 use rows::declarations::CellRow;
@@ -78,6 +78,10 @@ pub(crate) struct Planned {
     /// The devices of each layout's rows of transistors, the block's own
     /// layout's first, then each subcell's, in the order of the tree's.
     rowed: Vec<BTreeSet<String>>,
+    /// The members of each of the circuit's matched groups, and whether it
+    /// asks for the same metal, which a subcell's statement is resolved
+    /// against (`cuts::same_metal_group`).
+    groups: Vec<(BTreeSet<String>, bool)>,
 }
 
 /// What the plan of a script writes: each subcell of its call tree in the
@@ -312,7 +316,12 @@ pub(crate) fn planned_cut(
 /// (`Tree::check_ran`), in a script's words: its exports, each of its net
 /// at its call, exactly its part's ports; no `pins_at`; each waiver of a
 /// group that it draws whole itself; and each same metal of its own rows'
-/// devices. Each refusal at its place.
+/// devices, of a group whole or of every member that it draws of a group
+/// that other layouts draw too. That the block's own layout states such a
+/// group whole at coverage "none" its run doesn't know, as the plan stops
+/// the block's own layout at its rows: the block's `Layout.finish` holds
+/// it, from the subcell's cell's record of its statement
+/// (`Geometry.partial_same_metal`). Each refusal at its place.
 pub(crate) fn check_ran(planned: &(Planned, usize), recorder: &Recorder) -> Vec<Diagnostic> {
     let (planned, index) = planned;
     let mut tree = planned.tree.clone();
@@ -368,10 +377,18 @@ pub(crate) fn check_ran(planned: &(Planned, usize), recorder: &Recorder) -> Vec<
         others,
         block: false,
         tree: true,
+        groups: (planned.groups.iter())
+            .map(|(members, same_metal)| cuts::MatchedGroup {
+                members: members.iter().map(String::as_str).collect(),
+                same_metal: *same_metal,
+            })
+            .collect(),
+        block_none: None,
     };
     let same: Vec<cuts::SameMetal<Place>> = (recorder.same_metals.iter())
-        .map(|(members, at)| cuts::SameMetal {
+        .map(|(members, none, at)| cuts::SameMetal {
             members: members.clone(),
+            none: *none,
             at: at.clone(),
         })
         .collect();
@@ -543,6 +560,7 @@ fn planned(inputs: &Inputs) -> Result<Planned, Vec<Diagnostic>> {
     Ok(Planned {
         tree,
         rowed,
+        groups: circuit.groups.clone(),
         parts: order
             .iter()
             .map(|name| (levels[*name].0, parts[*name].clone()))
@@ -643,13 +661,16 @@ struct Device {
 }
 
 /// What the plan reads of the block's circuit: its devices and instances,
-/// by name, its ports and its pairs.
+/// by name, its ports, its pairs and its matched groups.
 struct Circuit {
     devices: BTreeMap<String, Device>,
     ports: BTreeSet<String>,
     /// The pairs of devices or instances, symmetric and mirrored, as
     /// declared, in their order.
     pairs: Vec<(String, String)>,
+    /// The members of each matched group, and whether it asks for the same
+    /// metal (`EQUAL_METAL_COVERAGE`), in their order.
+    groups: Vec<(BTreeSet<String>, bool)>,
 }
 
 impl Circuit {
@@ -658,6 +679,8 @@ impl Circuit {
         let module = inputs.module();
         let mut devices = BTreeMap::new();
         let mut pairs = Vec::new();
+        let mut groups = Vec::new();
+        let equal = match_group::Geometry::EQUAL_METAL_COVERAGE as i32;
         if let Some(Body::Netlist(netlist)) = &module.body {
             for d in &netlist.devices {
                 let (what, nets): (&'static str, Vec<&String>) = match &d.kind {
@@ -692,6 +715,10 @@ impl Circuit {
                     Some(intent::Kind::Mirrored(pair)) => {
                         pairs.push((pair.a.clone(), pair.b.clone()))
                     }
+                    Some(intent::Kind::Match(group)) => groups.push((
+                        group.members.iter().cloned().collect(),
+                        group.geometry.iter().any(|g| g.to_i32() == equal),
+                    )),
                     _ => {}
                 }
             }
@@ -700,6 +727,7 @@ impl Circuit {
             devices,
             ports: module.ports.iter().map(|p| p.name.clone()).collect(),
             pairs,
+            groups,
         }
     }
 

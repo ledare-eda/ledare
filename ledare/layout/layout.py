@@ -114,6 +114,7 @@ from ledare.layout.cell import (
     NamedCut,
     NoMatchedEnclosuresStatement,
     OpenLayersStatement,
+    PartialSameMetalStatement,
     Pin,
     RelaxationStatement,
     RowGroupRecord,
@@ -429,9 +430,12 @@ def same_metal(*members: str, coverage: str) -> SameMetal:
     `techniques.covered_gates`), which the routing lowering keeps its
     metal off; "equal", the same share of each member's gate area under
     each of them, which it places the columns and tracks that cross the
-    gates for.
-    A LayoutError if it names fewer than two devices, one twice, or a
-    coverage that is neither."""
+    gates for. A subcell's own drawing (`Layout.part`) may name part of such
+    a group, the members that it draws, at "none", where the block's own
+    layout states the whole group at "none" too, which the block's `finish`
+    checks (`Cell.partial_same_metal`).
+    A LayoutError if it names no device, one twice, or a coverage that is
+    neither."""
     return _written(SameMetal(tuple(members), coverage))
 
 
@@ -716,14 +720,17 @@ def _state_problem(
     bare: bool,
     before: Sequence[Stated],
     lowerings: int,
+    cut: bool,
     statements: Sequence[Stated],
 ) -> str:
     """Why `statements` can't be stated of a layout of `schematic` on
     `tech` (`Layout.state`, `Snapshot.state`), in the words that `state`
     raises: whether the cell is finished, its native rows, whether nothing
-    is drawn in it (`bare`), what it states already (`before`) and how
-    many routing lowerings drew in it; "" if they can. The crate
-    `statements`' (state.rs's `state_problem`), through `_core`."""
+    is drawn in it (`bare`), what it states already (`before`), how many
+    routing lowerings drew in it, and whether it is a subcell's own drawing,
+    a cut of the block's circuit (`cut`, `Layout.part`), whose statement of
+    the same metal may name part of a matched group; "" if they can. The
+    crate `statements`' (state.rs's `state_problem`), through `_core`."""
     rows = (
         None
         if native is None
@@ -741,6 +748,7 @@ def _state_problem(
         bare,
         before,
         lowerings,
+        cut,
         statements,
     )
 
@@ -1061,6 +1069,7 @@ class Snapshot:
             self.bare,
             self.stated,
             self.lowerings,
+            self.ports is not None,
             statements,
         )
         if wrong:
@@ -2141,6 +2150,7 @@ class Layout:
             not (self.cell.shapes or self.cell.instances),
             self._stated,
             self._lowerings,
+            self.part is not None,
             statements,
         )
         if wrong:
@@ -3639,6 +3649,9 @@ class Layout:
             problems += techniques.covered_gates(
                 _drawings(self.cell), drawn, covered, self._mosfets(), placed
             )
+        # A subcell's statement of the same metal over part of a group, which
+        # the block's own layout states whole at coverage "none".
+        problems += self._unstated_partials()
         # The dummy switches that the schematic states, each beside its
         # switch, whatever drew them, across a subcell's cut too, on the cell
         # assembled with its subcells; of a subcell's own drawing, those
@@ -3717,6 +3730,14 @@ class Layout:
         # conductors, which the matching test reports with the group.
         self.cell.allow_unrelated_conductors = [
             AllowUnrelatedStatement(s.members, s.why) for s in self.allowed_unrelated()
+        ]
+        # A subcell's statements of the same metal over part of a matched
+        # group, which its block's own `finish` holds to the block's
+        # statement of the whole group; the flatten adds those of the
+        # subcells that it places.
+        self.cell.partial_same_metal = [
+            PartialSameMetalStatement(s.members, "", self._eligible(s))
+            for s in self._partial_same_metal()
         ]
         # The gaps between the rows held equal, each measured as the rows
         # finally stand, which the sign-off table names.
@@ -4131,6 +4152,114 @@ class Layout:
                 for channel in member.channels
             ),
         ]
+
+    def _same_metal_groups(self) -> list[frozenset[str]]:
+        """The members of each of the schematic's matched groups that asks
+        for the same metal (`EQUAL_METAL_COVERAGE`), sorted."""
+        equal = circuit_pb2.MatchGroup.EQUAL_METAL_COVERAGE
+        return sorted(
+            (
+                frozenset(intent.match.members)
+                for intent in self.schematic.module.netlist.intents
+                if intent.WhichOneof("kind") == "match"
+                and equal in intent.match.geometry
+            ),
+            key=sorted,
+        )
+
+    def _partial_same_metal(self) -> list[SameMetal]:
+        """The layout's statements of the same metal over part of a matched
+        group, by their members' names, which only a subcell's own drawing
+        may state, each once: those that no group of exactly their members
+        that asks for the same metal holds, as the crate `cuts`' resolution
+        reads them (`same_metal_group`, which `Layout.state` made of
+        them)."""
+        groups = self._same_metal_groups()
+        found: list[SameMetal] = []
+        for s in self._stated:
+            if (
+                isinstance(s, SameMetal)
+                and not by_path(s.members)
+                and frozenset(s.members) not in groups
+                and all(s.members != f.members for f in found)
+            ):
+                found.append(s)
+        return found
+
+    def _eligible(self, statement: SameMetal) -> tuple[tuple[str, ...], ...]:
+        """The groups that `statement`, a subcell's own over part of a
+        matched group, may mean, each its members sorted: the crate `cuts`'
+        resolution, narrowed to the groups of which it names every member
+        that the subcell's own rows of transistors draw and of which another
+        drawing draws a member (`same_metal_eligible`), as the call tree's
+        checks find them, so that its block's `finish` holds it to a
+        statement of one of them."""
+        equal = circuit_pb2.MatchGroup.EQUAL_METAL_COVERAGE
+        groups = [
+            (list(intent.match.members), equal in intent.match.geometry)
+            for intent in self.schematic.module.netlist.intents
+            if intent.WhichOneof("kind") == "match"
+        ]
+        native = self._native_rows
+        own = sorted(
+            {
+                group.device
+                for row in (_transistor_rows(native) if native is not None else [])
+                for group in (*row.groups, *row.images)
+                if group.device
+            }
+        )
+        return tuple(
+            tuple(group)
+            for group in _core.same_metal_eligible(list(statement.members), groups, own)
+        )
+
+    def _unstated_partials(self) -> list[str]:
+        """Each statement of the same metal over part of a matched group of
+        a subcell that the block's own layout places, at any depth, that the
+        block's own layout doesn't state whole at coverage "none", a
+        problem: the subcell's statement holds its own routing off the
+        members that it draws, and the block's holds the block's routing and
+        checks the whole group's coverage (decisions/routing.md, "A
+        statement of the same metal over a matched group's gates, ...").
+        A front end refuses it before (stick_format.md, "Same metal"), but
+        for a script's subcell, whose run doesn't see the block's own
+        layout's statements. None in a subcell's own drawing, whose
+        placer's finish holds it."""
+        if self.part is not None:
+            return []
+        stated = [
+            frozenset(s.members)
+            for s in self._stated
+            if isinstance(s, SameMetal) and s.coverage == "none"
+        ]
+        groups = self._same_metal_groups()
+        problems = []
+        for instance in self.cell.instances:
+            if not instance.cell.subcell:
+                continue
+            for partial in instance.cell.partial_same_metal:
+                # The groups that the subcell's own drawing found that it may
+                # mean; any of them stated whole holds it, as the cut's
+                # routing is kept off the members that it names whichever is
+                # meant (stick_format.md, "Same metal").
+                eligible = [frozenset(g) for g in partial.eligible]
+                if any(g in stated for g in eligible):
+                    continue
+                members = frozenset(partial.members)
+                whole = eligible or [g for g in groups if members < g]
+                group = "/".join(sorted(whole[0] if whole else members))
+                statement = same_metal(*partial.members, coverage="none")
+                problems.append(
+                    f"{statement}, of the subcell "
+                    f"`{subcells_lib.within(instance.name, partial.scope)}`: it names "
+                    f"part of the matched group {group}, which the block's own "
+                    "layout doesn't state at coverage \"none\": a subcell's statement "
+                    "holds its own routing off the members that it draws, and the "
+                    'block\'s own layout states the group whole at "none", which holds '
+                    "the block's routing and checks the whole group's coverage"
+                )
+        return problems
 
     def _placed_groups(self) -> placed_gates.PlacedGroups:
         """The matched groups of the blocks that the layout places, each

@@ -377,7 +377,9 @@ def request_of(
     Of a subcell's own drawing (`Snapshot.ports`), the module's ports are the
     part's, the nets that cross its cut, which its exports may pin, at no
     edge of the block's; its netlist and intents stay whole, as the pairs'
-    checks read the whole circuit."""
+    checks read the whole circuit; and the request says that it is a cut's
+    (`Circuit.cut`), whose statement of the same metal may name part of a
+    matched group."""
     rules = pdk_pb2.Pdk()
     rules.CopyFrom(snapshot.pdk.descriptor)
     module = circuit_pb2.Module()
@@ -396,7 +398,12 @@ def request_of(
         edges = {}
     return Request(
         rules=rules,
-        circuit=Circuit(snapshot.schematic.name, module, MappingProxyType(edges)),
+        circuit=Circuit(
+            snapshot.schematic.name,
+            module,
+            MappingProxyType(edges),
+            snapshot.ports is not None,
+        ),
         stated=tuple(snapshot.stated),
         placed=Placed(
             shapes=tuple(snapshot.shapes),
