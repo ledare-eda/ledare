@@ -447,7 +447,7 @@ class OverrideTest(unittest.TestCase):
         if not diodes_counted:
             del found.junction_diodes[:]
         report = _measure(read, spec=spec)
-        voltage = voltages_reading.as_taken(found, taken)
+        voltage = voltages_reading.hold(found, taken, {}).problems
         return voltage, report, _judge(report, taken=taken)
 
     def test_a_p_plus_diode_beside_an_nmos_alone(self) -> None:

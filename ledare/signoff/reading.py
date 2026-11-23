@@ -724,16 +724,16 @@ def check_voltages(args: argparse.Namespace, outputs: Path) -> bool:
     """The voltage test: the report that its action wrote, by the target's
     opt-out, its own figures for its devices' transients and the shortfalls
     that it lists."""
-    report = read_report(voltages_report_pb2.VoltagesReport, args.report)
+    measured = read_report(voltages_report_pb2.VoltagesReport, args.report)
     known, no_check = pool_reading.read(args.listed, voltages_reading.CHECK)
-    taken = _taken(args, report.pdk)
-    taking = voltages_reading.as_taken(report, taken)
-    taking += voltages_reading.own_figures(
-        report,
-        listing.transient_figures(args.transient_figure).get(report.pdk, {}),
+    taken = _taken(args, measured.pdk)
+    held = voltages_reading.hold(
+        measured,
         taken,
+        listing.transient_figures(args.transient_figure).get(measured.pdk, {}),
     )
-    problems = taking + voltages_reading.judge(
+    report = held.report
+    problems = held.problems + voltages_reading.judge(
         report,
         args.block,
         no_check,

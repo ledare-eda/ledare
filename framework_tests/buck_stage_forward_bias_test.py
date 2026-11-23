@@ -32,13 +32,11 @@ def _read() -> voltages_report_pb2.VoltagesReport:
     return read_report(voltages_report_pb2.VoltagesReport, REPORT)
 
 
-def _hold(report: voltages_report_pb2.VoltagesReport) -> list[str]:
-    """Holds `report` to what the target takes of the estimates, its own
+def _hold(report: voltages_report_pb2.VoltagesReport) -> voltages_reading.Held:
+    """`report` held to what the target takes of the estimates, its own
     figures and its statements, as the voltage test holds it before it
-    judges: what is wrong with what it takes."""
-    problems = voltages_reading.as_taken(report, _NOTHING_TAKEN)
-    problems += voltages_reading.own_figures(report, {}, _NOTHING_TAKEN)
-    return problems
+    judges, with what is wrong with what it takes."""
+    return voltages_reading.hold(report, _NOTHING_TAKEN, {})
 
 
 def _junctions(problems: list[str]) -> list[str]:
@@ -53,7 +51,9 @@ class ForwardBiasTest(unittest.TestCase):
         report = _read()
         self.assertTrue(report.latchup_marked)
         self.assertEqual([s.item for s in report.forward_biased], ["MN: forward V_DB"])
-        self.assertEqual(_hold(report), [])
+        held = _hold(report)
+        self.assertEqual(held.problems, [])
+        report = held.report
         findings = [
             f
             for f in [*report.terminals, *report.transients]
@@ -67,7 +67,9 @@ class ForwardBiasTest(unittest.TestCase):
     def test_without_the_statement_the_check_fails(self) -> None:
         report = _read()
         del report.forward_biased[:]
-        self.assertEqual(_hold(report), [])
+        held = _hold(report)
+        self.assertEqual(held.problems, [])
+        report = held.report
         (problem,) = _junctions(voltages_reading.judge(report, TARGET, "", {}))
         self.assertTrue(
             problem.startswith(
@@ -83,7 +85,9 @@ class ForwardBiasTest(unittest.TestCase):
     def test_a_statement_of_mp_s_drain_is_stale(self) -> None:
         report = _read()
         report.forward_biased.add(item="MP: forward V_DB", why="a test's")
-        self.assertEqual(_hold(report), [])
+        held = _hold(report)
+        self.assertEqual(held.problems, [])
+        report = held.report
         self.assertEqual(
             [s.item for s in report.stale_forward_bias], ["MP: forward V_DB"]
         )

@@ -6,6 +6,7 @@ names nothing measured, and what the target would list."""
 from __future__ import annotations
 
 import unittest
+from collections.abc import Mapping, Sequence
 
 from ledare import listing
 from ledare.pdk import pdk_pb2
@@ -219,12 +220,12 @@ def _forward(volts: float, stated: bool = True) -> voltages_report_pb2.VoltagesR
     return report
 
 
-def _held(report: voltages_report_pb2.VoltagesReport, *taken: str) -> list[str]:
+def _held(
+    report: voltages_report_pb2.VoltagesReport, *taken: str
+) -> voltages_reading.Held:
     """`report` as the voltage test holds it, by what the target takes of the
     estimates, `taken` (`_taken`'s), its own figures and its statements."""
-    problems = voltages_reading.as_taken(report, _taken(*taken))
-    problems += voltages_reading.own_figures(report, {}, _taken(*taken))
-    return problems
+    return voltages_reading.hold(report, _taken(*taken), {})
 
 
 class ForwardBiasTest(unittest.TestCase):
@@ -238,7 +239,9 @@ class ForwardBiasTest(unittest.TestCase):
 
     def test_a_stated_junction_past_its_figure_is_the_block_s(self) -> None:
         report = _forward(0.4)
-        self.assertEqual(_held(report), [])
+        held = _held(report)
+        self.assertEqual(held.problems, [])
+        report = held.report
         (finding,) = report.terminals
         self.assertEqual((finding.over, finding.stated), (False, "a pad's"))
         self.assertEqual(voltages_reading.judge(report, TARGET, "", {}), [])
@@ -253,12 +256,13 @@ class ForwardBiasTest(unittest.TestCase):
         for volts, figure in ((0.4, "0.35"), (0.25, "0.2")):
             with self.subTest(volts=volts, figure=figure):
                 report = _forward(volts)
-                problems = _held(
+                held = _held(
                     report,
                     "why=sky130A|estimated_forward_bias|a test's",
                     f"figure=sky130A|estimated_forward_bias|core: nmos|{figure}",
                 )
-                self.assertEqual(problems, [])
+                self.assertEqual(held.problems, [])
+                report = held.report
                 (finding,) = report.terminals
                 self.assertEqual((finding.over, finding.stated), (False, "a pad's"))
                 self.assertEqual(list(report.stale_forward_bias), [])
@@ -266,7 +270,9 @@ class ForwardBiasTest(unittest.TestCase):
 
     def test_a_stale_statement_fails_unless_listed(self) -> None:
         report = _forward(0.2)
-        self.assertEqual(_held(report), [])
+        held = _held(report)
+        self.assertEqual(held.problems, [])
+        report = held.report
         self.assertEqual(
             [s.item for s in report.stale_forward_bias], ["M1: forward V_DB"]
         )
@@ -294,7 +300,9 @@ class ForwardBiasTest(unittest.TestCase):
     def test_an_unstated_junction_past_its_figure_needs_the_statement(self) -> None:
         """Whatever known_violations lists of it."""
         report = _forward(0.4, stated=False)
-        self.assertEqual(_held(report), [])
+        held = _held(report)
+        self.assertEqual(held.problems, [])
+        report = held.report
         for known in ({}, {"M1: forward V_DB": _entry(1.5, "a test's")}):
             with self.subTest(known=sorted(known)):
                 problems = voltages_reading.judge(report, TARGET, "", known)
@@ -388,7 +396,9 @@ class ForwardBiasTest(unittest.TestCase):
             state="typical",
             condition="tt",
         )
-        self.assertEqual(_held(report), [])
+        held = _held(report)
+        self.assertEqual(held.problems, [])
+        report = held.report
         self.assertEqual(
             [e.key for e in voltages_reading.entries(report)],
             ["M2: V_GS", "M1: forward V_DB"],
@@ -402,9 +412,7 @@ class ForwardBiasTest(unittest.TestCase):
 
     def test_the_forward_bias_estimate_can_t_be_declined(self) -> None:
         report = _forward(0.4, stated=False)
-        problems = voltages_reading.as_taken(
-            report, _taken("declined=estimated_forward_bias|a test's")
-        )
+        problems = _held(report, "declined=estimated_forward_bias|a test's").problems
         self.assertTrue(
             any("declines estimated_forward_bias" in p for p in problems), problems
         )
@@ -414,7 +422,9 @@ class ForwardBiasTest(unittest.TestCase):
         accepted as any finding, and no statement is read."""
         report = _forward(0.4, stated=False)
         report.latchup_marked = False
-        self.assertEqual(_held(report), [])
+        held = _held(report)
+        self.assertEqual(held.problems, [])
+        report = held.report
         self.assertEqual(
             voltages_reading.judge(
                 report, TARGET, "", {"M1: forward V_DB": _entry(1.5, "a test's")}
@@ -1227,13 +1237,11 @@ class AsTakenTest(unittest.TestCase):
     """What a target takes of Ledare's estimates that held its devices."""
 
     def test_an_invalid_override_retains_its_estimate_figure_and_quantity(self) -> None:
-        issues = voltages_reading.as_taken_issues(
+        issues = _held(
             _estimated(),
-            _taken(
-                "why=sky130A|estimated_gate_body_voltage|the same figure",
-                "figure=sky130A|estimated_gate_body_voltage|core: nmos|1.95",
-            ),
-        )
+            "why=sky130A|estimated_gate_body_voltage|the same figure",
+            "figure=sky130A|estimated_gate_body_voltage|core: nmos|1.95",
+        ).issues
         self.assertTrue(issues)
         self.assertEqual(
             {(i.estimate, i.figure, i.quantity) for i in issues},
@@ -1246,12 +1254,9 @@ class AsTakenTest(unittest.TestCase):
         return next(f for f in report.terminals if f.quantity == "V_GB")
 
     def test_a_decline_leaves_its_items_unchecked_in_its_words(self) -> None:
-        report = _estimated()
-        problems = voltages_reading.as_taken(
-            report, _taken("declined=estimated_gate_body_voltage|a test's")
-        )
-        self.assertEqual(problems, [])
-        found = self._gate_body(report)
+        held = _held(_estimated(), "declined=estimated_gate_body_voltage|a test's")
+        self.assertEqual(held.problems, [])
+        found = self._gate_body(held.report)
         self.assertEqual(
             found.unchecked,
             "Ledare's rough estimate declined, as its BUILD.bazel lists: a test's",
@@ -1260,53 +1265,43 @@ class AsTakenTest(unittest.TestCase):
 
     def test_an_override_holds_an_item_to_the_blocks_figure(self) -> None:
         """By the value beyond its tolerance, as the action held it."""
-        report = _estimated()
-        problems = voltages_reading.as_taken(
-            report,
-            _taken(
-                "why=sky130A|estimated_gate_body_voltage|a test's",
-                "figure=sky130A|estimated_gate_body_voltage|core: nmos|1.8",
-            ),
+        held = _held(
+            _estimated(),
+            "why=sky130A|estimated_gate_body_voltage|a test's",
+            "figure=sky130A|estimated_gate_body_voltage|core: nmos|1.8",
         )
-        self.assertEqual(problems, [])
-        found = self._gate_body(report)
+        self.assertEqual(held.problems, [])
+        found = self._gate_body(held.report)
         self.assertEqual(found.limit_v, 1.8)
         self.assertTrue(found.over)
-        report = _estimated()
-        voltages_reading.as_taken(
-            report,
-            _taken(
-                "why=sky130A|estimated_gate_body_voltage|a test's",
-                "figure=sky130A|estimated_gate_body_voltage|core: nmos|1.899",
-            ),
+        held = _held(
+            _estimated(),
+            "why=sky130A|estimated_gate_body_voltage|a test's",
+            "figure=sky130A|estimated_gate_body_voltage|core: nmos|1.899",
         )
-        self.assertFalse(self._gate_body(report).over)
+        self.assertFalse(self._gate_body(held.report).over)
 
     def test_what_nothing_rests_on_is_refused(self) -> None:
         """An override of a figure that held no item, of the estimate's own
         figure, and a decline of an estimate that the check didn't hold."""
-        problems = voltages_reading.as_taken(
+        problems = _held(
             _estimated(),
-            _taken(
-                "why=sky130A|estimated_gate_body_voltage|a test's",
-                "figure=sky130A|estimated_gate_body_voltage|core: pmos|2.0",
-            ),
-        )
+            "why=sky130A|estimated_gate_body_voltage|a test's",
+            "figure=sky130A|estimated_gate_body_voltage|core: pmos|2.0",
+        ).problems
         self.assertEqual(len(problems), 1)
         self.assertIn("'core: pmos'", problems[0])
         self.assertIn("which held no item", problems[0])
-        problems = voltages_reading.as_taken(
+        problems = _held(
             _estimated(),
-            _taken(
-                "why=sky130A|estimated_gate_body_voltage|a test's",
-                "figure=sky130A|estimated_gate_body_voltage|core: nmos|1.95",
-            ),
-        )
+            "why=sky130A|estimated_gate_body_voltage|a test's",
+            "figure=sky130A|estimated_gate_body_voltage|core: nmos|1.95",
+        ).problems
         self.assertEqual(len(problems), 1)
         self.assertIn("own figure", problems[0])
-        problems = voltages_reading.as_taken(
-            _report(), _taken("declined=estimated_gate_body_voltage|a test's")
-        )
+        problems = _held(
+            _report(), "declined=estimated_gate_body_voltage|a test's"
+        ).problems
         self.assertEqual(len(problems), 1)
         self.assertIn("which the voltages check didn't hold", problems[0])
 
@@ -1374,6 +1369,45 @@ def _figure(peak: float = 1.1, duty: float = 0.05) -> listing.TransientFigure:
     return listing.TransientFigure(peak, duty, "the models a little past them")
 
 
+def _owned_held(
+    figures: dict[str, listing.TransientFigure],
+) -> voltages_reading.Held:
+    """`_owned`'s report held to the block's own `figures` for its classes'
+    transients, as its target takes none of Ledare's estimates."""
+    return voltages_reading.hold(_owned(), _NOTHING_TAKEN, figures)
+
+
+def _overridden() -> tuple[voltages_report_pb2.VoltagesReport, listing.Taken]:
+    """`_owned`'s report with a gate to body over its figure, its last
+    finding, which one of Ledare's estimates holds, and what its target
+    takes of the estimate: a figure of its own, 2 V, in place of its 1.95 V,
+    which the gate to body is still over."""
+    report = _owned()
+    gate_body = report.transients.add()
+    gate_body.CopyFrom(report.transients[0])
+    gate_body.item, gate_body.quantity = "M1: V_GB", "V_GB"
+    gate_body.estimate = "estimated_gate_body_voltage"
+    # Further past its figure, and for longer, than any other item, so
+    # that a suggestion that held it would say so.
+    gate_body.volts, gate_body.beyond_v = 2.4, 2.396
+    gate_body.ratio = 2.4 / 1.95
+    gate_body.past.fraction = 0.5
+    report.estimated.add(
+        hazard="voltages",
+        figure="core: nmos",
+        field="gate_body",
+        estimate="estimated_gate_body_voltage",
+        firmness="Ledare's rough estimate",
+        held=1,
+    )
+    taken = listing.Taken(
+        {},
+        {"estimated_gate_body_voltage": "a test's"},
+        {"estimated_gate_body_voltage": {"core: nmos": 2.0}},
+    )
+    return report, taken
+
+
 class OwnFiguresTest(unittest.TestCase):
     """The target's own figures for its classes' transients, in place of
     those that hold them at DC, a peak and a time past them in a period."""
@@ -1385,11 +1419,9 @@ class OwnFiguresTest(unittest.TestCase):
         peak, or past its DC figure for longer than its duty, stays over, and
         is listed as at DC; a junction's forward bias, of either polarity, is
         no quantity that it holds."""
-        report = _owned()
-        self.assertEqual(
-            voltages_reading.own_figures(report, {"core": _figure()}, _NOTHING_TAKEN),
-            [],
-        )
+        held = _owned_held({"core": _figure()})
+        self.assertEqual(held.figure_problems, ())
+        report = held.report
         found = {f.item: f for f in report.transients}
         self.assertFalse(found["M1: V_GS"].over)
         self.assertTrue(found["M1: V_GS"].transient_figure.met)
@@ -1418,26 +1450,21 @@ class OwnFiguresTest(unittest.TestCase):
         """A value beyond its tolerance at its peak times its DC figure
         meets it, as a value meets a figure."""
         for peak, met in ((2.0965 / 1.95, True), (2.0955 / 1.95, False)):
-            report = _owned()
-            voltages_reading.own_figures(
-                report, {"core": _figure(peak=peak)}, _NOTHING_TAKEN
-            )
+            report = _owned_held({"core": _figure(peak=peak)}).report
             with self.subTest(peak=peak):
                 self.assertEqual(report.transients[0].transient_figure.met, met)
 
     def test_a_figure_that_holds_nothing_is_refused(self) -> None:
-        (none,) = voltages_reading.own_figures(
-            _owned(), {"core": _figure(), "thick_oxide": _figure()}, _NOTHING_TAKEN
-        )
+        (none,) = _owned_held(
+            {"core": _figure(), "thick_oxide": _figure()}
+        ).figure_problems
         self.assertEqual(
             none,
             "the target gives its own figure for thick_oxide's transients on "
             "sky130A, but no item of the class is over its DC figure over the "
             "activities' periods: remove it",
         )
-        (unmet,) = voltages_reading.own_figures(
-            _owned(), {"core": _figure(peak=1.01, duty=0.01)}, _NOTHING_TAKEN
-        )
+        (unmet,) = _owned_held({"core": _figure(peak=1.01, duty=0.01)}).figure_problems
         self.assertEqual(
             unmet,
             "the target gives its own figure for core's transients on sky130A, "
@@ -1447,15 +1474,14 @@ class OwnFiguresTest(unittest.TestCase):
         errored = _owned()
         errored.error = "no lifetime"
         self.assertEqual(
-            voltages_reading.own_figures(
-                errored, {"thick_oxide": _figure()}, _NOTHING_TAKEN
-            ),
-            [],
+            voltages_reading.hold(
+                errored, _NOTHING_TAKEN, {"thick_oxide": _figure()}
+            ).figure_problems,
+            (),
         )
 
     def test_what_it_says(self) -> None:
-        report = _owned()
-        voltages_reading.own_figures(report, {"core": _figure()}, _NOTHING_TAKEN)
+        report = _owned_held({"core": _figure()}).report
         within = voltages_reading.describe(report.transients[0])
         self.assertIn(
             "past it for 3 % of a period, 60 ps, cycling at ss, 90 °C, vdd 1.949 V",
@@ -1509,9 +1535,7 @@ class OwnFiguresTest(unittest.TestCase):
             listed,
         )
         # Within a figure, every item, a class suggests none.
-        voltages_reading.own_figures(
-            report, {"core": _figure(peak=1.2, duty=0.1)}, _NOTHING_TAKEN
-        )
+        report = _owned_held({"core": _figure(peak=1.2, duty=0.1)}).report
         self.assertEqual(voltages_reading.least_figures(report, _NOTHING_TAKEN), {})
 
     def test_the_least_figure_holds_the_items_that_meet_the_blocks_too(
@@ -1521,8 +1545,7 @@ class OwnFiguresTest(unittest.TestCase):
         others, the suggestion holds them all: the gate's peak, which meets
         the figure, and the drain's time past, which doesn't, so that the
         figure suggested holds every item, not only those still over."""
-        report = _owned()
-        voltages_reading.own_figures(report, {"core": _figure()}, _NOTHING_TAKEN)
+        report = _owned_held({"core": _figure()}).report
         fresh = _owned()
         self.assertEqual(
             voltages_reading.least_figures(report, _NOTHING_TAKEN),
@@ -1531,15 +1554,10 @@ class OwnFiguresTest(unittest.TestCase):
         ((peak, duty, count),) = voltages_reading.least_figures(
             report, _NOTHING_TAKEN
         ).values()
-        again = _owned()
+        again = _owned_held({"core": _figure(peak=peak, duty=duty)})
+        self.assertEqual(again.figure_problems, ())
         self.assertEqual(
-            voltages_reading.own_figures(
-                again, {"core": _figure(peak=peak, duty=duty)}, _NOTHING_TAKEN
-            ),
-            [],
-        )
-        self.assertEqual(
-            [f.item for f in again.transients if f.over],
+            [f.item for f in again.report.transients if f.over],
             ["M3: forward V_DB", "M4: forward V_SB"],
         )
         self.assertEqual(count, 3)
@@ -1565,45 +1583,28 @@ class OwnFiguresTest(unittest.TestCase):
         """An item past its DC figure for exactly the figure's duty meets
         it, as a value at its figure does."""
         for duty, met in ((0.03, True), (0.0299, False)):
-            report = _owned()
-            voltages_reading.own_figures(
-                report, {"core": _figure(duty=duty)}, _NOTHING_TAKEN
-            )
+            report = _owned_held({"core": _figure(duty=duty)}).report
             with self.subTest(duty=duty):
                 self.assertEqual(report.transients[0].transient_figure.met, met)
 
     def test_an_item_that_the_blocks_override_of_an_estimate_holds(self) -> None:
         """An item that an estimate holds, whose figure the block gives its
-        own of in the estimate's place, is held as `as_taken` holds it, not
-        by the block's figure for its class's transients, as its time past
-        is the estimate's figure's; the class's other items are; and the
-        figure that the failure suggests leaves it out, as no figure for the
-        class's transients would hold it."""
-        report = _owned()
-        gate_body = report.transients.add()
-        gate_body.CopyFrom(report.transients[0])
-        gate_body.item, gate_body.quantity = "M1: V_GB", "V_GB"
-        gate_body.estimate = "estimated_gate_body_voltage"
-        # Further past its figure, and for longer, than any other item, so
-        # that a suggestion that held it would say so.
-        gate_body.volts, gate_body.beyond_v = 2.4, 2.396
-        gate_body.ratio = 2.4 / 1.95
-        gate_body.past.fraction = 0.5
-        taken = listing.Taken(
-            {},
-            {"estimated_gate_body_voltage": "a test's"},
-            {"estimated_gate_body_voltage": {"core: nmos": 2.0}},
-        )
-        voltages_reading.as_taken(report, taken)
-        self.assertTrue(gate_body.over)
-        self.assertEqual(
-            voltages_reading.own_figures(report, {"core": _figure()}, taken), []
-        )
+        own of in the estimate's place, is held by the block's figure in the
+        estimate's place, not by its figure for its class's transients, as
+        its time past is the estimate's figure's; the class's other items
+        are; and the figure that the failure suggests leaves it out, as no
+        figure for the class's transients would hold it."""
+        report, taken = _overridden()
+        (alone,) = voltages_reading.hold(report, taken, {}).report.transients[-1:]
+        self.assertTrue(alone.over)
+        held = voltages_reading.hold(report, taken, {"core": _figure()})
+        self.assertEqual(held.problems, [])
+        report = held.report
+        gate_body = report.transients[-1]
         self.assertTrue(gate_body.over)
         self.assertFalse(gate_body.HasField("transient_figure"))
         self.assertTrue(report.transients[0].transient_figure.met)
-        without = _owned()
-        voltages_reading.own_figures(without, {"core": _figure()}, _NOTHING_TAKEN)
+        without = _owned_held({"core": _figure()}).report
         self.assertEqual(
             voltages_reading.least_figures(report, taken),
             voltages_reading.least_figures(without, _NOTHING_TAKEN),
@@ -1612,6 +1613,75 @@ class OwnFiguresTest(unittest.TestCase):
         self.assertEqual((duty, count), (0.09, 3))
         self.assertIn('"core": {"peak"', voltages_reading.to_list(report, {}, taken))
         self.assertIn("# 3 items", voltages_reading.to_list(report, {}, taken))
+
+
+class AgainTest(unittest.TestCase):
+    """Judging a report twice gives the same answer: holding it leaves the
+    report that the action wrote as it measured it, and judging it marks
+    what the listing that it is judged by accepts alone."""
+
+    def test_holding_twice(self) -> None:
+        """An estimate's figure that the block overrides, and the block's
+        own figure for its class's transients, which one item meets and
+        two don't: held again, the report is held as the first time, as
+        though by another listing in between."""
+        report, taken = _overridden()
+        measured = voltages_report_pb2.VoltagesReport()
+        measured.CopyFrom(report)
+        figures = {"core": _figure()}
+        first = voltages_reading.hold(report, taken, figures)
+        self.assertEqual(first.problems, [])
+        self.assertNotEqual(first.report, measured)
+        self.assertEqual(report, measured)
+        voltages_reading.hold(report, _NOTHING_TAKEN, {})
+        self.assertEqual(voltages_reading.hold(report, taken, figures), first)
+        self.assertEqual(report, measured)
+
+    def test_judging_twice(self) -> None:
+        """Judged again, by its listing, the report fails as the first time
+        and is marked as it was; judged by another listing in between, it is
+        marked as one judged by that listing alone: no entry's `known`,
+        `at_most` or `known_by` that the first listing gave survives, nor a
+        stale statement's `known` that only the first accepts."""
+        report = _switching()
+        # A statement that no finding bears out, stale once held, which the
+        # first listing accepts and the second doesn't.
+        report.forward_biased.add(item="M9: forward V_DB", why="a pad's")
+        held = voltages_reading.hold(report, _NOTHING_TAKEN, {}).report
+        self.assertEqual(
+            [s.item for s in held.stale_forward_bias], ["M9: forward V_DB"]
+        )
+        listed = {
+            "M1: V_GS": _entry(1.1),
+            "M1: V_DS": _entry(1.2),
+            "M2: V_DS": _entry(1.1, "a tail"),
+            "M9: forward V_DB": _entry(None, "the pad's use, which no bench drives"),
+        }
+        other = {"M1: V_GS": _entry(1.15, "another why")}
+
+        def judged(
+            listings: Sequence[Mapping[str, listing.Entry]],
+        ) -> tuple[voltages_report_pb2.VoltagesReport, list[str]]:
+            """A fresh copy of `held`, judged by each of `listings` in turn,
+            and what the last judging says."""
+            judging = voltages_report_pb2.VoltagesReport()
+            judging.CopyFrom(held)
+            problems: list[str] = []
+            for known in listings:
+                problems = voltages_reading.judge(judging, TARGET, "", known)
+            return judging, problems
+
+        first, first_problems = judged([listed])
+        self.assertEqual(first_problems, [])
+        self.assertEqual(
+            first.stale_forward_bias[0].known, listed["M9: forward V_DB"].why
+        )
+        self.assertEqual(judged([listed, listed]), (first, first_problems))
+        alone, alone_problems = judged([other])
+        self.assertEqual(len(alone_problems), 3)
+        self.assertEqual(judged([listed, other]), (alone, alone_problems))
+        self.assertEqual(judged([listed, other, listed]), (first, first_problems))
+        self.assertNotEqual(alone, first)
 
 
 class DurationTest(unittest.TestCase):

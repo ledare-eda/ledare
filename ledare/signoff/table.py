@@ -1930,20 +1930,21 @@ def voltages_lines(
     listing validation and node coverage whole. Each finding, accepted
     entry and issue then belongs to the row of its quantity; only findings
     held by a block's own transient figure move to Transients. Empty rows
-    are Unlisted, like the table's other absent lines. Copy the report so
-    rendering it twice does not reapply a block's figures."""
-    held = voltages_report_pb2.VoltagesReport()
-    held.CopyFrom(report)
+    are Unlisted, like the table's other absent lines. `report` keeps what
+    the action measured (`voltages_reading.hold`), so rendering it twice
+    gives the same lines."""
     check = voltages_reading.CHECK
-    taken = _taken(listed, voltages_estimates_listing.ESTIMATES, held.pdk)
+    taken = _taken(listed, voltages_estimates_listing.ESTIMATES, report.pdk)
     estimated = {
         (f.estimate, voltages_reading.figure_of(f)): f.limit_v
-        for f in [*held.terminals, *held.transients]
+        for f in [*report.terminals, *report.transients]
         if f.estimate and not f.unchecked
     }
-    estimate_issues = voltages_reading.as_taken_issues(held, taken)
+    holding = voltages_reading.hold(report, taken, listed.transient_figures)
+    held = holding.report
+    estimate_issues = holding.issues
     common: list[str] = []
-    own_problems = voltages_reading.own_figures(held, listed.transient_figures, taken)
+    own_problems = holding.figure_problems
     known = listed.entries(check)
 
     def opt_out(entries: Sequence[str]) -> list[str] | None:

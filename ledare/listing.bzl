@@ -1259,7 +1259,7 @@ def transient_figure_problems(name, processes, transient_figures, layout = True)
     whose figure the block gives its own in place of Ledare's estimate of
     (`estimate_overrides`) the figure doesn't hold, which the voltage test
     tells, as the action measured its time past the estimate's figure
-    (signoff/voltages/voltages_reading.py's `own_figures`); that a figure
+    (signoff/voltages/voltages_reading.py's `hold`); that a figure
     holds an item,
     which the test refuses where none meets it, only the report can tell.
 

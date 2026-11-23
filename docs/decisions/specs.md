@@ -4133,48 +4133,49 @@ item that no node puts there. `volts` holds the voltages to the block's own
 figure for a class's transients where it gives one, as its voltage test does, an
 item within it counting no entry (decided by the user on !380): ledare.bzl gives
 the sweep the block's `transient_figures` (`--transient-figure`), and the
-voltages' function of their shortfalls applies them to a copy of the report
-(`voltages_reading.own_figures`), so that the record keeps what the check
-measured. So the column counts against what the block's voltage test holds the
-voltages to, the block's own figure included, and counts what the block lists: a
-listing accepts a shortfall, which the column still counts, where a figure says
-what falls short. A sweep's variants take the figures of the target whose sweep
-it is, as they take its spec: a block's, or a `ledare_variant`'s, which states
-its own and doesn't inherit its block's (blocks.md, "A variant is made from its
-block's target, ..."). What the block takes of Ledare's estimates of a check's
-figures the sweep doesn't get, as before (`sweep_estimate_arguments`): `volts`
-and `signoff` count against the estimates whatever the block declines or
-overrides of them, which the user left as it was in choosing that `volts` hold
-the block's own figure for its transients. A column reads `-` where nothing was
-measured: no check of it ran, as the PDK answers each unchecked, or, for
-`volts`, the spec declares no DC state and no activity; as neither reads
-`known_violations` or `unchecked`, each counts what the block lists. A
-`schematic_only` sweep, which draws no layout, runs the well bias, which reads
-the circuit, and the checks that read the pool but the high-voltage wells, which
-read the drawn marker, so that a screening sweep of sizes and bias meets the
-voltage figures before any layout. With a layout, the columns simulate nothing
-more than `em`; a `schematic_only` sweep, which runs no `em`, simulates the pool
-for `volts`, which proposals/done/signoff.md's step 9 measured, a cost that the
-user approved with !307 (2026-10-31), which could be revisited. *Rejected:* one
-column for both, a verdict a variant (decision 8: it doesn't say whether a
-shortfall is drawn or simulated); leaving the cell's checks out (they cost a
-variant milliseconds); a `schematic_only` sweep that runs `volts` only where its
-file asks (a screening sweep would meet the voltage figures only where its
-author knew to ask, where decision 8 has every one meet them); one that runs the
-DC states alone, or only the use's supply against each class, which simulates
-nothing (it leaves the activities' excursions, which the switching blocks list,
-unmet before layout, and reads as a pass where it checked a part); `volts` left
-out of a `schematic_only` sweep (the voltage figures met only after layout,
-which decision 8 rejects); counting the items over their figures, as each test
-names them with nothing listed (8 for the inverter on gf180mcuD, where 2 nodes
-put them there: as counting `em`'s wires, above); the sweep's own code of each
-check (it would drift from what the actions run); each check's program run in
-process, as !307 ran it, of files that the sweep wrote of the variant's circuit
-and cells and a command line that it built as ledare.bzl builds the action's,
-the program building the variant's spec again (two places knew the command line,
-which a build check guarded for the parent's children alone; the checks took
-0.10 s a variant of the inverter on gf180mcuD and 0.16 s on sky130A either way);
-each check simulating its pool in process through the run's shared sessions (it
+voltages' function of their shortfalls holds the report to them as the test does
+(`voltages_reading.hold`), which leaves the report as it was, so that the record
+keeps what the check measured. So the column counts against what the block's
+voltage test holds the voltages to, the block's own figure included, and counts
+what the block lists: a listing accepts a shortfall, which the column still
+counts, where a figure says what falls short. A sweep's variants take the
+figures of the target whose sweep it is, as they take its spec: a block's, or a
+`ledare_variant`'s, which states its own and doesn't inherit its block's
+(blocks.md, "A variant is made from its block's target, ..."). What the block
+takes of Ledare's estimates of a check's figures the sweep doesn't get, as
+before (`sweep_estimate_arguments`): `volts` and `signoff` count against the
+estimates whatever the block declines or overrides of them, which the user left
+as it was in choosing that `volts` hold the block's own figure for its
+transients. A column reads `-` where nothing was measured: no check of it ran,
+as the PDK answers each unchecked, or, for `volts`, the spec declares no DC
+state and no activity; as neither reads `known_violations` or `unchecked`, each
+counts what the block lists. A `schematic_only` sweep, which draws no layout,
+runs the well bias, which reads the circuit, and the checks that read the pool
+but the high-voltage wells, which read the drawn marker, so that a screening
+sweep of sizes and bias meets the voltage figures before any layout. With a
+layout, the columns simulate nothing more than `em`; a `schematic_only` sweep,
+which runs no `em`, simulates the pool for `volts`, which
+proposals/done/signoff.md's step 9 measured, a cost that the user approved with
+!307 (2026-10-31), which could be revisited. *Rejected:* one column for both, a
+verdict a variant (decision 8: it doesn't say whether a shortfall is drawn or
+simulated); leaving the cell's checks out (they cost a variant milliseconds); a
+`schematic_only` sweep that runs `volts` only where its file asks (a screening
+sweep would meet the voltage figures only where its author knew to ask, where
+decision 8 has every one meet them); one that runs the DC states alone, or only
+the use's supply against each class, which simulates nothing (it leaves the
+activities' excursions, which the switching blocks list, unmet before layout,
+and reads as a pass where it checked a part); `volts` left out of a
+`schematic_only` sweep (the voltage figures met only after layout, which
+decision 8 rejects); counting the items over their figures, as each test names
+them with nothing listed (8 for the inverter on gf180mcuD, where 2 nodes put
+them there: as counting `em`'s wires, above); the sweep's own code of each check
+(it would drift from what the actions run); each check's program run in process,
+as !307 ran it, of files that the sweep wrote of the variant's circuit and cells
+and a command line that it built as ledare.bzl builds the action's, the program
+building the variant's spec again (two places knew the command line, which a
+build check guarded for the parent's children alone; the checks took 0.10 s a
+variant of the inverter on gf180mcuD and 0.16 s on sky130A either way); each
+check simulating its pool in process through the run's shared sessions (it
 planned and read the pool again for each check: 0.85 s a variant of the inverter
 on gf180mcuD, where reading the variant's plan took 0.11 s); each check
 simulating the pool again where it failed (each of them would wait out a hung
