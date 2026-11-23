@@ -91,9 +91,9 @@ def placed_and_drawn(
     parameters = fixture.on(pdk)
     layout = Layout(fixture.block(pdk), fixture.pdk(pdk))
     native = diagram.place(
-        layout, parameters, declared, steps.statements, fixture.label(pdk)
+        layout, parameters, declared, steps.statements, fixture.label()
     )
-    lowered = diagram.draw(layout, parameters, native, expanded, fixture.stick(pdk))
+    lowered = diagram.draw(layout, parameters, native, expanded, fixture.stick())
     return layout, native, lowered
 
 

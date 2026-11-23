@@ -233,36 +233,25 @@ class Fixture:
         """The case's schematic on `pdk_name`."""
         return self.schematic(self.on(pdk_name), self.pdk(pdk_name))
 
-    def diagram_on(self, pdk_name: str) -> str:
-        """Its diagram's file on ``pdk_name``: `diagram`, which may name
-        the PDK (`{pdk}`), where its picture had a picture per PDK whose
-        bands' ends stand in another order, which a diagram's `left_end`
-        and `right_end` can't take a `when` for."""
-        return self.diagram.format(pdk=pdk_name)
+    def label(self) -> str:
+        """The label that its errors name."""
+        return f"{PACKAGE}:{self.diagram.removesuffix('.stk')}"
 
-    def label(self, pdk_name: str) -> str:
-        """The label that its errors name on ``pdk_name``."""
-        return f"{PACKAGE}:{self.diagram_on(pdk_name).removesuffix('.stk')}"
-
-    def stick(self, pdk_name: str) -> diagram.Diagram:
-        """Its diagram on ``pdk_name``, as `DiagramLayout` reads it."""
-        name = self.diagram_on(pdk_name)
+    def stick(self) -> diagram.Diagram:
+        """Its diagram, as `DiagramLayout` reads it."""
+        name = self.diagram
         found = _FILES.diagrams.get(name)
         if found is None or _FILES.descriptors is None:
             raise RuntimeError(
                 f"{name} is not among the test's arguments (fixture_goldens.configured)"
             )
-        return diagram.Diagram(
-            found, _FILES.descriptors, self.pdks, self.label(pdk_name)
-        )
+        return diagram.Diagram(found, _FILES.descriptors, self.pdks, self.label())
 
-    def layout(self, pdk_name: str) -> diagram.DiagramLayout:
-        """The case's layout on ``pdk_name``, drawn as a tool draws a
-        block's diagram."""
+    def layout(self) -> diagram.DiagramLayout:
+        """The case's layout, drawn on a PDK as a tool draws a block's
+        diagram."""
         assert _FILES.programs is not None, "fixture_goldens.configured first"
-        return diagram.DiagramLayout(
-            self.schematic, self.stick(pdk_name), _FILES.programs
-        )
+        return diagram.DiagramLayout(self.schematic, self.stick(), _FILES.programs)
 
     def entry(self, pdk_name: str) -> golden.Entry:
         layout = self.drawn(pdk_name)
@@ -277,7 +266,7 @@ class Fixture:
         derived_gaps.py's `stated` pins its rows' gaps, and the lowering
         through `lowered.lower`, which its `lowerings` records."""
         pdk = self.pdk(pdk_name)
-        return self.layout(pdk_name).draw(self.on(pdk_name), pdk)
+        return self.layout().draw(self.on(pdk_name), pdk)
 
     def steps(self, pdk_name: str) -> Steps:
         """The case's first three steps on ``pdk_name``, as the drawing
@@ -286,7 +275,7 @@ class Fixture:
         pdk = self.pdk(pdk_name)
         programs = _FILES.programs
         assert programs is not None, "fixture_goldens.configured first"
-        stick = self.stick(pdk_name)
+        stick = self.stick()
         parameters = self.on(pdk_name)
         block = self.schematic(parameters, pdk)
         with tempfile.TemporaryDirectory() as directory:
@@ -305,7 +294,7 @@ class Fixture:
                 expansion_pb2.Expanded(),
             )
             rows = work / "rows.binpb"
-            native = self._placed(Layout(block, pdk), parameters, found, pdk_name)
+            native = self._placed(Layout(block, pdk), parameters, found)
             rows.write_bytes(diagram.rows_of(native))
             output = work / "expanded.binpb"
             diagram.expand(programs, stick, variant, rows, output)
@@ -328,7 +317,7 @@ class Fixture:
         assert programs is not None and check is not None, (
             "fixture_goldens.configured first"
         )
-        stick = self.stick(pdk_name)
+        stick = self.stick()
         parameters = self.on(pdk_name)
         block = self.schematic(parameters, pdk)
         with tempfile.TemporaryDirectory() as directory:
@@ -358,7 +347,6 @@ class Fixture:
         layout: Layout,
         parameters: CaseParameters,
         steps: Steps,
-        pdk_name: str,
     ) -> NativeRows:
         """``steps``' rows placed on ``layout`` at ``parameters``, as the
         drawing step places them (`diagram.place`)."""
@@ -367,7 +355,7 @@ class Fixture:
             parameters,
             steps.declared,
             steps.statements,
-            self.label(pdk_name),
+            self.label(),
         )
 
     def renaming(
@@ -386,7 +374,7 @@ class Fixture:
 
         def placed() -> tuple[Layout, NativeRows]:
             layout = Layout(self.schematic(parameters, pdk), pdk)
-            native = self._placed(layout, parameters, steps, pdk_name)
+            native = self._placed(layout, parameters, steps)
             if expanded.abut:
                 layout.abut(*(e for w in expanded.abut for e in SIDES if e == w))
             if expanded.pins_at:
@@ -395,8 +383,8 @@ class Fixture:
             return layout, native
 
         layout = Layout(self.schematic(parameters, pdk), pdk)
-        native = self._placed(layout, parameters, steps, pdk_name)
-        diagram.draw(layout, parameters, native, expanded, self.stick(pdk_name))
+        native = self._placed(layout, parameters, steps)
+        diagram.draw(layout, parameters, native, expanded, self.stick())
         graph = graph_of_message(expanded.graph)
         fields = {f.name: getattr(graph, f.name) for f in dataclasses.fields(Graph)}
         final = layout.native_rows
@@ -450,7 +438,7 @@ def fixtures(family: str) -> Iterator[Fixture]:
         )
         yield Fixture(
             "quad",
-            "crossings_quad_{pdk}.stk",
+            "crossings_quad.stk",
             crossings.QUAD,
             CaseParameters(),
             at_fixture_tap_distance=True,

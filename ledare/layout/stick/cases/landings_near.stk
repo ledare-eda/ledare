@@ -17,24 +17,12 @@ layout(
                 t_lower := track(wire("vss", [contacts(lower, "vss"), t_col])),
                 lower := row(
                     "M1 | M1",
-                    above = [
-                        t_y := track(
-                            wire(
-                                "y",
-                                contacts(lower, "y"),
-                                pin = True,
-                                why = """
-                                    y's pin, from the diode's drain in one half to the other's,
-                                    where the picture's is its strap: a strap takes no pin
-                                """,
-                            ),
-                        ),
-                    ],
+                    above = [t_y := track(wire("y", contacts(lower, "y")))],
                     sd = "up",
                 ),
             ],
             straps = [
-                strap("y", contacts(lower, "y"), gate(lower, "y")),
+                strap("y", contacts(lower, "y"), gate(lower, "y"), pin = True),
             ],
         ),
     ],

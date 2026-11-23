@@ -7776,7 +7776,7 @@ switch, as an entry's is; what "A column's `unordered` names the bands that
 `columns` orders it on neither side, ..." rejects is a switch that computes a
 side from the sizes, the placement's arithmetic copied into the diagram, not a
 `when` on an end: the text still shows each variant's order, entry by entry.
-*Rejected:* a diagram per PDK (two files that drift, which the quad has); a band
+*Rejected:* a diagram per PDK (two files that drift, which the quad had); a band
 with no end in a variant taken as unordered against every column (silent where
 an end was dropped by mistake: `unordered` is the explicit word); an end's place
 chosen by a formula (`columns` is a literal list, whose entries come and go with
