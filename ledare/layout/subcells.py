@@ -25,6 +25,10 @@ record of a drawing takes it, never by where it stands or how it is named:
   (`relaxed_rules.covers`, by the cut's `Shape.scope`);
 - its statements of matched enclosures, the block's parameters', which name
   devices of the block's whole circuit, once in the placer's cell;
+- its statements of the same metal over part of a matched group, and those
+  of the subcells that it flattened, each with its drawing's path composed
+  with its own, in the placer's cell, which the block's own `finish` holds
+  to its statement of the whole group (`Cell.partial_same_metal`);
 - its records of its MIM capacitors' and resistors' turns, which its own
   drawing records whatever their turn (`Cell.turned`), each composed with
   its placement, its plates where it stood: kept in a placer that is a
@@ -159,6 +163,15 @@ def _moved(cell: Cell, instance: Instance, numbers: Iterable[int]) -> None:
     cell.no_matched_enclosures = [
         *cell.no_matched_enclosures,
         *(s for s in sub.no_matched_enclosures if s not in cell.no_matched_enclosures),
+    ]
+    # A statement of the same metal over part of a group, by the drawing
+    # that stated it.
+    cell.partial_same_metal = [
+        *cell.partial_same_metal,
+        *(
+            dataclasses.replace(s, scope=within(path, s.scope))
+            for s in sub.partial_same_metal
+        ),
     ]
     cell.subcells = [
         *cell.subcells,

@@ -203,6 +203,7 @@ fn layout<'a>(package: &'a Package, tech: &'a Tech, rows: Option<&'a [Row]>) -> 
         rows,
         bare: rows.is_none(),
         lowerings: 0,
+        cut: false,
     }
 }
 

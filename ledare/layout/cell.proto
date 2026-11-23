@@ -163,6 +163,33 @@ message Geometry {
   // a cut of its block, which its placer places and flattens: no GDS holds
   // it, and its placer's cell holds its contents, never it.
   bool subcell = 24;
+  // Each statement of the same metal that a subcell's own drawing states
+  // over part of a matched group, the members that it draws, where other
+  // drawings of the block draw the rest (`Layout.state` in a subcell's
+  // drawing; decisions/routing.md, "A statement of the same metal over a
+  // matched group's gates, ..."): the block's own `finish` refuses it
+  // unless the block's own layout states the whole group at coverage
+  // "none" too. Held by a subcell's cell, and by its placer's once the
+  // flatten moves it there, with the path of the drawing that stated it.
+  repeated PartialSameMetal partial_same_metal = 25;
+}
+
+// A subcell's statement of the same metal over part of a matched group
+// (`Geometry.partial_same_metal`): its members, as written; the scope of
+// the drawing that stated it, "" for the cell's own, a subcell's path in
+// its placer's cell, as `Shape.scope` names it; and the groups that it may
+// mean, as the subcell's own drawing found them (the crate `cuts`'
+// `same_metal_group` and `eligible_groups`), of which the block's own
+// layout must state one whole at coverage "none".
+message PartialSameMetal {
+  repeated string members = 1;
+  string scope = 2;
+  repeated SameMetalGroup eligible = 3;
+}
+
+// A matched group's members, sorted (`PartialSameMetal.eligible`).
+message SameMetalGroup {
+  repeated string members = 1;
 }
 
 // A subcell that a cell's drawing flattened (`Geometry.subcells`): its path,

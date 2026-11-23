@@ -574,6 +574,7 @@ def _request_of(message: lowering_pb2.Request, field: str) -> Request:
 def _circuit_message(circuit: Circuit) -> lowering_pb2.Circuit:
     message = lowering_pb2.Circuit(
         name=circuit.name,
+        cut=circuit.cut,
         edges=[
             lowering_pb2.PortEdge(
                 port=p, edge=number_of(_EDGES, e, f"port {p!r}'s edge")
@@ -596,7 +597,7 @@ def _circuit_of(message: lowering_pb2.Circuit, field: str) -> Circuit:
             for i, e in enumerate(message.edges)
         ),
     )
-    return Circuit(message.name, module, edges)
+    return Circuit(message.name, module, edges, message.cut)
 
 
 def _placed_message(placed: Placed) -> lowering_pb2.Placed:

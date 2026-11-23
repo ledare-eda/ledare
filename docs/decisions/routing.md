@@ -6041,12 +6041,12 @@ and hydrogen passivation.
 
 - **What it names.** The members of one of the schematic's matched groups, in
   any order, as the matching test names a group, which asks for the same metal;
-  `Layout.state`, which `draw` calls, refuses another set of devices, a member
-  that isn't a MOSFET, and a group that doesn't ask for it, as a technique
-  serves an intent of the schematic's. `coverage` is how it holds: `"none"`,
-  nothing over any member's gate, or `"equal"`, the same share of each member's
-  gates under each conductor ("A statement of the same metal by equal coverage,
-  ...").
+  `Layout.state`, which `draw` calls, refuses another set of devices, but a
+  subcell's part of a group that other drawings draw too (below), a member that
+  isn't a MOSFET, and a group that doesn't ask for it, as a technique serves an
+  intent of the schematic's. `coverage` is how it holds: `"none"`, nothing over
+  any member's gate, or `"equal"`, the same share of each member's gates under
+  each conductor ("A statement of the same metal by equal coverage, ...").
 - **A block's own devices, wherever its diagrams draw them.** A stick diagram's
   block's own layout may name devices that its subcells draw, at any depth, as
   `allow_unrelated_conductors` may: a subcell's devices are the block's, on its
@@ -6057,6 +6057,49 @@ and hydrogen passivation.
   block's own layout's to state (`parts::unrowed_same_metal`; stick_format.md,
   "Same metal"). A subcell may state a group that it draws whole, and the block
   state it too: each holds its own drawing's routing.
+- **A group split across subcells: the block states it whole at `"none"`, and
+  each subcell may state its part.** Where some members of a group are drawn by
+  a subcell and the rest by other drawings, the block's own layout's or other
+  subcells', a subcell may state `same_metal` over every member that its own
+  rows draw, and only those, at `"none"`, where the block's own layout states
+  the whole group at `"none"`. The subcell's statement keeps its own routing off
+  the members' gates, as its lowering's keep-off holds any `"none"`, member by
+  member, and its `finish` checks them; the block's statement holds the block's
+  routing and its `finish` checks the whole group's coverage, every drawing's
+  metal, as above. Groups are module-local, so only a subcell's cut can split
+  one, never a child block. One check of the members, which its caller says is a
+  cut's or not, never inferred from them
+  (`statements::matched_statement_problem`, `block_same_metal_problem`), serves
+  `Layout.state`, a script's statement and the lowering, whose request says that
+  it draws a cut (`Circuit.cut`, set where the snapshot is a subcell's own
+  drawing); a leaf's or a block's own layout's statement of part of a group is
+  refused there too. Which group a statement means is one resolution, which
+  every check makes (`cuts::same_metal_group`): a group of exactly its members
+  that asks for the same metal, at either coverage, whatever larger group holds
+  them too; else, of a cut's `"none"`, every larger group that asks for it, even
+  beside an exact group that doesn't; groups compared as sets of members, never
+  by their order. The call tree narrows those to the groups of which the subcell
+  names every member that it draws and others draw the rest, and holds the
+  statement where the block states any of them whole (`cuts::part_refused`).
+  That the block states the group whole, and that the part is every member that
+  the subcell draws, are the call tree's to check: Stick's front end at the
+  subcell's statement (`cuts::same_metal_refused`), a script's subcell's run the
+  second after it, and, as that run never sees the block's own layout's
+  statements, the block's `finish`, from the subcell's cell's record of its
+  partial statement (`Geometry.partial_same_metal`, kept through the flatten
+  with its drawing's path). A statement names one device at least, so that a
+  subcell may name the one member that it draws. Without a statement, a
+  subcell's lowering holds the members that it draws of a group that asks for no
+  unrelated conductors, as its module is the block's whole one: the group's
+  MOSFETs are counted in the module, not among the drawn shapes, and a member
+  that it doesn't draw has no gates, so no budget row and nothing for the
+  drawing's check to refuse. *Rejected:* a subcell's `"equal"` over its part
+  (the members' shares compared across separate solves can't be held by either
+  solve; the block states equal coverage of the group whole); the block's
+  `"none"` derived into each subcell that draws a member, as a hidden statement
+  of the def (a def's constraints are read in its text, so the subcell writes
+  its part there); the cut inferred from the statement's members, or from the
+  request's ports (a leaf's partial statement would pass for a cut's).
 - **A placed block's group, by its members' paths.** A parent states the same
   metal of a group of a block that it places, at any depth, by its members'
   paths from its own cell, `same_metal(["X1/M1", "X1/M2"], ...)`, the matching
@@ -7482,9 +7525,13 @@ of no parameters that a row of cells places, ...", under Procedural layouts).
   rows of cells place, or its callees', by the members' paths
   (`parts::unplaced_paths`), which the flatten keeps in its scope
   (`SubcellScope`) unchanged: a subcell is transparent, and the block stands at
-  its own path in the cell. `same_metal` follows the same rule of who states it,
-  but holds the finished group, every drawing's metal ("A statement of the same
-  metal over a matched group's gates, ..."). The block's parameters'
+  its own path in the cell. `same_metal` follows the same rule of who states a
+  group whole, and holds the finished group, every drawing's metal; but a
+  subcell may also state its part of a group that other drawings draw too, every
+  member that its rows draw, at `"none"`, where the block's own layout states
+  the group whole at `"none"` ([Routing statements](#routing-statements), "A
+  statement of the same metal over a matched group's gates, ...", its bullet "A
+  group split across subcells"). The block's parameters'
   `no_matched_enclosures`, which no diagram states (rows/place_rows.rs), are the
   block's, and cover its whole assembled drawing, its subcells' among it
   (proposals/done/stick_hierarchy.md, "What a subcell is drawn and checked
@@ -7592,26 +7639,28 @@ metal exists only after the subcell's cell does. A rule of one front end's alone
 stays with it, as the names that a subcell's derived source would bind twice,
 Stick's (`bound_twice`). That a layout's same metal names its own rows of
 transistors' devices alone, the block's own layout any that its call tree draws,
-is the crate's too (`same_metal_refused`), each front end giving its own reading
-of its rows: Stick's of a diagram's variant (frontend/parts.rs, `unrowed_in`),
-which it holds of every diagram, whatever else is refused, and the host of a
-subcell's planned cut, once its function has run, in a script's words. That a
-statement naming a placed block's group by its members' paths names a block that
-its layout places, its own rows of cells or the subcells that they place at any
-level, reads each front end's instances, so each holds it, worded alike: Stick's
-`unplaced_paths`, which it runs on a derived source alone too, and the host's
-`stating::unplaced`, over its rows of cells and its subcells' parts, in each
-run, a subcell's naming the subcell. *Rejected:* a second copy of the rules in
-the host (the user's point against duplicated complex rules: two copies drift);
-the rules over Stick's `Variant` or `Document` (the host may depend on neither
-Stick's front end nor its expansion); the crate finding the ports (each front
-end reads its cut otherwise); a refusal's place looked up in a front end's tree
-(a script's host has no Stick tree, and the summary carries each place); the
-pairs given per cut (a pair split between two cuts is neither's); the plan
-checking the whole tree with each cut's pins empty (each port would be refused
-as unpinned); a cut's exports checked in the host's own code (a second copy of a
-rule, worded apart, which the crate holds); Stick's words in a script's refusals
-(`pass_through`, which a script hasn't).
+and which group a statement means, a subcell's part of one among them
+(`same_metal_group`, which `Layout.state` and the lowering make too, through
+statements.rs), is the crate's too (`same_metal_refused`), each front end giving
+its own reading of its rows: Stick's of a diagram's variant (frontend/parts.rs,
+`unrowed_in`), which it holds of every diagram, whatever else is refused, and
+the host of a subcell's planned cut, once its function has run, in a script's
+words. That a statement naming a placed block's group by its members' paths
+names a block that its layout places, its own rows of cells or the subcells that
+they place at any level, reads each front end's instances, so each holds it,
+worded alike: Stick's `unplaced_paths`, which it runs on a derived source alone
+too, and the host's `stating::unplaced`, over its rows of cells and its
+subcells' parts, in each run, a subcell's naming the subcell. *Rejected:* a
+second copy of the rules in the host (the user's point against duplicated
+complex rules: two copies drift); the rules over Stick's `Variant` or `Document`
+(the host may depend on neither Stick's front end nor its expansion); the crate
+finding the ports (each front end reads its cut otherwise); a refusal's place
+looked up in a front end's tree (a script's host has no Stick tree, and the
+summary carries each place); the pairs given per cut (a pair split between two
+cuts is neither's); the plan checking the whole tree with each cut's pins empty
+(each port would be refused as unpinned); a cut's exports checked in the host's
+own code (a second copy of a rule, worded apart, which the crate holds); Stick's
+words in a script's refusals (`pass_through`, which a script hasn't).
 
 **A diagram's formulas are typed once, from its block's parameters' descriptors
 and PDKs, without any variant's values, and a test of `== None` narrows a

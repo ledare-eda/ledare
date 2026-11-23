@@ -300,8 +300,8 @@ class ConstructorsTest(unittest.TestCase):
 
     def test_a_same_metal_that_means_nothing_is_refused(self) -> None:
         for members, coverage, message in (
-            (("M1",), "none", "at least two devices"),
-            (("M1", "M1"), "none", "at least two devices"),
+            ((), "none", "at least one device"),
+            (("M1", "M1"), "none", "names M1 twice"),
             (("M1", "M2", "M1"), "none", "names M1 twice"),
             (("M1", ""), "none", "name each member"),
             (("M1", "M2"), "some", "coverage='some': say \"none\""),

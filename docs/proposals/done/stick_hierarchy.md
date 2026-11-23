@@ -677,9 +677,11 @@ PDK.
   parent's lowering keeps other nets' routing off them (!1058); a parent names a
   placed block's group by its members' paths, `"XC/M1"` (!1057); and the folded
   cascode's cut specimen states its same metal in the block's own layout
-  (!1063). A group split across subcells, stated in part by each, is deferred
-  until a block needs it: groups are a module's own, so only a subcell's cut can
-  split one, never a child block.
+  (!1063). A group split across subcells followed, for completeness (the user's
+  decision of 2026-11-23; matched gates' MR E): each subcell states the same
+  metal of its part at `"none"`, beside the block's own statement of the group
+  whole, its lowering told that its request is a cut's; groups are a module's
+  own, so only a subcell's cut can split one, never a child block.
 - **The checks that read a scope** are the guard rings', the well bias's and the
   source taps', each in the scope's frame, and the sign-off table's, which
   reports a subcell's stated records by its path. A subcell has no sign-off of
@@ -1142,9 +1144,6 @@ place children".
   a correspondence over a lone cell's pins, held as topology alone, not drawn,
   as their children are the expansion's hand-written cells, which no block's
   schematic places.
-- **A group split across subcells under `"none"`,** each subcell stating it over
-  the members that it draws, beside the block's statement (matched gates' MR E;
-  [What a subcell is drawn and checked against](#what-a-subcell-is-drawn-and-checked-against)).
 - **A cell placed at a place that a script computes,** for an arrangement that
   rows and frames can't make: the IR is to hold a placed cell as its instance,
   its transform and its pins, a row being one way to give it a place.

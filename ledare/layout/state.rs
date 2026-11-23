@@ -170,7 +170,10 @@ pub struct Row {
 /// but the statements): its schematic's package and top module, the
 /// rules, whether the cell is finished, its native rows as placed, top to
 /// bottom and frame by frame, None before they are, whether nothing is
-/// drawn in it, and how many routing lowerings drew in it.
+/// drawn in it, how many routing lowerings drew in it, and whether it is a
+/// subcell's drawing, a cut of the block's circuit (`Layout.part`), whose
+/// statement of the same metal may name part of a matched group
+/// (`statements::block_same_metal_problem`).
 #[derive(Clone, Copy)]
 pub struct Layout<'a> {
     pub package: &'a Package,
@@ -180,6 +183,7 @@ pub struct Layout<'a> {
     pub rows: Option<&'a [Row]>,
     pub bare: bool,
     pub lowerings: usize,
+    pub cut: bool,
 }
 
 /// The statements that [`state_problem`] reads, as its caller holds them,
@@ -882,8 +886,15 @@ fn matched_problem(layout: &Layout<'_>, statement: &Stated) -> String {
         })
         .collect();
     let name = layout.package.top.as_str();
-    matched_statement_problem(layout.module, name, layout.frozen, statement, &groups)
-        .unwrap_or_default()
+    matched_statement_problem(
+        layout.module,
+        name,
+        layout.frozen,
+        statement,
+        &groups,
+        layout.cut,
+    )
+    .unwrap_or_default()
 }
 
 /// Why single cuts `statement`, statement `i`, aren't stated with the

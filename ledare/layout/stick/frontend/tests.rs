@@ -354,6 +354,7 @@ layout(
             metals: ["m1", "m2", "m3"].map(String::from).to_vec(),
             ..Default::default()
         },
+        cut: false,
     };
     for (pdk, side) in [
         ("gf180mcuD", variant::Edge::Left),
@@ -430,6 +431,7 @@ fn the_variant_carries_the_pairs_that_the_written_order_binds() {
             metals: ["m1", "m2", "m3"].map(String::from).to_vec(),
             ..Default::default()
         },
+        cut: false,
     };
     let pdk = Pdk::new("gf180mcuD");
     let values = evaluate(&document, &unset(), pdk.clone()).unwrap();
@@ -530,6 +532,7 @@ fn the_variant_binds_no_pair_of_a_column_and_a_band_that_it_is_unordered_against
             metals: ["m1", "m2", "m3"].map(String::from).to_vec(),
             ..Default::default()
         },
+        cut: false,
     };
     let pdk = Pdk::new("gf180mcuD");
     let values = evaluate(&document, &unset(), pdk.clone()).unwrap();
@@ -640,6 +643,7 @@ fn pair_facts() -> Facts {
             metals: ["m1", "m2", "m3"].map(String::from).to_vec(),
             ..Default::default()
         },
+        cut: false,
     }
 }
 
@@ -1331,6 +1335,7 @@ fn a_landing_on_a_cells_pins_holds_only_the_routes_layer() {
         pairs: Vec::new(),
         images: Default::default(),
         pdk: PdkLayers::default(),
+        cut: false,
     };
     // Its PDK's metals, whatever else a PDK's layers hold.
     facts.pdk.layers = metals.iter().cloned().collect();
@@ -1559,6 +1564,7 @@ fn strap_rows_images(p_layer: &str, n_layer: &str) -> Result<(Variant, Images), 
             .map(|(a, b)| (a.to_string(), b.to_string()))
             .into(),
         pdk: PdkLayers::default(),
+        cut: false,
     };
     facts.pdk.layers = metals.iter().cloned().collect();
     facts.pdk.metals = metals;
@@ -1721,6 +1727,7 @@ fn cells_facts() -> Facts {
         pairs: Vec::new(),
         images: images.into(),
         pdk: PdkLayers::default(),
+        cut: false,
     };
     facts.pdk.layers = metals.iter().cloned().collect();
     facts.pdk.metals = metals;

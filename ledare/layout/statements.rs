@@ -137,11 +137,14 @@ pub fn by_path(member: &str) -> bool {
 /// Why `statement`, a statement of the same metal or a waiver of a matched
 /// group's keep-off, can't be stated of block `name`, whose schematic's
 /// module is `module`, finished where `frozen`, whose rows of cells place
-/// the blocks whose matched groups are `groups` (`Rows.matched_groups`);
-/// None if it can be, and for a statement of another kind
-/// (`matched_statement_problem`). The one check of a statement's members
-/// for the routing lowering and for `Layout.state`, so that the two never
-/// disagree. A statement names one group whole, its members in any order:
+/// the blocks whose matched groups are `groups` (`Rows.matched_groups`),
+/// stated in the drawing of a subcell, a cut of the block's circuit, where
+/// `cut`, which its caller says, never inferred from the members; None if it
+/// can be, and for a statement of another kind (`matched_statement_problem`).
+/// The one check of a statement's members for the routing lowering and for
+/// `Layout.state`, so that the two never disagree. A statement names one
+/// group whole, its members in any order, but a cut's of the same metal at
+/// coverage "none", which may name part of one ([`block_same_metal_problem`]):
 ///
 /// - **By bare names**, the layout's own devices, a subcell's among them:
 ///   of the same metal, [`block_same_metal_problem`]'s; of a waiver, that
@@ -162,6 +165,7 @@ pub fn matched_statement_problem(
     frozen: bool,
     statement: &Stated,
     groups: &[PlacedGroup],
+    cut: bool,
 ) -> Option<String> {
     let members = match statement {
         Stated::SameMetal(same) => &same.members,
@@ -198,7 +202,7 @@ pub fn matched_statement_problem(
     let whole = |of: &[String]| of.iter().map(String::as_str).collect::<BTreeSet<_>>() == set;
     match statement {
         Stated::SameMetal(same) if paths.is_empty() => {
-            block_same_metal_problem(module, name, frozen, same)
+            block_same_metal_problem(module, name, frozen, same, cut)
         }
         Stated::AllowUnrelatedConductors(_) if paths.is_empty() => {
             let asks = match_group::Geometry::NO_UNRELATED_CONDUCTORS as i32;
@@ -1840,8 +1844,10 @@ fn same_metal(members: &Value, coverage: &Value) -> Result<Result<Vec<String>, S
     let Some(names) = members.names(Blank::Spaces)? else {
         return refused("name each member, a device of the schematic's");
     };
-    if members.distinct()? < 2 {
-        return refused("name the members of a matched group, at least two devices");
+    // One device at least: a subcell's drawing may name the one member of
+    // a group that it draws (`block_same_metal_problem`).
+    if members.distinct()? < 1 {
+        return refused("name the members of a matched group, at least one device");
     }
     let repeated = members.twice(true)?;
     if !repeated.is_empty() {
@@ -2771,14 +2777,29 @@ pub fn pin_grid_problem(port: &str, nm: i64, grid: i64) -> Option<String> {
 }
 
 /// Why `statement` isn't stated of block `name`, whose schematic's module
-/// is `module`, finished where `frozen`: a member that isn't its MOSFET, or
-/// members that aren't one of its matched groups that asks for the same
-/// metal; None if it can be stated (`block_same_metal_problem`).
+/// is `module`, finished where `frozen`, in a subcell's drawing where `cut`:
+/// a member that isn't its MOSFET, or members that aren't one of its
+/// matched groups that asks for the same metal; None if it can be stated
+/// (`block_same_metal_problem`).
+///
+/// A subcell's drawing may name part of such a group, the members that it
+/// draws, where other drawings of the block draw the rest, at coverage
+/// "none" alone: it holds its own routing off them, and the block's own
+/// layout states the group whole, which holds the block's routing and
+/// checks the whole group's coverage (decisions/routing.md, "A statement
+/// of the same metal over a matched group's gates, ..."; the front ends
+/// hold the block to it). Part of a group at `"equal"` is refused: the
+/// members' shares compared across separate solves can't be held by
+/// either solve. A block's own layout, not a cut, names a group whole. Which
+/// group the members mean is the crate `cuts`' one resolution
+/// (`cuts::same_metal_group`), which Stick's front end and the call tree's
+/// checks make too, in these words.
 pub fn block_same_metal_problem(
     module: &Module,
     name: &str,
     frozen: bool,
     statement: &SameMetal,
+    cut: bool,
 ) -> Option<String> {
     if frozen {
         return Some(format!("{statement}: {name} is finished"));
@@ -2802,40 +2823,51 @@ pub fn block_same_metal_problem(
         ));
     }
     let members: BTreeSet<&str> = statement.members.iter().map(String::as_str).collect();
-    let groups: Vec<_> = netlist(module)
+    let equal = match_group::Geometry::EQUAL_METAL_COVERAGE as i32;
+    let groups: Vec<cuts::MatchedGroup> = netlist(module)
         .intents
         .iter()
         .filter_map(|i| match &i.kind {
-            Some(intent::Kind::Match(group)) => Some(group),
+            Some(intent::Kind::Match(group)) => Some(cuts::MatchedGroup {
+                members: group.members.iter().map(String::as_str).collect(),
+                same_metal: group.geometry.iter().any(|k| k.to_i32() == equal),
+            }),
             _ => None,
         })
-        .filter(|group| {
-            group
-                .members
-                .iter()
-                .map(String::as_str)
-                .collect::<BTreeSet<_>>()
-                == members
-        })
         .collect();
-    if groups.is_empty() {
-        return Some(format!(
-            "{statement}: {} aren't a matched group of {name}'s, whose intent it serves",
-            statement.members.join(" and ")
-        ));
-    }
-    let equal = match_group::Geometry::EQUAL_METAL_COVERAGE as i32;
-    if !groups
-        .iter()
-        .any(|g| g.geometry.iter().any(|k| k.to_i32() == equal))
-    {
-        return Some(format!(
+    let none = statement.coverage == Coverage::Nothing;
+    let joined = |g: &BTreeSet<&str>| g.iter().copied().collect::<Vec<_>>().join("/");
+    match cuts::same_metal_group(&members, &groups, cut, none) {
+        cuts::Meant::Whole | cuts::Meant::Part(_) => None,
+        cuts::Meant::NotAsking(group) => Some(format!(
             "{statement}: the group {} doesn't ask for the same metal (EqualMetalCoverage, \
              which the moderate and precise presets include), the intent that it serves",
-            statement.members.join("/")
-        ));
+            joined(group)
+        )),
+        cuts::Meant::PartNotAsking(group) => Some(format!(
+            "{statement}: the group {}, of which it names part, doesn't ask for the same metal \
+             (EqualMetalCoverage, which the moderate and precise presets include), the intent \
+             that it serves",
+            joined(group)
+        )),
+        cuts::Meant::PartEqual(group) => Some(format!(
+            "{statement}: names part of the matched group {}, which a subcell states at \
+             coverage \"none\" alone: the members' shares compared across separate solves \
+             can't be held by either solve, so the block's own layout states the group's equal \
+             coverage whole",
+            joined(group)
+        )),
+        cuts::Meant::PartOutsideCut(group) => Some(format!(
+            "{statement}: names part of the matched group {}: a block's own layout states the \
+             same metal of a group whole, and only a subcell's drawing states it of part of \
+             one, the members that it draws",
+            joined(group)
+        )),
+        cuts::Meant::NoGroup => Some(format!(
+            "{statement}: {} aren't a matched group of {name}'s, whose intent it serves",
+            statement.members.join(" and ")
+        )),
     }
-    None
 }
 
 /// Why the routing lowering can't keep `statement` in block `name`'s

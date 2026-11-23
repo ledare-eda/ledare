@@ -23,11 +23,21 @@ from ledare.schematic.schematic import Block, Netlist, ground, inout
 Match = Callable[[tuple[str, ...]], Sequence[Intent]]
 
 
-def block(pdk: pdks.Pdk, match: Match, name: str) -> Block:
+def block(
+    pdk: pdks.Pdk,
+    match: Match,
+    name: str,
+    fourth: bool = False,
+    groups: Sequence[tuple[str, ...]] = (),
+) -> Block:
     """M1 and M2, diodes of two fingers each, a group matched by ``match``,
     and M3, a diode of one finger, whose net, x, is no terminal of either.
     Their fingers are 1 um long, so that a column fits between two gates on
-    gf180mcuD, over a contact, and on sky130A doesn't."""
+    gf180mcuD, over a contact, and on sky130A doesn't. Where ``fourth``,
+    M4, a diode of c like the pair's, is a third member of the group, which
+    no drawing here draws: a subcell that draws the rows draws part of the
+    group (subcell_gates_test, a split group). Where ``groups`` are given,
+    each is a group matched by ``match`` instead."""
     core = pdk.device_class("core")
     pair = core.nmos(w=units.um(2), l=units.um(1), fingers=2)
     netlist = Netlist()
@@ -36,8 +46,13 @@ def block(pdk: pdks.Pdk, match: Match, name: str) -> Block:
     netlist.add(
         "M3", core.nmos(w=units.um(2), l=units.um(1)), d="x", g="x", s="vss", b="vss"
     )
-    netlist.add_intents(*match(("M1", "M2")))
     ports = [inout("a"), inout("b"), inout("x"), ground("vss")]
+    if fourth:
+        netlist.add("M4", pair, d="c", g="c", s="vss", b="vss")
+        ports.append(inout("c"))
+    default = ("M1", "M2", "M4") if fourth else ("M1", "M2")
+    for group in groups or (default,):
+        netlist.add_intents(*match(group))
     return netlist.build(name, ports)
 
 
@@ -60,12 +75,18 @@ def drawn_cuts_pdk(pdk_name: str) -> pdks.Pdk:
 
 
 def placed(
-    pdk: pdks.Pdk, match: Match, name: str, part: part_pb2.Part | None = None
+    pdk: pdks.Pdk,
+    match: Match,
+    name: str,
+    part: part_pb2.Part | None = None,
+    fourth: bool = False,
+    groups: Sequence[tuple[str, ...]] = (),
 ) -> tuple[Layout, NativeRows]:
     """`block`'s rows on ``pdk``: the pair, a tap of vss right below it, and
     M3 1 um below the tap; drawn as the subcell of ``part``'s own drawing,
-    where given, as subcell_gates_test draws them."""
-    layout = Layout(block(pdk, match, name), pdk, part=part)
+    where given, as subcell_gates_test draws them; of the block with M4,
+    which they don't draw, where ``fourth``, and of ``groups`` where given."""
+    layout = Layout(block(pdk, match, name, fourth, groups), pdk, part=part)
     native = layout.place_rows(
         row("M1 M2", name="pair", sd="down"),
         tap("vss", name="vss"),

@@ -794,6 +794,7 @@ fn a_scripts_call_beyond_the_blocks_depth_names_its_placing() {
 fn a_layouts_same_metal_names_devices_of_its_own_rows_or_the_block_any() {
     let same = |members: &[&str], at: At| SameMetal {
         members: members.iter().map(|m| m.to_string()).collect(),
+        none: true,
         at,
     };
     let statements = [
@@ -814,6 +815,8 @@ fn a_layouts_same_metal_names_devices_of_its_own_rows_or_the_block_any() {
         others: BTreeMap::from([("M3", "the block's own layout")]),
         block: false,
         tree: true,
+        groups: Vec::new(),
+        block_none: None,
     };
     let refused = |rowed: &Rowed, words: Words| -> Vec<(At, String)> {
         same_metal_refused(rowed, &statements, circuit, words)
@@ -827,9 +830,9 @@ fn a_layouts_same_metal_names_devices_of_its_own_rows_or_the_block_any() {
             (
                 "the block's",
                 "`same_metal` in the subcell `s` names \"M3\", which the block's own layout \
-                 draws: a subcell states the same metal of a group that its own rows draw whole, \
-                 and one that other diagrams draw is the block's own layout's to state, as its \
-                 cell holds every diagram's gates"
+                 draws: a subcell states the same metal of the members of a group that its own \
+                 rows draw, and a group that other diagrams draw too is the block's own layout's \
+                 to state whole, as its cell holds every diagram's gates"
                     .to_string()
             ),
             (
@@ -845,9 +848,9 @@ fn a_layouts_same_metal_names_devices_of_its_own_rows_or_the_block_any() {
             .collect::<Vec<_>>(),
         [
             "`same_metal` in the subcell `s` names \"M3\", which the block's own layout draws: a \
-             subcell states the same metal of a group that its own rows draw whole, and one that \
-             other layouts draw is the block's own layout's to state, as its cell holds every \
-             layout's gates",
+             subcell states the same metal of the members of a group that its own rows draw, and \
+             a group that other layouts draw too is the block's own layout's to state whole, as \
+             its cell holds every layout's gates",
             "\"M9\" is in no row of transistors of the layout",
         ]
     );
@@ -859,6 +862,8 @@ fn a_layouts_same_metal_names_devices_of_its_own_rows_or_the_block_any() {
         others: BTreeMap::from([("M1", "the subcell `s`"), ("M2", "the subcell `s`")]),
         block: true,
         tree: true,
+        groups: Vec::new(),
+        block_none: None,
     };
     assert_eq!(
         refused(&block, Words::Diagram),
@@ -867,5 +872,270 @@ fn a_layouts_same_metal_names_devices_of_its_own_rows_or_the_block_any() {
             "\"M9\" is in no row of transistors of the block's own layout or of its subcells"
                 .to_string()
         )]
+    );
+}
+
+#[test]
+fn a_subcells_same_metal_names_every_member_of_a_split_group_that_it_draws() {
+    // The group M1/M2/M3: the subcell `s` draws M1 and M2, the block M3.
+    let same = |members: &[&str], at: At| SameMetal {
+        members: members.iter().map(|m| m.to_string()).collect(),
+        none: true,
+        at,
+    };
+    let statements = [
+        // Every member that it draws.
+        same(&["M1", "M2"], "both"),
+        // M1 alone, though it draws M2 too.
+        same(&["M1"], "one"),
+        // M4/M5, a group that it draws whole, named whole: today's rule.
+        same(&["M4", "M5"], "whole"),
+        // Part of M4/M5, which it draws whole.
+        same(&["M4"], "part of a whole"),
+    ];
+    let circuit = |d: &str| ["M1", "M2", "M3", "M4", "M5"].contains(&d);
+    let group = |members: &[&'static str]| members.iter().copied().collect::<BTreeSet<_>>();
+    let rowed = |block_none: Option<Vec<BTreeSet<&'static str>>>| Rowed {
+        name: "the subcell `s`",
+        own: BTreeSet::from(["M1", "M2", "M4", "M5"]),
+        others: BTreeMap::from([("M3", "the block's own layout")]),
+        block: false,
+        tree: true,
+        groups: vec![asking(&["M1", "M2", "M3"]), asking(&["M4", "M5"])],
+        block_none,
+    };
+    let refused = |rowed: &Rowed, words: Words| -> Vec<(At, String)> {
+        same_metal_refused(rowed, &statements, circuit, words)
+            .into_iter()
+            .map(|r| (r.at, r.message))
+            .collect()
+    };
+    let one = (
+        "one",
+        "`same_metal` in the subcell `s` names part of the matched group M1/M2/M3, but not \
+         \"M2\", which its own rows draw too: a subcell's statement over part of a group names \
+         every member that it draws, and a group that it draws whole, whole"
+            .to_string(),
+    );
+    let whole = (
+        "part of a whole",
+        "`same_metal` in the subcell `s` names part of the matched group M4/M5, but not \"M5\", \
+         which its own rows draw too: a subcell's statement over part of a group names every \
+         member that it draws, and a group that it draws whole, whole"
+            .to_string(),
+    );
+    // The block's own layout states M1/M2/M3 at "none".
+    let stated = rowed(Some(vec![group(&["M1", "M2", "M3"])]));
+    assert_eq!(
+        refused(&stated, Words::Diagram),
+        [one.clone(), whole.clone()]
+    );
+    // It states nothing: the statement over part of M1/M2/M3 is refused.
+    let unstated = rowed(Some(Vec::new()));
+    assert_eq!(
+        refused(&unstated, Words::Diagram),
+        [
+            (
+                "both",
+                "`same_metal` in the subcell `s` names part of the matched group M1/M2/M3, which \
+                 the block's own layout doesn't state at coverage \"none\": a subcell's statement \
+                 holds its own routing off the members that it draws, and the block's own layout \
+                 states the group whole at \"none\", which holds the block's routing and checks \
+                 the whole group's coverage"
+                    .to_string()
+            ),
+            one.clone(),
+            whole.clone(),
+        ]
+    );
+    // Its statements unknown, as of a script's subcell, whose block's
+    // `Layout.finish` holds it.
+    assert_eq!(refused(&rowed(None), Words::Script), [one, whole]);
+}
+
+/// A matched group of `members` that asks for the same metal.
+fn asking(members: &[&'static str]) -> MatchedGroup<'static> {
+    MatchedGroup {
+        members: members.iter().copied().collect(),
+        same_metal: true,
+    }
+}
+
+/// A matched group of `members` that doesn't ask for the same metal.
+fn minimal(members: &[&'static str]) -> MatchedGroup<'static> {
+    MatchedGroup {
+        members: members.iter().copied().collect(),
+        same_metal: false,
+    }
+}
+
+#[test]
+fn a_statement_of_the_same_metal_means_an_exact_group_first_whatever_the_order() {
+    let set = |members: &[&'static str]| members.iter().copied().collect::<BTreeSet<_>>();
+    let pair = set(&["M1", "M2"]);
+    let trio = set(&["M1", "M2", "M3"]);
+    for groups in [
+        vec![asking(&["M1", "M2"]), asking(&["M1", "M2", "M3"])],
+        vec![asking(&["M1", "M2", "M3"]), asking(&["M1", "M2"])],
+    ] {
+        // The pair whole, in a cut, at either coverage, though the trio
+        // holds it too.
+        for (cut, none) in [(true, true), (true, false), (false, true), (false, false)] {
+            assert_eq!(same_metal_group(&pair, &groups, cut, none), Meant::Whole);
+        }
+        // M1 alone: part of both, the pair first, in a cut at "none".
+        assert_eq!(
+            same_metal_group(&set(&["M1"]), &groups, true, true),
+            Meant::Part(vec![&pair, &trio])
+        );
+        assert_eq!(
+            same_metal_group(&set(&["M1"]), &groups, true, false),
+            Meant::PartEqual(&pair)
+        );
+        assert_eq!(
+            same_metal_group(&set(&["M1"]), &groups, false, true),
+            Meant::PartOutsideCut(&pair)
+        );
+    }
+    // An exact group that doesn't ask for the same metal masks no larger one
+    // that does, of a cut's "none"; a leaf's, and "equal", stay exact.
+    for groups in [
+        vec![minimal(&["M1", "M2"]), asking(&["M1", "M2", "M3"])],
+        vec![asking(&["M1", "M2", "M3"]), minimal(&["M1", "M2"])],
+    ] {
+        assert_eq!(
+            same_metal_group(&pair, &groups, true, true),
+            Meant::Part(vec![&trio])
+        );
+        for (cut, none) in [(false, true), (true, false)] {
+            assert_eq!(
+                same_metal_group(&pair, &groups, cut, none),
+                Meant::NotAsking(&pair)
+            );
+        }
+    }
+    assert_eq!(
+        same_metal_group(&set(&["M1"]), &[minimal(&["M1", "M2"])], true, true),
+        Meant::PartNotAsking(&pair)
+    );
+    assert_eq!(
+        same_metal_group(&set(&["M1", "M4"]), &[asking(&["M1", "M2"])], true, true),
+        Meant::NoGroup
+    );
+}
+
+#[test]
+fn a_subcells_part_of_overlapping_groups_is_held_alike_in_either_order() {
+    let same = |members: &[&str], none: bool, at: At| SameMetal {
+        members: members.iter().map(|m| m.to_string()).collect(),
+        none,
+        at,
+    };
+    let circuit = |d: &str| ["M1", "M2", "M3"].contains(&d);
+    let set = |members: &[&'static str]| members.iter().copied().collect::<BTreeSet<_>>();
+    for groups in [
+        vec![asking(&["M1", "M2"]), asking(&["M1", "M2", "M3"])],
+        vec![asking(&["M1", "M2", "M3"]), asking(&["M1", "M2"])],
+    ] {
+        // The subcell draws M1 and M2, the block M3.
+        let rowed = |block_none: Vec<BTreeSet<&'static str>>| Rowed {
+            name: "the subcell `s`",
+            own: BTreeSet::from(["M1", "M2"]),
+            others: BTreeMap::from([("M3", "the block's own layout")]),
+            block: false,
+            tree: true,
+            groups: groups.clone(),
+            block_none: Some(block_none),
+        };
+        let refused = |rowed: &Rowed, statements: &[SameMetal<At>]| -> Vec<At> {
+            same_metal_refused(rowed, statements, circuit, Words::Diagram)
+                .into_iter()
+                .map(|r| r.at)
+                .collect()
+        };
+        // The pair whole, at "equal", which it draws whole: as on main,
+        // whatever the block states of the trio.
+        let whole = [same(&["M1", "M2"], false, "pair")];
+        assert!(refused(&rowed(Vec::new()), &whole).is_empty());
+        // At "none", the pair whole too, not part of the trio.
+        let whole = [same(&["M1", "M2"], true, "pair")];
+        assert!(refused(&rowed(Vec::new()), &whole).is_empty());
+        // M1 alone: part of the pair, which it draws whole, and of the trio,
+        // of which it draws M2 too; refused either way, in either order.
+        let one = [same(&["M1"], true, "one")];
+        assert_eq!(
+            refused(&rowed(vec![set(&["M1", "M2", "M3"])]), &one),
+            ["one"]
+        );
+    }
+    // M1 alone, where the subcell draws M1 and the block M2 and M3: part of
+    // both, held where the block states either whole, in either order.
+    for groups in [
+        vec![asking(&["M1", "M2"]), asking(&["M1", "M3"])],
+        vec![asking(&["M1", "M3"]), asking(&["M1", "M2"])],
+    ] {
+        let rowed = |block_none: Vec<BTreeSet<&'static str>>| Rowed {
+            name: "the subcell `s`",
+            own: BTreeSet::from(["M1"]),
+            others: BTreeMap::from([
+                ("M2", "the block's own layout"),
+                ("M3", "the block's own layout"),
+            ]),
+            block: false,
+            tree: true,
+            groups: groups.clone(),
+            block_none: Some(block_none),
+        };
+        let one = [same(&["M1"], true, "one")];
+        for stated in [set(&["M1", "M2"]), set(&["M1", "M3"])] {
+            assert!(
+                same_metal_refused(&rowed(vec![stated]), &one, circuit, Words::Diagram).is_empty()
+            );
+        }
+        let unstated = same_metal_refused(&rowed(Vec::new()), &one, circuit, Words::Diagram);
+        assert_eq!(unstated.len(), 1);
+        assert!(
+            unstated[0]
+                .message
+                .contains("the matched group M1/M2, which the block's own"),
+            "{}",
+            unstated[0].message
+        );
+    }
+}
+
+#[test]
+fn a_parts_eligible_groups_are_those_of_which_it_names_all_that_it_draws() {
+    // The subcell draws M1, M2 and M3, and names M1: part of M1/M4, of
+    // which another drawing draws M4, but not of M1/M2/M4, as it leaves out
+    // M2, nor of M1/M3, which it draws whole.
+    let set = |members: &[&'static str]| members.iter().copied().collect::<BTreeSet<_>>();
+    let (one, two, three) = (
+        set(&["M1", "M4"]),
+        set(&["M1", "M2", "M4"]),
+        set(&["M1", "M3"]),
+    );
+    let own = set(&["M1", "M2", "M3"]);
+    let part = [&one, &two, &three];
+    assert_eq!(eligible_groups(&set(&["M1"]), &part, &own), [&one]);
+    // The block's statement of M1/M2/M4 alone doesn't hold it; of M1/M4
+    // it does.
+    let refused = part_refused(
+        "the subcell `s`",
+        &set(&["M1"]),
+        &part,
+        &own,
+        Some(std::slice::from_ref(&two)),
+    );
+    assert!(refused.is_some_and(|m| m.contains("M1/M4, which the block's own")));
+    assert_eq!(
+        part_refused(
+            "the subcell `s`",
+            &set(&["M1"]),
+            &part,
+            &own,
+            Some(std::slice::from_ref(&one))
+        ),
+        None
     );
 }

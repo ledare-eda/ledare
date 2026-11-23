@@ -273,6 +273,9 @@ _SUBCELL_BLOCKS = {
     "subcells_same_metal_refused": "pair",
     "subcells_shadowed": "pair",
     "subcells_split_pair": "pair",
+    "subcells_split_same_metal": "split",
+    "subcells_split_same_metal_equal": "split",
+    "subcells_split_same_metal_unstated": "split",
     "subcells_switches": "ota",
     "subcells_turned_mirror_x": "pair",
     "subcells_unpinned": "pair",
@@ -288,6 +291,7 @@ _SUBCELL_IMAGES = {
     "paired_placing": "empty_net_images",
     "placing": "empty_net_images",
     "rc": "empty_net_images",
+    "split": "empty_net_images",
 }
 
 # The block of each check fixture with subcells after its diagram and its

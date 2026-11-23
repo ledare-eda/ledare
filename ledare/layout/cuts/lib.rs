@@ -782,6 +782,169 @@ impl<S: Clone> Tree<S> {
 
 // ---- A layout's statements of the same metal ----
 
+/// A matched group as [`same_metal_group`] reads it: its members, and
+/// whether it asks for the same metal over their gates
+/// (`EQUAL_METAL_COVERAGE`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MatchedGroup<'a> {
+    pub members: BTreeSet<&'a str>,
+    pub same_metal: bool,
+}
+
+/// Which matched group a statement of the same metal means
+/// ([`same_metal_group`]), or why it means none.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Meant<'g, 'a> {
+    /// A group whose members are exactly the statement's and that asks for
+    /// the same metal: the statement names it whole.
+    Whole,
+    /// Part of each of these groups, each larger than the statement's
+    /// members and asking for the same metal, in their members' order: a
+    /// subcell's statement at "none", where others draw the rest, which
+    /// the call tree resolves to one of them by what the subcell draws and
+    /// what the block states ([`part_refused`]).
+    Part(Vec<&'g BTreeSet<&'a str>>),
+    /// A group of exactly the statement's members that doesn't ask for the
+    /// same metal, and no larger one that a subcell's "none" may name part
+    /// of.
+    NotAsking(&'g BTreeSet<&'a str>),
+    /// Part of this group, which asks for the same metal, at "equal" in a
+    /// subcell: shares compared across separate solves can't be held.
+    PartEqual(&'g BTreeSet<&'a str>),
+    /// Part of this group, which doesn't ask for the same metal, in a
+    /// subcell.
+    PartNotAsking(&'g BTreeSet<&'a str>),
+    /// Part of this group in a block's own layout, or a leaf's, which names
+    /// a group whole.
+    PartOutsideCut(&'g BTreeSet<&'a str>),
+    /// No group has them all.
+    NoGroup,
+}
+
+/// Which of `groups` a statement of the same metal over `members` means,
+/// stated in a subcell's drawing, a cut of the block's circuit, where `cut`,
+/// at coverage "none" where `none`: the one resolution that each front end,
+/// `Layout.state` and the routing lowering make, each in its own words
+/// (decisions/routing.md, "A statement of the same metal over a matched
+/// group's gates, ..."). In its order:
+///
+/// 1. a group of exactly its members that asks for the same metal: whole,
+///    at either coverage, in any drawing, whatever other groups hold them;
+/// 2. of a cut's at "none", the larger groups that ask for it, each a group
+///    that the subcell may draw part of, which the call tree resolves;
+/// 3. a group of exactly its members that doesn't ask for it;
+/// 4. a larger group: refused as part of one, at "equal" or of a group that
+///    doesn't ask for it in a cut, and in any other drawing, which names a
+///    group whole; one that asks for it first;
+/// 5. none.
+///
+/// Groups are compared by their members' sets, and those of a kind are taken
+/// in their members' order, never in `groups`' order.
+pub fn same_metal_group<'g, 'a>(
+    members: &BTreeSet<&str>,
+    groups: &'g [MatchedGroup<'a>],
+    cut: bool,
+    none: bool,
+) -> Meant<'g, 'a> {
+    let exact: Vec<&MatchedGroup> = groups.iter().filter(|g| &g.members == members).collect();
+    if exact.iter().any(|g| g.same_metal) {
+        return Meant::Whole;
+    }
+    let mut larger: Vec<&MatchedGroup> = (groups.iter())
+        .filter(|g| !members.is_empty() && members.is_subset(&g.members) && &g.members != members)
+        .collect();
+    larger.sort_by(|a, b| (!a.same_metal, &a.members).cmp(&(!b.same_metal, &b.members)));
+    larger.dedup_by(|a, b| a.members == b.members && a.same_metal == b.same_metal);
+    let asking: Vec<&BTreeSet<&str>> = (larger.iter())
+        .filter(|g| g.same_metal)
+        .map(|g| &g.members)
+        .collect();
+    if cut && none && !asking.is_empty() {
+        return Meant::Part(asking);
+    }
+    let mut exact: Vec<&BTreeSet<&str>> = exact.iter().map(|g| &g.members).collect();
+    exact.sort();
+    if let Some(group) = exact.first() {
+        return Meant::NotAsking(group);
+    }
+    match (larger.first(), cut) {
+        (None, _) => Meant::NoGroup,
+        (Some(group), false) => Meant::PartOutsideCut(&group.members),
+        (Some(group), true) if group.same_metal => Meant::PartEqual(&group.members),
+        (Some(group), true) => Meant::PartNotAsking(&group.members),
+    }
+}
+
+/// The groups of `part` ([`Meant::Part`]) that a subcell's statement over
+/// `members` may mean, where the subcell's own rows draw `own`: those of
+/// which it names every member that its rows draw, and of which another
+/// drawing draws a member, in `part`'s order. The block's own layout must
+/// state one of them whole at "none" ([`part_refused`]; `Layout.finish`,
+/// from the subcell's cell's record of them, `Geometry.partial_same_metal`).
+pub fn eligible_groups<'p, 'a>(
+    members: &BTreeSet<&str>,
+    part: &[&'p BTreeSet<&'a str>],
+    own: &BTreeSet<&str>,
+) -> Vec<&'p BTreeSet<&'a str>> {
+    (part.iter())
+        .copied()
+        .filter(|g| {
+            let drawn: BTreeSet<&str> = g.intersection(own).copied().collect();
+            &drawn == members && !g.is_subset(own)
+        })
+        .collect()
+}
+
+/// Why a subcell's statement over `members`, part of each group of `part`
+/// ([`Meant::Part`]), can't stand in the call tree: the subcell, named
+/// `name`, draws `own` in its own rows, and the block's own layout states
+/// `block_none` at coverage "none", None where unknown; in the words of
+/// `words`; None if it can. It means a group of which it names every member
+/// that its rows draw and leaves out one that another drawing draws
+/// ([`eligible_groups`]); of several such, any that the block states whole
+/// at "none", where the block's statements are known: the subcell's routing
+/// is kept off the members that it names whichever of them is meant. Every
+/// candidate is held alike, whatever the groups' order. `members` are
+/// devices of `own`, which the caller checks.
+pub fn part_refused(
+    name: &str,
+    members: &BTreeSet<&str>,
+    part: &[&BTreeSet<&str>],
+    own: &BTreeSet<&str>,
+    block_none: Option<&[BTreeSet<&str>]>,
+) -> Option<String> {
+    let eligible = eligible_groups(members, part, own);
+    let joined = |g: &BTreeSet<&str>| g.iter().copied().collect::<Vec<_>>().join("/");
+    let Some(first) = eligible.first() else {
+        let group = part.first().expect("a group of a part");
+        let unnamed: Vec<String> = (group.iter())
+            .filter(|m| own.contains(*m) && !members.contains(*m))
+            .map(|m| format!("{m:?}"))
+            .collect();
+        // `members` are its own rows' devices, which the caller checked, so
+        // a group that leaves out none that it draws is one that it doesn't
+        // draw whole, and eligible.
+        return Some(format!(
+            "`same_metal` in {name} names part of the matched group {}, but not {}, which its \
+             own rows draw too: a subcell's statement over part of a group names every member \
+             that it draws, and a group that it draws whole, whole",
+            joined(group),
+            unnamed.join(" and ")
+        ));
+    };
+    match block_none {
+        Some(block) if !eligible.iter().any(|g| block.contains(g)) => Some(format!(
+            "`same_metal` in {name} names part of the matched group {}, which the block's own \
+             layout doesn't state at coverage \"none\": a subcell's statement holds its own \
+             routing off the members that it draws, and the block's own layout states the group \
+             whole at \"none\", which holds the block's routing and checks the whole group's \
+             coverage",
+            joined(first)
+        )),
+        _ => None,
+    }
+}
+
 /// A statement of the same metal over a matched group's gates,
 /// `same_metal`, of one layout of a call tree: its members, as written, at
 /// its call.
@@ -791,6 +954,8 @@ pub struct SameMetal<S> {
     /// block's devices by their paths, `XC/M1`, which the check of the
     /// blocks that a layout places reads.
     pub members: Vec<String>,
+    /// Whether its coverage is "none".
+    pub none: bool,
     /// The call.
     pub at: S,
 }
@@ -816,6 +981,16 @@ pub struct Rowed<'a> {
     pub block: bool,
     /// Whether the block's layout is cut into subcells.
     pub tree: bool,
+    /// The circuit's matched groups, which [`same_metal_group`] resolves a
+    /// statement against, a subcell's that names part of one among them.
+    pub groups: Vec<MatchedGroup<'a>>,
+    /// The members of each statement of the same metal at coverage "none"
+    /// of the block's own layout, which a subcell's statement over part of
+    /// a group needs of the whole group; None where the front end doesn't
+    /// know them, as of a derived source resolved alone, or of a script's
+    /// subcell, whose run stops the block's own layout at its rows, where
+    /// the block's `Layout.finish` holds it (`Geometry.partial_same_metal`).
+    pub block_none: Option<Vec<BTreeSet<&'a str>>>,
 }
 
 /// The devices of the block's circuit, of which `circuit` says whether a
@@ -832,7 +1007,14 @@ pub struct Rowed<'a> {
 ///   where `Layout.finish` checks the statement, holds them all;
 /// - a subcell names only devices of its own rows, so a group that another
 ///   layout draws, one that it places among them, is the block's own
-///   layout's to state.
+///   layout's to state whole;
+/// - a subcell may name part of a group that other layouts draw too, every
+///   member that its own rows draw and only those, where the block's own
+///   layout states the whole group at coverage "none" (`block_none`, where
+///   known): the subcell's statement holds its own routing off the members
+///   that it draws, and the block's holds the block's routing and checks
+///   the whole group's coverage. That it is at "none" is the statement's
+///   own check's (`statements::block_same_metal_problem`).
 ///
 /// A name that is no device of the circuit, a placed block's member by its
 /// path among them, is the statement's own check's, and the check of the
@@ -850,6 +1032,7 @@ pub fn same_metal_refused<S: Clone>(
     let name = rowed.name;
     let mut found = Vec::new();
     for statement in statements {
+        let before = found.len();
         for device in statement.members.iter().filter(|d| circuit(d)) {
             if rowed.own.contains(device.as_str()) {
                 continue;
@@ -858,9 +1041,9 @@ pub fn same_metal_refused<S: Clone>(
                 Some(_) if rowed.block => continue,
                 Some(other) => format!(
                     "`same_metal` in {name} names {device:?}, which {other} draws: a subcell \
-                     states the same metal of a group that its own rows draw whole, and one \
-                     that other {layouts} draw is the block's own layout's to state, as its \
-                     cell holds every {layout}'s gates"
+                     states the same metal of the members of a group that its own rows draw, \
+                     and a group that other {layouts} draw too is the block's own layout's to \
+                     state whole, as its cell holds every {layout}'s gates"
                 ),
                 None if rowed.block && rowed.tree => format!(
                     "{device:?} is in no row of transistors of the block's own layout or of \
@@ -868,6 +1051,25 @@ pub fn same_metal_refused<S: Clone>(
                 ),
                 None => format!("{device:?} is in no row of transistors of the {layout}"),
             };
+            found.push(Refusal::new(statement.at.clone(), message));
+        }
+        if rowed.block || found.len() > before {
+            continue;
+        }
+        // A subcell's statement over part of a group that other layouts
+        // draw too, which the resolution that the statement's own check
+        // makes means ([`same_metal_group`]); its other meanings are that
+        // check's to refuse.
+        let members: BTreeSet<&str> = statement.members.iter().map(String::as_str).collect();
+        if let Meant::Part(part) = same_metal_group(&members, &rowed.groups, true, statement.none)
+            && let Some(message) = part_refused(
+                name,
+                &members,
+                &part,
+                &rowed.own,
+                rowed.block_none.as_deref(),
+            )
+        {
             found.push(Refusal::new(statement.at.clone(), message));
         }
     }

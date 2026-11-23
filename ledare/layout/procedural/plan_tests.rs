@@ -375,3 +375,113 @@ fn an_entry_whose_path_names_no_subcell_of_the_variant_is_refused() {
         Ok(("outer/pair".to_string(), "xn_foot"))
     );
 }
+
+/// The inputs of `text` with the fixtures' circuit in which M0 and M3 are
+/// a matched group that asks for the same metal, of which `tail_apart`'s
+/// subcell `tail` draws M0 and the block's own layout M3.
+fn split_inputs(text: &str) -> crate::Inputs {
+    use buffa::EnumValue;
+    use circuit_rust_proto::ledare::{Intent, MatchGroup, module};
+    let mut package = crate::testing::package();
+    let top = package.top.clone();
+    let block = (package.modules.iter_mut())
+        .find(|m| m.name == top)
+        .expect("the block's module");
+    let Some(module::Body::Netlist(netlist)) = &mut block.body else {
+        panic!("the block's netlist");
+    };
+    netlist.intents.push(Intent {
+        kind: Some(intent::Kind::Match(Box::new(MatchGroup {
+            members: ["M0", "M3"].map(String::from).to_vec(),
+            geometry: vec![EnumValue::from(match_group::Geometry::EQUAL_METAL_COVERAGE)],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    });
+    crate::Inputs::new(
+        NAME,
+        text.to_string(),
+        crate::testing::parameters(),
+        package,
+        crate::testing::pdk(),
+    )
+    .expect("the inputs")
+}
+
+/// `tail_apart` with `tail` exporting what crosses its cut and stating
+/// `tail` after its rows, and the block's own layout stating `block` after
+/// its own.
+fn split_apart(tail: &str, block: &str) -> String {
+    let around = around("cells(\"tails\", tail)");
+    format!(
+        r#"def tail():
+    """M0 over its tap."""
+    place_rows([row("tail", "M0", sd = "up"), rail("ground", "vss")])
+    {tail}
+    for pin in gate("tail", "bias"):
+        export("bias", pin)
+    for pin in contacts("tail", "tail"):
+        export("tail", pin)
+    export("vss", terminal("ground_pin", source = "ground.rail"))
+
+def layout():
+    {around}
+    {block}
+"#
+    )
+}
+
+#[test]
+fn a_subcells_run_states_the_same_metal_of_its_part_of_a_split_group_at_none_alone() {
+    let whole = "same_metal([\"M0\", \"M3\"], coverage = \"none\")";
+    let part = Part {
+        name: "tail".to_string(),
+        devices: vec!["M0".to_string()],
+        ports: ["bias", "tail", "vss"].map(String::from).to_vec(),
+        ..Default::default()
+    };
+    let subcell = |text: &str| ran(&split_inputs(text).of_subcell(part.clone()), text);
+    // M0, the one member that it draws, at "none": its run takes it.
+    let text = split_apart("same_metal([\"M0\"], coverage = \"none\")", whole);
+    assert_eq!(subcell(&text), "ran");
+    // At "equal", refused at the statement, by the check that
+    // `Layout.state` and the lowering make.
+    let text = split_apart("same_metal([\"M0\"], coverage = \"equal\")", whole);
+    assert_eq!(
+        subcell(&text),
+        "test.stk.star:4:5: fixture: same_metal(\"M0\", coverage=\"equal\"): names part of the \
+         matched group M0/M3, which a subcell states at coverage \"none\" alone: the members' \
+         shares compared across separate solves can't be held by either solve, so the block's \
+         own layout states the group's equal coverage whole"
+    );
+    // The group whole, M3 among it, which the block's own layout draws:
+    // the cut's check after the run.
+    let text = split_apart(whole, whole);
+    assert!(
+        subcell(&text).contains(
+            "`same_metal` in the subcell `tail` names \"M3\", which the block's own layout draws"
+        ),
+        "{}",
+        subcell(&text)
+    );
+    // Its run doesn't see the block's own layout's statements, which the
+    // plan stops at its rows: the block's `Layout.finish` holds that it
+    // states the group whole.
+    let text = split_apart("same_metal([\"M0\"], coverage = \"none\")", "");
+    assert_eq!(subcell(&text), "ran");
+}
+
+#[test]
+fn a_blocks_own_layout_states_the_same_metal_of_a_group_whole() {
+    // A layout of no subcells, which draws the whole group, names M3 alone:
+    // part of M0/M3, refused at the statement.
+    let text = "def layout():\n    place_rows([rail(\"top\", \"vdd\"), row(\"loads\", \"M3 M4\", \
+                sd = \"down\"), row(\"pair\", \"M1 M2\", sd = \"up\"), row(\"tail\", \"M0\", sd = \
+                \"up\"), rail(\"ground\", \"vss\")])\n    same_metal([\"M3\"], coverage = \"none\")\n";
+    assert_eq!(
+        ran(&split_inputs(text), text),
+        "test.stk.star:3:5: fixture: same_metal(\"M3\", coverage=\"none\"): names part of the \
+         matched group M0/M3: a block's own layout states the same metal of a group whole, and \
+         only a subcell's drawing states it of part of one, the members that it draws"
+    );
+}

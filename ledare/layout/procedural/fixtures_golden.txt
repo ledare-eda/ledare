@@ -3825,7 +3825,7 @@ same_metal_no_group.stk.star:13:5: fixture: same_metal("M3", "M4", coverage="non
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == same_metal_one_member.stk.star
-same_metal_one_member.stk.star:12:5: same_metal("M1", coverage="none"): name the members of a matched group, at least two devices
+same_metal_one_member.stk.star:12:5: fixture: same_metal("M1", coverage="none"): names part of the matched group M1/M2: a block's own layout states the same metal of a group whole, and only a subcell's drawing states it of part of one, the members that it draws
     same_metal(["M1"], coverage = "none")
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -4160,10 +4160,10 @@ subcells_quarter.stk.star:13:9: the subcell `core` is turned 90, but draws a pai
 level_1/tail/part.binpb
 level 1: tail: devices ["M0"], instances [], subcells [], ports ["bias", "tail", "vss"], axis false
 -- the subcell tail
-subcells_same_metal_other.stk.star:14:5: `same_metal` in the subcell `tail` names "M1", which the block's own layout draws: a subcell states the same metal of a group that its own rows draw whole, and one that other layouts draw is the block's own layout's to state, as its cell holds every layout's gates
+subcells_same_metal_other.stk.star:14:5: `same_metal` in the subcell `tail` names "M1", which the block's own layout draws: a subcell states the same metal of the members of a group that its own rows draw, and a group that other layouts draw too is the block's own layout's to state whole, as its cell holds every layout's gates
     same_metal(["M1", "M2"], coverage = "none")
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-subcells_same_metal_other.stk.star:14:5: `same_metal` in the subcell `tail` names "M2", which the block's own layout draws: a subcell states the same metal of a group that its own rows draw whole, and one that other layouts draw is the block's own layout's to state, as its cell holds every layout's gates
+subcells_same_metal_other.stk.star:14:5: `same_metal` in the subcell `tail` names "M2", which the block's own layout draws: a subcell states the same metal of the members of a group that its own rows draw, and a group that other layouts draw too is the block's own layout's to state whole, as its cell holds every layout's gates
     same_metal(["M1", "M2"], coverage = "none")
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 

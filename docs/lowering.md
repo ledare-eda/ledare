@@ -411,10 +411,15 @@ subcell's among them, and a placed block's group by its members' paths, its
 instances' names from the layout's cell joined by `/` and ending in the device,
 `same_metal("X1/M1", "X1/M2", coverage="none")`, which `Layout.state` holds to
 one group of a block that the schematic places that asks for it, and never both
-in one statement: a group is one module's. `finish` finds a placed member's
-gates where the rows' records put them, or, of a block placed by `Cell.place`,
-in the block's own cell (placed_gates.py), and measures the group's whole
-finished coverage, the block's own metal among it:
+in one statement: a group is one module's. A subcell's own drawing may name its
+part of a group that other drawings draw too, at `"none"`, beside the block's
+statement of it whole; the lowering takes it from a request that says it draws a
+cut (`Circuit.cut`, which `request_of` sets of a subcell's snapshot) and refuses
+it from any other ([decisions/routing.md](decisions/routing.md), "A statement of
+the same metal over a matched group's gates, ..."). `finish` finds a placed
+member's gates where the rows' records put them, or, of a block placed by
+`Cell.place`, in the block's own cell (placed_gates.py), and measures the
+group's whole finished coverage, the block's own metal among it:
 
 The members are one of the schematic's matched groups that asks for the same
 metal, and `coverage="none"` is how it holds: no shape that the lowering draws,

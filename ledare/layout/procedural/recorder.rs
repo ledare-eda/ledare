@@ -267,9 +267,9 @@ pub(crate) struct Recorder {
     /// cut's check holds to its own drawing.
     pub waivers: Vec<(Vec<String>, Place)>,
     /// Each statement of the same metal, `same_metal`, its members as
-    /// written, at its call, in their order, which a subcell's cut's check
-    /// holds to its own rows' devices.
-    pub same_metals: Vec<(Vec<String>, Place)>,
+    /// written, whether its coverage is "none", at its call, in their order,
+    /// which a subcell's cut's check holds to its own rows' devices.
+    pub same_metals: Vec<(Vec<String>, bool, Place)>,
     /// Where a plan's `place_rows` stopped the function, having taken its
     /// rows (`Declared::taken`); None where it didn't.
     pub planned: Option<Place>,

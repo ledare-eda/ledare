@@ -529,7 +529,10 @@ pub(crate) fn callees(variant: &Variant) -> Vec<String> {
 ///   cell, where `Layout.finish` checks the statement, holds them all;
 /// - a subcell names only devices of its own rows, so a group that another
 ///   diagram draws, one that it calls among them, is the block's own
-///   layout's to state.
+///   layout's to state whole;
+/// - a subcell may name part of a group that other diagrams draw too,
+///   every member that its own rows draw, where the block's own layout
+///   states the whole group at coverage "none".
 ///
 /// It runs whatever else is refused, unlike [`check_tree`], as it ran in
 /// each diagram's own checks before the block could name its subcells'
@@ -567,17 +570,36 @@ pub(crate) fn unrowed_same_metal(
             &others,
             k == 0,
             !subcells.is_empty(),
+            Some(stated_none(block)),
             facts,
         ));
     }
     found
 }
 
+/// The members of each `same_metal` of `variant`, the block's own layout,
+/// at coverage "none", which a subcell's statement over part of a group
+/// needs of the whole group.
+fn stated_none(variant: &Variant) -> Vec<BTreeSet<&str>> {
+    (variant.statements.iter())
+        .filter_map(|statement| match &statement.kind {
+            StatementKind::SameMetal {
+                devices,
+                coverage: variant::Coverage::None,
+            } => Some(devices.iter().map(String::as_str).collect()),
+            _ => None,
+        })
+        .collect()
+}
+
 /// [`unrowed_same_metal`] of a derived source resolved alone
 /// ([`crate::resolve::resolve_derived`]), `variant`, of the subcell named
 /// `subcell`, or of the block's own layout where `None`, given `callees`,
 /// the parts of the subcells that it calls, whose devices are the other
-/// diagrams' that it may name, the block's own layout only.
+/// diagrams' that it may name, the block's own layout only. A subcell's
+/// statement over part of a group isn't held to the block's own statement
+/// of it whole, which a derived source alone doesn't know, and which the
+/// whole file's check and the block's `Layout.finish` hold.
 pub(crate) fn unrowed_same_metal_derived(
     variant: &Variant,
     subcell: Option<&str>,
@@ -598,7 +620,15 @@ pub(crate) fn unrowed_same_metal_derived(
         format!("the subcell `{s}`")
     });
     let block = subcell.is_none();
-    unrowed_in(&name, variant, &others, block, !callees.is_empty(), facts)
+    unrowed_in(
+        &name,
+        variant,
+        &others,
+        block,
+        !callees.is_empty(),
+        None,
+        facts,
+    )
 }
 
 /// The statements of the diagram called `diagram` in diagnostics ("the
@@ -673,15 +703,19 @@ fn rowed(variant: &Variant) -> impl Iterator<Item = &str> {
 /// The refusals of [`unrowed_same_metal`] of one diagram, `variant`, named
 /// `name`: `others` is each device that another diagram of the call tree
 /// draws, by that diagram's name, which `variant` may name where it is the
-/// block's own layout (`block`), and `tree` whether it has subcells. The
-/// rule is the crate `cuts`' (`same_metal_refused`), which a procedural
-/// layout's host shares, over this diagram's rows of transistors.
+/// block's own layout (`block`), `tree` whether it has subcells, and
+/// `block_none` the members of each of the block's own layout's
+/// statements of the same metal at coverage "none", None where unknown.
+/// The rule is the crate `cuts`' (`same_metal_refused`), which a procedural
+/// layout's host shares, over this diagram's rows of transistors and the
+/// schematic's matched groups that ask for the same metal.
 fn unrowed_in(
     name: &str,
     variant: &Variant,
     others: &BTreeMap<&str, &str>,
     block: bool,
     tree: bool,
+    block_none: Option<Vec<BTreeSet<&str>>>,
     facts: &Facts,
 ) -> Vec<Diagnostic> {
     let rowed = cuts::Rowed {
@@ -690,11 +724,19 @@ fn unrowed_in(
         others: others.clone(),
         block,
         tree,
+        groups: (facts.groups.iter())
+            .map(|g| cuts::MatchedGroup {
+                members: g.members.iter().map(String::as_str).collect(),
+                same_metal: g.equal_metal_coverage,
+            })
+            .collect(),
+        block_none,
     };
     let statements: Vec<cuts::SameMetal<Span>> = (variant.statements.iter())
         .filter_map(|statement| match &statement.kind {
-            StatementKind::SameMetal { devices, .. } => Some(cuts::SameMetal {
+            StatementKind::SameMetal { devices, coverage } => Some(cuts::SameMetal {
                 members: devices.clone(),
+                none: *coverage == variant::Coverage::None,
                 at: statement.range,
             }),
             _ => None,

@@ -17,7 +17,13 @@ finger's nets map, through its ports, onto M1's, whose channel is no gate
 of the group, though its metal counts (provenance); and a subcell that
 draws the pair and its tap alone, below which the block draws M3 and x's
 column T over the subcell's row, which the block's lowering steers off the
-pair's gates where the block states the same metal (steering)."""
+pair's gates where the block states the same metal (steering).
+
+And a split group, M1/M2/M4 (`matched_pair_case.block`'s `fourth`), of
+which `pair` draws M1 and M2 and no drawing here M4: `pair` states the same
+metal of its part at coverage "none", which its own lowering holds, and the
+block's own layout states the group whole; a precise group's default hold
+in `pair`'s lowering holds the members that it draws."""
 
 from __future__ import annotations
 
@@ -27,11 +33,12 @@ from pathlib import Path
 
 from ledare.layout import layout as layout_lib
 from ledare.layout import matched_pair_case, techniques
-from ledare.layout.cell import Cell, Shape, from_library
+from ledare.layout.cell import Cell, PartialSameMetalStatement, Shape, from_library
 from ledare.layout.geometry import Rect
 from ledare.layout.layout import (
     Layout,
     LayoutError,
+    SameMetal,
     allow_unrelated_conductors,
     row,
     same_metal,
@@ -417,6 +424,162 @@ def _unrelated_strips(cell: Cell, gates: dict[str, list[Rect]]) -> list[Shape]:
             for g in rects
         )
     ]
+
+
+# `pair`'s part of the split group M1/M2/M4, and the group whole.
+_PART = same_metal("M1", "M2", coverage="none")
+_WHOLE = same_metal("M1", "M2", "M4", coverage="none")
+
+
+def _split_pair(
+    pdk_name: str,
+    match: matched_pair_case.Match,
+    stated: SameMetal | None,
+    groups: tuple[tuple[str, ...], ...] = (),
+) -> Layout:
+    """The subcell `pair` of the block whose group is M1/M2/M4, or whose
+    groups are `groups` where given, its rows and the graph lowered,
+    unfinished, `stated` stated and lowered with where given."""
+    pdk = matched_pair_case.drawn_cuts_pdk(pdk_name)
+    part = part_pb2.Part(name="pair", devices=["M1", "M2", "M3"], ports=list(_PORTS))
+    layout, rows = matched_pair_case.placed(
+        pdk, match, "split", part, fourth=True, groups=groups
+    )
+    off: tuple[core.SameMetal, ...] = ()
+    if stated is not None:
+        layout.state(stated)
+        off = (core.SameMetal(str(stated), stated.members, stated.coverage),)
+    graph = replace(graph_texts.read(_FREE), same_metals=off)
+    apply_lowering(layout, graph, rows.pins, objects_of(rows))
+    layout.leave_open("m4", why="the placer's metal over the pair's gates")
+    return layout
+
+
+def _gates(layout: Layout) -> list[Rect]:
+    """M1's and M2's gates in `layout`'s own cell."""
+    found = techniques.gates(layout.cell.shapes, _PART, layout._mosfets())
+    return [g for c in found.values() for g in c]
+
+
+class SplitGroupTest(unittest.TestCase):
+    def test_a_subcell_states_its_part_of_a_split_group_and_its_lowering_holds_it(
+        self,
+    ) -> None:
+        # Unstated, T crosses the pair's gates; stated of M1 and M2 alone,
+        # `pair`'s own lowering keeps T off them, and its cell records the
+        # statement for its block's `finish`.
+        for pdk_name in _PDKS:
+            with self.subTest(pdk=pdk_name):
+                plain = _split_pair(pdk_name, moderate_match, None)
+                self.assertTrue(
+                    any(c.overlaps(g) for c in _column(plain) for g in _gates(plain))
+                )
+                kept = _split_pair(pdk_name, moderate_match, _PART)
+                self.assertEqual(len(_gates(kept)), 4)
+                self.assertFalse(
+                    any(c.overlaps(g) for c in _column(kept) for g in _gates(kept))
+                )
+                cell = kept.finish()
+                self.assertEqual(
+                    cell.partial_same_metal,
+                    [
+                        PartialSameMetalStatement(
+                            ("M1", "M2"), "", (("M1", "M2", "M4"),)
+                        )
+                    ],
+                )
+                read = from_library(cell.library(kept.pdk.name))
+                self.assertEqual(read.partial_same_metal, cell.partial_same_metal)
+
+    def test_a_subcells_part_of_a_split_group_is_at_none_alone(self) -> None:
+        with self.assertRaisesRegex(
+            LayoutError,
+            r'same_metal\("M1", "M2", coverage="equal"\): names part of the matched '
+            'group M1/M2/M4, which a subcell states at coverage "none" alone',
+        ):
+            _split_pair("gf180mcuD", moderate_match, replace(_PART, coverage="equal"))
+
+    def test_the_default_hold_of_a_split_group_holds_the_members_that_it_draws(
+        self,
+    ) -> None:
+        # The precise group M1/M2/M4 asks for no unrelated conductors:
+        # `pair`'s lowering keeps x's T off M1's and M2's gates, within
+        # MP.10's 1 %, and doesn't refuse over M4, which it doesn't draw, of
+        # no gates. On gf180mcuD, where T fits between the gates.
+        layout = _split_pair("gf180mcuD", precise_match, None)
+        gates = _gates(layout)
+        self.assertEqual(len(gates), 4)
+        crossed = [
+            Rect(max(c.x0, g.x0), max(c.y0, g.y0), min(c.x1, g.x1), min(c.y1, g.y1))
+            for c in _column(layout)
+            for g in gates
+            if c.overlaps(g)
+        ]
+        self.assertLessEqual(
+            sum(r.area for r in crossed) * 100, sum(g.area for g in gates)
+        )
+        layout.finish()
+
+    def test_a_block_states_a_split_group_whole_at_none(self) -> None:
+        pdk = matched_pair_case.drawn_cuts_pdk("gf180mcuD")
+        cell = _split_pair("gf180mcuD", moderate_match, _PART).finish()
+        part = part_pb2.Part(
+            name="pair", devices=["M1", "M2", "M3"], ports=list(_PORTS)
+        )
+        subcell = placement_pb2.Subcell(part=part, cells=cell.library(pdk.name))
+        block = matched_pair_case.block(pdk, moderate_match, "split", fourth=True)
+        layout = Layout(block, pdk, subcells=[subcell])
+        layout.place_rows(native.instances("pair", name="sub"))
+        refused = (
+            'same_metal("M1", "M2", coverage="none"), of the subcell `pair`: it '
+            "names part of the matched group M1/M2/M4, which the block's own "
+            'layout doesn\'t state at coverage "none"'
+        )
+        (problem,) = layout._unstated_partials()
+        self.assertTrue(problem.startswith(refused), problem)
+        # The block's own layout names a group whole, never part of one.
+        with self.assertRaisesRegex(LayoutError, "names part of the matched group"):
+            layout.state(_PART)
+        layout.state(replace(_WHOLE, coverage="equal"))
+        self.assertEqual(len(layout._unstated_partials()), 1)
+        layout.state(_WHOLE)
+        self.assertEqual(layout._unstated_partials(), [])
+
+
+class SplitGroupEligibleTest(unittest.TestCase):
+    def test_a_block_states_one_of_the_groups_that_a_part_may_mean(self) -> None:
+        # M1/M4 and M1/M2/M4 ask for the same metal; `pair` draws M1, M2 and
+        # M3 and states M1 alone at "none": part of M1/M4, of which M4 is
+        # drawn elsewhere, but not of M1/M2/M4, as it draws M2 too and leaves
+        # it out. Its cell records M1/M4 alone, and the block that states
+        # M1/M2/M4 whole, but not M1/M4, is refused.
+        groups = (("M1", "M4"), ("M1", "M2", "M4"))
+        one = same_metal("M1", coverage="none")
+        pdk = matched_pair_case.drawn_cuts_pdk("gf180mcuD")
+        cell = _split_pair("gf180mcuD", moderate_match, one, groups).finish()
+        self.assertEqual(
+            cell.partial_same_metal,
+            [PartialSameMetalStatement(("M1",), "", (("M1", "M4"),))],
+        )
+        part = part_pb2.Part(
+            name="pair", devices=["M1", "M2", "M3"], ports=list(_PORTS)
+        )
+        subcell = placement_pb2.Subcell(part=part, cells=cell.library(pdk.name))
+        for stated, refused in (
+            (same_metal("M1", "M2", "M4", coverage="none"), True),
+            (same_metal("M1", "M4", coverage="none"), False),
+        ):
+            with self.subTest(stated=str(stated)):
+                block = matched_pair_case.block(
+                    pdk, moderate_match, "split", fourth=True, groups=groups
+                )
+                layout = Layout(block, pdk, subcells=[subcell])
+                layout.place_rows(native.instances("pair", name="sub"))
+                layout.state(stated)
+                problems = layout._unstated_partials()
+                self.assertEqual(len(problems), 1 if refused else 0, problems)
+                if refused:
+                    self.assertIn("part of the matched group M1/M4", problems[0])
 
 
 def _column(layout: Layout) -> list[Rect]:

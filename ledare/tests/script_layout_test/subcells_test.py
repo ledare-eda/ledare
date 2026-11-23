@@ -16,6 +16,12 @@ first, then the block's own layout, placing its level 1's cells.
   for the same metal too (`matched`), it draws the cell's pins where
   drawn_cut's stand and records the same metal, and at 1 the plan refuses
   it, naming the depth that the block needs;
+- split_group.stk.star draws a matched group split across two subcells,
+  M1 in `upper` and M2 in `lower`, on both PDKs: each one's statement of its
+  part at "none" keeps its columns off its member's gate, where without it a
+  column stands over it, and the cell records it; at "equal" the subcell's
+  run refuses it; and where the block's own layout doesn't state the group
+  whole, its `finish` refuses each, of `upper` one level deep and two;
 - cut_across.stk.star, at its block's schematic on gf180mcuD, states the
   parameters' single cuts of each via in the drawing that draws it, a
   subcell's by its path, refuses an unknown via in the drawing that its
@@ -29,15 +35,21 @@ first, then the block's own layout, placing its level 1's cells.
 from __future__ import annotations
 
 import argparse
+import re
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
 from google.protobuf import text_format
 from python.runfiles import runfiles
 
+from ledare.layout import layout as layout_lib
+from ledare.layout import techniques
+from ledare.layout.cell import PartialSameMetalStatement
 from ledare.layout.errors import LayoutError
-from ledare.layout.layout import Layout
+from ledare.layout.geometry import Rect
+from ledare.layout.layout import Layout, same_metal
 from ledare.layout.procedural import script_layout
 from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdk_lib
@@ -94,15 +106,35 @@ def matched(p: DrawnParameters, pdk: Pdk, netlist: Netlist) -> None:
     )
 
 
+@generator(
+    parameters=DrawnParameters,
+    ports=[inp("ga"), inp("gb"), inout("a"), inout("b"), ground("vss")],
+)
+def split(p: DrawnParameters, pdk: Pdk, netlist: Netlist) -> None:
+    """M1 and M2, each of its own gate and drain, a matched group that asks
+    for the same metal and is no pair, which split_group.stk.star splits
+    across two subcells."""
+    core = pdk.device_class("core")
+    nmos = core.nmos(w=p.w, l=core.min_length_nm, fingers=p.fingers)
+    netlist.add("M1", nmos, d="a", g="ga", s="vss", b="vss")
+    netlist.add("M2", nmos, d="b", g="gb", s="vss", b="vss")
+    group = ("M1", "M2")
+    netlist.add_intents(*minimal_match(group), EqualMetalCoverage(members=group))
+
+
 def _layout(
-    name: str, subcell_depth: int = 1, schematic: Generator[DrawnParameters] = drawn
+    name: str,
+    subcell_depth: int = 1,
+    schematic: Generator[DrawnParameters] = drawn,
+    script: Path | None = None,
 ) -> script_layout.ScriptLayout:
-    """The script `name`.stk.star as the procedural layout of `schematic`'s
-    block, at the block's `subcell_depth`."""
+    """The script `name`.stk.star, or `script` where given, as the
+    procedural layout of `schematic`'s block, at the block's
+    `subcell_depth`."""
     return script_layout.ScriptLayout(
         schematic,
         diagram.Diagram(
-            _Files.scripts[name],
+            script or _Files.scripts[name],
             _Files.descriptors,
             _PDKS,
             _BLOCK,
@@ -181,6 +213,117 @@ class SubcellsTest(unittest.TestCase):
             str(raised.exception),
         )
         self.assertIn("needs `subcell_depth = 2` on the block", str(raised.exception))
+
+
+def _split(part: str, whole: bool, depth: int) -> script_layout.ScriptLayout:
+    """split_group.stk.star with its constants rewritten: `unit`'s part at
+    `part` ("" for none), the block's group whole where `whole`, `unit` at
+    level `depth`, at that `subcell_depth`, as `split`'s layout."""
+    text = _Files.scripts["split_group"].read_text()
+    for name, value in (
+        ("PART", f'"{part}"'),
+        ("WHOLE", str(whole)),
+        ("DEPTH", str(depth)),
+    ):
+        text = re.sub(rf"^{name} = .*$", f"{name} = {value}", text, count=1, flags=re.M)
+    script = Path(tempfile.mkdtemp()) / "split_group.stk.star"
+    script.write_text(text)
+    return _layout("split_group", depth, split, script)
+
+
+def _gates(layout: Layout, member: str) -> list[Rect]:
+    """`member`'s gates in the finished cell, recognised in the drawing that
+    drew them."""
+    found = techniques.drawn_gates(
+        layout_lib._drawings(layout.cell),
+        same_metal(member, coverage="none"),
+        layout._mosfets(),
+    )
+    return found[member]
+
+
+def _columns(layout: Layout) -> list[Rect]:
+    """What the subcells draw of vss on m4: their columns across their rows,
+    and the columns' vias' pads on their rails."""
+    return [
+        s.rect
+        for s in layout.cell.shapes
+        if s.layer == "m4" and s.net == "vss" and s.scope
+    ]
+
+
+def _crossed(layout: Layout) -> bool:
+    """Whether a column of vss on m4 stands over M1's or M2's gates."""
+    gates = _gates(layout, "M1") + _gates(layout, "M2")
+    return any(c.overlaps(g) for c in _columns(layout) for g in gates)
+
+
+class SplitGroupTest(unittest.TestCase):
+    def test_each_subcells_part_keeps_its_columns_off_its_members_gate(self) -> None:
+        for name in _PDKS:
+            for depth in (1, 2):
+                with self.subTest(pdk=name, depth=depth):
+                    layout = (
+                        _split("none", True, depth)
+                        .drawn(_parameters(name), pdk_lib.load(name))
+                        .layout
+                    )
+                    self.assertTrue(_columns(layout))
+                    self.assertTrue(_gates(layout, "M1") and _gates(layout, "M2"))
+                    self.assertFalse(_crossed(layout))
+                    upper = "upper" if depth == 1 else "outer/upper"
+                    self.assertEqual(
+                        sorted(layout.cell.partial_same_metal, key=str),
+                        sorted(
+                            [
+                                PartialSameMetalStatement(
+                                    ("M1",), upper, (("M1", "M2"),)
+                                ),
+                                PartialSameMetalStatement(
+                                    ("M2",), "lower", (("M1", "M2"),)
+                                ),
+                            ],
+                            key=str,
+                        ),
+                    )
+
+    def test_unstated_a_column_stands_over_a_gate(self) -> None:
+        # What the statements hold: without them, the solve stands the
+        # second column of a subcell over its member's gate on gf180mcuD.
+        layout = (
+            _split("", False, 1)
+            .drawn(_parameters("gf180mcuD"), pdk_lib.load("gf180mcuD"))
+            .layout
+        )
+        self.assertTrue(_crossed(layout))
+
+    def test_a_subcells_part_at_equal_is_refused(self) -> None:
+        with self.assertRaises(script_layout.ScriptError) as raised:
+            _split("equal", True, 1).draw(
+                _parameters("gf180mcuD"), pdk_lib.load("gf180mcuD")
+            )
+        # Refused at the statement, in the run of the subcell drawn first.
+        self.assertIn(
+            'same_metal("M2", coverage="equal"): names part of the matched group '
+            'M1/M2, which a subcell states at coverage "none" alone',
+            str(raised.exception),
+        )
+
+    def test_a_block_that_doesnt_state_the_group_whole_is_refused(self) -> None:
+        for depth, path in ((1, "upper"), (2, "outer/upper")):
+            with self.subTest(depth=depth):
+                with self.assertRaises(LayoutError) as raised:
+                    _split("none", False, depth).draw(
+                        _parameters("gf180mcuD"), pdk_lib.load("gf180mcuD")
+                    )
+                for subcell in (path, "lower"):
+                    self.assertIn(
+                        f'same_metal("{"M1" if subcell == path else "M2"}", '
+                        f'coverage="none"), of the subcell `{subcell}`: it names part '
+                        "of the matched group M1/M2, which the block's own layout "
+                        'doesn\'t state at coverage "none"',
+                        str(raised.exception),
+                    )
 
 
 def _across(*at: str) -> DrawnParameters:

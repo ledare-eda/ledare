@@ -3180,13 +3180,48 @@ mod _core {
             .ok_or_else(|| PyValueError::new_err(format!("no kind of row {word:?}")))
     }
 
+    /// The matched groups that a subcell's statement of the same metal at
+    /// coverage "none" over `members`, part of a group, may mean, where the
+    /// circuit's groups are `groups`, each its members and whether it asks
+    /// for the same metal, and the subcell's own rows draw `own`: the crate
+    /// `cuts`' resolution (`same_metal_group`) and its narrowing by what the
+    /// subcell draws (`eligible_groups`), as the call tree's checks make
+    /// them, each group's members sorted, in their order; none where the
+    /// statement names a group whole, or part of none.
+    #[pyfunction]
+    fn same_metal_eligible(
+        members: Vec<String>,
+        groups: Vec<(Vec<String>, bool)>,
+        own: Vec<String>,
+    ) -> Vec<Vec<String>> {
+        let members: std::collections::BTreeSet<&str> =
+            members.iter().map(String::as_str).collect();
+        let own: std::collections::BTreeSet<&str> = own.iter().map(String::as_str).collect();
+        let groups: Vec<::cuts::MatchedGroup> = groups
+            .iter()
+            .map(|(members, same_metal)| ::cuts::MatchedGroup {
+                members: members.iter().map(String::as_str).collect(),
+                same_metal: *same_metal,
+            })
+            .collect();
+        match ::cuts::same_metal_group(&members, &groups, true, true) {
+            ::cuts::Meant::Part(part) => ::cuts::eligible_groups(&members, &part, &own)
+                .into_iter()
+                .map(|g| g.iter().map(|m| m.to_string()).collect())
+                .collect(),
+            _ => Vec::new(),
+        }
+    }
+
     /// Why the statements of `call` can't be stated of a layout of the
     /// module `module` of `package` on `tech`: finished where `frozen`; its
     /// native rows `rows`, each its name, its frame's name and its kind
     /// (techniques.py's `row_kind`), None before they are placed; nothing
-    /// drawn in it where `bare`; `before` stated of it already; and
-    /// `lowerings` routing lowerings drawn in it; in the words that
-    /// `Layout.state` raises; "" if they can (`statements::state_problem`).
+    /// drawn in it where `bare`; `before` stated of it already;
+    /// `lowerings` routing lowerings drawn in it; and whether it is a
+    /// subcell's drawing, a cut of the block's circuit, where `cut`; in the
+    /// words that `Layout.state` raises; "" if they can
+    /// (`statements::state_problem`).
     /// Each statement of the call is of one of statements.py's classes
     /// itself, which are final, its strs plain `str`, or a TypeError says
     /// what it is (`plain`), so that the check's semantics are the crate's
@@ -3205,6 +3240,7 @@ mod _core {
         bare: bool,
         before: &Bound<'_, PyAny>,
         lowerings: usize,
+        cut: bool,
         call: &Bound<'_, PyAny>,
     ) -> PyResult<String> {
         let py = tech.py();
@@ -3247,6 +3283,7 @@ mod _core {
             rows: rows.as_deref(),
             bare,
             lowerings,
+            cut,
         };
         match statements::state_problem(&layout, &given, count) {
             Ok(found) => Ok(found.unwrap_or_default()),

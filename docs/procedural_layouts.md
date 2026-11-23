@@ -414,9 +414,21 @@ def layout():
   waives (`allow_unrelated_conductors`) only a matched group that it draws whole
   itself, and states the same metal (`same_metal`) of its own rows' devices
   alone, of the devices that it names directly, where the block's own layout may
-  name any; either statement may name a child block's matched group whole by its
-  members' paths, where the subcell places that child, in its own rows of cells
-  or through the subcells that it places, as a subcell's
+  name any: of a group whole, or, at `"none"`, of every member that its rows
+  draw of a group that other layouts draw too, as a diagram's subcell may
+  ([stick_format.md, Subcells](stick_format.md#subcells)); a part at `"equal"`
+  is refused at its statement, and one that leaves out a member that its rows
+  draw after its run. A subcell's run doesn't see the block's own layout's
+  statements, which the plan stops at its rows, so that the block's own layout
+  states such a group whole at `"none"` is its `Layout.finish`'s check, from the
+  subcell's cell's record of its statement and of the groups that it may mean,
+  as the call tree's checks find them (`Geometry.partial_same_metal`), of which
+  the block states any one whole
+  ([stick_format.md, Same metal](stick_format.md#each-variant-checks)); a
+  block's own layout that names part of a group is refused at its statement.
+  Either statement may name a child block's matched group whole by its members'
+  paths, where the subcell places that child, in its own rows of cells or
+  through the subcells that it places, as a subcell's
   `same_metal(["X1/M1", "X1/M2"], coverage = "equal")` of a child X1 in its row
   of cells, whose group the child draws whole; a statement that names a placed
   block's group by its members' paths names a block that its layout's rows of

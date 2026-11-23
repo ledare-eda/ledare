@@ -278,6 +278,10 @@ pub struct Facts {
     pub images: BTreeMap<String, String>,
     /// The PDK's layers.
     pub pdk: PdkLayers,
+    /// Whether these are a subcell's facts, a cut of the block's circuit
+    /// ([`Facts::of_part`]), whose `same_metal` may name part of a matched
+    /// group that other diagrams draw too, at coverage "none".
+    pub cut: bool,
 }
 
 impl Facts {
@@ -390,6 +394,7 @@ impl Facts {
                 .map(|i| (i.net.clone(), i.image.clone()))
                 .collect(),
             pdk,
+            cut: false,
         })
     }
 
@@ -408,7 +413,7 @@ impl Facts {
     /// cut ([`crate::parts`]): each with the role of the block's port of
     /// that net where it is one, else none, and no edge, as the edge where
     /// a parent joins a port is the block's, which a subcell's pin needn't
-    /// reach (stick_format.md, "Subcells").
+    /// reach (stick_format.md, "Subcells"); and a cut's (`cut`).
     pub fn of_part(&self, ports: &[String]) -> Facts {
         let ports = ports
             .iter()
@@ -419,6 +424,7 @@ impl Facts {
             .collect();
         Facts {
             ports,
+            cut: true,
             ..self.clone()
         }
     }

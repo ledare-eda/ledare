@@ -850,16 +850,20 @@ pub(crate) fn statement_words(builder: &mut GlobalsBuilder) {
         };
         let record = state(&call, &statement, None)?;
         placed_paths(&call, "same_metal", &devices)?;
+        let Stated::SameMetal(stated) = &record else {
+            return Err(call.fail("a same metal's record is of another kind, a fault of Ledare's"));
+        };
         // A subcell states the same metal of its own rows' devices alone,
         // which its cut's check holds once its function has run (plan.rs).
         Layout::of(call.host)
             .recorder
             .borrow_mut()
             .same_metals
-            .push((devices.clone(), call.place.clone()));
-        let Stated::SameMetal(stated) = &record else {
-            return Err(call.fail("a same metal's record is of another kind, a fault of Ledare's"));
-        };
+            .push((
+                devices.clone(),
+                stated.coverage == Coverage::Nothing,
+                call.place.clone(),
+            ));
         let coverage = match stated.coverage {
             Coverage::Nothing => same_metal::Coverage::NONE,
             Coverage::Equal => same_metal::Coverage::EQUAL,
