@@ -7,12 +7,15 @@
 //!
 //! - [`Inputs`] are the script's name and text, the variant's parameters
 //!   and the circuit of each child that the block's BUILD names.
-//! - [`declare`] evaluates the script: its words record parts as they are
-//!   called, and ports and intents as `ports` and `intents` take them; then
-//!   the module's checks hold that `ports` or `intents` took each port and
-//!   intent that a word gave, the nets' rule, and the names that the intents
-//!   give. It gives the declarations, or every error as a [`Diagnostic`],
-//!   which [`Diagnostic::render`] shows at its place.
+//! - [`declare`] and [`declare_with_symbol`] evaluate the script: its words
+//!   record parts as they are called, and ports, intents and the optional
+//!   block symbol as `ports`, `intents` and `symbol` take them; then the
+//!   module's checks hold that `ports`, `intents`, `symbol` and `drawn` took
+//!   each port, intent, symbol and pin that a word gave, the nets' rule, the
+//!   names that the intents give, and the block's symbol (defaulting to a box
+//!   when omitted). They give the declarations (and validated [`Symbol`]), or
+//!   every error as a [`Diagnostic`], which [`Diagnostic::render`] shows at
+//!   its place.
 //! - [`describe`] writes the declarations as text, a line each.
 //!
 //! What each word is, what it takes and the messages that it declares are
@@ -35,11 +38,13 @@ mod describe;
 mod host;
 mod place;
 mod recorder;
+mod symbol;
 #[cfg(test)]
 mod testing;
 mod values;
 mod words;
 
 pub use describe::describe;
-pub use host::{Inputs, declare};
+pub use host::{Inputs, declare, declare_with_symbol};
 pub use procedural_host::Diagnostic;
+pub use schematic_geometry::symbol_proto::Symbol;

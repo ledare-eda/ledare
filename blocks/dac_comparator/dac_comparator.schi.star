@@ -34,6 +34,22 @@ ports(
     ],
 )
 
+left_pins = (
+    ["topp", "topn", None] +
+    [b + "p" for b in plates] +
+    [None] +
+    [b + "n" for b in plates] +
+    [None, "clk", "clkb"]
+)
+symbol(trapezoid(
+    left = left_pins,
+    right = ["outp", "outn"],
+    top = ["vdd"],
+    bottom = ["vss"],
+    size = (max(12, 2 * (len(left_pins) // 2 + 3)), 2 * len(left_pins) + 2),
+    label = "DAC+CMP",
+))
+
 for name, side in [("XP", "p"), ("XN", "n")]:
     instance(
         name,

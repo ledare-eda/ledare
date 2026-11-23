@@ -9,8 +9,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use declarations_rust_proto::ledare::procedural::declared_intent::Intent;
 use procedural_host::{Diagnostic, Place, nearest};
+use schematic_geometry::symbol_proto::Symbol;
 
 use crate::recorder::{Gave, Part, Recorder};
+use crate::symbol;
 
 /// A pin on a net: its part, and the pin itself.
 struct OnNet<'a> {
@@ -75,9 +77,10 @@ fn named(intent: &Intent) -> (Vec<&str>, Vec<&str>) {
     }
 }
 
-/// Every failure of the module's checks on `recorder`, the script's text
-/// being `text`, in the order of the text.
-pub(crate) fn check(recorder: &Recorder, text: &str) -> Vec<Diagnostic> {
+/// Checks `recorder`, the script's text being `text`, and builds the block's
+/// validated [`Symbol`] (defaulting to a box when `symbol(...)` is omitted).
+/// Returns every failure in the order of the text.
+pub(crate) fn check(recorder: &Recorder, text: &str) -> Result<Symbol, Vec<Diagnostic>> {
     let mut failures: Vec<(usize, Diagnostic)> = Vec::new();
     let mut fail = |place: &Place, message: String| {
         failures.push((place.call.start, Diagnostic::at(place, message)));
@@ -103,6 +106,13 @@ pub(crate) fn check(recorder: &Recorder, text: &str) -> Vec<Diagnostic> {
                 "the `{word}` intent is in no `intents([...])`: an intent's word states nothing \
                  until `intents` takes its value"
             ),
+            Gave::Symbol(word) => format!(
+                "the `{word}` symbol is in no `symbol(...)`: a symbol's word states nothing \
+                 until `symbol` takes its value"
+            ),
+            Gave::Pin => "this `pin` is in no `drawn(pins = ...)`: `pin` states nothing until \
+                          `drawn` takes its value"
+                .to_string(),
         };
         fail(&given.place, message);
     }
@@ -226,11 +236,26 @@ pub(crate) fn check(recorder: &Recorder, text: &str) -> Vec<Diagnostic> {
             }
         }
     }
-    failures.sort_by_key(|(start, _)| *start);
-    failures
-        .into_iter()
-        .map(|(_, diagnostic)| diagnostic)
-        .collect()
+    let built_symbol = match &recorder.ports {
+        Some((ports, ports_place)) => {
+            match symbol::build_symbol(recorder.symbol.as_ref(), ports, ports_place) {
+                Ok(sym) => Some(sym),
+                Err(sym_failures) => {
+                    failures.extend(sym_failures);
+                    None
+                }
+            }
+        }
+        None => None,
+    };
+    if !failures.is_empty() {
+        failures.sort_by_key(|(start, _)| *start);
+        return Err(failures
+            .into_iter()
+            .map(|(_, diagnostic)| diagnostic)
+            .collect());
+    }
+    Ok(built_symbol.expect("ports present when checks pass"))
 }
 
 #[cfg(test)]

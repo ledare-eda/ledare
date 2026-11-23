@@ -11,6 +11,7 @@ use buffa_descriptor::reflect::DynamicMessage;
 use circuit_rust_proto::ledare::{Package, Port};
 use declarations_rust_proto::ledare::procedural as proto;
 use procedural_host::{Diagnostic, Host, MAX_STEPS, Script};
+use schematic_geometry::symbol_proto::Symbol;
 use starlark::any::ProvidesStaticType;
 
 use crate::checks;
@@ -128,16 +129,31 @@ pub(crate) fn evaluate(inputs: &Inputs, max_steps: u64) -> (Result<Recorder, Dia
     (outcome.map(|()| schematic.recorder.into_inner()), steps)
 }
 
+/// The declarations and validated block [`Symbol`] of the script of `inputs`,
+/// or its errors: the one that stopped its run, or every failure of the
+/// module's checks (including symbol validation) after a run that completes,
+/// in the order of the text.
+///
+/// When the script omits `symbol(...)`, the returned symbol is
+/// `schematic_geometry::default_box` built from its declared ports. The symbol
+/// is never stored in `Declarations`: appending or editing `symbol(...)`
+/// without shifting earlier statements leaves `Declarations` byte-identical,
+/// while shifting earlier lines changes only their recorded `place` spans and
+/// leaves the finished `Package` and `NetImages` byte-identical.
+pub fn declare_with_symbol(
+    inputs: &Inputs,
+) -> Result<(proto::Declarations, Symbol), Vec<Diagnostic>> {
+    let recorder = evaluate(inputs, MAX_STEPS).0.map_err(|error| vec![error])?;
+    let symbol = checks::check(&recorder, inputs.text())?;
+    let declarations = recorder.into_declarations(&inputs.module, inputs.script(), inputs.text());
+    Ok((declarations, symbol))
+}
+
 /// The declarations of the script of `inputs`, or its errors: the one that
 /// stopped its run, or every failure of the module's checks after a run that
 /// completes, in the order of the text.
 pub fn declare(inputs: &Inputs) -> Result<proto::Declarations, Vec<Diagnostic>> {
-    let recorder = evaluate(inputs, MAX_STEPS).0.map_err(|error| vec![error])?;
-    let failures = checks::check(&recorder, inputs.text());
-    if !failures.is_empty() {
-        return Err(failures);
-    }
-    Ok(recorder.into_declarations(&inputs.module, inputs.script(), inputs.text()))
+    declare_with_symbol(inputs).map(|(declarations, _)| declarations)
 }
 
 #[cfg(test)]

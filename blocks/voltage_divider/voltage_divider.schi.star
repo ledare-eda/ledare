@@ -5,6 +5,14 @@ sheet resistance nor the resistors' end effects. Their bodies are on vss."""
 
 ports([inp("vin"), out("out"), ground("vss")])
 
+symbol(box(
+    left = ["vin"],
+    right = ["out"],
+    bottom = ["vss"],
+    size = (6, 4),
+    label = "DIV",
+))
+
 # The chain's nets, from vin to vss: each joins two units, or a unit and a
 # port, and carries the divider's current.
 chain = (

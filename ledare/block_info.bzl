@@ -59,8 +59,8 @@ processes to the File of its circuit from its schematic there, which the
 host's action of the parent's script reads (from the child's
 `name_<pdk>_schematic_circuit`), for a parent whose schematic is a script,
 else empty; `symbols`, a dict from each of its processes to the File of
-its schematic symbol (`name_<pdk>_symbol.binpb`) where the child is a
-`.schi` block, else empty (never its `scene`); its use, `spec`,
+its schematic symbol (`name_<pdk>_symbol.binpb`) where the child's schematic
+is a file (`.schi` or `.schi.star`), else empty (never its `scene`); its use, `spec`,
 `requirements_files`, `layout` and `electromigration_opt_out`, which the
 children test reads (`cooler`); and its `exceptions`, which the parent's
 electromigration test reads (its

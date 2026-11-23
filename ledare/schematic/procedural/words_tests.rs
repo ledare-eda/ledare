@@ -618,16 +618,23 @@ fn a_child_reads_its_ports() {
 }
 
 /// The host's own words, which no table of the vocabulary holds: `p`,
-/// `child` and `instance`, which a drawn schematic's front end takes by the
-/// same names but which take no table; and `value_in`, `ports`, `intents`
-/// and `no_connect`, a script's alone (proposals/done/schematic_format.md,
-/// "Words, keywords and names").
-const OWN: [&str; 7] = [
+/// `child`, `instance`, `box`, `triangle`, `trapezoid`, `drawn` and `pin`,
+/// which a drawn schematic's front end takes by the same names but which take
+/// no table; and `value_in`, `ports`, `intents`, `symbol` and `no_connect`, a
+/// script's alone (proposals/done/schematic_format.md, "Words, keywords and
+/// names"; proposals/schematic_geometry.md, Step 5A).
+const OWN: [&str; 13] = [
     "p",
     "value_in",
     "child",
     "ports",
     "intents",
+    "symbol",
+    "box",
+    "triangle",
+    "trapezoid",
+    "drawn",
+    "pin",
     "instance",
     "no_connect",
 ];

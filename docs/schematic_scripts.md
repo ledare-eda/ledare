@@ -23,14 +23,14 @@ a picture
 The script is `<block>.schi.star` in the block's package. Its name says its
 dialect: `.schi` for its role, as both fill a block's `schematic`, and `.star`
 the language, which editors, GitLab and Buildifier read it by. A `.schi.star`
-gives a block what a `.schi` gives it, its circuit and its intents, but as a
-netlist that the script states, with no drawing. A procedural layout is Starlark
-of another dialect, `<block>.stk.star`
-([procedural_layouts.md](procedural_layouts.md)), whose words a schematic script
-doesn't have, so the name tells a reader which host runs a file. Its first
-statement is a docstring that says what the block is, as a `.schi` file's `doc`
-does; Buildifier's lint asks for it. The BUILD names it as its `schematic`, with
-the full name of the block's parameters message:
+gives a block what a `.schi` gives it, its circuit, its intents and optionally
+its block symbol (`symbol(...)`), as a netlist that the script states, with no
+internal drawing. A procedural layout is Starlark of another dialect,
+`<block>.stk.star` ([procedural_layouts.md](procedural_layouts.md)), whose words
+a schematic script doesn't have, so the name tells a reader which host runs a
+file. Its first statement is a docstring that says what the block is, as a
+`.schi` file's `doc` does; Buildifier's lint asks for it. The BUILD names it as
+its `schematic`, with the full name of the block's parameters message:
 
 ```starlark
 ledare_block(
@@ -127,18 +127,23 @@ specification names. Format strings with `%` and `+`: f-strings are off.
 
 What the host gives is written with its brackets, and a bare name is one that
 the script binds. Each declaration is a call at the top level, in a `for` or an
-`if` there, or in a function that the script defines and calls. A port's and an
-intent's words give values, which state nothing until `ports` or `intents` takes
-them, and `dummy_switch_size` a size, which a MOSFET's `size` takes. The table's
-words, what each takes and its defaults, are the vocabulary of a schematic, the
-crate `schematic_words` (ledare/schematic/words/), which the host reads, and the
-finish too for the group properties' words.
+`if` there, or in a function that the script defines and calls. A port's, an
+intent's, a symbol's and a pin's words give values, which state nothing until
+`ports`, `intents`, `symbol` or `drawn` takes them, and `dummy_switch_size` a
+size, which a MOSFET's `size` takes. The table's words, what each takes and its
+defaults, are the vocabulary of a schematic, the crate `schematic_words`
+(ledare/schematic/words/), which the host reads, and the finish too for the
+group properties' words.
 
 | Word | By position | By keyword |
 | -- | -- | -- |
 | `ports` | a list of ports, once |  |
 | `inp`, `out`, `inout`, `supply`, `ground`, `bias` | the port's name | `edge = None`, `no_connect = False` |
 | `clock` | the port's name | `edge = None`, `complement = None`, `no_connect = False` |
+| `symbol` | a symbol (`box`, `triangle`, `trapezoid` or `drawn`), once at most |  |
+| `box`, `triangle`, `trapezoid` |  | `left = None`, `right = None`, `top = None`, `bottom = None`, `size = None`, `names = None`, `label = None`, `art = None` |
+| `drawn` |  | `box`, `pins`, `art` |
+| `pin` | `(x, y)`, direction (`"left"`, `"right"`, `"up"` or `"down"`) |  |
 | `nmos`, `pmos` | the part's name, its class | `d`, `g`, `s`, `b`; `w`, `l`, `fingers = 1`, `multiplier = 1`, or `size`, `copies = 1` |
 | `resistor` | the part's name, its class | `a`, `b`, `body`; `l`, `w = None`, `multiplier = 1` |
 | `capacitor` | the part's name, its class | `a`, `b`; `w`, `l`, `multiplier = 1` |
@@ -160,6 +165,29 @@ finish too for the group properties' words.
   `inp` an input signal, `out` an output signal, `inout` an inout signal,
   `supply` and `ground` inout supplies, `bias` an input bias and `clock` an
   input clock, as `ledare.schematic.schematic`'s helpers.
+
+- **A block symbol** is stated with `symbol(...)`, once at most, using the same
+  words as a `.schi` file
+  ([schematic_format.md, Block symbols](schematic_format.md#block-symbols);
+  [schematic_symbols.md](schematic_symbols.md)): `box`, `triangle`, `trapezoid`,
+  or `drawn` with `pin`. An outline's side lists (`left`, `right`, `top`,
+  `bottom`) are lists of port-name strings or `None` for spacing slots and may
+  be computed in Starlark from `p()` or `child(...).ports`; `size` is an
+  optional `(w, h)` integer tuple, `names` an optional dict of display-name
+  overrides (`""` hides a pin label), `label` an optional interior label, and
+  `art` optional SVG subset artwork.
+  `drawn(box = ((x1, y1), (x2, y2)), pins = {...}, art = "...")` takes all three
+  by keyword, with tuple corners and each pin a `pin((x, y), direction)` whose
+  coordinate is an integer tuple. When `symbol(...)` is omitted, Ledare builds
+  the default `box` from the declared ports. The symbol is validated against the
+  declared ports when the script runs and written to its own file beside the
+  declarations, never in `Declarations`, `Package`, or `NetImages` and never as
+  an input to the finish. Editing `symbol(...)` still reruns the front end, the
+  finish (which reads the script text for diagnostics), and the generated Python
+  module (which embeds the script text, so Python layouts importing it rerun),
+  while `circuit.binpb` and `net_images.binpb` stay byte-identical so downstream
+  actions that depend only on the circuit or net images keep their cache
+  entries.
 
 - **A device** is its kind's word, the part's name and its class, the PDK's by
   the name that its descriptor gives it (`"core"`, `"thick_oxide"`,
@@ -247,9 +275,10 @@ intents([
 
 The list is built as any list is, and a comprehension or a function of the
 script's can make its intents, as `[symmetric(a, b) for a, b in pairs]`. Each
-intent stands at its own word's call, where its errors point. A port or an
-intent that no `ports` or `intents` takes is an error at its word's call, so a
-list that a script forgets to give fails rather than vanishes.
+intent stands at its own word's call, where its errors point. A port, an intent,
+a symbol or a pin that no `ports`, `intents`, `symbol` or `drawn` takes is an
+error at its word's call, so a value that a script forgets to give fails rather
+than vanishes.
 
 ## Nets
 
@@ -284,16 +313,17 @@ bit(3)
 ^^^^^^
 ```
 
-The host checks each call's arguments where it is made, `ports` once and
-`intents` once at most, a name stated twice, an intent that `intents` holds
+The host checks each call's arguments where it is made, `ports` once, `intents`
+and `symbol` once at most, a name stated twice, an intent that `intents` holds
 twice, a keyword that the word doesn't take, a pin left out, a child that the
-BUILD doesn't name; and after the run each port and intent that no `ports` or
-`intents` took, the nets' rule and the names that the intents give. The finish
-then makes each part from the PDK's class, with its checks of the size and the
-grid, and expands each preset; their errors stand at the declaration's place
-too. Validation reads the module whole, so its errors, as a floating gate, stand
-at no place: `blocks/cdac/cdac.schi.star:` and the problems. Starlark's own
-errors keep their words.
+BUILD doesn't name; and after the run each port, intent, symbol and pin that no
+`ports`, `intents`, `symbol` or `drawn` took, the nets' rule, the names that the
+intents give, and the block's symbol against its declared ports. The finish then
+makes each part from the PDK's class, with its checks of the size and the grid,
+and expands each preset; their errors stand at the declaration's place too.
+Validation reads the module whole, so its errors, as a floating gate, stand at
+no place: `blocks/cdac/cdac.schi.star:` and the problems. Starlark's own errors
+keep their words.
 
 Every declared variant on each PDK evaluates the script in the build, and the
 action fails, naming the block's `name_<pdk>_schematic_circuit` target, with the
@@ -316,6 +346,19 @@ one line as it is, at any length, and puts each argument of a call that spans
 lines on its own line, `key = value`. Its lint asks for the docstring, one on a
 function of several statements, a dict literal's keys in order (which
 `//:format` sorts), and no variable bound twice at the top level.
+
+## Rendering the symbol
+
+For any `.schi.star` block or variant, the manual render target writes its
+symbol as deterministic SVG and PNG files (with no schematic drawing, since a
+script states no internal picture):
+
+```text
+bazel build //blocks/<block>:<block>_<pdk>_schematic_render
+```
+
+This writes `<name>_<pdk>_symbol.svg` and `<name>_<pdk>_symbol.png` under
+`bazel-bin/`.
 
 ## The Python that imports its generator
 

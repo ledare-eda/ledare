@@ -235,6 +235,25 @@ py_test(
     ] + ["//ledare/pdk:%s_descriptor" % pdk for pdk in _PDKS],
 )
 
+# The manual `<name>_<pdk>_schematic_render` target of a `.schi.star` block and
+# its variant emits only the symbol SVG and PNG (no schematic scene).
+py_test(
+    name = "script_render_test",
+    size = "small",
+    srcs = ["script_render_test.py"],
+    args = [
+        "--scripted-render-files",
+        "$(rlocationpaths :scripted_sky130A_schematic_render)",
+        "--scripted-long-render-files",
+        "$(rlocationpaths :scripted_long_sky130A_schematic_render)",
+    ],
+    data = [
+        ":scripted_long_sky130A_schematic_render",
+        ":scripted_sky130A_schematic_render",
+    ],
+    deps = ["@rules_python//python/runfiles"],
+)
+
 # The descriptors of the blocks' messages and the condition's, which their
 # specs of data are checked against (docs/bench_format.md).
 descriptor_set(

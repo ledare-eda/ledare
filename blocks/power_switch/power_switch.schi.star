@@ -10,6 +10,15 @@ ports([
     ground("vss", no_connect = True),
 ])
 
+symbol(box(
+    left = ["sleep"],
+    right = ["vvdd"],
+    top = ["vdd"],
+    bottom = ["vss"],
+    size = (8, 6),
+    label = "PSW",
+))
+
 # On while sleep is low: the domain's supply, vvdd, is then vdd, less the
 # drop across the switch and its wiring.
 pmos("MP", "core", d = "vvdd", g = "sleep", s = "vdd", b = "vdd", size = p().header)

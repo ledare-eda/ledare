@@ -1373,6 +1373,33 @@ pins name nets by strings all the same); None for a pin left open (what a missed
 `dict.get` gives); the rule in validation (a pin left open would need a mark in
 the circuit, which would change the hashes of the modules that hold one).
 
+**A script states its block's symbol and nothing else of a picture.** A block
+whose schematic is a script has no internal drawing, as its topology follows
+from its parameters, but parent schematics and testbenches still draw instances
+of it. So a script may call `symbol(...)` once at most using the same words as a
+`.schi` file (`box`, `triangle`, `trapezoid`, `drawn`, `pin`), with outline pin
+lists computed in Starlark from its parameters or children's ports, falling back
+to the default port-based box when omitted
+([../schematic_scripts.md](../schematic_scripts.md);
+[../proposals/schematic_geometry.md](../proposals/schematic_geometry.md),
+"Symbols" and Step 5A). The host validates the symbol through
+`schematic_geometry` and writes it to its own binary `ledare.schematic.Symbol`
+file beside the declarations (`--symbol`), never inside `Declarations`,
+`Package`, or `NetImages` and never as an input to the finish. Editing
+`symbol(...)` still reruns the front end, the finish (which reads the script
+text for source diagnostics and `Declarations` with its source `place` spans),
+and the generated Python module (which embeds the script text, so Python layouts
+importing it rerun), while `circuit.binpb` and `net_images.binpb` stay
+byte-identical so downstream actions that depend only on the circuit or net
+images keep their cache entries. The manual `<name>_<pdk>_schematic_render`
+target renders only its symbol SVG and PNG. *Rejected:* generating an internal
+schematic layout from a script (generated arrays and switch matrices read better
+as code than as auto-laid-out pictures); carrying the symbol inside
+`Declarations` (would mix picture data into circuit-only `Declarations` and
+require passing child symbols into the finish); a separate sidecar file for a
+script's symbol (could not compute dynamic pin lists from `p()` or
+`child(...).ports`).
+
 **Python imports the generator of a schematic file from a module that the build
 writes, the file's.** The layouts, benches and tests that import a block's
 generator are Python, which are going. So the build writes `<stem>.py`, the
