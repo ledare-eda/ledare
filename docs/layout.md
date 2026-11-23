@@ -2246,12 +2246,16 @@ from its shapes, the blocks placed in it included: a `diff` shape without a net
 is a channel, the `poly` across it its gate, and the `diff` on either side its
 source and drain, whose nets, with the gate's, name its device, or the dummy
 that its cell reports on those nets (of its width and length, if several are).
-Each finger comes with which way its gate runs, which side its source is on, the
-run of diffusion it is in, the n-wells' edges within 20 um, and whether it is a
-dummy. A channel that is no device's or dummy's, or that could be either of two
-parallel devices on the same nets (whatever their polarity or cell; LVS merges
-those of one cell and length), or a device and a dummy, is an error, and so is a
-device or a dummy with other than its fingers times its multiplier in the cell.
+Candidates of two polarities that remain, devices or dummies, are told apart by
+the implant that covers the channel whole, `nplus` or `pplus`. Each finger comes
+with which way its gate runs, which side its source is on, the run of diffusion
+it is in, the n-wells' edges within 20 um, and whether it is a dummy. A channel
+that is no device's or dummy's is an error, and so is one that is still either
+of two after its size and its implant: parallel devices of one polarity on the
+same nets (whatever their cell; LVS merges those of one cell and length), a
+device and a dummy of one polarity, dummies none of which is its size, or any
+two under no implant whole, or under both. So is a device or a dummy with other
+than its fingers times its multiplier in the cell.
 
 A cell's dummies (see [Dummies](#dummies)) reach the checks that compare its
 devices with the schematic's by the cell: `ledare_block`'s layout writes the

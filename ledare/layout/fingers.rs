@@ -3,21 +3,22 @@
 //! channel's device among a module's MOSFETs, which way its gate runs and
 //! which side its source is on, or what is wrong with it (`_finger`), from
 //! the poly over it and the diffusion beside it (`_beside`), and the
-//! diffusion that its source and drain enter (`diffusions`); and the
-//! channels among a cell's own shapes that are each a finger of one device
-//! (`channels`), which a statement of the same metal reads (the crate
-//! `statements`' `gates`), and latchup.py and techniques.py too. Canonical
-//! Rust, which the crate `statements` links and fingers.py, latchup.py and
-//! techniques.py call through `_core`. intervening_rows.py's
-//! `channels`, another function, is none of these.
+//! diffusion that its source and drain enter (`diffusions`), telling
+//! candidates of two polarities apart by the implant over the channel
+//! (`polarity`); and the channels among a cell's own shapes that are each
+//! a finger of one device (`channels`), which a statement of the same metal
+//! reads (the crate `statements`' `gates`), and latchup.py and
+//! techniques.py too. Canonical Rust, which the crate `statements` links
+//! and fingers.py, latchup.py and techniques.py call through `_core`.
+//! intervening_rows.py's `channels`, another function, is none of these.
 //!
 //! Each gives its answers in a stated order: a channel's devices by name,
 //! its nets sorted, and the channels from the bottom left.
 
 use std::collections::BTreeSet;
 
-use circuit_rust_proto::ledare::Mosfet;
-use geometry::Rect;
+use circuit_rust_proto::ledare::{Mosfet, Polarity};
+use geometry::{Rect, Within, within};
 use spacing::Shape;
 
 /// Which way a gate runs across its channel: along y, with its source and
@@ -59,11 +60,20 @@ fn ends(direction: Direction) -> (Side, Side) {
     }
 }
 
+/// The implants of a cell, as every descriptor names them: an NMOS's
+/// diffusion is under the n implant, a PMOS's under the p implant.
+const IMPLANTS: [(&str, Polarity); 2] = [("nplus", Polarity::NMOS), ("pplus", Polarity::PMOS)];
+
+/// Whether `layer` is an implant's, of those that [`polarity`] reads.
+pub fn is_implant(layer: &str) -> bool {
+    IMPLANTS.iter().any(|(implant, _)| layer == *implant)
+}
+
 /// The channels among a cell's own `shapes` that are each a finger of one
-/// of `mosfets`, a module's, by name, as [`finger`] recognises them, with
-/// the device of each, from the bottom left (by y0, then x0, then the
-/// device): before the cell is finished, as a routing statement over
-/// matched devices' gates reads them. A channel of no device, or of
+/// of `mosfets`, a module's, by name, as [`finger`] recognises them with
+/// the implants among `shapes`, with the device of each, from the bottom
+/// left (by y0, then x0, then the device): before the cell is finished, as
+/// a routing statement over matched devices' gates reads them. A channel of no device, or of
 /// several, is left out, which the Python's `fingers` names.
 pub fn channels(shapes: &[Shape<'_>], mosfets: &[(String, Mosfet)]) -> Vec<(String, Rect)> {
     channels_at(shapes, mosfets)
@@ -86,12 +96,17 @@ pub fn channels_at(shapes: &[Shape<'_>], mosfets: &[(String, Mosfet)]) -> Vec<(S
         .filter(|s| s.layer == "diff" && !s.net.is_empty())
         .copied()
         .collect();
+    let implants: Vec<Shape<'_>> = shapes
+        .iter()
+        .filter(|s| is_implant(s.layer))
+        .copied()
+        .collect();
     let mut found: Vec<(String, usize)> = shapes
         .iter()
         .enumerate()
         .filter(|(_, s)| s.layer == "diff" && s.net.is_empty())
         .filter_map(|(at, s)| {
-            finger(&s.rect, &polys, &regions, mosfets, &[])
+            finger(&s.rect, &polys, &regions, &implants, mosfets, &[])
                 .ok()
                 .map(|(device, _, _)| (device, at))
         })
@@ -110,11 +125,17 @@ pub fn channels_at(shapes: &[Shape<'_>], mosfets: &[(String, Mosfet)]) -> Vec<(S
 /// follow the channel's place in an error (`_finger`). `dummies` are those
 /// of `mosfets` that are dummies that the cell reports, which it reports
 /// apart by size where they are on the same nets: of those, the channel is
-/// the one of its width and length.
+/// the one of its width and length, and none is where none is its size.
+/// Candidates that still remain, of two polarities, are told apart by
+/// `implants`, the cell's shapes on the implants' layers, as [`polarity`]
+/// reads the channel's: of those, the channel is one of its polarity.
+/// Parallel devices of one polarity, dummies none of which is its size,
+/// and a channel that no implant covers alone, stay refused.
 pub fn finger(
     channel: &Rect,
     polys: &[Shape<'_>],
     regions: &[Shape<'_>],
+    implants: &[Shape<'_>],
     mosfets: &[(String, Mosfet)],
     dummies: &[&str],
 ) -> Result<(String, Direction, Option<Side>), String> {
@@ -209,11 +230,13 @@ pub fn finger(
             .1
     };
     // Dummies of one set of nets are told apart by their size, as a cell
-    // reports one a key (cell.proto, `dummies`). An NMOS and a PMOS dummy of
-    // one size on the same nets stay apart by that key, and are refused
-    // here, both candidates of each finger: telling them apart by the well
-    // that the finger stands in or out of would lift it
+    // reports one a key (cell.proto, `dummies`), and an NMOS and a PMOS
+    // dummy of one size by the implant over the channel, below
     // (decisions/layout_library.md, "A layout flattens each subcell ...").
+    // Dummies none of which is the channel's size stay all candidates, and
+    // the polarity doesn't choose among them: it would take a channel of
+    // no dummy's size for one of them.
+    let mut of_no_size = false;
     if candidates.len() > 1 && candidates.iter().all(|c| dummies.contains(c)) {
         let (width, length) = match direction {
             Direction::Y => (channel.height(), channel.width()),
@@ -227,8 +250,30 @@ pub fn finger(
                 (m.finger_width_nm, m.length_nm) == (width, length)
             })
             .collect();
-        if !sized.is_empty() {
+        if sized.is_empty() {
+            of_no_size = true;
+        } else {
             candidates = sized;
+        }
+    }
+    // Candidates of two polarities, devices or dummies, are told apart by
+    // the channel's, which only narrows those that one channel matches: an
+    // NMOS and a PMOS on the same nets are two devices to LVS, as parallel
+    // devices of one polarity are not.
+    if candidates.len() > 1 && !of_no_size {
+        let of = |name: &str| mosfet(name).polarity.as_known();
+        let first = of(candidates[0]);
+        if let Some(own) = polarity(channel, implants)
+            && candidates.iter().any(|&c| of(c) != first)
+        {
+            let kept: Vec<&str> = candidates
+                .iter()
+                .copied()
+                .filter(|&c| of(c) == Some(own))
+                .collect();
+            if !kept.is_empty() {
+                candidates = kept;
+            }
         }
     }
     if candidates.len() > 1 {
@@ -242,6 +287,33 @@ pub fn finger(
     let m = mosfet(device);
     let source = (m.s != m.d).then_some(if a == m.s { first } else { second });
     Ok((device.to_string(), direction, source))
+}
+
+/// The polarity of the finger whose channel is `channel`, by the implant
+/// over it among `implants`: an NMOS's where the union of the n implant's
+/// shapes covers it whole and no p implant overlaps it, a PMOS's the other
+/// way about; None otherwise, under neither, under a part of one alone
+/// (a sliver, a tap's implant reaching over its edge) or under both, and
+/// where `implants` has none.
+/// The implant, not the n-well: the drawing that draws a channel draws
+/// its implant, named alike in both PDKs, and says each polarity where it
+/// is drawn, while a parent may draw a PMOS's n-well, and a channel out of
+/// every n-well drawn yet is no NMOS for it.
+pub fn polarity(channel: &Rect, implants: &[Shape<'_>]) -> Option<Polarity> {
+    let lies = |layer: &str| {
+        let rects: Vec<Rect> = implants
+            .iter()
+            .filter(|s| s.layer == layer)
+            .map(|s| s.rect)
+            .collect();
+        within(channel, &rects)
+    };
+    let [(n, nmos), (p, pmos)] = IMPLANTS;
+    match (lies(n), lies(p)) {
+        (Within::In, Within::Out) => Some(nmos),
+        (Within::Out, Within::In) => Some(pmos),
+        _ => None,
+    }
 }
 
 /// The nets of the diffusion `regions` that touch `channel` on `side`:

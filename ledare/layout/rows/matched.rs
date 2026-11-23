@@ -247,9 +247,21 @@ pub fn record(
             .collect()
     };
     let (polys, regions) = (of("poly"), of("diff"));
+    // Its implants, which tell candidates of two polarities apart.
+    let implants: Vec<spacing::Shape<'_>> = read
+        .shapes
+        .iter()
+        .filter(|s| fingers::is_implant(s.layer))
+        .map(|s| spacing::Shape {
+            layer: s.layer,
+            rect: s.rect,
+            net: s.net,
+        })
+        .collect();
     let mut fingers_of: BTreeMap<String, Vec<Rect>> = BTreeMap::new();
     for c in &channels {
-        if let Ok((device, _, _)) = fingers::finger(c, &polys, &regions, &known, &dummy_names) {
+        let found = fingers::finger(c, &polys, &regions, &implants, &known, &dummy_names);
+        if let Ok((device, _, _)) = found {
             fingers_of.entry(device).or_default().push(place(c));
         }
     }

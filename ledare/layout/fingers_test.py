@@ -880,6 +880,64 @@ class ErrorTest(unittest.TestCase):
         found = fingers_lib.fingers(cell, block.package)
         self.assertEqual([f.device for f in found], ["MA", "dummy1", "dummy2"])
 
+    def test_an_nmos_and_a_pmos_dummy_of_one_size_by_their_implants(self) -> None:
+        """An NMOS and a PMOS dummy of one size on vss, all four nets, as a
+        cell that flattened two subcells' rows reports them: each channel
+        is the one of its implant's polarity. Under neither implant, each
+        is either, and refused; and two dummies of one polarity stay
+        parallel under it."""
+
+        def dummy(name: str, polarity: circuit_pb2.Polarity) -> circuit_pb2.Device:
+            return circuit_pb2.Device(
+                name=name,
+                mosfet=circuit_pb2.Mosfet(
+                    d="vss",
+                    g="vss",
+                    s="vss",
+                    b="vss",
+                    polarity=polarity,
+                    finger_width_nm=1000,
+                    length_nm=500,
+                    fingers=1,
+                    multiplier=1,
+                ),
+            )
+
+        def drawn(implanted: bool, *dummies: circuit_pb2.Device) -> Cell:
+            cell = Cell(block.name)
+            _along_y(cell, 0, "vss", "a", "y")
+            for k, device in enumerate(dummies):
+                x = 3000 * (k + 1)
+                _along_y(cell, x, "vss", "vss", "vss")
+                pmos = device.mosfet.polarity == circuit_pb2.PMOS
+                if implanted:
+                    implant = "pplus" if pmos else "nplus"
+                    cell.add(implant, Rect(x - 200, -200, x + 1900, 1200))
+                cell.dummy(device)
+            return cell
+
+        block = _transistors(self.pdk, ("MA", "y", "a", "vss", False))
+        nmos, pmos = (
+            dummy("dummy1", circuit_pb2.NMOS),
+            dummy("dummy2", circuit_pb2.PMOS),
+        )
+        cell = drawn(True, pmos, nmos)
+        cell.freeze()
+        found = fingers_lib.fingers(cell, block.package)
+        self.assertEqual(
+            [(f.device, f.channel.x0) for f in found],
+            [("MA", 600), ("dummy2", 3600), ("dummy1", 6600)],
+        )
+        either = (
+            "(gate vss, between vss and vss) is dummy1 or dummy2, which are on "
+            "the same nets"
+        )
+        problems = self._problems(block, drawn(False, pmos, nmos))
+        self.assertEqual(sum(either in p for p in problems), 2)
+        twin = dummy("dummy3", circuit_pb2.NMOS)
+        problems = self._problems(block, drawn(True, nmos, twin))
+        self.assertIn("is dummy1 or dummy3, which are on the same nets", problems[0])
+
     def test_channels_that_no_gate_crosses(self) -> None:
         block = _transistors(self.pdk, ("MA", "y", "a", "vss", False))
         cell = Cell(block.name)

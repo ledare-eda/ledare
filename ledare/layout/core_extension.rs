@@ -2007,8 +2007,8 @@ mod _core {
         }
     }
 
-    /// What the fingers' recognition reads of a MOSFET: its nets and its
-    /// size.
+    /// What the fingers' recognition reads of a MOSFET: its nets, its
+    /// polarity and its size.
     fn finger_mosfet(mosfet: &Bound<'_, PyAny>) -> PyResult<circuit_rust_proto::ledare::Mosfet> {
         let py = mosfet.py();
         let net = |name: &Bound<'_, pyo3::types::PyString>| -> PyResult<String> {
@@ -2018,6 +2018,9 @@ mod _core {
             d: net(intern!(py, "d"))?,
             g: net(intern!(py, "g"))?,
             s: net(intern!(py, "s"))?,
+            polarity: buffa::EnumValue::from(
+                mosfet.getattr(intern!(py, "polarity"))?.extract::<i32>()?,
+            ),
             finger_width_nm: mosfet.getattr(intern!(py, "finger_width_nm"))?.extract()?,
             length_nm: mosfet.getattr(intern!(py, "length_nm"))?.extract()?,
             ..Default::default()
@@ -2065,12 +2068,13 @@ mod _core {
     }
 
     /// The fingers' recognition of a cell's channels, on its poly and
-    /// diffusion of a net and the MOSFETs and dummies that may be its
-    /// fingers (`fingers::finger`).
+    /// diffusion of a net, its implants, and the MOSFETs and dummies that
+    /// may be its fingers (`fingers::finger`).
     #[pyclass(frozen)]
     struct Fingers {
         polys: Vec<Read>,
         regions: Vec<Read>,
+        implants: Vec<Read>,
         mosfets: Vec<(String, circuit_rust_proto::ledare::Mosfet)>,
         dummies: Vec<String>,
     }
@@ -2081,12 +2085,14 @@ mod _core {
         fn new(
             polys: &Bound<'_, PyAny>,
             regions: &Bound<'_, PyAny>,
+            implants: &Bound<'_, PyAny>,
             mosfets: &Bound<'_, PyAny>,
             dummies: &Bound<'_, PyAny>,
         ) -> PyResult<Self> {
             Ok(Fingers {
                 polys: read(polys)?,
                 regions: read(regions)?,
+                implants: read(implants)?,
                 mosfets: finger_mosfets(mosfets)?,
                 dummies: strs(dummies)?,
             })
@@ -2113,6 +2119,7 @@ mod _core {
                 &channel,
                 &shapes(&self.polys),
                 &regions,
+                &shapes(&self.implants),
                 &self.mosfets,
                 &dummies,
             );
