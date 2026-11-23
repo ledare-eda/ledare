@@ -447,6 +447,192 @@ fn matched_arrays_shrink_by_distance_for_wide_space_and_join_their_own_net() {
 }
 
 #[test]
+fn mirror_images_keep_the_count_that_each_of_them_keeps() {
+    // Six cuts at 70+520*i alone; b's m2 at 3200 takes v's furthest, as in
+    // "a matched via near another net's metal".
+    let six = centred_origins(60, 3000 - 60 - 260, 520, 1000);
+    let five = six[..5].to_vec();
+    // The cuts' left edges mirrored about x = -0.5 um, 260 nm cuts.
+    let mirrored = |xs: &[i64]| -> Vec<i64> {
+        let mut found: Vec<i64> = xs.iter().map(|&x| -1000 - x - 260).collect();
+        found.sort_unstable();
+        found
+    };
+    let c = named_input("matched mirror images beside unlike metal");
+    let out = c.draw().expect("a group of three");
+    // u, v's image about x = -0.5 um, loses the image of v's furthest cut,
+    // and w, u's image about y = -0.5 um by another correspondence, too.
+    assert_lattice(&c, &out, "v", "via1", &five, &[0]);
+    assert_lattice(&c, &out, "u", "via1", &mirrored(&five), &[0]);
+    assert_lattice(&c, &out, "w", "via1", &mirrored(&five), &[-1260]);
+    // Unpaired, each keeps what it keeps alone.
+    let mut alone = c;
+    alone.graph.correspondences.clear();
+    let out = alone.draw().expect("three alone");
+    assert_lattice(&alone, &out, "v", "via1", &five, &[0]);
+    assert_lattice(&alone, &out, "u", "via1", &mirrored(&six), &[0]);
+    assert_lattice(&alone, &out, "w", "via1", &mirrored(&six), &[-1260]);
+
+    // Where one keeps its one cut, so does its image, as each would alone
+    // that kept one: v, whose matched metal stands too near x's, which keep
+    // one cut each; and u, an access's landing on no native metal.
+    for (name, layer) in [
+        (
+            "matched mirror images, one beside another net's matched via",
+            "via1",
+        ),
+        ("mirror images, one a landing on no native metal", "via2"),
+    ] {
+        let c = named_input(name);
+        let out = c.draw().expect(name);
+        for via in ["v", "u"] {
+            assert_eq!(
+                c.cuts(&out, via, layer),
+                c.cuts(&c.footprints, via, layer),
+                "{name}: {via} keeps its one cut"
+            );
+        }
+        let mut alone = c;
+        alone.graph.correspondences.clear();
+        let out = alone.draw().expect(name);
+        if layer == "via1" {
+            assert_eq!(
+                alone.cuts(&out, "v", layer),
+                alone.cuts(&alone.footprints, "v", layer)
+            );
+            assert_lattice(&alone, &out, "u", layer, &mirrored(&six), &[0]);
+        } else {
+            // 2000 minus two 85 nm ends leaves 1830: 200+4*400 fits.
+            let xs = centred_origins(-1000 + 85, 1000 - 85 - 200, 400, 0);
+            assert_lattice(&alone, &out, "v", layer, &xs, &[0]);
+            assert_eq!(
+                alone.cuts(&out, "u", layer),
+                alone.cuts(&alone.footprints, "u", layer)
+            );
+        }
+    }
+}
+
+#[test]
+fn mirror_images_thin_together_through_each_step_that_drops_cuts() {
+    // The metal that `contact_cuts` adds for `owner` on `layer`.
+    let added = |c: &ContactInput, out: &[Footprint], owner: &str, layer: &str| -> Vec<Rect> {
+        out.iter()
+            .filter(|f| f.owner == owner && f.layer == layer && !c.footprints.contains(f))
+            .map(|f| f.shape(&c.coordinates).expect("metal").rect)
+            .collect()
+    };
+    // `rects` mirrored about x = `about`, sorted as the cuts are.
+    let mirrored = |rects: &[Rect], about: i64| -> Vec<Rect> {
+        let mut found: Vec<Rect> = rects
+            .iter()
+            .map(|r| Rect::new(2 * about - r.x1, r.y0, 2 * about - r.x0, r.y1))
+            .collect();
+        found.sort();
+        found
+    };
+    let row = |xs: &[i64], y: i64| -> Vec<Rect> {
+        xs.iter()
+            .map(|&x| Rect::new(x, y, x + 260, y + 260))
+            .collect()
+    };
+
+    // A cascade: v's five cuts at 80+520*i stand about its one cut, its two
+    // furthest as far, so that thinning it to u's and w's four leaves it
+    // three; u's and w's, from one end, then lose their furthest one each.
+    let c = named_input("mirror images whose furthest cuts tie");
+    let out = c.draw().expect("a cascade");
+    let five = centred_origins(60, 2500 - 60 - 260, 520, 1120);
+    let four = centred_origins(60, 2000 - 60 - 260, 520, 90);
+    assert_eq!((five.len(), four.len()), (5, 4));
+    let u_cuts = row(&four[..3], 2000);
+    assert_eq!(c.cuts(&out, "v", "via1"), row(&five[1..4], 0));
+    assert_eq!(c.cuts(&out, "u", "via1"), u_cuts);
+    assert_eq!(c.cuts(&out, "w", "via1"), mirrored(&u_cuts, -500));
+    // The matched metal around what each keeps, by the figure, 60 nm on m2,
+    // w's u's image.
+    assert_eq!(
+        added(&c, &out, "v", "m2"),
+        [Rect::new(five[1] - 60, -60, five[3] + 260 + 60, 320)]
+    );
+    let u_metal = [Rect::new(four[0] - 60, 1940, four[2] + 260 + 60, 2320)];
+    assert_eq!(added(&c, &out, "u", "m2"), u_metal);
+    assert_eq!(added(&c, &out, "w", "m2"), mirrored(&u_metal, -500));
+    let mut alone = c;
+    alone.graph.correspondences.clear();
+    let out = alone.draw().expect("the cascade's vias alone");
+    for (via, count) in [("v", 5), ("u", 4), ("w", 4)] {
+        assert_eq!(alone.cuts(&out, via, "via1").len(), count, "{via} alone");
+    }
+
+    // The shields: v's metal reaches under b between g's shields until v
+    // keeps three cuts, as in "matched vias that the shields shrink beside
+    // one alone"; u, its image about x = -5 um, beside nothing, keeps three
+    // too, the images of v's, with the images of its metal.
+    let c = named_input_with(
+        "matched vias that the shields shrink beside one alone",
+        "pair across x v u",
+    );
+    let out = c.draw().expect("the shields");
+    let v_cuts: Vec<Rect> = [-520, 0, 520]
+        .iter()
+        .map(|&y| Rect::new(-130, y - 130, 130, y + 130))
+        .collect();
+    assert_eq!(c.cuts(&out, "v", "via1"), v_cuts);
+    assert_eq!(c.cuts(&out, "u", "via1"), mirrored(&v_cuts, -5000));
+    for layer in ["m1", "m2"] {
+        let v_metal = added(&c, &out, "v", layer);
+        assert_eq!(v_metal, [Rect::new(-250, -770, 250, 770)], "{layer}");
+        assert_eq!(added(&c, &out, "u", layer), mirrored(&v_metal, -5000));
+    }
+    assert!(c.shield_problems(&out).is_empty());
+
+    // Where v keeps its one cut, by a clash with x's cuts or by a join of
+    // its metal narrower than m2's width, its image keeps its one cut and
+    // no metal; unpaired, it fills as alone.
+    for (name, more, layer, alone_xs) in [
+        (
+            "two vias that clash",
+            "via t m2 m3 c
+             fp t via2 c 5500 0 5700 200
+             fp z m2 c 4000 -40 6050 240
+             fp z m3 c 4000 -65 6050 265
+             pair across x v t",
+            "via2",
+            centred_origins(4000 + 85, 6050 - 85 - 200, 400, 5500),
+        ),
+        (
+            "a matched via that its net's metal would join narrowly",
+            "via t m1 m2 c
+             fp t via1 c -2260 0 -2000 260
+             fp t m1 c -4000 -60 -1000 320
+             fp t m2 c -4000 -60 -1000 320
+             around t via1 m2 60
+             pair across x v t",
+            "via1",
+            centred_origins(-4000 + 60, -1000 - 60 - 260, 520, -2260),
+        ),
+    ] {
+        let c = named_input_with(name, more);
+        let out = c.draw().expect(name);
+        for via in ["v", "t"] {
+            assert_eq!(
+                c.cuts(&out, via, layer),
+                c.cuts(&c.footprints, via, layer),
+                "{name}: {via} keeps its one cut"
+            );
+            for metal in ["m1", "m2"] {
+                assert!(added(&c, &out, via, metal).is_empty(), "{name}: {via}");
+            }
+        }
+        let mut alone = c;
+        alone.graph.correspondences.clear();
+        let out = alone.draw().expect(name);
+        assert_lattice(&alone, &out, "t", layer, &alone_xs, &[0]);
+    }
+}
+
+#[test]
 fn matched_metal_draws_legal_joins_and_omits_covered_or_narrow_joins() {
     for name in [
         "a matched via joined to its net's metal",
@@ -1460,4 +1646,92 @@ around v via1 m2 120
 around u via1 m1 120
 around u via1 m2 120
 shield b g
+
+# Mirror images that correspondences pair, a group of three, beside unlike
+# metal: v, as "a matched via near another net's metal", whose track's end
+# stands 200 nm from b's m2; u, its image about x = -0.5 um; and w, u's
+# image about y = -0.5 um, both beside nothing.
+== matched mirror images beside unlike metal
+pdk gf180mcuD
+via v m1 m2 a
+via u m1 m2 c
+via w m1 m2 d
+fp v via1 a 1000 0 1260 260
+fp v m1 a 0 -60 3000 320
+fp v m2 a 0 -60 3000 320
+fp u via1 c -2260 0 -2000 260
+fp u m1 c -4000 -60 -1000 320
+fp u m2 c -4000 -60 -1000 320
+fp w via1 d -2260 -1260 -2000 -1000
+fp w m1 d -4000 -1320 -1000 -940
+fp w m2 d -4000 -1320 -1000 -940
+base m2 b 3200 -60 3500 320
+around v via1 m2 60
+around u via1 m2 60
+around w via1 m2 60
+pair across x v u
+pair down y u w
+
+# Mirror images of which one keeps its one cut: v, as in "two nets' matched
+# vias near each other", whose metal and x's stand nearer than m2's space;
+# and u, its image about x = -0.5 um, beside nothing.
+== matched mirror images, one beside another net's matched via
+pdk gf180mcuD
+via v m1 m2 a
+via x m1 m2 b
+via u m1 m2 c
+fp v via1 a 1000 0 1260 260
+fp v m1 a 0 -60 3000 320
+fp v m2 a 0 -10 3000 270
+fp x via1 b 1000 630 1260 890
+fp x m1 b 0 570 3000 950
+fp x m2 b 0 620 3000 900
+fp u via1 c -2260 0 -2000 260
+fp u m1 c -4000 -60 -1000 320
+fp u m2 c -4000 -10 -1000 270
+around v via1 m2 60
+around x via1 m2 60
+around u via1 m2 60
+pair across x v u
+
+# Mirror images of which one, an access's landing, lands on no native metal
+# and keeps its one cut: v, as "a landing on native metal of its net", and
+# u, its image about x = -1.5 um, whose m2 is the routing's alone.
+== mirror images, one a landing on no native metal
+via v m2 m3 a
+via u m2 m3 a
+access v
+access u
+fp v via2 a 0 0 200 200
+base m2 a -1000 -40 1000 240
+fp w m3 a -1000 -65 1000 265
+fp u via2 a -3200 0 -3000 200
+fp y m2 a -4000 -40 -2000 240
+fp y m3 a -4000 -65 -2000 265
+pair across x v u
+
+# A cascade of a group of three: v, whose one cut stands at the middle of
+# the five that its 2.5 um track holds, its two furthest as far; u, whose one
+# cut stands at an end of the four of its 2 um track; and w, u's image about
+# x = -0.5 um. The IR pairs v with u, though their shapes differ: the fill
+# reads the pairs, not the shapes.
+== mirror images whose furthest cuts tie
+pdk gf180mcuD
+via v m1 m2 a
+via u m1 m2 b
+via w m1 m2 c
+fp v via1 a 1120 0 1380 260
+fp v m1 a 0 -60 2500 320
+fp v m2 a 0 -60 2500 320
+fp u via1 b 90 2000 350 2260
+fp u m1 b 0 1940 2000 2320
+fp u m2 b 0 1940 2000 2320
+fp w via1 c -1350 2000 -1090 2260
+fp w m1 c -3000 1940 -1000 2320
+fp w m2 c -3000 1940 -1000 2320
+around v via1 m2 60
+around u via1 m2 60
+around w via1 m2 60
+pair link x v u
+pair across x u w
 "#;

@@ -2,7 +2,8 @@
 //! and how their first cut's conductors enclose it (`matched_vias`;
 //! decisions/routing.md, "A matched device's first vias, ..."),
 //! which the assembly reads; and each via's first cut, as many as fit
-//! within the shapes that it lands on, after the solve (`contact_cuts`;
+//! within the shapes that it lands on, after the solve, the vias that a
+//! correspondence pairs as many as each of them keeps (`contact_cuts`;
 //! "The lowering makes room for a second cut at every via that would make a
 //! ..."), which the drawing reads, with the metal that encloses a matched
 //! device's first vias' cuts by the PDK's figure and its joins to its net's
@@ -364,6 +365,16 @@ type Metal = BTreeMap<usize, Vec<Shape>>;
 /// shapes kept them (`Shields`), where the vias without whose additions
 /// their check finds less, or all where none is, lose their furthest cuts
 /// until it does.
+///
+/// The vias that the graph's correspondences pair, transitively
+/// (`via_choices::mirror_groups`), keep one count: after the fill, after
+/// the matched metal and before each later check, a via that keeps more
+/// cuts than another of its group loses its furthest ones, those as far
+/// alike, until none keeps more (`thinned_together`), so that mirror
+/// images with unlike neighbours keep alike what the most crowded of them
+/// keeps. Where one keeps its one cut, so do the others. A via whose cuts
+/// are the solve's room of two isn't counted, as this leaves those; a via
+/// that no correspondence pairs is thinned as alone.
 #[allow(clippy::too_many_arguments)]
 pub fn contact_cuts(
     tech: &Tech,
@@ -396,15 +407,35 @@ pub fn contact_cuts(
         kept_off: &kept_off,
     };
     let mut contacts = Vec::new();
+    // The contacts' places by their vias' names, and the vias that keep the
+    // one cut of their own that `contact` leaves out.
+    let mut places: HashMap<&str, usize> = HashMap::new();
+    let mut singles: BTreeSet<&str> = BTreeSet::new();
     for node in &graph.nodes {
         let Some(Kind::Via(via)) = &node.kind else {
             continue;
         };
-        if let Some(contact) = contact(&given, via, nets, around, &landings, windows)? {
-            contacts.push(contact);
+        let (cut, own) = first_cuts(&given, via)?;
+        // A via of no one cut of its own on that layer, the solve's room of
+        // two, isn't filled.
+        let [single] = own[..] else {
+            continue;
+        };
+        match contact(&given, via, cut, single, nets, around, &landings, windows)? {
+            Some(contact) => {
+                places.insert(&via.name, contacts.len());
+                contacts.push(contact);
+            }
+            None => {
+                singles.insert(&via.name);
+            }
         }
     }
+    let together = mirrored(graph, &places, &singles);
     let mut filled = fitting_cuts(&given, &contacts)?;
+    // Mirror images keep one count: none more cuts than another keeps,
+    // here and after each step below that may leave some fewer.
+    thinned_together(&together, &contacts, &mut filled, &mut Metal::new());
     // Two vias' cuts nearer than the space, which the line halfway between
     // vias that share their shapes, and metal's space between vias of two
     // nets, keep apart: both keep their one cut, as neither comes first.
@@ -416,6 +447,7 @@ pub fn contact_cuts(
     // else the cuts furthest from the one cut go, those as far alike, so
     // that mirror images stay mirror images.
     let mut metal = matched_metal(&given, &contacts, &mut filled, spaced)?;
+    thinned_together(&together, &contacts, &mut filled, &mut metal);
     // Two nets' such metal nearer each other than the space: both keep
     // their one cut, as neither comes first.
     for n in apart(tech, &contacts, &metal, spaced)? {
@@ -428,7 +460,8 @@ pub fn contact_cuts(
     // drawing, every via's cuts, its metal and the joins, keeps the shields
     // as the shapes kept them: else the vias whose additions the shields'
     // check needs to find more lose their furthest cuts, all of them, as
-    // none comes first, until it finds no more.
+    // none comes first, until it finds no more. Each round first thins
+    // mirror images to one count again.
     let mut shielding = Shields {
         tech,
         shields,
@@ -439,6 +472,7 @@ pub fn contact_cuts(
     };
     loop {
         loop {
+            thinned_together(&together, &contacts, &mut filled, &mut metal);
             let refused = unjoined(&given, &metal)?;
             if refused.is_empty() {
                 break;
@@ -602,38 +636,46 @@ pub fn pin_windows(
     found
 }
 
-/// `via`'s first cut as `contact_cuts` fills it: its one cut, the shapes of
-/// its net that it lands on below and above, each on its one cut's line
-/// where a matched via's figure holds it (`on_line`), and how far each must
-/// enclose its cuts, by the PDK and by a matched device's figure of
-/// `around`, the shapes on its pin's layer, below or above, cut to the
-/// pin's window where `windows` gives one; None where it has no one cut of its own, or an access's landing
-/// (`landings`) lands on no native metal of its net.
+/// `via`'s first cut, between its bottom layer and the next, and the places
+/// of its own footprints on that cut's layer.
+fn first_cuts<'t>(given: &Given<'t>, via: &Via) -> Result<(&'t Cut, Vec<usize>), Error> {
+    let tech = given.tech;
+    // A via's stack holds a cut: the reading refuses a via whose layers
+    // aren't ordered.
+    let cut = &tech.pdk().layout.cuts[*tech.stack(&via.bottom, &via.top)?.first().expect("a cut")];
+    let own = given
+        .routed_on(&cut.name)
+        .iter()
+        .copied()
+        .filter(|&k| given.footprints[k].owner == via.name)
+        .collect();
+    Ok((cut, own))
+}
+
+/// `via`'s first cut, `cut`, as `contact_cuts` fills it: its one cut, its
+/// footprint at `single`, the shapes of its net that it lands on below and
+/// above, each on its one cut's line where a matched via's figure holds it
+/// (`on_line`), and how far each must enclose its cuts, by the PDK and by a
+/// matched device's figure of `around`, the shapes on its pin's layer,
+/// below or above, cut to the pin's window where `windows` gives one; None
+/// where an access's landing (`landings`) lands on no native metal of its
+/// net.
+#[allow(clippy::too_many_arguments)]
 fn contact<'t>(
     given: &Given<'t>,
     via: &Via,
+    cut: &'t Cut,
+    single: usize,
     nets: &Ordered<String, String>,
     around: &Ordered<String, Around>,
     landings: &BTreeSet<&str>,
     windows: &Ordered<String, Shape>,
 ) -> Result<Option<Contact<'t>>, Error> {
     let tech = given.tech;
-    // A via's stack holds a cut: the reading refuses a via whose layers
-    // aren't ordered.
-    let cut = &tech.pdk().layout.cuts[*tech.stack(&via.bottom, &via.top)?.first().expect("a cut")];
     // `proofs::checked` derives a net for every via before cuts are filled.
     let net = nets
         .get(via.name.as_str())
         .unwrap_or_else(|| panic!("via {} has no net", python_format::repr(&via.name)));
-    let own: Vec<usize> = given
-        .routed_on(&cut.name)
-        .iter()
-        .copied()
-        .filter(|&k| given.footprints[k].owner == via.name)
-        .collect();
-    let [single] = own[..] else {
-        return Ok(None);
-    };
     let r = given.at(single)?;
     if landings.contains(via.name.as_str())
         && !given
@@ -970,6 +1012,99 @@ fn shrink(contact: &Contact<'_>, i: usize, filled: &mut Filled, metal: &mut Meta
         metal.insert(i, enclosing(contact, &kept));
     }
     filled.insert(i, kept);
+}
+
+/// A mirror group's vias whose first cuts `contact_cuts` holds to one count
+/// (`thinned_together`): its contacts, by their places among the contacts,
+/// and whether another of its vias keeps its one cut, a landing on no
+/// native metal of its net, which `contact` leaves out. A via whose cuts on
+/// that layer are the solve's room of two isn't counted, as the fill leaves
+/// those.
+struct Mirrored {
+    contacts: Vec<usize>,
+    single: bool,
+}
+
+/// The groups of `graph`'s vias that its correspondences pair,
+/// transitively (`via_choices::mirror_groups`), each with two vias or more
+/// that count (`Mirrored`): the contacts at `places`, by their vias' names,
+/// and the vias of `singles`, which keep their one cut. In the graph's
+/// order, which nothing reads, as each group is thinned apart from the
+/// others.
+fn mirrored(
+    graph: &Graph,
+    places: &HashMap<&str, usize>,
+    singles: &BTreeSet<&str>,
+) -> Vec<Mirrored> {
+    let vias: Vec<String> = graph
+        .nodes
+        .iter()
+        .filter_map(|node| match &node.kind {
+            Some(Kind::Via(via)) => Some(via.name.clone()),
+            _ => None,
+        })
+        .collect();
+    let mut groups: Ordered<String, (Vec<usize>, usize)> = Ordered::new();
+    for (via, group) in via_choices::mirror_groups(graph, &vias).iter() {
+        let (contacts, others) = groups.setdefault(group.clone(), || (Vec::new(), 0));
+        if let Some(&i) = places.get(via.as_str()) {
+            contacts.push(i);
+        } else if singles.contains(via.as_str()) {
+            *others += 1;
+        }
+    }
+    groups
+        .iter()
+        .filter(|(_, (contacts, others))| !contacts.is_empty() && contacts.len() + others >= 2)
+        .map(|(_, (contacts, others))| Mirrored {
+            contacts: contacts.clone(),
+            single: *others > 0,
+        })
+        .collect()
+}
+
+/// `filled` with each group of `together` held to one count: while one of
+/// its vias keeps more cuts than another, a contact of one cut's room
+/// counting as one where `filled` has no cuts for it, each of those that
+/// keep more loses its furthest cuts from its one cut, those as far alike,
+/// and its metal follows (`shrink`). Each pass takes one cut at least from
+/// a via, so it ends, at one cut each where nothing else holds. Mirror
+/// images whose cuts were mirror images lose mirror images, as each loses
+/// by its distance from its own one cut, which the solve stood at its
+/// image's.
+fn thinned_together(
+    together: &[Mirrored],
+    contacts: &[Contact<'_>],
+    filled: &mut Filled,
+    metal: &mut Metal,
+) {
+    let count = |filled: &Filled, i: usize| filled.get(&i).map_or(1, Vec::len);
+    for group in together {
+        loop {
+            let least = if group.single {
+                1
+            } else {
+                group
+                    .contacts
+                    .iter()
+                    .map(|&i| count(filled, i))
+                    .min()
+                    .expect("a group's contact")
+            };
+            let over: Vec<usize> = group
+                .contacts
+                .iter()
+                .copied()
+                .filter(|&i| count(filled, i) > least)
+                .collect();
+            if over.is_empty() {
+                break;
+            }
+            for i in over {
+                shrink(&contacts[i], i, filled, metal);
+            }
+        }
+    }
 }
 
 /// `shapes`, each narrower across than `cut` and `least` each side made
