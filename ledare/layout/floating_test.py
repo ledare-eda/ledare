@@ -120,5 +120,73 @@ class EliminateTest(unittest.TestCase):
                 )
 
 
+class LeastTest(unittest.TestCase):
+    """A capacitance under 1e-21 F, which Magic's writer writes as 0, the
+    reduction writes as 0 too, its card kept: so that its output stays
+    within the grammar that reads Magic's, and every node that a card joins
+    stays joined."""
+
+    def test_a_long_chain_reduces_and_reads_again(self) -> None:
+        # 125 floating nodes in a chain from a to b, 1 fF between each two
+        # and 100 fF from each to vss: a's coupling to b through them,
+        # about 1e-251 fF, which two digits of exponent can't write, is
+        # written 0; what is written reads again as the grammar reads
+        # Magic's.
+        chain = ["a", *(f"f{k}" for k in range(125)), "b"]
+        caps = {(x, y): 1.0 for x, y in zip(chain, chain[1:])}
+        caps |= {(f, "vss"): 100.0 for f in chain[1:-1]}
+        out, taken = floating.eliminate(_netlist(caps, ["a", "b", "vss"]))
+        self.assertEqual(taken, floating.Taken(125, 3))
+        again = external_spice.parse("t", out.text(), external_spice.vocabulary(None))
+        values = _values(again)
+        self.assertEqual(sorted(values), [("a", "b"), ("a", "vss"), ("b", "vss")])
+        self.assertEqual(values[("a", "b")], 0.0)
+        self.assertGreater(values[("a", "vss")], 0.5)
+
+    def test_two_least_capacitors_in_series(self) -> None:
+        # 1e-6 fF from a to a floating node and from it to b, the least
+        # that Magic writes: what they leave between a and b, 5e-7 fF, is
+        # under it, and written 0, its card kept, so that a and b, the
+        # pins, stay joined, as the extraction's check of the pins reads
+        # them.
+        out, taken = floating.eliminate(
+            _netlist({("a", "f"): 0.000001, ("f", "b"): 0.000001}, ["a", "b"])
+        )
+        self.assertEqual(taken, floating.Taken(1, 1))
+        self.assertIn("Cf0 a b 0", out.lines())
+        again = external_spice.parse("t", out.text(), external_spice.vocabulary(None))
+        self.assertEqual(
+            {node for card in again.cards for node in card.nodes}, {"a", "b"}
+        )
+
+    def test_the_least_is_kept(self) -> None:
+        # One floating node between a and b, 0.001 fF to each, and to vss
+        # 0.6666 fF, adds 1.4956e-6 fF between a and b, just above 1e-21 F,
+        # which is written; to vss 1.5 fF, 6.66e-7 fF, just under it, which
+        # is written 0.
+        for shunt, kept in ((0.6666, True), (1.5, False)):
+            with self.subTest(shunt=shunt):
+                spice = _netlist(
+                    {("a", "f"): 0.001, ("b", "f"): 0.001, ("f", "vss"): shunt},
+                    ["a", "b", "vss"],
+                )
+                out, _ = floating.eliminate(spice)
+                values = _values(out)
+                # To the nine digits that the reduction writes.
+                expected = 0.001**2 / (0.002 + shunt) if kept else 0.0
+                self.assertAlmostEqual(
+                    values[("a", "b")], expected, delta=1e-8 * expected
+                )
+
+    def test_magics_zero_stays_zero(self) -> None:
+        # A card that Magic wrote as 0, to which less than 1e-21 F is added,
+        # is written 0, as Magic wrote it.
+        text = ".subckt t a b vss\nC0 a b 0\nC1 a f 0.001f\nC2 b f 0.001f\n"
+        text += "C3 f vss 1.5f\n.ends\n"
+        spice = external_spice.parse("t", text, external_spice.vocabulary(None))
+        out, _ = floating.eliminate(spice)
+        self.assertIn("C0 a b 0", out.lines())
+
+
 if __name__ == "__main__":
     unittest.main()
