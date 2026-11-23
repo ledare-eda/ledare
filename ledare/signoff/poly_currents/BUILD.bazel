@@ -72,6 +72,7 @@ py_library(
 py_library(
     name = "poly_currents_reading",
     srcs = ["poly_currents_reading.py"],
+    tags = ["judges"],
     deps = [
         ":poly_currents_report_py_pb2",
         "//ledare:listing",

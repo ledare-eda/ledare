@@ -16,7 +16,7 @@ load("//ledare/spec/runner:runner.bzl", "LedareSpecDataInfo", "hooks_spec", "spe
 load("//ledare/tables:tables.bzl", "ledare_table")
 load(":block_attributes.bzl", "children_problem", "processes_of")
 load(":block_info.bzl", "LedareBlockInfo", "check_layout", "check_process", "spec_arguments")
-load(":dependency_test.bzl", "no_dependency_test")
+load(":dependency_test.bzl", "no_dependency_test", "no_judging_test")
 load(":layout_file.bzl", "layout_problem")
 load(":listing.bzl", "CHECKS", "ESTIMATE_READERS", "GUIDELINE_CHECKS", "GUIDELINE_MATCHING_RULES", "LINE_BREAKS", "check_estimates", "check_transient_figures", "check_unsimulated", "estimate_arguments", "estimate_figure_arguments", "estimate_reason_arguments", "estimates_of", "estimates_planned", "estimates_read_by", "planned_estimate_arguments", "sweep_estimate_arguments", "transient_figure_arguments", "unsimulated_arguments", "unsimulated_words")
 load(":single_cpu.bzl", "SINGLE_CPU_ENV", "single_cpu_action")
@@ -2410,6 +2410,11 @@ def ledare_block(
       models, and with `layout_py_srcs` none of its layout's code, nor the
       routing or HiGHS; and that its spec checks' programs that build the
       block under test carry no scipy.
+    * `name_judging_imports_test`: a test, judged when the build is
+      analysed, that no program of its actions, its layout's and its
+      render's, its checks' reports' and theirs before them, contains a
+      library tagged `judges`, a test's judging code, nor names the source
+      of one that //ledare:judges lists.
     * `name_signoff_table`: a binary that renders the block's sign-off
       table: on each PDK, a line per check that a foundry's sign-off asks
       for, but those that the PDK can't support in the block, rated OK, Not
@@ -5911,6 +5916,29 @@ def _block_checks(
             forbidden_targets = ["@pypi//scipy"],
             why = "A spec check's program that builds the block under test carries no scipy, as the runner plans and reports, and the expectation core holds the quantiles that bound a Monte Carlo statistic, scipy's, compiled in (ledare/spec/quantiles.rs; decisions/netlists_and_simulation.md, \"A spec check's simulations and reports are rules ...\")",
         )
+
+    # That no program of its actions, its layout's, its checks' reports',
+    # their planning's and simulations', those of its circuits and
+    # parameters in binary and its layout's render, contains a library
+    # tagged `judges`, a test's judging code, nor names a judging library's
+    # source, so that an edit of how a test judges reruns its tests alone
+    # (decisions/verification.md, "No action's program contains a test's
+    # judging code"). The targets' every attribute is followed, so a check's
+    # new tool is held with no edit here. Not its schematic's render, which
+    # fails analysis for a variant of a block without a schematic file: its
+    # programs are its rule's own, the same for every block, and
+    # //ledare/tests/schi_block_test:schematic_render_judging_imports_test
+    # holds them.
+    no_judging_test(
+        name = name + "_judging_imports_test",
+        size = "small",
+        tags = ["ledare_check_check_imports"],
+        actions = sorted(signoff_reports.values()) + [
+            ":%s_%s_%s" % (name, pdk, target)
+            for pdk in processes
+            for target in ["schematic_circuit", "parameters_binary"] + (["render"] if layout else [])
+        ],
+    )
 
     # Golden hashes of what the layout generator draws from the parameters
     # on every PDK, which the layout actions drew; see "Changing what

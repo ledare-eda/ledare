@@ -82,6 +82,7 @@ py_library(
 py_library(
     name = "hot_carriers_reading",
     srcs = ["hot_carriers_reading.py"],
+    tags = ["judges"],
     deps = [
         ":hot_carriers_report_py_pb2",
         "//ledare:listing",

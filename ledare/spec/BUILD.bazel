@@ -202,6 +202,7 @@ py_library(
 py_library(
     name = "reading",
     srcs = ["reading.py"],
+    tags = ["judges"],
     deps = [
         ":measurement_py_pb2",
         ":reading_extension",
@@ -818,6 +819,7 @@ rust_library(
     ],
     crate_name = "reading",
     crate_root = "reading.rs",
+    tags = ["judges"],
     deps = [
         ":expectations_rust",
         ":measurement_rust_proto",
@@ -849,7 +851,9 @@ pyo3_module(
     name = "reading_extension",
     srcs = ["reading_extension.rs"],
     module = "_reading",
-    visibility = ["//visibility:private"],
+    tags = ["judges"],
+    # And the inventory of judging libraries, //ledare:judges.
+    visibility = ["//ledare:__pkg__"],
     deps = [
         ":measurement_rust_proto",
         ":reading_rust",

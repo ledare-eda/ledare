@@ -74,6 +74,7 @@ py_library(
 py_library(
     name = "diode_bias_reading",
     srcs = ["diode_bias_reading.py"],
+    tags = ["judges"],
     deps = [
         ":diode_bias_report_py_pb2",
         "//ledare:listing",
