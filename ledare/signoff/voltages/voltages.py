@@ -856,6 +856,51 @@ def transient_findings(
     )
 
 
+class Measured(NamedTuple):
+    """What the check measures of a block's devices (`measure_devices`), as
+    its report keeps them: part 1's findings (`VoltagesReport.supplies`),
+    part 2's (`terminals`) and part 3's (`transients`)."""
+
+    supplies: list[voltages_report_pb2.VoltageFinding]
+    terminals: list[voltages_report_pb2.VoltageFinding]
+    transients: list[voltages_report_pb2.VoltageFinding]
+
+
+def measure_devices(
+    own: pdk_pb2.VoltageFigures,
+    limits: pdk_pb2.VoltageFigures,
+    devices: Sequence[Placed],
+    read: Callable[[], VoltageReadings],
+    supply_v: float,
+    supplies: Mapping[str, float],
+    source: str = "",
+) -> Measured:
+    """Parts 1 to 3 of `devices` (`placed`), at the conditions whose
+    supplies `supplies` keys by their descriptions: first the use's highest
+    supply, `supply_v`, against each class of them, held to the PDK's own
+    figures, `own`, alone, as the cap of a test's supplies is
+    (`supply_findings`), which needs no reading, so that a descriptor
+    without a class's figures fails before `read` is called; then, from
+    what `read` gives, each device's terminals at the DC states
+    (`terminal_findings`) and over the activities' periods
+    (`transient_findings`), held to `limits`, the PDK's with what it leaves
+    out filled from Ledare's estimates, none of either where it gives none.
+    A published figure records its own source or `source`. The check's
+    action measures a block so, reading the pool (`measure_target`), and
+    the conformance test its fixture."""
+    found = supply_findings(own, [d.device for d in devices], supply_v, source)
+    readings = read()
+    return Measured(
+        found,
+        terminal_findings(limits, devices, readings.states, supplies, source)
+        if readings.states
+        else [],
+        transient_findings(limits, devices, readings.periods, supplies, source)
+        if readings.periods
+        else [],
+    )
+
+
 # What the check reads of the pool at its conditions: each DC state's
 # voltages, and each activity's over its period.
 Read = Callable[[Spec[Any, Any], Sequence[Condition]], VoltageReadings]
@@ -993,22 +1038,26 @@ def measure_target(
         report.conditions = described(conditions)
         report.supply_v = max(condition.vdd for condition in conditions)
         devices = placed(spec.dut)
-        report.supplies.extend(
-            supply_findings(
-                own.limits, [d.device for d in devices], report.supply_v, own.source
-            )
+        declared = spec
+
+        def pool() -> VoltageReadings:
+            """The pool's readings, the DC states read recorded first, once
+            the use's supply is held against each class of the devices."""
+            report.states.extend(state.name for state in dc_states(type(declared)))
+            return read(declared, conditions)
+
+        found = measure_devices(
+            own.limits,
+            limits,
+            devices,
+            pool,
+            report.supply_v,
+            {condition.describe(): condition.vdd for condition in conditions},
+            own.source,
         )
-        report.states.extend(state.name for state in dc_states(spec_class))
-        found = read(spec, conditions)
-        supplies = {condition.describe(): condition.vdd for condition in conditions}
-        if report.states:
-            report.terminals.extend(
-                terminal_findings(limits, devices, found.states, supplies, own.source)
-            )
-        if report.activities:
-            report.transients.extend(
-                transient_findings(limits, devices, found.periods, supplies, own.source)
-            )
+        report.supplies.extend(found.supplies)
+        report.terminals.extend(found.terminals)
+        report.transients.extend(found.transients)
         measured = [*report.terminals, *report.transients]
         # On a PDK that marks a diffusion that its circuit may forward-bias
         # (GF180MCU's Latchup_MK, 14.3), the block's statements of its
