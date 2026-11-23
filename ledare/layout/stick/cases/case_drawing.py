@@ -87,7 +87,7 @@ def prepared(
         placing(declared)
     layout = Layout(fixture.block(pdk), on or fixture.pdk(pdk))
     native = diagram.place(
-        layout, fixture.on(pdk), declared, steps.statements, fixture.label(pdk)
+        layout, fixture.on(pdk), declared, steps.statements, fixture.label()
     )
     if expanded.abut:
         layout.abut(*(e for w in expanded.abut for e in SIDES if e == w))
@@ -126,9 +126,9 @@ def drawn(
     loaded = on or fixture.pdk(pdk)
     layout = Layout(fixture.block(pdk), loaded)
     first = diagram.place(
-        layout, parameters, declared, steps.statements, fixture.label(pdk)
+        layout, parameters, declared, steps.statements, fixture.label()
     )
-    stick = fixture.stick(pdk)
+    stick = fixture.stick()
     lowered = diagram.draw(layout, parameters, first, expanded, stick, declared)
     rows = layout.native_rows
     assert rows is not None

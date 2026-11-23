@@ -193,14 +193,14 @@ def _staged(
         before(layout)
     parameters = fixture.on(pdk)
     native = diagram.place(
-        layout, parameters, declared, steps.statements, fixture.label(pdk)
+        layout, parameters, declared, steps.statements, fixture.label()
     )
     expanded = expansion_pb2.Expanded()
     expanded.CopyFrom(steps.expanded)
     _stating(_QUIET)(expanded)
 
     def draw() -> None:
-        diagram.draw(layout, parameters, native, expanded, fixture.stick(pdk))
+        diagram.draw(layout, parameters, native, expanded, fixture.stick())
 
     return layout, native, expanded, draw
 

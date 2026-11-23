@@ -9,44 +9,20 @@ layout(
             rows = [
                 upper := row(
                     "M0 | M0",
-                    below = [
-                        t_x := track(
-                            wire(
-                                "x",
-                                contacts(upper, "x"),
-                                pin = True,
-                                why = """
-                                    x's pin, from the diode's drain in one half to the other's,
-                                    where the picture's is its strap: a strap takes no pin
-                                """,
-                            ),
-                        ),
-                    ],
+                    below = [t_x := track(wire("x", contacts(upper, "x")))],
                     sd = "down",
                 ),
                 taps := rail("vss", contacts(upper, "vss"), t_col, pin = True),
                 t_lower := track(wire("vss", [contacts(lower, "vss"), t_col])),
                 lower := row(
                     "M1 | M1",
-                    above = [
-                        t_y := track(
-                            wire(
-                                "y",
-                                contacts(lower, "y"),
-                                pin = True,
-                                why = """
-                                    y's pin, from the diode's drain in one half to the other's,
-                                    where the picture's is its strap: a strap takes no pin
-                                """,
-                            ),
-                        ),
-                    ],
+                    above = [t_y := track(wire("y", contacts(lower, "y")))],
                     sd = "up",
                 ),
             ],
             straps = [
-                strap("x", contacts(upper, "x"), gate(upper, "x")),
-                strap("y", contacts(lower, "y"), gate(lower, "y")),
+                strap("x", contacts(upper, "x"), gate(upper, "x"), pin = True),
+                strap("y", contacts(lower, "y"), gate(lower, "y"), pin = True),
             ],
         ),
     ],
