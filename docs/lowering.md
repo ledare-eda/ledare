@@ -1267,6 +1267,21 @@ describe the actual placed geometry. Inspect the finished cell and run the
 normal verification flow. A geometrically reflected route can still have unequal
 surroundings and parasitics.
 
+Two limits that a client meets. Beside a row of cells the lowering offers a
+wire's side against the whole row alone, left, right, above or below it, so a
+wire stands in a seam between two cells, or beside a short cell within the row's
+height, only where its joins hold it there (stick_format.md, "Rows of cells"); a
+side within the row waits for a parent that needs a wire there. And the proof
+takes a MIM capacitor's bottom plate and a stub on its metal as one conductor,
+and holds the plate's space from other nets' metal alone, where gf180mcuD's deck
+holds it from the plate's own net's too (MIMTM.1), so a via of the plate's net
+may stand within the plate's space. A pin that is a bottom plate, with a stub
+from it on the plate's metal, drew its vias against the plate or on it, where
+they stood, in the proposal's probe: gf180mcuD's DRC found MIMTM.1, MIMTM.2 and
+MIMTM.5, the last two of a via on the plate, and sky130A's nothing. So no client
+gives a bottom plate as a pin, and none does; the fix, the space held against
+the plate's own net, is under way (proposals/expressivity_gaps.md, R66).
+
 Golden tests pin the transferred physical specimens. Review intentional geometry
 changes using the existing
 [golden workflow](layout.md#changing-what-layout-code-draws), including

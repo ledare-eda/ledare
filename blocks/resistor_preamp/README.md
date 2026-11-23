@@ -611,8 +611,10 @@ current: `vdd`'s strap over the loads is `m2`, 0.3 µm wide (`vdd_width`), and
 each output's strap to its column `m2` 0.17 µm wide, its own width. The picture
 left each terminal by two landings, which halved each cut's current again, and
 each output by two runs at `m2`'s least width, one from each landing. Nothing is
-over its limit, and `known_violations` lists nothing. When the picture drew
-those runs on `m1` at its least width, 0.14 µm, with one cut where each landed,
+over its limit, and `known_violations` lists nothing. A diagram lands a terminal
+once (docs/stick_format.md, "Wires and joins"), so a second landing waits for a
+terminal whose one landing fails the test. When the picture drew those runs on
+`m1` at its least width, 0.14 µm, with one cut where each landed,
 `known_overcurrents` listed `vdd`'s until step 7 of
 [proposals/done/electromigration.md](../../docs/proposals/done/electromigration.md),
 and the outputs' were over their limits in the steered states, which the spec

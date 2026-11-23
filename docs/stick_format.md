@@ -895,6 +895,16 @@ A half is how a diagram names some of a net's contacts in a way that holds at
 any finger count: a group of six fingers has three contacts of a net in its half
 and a group of four has two, and `contacts(left(row), net)` is all of them.
 
+So where a row has no `|`, a diagram names none of a net's contacts apart from
+the rest: not one contact of a row of transistors, as the power switch's column
+O lands among its row's `vvdd` contacts rather than on the last (its README),
+nor one of a subcell's or a lone cell's several pins of a net. A script takes
+one by its place in `contacts(row, net)`'s list, or by its name with
+`terminal(name, source = ...)`
+([procedural_layouts.md](procedural_layouts.md#rows-of-cells);
+[decisions/routing.md](decisions/routing.md#stick-diagrams), "Picking one of a
+cell's several pins of a net, ...").
+
 ```
 inner(set: ContactSet, n: F<Int> = 1) -> ContactSet
 outer(set: ContactSet, n: F<Int> = 1) -> ContactSet
@@ -1096,7 +1106,18 @@ has a `|`, and the parts `inner` and `outer` of a half's pins, counted from the
 axis, take a row of cells as they take a row of transistors (see
 [Halves](#halves)). A row of cells has no gate straps, so `gate` refuses one,
 and a rail joins none: a rail's joins are the contacts of a row of transistors
-on m1, where a cell's pins needn't be, so a wire or a strap joins them.
+on m1, where a cell's pins needn't be, so a wire or a strap joins them. One of a
+cell's several pins of a net is named only as a part of a half's, so not in a
+row without an axis, a lone cell's: a script takes it from
+`contacts(row, net)`'s list (see [Halves](#halves)).
+
+A track over a row of cells is held against the row, above or below it, or lands
+on its pins, and none takes a child's gates or other inside shapes as where it
+stands: nothing holds it at a height over them, though the lowering keeps it off
+a child's matched gates and a `same_metal` measures it there
+([lowering.md](lowering.md#the-lowerings-choices-and-their-statements)).
+Ledare's fixture that needs a wire there, `mismatched_parent`
+(ledare/tests/known_failure_test), is Python.
 
 The front end checks a row of cells against the schematic alone: its instances
 and the nets of their connections. It doesn't read the children's cells, so
@@ -1190,12 +1211,18 @@ t_vdd := track(
 ```
 
 takes the comparator's vdd rail on at its own width to the cell's left and right
-edges, and `pin = True` makes each of the two sides a pin. A wire that takes a
-rail pin alone, with nothing beyond it, continues it nowhere and is refused. A
-rail pin parts its route into two runs, one each side of it, and so does a
-continuation's end at a pin that it doesn't continue, where the route goes on at
-its own width, narrower than the rail: a column in brackets with sets whose
-first and last contacts two such runs hold can't land among them, and is
+edges, and `pin = True` makes each of the two sides a pin. So the DAC
+comparator's supplies are two pins each, and between them the comparator's rail,
+which no pin of its cell covers: a parent's rows read neither pin as a rail,
+which spans its cell, and land on each by a via. One pin of the two runs and the
+rail between waits for the block's first parent, the SAR ADC's top level (its
+README); a script's `export(..., parts = [...])` refuses a cell's pin alike
+([procedural_layouts.md](procedural_layouts.md#rows-of-cells)). A wire that
+takes a rail pin alone, with nothing beyond it, continues it nowhere and is
+refused. A rail pin parts its route into two runs, one each side of it, and so
+does a continuation's end at a pin that it doesn't continue, where the route
+goes on at its own width, narrower than the rail: a column in brackets with sets
+whose first and last contacts two such runs hold can't land among them, and is
 refused.
 
 A rail pin that a quarter turn stands upright is crossed by a wire, which joins
@@ -1250,7 +1277,11 @@ straight run: a run that lands on a pin at a cell's edge, on a layer that the
 cell fills, and goes on over the cell's inside isn't kept off it by the order,
 as the order against the whole row can't spare the pin's part of the row alone,
 and the lowering refuses it; land on such a pin from a layer that the cell
-leaves open instead, by a via up from it.
+leaves open instead, by a via up from it. Such tracks stand in their written
+order, as every track does, and no formula reads a child's size or its pins'
+places, so the buffer chooses its tracks' order by `when` on its second stage's
+widths (its README); an order that follows the children's sizes waits for a
+second parent that needs one.
 
 Whatever the text orders, the lowering keeps every wire off each cell of a row
 of cells on each layer that that cell fills, where its fill may reach, the
@@ -1267,8 +1298,10 @@ layer open, and is refused over another, naming that block. Between two cells of
 the row, beside their boxes, a wire may stand only where what else the diagram
 states already holds it there, as a continued rail's piece between two rail
 pins, or a column whose joins stand it in the seam: the lowering offers a wire's
-side against the whole row alone, left of it, right of it, above or below. A
-wire that nothing in the text keeps off the cells, and that the lowering can
+side against the whole row alone, left of it, right of it, above or below, and a
+side in a seam or beside a short cell, within the row's height, waits for a
+parent that needs one ([lowering.md](lowering.md#lowering-boundary-and-limits)).
+A wire that nothing in the text keeps off the cells, and that the lowering can
 stand beside the row, it does, on a side that its solve chooses; one that its
 joins hold over a cell, as a column that `over` stands on a contact above the
 row and runs across a cell, it refuses, naming the wire, the row and the cell;
@@ -1331,7 +1364,10 @@ exclude_fill(*rows: Ref<Cells>, why: Text) -> Statement
   reach its bottom edge, where the schematic places them, and not at the
   comparator's inputs, which the plates meet inside the cell; and not `vdd` and
   `vss`, which its wires pin. Each row is passed through once, and a
-  `pass_through` passes a port at least.
+  `pass_through` passes a port at least. It passes a port's pins all, or at its
+  edge all that reach it, never some that the diagram chooses; a script passes
+  those that it names, each by `export(net, pin)`
+  ([procedural_layouts.md](procedural_layouts.md#rows-of-cells)).
 - **`exclude_fill(row, ..., why = ...)`** is `Layout.exclude_fill` of the rows'
   cells, for the reason that `why` gives, as it states blocks that a Python
   parent places: each cell's member is the areas that its own layout states,
@@ -1499,6 +1535,19 @@ wire written between their joins, the upper escaping down to the wire and the
 lower up. A contact and a gate strap never share one: a diode's gate strap joins
 its drain by a `strap`.
 
+A join lands on its contact, terminal or pin by one via, or one stack of vias at
+one place, whose `cuts` is its room; two joins of different things on one
+terminal land by a via each, as a passive row's terminal that a strap to a
+terminal above and a strap to a column both take. So one join can't land at two
+places on its terminal, as the voltage divider's heads land once with two cuts'
+room where its pictures landed twice
+([decisions/blocks.md](decisions/blocks.md), the voltage divider's), and a
+second landing waits for a terminal whose one landing fails the electromigration
+test, as none does (the resistor preamp's README, "Electromigration"); nor can a
+join step, a via at one height and the next layer's via higher up its column. A
+script writes either with a `via` for each landing or step, and a `segment`
+between the steps ([procedural_layouts.md](procedural_layouts.md#the-routing)).
+
 Which rows a wire may name: a track in a row's `above` names that row, and may
 name the nearest row above it too; a track in a row's `below` names that row,
 and may name the nearest row below it too. A track in `rows` names the nearest
@@ -1637,8 +1686,13 @@ wire takes all the net's contacts as one `contacts(row, net)` and the column
 stands on one of them, or between two next to each other. Where the column is in
 brackets with that one contact alone, the brackets say it and `over` is not
 written. A gate strap has no `over`: a column stands on a gate via by being in
-brackets with it. A column without `over` stands where the lowering puts it,
-within what the wires that list it say.
+brackets with it, so a column landed between two gate straps' vias stands where
+the lowering puts it, as the StrongARM's clock between its mirrored gates, which
+its `mirror_x` holds on the axis. A script lands it there,
+`via(name, bottom =, top =, on = (first, second))`
+([procedural_layouts.md](procedural_layouts.md#the-routing)). A column without
+`over` stands where the lowering puts it, within what the wires that list it
+say.
 
 Two columns may stand at one place if their heights do not overlap; they are
 written next to each other, the upper one first.
@@ -1797,12 +1851,17 @@ Top to bottom, the lowering keeps the written order between
 
 Two tracks never stand the other way round, nor side by side: runs that are to
 share a place in the order are one track, and two tracks that a better layout
-would reverse are written the other way round. Where the lowering needs an order
-that nothing here binds (two things at other places that would else come too
-close), it chooses one by its objective and prefers none. A track is a place in
-the order, not a height: runs at one height may be written as two tracks where
-one may lie over a row and the other may not, and runs are written as one track
-where they are to share a place in the order.
+would reverse are written the other way round. Two tracks whose wires don't
+overlap in x are ordered too, so two tracks that land on a cell's pins nearer
+each other in y than the tracks' pitch can't both stand over it, as Ledare's
+fixture `quartered` stands each of its quarter-turned cells in a row of its own;
+a script orders only what it states, `above(a, b)`
+([procedural_layouts.md](procedural_layouts.md#the-routing)). Where the lowering
+needs an order that nothing here binds (two things at other places that would
+else come too close), it chooses one by its objective and prefers none. A track
+is a place in the order, not a height: runs at one height may be written as two
+tracks where one may lie over a row and the other may not, and runs are written
+as one track where they are to share a place in the order.
 
 A column that passes a wire or strap of its own layer without joining it passes
 beyond one of that wire's ends. `columns` says which where the column stands
@@ -1898,16 +1957,25 @@ A strap between things one above the other is written upper first, and
 `contacts` before `gate` within one row. A strap between things side by side is
 written left to right, and its order places its columns as a wire's does, with
 brackets too: `strap("mid", [contacts(chain, "mid"), c], layer = "m3")` has `c`
-within the net's terminals. A rail in such a strap stands where its ends stand;
-columns and other rails are written on the side of it where `columns` puts them.
-The strap lands on the rail's end on that side, and nothing else is written for
-that landing: its via stands flush with that end, as the rows place the rail,
-also where the rail's metal 1 runs on beyond it to a column. So a rail is
-written first or last among a strap's joins, empty brackets counting as none,
-with the strap's other joins on one side of it; one with joins on both sides, or
-with none, has no such end, and a strap is written for each side. One end of a
-rail takes one strap: a second would put its via where the first's stands, so
-the joins of both are listed in one strap.
+within the net's terminals. Of two columns in its brackets that stand on one pin
+of a row of cells, written in the order of `columns`, the strap's piece takes
+the first, wherever the set stands among them, and the other is joined by its
+own run alone: one with no run, as `up` in
+`[contacts(strips, "bias"), down, up]`, is joined to nothing, which the
+expansion doesn't refuse. Write that column first in the strap's brackets, and
+so first in `columns` too, as the front end holds a strap's columns to that
+order, or give each column a strap of its own, as Ledare's expansion fixture
+`cells_order_pin_shared_reversed.stk` does; a script joins each by a `segment`
+of its own. A rail in such a strap stands where its ends stand; columns and
+other rails are written on the side of it where `columns` puts them. The strap
+lands on the rail's end on that side, and nothing else is written for that
+landing: its via stands flush with that end, as the rows place the rail, also
+where the rail's metal 1 runs on beyond it to a column. So a rail is written
+first or last among a strap's joins, empty brackets counting as none, with the
+strap's other joins on one side of it; one with joins on both sides, or with
+none, has no such end, and a strap is written for each side. One end of a rail
+takes one strap: a second would put its via where the first's stands, so the
+joins of both are listed in one strap.
 
 A strap's `width` sizes its pieces in nm, as a column's `width` sizes its
 segments, apart from its net's other wires on the layer: a supply strap wider
@@ -1974,6 +2042,12 @@ column; `"left"`, `"right"` or both on a rail or a wire.
 | `pin = "top"` (or `"bottom"`, `"left"`, `"right"`) | The piece from that edge to the nearest thing joined to it. Needs the same edge in `to`. |
 | `pin = [a, b]` | The piece between two things joined to it: two tracks or rails for a column (a rail counts as joined when a strap joins it to the column); two columns for a wire, a rail or a strap. Where a wire's or a strap's columns land among the sets in its brackets, which leaves where they stand to the lowering, the pin is the run from the first of the sets' vias that they land between to the last, one rectangle: it may reach beyond `a` and `b`, and a parent lands on it wherever its pad fits and the clearance allows. |
 
+A wire or a column that ends at its pin alone, joined at one end and running to
+no edge, can't be written: a wire's `end()` needs an image (see
+[Free ends](#free-ends)), and a column that one line joins has no height. A
+script ends its `segment` at a `junction` and exports it
+([procedural_layouts.md](procedural_layouts.md#the-routing)).
+
 A rail's `pin = True` with both edges in its `to` is one pin from the cell's
 left edge to its right, at the rail's height and as wide as it is across: its
 metal taken on beyond each end and the rail between. A parent's rows read such a
@@ -2002,7 +2076,14 @@ lies ahead, out toward it as far as the rules allow, as a crossing's two ends
 that a `half_turn` pairs end to end reach toward one another up to the opposing
 vias, whose length can balance the crossing's parasitics. One statement that
 places it is enough, as a crossing's `mirror_x` of the free end's track alone
-places what the frame's `mirror_x` pairs end to end.
+places what the frame's `mirror_x` pairs end to end. Nothing else holds a free
+end: no statement bounds its length, or places it against a clearance rather
+than at an image, and that waits for a block whose symmetry check fails on an
+unplaced end. A crossing's run between two columns is bounded through them, by
+`most_gap` (see [Stating a choice](#stating-a-choice)), as the resistor preamp's
+`outp` run on `o0`, from `outp_left` to `outp_step`, could be
+([decisions/routing.md](decisions/routing.md#stick-diagrams), "A wire's free
+end, `end()`, needs an image under a symmetry statement, ...").
 
 ### Symmetry
 
@@ -2346,7 +2427,13 @@ that `single_cuts` names states no `cuts` of its own, as the layout's
 vias that the lowering chooses for, as the layout's statements do, so it is
 refused on any other, such as a via whose connection can't be by one cut. The
 vias of a crossing that choose together take one `cuts`, written on each of
-them, as a via and its mirror image do.
+them, as a via and its mirror image do. A row's own contact's cut, which the
+rows draw, is no via of the routing's, so neither `cuts` nor a script's `at`
+names it: its net's `single_cuts` states it, and every via of the net with it,
+as the StrongARM states `vdd` on gf180mcuD for the one contact that each of two
+sources 0.7 µm wide holds, and lists the vias that keep one cut with them.
+Naming that cut alone waits for a net whose vias' single cuts a block can't
+accept.
 
 `a` and `b` in `left_of` and `above` are labels: a column, a track, a wire or a
 `via` join (`tail_via := via(tail_left)` in the wire's list). The statements are
@@ -2421,13 +2508,13 @@ their vias' pads apart there, wider than their runs, is the solve's conflict, a
 `ConstraintError` whose rows name the statement. One that only rules out every
 order that would keep two shapes apart, left, right, below or above, is left
 `Unproven`, naming the pair, the statement among the rows that rule out each
-order. `most_gap(outp_step, outn_step, 340)` holds the resistor preamp's
+order. `most_gap(outp_step, outn_step, 340)` would hold the resistor preamp's
 outputs' steps, whose m2 is 200 nm wide on sky130A, at the least that m2's 140
-nm space allows, as they land on staggered tracks. A column that stands on a row
-of cells' pin alone, with no run, is held by the pin's point, which stands
-within the pin's terminal. A `most_gap` whose length is `None` doesn't exist in
-that variant. A column against a contact, `most_gap(column, contacts)`, is to
-come when a block needs it.
+nm space allows, as they land on staggered tracks; the block states none. A
+column that stands on a row of cells' pin alone, with no run, is held by the
+pin's point, which stands within the pin's terminal. A `most_gap` whose length
+is `None` doesn't exist in that variant. A column against a contact,
+`most_gap(column, contacts)`, is to come when a block needs it.
 
 ## Intents, and where each statement is checked
 
@@ -2953,7 +3040,12 @@ schematic; a row of cells that calls a subcell places no instance, and its
   name contacts at each other's mirror places; a part's join that takes more
   contacts or gate straps than its set has as placed, or with `n` negative as
   many; and an `over` of a part that names contacts that the joins in the
-  column's brackets don't take as placed.
+  column's brackets don't take as placed. Two of these a script writes: a column
+  that rises from a contact on its run's own layer, which a diagram draws a
+  layer higher, at two vias more, is a `segment` on that layer from the
+  contact's `access` landing; and a strap of columns alone is a `segment`
+  between two junctions on them, at a height that an order holds
+  ([procedural_layouts.md](procedural_layouts.md#the-routing)).
 - **Parts:** a part's `n` isn't 0; the parts of one set that a wire joins cover
   it exactly once, each beside its complement (see
   [Joins on parts](#joins-on-parts)).
