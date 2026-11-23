@@ -430,9 +430,9 @@ class Reports:
 # unchecked until the step of signoff.md that builds its check, as the PDKs'
 # sign-off files allow, would be Ledare's gap, but its line would be hidden
 # with the PDK's, as an answer doesn't say whose reason it is: the first
-# such hazard needs that said (framework_feedback.md, "A report's
-# `unchecked` doesn't say whose reason it is"). What is the chip's has no
-# line; the introduction names it.
+# such hazard needs that said, in a field of the report by which this
+# rates its line. What is the chip's has no line; the introduction names
+# it.
 # The user decided on 2026-10-31 not to list what the PDK doesn't support:
 # "there is very little value in seeing that a check was not done because it
 # can't be done because the PDK doesn't support it"; and to list Ledare's
