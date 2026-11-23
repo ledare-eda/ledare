@@ -32,7 +32,6 @@ its traceback; everything that reads the layout then fails to build.
 from __future__ import annotations
 
 import argparse
-import importlib
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -40,19 +39,12 @@ from pathlib import Path
 
 from google.protobuf.message import Message
 
-from ledare import parameters
+from ledare import importing, parameters
 from ledare.layout import cell_pb2, child_cells, dummies, gds, golden, turned
 from ledare.layout.errors import LayoutError
 from ledare.layout.layout import Layout, LayoutGenerator
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
-
-
-def _import(reference: str) -> object:
-    module_name, _, attribute = reference.partition(":")
-    if not attribute:
-        raise ValueError(f"expected module:attribute, got {reference!r}")
-    return getattr(importlib.import_module(module_name), attribute)
 
 
 def main(argv: Sequence[str]) -> int:
@@ -72,7 +64,7 @@ def main(argv: Sequence[str]) -> int:
     )
     args = parser.parse_args(argv)
 
-    imported = _import(args.layout)
+    imported = importing.imported(args.layout, "attribute")
     if not isinstance(imported, LayoutGenerator):
         raise TypeError(f"{args.layout} is not a layout generator")
     generator: LayoutGenerator[Message] = imported

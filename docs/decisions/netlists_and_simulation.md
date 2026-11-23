@@ -164,73 +164,74 @@ whose subcircuits take the scale, the netlister refuses, naming the module and
 the line, an extracted MOSFET's instance without one, as the subcircuits would
 take 0 for it, the PDK's models without the estimate, whatever the block chose,
 and a module whose subcircuit is named as a class's cell (`_stress`,
-ledare/sim/netlister.py); the grammar that it parses a module's text by refuses
-an M device of a class's models, which would bypass the subcircuit, a scale on a
-card, which only the netlister writes, and any parameter that would override
-what the subcircuit computes of the estimate (`ledare_stress_on`), as it refuses
-every parameter but a cell's own (the entry "Ledare writes the external SPICE
-that ngspice reads, ..."). Where it writes each session's netlist, it records
-the scale on each of the modules' MOSFETs' instances, which the plan carries for
-every stage of an invocation, which an adaptive measurement's later stages don't
-replace (`PreparedInvocation.stressed`), and the report keeps
-(`ChosenStress.scales`, `record_netlisted_stress`), and each block's spec test
-after layout holds it to the choice (`reading.estimate_problems`), so that the
-report says what the sessions simulated, at every stage, not what a
-reconstruction of them would. Those checks of the text give early, clear errors;
-what holds the estimate is what ngspice simulated, which each deck of a PDK
-whose subcircuits take the scale reads back from ngspice's state after each
-seed's analyses, after any command that could alter it: every BSIM4 instance
-that ngspice built, by its flattened name, with its model and its w, l, sa, sb,
-nf, delvto and mulu0 as ngspice has them, by ngspice's own listing of them,
-`show m`, which a patch of ngspice's makes print each name whole and each value
-exactly after `set show_exact` (tools/ngspice/README.md, "Patches";
-`readback.Shown`, ledare/sim/readback.py), so that the list is ngspice's, not
-Ledare's reading of the text, and of a Monte Carlo sample that deals mismatch,
-then its circuit with every dealt value negated (`ledare_sign`, the entry
-"Mismatch is dealt by device: ..."), as the subcircuits add each finger's
-mismatch to the same delvto and mulu0, so that the mean of the two is the stress
-alone, to rounding, by no mapping of names to fingers and no coefficient of the
-PDK's. A reader holds each instance to `stress.shift` for its own w, l, sa and
-sb at the scale that its session's netlist carries, (0, 1) where sa or sb isn't
-above 0 or nf isn't 1, as the subcircuit takes it, within 1e-14 of the size of
-the terms that give it, as ngspice passes each `.param` on as 16 digits of text,
-which put the buck stage's 256 extracted fingers within 2.2e-16 of it; it
-refuses an instance that isn't BSIM4's or of a MOSFET class's cell's model, by
-the model's name without ngspice's bin suffix, and a session whose netlist
-carries several scales; it holds ngspice's count of BSIM4 instances, and of
-those that the stress applies to by their sa, sb and nf as ngspice has them, to
-the MOSFET instances and the fingers that the netlister wrote, each module's
-times the times that the deck places it (`netlister.Mosfets`,
-`PreparedSession.mosfets` and `fingers`), so that a finger whose sa and sb
-didn't reach ngspice, of which ngspice's own geometry takes no stress, fails; it
-refuses a value, a mean or a bound that isn't finite, as two near the largest
-double's overflow their mean and its bound, and inf > inf would pass them; and
-it records the scale that ngspice's delvto shows, in full: the session's where
-each finger's delvto is the estimate's at it, and none of a finger whose shift
-at scale 1 is within the bound of 0, which every scale gives, as at SA and SB of
-the reference's distance, or of other SA and SB whose OD is the reference's. A
-deck on such a PDK without a source of ngspice's instances is an error, and so
-is a sample that draws its mismatch by the models' own `agauss` rather than
-dealing it, which no read-back can tell from the stress. Planning, as it
-advances an adaptive measurement, and a measurement's reading fail a session
-that ngspice simulated otherwise (`preparation.data_of`), as in-process
-simulation does (`Simulator`), and the report records what every stage's
-sessions read back (`ChosenStress.read_back_*`, `record_read_back`), which the
-spec test after layout holds to the choice: a session that read nothing back, a
-problem, and a scale that ngspice's values show other than the choice's are
-refused, whatever the netlister wrote. sky130A's models take BSIM4's own stress
-in their cards and no scale, so its decks read nothing back. The scale is no
-part of the circuit, but a plan's identity takes the scales that a spec's block
-and its benches' blocks carry, so that a plan prepared at one scale is refused
-at another (ledare/spec/preparation.py). A schematic's netlist gets none, as it
-gets no sa or sb (above). The symmetry check simulates the schematic's operating
-point on both PDKs (ledare/signoff/symmetry/operating_point.py), so it takes
-neither PDK's stress. *Rejected:* the extracted module's text rewritten, each
-finger's gate through a source in series and its instance multiplier times the
-mobility's factor, as a gradient shifts a finger (the multiplier scaled the
-finger's charges and noise with its current, and each source added a node); the
-cards' own KVTH0, KU0 and KVSAT (pdks_and_tools.md, the same entry); `delvto` on
-the subcircuit's instance (GF's subcircuits declare none, so ngspice ignores it,
+ledare/sim/spice_writer.py); the grammar that it parses a module's text by
+refuses an M device of a class's models, which would bypass the subcircuit, a
+scale on a card, which only the netlister writes, and any parameter that would
+override what the subcircuit computes of the estimate (`ledare_stress_on`), as
+it refuses every parameter but a cell's own (the entry "Ledare writes the
+external SPICE that ngspice reads, ..."). Where it writes each session's
+netlist, it records the scale on each of the modules' MOSFETs' instances, which
+the plan carries for every stage of an invocation, which an adaptive
+measurement's later stages don't replace (`PreparedInvocation.stressed`), and
+the report keeps (`ChosenStress.scales`, `record_netlisted_stress`), and each
+block's spec test after layout holds it to the choice
+(`reading.estimate_problems`), so that the report says what the sessions
+simulated, at every stage, not what a reconstruction of them would. Those checks
+of the text give early, clear errors; what holds the estimate is what ngspice
+simulated, which each deck of a PDK whose subcircuits take the scale reads back
+from ngspice's state after each seed's analyses, after any command that could
+alter it: every BSIM4 instance that ngspice built, by its flattened name, with
+its model and its w, l, sa, sb, nf, delvto and mulu0 as ngspice has them, by
+ngspice's own listing of them, `show m`, which a patch of ngspice's makes print
+each name whole and each value exactly after `set show_exact`
+(tools/ngspice/README.md, "Patches"; `readback.Shown`, ledare/sim/readback.py),
+so that the list is ngspice's, not Ledare's reading of the text, and of a Monte
+Carlo sample that deals mismatch, then its circuit with every dealt value
+negated (`ledare_sign`, the entry "Mismatch is dealt by device: ..."), as the
+subcircuits add each finger's mismatch to the same delvto and mulu0, so that the
+mean of the two is the stress alone, to rounding, by no mapping of names to
+fingers and no coefficient of the PDK's. A reader holds each instance to
+`stress.shift` for its own w, l, sa and sb at the scale that its session's
+netlist carries, (0, 1) where sa or sb isn't above 0 or nf isn't 1, as the
+subcircuit takes it, within 1e-14 of the size of the terms that give it, as
+ngspice passes each `.param` on as 16 digits of text, which put the buck stage's
+256 extracted fingers within 2.2e-16 of it; it refuses an instance that isn't
+BSIM4's or of a MOSFET class's cell's model, by the model's name without
+ngspice's bin suffix, and a session whose netlist carries several scales; it
+holds ngspice's count of BSIM4 instances, and of those that the stress applies
+to by their sa, sb and nf as ngspice has them, to the MOSFET instances and the
+fingers that the netlister wrote, each module's times the times that the deck
+places it (`spice_writer.Mosfets`, `PreparedSession.mosfets` and `fingers`), so
+that a finger whose sa and sb didn't reach ngspice, of which ngspice's own
+geometry takes no stress, fails; it refuses a value, a mean or a bound that
+isn't finite, as two near the largest double's overflow their mean and its
+bound, and inf > inf would pass them; and it records the scale that ngspice's
+delvto shows, in full: the session's where each finger's delvto is the
+estimate's at it, and none of a finger whose shift at scale 1 is within the
+bound of 0, which every scale gives, as at SA and SB of the reference's
+distance, or of other SA and SB whose OD is the reference's. A deck on such a
+PDK without a source of ngspice's instances is an error, and so is a sample that
+draws its mismatch by the models' own `agauss` rather than dealing it, which no
+read-back can tell from the stress. Planning, as it advances an adaptive
+measurement, and a measurement's reading fail a session that ngspice simulated
+otherwise (`preparation.data_of`), as in-process simulation does (`Simulator`),
+and the report records what every stage's sessions read back
+(`ChosenStress.read_back_*`, `record_read_back`), which the spec test after
+layout holds to the choice: a session that read nothing back, a problem, and a
+scale that ngspice's values show other than the choice's are refused, whatever
+the netlister wrote. sky130A's models take BSIM4's own stress in their cards and
+no scale, so its decks read nothing back. The scale is no part of the circuit,
+but a plan's identity takes the scales that a spec's block and its benches'
+blocks carry, so that a plan prepared at one scale is refused at another
+(ledare/spec/preparation.py). A schematic's netlist gets none, as it gets no sa
+or sb (above). The symmetry check simulates the schematic's operating point on
+both PDKs (ledare/signoff/symmetry/operating_point.py), so it takes neither
+PDK's stress. *Rejected:* the extracted module's text rewritten, each finger's
+gate through a source in series and its instance multiplier times the mobility's
+factor, as a gradient shifts a finger (the multiplier scaled the finger's
+charges and noise with its current, and each source added a node); the cards'
+own KVTH0, KU0 and KVSAT (pdks_and_tools.md, the same entry); `delvto` on the
+subcircuit's instance (GF's subcircuits declare none, so ngspice ignores it,
 ledare/pdk/conformance_test.py); a default scale for an extracted instance that
 no choice reaches, 1 or 0 (it would take an estimate that its block declines, or
 simulate GF's models without the estimate, whatever the block chose, without a
@@ -1248,12 +1249,21 @@ module, ledare/sweep/main.py, sets their variables and only then imports the
 sweep (`threads.run`), as the libraries read them when they load, and its worker
 processes, which it forks, inherit them; without, a folded cascode sweep's
 workers took 47 to 78 threads each in numpy's and scipy's libraries, at a load
-of 62 to 68 on a shared machine (2026-10-31). *Rejected:* tools' default thread
-counts (each would claim the whole machine); larger test sizes or timeouts to
-absorb oversubscription (they don't fix the accounting); the sweep's variables
-in its binary's `env` (they hold `bazel run` alone, not the binary run from
-`bazel-bin`); set in sweep.py's `main` (numpy has loaded by then, with its
-threads).
+of 62 to 68 on a shared machine (2026-10-31). So do the binaries of a block's
+checks whose programs numpy or scipy reaches at run time, which an agent runs by
+hand with `bazel run`, where one took up to 31 threads (!271): the matching and
+symmetry checks', those of the checks that read the electromigration check's
+pool, and the children test's. Each one's main module is its program's
+`<program>_run`, which ledare/threads.bzl's `threads_main` writes from one
+template, and a new such binary is made so; the program keeps its name in its
+usage and errors. A test that calls a program's `main` in its own process, as
+the programs' own tests in ledare do, is held by .bazelrc under `bazel test`
+alone. *Rejected:* tools' default thread counts (each would claim the whole
+machine); larger test sizes or timeouts to absorb oversubscription (they don't
+fix the accounting); the variables in a binary's `env` (they hold `bazel run`
+alone, not the binary run from `bazel-bin`); set in the program's `main` (numpy
+has loaded by then, with its threads); a hand-written main module for each
+check's program, as the sweep's (the same lines a dozen times).
 
 **In-process worker pools share a bounded CPU budget.**
 `parallel_py_test(workers=N)` sets both `LEDARE_WORKERS=N` and the shard's CPU

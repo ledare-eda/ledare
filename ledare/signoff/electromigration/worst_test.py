@@ -11,9 +11,9 @@ import numpy as np
 
 from ledare.layout.cell import Cell
 from ledare.layout.geometry import Rect
+from ledare.layout.indexing import Index
 from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.network import networks
-from ledare.signoff.electromigration.shapes import Index
 from ledare.signoff.electromigration.testing import TECH, TT, contacted, wired
 from ledare.signoff.electromigration.worst import (
     Worst,

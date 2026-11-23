@@ -4,7 +4,7 @@ another PDK's coefficients, as a shift of the finger's threshold and a
 factor of its mobility, which Ledare's copy of the PDK's models writes into
 the subcircuits that wrap its MOSFET models (ledare/pdk/stress_models.py),
 scaled by an instance parameter, `PARAMETER`, which the netlister writes on
-each extracted finger (ledare/sim/netlister.py).
+each extracted finger (ledare/sim/spice_writer.py).
 
 An extracted netlist gives each finger its SA and SB, how far its active
 area runs from its gate's edge on each side (ledare/layout/extraction.py),
@@ -37,7 +37,7 @@ from ledare.circuit import external_spice
 # PDK's models that the estimate is written into: the scale of its
 # coefficients, which the netlister writes on each extracted finger from the
 # block's choice, 1 the estimate's own, 0 a decline's, or the block's own
-# scale, and refuses an extracted finger without (netlister.py,
+# scale, and refuses an extracted finger without (spice_writer.py,
 # `_stress`); the grammar of a module's text refuses it, and every name that
 # begins with it, on a card (external_spice.NETLISTER). Its default, 0,
 # serves a schematic's instances alone, whose sa and sb are 0, where the

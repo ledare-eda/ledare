@@ -320,7 +320,7 @@ def reserved_subcircuit(name: str) -> str | None:
     """Why a subcircuit named `name`, as a `.subckt` card and the X cards of
     its instances name it, isn't what ngspice reads, or None where it is:
     `temper`, `gnd` and `0`, in any case. The grammar refuses a text's, and
-    the netlister every subcircuit's that it writes (netlister.py), as a
+    the netlister every subcircuit's that it writes (spice_writer.py), as a
     probe of every identifier that ngspice 47's parsers give a meaning to
     found these alone in that place."""
     return _SUBCIRCUITS.get(name.lower())

@@ -1,4 +1,4 @@
-"""The electromigration check's command line, the main module of a
+"""The electromigration check's command line, the program of a
 block's `:<block>_<pdk>_electromigration_report` action and of its pool's
 planner (ledare/ledare.bzl):
 
@@ -34,16 +34,14 @@ Bazel's actions do.
 from __future__ import annotations
 
 import argparse
-import importlib
 import os
 import sys
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-from ledare import arguments, parameters
+from ledare import arguments, block_spec
 from ledare import child as child_lib
-from ledare import requirements as requirements_lib
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2
 from ledare.layout.cell import from_library
@@ -52,7 +50,6 @@ from ledare.pdk import check_estimates, estimate_part_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk.electromigration_estimates_listing import ESTIMATES
 from ledare.pdk.pool_estimates_listing import ESTIMATES as PLANNED
-from ledare.schematic.schematic import Generator
 from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.check import measure_target
 from ledare.signoff.electromigration.entering import Measured
@@ -68,50 +65,6 @@ from ledare.signoff.electromigration.simulation import (
 from ledare.spec import preparation, preparation_pb2
 from ledare.spec.conditions import Condition
 from ledare.spec.spec import Spec
-
-
-def _import(reference: str) -> object:
-    module_name, _, attribute = reference.partition(":")
-    return getattr(importlib.import_module(module_name), attribute)
-
-
-def _spec_class(reference: str) -> type[Spec[Any, Any]]:
-    spec_class = _import(reference)
-    if not (isinstance(spec_class, type) and issubclass(spec_class, Spec)):
-        raise TypeError(f"{reference} is not a Spec")
-    return spec_class
-
-
-def _spec(
-    args: argparse.Namespace,
-    pdk: pdk_lib.Pdk,
-    package: circuit_pb2.Package,
-    resolve: Callable[[str], Path],
-) -> Spec[Any, Any]:
-    """The block's spec, with its schematic under test, built from its
-    generator and parameters, which must give the circuit `package`, and
-    with its use's requirements."""
-    generator = _import(args.generator)
-    if not isinstance(generator, Generator):
-        raise TypeError(f"{args.generator} is not a schematic generator")
-    spec_class = _spec_class(args.spec)
-    params = parameters.parse(
-        resolve(args.parameters_file).read_text(),
-        generator.parameters_type,
-        args.parameters_file,
-    )
-    schematic = generator(params, pdk)
-    if schematic.package != package:
-        raise ValueError(
-            f"{args.generator} doesn't build the circuit that was laid out, "
-            f"{package.top}, from {args.parameters_file}"
-        )
-    requirements = requirements_lib.read(
-        spec_class,
-        resolve(args.requirements_file) if args.requirements_file else None,
-        f"{args.spec} on {pdk.name}",
-    )
-    return spec_class(schematic, pdk, params, requirements=requirements)
 
 
 def limits(args: argparse.Namespace, pdk: pdk_lib.Pdk, checked: bool) -> Limits:
@@ -144,7 +97,7 @@ def run_report(args: argparse.Namespace) -> bool:
             f"{args.cells} has the cells of {library.top}, not of {package.top}"
         )
     cell = from_library(library)
-    spec = _spec(args, pdk, package, Path) if args.spec else None
+    spec = block_spec.from_arguments(args, pdk, package)
 
     def simulate(
         spec: Spec[Any, Any], conditions: Sequence[Condition]
@@ -188,7 +141,7 @@ def run_plan(args: argparse.Namespace) -> bool:
     pdk = pdk_lib.load(args.pdk)
     tech = Tech(limits(args, pdk, checked=False).pdk)
     package = circuit_pb2.Package.FromString(Path(args.circuit).read_bytes())
-    spec = _spec(args, pdk, package, Path) if args.spec else None
+    spec = block_spec.from_arguments(args, pdk, package)
     conditions: list[Condition] = []
     if spec is not None:
         try:

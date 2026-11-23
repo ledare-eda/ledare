@@ -270,8 +270,8 @@ def operating_point(
 
     A refusal is a fact of the circuit, not an excusal: the symmetry test
     then has no currents for the drops of the block's matched groups, and
-    fails where a group asks for them unless the block's target says so,
-    `unchecked = {"drops": "why"}`.
+    fails where a group asks for them unless the block's exceptions file
+    says so, `unchecked { check: "drops" why: "..." }`.
 
     `steered` names the input port that the state holds above its mirror
     image, by an input that steers the pair's whole tail through one side,
@@ -403,9 +403,18 @@ def activity(
         ):
 
     A refusal is a fact of the circuit, not an excusal: a block whose spec
-    refuses DC states and activities has nothing that the electromigration
-    and voltage tests read, which fail unless its target says so,
-    `unchecked = {"electromigration": "why", "voltages": "why"}`.
+    refuses DC states and activities has nothing for the electromigration
+    check's pool to simulate, nor for the checks that read it. Its
+    exceptions file says so in the electromigration check's entry alone,
+    `unchecked { check: "electromigration" why: "..." }`, whose opt-out
+    the others follow (`opt_out_follows` in ledare/listing.bzl), an entry
+    of their own refused. A check of the pool fails without that entry
+    only where the block has what it holds, as a MOSFET, and the PDK
+    answers its hazard; and with it where the spec declares a DC state or
+    an activity, again only where the block has what it holds: a check
+    whose subject the block has none of, as the diode bias check's of a
+    block without diodes, takes no exception to the entry either way
+    (signoff/pool_reading.py, `opt_out_problem` and `opt_out_verdict`).
 
     `@activity(steered=...)` names the inputs that the period holds above
     their mirror images, as `operating_point`'s `steered` does for a

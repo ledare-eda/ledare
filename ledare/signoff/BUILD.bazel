@@ -5,6 +5,7 @@ load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:dependency_test.bzl", "no_dependency_test", "no_judging_test")
 load("//ledare:listing.bzl", "CHECKS", "estimates_of", "estimates_planned", "estimates_read_by")
+load("//ledare:threads.bzl", "threads_main")
 load("//ledare/pdk:pdks.bzl", "PDKS")
 load(":heavy.bzl", "HEAVY", "MEASURING")
 
@@ -374,8 +375,7 @@ py_library(
     srcs = ["pool.py"],
     deps = [
         "//ledare:arguments",
-        "//ledare:parameters",
-        "//ledare:requirements",
+        "//ledare:block_spec",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
@@ -383,7 +383,6 @@ py_library(
         "//ledare/pdk:check_estimates",
         "//ledare/pdk:estimate_part_py_pb2",
         "//ledare/pdk:pool_estimates_listed",
-        "//ledare/schematic",
         "//ledare/signoff/electromigration:simulation",
         "//ledare/spec",
         "//ledare/spec:preparation",
@@ -419,7 +418,7 @@ py_library(
 )
 
 # The command line of the check of narrow runs of poly whose DC drop is
-# critical, a guideline, the main module of blocks'
+# critical, a guideline, the program of blocks'
 # `<block>_<pdk>_narrow_poly_report` actions: the poly current check's,
 # given its hazard and Ledare's estimates of its figures.
 py_library(
@@ -434,6 +433,14 @@ py_library(
         "//ledare/signoff/poly_currents",
         "//ledare/signoff/poly_currents:poly_currents_main",
     ],
+)
+
+# Its binaries' main module, which holds BLAS and OpenMP to one thread
+# before it loads, wherever it runs (ledare/threads.bzl).
+threads_main(
+    name = "narrow_poly_main_run",
+    module = "ledare.signoff.narrow_poly_main",
+    program = ":narrow_poly_main",
 )
 
 # The channels' measurement's result (channels.proto).

@@ -153,8 +153,8 @@ that its variants, which may place a child at other sizes, are reported,
 all their shortfalls the parent's.
 
 A block lists the rules that its groups fall short of on purpose
-(`matching` in its target's `known_violations`, in its BUILD file, each
-item a group and a rule, "M1/M2: dummies"). Its check is a build action,
+(`known_violation` entries of `matching` in its target's exceptions file,
+each item a group and a rule, "M1/M2: dummies"). Its check is a build action,
 `:<block>_<pdk>_matching_report` (`report`, the command), which measures
 the layout and writes its MatchingReport, binary, whether or not it
 passes, without what the block lists; and a test, `:<block>_<pdk>_matching`

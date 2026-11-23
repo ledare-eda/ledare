@@ -1,7 +1,7 @@
 """The dummies that a layout's cells report, read from the binary Library
 that the layout's action writes, for the extraction's program (extract.py),
-which so carries neither the cells' code nor the netlister that dummies.py,
-where the dummies are explained, imports."""
+which so carries neither the cells' code nor the SPICE writer that
+dummies.py, where the dummies are explained, imports."""
 
 from __future__ import annotations
 

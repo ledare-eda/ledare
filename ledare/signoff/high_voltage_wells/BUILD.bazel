@@ -2,6 +2,7 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:threads.bzl", "threads_main")
 
 package(default_visibility = ["//ledare:users"])
 
@@ -47,7 +48,7 @@ py_library(
     ],
 )
 
-# The high-voltage wells' check's command line, the main module of blocks'
+# The high-voltage wells' check's command line, the program of blocks'
 # `<block>_<pdk>_high_voltage_wells_report` actions.
 py_library(
     name = "high_voltage_wells_main",
@@ -59,6 +60,14 @@ py_library(
         "//ledare/signoff:pool",
         "//ledare/signoff/electromigration:simulation",
     ],
+)
+
+# Its binaries' main module, which holds BLAS and OpenMP to one thread
+# before it loads, wherever it runs (ledare/threads.bzl).
+threads_main(
+    name = "high_voltage_wells_main_run",
+    module = "ledare.signoff.high_voltage_wells.high_voltage_wells_main",
+    program = ":high_voltage_wells_main",
 )
 
 # The high-voltage wells' test's verdict on its check's report, apart from

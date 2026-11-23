@@ -2,6 +2,7 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:threads.bzl", "threads_main")
 
 package(default_visibility = ["//ledare:users"])
 
@@ -162,7 +163,7 @@ py_library(
     ],
 )
 
-# The check's command line, the main module of blocks'
+# The check's command line, the program of blocks'
 # `<block>_<pdk>_electromigration_report` actions and of their pools'
 # planners (see `_layout_checks` in ledare/ledare.bzl).
 py_library(
@@ -173,9 +174,8 @@ py_library(
         ":electromigration",
         ":electromigration_report_py_pb2",
         "//ledare:arguments",
+        "//ledare:block_spec",
         "//ledare:child",
-        "//ledare:parameters",
-        "//ledare:requirements",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
@@ -184,13 +184,20 @@ py_library(
         "//ledare/pdk:electromigration_estimates_listed",
         "//ledare/pdk:estimate_part_py_pb2",
         "//ledare/pdk:pool_estimates_listed",
-        "//ledare/schematic",
         "//ledare/spec",
         "//ledare/spec:preparation",
         "//ledare/spec:preparation_py_pb2",
         "//tools/python:protobuf",
         "@rules_python//python/runfiles",
     ],
+)
+
+# Its binaries' main module, which holds BLAS and OpenMP to one thread
+# before it loads, wherever it runs (ledare/threads.bzl).
+threads_main(
+    name = "main_run",
+    module = "ledare.signoff.electromigration.main",
+    program = ":main",
 )
 
 proto_library(

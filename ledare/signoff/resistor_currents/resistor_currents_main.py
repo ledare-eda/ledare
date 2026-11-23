@@ -1,4 +1,4 @@
-"""The resistor current check's command line, the main module of a block's
+"""The resistor current check's command line, the program of a block's
 `:<block>_<pdk>_resistor_currents_report` action (ledare/ledare.bzl):
 
     resistor_currents report --circuit=<path> --pdk=sky130A --block=<label>

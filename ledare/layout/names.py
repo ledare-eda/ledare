@@ -54,6 +54,16 @@ def inside(instance: str, name: str) -> str:
     return f"X{instance}.{name}"
 
 
+def flat_name(path: str, name: str) -> str:
+    """The name in a flat netlist of net or device `name` of the cell placed
+    at `path`, a path of instances as `Cell.flat` names it ("X1/X3"; "" for
+    the top's own): `inside` over each instance, "XX1.XX3.M1". Reports name
+    it by its path, "X1/X3/M1", which reads better."""
+    for instance in reversed(path.split("/") if path else []):
+        name = inside(instance, name)
+    return name
+
+
 class NamesError(ValueError):
     """An extracted netlist doesn't name its nets as the schematic does."""
 

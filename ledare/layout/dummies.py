@@ -34,7 +34,7 @@ from ledare.circuit import circuit_pb2
 from ledare.layout import turned as turned_lib
 from ledare.layout.cell import Cell
 from ledare.pdk import pdk_pb2
-from ledare.sim import netlister
+from ledare.sim import spice_writer
 
 # Each module's dummies, by the module's name: its cell's.
 ByModule = Mapping[str, Sequence[circuit_pb2.Device]]
@@ -96,4 +96,4 @@ def netlist(
     """The reference netlist that LVS compares a layout with: every module
     of `package` as a subcircuit, with its cell's `dummies` and its turned
     capacitors (see `drawn`)."""
-    return netlister.subcircuits(drawn(package, dummies, turned), pdk)
+    return spice_writer.subcircuits(drawn(package, dummies, turned), pdk)

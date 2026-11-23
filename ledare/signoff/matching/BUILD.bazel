@@ -2,6 +2,7 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:threads.bzl", "threads_main")
 
 package(default_visibility = ["//ledare:users"])
 
@@ -138,6 +139,14 @@ py_library(
         "//tools/python:protobuf",
         "@rules_python//python/runfiles",
     ],
+)
+
+# Its binaries' main module, which holds BLAS and OpenMP to one thread
+# before it loads, wherever it runs (ledare/threads.bzl).
+threads_main(
+    name = "matching_run",
+    module = "ledare.signoff.matching.matching",
+    program = ":matching",
 )
 
 # Each rule of matching, on a layout that passes it and one that fails it.

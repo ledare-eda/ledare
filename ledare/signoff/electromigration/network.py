@@ -51,6 +51,7 @@ from scipy import sparse
 from ledare.layout.cell import Cell, Pin, Shape
 from ledare.layout.geometry import Rect
 from ledare.layout.geometry import regions as touching
+from ledare.layout.indexing import Index, Sets
 from ledare.layout.tech import NODE_LAYERS, Resistances, Tech
 from ledare.signoff.electromigration.mesh import (
     MESH_ASPECT,
@@ -63,8 +64,6 @@ from ledare.signoff.electromigration.mesh import (
 from ledare.signoff.electromigration.shapes import (
     ElectromigrationError,
     Face,
-    Index,
-    Sets,
     plates,
     regions,
 )
@@ -394,7 +393,9 @@ class _Builder:
         """The meshes of wire layer `layer`'s pieces near `rect`, with the
         node of each one's first cell."""
         meshes = self.meshes.get(layer, [])
-        return [meshes[k] for k in self.where[layer].near(rect)] if meshes else []
+        return (
+            [meshes[k] for k in sorted(self.where[layer].near(rect))] if meshes else []
+        )
 
     def _at(self, layer: str, x: float, y: float) -> list[int]:
         """The nodes of the cells of wire layer `layer`'s meshes whose closed
@@ -508,7 +509,7 @@ class _Builder:
         return [
             j
             for layer in layers
-            for j in self.index[layer].near(rect)
+            for j in sorted(self.index[layer].near(rect))
             if self.shapes[j].rect.overlaps(rect)
         ]
 
@@ -558,7 +559,7 @@ class _Builder:
             for k in ks:
                 index.add(k, self.shapes[k].rect)
             for k in ks:
-                for other in index.near(self.shapes[k].rect.grown(gap)):
+                for other in sorted(index.near(self.shapes[k].rect.grown(gap))):
                     if (
                         other > k
                         and self.shapes[k].rect.distance(self.shapes[other].rect) <= gap

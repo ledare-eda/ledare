@@ -3,13 +3,11 @@ others as one, at every level (`Flat`, `cells`); its diffusion, tap and
 poly regions, where devices' currents enter between their contacts
 (`regions`); and where each MIM capacitor's current enters its plates
 (`plates`, `Face`). With the error that the check's parts raise for what
-they can't measure as it is, and the index and the disjoint sets with
-which they find and join shapes."""
+they can't measure as it is."""
 
 from __future__ import annotations
 
-from collections import defaultdict
-from collections.abc import Iterator, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from ledare.circuit import circuit_pb2
@@ -21,57 +19,6 @@ from ledare.layout.tech import Tech
 
 class ElectromigrationError(ValueError):
     """A layout, a use or a target that the check can't measure as it is."""
-
-
-# The size of the squares that the index sorts shapes into, in nm.
-_BUCKET = 2000
-
-
-class Index:
-    """Shapes by the squares of a grid that they overlap."""
-
-    def __init__(self) -> None:
-        self._buckets: dict[tuple[int, int], list[int]] = defaultdict(list)
-
-    @staticmethod
-    def _squares(rect: Rect) -> Iterator[tuple[int, int]]:
-        for i in range(rect.x0 // _BUCKET, rect.x1 // _BUCKET + 1):
-            for j in range(rect.y0 // _BUCKET, rect.y1 // _BUCKET + 1):
-                yield i, j
-
-    def add(self, index: int, rect: Rect) -> None:
-        for square in self._squares(rect):
-            self._buckets[square].append(index)
-
-    def near(self, rect: Rect) -> list[int]:
-        found: set[int] = set()
-        for square in self._squares(rect):
-            found.update(self._buckets.get(square, ()))
-        return sorted(found)
-
-
-class Sets:
-    """Disjoint sets of integers, which grow as they are asked of."""
-
-    def __init__(self) -> None:
-        self._parent: list[int] = []
-
-    def new(self) -> int:
-        self._parent.append(len(self._parent))
-        return len(self._parent) - 1
-
-    def find(self, i: int) -> int:
-        root = i
-        while self._parent[root] != root:
-            root = self._parent[root]
-        while self._parent[i] != root:
-            self._parent[i], i = root, self._parent[i]
-        return root
-
-    def union(self, a: int, b: int) -> None:
-        a, b = self.find(a), self.find(b)
-        if a != b:
-            self._parent[max(a, b)] = min(a, b)
 
 
 @dataclass(frozen=True)

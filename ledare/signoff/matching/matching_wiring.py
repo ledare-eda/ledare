@@ -159,14 +159,6 @@ def compared_terminals(kind: circuit_devices.Kind) -> tuple[str, ...]:
     return tuple(t for t in facts.terminals if t != facts.body)
 
 
-def flat_name(path: str, name: str) -> str:
-    """Device `name` of the cell placed at `path` ("X1/X3"), as the flat
-    netlist of the top module names it, and the inlets do: "XX1.XX3.M1"."""
-    for instance in reversed(path.split("/") if path else []):
-        name = names.inside(instance, name)
-    return name
-
-
 def shared(
     terminals: Mapping[str, Mapping[str, str]],
 ) -> list[tuple[str, tuple[str, ...]]]:
@@ -344,7 +336,7 @@ def same_wiring(
     share, by their module's name for it, so that a placed block's group
     is compared with itself in its own cell (matching.py's `_adds`);
     `unit` names a member's units in words ("finger")."""
-    flat = {flat_name(path, m): m for m in terminals}
+    flat = {names.flat_name(path, m): m for m in terminals}
     inlets = wiring.inlets
     worst: tuple[float, str] = (-1.0, "")
     spreads: Parts = {}

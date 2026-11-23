@@ -1,4 +1,4 @@
-"""The hot carrier check's command line, the main module of a block's
+"""The hot carrier check's command line, the program of a block's
 `:<block>_<pdk>_hot_carriers_report` action and the planner of its pool of
 channels, `:<block>_<pdk>_hot_carriers_simulations` (ledare/ledare.bzl):
 
@@ -37,7 +37,6 @@ check's program plans its own, at the same conditions.
 from __future__ import annotations
 
 import argparse
-import importlib
 import os
 import sys
 import tempfile
@@ -45,15 +44,13 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
-from ledare import arguments, parameters
-from ledare import requirements as requirements_lib
+from ledare import arguments, block_spec
 from ledare.circuit import circuit_pb2
 from ledare.layout.tech import Tech
 from ledare.pdk import check_estimates, estimates_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
 from ledare.pdk.hot_carriers_estimates_listing import ESTIMATES
-from ledare.schematic.schematic import Generator
 from ledare.signoff import channels, pool
 from ledare.signoff.channels import Channels
 from ledare.signoff.electromigration.at import At
@@ -172,45 +169,6 @@ def _channel_pool(argv: Sequence[str]) -> tuple[list[str], pool.Simulations | No
     return rest, pool.Simulations(planned, results)
 
 
-def _import(reference: str) -> object:
-    module_name, _, attribute = reference.partition(":")
-    return getattr(importlib.import_module(module_name), attribute)
-
-
-def _spec(
-    args: argparse.Namespace, pdk: pdk_lib.Pdk, package: circuit_pb2.Package
-) -> Spec[Any, Any] | None:
-    """The block's spec, with its schematic under test, built from its
-    generator and parameters, which must give the circuit `package`, and
-    with its use's requirements, as the electromigration check's planner
-    builds it; None for a block without one."""
-    if not args.spec:
-        return None
-    generator = _import(args.generator)
-    if not isinstance(generator, Generator):
-        raise TypeError(f"{args.generator} is not a schematic generator")
-    spec_class = _import(args.spec)
-    if not (isinstance(spec_class, type) and issubclass(spec_class, Spec)):
-        raise TypeError(f"{args.spec} is not a Spec")
-    params = parameters.parse(
-        Path(args.parameters_file).read_text(),
-        generator.parameters_type,
-        args.parameters_file,
-    )
-    schematic = generator(params, pdk)
-    if schematic.package != package:
-        raise ValueError(
-            f"{args.generator} doesn't build the circuit that was laid out, "
-            f"{package.top}, from {args.parameters_file}"
-        )
-    requirements = requirements_lib.read(
-        spec_class,
-        Path(args.requirements_file) if args.requirements_file else None,
-        f"{args.spec} on {pdk.name}",
-    )
-    return spec_class(schematic, pdk, params, requirements=requirements)
-
-
 def plan(argv: Sequence[str]) -> int:
     """Plans the pool of channels: each activity's transient at each
     condition of the electromigration check's pool, or none where the
@@ -236,7 +194,7 @@ def plan(argv: Sequence[str]) -> int:
     args = arguments.parse(parser, argv)
     pdk = pdk_lib.load(args.pdk)
     package = circuit_pb2.Package.FromString(Path(args.circuit).read_bytes())
-    spec = _spec(args, pdk, package)
+    spec = block_spec.from_arguments(args, pdk, package)
     conditions: list[Condition] = []
     if spec is not None:
         try:

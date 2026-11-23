@@ -23,7 +23,6 @@ from ledare.signoff.electromigration.entering import (
     Inlets,
     Waveforms,
     _draws,
-    _flat_name,
     _nearest_tap,
     _strips,
     entering,
@@ -536,6 +535,40 @@ class EnteringTest(unittest.TestCase):
             {"t"},
         )
 
+    def test_a_placed_fingers_current_enters_its_own_diffusion(self) -> None:
+        """A placed block's finger lets its source's current into its own
+        cell's diffusion beside its channel, the one by which its source's
+        net is recognised (`Finger.source_diffusion`), though the parent
+        draws diffusion of the same net beside the channel too, apart from
+        it and first among the shapes flat."""
+        core = GF180.device_class("core")
+        inner = Netlist()
+        inner.add("MA", core.nmos(w=400, l=500), d="y", g="a", s="vss", b="vss")
+        child = inner.build("one", [inout(net) for net in inner.nets])
+        outer = Netlist()
+        outer.add("X1", child, a="a", y="y", vss="vss")
+        parent = outer.build("two", [inout(net) for net in outer.nets])
+        drawn = Cell(child.name)
+        drawn.add("diff", Rect(0, 0, 600, 150), "vss")
+        drawn.add("diff", Rect(600, 0, 1100, 400))
+        drawn.add("diff", Rect(1100, 0, 1700, 400), "y")
+        drawn.add("poly", Rect(600, -300, 1100, 700), "a")
+        drawn.freeze()
+        cell = Cell(parent.name)
+        # Beside the channel's left edge above the child's own source
+        # diffusion, and apart from it.
+        cell.add("diff", Rect(0, 250, 600, 400), "vss")
+        cell.place("X1", drawn)
+        cell.freeze()
+        found = entering(
+            cell, parent.package, TECH, {"XX1.MA": {"s": MA, "d": -MA}}
+        ).amperes
+        shapes = Flat.of(cell, parent.package).cell.shapes
+        fed = {(shapes[k].rect, round(float(a) / MA, 9)) for k, a in found.items() if a}
+        self.assertEqual(
+            fed, {(Rect(0, 0, 600, 150), -1.0), (Rect(1100, 0, 1700, 400), 1.0)}
+        )
+
     def test_a_diodes_current_enters_at_its_diffusion_and_its_tap(self) -> None:
         """An N+ diode's current enters its cathode's net at its diffusion,
         and its anode's, the substrate's, at its tap; in a child's cell, at
@@ -677,10 +710,6 @@ class PartsTest(unittest.TestCase):
         self.assertTrue(_draws([np.array([0.0, -1e-12, 0.0])]))
         self.assertFalse(_draws([9.99e-13, np.array([0.0, -9.99e-13])]))
         self.assertFalse(_draws([]))
-
-    def test_a_placed_devices_flat_name(self) -> None:
-        self.assertEqual(_flat_name("X1/X3", "M1"), "XX1.XX3.M1")
-        self.assertEqual(_flat_name("", "M1"), "M1")
 
     def test_the_tap_nearest_a_finger_or_strip(self) -> None:
         """The nearest of a net's taps, the first of those as near; none

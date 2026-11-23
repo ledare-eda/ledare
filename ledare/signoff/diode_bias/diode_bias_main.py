@@ -1,4 +1,4 @@
-"""The diode bias check's command line, the main module of a block's
+"""The diode bias check's command line, the program of a block's
 `:<block>_<pdk>_diode_bias_report` action (ledare/ledare.bzl):
 
     diode_bias report --circuit=<path> --pdk=sky130A --block=<label>

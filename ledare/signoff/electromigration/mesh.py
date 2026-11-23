@@ -22,7 +22,7 @@ import numpy as np
 import numpy.typing as npt
 
 from ledare.layout.geometry import Rect
-from ledare.signoff.electromigration.shapes import Index
+from ledare.layout.indexing import Index
 
 # The axis of a grid line of a layer's mesh: "x" for a line x = const,
 # which the current along x crosses; "y" for a line y = const.
@@ -224,7 +224,7 @@ def narrow_corners(rects: Sequence[Rect]) -> Iterator[tuple[Rect, Rect, Rect]]:
     for k, rect in enumerate(rects):
         index.add(k, rect)
     for k, a in enumerate(rects):
-        for j in index.near(a):
+        for j in sorted(index.near(a)):
             if j <= k:
                 continue
             b = rects[j]

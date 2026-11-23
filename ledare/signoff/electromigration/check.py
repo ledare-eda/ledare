@@ -63,14 +63,6 @@ class DifferentialInput(NamedTuple):
     on_image: tuple[tuple[str, str], ...]
 
 
-def _flat(path: Sequence[str], name: str) -> str:
-    """Device `name` of the block placed at `path`, instance by instance,
-    as the top module's flat netlist names it (`names.inside`)."""
-    for instance in reversed(path):
-        name = names.inside(instance, name)
-    return name
-
-
 def _coupled(
     modules: Mapping[str, circuit_pb2.Module],
     name: str,
@@ -117,7 +109,9 @@ def _coupled(
         (source,) = shared
         for device, mosfet in ((x, one), (y, other)):
             drain = "s" if mosfet.d == source else "d"
-            (on_a if mosfet.g == a else on_b).append((_flat(path, device), drain))
+            (on_a if mosfet.g == a else on_b).append(
+                (names.flat_name("/".join(path), device), drain)
+            )
     for instance in module.netlist.instances:
         if instance.name in partners:
             continue

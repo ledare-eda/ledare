@@ -8,6 +8,7 @@ load(":dependency_test.bzl", "judging_libraries")
 load(":layout_file_bzl_test.bzl", "layout_file_bzl_test_suite")
 load(":listing_bzl_test.bzl", "listing_bzl_test_suite")
 load(":parallel.bzl", "parallel_py_test")
+load(":threads.bzl", "threads_main")
 load(":users.bzl", "USERS")
 
 package(default_visibility = ["//ledare:users"])
@@ -308,6 +309,50 @@ layout_file_bzl_test_suite(name = "layout_file_bzl")
 # `ledare_variant` (block_attributes_bzl_test.bzl).
 block_attributes_bzl_test_suite(name = "block_attributes_bzl")
 
+# What a reference, "module:attribute", names, as the build names a
+# block's code to its actions' programs: no dependency, so that a layout
+# action's program, which carries no spec library, calls it too.
+py_library(
+    name = "importing",
+    srcs = ["importing.py"],
+)
+
+# A block's spec, built from the references and the files that a check's
+# action names, by the programs of the checks that build one.
+py_library(
+    name = "block_spec",
+    srcs = ["block_spec.py"],
+    deps = [
+        ":child",
+        ":importing",
+        ":parameters",
+        ":requirements",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk",
+        "//ledare/spec",
+    ],
+)
+
+py_test(
+    name = "block_spec_test",
+    size = "small",
+    srcs = ["block_spec_test.py"],
+    deps = [
+        ":block_spec",
+        ":child",
+        ":importing",
+        ":requirements_test_py_pb2",
+        ":units",
+        ":units_py_pb2",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:sky130A_descriptor",
+        "//ledare/schematic",
+        "//ledare/spec",
+        "//tools/python:protobuf",
+    ],
+)
+
 # A parent's child, as BUILD passes it to the merger and the children test.
 # Its use, which the children test alone reads, is children.py's, so that
 # what reads a child alone, as a stick or procedural layout's drawing does,
@@ -316,6 +361,7 @@ py_library(
     name = "child",
     srcs = ["child.py"],
     deps = [
+        ":importing",
         ":parameters",
         "//ledare/schematic",
         "//tools/python:protobuf",
@@ -426,6 +472,7 @@ py_library(
     srcs = ["children.py"],
     deps = [
         ":arguments",
+        ":block_spec",
         ":child",
         ":listing",
         ":parameters",
@@ -439,6 +486,14 @@ py_library(
         "//tools/python:protobuf",
         "@rules_python//python/runfiles",
     ],
+)
+
+# Its binaries' main module, which holds BLAS and OpenMP to one thread
+# before it loads, wherever it runs (ledare/threads.bzl).
+threads_main(
+    name = "children_run",
+    module = "ledare.children",
+    program = ":children",
 )
 
 py_test(
@@ -515,15 +570,36 @@ py_library(
     srcs = ["threads.py"],
 )
 
+# The program that threads_test runs, and its main module, which
+# `threads_main` writes.
+py_library(
+    name = "threads_fixture",
+    testonly = True,
+    srcs = ["threads_fixture.py"],
+    deps = [
+        ":threads",
+        "@pypi//numpy",
+        "@pypi//psutil",
+        "@pypi//scipy",
+    ],
+)
+
+threads_main(
+    name = "threads_fixture_run",
+    testonly = True,
+    module = "ledare.threads_fixture",
+    program = ":threads_fixture",
+)
+
 py_test(
     name = "threads_test",
     size = "small",
     srcs = ["threads_test.py"],
     deps = [
         ":threads",
+        ":threads_fixture",
+        ":threads_fixture_run",
         "@pypi//numpy",
-        "@pypi//psutil",
-        "@pypi//scipy",
     ],
 )
 

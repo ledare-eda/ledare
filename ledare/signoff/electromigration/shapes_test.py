@@ -1,6 +1,6 @@
-"""Tests shapes.py: the index and the disjoint sets that the check's parts
-share; a cell that places others, flat, and the cells that it places; a
-cell's diffusion, tap and poly regions; and its capacitors' plates."""
+"""Tests shapes.py: a cell that places others, flat, and the cells that it
+places; a cell's diffusion, tap and poly regions; and its capacitors'
+plates."""
 
 from __future__ import annotations
 
@@ -13,40 +13,10 @@ from ledare.signoff.electromigration.shapes import (
     ElectromigrationError,
     Face,
     Flat,
-    Index,
-    Sets,
     plates,
     regions,
 )
 from ledare.signoff.electromigration.testing import GF180, TECH, chain, drawn_chain
-
-
-class IndexTest(unittest.TestCase):
-    """The index of rectangles by the squares of a grid, and the disjoint
-    sets."""
-
-    def test_near_finds_the_rectangles_that_share_a_square(self) -> None:
-        """What it finds near a rectangle is each that shares a square of
-        the grid, 2 um a side, with it, overlapping or not, each once and in
-        their order."""
-        index = Index()
-        index.add(0, Rect(0, 0, 100, 100))
-        index.add(1, Rect(5000, 5000, 5100, 5100))
-        # Over the corner of four squares.
-        index.add(2, Rect(1900, 1900, 2100, 2100))
-        self.assertEqual(index.near(Rect(0, 0, 10, 10)), [0, 2])
-        self.assertEqual(index.near(Rect(2050, 2050, 2060, 2060)), [2])
-        self.assertEqual(index.near(Rect(0, 0, 6000, 6000)), [0, 1, 2])
-        self.assertEqual(index.near(Rect(9000, 9000, 9100, 9100)), [])
-
-    def test_sets_join_at_their_least_member(self) -> None:
-        sets = Sets()
-        self.assertEqual([sets.new() for _ in range(4)], [0, 1, 2, 3])
-        sets.union(3, 1)
-        self.assertEqual([sets.find(i) for i in range(4)], [0, 1, 2, 1])
-        sets.union(2, 3)
-        sets.union(0, 2)
-        self.assertEqual([sets.find(i) for i in range(4)], [0, 0, 0, 0])
 
 
 class RegionsTest(unittest.TestCase):

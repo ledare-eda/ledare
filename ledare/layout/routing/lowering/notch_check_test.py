@@ -17,7 +17,7 @@ from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdks
 from ledare.signoff.drc import drc_check
 from ledare.signoff.lvs import lvs_check
-from ledare.sim import netlister
+from ledare.sim import spice_writer
 
 PDK = MAGIC = NETGEN = ""
 
@@ -40,7 +40,7 @@ class NotchCheckTest(unittest.TestCase):
         drawing = directory / "layout.gds"
         spice = directory / "schematic.spice"
         gds.write(case.cell, Tech(pdk), drawing)
-        spice.write_text(netlister.subcircuits(case.block.package, pdk.descriptor))
+        spice.write_text(spice_writer.subcircuits(case.block.package, pdk.descriptor))
         drc = drc_check.drc_report(pdk, drawing, directory / "drc")
         self.assertEqual(drc.violations, 0, drc)
         lvs = lvs_check.lvs_report(

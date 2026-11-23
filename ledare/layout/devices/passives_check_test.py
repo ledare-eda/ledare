@@ -27,7 +27,7 @@ from ledare.quantity.quantity import value_in
 from ledare.schematic.schematic import Block, Netlist, ground, inout
 from ledare.signoff.drc import drc_check
 from ledare.signoff.lvs import lvs_check
-from ledare.sim import netlister
+from ledare.sim import spice_writer
 from ledare.tests.passives_fixture import testing as passives
 from ledare.tests.passives_fixture.two_diodes import two_diodes
 
@@ -107,7 +107,7 @@ class PassivesCheckTest(unittest.TestCase):
         path = directory / f"{name}.gds"
         gds.write(cell, Tech(self.pdk), path)
         spice = directory / f"{name}.spice"
-        spice.write_text(netlister.subcircuits(block.package, self.pdk.descriptor))
+        spice.write_text(spice_writer.subcircuits(block.package, self.pdk.descriptor))
         drc = drc_check.drc_report(self.pdk, path, directory / "drc")
         self.assertEqual(drc.violations, 0, f"{name}: {drc}")
         lvs = lvs_check.lvs_report(
@@ -298,7 +298,7 @@ class PassivesCheckTest(unittest.TestCase):
         netlist of `block` writes, in its units."""
         (written,) = [
             _sizes(line)
-            for line in netlister.subcircuits(block.package, self.pdk.descriptor)
+            for line in spice_writer.subcircuits(block.package, self.pdk.descriptor)
             .lower()
             .splitlines()
             if cell in line

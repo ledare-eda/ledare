@@ -1,6 +1,6 @@
 """The command line of the check of the current per um of a resistor's
 width that the PDK prefers, a guideline (`Signoff.preferred_resistor_currents`,
-SKY130's "preferred use" of res_high_po), the main module of a block's
+SKY130's "preferred use" of res_high_po), the program of a block's
 `:<block>_<pdk>_preferred_resistor_currents_report` action
 (ledare/ledare.bzl): the resistor current check's program,
 resistor_currents_main.py, of the same arguments, its function given this

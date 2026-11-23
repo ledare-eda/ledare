@@ -1117,13 +1117,14 @@ tests.** eda.py runs batch Magic, Magic's extraction for LVS and netgen, and
 imports neither gdstk nor numpy; extraction.py flattens the GDS with gdstk,
 extracts it with parasitics and names its nets (`extract_parasitics`);
 signoff/lvs/lvs_check.py writes LVS's report (`lvs_report`); and verified.py
-runs both (`extract_verified`) with the schematic, the netlister and the
+runs both (`extract_verified`) with the schematic, the SPICE writer and the
 dummies, which neither action uses. The extraction's program reads the dummies
 that the cells report through reported_dummies.py (`of_library`), which needs
-neither the cells' code nor the netlister that dummies.py imports. So LVS's
+neither the cells' code nor the SPICE writer that dummies.py imports
+(sim/spice_writer.py, which the netlister writes its modules with). So LVS's
 program (signoff/lvs/lvs.py) carries neither gdstk, numpy, the schematic and its
-drawing's parser, the netlister nor the cells' code, and the extraction's
-(extract.py) neither the netlister nor the cells' code: an edit of the
+drawing's parser, the SPICE writer nor the cells' code, and the extraction's
+(extract.py) neither the SPICE writer nor the cells' code: an edit of the
 netlister, the mismatch or the cells' code reruns no LVS or extraction action,
 and one of the schematic's code no LVS, and each starts faster (the merge
 request that made the change measured them). `//ledare/layout:lvs_imports_test`

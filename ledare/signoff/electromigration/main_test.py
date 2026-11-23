@@ -1,8 +1,8 @@
 """Tests main.py: the check's command line, on the inverter of Ledare's
-own, from files as a target's are: the block's spec built from its
-generator, parameters and requirements, the report action, with the test
-of a target that opts out (ledare/signoff/reading.py's), and its pool's
-plan."""
+own, from files as a target's are (ledare/block_spec_test.py tests the
+block's spec built from its generator, parameters and requirements): the
+report action, with the test of a target that opts out
+(ledare/signoff/reading.py's), and its pool's plan."""
 
 from __future__ import annotations
 
@@ -21,14 +21,8 @@ from ledare import exceptions_pb2, units
 from ledare.layout.tech import Tech, TechError
 from ledare.pdk import pdk as pdk_lib
 from ledare.signoff import reading, verification_pb2
-from ledare.signoff.electromigration.main import _spec, _spec_class, limits, main
-from ledare.signoff.electromigration.testing import (
-    GF180,
-    BiasedSpec,
-    drawn_inverter,
-    inverter,
-    lifetime,
-)
+from ledare.signoff.electromigration.main import limits, main
+from ledare.signoff.electromigration.testing import drawn_inverter, lifetime
 from ledare.signoff.electromigration.testing_pb2 import Use
 from ledare.spec import preparation_pb2
 
@@ -62,42 +56,6 @@ class _Files:
             f"--parameters-file={self.parameters}",
             f"--requirements-file={self.requirements}",
         ]
-
-
-class SpecTest(unittest.TestCase):
-    """The block's spec, from the files that its target names."""
-
-    def setUp(self) -> None:
-        self.files = _Files(Path(tempfile.mkdtemp()))
-
-    def _args(self, generator: str, spec: str) -> argparse.Namespace:
-        return argparse.Namespace(
-            generator=f"{_TESTING}:{generator}",
-            spec=f"{_TESTING}:{spec}",
-            parameters_file=str(self.files.parameters),
-            requirements_file=str(self.files.requirements),
-        )
-
-    def test_the_blocks_spec_from_its_files(self) -> None:
-        package = inverter(units.um(2), GF180).package
-        spec = _spec(self._args("inverter", "BiasedSpec"), GF180, package, Path)
-        self.assertIsInstance(spec, BiasedSpec)
-        self.assertEqual(spec.dut.package, package)
-        self.assertEqual(spec.requirements, Use(lifetime=lifetime()))
-
-    def test_what_it_refuses(self) -> None:
-        """A generator that doesn't build the circuit that was laid out, a
-        generator that isn't one, and a spec that isn't one."""
-        wider = inverter(units.um(3), GF180).package
-        with self.assertRaisesRegex(
-            ValueError, "doesn't build the circuit that was laid out"
-        ):
-            _spec(self._args("inverter", "BiasedSpec"), GF180, wider, Path)
-        package = inverter(units.um(2), GF180).package
-        with self.assertRaisesRegex(TypeError, "is not a schematic generator"):
-            _spec(self._args("BiasedSpec", "BiasedSpec"), GF180, package, Path)
-        with self.assertRaisesRegex(TypeError, f"{_TESTING}:inverter is not a Spec"):
-            _spec_class(f"{_TESTING}:inverter")
 
 
 class CommandTest(unittest.TestCase):

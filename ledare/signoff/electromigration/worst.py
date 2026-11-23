@@ -16,11 +16,11 @@ import numpy as np
 import numpy.typing as npt
 
 from ledare.layout.geometry import Rect
+from ledare.layout.indexing import Index, Sets
 from ledare.signoff.electromigration import electromigration_report_pb2
 from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.mesh import Axis
 from ledare.signoff.electromigration.network import Network
-from ledare.signoff.electromigration.shapes import Index, Sets
 
 
 @dataclass
@@ -248,7 +248,7 @@ def _covered(
     )
     clipped = [
         (max(r.x0, x0), max(r.y0, y0), min(r.x1, x1), min(r.y1, y1))
-        for r in (rects[k] for k in near)
+        for r in (rects[k] for k in sorted(near))
         if r.x0 < x1 and x0 < r.x1 and r.y0 < y1 and y0 < r.y1
     ]
     xs = sorted({x0, x1, *(c[0] for c in clipped), *(c[2] for c in clipped)})

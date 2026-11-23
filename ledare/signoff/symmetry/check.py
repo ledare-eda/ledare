@@ -1,4 +1,4 @@
-"""The symmetry check of a block's layout: the main module of its report
+"""The symmetry check of a block's layout: the program of its report
 action and of its pool's planner.
 
     check symmetry-report --extracted=<path> --circuit=<path> --pdk=gf180mcuD
@@ -35,22 +35,17 @@ measures, `symmetry_report`, is a sweep's too.
 from __future__ import annotations
 
 import argparse
-import importlib
 import os
 import sys
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
-from python.runfiles import runfiles
-
-from ledare import arguments, parameters
-from ledare import requirements as requirements_lib
+from ledare import arguments, block_spec
 from ledare.circuit import circuit_pb2, external_spice
 from ledare.layout import eda, extracted_marks
 from ledare.pdk import estimate_part_pb2, mismatch_estimates
 from ledare.pdk import estimates as estimates_lib
 from ledare.pdk import pdk as pdk_lib
-from ledare.schematic.schematic import Generator
 from ledare.signoff.symmetry import (
     calibration,
     mirror,
@@ -59,14 +54,6 @@ from ledare.signoff.symmetry import (
 )
 from ledare.spec import preparation, preparation_pb2
 from ledare.spec.spec import Spec, no_operating_point_reason, typical_state
-
-
-def _runfile(path: str) -> Path:
-    files = runfiles.Create()
-    located = files.Rlocation(path) if files is not None else None
-    if located is None or not Path(located).exists():
-        raise FileNotFoundError(f"{path} is not in the runfiles")
-    return Path(located)
 
 
 def symmetry_report(
@@ -163,52 +150,6 @@ def _member_comparison(
     )
 
 
-def _import(reference: str) -> object:
-    module_name, _, attribute = reference.partition(":")
-    return getattr(importlib.import_module(module_name), attribute)
-
-
-def _spec_class(args: argparse.Namespace) -> type[Spec]:
-    """The block's spec's class, `--spec`."""
-    spec_class = _import(args.spec)
-    if not (isinstance(spec_class, type) and issubclass(spec_class, Spec)):
-        raise TypeError(f"{args.spec} is not a Spec")
-    return spec_class
-
-
-def _spec(
-    args: argparse.Namespace,
-    pdk: pdk_lib.Pdk,
-    package: circuit_pb2.Package,
-    resolve: Callable[[str], Path] = _runfile,
-) -> Spec:
-    """The block's spec, with its schematic under test, built from its
-    generator and parameters, which must give the circuit `package`, and
-    with its use's requirements, from `--requirements-file` (without one,
-    as `Spec` has them when given none)."""
-    generator = _import(args.generator)
-    spec_class = _spec_class(args)
-    if not isinstance(generator, Generator):
-        raise TypeError(f"{args.generator} is not a schematic generator")
-    params = parameters.parse(
-        resolve(args.parameters_file).read_text(),
-        generator.parameters_type,
-        args.parameters_file,
-    )
-    schematic = generator(params, pdk)
-    if schematic.package != package:
-        raise ValueError(
-            f"{args.generator} doesn't build the circuit that was laid out, "
-            f"{package.top}, from {args.parameters_file}"
-        )
-    requirements = requirements_lib.read(
-        spec_class,
-        resolve(args.requirements_file) if args.requirements_file else None,
-        f"{args.spec} on {pdk.name}",
-    )
-    return spec_class(schematic, pdk, params, requirements=requirements)
-
-
 def measure_symmetry(args: argparse.Namespace) -> symmetry_report_pb2.SymmetryReport:
     """The symmetry check's report, as its action measures it: from the
     extracted netlist and the circuit, at the typical DC state that the
@@ -228,8 +169,8 @@ def measure_symmetry(args: argparse.Namespace) -> symmetry_report_pb2.SymmetryRe
     operating = None
     units = None
     instance = (
-        _spec(args, pdk, package, Path)
-        if args.spec and mirror.needs_operating_point(package)
+        block_spec.from_arguments(args, pdk, package, spec_first=True)
+        if mirror.needs_operating_point(package)
         else None
     )
     estimated, declined, overrides = _estimates(args, pdk, package)
@@ -269,7 +210,7 @@ def measure_symmetry(args: argparse.Namespace) -> symmetry_report_pb2.SymmetryRe
         spice,
         package,
         operating,
-        spec_class=_spec_class(args) if args.spec else None,
+        spec_class=block_spec.spec_class(args.spec) if args.spec else None,
         units=units,
     )
 
@@ -316,8 +257,8 @@ def plan_symmetry(args: argparse.Namespace) -> bool:
     if problem is not None:
         raise ValueError(problem)
     instance = (
-        _spec(args, pdk, package, Path)
-        if args.spec and mirror.needs_operating_point(package)
+        block_spec.from_arguments(args, pdk, package, spec_first=True)
+        if mirror.needs_operating_point(package)
         else None
     )
     estimated, declined, overrides = _estimates(args, pdk, package)

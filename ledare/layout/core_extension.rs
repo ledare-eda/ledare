@@ -2062,32 +2062,41 @@ mod _core {
         }
 
         /// The device of the finger whose channel is `channel`, which way
-        /// its gate runs, "x" or "y", and which side its source is on, or
-        /// None, and no words; or none and what is wrong with it, to follow
-        /// the channel's place in an error.
+        /// its gate runs, "x" or "y", which side its source is on, or None,
+        /// and the regions that its source and drain enter, by their
+        /// indices among those it was made with (`fingers::diffusions`),
+        /// and no words; or none and what is wrong with it, to follow the
+        /// channel's place in an error.
         #[allow(clippy::type_complexity)]
         fn finger(
             &self,
             channel: &Bound<'_, PyAny>,
         ) -> PyResult<(
-            Option<(String, &'static str, Option<&'static str>)>,
+            Option<(String, &'static str, Option<&'static str>, (usize, usize))>,
             Option<String>,
         )> {
             let dummies: Vec<&str> = self.dummies.iter().map(String::as_str).collect();
+            let channel = rect(channel)?;
+            let regions = shapes(&self.regions);
             let found = ::fingers::finger(
-                &rect(channel)?,
+                &channel,
                 &shapes(&self.polys),
-                &shapes(&self.regions),
+                &regions,
                 &self.mosfets,
                 &dummies,
             );
             Ok(match found {
                 Ok((device, direction, source)) => {
+                    let entered = ::fingers::diffusions(&channel, direction, source, &regions)
+                        .expect("a finger has diffusion on both its ends");
                     let direction = match direction {
                         ::fingers::Direction::X => "x",
                         ::fingers::Direction::Y => "y",
                     };
-                    (Some((device, direction, source.map(side_name))), None)
+                    (
+                        Some((device, direction, source.map(side_name), entered)),
+                        None,
+                    )
                 }
                 Err(wrong) => (None, Some(wrong)),
             })

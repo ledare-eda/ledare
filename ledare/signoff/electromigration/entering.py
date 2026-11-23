@@ -28,13 +28,13 @@ from ledare.circuit import devices as circuit_devices
 from ledare.layout import fingers, names, passive_shapes
 from ledare.layout.cell import Cell, Shape
 from ledare.layout.geometry import Rect
+from ledare.layout.indexing import Index
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk_pb2
 from ledare.signoff.electromigration.shapes import (
     ElectromigrationError,
     Face,
     Flat,
-    Index,
     plates,
     regions,
 )
@@ -107,38 +107,6 @@ def period(
 
 # What the check reads of a DC state, or of a period of an activity.
 Measured = Currents | Waveforms
-
-
-_OPPOSITE: dict[fingers.Side, fingers.Side] = {
-    "left": "right",
-    "right": "left",
-    "bottom": "top",
-    "top": "bottom",
-}
-_ENDS: dict[fingers.Direction, tuple[fingers.Side, fingers.Side]] = {
-    "y": ("left", "right"),
-    "x": ("bottom", "top"),
-}
-
-
-def _beside(channel: Rect, side: fingers.Side, shapes: Sequence[Shape]) -> list[int]:
-    """The diffusion shapes with a net that touch `channel` on `side`, as
-    fingers.py finds a finger's source and drain."""
-    c = channel
-    found = []
-    for k, shape in enumerate(shapes):
-        if shape.layer != "diff" or not shape.net:
-            continue
-        r = shape.rect
-        if side in ("left", "right"):
-            along = min(r.y1, c.y1) - max(r.y0, c.y0) > 0
-            touches = r.x0 < c.x0 <= r.x1 if side == "left" else r.x0 <= c.x1 < r.x1
-        else:
-            along = min(r.x1, c.x1) - max(r.x0, c.x0) > 0
-            touches = r.y0 < c.y0 <= r.y1 if side == "bottom" else r.y0 <= c.y1 < r.y1
-        if along and touches:
-            found.append(k)
-    return found
 
 
 # A current, in amperes: a DC state's, or an activity's at each time of its
@@ -301,20 +269,12 @@ def _nearest_tap(
     return min(taps, key=lambda k: (rect.distance(shapes[k].rect), k))
 
 
-def _flat_name(path: str, name: str) -> str:
-    """Device or net `name` of the cell placed at `path` ("X1/X3"), as the
-    flat netlist of the top module names it (`names.inside`): "XX1.XX3.M1"."""
-    for instance in reversed(path.split("/") if path else []):
-        name = names.inside(instance, name)
-    return name
-
-
 def inlets(cell: Cell, package: circuit_pb2.Package, tech: Tech) -> Inlets:
     """Where each device of `package`'s top module, which `cell` draws, and
     of the modules that it places, at every level, lets its current into
     `cell`'s nets, measured flat (`Flat`, `Inlets`). Raises
-    ElectromigrationError for a finger without diffusion beside its channel
-    or poly with a net over it, a resistor body without two heads, and
+    ElectromigrationError for a finger without poly with a net over its
+    channel, a resistor body without two heads, and
     resistor strips or capacitor plates between two nets that the module's
     resistors or capacitors on them don't have as many of."""
     return inlets_of(Flat.of(cell, package), package, tech)
@@ -373,7 +333,7 @@ def inlets_of(
         if cell.name in modules
     }
     kinds = {
-        _flat_name(path, d.name): circuit_devices.which(d)
+        names.flat_name(path, d.name): circuit_devices.which(d)
         for path, devices in placed.items()
         for d in devices
     }
@@ -394,16 +354,14 @@ def inlets_of(
         if finger.dummy:
             continue
         parts = counted[finger.name]
-        name = _flat_name(finger.path, finger.device)
-        source = finger.source or _ENDS[finger.direction][0]
-        for terminal, side in (("s", source), ("d", _OPPOSITE[source])):
-            beside = _beside(finger.channel, side, shapes)
-            if not beside:
-                raise ElectromigrationError(
-                    f"{finger.name}'s finger at {finger.channel} has no diffusion "
-                    f"on its {side}"
-                )
-            found.append((name, terminal, region_of[beside[0]], 1.0, parts))
+        name = names.flat_name(finger.path, finger.device)
+        # The cell flat lists its shapes as `Cell.flat` does, by whose
+        # indices the finger gives its diffusion.
+        for terminal, diffusion in (
+            ("s", finger.source_diffusion),
+            ("d", finger.drain_diffusion),
+        ):
+            found.append((name, terminal, region_of[diffusion], 1.0, parts))
             entries.append(finger.channel)
         gate = next(
             (
@@ -439,7 +397,7 @@ def inlets_of(
     diodes: dict[str, list[tuple[str, circuit_pb2.PdkDiode]]] = defaultdict(list)
     for path, devices in placed.items():
         for d in devices:
-            name = _flat_name(path, d.name)
+            name = names.flat_name(path, d.name)
             kind = circuit_devices.which(d)
             match kind:
                 case "pdk_resistor":

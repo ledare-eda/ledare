@@ -3,6 +3,7 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:listing.bzl", "estimates_read_by")
+load("//ledare:threads.bzl", "threads_main")
 load("//ledare/pdk:pdks.bzl", "PDKS")
 
 package(default_visibility = ["//ledare:users"])
@@ -52,7 +53,7 @@ py_library(
     ],
 )
 
-# The diode bias check's command line, the main module of blocks'
+# The diode bias check's command line, the program of blocks'
 # `<block>_<pdk>_diode_bias_report` actions.
 py_library(
     name = "diode_bias_main",
@@ -67,6 +68,14 @@ py_library(
         "//ledare/signoff:pool",
         "//ledare/signoff/electromigration:simulation",
     ],
+)
+
+# Its binaries' main module, which holds BLAS and OpenMP to one thread
+# before it loads, wherever it runs (ledare/threads.bzl).
+threads_main(
+    name = "diode_bias_main_run",
+    module = "ledare.signoff.diode_bias.diode_bias_main",
+    program = ":diode_bias_main",
 )
 
 # The diode bias test's verdict on its check's report, apart from the
