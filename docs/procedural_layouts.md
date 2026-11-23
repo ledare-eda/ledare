@@ -150,7 +150,12 @@ attributes of the handles that the routing's words give (below).
 Nothing else: no file, clock or environment, no circuit beyond `matched_nets`,
 and no result of the lowering, which runs after the script, in the drawing's
 action. Starlark's own functions are there; f-strings, `print`, `struct`, `json`
-and `load` aren't.
+and `load` aren't. So a script can't list its circuit's devices, nor read which
+net each one's terminals are on: it names its rows' devices as its schematic
+names them, as a diagram does, and where the schematic makes the names by a
+rule, the script states the rule again: `//framework_tests:current_dac_bits`'s
+letters of the bits, which skip the dummy LSB's `d`, are the DAC's schematic's
+([proposals/expressivity_gaps.md](proposals/expressivity_gaps.md), R68).
 
 ## The rows
 
@@ -559,6 +564,25 @@ def layout():
   (`subcells_row_mirrored`); `mirrored` mirrors its cell in a row without one. A
   diagram's subcell stands alone in its row and takes no arguments (the user's
   decision 06: arrays are a script's).
+
+- **A placer joins its subcells' pins through a channel of its own.** A
+  subcell's solve sizes its gaps for its own routing alone, by design, so its
+  pins are as long as that makes them, and a placer's tracks run within the
+  row's height, on the pins, find no room there that the subcells kept for them.
+  The placer lands on each pin by a via up from it to a layer that the subcells
+  leave open, within the subcell, rises on that layer out of the row, and runs
+  its tracks in its own channel beside the row, whose gap its own solve sizes.
+  The landing needs the via's whole pad to fit on the pin, across it and along
+  it: a pin a pad wide and a pad long, as a subcell whose pins a placer lands on
+  draws them, and no pin narrower, however long, as sky130A's m3 at its least
+  width, 300 nm, under a via3's pad 320 nm across.
+  `//framework_tests:current_dac_bits` lands on each slice's pins of the
+  outputs, the ground and ibias from m4, rises on m4, and joins each net's
+  risers by a track on m3 above the slices, ordered between the row of cells'
+  bound and its own rows'. A column on a pin's own layer, which goes on from the
+  pin, leaves the row only where the pin reaches the row's edge, the box of its
+  cells ([stick_format.md, Rows of cells](stick_format.md#rows-of-cells)), which
+  a subcell shorter than the row's tallest doesn't reach.
 
 The host draws a script with subcells in three modes (ledare/layout/procedural/
 script_layout.rs), each writing what Stick's chain writes of a diagram's, so

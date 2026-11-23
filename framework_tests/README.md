@@ -27,6 +27,15 @@ What belongs here, for any block:
   that the flat golden can't see, the subcells' pins at the cut and their joins,
   and the one parasitic that its own solve of the input crossing makes differ,
   held to what it was measured at (`folded_cascode_cut_test`);
+- a block at a count that its own layout doesn't draw, drawn by a script's array
+  of subcells: `current_dac_bits`, the current DAC's schematic and parameters at
+  `bits` = 5 (`current_dac_bits.py`), each bit a call of `bit(i)` in one row of
+  cells (`current_dac_bits.stk.star`), its sources' precise group split across
+  the slices and the block's own rows, stated in part by each slice and whole by
+  the block on gf180mcuD, held by the split group's default hold on sky130A,
+  checked as `folded_cascode_cut` is, with no spec as the DAC's bench measures
+  three bits; what the slices fall short of beside the block's common centroid
+  is in `current_dac_bits_exceptions.txtpb`;
 - a block's layout at sizes that no block or variant declares: the size variants
   of the stick diagrams' and of the double tail's procedural layout, each drawn
   from its target's parameters, a variant's where its parameters choose the

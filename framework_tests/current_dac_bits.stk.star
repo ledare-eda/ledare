@@ -1,0 +1,290 @@
+"""Ledare's specimen of a script's array of subcells: the current DAC at
+five bits, each bit drawn apart by a call of `bit(i)`, its pair of
+switches above its source and a tap row between them, the calls side by
+side in one row of cells (procedural_layouts.md, "Subcells").
+
+The sources' precise group, M0, the bits' sources and the dummy LSB, is
+split across the slices and the block's own rows: on gf180mcuD each slice
+states the same metal of the source that it draws at "none", and the block
+the group whole. The block's own rows hold MD, the dummy LSB's switch,
+above M0 and the dummy LSB, a tap row between them. The block joins the
+slices' pins in its own channel, between them and its rows: it lands on each
+pin from m4, within the slice, rises on m4, which the slices leave open, and
+joins each net's risers there by a track on m3, which goes on to its column
+beside the array. It passes the slices' controls' and ibias's pins through
+at the bottom edge."""
+
+# The bits' letters, as the schematic names each bit's control, its
+# complement and its source's drain, a, an and xa for the LSB
+# (blocks/current_dac/current_dac.schi.star): d is the dummy LSB's, xd.
+LETTERS = ["a", "b", "c", "e", "f", "g", "h", "i"]
+
+# The width of the slices' pin columns that the block lands on from m4: a
+# via's pad wide (decisions/routing.md, "A block whose pins a parent lands on
+# draws its pin columns a via's pad wide, ..."), 330 nm on sky130A, where
+# m3's least is 300; on gf180mcuD m3's least, which a pad fits exactly.
+PIN_WIDTH = {"gf180mcuD": 0, "sky130A": 330}[pdk()]
+
+r = rules()
+
+def _two_cuts(below, above):
+    """The width of a pin on `below` that holds two cuts up to `above` side by side.
+
+    Two pads a drawn space apart, which holds the cuts' own space, as
+    `rules()` gives no cut's space.
+    """
+    cut = r.cut_between(below, above)
+    pad = cut.size_nm + 2 * r.enclosure(below, cut.name).ends
+    return 2 * pad + r.drawn_space(below)
+
+# The width of the outputs' pins. Each stands from its switches' collector
+# to the slice's top edge, too short for the block's landing to hold two
+# cuts along it, so on gf180mcuD, whose redundant cuts' check holds every
+# connection to two, it is wide enough for two across.
+OUTPUT_WIDTH = _two_cuts("m3", "m4") if pdk() == "gf180mcuD" else PIN_WIDTH
+
+# Whether the slices and the block state the sources' same metal at "none".
+# On sky130A the rows draw a matched device's li straps 0.41 um wide, 65 nm
+# over the gates beside them, which "none" refuses unless the block declines
+# the figure (decisions/rows.md, "A matched device's contacts are enclosed by
+# the PDK's figure on every side ..."), and the DAC's parameters can't: there
+# neither states it, and each slice's lowering holds its source as a split
+# group's member that asks for no unrelated conductors.
+STATES_NONE = pdk() == "gf180mcuD"
+
+def _foot(name, terminals, side):
+    """`terminals`' via up to m3 on `side` of their row.
+
+    Several are collected on an m2 track, landed up to m3 on it; one is
+    reached on m3 from its own metal.
+    """
+    if len(terminals) > 1:
+        track = collect(name + "_track", terminals, layer = "m2", side = side)
+        return land(name + "_foot", track, top = "m3")
+    return access(name + "_reach", terminals[0], layer = "m3", side = side).landing
+
+def _feed(name, terminals, side, direction):
+    """`terminals` on an m2 track on `side` of their row, fed to a via up to m3.
+
+    The feed leaves the track's first tap or its last, as `direction` says,
+    for the via beyond it, which it gives; one terminal is reached on m2 and
+    fed from its landing.
+    """
+    if len(terminals) > 1:
+        track = collect(name + "_track", terminals, layer = "m2", side = side)
+        start = track.taps[0] if direction == "left" else track.taps[-1]
+    else:
+        start = access(name + "_reach", terminals[0], layer = "m2", side = side).landing
+    turn = via(name + "_turn", bottom = "m2", top = "m3")
+    segment(name + "_feed", start, turn, layer = "m2", direction = direction)
+    return turn
+
+def _edge(name, start, side, width = 0):
+    """A column on m3 from `start` to the cell's `side` edge."""
+    return segment(
+        name,
+        start,
+        boundary(name + "_edge", layer = "m3", side = side),
+        layer = "m3",
+        direction = "up" if side == "top" else "down",
+        width = width,
+    )
+
+def _rail_on(name, rail, direction):
+    """`rail`'s tap row's rail continued on m1, `direction`, to a via up to m3."""
+    landing = via(name + "_landing", bottom = "m1", top = "m3")
+    segment(
+        name + "_on",
+        terminal(name + "_end", source = rail + ".rail"),
+        landing,
+        layer = "m1",
+        direction = direction,
+        continues = True,
+    )
+    return landing
+
+def _straps(row_name, rail, direction):
+    """Each ground contact of `row_name` strapped on m1 to a pin of its own on `rail`."""
+    for k, contact in enumerate(contacts(row_name, "vss")):
+        pin = terminal("%s_vss%d" % (row_name, k), source = rail + ".rail")
+        segment("%s_strap%d" % (row_name, k), contact, pin, layer = "m1", direction = direction)
+
+def bit(i):
+    """Bit i's switches above its source, a tap row between them.
+
+    Its outputs', its ground's and ibias's pins rise to its top edge, and its
+    controls' and ibias's fall to its bottom edge, beside its source's row;
+    its source's drain joins its switches' sources straight down across the
+    tap row.
+
+    Args:
+      i: the bit's index, 0 for the LSB.
+    """
+    letter = LETTERS[i]
+    drain = "x" + letter
+    source = "M%d" % (i + 1)
+    place_rows([
+        row("switches", "M%sp M%sn" % (letter.upper(), letter.upper()), sd = "up"),
+        rail("tap", "vss"),
+        row("source", source, sd = "up", dummies = 1, butted = True),
+    ])
+
+    # The outputs, each from its switch's drains up to the top edge.
+    for net in ("outp", "outn"):
+        export(net, _edge(net + "_column", _foot(net, contacts("switches", net), "up"), "top", OUTPUT_WIDTH))
+
+    # The source's drains, from the switches' sources straight down.
+    segment(
+        drain + "_column",
+        _foot(drain + "_switches", contacts("switches", drain), "up"),
+        _foot(drain + "_source", contacts("source", drain), "up"),
+        layer = "m3",
+        direction = "down",
+    )
+
+    # The source's sources up to the tap row, whose rail goes on beyond the
+    # rows' right end to the ground's column, up to the top edge.
+    _straps("source", "tap", "up")
+    ground = _edge("vss_column", _rail_on("vss_rail", "tap", "right"), "top", PIN_WIDTH)
+
+    # The controls from the switches' gates below them down to the bottom
+    # edge, and ibias from the source's gates below it to both edges, beside
+    # the rows.
+    control = _edge(letter + "_column", _feed(letter, gate("switches", letter), "down", "left"), "bottom")
+    complement = _edge(
+        letter + "n_column",
+        _feed(letter + "n", gate("switches", letter + "n"), "down", "right"),
+        "bottom",
+    )
+    gates = _feed("ibias", gate("source", "ibias"), "down", "left")
+    bias_low = _edge("ibias_low", gates, "bottom")
+    bias_high = _edge("ibias_high", gates, "top", PIN_WIDTH)
+    left_of(control, bias_low, layers = ["m3"], name = "control_bias")
+    left_of(control, bias_high, layers = ["m3"], name = "control_bias_high")
+    left_of(bias_low, bound("source"), name = "bias_source")
+    left_of(bias_high, bound("source"), name = "bias_high_source")
+    left_of(bias_high, bound("switches"), name = "bias_high_switches")
+    left_of(bound("source"), complement, name = "source_complement")
+    left_of(complement, ground, layers = ["m3"], name = "complement_ground")
+
+    export("vss", ground)
+    export(letter, control)
+    export(letter + "n", complement)
+    export("ibias", bias_low)
+    export("ibias", bias_high)
+
+    if STATES_NONE:
+        same_metal([source], coverage = "none")
+    leave_open("m4", why = "the block rises from the slices' pins on m4, over them")
+
+def _track(net, pins, direction):
+    """`pins`, the slices' of `net`, joined by a track on m3 in the block's channel.
+
+    The block lands on each pin from m4, within its slice, and rises on m4 to
+    a via down to the track, above the slices. The track goes on `direction`
+    from its end riser to a junction, which it gives with the track's first
+    piece, where the block's column stands beside the array.
+    """
+    tops = []
+    for k, pin in enumerate(pins):
+        foot = land("%s_land%d" % (net, k), pin, top = "m4")
+        top = via("%s_top%d" % (net, k), bottom = "m3", top = "m4")
+        segment("%s_rise%d" % (net, k), foot, top, layer = "m4", direction = "up")
+        tops.append(top)
+    pieces = [
+        segment("%s_join%d" % (net, k), tops[k], tops[k + 1], layer = "m3", direction = "right")
+        for k in range(len(tops) - 1)
+    ]
+    turn = junction(net + "_turn", layer = "m3")
+    end = tops[0] if direction == "left" else tops[-1]
+    out = segment(net + "_out", end, turn, layer = "m3", direction = direction)
+    above(bound("reference"), out, bound("bits"), name = net + "_channel")
+    first = pieces[0] if pieces else out
+    return turn, first
+
+def layout():
+    """MD above M0 and the dummy LSB, above the bits' slices side by side."""
+    bits = p().bits
+    dummy = "M%d" % (bits + 1)
+    place_rows([
+        row("switch", "MD", sd = "down"),
+        rail("tap", "vss"),
+        row("reference", "M0 %s M0" % dummy, sd = "up", dummies = 1, butted = True),
+        cells("bits", [subcell(bit, i) for i in range(bits)]),
+    ])
+
+    # The reference row's sources up to the tap row, whose rail goes on
+    # beyond the rows' right end to the ground's column.
+    _straps("reference", "tap", "up")
+
+    # xd: MD's source straight down to the dummy LSB's drains.
+    segment(
+        "xd_column",
+        _foot("xd_switch", contacts("switch", "xd"), "down"),
+        _foot("xd_reference", contacts("reference", "xd"), "up"),
+        layer = "m3",
+        direction = "down",
+    )
+
+    # The tracks in the channel above the slices: outp's and ibias's left to
+    # their columns, outn's and vss's right to theirs. Each slice's ibias
+    # pins are two, the upper one the block's to land on, the lower one
+    # passed through at the bottom edge.
+    ibias = contacts("bits", "ibias")
+    columns = {}
+    for pin in ibias:
+        columns.setdefault(pin.rect.cx, []).append(pin)
+    upper = [sorted(columns[x], key = lambda q: q.rect.cy)[-1] for x in sorted(columns)]
+    outp_turn, outp_track = _track("outp", contacts("bits", "outp"), "left")
+    outn_turn, outn_track = _track("outn", contacts("bits", "outn"), "right")
+    vss_turn, vss_track = _track("vss", contacts("bits", "vss"), "right")
+    ibias_turn, ibias_track = _track("ibias", upper, "left")
+    above(outp_track, ibias_track, layers = ["m3"], name = "outp_above_ibias")
+    above(outn_track, vss_track, layers = ["m3"], name = "outn_above_vss")
+
+    # outp up to the top edge; outn too, MD's drains fed to it on the way.
+    outp = _edge("outp_column", outp_turn, "top")
+    md_drain = _feed("outn_switch", contacts("switch", "outn"), "down", "right")
+    outn_low = segment("outn_low", outn_turn, md_drain, layer = "m3", direction = "up")
+    outn = _edge("outn_column", md_drain, "top")
+
+    # The ground's column from its track up to the tap row's rail.
+    vss = segment("vss_column", vss_turn, _rail_on("vss_rail", "tap", "right"), layer = "m3", direction = "up")
+
+    # ibias from its track up to the reference row's gates and then to M0's
+    # drains, the diode.
+    gates = _feed("ibias_gates", gate("reference", "ibias"), "down", "left")
+    drains = _feed("ibias_drains", contacts("reference", "ibias"), "up", "left")
+    ibias_low = segment("ibias_low", ibias_turn, gates, layer = "m3", direction = "up")
+    ibias_high = segment("ibias_high", gates, drains, layer = "m3", direction = "up")
+
+    # vdd from MD's gate, beyond everything at the left, down to the bottom
+    # edge.
+    vdd = _edge("vdd_column", _feed("vdd", gate("switch", "vdd"), "up", "left"), "bottom")
+
+    left_of(vdd, ibias_low, layers = ["m3"], name = "vdd_ibias_low")
+    left_of(vdd, ibias_high, layers = ["m3"], name = "vdd_ibias_high")
+    left_of(ibias_low, outp, layers = ["m3"], name = "ibias_low_outp")
+    left_of(ibias_high, outp, layers = ["m3"], name = "ibias_high_outp")
+    left_of(vdd, bound("bits"), name = "vdd_bits")
+    left_of(ibias_low, bound("bits"), name = "ibias_bits")
+    left_of(outp, bound("bits"), name = "outp_bits")
+    left_of(outp, bound("reference"), name = "outp_reference")
+    left_of(bound("bits"), outn_low, name = "bits_outn")
+    left_of(bound("reference"), outn, name = "reference_outn")
+    left_of(outn_low, vss, layers = ["m3"], name = "outn_vss")
+    left_of(outn, vss, layers = ["m3"], name = "outn_column_vss")
+
+    export("outp", outp)
+    export("outn", outn)
+    export("vdd", vdd)
+    export("vss", vss)
+    lower = [pin for pin in ibias if pin not in upper]
+    for pin in lower:
+        export("ibias", pin)
+    for net in [letter + side for letter in LETTERS[:bits] for side in ("", "n")]:
+        for pin in contacts("bits", net):
+            export(net, pin)
+
+    if STATES_NONE:
+        same_metal(["M%d" % k for k in range(bits + 2)], coverage = "none")

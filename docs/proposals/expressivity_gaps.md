@@ -118,6 +118,8 @@ today.
 | R63 | An upright rail pin under the child's own m3 | no | Limit, if step 1's probe finds it | A sentence in [Rows of cells](../stick_format.md#rows-of-cells), step 1 |
 | R65 | A script's subcell that carries a column of a net that it otherwise doesn't touch | no; a diagram's can | Limit of scripts. Waits: a script whose subcell must carry another cut's net | [procedural_layouts.md, Subcells](../procedural_layouts.md#subcells); a sentence, step 1 |
 | R66 | Not a diagram's: the lowering lands a via on a MIM capacitor's bottom plate where the plate is the via's own terminal | no client gives it such a terminal | **A defect, the Stick thread's.** DRC refuses the drawing on gf180mcuD. Its cause is wider: the deck holds the plate's space against the plate's own net's metal, and the lowering holds it from other nets alone, so it wouldn't catch a leg that is too short either. Latent: no row gives a bottom plate as a terminal, and the unit row's leg has its length by rule | The Stick thread has taken it, on branch `t3/lowering-mim-plate-landing`. Until its fix merges, a line in [lowering.md](../lowering.md#lowering-boundary-and-limits), step 1; whichever of the two merges second leaves the line out |
+| R67 | A placer joining a row of subcells' pins by tracks | yes, through a channel of its own | **Not a gap:** the idiom. A subcell's solve sizes its gaps for its own routing alone, by design, so a placer's tracks don't fit within the row's height on its pins; the placer lands on each pin from an open layer, rises out of the row and runs its tracks in its own channel beside it | [procedural_layouts.md, Subcells](../procedural_layouts.md#subcells), "A placer joins its subcells' pins through a channel of its own"; a diagram's alike, [Rows of cells](../stick_format.md#rows-of-cells) |
+| R68 | Not a diagram's: a script can't list its circuit's devices or read which net each one's terminals are on, so it restates a naming rule of its schematic's | no; `matched_nets` reads a net's image where the schematic declares one, and the placed rows' pins carry their nets after `place_rows` | Limit, as a diagram names its devices too. Waits: a second script that restates a schematic's naming rule | [procedural_layouts.md, What it reads](../procedural_layouts.md#what-it-reads) |
 
 **R65** follows from a rule that the user accepted for scripts: a script's cut
 is read from its declarations, not its metal, as the placer's metal exists only
@@ -164,6 +166,46 @@ via4 with the top plate's layer; MIMTM.2, the plate's overlap of a via on it,
 isn't modelled, and the fix leaves no routed via where it applies. Step 1 writes
 the defect in lowering.md only if it merges before the fix, and the fix then
 removes the line.
+
+**R67** and **R68** were found on 2026-11-23 by the five-bit current DAC's
+specimen of a script's array of subcells, `//framework_tests:current_dac_bits`.
+
+**R67** first looked like a gap. The block ran its tracks of the outputs and the
+ground across its row of slices on m4, within the row's height, landing on each
+slice's m3 pins there. Each slice's solve had sized its gaps for its own
+routing, so the pins left room for one via, not three tracks, and the block's
+solve refused them. A slice could keep the room by a stated gap from `rules()`,
+which on sky130A has to stay under the 6 um latch-up distance to its tap row. A
+diagram's subcell is solved alone too, and could state such a gap only as a
+number of its own, as a diagram's formulas don't read the PDK's rules. That a
+subcell's solve sees only its own drawing is by design (the user, 2026-11-23).
+The block instead joins the slices' pins through a channel of its own: it lands
+on each pin by a via up to m4, which the slices leave open, within the slice,
+rises on m4 out of the row, and joins each net's risers by a track on m3 in the
+channel above the slices, whose gap its own solve sizes. A pin takes the landing
+where the via's whole pad fits on it, across and along: on sky130A the slices
+draw the pins that the block lands on 330 nm wide, as a via3's pad on m3 is 320
+nm across, which m3's least width, 300 nm, can't hold, however long. It needs no
+stated gap, and its cell is 19 % smaller on gf180mcuD and 23 % on sky130A than
+the stated gaps drew it. A column on the pin's own layer that goes on from it
+out of the row isn't the idiom, as it leaves the row only where the pin reaches
+the row's edge, which a subcell shorter than the tallest doesn't. Had the
+channel not served, a slice would have taken the room that its placer needs as
+an argument, `subcell(bit, i, tracks = 3)`, a gap stated from its placer's need
+rather than a number that the slice guesses, which reads better than a fixed
+gap.
+
+**R68** is narrower than "no circuit": before its rows are placed, a script
+reads `p()`, `value_in`, `pdk()`, `rules()` and `matched_nets`, which gives a
+net's image where the schematic declares the symmetry (`matched_nets("inp").b`),
+and after, the placed rows' pins with their nets. What it can't do is list the
+circuit's devices, or read which net each device's terminals are on. A row's
+pattern names devices before it is placed, so the specimen's script states the
+schematic's rule for the bits' devices and nets again, `a b c e ...`, skipping
+the dummy LSB's `d`. A diagram names its devices as literally. A word that read
+the module's devices and their terminals' nets, as a schematic's
+`child(field).ports` reads a child's ports, would let a script derive them; one
+script restating one rule doesn't need it yet.
 
 The 34 rows that are fixed, no gap or moot need nothing: the review gives each
 one's merge request and the guide's lines that state it. Of the fixed rows it
