@@ -1861,77 +1861,18 @@ impl<S: Solver + Clone> Constraints<S> {
         Ok(freed)
     }
 
-    /// Values of `names` that meet every relation, the last as low as it
-    /// can be, then the others in turn (`lowest`), each exact.
-    pub fn lowest(&mut self, names: &[String], narrow: bool) -> Result<Vec<(String, i128)>, Error> {
-        self.check_differences()?;
-        if self.sums.is_empty() {
-            let values = self.from_variable("$zero")?;
-            let missing: Vec<String> = names
-                .iter()
-                .filter(|n| values.get(*n).is_none())
-                .cloned()
-                .collect();
-            if !missing.is_empty() {
-                let mut missing = missing;
-                missing.sort();
-                return Err(Error::Unanchored(missing));
-            }
-            let grid = i128::from(self.grid);
-            let half = i128::from(cpsat::BOX / 2) * grid;
-            let witnessed = self.variables.iter().all(|n| values.get(n).is_some())
-                && values
-                    .iter()
-                    .all(|(_, v)| v.unsigned_abs() <= half.unsigned_abs());
-            if !witnessed {
-                let at: Vec<(String, i128)> = names
-                    .iter()
-                    .map(|n| {
-                        (
-                            n.clone(),
-                            floor_div_wide(values.get(n).copied().expect("a value"), grid),
-                        )
-                    })
-                    .collect();
-                let mut seen = BTreeSet::new();
-                let at: Vec<(String, i128)> = at
-                    .into_iter()
-                    .filter(|(n, _)| seen.insert(n.clone()))
-                    .collect();
-                if !self.metric_of().anchored(&at)? {
-                    return Err(Error::BoxDependent(names.to_vec()));
-                }
-            }
-            // Each name once, where first.
-            let mut seen = BTreeSet::new();
-            return Ok(names
-                .iter()
-                .filter(|n| seen.insert(n.as_str()))
-                .map(|n| (n.clone(), values.get(n).copied().expect("a value")))
-                .collect());
-        }
-        let mut metric = self.metric_of();
-        let (last, before) = names.split_last().expect("a name");
-        let solved = metric.solve(&[(last.clone(), 1)], None, before, false, narrow, &[], None)?;
-        let at: HashMap<&str, i64> = solved.iter().map(|(n, v)| (n.as_str(), *v)).collect();
-        let mut seen = BTreeSet::new();
-        let values: Vec<(String, i64)> = names
-            .iter()
-            .filter(|n| seen.insert(n.as_str()))
-            .map(|n| (n.clone(), at[n.as_str()]))
-            .collect();
-        let wide: Vec<(String, i128)> = values
-            .iter()
-            .map(|(n, v)| (n.clone(), i128::from(*v)))
-            .collect();
-        if !metric.anchored(&wide)? {
-            return Err(Error::BoxDependent(names.to_vec()));
-        }
-        Ok(self.scaled(values))
-    }
-
     /// Values that meet every relation, `objective` the least it can be,
-    /// then `extent`, then `ties` in turn (`least`), each exact.
+    /// then `extent`, then `ties` in turn (`least`), each exact, a room's
+    /// (least_gaps.rs's `lowest_room`): of differences alone, with no
+    /// extent and an objective of terms that rise with their variables, the
+    /// least point, every variable as low as it can be at once
+    /// (`from_variable`), which is the objective's least and each tie's in
+    /// turn, found without the metric's box, each of the variables asked
+    /// for that no path reaches `Unanchored`, and where a variable isn't
+    /// within half the box, held to a point that is, with the values asked
+    /// for (`anchored`), else `BoxDependent`; otherwise the metric solve's,
+    /// held so too (decisions/routing.md, "A lowering that can't hold on
+    /// native rows says what room ...").
     pub fn least(
         &mut self,
         objective: &[(String, i64)],
@@ -1939,6 +1880,9 @@ impl<S: Solver + Clone> Constraints<S> {
         ties: &[String],
     ) -> Result<Vec<(String, i128)>, Error> {
         self.check_differences()?;
+        if self.sums.is_empty() && extent.is_empty() && objective.iter().all(|(_, k)| *k > 0) {
+            return self.least_point(objective, ties);
+        }
         let mut metric = self.metric_of();
         let solved = metric.solve(objective, Some(extent), ties, false, true, &[], None)?;
         let at: HashMap<&str, i64> = solved.iter().map(|(n, v)| (n.as_str(), *v)).collect();
@@ -1961,6 +1905,55 @@ impl<S: Solver + Clone> Constraints<S> {
             return Err(Error::BoxDependent(results));
         }
         Ok(self.scaled(solved))
+    }
+
+    /// `least` of differences alone (`least_point`): the least point, each
+    /// variable that a path from the origin reaches at its longest
+    /// (`from_variable`); each name of `objective`'s and `ties`' that none
+    /// reaches `Unanchored`, sorted; and where some variable has no value
+    /// there, or one beyond half the box, `BoxDependent` unless a point
+    /// within half the box has those names' values (`anchored`), the names
+    /// each once, where first.
+    fn least_point(
+        &mut self,
+        objective: &[(String, i64)],
+        ties: &[String],
+    ) -> Result<Vec<(String, i128)>, Error> {
+        let values = self.from_variable("$zero")?;
+        let mut asked: Vec<String> = Vec::new();
+        for n in objective.iter().map(|(n, _)| n).chain(ties) {
+            if !asked.contains(n) {
+                asked.push(n.clone());
+            }
+        }
+        let mut missing: Vec<String> = asked
+            .iter()
+            .filter(|n| values.get(*n).is_none())
+            .cloned()
+            .collect();
+        if !missing.is_empty() {
+            missing.sort();
+            return Err(Error::Unanchored(missing));
+        }
+        let grid = i128::from(self.grid);
+        let half = i128::from(cpsat::BOX / 2) * grid;
+        let witnessed = self.variables.iter().all(|n| values.get(n).is_some())
+            && values
+                .iter()
+                .all(|(_, v)| v.unsigned_abs() <= half.unsigned_abs());
+        if !witnessed {
+            let at: Vec<(String, i128)> = asked
+                .iter()
+                .map(|n| {
+                    let value = values.get(n).copied().expect("a value");
+                    (n.clone(), floor_div_wide(value, grid))
+                })
+                .collect();
+            if !self.metric_of().anchored(&at)? {
+                return Err(Error::BoxDependent(asked));
+            }
+        }
+        Ok(values.iter().map(|(n, v)| (n.clone(), *v)).collect())
     }
 
     /// The metric solve of the relations, its rows in the order that they

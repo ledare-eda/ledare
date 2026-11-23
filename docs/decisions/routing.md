@@ -3856,8 +3856,11 @@ places the rows there: what the author tried by hand (proposals/
 routing_pictures.md, gap 19). The lowering states what moves with a row from the
 row's offset, `$row.<name>`, which the solve pins where the row is placed, so
 that it solves what it did; the room is the same relations with the offsets
-free, the bottom row's kept. Where frames of rows stand side by side, what moves
-with a row moves across with its frame, from the frame's offset,
+free, the bottom row's kept. One solve finds every room (least_gaps.rs's
+`lowest_room`): rows where no frames stand are one frame of no name, aligned at
+its bottom row, its span its top row's offset, as the solve takes it
+(`row_places::rows_in_solve`). Where frames of rows stand side by side, what
+moves with a row moves across with its frame, from the frame's offset,
 `$frame.<name>`, pinned alike; the room frees each frame's rows but its aligned
 row (`NativeRows.aligned`: its top or bottom row, or the row that `align`
 names), which stays where it is, so that the alignment holds, and each frame but
@@ -3920,7 +3923,10 @@ pinned (they would add variables and change no layout); room for a lacking proof
 (an order comes first, and its conflict then says the room); the failed
 lowering's constraints on its error, as before (`made`: a mutable object, of a
 pass that went on to solve them, where its build stopped before the solve makes
-the same, as a comparison over the tests that raise the error showed).
+the same, as a comparison over the tests that raise the error showed); a solve
+of its own for rows where no frames stand, kept beside the frames' so that one
+frame's rooms stayed as they were (a fix in one missed the other; as one frame,
+aligned at its bottom row, they take the same least gaps).
 
 The room holds the orders that the layout states (`order`) as the passes hold
 them: out of its discovery, as the single-cut pass holds them, which reads none
