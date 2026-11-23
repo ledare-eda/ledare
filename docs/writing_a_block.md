@@ -1475,7 +1475,7 @@ A check is named by its key, and an item as the check's failure names it, so
 copy it from the failure; an item carries `at_most` where the check holds a
 PDK's figure (the worst ratio above 1) or an exact count (`redundant_cuts`,
 `u_shaped_diffusion`). The checks that take them, with their items' forms, are
-`CHECKS` in `ledare/listing.bzl` and validated by `ledare/exceptions.py`: so far
+`CHECKS` in `ledare/listing.bzl` and validated by `ledare/exceptions/`: so far
 `electromigration`, whose item is a net and a layer, `tap_distance`, a device
 whose diffusion is further from its taps than the PDK allows, `M3`, or `XC:M3`
 for one of the block placed as XC, `tap_contacts`, a region whose taps' contacts

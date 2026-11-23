@@ -246,7 +246,7 @@ _exceptions_extract = rule(
         "readers": attr.label(mandatory = True, providers = [_ExceptionsReadersInfo]),
         "target": attr.string(mandatory = True),
         "unfinished": attr.string_list(),
-        "_extract": attr.label(default = "//ledare:exceptions_extract", executable = True, cfg = "exec"),
+        "_extract": attr.label(default = "//ledare/exceptions:exceptions_extract", executable = True, cfg = "exec"),
     },
 )
 
@@ -2847,8 +2847,8 @@ def ledare_block(
         package (e.g. `"strongarm_exceptions.txtpb"`), a `ledare.Exceptions`
         message (`ledare/exceptions.proto`) holding its `known_violation`,
         `guideline_decline`, and `unchecked` entries; checked and extracted
-        per check by `name_exceptions` (`ledare/exceptions_extract.py`).
-        See `CHECKS` in `ledare/listing.bzl` and `ledare/exceptions.py`.
+        per check by `name_exceptions` (`//ledare/exceptions:exceptions_extract`).
+        See `CHECKS` in `ledare/listing.bzl` and `ledare/exceptions/`.
       unfinished: Processes on which the target's `exceptions` file lists a
         shortfall that a foundry or its use rejects (`drc`, a hazard that a
         deck answers, `tap_distance`, `device_sizes` or `postlayout`),

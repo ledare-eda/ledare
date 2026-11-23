@@ -1,0 +1,3766 @@
+//! Comprehensive test suite ported 1:1 from `ledare/exceptions_test.py`.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use buffa::Message;
+use exceptions_rust_proto::ledare::{
+    CheckExceptions, ExceptionEntry, ExceptionItem, Exceptions, GuidelineDeclines, exception_entry,
+};
+
+use crate::{
+    CheckSpec, ITEM_CHECKS, ItemValidator, TargetSpec, ValidationContext, cli, is_guideline_item,
+    opt_out_message, parse_and_extract, parse_problems, validate_message,
+};
+
+const WHY: &str = "a test of the exceptions file";
+const SOURCE: &str = "blocks/example/example_exceptions.txtpb";
+const KNOWN_PDKS: &[&str] = &["gf180mcuD", "sky130A"];
+
+struct ListingMetadata {
+    checks: BTreeMap<String, CheckSpec>,
+    guideline_checks: BTreeMap<String, BTreeSet<String>>,
+    guideline_matching_rules: BTreeMap<String, BTreeSet<String>>,
+}
+
+fn read_runfile(env_key: &str, fallback_rlocation: &str) -> String {
+    let rf = runfiles::Runfiles::create().expect("Bazel runfiles available in test");
+    let rlocation = std::env::var(env_key).unwrap_or_else(|_| fallback_rlocation.to_string());
+    let path = rf
+        .rlocation(&rlocation)
+        .unwrap_or_else(|| panic!("runfile {rlocation} not found"));
+    fs::read_to_string(&path)
+        .unwrap_or_else(|err| panic!("failed to read {}: {err}", path.display()))
+}
+
+// --- Minimal Starlark parser for CHECKS, GUIDELINE_CHECKS, GUIDELINE_MATCHING_RULES ---
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum BzlTok {
+    Ident(String),
+    Str(String),
+    Punct(char),
+}
+
+fn tokenize_bzl(src: &str) -> Vec<BzlTok> {
+    let bytes = src.as_bytes();
+    let n = bytes.len();
+    let mut i = 0;
+    let mut out = Vec::new();
+    while i < n {
+        let b = bytes[i];
+        match b {
+            b' ' | b'\t' | b'\r' | b'\n' => i += 1,
+            b'#' => {
+                while i < n && bytes[i] != b'\n' {
+                    i += 1;
+                }
+            }
+            b'"' | b'\'' => {
+                let quote = b;
+                // Handle triple-quoted strings (docstrings in listing.bzl).
+                if i + 2 < n && bytes[i + 1] == quote && bytes[i + 2] == quote {
+                    i += 3;
+                    while i + 2 < n
+                        && !(bytes[i] == quote && bytes[i + 1] == quote && bytes[i + 2] == quote)
+                    {
+                        if bytes[i] == b'\\' {
+                            i += 2;
+                        } else {
+                            i += 1;
+                        }
+                    }
+                    i = (i + 3).min(n);
+                    out.push(BzlTok::Str(String::new()));
+                    continue;
+                }
+                i += 1;
+                let mut s = String::new();
+                while i < n && bytes[i] != quote {
+                    if bytes[i] == b'\\' && i + 1 < n {
+                        i += 1;
+                        match bytes[i] {
+                            b'n' => s.push('\n'),
+                            b't' => s.push('\t'),
+                            b'\\' => s.push('\\'),
+                            b'"' => s.push('"'),
+                            b'\'' => s.push('\''),
+                            other => s.push(other as char),
+                        }
+                        i += 1;
+                    } else {
+                        let ch = src[i..].chars().next().unwrap();
+                        s.push(ch);
+                        i += ch.len_utf8();
+                    }
+                }
+                if i < n {
+                    i += 1;
+                }
+                out.push(BzlTok::Str(s));
+            }
+            b'a'..=b'z' | b'A'..=b'Z' | b'_' => {
+                let start = i;
+                i += 1;
+                while i < n && (bytes[i].is_ascii_alphanumeric() || bytes[i] == b'_') {
+                    i += 1;
+                }
+                out.push(BzlTok::Ident(src[start..i].to_string()));
+            }
+            _ => {
+                out.push(BzlTok::Punct(b as char));
+                i += 1;
+            }
+        }
+    }
+    out
+}
+
+fn find_assignment(tokens: &[BzlTok], name: &str) -> usize {
+    for i in 0..tokens.len().saturating_sub(2) {
+        if tokens[i] == BzlTok::Ident(name.to_string()) && tokens[i + 1] == BzlTok::Punct('=') {
+            return i + 2;
+        }
+    }
+    panic!("assignment `{name} =` not found in listing.bzl");
+}
+
+fn parse_bzl_bool(tokens: &[BzlTok], pos: &mut usize) -> bool {
+    match tokens.get(*pos) {
+        Some(BzlTok::Ident(s)) if s == "True" => {
+            *pos += 1;
+            true
+        }
+        Some(BzlTok::Ident(s)) if s == "False" => {
+            *pos += 1;
+            false
+        }
+        other => panic!("expected bool in listing.bzl, got {other:?}"),
+    }
+}
+
+fn parse_bzl_str(tokens: &[BzlTok], pos: &mut usize) -> String {
+    match tokens.get(*pos) {
+        Some(BzlTok::Str(s)) => {
+            *pos += 1;
+            s.clone()
+        }
+        other => panic!("expected string in listing.bzl, got {other:?}"),
+    }
+}
+
+fn expect_bzl_punct(tokens: &[BzlTok], pos: &mut usize, ch: char) {
+    assert_eq!(
+        tokens.get(*pos),
+        Some(&BzlTok::Punct(ch)),
+        "expected '{ch}' in listing.bzl at {pos}"
+    );
+    *pos += 1;
+}
+
+fn parse_bzl_str_list_map(tokens: &[BzlTok], name: &str) -> BTreeMap<String, BTreeSet<String>> {
+    let mut pos = find_assignment(tokens, name);
+    expect_bzl_punct(tokens, &mut pos, '{');
+    let mut out = BTreeMap::new();
+    while tokens.get(pos) != Some(&BzlTok::Punct('}')) {
+        let key = parse_bzl_str(tokens, &mut pos);
+        expect_bzl_punct(tokens, &mut pos, ':');
+        expect_bzl_punct(tokens, &mut pos, '[');
+        let mut vals = BTreeSet::new();
+        while tokens.get(pos) != Some(&BzlTok::Punct(']')) {
+            vals.insert(parse_bzl_str(tokens, &mut pos));
+            if tokens.get(pos) == Some(&BzlTok::Punct(',')) {
+                pos += 1;
+            }
+        }
+        expect_bzl_punct(tokens, &mut pos, ']');
+        out.insert(key, vals);
+        if tokens.get(pos) == Some(&BzlTok::Punct(',')) {
+            pos += 1;
+        }
+    }
+    out
+}
+
+fn parse_bzl_checks(tokens: &[BzlTok]) -> BTreeMap<String, CheckSpec> {
+    let mut pos = find_assignment(tokens, "CHECKS");
+    expect_bzl_punct(tokens, &mut pos, '{');
+    let mut checks = BTreeMap::new();
+    while tokens.get(pos) != Some(&BzlTok::Punct('}')) {
+        let key = parse_bzl_str(tokens, &mut pos);
+        expect_bzl_punct(tokens, &mut pos, ':');
+        assert_eq!(tokens.get(pos), Some(&BzlTok::Ident("struct".to_string())));
+        pos += 1;
+        expect_bzl_punct(tokens, &mut pos, '(');
+        let mut figure = None;
+        let mut layout = None;
+        let mut opt_out = None;
+        let mut spec = None;
+        let mut unfinished = None;
+        while tokens.get(pos) != Some(&BzlTok::Punct(')')) {
+            let field = match tokens.get(pos) {
+                Some(BzlTok::Ident(s)) => {
+                    pos += 1;
+                    s.as_str()
+                }
+                other => panic!("expected struct field name, got {other:?}"),
+            };
+            expect_bzl_punct(tokens, &mut pos, '=');
+            let val = parse_bzl_bool(tokens, &mut pos);
+            match field {
+                "figure" => figure = Some(val),
+                "layout" => layout = Some(val),
+                "opt_out" => opt_out = Some(val),
+                "spec" => spec = Some(val),
+                "unfinished" => unfinished = Some(val),
+                "deck" => {}
+                other => panic!("unexpected field {other} in CHECKS[{key}]"),
+            }
+            if tokens.get(pos) == Some(&BzlTok::Punct(',')) {
+                pos += 1;
+            }
+        }
+        expect_bzl_punct(tokens, &mut pos, ')');
+        checks.insert(
+            key,
+            CheckSpec {
+                figure: figure.expect("figure set"),
+                layout: layout.expect("layout set"),
+                opt_out: opt_out.expect("opt_out set"),
+                spec: spec.expect("spec set"),
+                unfinished: unfinished.expect("unfinished set"),
+            },
+        );
+        if tokens.get(pos) == Some(&BzlTok::Punct(',')) {
+            pos += 1;
+        }
+    }
+    checks
+}
+
+fn listing_metadata() -> &'static ListingMetadata {
+    static META: OnceLock<ListingMetadata> = OnceLock::new();
+    META.get_or_init(|| {
+        let src = read_runfile("LISTING_BZL", "_main/ledare/listing.bzl");
+        let tokens = tokenize_bzl(&src);
+        ListingMetadata {
+            checks: parse_bzl_checks(&tokens),
+            guideline_checks: parse_bzl_str_list_map(&tokens, "GUIDELINE_CHECKS"),
+            guideline_matching_rules: parse_bzl_str_list_map(&tokens, "GUIDELINE_MATCHING_RULES"),
+        }
+    })
+}
+
+fn known_pdks_set() -> BTreeSet<String> {
+    KNOWN_PDKS.iter().map(|s| (*s).to_string()).collect()
+}
+
+struct TestOpts<'a> {
+    target: &'a str,
+    processes: &'a [&'a str],
+    readers: Option<BTreeMap<String, TargetSpec>>,
+    checks: Option<BTreeMap<String, CheckSpec>>,
+    known_pdks: Option<BTreeSet<String>>,
+    layout: bool,
+    spec: bool,
+    unfinished_pdks: &'a [&'a str],
+    item_checks: Option<BTreeMap<String, ItemValidator>>,
+}
+
+impl Default for TestOpts<'_> {
+    fn default() -> Self {
+        Self {
+            target: "t",
+            processes: KNOWN_PDKS,
+            readers: None,
+            checks: None,
+            known_pdks: Some(known_pdks_set()),
+            layout: true,
+            spec: true,
+            unfinished_pdks: &[],
+            item_checks: None,
+        }
+    }
+}
+
+fn problems_with(text: &str, opts: TestOpts<'_>) -> Vec<String> {
+    let meta = listing_metadata();
+    let readers = opts.readers.unwrap_or_else(|| {
+        BTreeMap::from([(
+            opts.target.to_string(),
+            TargetSpec {
+                processes: opts.processes.iter().map(|s| (*s).to_string()).collect(),
+                layout: opts.layout,
+                spec: opts.spec,
+            },
+        )])
+    });
+    let checks = opts.checks.as_ref().unwrap_or(&meta.checks);
+    let unfinished: BTreeSet<String> = opts
+        .unfinished_pdks
+        .iter()
+        .map(|s| (*s).to_string())
+        .collect();
+    let ctx = ValidationContext {
+        source: SOURCE,
+        target: opts.target,
+        readers: &readers,
+        checks,
+        guideline_checks: &meta.guideline_checks,
+        guideline_matching_rules: &meta.guideline_matching_rules,
+        known_pdks: opts.known_pdks.as_ref(),
+        unfinished_pdks: &unfinished,
+        item_checks: opts.item_checks.as_ref(),
+    };
+    parse_problems(text, &ctx).expect("valid caller target")
+}
+
+fn problems(text: &str) -> Vec<String> {
+    problems_with(text, TestOpts::default())
+}
+
+fn ab_readers() -> BTreeMap<String, TargetSpec> {
+    BTreeMap::from([
+        ("a".to_string(), TargetSpec::new(KNOWN_PDKS)),
+        ("b".to_string(), TargetSpec::new(KNOWN_PDKS)),
+    ])
+}
+
+fn ab_readers_custom(
+    a_procs: &[&str],
+    b_procs: &[&str],
+    a_layout: bool,
+    a_spec: bool,
+    b_layout: bool,
+    b_spec: bool,
+) -> BTreeMap<String, TargetSpec> {
+    BTreeMap::from([
+        (
+            "a".to_string(),
+            TargetSpec {
+                processes: a_procs.iter().map(|s| (*s).to_string()).collect(),
+                layout: a_layout,
+                spec: a_spec,
+            },
+        ),
+        (
+            "b".to_string(),
+            TargetSpec {
+                processes: b_procs.iter().map(|s| (*s).to_string()).collect(),
+                layout: b_layout,
+                spec: b_spec,
+            },
+        ),
+    ])
+}
+
+fn entry_text(
+    kind: &str,
+    check: &str,
+    pdk: &str,
+    item: &str,
+    at_most: Option<&str>,
+    why: &str,
+) -> String {
+    let at_most_part = match at_most {
+        Some(v) => format!(" at_most: {v}"),
+        None => String::new(),
+    };
+    format!(
+        "target: \"t\"\n{kind} {{\n  check: \"{check}\"\n  pdk: \"{pdk}\"\n  why: \"{why}\"\n  item {{ name: \"{item}\"{at_most_part} }}\n}}\n"
+    )
+}
+
+fn assert_one(found: &[String], parts: &[&str]) {
+    assert_eq!(found.len(), 1, "expected 1 problem, got {found:?}");
+    let prefix = format!("{SOURCE}:");
+    assert!(
+        found[0].starts_with(&prefix),
+        "missing <path>:<line>: prefix in {:?}",
+        found[0]
+    );
+    let rest = &found[0][prefix.len()..];
+    let (line_part, after) = rest
+        .split_once(": ")
+        .unwrap_or_else(|| panic!("missing ': ' after line in {:?}", found[0]));
+    let line_num: usize = line_part
+        .parse()
+        .unwrap_or_else(|_| panic!("non-numeric line in {:?}", found[0]));
+    assert!(line_num >= 1, "line must be >= 1 in {:?}", found[0]);
+    let _ = after;
+    for part in parts {
+        assert!(
+            found[0].contains(part),
+            "expected {:?} in {:?}",
+            part,
+            found[0]
+        );
+    }
+}
+
+struct TempDir(PathBuf);
+
+impl TempDir {
+    fn new(tag: &str) -> Self {
+        static COUNTER: AtomicUsize = AtomicUsize::new(0);
+        let id = COUNTER.fetch_add(1, Ordering::Relaxed);
+        let base = std::env::var_os("TEST_TMPDIR")
+            .map(PathBuf::from)
+            .unwrap_or_else(std::env::temp_dir);
+        let dir = base.join(format!(
+            "ledare_exceptions_{tag}_{}_{id}",
+            std::process::id()
+        ));
+        fs::create_dir_all(&dir).expect("create temp dir");
+        Self(dir)
+    }
+
+    fn path(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+// =========================================================================
+// ParityTest
+// =========================================================================
+
+#[test]
+fn item_checks_matches_listing_bzl_exactly() {
+    let meta = listing_metadata();
+    let rust_keys: BTreeSet<&str> = ITEM_CHECKS.iter().map(|&(k, _)| k).collect();
+    let bzl_keys: BTreeSet<&str> = meta.checks.keys().map(String::as_str).collect();
+    assert_eq!(rust_keys, bzl_keys);
+    assert_eq!(
+        ITEM_CHECKS.len(),
+        rust_keys.len(),
+        "duplicate keys in ITEM_CHECKS"
+    );
+}
+
+// =========================================================================
+// ItemFormsTest
+// =========================================================================
+
+#[test]
+fn well_formed_entries() {
+    let text = r#"target: "t"
+known_violation {
+  check: "electromigration"
+  pdk: "gf180mcuD"
+  why: "a test of the exceptions file"
+  item { name: "X1/mid: via1" at_most: 2 }
+  item { name: "vdd: m3" at_most: 1.3 }
+}
+known_violation {
+  check: "drops"
+  pdk: "sky130A"
+  why: "a test of the exceptions file"
+  item { name: "M10/M9" }
+}
+known_violation {
+  check: "matching"
+  pdk: "sky130A"
+  why: "a test of the exceptions file"
+  item { name: "M2/M1: same diffusion lengths" }
+  item { name: "X1/X3:M1/M2: no unrelated conductors" }
+}
+known_violation {
+  check: "symmetry"
+  pdk: "sky130A"
+  why: "a test of the exceptions file"
+  item { name: "M1/M2: same coupling" }
+  item { name: "capacitance between M1.d and vss" }
+  item { name: "resistance on vss between M1.s and the pin (2 paths)" }
+}
+"#;
+    assert_eq!(problems(text), Vec::<String>::new());
+}
+
+#[test]
+fn unfinished_checks_well_formed_and_mismatches() {
+    let text = r#"target: "t"
+known_violation {
+  check: "antenna"
+  pdk: "gf180mcuD"
+  why: "w"
+  item { name: "ANT.16_i_ANT.2" }
+}
+known_violation {
+  check: "drc"
+  pdk: "gf180mcuD"
+  why: "w"
+  item { name: "M1.1" }
+}
+known_violation {
+  check: "postlayout"
+  pdk: "gf180mcuD"
+  why: "w"
+  item { name: "delay: energy" }
+}
+known_violation {
+  check: "antenna"
+  pdk: "sky130A"
+  why: "w"
+  item { name: "Antenna violation detected at plane metal1" }
+}
+known_violation {
+  check: "drc"
+  pdk: "sky130A"
+  why: "w"
+  item { name: "Metal1 width < 0.14um (met1.1)" }
+}
+known_violation {
+  check: "postlayout"
+  pdk: "sky130A"
+  why: "w"
+  item { name: "offset: offset_3sigma" }
+  item { name: "slewing: slew rate: rising" }
+}
+"#;
+    assert_eq!(
+        problems_with(
+            text,
+            TestOpts {
+                unfinished_pdks: &["gf180mcuD", "sky130A"],
+                ..Default::default()
+            },
+        ),
+        Vec::<String>::new()
+    );
+    assert_one(
+        &problems_with(
+            text,
+            TestOpts {
+                unfinished_pdks: &["sky130A"],
+                ..Default::default()
+            },
+        ),
+        &[&format!("{SOURCE}:6:"), "gf180mcuD", "unfinished"],
+    );
+    assert_one(
+        &problems_with(
+            &entry_text(
+                "known_violation",
+                "electromigration",
+                "gf180mcuD",
+                "vdd: m3",
+                Some("1.3"),
+                WHY,
+            ),
+            TestOpts {
+                unfinished_pdks: &["gf180mcuD"],
+                ..Default::default()
+            },
+        ),
+        &[&format!("{SOURCE}:1:"), "declares unfinished on gf180mcuD"],
+    );
+}
+
+#[test]
+fn unfinished_narrowed_to_other_target_does_not_mark_this_target() {
+    let text = r#"target: "a"
+target: "b"
+known_violation {
+  check: "drc"
+  pdk: "gf180mcuD"
+  target: "b"
+  why: "w"
+  item { name: "M1.1" }
+}
+"#;
+    assert_eq!(
+        problems_with(
+            text,
+            TestOpts {
+                target: "a",
+                readers: Some(ab_readers()),
+                unfinished_pdks: &[],
+                ..Default::default()
+            },
+        ),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        problems_with(
+            text,
+            TestOpts {
+                target: "b",
+                readers: Some(ab_readers()),
+                unfinished_pdks: &["gf180mcuD"],
+                ..Default::default()
+            },
+        ),
+        Vec::<String>::new()
+    );
+    assert_one(
+        &problems_with(
+            text,
+            TestOpts {
+                target: "b",
+                readers: Some(ab_readers()),
+                unfinished_pdks: &[],
+                ..Default::default()
+            },
+        ),
+        &[&format!("{SOURCE}:8:"), "unfinished"],
+    );
+}
+
+#[test]
+fn unknown_and_opt_out_checks() {
+    assert_one(
+        &problems(&entry_text(
+            "known_violation",
+            "mismatches",
+            "sky130A",
+            "M1/M2: dummies",
+            None,
+            WHY,
+        )),
+        &[
+            &format!("{SOURCE}:3:"),
+            "'mismatches' is no check",
+            "antenna, butted_taps",
+        ],
+    );
+    assert_one(
+        &problems("target: \"t\"\nunchecked { check: \"lvs\" why: \"w\" }\n"),
+        &[&format!("{SOURCE}:2:"), "'lvs' is no check"],
+    );
+    for check in [
+        "matching",
+        "symmetry",
+        "antenna",
+        "drc",
+        "postlayout",
+        "tap_distance",
+        "well_bias",
+        "device_sizes",
+    ] {
+        assert_one(
+            &problems(&format!(
+                "target: \"t\"\nunchecked {{ check: \"{check}\" why: \"w\" }}\n"
+            )),
+            &[
+                &format!("{SOURCE}:2:"),
+                &format!("{check} can't be unchecked"),
+            ],
+        );
+    }
+    assert_one(
+        &problems(&entry_text(
+            "known_violation",
+            "aging",
+            "sky130A",
+            "vdd: via1",
+            None,
+            WHY,
+        )),
+        &["'aging' is no check"],
+    );
+}
+
+#[test]
+fn tap_contacts_and_contact_coverage() {
+    assert_one(
+        &problems(&entry_text(
+            "guideline_decline",
+            "tap_contacts",
+            "gf180mcuD",
+            "M1",
+            Some("1.2"),
+            WHY,
+        )),
+        &["the tap_contacts item 'M1' isn't a region as the check names it"],
+    );
+    assert_one(
+        &problems(&entry_text(
+            "guideline_decline",
+            "tap_contacts",
+            "gf180mcuD",
+            "n-well of X1.M1",
+            Some("1.2"),
+            WHY,
+        )),
+        &["isn't a region as the check names it"],
+    );
+    assert_one(
+        &problems(&entry_text(
+            "guideline_decline",
+            "contact_coverage",
+            "sky130A",
+            "vdd",
+            Some("1.2"),
+            WHY,
+        )),
+        &["isn't a net and a layer"],
+    );
+    for (check, item) in [
+        ("tap_contacts", "substrate"),
+        ("tap_contacts", "n-well of X1:M7"),
+        ("contact_coverage", "vdd: diff"),
+    ] {
+        assert_eq!(
+            problems(&entry_text(
+                "guideline_decline",
+                check,
+                "sky130A",
+                item,
+                Some("1.2"),
+                WHY,
+            )),
+            Vec::<String>::new()
+        );
+    }
+}
+
+#[test]
+fn mos_capacitor_area_and_speed_critical_fanout() {
+    assert_one(
+        &problems(&entry_text(
+            "guideline_decline",
+            "mos_capacitor_area",
+            "gf180mcuD",
+            "M1",
+            Some("1.2"),
+            WHY,
+        )),
+        &["the mos_capacitor_area item 'M1' isn't the item as the check names it"],
+    );
+    assert_one(
+        &problems(&entry_text(
+            "guideline_decline",
+            "mos_capacitor_area",
+            "gf180mcuD",
+            "MOS capacitors",
+            None,
+            WHY,
+        )),
+        &["has no at_most"],
+    );
+    assert_eq!(
+        problems(&entry_text(
+            "guideline_decline",
+            "mos_capacitor_area",
+            "gf180mcuD",
+            "MOS capacitors",
+            Some("1.2"),
+            WHY,
+        )),
+        Vec::<String>::new()
+    );
+    assert_one(
+        &problems(&entry_text(
+            "guideline_decline",
+            "speed_critical_fanout",
+            "gf180mcuD",
+            "X1:clk",
+            Some("1.2"),
+            WHY,
+        )),
+        &["the speed_critical_fanout item 'X1:clk' isn't a net as the check names it"],
+    );
+    assert_one(
+        &problems(&entry_text(
+            "guideline_decline",
+            "speed_critical_fanout",
+            "gf180mcuD",
+            "clk",
+            None,
+            WHY,
+        )),
+        &["has no at_most"],
+    );
+    for item in ["clk", "X1/clk"] {
+        assert_eq!(
+            problems(&entry_text(
+                "guideline_decline",
+                "speed_critical_fanout",
+                "gf180mcuD",
+                item,
+                Some("1.2"),
+                WHY,
+            )),
+            Vec::<String>::new()
+        );
+    }
+}
+
+#[test]
+fn routing_over_resistors_butted_and_source_taps() {
+    assert_one(
+        &problems(&entry_text(
+            "guideline_decline",
+            "routing_over_resistors",
+            "sky130A",
+            "XX1.R1",
+            None,
+            WHY,
+        )),
+        &["isn't a device as the check names it"],
+    );
+    assert_eq!(
+        problems(&entry_text(
+            "guideline_decline",
+            "routing_over_resistors",
+            "sky130A",
+            "X1:R1",
+            None,
+            WHY,
+        )),
+        Vec::<String>::new()
+    );
+    for check in ["butted_taps", "source_tap_distance"] {
+        assert_eq!(
+            problems(&entry_text(
+                "guideline_decline",
+                check,
+                "gf180mcuD",
+                "M3",
+                None,
+                WHY,
+            )),
+            Vec::<String>::new()
+        );
+        assert_one(
+            &problems(&entry_text(
+                "guideline_decline",
+                check,
+                "gf180mcuD",
+                "X1/M3",
+                None,
+                WHY,
+            )),
+            &["isn't a device as the check names it"],
+        );
+    }
+}
+
+#[test]
+fn guard_rings() {
+    for item in [
+        "pair_ring: metal",
+        "pair_ring: left contacts",
+        "pair_ring: top width",
+        "pair_ring: bottom room",
+        "pair_ring: right contacts",
+    ] {
+        assert_eq!(
+            problems(&entry_text(
+                "guideline_decline",
+                "guard_rings",
+                "gf180mcuD",
+                item,
+                None,
+                WHY,
+            )),
+            Vec::<String>::new()
+        );
+    }
+    for item in [
+        "pair_ring",
+        "pair_ring: north contacts",
+        "pair_ring: top spacing",
+        "pair ring: metal",
+        "X1:pair_ring: metal",
+    ] {
+        assert_one(
+            &problems(&entry_text(
+                "guideline_decline",
+                "guard_rings",
+                "gf180mcuD",
+                item,
+                None,
+                WHY,
+            )),
+            &["isn't a ring and what falls short"],
+        );
+    }
+}
+
+#[test]
+fn counted_checks_redundant_cuts_and_u_shaped_diffusion() {
+    assert_one(
+        &problems(&entry_text(
+            "guideline_decline",
+            "redundant_cuts",
+            "sky130A",
+            "vdd",
+            Some("2"),
+            WHY,
+        )),
+        &["isn't a net and a layer"],
+    );
+    assert_one(
+        &problems(&entry_text(
+            "guideline_decline",
+            "redundant_cuts",
+            "sky130A",
+            "vdd: mcon",
+            None,
+            WHY,
+        )),
+        &["needs at_most as the positive exact count of its stated single cuts"],
+    );
+    for bad_count in [
+        "0",
+        "-2",
+        "1.5",
+        "1.0",
+        "2.0",
+        "1e1",
+        "inf",
+        "nan",
+        "9007199254740993",
+    ] {
+        assert_one(
+            &problems(&entry_text(
+                "guideline_decline",
+                "redundant_cuts",
+                "sky130A",
+                "vdd: mcon",
+                Some(bad_count),
+                WHY,
+            )),
+            &[
+                &format!("{SOURCE}:6:"),
+                "needs at_most as the positive exact count of its stated single cuts",
+            ],
+        );
+    }
+    // 2^53 is the largest consecutive exact integer in IEEE 754 double.
+    assert_eq!(
+        problems(&entry_text(
+            "guideline_decline",
+            "redundant_cuts",
+            "sky130A",
+            "vdd: mcon",
+            Some("9007199254740992"),
+            WHY,
+        )),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        problems(&entry_text(
+            "guideline_decline",
+            "redundant_cuts",
+            "sky130A",
+            "vdd: mcon",
+            Some("2"),
+            WHY,
+        )),
+        Vec::<String>::new()
+    );
+
+    // u_shaped_diffusion
+    assert_one(
+        &problems(&entry_text(
+            "guideline_decline",
+            "u_shaped_diffusion",
+            "gf180mcuD",
+            "M7/MD7",
+            None,
+            WHY,
+        )),
+        &["needs at_most as the positive exact count of its Us"],
+    );
+    assert_one(
+        &problems(&entry_text(
+            "guideline_decline",
+            "u_shaped_diffusion",
+            "gf180mcuD",
+            "MD7/M7",
+            Some("1"),
+            WHY,
+        )),
+        &["in order of their names"],
+    );
+    assert_one(
+        &problems(&entry_text(
+            "guideline_decline",
+            "u_shaped_diffusion",
+            "gf180mcuD",
+            "M7/M7",
+            Some("1"),
+            WHY,
+        )),
+        &["in order of their names"],
+    );
+    assert_one(
+        &problems(&entry_text(
+            "guideline_decline",
+            "u_shaped_diffusion",
+            "gf180mcuD",
+            "X1:M7",
+            Some("1"),
+            WHY,
+        )),
+        &["isn't a device of the block's own cell"],
+    );
+    assert_one(
+        &problems(&entry_text(
+            "guideline_decline",
+            "u_shaped_diffusion",
+            "gf180mcuD",
+            "M7/MD7",
+            Some("2.0"),
+            WHY,
+        )),
+        &["needs at_most as the positive exact count of its Us"],
+    );
+    for item in ["M7/MD7", "vss"] {
+        assert_eq!(
+            problems(&entry_text(
+                "guideline_decline",
+                "u_shaped_diffusion",
+                "gf180mcuD",
+                item,
+                Some("2"),
+                WHY,
+            )),
+            Vec::<String>::new()
+        );
+    }
+}
+
+#[test]
+fn matched_cuts() {
+    assert_one(
+        &problems(&entry_text(
+            "guideline_decline",
+            "matched_cuts",
+            "sky130A",
+            "M1",
+            Some("2.0"),
+            WHY,
+        )),
+        &["isn't a device and a cut's layer"],
+    );
+    assert_one(
+        &problems(&entry_text(
+            "guideline_decline",
+            "matched_cuts",
+            "sky130A",
+            "X1/M3: contact",
+            Some("2.0"),
+            WHY,
+        )),
+        &["isn't a device as the check names it"],
+    );
+    assert_one(
+        &problems(&entry_text(
+            "guideline_decline",
+            "matched_cuts",
+            "sky130A",
+            "M1: contact",
+            None,
+            WHY,
+        )),
+        &["at_most"],
+    );
+    for item in ["M1: contact", "X1:M3: via1", "X1/X3:R2: contact"] {
+        assert_eq!(
+            problems(&entry_text(
+                "guideline_decline",
+                "matched_cuts",
+                "sky130A",
+                item,
+                Some("6.0"),
+                WHY,
+            )),
+            Vec::<String>::new()
+        );
+    }
+}
+
+#[test]
+fn figure_at_most_and_custom_rules() {
+    assert_one(
+        &problems(&entry_text(
+            "known_violation",
+            "electromigration",
+            "gf180mcuD",
+            "vdd: m3",
+            None,
+            WHY,
+        )),
+        &["has no at_most", "which electromigration holds"],
+    );
+    for bad in ["1", "1.0", "0.5", "-1.2", "inf", "-inf", "nan"] {
+        assert_one(
+            &problems(&entry_text(
+                "known_violation",
+                "electromigration",
+                "gf180mcuD",
+                "vdd: m3",
+                Some(bad),
+                WHY,
+            )),
+            &[&format!("{SOURCE}:6:"), "not a finite number above 1"],
+        );
+    }
+
+    let custom_checks = || {
+        BTreeMap::from([
+            (
+                "circuit".to_string(),
+                CheckSpec {
+                    figure: false,
+                    layout: false,
+                    opt_out: true,
+                    spec: false,
+                    unfinished: false,
+                },
+            ),
+            (
+                "rules".to_string(),
+                CheckSpec {
+                    figure: false,
+                    layout: true,
+                    opt_out: false,
+                    spec: false,
+                    unfinished: false,
+                },
+            ),
+        ])
+    };
+    fn accept_all(_: &str) -> Option<String> {
+        None
+    }
+    fn require_colon_space(item: &str) -> Option<String> {
+        if item.contains(": ") {
+            None
+        } else {
+            Some("isn't a group and a rule".to_string())
+        }
+    }
+    let custom_validators = || {
+        BTreeMap::from([
+            ("circuit".to_string(), accept_all as ItemValidator),
+            ("rules".to_string(), require_colon_space as ItemValidator),
+        ])
+    };
+
+    assert_eq!(
+        problems_with(
+            &entry_text(
+                "known_violation",
+                "rules",
+                "gf180mcuD",
+                "M1/M2: dummies",
+                None,
+                WHY,
+            ),
+            TestOpts {
+                checks: Some(custom_checks()),
+                item_checks: Some(custom_validators()),
+                ..Default::default()
+            },
+        ),
+        Vec::<String>::new()
+    );
+    assert_one(
+        &problems_with(
+            &entry_text(
+                "known_violation",
+                "rules",
+                "gf180mcuD",
+                "M1/M2: dummies",
+                Some("1.3"),
+                WHY,
+            ),
+            TestOpts {
+                checks: Some(custom_checks()),
+                item_checks: Some(custom_validators()),
+                ..Default::default()
+            },
+        ),
+        &["has at_most, but rules holds no PDK's figure"],
+    );
+    assert_one(
+        &problems_with(
+            &entry_text("known_violation", "rules", "gf180mcuD", "M1/M2", None, WHY),
+            TestOpts {
+                checks: Some(custom_checks()),
+                item_checks: Some(custom_validators()),
+                ..Default::default()
+            },
+        ),
+        &["'M1/M2' isn't a group and a rule"],
+    );
+    assert_one(
+        &problems_with(
+            "target: \"t\"\nunchecked { check: \"rules\" why: \"w\" }\n",
+            TestOpts {
+                checks: Some(custom_checks()),
+                item_checks: Some(custom_validators()),
+                ..Default::default()
+            },
+        ),
+        &["rules can't be unchecked: the check always has something to read"],
+    );
+    assert_eq!(
+        problems_with(
+            &entry_text(
+                "known_violation",
+                "circuit",
+                "gf180mcuD",
+                "M1: V_GS",
+                None,
+                WHY,
+            ),
+            TestOpts {
+                checks: Some(custom_checks()),
+                item_checks: Some(custom_validators()),
+                layout: false,
+                ..Default::default()
+            },
+        ),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        problems_with(
+            "target: \"t\"\nunchecked { check: \"circuit\" why: \"w\" }\n",
+            TestOpts {
+                checks: Some(custom_checks()),
+                item_checks: Some(custom_validators()),
+                layout: false,
+                ..Default::default()
+            },
+        ),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn net_and_layer_forms_and_pipe_allowed() {
+    for item in [
+        "vdd", "vdd m3", "vdd:m3", ": m3", "vdd: ", "vdd : m3", "vdd:  m3", "vdd: m 3",
+    ] {
+        assert_one(
+            &problems(&entry_text(
+                "known_violation",
+                "electromigration",
+                "gf180mcuD",
+                item,
+                Some("1.3"),
+                WHY,
+            )),
+            &["isn't a net and a layer", "\"vdd: m3\""],
+        );
+    }
+    assert_eq!(
+        problems(&entry_text(
+            "known_violation",
+            "electromigration",
+            "gf180mcuD",
+            "v|dd: m3",
+            Some("1.3"),
+            "line1 | ok\\nline2",
+        )),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn whitespace_parity_with_listing_bzl_and_multiline_drc_item() {
+    let cases: &[(&str, &str, Option<&str>, &[&str])] = &[
+        ("electromigration", r"vdd: m\t3", Some("1.3"), &[]),
+        ("high_voltage_wells", r"v\tdd", None, &[]),
+        ("device_sizes", r"M1\tA", None, &["gf180mcuD"]),
+        ("matching", r"M1\tA/M2: dummies", None, &[]),
+        ("postlayout", r"delay\t1: energy", None, &["gf180mcuD"]),
+    ];
+    for &(check, item, at_most, unfinished) in cases {
+        assert_eq!(
+            problems_with(
+                &entry_text("known_violation", check, "gf180mcuD", item, at_most, WHY),
+                TestOpts {
+                    unfinished_pdks: unfinished,
+                    ..Default::default()
+                },
+            ),
+            Vec::<String>::new(),
+            "expected internal tab parity for {check} item {item:?}"
+        );
+    }
+
+    let multiline_drc = "target: \"t\"\nknown_violation {\n  check: \"drc\"\n  pdk: \"sky130A\"\n  why: \"multiline deck description\"\n  item { name: \"Metal1 width\\nrule (met1.1)\" }\n}\n";
+    let meta = listing_metadata();
+    let readers = BTreeMap::from([("t".to_string(), TargetSpec::new(KNOWN_PDKS))]);
+    let known = known_pdks_set();
+    let unfinished = BTreeSet::from(["sky130A".to_string()]);
+    let ctx = ValidationContext {
+        source: SOURCE,
+        target: "t",
+        readers: &readers,
+        checks: &meta.checks,
+        guideline_checks: &meta.guideline_checks,
+        guideline_matching_rules: &meta.guideline_matching_rules,
+        known_pdks: Some(&known),
+        unfinished_pdks: &unfinished,
+        item_checks: None,
+    };
+    let extracted = parse_and_extract(multiline_drc, &ctx).expect("multiline drc extracts");
+    let drc_items = &extracted.checks[&("sky130A".to_string(), "drc".to_string())].items;
+    assert_eq!(drc_items.len(), 1);
+    assert_eq!(drc_items[0].name, "Metal1 width\nrule (met1.1)");
+}
+
+#[test]
+fn voltages() {
+    for item in [
+        "fn: overshoot",
+        "M1.d: PMOS forward bias",
+        "X1:mid: overshoot",
+        "X1/X3:mid: NMOS forward bias",
+        "M3: V_GS",
+        "X1:M3: reverse V_DB",
+        "X1/X3:M3: V_DS",
+        "R1: V_AB",
+        "core: supply",
+    ] {
+        assert_eq!(
+            problems(&entry_text(
+                "known_violation",
+                "voltages",
+                "sky130A",
+                item,
+                Some("1.02"),
+                WHY,
+            )),
+            Vec::<String>::new()
+        );
+    }
+    for item in [
+        "M3: V_BS",
+        "M3: v_gs",
+        "M 3: V_GS",
+        ": V_GS",
+        "M3: reverse",
+        "fn: forward",
+    ] {
+        assert_one(
+            &problems(&entry_text(
+                "known_violation",
+                "voltages",
+                "sky130A",
+                item,
+                Some("1.02"),
+                WHY,
+            )),
+            &[
+                "isn't a device and a quantity",
+                "\"M3: V_GS\"",
+                "\"core: supply\"",
+                "\"fn: overshoot\"",
+            ],
+        );
+    }
+    for item in ["fn: forward bias", "fn: pmos forward bias"] {
+        assert_one(
+            &problems(&entry_text(
+                "known_violation",
+                "voltages",
+                "sky130A",
+                item,
+                Some("1.02"),
+                WHY,
+            )),
+            &["the causes NMOS forward bias, PMOS forward bias, overshoot"],
+        );
+    }
+    for item in [
+        "XX1.M3: V_GS",
+        "X1/M3: V_GS",
+        "X1:: V_GS",
+        "/X1:M3: V_GS",
+        "X1//X3:M3: V_GS",
+        "X1:X3:M3: V_GS",
+    ] {
+        assert_one(
+            &problems(&entry_text(
+                "known_violation",
+                "voltages",
+                "sky130A",
+                item,
+                Some("1.02"),
+                WHY,
+            )),
+            &["which isn't a device as the check names it", "\"X1:M3\""],
+        );
+    }
+    for item in [
+        "X1/mid: overshoot",
+        "X1:: overshoot",
+        "/X1:mid: overshoot",
+        "X1//X3:mid: overshoot",
+        "X1:X3:mid: overshoot",
+        "XX1.X3:mid: PMOS forward bias",
+        "f n: overshoot",
+    ] {
+        assert_one(
+            &problems(&entry_text(
+                "known_violation",
+                "voltages",
+                "sky130A",
+                item,
+                Some("1.02"),
+                WHY,
+            )),
+            &["isn't a node as the check names it", "\"X1:mid\""],
+        );
+    }
+    for item in ["fn", "M3", "X1:mid"] {
+        assert_one(
+            &problems(&entry_text(
+                "known_violation",
+                "voltages",
+                "sky130A",
+                item,
+                Some("1.02"),
+                WHY,
+            )),
+            &[
+                "isn't a node and a cause",
+                "\"fn: overshoot\"",
+                "NMOS forward bias, PMOS forward bias, overshoot",
+            ],
+        );
+    }
+    assert_one(
+        &problems(&entry_text(
+            "known_violation",
+            "voltages",
+            "sky130A",
+            "M3: V_GS",
+            None,
+            WHY,
+        )),
+        &["has no at_most", "which voltages holds"],
+    );
+    assert_eq!(
+        problems("target: \"t\"\nunchecked { check: \"voltages\" why: \"w\" }\n"),
+        Vec::<String>::new()
+    );
+    assert_one(
+        &problems_with(
+            "target: \"t\"\nunchecked { check: \"voltages\" why: \"w\" }\n",
+            TestOpts {
+                layout: false,
+                ..Default::default()
+            },
+        ),
+        &["t's voltages can't be unchecked: t has no layout"],
+    );
+}
+
+#[test]
+fn resistor_and_poly_and_high_voltage_and_hot_carriers() {
+    for (check, kind) in [
+        ("resistor_currents", "known_violation"),
+        ("preferred_resistor_currents", "guideline_decline"),
+    ] {
+        for item in ["R1", "X1:R1", "X1/X3:R1"] {
+            assert_eq!(
+                problems(&entry_text(kind, check, "sky130A", item, Some("1.2"), WHY)),
+                Vec::<String>::new()
+            );
+        }
+        for item in [
+            "R1: V_AB",
+            "R 1",
+            "XX1.R1",
+            "X1/R1",
+            "X1:",
+            "/X1:R1",
+            "X1//X3:R1",
+            "X1:X3:R1",
+        ] {
+            assert_one(
+                &problems(&entry_text(kind, check, "sky130A", item, Some("1.2"), WHY)),
+                &["isn't a device as the check names it", "\"X1:M3\""],
+            );
+        }
+        assert_one(
+            &problems(&entry_text(kind, check, "sky130A", "R1", None, WHY)),
+            &["has no at_most", &format!("which {check} holds")],
+        );
+        assert_eq!(
+            problems(&format!(
+                "target: \"t\"\nunchecked {{ check: \"{check}\" why: \"w\" }}\n"
+            )),
+            Vec::<String>::new()
+        );
+        assert_one(
+            &problems_with(
+                &format!("target: \"t\"\nunchecked {{ check: \"{check}\" why: \"w\" }}\n"),
+                TestOpts {
+                    layout: false,
+                    ..Default::default()
+                },
+            ),
+            &[&format!("t's {check} can't be unchecked: t has no layout")],
+        );
+    }
+
+    for check in ["poly_currents", "narrow_poly"] {
+        for item in ["vdd", "X1/mid", "X1/X3/mid"] {
+            assert_eq!(
+                problems(&entry_text(
+                    "known_violation",
+                    check,
+                    "gf180mcuD",
+                    item,
+                    Some("1.2"),
+                    WHY,
+                )),
+                Vec::<String>::new()
+            );
+        }
+        for item in ["vdd: poly", "X1:mid", "v dd", "/vdd"] {
+            assert_one(
+                &problems(&entry_text(
+                    "known_violation",
+                    check,
+                    "gf180mcuD",
+                    item,
+                    Some("1.2"),
+                    WHY,
+                )),
+                &["isn't a net as the check names it", "\"X1/mid\""],
+            );
+        }
+        assert_one(
+            &problems(&entry_text(
+                "known_violation",
+                check,
+                "gf180mcuD",
+                "vdd",
+                None,
+                WHY,
+            )),
+            &["has no at_most", &format!("which {check} holds")],
+        );
+        assert_eq!(
+            problems(&format!(
+                "target: \"t\"\nunchecked {{ check: \"{check}\" why: \"w\" }}\n"
+            )),
+            Vec::<String>::new()
+        );
+    }
+
+    // high_voltage_wells
+    for item in ["vdd", "X1/mid", "X1/X3/mid"] {
+        assert_eq!(
+            problems(&entry_text(
+                "known_violation",
+                "high_voltage_wells",
+                "sky130A",
+                item,
+                None,
+                WHY,
+            )),
+            Vec::<String>::new()
+        );
+    }
+    for item in ["vdd: nwell", "X1:mid", "v dd", "/vdd", "X1//mid"] {
+        assert_one(
+            &problems(&entry_text(
+                "known_violation",
+                "high_voltage_wells",
+                "sky130A",
+                item,
+                None,
+                WHY,
+            )),
+            &["isn't a net as the check names it"],
+        );
+    }
+    assert_one(
+        &problems(&entry_text(
+            "known_violation",
+            "high_voltage_wells",
+            "sky130A",
+            "vdd",
+            Some("1.2"),
+            WHY,
+        )),
+        &["has at_most, but high_voltage_wells holds no PDK's figure"],
+    );
+    assert_eq!(
+        problems("target: \"t\"\nunchecked { check: \"high_voltage_wells\" why: \"w\" }\n"),
+        Vec::<String>::new()
+    );
+
+    // hot_carriers
+    for item in [
+        "M3: V_DS",
+        "X1:M3: bidirectional",
+        "X1/X3:M3: V_DS",
+        "M3: aging-critical",
+    ] {
+        assert_eq!(
+            problems(&entry_text(
+                "guideline_decline",
+                "hot_carriers",
+                "gf180mcuD",
+                item,
+                Some("2.1"),
+                WHY,
+            )),
+            Vec::<String>::new()
+        );
+    }
+    for item in ["M3", "M3: V_GS", "M3: forward"] {
+        assert_one(
+            &problems(&entry_text(
+                "guideline_decline",
+                "hot_carriers",
+                "gf180mcuD",
+                item,
+                Some("2.1"),
+                WHY,
+            )),
+            &[
+                "isn't a device and a finding",
+                "the findings are V_DS, bidirectional, aging-critical",
+            ],
+        );
+    }
+    assert_one(
+        &problems(&entry_text(
+            "guideline_decline",
+            "hot_carriers",
+            "gf180mcuD",
+            "XX1.M3: V_DS",
+            Some("2.1"),
+            WHY,
+        )),
+        &["names XX1.M3, which isn't a device as the check names it"],
+    );
+    assert_one(
+        &problems(&entry_text(
+            "guideline_decline",
+            "hot_carriers",
+            "gf180mcuD",
+            "M3: V_DS",
+            None,
+            WHY,
+        )),
+        &["has no at_most", "which hot_carriers holds"],
+    );
+    assert_eq!(
+        problems("target: \"t\"\nunchecked { check: \"hot_carriers\" why: \"w\" }\n"),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn diode_bias_undeclinable() {
+    let meta = listing_metadata();
+    for item in ["D1", "X1:D1"] {
+        assert_one(
+            &problems(&entry_text(
+                "known_violation",
+                "diode_bias",
+                "gf180mcuD",
+                item,
+                None,
+                WHY,
+            )),
+            &[
+                "is a diode that its rule",
+                "which no block accepts",
+                "estimate_overrides",
+            ],
+        );
+    }
+    assert!(!is_guideline_item(
+        "gf180mcuD",
+        "diode_bias",
+        "D1",
+        &meta.guideline_checks,
+        &meta.guideline_matching_rules
+    ));
+    assert!(!is_guideline_item(
+        "sky130A",
+        "diode_bias",
+        "D1",
+        &meta.guideline_checks,
+        &meta.guideline_matching_rules
+    ));
+    assert_eq!(
+        problems("target: \"t\"\nunchecked { check: \"diode_bias\" why: \"w\" }\n"),
+        Vec::<String>::new()
+    );
+    assert_one(
+        &problems_with(
+            "target: \"t\"\nunchecked { check: \"diode_bias\" why: \"w\" }\n",
+            TestOpts {
+                layout: false,
+                ..Default::default()
+            },
+        ),
+        &["t's diode_bias can't be unchecked: t has no layout"],
+    );
+}
+
+#[test]
+fn matching_symmetry_and_drops() {
+    for item in [
+        "M1/M2",
+        "M1/M2 dummies",
+        "M1/M2:dummies",
+        "M1: dummies",
+        "M1/M2: ",
+        "M1 /M2: dummies",
+        "M1//M2: dummies",
+        "X1:: dummies",
+    ] {
+        assert_one(
+            &problems(&entry_text(
+                "known_violation",
+                "matching",
+                "gf180mcuD",
+                item,
+                None,
+                WHY,
+            )),
+            &[
+                &format!("the matching item '{item}' isn't a matched group and a rule"),
+                "\"M1/M2: dummies\"",
+            ],
+        );
+    }
+    assert_one(
+        &problems(&entry_text(
+            "known_violation",
+            "matching",
+            "gf180mcuD",
+            "M1/M2: same coupling",
+            None,
+            WHY,
+        )),
+        &["lists the same coupling, which the symmetry check compares: list it under symmetry"],
+    );
+    assert_one(
+        &problems(&entry_text(
+            "known_violation",
+            "matching",
+            "gf180mcuD",
+            "M1/M2: same drops",
+            None,
+            WHY,
+        )),
+        &["lists the same drops, a check of their own: list the group, M1/M2, under drops"],
+    );
+    assert_one(
+        &problems(&entry_text(
+            "known_violation",
+            "symmetry",
+            "gf180mcuD",
+            "M1/M2: same drops",
+            None,
+            WHY,
+        )),
+        &["list the group, M1/M2, under drops"],
+    );
+    for item in [
+        "M1/M2",
+        "coupling between M1.d and vss",
+        "M1/M2 same coupling",
+    ] {
+        assert_one(
+            &problems(&entry_text(
+                "known_violation",
+                "symmetry",
+                "gf180mcuD",
+                item,
+                None,
+                WHY,
+            )),
+            &[
+                &format!("the symmetry item '{item}' isn't a parasitic as the report names it"),
+                "nor a matched group and a rule, \"M1/M2: same coupling\"",
+            ],
+        );
+    }
+    for item in ["M1/M2: same drops", "M1", "M1 / M2", "M1/M2/"] {
+        assert_one(
+            &problems(&entry_text(
+                "known_violation",
+                "drops",
+                "gf180mcuD",
+                item,
+                None,
+                WHY,
+            )),
+            &[&format!(
+                "the drops item '{item}' isn't a matched group, as the check names them: \"M1/M2\""
+            )],
+        );
+    }
+    for (check, item) in [
+        ("drops", "X1:M1/M2"),
+        ("symmetry", "X1/X3:M1/M2: same coupling"),
+    ] {
+        assert_one(
+            &problems(&entry_text(
+                "known_violation",
+                check,
+                "gf180mcuD",
+                item,
+                None,
+                WHY,
+            )),
+            &[&format!(
+                "the {check} item '{item}' is a placed block's group, which the symmetry test compares in its own block"
+            )],
+        );
+    }
+    assert_one(
+        &problems(&entry_text(
+            "known_violation",
+            "drops",
+            "gf180mcuD",
+            "M1/M2",
+            Some("1.5"),
+            WHY,
+        )),
+        &["has at_most, but drops holds no PDK's figure, only rules"],
+    );
+}
+
+#[test]
+fn devices_tap_distance_well_bias_device_sizes() {
+    for item in ["M3", "X1/X3:M3", "XC:M3", "dummy1"] {
+        assert_eq!(
+            problems_with(
+                &entry_text(
+                    "known_violation",
+                    "tap_distance",
+                    "sky130A",
+                    item,
+                    Some("1.4"),
+                    WHY,
+                ),
+                TestOpts {
+                    unfinished_pdks: &["sky130A"],
+                    ..Default::default()
+                },
+            ),
+            Vec::<String>::new()
+        );
+    }
+    for item in [
+        "XC/M3",
+        "X1/X3/M3",
+        "XXC.M3",
+        "XC:M3.d",
+        "M3 M4",
+        ":M3",
+        "XC:",
+        "XC//X1:M3",
+        "XC:X1/M3",
+        "A:B:M3",
+        "M3: diffusion",
+    ] {
+        assert_one(
+            &problems_with(
+                &entry_text(
+                    "known_violation",
+                    "tap_distance",
+                    "sky130A",
+                    item,
+                    Some("1.4"),
+                    WHY,
+                ),
+                TestOpts {
+                    unfinished_pdks: &["sky130A"],
+                    ..Default::default()
+                },
+            ),
+            &[&format!(
+                "the tap_distance item '{item}' isn't a device as the check names it"
+            )],
+        );
+    }
+    assert_one(
+        &problems_with(
+            &entry_text(
+                "known_violation",
+                "tap_distance",
+                "sky130A",
+                "M3",
+                None,
+                WHY,
+            ),
+            TestOpts {
+                unfinished_pdks: &["sky130A"],
+                ..Default::default()
+            },
+        ),
+        &["has no at_most"],
+    );
+    // well_bias
+    for item in ["M1", "X1/X3:M1"] {
+        assert_eq!(
+            problems(&entry_text(
+                "guideline_decline",
+                "well_bias",
+                "gf180mcuD",
+                item,
+                None,
+                WHY,
+            )),
+            Vec::<String>::new()
+        );
+    }
+    assert_one(
+        &problems(&entry_text(
+            "guideline_decline",
+            "well_bias",
+            "gf180mcuD",
+            "M1",
+            Some("1.4"),
+            WHY,
+        )),
+        &["has at_most, but well_bias holds no PDK's figure, only rules"],
+    );
+    // device_sizes (unfinished rule)
+    for item in ["C1", "X1/X3:M1"] {
+        assert_eq!(
+            problems_with(
+                &entry_text(
+                    "known_violation",
+                    "device_sizes",
+                    "sky130A",
+                    item,
+                    None,
+                    WHY
+                ),
+                TestOpts {
+                    unfinished_pdks: &["sky130A"],
+                    ..Default::default()
+                },
+            ),
+            Vec::<String>::new()
+        );
+    }
+    assert_one(
+        &problems_with(
+            &entry_text(
+                "known_violation",
+                "device_sizes",
+                "sky130A",
+                "C1",
+                Some("1.4"),
+                WHY,
+            ),
+            TestOpts {
+                unfinished_pdks: &["sky130A"],
+                ..Default::default()
+            },
+        ),
+        &["has at_most, but device_sizes holds no PDK's figure, only rules"],
+    );
+}
+
+#[test]
+fn drc_antenna_postlayout_forms_and_layout_spec_flags() {
+    for check in ["drc", "antenna"] {
+        for item in ["", " M1.1", "M1.1 "] {
+            assert_one(
+                &problems_with(
+                    &entry_text("known_violation", check, "gf180mcuD", item, None, WHY),
+                    TestOpts {
+                        unfinished_pdks: &["gf180mcuD"],
+                        ..Default::default()
+                    },
+                ),
+                &[&format!(
+                    "the {check} item '{item}' isn't a rule as the DRC test prints it"
+                )],
+            );
+        }
+    }
+    for item in [
+        "delay",
+        "delay:energy",
+        "test delay: energy",
+        ": energy",
+        "delay: ",
+        "delay:  energy",
+        "delay: energy ",
+    ] {
+        assert_one(
+            &problems_with(
+                &entry_text(
+                    "known_violation",
+                    "postlayout",
+                    "gf180mcuD",
+                    item,
+                    None,
+                    WHY,
+                ),
+                TestOpts {
+                    unfinished_pdks: &["gf180mcuD"],
+                    ..Default::default()
+                },
+            ),
+            &[&format!(
+                "the postlayout item '{item}' isn't a test of the spec and an expectation"
+            )],
+        );
+    }
+    assert_one(
+        &problems_with(
+            &entry_text("known_violation", "drc", "gf180mcuD", "M1.1", None, WHY),
+            TestOpts {
+                layout: false,
+                unfinished_pdks: &["gf180mcuD"],
+                ..Default::default()
+            },
+        ),
+        &["t has no layout, which drc would read"],
+    );
+    assert_one(
+        &problems_with(
+            &entry_text(
+                "known_violation",
+                "postlayout",
+                "gf180mcuD",
+                "delay: energy",
+                None,
+                WHY,
+            ),
+            TestOpts {
+                spec: false,
+                unfinished_pdks: &["gf180mcuD"],
+                ..Default::default()
+            },
+        ),
+        &["t has no spec, whose reports postlayout would read"],
+    );
+    assert_eq!(
+        problems_with(
+            &entry_text("known_violation", "drc", "gf180mcuD", "M1.1", None, WHY),
+            TestOpts {
+                spec: false,
+                unfinished_pdks: &["gf180mcuD"],
+                ..Default::default()
+            },
+        ),
+        Vec::<String>::new()
+    );
+}
+
+// =========================================================================
+// ValidationRulesTest
+// =========================================================================
+
+#[test]
+fn top_level_target_rules() {
+    assert_one(
+        &problems(""),
+        &[&format!("{SOURCE}:1:"), "no top-level target"],
+    );
+    assert_one(
+        &problems_with(
+            "target: \" \"\n",
+            TestOpts {
+                target: " ",
+                ..Default::default()
+            },
+        ),
+        &[&format!("{SOURCE}:1:"), "blank or has spaces"],
+    );
+    assert_one(
+        &problems("target: \"t\"\ntarget: \"t\"\n"),
+        &[&format!("{SOURCE}:2:"), "duplicate top-level target 't'"],
+    );
+    assert_one(
+        &problems_with(
+            "target: \"a\"\n",
+            TestOpts {
+                target: "a",
+                readers: Some(ab_readers()),
+                ..Default::default()
+            },
+        ),
+        &[
+            &format!("{SOURCE}:1:"),
+            "target 'b' is not listed in top-level targets",
+        ],
+    );
+    assert_one(
+        &problems("target: \"t\"\ntarget: \"stale\"\n"),
+        &[
+            &format!("{SOURCE}:2:"),
+            "top-level target 'stale' does not read this exceptions file",
+        ],
+    );
+    let both = problems("target: \"other\"\n");
+    assert_eq!(both.len(), 2);
+    assert!(both[0].contains("top-level target 'other' does not read"));
+    assert!(both[1].contains("target 't' is not listed in top-level targets"));
+}
+
+#[test]
+fn entry_and_item_target_narrowing_and_dead_targets() {
+    let text = r#"target: "a"
+known_violation {
+  check: "matching"
+  target: "missing"
+  why: "w"
+  item { name: "M1/M2: dummies" }
+}
+"#;
+    assert_one(
+        &problems_with(
+            text,
+            TestOpts {
+                target: "a",
+                ..Default::default()
+            },
+        ),
+        &[
+            &format!("{SOURCE}:4:"),
+            "names target 'missing', which is not in top-level targets",
+        ],
+    );
+
+    let text = r#"target: "a"
+known_violation {
+  check: "matching"
+  target: "a"
+  target: "a"
+  why: "w"
+  item { name: "M1/M2: dummies" }
+}
+"#;
+    assert_one(
+        &problems_with(
+            text,
+            TestOpts {
+                target: "a",
+                ..Default::default()
+            },
+        ),
+        &[&format!("{SOURCE}:5:"), "lists target 'a' more than once"],
+    );
+
+    let text = r#"target: "a"
+known_violation {
+  check: "matching"
+  why: "w"
+  item { name: "M1/M2: dummies" target: "a" }
+  item { name: "M3/M4: dummies" target: "nope" }
+}
+"#;
+    assert_one(
+        &problems_with(
+            text,
+            TestOpts {
+                target: "a",
+                ..Default::default()
+            },
+        ),
+        &[
+            &format!("{SOURCE}:6:"),
+            "names target 'nope', which is not in top-level targets",
+        ],
+    );
+
+    let text = r#"target: "a"
+known_violation {
+  check: "matching"
+  why: "w"
+  item { name: "M1/M2: dummies" target: "a" target: "a" }
+}
+"#;
+    assert_one(
+        &problems_with(
+            text,
+            TestOpts {
+                target: "a",
+                ..Default::default()
+            },
+        ),
+        &[&format!("{SOURCE}:5:"), "lists target 'a' more than once"],
+    );
+
+    let text = r#"target: "a"
+target: "b"
+known_violation {
+  check: "matching"
+  target: "a"
+  why: "w"
+  item { name: "M1/M2: dummies" target: "a" }
+  item { name: "M3/M4: dummies" target: "b" }
+}
+"#;
+    assert_one(
+        &problems_with(
+            text,
+            TestOpts {
+                target: "a",
+                readers: Some(ab_readers()),
+                ..Default::default()
+            },
+        ),
+        &[&format!("{SOURCE}:8:"), "not among its entry's targets (a)"],
+    );
+
+    let text = r#"target: "a"
+target: "b"
+known_violation {
+  check: "matching"
+  why: "w"
+  item { name: "M1/M2: dummies" target: "a" }
+}
+"#;
+    assert_one(
+        &problems_with(
+            text,
+            TestOpts {
+                target: "a",
+                readers: Some(ab_readers()),
+                ..Default::default()
+            },
+        ),
+        &[
+            &format!("{SOURCE}:3:"),
+            "applies to target 'b', which receives no items",
+        ],
+    );
+
+    let text = r#"target: "a"
+target: "b"
+known_violation {
+  check: "matching"
+  target: "a"
+  target: "b"
+  why: "w"
+  item { name: "M1/M2: dummies" target: "a" }
+}
+"#;
+    assert_one(
+        &problems_with(
+            text,
+            TestOpts {
+                target: "a",
+                readers: Some(ab_readers()),
+                ..Default::default()
+            },
+        ),
+        &[
+            &format!("{SOURCE}:6:"),
+            "applies to target 'b', which receives no items",
+        ],
+    );
+}
+
+#[test]
+fn pdk_validation_and_cross_target_pdks() {
+    let text = r#"target: "t"
+known_violation {
+  check: "matching"
+  pdk: "gf180mcuD"
+  pdk: "gf180mcuD"
+  why: "w"
+  item { name: "M1/M2: dummies" }
+}
+"#;
+    assert_one(
+        &problems(text),
+        &[
+            &format!("{SOURCE}:5:"),
+            "lists pdk 'gf180mcuD' more than once",
+        ],
+    );
+
+    let text = r#"target: "t"
+known_violation {
+  check: "matching"
+  pdk: "ihp-sg13g2"
+  why: "w"
+  item { name: "M1/M2: dummies" }
+}
+"#;
+    assert_one(
+        &problems(text),
+        &[&format!("{SOURCE}:4:"), "unknown pdk 'ihp-sg13g2'"],
+    );
+
+    let text = r#"target: "t"
+known_violation {
+  check: "matching"
+  pdk: "sky130A"
+  why: "w"
+  item { name: "M1/M2: dummies" }
+}
+"#;
+    assert_one(
+        &problems_with(
+            text,
+            TestOpts {
+                processes: &["gf180mcuD"],
+                ..Default::default()
+            },
+        ),
+        &[
+            &format!("{SOURCE}:4:"),
+            "t has no parameters on sky130A, only on gf180mcuD",
+        ],
+    );
+
+    let disjoint_readers =
+        || ab_readers_custom(&["gf180mcuD"], &["sky130A"], true, true, true, true);
+    let text = r#"target: "a"
+target: "b"
+known_violation {
+  check: "matching"
+  pdk: "sky130A"
+  target: "b"
+  why: "w"
+  item { name: "M1/M2: dummies" }
+}
+"#;
+    assert_eq!(
+        problems_with(
+            text,
+            TestOpts {
+                target: "a",
+                readers: Some(disjoint_readers()),
+                ..Default::default()
+            },
+        ),
+        Vec::<String>::new()
+    );
+
+    let shared_disjoint = r#"target: "a"
+target: "b"
+known_violation {
+  check: "matching"
+  pdk: "gf180mcuD"
+  pdk: "sky130A"
+  why: "shared across disjoint PDKs"
+  item { name: "M1/M2: dummies" }
+}
+"#;
+    let meta = listing_metadata();
+    let readers = disjoint_readers();
+    let known = known_pdks_set();
+    let empty_unfinished = BTreeSet::new();
+    let ext_a = parse_and_extract(
+        shared_disjoint,
+        &ValidationContext {
+            source: SOURCE,
+            target: "a",
+            readers: &readers,
+            checks: &meta.checks,
+            guideline_checks: &meta.guideline_checks,
+            guideline_matching_rules: &meta.guideline_matching_rules,
+            known_pdks: Some(&known),
+            unfinished_pdks: &empty_unfinished,
+            item_checks: None,
+        },
+    )
+    .expect("ext_a extracts");
+    let ext_b = parse_and_extract(
+        shared_disjoint,
+        &ValidationContext {
+            source: SOURCE,
+            target: "b",
+            readers: &readers,
+            checks: &meta.checks,
+            guideline_checks: &meta.guideline_checks,
+            guideline_matching_rules: &meta.guideline_matching_rules,
+            known_pdks: Some(&known),
+            unfinished_pdks: &empty_unfinished,
+            item_checks: None,
+        },
+    )
+    .expect("ext_b extracts");
+    assert_eq!(
+        ext_a.checks[&("gf180mcuD".to_string(), "matching".to_string())]
+            .items
+            .iter()
+            .map(|it| it.name.as_str())
+            .collect::<Vec<_>>(),
+        vec!["M1/M2: dummies"]
+    );
+    assert!(
+        !ext_a
+            .checks
+            .contains_key(&("sky130A".to_string(), "matching".to_string()))
+    );
+    assert_eq!(
+        ext_b.checks[&("sky130A".to_string(), "matching".to_string())]
+            .items
+            .iter()
+            .map(|it| it.name.as_str())
+            .collect::<Vec<_>>(),
+        vec!["M1/M2: dummies"]
+    );
+    assert!(
+        !ext_b
+            .checks
+            .contains_key(&("gf180mcuD".to_string(), "matching".to_string()))
+    );
+
+    let neither_supports_sky =
+        ab_readers_custom(&["gf180mcuD"], &["gf180mcuD"], true, true, true, true);
+    assert_one(
+        &problems_with(
+            shared_disjoint,
+            TestOpts {
+                target: "a",
+                readers: Some(neither_supports_sky),
+                ..Default::default()
+            },
+        ),
+        &[
+            &format!("{SOURCE}:6:"),
+            "none of targets (a, b) has parameters on sky130A",
+        ],
+    );
+
+    let only_gf_entry = r#"target: "a"
+target: "b"
+known_violation {
+  check: "matching"
+  pdk: "gf180mcuD"
+  why: "w"
+  item { name: "M1/M2: dummies" }
+}
+"#;
+    assert_one(
+        &problems_with(
+            only_gf_entry,
+            TestOpts {
+                target: "a",
+                readers: Some(disjoint_readers()),
+                ..Default::default()
+            },
+        ),
+        &[
+            &format!("{SOURCE}:3:"),
+            "target 'b' supports none of the entry's PDKs (gf180mcuD)",
+        ],
+    );
+
+    assert_one(
+        &problems_with(
+            r#"target: "a"
+target: "b"
+known_violation {
+  check: "matching"
+  target: "b"
+  why: "w"
+  item { name: "M1/M2: dummies" }
+}
+"#,
+            TestOpts {
+                target: "a",
+                readers: Some(ab_readers_custom(
+                    KNOWN_PDKS, KNOWN_PDKS, true, true, false, true,
+                )),
+                ..Default::default()
+            },
+        ),
+        &[
+            &format!("{SOURCE}:4:"),
+            "b has no layout, which matching would read",
+        ],
+    );
+
+    assert_one(
+        &problems_with(
+            r#"target: "a"
+target: "b"
+known_violation {
+  check: "matching"
+  pdk: "gf180mcuD"
+  target: "b"
+  why: "w1"
+  item { name: "M1/M2: dummies" }
+}
+known_violation {
+  check: "matching"
+  pdk: "gf180mcuD"
+  target: "b"
+  why: "w2"
+  item { name: "M1/M2: dummies" }
+}
+"#,
+            TestOpts {
+                target: "a",
+                readers: Some(ab_readers()),
+                ..Default::default()
+            },
+        ),
+        &[
+            &format!("{SOURCE}:15:"),
+            "b on gf180mcuD lists matching's 'M1/M2: dummies' more than once (first at line 8)",
+        ],
+    );
+
+    assert_one(
+        &problems_with(
+            r#"target: "a"
+target: "b"
+unchecked {
+  check: "drops"
+  target: "b"
+  why: "no DC"
+}
+known_violation {
+  check: "drops"
+  pdk: "gf180mcuD"
+  target: "b"
+  why: "w"
+  item { name: "M1/M2" }
+}
+"#,
+            TestOpts {
+                target: "a",
+                readers: Some(ab_readers()),
+                ..Default::default()
+            },
+        ),
+        &[
+            &format!("{SOURCE}:9:"),
+            "unchecked says that drops has nothing to read for b",
+        ],
+    );
+
+    assert_one(
+        &problems_with(
+            r#"target: "a"
+target: "b"
+guideline_decline {
+  guideline: "DFM.2"
+  pdk: "gf180mcuD"
+  target: "b"
+  why: "first"
+  output { name: "DFM.2_Metal3" count: 1 }
+}
+guideline_decline {
+  guideline: "DFM.2"
+  pdk: "gf180mcuD"
+  target: "b"
+  why: "second"
+  output { name: "DFM.2_Metal2" count: 1 }
+}
+"#,
+            TestOpts {
+                target: "a",
+                readers: Some(ab_readers()),
+                ..Default::default()
+            },
+        ),
+        &[
+            &format!("{SOURCE}:11:"),
+            "b on gf180mcuD lists guideline 'DFM.2' more than once (first at line 4)",
+        ],
+    );
+
+    // Caller bug: target not in readers -> Err
+    let readers = ab_readers();
+    let err = parse_problems(
+        "target: \"a\"\n",
+        &ValidationContext {
+            source: SOURCE,
+            target: "missing",
+            readers: &readers,
+            checks: &meta.checks,
+            guideline_checks: &meta.guideline_checks,
+            guideline_matching_rules: &meta.guideline_matching_rules,
+            known_pdks: Some(&known),
+            unfinished_pdks: &empty_unfinished,
+            item_checks: None,
+        },
+    )
+    .expect_err("target not in readers must return Err");
+    assert!(err.contains("'missing' is not in readers"));
+
+    assert_one(
+        &problems_with(
+            r#"target: "a"
+target: "b"
+known_violation {
+  check: "matching"
+  pdk: "bogusPDK"
+  target: "b"
+  why: "w"
+  item { name: "M1/M2: dummies" }
+}
+"#,
+            TestOpts {
+                target: "a",
+                readers: Some(disjoint_readers()),
+                ..Default::default()
+            },
+        ),
+        &[&format!("{SOURCE}:5:"), "unknown pdk 'bogusPDK'"],
+    );
+}
+
+#[test]
+fn rule_vs_guideline_separation() {
+    assert_one(
+        &problems(&entry_text(
+            "known_violation",
+            "well_bias",
+            "gf180mcuD",
+            "M1",
+            None,
+            WHY,
+        )),
+        &[
+            &format!("{SOURCE}:6:"),
+            "known_violation on gf180mcuD lists guideline well_bias's 'M1'; use guideline_decline",
+        ],
+    );
+    assert_one(
+        &problems(&entry_text(
+            "guideline_decline",
+            "electromigration",
+            "gf180mcuD",
+            "vdd: m3",
+            Some("1.3"),
+            WHY,
+        )),
+        &[
+            &format!("{SOURCE}:6:"),
+            "guideline_decline on gf180mcuD lists rule electromigration's 'vdd: m3'; use known_violation",
+        ],
+    );
+    assert_one(
+        &problems(&entry_text(
+            "known_violation",
+            "matching",
+            "sky130A",
+            "M1/M2: non-minimum size",
+            None,
+            WHY,
+        )),
+        &[
+            "known_violation on sky130A lists guideline matching's 'M1/M2: non-minimum size'; use guideline_decline",
+        ],
+    );
+    assert_eq!(
+        problems(&entry_text(
+            "guideline_decline",
+            "matching",
+            "gf180mcuD",
+            "M1/M2: same well",
+            None,
+            WHY,
+        )),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        problems(&entry_text(
+            "known_violation",
+            "matching",
+            "sky130A",
+            "M1/M2: same well",
+            None,
+            WHY,
+        )),
+        Vec::<String>::new()
+    );
+    assert_one(
+        &problems(&entry_text(
+            "guideline_decline",
+            "matching",
+            "sky130A",
+            "M1/M2: same well",
+            None,
+            WHY,
+        )),
+        &[
+            "guideline_decline on sky130A lists rule matching's 'M1/M2: same well'; use known_violation",
+        ],
+    );
+
+    let text = r#"target: "a"
+target: "b"
+known_violation {
+  check: "well_bias"
+  pdk: "gf180mcuD"
+  target: "b"
+  why: "w"
+  item { name: "M1" }
+}
+"#;
+    assert_one(
+        &problems_with(
+            text,
+            TestOpts {
+                target: "a",
+                readers: Some(ab_readers()),
+                ..Default::default()
+            },
+        ),
+        &[
+            &format!("{SOURCE}:8:"),
+            "known_violation on gf180mcuD lists guideline well_bias's 'M1'; use guideline_decline",
+        ],
+    );
+}
+
+#[test]
+fn package_deck_guideline_and_output_rules() {
+    let valid = r#"target: "t"
+guideline_decline {
+  guideline: "DFM.2"
+  pdk: "gf180mcuD"
+  why: "w"
+  output { name: "DFM.2_Metal3" count: 2 }
+  output { name: "DFM.2_Metal2" count: 1 }
+}
+"#;
+    assert_eq!(problems(valid), Vec::<String>::new());
+
+    assert_one(
+        &problems(
+            "target: \"t\"\nguideline_decline {\n  check: \"well_bias\"\n  guideline: \"DFM.2\"\n  why: \"w\"\n}\n",
+        ),
+        &[&format!("{SOURCE}:4:"), "subject"],
+    );
+    assert_one(
+        &problems(
+            "target: \"t\"\nguideline_decline {\n  check: \"\"\n  guideline: \"DFM.2\"\n  why: \"w\"\n  output { name: \"DFM.2_Metal3\" count: 1 }\n}\n",
+        ),
+        &[&format!("{SOURCE}:4:"), "subject"],
+    );
+    assert_one(
+        &problems(
+            "target: \"t\"\nguideline_decline {\n  guideline: \"DFM.2\"\n  pdk: \"gf180mcuD\"\n  why: \"w\"\n  output {\n    name: \"DFM.2_Metal3\"\n    count: 0\n    count: 2\n  }\n}\n",
+        ),
+        &[&format!("{SOURCE}:9:"), "count"],
+    );
+    assert_one(
+        &problems(
+            "target: \"t\"\nknown_violation {\n  check: \"matching\"\n  why: \"\"\n  why: \"real\"\n  item { name: \"M1/M2: dummies\" }\n}\n",
+        ),
+        &[&format!("{SOURCE}:5:"), "why"],
+    );
+    assert_one(
+        &problems("target: \"t\"\nguideline_decline { why: \"w\" }\n"),
+        &["must set either check or guideline"],
+    );
+    assert_one(
+        &problems("target: \"t\"\nknown_violation {\n  guideline: \"DFM.2\"\n  why: \"w\"\n}\n"),
+        &[
+            &format!("{SOURCE}:3:"),
+            "known_violation may not set guideline",
+        ],
+    );
+    assert_one(
+        &problems(
+            "target: \"t\"\nknown_violation { check: \"matching\" why: \"w\" item { name: \"M1/M2: dummies\" } output { name: \"X_1\" count: 1 } }\n",
+        ),
+        &["known_violation may not set output"],
+    );
+    assert_one(
+        &problems(
+            "target: \"t\"\nguideline_decline { check: \"well_bias\" pdk: \"gf180mcuD\" why: \"w\" item { name: \"M1\" } output { name: \"X_1\" count: 1 } }\n",
+        ),
+        &["guideline_decline with check may not set output"],
+    );
+    assert_one(
+        &problems(
+            "target: \"t\"\nguideline_decline { guideline: \"well_bias\" pdk: \"gf180mcuD\" why: \"w\" output { name: \"well_bias_1\" count: 1 } }\n",
+        ),
+        &["names check 'well_bias' in guideline; use check instead"],
+    );
+    assert_one(
+        &problems(
+            "target: \"t\"\nguideline_decline { guideline: \" DFM.2\" pdk: \"gf180mcuD\" why: \"w\" output { name: \" DFM.2_M3\" count: 1 } }\n",
+        ),
+        &["is blank or has spaces at its ends"],
+    );
+    assert_one(
+        &problems(
+            "target: \"t\"\nguideline_decline { guideline: \"DFM.2\" pdk: \"gf180mcuD\" why: \"w\" item { name: \"M1\" } output { name: \"DFM.2_M3\" count: 1 } }\n",
+        ),
+        &["guideline_decline with guideline may not set item; use output"],
+    );
+    assert_one(
+        &problems(
+            "target: \"t\"\nguideline_decline { guideline: \"DFM.2\" pdk: \"gf180mcuD\" why: \"w\" }\n",
+        ),
+        &["needs at least one output"],
+    );
+    assert_one(
+        &problems(
+            "target: \"t\"\nguideline_decline { guideline: \"DFM.2\" pdk: \"gf180mcuD\" why: \"w\" output { name: \"DFM.3_M3\" count: 1 } }\n",
+        ),
+        &["must start with 'DFM.2_'"],
+    );
+    assert_one(
+        &problems(
+            "target: \"t\"\nguideline_decline {\n  guideline: \"DFM.2\"\n  pdk: \"gf180mcuD\"\n  why: \"w\"\n  output { name: \"DFM.2_M3\" count: 1 }\n  output { name: \"DFM.2_M3\" count: 2 }\n}\n",
+        ),
+        &[&format!("{SOURCE}:7:"), "duplicate output 'DFM.2_M3'"],
+    );
+    assert_one(
+        &problems(
+            "target: \"t\"\nguideline_decline { guideline: \"DFM.2\" pdk: \"gf180mcuD\" why: \"w\" output { name: \"DFM.2_M3\" count: 0 } }\n",
+        ),
+        &["needs a positive count, got 0"],
+    );
+    assert_one(
+        &problems_with(
+            valid,
+            TestOpts {
+                layout: false,
+                ..Default::default()
+            },
+        ),
+        &["t has no layout, which guideline 'DFM.2' would read"],
+    );
+
+    let dup_g = r#"target: "t"
+guideline_decline {
+  guideline: "DFM.2"
+  pdk: "gf180mcuD"
+  why: "first"
+  output { name: "DFM.2_Metal3" count: 2 }
+}
+guideline_decline {
+  guideline: "DFM.2"
+  pdk: "gf180mcuD"
+  why: "second"
+  output { name: "DFM.2_Metal2" count: 1 }
+}
+"#;
+    assert_one(
+        &problems(dup_g),
+        &[
+            &format!("{SOURCE}:9:"),
+            "lists guideline 'DFM.2' more than once (first at line 3)",
+        ],
+    );
+}
+
+#[test]
+fn duplicates_unchecked_conflicts_and_blank_why() {
+    let both = r#"target: "t"
+unchecked {
+  check: "drops"
+  why: "no DC"
+}
+known_violation {
+  check: "drops"
+  pdk: "gf180mcuD"
+  why: "w"
+  item { name: "M1/M2" }
+}
+"#;
+    assert_one(
+        &problems(both),
+        &[
+            &format!("{SOURCE}:7:"),
+            "unchecked says that drops has nothing to read",
+        ],
+    );
+
+    let dup_u = "target: \"t\"\nunchecked { check: \"drops\" why: \"a\" }\nunchecked { check: \"drops\" why: \"b\" }\n";
+    assert_one(
+        &problems(dup_u),
+        &[
+            &format!("{SOURCE}:3:"),
+            "lists drops more than once (first at line 2)",
+        ],
+    );
+
+    let dup_i = r#"target: "t"
+known_violation {
+  check: "matching"
+  pdk: "gf180mcuD"
+  why: "a"
+  item { name: "M1/M2: dummies" }
+}
+known_violation {
+  check: "matching"
+  why: "b"
+  item { name: "M1/M2: dummies" }
+}
+"#;
+    assert_one(
+        &problems(dup_i),
+        &[
+            &format!("{SOURCE}:11:"),
+            "t on gf180mcuD lists matching's 'M1/M2: dummies' more than once (first at line 6)",
+        ],
+    );
+
+    let dup_cross_kind = r#"target: "t"
+known_violation {
+  check: "matching"
+  pdk: "gf180mcuD"
+  why: "a"
+  item { name: "M1/M2: dummies" }
+}
+guideline_decline {
+  check: "matching"
+  pdk: "gf180mcuD"
+  why: "b"
+  item { name: "M1/M2: dummies" }
+}
+"#;
+    let cross_problems = problems(dup_cross_kind);
+    assert!(
+        cross_problems.iter().any(|p| {
+            p.contains(&format!("{SOURCE}:12:"))
+                && p.contains("lists matching's 'M1/M2: dummies' more than once (first at line 6)")
+        }),
+        "expected duplicate error across known_violation and guideline_decline, got {cross_problems:?}"
+    );
+
+    assert_one(
+        &problems(&entry_text(
+            "known_violation",
+            "electromigration",
+            "gf180mcuD",
+            "vdd: m3",
+            Some("1.3"),
+            "   ",
+        )),
+        &[&format!("{SOURCE}:5:"), "why that is blank"],
+    );
+    assert_one(
+        &problems("target: \"t\"\nunchecked {\n  check: \"drops\"\n  why: \"\"\n}\n"),
+        &[&format!("{SOURCE}:4:"), "why that is blank"],
+    );
+    assert_one(
+        &problems("target: \"t\"\nknown_violation {\n  check: \"matching\"\n  why: \"w\"\n}\n"),
+        &[&format!("{SOURCE}:2:"), "lists no items"],
+    );
+}
+
+#[test]
+fn syntax_errors_and_textproto_shorthand_line_numbers() {
+    let bad_syntax = "target: \"t\"\nknown_violation {\n  unknown_field: \"x\"\n}\n";
+    assert_one(&problems(bad_syntax), &[&format!("{SOURCE}:3:")]);
+
+    let shorthand = r#"target: [
+  "a",
+  "b"
+]
+known_violation <
+  check: "electromigration"
+  pdk: [
+    "gf180mcuD",
+    "sky130A"
+  ]
+  why:
+    "multi-line reason\n"
+    "with | pipe"
+  item: [
+    < name: "vdd: m3" at_most: 1.5 >,
+    < name: "bad_net" at_most: 1.5 >
+  ]
+>
+"#;
+    assert_one(
+        &problems_with(
+            shorthand,
+            TestOpts {
+                target: "a",
+                readers: Some(ab_readers()),
+                ..Default::default()
+            },
+        ),
+        &[&format!("{SOURCE}:16:"), "isn't a net and a layer"],
+    );
+
+    let single_quoted = r#"# leading comment
+target: 't' # inline comment
+known_violation {
+  check: 'electromigration'
+  pdk: 'gf180mcuD'
+  why:
+    'first \'quoted\' fragment # not a comment ' # real trailing comment
+    'second \'fragment\' '
+    # comment between string fragments
+    "third fragment"
+  item { name: 'vdd: m3' at_most: 1.5 }
+  item { name: 'not_a_layer' at_most: 1.5 }
+}
+"#;
+    assert_one(
+        &problems(single_quoted),
+        &[&format!("{SOURCE}:12:"), "isn't a net and a layer"],
+    );
+}
+
+#[test]
+fn validate_message_in_memory() {
+    let msg = Exceptions {
+        target: vec!["t".to_string()],
+        known_violation: vec![ExceptionEntry {
+            subject: Some(exception_entry::Subject::Check(
+                "electromigration".to_string(),
+            )),
+            pdk: vec!["gf180mcuD".to_string()],
+            why: Some("in memory".to_string()),
+            item: vec![ExceptionItem {
+                name: Some("vdd: m3".to_string()),
+                at_most: Some(1.4),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let meta = listing_metadata();
+    let readers = BTreeMap::from([("t".to_string(), TargetSpec::new(KNOWN_PDKS))]);
+    let known = known_pdks_set();
+    let empty_unfinished = BTreeSet::new();
+    let found = validate_message(
+        &msg,
+        &ValidationContext {
+            source: SOURCE,
+            target: "t",
+            readers: &readers,
+            checks: &meta.checks,
+            guideline_checks: &meta.guideline_checks,
+            guideline_matching_rules: &meta.guideline_matching_rules,
+            known_pdks: Some(&known),
+            unfinished_pdks: &empty_unfinished,
+            item_checks: None,
+        },
+    )
+    .expect("in-memory validation succeeds");
+    assert_eq!(found, Vec::<String>::new());
+}
+
+// =========================================================================
+// FixtureAndCliTest
+// =========================================================================
+
+fn fixture_text() -> String {
+    read_runfile(
+        "EXCEPTIONS_TEST_FIXTURE",
+        "_main/ledare/exceptions/exceptions_test_fixture.txtpb",
+    )
+}
+
+fn fixture_readers() -> BTreeMap<String, TargetSpec> {
+    BTreeMap::from([
+        ("sample_block".to_string(), TargetSpec::new(KNOWN_PDKS)),
+        ("sample_block_alt".to_string(), TargetSpec::new(KNOWN_PDKS)),
+    ])
+}
+
+fn cli_metadata_args() -> Vec<String> {
+    let meta = listing_metadata();
+    let mut args = Vec::new();
+    for pdk in KNOWN_PDKS {
+        args.push(format!("--known-pdk={pdk}"));
+    }
+    for (name, spec) in &meta.checks {
+        args.push(format!(
+            "--check={name}|{}|{}|{}|{}|{}",
+            spec.figure, spec.layout, spec.opt_out, spec.spec, spec.unfinished
+        ));
+    }
+    for (pdk, names) in &meta.guideline_checks {
+        for name in names {
+            args.push(format!("--guideline-check={pdk}|{name}"));
+        }
+    }
+    for (pdk, rules) in &meta.guideline_matching_rules {
+        for rule in rules {
+            args.push(format!("--guideline-matching-rule={pdk}|{rule}"));
+        }
+    }
+    args
+}
+
+#[test]
+fn fixture_validates_and_extracts_for_both_targets() {
+    let text = fixture_text();
+    let readers = fixture_readers();
+    let meta = listing_metadata();
+    let known = known_pdks_set();
+    let empty_unfinished = BTreeSet::new();
+    let src = "ledare/exceptions/exceptions_test_fixture.txtpb";
+
+    let primary = parse_and_extract(
+        &text,
+        &ValidationContext {
+            source: src,
+            target: "sample_block",
+            readers: &readers,
+            checks: &meta.checks,
+            guideline_checks: &meta.guideline_checks,
+            guideline_matching_rules: &meta.guideline_matching_rules,
+            known_pdks: Some(&known),
+            unfinished_pdks: &empty_unfinished,
+            item_checks: None,
+        },
+    )
+    .expect("primary extracts");
+
+    let alt = parse_and_extract(
+        &text,
+        &ValidationContext {
+            source: src,
+            target: "sample_block_alt",
+            readers: &readers,
+            checks: &meta.checks,
+            guideline_checks: &meta.guideline_checks,
+            guideline_matching_rules: &meta.guideline_matching_rules,
+            known_pdks: Some(&known),
+            unfinished_pdks: &empty_unfinished,
+            item_checks: None,
+        },
+    )
+    .expect("alt extracts");
+
+    let pri_rc = &primary.checks[&("gf180mcuD".to_string(), "redundant_cuts".to_string())];
+    assert_eq!(pri_rc.check, "redundant_cuts");
+    assert!(pri_rc.unchecked_why.is_none());
+    assert_eq!(
+        pri_rc
+            .items
+            .iter()
+            .map(|it| (it.name.as_str(), it.at_most))
+            .collect::<Vec<_>>(),
+        vec![
+            ("q_a: contact", Some(2.0)),
+            ("q_a: via1", Some(3.0)),
+            ("q_a: via2", Some(3.0)),
+            ("q_b: contact", Some(2.0)),
+            ("q_b: via1", Some(3.0)),
+            ("q_b: via2", Some(3.0)),
+        ]
+    );
+
+    let alt_rc = &alt.checks[&("gf180mcuD".to_string(), "redundant_cuts".to_string())];
+    assert_eq!(
+        alt_rc
+            .items
+            .iter()
+            .map(|it| (it.name.as_str(), it.at_most))
+            .collect::<Vec<_>>(),
+        vec![
+            ("q_a: contact", Some(2.0)),
+            ("q_a: via1", Some(3.0)),
+            ("q_a: via2", Some(5.0)),
+            ("q_b: contact", Some(2.0)),
+            ("q_b: via1", Some(3.0)),
+            ("q_b: via2", Some(5.0)),
+        ]
+    );
+    assert!(
+        primary.checks[&("sky130A".to_string(), "redundant_cuts".to_string())]
+            .items
+            .is_empty()
+    );
+
+    for pdk in KNOWN_PDKS {
+        let m = &primary.checks[&(pdk.to_string(), "matching".to_string())];
+        assert_eq!(
+            m.items
+                .iter()
+                .map(|it| it.name.as_str())
+                .collect::<Vec<_>>(),
+            vec!["M1/M2: interdigitation", "M7/M8: interdigitation"]
+        );
+        assert!(m.items.iter().all(|it| it.at_most.is_none()));
+    }
+
+    let pri_v = &primary.checks[&("sky130A".to_string(), "voltages".to_string())];
+    assert_eq!(pri_v.items.len(), 1);
+    assert_eq!(pri_v.items[0].name, "mid_node: overshoot");
+    assert!((pri_v.items[0].at_most.unwrap() - 1.12).abs() < 1e-12);
+    assert!(pri_v.items[0].why.contains("|V_GD|"));
+    assert!(pri_v.items[0].why.contains('\n'));
+    assert!(
+        alt.checks[&("sky130A".to_string(), "voltages".to_string())]
+            .items
+            .is_empty()
+    );
+
+    for extracted in [&primary, &alt] {
+        for pdk in KNOWN_PDKS {
+            let d = &extracted.checks[&(pdk.to_string(), "drops".to_string())];
+            assert!(d.unchecked_why.is_some());
+            assert!(
+                d.unchecked_why
+                    .as_deref()
+                    .unwrap()
+                    .contains("no DC operating point")
+            );
+        }
+        let drops_opt = opt_out_message(extracted, "drops");
+        assert_eq!(drops_opt.check, "drops");
+        assert_eq!(drops_opt.unchecked_why.as_deref(), Some("unchecked"));
+        assert!(drops_opt.items.is_empty());
+
+        let em_opt = opt_out_message(extracted, "electromigration");
+        assert_eq!(em_opt.check, "electromigration");
+        assert!(em_opt.unchecked_why.is_none());
+        assert!(em_opt.items.is_empty());
+    }
+
+    let gf_g = &primary.guidelines["gf180mcuD"];
+    assert_eq!(gf_g.declines.len(), 1);
+    assert_eq!(gf_g.declines[0].guideline, "SAMPLE.1");
+    assert_eq!(
+        gf_g.declines[0]
+            .outputs
+            .iter()
+            .map(|o| (o.name.as_deref(), o.count))
+            .collect::<Vec<_>>(),
+        vec![(Some("SAMPLE.1_Metal2"), Some(3))]
+    );
+    assert!(primary.guidelines["sky130A"].declines.is_empty());
+}
+
+#[test]
+fn editing_one_why_only_changes_that_checks_extracted_bytes() {
+    let text = fixture_text();
+    let edited = text.replace(
+        "each pair has one finger per side of the axis",
+        "each pair has a single finger on each side of the axis",
+    );
+    assert_ne!(text, edited);
+
+    let readers = fixture_readers();
+    let meta = listing_metadata();
+    let known = known_pdks_set();
+    let empty_unfinished = BTreeSet::new();
+    let ctx = ValidationContext {
+        source: "ledare/exceptions/exceptions_test_fixture.txtpb",
+        target: "sample_block",
+        readers: &readers,
+        checks: &meta.checks,
+        guideline_checks: &meta.guideline_checks,
+        guideline_matching_rules: &meta.guideline_matching_rules,
+        known_pdks: Some(&known),
+        unfinished_pdks: &empty_unfinished,
+        item_checks: None,
+    };
+    let before = parse_and_extract(&text, &ctx).expect("before extracts");
+    let after = parse_and_extract(&edited, &ctx).expect("after extracts");
+
+    let mut changed_checks = BTreeSet::new();
+    for (key, before_msg) in &before.checks {
+        if before_msg.encode_to_vec() != after.checks[key].encode_to_vec() {
+            changed_checks.insert(key.1.as_str());
+        }
+    }
+    assert_eq!(changed_checks, BTreeSet::from(["matching"]));
+
+    for (pdk, before_g) in &before.guidelines {
+        assert_eq!(
+            before_g.encode_to_vec(),
+            after.guidelines[pdk].encode_to_vec()
+        );
+    }
+}
+
+#[test]
+fn cli_end_to_end_with_argfile_empty_outputs_and_error_exits() {
+    let tmp = TempDir::new("cli_e2e");
+    let root = tmp.path();
+    let src = root.join("sample_block_exceptions.txtpb");
+    fs::write(&src, fixture_text()).expect("write fixture");
+
+    let out_rc = root.join("out/gf180mcuD/redundant_cuts.binpb");
+    let out_drops = root.join("out/sky130A/drops.binpb");
+    let out_empty_check = root.join("out/sky130A/electromigration.binpb");
+    let out_guidelines = root.join("out/gf180mcuD/guidelines.binpb");
+    let out_empty_guidelines = root.join("out/sky130A/guidelines.binpb");
+
+    let mut arg_lines = vec![
+        format!("--file={}", src.display()),
+        "--target=sample_block".to_string(),
+        "--reader=sample_block|gf180mcuD,sky130A|1|1".to_string(),
+        "--reader=sample_block_alt|gf180mcuD,sky130A|1|1".to_string(),
+    ];
+    arg_lines.extend(cli_metadata_args());
+    arg_lines.extend([
+        format!("--out-check=gf180mcuD|redundant_cuts|{}", out_rc.display()),
+        format!("--out-check=sky130A|drops|{}", out_drops.display()),
+        format!(
+            "--out-check=sky130A|electromigration|{}",
+            out_empty_check.display()
+        ),
+        format!("--out-guidelines=gf180mcuD|{}", out_guidelines.display()),
+        format!(
+            "--out-guidelines=sky130A|{}",
+            out_empty_guidelines.display()
+        ),
+    ]);
+
+    let argfile = root.join("extract.args");
+    fs::write(&argfile, format!("{}\n", arg_lines.join("\n"))).expect("write argfile");
+
+    let mut stderr = Vec::new();
+    let code = cli::run(&[format!("@{}", argfile.display())], &mut stderr);
+    assert_eq!(code, 0, "stderr: {}", String::from_utf8_lossy(&stderr));
+    assert!(stderr.is_empty());
+
+    let rc_proto =
+        CheckExceptions::decode_from_slice(&fs::read(&out_rc).unwrap()).expect("decode rc");
+    assert_eq!(rc_proto.check, "redundant_cuts");
+    assert_eq!(rc_proto.items.len(), 6);
+
+    let drops_proto =
+        CheckExceptions::decode_from_slice(&fs::read(&out_drops).unwrap()).expect("decode drops");
+    assert!(drops_proto.unchecked_why.is_some());
+
+    assert!(out_empty_check.exists());
+    let empty_check_proto =
+        CheckExceptions::decode_from_slice(&fs::read(&out_empty_check).unwrap())
+            .expect("decode empty check");
+    assert_eq!(empty_check_proto.check, "electromigration");
+    assert!(empty_check_proto.items.is_empty());
+    assert!(empty_check_proto.unchecked_why.is_none());
+
+    let g_proto = GuidelineDeclines::decode_from_slice(&fs::read(&out_guidelines).unwrap())
+        .expect("decode guidelines");
+    assert_eq!(g_proto.declines.len(), 1);
+    assert_eq!(g_proto.declines[0].guideline, "SAMPLE.1");
+
+    assert!(out_empty_guidelines.exists());
+    let empty_g_proto =
+        GuidelineDeclines::decode_from_slice(&fs::read(&out_empty_guidelines).unwrap())
+            .expect("decode empty guidelines");
+    assert!(empty_g_proto.declines.is_empty());
+
+    // Deterministic output bytes on repeated invocation (direct args).
+    let first_bytes = fs::read(&out_rc).unwrap();
+    let mut stderr2 = Vec::new();
+    let code2 = cli::run(&arg_lines, &mut stderr2);
+    assert_eq!(code2, 0);
+    assert_eq!(fs::read(&out_rc).unwrap(), first_bytes);
+
+    // Invalid file exits 1 with <path>:<line>: on stderr and writes no output.
+    let bad_src = root.join("bad_exceptions.txtpb");
+    fs::write(
+        &bad_src,
+        "target: \"sample_block\"\nknown_violation {\n  check: \"drc\"\n  pdk: \"gf180mcuD\"\n  why: \"w\"\n  item { name: \"M1.1\" }\n}\n",
+    )
+    .unwrap();
+    let bad_out = root.join("should_not_exist/drc.binpb");
+    let mut bad_args = vec![
+        format!("--file={}", bad_src.display()),
+        "--target=sample_block".to_string(),
+        "--reader=sample_block|gf180mcuD|1|1".to_string(),
+    ];
+    bad_args.extend(cli_metadata_args());
+    bad_args.push(format!("--out-check=gf180mcuD|drc|{}", bad_out.display()));
+    let mut bad_stderr = Vec::new();
+    let bad_code = cli::run(&bad_args, &mut bad_stderr);
+    assert_eq!(bad_code, 1);
+    let bad_err = String::from_utf8_lossy(&bad_stderr);
+    assert!(
+        bad_err.contains(&format!("{}:6:", bad_src.display())),
+        "stderr={bad_err}"
+    );
+    assert!(!bad_out.exists());
+}
+
+#[test]
+fn cli_reader_and_io_error_handling() {
+    let tmp = TempDir::new("cli_io");
+    let root = tmp.path();
+    let valid_src = root.join("valid.txtpb");
+    fs::write(&valid_src, "target: \"t\"\n").unwrap();
+
+    // Missing @argfile -> exit code 2.
+    let mut stderr = Vec::new();
+    let code = cli::run(
+        &[format!("@{}", root.join("does_not_exist.args").display())],
+        &mut stderr,
+    );
+    assert_eq!(code, 2);
+    assert!(String::from_utf8_lossy(&stderr).contains("does_not_exist.args"));
+
+    // Bare `@` -> exit code 2.
+    let mut stderr = Vec::new();
+    assert_eq!(cli::run(&["@".to_string()], &mut stderr), 2);
+    assert!(String::from_utf8_lossy(&stderr).contains("@ names no file"));
+
+    // Invalid UTF-8 @argfile -> exit code 2.
+    let bad_argfile = root.join("bad_utf8.args");
+    fs::write(&bad_argfile, b"\xff\xfe--file=x\n").unwrap();
+    let mut stderr = Vec::new();
+    assert_eq!(
+        cli::run(&[format!("@{}", bad_argfile.display())], &mut stderr),
+        2
+    );
+
+    // Invalid UTF-8 source file -> exit code 1, names path.
+    let bad_utf8 = root.join("invalid_utf8.txtpb");
+    fs::write(&bad_utf8, b"\xff\xfe\xfdtarget: \"t\"\n").unwrap();
+    let mut args = vec![
+        format!("--file={}", bad_utf8.display()),
+        "--target=t".to_string(),
+        "--reader=t|gf180mcuD|1|1".to_string(),
+    ];
+    args.extend(cli_metadata_args());
+    let mut stderr = Vec::new();
+    assert_eq!(cli::run(&args, &mut stderr), 1);
+    assert!(String::from_utf8_lossy(&stderr).contains(&bad_utf8.display().to_string()));
+
+    // Unwritable output path (parent is a regular file) -> exit code 1, names path.
+    let blocker = root.join("not_a_dir");
+    fs::write(&blocker, "file").unwrap();
+    let unwritable = blocker.join("drc.binpb");
+    let mut args = vec![
+        format!("--file={}", valid_src.display()),
+        "--target=t".to_string(),
+        "--reader=t|gf180mcuD|1|1".to_string(),
+    ];
+    args.extend(cli_metadata_args());
+    args.push(format!(
+        "--out-check=gf180mcuD|drc|{}",
+        unwritable.display()
+    ));
+    let mut stderr = Vec::new();
+    assert_eq!(cli::run(&args, &mut stderr), 1);
+    assert!(String::from_utf8_lossy(&stderr).contains(&unwritable.display().to_string()));
+
+    // Malformed / duplicate / missing --reader -> exit code 2.
+    let bad_reader_cases: &[&[&str]] = &[
+        &[],
+        &["--reader=other|gf180mcuD|1|1"],
+        &["--reader=t|gf180mcuD|1|1", "--reader=t|sky130A|1|1"],
+        &["--reader=t|gf180mcuD|yes|1"],
+        &["--reader=t|gf180mcuD|1"],
+        &["--reader=t|gf180mcuD,|1|1"],
+    ];
+    for &bad_readers in bad_reader_cases {
+        let mut args = vec![
+            format!("--file={}", valid_src.display()),
+            "--target=t".to_string(),
+        ];
+        args.extend(bad_readers.iter().map(|s| (*s).to_string()));
+        args.extend(cli_metadata_args());
+        let mut stderr = Vec::new();
+        let code = cli::run(&args, &mut stderr);
+        assert_eq!(
+            code, 2,
+            "expected exit code 2 for {bad_readers:?}, got {code}"
+        );
+        assert!(!stderr.is_empty());
+    }
+
+    // Bad --out-check / --out-guidelines -> exit code 2.
+    let mut bad_out_check = vec![
+        format!("--file={}", valid_src.display()),
+        "--target=t".to_string(),
+        "--reader=t|gf180mcuD|1|1".to_string(),
+    ];
+    bad_out_check.extend(cli_metadata_args());
+    bad_out_check.push(format!(
+        "--out-check=sky130A|drc|{}",
+        root.join("x.binpb").display()
+    ));
+    let mut stderr = Vec::new();
+    assert_eq!(cli::run(&bad_out_check, &mut stderr), 2);
+
+    let mut bad_out_guide = vec![
+        format!("--file={}", valid_src.display()),
+        "--target=t".to_string(),
+        "--reader=t|gf180mcuD|1|1".to_string(),
+    ];
+    bad_out_guide.extend(cli_metadata_args());
+    bad_out_guide.push(format!(
+        "--out-guidelines=sky130A|{}",
+        root.join("g.binpb").display()
+    ));
+    let mut stderr = Vec::new();
+    assert_eq!(cli::run(&bad_out_guide, &mut stderr), 2);
+
+    // Unknown flag & space-separated flag form.
+    let mut stderr = Vec::new();
+    assert_eq!(cli::run(&["--bogus=1".to_string()], &mut stderr), 2);
+    let space_out = root.join("space_drc.binpb");
+    let mut space_args = vec![
+        "--file".to_string(),
+        valid_src.display().to_string(),
+        "--target".to_string(),
+        "t".to_string(),
+        "--reader".to_string(),
+        "t|gf180mcuD|1|1".to_string(),
+    ];
+    space_args.extend(cli_metadata_args());
+    space_args.push("--out-check".to_string());
+    space_args.push(format!("gf180mcuD|drc|{}", space_out.display()));
+    let mut stderr = Vec::new();
+    assert_eq!(cli::run(&space_args, &mut stderr), 0);
+    assert!(space_out.exists());
+}
+
+#[test]
+fn cli_out_opt_out_isolation() {
+    let tmp = TempDir::new("cli_opt_out");
+    let root = tmp.path();
+    let src = root.join("ex.txtpb");
+    let out = root.join("em_opt_out.binpb");
+
+    let run_case = |text: &str| -> Vec<u8> {
+        fs::write(&src, text).unwrap();
+        let mut args = vec![
+            format!("--file={}", src.display()),
+            "--target=t".to_string(),
+            "--reader=t|gf180mcuD|1|1".to_string(),
+        ];
+        args.extend(cli_metadata_args());
+        args.push(format!("--out-opt-out=electromigration|{}", out.display()));
+        let mut stderr = Vec::new();
+        let code = cli::run(&args, &mut stderr);
+        assert_eq!(code, 0, "stderr: {}", String::from_utf8_lossy(&stderr));
+        fs::read(&out).unwrap()
+    };
+
+    let plain = run_case("target: \"t\"\n");
+    let with_item_1 = run_case(
+        "target: \"t\"\nknown_violation {\n  check: \"electromigration\"\n  pdk: \"gf180mcuD\"\n  why: \"reason one\"\n  item { name: \"vdd: m1\" at_most: 1.5 }\n}\n",
+    );
+    let with_item_2 = run_case(
+        "target: \"t\"\nknown_violation {\n  check: \"electromigration\"\n  pdk: \"gf180mcuD\"\n  why: \"reason two\"\n  item { name: \"vdd: m1\" at_most: 2.0 }\n}\n",
+    );
+    assert_eq!(plain, with_item_1);
+    assert_eq!(plain, with_item_2);
+    let plain_msg = CheckExceptions::decode_from_slice(&plain).unwrap();
+    assert_eq!(plain_msg.check, "electromigration");
+    assert!(plain_msg.unchecked_why.is_none());
+    assert!(plain_msg.items.is_empty());
+
+    let opted_1 = run_case(
+        "target: \"t\"\nunchecked {\n  check: \"electromigration\"\n  why: \"first reason\"\n}\n",
+    );
+    let opted_2 = run_case(
+        "target: \"t\"\nunchecked {\n  check: \"electromigration\"\n  why: \"second reason\"\n}\n",
+    );
+    assert_ne!(plain, opted_1);
+    assert_eq!(opted_1, opted_2);
+    let opted_msg = CheckExceptions::decode_from_slice(&opted_1).unwrap();
+    assert_eq!(opted_msg.check, "electromigration");
+    assert_eq!(opted_msg.unchecked_why.as_deref(), Some("unchecked"));
+    assert!(opted_msg.items.is_empty());
+
+    // Non-opt-out check rejected with exit code 2.
+    let mut bad_args = vec![
+        format!("--file={}", src.display()),
+        "--target=t".to_string(),
+        "--reader=t|gf180mcuD|1|1".to_string(),
+    ];
+    bad_args.extend(cli_metadata_args());
+    bad_args.push(format!("--out-opt-out=drc|{}", out.display()));
+    let mut stderr = Vec::new();
+    let bad = cli::run(&bad_args, &mut stderr);
+    assert_eq!(bad, 2);
+    assert!(String::from_utf8_lossy(&stderr).contains("opt-out check"));
+}
+
+#[test]
+fn rejects_leading_zero_and_comment_split_counts_and_cr_only_unknown_check() {
+    // Leading-zero `at_most: 012` on a figure check must be rejected.
+    let leading_zero_fig = "target: \"t\"\nknown_violation {\n  check: \"electromigration\"\n  pdk: \"gf180mcuD\"\n  why: \"w\"\n  item { name: \"vdd: m1\" at_most: 012 }\n}\n";
+    assert!(!problems(leading_zero_fig).is_empty());
+
+    // Leading-zero `at_most: 004` and comment/space-split `+ 4` on a counted
+    // check must be rejected.
+    for bad in ["004", "+ 4", "+ # comment\n    4"] {
+        let text = format!(
+            "target: \"t\"\nguideline_decline {{\n  check: \"redundant_cuts\"\n  pdk: \"gf180mcuD\"\n  why: \"w\"\n  item {{ name: \"vdd: via1\" at_most: {bad} }}\n}}\n"
+        );
+        let probs = problems(&text);
+        assert!(
+            !probs.is_empty(),
+            "expected counted check refusal for at_most: {bad}"
+        );
+    }
+
+    // Multiline negative ratio diagnostic must stay on a single line rather
+    // than echoing embedded comments and newlines.
+    let multiline_ratio = "target: \"t\"\nknown_violation {\n  check: \"electromigration\"\n  pdk: \"gf180mcuD\"\n  why: \"w\"\n  item { name: \"vdd: m1\" at_most: - # comment\n    2 }\n}\n";
+    let ratio_probs = problems(multiline_ratio);
+    assert_eq!(ratio_probs.len(), 1);
+    assert!(
+        !ratio_probs[0].contains('\n') && !ratio_probs[0].contains("# comment"),
+        "expected single-line diagnostic, got: {:?}",
+        ratio_probs[0]
+    );
+    assert!(
+        ratio_probs[0].contains("has at_most -2.0"),
+        "got: {:?}",
+        ratio_probs[0]
+    );
+
+    // CR-only source file with a comment on line 1 and an unknown check on
+    // line 2 must fail validation on line 2 (not silently swallow line 2).
+    let cr_only =
+        "# comment\rtarget: \"t\"\runchecked {\r  check: \"not_a_check\"\r  why: \"w\"\r}\r";
+    let probs = problems(cr_only);
+    assert!(!probs.is_empty());
+    assert!(
+        probs[0].contains("blocks/example/example_exceptions.txtpb:4:"),
+        "expected line 4 error, got: {probs:?}"
+    );
+}
+
+#[test]
+fn cli_argfile_unicode_breaks_flag_value_guard_and_non_utf8_argv() {
+    let tmp = TempDir::new("cli_edge_cases");
+    let root = tmp.path();
+    let src = root.join("ex.txtpb");
+    fs::write(&src, "target: \"t\"\n").unwrap();
+
+    // Standalone CR and Unicode line separator U+2028 inside an argfile must
+    // split arguments so an invalid flag on the next line is never swallowed.
+    for (label, sep) in [("cr", "\r"), ("ls", "\u{2028}"), ("vt", "\u{000b}")] {
+        let argfile = root.join(format!("args_{label}.args"));
+        let mut lines = vec![
+            format!("--file={}", src.display()),
+            "--target=t".to_string(),
+            "--reader=t|gf180mcuD|1|1".to_string(),
+        ];
+        lines.extend(cli_metadata_args());
+        lines.push("--known-pdk=gf180mcuD".to_string());
+        lines.push(format!(
+            "--out-opt-out=drc|{}",
+            root.join("x.binpb").display()
+        ));
+        fs::write(&argfile, lines.join(sep)).unwrap();
+        let mut stderr = Vec::new();
+        let code = cli::run(&[format!("@{}", argfile.display())], &mut stderr);
+        assert_eq!(
+            code,
+            2,
+            "separator {label} should expose bad --out-opt-out, stderr: {}",
+            String::from_utf8_lossy(&stderr)
+        );
+    }
+
+    // Space-separated flag followed by another option (long or short) must
+    // exit 2 (missing value), not treat the option as a filename and exit 1.
+    for next_flag in ["--target=t", "-x", "-h"] {
+        let mut stderr = Vec::new();
+        let code = cli::run(
+            &[
+                "--file".to_string(),
+                next_flag.to_string(),
+                "--target=t".to_string(),
+                "--reader=t|gf180mcuD|1|1".to_string(),
+            ],
+            &mut stderr,
+        );
+        assert_eq!(
+            code,
+            2,
+            "next_flag={next_flag}, stderr: {}",
+            String::from_utf8_lossy(&stderr)
+        );
+        assert!(
+            String::from_utf8_lossy(&stderr).contains("expected one argument"),
+            "next_flag={next_flag}, stderr: {}",
+            String::from_utf8_lossy(&stderr)
+        );
+    }
+
+    // Negative-number tokens like `-1` are accepted as space-separated flag
+    // values (matching Python argparse), not rejected as options.
+    let mut neg_args = vec![
+        "--file".to_string(),
+        "-1".to_string(),
+        "--target".to_string(),
+        "t".to_string(),
+        "--reader=t|gf180mcuD|1|1".to_string(),
+    ];
+    neg_args.extend(cli_metadata_args());
+    let mut stderr = Vec::new();
+    let neg_code = cli::run(&neg_args, &mut stderr);
+    assert_eq!(
+        neg_code,
+        1,
+        "`--file -1` should try to read `-1` (exit 1), stderr: {}",
+        String::from_utf8_lossy(&stderr)
+    );
+    assert!(
+        String::from_utf8_lossy(&stderr).contains("-1:"),
+        "stderr: {}",
+        String::from_utf8_lossy(&stderr)
+    );
+
+    // Runfile lookup resolves files under manifest-listed directories (tree
+    // artifacts) with both canonical and apparent repo names, and stops at the
+    // closest matching manifest prefix rather than falling through to a
+    // broader prefix.
+    let tree_dir = root.join("tree_artifact");
+    fs::create_dir_all(tree_dir.join("sub")).unwrap();
+    let tree_args = tree_dir.join("nested.args");
+    fs::write(&tree_args, "--target=t\n").unwrap();
+    let shadowed_in_outer = tree_dir.join("sub").join("only_outer.args");
+    fs::write(&shadowed_in_outer, "--target=t\n").unwrap();
+    let empty_sub_dir = root.join("empty_sub");
+    fs::create_dir_all(&empty_sub_dir).unwrap();
+    let manifest_content = format!(
+        "canonical_repo/tree {}\ncanonical_repo/tree/sub {}\n",
+        tree_dir.display(),
+        empty_sub_dir.display()
+    );
+    let repo_mapping_content = ",apparent_repo,canonical_repo\n";
+    let rf = runfiles::Runfiles::builder()
+        .manifest(manifest_content)
+        .repo_mapping(repo_mapping_content)
+        .build()
+        .unwrap();
+    assert_eq!(
+        cli::locate_runfile_for_test(&rf, "canonical_repo/tree/nested.args").as_deref(),
+        Some(tree_args.as_path())
+    );
+    assert_eq!(
+        cli::locate_runfile_for_test(&rf, "apparent_repo/tree/nested.args").as_deref(),
+        Some(tree_args.as_path())
+    );
+    assert_eq!(
+        cli::locate_runfile_for_test(&rf, "canonical_repo/tree/sub/only_outer.args"),
+        None,
+        "closest manifest prefix `canonical_repo/tree/sub` must not fall back to `canonical_repo/tree`"
+    );
+    assert_eq!(
+        cli::locate_runfile_for_test(&rf, "apparent_repo/tree/sub/only_outer.args"),
+        None,
+        "closest manifest prefix via apparent repo must not fall back to broader prefix"
+    );
+
+    // Non-UTF-8 argv entry returns exit code 2 cleanly without panicking.
+    #[cfg(unix)]
+    {
+        use std::ffi::OsString;
+        use std::os::unix::ffi::OsStringExt;
+
+        let bad_os = vec![OsString::from_vec(vec![0xff, 0xfe])];
+        let mut stderr = Vec::new();
+        let code = cli::run_os(&bad_os, &mut stderr);
+        assert_eq!(code, 2);
+        assert!(String::from_utf8_lossy(&stderr).contains("non-UTF-8"));
+    }
+}

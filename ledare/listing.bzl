@@ -7,8 +7,7 @@ target's exceptions file, ..."), with whether it holds a PDK's figure, reads a
 layout, allows an opt-out, runs in DRC's action, reads the spec's reports, or
 marks the target unfinished. `GUIDELINE_CHECKS` and `GUIDELINE_MATCHING_RULES`
 record which checks and matching rules have a guideline basis on each PDK.
-Item validation and extraction per check live in `ledare/exceptions.py` and
-`ledare/exceptions_extract.py`.
+Item validation and extraction per check live in `ledare/exceptions/`.
 
 `unsimulated = {"<kind>": "why"}` names simulations that the target's spec
 checks leave out, Monte Carlo's and the gradients' (`UNSIMULATED`), which

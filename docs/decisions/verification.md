@@ -477,7 +477,7 @@ item's `target` narrows its entry's).
   check's `X1:M3: V_GS`, and the tap distance's (step 5 of
   proposals/done/signoff.md). Not by the flat netlist's name (`XX1.M3`), which
   ngspice's flattening gives and the simulations key, nor by a cell's path
-  (`X1/M3`), which `ledare/exceptions.py` refuses with the form, so that one
+  (`X1/M3`), which `ledare/exceptions/` refuses with the form, so that one
   device has one name in every check's items. *Rejected:* each check its own
   form (three were in flight: the flat netlist's, a cell's path and the matching
   test's, which a block author would learn by check).
@@ -502,10 +502,10 @@ item's `target` narrows its entry's).
   shortfall that isn't listed, on a listed one beyond its `at_most` or that no
   longer falls short, and on an entry that names nothing that it measures; a
   listing tags no test manual, so the block's other items stay checked.
-- One build action per target, `name_exceptions` (`ledare/exceptions_extract.py`
-  calling `ledare/exceptions.py`), validates the file and extracts one binary
-  `CheckExceptions` file per process and check of `CHECKS`, plus one
-  `GuidelineDeclines` file per process for package-deck guidelines (and
+- One build action per target, `name_exceptions`
+  (`//ledare/exceptions:exceptions_extract`, Rust), validates the file and
+  extracts one binary `CheckExceptions` file per process and check of `CHECKS`,
+  plus one `GuidelineDeclines` file per process for package-deck guidelines (and
   `electromigration_opt_out.binpb` for the children test). It fails, naming the
   file's line, on a check not in `CHECKS`, an item out of its check's form, an
   entry without `why`, `at_most` where the check takes none or its absence where
@@ -521,11 +521,11 @@ item's `target` narrows its entry's).
   to `CHECKS` in `ledare/listing.bzl` (with `figure`, `opt_out`, `layout`,
   `spec`, `deck` and `unfinished`; guidelines in `GUIDELINE_CHECKS` and
   `GUIDELINE_MATCHING_RULES`), and its item-form validator to
-  `ledare/exceptions.py` (which `exceptions_test.py` holds in strict parity with
-  `CHECKS`). Each test reads its checks' extracted binary files via
-  `--listed=<check>|<rlocation>`, a parent's pool tests read their children's
-  via `--listed-child=<target>|<check>|<rlocation>`, and DRC and the sign-off
-  table read deck declines via `--listed-guidelines=<rlocation>`, from
+  `ledare/exceptions/` (which `//ledare/exceptions:exceptions_test` holds in
+  strict parity with `CHECKS`). Each test reads its checks' extracted binary
+  files via `--listed=<check>|<rlocation>`, a parent's pool tests read their
+  children's via `--listed-child=<target>|<check>|<rlocation>`, and DRC and the
+  sign-off table read deck declines via `--listed-guidelines=<rlocation>`, from
   `LedareBlockInfo`'s `exceptions`, `guideline_files`,
   `electromigration_opt_out` and `children` structs. `ledare/listing.py` parses
   them into `Entry(why, at_most)` for the checks that the test names, refusing
@@ -589,24 +589,25 @@ is a trade-off that a finished block accepts, with why. The unfinished block of
 but `device_sizes` (the tap distance by an n-well that it draws between its
 transistor and its tap), and nothing on sky130A, checks that a parent can't be
 built, and that its GDS fails on gf180mcuD and builds on sky130A;
-`exceptions_test.py` holds that a listed `device_sizes` entry marks a block
-unfinished. A target that leaves its spec's Monte Carlo or gradients unsimulated
-is unfinished too, on every PDK, as nothing has judged its statistics (specs.md,
-"A target may leave its spec's tests of Monte Carlo samples ..."). *Rejected:*
-relying on the parent's own post-layout spec (it can list a shortfall too,
-silencing the child's); private visibility (the error wouldn't say why, and
-invites widening the visibility); the library visible to scratch code alone, as
-it was (framework_tests, which test Ledare on real blocks and take no block's
-results, couldn't take an unfinished target as a specimen); a visibility of
-their own for the targets that leave their statistics unsimulated alone (two
-rules for one state, where every unfinished target serves those tests alike);
-blocking only the PDKs where the block falls short (a provider passing the
-entries to parents, and parents accepting them in their BUILD files, which hides
-them again); every listing marking a block unfinished (a block that accepts a
-matching trade-off, with why, is finished, and blocking its parents would push
-an author to lower the intent instead, which blocks.md's "Blocks declare their
-groups at the levels their targets ask for" refuses); no listing marking it (a
-listed DRC violation or post-layout shortfall would reach a parent and a chip).
+`//ledare/exceptions:exceptions_test` holds that a listed `device_sizes` entry
+marks a block unfinished. A target that leaves its spec's Monte Carlo or
+gradients unsimulated is unfinished too, on every PDK, as nothing has judged its
+statistics (specs.md, "A target may leave its spec's tests of Monte Carlo
+samples ..."). *Rejected:* relying on the parent's own post-layout spec (it can
+list a shortfall too, silencing the child's); private visibility (the error
+wouldn't say why, and invites widening the visibility); the library visible to
+scratch code alone, as it was (framework_tests, which test Ledare on real blocks
+and take no block's results, couldn't take an unfinished target as a specimen);
+a visibility of their own for the targets that leave their statistics
+unsimulated alone (two rules for one state, where every unfinished target serves
+those tests alike); blocking only the PDKs where the block falls short (a
+provider passing the entries to parents, and parents accepting them in their
+BUILD files, which hides them again); every listing marking a block unfinished
+(a block that accepts a matching trade-off, with why, is finished, and blocking
+its parents would push an author to lower the intent instead, which blocks.md's
+"Blocks declare their groups at the levels their targets ask for" refuses); no
+listing marking it (a listed DRC violation or post-layout shortfall would reach
+a parent and a chip).
 
 ## DRC and LVS
 
@@ -2180,11 +2181,11 @@ parasitics, groups and rules stay checked. The extraction action
 placed block's group under `symmetry` or `drops`, which compare the block's own
 groups; and on the same drops under `symmetry` or `matching`, or the same
 coupling under `matching`, naming the check that takes it
-(`ledare/exceptions.py`). `ledare/tests/known_failure_test`'s `mismatched`
-block, a precise pair whose halves, side by side, couple their drains unalike to
-the source that they share, lists the same coupling under `symmetry` and its
-four geometric shortfalls under `matching`, and names the drops in `unchecked`,
-as its spec declares no DC state: its symmetry test passes by them, and
+(`ledare/exceptions/`). `ledare/tests/known_failure_test`'s `mismatched` block,
+a precise pair whose halves, side by side, couple their drains unalike to the
+source that they share, lists the same coupling under `symmetry` and its four
+geometric shortfalls under `matching`, and names the drops in `unchecked`, as
+its spec declares no DC state: its symmetry test passes by them, and
 `reports_test` checks that it fails without the opt-out, with the group's drops
 listed in its place, or with a misspelt parasitic. `check_test` runs the action
 and the test on a spec that declares a DC state, which refuses the opt-out, and
@@ -5424,7 +5425,7 @@ hazard's extracted exceptions binary under its key:
   it, in the form of every item that names a device ("A check's accepted
   shortfalls and opt-outs live in the target's exceptions file; ..."): "M3", or
   a dummy that a cell reports, "dummy1"; "X1:M3" of a placed block.
-  `ledare/exceptions.py` checks it by the rule that the voltage check's items
+  `ledare/exceptions/` checks it by the rule that the voltage check's items
   share. One of the tap contacts is a region, "substrate" or an n-well by the
   first of its devices, "n-well of M7", and one of the contact coverage a net
   and a layer, "vdd: diff", "vss: li", as the electromigration check's, and one

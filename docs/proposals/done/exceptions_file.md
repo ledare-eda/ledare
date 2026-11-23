@@ -8,7 +8,8 @@ are removed, and the sign-off table rates guideline findings Not followed.
 1. **The format**: `ledare/exceptions.proto` (`ledare.Exceptions`,
    `CheckExceptions`, `GuidelineDeclines`), `ledare/exceptions.py` validator
    with line-numbered errors and item-form validators ported from `listing.bzl`
-   (held in parity with `CHECKS`), and `ledare/exceptions_extract.py`.
+   (held in parity with `CHECKS`), and `ledare/exceptions_extract.py` (later
+   ported to Rust in `ledare/exceptions/`).
 2. **The build**: `exceptions` and `unfinished` on `ledare_block` and
    `ledare_variant`, the `name_exceptions` extraction action writing one binary
    per process and check (plus deck guidelines and children's
