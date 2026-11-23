@@ -1719,7 +1719,7 @@ fn judge(
     // its image across the columns, the other half's of the partner net,
     // and each set of a lone cell, a row of one cell, and the same row's of
     // the partner net, two pins of the cell at each other's mirror places
-    // (proposals/stick_hierarchy.md, "Symmetry over cells").
+    // (proposals/done/stick_hierarchy.md, "Symmetry over cells").
     let mut centres: Vec<Centre> = Vec::new();
     if let Some((a, b)) = &s.about {
         let set = |c: &ContactSet| Set {

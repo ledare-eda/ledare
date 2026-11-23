@@ -193,7 +193,7 @@ _PAIRED_DECLINES = {
 }
 
 # Ledare's fixture of symmetry across a cut (stick_format.md, "Subcells";
-# proposals/stick_hierarchy.md, "Symmetry across a cut"): a block with
+# proposals/done/stick_hierarchy.md, "Symmetry across a cut"): a block with
 # pairs and `parasitic_symmetry()`, drawn from cut_paired.stk, cut between
 # its rows across its axis into two subcells, `load`, M3 and M4, and
 # `pair`, the input pair M1 and M2 about their tail, M0. Each draws its

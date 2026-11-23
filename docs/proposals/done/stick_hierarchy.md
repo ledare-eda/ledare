@@ -1,7 +1,9 @@
 # Proposal: hierarchy in Stick
 
-Status: Phases 1 and 2 are done, and Phase 3 isn't started. Of Phase 1, steps 1
-to 9 are merged, with the rows' placement's follow-ups: the buffer and the DAC
+Status: done. Phases 1, 2 and 3 are merged, Phase 3 as near-IR: a script gains a
+diagram's reach in the IR's own words, not Stick's (the user's decisions 25 and
+26, [Phase 3](#phase-3-scripts-with-a-diagrams-reach)). Of Phase 1, steps 1 to 9
+are merged, with the rows' placement's follow-ups: the buffer and the DAC
 comparator are drawn from their diagrams, Ledare's fixtures are diagrams or
 place cells by `Cell.place`, and `instance`, `side_by_side` and `connect` are
 deleted. Of Phase 2, steps 10 to 12 are merged: a subcell is a `def` of its
@@ -12,25 +14,28 @@ tool's process (Q5); each record judged by the drawing that made it (D3, D4);
 symmetry across a cut (Q8); quarter turns (Q6), with a turned MIM capacitor's or
 resistor's figures composed (Q7); and a pin on a strap (Q9). Step 13's trial was
 decided by the user as decision 24: the folded cascode stays uncut, and its cut
-into subcells is a specimen of `framework_tests` (`folded_cascode_cut`). Written
-on 2026-11-20 from a design discussion with the user, whose decisions are in
-[The user's decisions](#the-users-decisions), and from a read of the code that
+into subcells is a specimen of `framework_tests` (`folded_cascode_cut`). Of
+Phase 3, nine MRs, steps 14 to 22, gave a script children, subcells, frames and
+every item of the graph that a diagram's expansion writes, each written as
+Stick's chain writes it. Written on 2026-11-20 from a design discussion with the
+user, whose decisions are in [The user's decisions](#the-users-decisions), and
+from a read of the code that
 [What the code does today](#what-the-code-does-today) records. The words that it
 introduces are provisional until step 1 settles them with the thread that owns
 Stick. Phase 2 was revised on 2026-11-21 by the user's later decisions: a
 subcell is a `def` of the block's own diagram, with no target and no schematic
-of its own.
+of its own. Phase 3 was revised on 2026-11-22, when the user chose near-IR over
+Stick's words in scripts.
 
 ## Why
 
 - **Blocks that place blocks are the last of the layouts that stay Python's.**
-  [stick_blocks.md](done/stick_blocks.md) moves every picture's block onto a
-  stick diagram, and [procedural_layouts.md](done/procedural_layouts.md) every
-  layout in code onto a script. Both leave a block with children on `layout_py`,
-  "until Stick can say it" (stick_blocks.md, Decided, 7). Two blocks compose
-  today, the buffer and the DAC comparator, with `Layout.instance`,
-  `side_by_side` and `connect`, about 500 lines of `Layout` that no diagram's
-  block uses.
+  [stick_blocks.md](stick_blocks.md) moves every picture's block onto a stick
+  diagram, and [procedural_layouts.md](procedural_layouts.md) every layout in
+  code onto a script. Both leave a block with children on `layout_py`, "until
+  Stick can say it" (stick_blocks.md, Decided, 7). Two blocks compose today, the
+  buffer and the DAC comparator, with `Layout.instance`, `side_by_side` and
+  `connect`, about 500 lines of `Layout` that no diagram's block uses.
 - **A parent's wires are drawn outside the lowering.** `connect` searches for a
   height and draws a trunk and its vias itself. So the buffer tries each net at
   two cuts by drawing itself up to six times, and what the lowering proves of a
@@ -47,7 +52,8 @@ of its own.
 - **A script and a diagram share less than they could.** They share the rows'
   words and the statements' words; a script writes its routing in the IR's own
   things, so a block that needs a loop for a bus gives up tracks and columns to
-  get it.
+  get it. Phase 3 found no block that needs that loop yet, and closed what a
+  script couldn't reach instead.
 - **No level of raw geometry is planned** (the user's decision of 2026-11-20, in
   the thread that builds procedural_layouts.md): the IR, and so Stick and
   scripts, is to cover composition and passives, and the last resort is a cell
@@ -60,7 +66,8 @@ children stand in rows, its wires are tracks and columns on their pins, and the
 lowering draws them. A block whose layout is better cut into pieces writes
 subcells, `def`s of its own diagram that are solved alone and cost nothing but a
 pin for each net that crosses the cut. A script can write whatever a diagram
-can, in the diagram's words, and keeps what only a script can do.
+can, in the IR's own words where Stick's are conveniences, and keeps what only a
+script can do.
 
 ## Scope
 
@@ -72,7 +79,9 @@ Three phases, in this order:
 2. **Subcells:** a `def` of the block's own diagram that draws a cut of the
    block, solved alone and placed as a cell; the build's chain for each, bounded
    by the block's `subcell_depth`; what a subcell is checked against.
-3. **Scripts that build diagrams:** Stick's words in a script, beside the IR's.
+3. **Scripts with a diagram's reach:** children, subcells, frames and every item
+   of the graph that a diagram's expansion writes, in a script's own words, the
+   IR's (near-IR). As first written, Stick's words in a script, beside the IR's.
 
 Out of scope, each to be designed when a block needs it:
 
@@ -99,7 +108,7 @@ Out of scope, each to be designed when a block needs it:
   stack at one place in a row of a larger stack is a subcell.
 - **A cell is a child block's or a subcell's.** A child's is the cell that its
   own target drew, given as data, as today
-  ([decisions/layout_library.md, Hierarchy and pins](../decisions/layout_library.md#hierarchy-and-pins)).
+  ([decisions/layout_library.md, Hierarchy and pins](../../decisions/layout_library.md#hierarchy-and-pins)).
   A subcell's is the cell that a `def` of the block's own diagram drew.
 - **One solve for the block's own layout, and one per def placed in the
   variant.** The lowering moves a row of cells as it moves any row and never
@@ -118,7 +127,7 @@ Out of scope, each to be designed when a block needs it:
 | A child block | alone, in its own target | a module, parameters, requirements, a spec |
 
 This is the rule that a child's layout never depends on its parent
-([decisions/layout_library.md, Composition](../decisions/layout_library.md#composition)),
+([decisions/layout_library.md, Composition](../../decisions/layout_library.md#composition)),
 kept, and applied one level further down.
 
 ## Phase 1: child blocks in a diagram
@@ -389,7 +398,7 @@ where no row has transistors is relaxed for it.
 The schematic's intents and their checks don't change. The symmetry test
 compares the block's flat extracted netlist through the schematic's mirror map,
 whatever drew the cell
-([decisions/verification.md](../decisions/verification.md#the-symmetry-test)).
+([decisions/verification.md](../../decisions/verification.md#the-symmetry-test)).
 What a diagram states is how the symmetry is built, and a cell is rigid: a
 statement can compare a cell's pins and can't move them.
 
@@ -465,7 +474,7 @@ pins were 300 nm; `connect` let its pad overhang them. On gf180mcuD the pad is
 - **A child that a parent lands on draws its pins a pad wide,** by
   `column(..., width = ...)`: the inverter's m3 pin columns are 330 nm wide on
   sky130A. It changes that child's goldens and nothing of the lowering
-  ([decisions/routing.md](../decisions/routing.md#stick-diagrams), "A block
+  ([decisions/routing.md](../../decisions/routing.md#stick-diagrams), "A block
   whose pins a parent lands on draws its pin columns a via's pad wide, ...").
 - *Rejected:* **a cell's pin takes a pad that overhangs it,** which the lowering
   would prove apart from what faces it, as `connect`'s checks do. The lowering
@@ -660,8 +669,17 @@ PDK.
   (rows/place_rows.rs), so it applies to the block's whole assembled drawing,
   the subcells' among it: the root's authority, not a waiver merged from a cut.
   The front end refuses a def's waiver of a group that it doesn't draw whole
-  (S1; [decisions/routing.md](../decisions/routing.md), "A subcell's part is a
-  cut of its block's circuit, ...").
+  (S1; [decisions/routing.md](../../decisions/routing.md), "A subcell's part is
+  a cut of its block's circuit, ...").
+- **Matched gates across hierarchy** were built after Phase 2, in five MRs: a
+  block's `same_metal` names its subcells' devices, and G13 keeps off their
+  gates (!1054); the rows record placed blocks' matched groups (!1055); the
+  parent's lowering keeps other nets' routing off them (!1058); a parent names a
+  placed block's group by its members' paths, `"XC/M1"` (!1057); and the folded
+  cascode's cut specimen states its same metal in the block's own layout
+  (!1063). A group split across subcells, stated in part by each, is deferred
+  until a block needs it: groups are a module's own, so only a subcell's cut can
+  split one, never a child block.
 - **The checks that read a scope** are the guard rings', the well bias's and the
   source taps', each in the scope's frame, and the sign-off table's, which
   reports a subcell's stated records by its path. A subcell has no sign-off of
@@ -756,73 +774,119 @@ So in a block with pairs a cut runs between rows, across the axis, and each net
 that crosses it costs a pin that is mirrored or doubled. It is the cost of
 planning pins across a cut (the user's decision 9), and stricter.
 
-## Phase 3: scripts that build diagrams
+## Phase 3: scripts with a diagram's reach
 
-### The idea
+### Near-IR
 
-A script may state its layout in Stick's words: `row`, `rail`, `cells`,
-`column`, `track`, `wire`, `strap`, the symmetry statements and `layout`, each a
-function that gives a thing. Stick's own steps then place the rows, expand and
-lower, so a script's diagram is checked as a diagram is. What a script can do
-beyond a diagram stays:
+As first written, Phase 3 gave a script Stick's words, `row`, `cells`, `column`,
+`track`, `wire`, the symmetry statements and `layout`, made by one table of
+signatures for both formats, each thing labelled by the variable that held it,
+and Stick's own steps to expand and lower what the script built, so that a
+script would hold whatever a diagram holds by construction (the user's decisions
+10, 12 and 15). On 2026-11-22 the user chose otherwise:
 
-- **A program:** loops, functions, arithmetic and the PDK's figures.
-- **The placed rows,** read before the routing is decided: `place_rows` is an
-  optional call in the middle of a script, as today.
-- **The IR's own things,** `segment`, `via`, `junction` and `image`, which
-  attach to a diagram's things, as both end in one graph.
+- **A survey found no block that needs Stick's words in a script.** It read main
+  at 5b1205800 for what such scripts would make possible beyond diagrams and
+  today's scripts. Every count of a block is fixed by its schematic, its
+  parameter files or a decision, and no sweep varies one. The one count that
+  follows a parameter, the voltage divider's chain, already had a script, and no
+  target uses another length. The gaps that Stick's ports met ask for statements
+  and for hierarchy's geometry, never for a loop. What the scripts lacked was
+  reach: they could place no children and no subcells, and several of Stick's
+  words had no script word (`most_gap`, `no_end_pads`, `meet`, `cells`, frames).
+- **So Phase 3 is near-IR (the user's decision 25).** A script gains a diagram's
+  reach, children, subcells, frames and every item of the graph that a diagram's
+  expansion writes, so that the escape hatch is feature-complete. It doesn't
+  gain Stick's conveniences: tracks, columns, joins and the symmetry statements
+  stay a diagram's, and a script writes the graph that they expand to in the
+  IR's own words. In the user's words: "In this escape hatch we can tolerate
+  syntactic overhead." Near-IR existed already, and an escape hatch may trade
+  ease for power.
+- *Rejected:* **all-Stick scripts,** Phase 3 as first written. They needed the
+  front end's middle refactored, an evaluated diagram made without a text, in
+  files that Stick's ports still edited, for no block that needed them. What
+  they would buy, a loop over Stick's things, is what the SAR ADC's top level,
+  with a bus per bit, may need; it is to be built for that block when it exists.
 
-So a script holds whatever a diagram holds, by construction, and whatever Stick
-learns reaches scripts with no design of its own. It reverses one entry of
-procedural_layouts.md's "Not chosen", "Stick's words for the routing too": its
-reason, that a block which wants tracks writes a diagram, fails for a block that
-wants tracks and a loop.
+**The host writes exactly what Stick's chain writes, at each step:** the rows'
+declarations and statements, the placed rows, the `Expanded`, and each subcell's
+part. Every step after the host is the diagram's, unchanged: the placement of
+rows of cells, the drawing (Stick's own step in its script mode), the flatten,
+the attribution of findings, the build's levels and the matched groups.
+`//ledare/layout/stick:procedural_comparisons_test` holds a script beside a
+diagram, or beside one of the expansion's own fixtures, on what each case writes
+alike. Every case compares the rows' declarations and the rows placed. The
+rows-of-cells cases (`cells_*`) compare the graph whole. The cases beside the
+expansion's own fixtures (`fixtures/`: facing gate straps, a landing between a
+wire's vias, a correspondence over a lone cell's pins, frames, and a matched
+group's centroids across frames) compare the graph in order, item by item, but
+for the nodes of cells' pins, compared as a set, and the statements' names. The
+others compare the graph's fields that they share: statements, spacings, widths,
+same metals, distances, withins, orders against supports and the drawing's
+mirror. The subcell case (`subcells_tail`) compares the plan's parts, and the
+leaf subcell's rows declared and placed, but not its graph or the block's: a
+diagram's wires and a script's exports are other constructions of the same pins.
 
-### The rules
+### The form
 
-- **One table of signatures makes both formats' words,** so that a word means
-  the same and takes the same arguments in each. No tool converts a diagram to a
-  script: an agent ports one.
-- **A diagram keeps `:=`.** In a script, a thing's label is its `label =` if it
-  has one, else the one top-level variable that holds it when the script ends. A
-  thing of a kind that a diagram always labels, a row, a rail, a track or a
-  column, that no variable holds, and any thing that two hold, is an error at
-  the line that made it. A wire, a via or a frame needs a label only where a
-  statement names it, as in a diagram. A variable whose name begins with an
-  underscore is private to Starlark and labels nothing.
-- **A script is written in an order:** rows, columns, rails, tracks, then the
-  frame. Two things that a diagram writes inside a thing are stated late,
-  because they name what is made after it: a row's own tracks, given where the
-  row stands in the frame's list, and a pin between two tracks.
+Every script's program is `def layout():`, and each subcell is another top-level
+function, which a row of cells places (form (a), the user's decision 26):
 
 ```python
-r5 = row("M4 M4 M4 | M4 M4 M4", sd = "down", dummies = 1)
-ibias = column("ibias")
-vss = column("vss")
-tap3 = rail("vss")
+"""What it draws."""
 
-t_ibias_r5 = track(wire("ibias", gate(r5, "ibias"), ibias))
-t_vss_r5 = track(wire("vss", contacts(r5, "vss"), vss))
+def compensation():
+    """CC and RZ: out, y and vss cross the cut."""
+    place_rows([...])
+    ...
+    export("y", y_strap)
 
-pin(ibias, between = [t_ibias_r5, t_vss_r5])
-
-layout(frames = [frame(
-    columns = [left_end(tap3, r5), right_end(tap3, r5), ibias, vss],
-    rows = [
-        tap3,
-        t_ibias_r5,
-        tracks(r5, above = [t_vss_r5]),
-    ],
-)])
+def layout():
+    """The block's rows, and the compensation network placed as a cell."""
+    place_rows([..., cells("network", compensation)])
+    ...
 ```
 
-- **`load`** shares a function between scripts. A subcell named by `load`, a
-  `def` in another diagram's file, is a later extension of Phase 2's
-  ([Later](#later)).
+The host evaluates the module, then calls `layout`, which takes no parameters
+and returns nothing. The top level holds functions and plain values, and only
+the reading words, `p()`, `value_in`, `pdk()`, `rules()` and `matched_nets`, run
+there. A subcell needs a function that the host can call alone, and one form for
+every script is easier to learn than two. *Rejected:* a flat top level for leaf
+scripts beside functions for scripts with subcells (two forms), and a flat top
+level evaluated in part for a subcell (the top-level values that a subcell reads
+would be lost).
 
-What is not settled is in [Open questions](#open-questions): the graph's order
-where a script mixes the two kinds of thing, an IR-level thing inside a mirrored
-frame, and names that clash.
+Two choices of the thread that built Phase 3, which the user didn't overrule:
+
+- **A script's cut is read from its declarations, not its metal.** A subcell
+  owns its rows' devices, its rows of cells' instances and its callees' parts.
+  Its ports are the nets that those share with something outside the cut or with
+  the block's ports, and its exports are exactly its ports. Stick reads a
+  diagram's cut from the metal on either side of it, but a script runs, and its
+  placer's metal exists only once the subcell's cell does.
+- **`pass_through` is dropped for `export` of a cell's pin,** one pin at a time,
+  which a script's `contacts` and a loop say.
+
+### What was built
+
+| MR | What |
+| -- | -- |
+| P0, !1056 | The form: the host calls `layout()` once the top level has run, and refuses a word that declares, states or routes at the top level, naming `layout()`. All 165 scripts moved into it, and no drawing changed. |
+| P1, !1059 | `most_gap` and `no_end_pads`, by nets or by vias (`at`), as Stick's expansion writes them. No `unordered`: a script orders only what it states. |
+| P3a, !1064 | The rules that hold a call tree of subcells together moved into a crate of their own, `//ledare/layout/cuts`, over a neutral summary of each cut that Stick's front end and the host both fill. A refactor: every front-end golden unchanged. |
+| P2, !1060 | Children: `cells` and its statements, `contact_set`, `left`, `right`, `meet` and `exclude_fill`; a cell's pin a terminal, which `land` lands on; `export` of one for `pass_through`; a cell's rail continued. The build gives a script's actions the children's cells. |
+| P5, !1068 | `same_metal` and `allow_unrelated_conductors` name a placed block's matched group by its members' paths (`"X1/M1"`), as a diagram's do. |
+| P7, !1070 | The holds that Stick's expansion writes of columns, straps and symmetry statements: `within`, `rail_bound`, `support`, an order's `own` and `label`, `top_to_bottom` and `alike`; each placed row's objects traced to its row's word. |
+| P3b, !1069 | Subcells in the host: a top-level function given to `cells`, its cut read from its declarations, the host's three modes (the plan, a subcell's run, the block's), the crate's rules split into a check of the plan and one after each cut's run, and the drawing in a tool's process at the block's `subcell_depth`. |
+| P4, !1072 | Subcells in the build: the plan an action of its own, then the diagram's template for each level, running each subcell's host run and drawing; `subcell_depth` beside a script; the parameters' single cuts naming a subcell's via by its path. Ledare's fixtures cut a block mirrored, turned a half and a quarter, two levels deep, and across its axis. |
+| P8, !1073 | The topology that no script word wrote: `correspondence` of nodes that the script made, a node paired with itself among them; a landing between two vias (`via(on = ...)`); an access onto a via made before (`landing`, `envelope`), between facing terminals alone, an envelope's vias on the landing's track where the lowering's solve finds them; and frames side by side in `place_rows`, which hold no row of cells, as a diagram's don't. The guard on a matched group's centroids across a derived gap became one implementation (`rows/centroids.rs`), which Stick's front end and the host both run. |
+
+Left out by choice: tracks, columns, bands and joins, as a script states the
+graph; the symmetry statements as words, as `image` and `correspondence` write
+the same correspondences; `pass_through` and `unordered`; and the routing view
+and the edit tools, which read diagrams alone. The guide is
+[procedural_layouts.md](../../procedural_layouts.md), and the decisions are
+[decisions/routing.md, Procedural layouts](../../decisions/routing.md#procedural-layouts).
 
 ## What the code does today
 
@@ -1012,25 +1076,36 @@ they are reached.
 Step 10's syntax and step 11's placement and drawing go side by side, and step
 11's build follows both. Step 12 waits on nothing.
 
-**Phase 3: scripts that build diagrams.**
+**Phase 3: scripts with a diagram's reach,** as near-IR
+([What was built](#what-was-built)).
 
-14. **The evaluated diagram made without a text:** an order and an identity of a
-    thing's own in place of its place in the text, the checks of a built diagram
-    callable, a statement's name without the printer. No drawing changes.
-15. **The host's diagram words,** from the one table; labels from the script's
-    variables; the two late statements; `layout`; `children` beside a script.
-16. **The two kinds of thing in one script,** by the rules that
-    [Open questions](#open-questions) leaves to this step.
-17. **A script that needs it:** a parent with a bus where one exists; else the
-    voltage divider's, as its diagram and the two landings that a diagram can't
-    state.
-18. **The decisions and the guides** that the phases leave.
+14. **P0, the form** (!1056): `def layout():`, and every script moved into it.
+15. **P1, two small words** (!1059): `most_gap` and `no_end_pads`.
+16. **P3a, the cut rules shared** (!1064): the crate `cuts`, over a neutral
+    summary of each cut, with no change of behaviour.
+17. **P2, children** (!1060): rows of cells and their statements, a cell's pin a
+    terminal, `export` of it, and the build.
+18. **P5, path statements** (!1068): a placed block's matched group named by its
+    members' paths.
+19. **P7, the holds** (!1070): `within`, `rail_bound`, `support`, `own`,
+    `label`, `top_to_bottom` and `alike`.
+20. **P3b, subcells in the host** (!1069): the form, the cut from the
+    declarations, the three modes and the in-process drawing.
+21. **P4, subcells in the build** (!1072): the plan's action and the diagram's
+    levels, `subcell_depth` beside a script, and Ledare's fixtures.
+22. **P8, the topology** (!1073): correspondences of existing nodes, landings
+    between vias, accesses onto a via made before, and frames.
+23. **P6, the record:** procedural_layouts.md and the decisions made one with
+    what was built, and this proposal moved to `done/`.
 
 Phase 1's steps 2, 3 and 5 touch the rows' crate, the lowering and the build,
 and steps 1 and 4 the front end and the expansion, so two threads may take them
-side by side; from step 6 on, each step needs all of them. Phase 3 starts once
-Stick's ports have slowed, as it refactors the front end that they edit; it
-reverses a decision of procedural_layouts.md.
+side by side; from step 6 on, each step needs all of them. Phase 3 was to start
+once Stick's ports had slowed, as it refactored the front end that they edit. As
+near-IR it ran beside them: it edited the script's host, and only step 16
+touched the front end, moving the cut rules into a crate of their own with every
+front-end golden unchanged. It reversed procedural_layouts.md's "a script can't
+place children".
 
 ## Later
 
@@ -1047,10 +1122,29 @@ reverses a decision of procedural_layouts.md.
 - **A subcell named by `load`,** `load("x.stk", "name")`, for a block that
   outgrows its file: the def stays in a file of its own, which becomes an input
   of the block's front end, and each diagnostic names its file.
-- **A def with arguments,** and a script's function as a subcell, in Phase 3,
-  where a script builds a diagram.
-- **More than one subcell in a row of cells,** or a subcell beside cells, once a
-  block needs it.
+- **A subcell with arguments, placed many times,** in a diagram or a script: the
+  arrays case, an array's cells each a call of one function. It waits for a
+  block that needs it, the SAR ADC's top level, with a bus and a row per bit
+  (the user's decision 06), and may then bring a loop over Stick's things with
+  it.
+- **More than one subcell in a row of cells,** or a subcell beside cells, in a
+  diagram or a script, once a block needs it.
+- **A script's subcell's own inputs.** Each step of a script's build reads the
+  script whole, so an edit of one function, a comment's included, reruns the
+  plan and every subcell's run and drawing, where a diagram's derived sources
+  spare the untouched defs.
+- **What the near-IR MRs left:** Stick's front-end check that a bound stands too
+  near for two columns of different nets on one layer, which a script's segments
+  can't have before the lowering, whose proofs still hold the bound; a script
+  twin of a diagram fixture drawn to the same bytes, which would restate the
+  expansion's graph thing by thing in a block of another module; and the
+  comparison's rows-of-cells cases that hold a landing between a wire's vias and
+  a correspondence over a lone cell's pins, held as topology alone, not drawn,
+  as their children are the expansion's hand-written cells, which no block's
+  schematic places.
+- **A group split across subcells under `"none"`,** each subcell stating it over
+  the members that it draws, beside the block's statement (matched gates' MR E;
+  [What a subcell is drawn and checked against](#what-a-subcell-is-drawn-and-checked-against)).
 - **A cell placed at a place that a script computes,** for an arrangement that
   rows and frames can't make: the IR is to hold a placed cell as its instance,
   its transform and its pins, a row being one way to give it a place.
@@ -1075,8 +1169,12 @@ reverses a decision of procedural_layouts.md.
   def draws that subcell and its placers again and nothing else, as the build's
   execution log shows. The trial's block passes its symmetry and matching tests
   with no new shortfall.
-- **A script's diagram is a diagram's:** shared fixtures, written in both
-  formats, expand to the same graph.
+- **A script writes what a diagram's chain writes:** shared fixtures, written in
+  both formats, give the same declarations and placed rows, the same graph or
+  graph fields where both write the routing alike, and the same parts of
+  subcells (`procedural_comparisons_test`, [Near-IR](#near-ir)), and a script's
+  children and subcells pass DRC, LVS and the checks through the diagram's
+  steps.
 
 ## Risks
 
@@ -1093,7 +1191,7 @@ reverses a decision of procedural_layouts.md.
   of two cuts that a statement requires, as geometry that it can't draw, without
   the diagram's line. A front end that knows each cell's pins, layers and edges,
   and refuses such joins where the diagram is checked, is deferred (step 5,
-  [decisions/routing.md](../decisions/routing.md#stick-diagrams), "A block's
+  [decisions/routing.md](../../decisions/routing.md#stick-diagrams), "A block's
   stick diagram is drawn by a chain of build actions, ...").
 - **A cut in a block with pairs.** Nothing holds symmetry across a cut, so each
   pin there is planned as an image or doubled
@@ -1129,8 +1227,9 @@ reverses a decision of procedural_layouts.md.
 - **Solve time with cells in a solve** is not measured.
 - **The evidence is thin.** Two real parents exist, one trivial and one without
   a spec. The words `meet` and `pass_through` come from the second alone.
-- **Phase 3 is a refactor of the front end's middle,** in files that Stick's
-  ports still edit, and has no block that needs it yet.
+- **Phase 3 was a refactor of the front end's middle,** in files that Stick's
+  ports still edited, for no block that needed it. As near-IR it wasn't: only
+  step 16 touched the front end, a refactor that left its goldens unchanged.
 - **A child with a well near its edge.** A passive row counts as outside wells;
   a cell's well is held by the layers' rules alone.
 - **Wide and stacked metal for large currents,** as an LDO's output, is not
@@ -1141,31 +1240,45 @@ reverses a decision of procedural_layouts.md.
 No entry is edited by this proposal; each step edits those that it changes, in
 the MR that changes what the entry governs.
 
-- [decisions/blocks.md](../decisions/blocks.md#all-blocks), "A block's layout is
-  its stick diagram, its procedural layout or Python, ...": a diagram draws a
-  block with children (step 5) and a script one (step 15); a diagram places its
-  subcells, and a block's `subcell_depth` bounds their nesting (step 11).
-- [decisions/layout_library.md](../decisions/layout_library.md#hierarchy-and-pins),
+- [decisions/blocks.md](../../decisions/blocks.md#all-blocks), "A block's layout
+  is its stick diagram, its procedural layout or Python, ...": a diagram draws a
+  block with children (step 5) and a script one (step 17); a diagram places its
+  subcells, and a block's `subcell_depth` bounds their nesting (step 11), and a
+  script's too (step 21).
+- [decisions/layout_library.md](../../decisions/layout_library.md#hierarchy-and-pins),
   "Blocks side by side are as close as the rules between their shapes allow."
   and "A run of `connect` calls, ...": the first became the rows' placement's,
   and the second went with `connect` (step 9, done). "A layout is a cell per
   module: ..." gains what a subcell is: a finished child through its placer's
   checks, flattened as `finish`'s last step, its records kept in their scopes,
   so that a cut has no cell of its own (step 11).
-- [decisions/layout_library.md](../decisions/layout_library.md#resistors-capacitors-and-diodes),
+- [decisions/layout_library.md](../../decisions/layout_library.md#resistors-capacitors-and-diodes),
   "MIM capacitors keep their width along x.": it gains the figures swapped in
   the reference for a subcell turned a quarter (step 11).
-- [decisions/routing.md, Stick diagrams](../decisions/routing.md#stick-diagrams):
+- [decisions/routing.md, Stick diagrams](../../decisions/routing.md#stick-diagrams):
   a section for the row of cells and its statements (steps 1 to 4), and one for
   subcells: the `def`, its scopes, its part as a cut and the build's chains
   (steps 10 and 11).
-- [decisions/routing.md, Procedural layouts](../decisions/routing.md#procedural-layouts),
-  "Where a script and a stick diagram say the same thing they share words ..."
-  and "A thing of a script's is a handle, its name a string given first; ...":
-  both change at phase 3.
-- [decisions/rows.md](../decisions/rows.md#rows): the row of cells, and a frame
-  of cells with a rail (step 2).
-- [decisions.md](../decisions.md), "A child's layout never depends on its
+- [decisions/routing.md, Procedural layouts](../../decisions/routing.md#procedural-layouts):
+  the section's opening and "A layout in code is a procedural layout: ..." gain
+  a script's children and subcells (steps 17 and 20); "A script's program is a
+  function of no parameters, `def layout():`, ..." is new (step 14); "Where a
+  script and a stick diagram say the same thing they share words ..." gains
+  near-IR, `export` of a cell's pin for `pass_through` and the IR's fields that
+  a diagram's expansion writes (steps 17 and 22); "A script's subcell is a
+  top-level function ..." is new (step 20); "A thing of a script's is a handle,
+  ..." gains a cell's pin's place in the graph's order and the `/` of a
+  subcell's path (steps 17 and 21); and "A block's procedural layout is drawn by
+  two build actions, ..." gains the children's cells and the subcells (steps 17
+  and 21); "A script's `collect` makes a via of its own at each terminal, ..."
+  gains facing contacts landed on one via by an access (step 22). In
+  [Stick diagrams](../../decisions/routing.md#stick-diagrams), "The rules that
+  hold a call tree of subcells together are one crate's, ..." is new (step 16),
+  and "A diagram's subcells are drawn by chains of their own, ..." covers a
+  script's (step 21).
+- [decisions/rows.md](../../decisions/rows.md#rows): the row of cells, and a
+  frame of cells with a rail (step 2).
+- [decisions.md](../../decisions.md), "A child's layout never depends on its
   parent." and "Routing is authored on placed terminals, ...": a line each for
   subcells and for a parent's diagram. That the block's front end checks the
   nets across a cut from the whole circuit, not from the subcells' pins, is
@@ -1183,7 +1296,7 @@ the MR that changes what the entry governs.
   leaf already.
 - **Placement free of rows,** each cell with a place of its own and stated
   relations: wires would need coordinates or a router, which
-  [decisions/layout_library.md](../decisions/layout_library.md#hierarchy-and-pins)
+  [decisions/layout_library.md](../../decisions/layout_library.md#hierarchy-and-pins)
   rejected for blocks of blocks as hard to keep predictable.
 - **A solve that reaches into a cell,** or over a tree of nested frames: a
   larger solve, where the solver is already slow on the largest leaf.
@@ -1216,12 +1329,17 @@ the MR that changes what the entry governs.
 - **A tool that converts a diagram to a script,** and a label as a script's
   first argument, `column("outn", "outn")`, which sets a name and a net side by
   side with nothing to tell them apart.
+- **Stick's words in a script, from one table of signatures,** Phase 3 as first
+  written: a refactor of the front end's middle for no block that needed it,
+  where near-IR gave a script a diagram's reach at the host alone
+  ([Near-IR](#near-ir)).
 
 ## The user's decisions
 
 Of 2026-11-20, in the discussion that this proposal records; 05 and 14 revised,
 and 18 to 23 added, on 2026-11-21, when the user chose how a subcell is written;
-24 added on 2026-11-22, from step 13's trial.
+24 added on 2026-11-22, from step 13's trial, and 25 and 26 the same day, when
+the user chose near-IR for Phase 3, which retired 10, 12 and 15.
 
 01. **Stick is extended for hierarchy,** and a language of its own would have
     been taken had Stick fallen short: a feature set that is useful and powerful
@@ -1237,7 +1355,10 @@ and 18 to 23 added, on 2026-11-21, when the user chose how a subcell is written;
     decorators, and its body is an optional docstring, optional formulas, then
     `return layout(...)`. "Subcell" is its name.
 06. **Arrays and buses are a script's,** and whatever a diagram can express a
-    script can.
+    script can. Kept on 2026-11-22: since Phase 3 a script reaches whatever a
+    diagram reaches (25). Arrays, a subcell with arguments placed many times,
+    wait for a block that needs them, the SAR ADC's top level, as subcells with
+    arguments in a diagram do ([Later](#later)).
 07. **Digital is out of Stick's scope.** Ledare may grow mixed-signal features,
     which are to use a digital flow.
 08. **A quarter turn's extraction is the framework's to solve,** unseen by a
@@ -1246,10 +1367,16 @@ and 18 to 23 added, on 2026-11-21, when the user chose how a subcell is written;
     the whole avoids it, and that wouldn't either, as a leaf's wires are
     rearranged to suit what places it.
 10. **A script may build a diagram,** which lowers the concepts that either
-    format asks and eases a move from a diagram to a script.
+    format asks and eases a move from a diagram to a script. *Retired on
+    2026-11-22 by 25:* a script writes what a diagram's chain writes in the IR's
+    own words, and builds no diagram, as no block needed Stick's words in a
+    script.
 11. **A diagram keeps `:=`;** no tool converts one to a script, as an agent
     ports it.
 12. **A script's variable is its thing's label,** if it can be made predictable.
+    *Retired on 2026-11-22 by 25:* a script names each thing by a string given
+    first, a row too, as it did before, since it writes no tracks or columns,
+    the things whose labels the rule was for.
 13. **One proposal,** as the work, 20 to 25 merge requests by a rough count,
     gains little from threads side by side; if it is split, the files share a
     prefix.
@@ -1259,7 +1386,9 @@ and 18 to 23 added, on 2026-11-21, when the user chose how a subcell is written;
     block's list of `ledare_subcell` targets). A block that needs nesting sets
     it, and the build declares that many stages.
 15. **A script's late statements are worded as written here,**
-    `tracks(row, above = , below = )` and `pin(column, between = )`.
+    `tracks(row, above = , below = )` and `pin(column, between = )`. *Retired on
+    2026-11-22 by 25:* tracks and columns stay a diagram's, so a script has no
+    late statements.
 16. **A subcell is mirrored and turned,** not only moved: it is an important
     feature.
 17. **Quarter turns are built in this work,** and not left for later.
@@ -1304,9 +1433,27 @@ Of 2026-11-21:
     `//framework_tests:folded_cascode_cut`, a snapshot drawn against the block's
     schematic, checked by layout, DRC, LVS, symmetry and matching, with no spec.
 
+25. **Phase 3 is near-IR.** A `.stk.star` script gains a diagram's reach,
+    children, subcells, frames and every item of the graph that a diagram's
+    expansion writes, so that the escape hatch is feature-complete, but not
+    Stick's conveniences: "In this escape hatch we can tolerate syntactic
+    overhead." Near-IR is cheap, as it exists, and an escape hatch may trade
+    ease for power ([Near-IR](#near-ir)).
+
+26. **Every script has one form, form (a): its program is `def layout():`, a
+    top-level function of no parameters that the host calls, and each subcell is
+    another top-level function of no parameters, passed to `cells`.** The
+    reason, and the forms rejected (a flat top level for leaf scripts beside
+    functions for scripts with subcells; a flat top level evaluated in part for
+    a subcell), are in [The form](#the-form) and in decisions/routing.md, "A
+    script's program is a function of no parameters, `def layout():`, ...".
+
 Two rules that the thread building Phase 2 set, not the user's: one subcell
 stands alone in its row of cells in Phase 2, and a def in another file, named by
-`load("x.stk", "name")`, is a later extension.
+`load("x.stk", "name")`, is a later extension. Two choices of the thread
+building Phase 3, which the user didn't overrule: a script's cut is read from
+its declarations, not its metal, and `pass_through` is dropped for `export` of a
+cell's pin.
 
 ## Open questions
 
@@ -1317,9 +1464,8 @@ stands alone in its row of cells in Phase 2, and a def in another file, named by
   sooner, but it must then spare a pin that only passes through.
 - **A cell on the axis between a row's two halves,** which a pattern can't
   write: a cell has no halves to stand either side of `|`.
-- **In a script that mixes Stick's things and the IR's:** the graph's order, by
-  which the solve breaks ties; what holds an IR-level thing's image inside a
-  frame with a symmetry statement; and a name that both kinds would take.
-- **A script's `place_rows` and a rail joined to a column that the placed rows
-  decide:** the rail is placed before the column exists, so its join would be
-  stated late too. Added when a block needs it.
+
+Phase 3 settled the two that were a script's. A script mixes no Stick things
+with the IR's, so the graph's order is its calls', an image is `image`'s or
+`correspondence`'s, and names are its own. It states no columns, so no rail
+waits for one.

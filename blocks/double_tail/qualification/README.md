@@ -245,17 +245,14 @@ its own sizes, the parameter files' (on SKY130 one switch finger when these
 records were made). Ledare's tests pin each layout's size variants
 (`//framework_tests:double_tail_size_variants_golden` and
 `:double_tail_procedural_size_variants_golden`): of their 42 layouts each, the
-diagram draws 19 and the procedural layout 22, where the pictures drew 21. Only
-the procedural layout draws gf180mcuD's switches, NMOS latch, PMOS latch and
-tail2 at twice their fingers, where the diagram's `clk` riser on MD11's gate via
-stands past the input row's end or within the NMOS latch's; only the diagram
-draws sky130A's tail1 at twice its length (the README's "The stick diagram" and
-"The procedural layout"). The parameter files say which sizes those are, and how
-to sweep them. Every check of a layout checks the diagram's at the parameter
-files' sizes, and the procedural layout's block's at its own, and Ledare's tests
-run DRC and LVS of the procedural layout at five variants that take the other
-sides of its routes that depend on the sizes, and on SKY130 at the parameter
-file's (`//framework_tests:double_tail_procedural_variants_check_test_<pdk>`). A
+diagram and the procedural layout draw the same 22, where the pictures drew 21
+(the README's "The stick diagram" and "The procedural layout"). The parameter
+files say which sizes those are, and how to sweep them. Every check of a layout
+checks the diagram's at the parameter files' sizes, and the procedural layout's
+block's at its own, and Ledare's tests run DRC and LVS of the procedural layout
+at five variants that take the other sides of its routes that depend on the
+sizes, and on SKY130 at the parameter file's
+(`//framework_tests:double_tail_procedural_variants_check_test_<pdk>`). A
 variant that draws isn't qualified by that: only the parameter files' sizes run
 the spec.
 

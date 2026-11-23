@@ -2052,8 +2052,8 @@ with it (layout_library.md, "A layout flattens each subcell ..."). But one that
 owns both members of a pair that the schematic declares, symmetric or mirrored
 (`Subcell::paired`), is refused a quarter turn for good, by its own reason
 (`PAIRED_TURN`), as the turn would lay the axis that it mirrors the pair about
-across its row's (proposals/stick_hierarchy.md, "Symmetry across a cut"). One
-that draws a MIM capacitor or a resistor stands turned too, the flatten
+across its row's (proposals/done/stick_hierarchy.md, "Symmetry across a cut").
+One that draws a MIM capacitor or a resistor stands turned too, the flatten
 composing each one's own turn with the subcell's, which LVS's reference and the
 extraction read (layout_library.md, "A layout flattens each subcell ..."). A
 name that would mean two things is refused: a subcell named as an instance or
@@ -2386,7 +2386,8 @@ from the axis (the rules give it, as for resistors); a lone cell's axis found
 from its shapes (a cell symmetric about another x, as one with a column on a
 side, would stand off its own axis, which only its module's pairs state); a cell
 with an axis in a row of several standing on it (a row has one axis, and a cell
-on it between two halves is an open question of proposals/stick_hierarchy.md).
+on it between two halves is an open question of
+proposals/done/stick_hierarchy.md).
 
 **A meet places its `b` row, or that row's half with its image, across so that
 the middles of its pins on its net stand at those of its `a` row's, and joins
@@ -2395,8 +2396,8 @@ conductors' metal alone, each pin's shapes and its net's metal merged with them
 on its layer; the placement refuses a meet that can't be met, or that it can't
 prove legal.** `Declarations.meets` holds a stick diagram's
 `meet(contact_set(comparator, "topp"), contact_set(left(arrays), "topp"))`
-(proposals/stick_hierarchy.md, "The DAC comparator"), each set the pins of a row
-of cells, or of a mirrored row's half, on one of the layout's nets.
+(proposals/done/stick_hierarchy.md, "The DAC comparator"), each set the pins of
+a row of cells, or of a mirrored row's half, on one of the layout's nets.
 rows/instances.rs's `met` places each row that meets move once the rows that its
 meets read stand, by the one move that puts each of `b`'s pins, left to right,
 with its middle across at the middle of `a`'s, as the DAC comparator's Python
@@ -2457,7 +2458,7 @@ states one, and `Layout.place_declarations` sends a message's meets to the
 placement's request beside its rows, as `place_rows` does, so that the drawing
 step places a diagram's rows as the build's step does, and again with the rows
 that a lowering moves. *Rejected:* `aligned` (Stick joins only what is written,
-and the pins join by touching: proposals/stick_hierarchy.md, "The DAC
+and the pins join by touching: proposals/done/stick_hierarchy.md, "The DAC
 comparator"); a meet that moves `a` too, or both rows towards each other (one
 row stands first, which the meet names); the pins' edges aligned rather than
 their middles (an input pin and an array's column of other widths stand centred,
@@ -2493,8 +2494,8 @@ centred on the axis, ..."): safe, and near for rows of one outline, but a cell's
 metal near its top at one side would keep the whole row above apart, and the DAC
 comparator's arrays, whose top plates' columns reach their top edges, couldn't
 stand at the comparator's bottom edge, where its Python placed them, unchecked
-(proposals/stick_hierarchy.md, "What the code does today"). So where a row of
-cells is either of two rows or stands between them, the stacking
+(proposals/done/stick_hierarchy.md, "What the code does today"). So where a row
+of cells is either of two rows or stands between them, the stacking
 (`stacking::cells_gap`, `faced`) places the upper as near as
 `spacing::clearance_above` allows, the vertical twin of the clearance that
 stands cells side by side, from each such row below it, not its neighbour's
@@ -4815,10 +4816,10 @@ the placement says.** A segment marked `continues` starts at a pin of a rail
 kind `RAIL`, a cell's pin that spans its cell edge to edge in the cell's own
 coordinates ("A row of cells places the schematic's instances ..."), as the DAC
 comparator takes its comparator's rail on to its own edges on m1
-(proposals/stick_hierarchy.md, "A child's rail goes on at its own width"), which
-a stick diagram writes as a wire on the rail pin's own layer ("A wire or a strap
-on a cell's rail pin's own layer continues the rail from its ends, ..."), or
-where a wire that continues one ends. A tap row's rail lies across, left to
+(proposals/done/stick_hierarchy.md, "A child's rail goes on at its own width"),
+which a stick diagram writes as a wire on the rail pin's own layer ("A wire or a
+strap on a cell's rail pin's own layer continues the rail from its ends, ..."),
+or where a wire that continues one ends. A tap row's rail lies across, left to
 right; a cell's rail pin stands upright, bottom to top, where its contact says
 so (`Contact.upright`), which the placement sets where it turns the cell a
 quarter, and else lies across, whatever its metal's shape. The wire runs along
@@ -6548,10 +6549,10 @@ constrain each other); labels as values (a thing could stand in two places).
 and Python alike: a row of resistors' half turns stand a unit upside down and
 its quarter turns lay it across, and a row of a capacitor turns its capacitor.**
 It is one word with one meaning for every row kind, so that a row of cells
-([proposals/stick_hierarchy.md](../proposals/stick_hierarchy.md)) takes the word
-and the evaluated type of a row of resistors (`variant::Turned`, each name and
-its angle, in the order written, each once). A list stays valid, `["R1"]`
-meaning `{"R1": 180}`, so that every diagram keeps its meaning, and the
+([proposals/done/stick_hierarchy.md](../proposals/done/stick_hierarchy.md))
+takes the word and the evaluated type of a row of resistors (`variant::Turned`,
+each name and its angle, in the order written, each once). A list stays valid,
+`["R1"]` meaning `{"R1": 180}`, so that every diagram keeps its meaning, and the
 formatter keeps a list a list. A dict's keys are string literals, each once, as
 `nets`' are, and its values formulas; a list names each unit once too, and a
 name written twice is refused, never merged, so that what is declared is what is
@@ -6603,8 +6604,8 @@ schematic alone.** It writes the rows' declaration `Instances` ("A row of cells
 places the schematic's instances as the cells that their blocks' own layouts
 drew, ..."), whose name is the crates', as their `CellRow` is a row of
 transistors or of taps; only Stick's word is `cells`
-(proposals/stick_hierarchy.md, "The words"). It shares `turned` with a row of
-resistors, in its forms and its evaluated type ("`turned` turns a row's units
+(proposals/done/stick_hierarchy.md, "The words"). It shares `turned` with a row
+of resistors, in its forms and its evaluated type ("`turned` turns a row's units
 counterclockwise, ..."), and takes quarter turns, as a row of resistors and a
 row of a capacitor do; `mirrored` lists the instances mirrored before they are
 turned, each the row's own and once, as the rows' crate checks
@@ -6649,9 +6650,9 @@ pinned together by `exact_gap(a_row, b_row, 0)`, written beside it;
 the diagram pins nowhere; and `exclude_fill(row, ..., why = ...)` is
 `Layout.exclude_fill` of the rows' cells; the front end checks them against the
 schematic alone.** They are what writing the DAC comparator as a diagram asked
-for (proposals/stick_hierarchy.md, "The DAC comparator"): its arrays' top plates
-join the comparator's inputs with no wire, and a diagram joins only where a join
-is written, so the join is a statement, which also places the arrays, as
+for (proposals/done/stick_hierarchy.md, "The DAC comparator"): its arrays' top
+plates join the comparator's inputs with no wire, and a diagram joins only where
+a join is written, so the join is a statement, which also places the arrays, as
 Python's `_place_under` did. A meet takes whole sets, `contact_set(of, net)`, of
 a row of cells or a half of one, as its pins meet pin for pin; its `a` is the
 row above and its `b` the row below, neighbours in one frame's `rows` with no
@@ -6724,15 +6725,15 @@ says it already).
 schematic's pairs make each other's images, of the statement's frame; it is
 written, never a default.** A diagram has no loop, and a pair for each bottom
 plate of the DAC comparator's arrays follows their `bits`, so its `mirror_x`
-can't list its nets (proposals/stick_hierarchy.md, "A symmetry statement may
-take its nets from the schematic"). `resolve` reads `Facts`' images and keeps
-each pair of which either net is a net of the frame: of a device of its rows, a
-row of cells' instances' connections among them, or of its rails, wires, columns
-or straps; each pair once, the lesser net first, so the `Variant` holds what a
-written dict would and the checks and the expansion read it as one. A net that
-the schematic's pairs give no other image is its own partner, as without `nets`,
-and a `schematic()` that gives its frame no pair is refused, as it would say
-nothing. `nets` is the dict or `schematic()`, one keyword of two forms.
+can't list its nets (proposals/done/stick_hierarchy.md, "A symmetry statement
+may take its nets from the schematic"). `resolve` reads `Facts`' images and
+keeps each pair of which either net is a net of the frame: of a device of its
+rows, a row of cells' instances' connections among them, or of its rails, wires,
+columns or straps; each pair once, the lesser net first, so the `Variant` holds
+what a written dict would and the checks and the expansion read it as one. A net
+that the schematic's pairs give no other image is its own partner, as without
+`nets`, and a `schematic()` that gives its frame no pair is refused, as it would
+say nothing. `nets` is the dict or `schematic()`, one keyword of two forms.
 *Rejected:* `schematic()` as the default (the mirror bank's `mirror_y()`, in a
 block that declares a pair, would change its meaning); a pair only where both
 nets are the frame's (a net whose image stands in another frame would be its own
@@ -6839,41 +6840,41 @@ named as the station is, which the run stops on as on any pin of its own layer,
 and where the pin is below, the via at it, up to the column's layer
 (stick_format.md, "Rows of cells"). The DAC comparator joins its arrays' `vss`
 pins, columns on m2 from edge to edge, to its ground so, a via1 joining each
-column to the ground rail continued on m1 (proposals/stick_hierarchy.md, "The
-DAC comparator"). Over a cell, a parent's metal on a layer that the cell fills
-stands on the cell's own metal alone, which `finish` checks (fill_exclusion.py's
-`over_reserved`): the lowering holds a pin's window shrunk by the square of each
-segment's end at it, so the column's end, and the straight column across, stands
-within the pin, and a column wider than the pin is a conflict that names the
-pin's window and both widths; along it, the pin holds the column up to the edge
-where it reaches it, so the expansion refuses at the column one that goes on
-from the pin toward an edge that the pin doesn't reach, on such a layer. The
-row's bound gives the edge, the box of its cells, not the pin's own cell's box,
-which the rows give with the bound for the lowering (`Object.cells`, "A row of
-cells' cells hold the routing's metal off the layers that they fill, ..."): it
-refuses a pin that reaches a shorter cell's edge in a row of taller cells too. A
-piece of the column between two of its stations on one pin needs no edge, as
-both its ends stand within the pin; two columns on one pin each have their
-station there, joined by the pin's metal, and take no order between them where
-they meet only there, the proof taking them as one conductor by the pin's piece
-of merged metal ("The lowering fills the gap between two shapes of one net that
-its proof takes as one conductor, ..."), while over a pin below them a via rises
-to one column alone and a second is refused. The check runs once every column is
-made, whatever order the frame's keywords are written in. A pin stands for its
-contact in the centre's search under the station's name, so that a statement
-that pairs two such columns takes its centre from their pins. *Rejected:* m4
-straps on the arrays' pins under m5 columns (on sky130A m4 is the CDAC's own
-channel metal, where `finish` refuses a parent's, and m5's 1.6 um width puts its
-via 2.4 um above the arrays, which pinned rows can't give); a keyword that asks
-for the join (a column on a pin's own layer over the pin touches it, which means
-nothing else); a within of the pin's object to hold the column (the pin's window
-holds its end, and the column is straight); the cell's fill ring as the edge, as
-`finish` takes metal within it (the ring is the PDK's, 5 nm on sky130A and 6 um
-on gf180mcuD, and the expansion reads no PDK; the edge is simpler and never more
-than the check allows); leaving a pin short of the edge to `finish` (refused
-after the lowering, at no line of the diagram); a column standing between two
-pins of its brackets (the run's metal between them would lie over the cells, on
-their layer).
+column to the ground rail continued on m1 (proposals/done/stick_hierarchy.md,
+"The DAC comparator"). Over a cell, a parent's metal on a layer that the cell
+fills stands on the cell's own metal alone, which `finish` checks
+(fill_exclusion.py's `over_reserved`): the lowering holds a pin's window shrunk
+by the square of each segment's end at it, so the column's end, and the straight
+column across, stands within the pin, and a column wider than the pin is a
+conflict that names the pin's window and both widths; along it, the pin holds
+the column up to the edge where it reaches it, so the expansion refuses at the
+column one that goes on from the pin toward an edge that the pin doesn't reach,
+on such a layer. The row's bound gives the edge, the box of its cells, not the
+pin's own cell's box, which the rows give with the bound for the lowering
+(`Object.cells`, "A row of cells' cells hold the routing's metal off the layers
+that they fill, ..."): it refuses a pin that reaches a shorter cell's edge in a
+row of taller cells too. A piece of the column between two of its stations on
+one pin needs no edge, as both its ends stand within the pin; two columns on one
+pin each have their station there, joined by the pin's metal, and take no order
+between them where they meet only there, the proof taking them as one conductor
+by the pin's piece of merged metal ("The lowering fills the gap between two
+shapes of one net that its proof takes as one conductor, ..."), while over a pin
+below them a via rises to one column alone and a second is refused. The check
+runs once every column is made, whatever order the frame's keywords are written
+in. A pin stands for its contact in the centre's search under the station's
+name, so that a statement that pairs two such columns takes its centre from
+their pins. *Rejected:* m4 straps on the arrays' pins under m5 columns (on
+sky130A m4 is the CDAC's own channel metal, where `finish` refuses a parent's,
+and m5's 1.6 um width puts its via 2.4 um above the arrays, which pinned rows
+can't give); a keyword that asks for the join (a column on a pin's own layer
+over the pin touches it, which means nothing else); a within of the pin's object
+to hold the column (the pin's window holds its end, and the column is straight);
+the cell's fill ring as the edge, as `finish` takes metal within it (the ring is
+the PDK's, 5 nm on sky130A and 6 um on gf180mcuD, and the expansion reads no
+PDK; the edge is simpler and never more than the check allows); leaving a pin
+short of the edge to `finish` (refused after the lowering, at no line of the
+diagram); a column standing between two pins of its brackets (the run's metal
+between them would lie over the cells, on their layer).
 
 **A wire or a strap on a cell's rail pin's own layer continues the rail from its
 ends, each piece on either side of it marked `continues`, as far as the route's
@@ -7001,15 +7002,15 @@ cell edge to edge as a rail ("A row of cells places the schematic's instances
 strap on a cell's rail pin's own layer continues the rail from its ends, ..."):
 so a parent continues a child's supply at the rail's width with no statement, as
 the DAC comparator's diagram continues the StrongARM's
-(proposals/stick_hierarchy.md, "The DAC comparator"), where the parent's m1 ran
-at m1's least width over the rail when its pins were the two pieces. A rail to
-one edge keeps its piece's pin, which spans no cell and is no rail. *Rejected:*
-the split export, a pin for each piece to an edge (no pin spans the cell, so a
-parent's rows read two terminals, and its continuation runs at its own width,
-140 nm on sky130A against the Python parent's 320 to 500 nm rails); a form in
-the diagram per block that asks for one pin (`pin = True` to both edges means
-nothing else, and each block that a parent places would have to write it); a
-segment drawn over the rail from end to end, whose run would be the pin (the
+(proposals/done/stick_hierarchy.md, "The DAC comparator"), where the parent's m1
+ran at m1's least width over the rail when its pins were the two pieces. A rail
+to one edge keeps its piece's pin, which spans no cell and is no rail.
+*Rejected:* the split export, a pin for each piece to an edge (no pin spans the
+cell, so a parent's rows read two terminals, and its continuation runs at its
+own width, 140 nm on sky130A against the Python parent's 320 to 500 nm rails); a
+form in the diagram per block that asks for one pin (`pin = True` to both edges
+means nothing else, and each block that a parent places would have to write it);
+a segment drawn over the rail from end to end, whose run would be the pin (the
 rail is the rows' metal, which the routing doesn't draw again).
 
 **Everything in a stick diagram is written out, with no shorthand for a mirrored
@@ -7324,8 +7325,8 @@ arguments, whose body is its docstring, its formulas, then `return layout(...)`,
 called exactly once as a row of cells' pattern, `cells(name())`, and read by
 Python's function scope; the file's and a subcell's notes are their
 docstrings.** The user's decisions 05 and 18 to 23 of 2026-11-21
-([proposals/stick_hierarchy.md](../proposals/stick_hierarchy.md), "The user's
-decisions"), whose rules
+([proposals/done/stick_hierarchy.md](../proposals/done/stick_hierarchy.md), "The
+user's decisions"), whose rules
 [stick_format.md, Subcells](../stick_format.md#subcells) states. One file keeps
 a block's layout one document, which an editor edits without BUILD files, which
 are Starlark rather than data and can't be edited in every case; and `def` is
@@ -7399,8 +7400,8 @@ checks the call tree whole, and writes each subcell's chain's inputs from its
 derived source.** The user's decision 21 of 2026-11-21: a subcell has no
 schematic of its own, so moving a cut changes neither the netlist, nor a
 device's name, nor the simulations or the spec
-([proposals/stick_hierarchy.md](../proposals/stick_hierarchy.md), "What a
-subcell is drawn and checked against"); the rules are
+([proposals/done/stick_hierarchy.md](../proposals/done/stick_hierarchy.md),
+"What a subcell is drawn and checked against"); the rules are
 [stick_format.md, Subcells](../stick_format.md#subcells). A procedural layout's
 subcell has the same part, of the same message, its cut read from its
 declarations rather than its metal ("A script's subcell is a top-level function
@@ -7445,13 +7446,13 @@ of no parameters that a row of cells places, ...", under Procedural layouts).
   together are one crate's, ..."), in each variant: in a diagram with subcells,
   each device and instance of the block's circuit drawn by exactly one diagram,
   one that none draws refused at the block's layout
-  (proposals/stick_hierarchy.md, "What a subcell is drawn and checked against"),
-  as a subcell's drawing counts only what it owns; a diagram without subcells
-  leaves the device that it doesn't draw to `finish`, as before. Each crossing
-  net pinned or passed through, and no other pinned, at every level, a callee's
-  pins being its caller's to join; no pair split between two diagrams, a subcell
-  and its callee among them, which the rows' `check_pairs`, reading one
-  diagram's rows, doesn't see; a real axis in a subcell that draws a pair,
+  (proposals/done/stick_hierarchy.md, "What a subcell is drawn and checked
+  against"), as a subcell's drawing counts only what it owns; a diagram without
+  subcells leaves the device that it doesn't draw to `finish`, as before. Each
+  crossing net pinned or passed through, and no other pinned, at every level, a
+  callee's pins being its caller's to join; no pair split between two diagrams,
+  a subcell and its callee among them, which the rows' `check_pairs`, reading
+  one diagram's rows, doesn't see; a real axis in a subcell that draws a pair,
   itself or through its callees, as `check_pairs` returns early without one,
   which the rows' placement reads from its part where its placer places it
   (`check_pairs_among`, `instances::Subcell`); no `pins_at`; in any diagram's
@@ -7459,8 +7460,8 @@ of no parameters that a row of cells places, ...", under Procedural layouts).
   or through its callees, as its part owns what they own, for good, by its own
   reason, as the turn would lay the axis that it mirrors the pair about across
   its row's, about which the block's pairs and its fill are mirrored
-  (proposals/stick_hierarchy.md, "Symmetry across a cut"; the rows refuse it
-  too, `PAIRED_TURN`), keyed to the pair, not to the axis, which a subcell of
+  (proposals/done/stick_hierarchy.md, "Symmetry across a cut"; the rows refuse
+  it too, `PAIRED_TURN`), keyed to the pair, not to the axis, which a subcell of
   `"M0 | M0"` has with no pair; no subcell named after a device or an instance
   of the block's circuit, as the row that calls it places it as an instance of
   its name, which the placement, the drawing and the flatten would take for the
@@ -7484,7 +7485,8 @@ of no parameters that a row of cells places, ...", under Procedural layouts).
   metal over a matched group's gates, ..."). The block's parameters'
   `no_matched_enclosures`, which no diagram states (rows/place_rows.rs), are the
   block's, and cover its whole assembled drawing, its subcells' among it
-  (proposals/stick_hierarchy.md, "What a subcell is drawn and checked against").
+  (proposals/done/stick_hierarchy.md, "What a subcell is drawn and checked
+  against").
 - **A scope's chain reads its derived source** (`stick_frontend::derived`): the
   scope printed apart, without notes, the top-level formulas that it reads
   first, transitively in the file's order, then its own, then its layout; the
@@ -7560,54 +7562,54 @@ read no front end's syntax tree.** Stick's front end fills the summary from a
 diagram's parse (frontend/parts.rs, `summary`), and a procedural layout's host
 fills it from its plan of the script's cuts (procedural/plan.rs), so that the
 two share one implementation (Phase 3 of
-[proposals/stick_hierarchy.md](../proposals/stick_hierarchy.md) as near-IR, the
-user's decision of 2026-11-22). The plan runs each cut's function only up to its
-rows, so it knows no cut's exports, `pins_at` or waivers: the crate's rules come
-in two parts, those that the plan holds (`Tree::check_planned`), and each cut's
-exports and statements, which a subcell's own run holds once its function has
-run whole, against the planned tree (`Tree::check_ran`); the two are
-`Tree::check`'s rules, which Stick holds at once, in its order. Each speaks the
-words of the front end that asks (`Words`): a diagram's `pass_through` and
-diagrams, a script's `export` and layouts, `layout()` the block's own. There are
-two summaries: the call tree whatever the variant (`Calls`), each call at its
-place, of which the crate gives the levels and the calls beyond the block's
-depth; and the tree in one variant (`Tree`): the circuit's devices, what each is
-and its pairs, whether the layout is cut at all, and each layout's drawing, the
-devices of its own rows, the instances of its rows of cells and its calls, each
-at its row and a call with its turn, and each subcell's cut, its ports, each
-with what joins it on the other side, its pins and pass-throughs, whether it has
-a real axis, and its `pins_at` and waivers. What a subcell owns through its
-callees the crate derives (`Tree::owns`). Each refusal stands at the place of
-what it is about, which the items carry as the front end's own kind of place, so
-that a diagram's diagnostics keep their spans, and with them the goldens and the
-failure places that read them. The ports stay each front end's to find, as each
-reads a cut by its own rule: Stick from the metal on either side of it ("A
-subcell's part is a cut of its block's circuit, ..."), a script from its
-declarations, as a parent's metal exists only after the subcell's cell does. A
-rule of one front end's alone stays with it, as the names that a subcell's
-derived source would bind twice, Stick's (`bound_twice`). That a layout's same
-metal names its own rows of transistors' devices alone, the block's own layout
-any that its call tree draws, is the crate's too (`same_metal_refused`), each
-front end giving its own reading of its rows: Stick's of a diagram's variant
-(frontend/parts.rs, `unrowed_in`), which it holds of every diagram, whatever
-else is refused, and the host of a subcell's planned cut, once its function has
-run, in a script's words. That a statement naming a placed block's group by its
-members' paths names a block that its layout places, its own rows of cells or
-the subcells that they place at any level, reads each front end's instances, so
-each holds it, worded alike: Stick's `unplaced_paths`, which it runs on a
-derived source alone too, and the host's `stating::unplaced`, over its rows of
-cells and its subcells' parts, in each run, a subcell's naming the subcell.
-*Rejected:* a second copy of the rules in the host (the user's point against
-duplicated complex rules: two copies drift); the rules over Stick's `Variant` or
-`Document` (the host may depend on neither Stick's front end nor its expansion);
-the crate finding the ports (each front end reads its cut otherwise); a
-refusal's place looked up in a front end's tree (a script's host has no Stick
-tree, and the summary carries each place); the pairs given per cut (a pair split
-between two cuts is neither's); the plan checking the whole tree with each cut's
-pins empty (each port would be refused as unpinned); a cut's exports checked in
-the host's own code (a second copy of a rule, worded apart, which the crate
-holds); Stick's words in a script's refusals (`pass_through`, which a script
-hasn't).
+[proposals/done/stick_hierarchy.md](../proposals/done/stick_hierarchy.md) as
+near-IR, the user's decision of 2026-11-22). The plan runs each cut's function
+only up to its rows, so it knows no cut's exports, `pins_at` or waivers: the
+crate's rules come in two parts, those that the plan holds
+(`Tree::check_planned`), and each cut's exports and statements, which a
+subcell's own run holds once its function has run whole, against the planned
+tree (`Tree::check_ran`); the two are `Tree::check`'s rules, which Stick holds
+at once, in its order. Each speaks the words of the front end that asks
+(`Words`): a diagram's `pass_through` and diagrams, a script's `export` and
+layouts, `layout()` the block's own. There are two summaries: the call tree
+whatever the variant (`Calls`), each call at its place, of which the crate gives
+the levels and the calls beyond the block's depth; and the tree in one variant
+(`Tree`): the circuit's devices, what each is and its pairs, whether the layout
+is cut at all, and each layout's drawing, the devices of its own rows, the
+instances of its rows of cells and its calls, each at its row and a call with
+its turn, and each subcell's cut, its ports, each with what joins it on the
+other side, its pins and pass-throughs, whether it has a real axis, and its
+`pins_at` and waivers. What a subcell owns through its callees the crate derives
+(`Tree::owns`). Each refusal stands at the place of what it is about, which the
+items carry as the front end's own kind of place, so that a diagram's
+diagnostics keep their spans, and with them the goldens and the failure places
+that read them. The ports stay each front end's to find, as each reads a cut by
+its own rule: Stick from the metal on either side of it ("A subcell's part is a
+cut of its block's circuit, ..."), a script from its declarations, as a parent's
+metal exists only after the subcell's cell does. A rule of one front end's alone
+stays with it, as the names that a subcell's derived source would bind twice,
+Stick's (`bound_twice`). That a layout's same metal names its own rows of
+transistors' devices alone, the block's own layout any that its call tree draws,
+is the crate's too (`same_metal_refused`), each front end giving its own reading
+of its rows: Stick's of a diagram's variant (frontend/parts.rs, `unrowed_in`),
+which it holds of every diagram, whatever else is refused, and the host of a
+subcell's planned cut, once its function has run, in a script's words. That a
+statement naming a placed block's group by its members' paths names a block that
+its layout places, its own rows of cells or the subcells that they place at any
+level, reads each front end's instances, so each holds it, worded alike: Stick's
+`unplaced_paths`, which it runs on a derived source alone too, and the host's
+`stating::unplaced`, over its rows of cells and its subcells' parts, in each
+run, a subcell's naming the subcell. *Rejected:* a second copy of the rules in
+the host (the user's point against duplicated complex rules: two copies drift);
+the rules over Stick's `Variant` or `Document` (the host may depend on neither
+Stick's front end nor its expansion); the crate finding the ports (each front
+end reads its cut otherwise); a refusal's place looked up in a front end's tree
+(a script's host has no Stick tree, and the summary carries each place); the
+pairs given per cut (a pair split between two cuts is neither's); the plan
+checking the whole tree with each cut's pins empty (each port would be refused
+as unpinned); a cut's exports checked in the host's own code (a second copy of a
+rule, worded apart, which the crate holds); Stick's words in a script's refusals
+(`pass_through`, which a script hasn't).
 
 **A diagram's formulas are typed once, from its block's parameters' descriptors
 and PDKs, without any variant's values, and a test of `== None` narrows a
@@ -7824,102 +7826,103 @@ the cut's end enclosure along it. On sky130A m3's least width is 300 nm; the
 buffer and inverter_x3 land on the inverter's m3 pins from m4, by via3, whose
 pad on m3 is 320 nm across, and a via2 from m2 below has a pad of 330 nm on m3,
 so the inverter states its pin columns 330 nm wide there
-(proposals/stick_hierarchy.md, "The pad on a pin"). On gf180mcuD a via2 or via3
-pad on m3, a 260 nm cut and 10 nm each side, is 280 nm across, m3's least width,
-and fits exactly, its 60 nm end enclosures along the pin; the column states
-nothing there. The width is a length, a formula, so a PDK table writes it. The
-front end refuses one under the layer's least width, and one that isn't a
-multiple of twice the PDK's grid, as the lowering refuses a `width` statement's:
-a wire centred on its points is drawn a whole even number of grid steps wide,
-and another width would be drawn wider than the room that the lowering keeps for
-its end pads. It refuses two columns that a symmetry statement pairs and that
-are drawn at different widths, each its `width`, else that of a `width`
-statement that sizes its net on its layer, else its layer's least. The expansion
-gives the width to the column's segments as `Segment.width`. A net's `width`
-statement on the column's layer must agree with it: the lowering refuses a
-segment whose own width differs from its net's (widths.rs); the statement also
-lets the lowering stand vias in arrays, which the column's `width` doesn't
-change. A strap's `width` (`strap(..., width = ...)`) is the same choice for a
-strap's pieces, by the same checks on the layer that its pieces stand on, so
-that a supply strap is wider than its net's tracks without a `width` statement
-that would widen every wire of the net on that layer; paired straps, found by
-their points' images, are as wide as each other; a diode, whose m1 stands on its
-row's windows, takes none, nor does a strap on a terminal alone, which draws no
-piece. Python's `Layout.column` draws its columns at the widest pad so
-(`_column_width`), and native placement a row of resistors' terminals ("A row of
-resistors' terminals hold a via's pad either way"). A quarter turn lays a
-child's pin column across its layer's direction, and a pad on a layer runs as
-the layer does (`primitives::default_horizontal`): on sky130A a via3's pad on m3
-is 380 nm along m3, taller than a turned 330 nm pin. So the lowering lays a
-via's pads on a pin's layer along the pin where they fit only so, each of its
-ways alike, one cut and two along either axis, as the solve chooses among them:
-where that way's pad on the pin's layer, as its layer runs, is wider or taller
-than the pin and the pad turned a quarter isn't (graph_footprints.rs,
-`fits_pin`, its spans in 128 bits, as a pin's edges within 64 bits may span past
-them), and `pads_drawable` reads the way that it chose; else as its layer runs,
-so that no pad that fits its pin today turns, and the pin's width across, which
-the column states, holds it either way. So a gf180mcuD m3 pin 380 nm wide and
-800 nm tall holds a via3's one cut as m3 runs and its two cuts along y turned,
-380 by 800 where m3's way is 280 by 900. `quartered`, Ledare's fixture of
-children turned a quarter, lands so on sky130A. The child writes no length: the
-lowering holds each exported pin piece, a column's or a wire's, the export's
-segment or with `run` its straight run, at least as long along it as the pad on
-its layer of a via of one cut from the conductor next above, wherever the piece
-is wide enough to hold that pad across, laid along it, and as long as the pad is
-wide where the piece is as wide as the pad is long, which it then holds either
-way round (graph_footprints.rs, `pin_length`, `pin_lengths`). The length is the
-PDK's figure, as the pad is, which the lowering reads; the expansion and
-`stick_check` read none of it. It is one difference between the piece's two ends
-along it, the pad's length less the piece's width, as the wire stands half its
-width past each end, stated in every pass, the discovery problem's, the
-single-cut pass's, the decide pass's and the drawing request's, whose check
-holds it as any row: a row of the model, with no level and no tie. Each piece's
-own width says whether it applies, so two pins that a symmetry statement pairs
-are held alike. An export with `parts`, a rail's pin and its continuations, is
-held whole, as the one rectangle that it draws: its outer ends along the rail,
-each the far edge of the last member segment that goes that way, or the rail's
-own end, which moves with the rail's row and frame, at least the pad's length
-apart wherever the rail is a pad wide across (`rail_pin_length`), as Sol's
-review of !969 found a gf180mcuD m2 rail 285 nm long, continued 5 nm, drawn a
-pin 290 nm long that no parent's via2 lands on. A pin of the rows alone, a
-terminal or a rail that no segment continues, takes none, as the lowering draws
-none of it. Where the piece lacks length, its join or the cell's edge moves a nm
-for each nm: on gf180mcuD, where m2's least width is a via2 pad's width across,
-the input pins' m2 stubs of the OTA, the fast OTA and the double tail, 285 nm
-from the cell's edge to their joins, grew 95 nm, to 380 nm; no column's pin
-piece moved, nor anything on sky130A, where no pin at its layer's least width
-holds a pad across (proposals/done/stick_column_places.md, step 6). On sky130A
-Ledare's fixture `drawn` took its `g` pin column across the cell, beyond the
-row, as its piece below its gate's track was 335 nm, shorter than a via3's pad;
-at its 330 nm the rule holds that piece 380 nm long, so the fixture writes it
-`pin = "bottom"`, within the row's ends as on gf180mcuD, which leaves its cell
-0.63 um narrower and as tall: the parents that place it unturned narrower with
-it, and those that turn it a quarter shorter. *Rejected:* a length that the
-diagram states (each child's tables gain a figure of the PDK's via rules, which
-the lowering knows, and a lack shows only in the parent's lowering, as a
-conflict); every exported pin piece held a pad long, whatever its width (it asks
-1.18 um of every sky130A m4 pin for a via4 whose pad a 300 nm pin can't hold
-across, and moves the input stubs of the three blocks on both PDKs and a
-fixture's m4 pins, where no parent's via could land on them); a parent's pad
-that overhangs the child's pin, which the lowering proves apart from what faces
-it (the entry on resistors' terminals rejects it for the same proof; Python's
-`Layout.connect`, until stick_hierarchy.md's step 9 deleted it, landed such a
-pad on the inverter's pin: the buffer's middle node's via on the first
-inverter's output pin stood 0.195 µm above the pad of the via that the pin
-starts at, both 15 nm wider than the pin, a notch between them that failed
-met3.2; and `over_reserved`, the fill exclusion, refuses a parent's metal over a
-child, on a layer that the child fills, that stands in the fillable interior of
-its box, beyond the ring at its edge that its fill keeps clear and beyond its
-own shapes and pins, so an overhang into that interior fails, as one from a pin
-inside the StrongARM's m3 would); every `pin` column at least a pad wide, as
-Python's are (it would move the sky130A goldens of ten blocks and two framework
-diagrams that no parent lands on); the `width` statement on the pins' nets (it
-sizes all of a net's metal on a layer, and is the lowering's technique, where
-this is a pin's drawn width); a pad always along its pin's longer side
-(resistors' heads and other pins that hold today's pads would turn theirs, and
-their blocks' goldens move); a child's pin drawn a pad's length across too (a
-column then is wider than a parent needs while upright, and every turned child's
-column a parameter of its turn).
+(proposals/done/stick_hierarchy.md, "The pad on a pin"). On gf180mcuD a via2 or
+via3 pad on m3, a 260 nm cut and 10 nm each side, is 280 nm across, m3's least
+width, and fits exactly, its 60 nm end enclosures along the pin; the column
+states nothing there. The width is a length, a formula, so a PDK table writes
+it. The front end refuses one under the layer's least width, and one that isn't
+a multiple of twice the PDK's grid, as the lowering refuses a `width`
+statement's: a wire centred on its points is drawn a whole even number of grid
+steps wide, and another width would be drawn wider than the room that the
+lowering keeps for its end pads. It refuses two columns that a symmetry
+statement pairs and that are drawn at different widths, each its `width`, else
+that of a `width` statement that sizes its net on its layer, else its layer's
+least. The expansion gives the width to the column's segments as
+`Segment.width`. A net's `width` statement on the column's layer must agree with
+it: the lowering refuses a segment whose own width differs from its net's
+(widths.rs); the statement also lets the lowering stand vias in arrays, which
+the column's `width` doesn't change. A strap's `width`
+(`strap(..., width = ...)`) is the same choice for a strap's pieces, by the same
+checks on the layer that its pieces stand on, so that a supply strap is wider
+than its net's tracks without a `width` statement that would widen every wire of
+the net on that layer; paired straps, found by their points' images, are as wide
+as each other; a diode, whose m1 stands on its row's windows, takes none, nor
+does a strap on a terminal alone, which draws no piece. Python's `Layout.column`
+draws its columns at the widest pad so (`_column_width`), and native placement a
+row of resistors' terminals ("A row of resistors' terminals hold a via's pad
+either way"). A quarter turn lays a child's pin column across its layer's
+direction, and a pad on a layer runs as the layer does
+(`primitives::default_horizontal`): on sky130A a via3's pad on m3 is 380 nm
+along m3, taller than a turned 330 nm pin. So the lowering lays a via's pads on
+a pin's layer along the pin where they fit only so, each of its ways alike, one
+cut and two along either axis, as the solve chooses among them: where that way's
+pad on the pin's layer, as its layer runs, is wider or taller than the pin and
+the pad turned a quarter isn't (graph_footprints.rs, `fits_pin`, its spans in
+128 bits, as a pin's edges within 64 bits may span past them), and
+`pads_drawable` reads the way that it chose; else as its layer runs, so that no
+pad that fits its pin today turns, and the pin's width across, which the column
+states, holds it either way. So a gf180mcuD m3 pin 380 nm wide and 800 nm tall
+holds a via3's one cut as m3 runs and its two cuts along y turned, 380 by 800
+where m3's way is 280 by 900. `quartered`, Ledare's fixture of children turned a
+quarter, lands so on sky130A. The child writes no length: the lowering holds
+each exported pin piece, a column's or a wire's, the export's segment or with
+`run` its straight run, at least as long along it as the pad on its layer of a
+via of one cut from the conductor next above, wherever the piece is wide enough
+to hold that pad across, laid along it, and as long as the pad is wide where the
+piece is as wide as the pad is long, which it then holds either way round
+(graph_footprints.rs, `pin_length`, `pin_lengths`). The length is the PDK's
+figure, as the pad is, which the lowering reads; the expansion and `stick_check`
+read none of it. It is one difference between the piece's two ends along it, the
+pad's length less the piece's width, as the wire stands half its width past each
+end, stated in every pass, the discovery problem's, the single-cut pass's, the
+decide pass's and the drawing request's, whose check holds it as any row: a row
+of the model, with no level and no tie. Each piece's own width says whether it
+applies, so two pins that a symmetry statement pairs are held alike. An export
+with `parts`, a rail's pin and its continuations, is held whole, as the one
+rectangle that it draws: its outer ends along the rail, each the far edge of the
+last member segment that goes that way, or the rail's own end, which moves with
+the rail's row and frame, at least the pad's length apart wherever the rail is a
+pad wide across (`rail_pin_length`), as Sol's review of !969 found a gf180mcuD
+m2 rail 285 nm long, continued 5 nm, drawn a pin 290 nm long that no parent's
+via2 lands on. A pin of the rows alone, a terminal or a rail that no segment
+continues, takes none, as the lowering draws none of it. Where the piece lacks
+length, its join or the cell's edge moves a nm for each nm: on gf180mcuD, where
+m2's least width is a via2 pad's width across, the input pins' m2 stubs of the
+OTA, the fast OTA and the double tail, 285 nm from the cell's edge to their
+joins, grew 95 nm, to 380 nm; no column's pin piece moved, nor anything on
+sky130A, where no pin at its layer's least width holds a pad across
+(proposals/done/stick_column_places.md, step 6). On sky130A Ledare's fixture
+`drawn` took its `g` pin column across the cell, beyond the row, as its piece
+below its gate's track was 335 nm, shorter than a via3's pad; at its 330 nm the
+rule holds that piece 380 nm long, so the fixture writes it `pin = "bottom"`,
+within the row's ends as on gf180mcuD, which leaves its cell 0.63 um narrower
+and as tall: the parents that place it unturned narrower with it, and those that
+turn it a quarter shorter. *Rejected:* a length that the diagram states (each
+child's tables gain a figure of the PDK's via rules, which the lowering knows,
+and a lack shows only in the parent's lowering, as a conflict); every exported
+pin piece held a pad long, whatever its width (it asks 1.18 um of every sky130A
+m4 pin for a via4 whose pad a 300 nm pin can't hold across, and moves the input
+stubs of the three blocks on both PDKs and a fixture's m4 pins, where no
+parent's via could land on them); a parent's pad that overhangs the child's pin,
+which the lowering proves apart from what faces it (the entry on resistors'
+terminals rejects it for the same proof; Python's `Layout.connect`, until
+stick_hierarchy.md's step 9 deleted it, landed such a pad on the inverter's pin:
+the buffer's middle node's via on the first inverter's output pin stood 0.195 µm
+above the pad of the via that the pin starts at, both 15 nm wider than the pin,
+a notch between them that failed met3.2; and `over_reserved`, the fill
+exclusion, refuses a parent's metal over a child, on a layer that the child
+fills, that stands in the fillable interior of its box, beyond the ring at its
+edge that its fill keeps clear and beyond its own shapes and pins, so an
+overhang into that interior fails, as one from a pin inside the StrongARM's m3
+would); every `pin` column at least a pad wide, as Python's are (it would move
+the sky130A goldens of ten blocks and two framework diagrams that no parent
+lands on); the `width` statement on the pins' nets (it sizes all of a net's
+metal on a layer, and is the lowering's technique, where this is a pin's drawn
+width); a pad always along its pin's longer side (resistors' heads and other
+pins that hold today's pads would turn theirs, and their blocks' goldens move);
+a child's pin drawn a pad's length across too (a column then is wider than a
+parent needs while upright, and every turned child's column a parameter of its
+turn).
 
 **A column's `pin` says which of its metal is the pin: all of it, end to end,
 the piece from an edge to its nearest join, or the piece between two joins;
@@ -7947,11 +7950,11 @@ text would no longer show which metal is the pin).
 does; a strap on one terminal alone is the terminal's own metal as its pin, with
 no via, segment or pad, only where that metal holds the pad of a via from the
 metal above, and on a cell's pin is refused.** Step 12 of
-[proposals/stick_hierarchy.md](../proposals/stick_hierarchy.md): a block's pin,
-and most often a subcell's, is a device's terminal, which Stick couldn't state
-(the current mirror's `iin` and the OTA's `ibias` drew a column and a wire to
-it). `pin = True` exports each straight run of a strap side by side, as a
-wire's, and each piece of a strap one above the other or of a diode;
+[proposals/done/stick_hierarchy.md](../proposals/done/stick_hierarchy.md): a
+block's pin, and most often a subcell's, is a device's terminal, which Stick
+couldn't state (the current mirror's `iin` and the OTA's `ibias` drew a column
+and a wire to it). `pin = True` exports each straight run of a strap side by
+side, as a wire's, and each piece of a strap one above the other or of a diode;
 `pin = [a, b]` the piece between two of its columns, two that differ. Where the
 columns land among the sets in its brackets (`Via.on`), the pin, a wire's as a
 strap's, is the run's own pieces between the stops that they land between, which
@@ -9028,7 +9031,7 @@ end, which knows no distance, can't see: it pairs the sets by their rows or
 halves and nets, and the expansion pairs their contacts on the placed rows
 (placed.proto's `Contact.shape`), about the frame's axis, the rows' `|`, or a
 written `about`'s midpoint. A row of cells' pins are such contacts, a child's
-pins of a net (proposals/stick_hierarchy.md, "Symmetry over cells"), whose
+pins of a net (proposals/done/stick_hierarchy.md, "Symmetry over cells"), whose
 layers the front end doesn't know either: it compares a join on them on the
 route's layer alone, so the expansion compares the placed layers too, and two
 joins on m4 whose pins stand at each other's mirror places on m2 and on m3,
@@ -9089,7 +9092,7 @@ instance, a lone cell, and the same row's of the partner net, or the set itself
 where the net is its own partner, two pins of the cell that may stand at each
 other's mirror places, which the expansion takes where they do, as the rows'
 placement stands a lone cell with its own axis, or its box's middle, on the
-frame's (proposals/stick_hierarchy.md, "Symmetry over cells"). Each pair is
+frame's (proposals/done/stick_hierarchy.md, "Symmetry over cells"). Each pair is
 judged on the placed layers too, and under `mirror_x` on the heights. A
 statement that pairs nodes and has none is refused at its place. A statement
 speaks of its frame, which it is written in (stick_format.md, "Symmetry"): it
@@ -9175,7 +9178,7 @@ template per level of the block's `subcell_depth`, each subcell's steps on its
 own files alone, and the block's steps read their parts and cells, never the
 rest of what the front end wrote of them; a script's by the same templates, the
 host's plan and runs in place of the front end and of each subcell's rows and
-expansion** (proposals/stick_hierarchy.md, "The build" and Phase 3; the
+expansion** (proposals/done/stick_hierarchy.md, "The build" and Phase 3; the
 map_directory spike of 2026-11-21, which built and measured the shape on Bazel
 9.3.3). The front end, step 1, is given three outputs beside its own
 (`stick_layout declarations --subcells --parts --source`): the directory of each
@@ -9317,7 +9320,7 @@ the host (a process and a program for files that the plan holds already).
 the block's own layout's derived source is named as the diagram where it is the
 diagram itself, byte for byte, and `layout` where it isn't, as a subcell's is
 named by its def, so that no diagnostic cites a line of the file that holds
-another statement** (proposals/stick_hierarchy.md, "The build": the cached
+another statement** (proposals/done/stick_hierarchy.md, "The build": the cached
 steps' diagnostics are their scope's, and nothing remaps them). A diagram
 without subcells or a note, in the formatter's canonical text, which
 `format.check` holds every `.stk` file to, is its own derived source, as the
@@ -9403,13 +9406,13 @@ the expansion, at the diagram's place; or, for a via's pad that doesn't fit
 within its pin, by the lowering, at the diagram's place too unless a statement
 requires two cuts whose pad the pin can't hold, which is refused as geometry
 that it can't draw (stick_format.md, "Rows of cells";
-proposals/stick_hierarchy.md, "Risks"). *Rejected:* the steps in the process
-that draws the layout, block code calling them (!685; blocks.md, "A block's
-layout is its stick diagram, its procedural layout or Python, ..."): a parent, a
-sweep and a test drew the child there, and a lowering, a CP-SAT solve, ran once
-per ancestor; one action for all four (no step's result to inspect, and a
-diagram edit that declares the same rows would place them again); an action for
-each of Stick's programs alone, the steps in Python run from a shell (the
+proposals/done/stick_hierarchy.md, "Risks"). *Rejected:* the steps in the
+process that draws the layout, block code calling them (!685; blocks.md, "A
+block's layout is its stick diagram, its procedural layout or Python, ..."): a
+parent, a sweep and a test drew the child there, and a lowering, a CP-SAT solve,
+ran once per ancestor; one action for all four (no step's result to inspect, and
+a diagram edit that declares the same rows would place them again); an action
+for each of Stick's programs alone, the steps in Python run from a shell (the
 drawing is Python's, and one program of Ledare's holds what the steps share, the
 variant's flags and the words that say which step of which block fails; the
 declarations' and the expansion's steps need no Python, and may run their
@@ -9953,8 +9956,10 @@ BUILD names it as its layout (`layout = "<block>.stk.star"`; blocks.md, "A
 block's layout is its stick diagram, its procedural layout or Python, one of
 them: ..."). Its guide is [procedural_layouts.md](../procedural_layouts.md), and
 how it was built and what remains is
-[proposals/done/procedural_layouts.md](../proposals/done/procedural_layouts.md).
-A change to the format, its host or the actions that draw a script reads this
+[proposals/done/procedural_layouts.md](../proposals/done/procedural_layouts.md),
+and of its children, subcells and frames, near-IR, Phase 3 of
+[proposals/done/stick_hierarchy.md](../proposals/done/stick_hierarchy.md). A
+change to the format, its host or the actions that draw a script reads this
 section. Its last entries are how a block adopts a construction on placed
 terminals, and the schematic's assistance, `matched_nets` and the inspection,
 which were a section of their own while the construction was Python's.
@@ -9966,11 +9971,11 @@ step to lower; the script never lowers or reads a lowered result.** A stick
 diagram states a block's rows, its children's rows of cells among them, and
 routing as data, and a procedural layout builds the same IR by a program, as
 routes that the sizes choose between, its children's rows of cells and its
-subcells among them too (proposals/stick_hierarchy.md, Phase 3: the escape hatch
-has a diagram's reach). What neither states is drawn by Python's direct drawing
-on `Layout` (`layout_py`): children placed by `Cell.place`, as the cells that
-their own layouts drew, and joined by the parent's own wires and vias, where no
-row of cells places them, and passives drawn by `Layout.resistors` and
+subcells among them too (proposals/done/stick_hierarchy.md, Phase 3: the escape
+hatch has a diagram's reach). What neither states is drawn by Python's direct
+drawing on `Layout` (`layout_py`): children placed by `Cell.place`, as the cells
+that their own layouts drew, and joined by the parent's own wires and vias,
+where no row of cells places them, and passives drawn by `Layout.resistors` and
 `Layout.capacitor`; no Starlark dialect is planned for it
 (proposals/done/procedural_layouts.md, the user's decisions 1 and 6). A diagram
 leaves a layer open by `leave_open`, as Python does, and a script by the same
@@ -10058,14 +10063,20 @@ lost).
 **Where a script and a stick diagram say the same thing they share words and
 write the same IR; where they don't, a script's words are the IR's things,
 `segment` and `terminal` for `Design`'s `wire` and `pin`, and `export` of a
-cell's pin for `pass_through`.** The rows' words, `row`, `rail`, `resistors`,
-`capacitors`, `cells`, `least_gap` and `exact_gap`, the rows of cells'
-statements, `meet` of two `contact_set`s, of a row or of its half, `left(row)`
-or `right(row)`, and `exclude_fill`, the statements' words and the orders,
-`left_of` and `above`, are Stick's, a row's name first, as Starlark can't see
-the name of the variable that holds a value; each row's declaration, a row of
-cells' `Instances` and a meet's `Meet` among them, is made and checked by the
-rows' crate's own parsers and checks, as Stick's expansion makes a diagram's
+cell's pin for `pass_through`; so a script reaches whatever a diagram reaches,
+without a diagram's conveniences.** This is near-IR, the user's choice for Phase
+3 of proposals/done/stick_hierarchy.md (2026-11-22): the escape hatch is to be
+feature-complete, and may trade ease for power ("In this escape hatch we can
+tolerate syntactic overhead"), and a survey of the blocks found none that needs
+a loop over Stick's tracks and columns, which only Stick's words in a script
+would give. The rows' words, `row`, `rail`, `resistors`, `capacitors`, `cells`,
+`least_gap` and `exact_gap`, the rows of cells' statements, `meet` of two
+`contact_set`s, of a row or of its half, `left(row)` or `right(row)`, and
+`exclude_fill`, the statements' words and the orders, `left_of` and `above`, are
+Stick's, a row's name first, as Starlark can't see the name of the variable that
+holds a value; each row's declaration, a row of cells' `Instances` and a meet's
+`Meet` among them, is made and checked by the rows' crate's own parsers and
+checks, as Stick's expansion makes a diagram's
 (`//ledare/layout/stick:procedural_comparisons_test` holds the two to the same
 declarations, statements and open layers, and of rows of cells to the same pins
 passed through, meets, fill's exclusions and graph). A cell's pin is a terminal,
@@ -10087,45 +10098,49 @@ cells join and nothing pins, which a script's `contacts` and a loop say. The
 routing's words make the IR's things one a call: Stick's `wire` is a track's run
 with its joins and its `pin` a pin of a net, which a shared vocabulary can't let
 mean otherwise, so a script's straight segment is `segment` and its node at a
-placed source `terminal` (the user's decision 15); `image` makes one side from
-the other, writing the `Correspondence` and the copies, where a diagram writes
-both sides and states which are images. What a diagram's expansion writes of the
-graph's topology that no Stick word of a script's says, a script writes by the
-IR's own fields (proposals/stick_hierarchy.md, Phase 3: a script has a diagram's
-reach): `correspondence` writes a `Correspondence` of nodes that the script
-made, as the expansion writes a symmetry statement's of the nodes that its joins
-made, a node and itself among its pairs, and the rows of cells' pins that it
-lists as having no image, `Expanded.unpaired`; `via`'s `on` is `Via.on` between
-two vias; `access`'s `landing` and `envelope` are a `NativeAccess` onto a via
-made before and its lane; and `place_rows` takes frames, declarations.proto's
+placed source `terminal` (proposals/done/procedural_layouts.md, the user's
+decision 15); `image` makes one side from the other, writing the
+`Correspondence` and the copies, where a diagram writes both sides and states
+which are images. What a diagram's expansion writes of the graph's topology that
+no Stick word of a script's says, a script writes by the IR's own fields
+(proposals/done/stick_hierarchy.md, Phase 3: a script has a diagram's reach):
+`correspondence` writes a `Correspondence` of nodes that the script made, as the
+expansion writes a symmetry statement's of the nodes that its joins made, a node
+and itself among its pairs, and the rows of cells' pins that it lists as having
+no image, `Expanded.unpaired`; `via`'s `on` is `Via.on` between two vias;
+`access`'s `landing` and `envelope` are a `NativeAccess` onto a via made before
+and its lane; and `place_rows` takes frames, declarations.proto's
 `DeclaredFrame`s with the `Declarations`' `gaps` and `align`, as the front end
 writes a diagram's, and each frame's name and place, the frames' index without
 the tracks and columns that are a diagram's alone. `procedural_comparisons_test`
 holds each to the expansion's own fixture that writes it, item by item.
 *Rejected:* Stick's tracks and joins in a script (a block that wants them writes
-a diagram, and the expansion compiles them); `Design`'s `pin` and `wire`; an
-order word of its own, `order(name, direction, items)` (`above` of the items
-reversed says `Design`'s "bottom_to_top"); `pass_through` in a script (a
-statement of the ports that the diagram leaves unpinned, which a script's
-exports state one by one; the user let it go, proposals/stick_hierarchy.md,
-Phase 3); a correspondence as an `image` that copies nothing, or a handle with
-`counterpart` (an image's things are its copies' originals, and a script that
-names its pairs has each counterpart in hand); a landing's two vias given to
-`land` (its bottom is its track's metal, which two vias of two metals each don't
-say); a word that finds a correspondence's unpaired pins by the pins' places
-(the script states what it compares, as it states its pairs); a `place_frames`
-beside `place_rows` (the rows are placed once, by one call, where the
-placement's errors stand).
+a diagram, and the expansion compiles them); Stick's words in a script from one
+table of signatures for both formats, labelled by the script's variables, Phase
+3 as first written (the front end's middle refactored, in files that Stick's
+ports edited, for no block that needed it; the SAR ADC's top level, with a bus
+per bit, may, and is to bring it); `Design`'s `pin` and `wire`; an order word of
+its own, `order(name, direction, items)` (`above` of the items reversed says
+`Design`'s "bottom_to_top"); `pass_through` in a script (a statement of the
+ports that the diagram leaves unpinned, which a script's exports state one by
+one; the user let it go, proposals/done/stick_hierarchy.md, Phase 3); a
+correspondence as an `image` that copies nothing, or a handle with `counterpart`
+(an image's things are its copies' originals, and a script that names its pairs
+has each counterpart in hand); a landing's two vias given to `land` (its bottom
+is its track's metal, which two vias of two metals each don't say); a word that
+finds a correspondence's unpaired pins by the pins' places (the script states
+what it compares, as it states its pairs); a `place_frames` beside `place_rows`
+(the rows are placed once, by one call, where the placement's errors stand).
 
 **A script's subcell is a top-level function of no parameters that a row of
 cells places, `cells("row", name)`, known by the value that the top level's own
 `def` bound; its cut is read from its declarations, not from its metal; and the
 host draws a script with subcells in three modes, its plan, each subcell's run
 and the block's, each writing what Stick's chain writes of a diagram's.** Phase
-3 of [proposals/stick_hierarchy.md](../proposals/stick_hierarchy.md) as near-IR:
-the user's form (a), one form for every script, each subcell another top-level
-function, and the reading of the cut from the declarations, which the user
-didn't overrule (2026-11-22); the guide is
+3 of [proposals/done/stick_hierarchy.md](../proposals/done/stick_hierarchy.md)
+as near-IR: the user's form (a), one form for every script, each subcell another
+top-level function, and the reading of the cut from the declarations, which the
+user didn't overrule (2026-11-22); the guide is
 [procedural_layouts.md, Subcells](../procedural_layouts.md#subcells).
 
 - **The form.** A subcell's name is its function's, which its row places as its
@@ -10320,8 +10335,8 @@ places them in a `Layout` of the circuit's blocks (`Block.of_package`) and draws
 what the `Expanded` says of rows of cells, the pins passed through, the meets'
 check and the fill's exclusions (diagram.py, `cells`), as for a diagram: the
 host writes what Stick's chain writes, so no step after it is the script's own
-(proposals/stick_hierarchy.md, Phase 3). The two are given the subcells of a
-script that places them too, level 1's parts and cells, which the host's plan,
+(proposals/done/stick_hierarchy.md, Phase 3). The two are given the subcells of
+a script that places them too, level 1's parts and cells, which the host's plan,
 an action before them, and each level's template draw first, and
 `name_<pdk>_layout_script` shows the plan's and each level's directories beside
 the block's own outputs ("A diagram's subcells are drawn by chains of their own,

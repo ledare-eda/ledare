@@ -3,7 +3,7 @@ cut_paired_nested.stk, its subcells one level deeper and mirrored by their
 placer, one of them of a box asymmetric about its axis, which would make its
 parasitics differ (stick_format.md, "Its depth"). As cut_paired, drawn from
 cut_paired.stk, cut between its rows across its axis into two
-subcells (stick_format.md, "Subcells"; proposals/stick_hierarchy.md,
+subcells (stick_format.md, "Subcells"; proposals/done/stick_hierarchy.md,
 "Symmetry across a cut"), as the double tail would be cut into an input
 stage and a latch: `pair`, the input pair M1 and M2 about M0, their tail,
 clocked by clk; and `load`, M3 and M4, biased by bias. Each subcell draws

@@ -35,7 +35,7 @@
 //! meet's `b` row, or its half and that half's image, moved so that the
 //! middles of its pins on the meet's net stand at those of its `a` row's,
 //! once `a`'s row stands, the two meets of a mirrored row's halves agreeing
-//! (proposals/stick_hierarchy.md, "What the placement does").
+//! (proposals/done/stick_hierarchy.md, "What the placement does").
 //!
 //! Of each cell it gives its placement, its box, its pins, each on the
 //! layout's net that the instance's connection of its port names, a rail
@@ -1959,9 +1959,9 @@ pub fn drawn_in(
             .map_or(0, |(_, d)| *d);
         // A subcell that draws a pair, turned a quarter, would lay the axis
         // that it mirrors the pair about across the row's, so it is refused
-        // for good (proposals/stick_hierarchy.md, "Symmetry across a cut");
-        // any other subcell turns a quarter as a child block's cell does,
-        // its pins, its bound and its open layers with it.
+        // for good (proposals/done/stick_hierarchy.md, "Symmetry across a
+        // cut"); any other subcell turns a quarter as a child block's cell
+        // does, its pins, its bound and its open layers with it.
         if children.subcells.get(name).is_some_and(|s| s.paired) && turn % 180 != 0 {
             return Err(refused(format!(
                 "the subcell {name} is turned {turn}, {PAIRED_TURN}"

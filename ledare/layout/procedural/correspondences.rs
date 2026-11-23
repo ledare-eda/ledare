@@ -1,5 +1,5 @@
 //! A correspondence of nodes that the script made, `correspondence`, as a
-//! `#[starlark_module]` function (proposals/stick_hierarchy.md, Phase 3):
+//! `#[starlark_module]` function (proposals/done/stick_hierarchy.md, Phase 3):
 //! the graph's `Correspondence` of the pairs that it names, each two nodes
 //! that are images under a transform, a node and itself among them, which
 //! the lowering holds on the centre, about the centre of two terminals, as

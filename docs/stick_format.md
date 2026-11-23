@@ -168,9 +168,9 @@ depends on a parameter it is a formula. A list that would be empty is left out.
 A **subcell** is a top-level `def` of the block's own diagram: a part of the
 block's layout drawn apart, which a row of cells of the block's `layout(...)`,
 or of another subcell's, places by a call, `cells(name())`
-([proposals/stick_hierarchy.md](proposals/stick_hierarchy.md), "Phase 2"). It
-has no schematic, module or target of its own: its devices and nets are its
-block's.
+([proposals/done/stick_hierarchy.md](proposals/done/stick_hierarchy.md), "Phase
+2"). It has no schematic, module or target of its own: its devices and nets are
+its block's.
 
 ```python
 """The Miller OTA, its compensation drawn apart."""
@@ -346,18 +346,18 @@ layout(
   compared whole and flat by its symmetry test, so a cut runs between rows,
   across the axis, and each subcell that draws a pair stands alone in its row of
   cells with its axis on the frame's
-  ([proposals/stick_hierarchy.md](proposals/stick_hierarchy.md), "Symmetry
-  across a cut"). Its own statements hold its pins at the cut as images, as a
-  leaf's hold its pins, and a net on the axis has its pin there or two pins that
-  are images, both joined; the block's statement holds its own wires between the
-  subcells' pins, and lists a pin that has no image, as a pin of a net on the
-  axis that `pass_through` makes the block's. The flatten drops a subcell's
-  pins, so the symmetry test compares the block's wires to them as any, and
-  leaves out only the block's own pins of nets on the axis. The block keeps one
-  axis, its first frame's, about which its one fill is mirrored; a pair about
-  another frame's axis, or a subcell that is its own image top to bottom, gets
-  no fill of its own mirrored so, as in a block without subcells. Ledare's
-  fixture is `ledare/tests/subcell_test`'s `cut_paired`.
+  ([proposals/done/stick_hierarchy.md](proposals/done/stick_hierarchy.md),
+  "Symmetry across a cut"). Its own statements hold its pins at the cut as
+  images, as a leaf's hold its pins, and a net on the axis has its pin there or
+  two pins that are images, both joined; the block's statement holds its own
+  wires between the subcells' pins, and lists a pin that has no image, as a pin
+  of a net on the axis that `pass_through` makes the block's. The flatten drops
+  a subcell's pins, so the symmetry test compares the block's wires to them as
+  any, and leaves out only the block's own pins of nets on the axis. The block
+  keeps one axis, its first frame's, about which its one fill is mirrored; a
+  pair about another frame's axis, or a subcell that is its own image top to
+  bottom, gets no fill of its own mirrored so, as in a block without subcells.
+  Ledare's fixture is `ledare/tests/subcell_test`'s `cut_paired`.
 - **Its derived source** is the subcell printed apart as a whole diagram,
   without notes: the top-level formulas that it reads, transitively and in the
   file's order, then its own formulas, then its layout. The block's own layout
@@ -1045,11 +1045,11 @@ cells(
 
 A row of cells: the schematic's instances by name, left to right, each placed as
 the cell that its block's own target drew
-([proposals/stick_hierarchy.md](proposals/stick_hierarchy.md), "Phase 1").
-`pattern` is written as a row's, `|` the axis, `"XP | XN"`, and names instances
-only, each once; an instance stands in one row of cells at most in a variant. Or
-it is a subcell's call, `cells(name())`, which places the subcell alone (see
-[Subcells](#subcells)). The rows' declaration that it writes is
+([proposals/done/stick_hierarchy.md](proposals/done/stick_hierarchy.md), "Phase
+1"). `pattern` is written as a row's, `|` the axis, `"XP | XN"`, and names
+instances only, each once; an instance stands in one row of cells at most in a
+variant. Or it is a subcell's call, `cells(name())`, which places the subcell
+alone (see [Subcells](#subcells)). The rows' declaration that it writes is
 declarations.proto's `Instances`, Python's `instances(...)`: the crates call it
 a row of instances, as their `CellRow` names a row of transistors or of taps
 already, and only Stick's word is `cells`.

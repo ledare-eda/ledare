@@ -22,7 +22,7 @@ width along x, so it reads such a capacitor's width and length swapped:
   model's series resistance reads its length over its width (`intended`).
 
 A resistor turned a quarter is recorded too, for the subcells that compose
-the record (proposals/stick_hierarchy.md, Phase 2), but Magic reads its
+the record (proposals/done/stick_hierarchy.md, Phase 2), but Magic reads its
 width and length along its strip, whatever its turn, so neither LVS nor the
 extraction changes it.
 """

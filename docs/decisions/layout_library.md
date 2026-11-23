@@ -911,8 +911,8 @@ layout records the devices that it turns a quarter in its own frame, each by its
 name, its angle and its mirror, and of a capacitor the top plates of its units
 that it turns, in the cell (`Cell.turned`, cell.proto's `Geometry.turned`),
 which its fingerprint holds, resistors too, for the subcells that compose the
-record (proposals/stick_hierarchy.md): a subcell's own drawing records each MIM
-capacitor and resistor that it draws, whatever its turn, which the flatten
+record (proposals/done/stick_hierarchy.md): a subcell's own drawing records each
+MIM capacitor and resistor that it draws, whatever its turn, which the flatten
 composes with the subcell's placement, so that the block's cell records those
 that stand turned a quarter in it ("A layout flattens each subcell of its stick
 diagram as `finish`'s last step, ..."). A capacitor that isn't square whose
@@ -1429,7 +1429,7 @@ never read. So the request that the layout sends, of the Libraries of the
 modules that its rows place, and `place_rows`', of every child's, place the rows
 byte for byte alike, as the draw step's check of the two needs; no block's
 layout is a Python parent since the last was ported to a diagram
-(proposals/stick_hierarchy.md, step 9). A parent's layout code imports no
+(proposals/done/stick_hierarchy.md, step 9). A parent's layout code imports no
 child's layout module. The build gives a parent's layout action the cells that
 its children's own layout actions drew (`--child-cells`,
 ledare/layout/generate.py), and a diagram's parent's rows' step and drawing
@@ -1605,11 +1605,11 @@ one layer, and between layers, such as n-well to diffusion;
 (routing.md, "A row of cells places the schematic's instances as the cells that
 their blocks' own layouts drew, ..."), as `Layout.side_by_side` placed them
 until no parent in Python placed blocks and it was deleted
-(proposals/stick_hierarchy.md, step 9). Placed so, until its port (step 7), the
-buffer's inverters, whose `vss` rails reach their cells' sides at one height,
-stood as close as those rails' `m1` spacing allowed (0.14 µm on SKY130, 0.255 µm
-on GF180MCU), where its glayout layout had a fixed 4 µm gap; in its row of
-cells, which keeps between two cells' shapes the largest space that any rule
+(proposals/done/stick_hierarchy.md, step 9). Placed so, until its port (step 7),
+the buffer's inverters, whose `vss` rails reach their cells' sides at one
+height, stood as close as those rails' `m1` spacing allowed (0.14 µm on SKY130,
+0.255 µm on GF180MCU), where its glayout layout had a fixed 4 µm gap; in its row
+of cells, which keeps between two cells' shapes the largest space that any rule
 asks between their layers (routing.md, "At a seam between two cells, ..."), they
 stand 0.28 and 0.30 µm apart (blocks/buffer/README.md). The space between two
 shapes on one layer is the layer's, or more next to wide metal (`wide_width_nm`

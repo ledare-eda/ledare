@@ -20,7 +20,7 @@
 //!   as the front end can't judge them: a cell's pins are on its child's
 //!   layers, which it doesn't know, so two joins on a wire's layer whose
 //!   pins stand at each other's mirror places on m2 and on m3, whose vias
-//!   differ, are no images (proposals/stick_hierarchy.md, "Symmetry over
+//!   differ, are no images (proposals/done/stick_hierarchy.md, "Symmetry over
 //!   cells"). A contact with no image there pairs with nothing, as the
 //!   statement doesn't hold it. So a set that is its own image pairs its contacts
 //!   that stand at each other's mirror places, and one that stands on the
@@ -573,7 +573,7 @@ impl Expander<'_> {
     /// row to, as the rows place them, but the pin itself where it stands
     /// on the axis. A pin passed through is the cell's pin, whose place the
     /// symmetry test reads, and a lone one is listed wherever it stands
-    /// (proposals/stick_hierarchy.md, "Symmetry over cells": the DAC
+    /// (proposals/done/stick_hierarchy.md, "Symmetry over cells": the DAC
     /// comparator's one `clk` pin is listed, not refused). Each is taken at
     /// the `pass_through` whose rows hold it.
     pub(super) fn unpaired_passed(&mut self, rows: &Rows, passed: &[PassedPin]) {
