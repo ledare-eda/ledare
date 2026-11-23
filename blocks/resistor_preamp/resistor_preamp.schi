@@ -3,65 +3,47 @@ replica_fingers = p().input.fingers // p().tail_ratio
 
 schematic(
     ports = [
-        inp("inp", edge = "bottom"),
-        inp("inn", edge = "bottom"),
-        out("outp", edge = "top"),
-        out("outn", edge = "top"),
-        bias("ibias", edge = "bottom"),
+        inp("inp", edge = "bottom", at = (26, 13)),
+        inp("inn", edge = "bottom", at = (46, 13)),
+        out("outp", edge = "top", at = (46, 10)),
+        out("outn", edge = "top", at = (26, 10)),
+        bias("ibias", edge = "bottom", at = (4, 9)),
         supply("vdd"),
         ground("vss"),
     ],
-    drawing = r"""
-                [vss]                        [vss]
-                  |                            |
-                  body                         body
-          [vdd]--aR1b---[outn]          [vdd]--aR2b---[outp]
-
-                [outn]                       [outp]
-                  |                            |
-                  d                            d
-         [inp]--gM1b---[vss]          [vss]---bM2g---[inn]
-                  s                            s
-                  |                            |
-                  *-------------[tail]---------*
-
-        [tail]
-           |
-           d
- [ibias]--gM0b---[vss]
-           s
-           |
-         [vss]
-
-                [ibias]                      [ibias]
-                  |                            |
-                  d                            d
-         [inp]--gM6b---[vss]          [vss]---bM7g---[inn]
-                  s                            s
-                  |                            |
-                  *----------[ref]-------------*
-
-         [ref]
-           |
-           d
-   [vss]--bM5g---[ibias]
-           s
-           |
-         [vss]
-""",
+    symbol = triangle(
+        left = ["inp", "inn"],
+        right = ["outp", "outn"],
+        top = ["vdd"],
+        bottom = ["ibias", "vss"],
+        size = (8, 8),
+        names = {"inp": "+", "inn": "−"},
+    ),
     parts = {
-        "M0": nmos("core", size = p().bias, copies = p().tail_ratio),
-        "M1": nmos("core", size = p().input),
-        "M2": nmos("core", size = p().input),
-        "R1": resistor("poly_high", l = p().load_length, multiplier = p().load_multiplier),
-        "R2": resistor("poly_high", l = p().load_length, multiplier = p().load_multiplier),
-        "M5": nmos("core", size = p().bias),
+        "M0": nmos("core", size = p().bias, copies = p().tail_ratio, at = (36, 20)),
+        "M1": nmos("core", size = p().input, at = (30, 13)),
+        "M2": nmos("core", size = p().input, at = (42, 13), flip = True),
+        "R1": resistor(
+            "poly_high",
+            l = p().load_length,
+            multiplier = p().load_multiplier,
+            at = (30, 7),
+        ),
+        "R2": resistor(
+            "poly_high",
+            l = p().load_length,
+            multiplier = p().load_multiplier,
+            at = (42, 7),
+            flip = True,
+        ),
+        "M5": nmos("core", size = p().bias, at = (12, 20), flip = True),
         "M6": nmos(
             "core",
             w = replica_width,
             l = p().input.l,
             fingers = replica_fingers,
             multiplier = p().input.multiplier,
+            at = (8, 13),
         ),
         "M7": nmos(
             "core",
@@ -69,8 +51,44 @@ schematic(
             l = p().input.l,
             fingers = replica_fingers,
             multiplier = p().input.multiplier,
+            at = (16, 13),
+            flip = True,
         ),
     },
+    wires = [
+        wire("vdd", ["R1.a", y(3), "R2.a"]),
+        wire("outn", ["R1.b", "M1.d"]),
+        wire("outn", [port("outn"), x(30)]),
+        wire("outp", ["R2.b", "M2.d"]),
+        wire("outp", [port("outp"), x(42)]),
+        wire("inp", [port("inp"), "M1.g"]),
+        wire("inn", [port("inn"), "M2.g"]),
+        wire("tail", ["M1.s", y(17), "M2.s"]),
+        wire("tail", ["M0.d", y(17)]),
+        wire("ibias", [port("ibias"), x(21), y(20)]),
+        wire("ibias", ["M6.d", y(9)]),
+        wire("ibias", ["M7.d", y(9)]),
+        wire("ibias", ["M5.g", "M0.g"]),
+        wire("ref", ["M6.s", y(17), "M7.s"]),
+        wire("ref", ["M5.d", y(17)]),
+        wire("vss", ["M5.s", y(24), "M0.s"]),
+    ],
+    labels = [
+        label("vdd", at = (36, 3)),
+        label("vss", at = "R1.body"),
+        label("vss", at = "R2.body"),
+        label("inp", at = "M6.g"),
+        label("inn", at = "M7.g"),
+        label("ref", at = (10, 17), side = "top"),
+        label("tail", at = (33, 17), side = "top"),
+        label("vss", at = (24, 24)),
+        label("vss", at = "M1.b"),
+        label("vss", at = "M2.b"),
+        label("vss", at = "M0.b"),
+        label("vss", at = "M6.b"),
+        label("vss", at = "M7.b"),
+        label("vss", at = "M5.b"),
+    ],
     intents = [
         symmetric("M1", "M2"),
         symmetric("R1", "R2"),
