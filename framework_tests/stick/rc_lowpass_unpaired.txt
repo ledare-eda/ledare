@@ -1,0 +1,1 @@
+# What rc_lowpass.stk's symmetry statements list, the points that none gives an image and the free ends that none places, in the variants that pass, as stick_diagrams_test writes them.

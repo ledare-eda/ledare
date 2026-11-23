@@ -271,7 +271,9 @@ gf180mcuD and two on sky130A, and the buck stage
 (`blocks/buck_stage/buck_stage.stk`) draws its guard rings so, a second one on
 gf180mcuD where its parameters ask, and the power switch
 (`blocks/power_switch/power_switch.stk`) its substrate's tie, a rail of a ground
-port that no transistor's bulk is.
+port that no transistor's bulk is, and the RC low-pass
+(`blocks/rc_lowpass/rc_lowpass.stk`) passive rows alone, its capacitor's above
+its resistor's, laid across.
 
 ### Subcells
 
@@ -1384,21 +1386,21 @@ DAC comparator").
 ## Resistors and capacitors
 
 ```python
-@layout(schematic=rc_lowpass)
-def rc_lowpass_layout(p: RcLowpassParameters, layout: Layout) -> None:
+@layout(schematic=rc)
+def rc_layout(p: RcParameters, layout: Layout) -> None:
     r = layout.resistors("R")
     pitch = layout.column_pitch()
-    x_in = layout.tech.snap_up(r.bbox.x1 + r.clearance + pitch // 2)
-    x_out = x_in + pitch
+    x_a = layout.tech.snap_up(r.bbox.x1 + r.clearance + pitch // 2)
+    x_b = x_a + pitch
     c = layout.capacitor("C")
-    c.place(left=x_out + pitch // 2 + c.clearance, bottom=r.bbox.y0)
+    c.place(left=x_b + pitch // 2 + c.clearance, bottom=r.bbox.y0)
     x_vss = layout.tech.snap_up(c.bbox.x1 + c.clearance + pitch // 2)
-    layout.route("in", r.terminal("R", "a"), x_in)
-    layout.route("out", r.terminal("R", "b"), x_out)
-    layout.route("out", c.terminal("C", "a"), x_out)
+    layout.route("a", r.terminal("R", "a"), x_a)
+    layout.route("b", r.terminal("R", "b"), x_b)
+    layout.route("b", c.terminal("C", "a"), x_b)
     layout.route("vss", c.terminal("C", "b"), x_vss)
     layout.route("vss", r.terminal("R", "body"), x_vss)
-    for net, x in (("in", x_in), ("out", x_out), ("vss", x_vss)):
+    for net, x in (("a", x_a), ("b", x_b), ("vss", x_vss)):
         layout.column(net, x)
 ```
 
@@ -1446,7 +1448,10 @@ def rc_lowpass_layout(p: RcLowpassParameters, layout: Layout) -> None:
   edge at y = 0, across its width (`CapacitorLayout.length_marker`). It turns
   and mirrors with the plate.
 
-See `blocks/rc_lowpass`. `blocks/voltage_divider`'s procedural block,
+See `ledare/tests/passives_fixture/rc.py`, the RC of Ledare's passives fixture,
+which draws so, with the landings that each PDK's plate asks for. The RC
+low-pass, `blocks/rc_lowpass`, draws its passives as rows of its diagram
+instead, below. `blocks/voltage_divider`'s procedural block,
 `voltage_divider_procedural`, joins resistors on a row of them by a script
 instead (see [procedural_layouts.md](procedural_layouts.md)).
 

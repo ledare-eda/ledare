@@ -8,8 +8,7 @@ package(default_testonly = True)
 # as it places its child: the variant's layout is its block's generator,
 # named by the block's module, and drawn by the block's binary, neither
 # resolved against this package. It can go when the last block's layout of
-# Python's does: the DAC comparator's, the CDAC's and the RC low-pass's
-# still state `layout_py`. Its child's layout is a diagram, which
+# Python's does: the CDAC's still states `layout_py`. Its child's layout is a diagram, which
 # //ledare/tests/variant_test/elsewhere's variants of a diagram's block
 # test alike.
 ledare_variant(

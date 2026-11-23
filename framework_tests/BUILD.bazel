@@ -2082,6 +2082,9 @@ _STICK_DIAGRAMS = {
         "blocks.preamp.PreampParameters",
         ["gf180mcuD"],
     ),
+    # Written for its port from its Python layout (proposals/
+    # expressivity_gaps.md, step 5), as the block had no diagram.
+    "rc_lowpass": ("blocks.rc_lowpass.RcLowpassParameters", _PDKS),
     # Written from its picture for its port (proposals/done/stick_blocks.md,
     # step 5), as the block had no diagram.
     "resistor_preamp": (
@@ -2108,6 +2111,7 @@ _STICK_FILES = {
     "ota_low_offset": "//blocks/ota:ota_low_offset_diagram",
     "power_switch": "//blocks/power_switch:power_switch_diagram",
     "preamp": "//blocks/preamp:preamp_diagram",
+    "rc_lowpass": "//blocks/rc_lowpass:rc_lowpass_diagram",
     "resistor_preamp": "//blocks/resistor_preamp:resistor_preamp_diagram",
     "strongarm": "//blocks/strongarm:strongarm_diagram",
     "voltage_divider": "//blocks/voltage_divider:voltage_divider_diagram",
@@ -2159,6 +2163,7 @@ _STICK_VARIANTS = {
     "ota_low_offset": ["ota_low_offset"],
     "power_switch": ["power_switch"],
     "preamp": ["preamp"],
+    "rc_lowpass": ["rc_lowpass"],
     "resistor_preamp": ["resistor_preamp"],
     "strongarm": [
         "strongarm",
@@ -2528,6 +2533,10 @@ _STICK_CHECK_SIZES = {
     # Its one variant took 2.8 s, DRC and LVS included (2026-11-20), so
     # small.
     "preamp": "small",
+    # Its one variant took 7.8 s on gf180mcuD and 4.7 s on sky130A, DRC and
+    # LVS included, beside the other check tests at 6 jobs (2026-11-23), so
+    # small.
+    "rc_lowpass": "small",
     # Its one variant took 13 s to lower and 2 s for DRC and LVS at a load
     # average of 20 (2026-11-21), so medium.
     "resistor_preamp": "medium",

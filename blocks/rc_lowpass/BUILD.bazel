@@ -92,8 +92,7 @@ _SPEC_OF_DATA = spec_of_data(
 ledare_block(
     name = "rc_lowpass",
     exceptions = "rc_lowpass_exceptions.txtpb",
-    layout_py = "rc_lowpass_layout:rc_lowpass_layout",
-    layout_py_srcs = ["rc_lowpass_layout.py"],
+    layout = "rc_lowpass.stk",
     parameters_files = {
         "gf180mcuD": "parameters/gf180mcuD.txtpb",
         "sky130A": "parameters/sky130A.txtpb",
@@ -109,6 +108,14 @@ ledare_block(
         ":rc_lowpass_py_pb2",
         "//ledare/quantity",
     ],
+)
+
+# The diagram, which Ledare's tests in framework_tests take as a specimen:
+# the stick harness draws it (framework_tests/README.md).
+filegroup(
+    name = "rc_lowpass_diagram",
+    srcs = ["rc_lowpass.stk"],
+    visibility = ["//framework_tests:__pkg__"],
 )
 
 # The descriptors of the filter's messages, the condition's and the PDK's
