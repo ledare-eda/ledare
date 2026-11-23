@@ -15,14 +15,14 @@
 entries {
   name: "folded_cascode gf180mcuD"
   drawn {
-    sha256: "c397bb4a89ae33ac2e7b30366980b9caec37de5708ad08ead4622634cdf141d7"
-    shapes: 7628
+    sha256: "10a9f551b4411ebbbf6940266a734689fae231bde87e0ce600849137bf8a1b68"
+    shapes: 7644
     pins: 9
     cells: 1
     bbox { x0: -20.37 y0: -0.275 x1: 20.37 y1: 93.7 }
     description_sha256: "bcff8014e522d6513f87f865b018b3dda391e21d3e7446d10177315b33c2bc89"
     pins_sha256: "3e455301c04bd0e7620c8effd2b87f8215bd642e2a984a6d331dcc9ac8cefe30"
-    shapes_sha256: "2d95bbf50737983603b72ead95bf345559f30d38c272659994d63f170e67a315"
-    other_sha256: "30b49df989dab43a22e7dbcac2807dbbeb854cb7d8f069a14f791a4dc4217417"
+    shapes_sha256: "16bf6234dad59e1cfde4e105b43f8bd4f237ddaec1b9863c53dcc5b2ea7ec18a"
+    other_sha256: "08cdc8a2d70428868081b557f3877fd991a51f1223b0589a2fbac264ef9e01a5"
   }
 }

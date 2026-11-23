@@ -85,7 +85,7 @@ known_violation {
   pdk: "gf180mcuD"
   why: "nmos_fold's columns on m3 of ibias, out, vdd, vss and x, and this "
        "layout's straps on m4 of ibias, the inputs, out, vdd, vss and x, stand "
-       "over the input pair's gates, 42.4 % of each one's gate area, as the "
+       "over the input pair's gates, 43.2 % of each one's gate area, as the "
        "block's straps do on m3 (its BUILD's _QUAD_METAL)"
   item { name: "M1/M2: no unrelated conductors" }
 }
@@ -94,9 +94,10 @@ known_violation {
   check: "matching"
   pdk: "gf180mcuD"
   why: "nmos_fold's columns on m3 of bp, the folding nodes, the inputs and "
-       "vdd, and this layout's straps on m4 of the inputs, out, vdd and x, "
-       "stand over the sinks' gates, 18.8 % of each one's gate area, as the "
-       "block's columns do (its BUILD's _QUAD_METAL)"
+       "vdd, its collectors on m2 of the folding nodes, f1's over M4's and "
+       "f2's over M3's, and this layout's straps on m4 of the inputs, out, vdd "
+       "and x, stand over the sinks' gates, 19.7 % of each one's gate area, as "
+       "the block's columns do (its BUILD's _QUAD_METAL)"
   item { name: "M3/M4: no unrelated conductors" }
 }
 
@@ -104,8 +105,8 @@ known_violation {
   check: "matching"
   pdk: "gf180mcuD"
   why: "pmos_load's column of out on m3, and this layout's straps of ibias and "
-       "out on m4, stand over the mirror's gates, 10.8 % of M10's gate area "
-       "and 5.25 % of M9's, as the block's straps do (its BUILD's _QUAD_METAL)"
+       "out on m4, stand over the mirror's gates, 11.8 % of M10's gate area "
+       "and 5.92 % of M9's, as the block's straps do (its BUILD's _QUAD_METAL)"
   item { name: "M9/M10: no unrelated conductors" }
 }
 

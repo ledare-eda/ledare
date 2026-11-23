@@ -51,6 +51,7 @@ from ledare.layout.layout import (
     Widened,
     _stated_field,
     alike,
+    allow_unrelated_conductors,
     at_least,
     auto,
     frame,
@@ -65,6 +66,7 @@ from ledare.layout.layout import (
     parameters_no_matched_enclosures,
     parameters_single_cuts,
     row,
+    same_metal,
     single_cuts,
     tap,
 )
@@ -1452,6 +1454,41 @@ class ShapesTest(unittest.TestCase):
         )
         plain.place_rows(*rows)
         self.assertEqual(plain._kept_off_gates(), [])
+
+    def test_g13_keeps_nothing_off_a_group_that_the_layout_waives_but_same_metal(
+        self,
+    ) -> None:
+        """The layout's own waiver of M1 and M2 names their group whole: G13
+        keeps no net off their gates, as the lowering keeps nothing of its
+        own routing off them. A statement of the same metal of M1 and M2
+        keeps every net off them still, waived or not."""
+        rows = testing.rows_of("M3 | M4\nM1 | M2\nM0 | M0\ntap vss", sd="up")
+        block = _differential(
+            self.pdk, load=True, pairs=False, mirrored=True, grouped=True
+        )
+        waiver = allow_unrelated_conductors("M1", "M2", why="the tail's strap")
+
+        def kept(*statements: Any) -> list[tuple[Rect, frozenset[str]]]:
+            layout = Layout(block, self.pdk)
+            layout.place_rows(*rows)
+            layout.state(*statements)
+            return sorted(
+                ((k.rect, k.nets) for k in layout._kept_off_gates()),
+                key=lambda k: (k[0].x0, k[0].y0, sorted(k[1])),
+            )
+
+        held = kept()
+        self.assertEqual(len(held), 4)
+        self.assertEqual(kept(waiver), [])
+        same = same_metal("M1", "M2", coverage="none")
+        self.assertEqual(kept(waiver, same), [(rect, frozenset()) for rect, _ in held])
+        self.assertEqual(
+            kept(same),
+            sorted(
+                [*held, *((rect, frozenset()) for rect, _ in held)],
+                key=lambda k: (k[0].x0, k[0].y0, sorted(k[1])),
+            ),
+        )
 
     def test_substrate_tap(self) -> None:
         rail = self.layout.substrate_tap("vss", 0, 2000, 500)

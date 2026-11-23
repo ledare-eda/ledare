@@ -4086,19 +4086,32 @@ class Layout:
         block's own devices or of a placed block's that it names by their
         paths; and each of a matched group that asks for no unrelated
         conductors, of other nets than its own, the block's own transistors'
-        (`_unrelated_metal_gates`) and every placed block's group's but one
-        that the layout's own waiver names, as its lowering doesn't keep its
-        own routing off that group either. The
+        (`_unrelated_metal_gates`) and every placed block's group's, but of
+        a group that the layout's own waiver names whole
+        (`allow_unrelated_conductors`), as its lowering doesn't keep its own
+        routing off that group either. A waiver frees no `same_metal`
+        member's gates. The
         block's own are recognised in the cell's own drawings, its own and
         its subcells', each in the drawing that drew it (`_drawings`), as its
         lines may pass over a subcell's gates as over its own; a placed
         block's are those that the rows record or its cell gives
         (`_placed_groups`), as the lowering holds them, so that G13 never
-        spends a group's budget."""
+        spends a group's budget.
+
+        The layout's own waivers are the right ones, and only they, as G13
+        runs before the subcells are flattened (`subcells.flatten`): every
+        strip, pad, fill and end cap that it adds is the layout's own
+        drawing's metal (`Shape.scope` ""), whoever drew the line that it
+        widens or the cut that it pads, as a waiver covers the drawing that
+        states it alone (decisions/routing.md, "Waivers of a matched group
+        across a cut"). A subcell's or a placed block's own waiver is in its
+        own cell, read by its own `finish`, never here, and the layout's is
+        never read by theirs."""
         drawings = _drawings(self.cell)
         mosfets = self._mosfets()
         placed = self._placed_groups()
         gates = placed.gates()
+        waived = {frozenset(s.members) for s in self.allowed_unrelated()}
         return [
             *(
                 relaxed_rules.KeepOff(gate)
@@ -4111,12 +4124,10 @@ class Layout:
                 )
                 for gate in found
             ),
-            *self._unrelated_metal_gates(drawings),
+            *self._unrelated_metal_gates(drawings, waived),
             *(
                 relaxed_rules.KeepOff(channel, frozenset(member.nets))
-                for member in placed.unrelated(
-                    {frozenset(s.members) for s in self.allowed_unrelated()}
-                )
+                for member in placed.unrelated(waived)
                 for channel in member.channels
             ),
         ]
@@ -4137,20 +4148,27 @@ class Layout:
         )
 
     def _unrelated_metal_gates(
-        self, drawings: Sequence[Sequence[Shape]]
+        self,
+        drawings: Sequence[Sequence[Shape]],
+        waived: Collection[frozenset[str]] = (),
     ) -> list[relaxed_rules.KeepOff]:
         """The gates of the transistors that the cell's own drawings draw,
         `drawings` (`_drawings`), its own and its subcells', each
         recognised in the drawing that drew it, in a matched group that
         asks for no unrelated conductors (`NO_UNRELATED_CONDUCTORS`), each
         with its terminals' nets, which G13 adds no other net's metal over,
-        so that it never spends the group's budget for it."""
+        so that it never spends the group's budget for it; but none of a
+        group whose members, all of them, its resistors' and capacitors'
+        among them, `waived` names, the layout's own waivers'
+        (`allow_unrelated_conductors`), as its lowering keeps nothing of its
+        own routing off that group either (keep_off.rs, `intent_groups`)."""
         mosfets = self._mosfets()
         members = {
             member: mosfets[member]
             for intent in self.schematic.module.netlist.intents
             if intent.WhichOneof("kind") == "match"
             and circuit_pb2.MatchGroup.NO_UNRELATED_CONDUCTORS in intent.match.geometry
+            and frozenset(intent.match.members) not in waived
             for member in intent.match.members
             if member in mosfets
         }

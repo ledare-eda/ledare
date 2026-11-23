@@ -34,7 +34,9 @@ known_violation {
        "quads' and the mirror's gates, 0.90 um wide for the supplies, and the "
        "columns that cross the sinks' rows over theirs: m3 of ibias, vdd and "
        "vss over 13.7 % of each input's gate area, of bp, inn, inp, out, vdd "
-       "and x over 8.67 % of each sink's, and of ibias and vss over 12.1 % of "
+       "and x, with m2 of f1 over M4's and of f2 over M3's, the folding "
+       "nodes' collectors along the upper sink row, over 9.05 % of each "
+       "sink's, and of ibias and vss over 12.1 % of "
        "each of the mirror's members'; keeping all metal off the members' "
        "gates (same_metal(..., coverage=\"none\")) was tried and can't hold, "
        "as vss's strap, 0.9 um wide, fits between none of their gates; the "
@@ -93,7 +95,7 @@ known_violation {
        "can the same share of each member's gates under each metal "
        "(coverage=\"equal\"), as no column reaches MB1's gates, at the lower "
        "sink row's ends, while the columns that cross the sinks' rows cover "
-       "14.6 % of M3's and M4's gate area"
+       "15.0 % of M3's and M4's gate area"
   item { name: "MB1/M3/M4: same metal" }
 }
 
