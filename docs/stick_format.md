@@ -1117,7 +1117,8 @@ stands: nothing holds it at a height over them, though the lowering keeps it off
 a child's matched gates and a `same_metal` measures it there
 ([lowering.md](lowering.md#the-lowerings-choices-and-their-statements)).
 Ledare's fixture that needs a wire there, `mismatched_parent`
-(ledare/tests/known_failure_test), is Python.
+(ledare/tests/known_failure_test), waives its child's keep-off, and its wire of
+b stands over M1's gate where the lowering's solve puts it.
 
 The front end checks a row of cells against the schematic alone: its instances
 and the nets of their connections. It doesn't read the children's cells, so

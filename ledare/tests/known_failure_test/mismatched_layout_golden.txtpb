@@ -12,4 +12,4 @@
 #   bazel run //ledare/layout:golden_update
 # See "Changing what layout code draws" in docs/layout.md.
 
-entries { name: "gf180mcuD" drawn { sha256: "abecd11fc8fe95b35d0b06f632f11bf8e64f6f21a655a8823d2f08462550e09e" shapes: 96 pins: 4 cells: 1 bbox { x0: -1.21 y0: -0.16 x1: 1.99 y1: 3.915 } description_sha256: "07b7f1fda962cfc7268d3a06076a3fd3f285c81d102763bcede46fcc269b8524" pins_sha256: "eaba01482deee079ed78b99b6408dd97c4b29e24bb4571871eb8e8d82ceb4462" shapes_sha256: "fc53165619043b8257c4439a1cb2e5b763e61be9fb3931aec65aba76071758cb" other_sha256: "70637a17104b715ec8f5a51ed181b32213cf2ddd0d2959b11c32f1bee22e3448" } }
+entries { name: "gf180mcuD" drawn { sha256: "fc1d8192d7114d4d295441f9c04f3b9764010af3514f714b19fdb16cf72b842e" shapes: 96 pins: 4 cells: 1 bbox { x0: -1.21 y0: -0.16 x1: 1.99 y1: 3.915 } description_sha256: "07b7f1fda962cfc7268d3a06076a3fd3f285c81d102763bcede46fcc269b8524" pins_sha256: "eaba01482deee079ed78b99b6408dd97c4b29e24bb4571871eb8e8d82ceb4462" shapes_sha256: "fc53165619043b8257c4439a1cb2e5b763e61be9fb3931aec65aba76071758cb" other_sha256: "9682034327649334c3a85d51f86212d245df0c19a66e109c05530cd58d82e107" } }

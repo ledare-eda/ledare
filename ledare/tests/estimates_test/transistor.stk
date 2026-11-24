@@ -1,0 +1,24 @@
+"""
+    The transistor over its substrate tap, its source and drain joined to the tap's rail, which is
+    b's pin, and its gate's wire run on to the cell's right edge, which is g's. Its source and
+    drain, the least NMOS's, hold one cut each.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(nmos, ground),
+                right_end(nmos, ground),
+            ],
+            rows = [
+                t_g := track(wire("g", gate(nmos, "g"), to = "right", pin = True)),
+                nmos := row("M1", sd = "down"),
+                ground := rail("b", contacts(nmos, "b"), pin = True),
+            ],
+        ),
+    ],
+    statements = [
+        single_cuts(["b"]),
+    ],
+)

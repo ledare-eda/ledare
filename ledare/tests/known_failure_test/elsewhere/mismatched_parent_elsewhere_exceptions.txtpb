@@ -17,6 +17,14 @@ known_violation {
   item { name: "X1:M2/M1: no unrelated conductors" }
 }
 
+known_violation {
+  check: "matching"
+  pdk: "gf180mcuD"
+  why: "the parent's wires cross the pair's gates by unequal shares, and the "
+       "block states no same metal"
+  item { name: "X1:M1/M2: same metal" }
+}
+
 guideline_decline {
   check: "redundant_cuts"
   pdk: "gf180mcuD"
@@ -25,14 +33,5 @@ guideline_decline {
   item { name: "a: via2" at_most: 1 }
   item { name: "b: via1" at_most: 1 }
   item { name: "b: via2" at_most: 1 }
-}
-
-guideline_decline {
-  check: "redundant_cuts"
-  pdk: "gf180mcuD"
-  why: "the parent joins the ports by one cut, as the fixture draws it"
-  item { name: "a: via3" at_most: 1 }
-  item { name: "b: via3" at_most: 1 }
   item { name: "g: via3" at_most: 1 }
-  item { name: "s: via3" at_most: 1 }
 }

@@ -1,0 +1,16 @@
+# proto-file: ledare/layout/golden.proto
+# proto-message: ledare.GoldenFile
+#
+# Golden hashes of what layout code draws, an entry per line: the
+# SHA-256 of the whole drawing and its pins, shapes and other data,
+# facts about it,
+# and the SHA-256 of its rows' description; or why it can't be
+# drawn. Written by
+#   //ledare/tests/passives_fixture/elsewhere:diode_elsewhere_layout_golden
+# After a change to what layout code draws, update every golden
+# file with
+#   bazel run //ledare/layout:golden_update
+# See "Changing what layout code draws" in docs/layout.md.
+
+entries { name: "gf180mcuD" drawn { sha256: "3660f6446b396ec7634fb70c805273bd343d2eebd11410155fac248bc527bdad" shapes: 42 pins: 2 cells: 1 bbox { x0: -0.23 y0: -1.0 x1: 3.235 y1: 1.23 } pins_sha256: "67934dd0c04ba56c8e0873b3ddb9300a776e2d950c47b8d50c3559fc5419f765" shapes_sha256: "cf3bb17542d49b770e4b60d08b17566542f7f925e195c44baa3292f4dd897b9d" other_sha256: "7a2371c97d960e3bdf218bb2c3daf9728666826aa21a06ab058e799899d00321" } }
+entries { name: "sky130A" drawn { sha256: "8c02bb77d948ca89d8054c97a5d55860a0d3a2f709948df299a07404c20650ee" shapes: 54 pins: 2 cells: 1 bbox { x0: -0.565 y0: -0.72 x1: 2.695 y1: 1.565 } pins_sha256: "2f3bcb9ff183e190145d0efc490eed1bfcef31bcea9672ce623c6f882baae647" shapes_sha256: "6e59f7243c659e38b31fbb59375c056c0687b5afbc321c76a2aae930d734fb01" other_sha256: "bc1a73c563edbda6ba358a5bf438aa28dbbe2caa406c68c478d7c69b9b3ef18d" } }

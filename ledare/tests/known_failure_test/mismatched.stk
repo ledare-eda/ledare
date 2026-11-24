@@ -22,5 +22,6 @@ layout(
     ],
     statements = [
         single_cuts(["a", "b"]),
+        leave_open("m4", why = "its parent's wires cross it on m4 (mismatched_parent.stk)"),
     ],
 )

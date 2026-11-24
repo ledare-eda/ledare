@@ -1,0 +1,67 @@
+"""
+    The mismatched block placed as its own test checks it, its ports joined by m4 wires across it,
+    each landing on its pins and each its port's pin, from the cell's left edge to its right: g's
+    highest, then b's, a's and s's. The keep-off of the pair's group is waived, so that the lowering
+    stands b's wire across the pair's gates, another net's metal over M1's (b is M2's drain), and
+    nothing holds the same metal over each.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(x1),
+                right_end(x1),
+            ],
+            rows = [
+                x1 := cells(
+                    "X1",
+                    above = [
+                        t_g := track(
+                            wire(
+                                "g",
+                                contacts(x1, "g"),
+                                layer = "m4",
+                                to = ["left", "right"],
+                                pin = True,
+                            ),
+                        ),
+                        t_b := track(
+                            wire(
+                                "b",
+                                contacts(x1, "b"),
+                                layer = "m4",
+                                to = ["left", "right"],
+                                pin = True,
+                            ),
+                        ),
+                        t_a := track(
+                            wire(
+                                "a",
+                                contacts(x1, "a"),
+                                layer = "m4",
+                                to = ["left", "right"],
+                                pin = True,
+                            ),
+                        ),
+                        t_s := track(
+                            wire(
+                                "s",
+                                contacts(x1, "s"),
+                                layer = "m4",
+                                to = ["left", "right"],
+                                pin = True,
+                            ),
+                        ),
+                    ],
+                ),
+            ],
+        ),
+    ],
+    statements = [
+        allow_unrelated_conductors(
+            ["X1/M1", "X1/M2"],
+            why = "a test of what a parent adds: the wire of b across M1's gate",
+        ),
+    ],
+)

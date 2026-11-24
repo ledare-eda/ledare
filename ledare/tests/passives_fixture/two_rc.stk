@@ -33,10 +33,10 @@ layout(
                             why = """
                                 the lowest track, pressed against the capacitors below it, and of
                                 another net than either's top plate on sky130A, n's and y's, whose
-                                m4 runs on above capm as wide metal (rc.py): so it stands at
-                                met4.5b's space from it, 0.4 um, which the ordinary space, 0.3 um,
-                                would break; on gf180mcuD, at MIMTM.1's from its own net's bottom
-                                plates, which it can't join
+                                m4 runs on above capm as wide metal (rc.stk): so its vias on vss's
+                                pins stand at met4.5b's space from it, 0.4 um, which the ordinary
+                                space, 0.3 um, would break; on gf180mcuD, at MIMTM.1's from its own
+                                net's bottom plates, which it can't join
                             """,
                         ),
                     ],

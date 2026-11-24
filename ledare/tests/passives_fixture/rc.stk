@@ -1,0 +1,79 @@
+"""
+    The RC of Ledare's passives fixture: the resistor over its body's tap, the columns of a and b,
+    the capacitor and the column of vss, left to right, the capacitor's bottom level with the tap's,
+    each column a pin from the cell's bottom edge to its top, leaving m3 and m4 open for a parent's
+    tracks over it, above the capacitor. The tap's rail reaches vss's pin by a column beside the
+    resistor and a wire above the capacitor, as no metal of the rail's may pass under the
+    capacitor's top plate on sky130A.
+"""
+
+sky130 = pdk() == "sky130A"
+top = {"gf180mcuD": "m5", "sky130A": "m4"}[pdk()]
+pin_width = {"gf180mcuD": None, "sky130A": 330}[pdk()]
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(r, body),
+                right_end(r, body),
+                body_col := column("vss"),
+                a_col := column(
+                    "a",
+                    width = pin_width,
+                    to = ["top", "bottom"],
+                    pin = True,
+                    why = """
+                        a parent lands on the pin columns from m4 by via3, and the lowering holds a
+                        via's pad within the pin: on sky130A 330 nm, via2's pad from m2 (via3's is
+                        320 nm, m3's least 300 nm); on gf180mcuD both pads are 280 nm across, m3's
+                        least
+                    """,
+                ),
+                b_col := column("b", width = pin_width, to = ["top", "bottom"], pin = True),
+            ],
+            rows = [
+                t_vss := track(wire("vss", body_col, vss_top := via(vss_col))),
+                r := resistors("R", body := rail("vss", body_col)),
+            ],
+            straps = [
+                strap("a", contacts(r, "a"), a_col),
+                strap("b", contacts(r, "b"), b_r := via(b_col)),
+            ],
+        ),
+        frame(
+            columns = [
+                left_end(cap),
+                right_end(cap),
+                vss_col := column("vss", width = pin_width, to = ["top", "bottom"], pin = True),
+            ],
+            rows = [
+                t_wide := track(
+                    wire("b", b_wide := via(b_col), layer = "m4", to = "right"),
+                    why = """
+                        wide metal beyond capm on sky130A: b's m4, 4 um wide, from its column over
+                        the capacitor to the cell's right edge, from which a parent's track over the
+                        cell stands met4.5b's space, 0.4 um, where the ordinary space is 0.3 um
+                        (two_rc.stk)
+                    """,
+                    when = sky130,
+                ),
+                cap := capacitors("C", contacts = "right"),
+            ],
+            straps = [
+                strap("vss", contacts(cap, "vss"), vss_cap := via(vss_col), layer = top),
+            ],
+        ),
+    ],
+    align = "bottom",
+    straps = [
+        strap("b", b_cap := via(b_col), contacts(cap, "b"), layer = top),
+    ],
+    statements = [
+        above(b_cap, b_r),
+        above(b_wide, b_r, when = sky130),
+        width(["b"], 4000 if sky130 else None, layers = ["m4"]),
+        above(vss_top, vss_cap),
+        leave_open("m3", "m4", why = "a parent's tracks run over it on m4"),
+    ],
+)
