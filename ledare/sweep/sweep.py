@@ -1173,6 +1173,16 @@ def run(
             f"{block.label} has no parameters for {sweep.pdk!r}; it has "
             f"{', '.join(sorted(block.parameters_files))}"
         )
+    # A sweep that checks a layout draws it in this process, which skips a
+    # fixture's own edit of what its diagram drew: it would check another
+    # layout, so it refuses at once, naming the targets that hold it.
+    refusal = (
+        references.refused(block.layout, block.label, sweep.pdk)
+        if block.layout and not sweep.schematic_only
+        else None
+    )
+    if refusal:
+        raise SweepError(refusal)
     known = test_names(block)
     unknown = sorted(set(sweep.tests) - set(known))
     if unknown:

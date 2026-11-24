@@ -1,0 +1,38 @@
+"""
+    The transistor between two taps of its body, whose rails a run of m1 beside the rows joins.
+    Below it, its tap, whose rail its source joins and which is b's pin, `latch_up`'s gap away where
+    an n-well is to stand between them (unfinished_edit.py). Above it, a tap `antenna` away, beside
+    which the gate's run on m1 rises from the strap on its gate to the cell's top edge, g's pin, so
+    that the gate carries that much m1, beyond the PDK's antenna limit where it is long. The drain's
+    wire runs below the row to the right edge, d's pin. The least NMOS's source and drain hold one
+    cut each.
+"""
+
+latched = p().latch_up != None
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                b_col := column("b", layer = "m1"),
+                left_end(top, nmos, ground),
+                right_end(top, nmos, ground),
+                g_run := column("g", layer = "m1", to = "top", pin = "top"),
+            ],
+            rows = [
+                top := rail("b", b_col),
+                nmos := row("M1", sd = "down"),
+                t_d := track(wire("d", contacts(nmos, "d"), to = "right", pin = True)),
+                ground := rail("b", contacts(nmos, "b"), b_col, pin = True),
+            ],
+            straps = [
+                strap("g", gate(nmos, "g"), g_run),
+            ],
+        ),
+    ],
+    statements = [
+        single_cuts(["b", "d"]),
+        exact_gap(top, nmos, p().antenna),
+        exact_gap(nmos, ground, 3000 if latched else None),
+    ],
+)

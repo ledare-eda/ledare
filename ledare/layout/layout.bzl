@@ -513,7 +513,7 @@ def _subcell_levels(ctx, prefix, depth, subcells, chain, tools, variant, cells):
         levels.insert(0, made)
     return levels
 
-def _stick_actions(ctx, info, pdk, drawn):
+def _stick_actions(ctx, info, pdk, made):
     """The actions that draw a block's layout from its stick diagram.
 
     A step an action (ledare/layout/stick/diagram.py), each a program's run
@@ -551,7 +551,9 @@ def _stick_actions(ctx, info, pdk, drawn):
       ctx: The rule's context.
       info: The block's LedareBlockInfo, whose `diagram` is set.
       pdk: The process.
-      drawn: The File of the drawn GDS, which the fill action fills.
+      made: What the drawing writes, a struct of Files: `gds`, the drawn
+        GDS, which the fill action fills, or a fixture's edit first
+        (`_edit_action`); `cells`; and `drawing`, the golden's Drawing.
 
     Each drawing writes what its lowering chose, in the diagram's names
     (ledare/layout/stick/choices.proto): the block's own, of its own
@@ -702,9 +704,9 @@ def _stick_actions(ctx, info, pdk, drawn):
         arguments = ["draw"] + common + placed + called + drawn_cells + [
             "--rows=" + rows.path,
             "--expanded=" + expanded.path,
-            "--gds=" + drawn.path,
-            "--cells=" + ctx.outputs.cells.path,
-            "--drawing=" + ctx.outputs.drawing.path,
+            "--gds=" + made.gds.path,
+            "--cells=" + made.cells.path,
+            "--drawing=" + made.drawing.path,
             "--spice=" + ctx.outputs.spice.path,
             "--circuit=" + ctx.outputs.circuit.path,
             "--choices=" + choices.path,
@@ -713,7 +715,7 @@ def _stick_actions(ctx, info, pdk, drawn):
         # expanded action runs only where an output that is asked for needs
         # it.
         inputs = [source, declarations, statements, rows, expanded, parts, levels[0].cells] + variant + cells,
-        outputs = [drawn, ctx.outputs.cells, ctx.outputs.drawing, ctx.outputs.spice, ctx.outputs.circuit, choices],
+        outputs = [made.gds, made.cells, made.drawing, ctx.outputs.spice, ctx.outputs.circuit, choices],
         # With the PATH that genrules have, as a Python layout's action.
         use_default_shell_env = True,
         mnemonic = "LedareLayout",
@@ -726,7 +728,7 @@ def _stick_actions(ctx, info, pdk, drawn):
     ]
     return stick, [choices] + [made.choices for made in levels]
 
-def _script_actions(ctx, info, pdk, drawn):
+def _script_actions(ctx, info, pdk, made):
     """The actions that draw a block's layout from its procedural layout.
 
     Two, each a program's run on build outputs, as a diagram's steps are
@@ -768,7 +770,9 @@ def _script_actions(ctx, info, pdk, drawn):
       ctx: The rule's context.
       info: The block's LedareBlockInfo, whose `layout_script` is set.
       pdk: The process.
-      drawn: The File of the drawn GDS, which the fill action fills.
+      made: What the drawing writes, a struct of Files: `gds`, the drawn
+        GDS, which the fill action fills, or a fixture's edit first
+        (`_edit_action`); `cells`; and `drawing`, the golden's Drawing.
 
     Returns:
       The Files of what the host's actions wrote, the plan's and the
@@ -865,9 +869,9 @@ def _script_actions(ctx, info, pdk, drawn):
             "--statements=" + statements.path,
             "--rows=" + rows.path,
             "--expanded=" + expanded.path,
-            "--gds=" + drawn.path,
-            "--cells=" + ctx.outputs.cells.path,
-            "--drawing=" + ctx.outputs.drawing.path,
+            "--gds=" + made.gds.path,
+            "--cells=" + made.cells.path,
+            "--drawing=" + made.drawing.path,
             "--spice=" + ctx.outputs.spice.path,
             "--circuit=" + ctx.outputs.circuit.path,
         ] + child_cells,
@@ -875,7 +879,7 @@ def _script_actions(ctx, info, pdk, drawn):
         # lowering's at its lines, as a diagram's drawing reads the diagram;
         # and every subcell's cells, so that every subcell's chain runs.
         inputs = [declarations, statements, rows, expanded, parts, levels[0].cells] + variant + cells,
-        outputs = [drawn, ctx.outputs.cells, ctx.outputs.drawing, ctx.outputs.spice, ctx.outputs.circuit],
+        outputs = [made.gds, made.cells, made.drawing, ctx.outputs.spice, ctx.outputs.circuit],
         # With the PATH that genrules have, as a Python layout's action.
         use_default_shell_env = True,
         mnemonic = "LedareLayout",
@@ -897,8 +901,21 @@ def _block_layout_impl(ctx):
     # The layout as drawn, which the fill action fills.
     drawn = ctx.actions.declare_file(ctx.outputs.gds.basename.removesuffix(".gds") + "_drawn.gds")
     outputs = [ctx.outputs.gds, ctx.outputs.cells, ctx.outputs.drawing, ctx.outputs.spice, ctx.outputs.circuit]
-    stick, choices = _stick_actions(ctx, info, pdk, drawn) if info.diagram else ([], [])
-    script = _script_actions(ctx, info, pdk, drawn) if info.layout_script else []
+    made = struct(gds = drawn, cells = ctx.outputs.cells, drawing = ctx.outputs.drawing)
+
+    # A fixture's edit (`layout_edit`): the drawing writes its files under
+    # names of their own, which the edit reads and writes again as the
+    # layout's, so that the fill and every check read the edited cells.
+    edited = made
+    if info.layout_edit:
+        stem = ctx.label.name.removesuffix("_layout") + "_unedited"
+        made = struct(
+            gds = ctx.actions.declare_file(stem + "_drawn.gds"),
+            cells = ctx.actions.declare_file(stem + "_cells.binpb"),
+            drawing = ctx.actions.declare_file(stem + "_drawing.binpb"),
+        )
+    stick, choices = _stick_actions(ctx, info, pdk, made) if info.diagram else ([], [])
+    script = _script_actions(ctx, info, pdk, made) if info.layout_script else []
 
     # A parent's children, as the cells that their own layout actions drew,
     # which it places rather than drawing them (child_cells.py): each by its
@@ -906,7 +923,9 @@ def _block_layout_impl(ctx):
     # find its cells (`_python_action`), or, for a diagram's rows of cells,
     # by its module alone (`_stick_actions`, `_script_actions`).
     if not info.diagram and not info.layout_script:
-        _python_action(ctx, info, pdk, parameters_file, drawn, outputs)
+        _python_action(ctx, info, pdk, parameters_file, made)
+    if info.layout_edit:
+        _edit_action(ctx, info, pdk, parameters_file, made, edited)
     _fill(ctx, pdk, drawn)
     return [
         # In the runfiles of what has it in its `data`, as a genrule's
@@ -914,7 +933,15 @@ def _block_layout_impl(ctx):
         DefaultInfo(files = depset(outputs), data_runfiles = ctx.runfiles(files = outputs)),
         # `gds`: the GDS as drawn and as filled, the two that the PDK's tools
         # read, for framework_tests' round trip through the GDS crate.
-        OutputGroupInfo(choices = depset(choices), gds = depset([drawn, ctx.outputs.gds]), stick = depset(stick), layout_script = depset(script)),
+        # `edit`: what the drawing wrote, which a fixture's edit read, for
+        # the fixture's test of what it added (`layout_edit`); none without.
+        OutputGroupInfo(
+            choices = depset(choices),
+            edit = depset([made.gds, made.cells, made.drawing] if info.layout_edit else []),
+            gds = depset([drawn, ctx.outputs.gds]),
+            stick = depset(stick),
+            layout_script = depset(script),
+        ),
         LedareLayoutInfo(
             block = info.block,
             cells = ctx.outputs.cells,
@@ -926,7 +953,7 @@ def _block_layout_impl(ctx):
         ),
     ]
 
-def _python_action(ctx, info, pdk, parameters_file, drawn, outputs):
+def _python_action(ctx, info, pdk, parameters_file, made):
     """The action that draws a block's layout with its layout generator."""
     children = []
     child_files = []
@@ -943,19 +970,46 @@ def _python_action(ctx, info, pdk, parameters_file, drawn, outputs):
             "--parameters-file=" + parameters_file.path,
             "--pdk=" + pdk,
             "--block=" + info.block,
-            "--gds=" + drawn.path,
-            "--cells=" + ctx.outputs.cells.path,
-            "--drawing=" + ctx.outputs.drawing.path,
+            "--gds=" + made.gds.path,
+            "--cells=" + made.cells.path,
+            "--drawing=" + made.drawing.path,
             "--spice=" + ctx.outputs.spice.path,
             "--circuit=" + ctx.outputs.circuit.path,
         ] + children,
         inputs = [parameters_file] + child_files,
-        outputs = [drawn] + outputs[1:],
+        outputs = [made.gds, made.cells, made.drawing, ctx.outputs.spice, ctx.outputs.circuit],
         # With the PATH that genrules have, in which the tools' wrappers
         # find bash.
         use_default_shell_env = True,
         mnemonic = "LedareLayout",
         progress_message = "Drawing the layout of %{label}",
+    )
+
+def _edit_action(ctx, info, pdk, parameters_file, made, edited):
+    """The action that runs a fixture's edit of what its layout drew.
+
+    The edit is `layout_edit` of `ledare_block`, a fixture's own: it reads
+    the cells, the drawn GDS and the golden's Drawing that the drawing
+    wrote, `made`, and writes them again, `edited`, which the fill and every
+    check read.
+    """
+    ctx.actions.run(
+        executable = info.layout_edit,
+        arguments = [
+            "--pdk=" + pdk,
+            "--parameters-file=" + parameters_file.path,
+            "--pdk-descriptor=" + ctx.file.pdk_descriptor.path,
+            "--cells-in=" + made.cells.path,
+            "--gds-in=" + made.gds.path,
+            "--drawing-in=" + made.drawing.path,
+            "--cells=" + edited.cells.path,
+            "--gds=" + edited.gds.path,
+            "--drawing=" + edited.drawing.path,
+        ],
+        inputs = [parameters_file, ctx.file.pdk_descriptor, made.cells, made.gds, made.drawing],
+        outputs = [edited.gds, edited.cells, edited.drawing],
+        mnemonic = "LedareLayoutEdit",
+        progress_message = "Editing the layout of %{label} by its fixture's own program",
     )
 
 def _fill(ctx, pdk, drawn):

@@ -131,6 +131,13 @@ with `diagram` set; for one drawn from its procedural layout, the
 script's short path, with `layout_script` set; or None for a block
 without a layout. A tool that draws it in its process gets the reference
 that `_drawer_reference` (ledare/ledare.bzl) makes of any of them.""",
+        "layout_edit": """For one of Ledare's fixtures, which is
+`testonly`, the FilesToRunProvider of its own `testonly` program that edits
+what its layout actions drew, the cells, the drawn GDS and the golden's
+Drawing, before the fill and every check read them (`ledare_block`'s
+`layout_edit`), in the exec configuration, which `block_layout` runs
+(ledare/layout/layout.bzl); None for every other block. A variant takes
+its block's.""",
         "layout_generator": """The FilesToRunProvider of the binary that
 draws the layout from a parameter file on a process
 (`name_layout_generator`; ledare/layout/generate.py), in the exec
