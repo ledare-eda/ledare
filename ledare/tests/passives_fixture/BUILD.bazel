@@ -30,13 +30,13 @@ descriptor_set(
     ],
 )
 
-# The leaves, drawn by Python.
+# The leaves: the RC drawn from its stick diagram, the diode by Python.
 ledare_block(
     name = "rc",
     srcs = ["rc.py"],
     exceptions = "rc_exceptions.txtpb",
     generator = "rc:rc",
-    layout_py = "rc:rc_layout",
+    layout = "rc.stk",
     parameters = {pdk: {"size": {"um": 20}} for pdk in _PDKS},
     spec = spec_of_data(
         bench = "fixture.bench",
@@ -56,13 +56,13 @@ ledare_block(
 # redraws no layout. ledare/layout/stick holds the program that draws a
 # stick or procedural layout to the same.
 no_dependency_test(
-    name = "rc_layout_generator_imports_test",
+    name = "diode_layout_generator_imports_test",
     size = "small",
     forbidden = [
         "ledare/sim/netlister.py",
         "ledare/sim/simulator.py",
     ],
-    programs = [":rc_layout_generator"],
+    programs = [":diode_layout_generator"],
     why = "A Python layout generator carries no simulator, as no block's code simulates (_FRAMEWORK_DEPS in ledare/ledare.bzl), and writes its reference netlist with the SPICE writer (ledare/layout/dummies.py, ledare/sim/spice_writer.py), apart from the netlister's dealing of a sample's values",
 )
 
@@ -81,6 +81,8 @@ ledare_block(
         spec = "diode.spec",
         types = [],
     ),
+    # For ./elsewhere's variant of it.
+    visibility = ["//ledare/tests/passives_fixture/elsewhere:__pkg__"],
     deps = [":passives_fixture_py_pb2"],
 )
 

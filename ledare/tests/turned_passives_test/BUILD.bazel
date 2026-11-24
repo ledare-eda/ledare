@@ -36,40 +36,12 @@ descriptor_set(
     ],
 )
 
-# A low-pass filter of two resistors 4 um long, a mirrored pair laid across
-# in one row, turned 90 and 270, and a MIM capacitor 5 um wide and 8 um
-# long, so that a reference with the two swapped is told apart, turned 90
-# in its row above them (turned_rc.py).
-ledare_block(
-    name = "turned_rc",
-    srcs = [
-        "turned_rc.py",
-    ],
-    exceptions = "turned_rc_exceptions.txtpb",
-    generator = "turned_rc:turned_rc",
-    layout_py = "turned_rc_layout:turned_rc_layout",
-    layout_py_srcs = ["turned_rc_layout.py"],
-    parameters = {pdk: {
-        "c_length": {"um": 8},
-        "c_turn": 90,
-        "c_width": {"um": 5},
-        "r_length": {"um": 4},
-    } for pdk in ("gf180mcuD", "sky130A")},
-    spec = spec_of_data(
-        bench = "turned_rc.bench",
-        descriptors = ":turned_rc_descriptors",
-        parameters_type = "ledare.tests.turned_passives_test.TurnedRcParameters",
-        requirements_type = "ledare.NoRequirements",
-        spec = "turned_rc.spec",
-        types = ["//ledare/spec/measurements:low_pass_response"],
-    ),
-    deps = [":turned_rc_py_pb2"],
-)
-
-# `turned_rc` drawn from its stick diagram, turned_rc_drawn.stk: the
-# resistors' mirrored pair turned 90 and 270 in one row, and the capacitor
-# turned 90 in its row above, as turned_rc's Python layout draws them, their
-# terminals strapped to the ports' columns.
+# A low-pass filter of two resistors 4 um long and a MIM capacitor 5 um wide
+# and 8 um long, so that a reference with the two swapped is told apart
+# (turned_rc.py), drawn from its stick diagram, turned_rc_drawn.stk: the
+# resistors' mirrored pair laid across in one row, turned 90 and 270, and
+# the capacitor turned 90 in its row above them, their terminals strapped
+# to the ports' columns.
 ledare_block(
     name = "turned_rc_drawn",
     srcs = [
@@ -179,12 +151,11 @@ ledare_block(
 )
 
 # What LVS and the extraction make of turned_rc's turned passives, drawn by
-# its Python layout, its stick diagram and its procedural layout, on both
-# PDKs (turned_rc_test.py): each cell records the turns, LVS's reference
-# states the capacitor swapped and matches, and the extraction that
-# post-layout simulation reads keeps its width and its length.
+# its stick diagram and its procedural layout, on both PDKs
+# (turned_rc_test.py): each cell records the turns, LVS's reference states
+# the capacitor swapped and matches, and the extraction that post-layout
+# simulation reads keeps its width and its length.
 _TURNED_RC_BLOCKS = (
-    "turned_rc",
     "turned_rc_drawn",
     "turned_rc_drawn_270",
     "turned_rc_script",

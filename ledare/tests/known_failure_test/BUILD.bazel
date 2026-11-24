@@ -218,9 +218,10 @@ py_proto_library(
 )
 
 # A block that places the mismatched block as its own test checks it, under
-# a wire of b across its gates: its matching test passes only if the
-# mismatched block's shortfalls are left to that block's test, and the
-# wire's are listed here. It names the mismatched block as its child, whose
+# wires of b and a across its gates, from its stick diagram,
+# mismatched_parent.stk: its matching test passes only if the mismatched
+# block's shortfalls are left to that block's test, and the wires' are
+# listed here. It names the mismatched block as its child, whose
 # parameters the build fills in, and which its `deps` don't list: children
 # adds it, so the parent imports its code (block_info_test, below), and its
 # `mismatched_parent_gf180mcuD_children` test checks that it places the
@@ -233,7 +234,7 @@ ledare_block(
     children = {"mismatched": ":mismatched"},
     exceptions = "mismatched_parent_exceptions.txtpb",
     generator = "mismatched_parent:mismatched_parent",
-    layout_py = "mismatched_parent:mismatched_parent_layout",
+    layout = "mismatched_parent.stk",
     # None of its own: its child's are all its parameters.
     parameters = {"gf180mcuD": {}},
     spec = spec_of_data(
@@ -271,6 +272,7 @@ block_info_test(
     # The cells that the child's layout action drew, which the parent's
     # places, from the child's `mismatched_cells`.
     children_cells = {"mismatched": ["gf180mcuD=ledare/tests/known_failure_test/mismatched_gf180mcuD_cells.binpb"]},
+    diagram = "ledare/tests/known_failure_test/mismatched_parent.stk",
     electromigration_opt_out = "ledare/tests/known_failure_test/mismatched_parent_exceptions/electromigration_opt_out.binpb",
     exceptions = {"gf180mcuD": [
         "electromigration=ledare/tests/known_failure_test/mismatched_parent_exceptions/gf180mcuD/electromigration.binpb",
@@ -279,7 +281,7 @@ block_info_test(
     ]},
     generator = "ledare.tests.known_failure_test.mismatched_parent:mismatched_parent",
     guideline_files = {"gf180mcuD": "ledare/tests/known_failure_test/mismatched_parent_exceptions/gf180mcuD/guidelines.binpb"},
-    layout = "ledare.tests.known_failure_test.mismatched_parent:mismatched_parent_layout",
+    layout = "ledare/tests/known_failure_test/mismatched_parent.stk",
     parameters_files = {"gf180mcuD": "ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_parameters.txtpb"},
     processes = ["gf180mcuD"],
     requirements_files = {"gf180mcuD": "ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_requirements.txtpb"},
@@ -1541,7 +1543,6 @@ layout_action_test(
     ],
     arguments = [
         "report",
-        "--layout=ledare.tests.known_failure_test.mismatched_parent:mismatched_parent_layout",
         "--pdk=gf180mcuD",
         "--other=//ledare/tests/known_failure_test:mismatched|ledare.tests.known_failure_test.mismatched:mismatched|ledare.tests.known_failure_test.mismatched",
     ],
@@ -1554,6 +1555,7 @@ layout_action_test(
     },
     mnemonic = "LedareMatchingReport",
     outputs = {"--report": "ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_matching_report.binpb"},
+    reference = "--layout=stick:generator=ledare.tests.known_failure_test.mismatched_parent:mismatched_parent;block=//ledare/tests/known_failure_test:mismatched_parent;diagram=ledare/tests/known_failure_test/mismatched_parent.stk;descriptors=ledare/tests/known_failure_test/mismatched_parent_parameters_descriptors.binpb;pdks=gf180mcuD;declarations=ledare/layout/stick/expansion/stick_declarations;expand=ledare/layout/stick/expansion/stick_expand;pdk_descriptors=ledare/layout/stick/frontend/pdk_descriptors.binpb;subcell_depth=1",
     target_under_test = ":mismatched_parent_gf180mcuD_matching_report",
 )
 
@@ -1912,7 +1914,7 @@ check_arguments_test(
         "--child=gf180mcuD=mismatched|//ledare/tests/known_failure_test:mismatched|ledare.tests.known_failure_test.mismatched:mismatched|_main/ledare/tests/known_failure_test/mismatched_gf180mcuD_parameters.txtpb",
         "--other=//ledare/tests/known_failure_test:mismatched|ledare.tests.known_failure_test.mismatched:mismatched|ledare.tests.known_failure_test.mismatched",
         "--child-layout=mismatched|stick:generator=ledare.tests.known_failure_test.mismatched:mismatched;block=//ledare/tests/known_failure_test:mismatched;diagram=_main/ledare/tests/known_failure_test/mismatched.stk;descriptors=_main/ledare/tests/known_failure_test/mismatched_parameters_descriptors.binpb;pdks=gf180mcuD;declarations=_main/ledare/layout/stick/expansion/stick_declarations;expand=_main/ledare/layout/stick/expansion/stick_expand;pdk_descriptors=_main/ledare/layout/stick/frontend/pdk_descriptors.binpb;subcell_depth=1",
-        "--layout=ledare.tests.known_failure_test.mismatched_parent:mismatched_parent_layout",
+        "--layout=stick:generator=ledare.tests.known_failure_test.mismatched_parent:mismatched_parent;block=//ledare/tests/known_failure_test:mismatched_parent;diagram=_main/ledare/tests/known_failure_test/mismatched_parent.stk;descriptors=_main/ledare/tests/known_failure_test/mismatched_parent_parameters_descriptors.binpb;pdks=gf180mcuD;declarations=_main/ledare/layout/stick/expansion/stick_declarations;expand=_main/ledare/layout/stick/expansion/stick_expand;pdk_descriptors=_main/ledare/layout/stick/frontend/pdk_descriptors.binpb;subcell_depth=1",
         "--magic=+http_archive+magic/magic",
         "--netgen=+http_archive+netgen/netgen",
         "--klayout=_main/tools/klayout/strmrun",
@@ -1951,20 +1953,20 @@ ledare_variant(
     parameters = {"gf180mcuD": {}},
 )
 
-# What the variant's `name` returns of its block's layout of Python's,
-# which needs no routing, as it places its child: the block's layout
-# generator's reference and its binary, which a variant takes from its block.
+# What the variant's `name` returns of its block's stick diagram, a row of
+# cells that places its child: the block's diagram, which a variant takes
+# from its block, and no layout generator.
 block_info_test(
     name = "mismatched_parent_kept_block_info_test",
     binaries = {
         "circuit_writer": "ledare/tests/known_failure_test/mismatched_parent_circuit_writer",
-        "layout_generator": "ledare/tests/known_failure_test/mismatched_parent_layout_generator",
         "parameters_encoder": "ledare/tests/known_failure_test/mismatched_parent_parameters_encoder",
         "parameters_merger": "ledare/tests/known_failure_test/mismatched_parent_merged_parameters",
         "requirements_checker": "ledare/tests/known_failure_test/mismatched_parent_requirements_check",
     },
     block = "//ledare/tests/known_failure_test:mismatched_parent_kept",
     children = {"mismatched": "//ledare/tests/known_failure_test:mismatched"},
+    diagram = "ledare/tests/known_failure_test/mismatched_parent.stk",
     electromigration_opt_out = "ledare/tests/known_failure_test/mismatched_parent_kept_exceptions/electromigration_opt_out.binpb",
     exceptions = {"gf180mcuD": [
         "electromigration=ledare/tests/known_failure_test/mismatched_parent_kept_exceptions/gf180mcuD/electromigration.binpb",
@@ -1973,7 +1975,7 @@ block_info_test(
     ]},
     generator = "ledare.tests.known_failure_test.mismatched_parent:mismatched_parent",
     guideline_files = {"gf180mcuD": "ledare/tests/known_failure_test/mismatched_parent_kept_exceptions/gf180mcuD/guidelines.binpb"},
-    layout = "ledare.tests.known_failure_test.mismatched_parent:mismatched_parent_layout",
+    layout = "ledare/tests/known_failure_test/mismatched_parent.stk",
     parameters_files = {"gf180mcuD": "ledare/tests/known_failure_test/mismatched_parent_kept_gf180mcuD_parameters.txtpb"},
     processes = ["gf180mcuD"],
     requirements_files = {"gf180mcuD": "ledare/tests/known_failure_test/mismatched_parent_kept_gf180mcuD_requirements.txtpb"},
@@ -2231,7 +2233,7 @@ rendered_table_test(
 rendered_table_test(
     name = "mismatched_parent_signoff_table_test",
     lines = [
-        "| Matching: Not OK | Every other rule met. Accepts `X1:M2/M1: no unrelated conductors`: a test of what a parent adds: the wire of b across M1's gate. `X1:M1/M2` (current direction, interdigitation, dummies and common centroid) falls short as in X1's cell by itself, which its block's own test checks | The geometric intents of `X1:M1/M2` (precise) |",
+        "| Matching: Not OK | Every other rule met. Accepts `X1:M1/M2: same metal`: the parent's wires cross the pair's gates by unequal shares, and the block states no same metal. Accepts `X1:M2/M1: no unrelated conductors`: a test of what a parent adds: the wire of b across M1's gate. `X1:M1/M2` (current direction, interdigitation, dummies and common centroid) falls short as in X1's cell by itself, which its block's own test checks. Allows unrelated conductors over or under `X1:M1/M2` in the cell's own drawing (27.7 % of a member's area): a test of what a parent adds: the wire of b across M1's gate | The geometric intents of `X1:M1/M2` (precise) |",
     ],
     path = "ledare/tests/known_failure_test/mismatched_parent_signoff.md",
     table = ":mismatched_parent_signoff_table_launcher",

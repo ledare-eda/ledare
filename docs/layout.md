@@ -134,9 +134,10 @@ input's, from its bottom edge up to its gate, overlap (`cell_rows_test`). Its
 in the test's process, at its parameters or at others. Its `vias` places the
 stage under via stacks up to m5, from its ground rail continued out beside it
 and from its output's pin continued up above it. `ledare/tests/passives_fixture`
-holds blocks of passives drawn by Python, an RC and a diode, under diagram
-parents: two RCs joined over their capacitors, an RC beside the parent's own
-resistor, and two diodes, whose extraction `passives_check_test` reads.
+holds blocks of passives, an RC drawn from its diagram and a diode drawn by
+Python, under diagram parents: two RCs joined over their capacitors, an RC
+beside the parent's own resistor, and two diodes, whose extraction
+`passives_check_test` reads.
 
 The framework draws the diagram on each of the block's processes, and each
 variant's at the variant's own parameters, in four build actions, and a chain of
@@ -1360,11 +1361,9 @@ the buffer does
 ([stick_format.md, Rows of cells](stick_format.md#rows-of-cells)), or of its
 procedural layout, as Ledare's fixture `paired` does
 ([procedural_layouts.md, Rows of cells](procedural_layouts.md#rows-of-cells)). A
-layout in Python that places a child's cell, as Ledare's tests and fixtures do,
+layout in Python that places a child's cell, as some of Ledare's tests do,
 places the cell that the child's own layout drew with `Cell.place`, and joins it
-with wires, vias and pins of its own (`wire`, `via`, `pin`), as the
-known-failure fixture's parent does
-(ledare/tests/known_failure_test/mismatched_parent.py):
+with wires, vias and pins of its own (`wire`, `via`, `pin`):
 
 ```python
 x1 = layout.cell.place(
@@ -1535,12 +1534,12 @@ def rc_layout(p: RcParameters, layout: Layout) -> None:
   edge at y = 0, across its width (`CapacitorLayout.length_marker`). It turns
   and mirrors with the plate.
 
-See `ledare/tests/passives_fixture/rc.py`, the RC of Ledare's passives fixture,
-which draws so, with the landings that each PDK's plate asks for. The RC
-low-pass, `blocks/rc_lowpass`, draws its passives as rows of its diagram
-instead, below. `blocks/voltage_divider`'s procedural block,
-`voltage_divider_procedural`, joins resistors on a row of them by a script
-instead (see [procedural_layouts.md](procedural_layouts.md)).
+The RC of Ledare's passives fixture, `ledare/tests/passives_fixture/rc.stk`, and
+the RC low-pass, `blocks/rc_lowpass`, draw their passives as rows of their
+diagrams instead, below, which land on each PDK's plates as it asks.
+`blocks/voltage_divider`'s procedural block, `voltage_divider_procedural`, joins
+resistors on a row of them by a script instead (see
+[procedural_layouts.md](procedural_layouts.md)).
 
 Resistors that stand among a block's rows, or that a diagram routes, as the
 voltage divider's units and the resistor-load preamplifier's loads are, are a
@@ -2352,13 +2351,16 @@ Matching of mismatched_78dcbfe8c50d on gf180mcuD: 1 of 1 groups fall short of th
 
 A placed block's shortfalls that are its own are named at the end of its group's
 line, as `mismatched_parent_gf180mcuD_matching`'s, which places that pair under
-a wire of `b` across its gates, shows:
+wires across its gates, `b`'s over M1's, shows:
 
 ```text
-  X1:M1/M2 (precise): meets minimal; no unrelated conductors: 25 % of M1's gate area
-    under m4 of b (limit 1 %), known: a test of what a parent adds: the wire of
-    b across M1's gate; as in X1's cell by itself, which its block's own test
-    checks: current direction, interdigitation, dummies and common centroid
+  X1:M1/M2 (precise): meets minimal; same metal: m4 over 35.9 % of M2's gate
+    area and 32.1 % of M1's (limit 1 %), known: the parent's wires cross the
+    pair's gates by unequal shares, and the block states no same metal; no
+    unrelated conductors: 27.7 % of M1's gate area under m4 of b (limit 1 %),
+    known: a test of what a parent adds: the wire of b across M1's gate; as in
+    X1's cell by itself, which its block's own test checks: current direction,
+    interdigitation, dummies, common centroid and non-minimum size
 ```
 
 Its report (a `MatchingReport`) has every rule's value, limit and verdict, and

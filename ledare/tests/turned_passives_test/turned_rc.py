@@ -4,9 +4,8 @@ from in to mid and R2 from mid to out, a mirrored pair (`Mirrored`), each
 laid across, R1 turned 90 and R2 270, so that their ends on mid face each
 other at the axis; and a MIM capacitor from out to the ground, C1, its
 width and its length unlike, turned a quarter, so that Magic reads them
-swapped (layout/turned.py). Its Python layout is turned_rc_layout.py's;
-`turned_rc_drawn` draws it from a stick diagram, and `turned_rc_script`
-from a procedural layout."""
+swapped (layout/turned.py). `turned_rc_drawn` draws it from a stick
+diagram, and `turned_rc_script` from a procedural layout."""
 
 from __future__ import annotations
 

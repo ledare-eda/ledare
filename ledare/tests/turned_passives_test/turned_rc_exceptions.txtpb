@@ -1,7 +1,6 @@
 # proto-file: ledare/exceptions.proto
 # proto-message: ledare.Exceptions
 
-target: "turned_rc"
 target: "turned_rc_drawn"
 target: "turned_rc_script"
 target: "turned_rc_drawn_270"

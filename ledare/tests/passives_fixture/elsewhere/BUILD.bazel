@@ -1,0 +1,55 @@
+load("//ledare:block_info_test.bzl", "block_info_test")
+load("//ledare:ledare.bzl", "ledare_variant", "simulation_schedule")
+
+package(default_testonly = True)
+
+_PDKS = ("gf180mcuD", "sky130A")
+
+# A variant of //ledare/tests/passives_fixture:diode, whose layout is
+# Python's, in another package than the block's: the variant's layout is
+# its block's generator, named by the block's module, and drawn by the
+# block's binary, neither resolved against this package. It goes with the
+# last layout of Python's, the diode's among them
+# (docs/proposals/layout_in_rust.md, step 1).
+ledare_variant(
+    name = "diode_elsewhere",
+    block = "//ledare/tests/passives_fixture:diode",
+    exceptions = "diode_elsewhere_exceptions.txtpb",
+    parameters = {pdk: {} for pdk in _PDKS},
+)
+
+# What its `name` returns: its block's layout of Python's, by the block's
+# module, and the block's binaries, its layout generator's among them, and
+# its own label and files.
+block_info_test(
+    name = "diode_elsewhere_block_info_test",
+    binaries = {
+        "circuit_writer": "ledare/tests/passives_fixture/diode_circuit_writer",
+        "layout_generator": "ledare/tests/passives_fixture/diode_layout_generator",
+        "parameters_encoder": "ledare/tests/passives_fixture/diode_parameters_encoder",
+        "parameters_merger": "ledare/tests/passives_fixture/diode_merged_parameters",
+        "requirements_checker": "ledare/tests/passives_fixture/diode_requirements_check",
+    },
+    block = "//ledare/tests/passives_fixture/elsewhere:diode_elsewhere",
+    electromigration_opt_out = "ledare/tests/passives_fixture/elsewhere/diode_elsewhere_exceptions/electromigration_opt_out.binpb",
+    exceptions = {pdk: [
+        "electromigration=ledare/tests/passives_fixture/elsewhere/diode_elsewhere_exceptions/%s/electromigration.binpb" % pdk,
+        "redundant_cuts=ledare/tests/passives_fixture/elsewhere/diode_elsewhere_exceptions/%s/redundant_cuts.binpb" % pdk,
+    ] for pdk in _PDKS},
+    generator = "ledare.tests.passives_fixture.diode:diode",
+    guideline_files = {pdk: "ledare/tests/passives_fixture/elsewhere/diode_elsewhere_exceptions/%s/guidelines.binpb" % pdk for pdk in _PDKS},
+    layout = "ledare.tests.passives_fixture.diode:diode_layout",
+    parameters_files = {pdk: "ledare/tests/passives_fixture/elsewhere/diode_elsewhere_%s_parameters.txtpb" % pdk for pdk in _PDKS},
+    processes = list(_PDKS),
+    requirements_files = {pdk: "ledare/tests/passives_fixture/elsewhere/diode_elsewhere_%s_requirements.txtpb" % pdk for pdk in _PDKS},
+    simulations = json.encode(simulation_schedule()),
+    sources = ["ledare/tests/passives_fixture/diode.py"],
+    # The block's spec of data's hooks, which a variant takes from it.
+    spec = "ledare.spec.data_spec:_main/ledare/tests/passives_fixture/diode_hooks_spec.binpb",
+    symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
+    target_under_test = ":diode_elsewhere",
+    validations = [
+        "ledare/tests/passives_fixture/diode_exceptions/electromigration_opt_out.binpb",
+        "ledare/tests/passives_fixture/elsewhere/diode_elsewhere_exceptions/electromigration_opt_out.binpb",
+    ],
+)

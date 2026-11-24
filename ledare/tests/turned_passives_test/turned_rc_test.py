@@ -1,7 +1,7 @@
 """What the checks make of `turned_rc`'s passives, which its rows turn, on
-its outputs as its actions wrote them, drawn by its Python layout, its stick
-diagram (`turned_rc_drawn`) and its procedural layout (`turned_rc_script`),
-the capacitor turned 90, and by the diagram and the script again with the
+its outputs as its actions wrote them, drawn by its stick diagram
+(`turned_rc_drawn`) and its procedural layout (`turned_rc_script`), the
+capacitor turned 90, and by the diagram and the script again with the
 capacitor turned 270 (`turned_rc_drawn_270`, `turned_rc_script_270`), on
 both PDKs.
 
@@ -47,7 +47,6 @@ _PLATE = "capm"
 _TERMINALS = {"gf180mcuD": "m5", "sky130A": "m4"}
 # Each block's capacitor's turn.
 _TURNS = {
-    "turned_rc": 90,
     "turned_rc_drawn": 90,
     "turned_rc_drawn_270": 270,
     "turned_rc_script": 90,

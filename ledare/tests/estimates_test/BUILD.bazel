@@ -319,7 +319,7 @@ ledare_block(
     }}},
     exceptions = "transistor_exceptions.txtpb",
     generator = "transistor:transistor",
-    layout_py = "transistor:transistor_layout",
+    layout = "transistor.stk",
     parameters = {"sky130A": {
         "l": {"um": 0.15},
         "w": {"um": 0.42},
