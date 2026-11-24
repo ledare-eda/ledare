@@ -27,25 +27,26 @@ any of its users, Ledare included. Ledare's visibility is its users' package
 group, which enforces that direction. [Details](decisions/blocks.md#all-blocks).
 
 **Python for block code, but a schematic or a layout in code is a Starlark
-script, and a drawn schematic, a bench and a spec are data.** Layouts of
-Python's and measurement types share one language; tools that work only on
-protos may use another. A schematic in code is a script, `<block>.schi.star`,
-which a Rust host evaluates in a build action, and a drawn schematic a file,
-`<block>.schi`, which a Rust front end reads in one; a layout in code is a
-procedural layout, a script, `<block>.stk.star`, which a Rust host evaluates in
-a build action, writing the layout's IR, which the drawing step lowers as it
-lowers a stick diagram's; Python that imports a schematic's generator imports a
-module that the build writes; a block's code makes no generator in Python, which
-the guides teach and no check enforces. A block's bench and spec are files in
-the format of benches and specs (`<block>.bench`, `<spec>.spec`), which the
-runner, in Rust, reads and checks, and checks the block against, each type's
-program answering its calls; Ledare has no Python bench or spec, its own
-fixtures' included, and the sign-off checks' own measurements and pool, bench.py
-and preparation.py, are the checks', no bench API for blocks. A block's stick
-diagram is no Python either: a `.stk` file, which people and agents read and
-write and Stick's front end, in Rust, types and checks. A drawn schematic's
-file, a diagram, a bench and a spec are written in Python's syntax, with none of
-Python's meaning. [Details](decisions/blocks.md#all-blocks);
+script, and a drawn schematic, a bench and a spec are data.** Measurement types
+are Python; tools that work only on protos may use another language. A block's
+layout is never Python: it is its stick diagram or its procedural layout. A
+schematic in code is a script, `<block>.schi.star`, which a Rust host evaluates
+in a build action, and a drawn schematic a file, `<block>.schi`, which a Rust
+front end reads in one; a layout in code is a procedural layout, a script,
+`<block>.stk.star`, which a Rust host evaluates in a build action, writing the
+layout's IR, which the drawing step lowers as it lowers a stick diagram's;
+Python that imports a schematic's generator imports a module that the build
+writes; a block's code makes no generator in Python, which the guides teach and
+no check enforces. A block's bench and spec are files in the format of benches
+and specs (`<block>.bench`, `<spec>.spec`), which the runner, in Rust, reads and
+checks, and checks the block against, each type's program answering its calls;
+Ledare has no Python bench or spec, its own fixtures' included, and the sign-off
+checks' own measurements and pool, bench.py and preparation.py, are the checks',
+no bench API for blocks. A block's stick diagram is no Python either: a `.stk`
+file, which people and agents read and write and Stick's front end, in Rust,
+types and checks. A drawn schematic's file, a diagram, a bench and a spec are
+written in Python's syntax, with none of Python's meaning.
+[Details](decisions/blocks.md#all-blocks);
 [scripts](decisions/schematics.md#scripts), "A schematic in code is a script,
 ..." and "A block's code makes no generator in code, ...";
 [drawn schematics' files](decisions/schematics.md#drawn-schematics-files);
@@ -58,12 +59,12 @@ block's bench and spec are data, ...";
 **Strict scope, enforced by the build.** Block code has no side effects, and
 generators never simulate: simulation is declared to the framework, and sizing
 searches live outside block code. A purity test (an import allowlist, which
-admits no layout module but `layout.layout`, and banned calls), a determinism
-test and ty enforce it. A schematic script's purity is its host's, which gives
-it no file, clock or environment, so it has no purity test, nor has a procedural
-layout, whose host gives it no more, nor a drawn schematic's file, data that
-calls nothing. [Details](decisions/blocks.md#all-blocks), "Strict scope, ..."
-and "Optimizers live outside generators".
+admits no layout module, as a block's layout is never Python, and banned calls),
+a determinism test and ty enforce it. A schematic script's purity is its host's,
+which gives it no file, clock or environment, so it has no purity test, nor has
+a procedural layout, whose host gives it no more, nor a drawn schematic's file,
+data that calls nothing. [Details](decisions/blocks.md#all-blocks), "Strict
+scope, ..." and "Optimizers live outside generators".
 
 **Protobuf for Ledare's own data formats.** Text, named `.txtpb`, where people
 read or write the file, and binary, named `.binpb`, where only programs do.
@@ -362,11 +363,11 @@ parent's children placed as cells in its rows, which its BUILD names as its
 layout and the framework's build actions draw, are the default where they can
 state the construction; a procedural layout, a script that builds the same IR by
 a program, which the same actions draw, complements them where a diagram can't
-state a construction; a block's layout is a diagram, a script or Python, one of
-them. The lowering sizes and places it by the PDK's rules without choosing a
-topology, layer or detour. It preserves stated orders and moves only within the
-placement freedoms that the layout declares. A block adopts it once qualified
-against its unchanged spec.
+state a construction; a block's layout is a diagram or a script, one of them,
+never Python. The lowering sizes and places it by the PDK's rules without
+choosing a topology, layer or detour. It preserves stated orders and moves only
+within the placement freedoms that the layout declares. A block adopts it once
+qualified against its unchanged spec.
 [Details](decisions/routing.md#routing-on-placed-terminals);
 [stick diagrams](decisions/routing.md#stick-diagrams);
 [procedural layouts](decisions/routing.md#procedural-layouts).

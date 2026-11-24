@@ -6,8 +6,8 @@ binary with the block's normal layout dependencies. For example:
     bazel run //<package>:<name>_<pdk>_profile -- \
         --limit=40 --sort=cumulative --output=scratch/layout.prof
 
-Only the layout's `draw` is profiled, a layout generator's or, for a block
-drawn from its stick diagram, the framework's steps run in the process,
+Only the layout's `draw` is profiled: for a block drawn from its stick
+diagram or its procedural layout, the framework's steps run in the process,
 Stick's programs and the lowering's as processes of their own, which the
 profile counts only as waits (ledare/layout/stick/diagram.py,
 `DiagramLayout`), including schematic generation and
@@ -94,7 +94,11 @@ def _runfile(rlocation: str) -> Path:
 
 def main(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--layout", required=True, help="module:layout_generator")
+    parser.add_argument(
+        "--layout",
+        required=True,
+        help="the layout's reference, stick:... or script:...",
+    )
     parser.add_argument(
         "--parameters-file", required=True, help="built typed parameters, in runfiles"
     )

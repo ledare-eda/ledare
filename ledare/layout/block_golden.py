@@ -1,15 +1,15 @@
-"""Golden tests of what a layout generator draws (see golden.py): a
+"""Golden tests of what a block's layout draws (see golden.py): a
 block's own, `<block>_layout_golden`, which `ledare_block` makes, of the
 layout from the block's parameters on each PDK; and framework_tests's
 size variants, of the layout from variants of those parameters' sizes.
 `_block_golden_test` in ledare/ledare.bzl makes a block's own, and
 `layout_golden_test` the size variants.
 
-    block_golden --layout=module:generator
+    block_golden --layout=<stick:... or script:...>
                  --parameters-file=<pdk>=<rlocation> ...
                  --golden=<rlocation> --source=<path> --target=<label>
                  [--changes=<change> ...]
-                 [--child-layout=<path>|<module:generator> ...]
+                 [--child-layout=<path>|<stick:... or script:...> ...]
                  [--update] [--dump=<dir>] [@<rlocation>]
     block_golden --drawing=<pdk>=<rlocation> --cells=<pdk>=<rlocation>
                  --circuit=<pdk>=<rlocation> ...
@@ -29,8 +29,10 @@ are named after the PDKs, as those that it would draw. A layout that can't
 be drawn fails its layout action, and so the test fails to build, rather
 than pinning the error.
 
-Given a layout generator, the test draws, in its process, the layout from
-the parameters on each PDK. With `--changes`, it draws instead the
+Given a layout's reference, a stick diagram's, `stick:...`, or a
+procedural layout's, `script:...`, as the build writes it
+(ledare/layout/references.py), the test draws, in its process, the layout
+from the parameters on each PDK. With `--changes`, it draws instead the
 variants that those changes make of the parameters' `ledare.MosfetSize`
 fields (also in nested messages and repeated fields, but not in maps):
 each variant changes one field in one of these ways, and is named after
@@ -420,8 +422,9 @@ def main(argv: Sequence[str]) -> None:
     p = golden.parser()
     p.add_argument(
         "--layout",
-        help="module:generator, which the test draws; or, with --drawing, "
-        "--cells and --circuit instead, the files that layout actions wrote",
+        help="the layout's reference, stick:... or script:..., which the test "
+        "draws; or, with --drawing, --cells and --circuit instead, the files "
+        "that layout actions wrote",
     )
     p.add_argument(
         "--parameters-file",
@@ -443,8 +446,9 @@ def main(argv: Sequence[str]) -> None:
         action="append",
         default=[],
         dest="child_layouts",
-        help="<path>|module:generator, the layout of a child that the block's "
-        "target declares, at any depth, which draws the blocks that it places",
+        help="<path>|<stick:... or script:...>, the layout of a child that the "
+        "block's target declares, at any depth, which draws the blocks that it "
+        "places",
     )
     for flag, what in (
         ("--drawing", "Drawing"),

@@ -1,12 +1,12 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:block_info_test.bzl", "block_info_test")
 load("//ledare:layout_check_test.bzl", "layout_action_test")
-load("//ledare:ledare.bzl", "layout_golden_test", "ledare_block", "ledare_variant", "rules_for_tests", "simulation_schedule", "spec_of_data")
+load("//ledare:ledare.bzl", "layout_golden_test", "ledare_block", "ledare_variant", "simulation_schedule", "spec_of_data")
 load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
-load("//ledare/tests/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
 
 package(default_testonly = True)
 
@@ -22,7 +22,10 @@ proto_library(
 
 py_proto_library(
     name = "drawn_py_pb2",
-    visibility = ["//ledare/layout/stick:__pkg__"],
+    visibility = [
+        "//ledare/layout:__pkg__",
+        "//ledare/layout/stick:__pkg__",
+    ],
     deps = [":drawn_proto"],
 )
 
@@ -174,27 +177,6 @@ py_test(
         ),
     )
 ]
-
-# A block whose layout is both a diagram and Python, which fails to build,
-# saying why and what to do: its `name` alone, made by the rule that a
-# block's is.
-rules_for_tests.block(
-    name = "both",
-    block = "//ledare/tests/stick_block_test:both",
-    diagram = "drawn.stk",
-    diagram_descriptors = ":drawn_parameters_descriptors",
-    layout = "ledare.tests.stick_block_test.drawn:drawn",
-    parameters_files = {"gf180mcuD": "parameters/gf180mcuD.txtpb"},
-    processes = ["gf180mcuD"],
-    tags = ["manual"],
-    deps = [":drawn_code"],
-)
-
-fails_to_build_test(
-    name = "both_test",
-    message = "//ledare/tests/stick_block_test:both: its layout is both a stick diagram, `layout = \"drawn.stk\"`, and Python, `layout_py = \"ledare.tests.stick_block_test.drawn:drawn\"`, but a block's layout is one or the other: keep `layout` and remove `layout_py` and `layout_py_srcs`",
-    target_under_test = ":both",
-)
 
 # The block at its own size leaving m4 and m5 open (`open`), as a parent
 # that routes over it needs: `parent_drawn`'s child, whose tracks lie over
@@ -1064,7 +1046,8 @@ ledare_block(
 # group, `minimal_match` of a symmetric pair, matched.stk, at `drawn`'s
 # sizes, leaving m4 and m5 open for a parent's tracks: `turned_checks`'
 # child, which it turns a quarter, so that its group's gates run across
-# where its parent reads them.
+# where its parent reads them; and ledare/layout's generate_test's group,
+# whose parameters library it reads (`matched_testing`, below).
 ledare_block(
     name = "matched",
     srcs = [
@@ -1085,7 +1068,38 @@ ledare_block(
         spec = "matched.spec",
         types = [],
     ),
+    visibility = ["//ledare/layout:__pkg__"],
     deps = [":drawn_py_pb2"],
+)
+
+# What the build drew of `matched` on each process, its layout actions'
+# cells, and its layout's reference, as its profiler's arguments give it,
+# which ledare/layout's generate_test reads: the matching report of the
+# cells that an action drew is that of the layout drawn in a test's process,
+# its group and its rules.
+_MATCHED_PDKS = ("gf180mcuD", "sky130A")
+
+genrule(
+    name = "matched_built",
+    srcs = [":matched_%s_cells.binpb" % pdk for pdk in _MATCHED_PDKS] + [":matched_gf180mcuD_profile_arguments"],
+    outs = ["matched_built.py"],
+    cmd = " && ".join([
+        "echo '\"\"\"The runfiles paths of the cells that the build drew of matched, and its layout.\"\"\"' > $@",
+        "echo 'CELLS = {' >> $@",
+    ] + [
+        "echo '    \"%s\": \"$(rlocationpath :matched_%s_cells.binpb)\",' >> $@" % (pdk, pdk)
+        for pdk in _MATCHED_PDKS
+    ] + [
+        "echo '}' >> $@",
+        "echo \"LAYOUT = '$$(sed -n 's/^--layout=//p' $(execpath :matched_gf180mcuD_profile_arguments))'\" >> $@",
+    ]),
+)
+
+py_library(
+    name = "matched_testing",
+    srcs = [":matched_built"],
+    data = [":matched_%s_cells.binpb" % pdk for pdk in _MATCHED_PDKS] + [":matched_gf180mcuD_profile_arguments"],
+    visibility = ["//ledare/layout:__pkg__"],
 )
 
 proto_library(

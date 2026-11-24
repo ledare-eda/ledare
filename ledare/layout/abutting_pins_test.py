@@ -22,7 +22,6 @@ from ledare.layout import abutment, cell_pb2
 from ledare.layout.cell import Pin, Shape
 from ledare.layout.geometry import Rect
 from ledare.layout.layout import Layout, LayoutError, NativeRows
-from ledare.layout.layout import layout as declares_layout
 from ledare.layout.routing import graph_texts
 from ledare.layout.routing.lowering.metric import ConstraintError
 from ledare.layout.stated_pins_test_pb2 import Parameters, TwoPins
@@ -167,21 +166,6 @@ def two_pinned_layout() -> DiagramLayout:
     """The same diagram, never drawn: the framework refuses the parameters
     first."""
     return case_drawing.layout(two_pinned, "abutting_stated.stk")
-
-
-@declares_layout(schematic=supplies)
-def restating_layout(p: Parameters, layout: Layout) -> None:
-    """RAILS, stating no places of its own rather than the parameters'."""
-    case_drawing.rows(layout, "abutting_none.stk")
-    layout.pins_at([])
-    graph_texts.drawn(layout, RAILS)
-
-
-@declares_layout(schematic=supplies)
-def ignoring_layout(p: Parameters, layout: Layout) -> None:
-    """RAILS, ignoring where the parameters state the pins."""
-    case_drawing.rows(layout, "abutting_none.stk")
-    graph_texts.drawn(layout, RAILS)
 
 
 class AbutmentTest(unittest.TestCase):
@@ -470,22 +454,6 @@ class StatedPinsTest(unittest.TestCase):
         self.assertEqual(
             [(p.rect.x0 + p.rect.x1) // 2 for p in _pins(stated, "ina")], [x]
         )
-        # A layout of Python's that doesn't read them would leave the pins
-        # wherever it draws them, which a diagram's drawing can't: these two
-        # are `LayoutGenerator`'s, and go with it.
-        with self.assertRaisesRegex(
-            LayoutError,
-            re.escape(
-                "ignoring_layout: the parameters state where the pins of ina, inb "
-                "stand (pins), but the layout doesn't give them to Layout.pins_at"
-            ),
-        ):
-            ignoring_layout.draw(params, pdk)
-        # Nor does one that states other places than the parameters' own.
-        with self.assertRaisesRegex(
-            LayoutError, "restating_layout: the parameters state where the pins"
-        ):
-            restating_layout.draw(params, pdk)
         # A block states its pins in one field, which the framework finds by
         # its type.
         with self.assertRaisesRegex(

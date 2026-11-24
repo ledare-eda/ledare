@@ -895,8 +895,9 @@ count and a reason, in its exceptions file's `guideline_decline` under
 `redundant_cuts`. The parameter chooses the routing technique; the exceptions
 file accepts the guideline shortfall for sign-off review.
 
-The layout generator states them before the layout draws, as code that draws a
-layout itself states them:
+A procedural layout's host states them before the script draws, as a test that
+draws on a `Layout` itself states them; a stick diagram states its own instead,
+and refuses parameters that state any:
 
 ```python
 layout.state(single_cuts(("inn", "inp"), why="..."))

@@ -217,9 +217,8 @@ class DrawTest(unittest.TestCase):
     def test_the_parameters_single_cuts_are_stated(self) -> None:
         """A script's block states its single cuts in its parameters, which
         the host states before the script runs and the drawing states with
-        the rows' statements, as a layout generator states a Python
-        layout's: the cell records them, where a diagram's parameters that
-        state them are refused."""
+        the rows' statements: the cell records them, where a diagram's
+        parameters that state them are refused."""
         given = Stated(single_cuts=[SingleCuts(nets=["d"], why="narrow")])
         layout = _layout("transistor").draw(given, _gf180())
         self.assertEqual(

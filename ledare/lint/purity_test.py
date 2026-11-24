@@ -21,10 +21,11 @@ class PurityTest(unittest.TestCase):
         )
         self.assertEqual(check_source(source, "block.py"), [])
 
-    def test_the_routing_package_is_refused(self) -> None:
-        # Its Python is no block's: a procedural layout is a script, and a
-        # diagram is data.
+    def test_the_layout_modules_are_refused(self) -> None:
+        # Their Python is no block's: a block's layout is its stick diagram,
+        # data, or its procedural layout, a script, never Python.
         for source in (
+            "from ledare.layout.layout import Layout\n",
             "from ledare.layout.routing import lower\n",
             "import ledare.layout.routing\n",
             "from ledare.layout.routing.lowering import os\n",

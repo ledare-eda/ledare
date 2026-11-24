@@ -25,8 +25,8 @@ FIXTURE_TAP_DISTANCE_NM = {"sky130A": 15_000}
 
 def at_tap_distance(pdk: pdk_lib.Pdk, distance_nm: int) -> pdk_lib.Pdk:
     """A copy of `pdk` whose tap distance is `distance_nm` at every step of
-    every class's rules: a PDK of the same name, whose cells a layout
-    generator draws and caches as its own. Raises ValueError where the
+    every class's rules: a PDK of the same name, whose cells a layout draws
+    and caches as its own. Raises ValueError where the
     descriptor doesn't answer the hazard by its figures."""
     descriptor = pdk_pb2.Pdk()
     descriptor.CopyFrom(pdk.descriptor)
@@ -43,8 +43,8 @@ def fixture_pdk(name: str) -> pdk_lib.Pdk:
     """PDK `name` as a fixture whose subject isn't the tap distance draws it
     where the descriptor's figure would refuse it: at
     `FIXTURE_TAP_DISTANCE_NM`, or as `pdk.load` gives it. One object a
-    name, as `pdk.load` gives, so that a layout generator's cache serves a
-    test's cases alike."""
+    name, as `pdk.load` gives, so that a layout's cache serves a test's
+    cases alike."""
     pdk = pdk_lib.load(name)
     distance = FIXTURE_TAP_DISTANCE_NM.get(name)
     return pdk if distance is None else at_tap_distance(pdk, distance)

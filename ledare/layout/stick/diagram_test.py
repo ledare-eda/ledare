@@ -49,6 +49,7 @@ source, which copies no block, and its diagram's copy
 from __future__ import annotations
 
 import argparse
+import copy
 import sys
 import tempfile
 import unittest
@@ -482,10 +483,7 @@ class DrawTest(unittest.TestCase):
         (snapshot, *_), _ = lowering.call_args
         self.assertEqual(snapshot.abutting, frozenset({"top", "bottom"}))
         self.assertEqual(set(snapshot.pin_positions), {"d"})
-        self.assertEqual(
-            (layout._abutting, layout._positions, layout._pins_stated),
-            (frozenset(), {}, None),
-        )
+        self.assertEqual((layout._abutting, layout._positions), (frozenset(), {}))
         self.assertEqual(layout_state.state(layout), before)
 
     def test_a_failed_finish_leaves_the_layout_as_given(self) -> None:
@@ -556,8 +554,8 @@ class DrawTest(unittest.TestCase):
 
     def test_parameters_that_state_pins_in_two_fields_are_refused(self) -> None:
         """Parameters that state their pins' places in two fields are
-        refused before the rows are placed, as a layout generator refuses
-        them, rather than one field read and the other ignored: here the
+        refused before the rows are placed, as a procedural layout's are,
+        rather than one field read and the other ignored: here the
         first is empty, and the diagram places no pins."""
         given = TwicePinned(second=[EdgePin(port="d", at=nm(_PIN_NM))])
         with self.assertRaisesRegex(
@@ -678,6 +676,21 @@ class DrawTest(unittest.TestCase):
         layout = _layout("transistor")
         pdk = _gf180()
         self.assertIs(layout(_DRAWN, pdk), layout(_DRAWN, pdk))
+
+    def test_a_copy_of_a_descriptor_is_given_a_cell_of_its_own(self) -> None:
+        """The cache keys a cell by the Pdk's identity, not by its name nor
+        by its descriptor's contents: a copy of the descriptor, as a test
+        draws with at another figure (taps/tap_distance_testing.py), is a
+        PDK of its own, never given the cell drawn on the PDK that it
+        copies, though here it draws the same shapes."""
+        layout = _layout("transistor")
+        pdk = _gf180()
+        copied = Pdk(copy.deepcopy(pdk.descriptor))
+        cell = layout(_DRAWN, pdk)
+        drawn_on_copy = layout(_DRAWN, copied)
+        self.assertIsNot(drawn_on_copy, cell)
+        self.assertIs(layout(_DRAWN, copied), drawn_on_copy)
+        self.assertEqual(drawn_on_copy.fingerprint(), cell.fingerprint())
 
 
 class LocatedTest(unittest.TestCase):

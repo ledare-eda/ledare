@@ -1,28 +1,22 @@
 # Layout
 
-A block's layout generator draws its layout with a `Layout`, which holds the
-block's schematic: sizes come from the schematic, every shape carries the net it
-belongs to, and `finish` checks the connections before DRC and LVS run. The
-result is a `Cell`: data (`ledare/layout/cell.proto`), which the framework
-writes to GDS.
+A block's layout is drawn on a `Layout`, which holds the block's schematic:
+sizes come from the schematic, every shape carries the net it belongs to, and
+`finish` checks the connections before DRC and LVS run. The result is a `Cell`:
+data (`ledare/layout/cell.proto`), which the framework writes to GDS.
 
-A block's layout is one of three kinds, which its BUILD names: a stick diagram,
+A block's layout is one of two kinds, which its BUILD names: a stick diagram,
 `layout = "<block>.stk"`, a text of a block's rows and routing, which may place
-its children as cells in rows; a procedural layout,
+its children as cells in rows; or a procedural layout,
 `layout = "<block>.stk.star"`, a script that builds the same IR by a program,
-for what a diagram can't state; or a layout generator in Python, `layout_py`,
-which draws with `Layout`'s own words, for a block that places other blocks
-where no diagram does yet, or draws passives or shapes directly. The framework's
-build actions draw a diagram or a script, with a `Layout` of their own. A
-diagram's and a script's routing is the routing IR, which
-[the lowering](lowering.md) sizes and places; a Python layout may also draw its
-connections directly, by `route`, `via` and `add`, outside the IR. A leaf
-block's Python layout places its transistors in named rows
-(`layout.place_rows`), or in frames of rows side by side
-(`layout.place_frames`), as the drawing step does for a diagram or a script; the
-inverter's diagram (`blocks/inverter/inverter.stk`) is the example that
+for what a diagram can't state. No layout is Python. The framework's build
+actions draw a diagram or a script, with a `Layout` of their own, placing its
+transistors in named rows (`layout.place_rows`), or in frames of rows side by
+side (`layout.place_frames`); its routing is the routing IR, which
+[the lowering](lowering.md) sizes and places. The inverter's diagram
+(`blocks/inverter/inverter.stk`) is the example that
 [writing_a_block.md](writing_a_block.md#layout) walks through. The ways to draw,
-of which a Python layout mixes `Layout`'s:
+of which Ledare's tests also use `Layout`'s own words directly:
 
 |  | For | How |
 | -- | -- | -- |
@@ -30,8 +24,8 @@ of which a Python layout mixes `Layout`'s:
 | `layout.place_rows` or `place_frames`, then the routing's `lower` (`ledare.layout.routing`) | Not a block's: the framework's build actions, which draw a diagram or a script so, and Ledare's tests. Block code may not import `ledare.layout.routing` ([blocks.md, Strict scope](decisions/blocks.md#all-blocks)); a block draws its transistors' rows, and resistors and capacitors among them or alone, from a stick diagram, or from a procedural layout where a diagram can't state its routing (the rows above and below) | Rows placed from named declarations ([Rows](#rows)), with explicit orientations, and gaps normally `auto`, which the lowering widens to the room that the routing needs ([Gaps between rows](#gaps-between-rows)); rows of resistors and of a capacitor among them (`resistors("R1 \| R2", name="loads")`, `capacitors("CC", name="cc", contacts="left")`); frames of such rows side by side, aligned at their top or bottom rows or at named rows' rails, the gaps between them `auto` too unless stated (`frame`, [Frames side by side](#frames-side-by-side)); the layout states the routing as the routing IR on the placed rows, which the lowering sizes and places ([lowering.md](lowering.md)) |
 | A procedural layout, which the block's BUILD names, `layout = "<block>.stk.star"` | The rows and routing of a block that a diagram can't state, as routes that the sizes choose between, its children placed as cells in rows among them, with no Python of the block's | A Starlark script ([procedural_layouts.md](procedural_layouts.md)) declares the rows with Stick's words, places them, reads them and the PDK's rules, and states the routing IR; the framework's build actions evaluate it and draw it as they draw a diagram's. Ledare's fixtures (`//ledare/tests/script_layout_test:drawn`, and `paired`, which places it twice) draw so |
 | `layout.cell.place`, given a child's cell (`layout.children.cell`) | A child's drawn cell placed in Python, as Ledare's tests place one; a block made of blocks places them in its diagram's or its script's rows of cells (above) | Places the cell at the origin, to be moved with `move`, `place` and `orient`; the parent's own wires, vias and pins join it ([Blocks of blocks](#blocks-of-blocks)) |
-| `layout.resistors`, `layout.capacitor` | PDK resistors and MIM capacitors that no row of `place_rows` draws | Drawn at their sizes; placed and wired by the generator |
-| `layout.add`, `via`, `wire`, `column`, `route`, `pin` | Anything else: arrays, special wiring | Rectangles on named layers, in nm |
+| `layout.resistors`, `layout.capacitor` | PDK resistors and MIM capacitors that no row of `place_rows` draws, in Ledare's tests | Drawn at their sizes; placed and wired by the test |
+| `layout.add`, `via`, `wire`, `column`, `route`, `pin` | Anything else, in Ledare's tests: arrays, special wiring | Rectangles on named layers, in nm |
 
 [layout_coverage.md](layout_coverage.md) sets the analog layout techniques that
 designers use (common centroid, dummies, guard rings, ...) against what these
@@ -58,18 +52,16 @@ ledare_block(
 )
 ```
 
-A block's layout is its diagram, its procedural layout
-([procedural_layouts.md](procedural_layouts.md)) or Python (`layout_py`), one of
-them: a block with `layout` and `layout_py` fails to build, saying why. A block
-that needs Python beside its diagram, passives, other direct drawing, or routing
-lowered together with the diagram's, stays on `layout_py` until Stick or a
-script can say it ([decisions/blocks.md](decisions/blocks.md#all-blocks), "A
-block's layout is its stick diagram, its procedural layout or Python, one of
-them: ..."). The layers that a block leaves open for its parents, its diagram or
-its script states, with `leave_open` ([Fill](#fill)).
+A block's layout is its diagram or its procedural layout
+([procedural_layouts.md](procedural_layouts.md)), one of them, never Python. A
+block draws only what Stick or a script can say; what neither can is a gap of
+theirs to close ([decisions/blocks.md](decisions/blocks.md#all-blocks), "A
+block's layout is its stick diagram or its procedural layout, one of them:
+..."). The layers that a block leaves open for its parents, its diagram or its
+script states, with `leave_open` ([Fill](#fill)).
 
-A diagram places the blocks that its BUILD names in `children`, as a Python
-parent's BUILD names them, in rows of cells, `cells("X1 X2")`
+A diagram places the blocks that its BUILD names in `children`, in rows of
+cells, `cells("X1 X2")`
 ([stick_format.md, Rows of cells](stick_format.md#rows-of-cells)): each instance
 as the cell that its block's own layout action drew, found by its module's name,
 never drawn again. Its tracks lie over a cell on the layers that the child
@@ -164,8 +156,8 @@ its own for each of its subcells ([Subcells](#subcells))
    a copy of each passed pin's metal drawn and pinned as its port, each meet's
    pins checked touching on the drawn cell, refused at the meet's line where
    they don't, and each fill exclusion stated as `Layout.exclude_fill`; the
-   layout finished, and the files written that a Python layout's action writes,
-   which the block's checks, golden, tables and parents read.
+   layout finished, and the files written that every layout action writes, which
+   the block's checks, golden, tables and parents read.
 
 `bazel build :<block>_<pdk>_stick` shows what the first three wrote, the
 expansion as text too (`<block>_<pdk>_stick_expanded.txt`), and
@@ -261,13 +253,13 @@ bazel run //blocks/mirror_bank:mirror_bank_stick_edit -- --in-place merge t_a t_
 ```
 
 `//ledare/tests/stick_block_test:drawn` is a block of Ledare's own drawn so, one
-transistor below its tap, with a variant, a Python parent that places it, and a
-sweep; the mirror bank (`blocks/mirror_bank/mirror_bank.stk`) is the first real
-block drawn so, the current DAC (`blocks/current_dac/current_dac.stk`) the
-second, the current mirror (`blocks/current_mirror/current_mirror.stk`) the
-first whose diagram was written at its port, the Miller OTA
-(`blocks/miller_ota/miller_ota.stk`) draws a frame per variant so, three on
-gf180mcuD and two on sky130A, and the buck stage
+transistor below its tap, with a variant, a diagram parent that places it,
+`parent_drawn`, and a sweep; the mirror bank
+(`blocks/mirror_bank/mirror_bank.stk`) is the first real block drawn so, the
+current DAC (`blocks/current_dac/current_dac.stk`) the second, the current
+mirror (`blocks/current_mirror/current_mirror.stk`) the first whose diagram was
+written at its port, the Miller OTA (`blocks/miller_ota/miller_ota.stk`) draws a
+frame per variant so, three on gf180mcuD and two on sky130A, and the buck stage
 (`blocks/buck_stage/buck_stage.stk`) draws its guard rings so, a second one on
 gf180mcuD where its parameters ask, and the power switch
 (`blocks/power_switch/power_switch.stk`) its substrate's tie, a rail of a ground
@@ -1359,10 +1351,10 @@ A block's layout places its children in a row of cells of its stick diagram, as
 the buffer does
 ([stick_format.md, Rows of cells](stick_format.md#rows-of-cells)), or of its
 procedural layout, as Ledare's fixture `paired` does
-([procedural_layouts.md, Rows of cells](procedural_layouts.md#rows-of-cells)). A
-layout in Python that places a child's cell, as some of Ledare's tests do,
-places the cell that the child's own layout drew with `Cell.place`, and joins it
-with wires, vias and pins of its own (`wire`, `via`, `pin`):
+([procedural_layouts.md, Rows of cells](procedural_layouts.md#rows-of-cells)).
+One of Ledare's tests that draws on a `Layout` itself places the cell that the
+child's own layout drew with `Cell.place`, and joins it with wires, vias and
+pins of its own (`wire`, `via`, `pin`):
 
 ```python
 x1 = layout.cell.place(
@@ -1379,16 +1371,16 @@ x1.move(0, 2000)
   a parent's layout action the cells that its children's own layout actions
   drew, from the targets that it names in `children`; a tool or a test that
   draws a parent in its process, at sizes that no target declares, draws the
-  children first with their own layout generators and gives their cells to it,
-  as `child_cells.draw(buffer, p, pdk, [inverter])` does, `buffer` and
-  `inverter` their diagrams' layouts (`DiagramLayout`), which a diagram parent
-  is given as a Python parent is, and a script parent too (`ScriptLayout`); a
-  sweep and a golden test that draws in its process draw them so with the
-  layouts of the children that the block's target declares, and theirs
-  (`--child-layout`). The matching check draws none: it reads the cells that the
-  children's layout actions drew. An instance whose cells aren't given fails,
-  naming the instance and the fix. A layout drawn on trial, to see what fits, is
-  given the same: `Layout(layout.schematic, layout.pdk, layout.children)`.
+  children first with their own layouts and gives their cells to it, as
+  `child_cells.draw(buffer, p, pdk, [inverter])` does, `buffer` and `inverter`
+  their diagrams' layouts (`DiagramLayout`), as a script parent is given them
+  too (`ScriptLayout`); a sweep and a golden test that draws in its process draw
+  them so with the layouts of the children that the block's target declares, and
+  theirs (`--child-layout`). The matching check draws none: it reads the cells
+  that the children's layout actions drew. An instance whose cells aren't given
+  fails, naming the instance and the fix. A layout drawn on trial, to see what
+  fits, is given the same:
+  `Layout(layout.schematic, layout.pdk, layout.children)`.
 
 `finish` checks that each instance of the schematic is placed once, by a row of
 cells or by `Cell.place`, naming those that aren't. A cell placed in another is
@@ -1470,9 +1462,14 @@ DAC comparator").
 
 ## Resistors and capacitors
 
+A block draws its resistors and capacitors in rows of its diagram or its script
+([Rows of resistors and of a capacitor](#rows-of-resistors-and-of-a-capacitor);
+[stick_format.md, Passive rows](stick_format.md#passive-rows)). Ledare's tests
+also draw them directly on a `Layout` of the schematic, as here a resistor and a
+capacitor of an RC filter, joined to columns of their nets:
+
 ```python
-@layout(schematic=rc)
-def rc_layout(p: RcParameters, layout: Layout) -> None:
+def rc_layout(layout: Layout) -> None:
     r = layout.resistors("R")
     pitch = layout.column_pitch()
     x_a = layout.tech.snap_up(r.bbox.x1 + r.clearance + pitch // 2)

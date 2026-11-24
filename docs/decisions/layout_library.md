@@ -417,7 +417,7 @@ sharding (changes the inventory rather than partitioning it).
 
 **Ledare draws layouts itself, and layouts are data.** A layout is a cell of
 rectangles on named layers, each with the net it belongs to, in integer
-nanometers (`ledare/layout/cell.proto`); generators build cells with
+nanometers (`ledare/layout/cell.proto`); the drawing steps build cells with
 `ledare.layout.layout`, and the framework writes them to GDS with gdstk.
 Primitives (contacts, vias, transistor rows, taps) are drawn from rules in the
 PDK's descriptor. A parent is given the cells of the blocks that it places as
@@ -1866,23 +1866,24 @@ and in another package only if the block exposes them (schematics.md, "A variant
 states its parameters as what differs from its block's, ..."). The lowering puts
 the boundary of each stated port's exported wire there, as a constraint of the
 block's own solve, and `finish` checks from the drawn cell that a pin of each
-stated port is centred there along its edge (`pinning.misplaced`). Drawing a
-block from parameters that state pins fails unless its layout passes them to
-`pins_at` (`LayoutGenerator.draw`), so that a layout of the block that can't
-place them refuses them rather than ignoring them. The parent places the
-children, the cells that their own layouts drew, which it is given as data ("A
-placed block's cell is the one that its own layout drew, ..."), moving and
-mirroring them, so that their pins meet, by abutment where they line up, or
-draws a short route of its own where they don't; it solves only its own routing,
-with the children fixed, as the DAC and the comparator compose
-(blocks/dac_comparator). *Rejected:* solving across the hierarchy, the parent
-choosing where a child's pins go and the child laid out for it (a cell would no
-longer be drawn once from its own parameters, its own tests wouldn't check the
-cell that a parent places, and a solve over a whole hierarchy grows with it);
-places in the schematic, as edges are (where a parent joins a port is intent;
-where along the edge its pin stands is the layout's technique, which a variant
-may choose otherwise); a place for every port of every block (most blocks have
-one consumer, whose parent can place them as they are).
+stated port is centred there along its edge (`pinning.misplaced`). A diagram's
+and a script's drawing state the parameters' places by `pins_at`, and refuse
+parameters that state them in two fields (stick/diagram.py, `stated_pins`), so
+that a layout of the block that can't place them refuses them rather than
+ignoring them. The parent places the children, the cells that their own layouts
+drew, which it is given as data ("A placed block's cell is the one that its own
+layout drew, ..."), moving and mirroring them, so that their pins meet, by
+abutment where they line up, or draws a short route of its own where they don't;
+it solves only its own routing, with the children fixed, as the DAC and the
+comparator compose (blocks/dac_comparator). *Rejected:* solving across the
+hierarchy, the parent choosing where a child's pins go and the child laid out
+for it (a cell would no longer be drawn once from its own parameters, its own
+tests wouldn't check the cell that a parent places, and a solve over a whole
+hierarchy grows with it); places in the schematic, as edges are (where a parent
+joins a port is intent; where along the edge its pin stands is the layout's
+technique, which a variant may choose otherwise); a place for every port of
+every block (most blocks have one consumer, whose parent can place them as they
+are).
 
 **A cell states that it abuts its neighbours, and then keeps a margin from those
 edges.** Two cells placed edge to edge keep the rules' spacing across the edge

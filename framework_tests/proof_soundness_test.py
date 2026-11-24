@@ -29,7 +29,7 @@ metal's and the relaxed space where no `least_spaces` statement covers the
 two (`connectivity.unspaced`): a perturbed layout with narrower or nearer
 metal or such cuts fails the test whatever today's rule draws.
 
-    proof_soundness_test --layout=module:generator|stick:...
+    proof_soundness_test --layout=<stick:... or script:...>
                          --parameters-file=<pdk>=<rlocation> ...
                          [--changes=<change> ...] [@<rlocation>]
 
@@ -223,7 +223,9 @@ def unsound(
 def main(argv: Sequence[str]) -> int:
     p = argparse.ArgumentParser()
     p.add_argument(
-        "--layout", required=True, help="module:generator, or a diagram's stick:..."
+        "--layout",
+        required=True,
+        help="the layout's reference, a diagram's stick:... or a script's script:...",
     )
     p.add_argument(
         "--parameters-file",

@@ -27,29 +27,31 @@ chose it, and a default would decide what the block's author didn't. *Rejected:*
 automatic device placement (hides the author's arrangement); placing each device
 in code (fragile when sizes change); a default turning (above).
 
-**Blocks write their rows in Python.**
-`row("M5 M6 | M6 M5", name="pair", sd="down")` is a row of transistors, device
-names left to right and `|` the axis, and `tap("vdd", name="top")` a row of
-taps, which `place_rows` and `frame` take from the top down. Names and options
-are plain Python, which every engineer and agent reads without docs; only the
-row string has a syntax of its own. A technique is a Python function that
-returns rows, which a block puts among its own with `*`. *Rejected:* a text
-notation, a line per row (the rows engine's first input, which `rows/testing.py`
-still reads for the tests' corpora: a language to learn, with a parser to keep
-and no editor or type checker that knows it); S-expressions (still a language
-and a parser); a builder object (`b.tap("vdd")`: state, so a helper can't return
-rows for a block to put among its own); a row's options in its string (the text
-notation's keywords again). A block's stick diagram writes its rows as text too,
-`pair := row("M5 M6 | M6 M5", sd = "down")`, but not in a notation of its own:
-in Python's expression syntax, read by Ruff's parser and typed and checked by
-Stick's front end, which is the type checker that knows it, with the same row
-string and options (routing.md, "A stick diagram is written in Python's
-expression syntax with none of Python's meaning, ..."). A procedural layout
-writes them with Stick's words, a call each, its name first,
+**A block writes its rows in its stick diagram or its procedural layout, a call
+a row, of which only the row string has a syntax of its own.** A diagram writes
+`pair := row("M5 M6 | M6 M5", sd = "down")`, a row of transistors, device names
+left to right and `|` the axis, and `rail("vdd")` a row of taps, in Python's
+expression syntax, read by Ruff's parser and typed and checked by Stick's front
+end, which is the type checker that knows it (routing.md, "A stick diagram is
+written in Python's expression syntax with none of Python's meaning, ..."). A
+procedural layout writes them with Stick's words, a call each, its name first,
 `row("pair", "M5 M6 | M6 M5", sd = "down")`, which `place_rows([...])` takes
 from the top down, made and checked by the rows' crate as a diagram's are
 (routing.md, "Where a script and a stick diagram say the same thing they share
-words and write the same IR; ...").
+words and write the same IR; ..."). Names and options are keyword arguments,
+which every engineer and agent reads without docs. No block writes its rows in
+Python, as no block's layout is Python (blocks.md, "A block's layout is its
+stick diagram or its procedural layout, one of them: ..."); Ledare's tests write
+rows on `Layout` with the same row string,
+`row("M5 M6 | M6 M5", name="pair", sd="down")` and `tap("vdd", name="top")`,
+which `place_rows` and `frame` take from the top down, and a technique of theirs
+is a Python function that returns rows, which a test puts among its own with
+`*`. *Rejected:* a text notation, a line per row (the rows engine's first input,
+which `rows/testing.py` still reads for the tests' corpora: a language to learn,
+with a parser to keep and no editor or type checker that knows it);
+S-expressions (still a language and a parser); a builder object (`b.tap("vdd")`:
+state, so a helper can't return rows to put among others); a row's options in
+its string (the text notation's keywords again).
 
 **A row's axis mirrors the schematic's pairs.** The pairs and the `|` of a
 mirrored row say the same thing twice, so `Layout.place_rows` and `place_frames`
@@ -582,11 +584,12 @@ around a device: a single tap is to be avoided, taps along one side (layout b)
 are better, along two (c) better still, and a ring (d) best. The rows' tap rows
 above and below a row are layout c; a ring closes them. The ring is the block's
 choice, as DFM.9's row in the index says, so it is a statement of the block's, a
-technique function that returns rows for the block to put among its own with `*`
-("Blocks write their rows in Python."), which states its two taps the ring's
-(`Taps.ring`); the rows between them are the rows that it surrounds, which
-`NativeRows.rings` gives with the columns as placed, for a check or a later step
-to read (G7, the forward-biased diffusions that rings surround).
+technique function that returns rows to put among others with `*` ("A block
+writes its rows in its stick diagram or its procedural layout, ..."), which
+states its two taps the ring's (`Taps.ring`); the rows between them are the rows
+that it surrounds, which `NativeRows.rings` gives with the columns as placed,
+for a check or a later step to read (G7, the forward-biased diffusions that
+rings surround).
 
 - **Where the columns stand.** `rings::of` places each column, a tap row turned
   upright (`mos::tap_column`), of its top tap's rows of contacts and rail

@@ -26,12 +26,9 @@ what a diagram can't say; it doesn't have a diagram's conveniences, tracks,
 columns, joins and symmetry statements, and states the graph that they expand to
 in the IR's own words, at more length. A block that places other blocks is drawn
 from a diagram or a script, either of which places them in rows of cells
-([Rows of cells](#rows-of-cells)), as the buffer's diagram does; where neither
-can, and for a block that draws passives or shapes directly, it is drawn in
-Python (`layout_py`), by `Layout`'s direct drawing: `Cell.place` places a
-child's cell, which the layout joins with wires, vias and pins of its own
-([layout.md, Blocks of blocks](layout.md#blocks-of-blocks)), and `resistors` and
-`capacitor` draw its passives.
+([Rows of cells](#rows-of-cells)), as the buffer's diagram does, and a block
+draws its passives in rows of either. No layout is Python: what neither can say
+is a gap of theirs to close.
 
 ## The file and its BUILD
 
@@ -57,14 +54,13 @@ ledare_block(
 )
 ```
 
-A block's layout is its diagram, its script or Python, one of them: a block
-whose BUILD names a script beside `layout_py` fails to build, saying why. A
-script that places other blocks names them in `children`, as a diagram's block
-does, and the build gives their cells to both its actions. The build gathers the
-descriptor set of the protos of the block's code
-(`name_parameters_descriptors`), by which the host reads the parameters, so the
-BUILD names the script alone. A variant of the block (`ledare_variant`) draws
-with the block's script at its own parameters.
+A block's layout is its diagram or its script, one of them: a block whose BUILD
+names both fails to build, saying why. A script that places other blocks names
+them in `children`, as a diagram's block does, and the build gives their cells
+to both its actions. The build gathers the descriptor set of the protos of the
+block's code (`name_parameters_descriptors`), by which the host reads the
+parameters, so the BUILD names the script alone. A variant of the block
+(`ledare_variant`) draws with the block's script at its own parameters.
 `//ledare/tests/script_layout_test:drawn` is Ledare's own fixture: a matched
 pair over its tap, on both PDKs, with a variant, a parent drawn from its stick
 diagram that places it as a row of cells, `placing`, two parents drawn from
@@ -1066,12 +1062,12 @@ a via whose image under an `image`, the graph's correspondence of two vias, no
 `at` lists, and a via and its images whose end pads the statements release on
 unalike metals, every `no_end_pads` read. **Single cuts are the parameters':** a
 script's block states them in its parameters' one top-level repeated
-`ledare.SingleCuts` field, with their reasons, as a Python layout's do, and its
-exceptions file lists them in `guideline_decline` under `redundant_cuts`; the
-host states them, and the matched devices' least enclosures
-(`ledare.NoMatchedEnclosures`), before the script runs. Their `at` names vias of
-the routing, so a row's own contact's cut, which the rows draw, is stated by its
-net whole, every via of the net with it, as a diagram's is
+`ledare.SingleCuts` field, with their reasons, and its exceptions file lists
+them in `guideline_decline` under `redundant_cuts`; the host states them, and
+the matched devices' least enclosures (`ledare.NoMatchedEnclosures`), before the
+script runs. Their `at` names vias of the routing, so a row's own contact's cut,
+which the rows draw, is stated by its net whole, every via of the net with it,
+as a diagram's is
 ([stick_format.md, Stating a choice](stick_format.md#stating-a-choice)).
 **`same_metal` and `allow_unrelated_conductors` name a matched group** as a
 diagram's do
@@ -1188,8 +1184,8 @@ the plan finds none
 2. **the drawing** (`LedareLayout`), Stick's own step in its script mode, given
    the children's cells (`--child-cells`), places the rows again, states the
    statements, lowers the graph once, draws what the `Expanded` says of rows of
-   cells and finishes, and writes what a Python layout's action writes, which
-   the block's checks, golden, tables and parents read.
+   cells and finishes, and writes what a diagram's drawing writes, which the
+   block's checks, golden, tables and parents read.
 
 `bazel build :<block>_<pdk>_layout` draws it. A sweep, a standalone golden test
 or a parent's tool that draws the block at parameters that no target declares

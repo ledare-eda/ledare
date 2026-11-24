@@ -7,7 +7,7 @@ one thread before it imports this one; see docs/sweeps.md.
 
 Worker processes check variants, reusing each worker for several variants
 when --jobs is greater than one: the schematic's spec tests, then (with a
-layout generator) the layout, its matching, its electromigration, the
+layout) the layout, its matching, its electromigration, the
 checks that read the electromigration check's pool beside it, from the
 same simulations (`--pool-check`), and the sign-off checks of its cell and
 circuit, DRC, LVS, extraction and the spec tests on the extracted netlist;
@@ -272,8 +272,9 @@ class PoolCheck:
 @dataclass(frozen=True)
 class Block:
     """What a sweep needs to know about a block: references to its code, as
-    "module:attribute", and its parameter and requirement files and tools as
-    paths. A block without requirement files (`{}`) gives its spec none
+    "module:attribute", and to its layout, `stick:...` or `script:...`
+    (ledare/layout/references.py), and its parameter and requirement files
+    and tools as paths. A block without requirement files (`{}`) gives its spec none
     (see `Spec`). A parent's children on each process, and the other blocks
     that a block depends on, are as the children test takes them, from
     which the sweep finds the cells that no target declares (`undeclared`):
@@ -296,7 +297,7 @@ class Block:
     children: Mapping[str, Sequence[str]] = field(default_factory=dict)
     others: Sequence[str] = ()
     # The layouts of its children's targets, at any depth, each
-    # "<path>|module:attribute" (child_cells.child_layouts), which draw, in
+    # "<path>|<stick:... or script:...>" (child_cells.child_layouts), which draw, in
     # the sweep's process, the cells of the blocks that a variant places,
     # at the variant's parameters, which no target need declare, as the
     # build gives a layout action the cells that its children's own actions
@@ -1781,9 +1782,9 @@ def jobs_and_workers(
 
 
 def layout_of(reference: str, generator: Generator[Message]) -> Drawer:
-    """The layout that `reference` names, a layout generator of Python's,
-    "module:attribute", or a block's stick diagram, its files in the
-    runfiles (ledare/layout/references.py), after checking that it lays
+    """The layout that `reference` names, a block's stick diagram or
+    procedural layout, its files in the runfiles
+    (ledare/layout/references.py), after checking that it lays
     out the block's schematic, `generator`, so that a spec measures the
     layout of the block that it checks."""
     layout = references.resolve(reference, _runfile)
@@ -1883,7 +1884,7 @@ def parser() -> argparse.ArgumentParser:
         action="append",
         default=[],
         dest="child_layouts",
-        help="<path>|module:layout_generator",
+        help="<path>|<the child's layout's reference, stick:... or script:...>",
     )
     parser.add_argument("--magic")
     parser.add_argument("--netgen")

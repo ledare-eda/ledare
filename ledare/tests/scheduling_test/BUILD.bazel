@@ -167,8 +167,8 @@ check_arguments_test(
     target_under_test = ":scheduled_sweep_arguments",
 )
 
-# What reads a layout generator of a block without one fails to build,
-# naming the block: its layout, and its sweep given the tools that check
+# What reads the layout of a block without one fails to build, naming the
+# block: its layout, and its sweep given the tools that check
 # one, which the macros make only for a block with a layout.
 block_layout(
     name = "no_layout_layout",
@@ -184,7 +184,7 @@ block_layout(
 
 fails_to_build_test(
     name = "no_layout_test",
-    message = "//ledare/tests/scheduling_test:scheduled has no layout generator, so it has no layout to draw or check",
+    message = "//ledare/tests/scheduling_test:scheduled has no layout, a stick diagram or a procedural layout, to draw or check",
     target_under_test = ":no_layout_layout",
 )
 
@@ -199,7 +199,7 @@ rules_for_tests.sweep_arguments(
 
 fails_to_build_test(
     name = "no_layout_sweep_test",
-    message = "//ledare/tests/scheduling_test:scheduled has no layout generator, so it has no layout to draw or check",
+    message = "//ledare/tests/scheduling_test:scheduled has no layout, a stick diagram or a procedural layout, to draw or check",
     target_under_test = ":no_layout_sweep_arguments",
 )
 

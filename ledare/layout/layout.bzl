@@ -1,8 +1,9 @@
 """A block's layout on a process, and what checks it: rules that read the
 block's LedareBlockInfo.
 
-`name_<pdk>_layout` draws the layout with the block's layout generator from
-its parameters on the process, all of which it reads from the block's `name`
+`name_<pdk>_layout` draws the layout from the block's stick diagram or its
+procedural layout at its parameters on the process, all of which it reads
+from the block's `name`
 (decisions/verification.md, "A block's layout, LVS and extraction are rules
 that read its LedareBlockInfo, ..."). The rules that check it, LVS and
 extraction, and `name_<pdk>_gds`, which gives its GDS to other packages, read
@@ -669,8 +670,8 @@ def _stick_actions(ctx, info, pdk, made):
     placed = ["--declarations=" + declarations.path, "--statements=" + statements.path]
     ctx.actions.run(
         # A program of Rust's, place_rows (ledare/layout/rows/place_rows.rs),
-        # which runs no Python: an edit of the layout's Python places no
-        # rows again.
+        # which runs no Python: an edit of Ledare's Python places no rows
+        # again.
         executable = place_rows,
         arguments = rows_variant + [
             # Named, never read: its name is in what a refusal says, beside
@@ -716,7 +717,8 @@ def _stick_actions(ctx, info, pdk, made):
         # it.
         inputs = [source, declarations, statements, rows, expanded, parts, levels[0].cells] + variant + cells,
         outputs = [made.gds, made.cells, made.drawing, ctx.outputs.spice, ctx.outputs.circuit, choices],
-        # With the PATH that genrules have, as a Python layout's action.
+        # With the PATH that genrules have, in which the tools' wrappers
+        # find bash.
         use_default_shell_env = True,
         mnemonic = "LedareLayout",
         progress_message = "Drawing the layout of %{label} from its stick diagram",
@@ -880,7 +882,8 @@ def _script_actions(ctx, info, pdk, made):
         # and every subcell's cells, so that every subcell's chain runs.
         inputs = [declarations, statements, rows, expanded, parts, levels[0].cells] + variant + cells,
         outputs = [made.gds, made.cells, made.drawing, ctx.outputs.spice, ctx.outputs.circuit],
-        # With the PATH that genrules have, as a Python layout's action.
+        # With the PATH that genrules have, in which the tools' wrappers
+        # find bash.
         use_default_shell_env = True,
         mnemonic = "LedareLayout",
         progress_message = "Drawing the layout of %{label} from its procedural layout",
@@ -916,14 +919,6 @@ def _block_layout_impl(ctx):
         )
     stick, choices = _stick_actions(ctx, info, pdk, made) if info.diagram else ([], [])
     script = _script_actions(ctx, info, pdk, made) if info.layout_script else []
-
-    # A parent's children, as the cells that their own layout actions drew,
-    # which it places rather than drawing them (child_cells.py): each by its
-    # field, its target, its schematic generator and its parameters, which
-    # find its cells (`_python_action`), or, for a diagram's rows of cells,
-    # by its module alone (`_stick_actions`, `_script_actions`).
-    if not info.diagram and not info.layout_script:
-        _python_action(ctx, info, pdk, parameters_file, made)
     if info.layout_edit:
         _edit_action(ctx, info, pdk, parameters_file, made, edited)
     _fill(ctx, pdk, drawn)
@@ -952,38 +947,6 @@ def _block_layout_impl(ctx):
             spice = ctx.outputs.spice,
         ),
     ]
-
-def _python_action(ctx, info, pdk, parameters_file, made):
-    """The action that draws a block's layout with its layout generator."""
-    children = []
-    child_files = []
-    for field, child, cells in _children_cells(info, pdk):
-        children += [
-            "--child=%s|%s|%s|%s" % (field, child.block, child.generator, child.parameters_files[pdk].path),
-            "--child-cells=%s|%s" % (field, cells.path),
-        ]
-        child_files += [child.parameters_files[pdk], cells]
-    ctx.actions.run(
-        executable = info.layout_generator,
-        arguments = [
-            "--layout=" + info.layout,
-            "--parameters-file=" + parameters_file.path,
-            "--pdk=" + pdk,
-            "--block=" + info.block,
-            "--gds=" + made.gds.path,
-            "--cells=" + made.cells.path,
-            "--drawing=" + made.drawing.path,
-            "--spice=" + ctx.outputs.spice.path,
-            "--circuit=" + ctx.outputs.circuit.path,
-        ] + children,
-        inputs = [parameters_file] + child_files,
-        outputs = [made.gds, made.cells, made.drawing, ctx.outputs.spice, ctx.outputs.circuit],
-        # With the PATH that genrules have, in which the tools' wrappers
-        # find bash.
-        use_default_shell_env = True,
-        mnemonic = "LedareLayout",
-        progress_message = "Drawing the layout of %{label}",
-    )
 
 def _edit_action(ctx, info, pdk, parameters_file, made, edited):
     """The action that runs a fixture's edit of what its layout drew.
@@ -1035,20 +998,18 @@ def _fill(ctx, pdk, drawn):
         progress_message = "Filling the layout of %{label} with its PDK's fill",
     )
 
-# The layout of `block` on `pdk`, `name_<pdk>_layout`, drawn by the block's
-# layout generator from its parameters there (ledare/layout/generate.py), or
-# by the framework's actions from its stick diagram (`_stick_actions`) or its
-# procedural layout (`_script_actions`),
-# all of which it reads from the block's LedareBlockInfo: its GDS, its cells,
-# its golden test's Drawing, LVS's netlist and its circuit. A parent's
-# layout actions, a Python layout's or a diagram's rows' step and drawing,
-# are given its children's cells, which their own layout actions drew, and
-# place them, never drawing them again: the LedareBlockInfo's `children`
-# has them. The GDS is the
-# drawn layout filled by a second action with the PDK's own fill, and its
-# box marked so that a chip's fill keeps off it
-# (layout/fill/fill_layout.py), which every
-# check reads. Its outputs are named by the macro that makes it, so that
+# The layout of `block` on `pdk`, `name_<pdk>_layout`, drawn at its
+# parameters there by the framework's actions from its stick diagram
+# (`_stick_actions`) or its procedural layout (`_script_actions`), all of
+# which it reads from the block's LedareBlockInfo: its GDS, its cells, its
+# golden test's Drawing, LVS's netlist and its circuit. A parent's layout
+# actions, a diagram's or a script's rows' step and drawing, are given its
+# children's cells, which their own layout actions drew, and place them by
+# their modules (child_cells.py), never drawing them again: the
+# LedareBlockInfo's `children` has them. The GDS is the drawn layout filled
+# by a second action with the PDK's own fill, and its box marked so that a
+# chip's fill keeps off it (layout/fill/fill_layout.py), which every check
+# reads. Its outputs are named by the macro that makes it, so that
 # other targets name them as files. A layout that can't be drawn or filled
 # fails its action, and with it every check that reads the layout.
 block_layout = rule(

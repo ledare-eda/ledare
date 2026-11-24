@@ -61,8 +61,7 @@ layout's `.stk.star`, among them), a script whose name without `.schi.star`
 isn't a module's name (a letter, then letters, digits and `_`, and no keyword of
 Python's, nor `ScriptGenerator` or the parameters' class, which the module
 imports), `parameters_type` without a script or a script without it, or a file
-of `srcs` or `layout_py_srcs` of the name that the build gives the script's
-Python module, `cdac.py`
+of `srcs` of the name that the build gives the script's Python module, `cdac.py`
 ([The Python that imports its generator](#the-python-that-imports-its-generator)).
 
 A parent names its children in `children`, as any parent does: the field of its
@@ -190,8 +189,8 @@ group properties' words.
   declarations, never in `Declarations`, `Package`, or `NetImages` and never as
   an input to the finish. Editing `symbol(...)` still reruns the front end, the
   finish (which reads the script text for diagnostics), and the generated Python
-  module (which embeds the script text, so Python layouts importing it rerun),
-  while `circuit.binpb` and `net_images.binpb` stay byte-identical so downstream
+  module (which embeds the script text, so Python importing it reruns), while
+  `circuit.binpb` and `net_images.binpb` stay byte-identical so downstream
   actions that depend only on the circuit or net images keep their cache
   entries.
 

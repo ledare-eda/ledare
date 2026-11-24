@@ -825,16 +825,16 @@ cycles centred on it, and a test of the type on the bench's fixture checks that
 under gradients, and with an offset 5 mV from zero, the decisions change within
 a microvolt of it (`strongarm_offsets_test.py`).
 
-The block needs a layout generator: the spec check reads the cells that the
-block's layout action drew and recognises their fingers (`fingers.py`), and
-after layout finds each extracted device in that cell, so the test runs on both
-netlists. Under a gradient the netlister writes the schematic's MOSFETs a finger
-at a time at their drawn places, each with a source at its gate for the
-threshold, or its instance multiplier scaled for the current factor, and shifts
-the extracted netlist's fingers alike. A block without a layout generator fails
-the test, saying so. A Monte Carlo sample under a gradient is the same sample as
-without one to first order: a device of several fingers written a finger at a
-time takes its fingers' random values, whose sum is the whole device's.
+The block needs a layout: the spec check reads the cells that the block's layout
+action drew and recognises their fingers (`fingers.py`), and after layout finds
+each extracted device in that cell, so the test runs on both netlists. Under a
+gradient the netlister writes the schematic's MOSFETs a finger at a time at
+their drawn places, each with a source at its gate for the threshold, or its
+instance multiplier scaled for the current factor, and shifts the extracted
+netlist's fingers alike. A block without a layout fails the test, saying so. A
+Monte Carlo sample under a gradient is the same sample as without one to first
+order: a device of several fingers written a finger at a time takes its fingers'
+random values, whose sum is the whole device's.
 
 ### What the block costs
 
@@ -853,15 +853,15 @@ its reason. [The blocks' table](../blocks/README.md#area-and-power) lists each
 block's limits and where they come from.
 
 - **Area.** `layout().width` and `layout().area` are the size of the layout that
-  the block's layout generator draws from its parameters: its cell's bounding
-  box, over every shape, pin and placed block, as a parent places it, in meters
-  and square meters. The spec check reads it from the cells that the block's
-  layout action (`:<block>_<pdk>_layout`) drew, when a test first asks, and it
-  is the same before and after layout, so a layout that outgrows its limit fails
-  the spec test before DRC and LVS run; a layout that can't be drawn fails its
-  layout action, and the spec checks fail to build. The double tail stands on
-  the capacitor array's top edge, so it is no wider than the array's column, and
-  no floorplan gives it more room than its cell had, with a quarter more
+  the block's layout draws from its parameters: its cell's bounding box, over
+  every shape, pin and placed block, as a parent places it, in meters and square
+  meters. The spec check reads it from the cells that the block's layout action
+  (`:<block>_<pdk>_layout`) drew, when a test first asks, and it is the same
+  before and after layout, so a layout that outgrows its limit fails the spec
+  test before DRC and LVS run; a layout that can't be drawn fails its layout
+  action, and the spec checks fail to build. The double tail stands on the
+  capacitor array's top edge, so it is no wider than the array's column, and no
+  floorplan gives it more room than its cell had, with a quarter more
   (`blocks/double_tail/double_tail.spec`):
 
   ```python
@@ -884,9 +884,9 @@ block's limits and where they come from.
   (`blocks/cdac/requirements/sar_adc.bzl`) is the comparators' `max_width` and
   the capacitor array's `min_width`, so that a narrower array can't leave the
   comparator a column that it no longer has. Datasheets and sweeps' tables give
-  the limits in µm and µm². A block without a layout generator has no layout to
-  measure, and no area limit until it has one: reading its size fails, and an
-  area test that it passed would claim nothing.
+  the limits in µm and µm². A block without a layout has none to measure, and no
+  area limit until it has one: reading its size fails, and an area test that it
+  passed would claim nothing.
 
 - **Power.** A bench measures it, and the spec bounds it with a fixed limit: the
   supply current where the block idles (the folded cascode's bench measures it
@@ -964,12 +964,11 @@ them in rows of cells, as the buffer and the DAC comparator do (see
 [Blocks of blocks](#blocks-of-blocks)), or from a script, whose rows of cells
 place them alike
 ([procedural_layouts.md, Rows of cells](procedural_layouts.md#rows-of-cells)). A
-block that draws passives or shapes directly draws from a layout generator in
-Python, a function from its parameters to its layout drawn with
-`ledare.layout.layout`, as the capacitor array does. A block's layout is one of
-these kinds ([decisions/blocks.md](decisions/blocks.md#all-blocks), "A block's
-layout is its stick diagram, its procedural layout or Python, one of them:
-..."). The inverter's diagram:
+block draws its resistors and capacitors in rows too, as the capacitor array's
+script does. A block's layout is one of these two kinds, never Python
+([decisions/blocks.md](decisions/blocks.md#all-blocks), "A block's layout is its
+stick diagram or its procedural layout, one of them: ..."). The inverter's
+diagram:
 
 ```python
 gf180 = pdk() == "gf180mcuD"
@@ -1216,17 +1215,11 @@ for the inverter.
 ([procedural_layouts.md](procedural_layouts.md#the-file-and-its-build)), and the
 block has no layout code
 ([layout.md, Drawing a block from its stick diagram](layout.md#drawing-a-block-from-its-stick-diagram)).
-A block whose layout is Python's names it with `layout_py` instead, which no
-block or fixture of Ledare's does any more, and which goes with Python layouts
-([proposals/layout_in_rust.md](proposals/layout_in_rust.md), step 1), and its
-code apart from the rest: `layout_py_srcs` are its files, the layout generator's
-module and any that only it imports, and `layout_deps` what only they import, as
-the routing pictures. The programs of the block's checks that draw nothing, as
-the spec checks' planners, depend on the rest alone (`:<block>_schematic`), so
-that an edit of the layout's code reruns none of them; a generator, bench or
-spec that imports the layout's code, or a library of `layout_deps`, fails its
-type check ([decisions/blocks.md](decisions/blocks.md), "A block's layout code
-is apart from its other code, ...").
+The programs of the block's checks that draw nothing, as the spec checks'
+planners, depend on `:<block>_schematic`, which carries none of what draws, so
+that an edit of the drawing reruns none of them
+([decisions/blocks.md](decisions/blocks.md), "A block's layout code is apart
+from its other code, ...").
 
 One of Ledare's own fixtures, under //ledare/tests, whose layout is its stick
 diagram, may also name `layout_edit`, a `ledare_layout_edit` of its own, a
@@ -1244,8 +1237,8 @@ code, a spec test per PDK (`:inverter_sky130A`, `:inverter_gf180mcuD`) and
 PDK's requirement file is checked against the message that the spec declares
 when it is built, `:inverter_sky130A_requirements`, so that a misspelled or
 missing field fails the build, and every target of the block reads that one.
-With a layout generator, the spec tests get it, for tests that measure the
-layout (`layout()`), and it also creates, per PDK, the layout
+With a layout, the spec tests get it, for tests that measure the layout
+(`layout()`), and it also creates, per PDK, the layout
 (`:inverter_sky130A_layout`, which builds `inverter_sky130A.gds`) and its DRC
 and LVS tests (`:inverter_sky130A_drc`, `:inverter_sky130A_lvs`), the netlist
 extracted from the layout with its wiring's capacitance and resistance
@@ -2032,12 +2025,9 @@ ledare_variant(
 )
 ```
 
-- **One layout generator.** The pictures of each choice are in the layout's
-  file, `<block>_layout.py`. A construction in Python long enough to read better
-  apart has a file of its own, `<block>_<name>_layout.py`, which the layout
-  imports and which imports nothing of the layout's: the layout places the rows
-  and gives them to it. A choice of the layout alone gives one circuit two
-  layouts, so no cell's hierarchy places both (above).
+- **One layout.** Each choice is in the layout's file, its diagram or its
+  script. A choice of the layout alone gives one circuit two layouts, so no
+  cell's hierarchy places both (above).
 - **What it leaves out.** A layout that nothing places needs its spec after
   layout, which judges what its routes cost, and every check of its layout. Its
   Monte Carlo and gradients take about a third of the solver actions of the
@@ -2230,9 +2220,7 @@ layout(
   rule's switch lies within the overlap, as a probe of the range, at 0.05 times
   the first's widths, found, and `buffer_layout_test` checks at the switch and
   within each side ([decisions/blocks.md](decisions/blocks.md), "The buffer's
-  layout is its stick diagram, ..."). A layout in Python that places a child's
-  cell places it with `Cell.place` and joins it with wires of its own (see
-  [layout.md, Blocks of blocks](layout.md#blocks-of-blocks)).
+  layout is its stick diagram, ...").
 - Blocks can also meet edge to edge, their pins joined by abutment: a block
   whose layout states where it abuts its neighbours (`abut(edge, ...)`) keeps
   its shapes from its edges but for its pins and rails there, and states where

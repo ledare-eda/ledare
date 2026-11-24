@@ -1301,9 +1301,8 @@ py_library(
 )
 
 # What draws a block's layout in a tool's or a test's process, from the
-# reference that the build gives: a layout generator of Python's, or a
-# block's stick diagram or procedural layout, drawn by the framework's
-# steps (references.py). Not for the checks' programs, which draw nothing:
+# reference that the build gives: a block's stick diagram or procedural
+# layout, drawn by the framework's steps (references.py). Not for the checks' programs, which draw nothing:
 # it carries the routing and the lowering's program.
 py_library(
     name = "references",
@@ -1471,10 +1470,6 @@ py_library(
         ":golden",
         ":layout",
         ":turned",
-        "//ledare:importing",
-        "//ledare:parameters",
-        "//ledare/pdk",
-        "//tools/python:protobuf",
     ],
 )
 
@@ -1581,36 +1576,36 @@ py_test(
     ],
 )
 
-# The layout action, and that the checks that read what it writes measure
-# what they would draw.
+# What a layout action writes (`generate.write`), and that the checks that
+# read it measure what they would draw: on the shared chain, and the
+# matching report on stick_block_test's `matched`, whose group the chain
+# lacks.
 py_test(
     name = "generate_test",
     size = "small",
     srcs = ["generate_test.py"],
-    data = ["testdata/generate_pair.txtpb"],
     deps = [
         ":block_golden",
         ":cell_py_pb2",
         ":cells",
-        ":generate",
         ":golden",
         ":golden_py_pb2",
-        ":inverter_case",
         ":layout",
         "//ledare:units",
-        "//ledare:units_py_pb2",
         "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout/routing:graph_texts",
+        "//ledare/layout/stick:diagram",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:gf180mcuD_signoff",
         "//ledare/pdk:sky130A_descriptor",
         "//ledare/pdk:sky130A_signoff",
-        "//ledare/schematic",
         "//ledare/signoff/matching",
         "//ledare/signoff/matching:matching_report_py_pb2",
         "//ledare/tests/chain_fixture:chain_fixture_py_pb2",
         "//ledare/tests/chain_fixture:testing",
+        "//ledare/tests/stick_block_test:drawn_py_pb2",
+        "//ledare/tests/stick_block_test:matched_parameters",
+        "//ledare/tests/stick_block_test:matched_testing",
         "//tools/python:protobuf",
     ],
 )
@@ -2602,7 +2597,6 @@ py_test(
         "//ledare/layout/stick/cases:case_drawing",
         "//ledare/layout/stick/cases:fixture_goldens",
         "//ledare/layout/taps",
-        "//ledare/layout/taps:tap_distance_testing",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:pdk_py_pb2",

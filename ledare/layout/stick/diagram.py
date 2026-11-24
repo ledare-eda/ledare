@@ -29,8 +29,8 @@ place:
    the expansion's statements, edges
    and pins stated, the graph lowered once, through routing/lowered.py,
    which runs the lowering's program, and the layout finished; the action
-   then writes what a Python layout's action writes
-   (ledare/layout/generate.py, `write`).
+   then writes what every layout action writes (ledare/layout/generate.py,
+   `write`).
 
 A diagram's subcells (stick_format.md, "Subcells") are drawn by chains of
 their own: the front end, given `Subcells`, writes each one's files, at its
@@ -564,7 +564,7 @@ def _pin(pin: Any) -> _Pin:
 def stated_pins(parameters: Message, block: str) -> list[_Pin]:
     """The pins' places that `parameters`, a message of the parameters'
     own pool, state, in their one top-level repeated `ledare.EdgePin`
-    field, found as a layout generator finds it (`parameters_pins_field`):
+    field, found by its type (`parameters_pins_field`):
     a LayoutError naming `block` for a message with two such fields, rather
     than one read and the other ignored. Each is its port and its place in nm,
     as the expansion writes the diagram's `pins_at`, so that `at { um: 1 }`
@@ -585,8 +585,8 @@ def draw(
     `native` it was expanded on, and the layout finished: the cell's
     abutting edges and its pins' places stated as `Layout.abut` and
     `Layout.pins_at`, which must be those that the parameters state, if
-    they state any, as `LayoutGenerator.draw` holds a Python layout's: the
-    same ports in the same order, at the same places in nm (`stated_pins`);
+    they state any: the same ports in the same order, at the same places in
+    nm (`stated_pins`);
     its statements stated; the graph lowered; and, once it is lowered,
     what the expansion says of the drawn cell (`mark`) and of its rows of
     cells' statements (`cells`).
@@ -1759,7 +1759,7 @@ def schematic_generator(reference: str) -> Generator[Any]:
 
 
 # The reference's prefix, by which ledare/layout/references.py tells a
-# diagram's layout from a layout generator's "module:attribute".
+# diagram's layout from a procedural layout's.
 PREFIX = "stick:"
 
 # The reference's fields, in its order; and the one that it carries only
@@ -1781,19 +1781,19 @@ _FIELDS = (
 @dataclass
 class DiagramLayout:
     """A block's layout drawn from its stick diagram in a tool's or a
-    test's process, as a layout generator of Python's draws one
-    (`child_cells.Drawer`): `schematic`, the block's schematic generator,
-    `diagram`, `programs` and the block's `subcell_depth`. It draws the
-    variant's files from the schematic and the parameters, runs the build's
-    steps on them, each subcell's chain and then the block's
-    (`drawn_with_subcells`), and finishes. A diagram that places blocks, in its rows of
-    cells, is given their cells, as a layout generator is
+    test's process (`child_cells.Drawer`): `schematic`, the block's
+    schematic generator, `diagram`, `programs` and the block's
+    `subcell_depth`. It draws the variant's files from the schematic and
+    the parameters, runs the build's steps on them, each subcell's chain
+    and then the block's (`drawn_with_subcells`), and finishes. A diagram
+    that places blocks, in its rows of cells, is given their cells
     (`child_cells.drawn`, which draws them first in the process): its
     `Layout` is made with them, and its rows of cells find each by its
     module, as the build's draw step finds the cells that its children's
     layout actions drew (stick_layout.py), so the two draw one cell. Cells
-    are cached by the parameters and the Pdk's identity, as a layout
-    generator's are."""
+    are cached by the parameters, the Pdk's identity and the children's
+    cells, so that a copy of a PDK's descriptor, as a test draws with, is a
+    PDK of its own, whose cells its own rules draw."""
 
     schematic: Generator[Any]
     diagram: Diagram
@@ -1812,8 +1812,7 @@ class DiagramLayout:
 
     @property
     def name(self) -> str:
-        """The diagram's name, which errors name, as a layout generator's
-        function's name names it."""
+        """The diagram's name, which errors name."""
         return f"{self.diagram.block}'s {self.diagram.name}"
 
     @staticmethod
