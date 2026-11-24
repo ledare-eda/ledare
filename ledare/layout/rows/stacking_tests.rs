@@ -1233,6 +1233,110 @@ fn a_capacitor_keeps_its_space_on_its_plate_s_layer_a_resistor_on_every_layer() 
 }
 
 #[test]
+fn beside_another_frame_a_capacitor_keeps_its_space_on_its_plate_s_layer_alone() {
+    // Frames side by side keep a passive row's clearance as the rows above
+    // and below it do: a capacitor's from the other frame's shapes on its
+    // bottom plate's layer, its top plate kept from the layers that it
+    // mustn't straddle by its projection; a resistor's from every shape.
+    use placed::facing::{Frame, Row, clearance};
+    fn shape<'a>(layer: &'a str, rect: Rect) -> spacing::Shape<'a> {
+        spacing::Shape {
+            layer,
+            rect,
+            net: "",
+        }
+    }
+    fn frame<'a>(
+        name: &'a str,
+        envelope: Rect,
+        clearance: i64,
+        shapes: Vec<spacing::Shape<'a>>,
+    ) -> Frame<'a> {
+        Frame {
+            rows: vec![Row {
+                name,
+                offset: 0,
+                envelope,
+                clearance,
+            }],
+            owners: vec![Some(name); shapes.len()],
+            edges: vec![None; shapes.len()],
+            shapes,
+        }
+    }
+    // Left of x = 0, a frame of an NMOS row whose diffusion ends 0.5 um
+    // left of it, and `more`.
+    fn nmos(more: Vec<spacing::Shape<'_>>) -> Frame<'_> {
+        let mut shapes = vec![shape("diff", r(-1500, 0, -500, 1000))];
+        shapes.extend(more);
+        frame("nmos", r(-1500, 0, -500, 1000), 0, shapes)
+    }
+    for pdk in PDKS {
+        let tech = tech(pdk);
+        let rules = tech.pdk().layout.capacitors[0].clone();
+        // Right of it, a MIM capacitor's frame: its bottom plate from x = 0,
+        // 3.2 um square, which is its box, its top plate 0.6 um inside it.
+        let capacitor = frame(
+            "cc",
+            r(0, 0, 3200, 3200),
+            rules.space_nm,
+            vec![
+                shape(&rules.bottom, r(0, 0, 3200, 3200)),
+                shape(&rules.plate, r(600, 600, 2600, 2600)),
+            ],
+        );
+        // Or a resistor's, of a marker alone, its clearance 0.7 um.
+        let resistor = frame(
+            "rz",
+            r(0, 0, 3200, 3200),
+            700,
+            vec![shape("m1", r(0, 0, 3200, 3200))],
+        );
+        let need = |left: &Frame<'_>, right: &Frame<'_>| {
+            clearance(
+                &tech,
+                LeastRows::default(),
+                std::slice::from_ref(left),
+                right,
+            )
+            .expect("the frames' clearance")
+        };
+        // The diffusion, 0.5 um from the capacitor's box, keeps no space
+        // from it, but the resistor's clearance.
+        assert_eq!(need(&nmos(Vec::new()), &capacitor), 0, "{pdk}");
+        assert_eq!(need(&nmos(Vec::new()), &resistor), 200, "{pdk}");
+        // Metal of the bottom plate's layer keeps the plate's space.
+        let metal = shape(&rules.bottom, r(-1200, 200, -500, 900));
+        assert_eq!(
+            need(&nmos(vec![metal]), &capacitor),
+            rules.space_nm - 500,
+            "{pdk}"
+        );
+        // The capacitor's space holds alike with the frames the other way
+        // round: the capacitor left, a frame right of it.
+        let metal = shape(&rules.bottom, r(3700, 200, 4400, 900));
+        assert_eq!(
+            need(
+                &capacitor,
+                &frame("nmos", r(3700, 0, 4700, 1000), 0, vec![metal])
+            ),
+            rules.space_nm - 500,
+            "{pdk}"
+        );
+        // Poly under the top plate's edge: on sky130A, whose top plate
+        // mustn't straddle poly (capm.10), the frames stand apart until it
+        // ends where the plate starts; on gf180mcuD it may.
+        let poly = shape("poly", r(-1000, 1000, 1000, 1500));
+        let straddles = if rules.no_straddle.iter().any(|l| l == "poly") {
+            400
+        } else {
+            0
+        };
+        assert_eq!(need(&nmos(vec![poly]), &capacitor), straddles, "{pdk}");
+    }
+}
+
+#[test]
 fn a_rows_implant_and_well_stay_out_of_a_row_of_cells_box() {
     for pdk in PDKS {
         let tech = tech(pdk);

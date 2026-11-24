@@ -222,15 +222,19 @@ def separation(marker: Sequence[Edge], active: Sequence[Edge]) -> float | None:
     that face each other, each on the other's outer side, by the Euclidean
     distance between them, as KLayout's `separation` with the `euclidian`
     metric measures two layers' regions, whose default ignores edges at
-    90 degrees: None where no edges face each other, as of a region wholly
-    inside the other."""
+    90 degrees: 0 where they abut, which it finds too, collinear edges
+    counting only where their spans touch or overlap (it pairs no
+    collinear edges further apart along), and None where no edges face
+    each other, as of a region wholly inside the other."""
     least: float | None = None
     for side, at, low, high in marker:
         facing, sign = _FACING[side]
         for other, across, start, end in active:
-            if other != facing or (across - at) * sign <= 0:
+            if other != facing or (across - at) * sign < 0:
                 continue
             along = max(0, start - high, low - end)
+            if across == at and along > 0:
+                continue
             distance = math.hypot(across - at, along)
             if least is None or distance < least:
                 least = distance

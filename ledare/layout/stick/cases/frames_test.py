@@ -61,7 +61,7 @@ _FREE = ("top gaps=auto", "bottom gaps=at_least_2500_1000", "wide gaps=auto")
 # side are placed in the one solve, ...").
 DERIVED = {
     ("top gaps=auto", "gf180mcuD"): (
-        (2260, 1630),
+        (2260, 1610),
         (1115, 2290, 900, 965, 3995, 900, 835),
     ),
     ("top gaps=auto", "sky130A"): (
@@ -70,7 +70,7 @@ DERIVED = {
     ),
     ("bottom gaps=at_least_2500_1000", "gf180mcuD"): (
         (2500, 1610),
-        (900, 2530, 1970, 900, 3325, 965, 420),
+        (900, 2060, 1970, 900, 2855, 965, 420),
     ),
     ("bottom gaps=at_least_2500_1000", "sky130A"): (
         (2500, 2130),
@@ -85,7 +85,7 @@ DERIVED = {
         (920, 6810, 565, 565, 8165, 565, 840),
     ),
     ("level gaps=auto", "gf180mcuD"): (
-        (2260, 1630),
+        (2260, 1610),
         (965, 2060, 4520, 965, 3615, 965, 835),
     ),
     ("level gaps=auto", "sky130A"): (
@@ -485,7 +485,7 @@ class FreeGapsTest(unittest.TestCase):
             "frames", "top gaps=auto", "gf180mcuD", placing=_between(2000, None)
         )
         self.assertEqual(drawing.first.frames_free, (False, True))
-        self.assertEqual(_gaps(drawing.rows)[0], (2260, 1630))
+        self.assertEqual(_gaps(drawing.rows)[0], (2260, 1610))
         for (name, pdk), pinned in PINNED.items():
             with self.subTest(name=name, pdk=pdk):
                 drawing = drawn("frames", name, pdk)
@@ -575,7 +575,7 @@ class GapStatementsTest(unittest.TestCase):
         # TOP with its gaps pinned at 2000 and 1000 nm, as lowering.md's
         # example of frames pins them, on sky130A, where the rules stand the
         # second at 1375 nm, too narrow for out's column beside the
-        # capacitor's plate (on gf180mcuD they stand it at 1630 nm, which
+        # capacitor's plate (on gf180mcuD they stand it at 1610 nm, which
         # holds it): the error says the room by the diagram's statement that
         # pins it, at its line, with the least that the room finds and where
         # it stands placed, in place of Layout.place_frames' gaps, and the

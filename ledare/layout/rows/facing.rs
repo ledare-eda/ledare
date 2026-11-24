@@ -114,8 +114,10 @@ impl From<tech::Error> for Error {
 /// ([`Facing::need`]) exceeds `nearer`, in facing.py's order: by the
 /// rules' space between their layers, implants and wells among them, and a
 /// MIM capacitor's top plate's projection kept from metal of its layer; by
-/// a passive row's drawing's clearance; and by n+ and p+ implants not
-/// overlapping. Only shapes within reach of each other across are paired.
+/// a passive row's drawing's clearance, which a capacitor's holds on its
+/// bottom plate's layer alone ([`held_layer`]); and by n+ and p+ implants
+/// not overlapping. Only shapes within reach of each other across are
+/// paired.
 pub fn facing(
     tech: &Tech,
     least: LeastRows,
@@ -128,7 +130,7 @@ pub fn facing(
     for (k, frame) in left.iter().enumerate() {
         let left_sides = sides(tech, least, frame, k)?;
         facing_sides(tech, &left_sides, &right_sides, nearer, &mut found)?;
-        facing_passives(frame, k, right, left.len(), nearer, &mut found)?;
+        facing_passives(tech, frame, k, right, left.len(), nearer, &mut found)?;
     }
     Ok(found)
 }
@@ -380,10 +382,55 @@ fn envelope_edges(row: &Row<'_>) -> Edges {
     (low, (name, row.envelope.y1 - row.offset))
 }
 
+/// The one layer whose shapes keep the clearance of a passive row's
+/// drawing, of shapes on `layers`, from its box, where only one does: a
+/// MIM capacitor's bottom plate's, whose space from other metal of its
+/// layer the clearance is (`CapacitorLayout.space_nm`, MIMTM.1, capm.11),
+/// as the lowering holds it from a capacitor row's bound
+/// (`NativeRows.object_spaces`); the capacitor's top plate keeps the
+/// layers that it must not straddle (stacking's `plates_clear`, and
+/// between frames the plate's projection, `spacing::plate_obstacles`), and
+/// its other layers keep the rules between them and the other row's or
+/// frame's. None for a resistor's, whose clearance, its markers' largest
+/// space, every shape of the other row or frame keeps: the descriptors
+/// give no rules between the markers and other layers, which it stands
+/// for. Stacking reads it as frames side by side do.
+pub fn held_layer<'t, 's>(
+    tech: &'t Tech,
+    layers: impl IntoIterator<Item = &'s str>,
+) -> Option<&'t str> {
+    let layers: Vec<&str> = layers.into_iter().collect();
+    tech.pdk()
+        .layout
+        .capacitors
+        .iter()
+        .find(|rules| layers.contains(&rules.plate.as_str()))
+        .map(|rules| rules.bottom.as_str())
+}
+
+/// The layer whose shapes of the other frame keep `row`'s clearance from
+/// its envelope, of `frame`'s shapes that it owns ([`held_layer`]), or
+/// None where every shape keeps it.
+fn row_held_layer<'t>(tech: &'t Tech, frame: &Frame<'_>, row: &Row<'_>) -> Option<&'t str> {
+    held_layer(
+        tech,
+        frame
+            .shapes
+            .iter()
+            .zip(&frame.owners)
+            .filter(|(_, owner)| **owner == Some(row.name))
+            .map(|(s, _)| s.layer),
+    )
+}
+
 /// The pairs of [`facing`] that a passive row's drawing's clearance keeps
-/// apart, its envelope from the other frame's shapes, each where its edges
-/// put it: facing.py's `_facing_passives`.
+/// apart, its envelope from those of the other frame's shapes that it
+/// holds ([`held_layer`]: a MIM capacitor's those on its bottom plate's
+/// layer, a resistor's every one), each where its edges put it, as the
+/// rows above and below it keep it (stacking's `drawings_clear`):
+/// facing.py's `_facing_passives`.
 fn facing_passives(
+    tech: &Tech,
     left: &Frame<'_>,
     left_index: usize,
     right: &Frame<'_>,
@@ -391,8 +438,13 @@ fn facing_passives(
     nearer: i64,
     found: &mut Vec<Facing>,
 ) -> Result<(), Error> {
+    let holds = |layer: Option<&str>, s: &Shape<'_>| layer.is_none_or(|l| s.layer == l);
     for row in left.rows.iter().filter(|r| r.clearance != 0) {
+        let held = row_held_layer(tech, left, row);
         for s in 0..right.shapes.len() {
+            if !holds(held, &right.shapes[s]) {
+                continue;
+            }
             let (edges, b) = read(right, right_index, s)?;
             if row.envelope.x1 + row.clearance - b.x0 > nearer {
                 found.push(Facing {
@@ -407,7 +459,11 @@ fn facing_passives(
         }
     }
     for row in right.rows.iter().filter(|r| r.clearance != 0) {
+        let held = row_held_layer(tech, right, row);
         for s in 0..left.shapes.len() {
+            if !holds(held, &left.shapes[s]) {
+                continue;
+            }
             let (edges, a) = read(left, left_index, s)?;
             if a.x1 + row.clearance - row.envelope.x0 > nearer {
                 found.push(Facing {
