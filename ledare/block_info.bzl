@@ -11,15 +11,14 @@ and ledare/layout/layout.bzl, which ledare.bzl loads, can read it too.
 visibility(["//ledare/..."])
 
 # Its binaries are those that run the block's code to build files: the
-# layout generator and the tools that build its parameters and
-# requirements, which import `name_code`, as `name` depends on them, and
-# those that write its parameters in binary and its circuit from its
-# schematic, which import `name_schematic_code`, its code without its
-# layout's. The binaries that plan the spec's and the symmetry test's
-# simulations aren't among them: each depends on the block's `name_schematic`, its code
-# without its layout's, a target rather than its sources, and is testonly,
-# and the check's pool takes it as its runner
-# (`spec_simulations` and `symmetry_simulations` in
+# tools that build its parameters and requirements, which import
+# `name_code`, as `name` depends on them, and those that write its
+# parameters in binary and its circuit from its schematic, which import
+# `name_schematic_code`, its code with its children's `name_schematic`.
+# The binaries that plan the spec's and the symmetry test's simulations
+# aren't among them: each depends on the block's `name_schematic`, a target
+# rather than its sources, and is testonly, and the check's pool takes it
+# as its runner (`spec_simulations` and `symmetry_simulations` in
 # ledare/spec/simulation.bzl; decisions/blocks.md).
 #
 # The block's code isn't a field: a rule that reads this reads PyInfo and
@@ -124,13 +123,12 @@ module that the build writes from it, "blocks.cdac.cdac:cdac" or
 `GuidelineDeclines` File (`name_exceptions`), for a target with an
 `exceptions` file; empty otherwise. None of its files reach the runfiles
 of what depends on the block.""",
-        "layout": """The block's layout: its layout generator,
-"module:function" as `generator`; for a block drawn from its stick
+        "layout": """The block's layout: for a block drawn from its stick
 diagram, the diagram's short path, "blocks/mirror_bank/mirror_bank.stk",
 with `diagram` set; for one drawn from its procedural layout, the
 script's short path, with `layout_script` set; or None for a block
 without a layout. A tool that draws it in its process gets the reference
-that `_drawer_reference` (ledare/ledare.bzl) makes of any of them.""",
+that `_drawer_reference` (ledare/ledare.bzl) makes of either.""",
         "layout_edit": """For one of Ledare's fixtures, which is
 `testonly`, the FilesToRunProvider of its own `testonly` program that edits
 what its layout actions drew, the cells, the drawn GDS and the golden's
@@ -138,11 +136,6 @@ Drawing, before the fill and every check read them (`ledare_block`'s
 `layout_edit`), in the exec configuration, which `block_layout` runs
 (ledare/layout/layout.bzl); None for every other block. A variant takes
 its block's.""",
-        "layout_generator": """The FilesToRunProvider of the binary that
-draws the layout from a parameter file on a process
-(`name_layout_generator`; ledare/layout/generate.py), in the exec
-configuration, which `block_layout` runs (ledare/layout/layout.bzl), or
-None for a block without a layout of Python's.""",
         "layout_script": """For a block whose layout is its procedural
 layout (`ledare_block`'s `layout`, a `.stk.star` file), a struct of what draws
 it: `file`, the script; `descriptors`, the descriptor set of the protos of
@@ -276,7 +269,7 @@ def check_layout(info):
     A rule that reads the block's layout from its LedareBlockInfo `info`,
     to draw or check it, calls it first. The macros make such rules only
     for a block with a layout: a block's BUILD file states whether it has
-    one (`layout` or `layout_py`), and a variant's states it of its block
+    one (`layout`), and a variant's states it of its block
     (`has_layout`), which the variant's parameters and requirements check
     against the block's LedareBlockInfo. So this fails only for a rule made
     by hand, naming the block.
@@ -285,7 +278,7 @@ def check_layout(info):
       info: The block's LedareBlockInfo.
     """
     if not info.layout:
-        fail("%s has no layout generator, so it has no layout to draw or check" % info.block)
+        fail("%s has no layout, a stick diagram or a procedural layout, to draw or check" % info.block)
 
 def spec_arguments(info):
     """The spec's argument of a program that an action runs, and its files.

@@ -146,8 +146,7 @@ other packages. Its BUILD file fails to load, saying why, where it names both a
 isn't a module's name (a letter, then letters, digits and `_`, and no keyword of
 Python's, nor `ScriptGenerator` or the parameters' class, which the module
 imports), `parameters_type` without a file or a file without it, or a file of
-`srcs` or `layout_py_srcs` named as the module that the build writes,
-`inverter.py`
+`srcs` named as the module that the build writes, `inverter.py`
 ([The Python that imports its generator](#the-python-that-imports-its-generator)).
 
 Two blocks of one package may name one file, as the OTA's `ota` and

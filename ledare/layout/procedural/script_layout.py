@@ -280,8 +280,8 @@ def placed(
     `Layout.place_declarations` places them, after the statements that the
     host wrote for the rows, `statements`, stated in one call: the
     parameters' single cuts and matched devices' least enclosures, which
-    the host stated before the script ran, as a layout generator states a
-    Python layout's, and the script's statements that the rows draw by.
+    the host stated before the script ran, and the script's statements that
+    the rows draw by.
     The drawing step's script mode of diagram.py's `place`, which refuses
     a diagram's parameters' single cuts and states their least enclosures
     itself. Parameters that state their pins' places in two fields are a
@@ -472,7 +472,7 @@ def drawn_with_subcells(
 
 
 # The reference's prefix, by which ledare/layout/references.py tells a
-# procedural layout's reference from a diagram's and a layout generator's.
+# procedural layout's reference from a diagram's.
 PREFIX = "script:"
 
 # The reference's fields, in its order.
@@ -489,8 +489,8 @@ _FIELDS = (
 
 @dataclass
 class ScriptLayout:
-    """A block's procedural layout drawn in a tool's or a test's process, as
-    a layout generator of Python's draws one (`child_cells.Drawer`):
+    """A block's procedural layout drawn in a tool's or a test's process
+    (`child_cells.Drawer`):
     `schematic`, the block's schematic generator, `script`, the script and
     its schema, and `host`, the host's program. It writes the variant's
     files from the schematic and the parameters, runs the build's two steps
@@ -512,8 +512,7 @@ class ScriptLayout:
 
     @property
     def name(self) -> str:
-        """The script's name, which errors name, as a layout generator's
-        function's name names it."""
+        """The script's name, which errors name."""
         return f"{self.script.block}'s {self.script.name}"
 
     @staticmethod

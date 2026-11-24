@@ -227,9 +227,9 @@ class ChildCellsTest(unittest.TestCase):
             children.cell_of(children.of_module("X2", module, self.pdk)),
             children.cell("X2", block.instance("X2"), self.pdk),
         )
-        # Given by their module alone, `cell`, by which a Python layout
-        # places a child, doesn't find them: it finds a block's cells by what
-        # made it.
+        # Given by their module alone, `cell`, by which a layout drawn on
+        # `Layout` places a child, doesn't find them: it finds a block's
+        # cells by what made it.
         with self.assertRaisesRegex(LayoutError, "no cells of it are given"):
             ChildCells([alone]).cell("X2", block.instance("X2"), self.pdk)
         self.assertEqual(len(ChildCells([alone, alone])), 1)
@@ -265,8 +265,8 @@ class ChildCellsTest(unittest.TestCase):
     def test_drawn_draws_every_level(self) -> None:
         """A tool draws a block of blocks of blocks with its children's
         children drawn first: the chain's stages, then the chain, from
-        their diagrams, and then a parent of Python's that places the
-        chain's cell."""
+        their diagrams, and then a parent drawn from a diagram of its own
+        (testdata/placed_child.stk) that places the chain's cell."""
         drawn = child_cells.draw(
             chains_layout(), _chain(1, 2), self.pdk, [chain_layout, stage_layout]
         )
@@ -281,8 +281,8 @@ class ChildCellsTest(unittest.TestCase):
             child_cells.draw(chains_layout(), _chain(1, 3), self.pdk, [chain_layout])
 
     def test_two_layouts_of_one_block_are_refused(self) -> None:
-        """Layout generators, as a fixture gives them, draw a block by its
-        schematic generator alone, so two of one are refused."""
+        """Layouts, as a fixture gives them, draw a block by its schematic
+        generator alone, so two of one are refused."""
         with self.assertRaisesRegex(ValueError, "both lay out stage"):
             child_cells.drawn(
                 chain(_chain(1, 2), self.pdk),
@@ -308,8 +308,7 @@ class ChildCellsTest(unittest.TestCase):
         )
         chain_layout.draw(p, self.pdk, cells)
         # A child's children by its target's, in turn; at a width that no
-        # other test draws the chain at, as a layout generator caches its
-        # cells.
+        # other test draws the chain at, as a layout caches its cells.
         drawn = child_cells.draw(
             chains_layout(),
             _chain(1, 5),
@@ -388,6 +387,37 @@ class ChildCellsTest(unittest.TestCase):
                     [f"{styled_layout().name}, drawn in this process"],
                 )
 
+    def test_a_parent_given_other_cells_of_its_child_draws_another_cell(
+        self,
+    ) -> None:
+        """Hierarchies may choose different layouts of one module: a
+        parent's layout given other cells of its child's module, the styled
+        inverter with its input's pin at its bottom edge rather than its
+        top, draws another cell of the same name, never the one that it
+        cached given the first, as its cache keys a cell by the children's
+        cells too; and it caches each."""
+        parent = case_drawing.layout(second_style, "placed_child.stk")
+        width = units.um(4)
+        p = Styles(second=Styled(width=width))
+        given = [
+            ChildCells(
+                [
+                    ChildCell.of_library(
+                        styled_layout()(
+                            Styled(width=width, stage=stage), self.pdk
+                        ).library(self.pdk.name),
+                        f"the styled inverter, stage={stage}",
+                    )
+                ]
+            )
+            for stage in (False, True)
+        ]
+        top, bottom = (parent(p, self.pdk, children) for children in given)
+        self.assertEqual(top.name, bottom.name)
+        self.assertNotEqual(top.fingerprint(), bottom.fingerprint())
+        self.assertIs(parent(p, self.pdk, given[0]), top)
+        self.assertIs(parent(p, self.pdk, given[1]), bottom)
+
     def test_child_layouts_read_the_builds_arguments(self) -> None:
         """Each child's layout as `--child-layout`, by the path of fields to
         it, a child's children's after its own."""
@@ -421,7 +451,7 @@ class ChildCellsTest(unittest.TestCase):
         for message, arguments in refused.items():
             with self.subTest(message), self.assertRaisesRegex(ValueError, message):
                 child_cells.child_layouts(arguments, resolve)
-        with self.assertRaisesRegex(TypeError, "is not a layout generator"):
+        with self.assertRaisesRegex(ValueError, "is no layout's reference"):
             child_cells.child_layouts([f"x|{reference}chains"], resolve)
 
     def test_read_takes_the_builds_arguments(self) -> None:

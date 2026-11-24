@@ -16,10 +16,10 @@ schematic the draw step reads from its circuit, is given its children's
 Libraries alone (`ChildCell.of_library`).
 
 The build gives a parent's layout action the cells that its children's own
-layout actions drew (ledare/layout/generate.py, `--child-cells`); a tool or
-a test that draws a parent in its process, at parameters that no target
-declares, draws the children first, with their own layout generators, and
-hands their cells over the same way (`drawn`): each by the layout of the
+layout actions drew; a tool or a test that draws a parent in its process,
+at parameters that no target declares, draws the children first, with
+their own layouts, and hands their cells over the same way (`drawn`): each
+by the layout of the
 child of the parent's target that lays it out, which the build gives such
 a tool as `--child-layout` arguments (`child_layouts`), as the parent's
 target declares its children, and theirs in turn.
@@ -43,7 +43,7 @@ from ledare.pdk.pdk import Pdk
 from ledare.schematic.schematic import Block, Generator, Origin
 
 if TYPE_CHECKING:
-    from ledare.layout.layout import Layout, LayoutGenerator
+    from ledare.layout.layout import Layout
 
 
 @dataclass(frozen=True)
@@ -78,7 +78,7 @@ class ChildCell:
 
 def _key(generator: Generator[Any], parameters: Message) -> tuple[int, bytes]:
     """What finds a child's cells: the generator that made its block, by
-    its identity, as a layout generator's schematic is held to it, and the
+    its identity, as a layout's schematic is held to it, and the
     parameters' bytes."""
     return (id(generator), parameters.SerializeToString(deterministic=True))
 
@@ -209,8 +209,8 @@ class ChildCells:
             "parent's `children` (ledare_block), whose layout's cells the build "
             "then gives the parent's layout action; a tool or a test that draws "
             "the parent in its process draws the block first and gives its cells "
-            "to the layout (ledare.layout.child_cells.drawn, "
-            "LayoutGenerator.draw's `children`)"
+            "to the layout (ledare.layout.child_cells.drawn, a layout's "
+            "`draw`'s `children`)"
         )
 
 
@@ -268,8 +268,7 @@ def _generator(reference: str) -> Generator[Message]:
 
 class Drawer(Protocol):
     """What draws a block's layout in a tool's or a test's process: a
-    layout generator of Python's (`LayoutGenerator`), a block's stick
-    diagram drawn by the framework's chain of programs
+    block's stick diagram drawn by the framework's chain of programs
     (ledare/layout/stick/diagram.py, `DiagramLayout`), or a block's
     procedural layout drawn so (ledare/layout/procedural/script_layout.py,
     `ScriptLayout`). `name` names it in errors, and `schematic` is the
@@ -298,7 +297,7 @@ class Drawer(Protocol):
 class ChildLayout:
     """The layout of a child that a parent's target declares (`children`,
     ledare_block): `field`, the field of the parent's parameters that the
-    child fills in, `layout`, the layout generator of the child's target,
+    child fills in, `layout`, the layout of the child's target,
     and `children`, those of the children that the child's target declares
     in turn."""
 
@@ -308,24 +307,22 @@ class ChildLayout:
 
 
 def child_layouts(
-    arguments: Sequence[str], resolve: Callable[[str], Drawer] | None = None
+    arguments: Sequence[str], resolve: Callable[[str], Drawer]
 ) -> tuple[ChildLayout, ...]:
     """The layouts of a parent's children, at any depth, that `--child-layout`
     arguments name, as the build gives them to a tool that draws the parent
-    in its process: each "<path>|<module:attribute>", the path of fields
-    from the parent's parameters to the child's ("first", or "first.stage"
-    for a child of the child in `first`) and its target's layout generator.
-    A ValueError for a path given twice, or a child's child whose parent
-    isn't given. Each reference is found by `resolve`, which a tool gives
-    so that a child drawn from its stick diagram or its script is found too
-    (ledare/layout/references.py); by default a layout generator of
-    Python's alone."""
+    in its process: each "<path>|<reference>", the path of fields from the
+    parent's parameters to the child's ("first", or "first.stage" for a
+    child of the child in `first`) and the reference to its target's
+    layout, its stick diagram's or its script's, which `resolve` finds
+    (ledare/layout/references.py, `resolver`). A ValueError for a path
+    given twice, or a child's child whose parent isn't given."""
     found: dict[str, Drawer] = {}
     for argument in arguments:
         path, _, reference = argument.partition("|")
         if path in found:
             raise ValueError(f"--child-layout gives {path}'s layout twice")
-        found[path] = (resolve or _layout)(reference)
+        found[path] = resolve(reference)
     for path in found:
         parent, dot, _ = path.rpartition(".")
         if dot and parent not in found:
@@ -341,19 +338,6 @@ def child_layouts(
         )
 
     return under("")
-
-
-def _layout(reference: str) -> LayoutGenerator[Any]:
-    """The layout generator that `reference`, "module:attribute", names."""
-    # Here, as ledare.layout.layout imports this module.
-    from ledare.layout.layout import LayoutGenerator
-
-    module, _, attribute = reference.partition(":")
-    imported = getattr(importlib.import_module(module), attribute)
-    if not isinstance(imported, LayoutGenerator):
-        raise TypeError(f"{reference} is not a layout generator")
-    found: LayoutGenerator[Any] = imported
-    return found
 
 
 # Which layout draws a block that a parent places, with which the blocks
@@ -381,7 +365,7 @@ def drawn(
     `layouts` are either the children that `block`'s target declares, as
     `ChildLayout`s, the layout of each of the blocks that `block` places
     its target's (decisions/layout_library.md, "Blocks' layouts are made
-    from the parameters ..."); or, for a fixture, layout generators, any
+    from the parameters ..."); or, for a fixture, layouts (`Drawer`s), any
     of which draws a block at any depth whose generator it lays out, at
     most one a generator (a ValueError for two). Of declared children, a
     block is drawn by the child whose target's layout lays out the
@@ -400,7 +384,7 @@ def drawn(
     if len(declared) == len(found):
         return _drawn(block, pdk, _declared(tuple(declared)), tuple(declared))
     if declared:
-        raise TypeError("layouts are either ChildLayouts or layout generators")
+        raise TypeError("layouts are either ChildLayouts or Drawers")
     by_schematic: dict[int, Drawer] = {}
     for layout in found:
         assert not isinstance(layout, ChildLayout)
@@ -563,7 +547,7 @@ def draw(
     layouts: Iterable[Drawer] | Sequence[ChildLayout],
 ) -> Layout:
     """`layout`'s layout drawn afresh from `parameters` on `pdk`
-    (`LayoutGenerator.draw`), the blocks that it places drawn first in this
+    (`Drawer.draw`), the blocks that it places drawn first in this
     process by `layouts`, as `drawn` draws them: for a tool or a test that
     draws a parent in its process."""
     return layout.draw(

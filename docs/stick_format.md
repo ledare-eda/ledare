@@ -5,8 +5,8 @@ taps and passive devices, the tracks between them, the columns across them, what
 each wire touches, and statements of symmetry, of techniques and of the solve's
 choices. It is stored as `<block>.stk`. The front end reads it and checks it in
 each variant, the expansion compiles it to the rows' declarations and the
-routing IR, and the lowering finds the positions. It states what a Python layout
-states by its `place_rows` call and its routing.
+routing IR, and the lowering finds the positions. It states what a `Layout`'s
+`place_rows` call and its routing state.
 
 Everything is written out in full. There is no short way to write a mirrored
 half, a crossing or a diode connection: each wire that exists is written once,
@@ -1407,15 +1407,15 @@ exclude_fill(*rows: Ref<Cells>, why: Text) -> Statement
 | `exclude_fill(arrays, why = "...")` | The arrays' areas, merged over the gap between them, kept from the fill. |
 
 The block's BUILD names the blocks that its rows of cells place in `children`,
-as a Python parent's names them, and the build gives each one's cells, as its
-own layout action drew them, to the diagram's rows' step and its drawing
+and the build gives each one's cells, as its own layout action drew them, to the
+diagram's rows' step and its drawing
 ([layout.md, Drawing a block from its stick diagram](layout.md#drawing-a-block-from-its-stick-diagram)).
 
 The drawing step draws what the three statements say once the graph is lowered,
 where the rows stand then: a copy of each passed pin's metal, on its port's net,
-pinned as the port, as a Python parent pins a placed block's pin; a check of
-each meet on the drawn cell, each pin of one set touching a pin of the other on
-its layer, on the meet's net, refused at the meet's place where one doesn't; and
+pinned as the port, as `Layout.pin` pins a placed block's pin; a check of each
+meet on the drawn cell, each pin of one set touching a pin of the other on its
+layer, on the meet's net, refused at the meet's place where one doesn't; and
 each `exclude_fill` as `Layout.exclude_fill`, which keeps the fill out of the
 areas that the cells state, merged over the gaps between them where the PDK asks
 it, and refuses a cell that states none.
@@ -2660,11 +2660,11 @@ rows or the drawn cell, as below.
   its multiplier in the cell (`techniques.covered_gates`): the gates that the
   cell's own drawings draw, its own and its subcells', each recognised in the
   drawing that drew it, or a placed block's, where the rows' records put them,
-  or, of a block that a Python layout places by `Cell.place`, recognised in its
-  own cell (placed_gates.py), under every drawing's metal, the finished group's
-  coverage, so a subcell's or a placed block's own metal over a gate fails the
-  block's `"none"`. G13 widens no line over them. Sign-off: the matching test
-  measures the group by every rule that it asks for, whatever is stated.
+  or, of a block that a test places by `Cell.place`, recognised in its own cell
+  (placed_gates.py), under every drawing's metal, the finished group's coverage,
+  so a subcell's or a placed block's own metal over a gate fails the block's
+  `"none"`. G13 widens no line over them. Sign-off: the matching test measures
+  the group by every rule that it asks for, whatever is stated.
 - **`allow_unrelated_conductors(devices, why = ...)`.** `resolve`: the devices
   are all of one group that asks for no unrelated conductors, the block's own,
   or, by their paths, a placed block's, as for `same_metal`. The lowering: it

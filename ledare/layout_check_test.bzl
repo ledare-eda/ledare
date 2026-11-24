@@ -78,7 +78,7 @@ def _layout_action_test_impl(ctx):
         asserts.equals(env, 1, len(_passes(action.argv, flag, path)), "%s passes %s as %s" % (target.label, path, flag))
     for entry in ctx.attr.files:
         # "<flag>=<short path>", or "<flag>=<prefix>|<short path>", as
-        # `--tested` passes a layout generator and its parameter file.
+        # `--tested` passes a layout and its parameter file.
         flag, _, value = entry.partition("=")
         prefix, bar, path = value.rpartition("|")
         asserts.true(env, path in inputs, "%s reads %s" % (target.label, path))

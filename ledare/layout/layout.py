@@ -1,9 +1,10 @@
-"""Layout generators: functions from a block's parameters to its layout.
+"""`Layout`: what a block's layout is drawn on, from its schematic.
 
-A layout generator is declared with `@layout(schematic=...)` and lays out the
-block that schematic generator builds. It gets the block's parameters and a
-`Layout`, which holds the schematic the layout must match, and draws with it
-at the level that suits the block:
+A block's layout is its stick diagram or its procedural layout, which the
+framework's drawing steps draw on a `Layout` (ledare/layout/stick/diagram.py,
+ledare/layout/procedural/script_layout.py), and a test may draw on one
+directly. A `Layout` holds the schematic that the layout must match, and
+draws at the level that suits the block:
 
 * `place_rows`: named, explicitly oriented row/tap declarations drawn as native
   devices and body geometry, and passive rows stacked among them, resistor
@@ -81,7 +82,7 @@ import itertools
 from collections import Counter
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from typing import Generic, NoReturn, TypeVar, assert_never
+from typing import NoReturn, TypeVar, assert_never
 
 from google.protobuf.message import Message
 
@@ -214,7 +215,7 @@ from ledare.parameters_pb2 import (
 )
 from ledare.parameters_pb2 import SingleCuts as ParametersSingleCuts
 from ledare.pdk.pdk import Pdk
-from ledare.schematic.schematic import Block, Generator
+from ledare.schematic.schematic import Block
 
 __all__ = [
     "AtLeast",
@@ -243,7 +244,6 @@ __all__ = [
     "Instance",
     "Layout",
     "LayoutError",
-    "LayoutGenerator",
     "Pin",
     "Rect",
     "Routed",
@@ -286,13 +286,10 @@ __all__ = [
     "Taps",
     "Transform",
     "Transistors",
-    "layout",
     "ring",
     "row",
     "tap",
 ]
-
-P = TypeVar("P", bound=Message)
 
 
 def _guard_rings(native: NativeRows) -> list[GuardRingStatement]:
@@ -1389,11 +1386,8 @@ class Layout:
         # `finish` checks the boundary rule.
         self._abutting: frozenset[Edge] = frozenset()
         # Where the pins of ports stand along their edges, as the block's
-        # parameters state (`pins_at`): x or y in nm, by port; and what
-        # stated them, which `LayoutGenerator.draw` compares with the
-        # parameters.
+        # parameters state (`pins_at`): x or y in nm, by port.
         self._positions: dict[str, int] = {}
-        self._pins_stated: list[EdgePin] | None = None
 
     # --- Edges ----------------------------------------------------------
 
@@ -1471,7 +1465,6 @@ class Layout:
                 raise LayoutError(wrong)
             positions[pin.port] = value
         self._positions = positions
-        self._pins_stated = [_copied(pin) for pin in stated]
 
     @property
     def edges(self) -> dict[str, Edge]:
@@ -3367,7 +3360,7 @@ class Layout:
         except CellError as error:
             raise LayoutError(f"{name}: {error}") from error
         # Share equal children within this hierarchy without changing the
-        # frozen cells in layout generators' caches.
+        # frozen cells in layouts' caches.
         for instance in self.cell.instances:
             instance.cell = cells[instance.cell.name]
         for devices in self._devices:
@@ -4942,97 +4935,6 @@ def _flat_by_instance(cell: Cell, block: Block) -> list[tuple[str, Shape]]:
     return found
 
 
-class LayoutGenerator(Generic[P]):
-    """A layout generator: a function from parameters and a PDK to a layout.
-
-    Generators are pure, so layouts are cached by parameters and PDK: by the
-    `Pdk` object itself, not its name, so that a copy of a descriptor with
-    another figure, as a test draws with, is a PDK of its own, whose cells
-    its own rules draw, and never shares a cell with the descriptor that it
-    copies. `pdk.load` gives one object a name.
-    """
-
-    def __init__(
-        self,
-        name: str,
-        schematic: Generator[P],
-        build: Callable[[P, Layout], None],
-    ) -> None:
-        self.name = name
-        self.schematic = schematic
-        self._build = build
-        # By the parameters and the Pdk's identity (a Pdk compares and
-        # hashes by its descriptor, a message, which hashes not at all), the
-        # entry holding the Pdk so that its id stays its own.
-        self._cache: dict[tuple[bytes, int], tuple[Pdk, Cell]] = {}
-
-    def __call__(
-        self, parameters: P, pdk: Pdk, children: ChildCells | None = None
-    ) -> Cell:
-        """The cell drawn from `parameters` on `pdk`, as `draw` draws it,
-        once: given `children` the first time, which a block that places
-        others needs, but not again, as the cells of the blocks that it
-        places follow from its parameters."""
-        key = (parameters.SerializeToString(deterministic=True), id(pdk))
-        entry = self._cache.get(key)
-        if entry is None:
-            entry = (pdk, self.draw(parameters, pdk, children).cell)
-            self._cache[key] = entry
-        return entry[1]
-
-    def draw(
-        self, parameters: P, pdk: Pdk, children: ChildCells | None = None
-    ) -> Layout:
-        """The layout drawn afresh, without the cache, and finished: its
-        cell, what it drew of each device (`drawn`) and its rows'
-        description (`describe`), for tests of what was drawn (see
-        golden.py). The blocks that it places are `children`, the cells
-        that their own layouts drew, given as data (see child_cells.py):
-        the build gives a layout action its children's, and a tool or a
-        test that draws a parent in its process draws them first
-        (`child_cells.drawn`). A block that places none needs none.
-
-        The parameters state where the block's pins stand in their one
-        top-level repeated `ledare.EdgePin` field, if any, which the
-        framework finds by its type: it refuses a message with two. Set,
-        the field must be given to `Layout.pins_at`, so that a layout that
-        doesn't place pins where parameters state them refuses them rather
-        than ignoring them. Such a field in a nested message, such as a
-        child block's parameters, is the child's, which drawing the child
-        checks.
-
-        The parameters state the nets whose connections keep single cuts
-        in their one top-level repeated `ledare.SingleCuts` field, if any,
-        which the framework finds by its type and states before the layout
-        draws (`parameters_single_cuts`), so that each variant states what
-        it needs (decisions/layout_library.md, "A block's parameters state
-        its single cuts, ..."), and the matched devices whose cuts keep
-        their layers' own least enclosures in their one top-level repeated
-        `ledare.NoMatchedEnclosures` field, if any, alike
-        (`parameters_no_matched_enclosures`)."""
-        pins = parameters_pins_field(parameters, self.name)
-        layout = Layout(self.schematic(parameters, pdk), pdk, children)
-        layout.state(
-            *parameters_single_cuts(parameters),
-            *parameters_no_matched_enclosures(parameters),
-        )
-        try:
-            self._build(parameters, layout)
-        except (CellError, TechError) as error:
-            raise LayoutError(f"{self.name}: {error}") from error
-        stated = list(getattr(parameters, pins)) if pins is not None else []
-        if stated and layout._pins_stated != stated:
-            ports = ", ".join(pin.port for pin in stated)
-            raise LayoutError(
-                f"{self.name}: the parameters state where the pins of {ports} "
-                f"stand ({pins}), but the layout doesn't give them to "
-                "Layout.pins_at, so nothing puts the pins there: draw the block "
-                "with a layout that places its pins where they are stated"
-            )
-        layout.finish()
-        return layout
-
-
 def _cut_axis(cuts: int, along: str | None) -> str:
     """The axis along which `cuts` cuts of a direct drawing's via stand,
     `along` or x: a LayoutError for fewer than one cut, an axis given with
@@ -5051,9 +4953,10 @@ def _cut_axis(cuts: int, along: str | None) -> str:
 def parameters_single_cuts(params: Message) -> tuple[SingleCuts, ...]:
     """The statements of nets that keep single cuts that `params`, a
     block's parameters, hold in their one top-level repeated
-    `ledare.SingleCuts` field, for `Layout.state`, as a layout generator
-    states them before it draws: none where the message has no such field
-    or leaves it empty. A LayoutError for a message with two such fields,
+    `ledare.SingleCuts` field, for `Layout.state`, as a procedural layout's
+    host states them before its script runs (procedural/host.rs), and which
+    a stick diagram's drawing refuses, as the diagram states its own: none
+    where the message has no such field or leaves it empty. A LayoutError for a message with two such fields,
     or a statement that names no net, gives no reason or names a via
     twice."""
     name = _stated_field(
@@ -5074,7 +4977,7 @@ def parameters_single_cuts(params: Message) -> tuple[SingleCuts, ...]:
 def parameters_pins_field(params: Message, drawer: str) -> str | None:
     """The name of the one top-level repeated `ledare.EdgePin` field of
     `params`, a block's parameters, in which they state where the block's
-    pins stand, which a layout generator and a stick diagram's steps find
+    pins stand, which a stick diagram's and a procedural layout's steps find
     by its type alike: None where the message has none. A LayoutError,
     naming `drawer`, what draws the block, for a message with two such
     fields or more, rather than one of them read and the others
@@ -5096,9 +4999,9 @@ def parameters_no_matched_enclosures(
     """The statements of matched devices whose cuts keep their layers' own
     least enclosures that `params`, a block's parameters, hold in their one
     top-level repeated `ledare.NoMatchedEnclosures` field, for `Layout.state`,
-    as a layout generator states them before it draws, as it states
-    `parameters_single_cuts`: none where the message has no such field or
-    leaves it empty. A LayoutError for a message with two such fields, or a
+    as a stick diagram's drawing states them before it places its rows, and
+    a procedural layout's host before its script runs: none where the
+    message has no such field or leaves it empty. A LayoutError for a message with two such fields, or a
     statement that gives no reason."""
     name = _stated_field(
         params,
@@ -5137,22 +5040,3 @@ def _stated_field(
     if len(names) > 1:
         raise LayoutError(refusal(len(names), ", ".join(names)))
     return names[0] if names else None
-
-
-def layout(
-    *, schematic: Generator[P]
-) -> Callable[[Callable[[P, Layout], None]], LayoutGenerator[P]]:
-    """Declares the layout generator of the block `schematic` builds."""
-
-    def decorator(function: Callable[[P, Layout], None]) -> LayoutGenerator[P]:
-        name = getattr(function, "__name__", "layout")
-        return LayoutGenerator(name, schematic, function)
-
-    return decorator
-
-
-def _copied(pin: EdgePin) -> EdgePin:
-    """A copy of `pin`, which a caller's later change leaves alone."""
-    copy = EdgePin()
-    copy.CopyFrom(pin)
-    return copy

@@ -1,96 +1,26 @@
-"""Writes a block's layout, as GDS and as data (a binary Library, whose
-cells report the dummy transistors they draw), the netlist LVS compares it
-with (the schematic's, with the cells' dummies: see `dummies.py`), its
-circuit (a binary Package), with which extraction names the nets, and its
-golden test's canonical form of it (a binary Drawing, golden.proto), which
-has what only a layout being drawn knows: what it drew of each device and
-its rows' description. The block's checks read these rather than drawing
-the layout again: the golden test the Drawing, the cells and the circuit,
-the matching test and the spec checks the cells (decisions/specs.md, "Area,
-power and delay").
-
-A parent places its children as the cells that their own layout actions
-drew, which it reads, never drawing them: each child a `--child` argument,
-"<field>|<target>|<module:function>|<path>", its parameters' field, its
-target, its schematic generator and its built parameter file, and its
-cells a `--child-cells` argument, "<field>|<path>" (see child_cells.py).
-
-Usage (see ledare/layout/layout.bzl):
-
-    generate --layout=module:generator --parameters-file=<path>
-             --pdk=gf180mcuD --block=<label> --gds=<out.gds>
-             --cells=<out.binpb> --drawing=<out.binpb>
-             --spice=<out.spice> --circuit=<out.binpb>
-             [--child=<field>|<target>|<module:function>|<path> ...]
-             [--child-cells=<field>|<path> ...]
-
-A layout that can't be drawn, or a schematic that can't be built, fails
-the action, saying which block's on which process, before the error and
-its traceback; everything that reads the layout then fails to build.
+"""What a block's layout action writes of its finished layout, as GDS and
+as data (a binary Library, whose cells report the dummy transistors they
+draw), the netlist LVS compares it with (the schematic's, with the cells'
+dummies: see `dummies.py`), its circuit (a binary Package), with which
+extraction names the nets, and its golden test's canonical form of it (a
+binary Drawing, golden.proto), which has what only a layout being drawn
+knows: what it drew of each device and its rows' description. The block's
+checks read these rather than drawing the layout again: the golden test the
+Drawing, the cells and the circuit, the matching test and the spec checks
+the cells (decisions/specs.md, "Area, power and delay"). A stick diagram's
+and a procedural layout's drawing steps write them so
+(ledare/layout/stick/stick_layout.py).
 """
 
 from __future__ import annotations
 
-import argparse
-import sys
-from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from google.protobuf.message import Message
-
-from ledare import importing, parameters
-from ledare.layout import cell_pb2, child_cells, dummies, gds, golden, turned
+from ledare.layout import cell_pb2, dummies, gds, golden, turned
 from ledare.layout.errors import LayoutError
-from ledare.layout.layout import Layout, LayoutGenerator
+from ledare.layout.layout import Layout
 from ledare.layout.tech import Tech
-from ledare.pdk import pdk as pdk_lib
-
-
-def main(argv: Sequence[str]) -> int:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--layout", required=True)
-    parser.add_argument("--parameters-file", required=True)
-    parser.add_argument("--pdk", required=True)
-    parser.add_argument("--block", required=True, help="the block's label")
-    parser.add_argument("--gds", required=True)
-    parser.add_argument("--cells", required=True)
-    parser.add_argument("--drawing", required=True)
-    parser.add_argument("--spice", required=True)
-    parser.add_argument("--circuit", required=True)
-    parser.add_argument("--child", action="append", default=[], dest="children")
-    parser.add_argument(
-        "--child-cells", action="append", default=[], dest="child_cells"
-    )
-    args = parser.parse_args(argv)
-
-    imported = importing.imported(args.layout, "attribute")
-    if not isinstance(imported, LayoutGenerator):
-        raise TypeError(f"{args.layout} is not a layout generator")
-    generator: LayoutGenerator[Message] = imported
-    pdk = pdk_lib.load(args.pdk)
-    params = parameters.parse(
-        Path(args.parameters_file).read_text(),
-        generator.schematic.parameters_type,
-        args.parameters_file,
-    )
-    try:
-        layout = generator.draw(
-            params, pdk, child_cells.read(args.children, args.child_cells)
-        )
-    except Exception:
-        print(
-            f"The layout of {args.block} on {pdk.name} can't be drawn: building "
-            "its schematic or drawing its layout failed (below). Nothing that "
-            "reads the layout can be built until it can: every check of the "
-            "layout and its golden test, and, if the block has a spec, its spec "
-            "checks and their planning.",
-            file=sys.stderr,
-            flush=True,
-        )
-        raise
-    write(layout, Outputs(args.gds, args.cells, args.drawing, args.spice, args.circuit))
-    return 0
 
 
 @dataclass(frozen=True)
@@ -109,9 +39,8 @@ class Outputs:
 
 def write(layout: Layout, outputs: Outputs) -> None:
     """Writes the finished `layout` to `outputs`, as every layout action
-    writes it, a Python layout's here and a stick diagram's
-    (ledare/layout/stick/stick_layout.py), so that the checks read the
-    same files of either."""
+    writes it (ledare/layout/stick/stick_layout.py), so that the checks read
+    the same files of every layout."""
     pdk = layout.pdk
     cell = layout.cell
     block = layout.schematic
@@ -150,7 +79,3 @@ def write_cells(layout: Layout, cells: str, drawing: str) -> cell_pb2.Library:
     drawn = golden.cell_drawing(layout.cell, layout.drawn, layout.describe())
     Path(drawing).write_bytes(drawn.SerializeToString(deterministic=True))
     return library
-
-
-if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))

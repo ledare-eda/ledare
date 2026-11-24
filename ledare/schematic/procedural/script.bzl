@@ -148,7 +148,7 @@ def _is_module_name(name):
             return False
     return True
 
-def schematic_problems(name, generator, schematic, parameters_type, srcs, layout_py_srcs):
+def schematic_problems(name, generator, schematic, parameters_type, srcs):
     """What is wrong with how a block's BUILD states its schematic.
 
     A block's schematic is a file in its package with its parameters
@@ -167,7 +167,6 @@ def schematic_problems(name, generator, schematic, parameters_type, srcs, layout
       schematic: Its `schematic`, or None.
       parameters_type: Its `parameters_type`, or None.
       srcs: Its `srcs`.
-      layout_py_srcs: Its `layout_py_srcs`.
 
     Returns:
       Each problem, a sentence that names the attribute; none where the
@@ -206,9 +205,8 @@ def schematic_problems(name, generator, schematic, parameters_type, srcs, layout
     elif type(parameters_type) != "string":
         problems.append("parameters_type: %s's parameters_type is a %s, not its parameters message's full name" % (name, type(parameters_type)))
     module = stem + ".py"
-    for attribute, files in (("srcs", srcs), ("layout_py_srcs", layout_py_srcs)):
-        if module in files:
-            problems.append("%s: %s names %s, but the build writes the module of the %s %s's generator under that name: rename the file" % (attribute, name, module, kind.noun, schematic))
+    if module in srcs:
+        problems.append("srcs: %s names %s, but the build writes the module of the %s %s's generator under that name: rename the file" % (name, module, kind.noun, schematic))
     return problems
 
 def shared_module_problems(name, schematic, parameters_type, children, found):

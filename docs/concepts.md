@@ -32,7 +32,7 @@ parts have separate responsibilities:
 | Requirements | State a use's conditions and limits, per PDK |
 | Bench | Measure a configured circuit through declared simulations |
 | Spec | Check bench measurements against the requirements |
-| Layout | Draw the schematic's circuit from the same parameters, as a stick diagram, a procedural layout or Python |
+| Layout | Draw the schematic's circuit from the same parameters, as a stick diagram or a procedural layout |
 
 Parameters describe a design; requirements judge it. A sweep varies parameters
 while keeping requirements fixed. A bench can be reused by specs or other
@@ -59,7 +59,8 @@ Schematics, benches, specs and layouts have no side effects. Simulation work is
 declared to the framework; a check reads prepared measurements. This separation
 makes computation deterministic and cacheable. Sizing searches and other
 open-ended tools live outside block code and exchange protos with it. The build
-enforces these boundaries.
+enforces these boundaries: a block's purity test admits no layout module, as a
+block's layout is never Python.
 
 ## Schematics
 
@@ -151,9 +152,9 @@ the same IR by a program, for what a diagram cannot state, as routes that the
 sizes choose between. The block's BUILD names either, and the framework draws it
 in build actions, with no Python of the block's, as data that the block's checks
 and its parents read. The lowering sizes and places the IR by the PDK's rules,
-preserving its topology. What the IR doesn't state, children placed and joined,
-passives and shapes drawn directly, a layout generator in Python draws on a
-`Layout`; a block's layout is a diagram, a script or Python, one of them.
+preserving its topology. A block's layout is a diagram or a script, one of them,
+never Python: each places its children in rows of cells and states its passives'
+rows, and what neither can state yet is a gap of theirs to close.
 [Stick diagrams](stick_format.md), [procedural layouts](procedural_layouts.md),
 [the lowering](lowering.md) and the [layout guide](layout.md) describe the
 respective APIs.

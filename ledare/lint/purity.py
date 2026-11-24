@@ -1,7 +1,7 @@
 """Checks that block code has no side effects.
 
-Block code (schematic and layout generators, benches, specs, and
-measurement types' modules) may compute anything, but may not read or write
+Block code (schematic generators, benches, specs, and measurement types'
+modules) may compute anything, but may not read or write
 files, run programs, read the environment or use unseeded randomness; a
 measurement type's module may only call the framework's entry point of its
 program, `program.serve`, in its `if __name__ == "__main__":`. The
@@ -62,7 +62,6 @@ ALLOWED_MODULES = (
     "ledare.analysis",
     "ledare.pdk.pdk",
     "ledare.circuit.circuit_pb2",
-    "ledare.layout.layout",
     "ledare.parameters_pb2",
     # Quantities: `value_in`, by which block code reads a figure in the
     # unit that it names, and `Quantity`.

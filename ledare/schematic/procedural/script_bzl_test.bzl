@@ -10,8 +10,8 @@ load(":script.bzl", "schematic_problems", "shared_module_problems")
 
 visibility(USERS)
 
-def _problems(generator = None, schematic = None, parameters_type = None, srcs = [], layout_py_srcs = []):
-    return schematic_problems("cdac", generator, schematic, parameters_type, srcs, layout_py_srcs)
+def _problems(generator = None, schematic = None, parameters_type = None, srcs = []):
+    return schematic_problems("cdac", generator, schematic, parameters_type, srcs)
 
 def _one(env, problems, *parts):
     """Asserts that `problems` is one, holding each of `parts`."""
@@ -32,7 +32,6 @@ def _well_formed_impl(ctx):
             schematic = "cdac" + extension,
             parameters_type = "blocks.cdac.CdacParameters",
             srcs = ["cdac_bench.py", "cdac_spec.py"],
-            layout_py_srcs = ["cdac_layout.py"],
         ))
         asserts.equals(env, [], _problems(schematic = "Cdac_2" + extension, parameters_type = "x.P"))
     return unittest.end(env)
@@ -171,11 +170,6 @@ def _generated_module_impl(ctx):
         env,
         _problems(schematic = "cdac.schi", parameters_type = "x.P", srcs = ["cdac.py"]),
         "srcs: cdac names cdac.py, but the build writes the module of the drawn schematic cdac.schi's generator under that name",
-    )
-    _one(
-        env,
-        _problems(schematic = "cdac.schi.star", parameters_type = "x.P", layout_py_srcs = ["cdac.py"]),
-        "layout_py_srcs: cdac names cdac.py",
     )
 
     # Each problem is given.

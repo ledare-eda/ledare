@@ -503,7 +503,11 @@ These depend on no other step, start at once, and run beside Part A.
      for a layout in Python, then `Layout`'s own drawing API (`route`, `wire`,
      `via`, `capacitor`, `resistors`, `abut`, `substrate_tap`) with the tests of
      it, and the decisions that say a layout may be Python
-     ([Decisions to revise](#decisions-to-revise)).
+     ([Decisions to revise](#decisions-to-revise)). Its first part is done:
+     `LayoutGenerator`, the `@layout` decorator, `layout_py`, `layout_py_srcs`
+     and `layout_deps` and the build's path for a layout in Python are deleted,
+     with the tests of that path, and the decisions revised; `Layout`'s own
+     drawing API remains, for the second.
 
    Done when no layout is a Python generator and the port's size is a measured
    list of files and functions.
@@ -638,12 +642,13 @@ Each in the step that makes it untrue, by editing the entry:
   that Python retains the block APIs, GDS writing and the tools' orchestration.
 - layout_library.md, "A value type's data may be in both languages, ...": the
   entry itself at step 19 (its open question was answered at step 2).
-- rows.md, "Blocks write their rows in Python.", at step 1: nothing does.
+- rows.md, "Blocks write their rows in Python.", at step 1: nothing does. Done:
+  "A block writes its rows in its stick diagram or its procedural layout, ...".
 - decisions.md, "Python for block code, ..." and "Strict scope, ...", and
   concepts.md's "Layout", at step 1: a block's layout is a diagram or a script,
-  never Python, and the purity test admits no layout module.
+  never Python, and the purity test admits no layout module. Done.
 - blocks.md, "A block's layout code is apart from its other code, ...", at step
-  1: `layout_py_srcs`.
+  1: `layout_py_srcs`. Done.
 - routing.md, "A block's stick diagram is drawn by a chain of build actions,
   ...", at step 7: the drawing step's program.
 - layout_library.md's entries on the golden tests, at step 12, where they name

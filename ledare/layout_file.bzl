@@ -1,7 +1,7 @@
 """The check of a block's `layout`: its stick diagram, `<name>.stk`, or its
 procedural layout, `<name>.stk.star`, a file of its package, told apart by
-the extension (decisions/blocks.md, "A block's layout is its stick diagram,
-its procedural layout or Python, one of them: ..."). A script names its
+the extension (decisions/blocks.md, "A block's layout is its stick diagram
+or its procedural layout, one of them: ..."). A script names its
 dialect, so that a reader, an editor or an agent knows which host runs it
 (decisions/routing.md, "A layout in code is a procedural layout:
 ..."): a bare `.star` says none, and a `.schi.star` is a schematic script,
@@ -31,5 +31,5 @@ def layout_problem(name, layout):
     if in_package and layout.endswith(".star") and not layout.endswith(".stk.star"):
         return "layout: %s's layout is %r, but a script names its dialect, so that a reader knows which host runs it: a procedural layout is `<name>.stk.star`, as `layout = \"%s\"`" % (name, layout, layout.removesuffix(".star") + ".stk.star")
     if not in_package or not (layout.endswith(".stk") or layout.endswith(".stk.star")):
-        return "layout: %s's layout is its stick diagram, a `.stk` file in its package, as `layout = \"%s.stk\"`, or its procedural layout, a `.stk.star` file in its package, as `layout = \"%s.stk.star\"`, not %r; a layout generator of Python's is `layout_py`" % (name, name, name, layout)
+        return "layout: %s's layout is its stick diagram, a `.stk` file in its package, as `layout = \"%s.stk\"`, or its procedural layout, a `.stk.star` file in its package, as `layout = \"%s.stk.star\"`, not %r" % (name, name, name, layout)
     return None

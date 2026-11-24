@@ -26,70 +26,65 @@ schematic is a file, a drawing, `<block>.schi`, or a script,
 is a file or Python's, never both, ..."); its bench and spec are `<block>.bench`
 and `<spec>.spec`, data (specs.md, "A bench file is `<block>.bench` and a spec
 file `<spec>.spec`, ..."), as every block's are since its port, where they were
-`<block>_bench.py` and `<block>_spec.py`; and its layout is `<block>_layout.py`,
-`<block>.stk`, its stick diagram, or `<block>.stk.star`, its procedural layout;
-with their tests, beside the proto of its parameters and requirements and their
-files (`parameters/`, `requirements/`). A second block of a package that lays
-out the first's schematic another way, as `double_tail_procedural` lays out the
-double tail's, names its layout for the schematic: `double_tail.stk.star`,
-beside `double_tail.stk`, since the extension tells the layouts apart (the
-user's decision of 2026-11-20; rejected: the file named for its block,
+`<block>_bench.py` and `<block>_spec.py`; and its layout is `<block>.stk`, its
+stick diagram, or `<block>.stk.star`, its procedural layout; with their tests,
+beside the proto of its parameters and requirements and their files
+(`parameters/`, `requirements/`). A second block of a package that lays out the
+first's schematic another way, as `double_tail_procedural` lays out the double
+tail's, names its layout for the schematic: `double_tail.stk.star`, beside
+`double_tail.stk`, since the extension tells the layouts apart (the user's
+decision of 2026-11-20; rejected: the file named for its block,
 `double_tail_procedural.stk.star`, whose suffix says again what `.star` says).
 Ledare accepts a block with only a schematic, a bench and a spec (`ledare_block`
-without `layout_py`, and its variants with `has_layout = False`), which is
-useful work, though not silicon-ready: it has the checks before layout, its
-sweep stops before layout, and its spec bounds its power, and its area once it
-has a layout (specs.md); the blocks in blocks have layouts, as examples. A block
-with a layout places its children's cells, as their own tests check them, so
-each of its children has a layout too: its parameters, which every target of it
-reads, fail to build, naming the child and both fixes (a layout for the child,
-or none for the parent), for one without. A layout's routing pictures are in its
-layout's file. A block that keeps another layout, its circuit drawn another way,
-keeps it as a technique that its layout's parameters choose, an enum (the
-StrongARM's `output_crossing`), which a sweep can vary, and checks it as a
-`ledare_variant` that chooses it, whose whole suite runs, as "A block at other
-sizes, or for another use, is a variant of it; ..." (schematics.md) takes a
-layout that the block's layout generator draws. A layout of another kind than
-the block's, a procedural layout beside its pictures, is a block of its own over
-the same schematic, spec and parameters' message, as a block's layout is one
-kind (the double tail's and the voltage divider's, "The double tail's procedural
-layout is a block of its own, ..."). Its layout generator is one,
-`<block>_layout.py`, which holds the pictures of each technique, as they belong
-to the layout that draws them; a construction in Python long enough to read
-better apart is in a file of its own, `<block>_<name>_layout.py`, which the
-layout imports and which imports nothing of the layout's, as the layout gives it
-what it places. A variant may leave its spec's Monte Carlo and gradients
-unsimulated, which marks it unfinished (specs.md, "A target may leave its spec's
-tests of Monte Carlo samples ..."), and state its own schedule (`simulations`).
-The tests are a file per layout file, the alternative's beside the default's
-where they are written against them, as the StrongARM's are. A variant of its
-parameters that the block qualifies is a `ledare_block` with `parameters` that
-runs the whole spec, as the current mirror's are, and a sweep explores the rest.
-Another module needs a reason that these files can't meet. A layout that a
-better one replaces goes, with its comparisons: git keeps them. The blocks are
-examples of the API as well as its tests, and a new block copies their shape.
-*Rejected:* a picture module beside the layout, which splits one layout over two
-files and belongs to no layout; layout cases and check tests of a block's own,
-which a variant with the spec replaces; another layout that a block keeps
-checked by tests of its own, `layout_golden_test` given its generator,
-`layout_matching_test`, DRC and LVS tests in the block's package and, in !311,
-`layout_signoff_test`, as it was (each check was added one at a time, so the
-sign-off checks' was missing until !311, each drew the layout again, four times,
-and the checks that a variant gets, the electromigration test and the spec after
-layout among them, found what those didn't: the divider's construction over
-GF180MCU's limits, the four tracks over the block's ceiling on the clock's
-coupling; the user, 2026-10-31: "I see those alternative layouts as legit blocks
-still, it's strange to introduce alternative APIs for them"); a `ledare_block`
-of its own for each (a layout generator of its own, the use's requirements
-written again, and a technique that no sweep of the block can choose), of a
-layout that the block's layout generator draws; a layout generator per
-alternative, named by a variant (a variant runs its block's layout generator,
-which is what keeps it the block's); keeping a replaced layout to compare
-against; requiring a layout, as !171 did of a variant's block (work before
-layout is useful); a parent with a layout that draws a child without one itself,
-or leaves the error to its matching test (the cell would be one that no test of
-the child's draws, and the matching test's "place it as a child's target draws
-it" points at another fix).
+without `layout`, and its variants with `has_layout = False`), which is useful
+work, though not silicon-ready: it has the checks before layout, its sweep stops
+before layout, and its spec bounds its power, and its area once it has a layout
+(specs.md); the blocks in blocks have layouts, as examples. A block with a
+layout places its children's cells, as their own tests check them, so each of
+its children has a layout too: its parameters, which every target of it reads,
+fail to build, naming the child and both fixes (a layout for the child, or none
+for the parent), for one without. A block that keeps another layout, its circuit
+drawn another way, keeps it as a technique that its layout's parameters choose,
+an enum (the StrongARM's `output_crossing`), which a sweep can vary, and checks
+it as a `ledare_variant` that chooses it, whose whole suite runs, as "A block at
+other sizes, or for another use, is a variant of it; ..." (schematics.md) takes
+a layout that the block's layout draws. A layout of another kind than the
+block's, a procedural layout beside its pictures, is a block of its own over the
+same schematic, spec and parameters' message, as a block's layout is one kind
+(the double tail's and the voltage divider's, "The double tail's procedural
+layout is a block of its own, ..."). Its layout is one file, its diagram or its
+script, which holds each technique that its parameters choose. A variant may
+leave its spec's Monte Carlo and gradients unsimulated, which marks it
+unfinished (specs.md, "A target may leave its spec's tests of Monte Carlo
+samples ..."), and state its own schedule (`simulations`). The tests are a file
+per layout file, the alternative's beside the default's where they are written
+against them, as the StrongARM's are. A variant of its parameters that the block
+qualifies is a `ledare_block` with `parameters` that runs the whole spec, as the
+current mirror's are, and a sweep explores the rest. Another module needs a
+reason that these files can't meet. A layout that a better one replaces goes,
+with its comparisons: git keeps them. The blocks are examples of the API as well
+as its tests, and a new block copies their shape. *Rejected:* a picture module
+beside the layout, which splits one layout over two files and belongs to no
+layout; layout cases and check tests of a block's own, which a variant with the
+spec replaces; another layout that a block keeps checked by tests of its own,
+`layout_golden_test` given its generator, `layout_matching_test`, DRC and LVS
+tests in the block's package and, in !311, `layout_signoff_test`, as it was
+(each check was added one at a time, so the sign-off checks' was missing until
+!311, each drew the layout again, four times, and the checks that a variant
+gets, the electromigration test and the spec after layout among them, found what
+those didn't: the divider's construction over GF180MCU's limits, the four tracks
+over the block's ceiling on the clock's coupling; the user, 2026-10-31: "I see
+those alternative layouts as legit blocks still, it's strange to introduce
+alternative APIs for them"); a `ledare_block` of its own for each (a layout
+generator of its own, the use's requirements written again, and a technique that
+no sweep of the block can choose), of a layout that the block's layout draws; a
+layout generator per alternative, named by a variant (a variant draws its
+block's layout, which is what keeps it the block's); keeping a replaced layout
+to compare against; requiring a layout, as !171 did of a variant's block (work
+before layout is useful); a parent with a layout that draws a child without one
+itself, or leaves the error to its matching test (the cell would be one that no
+test of the child's draws, and the matching test's "place it as a child's target
+draws it" points at another fix).
 
 **A block's default layout is a stick diagram wherever a diagram can state it,
 and a procedural layout the complement where a diagram can't state a
@@ -110,7 +105,7 @@ examples, each a block of its own beside the block that its diagram draws
 complex routes that depend on the parameters, `double_tail_procedural` (step
 6b), and the voltage divider's, small, on the terminals of a row of resistors,
 `voltage_divider_procedural` (step 5b). A block's layout is one kind. A block
-that a diagram can't draw yet keeps the layout that it has; once one can, the
+that a diagram can't draw yet is drawn by a script; once a diagram can, the
 diagram becomes its default. *Rejected:* constructions in code as the defaults
 wherever they already pass (the language would be proven only on the blocks that
 happened to be ported, and the same routing takes many more lines that no reader
@@ -370,105 +365,101 @@ a block's code through what depends on it); the code's PyInfo and runfiles as
 fields of the provider, for a variant to forward (it would drop the other
 providers, and the aspects would no longer reach the code).
 
-**A block's layout code is apart from its other code, and the programs that draw
-nothing depend on the rest: `layout_py_srcs` and `layout_deps` are its layout's,
-and `name_schematic` forwards the rest, with the block's LedareBlockInfo.**
-`ledare_block` makes `name_code` of `srcs` and `layout_py_srcs`, with `deps` and
-`layout_deps`, which `name` forwards, and `name_schematic_code` of `srcs` with
-`deps` alone and its children's `name_schematic` in place of their `name`, which
-`name_schematic` forwards (`_schematic` in ledare.bzl), with the provider, so
-that the `_depended_on` aspect still finds whose code a block that depends on it
-uses; a variant's forwards its block's. The programs that read the cells that
+**A block's layout code is apart from its other code: a block has none, as its
+layout is a file, its diagram or its script, that only the framework's drawing
+steps read, and the programs that draw nothing depend on its `name_schematic`,
+which forwards its code with its children's `name_schematic` and the block's
+LedareBlockInfo.** `ledare_block` makes `name_code` of `srcs`, with `deps` and
+its children's `name`, which `name` forwards, and `name_schematic_code` of
+`srcs` with `deps` and its children's `name_schematic` in place of their `name`,
+which `name_schematic` forwards (`_schematic` in ledare.bzl), with the provider,
+so that the `_depended_on` aspect still finds whose code a block that depends on
+it uses; a variant's forwards its block's. The programs that read the cells that
 the layout's action drew, and draw nothing, depend on it: a spec check's planner
 and its reports' program, the symmetry check's planner and the programs of the
-pool's checks. The layout generator, the matching check, which finds the block's
-schematic generator through its layout's reference, the sweep and the tests
-depend on `name`. So the layout's code, the routing, and CP-SAT, with which the
-routing's lowering, the program `lower`, solves (routing/lowering/cpsat.h), are
-in none of those programs' sandboxes, and an edit of a block's layout code that
-draws the same cells reruns none of them. Measured where the lowering was Python
-that solved with SciPy, the split kept about 1,300 actions of a sign-off rebuild
-out of them, SciPy's 1,538 files alone in each. The build holds the split: ty
-checks `name_schematic_code` with its own dependencies, so a module of `srcs`
-that imports one of `layout_py_srcs`, or a library of `layout_deps` alone, fails
-to build; and each block's `name_check_imports_test`, judged at analysis, holds
-that the programs of its checks carry none of its layout's code, nor the routing
-or CP-SAT, nor any PDK's files or Ledare's copies of the models, and
+pool's checks. The matching check, which finds the block's schematic generator
+through its layout's reference, the sweep and the tests depend on `name`. A
+block's layout is its stick diagram or its procedural layout ("A block's layout
+is its stick diagram or its procedural layout, one of them: ...", below), which
+the drawing steps read: its layout actions, and the tools that draw it in their
+own process at parameters that no target declares, the sweep and a standalone
+golden test (routing.md, "A tool that draws a diagram block at parameters that
+no target declares runs the same steps in its process, ..."). No program that
+draws nothing carries it: each block's `name_check_imports_test`, judged at
+analysis, holds that the programs of its checks carry neither the file nor what
+draws a diagram or a script (`//ledare/layout/stick:diagram`,
+`//ledare/layout/procedural:script`), nor the routing or CP-SAT, with which the
+routing's lowering, the program `lower`, solves (routing/lowering/cpsat.h), nor
+any PDK's files or Ledare's copies of the models; and
 `name_planner_imports_test` that its spec checks' planners and reports' programs
 carry no scipy (netlists_and_simulation.md, "A spec check's simulations and
-reports are rules that read the block's ..."). An unfinished block's
-`name_schematic` fails to build, as its `name` does, and its checks depend on
-`name_library_schematic`. A block that uses another's code other than as a child
-depends on its `name_schematic` in `deps`, and on its `name` in `layout_deps`
-only where its layout uses the other's layout code, as the low-offset OTA's used
-the OTA's Python until both drew from their stick diagrams; the resistor
-preamp's bench extends the preamp's. No check draws the other block's cells
-(layout_library.md, "A placed block's cell is the one that its own layout drew,
-..."). The `_depended_on` aspect counts the two as one where a block depends on
-both, as `name_schematic` names the block's modules as its `name` does. A block
-whose layout is in its generator's module, as Ledare's fixtures', has no
-`layout_py_srcs`, and its `name_schematic` is all its code. A block drawn from
-its stick diagram or its procedural layout has no layout code: its diagram or
-script is the framework's actions' input, in no program's sandbox, and
-`name_check_imports_test` holds the checks' programs to carry none of what draws
-a diagram or a script either (`//ledare/layout/stick:diagram`,
-`//ledare/layout/procedural:script`; "A block's layout is its stick diagram, its
-procedural layout or Python, one of them: ..."). And the program that draws
-them, `//ledare/layout/stick:stick_layout`, carries no spec library, as no
-block's code does: it reads a child's generator alone (//ledare:child), and
-children.py a child's use, its spec and requirements, so that an edit of spec.py
-or bench.py redraws no layout, which `stick_layout_imports_test` holds.
-*Rejected:* the layout's files found from `layout_py` (a module that only the
-layout imports, as the CDAC's placement, would be in neither); `name` without
+reports are rules that read the block's ..."). So an edit of what draws reruns
+none of those programs. An unfinished block's `name_schematic` fails to build,
+as its `name` does, and its checks depend on `name_library_schematic`. A block
+that uses another's code other than as a child depends on its `name_schematic`
+in `deps`, as the resistor preamp's bench extends the preamp's. No check draws
+the other block's cells (layout_library.md, "A placed block's cell is the one
+that its own layout drew, ..."). The `_depended_on` aspect counts the two as one
+where a block depends on both, as `name_schematic` names the block's modules as
+its `name` does. And the program that draws,
+`//ledare/layout/stick:stick_layout`, carries no spec library, as no block's
+code does: it reads a child's generator alone (//ledare:child), and children.py
+a child's use, its spec and requirements, so that an edit of spec.py or bench.py
+redraws no layout, which `stick_layout_imports_test` holds. A layout of Python's
+was code of the block's own, `layout_py_srcs` and `layout_deps`, in `name_code`
+alone, which the split kept out of the checks' programs (measured where the
+lowering was Python that solved with SciPy, about 1,300 actions of a sign-off
+rebuild, SciPy's 1,538 files in each), until step 1 of
+proposals/layout_in_rust.md deleted it: the two libraries now hold the same
+files and differ in their children's targets alone. *Rejected:* `name` without
 the layout, with `name_layout` beside it (every parent, test and binary that
 draws would name a second target, where the programs that draw nothing are a few
 of Ledare's); the planners on `name`, as they were (each carried the routing,
 scipy and HiGHS, and an edit of its block's layout code reran every planning
 action of the block).
 
-**A block's layout is its stick diagram, its procedural layout or Python, one of
-them: `layout = "<block>.stk"` or `layout = "<block>.stk.star"`, which the
-framework's build actions draw with no Python of the block's, or `layout_py`
-with `layout_py_srcs`; a diagram or a script places its children and its
-subcells too, the levels of which `subcell_depth` bounds, and nothing of the
-block's Python stays beside either (proposals/done/stick_blocks.md, step 3;
+**A block's layout is its stick diagram or its procedural layout, one of them:
+`layout = "<block>.stk"` or `layout = "<block>.stk.star"`, which the framework's
+build actions draw with no Python of the block's; a diagram or a script places
+its children and its subcells too, the levels of which `subcell_depth` bounds,
+and no layout is Python (proposals/done/stick_blocks.md, step 3;
 proposals/done/procedural_layouts.md, step 4; proposals/done/stick_hierarchy.md,
-steps 5 and 11, and Phase 3; the repo owner's direction on !685).**
-`ledare_block`'s `layout` names the diagram or the script in the block's
-package, told apart by its extension, as `schematic` tells its kinds apart, and
-its BUILD file fails to load for a file of neither; its `name` fails at
-analysis, saying why and what to do, where it names `layout_py` too, or a
-diagram and a script both (`_block`, ledare/ledare.bzl). A diagram places the
-children that its BUILD names in `children`, as a Python parent's does, in rows
-of cells (stick_format.md, "Rows of cells"), each as the cell that its own
-layout action drew, which the build gives the diagram's rows' step and its
-drawing alone (routing.md, "A block's stick diagram is drawn by a chain of build
-actions, ..."); a script places them so too, in rows of cells of its own words,
-the build giving the cells to its host's action and its drawing
-(procedural_layouts.md, "Rows of cells"; routing.md, "A block's procedural
-layout is drawn by two build actions, ..."). A diagram places its subcells too,
-`def`s of its own that its rows of cells call (stick_format.md, "Subcells"),
-which no BUILD names: the build learns them from the front end's output, at
-execution, and draws each by a chain of its own, one `map_directory` template
-per level (routing.md, "A diagram's subcells are drawn by chains of their own,
-..."); a script places its own alike, functions of its top level that its rows
-of cells place (procedural_layouts.md, "Subcells"), which the build learns from
-its host's plan. Bazel must know the number of levels at analysis, before the
-diagram or the script is read, so the block states it,
-`ledare_block(subcell_depth = ...)`, 1 by default, where a subcell calls none, 2
-where one calls a subcell that calls none, and so on; LedareBlockInfo's
-`diagram`, or its `layout_script`, holds it, and a variant draws as many levels
-as its block, sharing it as it shares the layout. Its BUILD file fails to load
-where `subcell_depth` is given without a diagram's or a script's `layout`, and
-its `name` at analysis for a depth below 1, saying so; a depth too small for the
-layout's calls fails its front end's action, or its host's plan, at the call
-that would nest deeper, naming the depth that the block needs, as only that
-action reads the layout (routing.md, "A subcell's part is a cut of its block's
-circuit, ..." and "A script's subcell is a call of a top-level function ..."); a
-level that no subcell reaches expands to no action, so a deeper block costs only
-its analysis. A block that needs Python beside its diagram or its script,
-passives, other direct drawing, or routing lowered together with theirs, stays
-on `layout_py` until they can say it; the layers that a block leaves open for
+steps 5 and 11, and Phase 3; the repo owner's direction on !685;
+proposals/layout_in_rust.md, Decided 5 and step 1).** `ledare_block`'s `layout`
+names the diagram or the script in the block's package, told apart by its
+extension, as `schematic` tells its kinds apart, and its BUILD file fails to
+load for a file of neither; its `name` fails at analysis, saying why, where it
+names a diagram and a script both (`_block`, ledare/ledare.bzl). A diagram
+places the children that its BUILD names in `children`, in rows of cells
+(stick_format.md, "Rows of cells"), each as the cell that its own layout action
+drew, which the build gives the diagram's rows' step and its drawing alone
+(routing.md, "A block's stick diagram is drawn by a chain of build actions,
+..."); a script places them so too, in rows of cells of its own words, the build
+giving the cells to its host's action and its drawing (procedural_layouts.md,
+"Rows of cells"; routing.md, "A block's procedural layout is drawn by two build
+actions, ..."). A diagram places its subcells too, `def`s of its own that its
+rows of cells call (stick_format.md, "Subcells"), which no BUILD names: the
+build learns them from the front end's output, at execution, and draws each by a
+chain of its own, one `map_directory` template per level (routing.md, "A
+diagram's subcells are drawn by chains of their own, ..."); a script places its
+own alike, functions of its top level that its rows of cells place
+(procedural_layouts.md, "Subcells"), which the build learns from its host's
+plan. Bazel must know the number of levels at analysis, before the diagram or
+the script is read, so the block states it, `ledare_block(subcell_depth = ...)`,
+1 by default, where a subcell calls none, 2 where one calls a subcell that calls
+none, and so on; LedareBlockInfo's `diagram`, or its `layout_script`, holds it,
+and a variant draws as many levels as its block, sharing it as it shares the
+layout. Its BUILD file fails to load where `subcell_depth` is given without a
+diagram's or a script's `layout`, and its `name` at analysis for a depth below
+1, saying so; a depth too small for the layout's calls fails its front end's
+action, or its host's plan, at the call that would nest deeper, naming the depth
+that the block needs, as only that action reads the layout (routing.md, "A
+subcell's part is a cut of its block's circuit, ..." and "A script's subcell is
+a call of a top-level function ..."); a level that no subcell reaches expands to
+no action, so a deeper block costs only its analysis. A block draws only what
+its diagram or its script can say, and what neither can is a gap of theirs to
+close, as diode rows were, the last that Ledare's fixtures drew in Python
+(proposals/layout_in_rust.md, step 1); the layers that a block leaves open for
 its parents, its diagram or its script states (`leave_open`, routing.md, "A
 stick diagram states the layers that its block leaves open, ..." and "A layout
 in code is a procedural layout: ..."). LedareBlockInfo says the layout is a
@@ -483,32 +474,36 @@ block's PDKs, its label and Stick's programs, or the host's, from which
 ...", "A block's procedural layout is drawn by two build actions, ..." and "A
 tool that draws a diagram block at parameters that no target declares runs the
 same steps in its process, ..."). A `ledare_variant` of it draws with its
-block's diagram or script at its own parameters, in its own actions, as it draws
-a Python block with the block's generator. The descriptor set is
-`name_parameters_descriptors`, every proto that the block's code depends on,
-which an aspect gathers through its `py_proto_library`s, as the build compiled
-them (a block whose schematic is a file has it too, gathered from its `deps` and
-children: "A block's schematic is a file or Python's, never both, ...", below);
-the parameters message's full name is in the head of the block's built
-parameters (ledare/merged_parameters.py), which the actions read, so the BUILD
-names the diagram alone. *Rejected:* a layout function that draws the diagram in
-its process, `diagram.draw(layout)`, with a file of the diagram's arguments
-found by the layout's generator in the runfiles and the parameters' descriptors
-written from Python's (!685: a Python parent, a sweep and a test drew the child
-again in their own process, which children placed as data, layout_library.md, "A
-placed block's cell is the one that its own layout drew, ...", made needless;
-block code that ran programs needed the purity test's exceptions; and every
-ancestor solved the child's lowering again); a diagram beside a layout of
-Python's (two ways of one cell to keep in step, which no first-ported block
-needs); the block's proto target named in its BUILD (a second name of what its
-code's dependencies state); `diagram_variants`, which listed a block's variants
-for its edit tool (each variant's own build checks it, "A block on a stick
-diagram has `name_stick_edit`, ..."); the subcells listed in the BUILD, as
-targets of their own (`ledare_subcell`), or the levels found from the diagram
-(an editor of a block's layout would edit BUILD files, and the build needs no
-list: it learns the subcells at execution, and only their levels' number at
-analysis, which the diagram can't give before it is read); `subcell_depth` by
-variant (a variant draws its block's diagram, whose calls are its block's).
+block's diagram or script at its own parameters, in its own actions. The
+descriptor set is `name_parameters_descriptors`, every proto that the block's
+code depends on, which an aspect gathers through its `py_proto_library`s, as the
+build compiled them (a block whose schematic is a file has it too, gathered from
+its `deps` and children: "A block's schematic is a file or Python's, never both,
+...", below); the parameters message's full name is in the head of the block's
+built parameters (ledare/merged_parameters.py), which the actions read, so the
+BUILD names the diagram alone. *Rejected:* a layout function that draws the
+diagram in its process, `diagram.draw(layout)`, with a file of the diagram's
+arguments found by the layout's generator in the runfiles and the parameters'
+descriptors written from Python's (!685: a Python parent, a sweep and a test
+drew the child again in their own process, which children placed as data,
+layout_library.md, "A placed block's cell is the one that its own layout drew,
+...", made needless; block code that ran programs needed the purity test's
+exceptions; and every ancestor solved the child's lowering again); a diagram
+beside a layout of Python's (two ways of one cell to keep in step, which no
+first-ported block needs); a layout of Python's beside the two, `layout_py` with
+`layout_py_srcs`, which drew in the build's process on `Layout` (deleted at step
+1 of proposals/layout_in_rust.md, so that what a block's build runs to draw is
+no Python of the block's and `Layout`'s own drawing API need never be ported,
+its Decided 1 and 5); the block's proto target named in its BUILD (a second name
+of what its code's dependencies state); `diagram_variants`, which listed a
+block's variants for its edit tool (each variant's own build checks it, "A block
+on a stick diagram has `name_stick_edit`, ..."); the subcells listed in the
+BUILD, as targets of their own (`ledare_subcell`), or the levels found from the
+diagram (an editor of a block's layout would edit BUILD files, and the build
+needs no list: it learns the subcells at execution, and only their levels'
+number at analysis, which the diagram can't give before it is read);
+`subcell_depth` by variant (a variant draws its block's diagram, whose calls are
+its block's).
 
 **A block on a stick diagram has `name_stick_edit`, which checks a track edit
 against the block's own declaration, its parameters on each of its PDKs; each
@@ -544,12 +539,12 @@ both or neither, a `schematic` that is neither kind of file of its package (a
 later format of schematic is another extension of the same attribute), a file
 whose name without its extension is no module's name, or is a keyword of
 Python's or a name that the generated module imports, `parameters_type` without
-a file or a file without it, and a file of `srcs` or `layout_py_srcs` of the
-generated module's name, `<stem>.py`. `parameters_type` is the parameters
-message's full name, as the runner's rule takes `requirements_type` for a spec
-of data, since a file names no class. LedareBlockInfo's `script` holds the file,
-the descriptor set and `parameters_type`, and a variant's is its block's, so a
-variant has its block's file at its own parameters. Where it is set,
+a file or a file without it, and a file of `srcs` of the generated module's
+name, `<stem>.py`. `parameters_type` is the parameters message's full name, as
+the runner's rule takes `requirements_type` for a spec of data, since a file
+names no class. LedareBlockInfo's `script` holds the file, the descriptor set
+and `parameters_type`, and a variant's is its block's, so a variant has its
+block's file at its own parameters. Where it is set,
 `name_<pdk>_schematic_circuit` makes the front end's action, its extension's,
 which writes `name_<pdk>_declarations.binpb`, and the finish's, which writes the
 circuit and the images, in place of the circuit writer's, of which the block has
@@ -585,7 +580,7 @@ before the one whose code its `deps` name, as `ota_low_offset` named
 through that code; the parameters' proto imports its children's, so the set
 needs no child. *Rejected:* `procedural_schematic` as an attribute of its own (a
 block has one schematic, and two attributes need a check that one is set, as
-`layout` and `layout_py` do), nor one for a drawn schematic's file (the same);
+`layout` and `layout_py` did), nor one for a drawn schematic's file (the same);
 the children's circuits by their targets' labels, which the parent's macro would
 write (a variant of the parent has only its block's provider, and a child
 without the process would be a missing target rather than an error that says
@@ -929,92 +924,97 @@ columns over a row's sources and drains between its gates, would keep the clock
 there).
 
 **Python for block code, but a schematic or a layout in code is a Starlark
-script, and a drawn schematic, a bench and a spec are data.** Layout generators
-and measurement types are Python. Layout generators were first written with
-glayout, the only primitive library covering both SKY130 and GF180MCU, which is
-Python; Ledare now draws layouts itself (layout_library.md, "Ledare draws
-layouts itself, and layouts are data"), still in Python. A schematic in code is
-a script, `<block>.schi.star`, Starlark that a Rust host evaluates in a build
-action (schematics.md, "A schematic in code is a script, ..."): it is pure by
-construction, needs neither the numerics, which are the measurement types', nor
-the layout library, and lets Ledare's programs build a block's circuit without
-its Python. A second language gives a block with a script two mental models,
-which weighs little: its BUILD file and the dicts of its parameters and
-requirements are Starlark already, and a schematic in code is the exception. A
-drawn schematic is a file, `<block>.schi`, its ports, its drawing, its parts and
-its intents in Python's syntax with none of Python's meaning, which a Rust front
-end reads and types and writes the declarations of in a build action, so that no
-Python of the block's stands between its parameters and its circuit
-(schematics.md, "A drawn schematic is a file, `<block>.schi`, ..."), the user's
-decision of 2026-11-19 (proposals/done/schematic_format.md, "The user's
-decisions", 01), which ported all thirteen drawn blocks (its steps 5 and 7).
-Python also brings numpy and scipy for the types' extractions. A block's bench
-and spec are data, `<block>.bench` and `<spec>.spec` in the format of benches
-and specs, which state what to measure and what to require of it, not how
-(specs.md, "A bench file is `<block>.bench` and a spec file `<spec>.spec`,
-..."); the runner, Rust, reads and checks them and checks the block against
-them, and each measurement type, Python, plans and extracts its measurements in
-a program of its own (specs.md, "The runner plans a spec check as calls on its
-types' programs, ..." and "A measurement type is a program of its own, ..."). So
-a bench and a spec are typed before anything simulates, and a measurement that
-several blocks make is one type of the library, the user's decisions of
-2026-11-16 and 2026-11-18 (proposals/done/measurements.md, "Why"). The OTA's are
-data since step 5 of proposals/done/measurements.md; every other block keeps its
-Python bench and spec, a block's `<block>_bench.py` and its spec's class, until
-its port (step 6). Tools that only work on Ledare's data (protos in and out)
-needn't be Python: the merging of a stage's plan, the copy of a planning round
-whose work is done (netlists_and_simulation.md, "Merging is a Rust program, ..."
-and "A planning round whose previous plan has every invocation complete is
-copied by a Rust program, ...") and the solver kernel ("A solver action runs the
-kernel alone, ...") are Rust. A block's stick diagram, `<block>.stk`, states its
-rows and routing in Python's expression syntax with none of Python's meaning:
-people and agents read and write it, and Stick's front end, in Rust, types and
-checks it, as Python never runs it, so that a view and later an editor read and
-write the same document (routing.md, "A stick diagram is written in Python's
-expression syntax with none of Python's meaning, ..."). *Rejected:* Rust for
-block code (strong typing, but no layout ecosystem and heavy for circuit
-authoring); benches and specs in Python for good (typed only as they run, so
-that a limit of the wrong dimension fails at the end of its pool, and much of
-each bench written twice, proposals/done/measurements.md, "Why"); drawn
-schematics in Python until the format with geometry (thirteen blocks would keep
-their Python until its editor, and all of a `.schi` file but its drawing is what
-that format states too, proposals/done/schematic_format.md, "Not chosen"). A
-layout in code is a script too, a procedural layout, `<block>.stk.star`,
-Starlark that a Rust host evaluates in a build action, data in and data out,
-which writes the layout's IR, as a diagram's expansion does, for the drawing
-step to lower (routing.md, "A layout in code is a procedural layout, ...", the
-user's direction "eventually eliminate most of the Python in Ledare, and only
-keep it as a block API surface when necessary" and decision 7 of
-proposals/done/procedural_layouts.md): pure by construction, as a schematic
-script, with the schematic scripts' conventions; the drawing step that lowers
-it, `Layout` and its finish, stays Ledare's Python, shared with a diagram.
+script, and a drawn schematic, a bench and a spec are data.** Measurement types
+are Python. A block's layout is not: it is its stick diagram, data, or its
+procedural layout, a script ("A block's layout is its stick diagram or its
+procedural layout, one of them: ...", above). Layout generators of Python's,
+first written with glayout, the only primitive library covering both SKY130 and
+GF180MCU, which is Python, and then on Ledare's own `Layout` (layout_library.md,
+"Ledare draws layouts itself, and layouts are data"), were deleted at step 1 of
+proposals/layout_in_rust.md, once every block and fixture drew from a diagram or
+a script. A schematic in code is a script, `<block>.schi.star`, Starlark that a
+Rust host evaluates in a build action (schematics.md, "A schematic in code is a
+script, ..."): it is pure by construction, needs neither the numerics, which are
+the measurement types', nor the layout library, and lets Ledare's programs build
+a block's circuit without its Python. A second language gives a block with a
+script two mental models, which weighs little: its BUILD file and the dicts of
+its parameters and requirements are Starlark already, and a schematic in code is
+the exception. A drawn schematic is a file, `<block>.schi`, its ports, its
+drawing, its parts and its intents in Python's syntax with none of Python's
+meaning, which a Rust front end reads and types and writes the declarations of
+in a build action, so that no Python of the block's stands between its
+parameters and its circuit (schematics.md, "A drawn schematic is a file,
+`<block>.schi`, ..."), the user's decision of 2026-11-19
+(proposals/done/schematic_format.md, "The user's decisions", 01), which ported
+all thirteen drawn blocks (its steps 5 and 7). Python also brings numpy and
+scipy for the types' extractions. A block's bench and spec are data,
+`<block>.bench` and `<spec>.spec` in the format of benches and specs, which
+state what to measure and what to require of it, not how (specs.md, "A bench
+file is `<block>.bench` and a spec file `<spec>.spec`, ..."); the runner, Rust,
+reads and checks them and checks the block against them, and each measurement
+type, Python, plans and extracts its measurements in a program of its own
+(specs.md, "The runner plans a spec check as calls on its types' programs, ..."
+and "A measurement type is a program of its own, ..."). So a bench and a spec
+are typed before anything simulates, and a measurement that several blocks make
+is one type of the library, the user's decisions of 2026-11-16 and 2026-11-18
+(proposals/done/measurements.md, "Why"). The OTA's are data since step 5 of
+proposals/done/measurements.md; every other block keeps its Python bench and
+spec, a block's `<block>_bench.py` and its spec's class, until its port (step
+6). Tools that only work on Ledare's data (protos in and out) needn't be Python:
+the merging of a stage's plan, the copy of a planning round whose work is done
+(netlists_and_simulation.md, "Merging is a Rust program, ..." and "A planning
+round whose previous plan has every invocation complete is copied by a Rust
+program, ...") and the solver kernel ("A solver action runs the kernel alone,
+...") are Rust. A block's stick diagram, `<block>.stk`, states its rows and
+routing in Python's expression syntax with none of Python's meaning: people and
+agents read and write it, and Stick's front end, in Rust, types and checks it,
+as Python never runs it, so that a view and later an editor read and write the
+same document (routing.md, "A stick diagram is written in Python's expression
+syntax with none of Python's meaning, ..."). *Rejected:* Rust for block code
+(strong typing, but no layout ecosystem and heavy for circuit authoring);
+benches and specs in Python for good (typed only as they run, so that a limit of
+the wrong dimension fails at the end of its pool, and much of each bench written
+twice, proposals/done/measurements.md, "Why"); drawn schematics in Python until
+the format with geometry (thirteen blocks would keep their Python until its
+editor, and all of a `.schi` file but its drawing is what that format states
+too, proposals/done/schematic_format.md, "Not chosen"). A layout in code is a
+script too, a procedural layout, `<block>.stk.star`, Starlark that a Rust host
+evaluates in a build action, data in and data out, which writes the layout's IR,
+as a diagram's expansion does, for the drawing step to lower (routing.md, "A
+layout in code is a procedural layout, ...", the user's direction "eventually
+eliminate most of the Python in Ledare, and only keep it as a block API surface
+when necessary" and decision 7 of proposals/done/procedural_layouts.md): pure by
+construction, as a schematic script, with the schematic scripts' conventions;
+the drawing step that lowers it, `Layout` and its finish, stays Ledare's Python,
+shared with a diagram.
 
 **Strict scope, enforced by the build.** Block code may compute anything but has
 no side effects (AGENTS.md, "Conventions"), so that the framework can cache and
 parallelize its generators and simulations. Each block's purity test
-(`ledare/lint/purity.py`) admits imports from an allowlist, whose only layout
-module is `layout.layout`, and refuses calls such as `open` and `eval` and the
-simulator's immediate API; code that reads files is testonly, which block code
-can't depend on; the spec's determinism test builds the circuit twice; and ty
-checks it, warnings as errors. The checks catch mistakes, not determined
-circumvention. The rule is block code's, which the purity test reads: Ledare's
-own code that a block calls may run a program that is a deterministic function
-of its input, run hermetically from the runfiles, as the layout's lowering of
-its routing runs the lowering's program on each request (routing.md, "The
-lowering is a pure function from data to data, ..."), which is no breach of it,
-as the action that draws the layout stays a function of its inputs, which Bazel
-caches. A schematic script's purity is its host's: it can call only what the
-host gives it, no file, clock or environment (schematics.md, "A schematic in
-code is a script, ..."), so it has no purity test, which reads Python, and the
-host and the finish are Ledare's programs, deterministic functions of their
-inputs. A drawn schematic's file has none either: it states its module and
-nothing else, data that its front end reads, and calls nothing (schematics.md,
-"A drawn schematic is a file, `<block>.schi`, ..."). A procedural layout's
-purity is its host's alike: the host gives it no file, clock or environment, nor
-any result of the lowering, which runs in an action of its own (routing.md, "A
-layout in code is a procedural layout, ..."), so it has no purity test either.
-*Rejected:* relying on convention (a side effect breaks caching silently, far
-from the code that caused it).
+(`ledare/lint/purity.py`) admits imports from an allowlist, which holds no
+layout module, as a block's layout is its diagram or its script, never Python,
+and refuses calls such as `open` and `eval` and the simulator's immediate API;
+code that reads files is testonly, which block code can't depend on; the spec's
+determinism test builds the circuit twice; and ty checks it, warnings as errors.
+The checks catch mistakes, not determined circumvention. The rule is block
+code's, which the purity test reads: Ledare's own code that a block calls may
+run a program that is a deterministic function of its input, run hermetically
+from the runfiles, as the layout's lowering of its routing runs the lowering's
+program on each request (routing.md, "The lowering is a pure function from data
+to data, ..."), which is no breach of it, as the action that draws the layout
+stays a function of its inputs, which Bazel caches. A schematic script's purity
+is its host's: it can call only what the host gives it, no file, clock or
+environment (schematics.md, "A schematic in code is a script, ..."), so it has
+no purity test, which reads Python, and the host and the finish are Ledare's
+programs, deterministic functions of their inputs. A drawn schematic's file has
+none either: it states its module and nothing else, data that its front end
+reads, and calls nothing (schematics.md, "A drawn schematic is a file,
+`<block>.schi`, ..."). A procedural layout's purity is its host's alike: the
+host gives it no file, clock or environment, nor any result of the lowering,
+which runs in an action of its own (routing.md, "A layout in code is a
+procedural layout, ..."), so it has no purity test either. *Rejected:* relying
+on convention (a side effect breaks caching silently, far from the code that
+caused it).
 
 **Optimizers live outside generators.** Sizing is an external search over the
 parameters that a block declares, ranked by its spec's margins. Generators never
@@ -1103,13 +1103,13 @@ any unknown one).
 **A block's parameters state the nets whose connections keep single cuts, or the
 vias of the routing on them that keep one, by name, in one field of
 `ledare.SingleCuts` that each variant sets for its own layout on each PDK, and
-the layout generator states them before it draws (the form the author's,
-reviewed and kept by the user, 2026-11-06; the vias by name, `at`, agreed with
-the user, 2026-11-01).** Each block's parameters message has one repeated field,
-`single_cuts`, of `ledare.SingleCuts` (parameters.proto), each its nets, the
-reason and the vias that it names, if any, marked `(ledare.variant) = true`;
-`LayoutGenerator.draw` finds the field by its type and states each before the
-layout draws (`layout.parameters_single_cuts`), as
+its procedural layout's host states them before the script draws (the form the
+author's, reviewed and kept by the user, 2026-11-06; the vias by name, `at`,
+agreed with the user, 2026-11-01).** Each block's parameters message has one
+repeated field, `single_cuts`, of `ledare.SingleCuts` (parameters.proto), each
+its nets, the reason and the vias that it names, if any, marked
+`(ledare.variant) = true`; the host finds the field by its type and states each
+before the script draws (procedural/host.rs, `parameters_statements`), as
 `layout.state(single_cuts(...))` would (lowering.md, "Single cuts"). A block on
 a stick diagram states them in its diagram instead, each item's reason in its
 BUILD, and its layout's actions refuse parameters of it that state any
@@ -1844,24 +1844,24 @@ requirements, which the BUILD file states once for both, as the low-offset OTA
 is a block over the OTA's schematic ("`ota_fast` is a variant of the OTA;
 `ota_low_offset` is a block of its own."), and states its own single cuts in its
 parameters, as a script's block does. A block's layout is one kind ("A block's
-layout is its stick diagram, its procedural layout or Python, one of them:
-..."), and a variant draws with its block's, so a script can't be a variant's
-layout beside the double tail's pictures (proposals/done/stick_blocks.md,
-Decided, 8): the variant `double_tail_authored`, which drew the construction in
-Python where its parameters chose it, `routing: AUTHORED`, went with the
-parameter, and the block took its sizes, its listings and its goldens, which
-draw the same cells, byte for byte. Its whole suite runs on both PDKs, the spec
-after layout, the sign-off checks and the electromigration test among them, but
-for its spec's Monte Carlo and gradients, which it leaves unsimulated, which
-marks it unfinished (specs.md, "A target may leave its spec's tests of Monte
-Carlo samples ..."): nothing places it, and it routes the double tail's rows at
-the double tail's sizes, whose offsets the double tail's own tests measure. A
-sweep of its sizes is its own, `double_tail_procedural_sweep`. The Python that
-it was ported from, `double_tail_authored_layout.py`, was the block's test code
-(`testonly`), to which a parity test held the script's graph, rows' declarations
-and statements, byte for byte but for the rows' sources, at its sizes and each
-size variant whose rows place, until step 8 deleted it with `Design`; the script
-is the block's only layout, which its goldens, DRC, LVS, sign-off and spec hold.
+layout is its stick diagram or its procedural layout, one of them: ..."), and a
+variant draws with its block's, so a script can't be a variant's layout beside
+the double tail's pictures (proposals/done/stick_blocks.md, Decided, 8): the
+variant `double_tail_authored`, which drew the construction in Python where its
+parameters chose it, `routing: AUTHORED`, went with the parameter, and the block
+took its sizes, its listings and its goldens, which draw the same cells, byte
+for byte. Its whole suite runs on both PDKs, the spec after layout, the sign-off
+checks and the electromigration test among them, but for its spec's Monte Carlo
+and gradients, which it leaves unsimulated, which marks it unfinished (specs.md,
+"A target may leave its spec's tests of Monte Carlo samples ..."): nothing
+places it, and it routes the double tail's rows at the double tail's sizes,
+whose offsets the double tail's own tests measure. A sweep of its sizes is its
+own, `double_tail_procedural_sweep`. The Python that it was ported from,
+`double_tail_authored_layout.py`, was the block's test code (`testonly`), to
+which a parity test held the script's graph, rows' declarations and statements,
+byte for byte but for the rows' sources, at its sizes and each size variant
+whose rows place, until step 8 deleted it with `Design`; the script is the
+block's only layout, which its goldens, DRC, LVS, sign-off and spec hold.
 Ledare's tests, in `framework_tests`, as they check a procedural layout at sizes
 that no target uses: DRC and LVS of the five size variants that take the
 extension, the axis-side branches and joints off the axis, each drawn through

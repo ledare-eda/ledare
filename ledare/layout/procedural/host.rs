@@ -337,16 +337,16 @@ pub(crate) fn images_problem(
     }
 }
 
-/// The parameters' statements, stated as a layout generator states them
-/// before it draws (`LayoutGenerator.draw`): its single cuts and its
-/// matched devices' least enclosures, found by their messages' types
-/// (`stated_parameters`), each field's a call of its own, so that what
-/// refuses one names its field, on the layout before the script runs.
+/// The parameters' statements, stated before the script draws: its single
+/// cuts and its matched devices' least enclosures, found by their messages'
+/// types (`stated_parameters`), each field's a call of its own, so that
+/// what refuses one names its field, on the layout before the script runs.
 /// Refused at no place of the script's: a message with two fields of
 /// either, a statement that its own check refuses, or one that the
 /// layout's check refuses. The plan states them before each cut's
 /// function too (plan.rs), whole; a run that draws states its own
-/// drawing's alone (plan.rs, `drawn_statements`).
+/// drawing's alone (plan.rs, `drawn_statements`), as a stick diagram's
+/// drawing states the parameters' least enclosures before its rows.
 pub(crate) fn parameters_statements(inputs: &Inputs) -> Result<Vec<(Stated, String)>, Diagnostic> {
     let mut stated: Vec<Stated> = Vec::new();
     let mut fields: Vec<String> = Vec::new();

@@ -1667,10 +1667,10 @@ pass); a room for each layer of a stack (a statement would need its layers, and
 the solve a choice for each, for a difference that kept no single cut).
 
 **Block code imports no routing package.** The purity boundary (blocks.md,
-"Strict scope, enforced by the build") admits `layout.layout` alone of the
-layout's modules, and refuses `ledare.layout.routing` and every package below
-it: the routing's construction API, `Design`, went for procedural layouts,
-scripts that no purity check needs to read
+"Strict scope, enforced by the build") admits none of the layout's modules, as a
+block's layout is never Python, and so refuses `ledare.layout.routing` and every
+package below it: the routing's construction API, `Design`, went for procedural
+layouts, scripts that no purity check needs to read
 (proposals/done/procedural_layouts.md, step 8), a diagram is data, and no
 block's code lowers, as the drawing step does. The routing pictures, the last
 front end that the boundary admitted, went with their package
@@ -1960,8 +1960,8 @@ keeping its drawing's clearance, its markers' space and, of a P+ diode, its
 well's ("A row of resistors is centred on the axis, ..."), and ends a run of
 rows in a well ("A passive row is outside wells, ..."); the statements' checks
 read it as a passive row of its own kind (`RowKind::Diodes`), which `clear`
-refuses as it refuses the others. Python's layouts declare none: they draw a
-diode by `Layout.diode`, and are to be deleted
+refuses as it refuses the others. `Layout.diode` draws one directly for Ledare's
+tests alone, as no layout is Python
 ([proposals/layout_in_rust.md](../proposals/layout_in_rust.md), Decided 5); the
 fixtures that drew one so are diagrams (the repo owner's choice of 2026-11-24):
 ledare/tests/passives_fixture's `diode`, `diode.stk`, and the rows of
@@ -6349,12 +6349,12 @@ and hydrogen passivation.
   (`Checker::placed_group`, `parts::unplaced_paths`); the expansion writes the
   paths as written. `finish` finds the members' gates where the rows' records
   put them (`Rows.matched_groups`, "A row of cells records the matched groups of
-  the blocks that it places, ..."), or, of a block that a Python layout places
-  by `Cell.place`, which no row records, in the block's own cell, by the
-  records' rule (placed_gates.py), and G13 keeps off them as off the layout's
-  own, and off every group, the layout's own or a placed block's, that asks for
-  no unrelated conductors, of other nets than each member's own, but one that
-  the layout's own waiver names whole, as its lowering keeps nothing of its own
+  the blocks that it places, ..."), or, of a block that a test places by
+  `Cell.place`, which no row records, in the block's own cell, by the records'
+  rule (placed_gates.py), and G13 keeps off them as off the layout's own, and
+  off every group, the layout's own or a placed block's, that asks for no
+  unrelated conductors, of other nets than each member's own, but one that the
+  layout's own waiver names whole, as its lowering keeps nothing of its own
   routing off that group either (layout_library.md, "A finished cell draws G13's
   wider metal lines ..."). A member whose gates neither a record nor its cell
   gives, as a block drawn elsewhere, `finish` refuses, as nothing would measure
@@ -6790,17 +6790,17 @@ its own. Ruff's syntax tree stays inside `read`, and the crate `formulas`'
 reading of each formula that `read` gives it: the front end's own types, and the
 crate's formulas, are what every other function takes. The front end is Rust so
 that the view, and later an editor in a browser, use the same code. A diagram
-writes rows as text, which rows.md's "Blocks write their rows in Python"
-rejected for a notation of its own; a diagram's syntax is Python's, which every
-engineer and agent reads, its parser Ruff's, and its front end the type checker
-that knows it. *Rejected:* a parser of the project's own (one more to keep,
-where Ruff's parses Python's expressions exactly, with exact ranges); Python
-code that builds the diagram (it would be a program, which a view or an editor
-can't write back; a procedural layout is the program that writes the IR); a
-syntax of its own (a language to learn, rows.md). Beyond expressions and `=`,
-its one statement is a subcell's `def`, whose names are read by Python's
-function scope ("A subcell is a top-level `def name():` of its block's diagram,
-...").
+writes rows as text, which rows.md's "A block writes its rows in its stick
+diagram or its procedural layout, ..." rejects for a notation of its own; a
+diagram's syntax is Python's, which every engineer and agent reads, its parser
+Ruff's, and its front end the type checker that knows it. *Rejected:* a parser
+of the project's own (one more to keep, where Ruff's parses Python's expressions
+exactly, with exact ranges); Python code that builds the diagram (it would be a
+program, which a view or an editor can't write back; a procedural layout is the
+program that writes the IR); a syntax of its own (a language to learn, rows.md).
+Beyond expressions and `=`, its one statement is a subcell's `def`, whose names
+are read by Python's function scope ("A subcell is a top-level `def name():` of
+its block's diagram, ...").
 
 **Each thing is defined in one place and labelled there: `n := word(...)` labels
 it, `=` binds formulas only, no position takes a thing as a value, and no
@@ -6955,48 +6955,47 @@ within its cell's stated areas ("At a seam between two cells, ..."), the
 contacts by their names in the rows, which it doesn't take apart; and the
 drawing step, once the graph is lowered, where the rows stand then
 (`Layout.native_rows`), draws a copy of each passed contact's metal on its
-port's net and pins it, as a Python parent pins a placed block's pin, checks
-that each pin of a meet's set touches one of the other's on its layer, on the
-meet's net, refused at the meet's place where it doesn't, and states each
-exclusion as `Layout.exclude_fill`, whose `finish` holds it. A `pass_through`
-passes each port that no wire's, column's or rail's `pin` pins and that a cell
-of its rows joins, which `resolve` lists in the `Variant` for the expansion; a
-port that the diagram pins keeps its own pin, as the DAC comparator's `vdd` and
-`vss` do while the statement passes everything else of its comparator and
-arrays, the bottom plates whatever their number. Of a port that the schematic
-places at an edge, where a parent joins it, the drawing step pins the passed
-pins that reach that edge of the cell drawn so far, where one does, and those
-alone (ledare/layout/stick/diagram.py's `cells`): the DAC comparator's `topp` at
-its arrays' top plates' columns, which reach its bottom edge, as its Python
-pinned them, and not at the comparator's input that each meets inside the cell,
-which made a second pin of the port, so that the matching check measured the
-arrays' wiring to their top plates' pin to both and found it unlike the arrays'
-own cell's, 49 % apart, a shortfall of the parent's. A `pass_through` that
-passes no port is refused, and a row is passed through, and excluded from the
-fill, once. *Rejected:* parts of a set in a meet (two sets meet whole; a part's
-count is the placement's, which a meet moves); a meet of either order (the
-placement moves `b`'s cells under `a`'s, and the statement reads as it acts); a
-meet that implies its rows' gap, or one left to the placement's refusal (the gap
-would be said by a statement that doesn't name it, and a missing gap would
-surface only at the placement, after the front end has passed the diagram); a
-whole mirrored row as `b` (the placement moves only a half with its image); a
-meet within one of several frames (the placement refuses it, so the front end
-would pass what can't be placed); refusing a port that is pinned and passed
-through (the DAC's rows join `vdd` and `vss`, which its wires pin, and a diagram
-can't list the ports that it passes where their number follows a parameter); the
-expansion finding the ports passed (the front end reads the pins and the
-schematic's ports already, and refuses a statement that passes none); naming a
-fill exclusion's instances (a diagram names rows, and an instance stands in one
-row of cells); a passed pin or a meet's set named by its instance and port (the
-expansion never takes a contact's name apart, and the rows' contacts are the
-pins as placed); a meet held by the rows' placement alone (a lowering that
-places the rows again moves them, and the drawn cell is what touches); every pin
-of a port passed, where the port has pins at its edge too (a pin inside the cell
-is no place where a parent joins the port, as the schematic says, and it changes
-what the checks measure to the port's pins); of a meet's two pins, one passed
-(which of the two is a parent's to join depends on the port's edge, which the
-schematic states); a keyword that names the pins to pass (the schematic's edge
-says it already).
+port's net and pins it, as `Layout.pin` pins a placed block's pin, checks that
+each pin of a meet's set touches one of the other's on its layer, on the meet's
+net, refused at the meet's place where it doesn't, and states each exclusion as
+`Layout.exclude_fill`, whose `finish` holds it. A `pass_through` passes each
+port that no wire's, column's or rail's `pin` pins and that a cell of its rows
+joins, which `resolve` lists in the `Variant` for the expansion; a port that the
+diagram pins keeps its own pin, as the DAC comparator's `vdd` and `vss` do while
+the statement passes everything else of its comparator and arrays, the bottom
+plates whatever their number. Of a port that the schematic places at an edge,
+where a parent joins it, the drawing step pins the passed pins that reach that
+edge of the cell drawn so far, where one does, and those alone
+(ledare/layout/stick/diagram.py's `cells`): the DAC comparator's `topp` at its
+arrays' top plates' columns, which reach its bottom edge, as its Python pinned
+them, and not at the comparator's input that each meets inside the cell, which
+made a second pin of the port, so that the matching check measured the arrays'
+wiring to their top plates' pin to both and found it unlike the arrays' own
+cell's, 49 % apart, a shortfall of the parent's. A `pass_through` that passes no
+port is refused, and a row is passed through, and excluded from the fill, once.
+*Rejected:* parts of a set in a meet (two sets meet whole; a part's count is the
+placement's, which a meet moves); a meet of either order (the placement moves
+`b`'s cells under `a`'s, and the statement reads as it acts); a meet that
+implies its rows' gap, or one left to the placement's refusal (the gap would be
+said by a statement that doesn't name it, and a missing gap would surface only
+at the placement, after the front end has passed the diagram); a whole mirrored
+row as `b` (the placement moves only a half with its image); a meet within one
+of several frames (the placement refuses it, so the front end would pass what
+can't be placed); refusing a port that is pinned and passed through (the DAC's
+rows join `vdd` and `vss`, which its wires pin, and a diagram can't list the
+ports that it passes where their number follows a parameter); the expansion
+finding the ports passed (the front end reads the pins and the schematic's ports
+already, and refuses a statement that passes none); naming a fill exclusion's
+instances (a diagram names rows, and an instance stands in one row of cells); a
+passed pin or a meet's set named by its instance and port (the expansion never
+takes a contact's name apart, and the rows' contacts are the pins as placed); a
+meet held by the rows' placement alone (a lowering that places the rows again
+moves them, and the drawn cell is what touches); every pin of a port passed,
+where the port has pins at its edge too (a pin inside the cell is no place where
+a parent joins the port, as the schematic says, and it changes what the checks
+measure to the port's pins); of a meet's two pins, one passed (which of the two
+is a parent's to join depends on the port's edge, which the schematic states); a
+keyword that names the pins to pass (the schematic's edge says it already).
 
 **Picking one of a cell's several pins of a net, or passing some of a port's
 pins through, is a script's.** A diagram names one of a set's contacts only as a
@@ -8127,28 +8126,29 @@ message, `ledare.OpenLayers`, one for each statement, and the drawing step
 states each as `Layout.leave_open`.** A parent routes over a block only on the
 layers that the block leaves open (layout_library.md, "A block carries its own
 fill, ..."): the inverter leaves m3 and m4 open for the buffer's and
-inverter_x3's routing, and a diagram that couldn't say so kept its block on
-Python (blocks.md, "A block's layout is its stick diagram or Python, ...").
-Reading refuses one without a `why`, and `resolve` one with no layer, a layer
-that the PDK doesn't draw, and a layer left open twice in a variant, by one
-statement or two; `when` gives it some variants alone, as any statement. What
-`Layout.leave_open` derives and checks stays its own, and `finish`'s: the layers
-that a PDK's mark keeps with one written, which it opens too, and that every
-block that the cell places leaves them open, so that the logic is in one
-language, and the expansion writes the layers as written. The field is the
-cell's message, which says nothing of Stick's, so that whatever writes an
-`Expanded`, a layout script among them (proposals/done/procedural_layouts.md),
-states its open layers in it; the drawing step's `mark` applies it, which the
-harness of framework_tests calls too, so that `stick_pictures_test` compared a
-diagram's open layers with its picture's Python while the pictures drew the
-blocks. *Rejected:* a kind of statements.proto's `Statement` in the `Expanded`'s
-`statements` (no statement of the lowering's or of `Layout.state`, which
-`finish` checks against the drawn shapes: leaving a layer open changes the fill
-alone); an attribute of the block's BUILD (what a parent may route over is a
-fact of the layout, which its layout states, as the Python did, and which
-variants may differ in); one reason for every layer left open (each call of
-Python's carries its own, which the cell records); the mark's closure in Rust (a
-second copy of `Layout.leave_open`'s, which reads the PDK's marks).
+inverter_x3's routing, and as a block's layout is a diagram or a script
+(blocks.md, "A block's layout is its stick diagram or its procedural layout,
+..."), that is where it says so. Reading refuses one without a `why`, and
+`resolve` one with no layer, a layer that the PDK doesn't draw, and a layer left
+open twice in a variant, by one statement or two; `when` gives it some variants
+alone, as any statement. What `Layout.leave_open` derives and checks stays its
+own, and `finish`'s: the layers that a PDK's mark keeps with one written, which
+it opens too, and that every block that the cell places leaves them open, so
+that the logic is in one language, and the expansion writes the layers as
+written. The field is the cell's message, which says nothing of Stick's, so that
+whatever writes an `Expanded`, a layout script among them
+(proposals/done/procedural_layouts.md), states its open layers in it; the
+drawing step's `mark` applies it, which the harness of framework_tests calls
+too, so that `stick_pictures_test` compared a diagram's open layers with its
+picture's Python while the pictures drew the blocks. *Rejected:* a kind of
+statements.proto's `Statement` in the `Expanded`'s `statements` (no statement of
+the lowering's or of `Layout.state`, which `finish` checks against the drawn
+shapes: leaving a layer open changes the fill alone); an attribute of the
+block's BUILD (what a parent may route over is a fact of the layout, which its
+layout states, as the Python did, and which variants may differ in); one reason
+for every layer left open (each call of Python's carries its own, which the cell
+records); the mark's closure in Rust (a second copy of `Layout.leave_open`'s,
+which reads the PDK's marks).
 
 **A block whose pins a parent lands on draws its pin columns a via's pad wide,
 by `column(..., width = ...)`: the greater of the layer's least width and the
@@ -9502,9 +9502,9 @@ are diagram.py's functions:
    own image top to bottom where the expansion says so
    (`Expanded.top_to_bottom`), states the layers that the cell leaves open
    (`Expanded.open_layers`) as `Layout.leave_open`, and finishes the layout;
-   then it writes what a Python layout's action writes (generate.py, `write`):
-   the cells, the Drawing, LVS's netlist, the circuit and the drawn GDS, which
-   the fill action fills; and what its lowering chose, in the diagram's names,
+   then it writes what every layout action writes (generate.py, `write`): the
+   cells, the Drawing, LVS's netlist, the circuit and the drawn GDS, which the
+   fill action fills; and what its lowering chose, in the diagram's names,
    `name_<pdk>_choices.txtpb`, which no step reads ("Each drawing of a diagram
    writes what its lowering chose, ...").
 
@@ -9712,8 +9712,8 @@ Each step's outputs are build outputs, which `name_<pdk>_stick` shows, so a
 step's result is inspected by building a target; the block's checks, golden,
 tables and parents read the layout's outputs unchanged. No block code runs in
 any step: the parameters are decoded by the descriptor set of the protos of the
-block's code (blocks.md, "A block's layout is its stick diagram, its procedural
-layout or Python, one of them: ..."), and the schematic is the circuit that
+block's code (blocks.md, "A block's layout is its stick diagram or its
+procedural layout, one of them: ..."), and the schematic is the circuit that
 `name_<pdk>_schematic_circuit` wrote. The lowering and the finish share an
 action, as the lowering's request is built from the layout's snapshot and,
 between its first request and its drawing request, the caller places the rows
@@ -9743,11 +9743,11 @@ requires two cuts whose pad the pin can't hold, which is refused as geometry
 that it can't draw (stick_format.md, "Rows of cells";
 proposals/done/stick_hierarchy.md, "Risks"). *Rejected:* the steps in the
 process that draws the layout, block code calling them (!685; blocks.md, "A
-block's layout is its stick diagram, its procedural layout or Python, ..."): a
-parent, a sweep and a test drew the child there, and a lowering, a CP-SAT solve,
-ran once per ancestor; one action for all four (no step's result to inspect, and
-a diagram edit that declares the same rows would place them again); an action
-for each of Stick's programs alone, the steps in Python run from a shell (the
+block's layout is its stick diagram or its procedural layout, ..."): a parent, a
+sweep and a test drew the child there, and a lowering, a CP-SAT solve, ran once
+per ancestor; one action for all four (no step's result to inspect, and a
+diagram edit that declares the same rows would place them again); an action for
+each of Stick's programs alone, the steps in Python run from a shell (the
 drawing is Python's, and one program of Ledare's holds what the steps share, the
 variant's flags and the words that say which step of which block fails; the
 declarations' and the expansion's steps need no Python, and may run their
@@ -9786,31 +9786,32 @@ build writes, never one found; a script block alike.** The sweep, the spec
 runner, a standalone golden test, framework_tests' size variants and the layouts
 of a parent's children that a tool draws first (layout_library.md, "A placed
 block's cell is the one that its own layout drew, ...") get a block's layout as
-a reference: a layout generator's, "module:attribute", a diagram's, `stick:` and
-its schematic generator, label, diagram, descriptor set, PDKs, Stick's programs
-and the block's `subcell_depth`, or a procedural layout's, `script:` and its
-schematic generator, label, script, descriptor set, PDKs, the host's program and
-the block's `subcell_depth`, each file by its path as the tool finds it
-(`_drawer_reference`, ledare/ledare.bzl), with the files in its inputs or
-runfiles. ledare/layout/references.py gives each as what draws
-(`child_cells.Drawer`): for a diagram, `DiagramLayout`, which writes the
-variant's files from the schematic and the parameters, as the block's targets
-write them, and runs the steps, Stick's programs as processes, as the actions
-run them, its subcells' first, level by level from the depth that the reference
-gives down to 1, each subcell drawn on its own files and the parts and cells of
-the subcells that it calls, the level below, then the block's own, its `Layout`
-given level 1's parts and cells, from its own layout's derived source
-(`drawn_with_subcells`); its front end refuses a call deeper than that depth at
-the call, naming the depth that the block needs, as the build's does, and a tree
-that isn't whole, a callee that the level below lacks, is refused before
-anything is drawn, a fault of Ledare's, as the build's template refuses it; for
-a script, `ScriptLayout` (ledare/layout/procedural/script_layout.py), which
-writes them alike and runs the two steps, the host as a process ("A block's
-procedural layout is drawn by two build actions, ..."), its subcells' first, the
-host's plan at the depth that the reference gives and then each level's host
-runs and drawings, as the build's do (`drawn_with_subcells`). A child that is a
-diagram or a script is drawn so too (`--child-layout`), and a diagram or a
-script that places blocks is given their cells, drawn first so
+a reference, a diagram's or a script's, never Python's, which no layout is: a
+diagram's, `stick:` and its schematic generator, label, diagram, descriptor set,
+PDKs, Stick's programs and the block's `subcell_depth`, or a procedural
+layout's, `script:` and its schematic generator, label, script, descriptor set,
+PDKs, the host's program and the block's `subcell_depth`, each file by its path
+as the tool finds it (`_drawer_reference`, ledare/ledare.bzl, which fails at
+analysis for a block with neither), with the files in its inputs or runfiles.
+ledare/layout/references.py refuses any other reference, naming the two, and
+gives each as what draws (`child_cells.Drawer`): for a diagram, `DiagramLayout`,
+which writes the variant's files from the schematic and the parameters, as the
+block's targets write them, and runs the steps, Stick's programs as processes,
+as the actions run them, its subcells' first, level by level from the depth that
+the reference gives down to 1, each subcell drawn on its own files and the parts
+and cells of the subcells that it calls, the level below, then the block's own,
+its `Layout` given level 1's parts and cells, from its own layout's derived
+source (`drawn_with_subcells`); its front end refuses a call deeper than that
+depth at the call, naming the depth that the block needs, as the build's does,
+and a tree that isn't whole, a callee that the level below lacks, is refused
+before anything is drawn, a fault of Ledare's, as the build's template refuses
+it; for a script, `ScriptLayout` (ledare/layout/procedural/script_layout.py),
+which writes them alike and runs the two steps, the host as a process ("A
+block's procedural layout is drawn by two build actions, ..."), its subcells'
+first, the host's plan at the depth that the reference gives and then each
+level's host runs and drawings, as the build's do (`drawn_with_subcells`). A
+child that is a diagram or a script is drawn so too (`--child-layout`), and a
+diagram or a script that places blocks is given their cells, drawn first so
 (`child_cells.drawn`), which its `Layout` takes and its rows of cells find by
 their modules, as the build's draw step is given those that its children's
 layout actions drew (`--child-cells`), so that the two draw one cell, and a
@@ -10288,9 +10289,9 @@ its routing as the IR, which a Rust host, the crate `procedural_layout` and its
 program `script_layout` (`ledare/layout/procedural/`), evaluates in each variant
 of the block, and the same drawing step as a stick diagram's lowers. A block's
 BUILD names it as its layout (`layout = "<block>.stk.star"`; blocks.md, "A
-block's layout is its stick diagram, its procedural layout or Python, one of
-them: ..."). Its guide is [procedural_layouts.md](../procedural_layouts.md), and
-how it was built and what remains is
+block's layout is its stick diagram or its procedural layout, one of them:
+..."). Its guide is [procedural_layouts.md](../procedural_layouts.md), and how
+it was built and what remains is
 [proposals/done/procedural_layouts.md](../proposals/done/procedural_layouts.md),
 and of its children, subcells and frames, near-IR, Phase 3 of
 [proposals/done/stick_hierarchy.md](../proposals/done/stick_hierarchy.md). A
@@ -10307,21 +10308,22 @@ diagram states a block's rows, its children's rows of cells among them, and
 routing as data, and a procedural layout builds the same IR by a program, as
 routes that the sizes choose between, its children's rows of cells and its
 subcells among them too (proposals/done/stick_hierarchy.md, Phase 3: the escape
-hatch has a diagram's reach). What neither states is drawn by Python's direct
-drawing on `Layout` (`layout_py`): children placed by `Cell.place`, as the cells
-that their own layouts drew, and joined by the parent's own wires and vias,
-where no row of cells places them, and passives drawn by `Layout.resistors` and
-`Layout.capacitor`; no Starlark dialect is planned for it
+hatch has a diagram's reach). What neither states no block draws: Python's
+direct drawing on `Layout`, children placed by `Cell.place` and joined by the
+parent's own wires and vias, and passives drawn by `Layout.resistors` and
+`Layout.capacitor`, was a block's layout of Python's until step 1 of
+proposals/layout_in_rust.md deleted those, and stays only for Ledare's tests
+until its later steps; no Starlark dialect is planned for it
 (proposals/done/procedural_layouts.md, the user's decisions 1 and 6). A diagram
-leaves a layer open by `leave_open`, as Python does, and a script by the same
-word, Stick's, its arguments, its reason required and its refusals (a call that
-names no layer, a layer that the PDK doesn't draw, one left open twice by one
-call or two, a reason left out or blank), an `Expanded.open_layers` entry for
-each call, which the drawing states as a diagram's; the host checks it at the
-call, in code of its own, as the front end's checks are the front end's (below),
-and `procedural_comparisons_test` holds the two formats' entries to the same
-bytes. Stick is to say most blocks and not grow without bound to say the rest,
-some layouts can be said only by a program, and the user's direction is to keep
+leaves a layer open by `leave_open`, and a script by the same word, Stick's, its
+arguments, its reason required and its refusals (a call that names no layer, a
+layer that the PDK doesn't draw, one left open twice by one call or two, a
+reason left out or blank), an `Expanded.open_layers` entry for each call, which
+the drawing states as a diagram's; the host checks it at the call, in code of
+its own, as the front end's checks are the front end's (below), and
+`procedural_comparisons_test` holds the two formats' entries to the same bytes.
+Stick is to say most blocks and not grow without bound to say the rest, some
+layouts can be said only by a program, and the user's direction is to keep
 Python only as a block API surface where it is needed. A construction needs of a
 language its loops, conditionals, functions and integer arithmetic on the PDK's
 figures and the placed windows, which Starlark has; the host gives a script no
@@ -10683,14 +10685,14 @@ which a script states by its call, as it states `least_spaces` of the rows'
 figures before them).
 
 **A script's block states its single cuts in its parameters, with their reasons,
-which the host states as a layout generator states a Python layout's; two cuts'
-orientation and a pad's side are the script's to state.** A single cut is an
-exception that the block's sign-off lists with its reason, and the ports keep
-their variants' exceptions as they are, apart from a change of policy (the
-user's decision 9), so a script has no `single_cuts` and no `cuts = "one"`; the
-lowering's contract asks that every choice can be stated, so `cuts = "two_x"` or
-`"two_y"` and `side` are words. *Rejected:* single cuts in the script, as a
-diagram states them (a change of policy beside the port of a language).
+which the host states before the script draws; two cuts' orientation and a pad's
+side are the script's to state.** A single cut is an exception that the block's
+sign-off lists with its reason, and the ports keep their variants' exceptions as
+they are, apart from a change of policy (the user's decision 9), so a script has
+no `single_cuts` and no `cuts = "one"`; the lowering's contract asks that every
+choice can be stated, so `cuts = "two_x"` or `"two_y"` and `side` are words.
+*Rejected:* single cuts in the script, as a diagram states them (a change of
+policy beside the port of a language).
 
 **A script's `collect` makes a via of its own at each terminal, so two rows'
 facing contacts that one collector takes stand a via's pitch apart across, or
@@ -10801,9 +10803,9 @@ holds the parameters' stated pins to the script's `pins_at`; states the
 `Expanded`'s statements in one call, as for a diagram, so that statements that
 are each other's images, a net's relaxation and its image's stated by two calls
 of the script's, pass together, as the host checked them; lowers the graph once,
-finishes, and writes what a Python layout's action writes. The host's action
-reruns on every edit of the script, a comment's included, and places the rows
-again in milliseconds; the drawing reads the script too, for the places of its
+finishes, and writes what a diagram's drawing writes. The host's action reruns
+on every edit of the script, a comment's included, and places the rows again in
+milliseconds; the drawing reads the script too, for the places of its
 diagnostics, a conflict's lines, so it reruns on every edit, through that input,
 even where the host's outputs come out the same bytes; an edit that draws the
 same cells reruns nothing that reads them alone, the checks after it. Neither

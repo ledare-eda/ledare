@@ -165,7 +165,7 @@ lists, and it places no cell of another block's code that no test of its
 own checks. Groups of instances are listed as not checked, until they have
 rules of their own.
 
-    matching report --layout=module:generator --parameters-file=<path>
+    matching report --layout=<stick:... or script:...> --parameters-file=<path>
                     --pdk=<pdk> --cells=<path>
                     [--tested=<path> ...]
                     [--other=<target>|<module:function>|<module>,... ...]
@@ -173,7 +173,7 @@ rules of their own.
 
 `--cells` is the cells that the block's layout action drew (a binary
 Library), which the action reads rather than drawing the layout, building
-only the schematic, from the layout generator's schematic generator; a
+only the schematic, from the layout's schematic generator; a
 cell of another module than the schematic's is an error. A sweep, which
 has no layout action, gives `report` the cell that it draws itself. A
 `--tested` entry is the cells (a binary Library) that the layout action
@@ -726,9 +726,8 @@ def _runfile(rlocation: str) -> Path:
 
 
 def _generator(spec: str, locate: Callable[[str], Path] = _runfile) -> Drawer:
-    """The layout that `spec` names, a layout generator, "module:generator",
-    or a block's stick diagram, its files found by `locate`
-    (ledare/layout/references.py)."""
+    """The layout that `spec` names, a block's stick diagram or procedural
+    layout, its files found by `locate` (ledare/layout/references.py)."""
     return references.resolve(spec, locate)
 
 
@@ -819,7 +818,11 @@ def main(argv: Sequence[str]) -> int:
     )
     commands = parser.add_subparsers(dest="command", required=True)
     measuring = commands.add_parser("report")
-    measuring.add_argument("--layout", required=True, help="module:generator")
+    measuring.add_argument(
+        "--layout",
+        required=True,
+        help="the layout's reference, stick:... or script:...",
+    )
     measuring.add_argument("--parameters-file", required=True, help="path")
     measuring.add_argument("--pdk", required=True)
     measuring.add_argument(

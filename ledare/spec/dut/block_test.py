@@ -14,11 +14,19 @@ from unittest import mock
 
 from ledare.layout import child_cells
 from ledare.layout.inverter_case import draw_inverter
-from ledare.layout.layout import Cell, Layout, LayoutGenerator, layout
+from ledare.layout.layout import Cell, Layout
 from ledare.parameters_pb2 import NoParameters
 from ledare.pdk import pdk as pdk_lib
 from ledare.quantity.quantity import Quantity
-from ledare.schematic.schematic import Netlist, generator, ground, inp, out, supply
+from ledare.schematic.schematic import (
+    Generator,
+    Netlist,
+    generator,
+    ground,
+    inp,
+    out,
+    supply,
+)
 from ledare.spec import spec_report_pb2
 from ledare.spec.dut import block
 
@@ -33,21 +41,21 @@ def inverter(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
     netlist.add("MN", core.nmos(w=1000, l=length), d="y", g="a", s="vss", b="vss")
 
 
-def _inverter_rows(p: NoParameters, layout: Layout) -> None:
-    """The inverter's rows, routed from a picture (`draw_inverter`)."""
-    draw_inverter(layout)
-
-
-inverter_layout = layout(schematic=inverter)(_inverter_rows)
-
-
-class _CountingLayout(LayoutGenerator[NoParameters]):
-    """The inverter's layout generator, counting the cells asked of it,
-    which `LayoutGenerator`'s own cache would hide."""
+class _CountingLayout:
+    """The inverter's layout, its rows routed from a picture
+    (`draw_inverter`), a drawer of the test's own (`child_cells.Drawer`)
+    that caches nothing and counts the cells asked of it."""
 
     def __init__(self) -> None:
-        super().__init__("counting_layout", inverter, _inverter_rows)
         self.calls = 0
+
+    @property
+    def name(self) -> str:
+        return "counting_layout"
+
+    @property
+    def schematic(self) -> Generator[NoParameters]:
+        return inverter
 
     def __call__(
         self,
@@ -56,7 +64,18 @@ class _CountingLayout(LayoutGenerator[NoParameters]):
         children: child_cells.ChildCells | None = None,
     ) -> Cell:
         self.calls += 1
-        return super().__call__(parameters, pdk, children)
+        return self.draw(parameters, pdk, children).cell
+
+    def draw(
+        self,
+        parameters: NoParameters,
+        pdk: pdk_lib.Pdk,
+        children: child_cells.ChildCells | None = None,
+    ) -> Layout:
+        layout = Layout(inverter(parameters, pdk), pdk, children)
+        draw_inverter(layout)
+        layout.finish()
+        return layout
 
 
 def _raising(error: BaseException) -> block.Case:
@@ -104,7 +123,7 @@ class LayoutTest(unittest.TestCase):
         with ThreadPoolExecutor(max_workers=9) as workers:
             sizes = list(workers.map(lambda _: size(), range(9)))
         self.assertEqual(counting.calls, 1)
-        box = inverter_layout(NoParameters(), self.pdk).bbox
+        box = _CountingLayout()(NoParameters(), self.pdk).bbox
         self.assertEqual(
             sizes,
             [
@@ -117,7 +136,7 @@ class LayoutTest(unittest.TestCase):
         )
 
     def test_the_cells_read_are_made_when_asked_for_and_once(self) -> None:
-        library = inverter_layout(NoParameters(), self.pdk).library(self.pdk.name)
+        library = _CountingLayout()(NoParameters(), self.pdk).library(self.pdk.name)
         with mock.patch.object(
             block, "from_library", side_effect=block.from_library
         ) as made:

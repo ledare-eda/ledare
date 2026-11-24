@@ -3,8 +3,8 @@ end to end, in each declared variant of their blocks
 (proposals/done/stick_blocks.md, "The harness"), until a block draws from its
 diagram (step 3):
 
-- the variant's `Layout`, of its schematic and parameters, as the layout
-  action makes it (ledare/layout/generate.py, `LayoutGenerator.draw`),
+- the variant's `Layout`, of its schematic and parameters, as the drawing
+  step makes it (ledare/layout/stick/diagram.py, `DiagramLayout.draw`),
   with the parameters' matched devices that keep their layers' least
   enclosures stated, but not their `single_cuts`, as the diagram states its
   own;

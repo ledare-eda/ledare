@@ -1,7 +1,7 @@
-"""Tests the API layout generators draw with, without DRC or LVS: the
-schematic's pairs checked against rows placed as the drawing step places a
-diagram's, what `finish` checks, shapes, passive devices, blocks of blocks,
-layout generators, and the native rows themselves. A finished cell of
+"""Tests `Layout`, which the drawing steps draw with, without DRC or LVS:
+the schematic's pairs checked against rows placed as the drawing step
+places a diagram's, what `finish` checks, shapes, passive devices, blocks
+of blocks, and the native rows themselves. A finished cell of
 transistors is an inverter drawn as `inverter_case.draw_inverter` draws it:
 its rows a stick diagram of rows alone (testdata/inverter_rows.stk), routed
 from its graph kept as text. The shapes and pins that `finish`'s checks are
@@ -42,7 +42,6 @@ from ledare.layout.layout import (
     Cell,
     Layout,
     LayoutError,
-    LayoutGenerator,
     NativeRows,
     Ordered,
     Pin,
@@ -56,7 +55,6 @@ from ledare.layout.layout import (
     alike,
     allow_unrelated_conductors,
     frame,
-    layout,
     least_enclosures,
     least_end_caps,
     least_spaces,
@@ -65,6 +63,7 @@ from ledare.layout.layout import (
     no_matched_enclosures,
     no_notch_fill,
     parameters_no_matched_enclosures,
+    parameters_pins_field,
     parameters_single_cuts,
     row,
     same_metal,
@@ -83,7 +82,6 @@ from ledare.layout.routing import graph_texts
 from ledare.layout.rows import inputs, testing
 from ledare.layout.rows.declarations import RowsError
 from ledare.layout.stick.cases import case_drawing, fixture_goldens
-from ledare.layout.taps import tap_distance_testing
 from ledare.layout.taps import taps as distance
 from ledare.parameters_pb2 import NoParameters
 from ledare.parameters_pb2 import SingleCuts as ParametersSingleCuts
@@ -220,13 +218,6 @@ def inverter_layout(p: units_pb2.Length, pdk: pdk_lib.Pdk) -> Cell:
     return layout.finish()
 
 
-@layout(schematic=inverter)
-def generated_inverter_layout(p: units_pb2.Length, layout: Layout) -> None:
-    """The inverter (`_drawn_inverter`) as a layout generator of Python's,
-    for GeneratorTest's tests of what a generator caches."""
-    _drawn_inverter(layout)
-
-
 def other_inverter_layout(p: units_pb2.Length, pdk: pdk_lib.Pdk) -> Cell:
     """Another layout of `inverter`, with the PMOS a micron below its tap
     (testdata/inverter_spaced.stk), leaving m3 and m4 open to its parent's
@@ -241,26 +232,6 @@ def other_inverter_layout(p: units_pb2.Length, pdk: pdk_lib.Pdk) -> Cell:
 def stated_inverter(p: Stated, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
     """The inverter at `p.w`, whose parameters state single cuts too."""
     _inverter(p.w, pdk, netlist)
-
-
-@layout(schematic=stated_inverter)
-def stated_inverter_layout(p: Stated, layout: Layout) -> None:
-    """The inverter's picture, after its parameters' single cuts, which
-    the layout generator states."""
-    inverter_case.draw_inverter(layout)
-
-
-@generator(parameters=TwicePinned, ports=_PORTS)
-def twice_pinned(p: TwicePinned, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
-    """The inverter, 1 um wide, whose parameters state its pins twice."""
-    _inverter(units.um(1), pdk, netlist)
-
-
-@layout(schematic=twice_pinned)
-def twice_pinned_layout(p: TwicePinned, layout: Layout) -> None:
-    """The inverter's picture, never drawn: the layout generator refuses
-    the parameters first."""
-    inverter_case.draw_inverter(layout)
 
 
 @generator(
@@ -332,15 +303,6 @@ class _Drawing(Protocol):
     def __call__(self, p: units_pb2.Length, pdk: pdk_lib.Pdk, /) -> Cell: ...
 
 
-def _two_layout() -> LayoutGenerator[units_pb2.Length]:
-    """A layout generator of `two`, a new one, with a cache of its own."""
-
-    def two_layout(p: units_pb2.Length, layout: Layout) -> None:
-        _place_two(layout)
-
-    return layout(schematic=two)(two_layout)
-
-
 def _child(drawing: _Drawing, params: units_pb2.Length, pdk: pdk_lib.Pdk) -> ChildCell:
     """The inverter's cells that `drawing` draws from `params` on `pdk`, as
     a parent is given them, their source named after it."""
@@ -375,13 +337,10 @@ def _two_cell(
     p: units_pb2.Length,
     pdk: pdk_lib.Pdk,
     second: _Drawing = inverter_layout,
-    children: ChildCells | None = None,
 ) -> Cell:
     """`two`'s cell at `p`, its inverters' cells given, X2's drawn by
-    `second`, or `children` where given, placed and joined (`_place_two`);
-    finished."""
-    given = children if children is not None else _two_children(p, pdk, second)
-    drawing = Layout(two(p, pdk), pdk, given)
+    `second`, placed and joined (`_place_two`); finished."""
+    drawing = Layout(two(p, pdk), pdk, _two_children(p, pdk, second))
     _place_two(drawing)
     return drawing.finish()
 
@@ -965,6 +924,20 @@ class FinishTest(unittest.TestCase):
             self.assertRegex(text, message)
         self.assertFalse(self.layout.cell.frozen)
         return text
+
+    def test_a_finished_cell(self) -> None:
+        """Named after the schematic's module, frozen, with pins of its
+        ports, on each PDK."""
+        for name in testing.PDKS:
+            with self.subTest(name):
+                pdk = pdk_lib.load(name)
+                cell = inverter_layout(units.um(1), pdk)
+                self.assertEqual(cell.name, inverter(units.um(1), pdk).name)
+                self.assertTrue(cell.frozen)
+                self.assertEqual(
+                    sorted({pin.net for pin in cell.pins}), ["a", "vdd", "vss", "y"]
+                )
+                self.assertEqual(cell.instances, [])
 
     def test_every_device_and_port(self) -> None:
         case_drawing.rows(
@@ -1993,9 +1966,9 @@ class PlainStatementsTest(unittest.TestCase):
 
 
 class StatedFieldTest(unittest.TestCase):
-    """The layout generator finds what a block's parameters state by its
-    type, in their one top-level repeated field of it (`_stated_field`),
-    and each finder refuses two such fields in its own words."""
+    """The framework finds what a block's parameters state by its type, in
+    their one top-level repeated field of it (`_stated_field`), and each
+    finder refuses two such fields in its own words."""
 
     def test_finds_the_one_top_level_repeated_field(self) -> None:
         def refusal(count: int, fields: str) -> str:
@@ -2017,7 +1990,6 @@ class StatedFieldTest(unittest.TestCase):
         self.assertEqual(str(refused.exception), "2 fields: first, second")
 
     def test_each_finder_refuses_two_fields_in_its_words(self) -> None:
-        pdk = pdk_lib.load("sky130A")
         for find, message in (
             (
                 lambda: parameters_single_cuts(TwiceStated()),
@@ -2032,7 +2004,7 @@ class StatedFieldTest(unittest.TestCase):
                 "top-level repeated ledare.NoMatchedEnclosures field",
             ),
             (
-                lambda: twice_pinned_layout.draw(TwicePinned(), pdk),
+                lambda: parameters_pins_field(TwicePinned(), "twice_pinned_layout"),
                 "twice_pinned_layout: the parameters have 2 fields of stated "
                 "pins (first, second): a block states where its pins stand in "
                 "one top-level repeated ledare.EdgePin field",
@@ -2048,7 +2020,7 @@ class SingleCutsTest(unittest.TestCase):
     """A block states the nets whose connections keep single cuts
     (`single_cuts`), before `place_rows` or after it, which places the rows
     again where they stood with their heads on those nets one cut
-    (`_replaced`); its parameters state them for its layout generator
+    (`_replaced`); its parameters state them for its procedural layout
     (`parameters_single_cuts`); and the layout refuses a statement that
     can't hold, stating none of those that it is given (lowering.md, "Single
     cuts")."""
@@ -2261,8 +2233,12 @@ class SingleCutsTest(unittest.TestCase):
             r"the parameters have 2 fields of single cuts \(first, second\)",
         ):
             parameters_single_cuts(TwiceStated())
-        # The layout generator states them before it draws.
-        drawn = stated_inverter_layout.draw(p, self.pdk)
+        # A layout that states them before it draws, as a procedural
+        # layout's host does, draws a's heads with fewer cuts.
+        drawn = Layout(stated_inverter(p, self.pdk), self.pdk)
+        drawn.state(*parameters_single_cuts(p))
+        inverter_case.draw_inverter(drawn)
+        drawn.finish()
         self.assertEqual(drawn.single_cuts(), stated)
         self.assertEqual(
             drawn.cell.single_cuts,
@@ -2344,21 +2320,20 @@ class HierarchyTest(unittest.TestCase):
                     parent.finish()
 
     def test_independent_hierarchies_may_choose_different_layouts(self) -> None:
-        first_layout = _two_layout()
-        second_layout = _two_layout()
+        """Two layouts of `two` at one size, given X2's cells drawn by two
+        layouts of the inverter, draw two cells of one name, neither
+        restricted by the other, as each is given its children's cells;
+        child_cells_test holds a parent's diagram drawn so, whose cache keys
+        a cell by its children's cells too."""
         for name in ("gf180mcuD", "sky130A"):
             with self.subTest(name):
                 pdk = pdk_lib.load(name)
                 params = units.um(2)
-                first = first_layout(params, pdk, _two_children(params, pdk))
+                first = _two_cell(params, pdk)
                 first_library = first.library(name)
-                second = second_layout(
-                    params, pdk, _two_children(params, pdk, other_inverter_layout)
-                )
+                second = _two_cell(params, pdk, other_inverter_layout)
                 self.assertEqual(first.name, second.name)
                 self.assertNotEqual(first.fingerprint(), second.fingerprint())
-                self.assertIs(first_layout(params, pdk), first)
-                self.assertIs(second_layout(params, pdk), second)
                 self.assertEqual(
                     first.instances[1].cell.fingerprint(),
                     inverter_layout(params, pdk).fingerprint(),
@@ -2531,96 +2506,6 @@ class TransactionTest(unittest.TestCase):
         finally:
             metals.append(last)
         self.assertEqual(layout_state.state(self.layout), before)
-
-
-class GeneratorTest(unittest.TestCase):
-    def setUp(self) -> None:
-        self.pdk = pdk_lib.load("gf180mcuD")
-
-    def test_a_generator_makes_a_finished_cell(self) -> None:
-        """Named after the schematic's module, frozen, with pins of its
-        ports, on each PDK."""
-        for name in testing.PDKS:
-            with self.subTest(name):
-                pdk = pdk_lib.load(name)
-                cell = inverter_layout(units.um(1), pdk)
-                self.assertEqual(cell.name, inverter(units.um(1), pdk).name)
-                self.assertTrue(cell.frozen)
-                self.assertEqual(
-                    sorted({pin.net for pin in cell.pins}), ["a", "vdd", "vss", "y"]
-                )
-                self.assertEqual(cell.instances, [])
-
-    def test_layouts_are_cached(self) -> None:
-        cell = generated_inverter_layout(units.um(1), self.pdk)
-        self.assertIs(generated_inverter_layout(units.um(1), self.pdk), cell)
-        self.assertIsNot(
-            generated_inverter_layout(units.um(1), pdk_lib.load("sky130A")), cell
-        )
-        self.assertIsNot(generated_inverter_layout(units.um(2), self.pdk), cell)
-        # The same circuit from parameters written differently: a cell of
-        # its own, with the same shapes.
-        same = generated_inverter_layout(units_pb2.Length(nm=1000), self.pdk)
-        self.assertIsNot(same, cell)
-        self.assertEqual(same.fingerprint(), cell.fingerprint())
-
-    def test_a_copy_of_a_descriptor_draws_cells_of_its_own(self) -> None:
-        """A copy of sky130A's descriptor at another tap distance, of the
-        same name, is another PDK, whose cells its own rules draw, as a
-        child's that a parent places: an inverter whose PMOS, 8 um wide, is
-        beyond 6 um of its tap, drawn at 15 um first, is refused at the
-        descriptor's 6 um, by itself and placed, and the same parameters at
-        either draw the cell of their own PDK. A cache keyed by the PDK's
-        name gave the cell drawn at 15 um at 6 um too."""
-        pdk = pdk_lib.load("sky130A")
-        at_15 = tap_distance_testing.at_tap_distance(pdk, 15_000)
-        wide, narrow = units.um(4), units.um(1)
-        cell = generated_inverter_layout(wide, at_15)
-        self.assertIs(generated_inverter_layout(wide, at_15), cell)
-        refused = "sky130A allows 6 um"
-        with self.assertRaisesRegex(LayoutError, refused):
-            generated_inverter_layout(wide, pdk)
-
-        def cached(p: units_pb2.Length, on: pdk_lib.Pdk) -> ChildCells:
-            """`two`'s inverters' cells at `p` on `on`, each drawn through
-            the generator whose cache holds the cell drawn at 15 um, as a
-            parent is given them."""
-            return ChildCells(
-                ChildCell(
-                    inverter,
-                    params,
-                    generated_inverter_layout(params, on).library(on.name),
-                    generated_inverter_layout.name,
-                )
-                for params in (units.um(1), p)
-            )
-
-        with self.assertRaisesRegex(LayoutError, refused):
-            _two_cell(wide, pdk, children=cached(wide, pdk))
-        self.assertIsNot(
-            generated_inverter_layout(narrow, pdk),
-            generated_inverter_layout(narrow, at_15),
-        )
-        self.assertEqual(
-            _two_cell(narrow, at_15, children=cached(narrow, at_15))
-            .instances[0]
-            .cell.fingerprint(),
-            generated_inverter_layout(narrow, at_15).fingerprint(),
-        )
-
-    def test_errors_of_cells_name_the_generator(self) -> None:
-        def missing_pin_layout(p: units_pb2.Length, layout: Layout) -> None:
-            layout.cell.place(
-                "X1",
-                layout.children.cell("X1", layout.schematic.instance("X1"), layout.pdk),
-            ).pin("z")
-
-        with self.assertRaisesRegex(
-            LayoutError, r"missing_pin_layout: X1 \(inverter_\w+\) has 0 pins of 'z'"
-        ):
-            layout(schematic=two)(missing_pin_layout)(
-                units.um(1), self.pdk, _two_children(units.um(1), self.pdk)
-            )
 
 
 class NativeRowsTest(unittest.TestCase):

@@ -551,11 +551,10 @@ bazel run //blocks/strongarm:strongarm_layout_golden -- --update
 - A sweep explores parameters, using the block's current generators and
   requirements. A layout's techniques that its parameters choose, such as the
   StrongARM's `output_crossing`, are parameters like any other, which a variant
-  sets (`output_crossing: FOUR_TRACKS`). To sweep another layout generator than
-  the block's, name it after the sweep file, as `module:function` (`--layout=`):
-  it must lay out the block's schematic, and be in the block's library, which
-  the sweep imports it from. To try a layout that none of them draws, change a
-  layout generator, or add one to the block's library, and sweep again.
+  sets (`output_crossing: FOUR_TRACKS`). A layout of another kind than the
+  block's, as the double tail's procedural layout, is a block of its own, which
+  its own sweep explores. To try a layout that none of them draws, edit the
+  block's diagram or script in another worktree, and sweep there.
 - A variant draws every connection two cuts but on the nets that its parameters
   state keep single cuts, or at the vias that they name (`single_cuts`, the
   base's unless it sets its own; see [lowering.md](lowering.md#single-cuts)). A
@@ -567,9 +566,9 @@ bazel run //blocks/strongarm:strongarm_layout_golden -- --update
   so repeat those that it keeps; `clear: "single_cuts"` states none.
 - A sweep reads some of the block's sources as it goes, through runfiles that
   link into the source tree: each variant reads its parameter file when it
-  starts, and each worker imports the layout generator at its first variant.
-  Edit them while it runs and some later variants run the edited code, others
-  not; explore an edit in another worktree.
+  starts, and each worker reads the block's diagram or script as it draws. Edit
+  them while it runs and some later variants run the edited code, others not;
+  explore an edit in another worktree.
 - Post-layout results need a layout that passes LVS. An exploration that skips
   LVS can be badly misleading: an n-well that wasn't connected to the supply
   once made a StrongARM look 10 % faster than it was. So a variant that fails

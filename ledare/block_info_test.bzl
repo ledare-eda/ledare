@@ -100,7 +100,7 @@ def _block_info_test_impl(ctx):
         asserts.true(env, info.layout_script.descriptors.short_path.endswith("_parameters_descriptors.binpb"), "a script's parameters are read by its block's descriptor set")
         asserts.equals(env, "script_layout", info.layout_script.host.basename, "a script's block draws through the host")
         asserts.equals(env, ctx.attr.subcell_depth, info.layout_script.subcell_depth, "the levels of a script's subcells, its block's")
-    asserts.equals(env, bool(ctx.attr.layout) and not ctx.attr.diagram and not ctx.attr.layout_script, info.layout_generator != None, "a block has a layout generator if it has a layout of Python's")
+    asserts.equals(env, bool(info.layout), bool(info.diagram or info.layout_script), "a block's layout is its stick diagram or its procedural layout")
     asserts.true(env, info.parameters_merger != None, "every block has its parameters merger")
     asserts.true(env, info.parameters_encoder != None, "every block has its parameters encoder")
     asserts.equals(env, ctx.attr.script or None, info.script.file.short_path if info.script else None)
@@ -146,11 +146,10 @@ def _block_info_test_impl(ctx):
 block_info_test = analysistest.make(
     _block_info_test_impl,
     attrs = {
-        # Dict from a field of the binaries (`layout_generator`,
-        # `parameters_merger`, `requirements_checker`,
-        # `parameters_encoder`, `circuit_writer`) to the short path of its
-        # executable, which a variant's are its block's; others aren't
-        # checked.
+        # Dict from a field of the binaries (`parameters_merger`,
+        # `requirements_checker`, `parameters_encoder`, `circuit_writer`) to
+        # the short path of its executable, which a variant's are its
+        # block's; others aren't checked.
         "binaries": attr.string_dict(),
         "block": attr.string(mandatory = True),
         # Dict from a field to its child's target, for a parent, whose
@@ -184,7 +183,8 @@ block_info_test = analysistest.make(
         "generator": attr.string(mandatory = True),
         # Dict from process to expected short path of `info.guideline_files`.
         "guideline_files": attr.string_dict(),
-        # The layout generator, "module:function", or none.
+        # The short path of the block's stick diagram or procedural layout,
+        # or none.
         "layout": attr.string(),
         # The short path of the program that edits what the layout drew, a
         # fixture's (`layout_edit`), or none; a variant's is its block's.

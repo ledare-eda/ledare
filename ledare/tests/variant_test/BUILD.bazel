@@ -79,9 +79,7 @@ ledare_variant(
 )
 
 # What its `name` returns: the block's code, entry points, binaries and
-# stick diagram, and no layout generator, and the variant's own label,
-# files and schedule. A variant's layout generator of Python's is its
-# block's too (known_failure_test's mismatched_parent_kept_block_info_test).
+# stick diagram, and the variant's own label, files and schedule.
 block_info_test(
     name = "sized_long_block_info_test",
     binaries = {

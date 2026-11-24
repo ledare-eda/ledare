@@ -221,27 +221,10 @@ layout_action_test(
     ],
 )
 
-# A block whose layout is both a script and Python, and one whose layout is
-# both a script and a diagram, which fail to build, saying why and what to
-# do: their `name`s alone, made by the rule that a block's is.
-rules_for_tests.block(
-    name = "both",
-    block = "//ledare/tests/script_layout_test:both",
-    diagram_descriptors = ":drawn_parameters_descriptors",
-    layout = "ledare.tests.script_layout_test.drawn:drawn",
-    layout_script = "drawn.stk.star",
-    parameters_files = {"gf180mcuD": "parameters/gf180mcuD.txtpb"},
-    processes = ["gf180mcuD"],
-    tags = ["manual"],
-    deps = [":drawn_code"],
-)
-
-fails_to_build_test(
-    name = "both_test",
-    message = "//ledare/tests/script_layout_test:both: its layout is both a procedural layout, `layout = \"drawn.stk.star\"`, and Python, `layout_py = \"ledare.tests.script_layout_test.drawn:drawn\"`, but a block's layout is one or the other: keep `layout` and remove `layout_py` and `layout_py_srcs`",
-    target_under_test = ":both",
-)
-
+# A block whose layout is both a script and a diagram, which fails to
+# build, saying why and what to do: its `name` alone, made by the rule
+# that a block's is.
+#
 # A stick diagram's file, empty, which the block refuses before anything
 # reads it.
 genrule(

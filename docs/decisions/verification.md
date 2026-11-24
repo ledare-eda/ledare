@@ -829,19 +829,19 @@ its layers are another's (the GDS can't say it, the circuit does).
 LedareBlockInfo, and the DRC and LVS tests' arguments rules that read their
 reports'.** `_layout_targets` in ledare.bzl makes a block's layout targets on a
 process. `name_<pdk>_layout` (`block_layout` in ledare/layout/layout.bzl) draws
-the layout from the block's `name`: its layout generator's entry point and
-binary (`layout_generator`) and its parameter file on the process, all from the
-provider. It returns the GDS, the cells, the golden test's Drawing of the
-layout, the netlist that LVS compares and the circuit as `LedareLayoutInfo`,
-from which `name_<pdk>_drc_report` (`layout_drc`), `name_<pdk>_lvs_report`
-(`layout_lvs`), `name_<pdk>_extraction` (`layout_extraction`) and
-`name_<pdk>_gds` (`layout_gds`) read the files and the process, and the golden,
-matching and spec checks and the spec checks' pools what they measure, rather
-than drawing the layout again (specs.md, "Area, power and delay").
-`name_<pdk>_drc_arguments` and `name_<pdk>_lvs_arguments` write the DRC and LVS
-tests' arguments, one a line, from DRC's provider (`LedareDrcInfo`: its report
-and KLayout's `drc.lyrdb`) and LVS's (`LedareLvsInfo`), and the DRC test's from
-what the block lists for the checks that it reads (`--listed` and
+the layout from the block's `name`: its stick diagram or its procedural layout,
+with what draws it (`diagram`, `layout_script`), and its parameter file on the
+process, all from the provider. It returns the GDS, the cells, the golden test's
+Drawing of the layout, the netlist that LVS compares and the circuit as
+`LedareLayoutInfo`, from which `name_<pdk>_drc_report` (`layout_drc`),
+`name_<pdk>_lvs_report` (`layout_lvs`), `name_<pdk>_extraction`
+(`layout_extraction`) and `name_<pdk>_gds` (`layout_gds`) read the files and the
+process, and the golden, matching and spec checks and the spec checks' pools
+what they measure, rather than drawing the layout again (specs.md, "Area, power
+and delay"). `name_<pdk>_drc_arguments` and `name_<pdk>_lvs_arguments` write the
+DRC and LVS tests' arguments, one a line, from DRC's provider (`LedareDrcInfo`:
+its report and KLayout's `drc.lyrdb`) and LVS's (`LedareLvsInfo`), and the DRC
+test's from what the block lists for the checks that it reads (`--listed` and
 `--listed-guidelines`, from its LedareBlockInfo), with the files that they name
 in their runfiles; the tests, py_tests of ledare/signoff/answers_reading.py and
 signoff/reading.py, get `@<its path in the runfiles>`. The tools that the
@@ -1489,14 +1489,14 @@ that finger's place, after checking that the finger is of the schematic device
 on the device's nets. A device in no channel, two devices in one, a device of
 other nets than its channel's device, a device without a point and a channel
 without a device are errors that name them. The post-layout spec check of every
-block with a layout generator has a case, `Places`, that finds them, whether or
-not the spec simulates a gradient, and records an error in its report if it
-can't, so every extraction that a post-layout check makes is checked: on both
-PDKs for the blocks that have parameters for both, and on gf180mcuD only for the
-folded cascode and the preamplifier. It takes under a second: the folded
-cascode's whole post-layout spec check, which reads the cells that its layout
-action drew and finds its 178 fingers on gf180mcuD, took 1.1 s, and most blocks'
-less. *Rejected:* the places in a file of their own beside the netlist (one more
+block with a layout has a case, `Places`, that finds them, whether or not the
+spec simulates a gradient, and records an error in its report if it can't, so
+every extraction that a post-layout check makes is checked: on both PDKs for the
+blocks that have parameters for both, and on gf180mcuD only for the folded
+cascode and the preamplifier. It takes under a second: the folded cascode's
+whole post-layout spec check, which reads the cells that its layout action drew
+and finds its 178 fingers on gf180mcuD, took 1.1 s, and most blocks' less.
+*Rejected:* the places in a file of their own beside the netlist (one more
 output of the extraction, input of every post-layout test and sweep, which would
 have to be tied to the netlist as the LVS report is); matching the devices to
 the drawn cell in the extraction's action, which reads the layout action's cells
