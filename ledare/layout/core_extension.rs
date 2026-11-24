@@ -10,12 +10,19 @@
 //! spacing, of the crate `spacing`, which geometry.py and spacing.py call;
 //! then the devices' drawing, of the crate `devices`, which primitives.py,
 //! mos.py and passives.py call; then the tap distance, of the crate
-//! `taps`, which taps.py calls.
+//! `taps`, which taps.py calls; then the layout's values themselves,
+//! `Rect`, `Transform`, `Shape` and `Pin` (`PyRect`, ...), which geometry.py
+//! and cell.py give (proposals/layout_in_rust.md, step 2).
 //!
-//! A rectangle crosses as Python's `Rect`, whose four ints this reads once
-//! each, and a shape as Python's `Shape`, of which this reads the layer, the
-//! rectangle and the net: no copy of them is made in Python to cross, and
-//! the strs are read where Python holds them. A sequence of them is read
+//! A rectangle crosses as the `Rect` that it is, whose Rust value this
+//! reads without a call of Python's, or, of any other object, by its four
+//! ints; and a shape as the `Shape` that it is, of which this reads the
+//! layer, the rectangle and the net: no copy of them is made in Python to
+//! cross, and the strs are read where Python holds them. The rows'
+//! extension, `_placement`, which doesn't link this one, reads a `Rect` by
+//! its four ints, which its attributes give without a call (`PyRect`), and
+//! gives back ints, of which the rows' Python makes `Rect`s: Python has one
+//! `Rect`, this one's. A sequence of them is read
 //! in its order, as Python's loop read it, and `covered` and `joined` read
 //! no further than to where they have their answer. A row's `Group`, its
 //! MOSFET, a `Dimensions` and the schematic's resistors, capacitors and
@@ -40,7 +47,8 @@ mod _core {
     use pyo3::intern;
     use pyo3::prelude::*;
     use pyo3::pybacked::PyBackedStr;
-    use pyo3::types::{PyDict, PyIterator, PyList, PyTuple, PyType};
+    use pyo3::sync::PyOnceLock;
+    use pyo3::types::{PyDict, PyInt, PyIterator, PyList, PyString, PyTuple, PyType};
     use std::collections::BTreeSet;
     use tech::{Error, LeastRows, Resistances, Reversing, TapError};
 
@@ -409,8 +417,12 @@ mod _core {
         }
     }
 
-    /// A `Rect`'s four ints.
+    /// A `Rect`'s four ints: its own, or, of any other object, its
+    /// attributes'.
     fn rect(rect: &Bound<'_, PyAny>) -> PyResult<Rect> {
+        if let Ok(value) = rect.cast::<PyRect>() {
+            return Ok(value.get().rect);
+        }
         let py = rect.py();
         Ok(Rect::new(
             rect.getattr(intern!(py, "x0"))?.extract()?,
@@ -513,6 +525,957 @@ mod _core {
             let (found, part) = self.region.lying(&self::rect(rect)?);
             Ok((within_index(found), part))
         }
+    }
+
+    // The layout's values (proposals/layout_in_rust.md, step 2): `Rect` and
+    // `Transform`, which geometry.py gives, and `Shape` and `Pin`, which
+    // cell.py gives, each the one implementation of its type, whose logic
+    // is the crate `geometry`'s, as frozen as its dataclass was: made by
+    // its fields, positional or by name, with their defaults; compared and
+    // hashed by the fields that its dataclass compared, its hash Python's
+    // of their tuple (`python_hash`), so that a set of them iterates in the
+    // order that it did; written by `repr` as its dataclass wrote it;
+    // copied and pickled as made again of its fields (`__reduce__`), a
+    // pickle of one build's, for its processes; and matched by its fields
+    // (`__match_args__`). An edge or a length past 64 bits is refused where a
+    // value would hold it (OverflowError), and a scalar answer is exact,
+    // Python's int of any size. Their Rust structs are
+    // named for Python (`PyRect`), apart from the crates' copies of Shape's
+    // and Pin's data (decisions/layout_library.md, "A value type's data may
+    // be in both languages, ...").
+
+    /// An int's hash, as Python's `hash` of it, for a value's tuple.
+    fn int_hash(value: i64) -> i64 {
+        python_hash::int(value)
+    }
+
+    /// A str's hash, Python's own.
+    fn str_hash(text: &Py<PyString>, py: Python<'_>) -> PyResult<i64> {
+        Ok(PyAnyMethods::hash(text.bind(py).as_any())? as i64)
+    }
+
+    /// Whether two strs are equal, as Python's tuple of them compares
+    /// them: the same object, or by `==`.
+    fn same(a: &Py<PyString>, b: &Py<PyString>, py: Python<'_>) -> PyResult<bool> {
+        Ok(a.is(b) || PyAnyMethods::eq(a.bind(py).as_any(), b.bind(py))?)
+    }
+
+    /// An edge as a value holds it: an int, the one given where it is
+    /// exactly one, and else the int of its `__index__` (a bool's, as its
+    /// dataclass took it, or numpy's), refused past 64 bits, where Python's
+    /// int went on, as no layout reaches (OverflowError), and a float
+    /// refused, NaN too (TypeError).
+    fn edge(value: &Bound<'_, PyAny>) -> PyResult<(i64, Py<PyInt>)> {
+        let nm: i64 = value.extract().map_err(|error: PyErr| {
+            if error.is_instance_of::<PyOverflowError>(value.py()) {
+                PyOverflowError::new_err(format!(
+                    "{value}: an edge past the 64 bits that a Rect holds"
+                ))
+            } else {
+                error
+            }
+        })?;
+        let held = if value.is_exact_instance_of::<PyInt>() {
+            value.cast::<PyInt>()?.clone().unbind()
+        } else {
+            nm.into_pyobject(value.py())?.unbind()
+        };
+        Ok((nm, held))
+    }
+
+    /// The error of a value made past 64 bits, a `Rect`'s edge or a
+    /// `Transform`'s offset, which neither holds, where Python's int went
+    /// on, as no layout reaches.
+    fn past_64_bits() -> PyErr {
+        PyOverflowError::new_err("a coordinate past the 64 bits that a Rect or a Transform holds")
+    }
+
+    /// An int of 128 bits as Python's: within 64 bits, as nearly every
+    /// one is, an int made of an i64, one allocation; past them, as PyO3
+    /// makes it under the limited API, of its halves, two operations of
+    /// Python's more.
+    fn wide_int(py: Python<'_>, value: i128) -> Bound<'_, PyInt> {
+        match i64::try_from(value) {
+            Ok(within) => within
+                .into_pyobject(py)
+                .unwrap_or_else(|never| match never {}),
+            Err(_) => value
+                .into_pyobject(py)
+                .unwrap_or_else(|never| match never {}),
+        }
+    }
+
+    /// An unsigned int of 128 bits as Python's (`wide_int`).
+    fn wide_uint(py: Python<'_>, value: u128) -> Bound<'_, PyInt> {
+        match i64::try_from(value) {
+            Ok(within) => within
+                .into_pyobject(py)
+                .unwrap_or_else(|never| match never {}),
+            Err(_) => value
+                .into_pyobject(py)
+                .unwrap_or_else(|never| match never {}),
+        }
+    }
+
+    /// An int of 128 bits that Python gives: read as an i64 where it is
+    /// one, the common case, and else in its two halves; refused past 128
+    /// bits (OverflowError).
+    fn wide_arg(value: &Bound<'_, PyAny>) -> PyResult<i128> {
+        match value.extract::<i64>() {
+            Ok(within) => Ok(i128::from(within)),
+            Err(error) if error.is_instance_of::<PyOverflowError>(value.py()) => value.extract(),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// An argument that a call may leave out (`Given::ABSENT`): a value's
+    /// field of a default, or a field that `replace` keeps. Given, it is of
+    /// its type, which refuses None (TypeError), so that None is never
+    /// taken for the default, as a dataclass kept None as given.
+    struct Given<T>(Option<T>);
+
+    impl<T> Given<T> {
+        const ABSENT: Given<T> = Given(None);
+    }
+
+    impl<'a, 'py, T: FromPyObject<'a, 'py>> FromPyObject<'a, 'py> for Given<T> {
+        type Error = T::Error;
+
+        fn extract(value: Borrowed<'a, 'py, PyAny>) -> Result<Self, Self::Error> {
+            T::extract(value).map(|given| Given(Some(given)))
+        }
+    }
+
+    /// A str as a value holds it: the str itself, or, of a subclass, the
+    /// exact str of its characters, so that a value holds no object that
+    /// could refer back to it, and no cycle through it outlives the
+    /// collector, which these types don't take part in.
+    fn exact(text: Bound<'_, PyString>) -> PyResult<Py<PyString>> {
+        if text.is_exact_instance_of::<PyString>() {
+            return Ok(text.unbind());
+        }
+        let py = text.py();
+        // SAFETY: `text` is a live str, whose characters
+        // `PyUnicode_FromObject` copies into a new exact str, or which
+        // fails with Python's error set.
+        let copied = unsafe {
+            Bound::from_owned_ptr_or_err(py, pyo3::ffi::PyUnicode_FromObject(text.as_ptr()))
+        }?;
+        Ok(copied.cast_into::<PyString>()?.unbind())
+    }
+
+    /// A str of a value's that defaults to "" (`Given::ABSENT`), held
+    /// exactly (`exact`).
+    fn or_empty(py: Python<'_>, text: Given<Bound<'_, PyString>>) -> PyResult<Py<PyString>> {
+        match text.0 {
+            Some(given) => exact(given),
+            None => Ok(intern!(py, "").clone().unbind()),
+        }
+    }
+
+    /// A str field of `replace`'s: the one given, held exactly, else the
+    /// value's own.
+    fn kept_str(
+        py: Python<'_>,
+        given: Given<Bound<'_, PyString>>,
+        own: &Py<PyString>,
+    ) -> PyResult<Py<PyString>> {
+        match given.0 {
+            Some(given) => exact(given),
+            None => Ok(own.clone_ref(py)),
+        }
+    }
+
+    /// A str's `repr`, as a dataclass writes a field.
+    fn str_repr(text: &Py<PyString>, py: Python<'_>) -> PyResult<String> {
+        Ok(text.bind(py).repr()?.to_str()?.to_owned())
+    }
+
+    /// Python's words of a bool.
+    fn bool_words(value: bool) -> &'static str {
+        if value { "True" } else { "False" }
+    }
+
+    /// An axis-aligned rectangle, in nm: x0 < x1 and y0 < y1
+    /// (`geometry::Rect`), its edges also as the ints that Python reads,
+    /// which its attributes give as they are, as fast as a slot's.
+    #[pyclass(frozen, name = "Rect", module = "ledare.layout.geometry")]
+    struct PyRect {
+        rect: Rect,
+        #[pyo3(get)]
+        x0: Py<PyInt>,
+        #[pyo3(get)]
+        y0: Py<PyInt>,
+        #[pyo3(get)]
+        x1: Py<PyInt>,
+        #[pyo3(get)]
+        y1: Py<PyInt>,
+    }
+
+    impl PyRect {
+        /// `rect` as Python's value, its edges made ints.
+        fn value(py: Python<'_>, rect: Rect) -> PyResult<PyRect> {
+            let int = |nm: i64| -> PyResult<Py<PyInt>> { Ok(nm.into_pyobject(py)?.unbind()) };
+            Ok(PyRect {
+                rect,
+                x0: int(rect.x0)?,
+                y0: int(rect.y0)?,
+                x1: int(rect.x1)?,
+                y1: int(rect.y1)?,
+            })
+        }
+
+        /// Python's hash of the tuple of its edges, as its dataclass's.
+        fn hashed(&self) -> i64 {
+            let r = &self.rect;
+            python_hash::tuple(&[
+                int_hash(r.x0),
+                int_hash(r.y0),
+                int_hash(r.x1),
+                int_hash(r.y1),
+            ])
+        }
+
+        fn words(&self) -> String {
+            let r = &self.rect;
+            format!("Rect(x0={}, y0={}, x1={}, y1={})", r.x0, r.y0, r.x1, r.y1)
+        }
+    }
+
+    /// cell.proto's `Rect`, the class of Python's module of it, which
+    /// geometry.py, `Rect`'s module, depends on.
+    static RECT_MESSAGE: PyOnceLock<Py<PyType>> = PyOnceLock::new();
+
+    #[pymethods]
+    impl PyRect {
+        #[new]
+        #[pyo3(signature = (x0: "int", y0: "int", x1: "int", y1: "int"))]
+        fn new(
+            x0: &Bound<'_, PyAny>,
+            y0: &Bound<'_, PyAny>,
+            x1: &Bound<'_, PyAny>,
+            y1: &Bound<'_, PyAny>,
+        ) -> PyResult<Self> {
+            let (a, x0) = edge(x0)?;
+            let (b, y0) = edge(y0)?;
+            let (c, x1) = edge(x1)?;
+            let (d, y1) = edge(y1)?;
+            Ok(PyRect {
+                rect: Rect::checked(a, b, c, d).map_err(emptied)?,
+                x0,
+                y0,
+                x1,
+                y1,
+            })
+        }
+
+        /// A rectangle of the given size, centred on (x, y). Odd sizes put
+        /// the extra nanometer on the high side.
+        #[staticmethod]
+        fn centered(py: Python<'_>, x: i64, y: i64, width: i64, height: i64) -> PyResult<PyRect> {
+            let found = Rect::checked_centered(x, y, width, height).ok_or_else(past_64_bits)?;
+            PyRect::value(py, found.map_err(emptied)?)
+        }
+
+        /// The smallest rectangle containing all of `rects`, which is
+        /// refused where it is empty, as one of objects with sides, not
+        /// `Rect`s, can be.
+        #[staticmethod]
+        fn bounding(py: Python<'_>, rects: &Bound<'_, PyAny>) -> PyResult<PyRect> {
+            let found = Rect::bounding(self::rects(rects)?)
+                .ok_or_else(|| PyValueError::new_err("no rectangles to bound"))?;
+            let found = Rect::checked(found.x0, found.y0, found.x1, found.y1).map_err(emptied)?;
+            PyRect::value(py, found)
+        }
+
+        /// The rectangle of cell.proto's `rect`, a message's or any
+        /// object's four ints.
+        #[staticmethod]
+        fn of(rect: &Bound<'_, PyAny>) -> PyResult<PyRect> {
+            let py = rect.py();
+            PyRect::new(
+                &rect.getattr(intern!(py, "x0"))?,
+                &rect.getattr(intern!(py, "y0"))?,
+                &rect.getattr(intern!(py, "x1"))?,
+                &rect.getattr(intern!(py, "y1"))?,
+            )
+        }
+
+        /// The rectangle as cell.proto's message.
+        fn proto<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+            let message = RECT_MESSAGE.import(py, "ledare.layout.cell_pb2", "Rect")?;
+            let fields = PyDict::new(py);
+            fields.set_item(intern!(py, "x0"), self.x0.bind(py))?;
+            fields.set_item(intern!(py, "y0"), self.y0.bind(py))?;
+            fields.set_item(intern!(py, "x1"), self.x1.bind(py))?;
+            fields.set_item(intern!(py, "y1"), self.y1.bind(py))?;
+            message.call((), Some(&fields))
+        }
+
+        /// The width, exact, as Python's ints gave it (`spans`).
+        #[getter]
+        fn width<'py>(&self, py: Python<'py>) -> Bound<'py, PyInt> {
+            wide_int(py, self.rect.spans().0)
+        }
+
+        /// The height, exact (`spans`).
+        #[getter]
+        fn height<'py>(&self, py: Python<'py>) -> Bound<'py, PyInt> {
+            wide_int(py, self.rect.spans().1)
+        }
+
+        /// The area, exact, past 64 bits too (`wide_area`).
+        #[getter]
+        fn area<'py>(&self, py: Python<'py>) -> Bound<'py, PyInt> {
+            wide_uint(py, self.rect.wide_area())
+        }
+
+        /// The centre's x, rounded down.
+        #[getter]
+        fn cx(&self) -> i64 {
+            self.rect.cx()
+        }
+
+        /// The centre's y, rounded down.
+        #[getter]
+        fn cy(&self) -> i64 {
+            self.rect.cy()
+        }
+
+        /// The rectangle moved by (dx, dy), refused where an edge passes 64
+        /// bits (OverflowError), as a `Rect` made there is.
+        fn moved(&self, py: Python<'_>, dx: i64, dy: i64) -> PyResult<PyRect> {
+            PyRect::value(
+                py,
+                self.rect.checked_moved(dx, dy).ok_or_else(past_64_bits)?,
+            )
+        }
+
+        /// The rectangle grown by `by` on every side, or by `by` left and
+        /// right and `y` at the top and bottom.
+        #[pyo3(signature = (by, y = None))]
+        fn grown(&self, py: Python<'_>, by: i64, y: Option<i64>) -> PyResult<PyRect> {
+            let found = self
+                .rect
+                .checked_grown(by, y.unwrap_or(by))
+                .ok_or_else(past_64_bits)?;
+            PyRect::value(py, found.map_err(emptied)?)
+        }
+
+        /// The bounding rectangle of both.
+        fn union(&self, py: Python<'_>, other: &Bound<'_, PyRect>) -> PyResult<PyRect> {
+            PyRect::value(py, self.rect.union(&other.get().rect))
+        }
+
+        /// Whether the rectangles share area.
+        fn overlaps(&self, other: &Bound<'_, PyRect>) -> bool {
+            self.rect.overlaps(&other.get().rect)
+        }
+
+        /// Whether the rectangles share area or a stretch of edge, which
+        /// joins shapes on one layer. Corners alone don't.
+        fn touches(&self, other: &Bound<'_, PyRect>) -> bool {
+            self.rect.touches(&other.get().rect)
+        }
+
+        fn contains(&self, other: &Bound<'_, PyRect>) -> bool {
+            self.rect.contains(&other.get().rect)
+        }
+
+        /// The Euclidean distance between the rectangles; 0 if they touch
+        /// or overlap: the square root of `squared_distance`, correctly
+        /// rounded, of its int rounded to a float, as `math.sqrt` takes it.
+        fn distance(&self, other: &Bound<'_, PyRect>) -> PyResult<f64> {
+            match self.rect.distance(&other.get().rect) {
+                Some(found) => Ok(found),
+                None => Ok(self
+                    .squared_distance(other.py(), other)?
+                    .extract::<f64>()?
+                    .sqrt()),
+            }
+        }
+
+        /// The square of `distance`, exact: what a comparison of the
+        /// distance with a length in whole nm reads, `d * d` for `d`. Past
+        /// 128 bits, as no layout's is, Python's ints sum the squares of
+        /// the gaps (`geometry::Rect::gaps`), as they summed them before.
+        fn squared_distance<'py>(
+            &self,
+            py: Python<'py>,
+            other: &Bound<'py, PyRect>,
+        ) -> PyResult<Bound<'py, PyInt>> {
+            let other = &other.get().rect;
+            if let Some(square) = self.rect.squared_distance(other) {
+                return Ok(wide_uint(py, square));
+            }
+            let (dx, dy) = self.rect.gaps(other);
+            let (dx, dy) = (dx.into_pyobject(py)?, dy.into_pyobject(py)?);
+            Ok(dx.mul(&dx)?.add(dy.mul(&dy)?)?.cast_into::<PyInt>()?)
+        }
+
+        fn __str__(&self) -> String {
+            self.rect.to_string()
+        }
+
+        fn __repr__(&self) -> String {
+            self.words()
+        }
+
+        fn __hash__(&self) -> isize {
+            self.hashed() as isize
+        }
+
+        fn __eq__(&self, other: &Bound<'_, PyRect>) -> bool {
+            self.rect == other.get().rect
+        }
+
+        fn __ne__(&self, other: &Bound<'_, PyRect>) -> bool {
+            self.rect != other.get().rect
+        }
+
+        fn __lt__(&self, other: &Bound<'_, PyRect>) -> bool {
+            self.rect < other.get().rect
+        }
+
+        fn __le__(&self, other: &Bound<'_, PyRect>) -> bool {
+            self.rect <= other.get().rect
+        }
+
+        fn __gt__(&self, other: &Bound<'_, PyRect>) -> bool {
+            self.rect > other.get().rect
+        }
+
+        fn __ge__(&self, other: &Bound<'_, PyRect>) -> bool {
+            self.rect >= other.get().rect
+        }
+
+        #[allow(clippy::type_complexity)]
+        fn __reduce__<'py>(
+            slf: &Bound<'py, Self>,
+        ) -> (
+            Bound<'py, PyType>,
+            (Py<PyInt>, Py<PyInt>, Py<PyInt>, Py<PyInt>),
+        ) {
+            let py = slf.py();
+            let r = slf.get();
+            (
+                slf.get_type(),
+                (
+                    r.x0.clone_ref(py),
+                    r.y0.clone_ref(py),
+                    r.x1.clone_ref(py),
+                    r.y1.clone_ref(py),
+                ),
+            )
+        }
+
+        #[classattr]
+        fn __match_args__() -> (&'static str, &'static str, &'static str, &'static str) {
+            ("x0", "y0", "x1", "y1")
+        }
+    }
+
+    /// Mirroring about the x axis (if `mirror`), then rotating
+    /// counterclockwise by `rotation` degrees (0, 90, 180 or 270), then
+    /// moving by (x, y): the transformation of a GDS reference
+    /// (`geometry::Transform`).
+    #[pyclass(frozen, name = "Transform", module = "ledare.layout.geometry")]
+    struct PyTransform {
+        transform: geometry::Transform,
+    }
+
+    impl From<geometry::Transform> for PyTransform {
+        fn from(transform: geometry::Transform) -> Self {
+            PyTransform { transform }
+        }
+    }
+
+    #[pymethods]
+    impl PyTransform {
+        #[new]
+        #[pyo3(signature = (x = 0, y = 0, rotation = 0, mirror = false))]
+        fn new(x: i64, y: i64, rotation: i64, mirror: bool) -> PyResult<Self> {
+            geometry::Transform::checked(x, y, rotation, mirror)
+                .map(PyTransform::from)
+                .map_err(|unturned| PyValueError::new_err(unturned.to_string()))
+        }
+
+        #[getter]
+        fn x(&self) -> i64 {
+            self.transform.x
+        }
+
+        #[getter]
+        fn y(&self) -> i64 {
+            self.transform.y
+        }
+
+        #[getter]
+        fn rotation(&self) -> i64 {
+            i64::from(self.transform.rotation)
+        }
+
+        #[getter]
+        fn mirror(&self) -> bool {
+            self.transform.mirror
+        }
+
+        /// Where the transformation puts (x, y), exact, as Python's ints
+        /// gave it, of any point of 128 bits, as one that it put past 64
+        /// bits is (`wide_point`); refused past 128 bits (OverflowError).
+        #[pyo3(signature = (x: "int", y: "int"))]
+        fn point<'py>(
+            &self,
+            x: &Bound<'py, PyAny>,
+            y: &Bound<'py, PyAny>,
+        ) -> PyResult<(Bound<'py, PyInt>, Bound<'py, PyInt>)> {
+            let py = x.py();
+            let (x, y) = self
+                .transform
+                .wide_point(wide_arg(x)?, wide_arg(y)?)
+                .ok_or_else(|| PyOverflowError::new_err("a point past 128 bits"))?;
+            Ok((wide_int(py, x), wide_int(py, y)))
+        }
+
+        /// `rect` where the transformation puts it, refused where an edge
+        /// passes 64 bits (OverflowError), as a `Rect` made there is.
+        fn rect(&self, py: Python<'_>, rect: &Bound<'_, PyRect>) -> PyResult<PyRect> {
+            let found = self.transform.checked_rect(&rect.get().rect);
+            PyRect::value(py, found.ok_or_else(past_64_bits)?)
+        }
+
+        /// This transformation followed by `outer`, refused where its
+        /// offset passes 64 bits.
+        fn then(&self, outer: &Bound<'_, PyTransform>) -> PyResult<PyTransform> {
+            let found = self.transform.checked_then(&outer.get().transform);
+            Ok(found.ok_or_else(past_64_bits)?.into())
+        }
+
+        /// The transformation that undoes this one: it takes where this one
+        /// puts a point back to the point; refused where its offset passes
+        /// 64 bits.
+        fn inverse(&self) -> PyResult<PyTransform> {
+            Ok(self
+                .transform
+                .checked_inverse()
+                .ok_or_else(past_64_bits)?
+                .into())
+        }
+
+        /// The transformation moved by (dx, dy), its mirror and its turn
+        /// kept, as `Instance.move` moves an instance's; refused past 64
+        /// bits.
+        fn moved(&self, dx: i64, dy: i64) -> PyResult<PyTransform> {
+            Ok(self
+                .transform
+                .checked_moved(dx, dy)
+                .ok_or_else(past_64_bits)?
+                .into())
+        }
+
+        fn __repr__(&self) -> String {
+            let t = &self.transform;
+            format!(
+                "Transform(x={}, y={}, rotation={}, mirror={})",
+                t.x,
+                t.y,
+                t.rotation,
+                bool_words(t.mirror)
+            )
+        }
+
+        fn __hash__(&self) -> isize {
+            let t = &self.transform;
+            python_hash::tuple(&[
+                int_hash(t.x),
+                int_hash(t.y),
+                int_hash(i64::from(t.rotation)),
+                python_hash::bool(t.mirror),
+            ]) as isize
+        }
+
+        fn __eq__(&self, other: &Bound<'_, PyTransform>) -> bool {
+            self.transform == other.get().transform
+        }
+
+        fn __ne__(&self, other: &Bound<'_, PyTransform>) -> bool {
+            self.transform != other.get().transform
+        }
+
+        fn __reduce__<'py>(slf: &Bound<'py, Self>) -> (Bound<'py, PyType>, (i64, i64, i32, bool)) {
+            let t = slf.get().transform;
+            (slf.get_type(), (t.x, t.y, t.rotation, t.mirror))
+        }
+
+        #[classattr]
+        fn __match_args__() -> (&'static str, &'static str, &'static str, &'static str) {
+            ("x", "y", "rotation", "mirror")
+        }
+    }
+
+    /// A rectangle on a layer, part of `net` ("" for implants and markers,
+    /// for diffusion under a gate, and for a well until `Layout.finish`
+    /// gives an n-well the net of its taps, `connectivity.well_nets`, as the
+    /// cell names it, which joins nothing); in a cell that flattened a
+    /// subcell of its block's stick diagram, the path of the subcell whose
+    /// own drawing drew it (`scope`, cell.proto's `Shape.scope`), "" for the
+    /// cell's own, which the readers of a statement or a record of a drawing
+    /// take its shapes by. Its `source` and `scope` are out of its equality,
+    /// its hash and, its scope, its `repr`, as what drew it changes no
+    /// message that names it.
+    #[pyclass(frozen, name = "Shape", module = "ledare.layout.cell")]
+    struct PyShape {
+        #[pyo3(get)]
+        layer: Py<PyString>,
+        #[pyo3(get)]
+        rect: Py<PyRect>,
+        #[pyo3(get)]
+        net: Py<PyString>,
+        /// cell.proto's `Shape.Source`.
+        #[pyo3(get)]
+        source: i32,
+        #[pyo3(get)]
+        relaxed_strip: bool,
+        #[pyo3(get)]
+        scope: Py<PyString>,
+    }
+
+    #[pymethods]
+    impl PyShape {
+        #[new]
+        #[pyo3(
+            signature = (
+                layer,
+                rect,
+                net: "str" = Given::ABSENT,
+                source = 0,
+                relaxed_strip = false,
+                scope: "str" = Given::ABSENT,
+            ),
+            text_signature = "(layer, rect, net='', source=0, relaxed_strip=False, scope='')"
+        )]
+        fn new<'py>(
+            py: Python<'py>,
+            layer: Bound<'py, PyString>,
+            rect: Bound<'py, PyRect>,
+            net: Given<Bound<'py, PyString>>,
+            source: i32,
+            relaxed_strip: bool,
+            scope: Given<Bound<'py, PyString>>,
+        ) -> PyResult<Self> {
+            Ok(PyShape {
+                layer: exact(layer)?,
+                rect: rect.unbind(),
+                net: or_empty(py, net)?,
+                source,
+                relaxed_strip,
+                scope: or_empty(py, scope)?,
+            })
+        }
+
+        /// The shape where `transform` puts it, refused where an edge
+        /// passes 64 bits (OverflowError).
+        fn transformed(
+            &self,
+            py: Python<'_>,
+            transform: &Bound<'_, PyTransform>,
+        ) -> PyResult<PyShape> {
+            let moved = transform
+                .get()
+                .transform
+                .checked_rect(&self.rect.get().rect);
+            Ok(PyShape {
+                layer: self.layer.clone_ref(py),
+                rect: Py::new(py, PyRect::value(py, moved.ok_or_else(past_64_bits)?)?)?,
+                net: self.net.clone_ref(py),
+                source: self.source,
+                relaxed_strip: self.relaxed_strip,
+                scope: self.scope.clone_ref(py),
+            })
+        }
+
+        /// The shape with the fields given changed, as
+        /// `dataclasses.replace` made it of the dataclass; None is no
+        /// field's (TypeError), never taken for one left out.
+        #[allow(clippy::too_many_arguments)]
+        #[pyo3(signature = (
+            *,
+            layer: "str" = Given::ABSENT,
+            rect: "Rect" = Given::ABSENT,
+            net: "str" = Given::ABSENT,
+            source: "int" = Given::ABSENT,
+            relaxed_strip: "bool" = Given::ABSENT,
+            scope: "str" = Given::ABSENT,
+        ))]
+        fn replace<'py>(
+            &self,
+            py: Python<'py>,
+            layer: Given<Bound<'py, PyString>>,
+            rect: Given<Bound<'py, PyRect>>,
+            net: Given<Bound<'py, PyString>>,
+            source: Given<i32>,
+            relaxed_strip: Given<bool>,
+            scope: Given<Bound<'py, PyString>>,
+        ) -> PyResult<PyShape> {
+            Ok(PyShape {
+                layer: kept_str(py, layer, &self.layer)?,
+                rect: rect
+                    .0
+                    .map_or_else(|| self.rect.clone_ref(py), Bound::unbind),
+                net: kept_str(py, net, &self.net)?,
+                source: source.0.unwrap_or(self.source),
+                relaxed_strip: relaxed_strip.0.unwrap_or(self.relaxed_strip),
+                scope: kept_str(py, scope, &self.scope)?,
+            })
+        }
+
+        fn __repr__(&self, py: Python<'_>) -> PyResult<String> {
+            Ok(format!(
+                "Shape(layer={}, rect={}, net={}, source={}, relaxed_strip={})",
+                str_repr(&self.layer, py)?,
+                self.rect.get().words(),
+                str_repr(&self.net, py)?,
+                self.source,
+                bool_words(self.relaxed_strip)
+            ))
+        }
+
+        fn __hash__(&self, py: Python<'_>) -> PyResult<isize> {
+            Ok(python_hash::tuple(&[
+                str_hash(&self.layer, py)?,
+                self.rect.get().hashed(),
+                str_hash(&self.net, py)?,
+                python_hash::bool(self.relaxed_strip),
+            ]) as isize)
+        }
+
+        fn __eq__(&self, py: Python<'_>, other: &Bound<'_, PyShape>) -> PyResult<bool> {
+            let other = other.get();
+            Ok(same(&self.layer, &other.layer, py)?
+                && self.rect.get().rect == other.rect.get().rect
+                && same(&self.net, &other.net, py)?
+                && self.relaxed_strip == other.relaxed_strip)
+        }
+
+        fn __ne__(&self, py: Python<'_>, other: &Bound<'_, PyShape>) -> PyResult<bool> {
+            Ok(!self.__eq__(py, other)?)
+        }
+
+        #[allow(clippy::type_complexity)]
+        fn __reduce__<'py>(
+            slf: &Bound<'py, Self>,
+        ) -> (
+            Bound<'py, PyType>,
+            (
+                Py<PyString>,
+                Py<PyRect>,
+                Py<PyString>,
+                i32,
+                bool,
+                Py<PyString>,
+            ),
+        ) {
+            let py = slf.py();
+            let s = slf.get();
+            (
+                slf.get_type(),
+                (
+                    s.layer.clone_ref(py),
+                    s.rect.clone_ref(py),
+                    s.net.clone_ref(py),
+                    s.source,
+                    s.relaxed_strip,
+                    s.scope.clone_ref(py),
+                ),
+            )
+        }
+
+        #[classattr]
+        fn __match_args__() -> (
+            &'static str,
+            &'static str,
+            &'static str,
+            &'static str,
+            &'static str,
+            &'static str,
+        ) {
+            ("layer", "rect", "net", "source", "relaxed_strip", "scope")
+        }
+    }
+
+    /// A port of the cell's module on a conductor; where its metal is
+    /// another drawing's, which the cell re-exports, a `pass_through`'s copy
+    /// of a placed cell's pin (`Layout.pass_pin`), that drawing's path
+    /// (`scope`, cell.proto's `Pin.scope`), "" for the cell's own, so that a
+    /// cell that passes the pin on keeps the drawing that drew it; its scope
+    /// out of its equality, its hash and its `repr`.
+    #[pyclass(frozen, name = "Pin", module = "ledare.layout.cell")]
+    struct PyPin {
+        #[pyo3(get)]
+        net: Py<PyString>,
+        #[pyo3(get)]
+        layer: Py<PyString>,
+        #[pyo3(get)]
+        rect: Py<PyRect>,
+        #[pyo3(get)]
+        scope: Py<PyString>,
+    }
+
+    #[pymethods]
+    impl PyPin {
+        #[new]
+        #[pyo3(
+            signature = (net, layer, rect, scope: "str" = Given::ABSENT),
+            text_signature = "(net, layer, rect, scope='')"
+        )]
+        fn new<'py>(
+            py: Python<'py>,
+            net: Bound<'py, PyString>,
+            layer: Bound<'py, PyString>,
+            rect: Bound<'py, PyRect>,
+            scope: Given<Bound<'py, PyString>>,
+        ) -> PyResult<Self> {
+            Ok(PyPin {
+                net: exact(net)?,
+                layer: exact(layer)?,
+                rect: rect.unbind(),
+                scope: or_empty(py, scope)?,
+            })
+        }
+
+        /// The pin where `transform` puts it, refused where an edge passes
+        /// 64 bits (OverflowError).
+        fn transformed(
+            &self,
+            py: Python<'_>,
+            transform: &Bound<'_, PyTransform>,
+        ) -> PyResult<PyPin> {
+            let moved = transform
+                .get()
+                .transform
+                .checked_rect(&self.rect.get().rect);
+            Ok(PyPin {
+                net: self.net.clone_ref(py),
+                layer: self.layer.clone_ref(py),
+                rect: Py::new(py, PyRect::value(py, moved.ok_or_else(past_64_bits)?)?)?,
+                scope: self.scope.clone_ref(py),
+            })
+        }
+
+        /// The pin with the fields given changed, as `dataclasses.replace`
+        /// made it of the dataclass; None is no field's (TypeError).
+        #[pyo3(signature = (
+            *,
+            net: "str" = Given::ABSENT,
+            layer: "str" = Given::ABSENT,
+            rect: "Rect" = Given::ABSENT,
+            scope: "str" = Given::ABSENT,
+        ))]
+        fn replace<'py>(
+            &self,
+            py: Python<'py>,
+            net: Given<Bound<'py, PyString>>,
+            layer: Given<Bound<'py, PyString>>,
+            rect: Given<Bound<'py, PyRect>>,
+            scope: Given<Bound<'py, PyString>>,
+        ) -> PyResult<PyPin> {
+            Ok(PyPin {
+                net: kept_str(py, net, &self.net)?,
+                layer: kept_str(py, layer, &self.layer)?,
+                rect: rect
+                    .0
+                    .map_or_else(|| self.rect.clone_ref(py), Bound::unbind),
+                scope: kept_str(py, scope, &self.scope)?,
+            })
+        }
+
+        fn __repr__(&self, py: Python<'_>) -> PyResult<String> {
+            Ok(format!(
+                "Pin(net={}, layer={}, rect={})",
+                str_repr(&self.net, py)?,
+                str_repr(&self.layer, py)?,
+                self.rect.get().words()
+            ))
+        }
+
+        fn __hash__(&self, py: Python<'_>) -> PyResult<isize> {
+            Ok(python_hash::tuple(&[
+                str_hash(&self.net, py)?,
+                str_hash(&self.layer, py)?,
+                self.rect.get().hashed(),
+            ]) as isize)
+        }
+
+        fn __eq__(&self, py: Python<'_>, other: &Bound<'_, PyPin>) -> PyResult<bool> {
+            let other = other.get();
+            Ok(same(&self.net, &other.net, py)?
+                && same(&self.layer, &other.layer, py)?
+                && self.rect.get().rect == other.rect.get().rect)
+        }
+
+        fn __ne__(&self, py: Python<'_>, other: &Bound<'_, PyPin>) -> PyResult<bool> {
+            Ok(!self.__eq__(py, other)?)
+        }
+
+        #[allow(clippy::type_complexity)]
+        fn __reduce__<'py>(
+            slf: &Bound<'py, Self>,
+        ) -> (
+            Bound<'py, PyType>,
+            (Py<PyString>, Py<PyString>, Py<PyRect>, Py<PyString>),
+        ) {
+            let py = slf.py();
+            let p = slf.get();
+            (
+                slf.get_type(),
+                (
+                    p.net.clone_ref(py),
+                    p.layer.clone_ref(py),
+                    p.rect.clone_ref(py),
+                    p.scope.clone_ref(py),
+                ),
+            )
+        }
+
+        #[classattr]
+        fn __match_args__() -> (&'static str, &'static str, &'static str, &'static str) {
+            ("net", "layer", "rect", "scope")
+        }
+    }
+
+    /// How far apart `a` and `b` face each other along x or along y, under
+    /// `space`, the strip between their facing edges within their common
+    /// extent across them, and that extent, exact; None where they don't
+    /// so face (`geometry::Rect::facing_strip`): connectivity.py's
+    /// `facing_gap`, which makes its `Facing` of them.
+    #[pyfunction]
+    fn facing_gap<'py>(
+        py: Python<'py>,
+        a: &Bound<'_, PyRect>,
+        b: &Bound<'_, PyRect>,
+        space: i64,
+    ) -> PyResult<Option<(i64, PyRect, Bound<'py, PyInt>)>> {
+        a.get()
+            .rect
+            .facing_strip(&b.get().rect, space)
+            .map(|(gap, strip, across)| Ok((gap, PyRect::value(py, strip)?, wide_int(py, across))))
+            .transpose()
+    }
+
+    /// How far `rect` reaches toward `side`, "top", "bottom", "left" or
+    /// "right" (`geometry::Rect::reach`): abutment.py's `reach`. Another
+    /// side is a KeyError of it, as Python's dict of the four raised.
+    #[pyfunction]
+    fn reach(rect: &Bound<'_, PyRect>, side: &Bound<'_, PyAny>) -> PyResult<i64> {
+        let named = side.extract::<PyBackedStr>().ok();
+        let side = match named.as_deref() {
+            Some("top") => geometry::Side::Top,
+            Some("bottom") => geometry::Side::Bottom,
+            Some("left") => geometry::Side::Left,
+            Some("right") => geometry::Side::Right,
+            _ => return Err(PyKeyError::new_err(side.clone().unbind())),
+        };
+        Ok(rect.get().rect.reach(side))
     }
 
     /// What the spacing reads of a `Shape`, its strs where Python holds
@@ -3572,22 +4535,6 @@ mod _core {
             }
         }
 
-        /// geometry.py's `Transform`, by its attributes.
-        struct Tf(geometry::Transform);
-
-        impl<'py> FromPyObject<'_, 'py> for Tf {
-            type Error = PyErr;
-
-            fn extract(transform: Borrowed<'_, 'py, PyAny>) -> PyResult<Self> {
-                Ok(Tf(geometry::Transform {
-                    x: transform.getattr("x")?.extract()?,
-                    y: transform.getattr("y")?.extract()?,
-                    rotation: transform.getattr("rotation")?.extract()?,
-                    mirror: transform.getattr("mirror")?.extract()?,
-                }))
-            }
-        }
-
         /// spacing.py's `Obstacle`, as the spacing reads it: its
         /// rectangle, space, whether it joins and whether it is a plate's
         /// projection; its layer the extension doesn't read.
@@ -3653,21 +4600,6 @@ mod _core {
                     return Ok(Gp(placed::Gap::Pinned(nm)));
                 }
                 Ok(Gp(placed::Gap::AtLeast(gap.getattr("nm")?.extract()?)))
-            }
-        }
-
-        fn sides(rect: geometry::Rect) -> (i64, i64, i64, i64) {
-            (rect.x0, rect.y0, rect.x1, rect.y1)
-        }
-
-        /// A side by cell.py's `Edge`, its name.
-        fn side(name: &str) -> geometry::Side {
-            match name {
-                "top" => geometry::Side::Top,
-                "bottom" => geometry::Side::Bottom,
-                "left" => geometry::Side::Left,
-                "right" => geometry::Side::Right,
-                _ => panic!("no side {name:?}"),
             }
         }
 
@@ -3769,12 +4701,6 @@ mod _core {
             }
         }
 
-        /// The sides of a rectangle that Python's `Rect` would refuse, as
-        /// the four ints.
-        fn empty(x0: i64, y0: i64, x1: i64, y1: i64) -> String {
-            geometry::Empty(geometry::Rect::new(x0, y0, x1, y1)).to_string()
-        }
-
         /// mos.py's `Dimensions`, read as the devices' drawing reads one.
         struct D(devices::mos::Dimensions);
 
@@ -3787,60 +4713,6 @@ mod _core {
         }
 
         mirrored::mirrored! {
-            geometry::Rect::checked as "Rect.__init__"
-                => |x0: i64, y0: i64, x1: i64, y1: i64|
-                    answer(geometry::Rect::checked(x0, y0, x1, y1).map(sides));
-            geometry::Empty::Display::fmt as "Rect.__post_init__"
-                => |x0: i64, y0: i64, x1: i64, y1: i64| empty(x0, y0, x1, y1);
-            geometry::Rect::centered as "Rect.centered"
-                => |x: i64, y: i64, w: i64, h: i64|
-                    answer(geometry::Rect::centered(x, y, w, h).map(sides));
-            geometry::Rect::bounding as "Rect.bounding"
-                => |rects: Vec<R>| geometry::Rect::bounding(rects.into_iter().map(|r| r.0)).map(sides);
-            geometry::Rect::width as "Rect.width" => |a: R| a.0.width();
-            geometry::Rect::height as "Rect.height" => |a: R| a.0.height();
-            geometry::Rect::checked_width as "Rect.width" => |a: R| a.0.checked_width();
-            geometry::Rect::checked_height as "Rect.height" => |a: R| a.0.checked_height();
-            geometry::Rect::area as "Rect.area" => |a: R| a.0.area();
-            geometry::Rect::cx as "Rect.cx" => |a: R| a.0.cx();
-            geometry::Rect::cy as "Rect.cy" => |a: R| a.0.cy();
-            geometry::Rect::moved as "Rect.moved"
-                => |a: R, dx: i64, dy: i64| sides(a.0.moved(dx, dy));
-            geometry::Rect::grown as "Rect.grown"
-                => |a: R, x: i64, y: i64| answer(a.0.grown(x, y).map(sides));
-            geometry::Rect::overlaps as "Rect.overlaps" => |a: R, b: R| a.0.overlaps(&b.0);
-            geometry::Rect::touches as "Rect.touches" => |a: R, b: R| a.0.touches(&b.0);
-            geometry::Rect::contains as "Rect.contains" => |a: R, b: R| a.0.contains(&b.0);
-            geometry::Rect::union as "Rect.union" => |a: R, b: R| sides(a.0.union(&b.0));
-            geometry::Rect::squared_distance as "Rect.squared_distance"
-                => |a: R, b: R| a.0.squared_distance(&b.0);
-            geometry::Rect::distance as "Rect.distance" => |a: R, b: R| a.0.distance(&b.0);
-            geometry::Rect::facing_gap as "connectivity.facing_gap"
-                => |a: R, b: R, space: i64| a
-                    .0
-                    .facing_gap(&b.0, space)
-                    .map(|f| (f.gap, sides(f.strip), f.across));
-            geometry::Rect::reach as "abutment.reach"
-                => |a: R, name: String| a.0.reach(side(&name));
-            geometry::Rect::meets as "taps.py's window: x0 <= other.x1 and ..."
-                => |a: R, b: R| a.0.meets(&b.0);
-            geometry::Rect::floats as "float(Rect.x0), ..." => |a: R| a.0.floats();
-            geometry::Rect::middle as "(Rect.x0 + Rect.x1) / 2, ..." => |a: R| a.0.middle();
-            geometry::Rect::diagonal as "math.sqrt(Rect.width ** 2 + Rect.height ** 2)"
-                => |a: R| a.0.diagonal();
-            geometry::Rect::holds_middle as "taps.py's region: x0 <= (other.x0 + other.x1) / 2 <= x1, ..."
-                => |a: R, b: R| a.0.holds_middle(&b.0);
-            geometry::Rect::Display::fmt as "Rect.__str__" => |a: R| a.0.to_string();
-            geometry::Rect::Ord::cmp as "Rect.__lt__" => |a: R, b: R| a.0.cmp(&b.0) as i8;
-            geometry::Rect::PartialOrd::partial_cmp as "Rect.__le__"
-                => |a: R, b: R| a.0.partial_cmp(&b.0).map(|o| o as i8);
-            geometry::Transform::rect as "Transform.rect"
-                => |t: Tf, a: R| sides(t.0.rect(&a.0));
-            geometry::Transform::moved as "Instance.move: Transform(t.x + dx, t.y + dy, ...)"
-                => |t: Tf, dx: i64, dy: i64| {
-                    let m = t.0.moved(dx, dy);
-                    (m.x, m.y, m.rotation, m.mirror)
-                };
             spacing::Obstacle::clears as "Obstacle.clears"
                 => |o: O, r: R, space: i64| o.0.clears(&r.0, space);
             joined::Shape::key_order as "relaxed_rules._shape_key"

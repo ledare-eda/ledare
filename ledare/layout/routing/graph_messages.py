@@ -30,6 +30,7 @@ from collections.abc import Iterable, Mapping
 from typing import Literal, TypeVar
 
 from ledare.layout import cell_pb2
+from ledare.layout.cell import Pin as CellPin
 from ledare.layout.cell import Shape
 from ledare.layout.errors import LayoutError
 from ledare.layout.geometry import Rect
@@ -167,21 +168,16 @@ def held(
 def _held(value: object, place: _Place, unbounded: frozenset[tuple[type, str]]) -> None:
     kind = type(value)
     if kind is Rect:
-        # The most common record, its four edges at once; an edge of
-        # another type than a whole number is the message's to refuse.
-        assert isinstance(value, Rect)
-        try:
-            inside = (
-                LEAST_64 <= value.x0 <= MOST_64
-                and LEAST_64 <= value.y0 <= MOST_64
-                and LEAST_64 <= value.x1 <= MOST_64
-                and LEAST_64 <= value.y1 <= MOST_64
-            )
-        except TypeError:
-            inside = False
-        if not inside:
-            for edge in ("x0", "y0", "x1", "y1"):
-                _held(getattr(value, edge), (place, "field", edge), unbounded)
+        # The most common record, whose edges are 64 bits, as `Rect` holds
+        # them: nothing of it to refuse.
+        return
+    if kind is Shape or kind is CellPin:
+        # The extension's records, by the fields that they match by, their
+        # strs to be refused.
+        assert isinstance(value, Shape | CellPin)
+        for name in value.__match_args__:
+            if (kind, name) not in unbounded:
+                _held(getattr(value, name), (place, "field", name), unbounded)
         return
     if kind is str:
         assert isinstance(value, str)

@@ -1,15 +1,18 @@
 """Each Rust copy of a Python value type's method, held to the Python that
 it copies (decisions/layout_library.md, "A value type's data may be in
 both languages, ..."): every one that an extension's `mirrored!` lists,
-core_extension.rs's and placement_extension.rs's, against Python's, exhaustively where the answer depends on how the
-coordinates are ordered, and at the ends of 64 bits and at random large
-values where it is arithmetic; and every method of a Rust type marked as a
-copy of a Python value type's data, in any of the repository's Rust that
-the extensions build from, listed there by its crate's and module's
-path.
+core_extension.rs's and placement_extension.rs's, against Python's,
+exhaustively where the answer depends on how the coordinates are ordered,
+and at the ends of 64 bits and at random large values where it is
+arithmetic; and every method of a Rust type marked as a copy of a Python
+value type's data, in any of the repository's Rust that the extensions
+build from, listed there by its crate's and module's path. `Rect`,
+`Transform`, `Shape` and `Pin` are the extension's own types, the Rust's
+alone, which no copy mirrors (geometry.rs).
 
 ParityTest's named methods select a method, family and half-open range of
-outer rectangles, e.g. --test_arg=ParityTest.test_geometry__Rect__union__large_0016_0032.
+outer rectangles, e.g.
+--test_arg=ParityTest.test_spacing__Obstacle__clears__large_0016_0032.
 The structural tests run once across the shards, apart from these units.
 """
 
@@ -25,18 +28,16 @@ import tempfile
 import unittest
 from collections import Counter
 from collections.abc import Callable, Iterator
-from fractions import Fraction
 from pathlib import Path
 from typing import Any, NamedTuple, cast
 
 from ledare.circuit import circuit_pb2
 from ledare.layout import _core
-from ledare.layout.abutment import reach
-from ledare.layout.cell import Edge, Shape
-from ledare.layout.connectivity import Cornered, facing_gap
+from ledare.layout.cell import Shape
+from ledare.layout.connectivity import Cornered
 from ledare.layout.devices import mos, passives
 from ledare.layout.devices.mos import Dimensions, Group
-from ledare.layout.geometry import Rect, Transform
+from ledare.layout.geometry import Rect
 from ledare.layout.relaxed_rules import _shape_key
 from ledare.layout.rows import _placement
 from ledare.layout.rows.declarations import Taps, Transistors
@@ -84,7 +85,6 @@ from tools.python import sharded_unittest
 # The methods of the marked types that make a value of its data alone,
 # without logic of Python's: no copy, and so no test.
 DATA = {
-    "geometry::Rect::new",
     "devices::Shape::new",
     "devices::passives::Terminal::new",
     "rows::checking::Problem::new",
@@ -139,42 +139,6 @@ RANDOM = _random(300)
 # outer rectangles, before constructing any pair or derived case.
 FAMILIES = {"small": SMALL, "large": LARGE, "random": RANDOM[:60]}
 
-# Comparison-only methods need every edge order, plus conversion sentinels,
-# rather than every LARGE pair. Each four-coordinate corpus repeats all SMALL
-# patterns: ties, containment, separation and both axes, at adjacent endpoints
-# around float precision, signed conversion and the full i64 subtraction span.
-# See mirrored_comparison_test.py and the layout-library comparison decision.
-COMPARISON_COORDINATES = {
-    "negative_i64": [_LOW, _LOW + 1, _LOW + 2, _LOW + 3],
-    "negative_float": [-(2**53) - 2, -(2**53) - 1, -(2**53), -(2**53) + 1],
-    "positive_float": [2**53 - 1, 2**53, 2**53 + 1, 2**53 + 2],
-    "positive_i64": [_HIGH - 3, _HIGH - 2, _HIGH - 1, _HIGH],
-    "signed": [-2, -1, 0, 1],
-    "wide": [_LOW, _LOW + 1, _HIGH - 1, _HIGH],
-}
-COMPARISON_FAMILIES = {
-    "small": SMALL,
-    **{name: _rects(coords) for name, coords in COMPARISON_COORDINATES.items()},
-}
-TOUCHING_FAMILIES = {**COMPARISON_FAMILIES, "random": RANDOM[:60]}
-
-
-def _comparison_pairs(
-    family: str | None = None, start: int = 0, stop: int | None = None
-) -> Iterator[tuple[Rect, Rect]]:
-    for name, rects in COMPARISON_FAMILIES.items():
-        if family is None or family == name:
-            yield from itertools.product(rects[start:stop], rects)
-
-
-def _touching_pairs(
-    family: str | None = None, start: int = 0, stop: int | None = None
-) -> Iterator[tuple[Rect, Rect]]:
-    # touches subtracts in i128; retain its original random arithmetic cases.
-    for name, rects in TOUCHING_FAMILIES.items():
-        if family is None or family == name:
-            yield from itertools.product(rects[start:stop], rects)
-
 
 def _families(family: str | None) -> Iterator[tuple[str, list[Rect]]]:
     if family is None:
@@ -188,122 +152,6 @@ def _pairs(
 ) -> Iterator[tuple[Rect, Rect]]:
     for _, rects in _families(family):
         yield from itertools.product(rects[start:stop], rects)
-
-
-def _ones() -> Iterator[tuple[Rect]]:
-    for rect in (*SMALL, *LARGE, *RANDOM):
-        yield (rect,)
-    # Lengths in nm that a float of um holds or rounds, both ways.
-    rng = random.Random(7)
-    for _ in range(2000):
-        x0 = rng.randrange(_LOW, _HIGH - 1)
-        yield (Rect(x0, -x0 // 2 - 1, x0 + 1, -x0 // 2),)
-
-
-def _facing_gaps(
-    family: str | None = None, start: int = 0, stop: int | None = None
-) -> Iterator[tuple[Rect, Rect, int]]:
-    """Two rectangles and a space: each order of two small ones' edges
-    with each space about their gaps, and large and random ones with
-    spaces at the ends of 64 bits and between."""
-    for name, rects in _families(family):
-        spaces = range(-1, 5) if name == "small" else (_LOW, 0, 1, 2**53 + 2, _HIGH)
-        for a, b in itertools.product(rects[start:stop], rects):
-            for space in spaces:
-                yield a, b, space
-
-
-def _reaches() -> Iterator[tuple[Rect, Edge]]:
-    sides: tuple[Edge, ...] = ("top", "bottom", "left", "right")
-    for rect in (*SMALL, *LARGE, *RANDOM):
-        for side in sides:
-            yield rect, side
-
-
-def _facing_gap(a: Rect, b: Rect, space: int, found: Any) -> None:
-    """None where they don't face under the space; a panic where the extent
-    across passes 64 bits."""
-    expected = facing_gap(a, b, space)
-    if expected is None:
-        _equal(found, None)
-    elif not _fits(expected.across):
-        _panicked(found)
-    else:
-        _equal(found, (expected.gap, _corners(expected.strip), expected.across))
-
-
-def _sides() -> Iterator[tuple[int, int, int, int]]:
-    """Four ints, of a rectangle or of none: each order of four in -1..2,
-    ties too, and at the ends of 64 bits."""
-    for values in (list(range(-1, 3)), EDGES[::2]):
-        for a, b, c, d in itertools.product(values, repeat=4):
-            yield a, b, c, d
-
-
-def _empties() -> Iterator[tuple[int, int, int, int]]:
-    """The sides of rectangles that Python's `Rect` refuses."""
-    for x0, y0, x1, y1 in _sides():
-        if not (x0 < x1 and y0 < y1):
-            yield x0, y0, x1, y1
-
-
-def _moves() -> Iterator[tuple[Rect, int, int]]:
-    for rect in SMALL:
-        for dx, dy in itertools.product(range(-3, 4), repeat=2):
-            yield rect, dx, dy
-    for rect in LARGE[::7]:
-        for dx, dy in itertools.product((_LOW, -1, 0, 1, _HIGH), repeat=2):
-            yield rect, dx, dy
-
-
-# A placement's eight ways: each turn, unmirrored and mirrored.
-_ORIENTATIONS = [
-    (rotation, mirror) for rotation in (0, 90, 180, 270) for mirror in (False, True)
-]
-
-
-def _transforms() -> Iterator[tuple[Transform, Rect]]:
-    """A transform and a rectangle: every small rectangle in each of the
-    eight ways, moved a little; and large ones, moved to the ends of 64
-    bits, where an answer passes them or stays within them."""
-    for (rotation, mirror), rect in itertools.product(_ORIENTATIONS, SMALL):
-        for x, y in ((0, 0), (3, -2), (-5, 7)):
-            yield Transform(x, y, rotation, mirror), rect
-    for (rotation, mirror), rect in itertools.product(_ORIENTATIONS, LARGE[::9]):
-        for x, y in ((0, 0), (_LOW, _HIGH), (1, -1), (_HIGH, _LOW)):
-            yield Transform(x, y, rotation, mirror), rect
-
-
-def _transform_moves() -> Iterator[tuple[Transform, int, int]]:
-    for rotation, mirror in _ORIENTATIONS:
-        for x, y in ((0, 0), (_HIGH, _LOW), (5, -3)):
-            for dx, dy in itertools.product((_LOW, -1, 0, 1, _HIGH), repeat=2):
-                yield Transform(x, y, rotation, mirror), dx, dy
-
-
-def _transformed(transform: Transform, rect: Rect, found: Any) -> None:
-    corners = _corners(transform.rect(rect))
-    if _fits(*corners):
-        _equal(found, corners)
-    else:
-        _panicked(found)
-
-
-def _transform_moved(transform: Transform, dx: int, dy: int, found: Any) -> None:
-    x, y = transform.x + dx, transform.y + dy
-    if _fits(x, y):
-        moved = Transform(x, y, transform.rotation, transform.mirror)
-        _equal(found, (moved.x, moved.y, moved.rotation, moved.mirror))
-    else:
-        _panicked(found)
-
-
-def _boundings() -> Iterator[tuple[list[Rect]]]:
-    yield ([],)
-    for count in (1, 2, 3):
-        for rects in itertools.islice(itertools.combinations(SMALL, count), 2000):
-            yield (list(rects),)
-    yield (LARGE[:20],)
 
 
 def _obstacles(
@@ -488,6 +336,14 @@ def _built() -> Iterator[tuple[mos.Row]]:
                 yield (mos.Row([], [], 0, 1, active, "nmos", butts=list(butts)),)
     for active, butt in itertools.product(LARGE[::5], LARGE[::7]):
         yield (mos.Row([], [], 0, 1, active, "pmos", butts=[butt]),)
+
+
+def _boundings() -> Iterator[tuple[list[Rect]]]:
+    yield ([],)
+    for count in (1, 2, 3):
+        for rects in itertools.islice(itertools.combinations(SMALL, count), 2000):
+            yield (list(rects),)
+    yield (LARGE[:20],)
 
 
 def _drawings() -> Iterator[tuple[passives.Drawing]]:
@@ -785,196 +641,12 @@ def _int(found: Any, expected: int) -> None:
     _equal(found, expected) if _fits(expected) else _panicked(found)
 
 
-def _checked_int(found: Any, expected: int) -> None:
-    """A copy that is None where Python's int passes 64 bits."""
-    _equal(found, expected if _fits(expected) else None)
-
-
-def _squared(rect: Rect, other: Rect, found: Any) -> None:
-    exact = rect.squared_distance(other)
-    if found is None:
-        assert exact >= 2**128, (rect, other, exact)
-    else:
-        _equal(found, exact)
-
-
-def _distance(rect: Rect, other: Rect, found: Any) -> None:
-    """None where the square passes 2^128, as `squared_distance`."""
-    if rect.squared_distance(other) >= 2**128:
-        _equal(found, None)
-    else:
-        _equal(found, rect.distance(other))
-
-
-def _diagonal(rect: Rect, found: Any) -> None:
-    """The diagonal as taps.py computed it before its port; a panic where
-    the width or the height passes 64 bits, as `width`'s."""
-    if _fits(rect.width, rect.height):
-        _equal(found, math.sqrt(rect.width * rect.width + rect.height * rect.height))
-    else:
-        _panicked(found)
-
-
-def _holds_middle(rect: Rect, other: Rect, found: Any) -> None:
-    """Whether `rect` holds `other`'s middle, exactly; taps.py compared
-    the float middle, the same wherever the float holds it."""
-    x, y = Fraction(other.x0 + other.x1, 2), Fraction(other.y0 + other.y1, 2)
-    _equal(found, rect.x0 <= x <= rect.x1 and rect.y0 <= y <= rect.y1)
-    if all(abs(v) <= 2**52 for v in (*_corners(rect), *_corners(other))):
-        fx, fy = (other.x0 + other.x1) / 2, (other.y0 + other.y1) / 2
-        _equal(found, rect.x0 <= fx <= rect.x1 and rect.y0 <= fy <= rect.y1)
-
-
-def _moved(rect: Rect, dx: int, dy: int, found: Any) -> None:
-    if _fits(rect.x0 + dx, rect.y0 + dy, rect.x1 + dx, rect.y1 + dy):
-        _equal(found, _corners(rect.moved(dx, dy)))
-    else:
-        _panicked(found)
-
-
-def _grown(rect: Rect, x: int, y: int, found: Any) -> None:
-    if _fits(rect.x0 - x, rect.y0 - y, rect.x1 + x, rect.y1 + y):
-        _equal(found, _answer(lambda: _corners(rect.grown(x, y))))
-    else:
-        _panicked(found)
-
-
-def _post_init(x0: int, y0: int, x1: int, y1: int, found: Any) -> None:
-    """The words of the error of an empty `Rect` of these sides, which
-    `__post_init__` raises of a `Rect` made without it."""
-    rect = object.__new__(Rect)
-    for name, value in zip(("x0", "y0", "x1", "y1"), (x0, y0, x1, y1), strict=True):
-        object.__setattr__(rect, name, value)
-    _equal(found, _answer(rect.__post_init__)[1])
-
-
-def _centered(x: int, y: int, w: int, h: int, found: Any) -> None:
-    x0, y0 = x - w // 2, y - h // 2
-    if _fits(x0, y0, x0 + w, y0 + h):
-        _equal(found, _answer(lambda: _corners(Rect.centered(x, y, w, h))))
-    else:
-        _panicked(found)
-
-
-def _bounding(rects: list[Rect], found: Any) -> None:
-    """None where Python raises, for no rectangles."""
-    _equal(
-        (found, None) if found is not None else (None, "no rectangles to bound"),
-        _answer(lambda: _corners(Rect.bounding(rects))),
-    )
-
-
 # Each copy, by its type and method in `mirrored!`: the Python that it
 # copies, its cases, and a check of the Rust's answer on them (or the
 # exception it raised, a panic past 64 bits).
 CaseGenerator = Callable[..., Iterator[tuple[Any, ...]]]
 
 CASES: dict[str, tuple[str, CaseGenerator, Callable[..., None]]] = {
-    "geometry::Rect::checked": (
-        "Rect.__init__",
-        _sides,
-        lambda *a: _equal(a[4], _answer(lambda: _corners(Rect(*a[:4])))),
-    ),
-    "geometry::Empty::Display::fmt": ("Rect.__post_init__", _empties, _post_init),
-    "geometry::Rect::centered": ("Rect.centered", _sides, _centered),
-    "geometry::Rect::bounding": ("Rect.bounding", _boundings, _bounding),
-    "geometry::Rect::width": ("Rect.width", _ones, lambda a, f: _int(f, a.width)),
-    "geometry::Rect::height": ("Rect.height", _ones, lambda a, f: _int(f, a.height)),
-    "geometry::Rect::checked_width": (
-        "Rect.width",
-        _ones,
-        lambda a, f: _checked_int(f, a.width),
-    ),
-    "geometry::Rect::checked_height": (
-        "Rect.height",
-        _ones,
-        lambda a, f: _checked_int(f, a.height),
-    ),
-    "geometry::Rect::area": ("Rect.area", _ones, lambda a, f: _int(f, a.area)),
-    "geometry::Rect::cx": ("Rect.cx", _ones, lambda a, f: _equal(f, a.cx)),
-    "geometry::Rect::cy": ("Rect.cy", _ones, lambda a, f: _equal(f, a.cy)),
-    "geometry::Rect::moved": ("Rect.moved", _moves, _moved),
-    "geometry::Rect::grown": ("Rect.grown", _moves, _grown),
-    "geometry::Rect::overlaps": (
-        "Rect.overlaps",
-        _comparison_pairs,
-        lambda a, b, f: _equal(f, a.overlaps(b)),
-    ),
-    "geometry::Rect::touches": (
-        "Rect.touches",
-        _touching_pairs,
-        lambda a, b, f: _equal(f, a.touches(b)),
-    ),
-    "geometry::Rect::contains": (
-        "Rect.contains",
-        _comparison_pairs,
-        lambda a, b, f: _equal(f, a.contains(b)),
-    ),
-    "geometry::Rect::union": (
-        "Rect.union",
-        _pairs,
-        lambda a, b, f: _equal(f, _corners(a.union(b))),
-    ),
-    "geometry::Rect::squared_distance": ("Rect.squared_distance", _pairs, _squared),
-    "geometry::Rect::distance": ("Rect.distance", _pairs, _distance),
-    "geometry::Rect::facing_gap": (
-        "connectivity.facing_gap",
-        _facing_gaps,
-        _facing_gap,
-    ),
-    "geometry::Rect::reach": (
-        "abutment.reach",
-        _reaches,
-        lambda a, side, f: _equal(f, reach(a, side)),
-    ),
-    "geometry::Rect::meets": (
-        "taps.py's window: x0 <= other.x1 and ...",
-        _comparison_pairs,
-        lambda a, b, f: _equal(
-            f, a.x0 <= b.x1 and b.x0 <= a.x1 and a.y0 <= b.y1 and b.y0 <= a.y1
-        ),
-    ),
-    "geometry::Rect::floats": (
-        "float(Rect.x0), ...",
-        _ones,
-        lambda a, f: _equal(tuple(f), tuple(float(v) for v in _corners(a))),
-    ),
-    "geometry::Rect::middle": (
-        "(Rect.x0 + Rect.x1) / 2, ...",
-        _ones,
-        lambda a, f: _equal(tuple(f), ((a.x0 + a.x1) / 2, (a.y0 + a.y1) / 2)),
-    ),
-    "geometry::Rect::diagonal": (
-        "math.sqrt(Rect.width ** 2 + Rect.height ** 2)",
-        _ones,
-        _diagonal,
-    ),
-    "geometry::Rect::holds_middle": (
-        "taps.py's region: x0 <= (other.x0 + other.x1) / 2 <= x1, ...",
-        _pairs,
-        _holds_middle,
-    ),
-    "geometry::Rect::Display::fmt": (
-        "Rect.__str__",
-        _ones,
-        lambda a, f: _equal(f, str(a)),
-    ),
-    "geometry::Rect::Ord::cmp": (
-        "Rect.__lt__",
-        _comparison_pairs,
-        lambda a, b, f: _equal(f, _sign(a, b)),
-    ),
-    "geometry::Rect::PartialOrd::partial_cmp": (
-        "Rect.__le__",
-        _comparison_pairs,
-        lambda a, b, f: _equal(f, _sign(a, b)),
-    ),
-    "geometry::Transform::rect": ("Transform.rect", _transforms, _transformed),
-    "geometry::Transform::moved": (
-        "Instance.move: Transform(t.x + dx, t.y + dy, ...)",
-        _transform_moves,
-        _transform_moved,
-    ),
     "spacing::Obstacle::clears": (
         "Obstacle.clears",
         _obstacles,
@@ -1157,41 +829,10 @@ _LISTING = {
 }
 
 
-# Per-method visit inventory (75 methods, 30,537,131 calls). Six comparison
-# methods replace LARGE pairs with complete order/conversion corpora; touches
-# retains its original random pairs. Every other path retains its old count.
+# Per-method visit inventory (44 methods, 15,246,640 calls). Every path
+# retains its count from before `Rect`'s and `Transform`'s copies went, with
+# the types (proposals/layout_in_rust.md, step 2).
 VISITS = {
-    "geometry::Rect::checked": 881,
-    "geometry::Empty::Display::fmt": 745,
-    "geometry::Rect::centered": 881,
-    "geometry::Rect::bounding": 2_668,
-    "geometry::Rect::width": 3_632,
-    "geometry::Rect::height": 3_632,
-    "geometry::Rect::checked_width": 3_632,
-    "geometry::Rect::checked_height": 3_632,
-    "geometry::Rect::area": 3_632,
-    "geometry::Rect::cx": 3_632,
-    "geometry::Rect::cy": 3_632,
-    "geometry::Rect::moved": 6_414,
-    "geometry::Rect::grown": 6_414,
-    "geometry::Rect::overlaps": 9_072,
-    "geometry::Rect::touches": 12_672,
-    "geometry::Rect::contains": 9_072,
-    "geometry::Rect::union": 1_684_512,
-    "geometry::Rect::squared_distance": 1_684_512,
-    "geometry::Rect::distance": 1_684_512,
-    "geometry::Rect::facing_gap": 8_423_856,
-    "geometry::Rect::reach": 6_528,
-    "geometry::Rect::meets": 9_072,
-    "geometry::Rect::floats": 3_632,
-    "geometry::Rect::middle": 3_632,
-    "geometry::Rect::diagonal": 3_632,
-    "geometry::Rect::holds_middle": 1_684_512,
-    "geometry::Rect::Display::fmt": 3_632,
-    "geometry::Rect::Ord::cmp": 9_072,
-    "geometry::Rect::PartialOrd::partial_cmp": 9_072,
-    "geometry::Transform::rect": 5_472,
-    "geometry::Transform::moved": 600,
     "spacing::Obstacle::clears": 5_062_176,
     "joined::Shape::key_order": 20_736,
     "devices::mos::Group::region": 100,
@@ -1240,14 +881,10 @@ VISITS = {
 
 
 # Each family's cases per pair; all other generators remain whole. Sixteen
-# large outer rectangles give 20,736 pairs, 103,680 facing gaps or 62,208
-# obstacle/facing cases. This is independent of the number of Bazel shards.
+# large outer rectangles give 62,208 obstacle or facing cases. This is
+# independent of the number of Bazel shards.
 OUTER_SLICE = 16
 _PER_PAIR: dict[CaseGenerator, dict[str, int]] = {
-    _pairs: {"small": 1, "large": 1, "random": 1},
-    _comparison_pairs: dict.fromkeys(COMPARISON_FAMILIES, 1),
-    _touching_pairs: dict.fromkeys(TOUCHING_FAMILIES, 1),
-    _facing_gaps: {"small": 6, "large": 5, "random": 5},
     _obstacles: {"small": 18, "large": 3},
     _facings: {"small": 3, "large": 3, "random": 3},
 }
@@ -1293,14 +930,7 @@ def _units() -> tuple[Unit, ...]:
             units.append(Unit(path, "whole", 0, 0, VISITS[path]))
             continue
         for family, per_pair in _PER_PAIR[factory].items():
-            families = (
-                COMPARISON_FAMILIES
-                if factory is _comparison_pairs
-                else TOUCHING_FAMILIES
-                if factory is _touching_pairs
-                else FAMILIES
-            )
-            size = len(families[family])
+            size = len(FAMILIES[family])
             for start in range(0, size, OUTER_SLICE):
                 stop = min(start + OUTER_SLICE, size)
                 units.append(
@@ -1571,14 +1201,20 @@ class MirroredTest(unittest.TestCase):
             saved = os.dup(2)
             try:
                 os.dup2(output.fileno(), 2)
-                found = _call("geometry::Rect::width", (Rect(_LOW, 0, _HIGH, 1),))
+                edges = (("", 0), ("", 0))
+                wide = Facing(
+                    Rect(0, 0, _HIGH, 1), Rect(0, 0, 1, 1), _HIGH, edges, edges
+                )
+                found = _call("rows::facing::Facing::need", (wide,))
             finally:
                 os.dup2(saved, 2)
                 os.close(saved)
             output.seek(0)
             self.assertEqual(output.read(), b"")
         self.assertEqual(type(found).__name__, "PanicException")
-        self.assertEqual(str(found), "a length past 64 bits")
+        self.assertEqual(
+            str(found), "a need within 64 bits: TryFromIntError(PosOverflow)"
+        )
 
     def test_testing_dispatch_preserves_paths_and_errors(self) -> None:
         for extension in EXTENSIONS:
@@ -1598,7 +1234,7 @@ class MirroredTest(unittest.TestCase):
                 self.assertEqual(str(raised.exception), f"no copy {unknown}")
 
         with self.assertRaises(TypeError):
-            _core._testing_call("geometry::Rect::checked", 0, 0, 1, object())
+            _core._testing_call("rows::placed::Gap::at_least", object())
         with self.assertRaises(TypeError):
             _placement._testing_call("rows::declarations::Taps::on", object())
 
@@ -1616,8 +1252,8 @@ class MirroredTest(unittest.TestCase):
         for unit in UNITS:
             counts[unit.path] += unit.count
         self.assertEqual(dict(counts), VISITS)
-        self.assertEqual(sum(counts.values()), 30_537_131)
-        self.assertEqual(len(counts), 75)
+        self.assertEqual(sum(counts.values()), 15_246_640)
+        self.assertEqual(len(counts), 44)
 
     def test_each_method_of_a_marked_type_is_a_listed_copy(self) -> None:
         """A method of a Rust type marked as a Python value type's copy,
@@ -1635,7 +1271,7 @@ class MirroredTest(unittest.TestCase):
     def test_a_marked_type_is_found_in_every_crate_of_the_extension(self) -> None:
         copies = _extension_scan().copies
         for found in (
-            "geometry::Rect::",
+            "spacing::Obstacle::",
             "devices::mos::Group::",
             "joined::Shape::",
             "rows::declarations::Transistors::",

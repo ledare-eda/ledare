@@ -10,13 +10,22 @@ from __future__ import annotations
 
 import hashlib
 from collections.abc import Iterable, Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Literal
 
 from google.protobuf.message import Message
 
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2
+
+# A rectangle on a layer, part of a net, and a port of the cell's module on
+# a conductor: the extension's types, as `Rect` and `Transform` are
+# (geometry.py), frozen values that compare by their layer, rectangle, net
+# and strip, or net, layer and rectangle, not by what drew them, their
+# `source` and `scope`, which their `repr` leaves out too; `replace` makes
+# one with the fields given changed, as `dataclasses.replace` did.
+from ledare.layout._core import Pin as Pin
+from ledare.layout._core import Shape as Shape
 from ledare.layout.geometry import Rect, Transform
 
 # Where the schematic says that a parent joins a port, at an edge of the
@@ -47,36 +56,6 @@ def _abutting(name: str, edges: Iterable[int]) -> frozenset[Edge]:
 
 class CellError(ValueError):
     """A cell was built or used wrongly."""
-
-
-@dataclass(frozen=True)
-class Shape:
-    """A rectangle on a layer, part of `net` ("" for implants and markers,
-    for diffusion under a gate, and for a well until `Layout.finish` gives an
-    n-well the net of its taps, `connectivity.well_nets`, as the cell names
-    it, which joins nothing); in a cell that flattened a
-    subcell of its block's stick diagram, the path of the subcell whose own
-    drawing drew it (`scope`, cell.proto's `Shape.scope`), "" for the cell's
-    own, which the readers of a statement or a record of a drawing take its
-    shapes by."""
-
-    layer: str
-    rect: Rect
-    net: str = ""
-    source: int = field(default=cell_pb2.Shape.UNKNOWN, compare=False)
-    relaxed_strip: bool = False
-    # Out of its text, as what drew it changes no message that names it.
-    scope: str = field(default="", compare=False, repr=False)
-
-    def transformed(self, transform: Transform) -> Shape:
-        return Shape(
-            self.layer,
-            transform.rect(self.rect),
-            self.net,
-            self.source,
-            self.relaxed_strip,
-            self.scope,
-        )
 
 
 @dataclass(frozen=True)
@@ -331,23 +310,6 @@ class SubcellScope:
     instances: tuple[str, ...] = ()
 
 
-@dataclass(frozen=True)
-class Pin:
-    """A port of the cell's module on a conductor; where its metal is
-    another drawing's, which the cell re-exports, a `pass_through`'s copy
-    of a placed cell's pin (`Layout.pass_pin`), that drawing's path
-    (`scope`, cell.proto's `Pin.scope`), "" for the cell's own, so that a
-    cell that passes the pin on keeps the drawing that drew it."""
-
-    net: str
-    layer: str
-    rect: Rect
-    scope: str = field(default="", compare=False, repr=False)
-
-    def transformed(self, transform: Transform) -> Pin:
-        return Pin(self.net, self.layer, transform.rect(self.rect), self.scope)
-
-
 class Instance:
     """A cell placed in another, as instance `name` of the module's netlist.
 
@@ -363,8 +325,7 @@ class Instance:
     def move(self, dx: int, dy: int) -> Instance:
         """Moves the instance by (dx, dy)."""
         self._parent._check_open()
-        t = self.transform
-        self.transform = Transform(t.x + dx, t.y + dy, t.rotation, t.mirror)
+        self.transform = self.transform.moved(dx, dy)
         return self
 
     def orient(self, rotation: int = 0, mirror: bool = False) -> Instance:

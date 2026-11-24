@@ -249,9 +249,7 @@ def _two_on_rows(
 
 def _up(shape: Shape, dy: int) -> Shape:
     rect = shape.rect
-    return dataclasses.replace(
-        shape, rect=Rect(rect.x0, rect.y0 + dy, rect.x1, rect.y1 + dy)
-    )
+    return shape.replace(rect=Rect(rect.x0, rect.y0 + dy, rect.x1, rect.y1 + dy))
 
 
 def _placed_again(request: Request, decision: Decision) -> Drawing:

@@ -549,6 +549,26 @@ rust_test(
     crate = ":python_format_rust",
 )
 
+# Python's hashes of ints, bools and tuples, by which `_core`'s value types
+# hash as their dataclasses did: the crate `python_hash`.
+rust_library(
+    name = "python_hash_rust",
+    srcs = [
+        "python_hash.rs",
+        "python_hash_tests.rs",
+    ],
+    crate_name = "python_hash",
+)
+
+rust_test(
+    name = "python_hash_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":python_hash_rust",
+)
+
 # The pieces that a layer's shapes of one net make, touching, as shapes are
 # added: relaxed_rules.py's `_Joined` and `_pieces`, in Rust, the crate
 # `joined`, which relaxed_rules.py calls through ledare.layout._core.
@@ -994,6 +1014,9 @@ pyo3_module(
     name = "core_extension",
     srcs = ["core_extension.rs"],
     module = "_core",
+    # `Rect.proto` makes cell.proto's message, of the class that it imports
+    # by its name.
+    py_deps = [":cell_py_pb2"],
     deps = [
         ":cornered_rust",
         ":cut_connections_rust",
@@ -1004,6 +1027,7 @@ pyo3_module(
         ":margins_rust",
         ":mirrored_rust",
         ":python_format_rust",
+        ":python_hash_rust",
         ":spacing_rust",
         ":statements_rust",
         ":tech_rust",
@@ -1073,12 +1097,11 @@ py_library(
     ],
 )
 
-# All 30,536,979 visits in 890 method/family/outer units, four one-CPU shards.
-# Six order-only methods retain complete small orders and conversion sentinels;
-# all other grids remain. Paired warm runs: 60.9 -> 55.3 s aggregate CPU,
-# 15.8 -> 14.7 s wall. Four avoids extra setup and scheduling waves.
-# Retain medium pending low-load full-suite sizing; the previous inventory's
-# focused shard maximum was 22.7 s. Focused timings alone do not set the size.
+# All 15,246,640 visits in 301 method/family/outer units, four one-CPU shards,
+# since `Rect`'s and `Transform`'s copies went with the types: in a run of
+# //ledare/layout/..., its shard maximum 8.8 s, where it was 19.5 s with them.
+# Four avoids extra setup and scheduling waves. Retain medium pending low-load
+# full-suite sizing. Focused timings alone do not set the size.
 py_test(
     name = "mirrored_test",
     size = "medium",
@@ -1095,13 +1118,6 @@ py_test(
         ":mirrored_cases",
         "//tools/python:sharded_unittest",
     ],
-)
-
-py_test(
-    name = "mirrored_comparison_test",
-    size = "small",
-    srcs = ["mirrored_comparison_test.py"],
-    deps = [":mirrored_cases"],
 )
 
 py_test(

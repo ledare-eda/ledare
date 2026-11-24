@@ -10,7 +10,6 @@ alone (`main.record_end_pads`, `guidelines.stated_pad_why`)."""
 
 from __future__ import annotations
 
-import dataclasses
 import unittest
 
 from drc import report_pb2 as package_report_pb2
@@ -100,7 +99,7 @@ class ExceptedEndPadsTest(unittest.TestCase):
                         ("link",), ("m2",), "the subcell's via", ("va",)
                     ),
                 ),
-                named_cuts=(NamedCut("va", dataclasses.replace(theirs, scope="")),),
+                named_cuts=(NamedCut("va", theirs.replace(scope="")),),
             )
         ]
         cell.freeze()
@@ -127,8 +126,7 @@ class ExceptedEndPadsTest(unittest.TestCase):
         for turn in (Transform(3000, 1000, 90, True), Transform(3000, 1000, 270)):
             with self.subTest(turn=turn):
                 theirs = [
-                    dataclasses.replace(s.transformed(turn), scope="first")
-                    for s in (named, other)
+                    s.transformed(turn).replace(scope="first") for s in (named, other)
                 ]
 
                 def placed(frame: Transform) -> Cell:

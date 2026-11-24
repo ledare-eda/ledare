@@ -1,13 +1,13 @@
 # Proposal: the layout and its checks in Rust
 
-Status: proposed on 2026-11-24, step 0b built. It plans four things together:
-the port to Rust of the Python that draws a block's layout, the port of the rest
-of `ledare/layout` and of `ledare/signoff`, a directory structure for
-`ledare/layout`, which each piece moves into as it is ported, and a view of a
-GDS file, which is wanted soon and goes first. The GDS library, the view and
-Part A, the drawing, are planned step by step. Parts B and C are planned by
-their order and their gates, and each is detailed into its MRs before it starts,
-as step 7 of [stick_blocks.md](done/stick_blocks.md) was.
+Status: proposed on 2026-11-24, step 0b and step 2's first MR built. It plans
+four things together: the port to Rust of the Python that draws a block's
+layout, the port of the rest of `ledare/layout` and of `ledare/signoff`, a
+directory structure for `ledare/layout`, which each piece moves into as it is
+ported, and a view of a GDS file, which is wanted soon and goes first. The GDS
+library, the view and Part A, the drawing, are planned step by step. Parts B and
+C are planned by their order and their gates, and each is detailed into its MRs
+before it starts, as step 7 of [stick_blocks.md](done/stick_blocks.md) was.
 
 The figures here were measured on 2026-11-24 at `057551313`
 ([Where the code stands](#where-the-code-stands) says how). Nothing was profiled
@@ -507,10 +507,12 @@ These depend on no other step, start at once, and run beside Part A.
 2. **The cell model,** in `model/`: `Cell`, `Shape`, `Pin`, the library's
    reading and flattening, children's cells, and GDS writing, behind the
    extension with Python's API as it is. The 45 files outside that read cells
-   don't change. This takes up the question that layout_library.md leaves open,
+   don't change. This takes up the question that layout_library.md left open,
    the Rust `Rect` as the one Python type. MRs: geometry's values and `Shape`
-   and `Pin`; `Cell` and the library; children's cells; a cell as GDS, on `gds/`
-   (step 0b).
+   and `Pin`, done: `Rect`, `Transform`, `Shape` and `Pin` are `_core`'s types,
+   which geometry.py and cell.py give, and their mirrored copies are gone
+   (layout_library.md, "A value type's data may be in both languages, ...");
+   `Cell` and the library; children's cells; a cell as GDS, on `gds/` (step 0b).
 
 3. **What `finish` runs,** in `finish/` and `devices/`, a crate each, each a
    function of plain data: connectivity; pinning; the rest of fingers, dummies,
@@ -627,8 +629,8 @@ Each in the step that makes it untrue, by editing the entry:
 
 - layout_library.md, "The layout's geometric core moves to Rust in stages, ...":
   that Python retains the block APIs, GDS writing and the tools' orchestration.
-- layout_library.md, "A value type's data may be in both languages, ...": its
-  open question at step 2, and the entry itself at step 19.
+- layout_library.md, "A value type's data may be in both languages, ...": the
+  entry itself at step 19 (its open question was answered at step 2).
 - rows.md, "Blocks write their rows in Python.", at step 1: nothing does.
 - decisions.md, "Python for block code, ..." and "Strict scope, ...", and
   concepts.md's "Layout", at step 1: a block's layout is a diagram or a script,

@@ -14,6 +14,7 @@ from ledare.layout.connectivity import (
     Problem,
     check,
     cornered,
+    facing_gap,
     floating,
     narrow,
     notch_sites,
@@ -555,6 +556,24 @@ class NarrowTest(unittest.TestCase):
             self._narrow(Shape("via1", Rect(0, 0, 100, 100), "a")),
             [],
         )
+
+
+class FacingGapTest(unittest.TestCase):
+    def test_a_facing_gap_and_its_strip(self) -> None:
+        found = facing_gap(Rect(0, 0, 10, 10), Rect(13, 5, 20, 20), 5)
+        assert found is not None
+        self.assertEqual(
+            (found.gap, found.strip, found.across), (3, Rect(10, 5, 13, 10), 5)
+        )
+        self.assertIsNone(facing_gap(Rect(0, 0, 10, 10), Rect(13, 5, 20, 20), 3))
+
+    def test_the_extent_across_past_64_bits_is_pythons_int(self) -> None:
+        tall = (-(2**63), 2**63 - 1)
+        found = facing_gap(
+            Rect(0, tall[0], 1, tall[1]), Rect(3, tall[0], 4, tall[1]), 10
+        )
+        assert found is not None
+        self.assertEqual((found.gap, found.across), (2, 2**64 - 1))
 
 
 class UnspacedTest(unittest.TestCase):

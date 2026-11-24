@@ -677,7 +677,7 @@ class SegmentsTest(unittest.TestCase):
 
     def test_cross_net_branch_is_rejected(self) -> None:
         f = cases.prepare(pdks.load("gf180mcuD"), "bend")
-        f.pins["R1.a"] = replace(f.pins["R1.a"], net="wrong")
+        f.pins["R1.a"] = f.pins["R1.a"].replace(net="wrong")
         with self.assertRaisesRegex(LayoutError, "exactly one named net"):
             apply_lowering(f.layout, cases.program("bend"), f.pins)
 
@@ -772,7 +772,7 @@ class SegmentsTest(unittest.TestCase):
         pin = f.pins[source].rect
         turned = Rect(pin.cx - 115, pin.cy - 1000, pin.cx + 115, pin.cy + 1000)
         f = cases.prepare(pdks.load("gf180mcuD"), "bend")
-        pins = {**f.pins, source: replace(f.pins[source], rect=turned)}
+        pins = {**f.pins, source: f.pins[source].replace(rect=turned)}
         with self.assertRaisesRegex(
             ConstraintError,
             r"a: native m1 pin window lower x \(the m1 that lands on it, "
@@ -797,7 +797,7 @@ class SegmentsTest(unittest.TestCase):
         source = cast(Pin, original.nodes[0]).source
         pin = f.pins[source].rect
         across = Rect(pin.cx - 1000, pin.cy - 150, pin.cx + 1000, pin.cy + 150)
-        pins = {**f.pins, source: replace(f.pins[source], rect=across)}
+        pins = {**f.pins, source: f.pins[source].replace(rect=across)}
         drawn = apply_lowering(f.layout, graph, pins)
         (pad,) = [s.rect for o, s in drawn.shapes if o == "lift" and s.layer == "m1"]
         self.assertGreater(pad.width, pad.height)
@@ -808,7 +808,7 @@ class SegmentsTest(unittest.TestCase):
         # fits its pin turns.
         wide = Rect(pin.cx - 1000, pin.cy - 200, pin.cx + 1000, pin.cy + 200)
         f = cases.prepare(pdks.load("gf180mcuD"), "bend")
-        pins = {**f.pins, source: replace(f.pins[source], rect=wide)}
+        pins = {**f.pins, source: f.pins[source].replace(rect=wide)}
         drawn = apply_lowering(f.layout, graph, pins)
         (pad,) = [s.rect for o, s in drawn.shapes if o == "lift" and s.layer == "m1"]
         self.assertEqual(pad.height, 380)
@@ -830,7 +830,7 @@ class SegmentsTest(unittest.TestCase):
         source = cast(Pin, original.nodes[0]).source
         pin = f.pins[source].rect
         window = Rect(pin.cx - 190, pin.cy - 400, pin.cx + 190, pin.cy + 400)
-        terminal = replace(f.pins[source], layer="m3", rect=window)
+        terminal = f.pins[source].replace(layer="m3", rect=window)
         pins = {**f.pins, source: terminal}
         f.layout.state(two_cuts("lift", along="y"))
         drawn = apply_lowering(f.layout, graph, pins)

@@ -49,7 +49,6 @@ report lists without a finding."""
 
 from __future__ import annotations
 
-import dataclasses
 import math
 from collections.abc import Callable, Sequence
 
@@ -96,7 +95,7 @@ def findings(
         if not scope.guard_rings:
             continue
         back = scope.transform.inverse()
-        own = [dataclasses.replace(s, rect=back.rect(s.rect)) for s in shapes]
+        own = [s.replace(rect=back.rect(s.rect)) for s in shapes]
         out += _findings(
             tech,
             hazard,
@@ -180,9 +179,7 @@ def flat(cell: Cell, package: circuit_pb2.Package) -> list[Shape]:
     own `vss`, joined to the parent's `vssa`, isn't the parent's `vss`."""
     nets = Nets(cell, package)
     return [
-        dataclasses.replace(shape, net=nets.net(path, shape.net))
-        if shape.net
-        else shape
+        shape.replace(net=nets.net(path, shape.net)) if shape.net else shape
         for path, shape in cell.flat()
     ]
 

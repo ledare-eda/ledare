@@ -116,6 +116,16 @@ class CoreExtensionTest(unittest.TestCase):
         with self.assertRaises(AttributeError):
             _core.regions([(0, 0, 1, 1)])
 
+    def test_a_rect_writes_its_message_with_the_extension_alone(self) -> None:
+        # `Rect.proto` imports cell.proto's module by its name, which the
+        # extension's own library carries: this test depends on no other.
+        message = _core.Rect(-1, 2, 3, 4).proto()
+        self.assertEqual(type(message).__name__, "Rect")
+        self.assertEqual(
+            (message.x0, message.y0, message.x1, message.y1), (-1, 2, 3, 4)
+        )
+        self.assertEqual(_core.Rect.of(message), _core.Rect(-1, 2, 3, 4))
+
     def test_covered_reads_no_further_than_its_answer(self) -> None:
         def read(*boxes: Box) -> Iterator[Box]:
             yield from boxes

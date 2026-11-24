@@ -52,16 +52,18 @@ techniques.py's `cleared_rows`, in the crate `statements` (`state_problem` and
 data, the circuit's package and module, the rules, the rows' names, frames and
 kinds, and on the circuit's symmetry, `circuit::symmetry::partial`'s.
 
-Then, as the model holds: `connectivity`, `cell`'s `Shape` and `Pin` and
-`geometry`'s values, and `Layout`'s wiring and spacing (`route`'s via stacks,
-the clearances), which call the core through the extension until they move. The
-routing's lowering moved otherwise, once proposals/done/lowering.md's step 11
-had made it a pure function of a request message
-(proposals/done/lowering_in_rust.md): whole, as a program that reads a request
-and writes its result, which is the way that Ledare lowers; its Rust was written
-beside the Python, held to it by a comparison of every model and result over
-every request that the blocks and Ledare's tests make, and switched to once they
-agreed, in three MRs (proposals/done/lowering_in_rust.md, Decided 02): the
+Then `geometry`'s values, `Rect` and `Transform`, and `cell`'s `Shape` and `Pin`
+(proposals/layout_in_rust.md, step 2): they are the extension's types, whose
+logic is the crate `geometry`'s alone ("A value type's data may be in both
+languages, ..."). Then, as the model holds: `connectivity` and `Layout`'s wiring
+and spacing (`route`'s via stacks, the clearances), which call the core through
+the extension until they move. The routing's lowering moved otherwise, once
+proposals/done/lowering.md's step 11 had made it a pure function of a request
+message (proposals/done/lowering_in_rust.md): whole, as a program that reads a
+request and writes its result, which is the way that Ledare lowers; its Rust was
+written beside the Python, held to it by a comparison of every model and result
+over every request that the blocks and Ledare's tests make, and switched to once
+they agreed, in three MRs (proposals/done/lowering_in_rust.md, Decided 02): the
 helpers that it shares with Python's other callers first, the statements'
 checks, `fingers`, `cut_connections`, `margins`, `cornered` and `straight_runs`,
 each a crate of its own, which those callers call through `_core` and the
@@ -72,21 +74,21 @@ boundary between ported and unported stages would have converted across the
 extension, each stage a change to `_core` and a run of the suite; beside the
 Python, its duplication lasted the port alone, and the comparison held the whole
 function on every request, not a sample of a shared piece's inputs. Python's
-value types (`Rect`, `Transform`, `Shape`, `Pin`) cross the extension as they
-are, their data is in both languages, and a method of theirs is in both only as
-"A value type's data may be in both languages, ..." allows; geometry's
-algorithms over many rectangles (`regions`, `union_area`, `encloses`, ...) move
-with the first piece that reads them. Python retains block APIs, GDS writing and
-external-tool orchestration; the extension includes type stubs for its public
-types. *Rejected:* porting only the rows' placement, with the rules and geometry
-it shares written again in Rust (two implementations of shared rules, which
-tests of a sample of inputs don't hold together); the core ported beside Python
-and switched whole at the end, the lowering aside (each piece would be in both
-languages for the whole port); the lowering in stages behind the extension
-(above); a subprocess for each geometry call (repeats setup on a fine-grained
-API); moving before the model stabilizes (requires porting it twice); staying in
-Python for good (enumeration and a solver need the speed, and Rust's types show
-what Python's don't, such as which stage changes data that other stages read).
+other value types cross the extension as they are, their data is in both
+languages, and a method of theirs is in both only as "A value type's data may be
+in both languages, ..." allows; geometry's algorithms over many rectangles
+(`regions`, `union_area`, `encloses`, ...) move with the first piece that reads
+them. Python retains block APIs, GDS writing and external-tool orchestration;
+the extension includes type stubs for its public types. *Rejected:* porting only
+the rows' placement, with the rules and geometry it shares written again in Rust
+(two implementations of shared rules, which tests of a sample of inputs don't
+hold together); the core ported beside Python and switched whole at the end, the
+lowering aside (each piece would be in both languages for the whole port); the
+lowering in stages behind the extension (above); a subprocess for each geometry
+call (repeats setup on a fine-grained API); moving before the model stabilizes
+(requires porting it twice); staying in Python for good (enumeration and a
+solver need the speed, and Rust's types show what Python's don't, such as which
+stage changes data that other stages read).
 
 **A ported piece's Python holds its Rust value and keeps its API: the Rust value
 holds what the PDK's descriptor decides, a layout's own option goes with each
@@ -110,46 +112,47 @@ arguments, never an error. The spacing (spacing.py) reads the rules of the
 `Tech` that it is given, through `tech._core`. The devices' drawing
 (devices/primitives.py, mos.py and passives.py) reads them so too, with its
 `least_rows`, and the caller's errors, `MosError` and `PassivesError`, go with
-each call that may raise them. Python's values cross as they are: the extension
-reads a `Rect`'s four ints and a `Shape`'s layer, rectangle and net, and a row's
-`Group`, its MOSFET and the schematic's devices' fields, by their attributes,
-once each, and returns ints, indices, strs and tuples of them, of which the
-wrapper makes Python's values, such as spacing's `Obstacle`s of the shapes that
-it was given or the devices' own dataclasses, a dummy's MOSFET among them. The
-statements' checks (statements.py) read a statement's dataclass so, by
-`isinstance` against statements.py's own classes, each field's value as a block
-gave it: an exact str, int or bool by its value, and any other as the Python
-object, which the crate reads through Python's own operations only where the
-check reads it (the crate `statements`' `Value` and `Object`), so that its own
-check and its text give the Python's words and exceptions on any value; the
-checks of one statement against others compare them by Python's `==`, and read
-the typed records of the statements that pass their own checks
-(proposals/done/lowering_in_rust.md, Exactness). `Layout.state`'s check is the
-one implementation, and its semantics are the crate's, on plain values: the
-statements' classes are final, so that `Layout.state` takes a statement of one
-of statements.py's classes itself, its strs `str` itself, in its fields and
-their items, which `_core` refuses else with a TypeError that says what it is,
-as the Python's semantics of a subclass, its `isinstance` and `type(...) is` and
-a str subclass's own equality and hash, are no longer anyone's to keep
-(statements.py's own checks, which the lowering and the pictures call, still
-read a subclass's statement as its class's, as statements_test holds). It reads
-the statements, those stated before and those of the call, through a trait
-(`statements::Given`) that gives, of Python's objects, each one's kind, its
-values as written, its text, by its own `format`, and their comparisons by `is`,
-`==` and `in`, a tuple apart from a list and two sets of one value alike, and of
-a procedural layout's host's typed records the records' (`statements::Typed`).
-Every check of one statement against the others of the call reads their typed
-records, each where the check first reads their values, so that a call whose
-later statement fails its own check is refused in that statement's words when
-its turn comes; but for two checks that read no values of another statement,
-which read one that its own check would refuse by its kind, as the Python did: a
-second cuts' mode, refused by its text, and another statement of matched
-devices' least enclosures beside one of every matched device. A piece with
-caches holds them in its Rust value: the tap distance's `Distances`
-(taps/taps.py) holds a `taps::Distances`, which keeps each region's paths as it
-finds them; its drawing gives back the `Rect`s that it was given. A value's data
-may be in both languages, and its own methods only as "A value type's data may
-be in both languages, ..." allows (`geometry::Rect`'s, and `Group.regions` and
+each call that may raise them. Python's values cross as they are: a `Rect` is
+the extension's own, whose Rust value it reads without a call of Python's (any
+other object by its four ints), and of a `Shape` it reads the layer, rectangle
+and net; it reads a row's `Group`, its MOSFET and the schematic's devices'
+fields by their attributes, once each, and returns ints, indices, strs and
+tuples of them, of which the wrapper makes Python's values, such as spacing's
+`Obstacle`s of the shapes that it was given or the devices' own dataclasses, a
+dummy's MOSFET among them. The statements' checks (statements.py) read a
+statement's dataclass so, by `isinstance` against statements.py's own classes,
+each field's value as a block gave it: an exact str, int or bool by its value,
+and any other as the Python object, which the crate reads through Python's own
+operations only where the check reads it (the crate `statements`' `Value` and
+`Object`), so that its own check and its text give the Python's words and
+exceptions on any value; the checks of one statement against others compare them
+by Python's `==`, and read the typed records of the statements that pass their
+own checks (proposals/done/lowering_in_rust.md, Exactness). `Layout.state`'s
+check is the one implementation, and its semantics are the crate's, on plain
+values: the statements' classes are final, so that `Layout.state` takes a
+statement of one of statements.py's classes itself, its strs `str` itself, in
+its fields and their items, which `_core` refuses else with a TypeError that
+says what it is, as the Python's semantics of a subclass, its `isinstance` and
+`type(...) is` and a str subclass's own equality and hash, are no longer
+anyone's to keep (statements.py's own checks, which the lowering and the
+pictures call, still read a subclass's statement as its class's, as
+statements_test holds). It reads the statements, those stated before and those
+of the call, through a trait (`statements::Given`) that gives, of Python's
+objects, each one's kind, its values as written, its text, by its own `format`,
+and their comparisons by `is`, `==` and `in`, a tuple apart from a list and two
+sets of one value alike, and of a procedural layout's host's typed records the
+records' (`statements::Typed`). Every check of one statement against the others
+of the call reads their typed records, each where the check first reads their
+values, so that a call whose later statement fails its own check is refused in
+that statement's words when its turn comes; but for two checks that read no
+values of another statement, which read one that its own check would refuse by
+its kind, as the Python did: a second cuts' mode, refused by its text, and
+another statement of matched devices' least enclosures beside one of every
+matched device. A piece with caches holds them in its Rust value: the tap
+distance's `Distances` (taps/taps.py) holds a `taps::Distances`, which keeps
+each region's paths as it finds them; its drawing gives back the `Rect`s that it
+was given. A value's data may be in both languages, and its own methods only as
+"A value type's data may be in both languages, ..." allows (`Group.regions` and
 `Group.flip`, which the rows' planning reads); every other step is in Rust
 alone. Where Python iterated a set, the wrapper gives its order (a row's widths,
 which say the first too narrow for its contacts). The answers are Python's, as
@@ -243,30 +246,86 @@ apart from the crate).
 **A value type's data may be in both languages, but its logic only where a test
 holds the Rust's copy to Python's: a method of the Rust's type, listed and
 tested, which the build checks, and nothing inline, which review checks.**
-Python's value types (`Rect`, `Shape`, `Obstacle`, `Group`, the devices' other
-dataclasses, `Transform`, which the rows' placement reads of a row of cells, and
-`Pin` as it moves) have Rust structs of the same data, which the extension reads
-Python's values into, each marked where it is defined by a doc line among its
-attributes that names the Python type ("Mirrored:
-`ledare.layout.geometry.Rect`."). A method of theirs that the Rust needs, or a
-function on them as relaxed_rules.py's `_shape_key`, is a method of the marked
-struct, in the file that defines it, never a free function or arithmetic written
-inline on its fields, and is listed in the `mirrored!` of the extension that
-links its crate (the macro is the crate `mirrored`'s): core_extension.rs's, or
+Python's own value types (`Obstacle`, `Group`, the devices' other dataclasses,
+the rows' records, the statements, `Cornered`, `Facing`) have Rust structs of
+the same data, which the extension reads Python's values into, each marked where
+it is defined by a doc line among its attributes that names the Python type
+("Mirrored: `ledare.layout.spacing.Obstacle`."); so do the crates' own structs
+of the data of the extension's `Shape` and `Pin` (the joined pieces', the
+spacing's, the devices' and the statements'), as a function of Python's on them
+may have a copy there. A method of theirs that the Rust needs, or a function on
+them as relaxed_rules.py's `_shape_key`, is a method of the marked struct, in
+the file that defines it, never a free function or arithmetic written inline on
+its fields, and is listed in the `mirrored!` of the extension that links its
+crate (the macro is the crate `mirrored`'s): core_extension.rs's, or
 placement_extension.rs's for the rows' crate, which `_core` doesn't link, as the
 lowering may import `_core` but not the placement. It is listed by its path, its
 crate's and module's, and its trait's for a trait's
-(`devices::mos::Group::region`, `geometry::Rect::Display::fmt`,
+(`devices::mos::Group::region`, `cornered::Cornered::Ord::cmp`,
 `rows::declarations::Taps::on`, whose defaults are `Taps`'), with the Python
 that it copies. mirrored_test.py calls each listed copy through its extension's
 `_testing_copies` and `_testing_call`, apart from the API, and holds it to
 Python's: on every pair of rectangles with corners in 0..3, which is every order
 of their edges, ties too, and at the ends of 64 bits and at random large values,
 where the answer is arithmetic. Where Python's int goes past what the Rust
-holds, the copy says so, by None (`squared_distance` past 2^128,
-`checked_width`) or a panic (`width`, `moved` past 64 bits), and the test holds
-it to that; where Python raises, by the error's words (`Rect::checked`'s
-`Empty`, `Group::region`'s) or a KeyError's key.
+holds, the copy says so, by None or a panic (`Facing::need` past 64 bits), and
+the test holds it to that; where Python raises, by the error's words
+(`Group::region`'s, `Gap::at_least`'s) or a KeyError's key.
+
+`Rect`, `Transform`, `Shape` and `Pin` are no copies: they are the extension's
+types, `_core`'s `Rect` and `Transform` holding `geometry::Rect` and
+`geometry::Transform`, whose methods are their one implementation, and its
+`Shape` and `Pin` holding Python's strs and their `Rect`, which geometry.py and
+cell.py give under their names (proposals/layout_in_rust.md, step 2). Their
+Python is the frozen dataclasses' that they replace: made by their fields,
+positional or by name, with their defaults, which their signatures give
+(`inspect.signature`); frozen; equal and hashed by the fields that the
+dataclasses compared, their hash Python's of the fields' tuple (the crate
+`python_hash`, which geometry_test.py and cell_test.py hold to `hash`), so that
+a set of them iterates in the order that it did; a `Rect` ordered by its edges;
+written by `repr` as before; copied as made again of their fields
+(`__reduce__`), each copy a new value, as a dataclass's was; matched by their
+fields (`__match_args__`); and of their modules (`__module__`). Their contract
+is narrower than a dataclass's, as no caller needed more:
+
+- An edge, an offset and a rotation are ints: an int itself, held as given, or
+  what `__index__` gives, a bool's or numpy's int, held as the plain int; a
+  float is refused, NaN too (TypeError), and a mirror is a bool. An edge or an
+  offset past 64 bits, which a dataclass held, is refused where a value would
+  hold it, made or computed (OverflowError), as no layout reaches; a scalar
+  answer is exact at any size, Python's int, as before: a length, an area, a
+  point, a facing's extent, a squared distance past 128 bits (the gaps' squares
+  summed by Python's ints); and `Transform.point` takes any point of 128 bits,
+  as one that it put past 64 goes back. An answer within 64 bits, as every
+  layout's is, is made as an i64's int, as fast as before.
+- A `Shape`'s or `Pin`'s str is a str, None refused (TypeError), never taken for
+  the default `""` or, by `replace`, for a field kept; a subclass's str is held
+  as its exact str, so that a value holds nothing that could refer back to it,
+  as these types aren't the collector's.
+- `dataclasses.replace` and the dataclasses' reflection take no type of theirs:
+  `Shape.replace` and `Pin.replace` take its place, which its callers call. They
+  can't be subclassed or weakly referenced, and assigning a field raises
+  `AttributeError`, not `FrozenInstanceError`.
+- A pickle of theirs is of one build, for the processes of a run, as the sweep's
+  workers are: made again by the class's name of its fields, it isn't read
+  across a change of the types, as a dataclass's of the build before isn't.
+  Nothing keeps one: a search of the repository finds pickles only between a
+  sweep's processes, which pass messages, and in tests that pickle other types
+  in memory, and no build action writes one.
+- `_core` imports cell.proto's module by its name, for `Rect.proto`, which its
+  library carries (`pyo3_module`'s `py_deps`).
+
+A `Rect` holds its edges twice, the Rust's ints and the Python ints that it was
+given, which its attributes give without a call, as a slot's are read, as
+Python's layout code reads edges in its loops. A function of Python's whose
+answer the Rust has too calls it: connectivity.py's `facing_gap`, abutment.py's
+`reach` and `Instance.move` (`Transform.moved`). The rows' extension,
+`_placement`, which doesn't link `_core`, reads a `Rect` by its attributes and
+gives back ints, of which the rows' Python makes `_core`'s `Rect`s, so that
+Python has one `Rect`. Drawing every block's layout, its Python with the
+lowering's results given, takes 0.68 of the time that it took with the
+dataclasses (35.3 s to 23.9 s over the 59 layouts of the blocks; no block
+slower), and the layout's tests 0.95.
 
 The test entry point quiets the panic hook on its calling thread for the call
 alone, including unwinding, while PyO3 still raises the panic for the test to
@@ -286,14 +345,17 @@ emptied, `->` an arrow in generics, and the build fails on:
   the type or a reference to it, with generics or a `where` clause, or of a
   trait that it derives that orders it, as Python's ordered dataclass
   (`PartialOrd`, `Ord`), however its attributes and doc lines stand; but those
-  that make a value of its data alone (`Rect::new`); each implementation by its
-  own path, a trait's by the trait (`geometry::Rect::Display::fmt`), and one for
-  a reference to the type, or of a trait with arguments, by both as written
-  (`geometry::Rect::<&Rect as Compute>::compute`), which no path of `mirrored!`
-  names, so that it fails rather than hide behind another of its name;
+  that make a value of its data alone (`devices::Shape::new`); each
+  implementation by its own path, a trait's by the trait
+  (`cornered::Cornered::Ord::cmp`), and one for a reference to the type, or of a
+  trait with arguments, by both as written
+  (`spacing::Obstacle::<&Obstacle as Compute>::compute`), which no path of
+  `mirrored!` names, so that it fails rather than hide behind another of its
+  name;
 - an impl for a marked type's name, or a reference to one, in a file other than
   the one that marks it, though another type of that name be meant (the
-  devices', the spacing's and the joined pieces' `Shape`s);
+  devices', the spacing's and the joined pieces' `Shape`s), which is why the
+  extension's own types are named for Python in its Rust (`PyShape`, `PyPin`);
 - a `macro_rules!` that writes an impl for a marked type's name.
 
 Review must catch what a scan of the sources can't:
@@ -307,67 +369,44 @@ Review must catch what a scan of the sources can't:
 - a type that the extensions don't build from, and an impl hidden from the
   scan's reading of the source, as one named through a type alias.
 
-Every other piece of logic is in Rust alone, its Python a call. *Open:* the Rust
-`Rect` as the one Python type, with Python's methods calling it. What held it
-back, an attribute's read through the extension in the lowering's loops costing
-more than Python's, no longer applies, as the lowering is Rust and reads no
-Python values, and no other reason is recorded; until a proposal takes it up,
-the value types stay mirrored as this entry says. *Rejected:* copies kept alike
-by review alone (they drift, and no test of a sample of callers' answers would
-show it); copies tested where they are written, each by its own test (nothing
-would catch a copy that has none); a list of the types and packages in the test
-(a new one would be out until listed); a method's type by its name alone (two
-crates' `Shape`s, of which one could hold an untested copy); a scanner that
-parses Rust fully (a source heuristic, with its gaps listed, does what is
-needed, as the rule forbids what it misses).
-
-**Only `Rect`'s `overlaps`, `contains`, `meets`, `touches`, `Ord::cmp` and
-`PartialOrd::partial_cmp` replace large Cartesian parity grids with complete
-edge orders and integer-conversion sentinels.** Two nonempty intervals have four
-endpoints. Ranking their distinct endpoints maps them strictly increasingly into
-0..3, preserves ties and gives exactly thirteen weak orders (the six relative
-relations, their reverses and equality). Do this independently on x and y: all
-36 small rectangles paired with all 36 cover all 169 combinations, with every
-original small input retained.
-
-In geometry.rs, `overlaps` is four strict endpoint comparisons, `contains` four
-nonstrict ones and `meets` four nonstrict cross-endpoint comparisons. A strictly
-increasing axis map preserves each comparison and their conjunctions. `touches`
-tests the signs of `min(highs) - max(lows)` on both axes: the magnitudes can
-change, but the signs cannot. Its i128 subtraction holds every i64 difference.
-Derived `Ord` and `PartialOrd` compare `(x0, y0, x1, y1)` lexicographically:
-each field compares endpoints on the same axis, so the first unequal field and
-its direction survive the two maps, even though x and y use different maps. This
-source argument governs the reduction; a change that introduces magnitude
-dependence must restore appropriate arithmetic cases.
-
-Rank coverage alone would miss an accidental float, narrow-integer or unsigned
-conversion. Repeat the complete small pattern on six four-coordinate corpora:
-adjacent values near each i64 end and each signed 2^53 boundary, values across
-zero, and adjacent pairs at opposite i64 ends. Every corpus retains ties,
-nesting, disjointness and their two-axis combinations. `touches` also keeps all
-original 60-by-60 random pairs for its wide arithmetic. The coverage tests name
-the thirteen orders independently, connect every old one-axis EDGES pair to
-them, check independent-axis lifts and reject bounded conversion/subtraction
-mutants. Other methods keep their original generators and visit inventories.
-*Rejected:* retaining redundant LARGE and random grids for order combinations;
-small inputs alone, or isolated identical large rectangles (miss conversion
-errors); reducing distance, midpoint, gaps, obstacles or facing arithmetic by
-this argument (their results depend on magnitude).
+Every other piece of logic is in Rust alone, its Python a call. *Rejected:*
+copies kept alike by review alone (they drift, and no test of a sample of
+callers' answers would show it); copies tested where they are written, each by
+its own test (nothing would catch a copy that has none); a list of the types and
+packages in the test (a new one would be out until listed); a method's type by
+its name alone (two crates' `Shape`s, of which one could hold an untested copy);
+a scanner that parses Rust fully (a source heuristic, with its gaps listed, does
+what is needed, as the rule forbids what it misses). For `Rect`, `Transform`,
+`Shape` and `Pin`: the four mirrored, as they were (their logic in both
+languages, and each method held by the test, where no caller gained by it); a
+`Rect` of each extension's own (two Python types of one value, which
+`isinstance` and equality would tell apart); `_placement` reading `_core`'s
+`Rect` through a C API that `_core` exports (a capsule: unsafe code, for a
+crossing that the rows' messages make rare); PyO3's own hash
+(`#[pyclass(hash)]`, which would reorder the sets that a drawing iterates);
+`__dataclass_fields__` on the types, so that `dataclasses.replace` takes them (a
+dataclass's private machinery, faked); a `Rect`'s edges held as Python's ints
+alone (each method would read them through Python) or as the Rust's alone (each
+read of an edge a call, which made an int); a copy that is the value itself (it
+would share what a dataclass's copy made anew); a reader of the dataclasses'
+pickles (nothing keeps one); a length or a point past 64 bits a panic, as the
+Rust's copies made it (the dataclasses' answers were exact, and sign-off reads
+`Rect.area`); the collector's traversal of a value's strs (to hold a str
+subclass as given, which no caller needs).
 
 **Sharding a mirrored parity test preserves its declared visit inventory and
 each unit's generator order, with units named by method, case family and outer
-rectangle range.** The four large generators construct the selected outer slice
-directly, retaining every inner rectangle and family option. Whole methods leave
-arithmetic and overflow work uneven; filtering a full generator in each shard
-repeats skipped construction. Named unittest methods let
-`sharded_unittest.main(by_test=True)` deal the units and retain selection and
-failure diagnostics. The structural tests remain separate tests, each run once
-across the shards. Counts per path, disjoint outer ranges, bounded comparisons
-with the original loops and sentinel/boundary probes hold the partition to the
-unpartitioned inventory. *Rejected:* whole-method shards and generator-prefix
-skipping (above); reducing a case family as part of sharding (changes the
-inventory rather than partitioning it).
+rectangle range.** The large generators, the obstacles' and the facings',
+construct the selected outer slice directly, retaining every inner rectangle and
+family option. Whole methods leave arithmetic and overflow work uneven;
+filtering a full generator in each shard repeats skipped construction. Named
+unittest methods let `sharded_unittest.main(by_test=True)` deal the units and
+retain selection and failure diagnostics. The structural tests remain separate
+tests, each run once across the shards. Counts per path, disjoint outer ranges,
+bounded comparisons with the original loops and sentinel/boundary probes hold
+the partition to the unpartitioned inventory. *Rejected:* whole-method shards
+and generator-prefix skipping (above); reducing a case family as part of
+sharding (changes the inventory rather than partitioning it).
 
 **Ledare draws layouts itself, and layouts are data.** A layout is a cell of
 rectangles on named layers, each with the net it belongs to, in integer

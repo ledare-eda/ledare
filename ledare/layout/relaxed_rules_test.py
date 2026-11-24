@@ -8,7 +8,6 @@ leave."""
 
 from __future__ import annotations
 
-import dataclasses
 import itertools
 import unittest
 from collections.abc import Callable, Collection, Sequence
@@ -880,7 +879,7 @@ class OutcomeTest(unittest.TestCase):
         cell = _cell(
             [("a", Rect(-1500, -2000, -1220, 2000)), ("a", Rect(0, -2000, 280, 2000))]
         )
-        copy = dataclasses.replace(cell.shapes[-1], scope="X1")
+        copy = cell.shapes[-1].replace(scope="X1")
         cell.shapes[-1] = copy
         outcomes: list[WidthOutcome] = []
         added = relaxed_rules.widen_lines(
@@ -910,7 +909,7 @@ class OutcomeTest(unittest.TestCase):
         drawing out."""
         stated = LeastWidths(("a",), ("m3",), "measured load")
         own = Shape("m3", Rect(0, -2000, 280, 2000), "a")
-        copy = dataclasses.replace(own, scope="X1")
+        copy = own.replace(scope="X1")
         for lines in ([own, copy], [copy, own]):
             with self.subTest(first=lines[0].scope):
                 cell = _cell([])
@@ -1045,7 +1044,7 @@ def _theirs(pair: tuple[Shape, Shape]) -> tuple[Shape, Shape]:
     """`pair`, a cut and its line, the cut a subcell `first`'s that the
     cell places, by the scope that it carries (`Shape.scope`)."""
     cut, line = pair
-    return dataclasses.replace(cut, scope="first"), line
+    return cut.replace(scope="first"), line
 
 
 def _theirs_lines(
@@ -1061,9 +1060,7 @@ def _theirs_lines(
     ) -> list[tuple[Shape, Shape]]:
         return [
             (
-                dataclasses.replace(line, scope="X1")
-                if not nets or cut.net in nets
-                else line,
+                line.replace(scope="X1") if not nets or cut.net in nets else line,
                 pad,
             )
             for line, pad in read(tech, cut, shapes)
@@ -2294,7 +2291,7 @@ class EnclosureTest(unittest.TestCase):
         self.assertEqual((finding.statement, finding.why), ("", ""))
         # A subcell's cut (`Shape.scope`), which the cell's statement
         # explains not.
-        theirs = dataclasses.replace(cut, scope="first")
+        theirs = cut.replace(scope="first")
         (finding,) = relaxed_rules.enclosure_findings(
             GF, [theirs], [theirs, line], Room(GF, BOX), [], stated
         )

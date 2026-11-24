@@ -1,7 +1,9 @@
-//! What geometry_test.py, which tests the algorithms through geometry.py,
-//! doesn't reach: `encloses`' doubled midpoints against Python's floats,
-//! the orders that Python's answers keep, how far `covered` reads, and
-//! lengths at the ends of 64 bits.
+//! What geometry_test.py, which tests the algorithms and the values
+//! through geometry.py, doesn't reach: `encloses`' doubled midpoints
+//! against Python's floats, the orders that Python's answers keep, how far
+//! `covered` reads, lengths at the ends of 64 bits, the methods that no
+//! Python calls, as Python computed them, and a transform's points in 128
+//! bits.
 
 use std::convert::Infallible;
 
@@ -384,4 +386,202 @@ fn rectangle_arithmetic_floors_centres_and_preserves_odd_sizes() {
     ];
     sorted.sort();
     assert_eq!(sorted[0], Rect::new(0, 1, 2, 2));
+}
+
+/// Every rectangle with corners in 0..4, for each order of two rectangles'
+/// edges, ties too.
+fn small() -> Vec<Rect> {
+    let spans: Vec<(i64, i64)> = (0..4)
+        .flat_map(|a| (a + 1..4).map(move |b| (a, b)))
+        .collect();
+    spans
+        .iter()
+        .flat_map(|&(x0, x1)| spans.iter().map(move |&(y0, y1)| r(x0, y0, x1, y1)))
+        .collect()
+}
+
+#[test]
+fn meeting_includes_edges_and_corners_at_any_magnitude() {
+    // As Python's taps.py compared them: share area, an edge or a corner.
+    let meets =
+        |a: &Rect, b: &Rect| a.x0.max(b.x0) <= a.x1.min(b.x1) && a.y0.max(b.y0) <= a.y1.min(b.y1);
+    for a in small() {
+        for b in small() {
+            assert_eq!(a.meets(&b), meets(&a, &b), "{a:?} {b:?}");
+        }
+    }
+    let (low, high) = (r(i64::MIN, 0, 0, 1), r(0, 1, i64::MAX, 2));
+    assert!(low.meets(&high) && high.meets(&low));
+    assert!(!low.meets(&r(1, 0, i64::MAX, 1)));
+}
+
+#[test]
+fn floats_and_middles_round_as_pythons_ints_do() {
+    let big = 1_i64 << 53;
+    // Each int to the nearest float, ties to even, as float() makes it.
+    assert_eq!(
+        r(big + 1, big + 3, i64::MAX, i64::MAX).floats()[..2],
+        [big as f64, (big + 4) as f64]
+    );
+    assert_eq!(
+        r(i64::MIN, 0, 1, 1).floats(),
+        [-9.223_372_036_854_776e18, 0.0, 1.0, 1.0]
+    );
+    // The sum exact, rounded once, then halved: (2^53 + 2^53 + 3) / 2 is
+    // 2^53 + 1.5, which rounds to 2^53 + 2.
+    assert_eq!(r(big, 0, big + 3, 1).middle(), ((big + 2) as f64, 0.5));
+    assert_eq!(r(i64::MIN, -3, i64::MAX, 0).middle(), (-0.5, -1.5));
+    assert_eq!(r(0, 0, 3, 4).diagonal(), 5.0);
+    assert_eq!(r(0, 0, 1 << 62, 1).diagonal(), 2f64.powi(62));
+}
+
+#[test]
+fn a_middle_is_held_exactly_where_a_float_would_round_it() {
+    // Near the origin a float holds every middle, as taps.py compared it.
+    for a in small() {
+        for b in small() {
+            let (x, y) = ((b.x0 + b.x1) as f64 / 2.0, (b.y0 + b.y1) as f64 / 2.0);
+            let held = a.x0 as f64 <= x && x <= a.x1 as f64 && a.y0 as f64 <= y && y <= a.y1 as f64;
+            assert_eq!(a.holds_middle(&b), held, "{a:?} {b:?}");
+        }
+    }
+    // 2^53 + 1.5 is past 2^53 + 1 and short of 2^53 + 2, where its float
+    // stands.
+    let big = 1_i64 << 53;
+    let other = r(big, 0, big + 3, 1);
+    assert!(r(big + 1, 0, big + 2, 1).holds_middle(&other));
+    assert!(!r(big + 2, 0, big + 3, 1).holds_middle(&other));
+    assert!(r(i64::MIN, i64::MIN, i64::MAX, i64::MAX).holds_middle(&r(i64::MIN, 0, i64::MAX, 1)));
+}
+
+/// The eight ways of a placement: each turn, unmirrored and mirrored.
+const ORIENTATIONS: [(i32, bool); 8] = [
+    (0, false),
+    (90, false),
+    (180, false),
+    (270, false),
+    (0, true),
+    (90, true),
+    (180, true),
+    (270, true),
+];
+
+fn t(x: i64, y: i64, rotation: i32, mirror: bool) -> Transform {
+    Transform {
+        x,
+        y,
+        rotation,
+        mirror,
+    }
+}
+
+#[test]
+fn a_transform_mirrors_then_turns_then_moves() {
+    // Mirroring is conjugation, a quarter turn multiplication by i.
+    let expected = |tf: &Transform, x: i64, y: i64| {
+        let (mut x, mut y) = (x, if tf.mirror { -y } else { y });
+        for _ in 0..tf.rotation / 90 {
+            (x, y) = (-y, x);
+        }
+        (x + tf.x, y + tf.y)
+    };
+    for (rotation, mirror) in ORIENTATIONS {
+        let tf = t(100, -200, rotation, mirror);
+        for (x, y) in [(0, 0), (3, 1), (-7, 5)] {
+            assert_eq!(tf.point(x, y), expected(&tf, x, y), "{tf:?}");
+        }
+    }
+    // Turned in 128 bits, so that only the answer must hold in 64.
+    assert_eq!(
+        t(-1, 0, 180, false).point(i64::MIN + 1, 0),
+        (i64::MAX - 1, 0)
+    );
+    assert_eq!(t(0, 0, 90, true).point(i64::MIN, 0), (0, i64::MIN));
+}
+
+#[test]
+fn then_applies_both_and_the_inverse_undoes() {
+    let identity = t(0, 0, 0, false);
+    for (r1, m1) in ORIENTATIONS {
+        for (r2, m2) in ORIENTATIONS {
+            let (inner, outer) = (t(3, -11, r1, m1), t(-20, 50, r2, m2));
+            let both = inner.then(&outer);
+            for (x, y) in [(0, 0), (1, 0), (0, 1), (13, -4)] {
+                let (ix, iy) = inner.point(x, y);
+                assert_eq!(both.point(x, y), outer.point(ix, iy), "{inner:?} {outer:?}");
+            }
+        }
+        let tf = t(17, -30, r1, m1);
+        assert_eq!(tf.then(&tf.inverse()), identity, "{tf:?}");
+        assert_eq!(tf.inverse().then(&tf), identity, "{tf:?}");
+    }
+    assert_eq!(
+        t(i64::MIN + 1, 0, 0, false).inverse(),
+        t(i64::MAX, 0, 0, false)
+    );
+}
+
+#[test]
+fn a_transform_turns_by_quarters_alone() {
+    assert_eq!(Transform::checked(1, 2, 270, true), Ok(t(1, 2, 270, true)));
+    for rotation in [45, -90, 360, i64::MAX] {
+        let refused = Transform::checked(0, 0, rotation, false).unwrap_err();
+        assert_eq!(
+            refused.to_string(),
+            format!("rotation must be a multiple of 90, not {rotation}")
+        );
+    }
+    assert_eq!(t(1, 2, 90, true).moved(10, -20), t(11, -18, 90, true));
+}
+
+#[test]
+#[should_panic(expected = "a length past 64 bits")]
+fn a_transforms_point_past_64_bits_panics() {
+    t(i64::MAX, 0, 0, false).point(1, 0);
+}
+
+#[test]
+#[should_panic(expected = "a length past 64 bits")]
+fn a_transforms_inverse_past_64_bits_panics() {
+    t(i64::MIN, 0, 0, false).inverse();
+}
+
+#[test]
+fn checked_forms_say_none_past_64_bits_and_wide_forms_hold_it() {
+    let top = i64::MAX;
+    let edge = r(top - 1, 0, top, 1);
+    assert_eq!(edge.checked_moved(1, 0), None);
+    assert_eq!(edge.checked_moved(-1, 0), Some(r(top - 2, 0, top - 1, 1)));
+    assert_eq!(edge.checked_grown(1, 0), None);
+    assert_eq!(Rect::checked_centered(top, 0, 2, 2), None);
+    assert_eq!(
+        Rect::checked_centered(0, 0, 0, 2),
+        Some(Err(Empty(r(0, -1, 0, 1))))
+    );
+    let whole = r(i64::MIN, i64::MIN, i64::MAX, i64::MAX);
+    let span = i128::from(u64::MAX);
+    assert_eq!(whole.spans(), (span, span));
+    assert_eq!(
+        whole.wide_area(),
+        u128::from(u64::MAX) * u128::from(u64::MAX)
+    );
+    let far = t(top, 0, 0, false);
+    assert_eq!(far.wide_point(1, 0), Some((i128::from(top) + 1, 0)));
+    // A point of 128 bits, as a point that it put past 64 takes it back.
+    let (x, y) = far.wide_point(1, 0).unwrap();
+    assert_eq!(far.inverse().wide_point(x, y), Some((1, 0)));
+    assert_eq!(t(0, 0, 180, false).wide_point(i128::MIN, 0), None);
+    assert_eq!(t(1, 0, 0, false).wide_point(i128::MAX, 0), None);
+    assert_eq!(
+        t(0, 0, 90, true).wide_point(i128::MAX, 7),
+        Some((7, i128::MAX))
+    );
+    assert_eq!(far.checked_point(1, 0), None);
+    assert_eq!(far.checked_rect(&r(0, 0, 1, 1)), None);
+    assert_eq!(far.checked_moved(1, 0), None);
+    assert_eq!(t(i64::MIN, 0, 0, false).checked_inverse(), None);
+    assert_eq!(t(1, 0, 0, false).checked_then(&far), None);
+    let tall = (i64::MIN, i64::MAX);
+    let found = r(0, tall.0, 1, tall.1).facing_strip(&r(3, tall.0, 4, tall.1), 10);
+    assert_eq!(found, Some((2, r(1, tall.0, 3, tall.1), span)));
 }

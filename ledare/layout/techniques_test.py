@@ -163,7 +163,7 @@ class DummiesTest(unittest.TestCase):
         )
         cut = channels[2] - 1
         moved = [
-            dataclasses.replace(s, rect=s.rect.moved(-2000, 0))
+            s.replace(rect=s.rect.moved(-2000, 0))
             if s.layer in ("diff", "poly")
             and s.rect.x1 <= cut
             and s.rect.y0 < band[1]
@@ -1159,8 +1159,7 @@ class RingsTest(unittest.TestCase):
                 top = next(
                     r.active for r in placed.rows if r.declaration.name == "substrate"
                 )
-                short = dataclasses.replace(
-                    column,
+                short = column.replace(
                     rect=Rect(
                         column.rect.x0, column.rect.y0, column.rect.x1, top.y0 - 5
                     ),
@@ -1202,12 +1201,8 @@ class RingsTest(unittest.TestCase):
                             if gone == r:
                                 continue
                             broken += [
-                                dataclasses.replace(
-                                    shape, rect=Rect(r.x0, r.y0, r.x1, gone.y0)
-                                ),
-                                dataclasses.replace(
-                                    shape, rect=Rect(r.x0, gone.y1, r.x1, r.y1)
-                                ),
+                                shape.replace(rect=Rect(r.x0, r.y0, r.x1, gone.y0)),
+                                shape.replace(rect=Rect(r.x0, gone.y1, r.x1, r.y1)),
                             ]
                         elif tech.is_cut(shape.layer) and shape.rect.overlaps(gone):
                             continue

@@ -5,8 +5,10 @@ that fails to leaving the layout exactly as it was given
 compared too, unnamed.
 
 A field's value is read whole: its lists, tuples, dicts and sets item by
-item, in their order; a dataclass, or any object with fields, field by field,
-each object once, a second visit read as a reference to the first; a message
+item, in their order; a dataclass, one of the extension's values (`Shape`,
+`Pin`, `Rect`, `Transform`), by the fields that it matches by, or any object
+with fields, field by field, each object once, a second visit read as a
+reference to the first; a message
 by its deterministic bytes; every cell whole. A value that has no fields to
 read, a function, an extension's object or an `object()`, is read by its
 identity. The inputs that hold caches, which reading them fills, are read by
@@ -25,11 +27,16 @@ import enum
 
 from google.protobuf.message import Message
 
+from ledare.layout.cell import Pin, Shape
 from ledare.layout.child_cells import ChildCells
+from ledare.layout.geometry import Rect, Transform
 from ledare.layout.layout import Layout
 from ledare.layout.tech import Tech
 from ledare.pdk.pdk import Pdk
 from ledare.schematic.schematic import Block
+
+# The extension's values, whose fields are their `__match_args__`.
+_VALUES = (Shape, Pin, Rect, Transform)
 
 
 def state(layout: Layout) -> object:
@@ -71,6 +78,11 @@ def _value(value: object, seen: dict[int, int]) -> object:
     if id(value) in seen:
         return ("seen", seen[id(value)])
     seen[id(value)] = len(seen)
+    if isinstance(value, _VALUES):
+        return (
+            type(value).__name__,
+            tuple(_value(getattr(value, name), seen) for name in value.__match_args__),
+        )
     if dataclasses.is_dataclass(value) and not isinstance(value, type):
         return (
             type(value).__name__,

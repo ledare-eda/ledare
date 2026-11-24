@@ -2,8 +2,15 @@
 
 from __future__ import annotations
 
+import copy
+import dataclasses
 import itertools
+import math
+import pickle
 import unittest
+import weakref
+from types import SimpleNamespace
+from typing import Any
 
 from ledare.layout.geometry import (
     Rect,
@@ -268,6 +275,277 @@ class TransformTest(unittest.TestCase):
             with self.subTest(rotation=rotation):
                 with self.assertRaisesRegex(ValueError, "multiple of 90, not"):
                     Transform(rotation=rotation)
+        with self.assertRaises(ValueError) as raised:
+            Transform(rotation=45)
+        self.assertEqual(
+            str(raised.exception), "rotation must be a multiple of 90, not 45"
+        )
+
+    def test_moved_keeps_the_turn_and_the_mirror(self) -> None:
+        self.assertEqual(
+            Transform(1, 2, 90, True).moved(10, -20), Transform(11, -18, 90, True)
+        )
+
+
+# Edges about the ends of 64 bits, of a float's 53 and of the modulus of
+# Python's hash of an int, 2^61 - 1, and those of small rectangles, in
+# which -1 hashes as -2.
+_EDGES = [
+    -(2**63),
+    -(2**63) + 1,
+    -(2**61) - 1,
+    -(2**61) + 1,
+    -(2**53) - 1,
+    -2,
+    -1,
+    0,
+    1,
+    2**53 + 1,
+    2**61 - 2,
+    2**61 - 1,
+    2**61,
+    2**63 - 2,
+    2**63 - 1,
+]
+
+
+def _rects(edges: list[int]) -> list[Rect]:
+    spans = list(itertools.combinations(sorted(set(edges)), 2))
+    return [Rect(x0, y0, x1, y1) for (x0, x1) in spans for (y0, y1) in spans]
+
+
+class _Index:
+    """An int by `__index__`, not an int itself, as numpy's are."""
+
+    def __init__(self, value: int) -> None:
+        self.value = value
+
+    def __index__(self) -> int:
+        return self.value
+
+
+def _old_point(transform: Transform, x: int, y: int) -> tuple[int, int]:
+    """geometry.py's `Transform.point` as the dataclass computed it, in
+    Python's ints."""
+    if transform.mirror:
+        y = -y
+    for _ in range(transform.rotation // 90):
+        x, y = -y, x
+    return x + transform.x, y + transform.y
+
+
+class ValueTest(unittest.TestCase):
+    """What `Rect` and `Transform` keep of the frozen dataclasses that they
+    replace: their fields, equality, order, hash, `repr`, copies and
+    matching."""
+
+    def test_a_rects_hash_is_its_edges_tuples(self) -> None:
+        for rect in (*_rects(_EDGES), *_rects([-3, -1, 0, 2, 1000])):
+            with self.subTest(rect=rect):
+                self.assertEqual(hash(rect), hash((rect.x0, rect.y0, rect.x1, rect.y1)))
+
+    def test_a_transforms_hash_is_its_fields_tuples(self) -> None:
+        for x, y in itertools.product(_EDGES, (-1, 0, 7)):
+            for rotation, mirror in _ORIENTATIONS:
+                transform = Transform(x, y, rotation, mirror)
+                with self.subTest(transform=transform):
+                    self.assertEqual(hash(transform), hash((x, y, rotation, mirror)))
+
+    def test_rects_compare_and_order_as_their_edges_tuples(self) -> None:
+        rects = _rects([-1, 0, 2, 2**63 - 1])
+        for a, b in itertools.product(rects, repeat=2):
+            ta, tb = (a.x0, a.y0, a.x1, a.y1), (b.x0, b.y0, b.x1, b.y1)
+            with self.subTest(a=a, b=b):
+                self.assertEqual(
+                    (a == b, a != b, a < b, a <= b, a > b, a >= b),
+                    (ta == tb, ta != tb, ta < tb, ta <= tb, ta > tb, ta >= tb),
+                )
+        self.assertEqual(sorted(reversed(rects)), sorted(rects))
+
+    def test_a_value_is_no_other_types_equal(self) -> None:
+        rect: Any = Rect(0, 0, 1, 1)
+        transform: Any = Transform()
+        self.assertNotEqual(rect, (0, 0, 1, 1))
+        self.assertNotEqual(transform, (0, 0, 0, False))
+        self.assertNotEqual(rect, transform)
+        with self.assertRaises(TypeError):
+            _ = rect < (0, 0, 1, 1)
+        with self.assertRaises(TypeError):
+            _ = transform < Transform(1)
+
+    def test_repr_and_str_are_the_dataclasses(self) -> None:
+        self.assertEqual(repr(Rect(-1, 0, 2, 3)), "Rect(x0=-1, y0=0, x1=2, y1=3)")
+        self.assertEqual(str(Rect(-1, 0, 2500, 3)), "(-0.001, 0)-(2.5, 0.003) um")
+        self.assertEqual(
+            repr(Transform(1, -2, 90, True)),
+            "Transform(x=1, y=-2, rotation=90, mirror=True)",
+        )
+        self.assertEqual(
+            repr(Transform()), "Transform(x=0, y=0, rotation=0, mirror=False)"
+        )
+
+    def test_made_by_name_and_frozen(self) -> None:
+        rect = Rect(x0=0, y0=1, x1=2, y1=3)
+        self.assertEqual(rect, Rect(0, 1, 2, 3))
+        self.assertEqual(Transform(y=5, mirror=True), Transform(0, 5, 0, True))
+        # A plain AttributeError, not the dataclass's FrozenInstanceError.
+        for value, field in ((rect, "x0"), (Transform(), "x")):
+            with self.assertRaises(AttributeError) as raised:
+                setattr(value, field, 5)
+            self.assertNotIsInstance(raised.exception, dataclasses.FrozenInstanceError)
+        # The ints that it was given, as its fields.
+        big = 2**40 + 1
+        self.assertIs(Rect(0, 0, big, 1).x1, big)
+
+    def test_no_subclass_weak_reference_or_dataclass_reflection(self) -> None:
+        for kind in (Rect, Transform):
+            with self.subTest(kind=kind.__name__):
+                with self.assertRaises(TypeError):
+                    type("Sub", (kind,), {})
+                value: Any = kind(0, 0, 1, 1) if kind is Rect else kind()
+                with self.assertRaises(TypeError):
+                    weakref.ref(value)
+                self.assertFalse(dataclasses.is_dataclass(value))
+
+    def test_an_edge_is_an_int_of_64_bits(self) -> None:
+        for edges in ((0, 0, 2**63, 1), (-(2**63) - 1, 0, 0, 1)):
+            with self.subTest(edges=edges):
+                with self.assertRaisesRegex(OverflowError, "past the 64 bits"):
+                    Rect(*edges)
+        # A float is refused, NaN too, where the dataclass took it.
+        for side in (1.0, 0.5, math.nan, math.inf):
+            with self.subTest(side=side):
+                given: Any = side
+                with self.assertRaises(TypeError):
+                    Rect(0, 0, given, 1)
+                with self.assertRaises(TypeError):
+                    Transform(given)
+        rotation: Any = 90.0
+        with self.assertRaises(TypeError):
+            Transform(rotation=rotation)
+        mirror: Any = 1
+        with self.assertRaises(TypeError):
+            Transform(mirror=mirror)
+        # A bool is taken as the int that it is, and held as one; so is
+        # any int of `__index__`'s.
+        self.assertIs(type(Rect(0, 0, True, 1).x1), int)
+        self.assertEqual(Rect(0, 0, True, 1), Rect(0, 0, 1, 1))
+        indexed: Any = _Index(7)
+        self.assertIs(type(Rect(0, 0, indexed, 9).x1), int)
+        self.assertEqual(Rect(0, 0, indexed, 9).x1, 7)
+
+    def test_a_length_or_a_point_past_64_bits_is_pythons_int(self) -> None:
+        # The dataclasses' answers, exact, where a Rust int would overflow.
+        wide = Rect(-(2**63), 0, 2**63 - 1, 1)
+        self.assertEqual((wide.width, wide.height), (2**64 - 1, 1))
+        self.assertEqual(Rect(0, 0, 2**32, 2**32).area, 2**64)
+        whole = Rect(-(2**63), -(2**63), 2**63 - 1, 2**63 - 1)
+        self.assertEqual(whole.area, (2**64 - 1) ** 2)
+        self.assertEqual(wide.cx, -1)
+        self.assertEqual(Transform(2**63 - 1).point(1, 0), (2**63, 0))
+        self.assertEqual(
+            Transform(-(2**63), 0, 180).point(2**63 - 1, 0), (-(2**64) + 1, 0)
+        )
+        self.assertEqual(
+            _old_point(Transform(5, -7, 270, True), -(2**63), 2**63 - 1),
+            Transform(5, -7, 270, True).point(-(2**63), 2**63 - 1),
+        )
+
+    def test_a_point_takes_any_point_of_128_bits(self) -> None:
+        # A point that a transformation put past 64 bits goes back, as the
+        # dataclass's did; past 128 bits, refused.
+        far = Transform(2**63 - 1)
+        x, y = far.point(1, 0)
+        self.assertEqual((x, y), (2**63, 0))
+        self.assertEqual(far.inverse().point(x, y), (1, 0))
+        for rotation, mirror in _ORIENTATIONS:
+            transform = Transform(5, -7, rotation, mirror)
+            for point in ((2**100, -(2**90)), (-(2**126), 3), (2**63, -(2**63) - 1)):
+                with self.subTest(transform=transform, point=point):
+                    moved = transform.point(*point)
+                    self.assertEqual(moved, _old_point(transform, *point))
+                    self.assertEqual(transform.inverse().point(*moved), point)
+        with self.assertRaises(OverflowError):
+            Transform().point(2**127, 0)
+        with self.assertRaises(OverflowError):
+            Transform(rotation=180).point(-(2**127), 0)
+
+    def test_a_coordinate_past_64_bits_is_refused_as_made(self) -> None:
+        # A value that would hold one, which no Rect or Transform holds:
+        # an OverflowError, as making it of those ints is.
+        top = 2**63 - 1
+        edge = Rect(top - 1, 0, top, 1)
+        for made in (
+            lambda: edge.moved(1, 0),
+            lambda: edge.grown(1),
+            lambda: Rect.centered(top, 0, 2, 2),
+            lambda: Transform(1).rect(edge),
+            lambda: Transform(top).moved(1, 0),
+            lambda: Transform(-(2**63)).inverse(),
+            lambda: Transform(top).then(Transform(1)),
+            lambda: Transform(1).then(Transform(top)),
+        ):
+            with self.assertRaisesRegex(OverflowError, "past the 64 bits"):
+                made()
+
+    def test_a_bounding_box_of_objects_with_sides_is_checked(self) -> None:
+        # Objects with sides, which `Rect.bounding` reads as it reads
+        # rectangles, may bound nothing: refused, as the dataclass was.
+        inverted: Any = SimpleNamespace(x0=1, y0=0, x1=0, y1=1)
+        with self.assertRaisesRegex(ValueError, "empty rectangle"):
+            Rect.bounding([inverted])
+        sides: Any = SimpleNamespace(x0=0, y0=0, x1=2, y1=3)
+        self.assertEqual(Rect.bounding([sides]), Rect(0, 0, 2, 3))
+
+    def test_a_pickle_is_of_one_build(self) -> None:
+        # Made again of the fields by the class's own name: a pickle passes
+        # between the processes of a build, as a sweep's workers.
+        self.assertEqual(Rect(0, 1, 2, 3).__reduce__(), (Rect, (0, 1, 2, 3)))
+        self.assertEqual(
+            Transform(1, 2, 90, True).__reduce__(), (Transform, (1, 2, 90, True))
+        )
+
+    def test_a_squared_distance_past_128_bits_is_pythons_int(self) -> None:
+        low = Rect(-(2**63), -(2**63), -(2**63) + 1, -(2**63) + 1)
+        high = Rect(2**63 - 2, 2**63 - 2, 2**63 - 1, 2**63 - 1)
+        gap = 2**64 - 3
+        self.assertGreater(2 * gap * gap, 2**128)
+        self.assertEqual(low.squared_distance(high), 2 * gap * gap)
+        self.assertEqual(high.distance(low), math.sqrt(2 * gap * gap))
+        # Within 128 bits, the Rust's own.
+        near = Rect(-(2**63), 0, -(2**63) + 1, 1)
+        self.assertEqual(
+            near.squared_distance(Rect(2**63 - 2, 0, 2**63 - 1, 1)), gap * gap
+        )
+
+    def test_copies_and_pickles_are_new_and_equal(self) -> None:
+        for value in (Rect(0, -1, 2**62, 3), Transform(4, -5, 270, True)):
+            for copied in (
+                copy.copy(value),
+                copy.deepcopy(value),
+                pickle.loads(pickle.dumps(value)),
+            ):
+                with self.subTest(value=value, copied=copied):
+                    self.assertEqual(copied, value)
+                    self.assertIsNot(copied, value)
+                    self.assertIs(type(copied), type(value))
+
+    def test_matched_by_position_and_by_name(self) -> None:
+        match Rect(1, 2, 3, 4):
+            case Rect(x0, y0, x1=x1, y1=y1):
+                self.assertEqual((x0, y0, x1, y1), (1, 2, 3, 4))
+            case _:
+                self.fail("no match")
+        match Transform(1, 2, 90, True):
+            case Transform(x, y, rotation, mirror):
+                self.assertEqual((x, y, rotation, mirror), (1, 2, 90, True))
+            case _:
+                self.fail("no match")
+
+    def test_values_are_geometrys(self) -> None:
+        self.assertEqual(Rect.__module__, "ledare.layout.geometry")
+        self.assertEqual(Transform.__module__, "ledare.layout.geometry")
+        self.assertEqual((Rect.__name__, Transform.__name__), ("Rect", "Transform"))
 
 
 if __name__ == "__main__":

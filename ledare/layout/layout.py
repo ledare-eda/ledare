@@ -3840,7 +3840,7 @@ class Layout:
         # stands in for a missing tap. The GDS labels metal alone, so the net
         # reaches no label, and the extraction reads no net of the cell's.
         self.cell.shapes = [
-            replace(s, net=well_nets.get(s.rect, ""))
+            s.replace(net=well_nets.get(s.rect, ""))
             if s.layer == connectivity.NWELL
             else s
             for s in self.cell.shapes
@@ -4786,8 +4786,8 @@ def _flattened(
             for item in _flattened(instance.cell, block, prefix, outer, scoped):
                 moved = item.transformed(instance.transform)
                 if scoped and isinstance(moved, Shape):
-                    moved = replace(
-                        moved, scope=subcells_lib.within(instance.name, moved.scope)
+                    moved = moved.replace(
+                        scope=subcells_lib.within(instance.name, moved.scope)
                     )
                 yield moved
             continue
@@ -4873,7 +4873,7 @@ def _drawn_landings(
             # it draws alone.
             others = sorted(drawer for drawer in drawers if drawer)
             if others:
-                line = replace(line, scope=others[0])
+                line = line.replace(scope=others[0])
             found.append((line, pad))
         return found
 

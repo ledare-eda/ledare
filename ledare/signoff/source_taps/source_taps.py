@@ -61,7 +61,6 @@ finding."""
 
 from __future__ import annotations
 
-import dataclasses
 import math
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
@@ -703,7 +702,7 @@ def _scope_cell(cell: Cell, scope: SubcellScope) -> Cell:
     back = scope.transform.inverse()
     view = Cell(f"{cell.name}/{scope.path}")
     view.shapes = [
-        dataclasses.replace(s.transformed(back), scope="")
+        s.transformed(back).replace(scope="")
         for s in cell.shapes
         if s.scope == scope.path
     ]
