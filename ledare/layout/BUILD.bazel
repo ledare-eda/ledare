@@ -1038,6 +1038,7 @@ pyo3_module(
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout/cuts",
         "//ledare/layout/devices:devices_rust",
+        "//ledare/layout/devices:dummies_rust",
         "//ledare/layout/finish:connectivity_rust",
         "//ledare/layout/finish:pinning_rust",
         "//ledare/layout/rows:placed_rust",
@@ -1751,6 +1752,7 @@ py_library(
     srcs = ["turned.py"],
     deps = [
         ":cell_py_pb2",
+        ":core_extension",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/circuit:external_spice",
         "//ledare/pdk:pdk_py_pb2",
@@ -1780,7 +1782,7 @@ py_library(
     srcs = ["dummies.py"],
     deps = [
         ":cells",
-        ":turned",
+        ":core_extension",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/sim:spice_writer",

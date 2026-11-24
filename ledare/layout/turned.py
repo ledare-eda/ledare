@@ -34,7 +34,7 @@ from dataclasses import replace
 
 from ledare.circuit import circuit_pb2
 from ledare.circuit.external_spice import Card, Spice
-from ledare.layout import cell_pb2
+from ledare.layout import _core, cell_pb2
 from ledare.pdk import pdk_pb2
 
 # Each module's devices that its cell turns a quarter, in its own frame, by
@@ -109,14 +109,22 @@ def _placed(box: Box, placements: Sequence[cell_pb2.Placement]) -> Box:
     return (min(ax, bx), min(ay, by), max(ax, bx), max(ay, by))
 
 
-def swap(module: circuit_pb2.Module, turned: Collection[str]) -> None:
+def swap(module: circuit_pb2.Module, turned: set[str] | frozenset[str]) -> None:
     """`module`, in place, with the width and the length of each of its MIM
     capacitors that `turned` names swapped, as Magic reads one that its
-    cell turns a quarter."""
-    for device in module.netlist.devices:
-        if device.name in turned and device.WhichOneof("kind") == "pdk_capacitor":
-            c = device.pdk_capacitor
-            c.width_nm, c.length_nm = c.length_nm, c.width_nm
+    cell turns a quarter.
+
+    The swap is the crate `dummies`' (devices/dummies.rs), which this calls
+    through ledare.layout._core, as dummies.py's `drawn` swaps by it
+    (proposals/layout_in_rust.md, step 3): it chooses the capacitors, whose
+    two fields alone it writes through `module`. It takes exactly what it
+    states: `module` a circuit_pb2 `Module`, as protobuf's serializer writes
+    it (one whose bytes don't decode and encode back to themselves is a
+    ValueError), and `turned` a set or frozenset of str, each itself, not a
+    subclass or another collection; anything else is a TypeError that names
+    its type. A name is valid Unicode text: a lone surrogate is a
+    UnicodeEncodeError."""
+    _core.turned_swap(module, turned)
 
 
 def intended(

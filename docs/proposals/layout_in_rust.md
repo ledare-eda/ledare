@@ -531,7 +531,10 @@ These depend on no other step, start at once, and run beside Part A.
    whose `dependencies_test` holds its own side, called through the extension
    with exactly the types that its Python states; connectivity's connection
    checks (`check`, `well_nets`, `floating`) and facing gaps (`notch_sites`,
-   `narrow`, `unspaced`), the crate `connectivity`.
+   `narrow`, `unspaced`), the crate `connectivity`; dummies, the crate `dummies`
+   in `devices/`, the circuit as drawn, which dummies.py's `drawn` calls with
+   circuit_pb2's messages (`by_module` reads the cells, Python's until they
+   move), and turned.py's `swap` too.
 
 4. **The relaxed rules,** in `finish/`: G13's widths and end pads, the largest
    single algorithm, which already calls Rust for its joins, end pads and

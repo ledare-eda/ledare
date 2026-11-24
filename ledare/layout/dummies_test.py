@@ -4,6 +4,10 @@ and the circuit that LVS compares a layout with."""
 from __future__ import annotations
 
 import unittest
+from collections import OrderedDict
+from collections.abc import Callable
+from types import MappingProxyType
+from typing import Any, cast
 
 from ledare import units
 from ledare.circuit import circuit_pb2
@@ -37,6 +41,13 @@ def _dummy(name: str, block: Block, module: str) -> circuit_pb2.Device:
     mosfet.d, mosfet.g, mosfet.s, mosfet.b = "d", "s", "d", "s"
     mosfet.fingers, mosfet.multiplier = 2, 1
     return circuit_pb2.Device(name=name, mosfet=mosfet)
+
+
+class Unprintable:
+    """A value whose repr raises, as a refusal must not call it."""
+
+    def __repr__(self) -> str:
+        raise RuntimeError("no repr")
 
 
 class DummiesTest(unittest.TestCase):
@@ -107,6 +118,124 @@ class DummiesTest(unittest.TestCase):
             dummies.drawn(
                 self.block.package, {self.leaf: [_dummy("M2", self.block, self.leaf)]}
             )
+
+    def test_drawn_takes_exactly_the_types_that_it_states(self) -> None:
+        """A Package, a dict of str to list of Device, and None or a dict
+        of str to frozenset of str, each refused otherwise with a TypeError
+        that names its type, never read another way, nor printed, as its
+        `__repr__` could raise in the TypeError's place; names are valid
+        Unicode text."""
+        package = self.block.package
+        dummy = _dummy("d1", self.block, self.leaf)
+        given = {self.leaf: [dummy]}
+        turned = {self.leaf: frozenset({"M1"})}
+        many = "dummies must be a dict of str to list of Device, not"
+        some = "turned must be None or a dict of str to frozenset of str, not"
+        refused: list[tuple[type[Exception], str, Callable[[], object]]] = [
+            (
+                TypeError,
+                "package must be a Package, not Module",
+                lambda: dummies.drawn(cast(Any, package.modules[0]), given, turned),
+            ),
+            (
+                TypeError,
+                "package must be a Package, not Unprintable",
+                lambda: dummies.drawn(cast(Any, Unprintable()), given),
+            ),
+            (
+                TypeError,
+                f"{many} OrderedDict",
+                lambda: dummies.drawn(package, cast(Any, OrderedDict(given))),
+            ),
+            (
+                TypeError,
+                f"{many} mappingproxy",
+                lambda: dummies.drawn(package, cast(Any, MappingProxyType(given))),
+            ),
+            (
+                TypeError,
+                f"{many} one with a key of type int",
+                lambda: dummies.drawn(package, cast(Any, {1: [dummy]})),
+            ),
+            (
+                TypeError,
+                f"{many} one with a key of type Unprintable",
+                lambda: dummies.drawn(package, cast(Any, {Unprintable(): [dummy]})),
+            ),
+            (
+                TypeError,
+                f"{many} one that maps {self.leaf!r} to a value of type tuple",
+                lambda: dummies.drawn(package, cast(Any, {self.leaf: (dummy,)})),
+            ),
+            (
+                TypeError,
+                f"{many} one that maps {self.leaf!r} to a list holding a value of "
+                "type Mosfet",
+                lambda: dummies.drawn(package, cast(Any, {self.leaf: [dummy.mosfet]})),
+            ),
+            (
+                TypeError,
+                f"{many} one that maps {self.leaf!r} to a list holding a value of "
+                "type Unprintable",
+                lambda: dummies.drawn(package, cast(Any, {self.leaf: [Unprintable()]})),
+            ),
+            (
+                TypeError,
+                f"{some} list",
+                lambda: dummies.drawn(package, given, cast(Any, [])),
+            ),
+            (
+                TypeError,
+                f"{some} one that maps {self.leaf!r} to a value of type set",
+                lambda: dummies.drawn(package, given, cast(Any, {self.leaf: {"M1"}})),
+            ),
+            (
+                TypeError,
+                f"{some} one that maps {self.leaf!r} to a frozenset holding a value "
+                "of type int",
+                lambda: dummies.drawn(
+                    package, given, cast(Any, {self.leaf: frozenset({1})})
+                ),
+            ),
+            (
+                UnicodeEncodeError,
+                "surrogates not allowed",
+                lambda: dummies.drawn(package, {"x\ud800": [dummy]}),
+            ),
+            (
+                UnicodeEncodeError,
+                "surrogates not allowed",
+                lambda: dummies.drawn(package, {}, {self.leaf: frozenset({"x\ud800"})}),
+            ),
+        ]
+        for error, words, call in refused:
+            with self.subTest(words=words):
+                with self.assertRaises(error) as raised:
+                    call()
+                self.assertIn(words, str(raised.exception))
+        # A message whose bytes don't decode and encode back to themselves:
+        # a non-canonical varint, and a field of another wire type.
+        for data in ("a0068100", "0801"):
+            with self.subTest(data=data):
+                with self.assertRaisesRegex(
+                    ValueError,
+                    "package's bytes don't decode and encode back to themselves",
+                ):
+                    dummies.drawn(
+                        circuit_pb2.Package.FromString(bytes.fromhex(data)), {}
+                    )
+                odd = circuit_pb2.Device.FromString(bytes.fromhex(data))
+                with self.assertRaisesRegex(
+                    ValueError,
+                    rf"dummies\['{self.leaf}'\]'s Device's bytes don't decode and "
+                    "encode back",
+                ):
+                    dummies.drawn(package, {self.leaf: [odd]})
+        # What it takes: the drawn circuit, a Package of its own.
+        drawn = dummies.drawn(package, given, turned)
+        self.assertIs(type(drawn), circuit_pb2.Package)
+        self.assertIsNot(drawn, package)
+        self.assertEqual(dummies.drawn(package, {}, None), package)
 
 
 if __name__ == "__main__":

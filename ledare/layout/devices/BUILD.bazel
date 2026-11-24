@@ -52,6 +52,34 @@ rust_library(
     ],
 )
 
+# The circuit that LVS compares a layout with, its cells' dummies added and
+# its turned capacitors swapped, of dummies.py, which the layout's action
+# and the checks that run LVS call (proposals/layout_in_rust.md, step 3): a
+# function of the circuit's messages alone.
+rust_library(
+    name = "dummies_rust",
+    srcs = [
+        "dummies.rs",
+        "dummies_tests.rs",
+    ],
+    crate_name = "dummies",
+    crate_root = "dummies.rs",
+    deps = ["//ledare/circuit:circuit_rust_proto"],
+)
+
+# Each refusal and corner of dummies.py's Python, in its words, on a
+# package of a leaf, its placer and a module of SPICE text; dummies_test.py
+# tests the calls from Python.
+rust_test(
+    name = "dummies_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":dummies_rust",
+    deps = ["@crates//:buffa"],
+)
+
 # What the modules' tests and their callers' can't reach: Python's
 # divisions, words and orders, and the drawing's steps, on each PDK's
 # descriptor, the tap rows' cuts and the matched groups' contacts among
