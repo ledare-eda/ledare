@@ -9,7 +9,7 @@ from __future__ import annotations
 import unittest
 
 from ledare import units
-from ledare.layout import techniques
+from ledare.layout import cell_pb2, techniques
 from ledare.layout.cell import Pin as CellPin
 from ledare.layout.cell import Shape
 from ledare.layout.geometry import Rect
@@ -69,7 +69,7 @@ class ShieldsTest(unittest.TestCase):
         ]
         signal = Shape("m3", Rect(x + 450, low, x + 730, high), "b")
         for shape in (*shields, signal):
-            layout.add(shape.layer, shape.rect, shape.net)
+            layout.cell.add(shape.layer, shape.rect, shape.net, cell_pb2.Shape.BLOCK)
         statement = shield("b", by="vss")
         layout.state(statement, single_cuts("a", at="v", why="a test's"))
         landed = [CellPin("vss", s.layer, s.rect) for s in shields]

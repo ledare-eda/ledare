@@ -71,7 +71,7 @@ def _pinned(layout: Layout, devices: Devices, names: tuple[str, ...]) -> None:
     for name in names:
         for terminal in ("a", "b"):
             shape = devices.terminal(name, terminal)
-            layout.pin(shape.net, shape.layer, shape.rect)
+            layout.cell.pin(shape.net, shape.layer, shape.rect)
 
 
 def _rows(layout: Layout, *rows: str, gaps: str = "") -> NativeRows:
@@ -133,7 +133,7 @@ def _drawn_mirrored(pdk: Pdk, rotation: int) -> Layout:
     _pinned(layout, c2, ("C2",))
     _pinned(layout, row, ("R1", "R2"))
     rail = row.terminal("R1", "body")
-    layout.pin("vss", rail.layer, rail.rect)
+    layout.cell.pin("vss", rail.layer, rail.rect)
     return layout
 
 

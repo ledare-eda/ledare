@@ -3383,6 +3383,7 @@ py_test(
     deps = [
         "//ledare:units",
         "//ledare/layout",
+        "//ledare/layout:cell_py_pb2",
         "//ledare/layout:techniques",
         "//ledare/layout/routing",
         "//ledare/layout/stick/cases:case_drawing",
@@ -3458,6 +3459,7 @@ py_test(
         ":lowering",
         ":lowering_py_pb2",
         "//ledare/layout",
+        "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
         "//ledare/layout:matched_pair_case",
         "//ledare/layout:statements",

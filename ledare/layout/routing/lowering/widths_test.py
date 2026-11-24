@@ -16,7 +16,7 @@ import unittest
 from dataclasses import replace
 
 from ledare import units
-from ledare.layout import techniques
+from ledare.layout import cell_pb2, techniques
 from ledare.layout.cell import Shape
 from ledare.layout.errors import LayoutError
 from ledare.layout.geometry import Rect
@@ -68,7 +68,7 @@ def _pad(layout: Layout, native: NativeRows, k: int) -> Shape:
     before the routing, as a contact's metal that isn't the routing's."""
     box = native.bbox
     pad = Rect(-1500 + 6000 * k, box.y1 + 2000, 1500 + 6000 * k, box.y1 + 5000)
-    layout.add("m1", pad, "out")
+    layout.cell.add("m1", pad, "out", cell_pb2.Shape.BLOCK)
     return Shape("m1", pad, "out")
 
 

@@ -77,8 +77,8 @@ class LayoutTest(unittest.TestCase):
                 self.assertEqual(cathode.shape.net, "g")
                 self.assertIsNone(row.terminal("D1", "a"))
                 self.assertEqual(placed.pins[cathode.name], cathode.shape)
-                layout.pin("g", cathode.shape.layer, cathode.shape.rect)
-                layout.pin("vss", rail.shape.layer, rail.shape.rect)
+                layout.cell.pin("g", cathode.shape.layer, cathode.shape.rect)
+                layout.cell.pin("vss", rail.shape.layer, rail.shape.rect)
                 # Drawn once, as `finish` counts each device drawn.
                 layout.finish()
 
