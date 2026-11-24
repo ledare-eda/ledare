@@ -98,6 +98,19 @@ py_library(
     ],
 )
 
+# The diodes' schematics, rows of a diode, Ledare's own, which no picture
+# had.
+py_library(
+    name = "diodes",
+    srcs = ["diodes.py"],
+    deps = [
+        ":cases_py_pb2",
+        "//ledare:units",
+        "//ledare/pdk",
+        "//ledare/schematic",
+    ],
+)
+
 # The dummies' schematics, moved from the pictures' dummy_cases.py.
 py_library(
     name = "dummies",
@@ -194,6 +207,7 @@ py_library(
         ":capacitors",
         ":cases_py_pb2",
         ":crossings",
+        ":diodes",
         ":dummies",
         ":dummy_switches",
         ":frames",
@@ -244,7 +258,8 @@ py_test(
 # medium, as the pictures' is: alone, its 18 draws took 12.5 s at a load of
 # 53, by the decision's rule up to 25 s in a run of many, four times which,
 # 100 s, is past small's 60 s. The rings', which the pictures have none of,
-# took 3.9 s alone at a load of 42, its 17 draws.
+# took 3.9 s alone at a load of 42, its 17 draws; the diodes', which they
+# have none of either, draw six rows of a diode, a few seconds.
 [
     py_test(
         name = family + "_golden_test",
@@ -273,6 +288,7 @@ py_test(
     for family in [
         "capacitors",
         "crossings",
+        "diodes",
         "dummies",
         "dummy_switches",
         "frames",
@@ -331,16 +347,16 @@ py_test(
 # didn't fall below 12; by the decision's rule for a run alone or beside a
 # few, up to 144 s in a run of many, four times which, 578 s, is past
 # medium's 300 s and within large's 900 s; the next, two_quads on sky130A,
-# took 38.6 s. A family that its MR adds adds a shard. See
-# decisions/netlists_and_simulation.md, "A test's size is the least whose
-# timeout ...".
+# took 38.6 s. A family that its MR adds adds a shard: the diodes', the
+# 30th. See decisions/netlists_and_simulation.md, "A test's size is the
+# least whose timeout ...".
 py_test(
     name = "derived_gaps_test",
     size = "large",
     srcs = ["derived_gaps_test.py"],
     args = _STICK_ARGS,
     data = _STICK_DATA,
-    shard_count = 29,
+    shard_count = 30,
     deps = [
         ":fixture_goldens",
         "//ledare/layout",
@@ -481,6 +497,53 @@ py_test(
             "//ledare/pdk:" + pdk + "_verification",
             "//ledare/signoff/drc:drc_check",
             "//ledare/signoff/lvs:lvs_check",
+            "@rules_python//python/runfiles",
+        ],
+    )
+    for pdk in [
+        "gf180mcuD",
+        "sky130A",
+    ]
+]
+
+# DRC and LVS of the diodes' cases, on each PDK, and their extraction with
+# parasitics, its nets named as the schematic's and each diode at the
+# schematic's area and perimeter, as passives_check_test holds the passives
+# fixture's diodes in children; their symmetry statements' points each with
+# its image, and their names reversed. Medium, as the resistors' check is:
+# three cases' DRC, LVS, two extractions and lowerings each.
+[
+    py_test(
+        name = "diodes_check_test_" + pdk,
+        size = "medium",
+        srcs = ["diodes_check_test.py"],
+        args = [
+            pdk,
+            "$(rlocationpath //tools/magic)",
+            "$(rlocationpath //tools/netgen)",
+        ] + _STICK_ARGS,
+        data = [
+            "//tools/magic",
+            "//tools/netgen",
+        ] + _STICK_DATA,
+        main = "diodes_check_test.py",
+        deps = [
+            ":fixture_goldens",
+            "//ledare/circuit:external_spice",
+            "//ledare/layout",
+            "//ledare/layout:dummies",
+            "//ledare/layout:eda",
+            "//ledare/layout:extracted_marks",
+            "//ledare/layout:extraction",
+            "//ledare/layout:gds",
+            "//ledare/layout:names",
+            "//ledare/layout/routing:renaming",
+            "//ledare/pdk",
+            "//ledare/pdk:" + pdk + "_verification",
+            "//ledare/schematic",
+            "//ledare/signoff/drc:drc_check",
+            "//ledare/signoff/lvs:lvs_check",
+            "//ledare/sim:spice_writer",
             "@rules_python//python/runfiles",
         ],
     )
@@ -1194,13 +1257,16 @@ py_library(
         ":fixture_goldens",
         "//ledare:units",
         "//ledare/circuit:circuit_py_pb2",
+        "//ledare/circuit:external_spice",
         "//ledare/layout",
         "//ledare/layout:cells",
         "//ledare/layout:dummies",
+        "//ledare/layout:eda",
         "//ledare/layout:extracted_marks",
         "//ledare/layout:extraction",
         "//ledare/layout:gds",
         "//ledare/layout:golden",
+        "//ledare/layout:names",
         "//ledare/layout:statements",
         "//ledare/layout:statements_py_pb2",
         "//ledare/layout:techniques",
@@ -1235,6 +1301,7 @@ py_library(
         "//ledare/signoff/lvs:lvs_check",
         "//ledare/signoff/symmetry:check",
         "//ledare/signoff/tap_distance",
+        "//ledare/sim:spice_writer",
         "//tools/python:sharded_unittest",
         "@pypi//gdstk",
         "@rules_python//python/runfiles",

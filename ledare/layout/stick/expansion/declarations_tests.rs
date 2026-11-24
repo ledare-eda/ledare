@@ -125,6 +125,7 @@ fn facts() -> Facts {
             ..Default::default()
         },
         cut: false,
+        diode_bodies: Default::default(),
     }
 }
 

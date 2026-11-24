@@ -597,7 +597,7 @@ impl Expander<'_> {
 
     /// The provenance of each object of `rows`, the rows placed, that the
     /// lowering may name, whatever names it: a band's bound, a tap's rail
-    /// (a row of resistors' body's among them), a contact's support and a
+    /// (a row of resistors' or of a diode's body's among them), a contact's support and a
     /// row's metal, each found by its row and its role (`Object.row`,
     /// `Object.role`), never by its name's spelling, at its band's
     /// definition, with its row, in the placed rows' order. An object of a
@@ -619,6 +619,7 @@ impl Expander<'_> {
                         | Def::Rail(_)
                         | Def::Resistors(_)
                         | Def::Capacitors(_)
+                        | Def::Diodes(_)
                         | Def::Cells(_)
                 ) && !self.lines.body.contains_key(id)
             })
@@ -691,7 +692,9 @@ fn origin(name: &str, range: Span, what: String) -> Origin {
 /// cells.
 pub(crate) fn kinds(band: &Def, gate: bool) -> (&'static [Kind], &'static str) {
     match (band, gate) {
-        (Def::Resistors(_) | Def::Capacitors(_), _) => (&[Kind::TERMINAL], "terminals"),
+        (Def::Resistors(_) | Def::Capacitors(_) | Def::Diodes(_), _) => {
+            (&[Kind::TERMINAL], "terminals")
+        }
         (Def::Cells(_), _) => (&[Kind::TERMINAL, Kind::RAIL], "pins"),
         (_, false) => (&[Kind::SD], "contacts"),
         (_, true) => (&[Kind::GATE], "gate straps"),

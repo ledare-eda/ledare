@@ -665,6 +665,9 @@ fn facts_of(package: &Package, images: &NetImages, pdk: &Pdk) -> Facts {
         // The vias' pads, which only a strap on one terminal alone as
         // its pin reads, as no case here writes one.
         pads: Default::default(),
+        // The diodes' bodies, which a row of a diode's body reads, as no
+        // case here draws one.
+        diode_bodies: Default::default(),
     };
     Facts::new(package, images, layers).expect("the facts")
 }

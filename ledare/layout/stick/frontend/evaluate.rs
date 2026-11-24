@@ -279,6 +279,13 @@ impl Walker<'_, '_> {
                         self.turned(&row.turned);
                     }
                 }
+                RowsEntry::Diodes(row) => {
+                    let row = &row.thing;
+                    if self.exists(&row.entry) {
+                        self.formula(&row.pattern);
+                        self.rail(&row.body.thing);
+                    }
+                }
                 RowsEntry::Cells(row) => {
                     let row = &row.thing;
                     if self.exists(&row.entry) {
@@ -520,6 +527,10 @@ fn walk_whens(layout: &Layout, visit: &mut impl FnMut(&When)) {
                     }
                 }
                 RowsEntry::Resistors(row) => {
+                    entry(&row.thing.entry);
+                    entry(&row.thing.body.thing.entry);
+                }
+                RowsEntry::Diodes(row) => {
                     entry(&row.thing.entry);
                     entry(&row.thing.body.thing.entry);
                 }

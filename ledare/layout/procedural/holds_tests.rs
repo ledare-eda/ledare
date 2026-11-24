@@ -94,7 +94,7 @@ fn the_holds_refuse_their_arguments_in_their_words() {
         (
             "rail_bound(\"pair\")".to_string(),
             "the rows place `pair` with no rail: a tap row's rail, of `rail(...)`, or a row of \
-             resistors' body has one",
+             resistors' or of a diode's body has one",
         ),
         (
             "rail_bound(\"pairs\")".to_string(),

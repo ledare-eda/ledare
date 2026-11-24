@@ -125,6 +125,24 @@ fn the_rows_words_refuse_their_arguments_in_their_words() {
             "`capacitors` takes `contacts = `, which is left out",
         ),
         (
+            "diodes(\"guard\", 1)",
+            "`pattern` is an int: a row's diode, a str, as \"D1\"",
+        ),
+        (
+            "diodes(\"guard\", \"D0\", turned = [\"D0\"])",
+            "`diodes` takes no `turned`: it takes no keywords",
+        ),
+        (
+            "diodes(\"guard\", \"D0 | D1\")",
+            "diodes('D0 | D1', name='guard'): its pattern holds '|'; a row draws one diode, so it \
+             has no axis or marks",
+        ),
+        (
+            "diodes(\"guard\", \"D0 D1\")",
+            "diodes('D0 D1', name='guard'): it names 2 diodes; a row draws one diode, with its own \
+             tap, as Layout.diode does: put each in a row of its own",
+        ),
+        (
             "least_gap(\"pair\", \"tail\", 1, why = \"x\")",
             "`least_gap` takes no `why`: it takes no keywords",
         ),

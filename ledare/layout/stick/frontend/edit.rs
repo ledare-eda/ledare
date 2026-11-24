@@ -677,6 +677,10 @@ fn ranges(document: &Document) -> Vec<Span> {
                     found.push(r.range);
                     rail(&mut found, &r.thing.body);
                 }
+                RowsEntry::Diodes(d) => {
+                    found.push(d.range);
+                    rail(&mut found, &d.thing.body);
+                }
                 RowsEntry::Capacitors(c) => found.push(c.range),
                 RowsEntry::Cells(c) => {
                     found.push(c.range);
@@ -972,6 +976,10 @@ pub(crate) fn definitions_in(layout: &Layout) -> Vec<(String, Kind, Span)> {
                     add(&mut found, &r.label, Kind::Resistors, r.range);
                     rail(&mut found, &r.thing.body);
                 }
+                RowsEntry::Diodes(d) => {
+                    add(&mut found, &d.label, Kind::Diodes, d.range);
+                    rail(&mut found, &d.thing.body);
+                }
                 RowsEntry::Capacitors(c) => add(&mut found, &c.label, Kind::Capacitors, c.range),
                 RowsEntry::Cells(c) => {
                     add(&mut found, &c.label, Kind::Cells, c.range);
@@ -1138,6 +1146,7 @@ fn describe(document: &Document, list: List) -> String {
         Some(RowsEntry::Row(r)) => format!("`{}`", label(&r.label)),
         Some(RowsEntry::Resistors(r)) => format!("`{}`", label(&r.label)),
         Some(RowsEntry::Capacitors(c)) => format!("`{}`", label(&c.label)),
+        Some(RowsEntry::Diodes(d)) => format!("`{}`", label(&d.label)),
         Some(RowsEntry::Cells(c)) => format!("`{}`", label(&c.label)),
         Some(RowsEntry::Rail(r)) => format!("`{}`", label(&r.label)),
         _ => "the frame's edge".to_string(),
@@ -1201,6 +1210,7 @@ fn lines(frame: &Frame) -> Vec<(String, Span)> {
             }
             RowsEntry::Resistors(r) => lines.push(line(r)),
             RowsEntry::Capacitors(c) => lines.push(line(c)),
+            RowsEntry::Diodes(d) => lines.push(line(d)),
             RowsEntry::Cells(c) => {
                 lines.extend(c.thing.above.iter().map(line));
                 lines.push(line(c));

@@ -9,7 +9,7 @@
 //! (rows/redrawing.py).
 //!
 //! A declaration crosses as Python's `Taps` or `Transistors`, or native.py's
-//! `Resistors`, `Capacitors`, `CapacitorUnits` or `Instances`, whose fields
+//! `Resistors`, `Capacitors`, `CapacitorUnits`, `Diodes` or `Instances`, whose fields
 //! this reads by
 //! their attributes; an argument that a check may find of the
 //! wrong type as a `rows::text::Value`, with its repr where it is none of
@@ -45,8 +45,8 @@ mod _placement {
     use rows::building;
     use rows::checking::Devices;
     use rows::declarations::{
-        self as declared, CapacitorUnits, Capacitors, CellRow, Instances, Item, Resistors, Taps,
-        Transistors,
+        self as declared, CapacitorUnits, Capacitors, CellRow, Diodes, Instances, Item, Resistors,
+        Taps, Transistors,
     };
     use rows::mirroring;
     use rows::native::{Native, StatedGap};
@@ -248,6 +248,15 @@ mod _placement {
             name: attribute(obj, "name")?,
             contacts: attribute(obj, "contacts")?,
             turned: obj.getattr("turned")?.extract()?,
+            source: source(obj)?,
+        })
+    }
+
+    /// A row of a diode, native.py's `Diodes`, by its attributes.
+    fn read_diodes(obj: &Bound<'_, PyAny>) -> PyResult<Diodes> {
+        Ok(Diodes {
+            names: strs(obj, "names")?,
+            name: attribute(obj, "name")?,
             source: source(obj)?,
         })
     }
@@ -494,6 +503,24 @@ mod _placement {
         /// A row of a capacitor as the code that makes it.
         fn capacitors_code(&self, row: &Bound<'_, PyAny>) -> PyResult<String> {
             Ok(declared::capacitors_repr(&read_capacitors(row)?))
+        }
+
+        /// Refuse a row of a diode, `row`, that `Diodes` refuses, after its
+        /// source and its code.
+        fn check_diodes(&self, py: Python<'_>, row: &Bound<'_, PyAny>) -> PyResult<()> {
+            let row = read_diodes(row)?;
+            declared::check_diodes(&row).map_err(|wrong| {
+                let code = declared::diodes_repr(&row);
+                self.rows_error(
+                    py,
+                    declared::located(&row.source, &format!("{code}: {wrong}")),
+                )
+            })
+        }
+
+        /// A row of a diode as the code that makes it.
+        fn diodes_code(&self, row: &Bound<'_, PyAny>) -> PyResult<String> {
+            Ok(declared::diodes_repr(&read_diodes(row)?))
         }
 
         /// The places of `capacitor_units(pattern, name=..., legs=...)`,
@@ -776,7 +803,7 @@ mod _placement {
 
     /// Python's classes of the declarations that a placement's request
     /// holds: rows of taps, of transistors, of resistors, of a capacitor,
-    /// of capacitor units and of cells, a frame, and a gap at least a
+    /// of capacitor units, of a diode and of cells, a frame, and a gap at least a
     /// value; of which `request` writes Python's declarations into their
     /// message.
     #[pyclass(frozen)]
@@ -786,6 +813,7 @@ mod _placement {
         resistors: Py<PyType>,
         capacitors: Py<PyType>,
         capacitor_units: Py<PyType>,
+        diodes: Py<PyType>,
         instances: Py<PyType>,
         frame: Py<PyType>,
         at_least: Py<PyType>,
@@ -804,6 +832,8 @@ mod _placement {
                 Native::Capacitors(read_capacitors(item)?)
             } else if item.is_instance(self.capacitor_units.bind(py))? {
                 Native::CapacitorUnits(read_capacitor_units(item)?)
+            } else if item.is_instance(self.diodes.bind(py))? {
+                Native::Diodes(read_diodes(item)?)
             } else if item.is_instance(self.instances.bind(py))? {
                 Native::Instances(read_instances(item)?)
             } else {
@@ -850,6 +880,7 @@ mod _placement {
             resistors: Bound<'_, PyType>,
             capacitors: Bound<'_, PyType>,
             capacitor_units: Bound<'_, PyType>,
+            diodes: Bound<'_, PyType>,
             instances: Bound<'_, PyType>,
             frame: Bound<'_, PyType>,
             at_least: Bound<'_, PyType>,
@@ -860,6 +891,7 @@ mod _placement {
                 resistors: resistors.unbind(),
                 capacitors: capacitors.unbind(),
                 capacitor_units: capacitor_units.unbind(),
+                diodes: diodes.unbind(),
                 instances: instances.unbind(),
                 frame: frame.unbind(),
                 at_least: at_least.unbind(),

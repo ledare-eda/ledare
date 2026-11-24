@@ -60,6 +60,11 @@ fn declarations() -> message::Declarations {
             turned: Vec::new(),
             source: None,
         }),
+        Native::Diodes(Diodes {
+            names: vec!["D1".into()],
+            name: Value::Str("guard".into()),
+            source: Some("diodes.stk:4".into()),
+        }),
         Native::Instances(Instances {
             left: vec!["X1".into(), "X2".into()],
             right: Some(vec!["X3".into(), "X4".into()]),
@@ -340,6 +345,18 @@ fn declarations_refuse_invalid_names_sizes_and_patterns() {
     assert_eq!(kind, Kind::ROWS);
     assert!(
         words.starts_with("capacitors('C1 C2', name='cc', contacts='left'): it names 2 capacitors"),
+        "{words}"
+    );
+    let mut rows = inverter_rows();
+    rows.push(Native::Diodes(Diodes {
+        names: vec!["D1".into(), "D2".into()],
+        name: Value::Str("guard".into()),
+        source: Some("diodes.stk:4".into()),
+    }));
+    let (kind, words) = refused(&inverter(rows, Vec::new()));
+    assert_eq!(kind, Kind::ROWS);
+    assert!(
+        words.starts_with("diodes.stk:4: diodes('D1 D2', name='guard'): it names 2 diodes"),
         "{words}"
     );
 }

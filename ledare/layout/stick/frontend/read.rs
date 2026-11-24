@@ -82,6 +82,7 @@ const WORDS: &[&str] = &[
     "row",
     "resistors",
     "capacitors",
+    "diodes",
     "cells",
     "rail",
     "track",
@@ -1682,7 +1683,15 @@ impl<'t> Reader<'t> {
     fn rows_entry(&mut self, expr: &Py) -> Option<RowsEntry> {
         let (label, call, word) = self.definition(
             expr,
-            &["row", "resistors", "capacitors", "cells", "rail", "track"],
+            &[
+                "row",
+                "resistors",
+                "capacitors",
+                "diodes",
+                "cells",
+                "rail",
+                "track",
+            ],
             "`rows`",
         )?;
         let range = span(expr.range());
@@ -1708,6 +1717,14 @@ impl<'t> Reader<'t> {
                 RowsEntry::Capacitors(Labelled {
                     label,
                     thing: self.capacitors(call)?,
+                    range,
+                })
+            }
+            "diodes" => {
+                let label = self.always(label, Kind::Diodes, range);
+                RowsEntry::Diodes(Labelled {
+                    label,
+                    thing: self.diodes(call)?,
                     range,
                 })
             }
@@ -1788,13 +1805,29 @@ impl<'t> Reader<'t> {
         const SIG: Sig = sig(&["pattern", "body"], None, &[("turned", false)], true);
         let args = self.bind(call, "resistors", &SIG)?;
         let pattern = self.formula(args.positional[0], "`resistors`' `pattern`");
-        let body = self.body(args.positional[1]);
+        let body = self.body(args.positional[1], "resistors");
         let turned = self.turned(&args);
         let entry = self.entry(&args);
         Some(Resistors {
             pattern: pattern?,
             body: Box::new(body?),
             turned,
+            entry,
+            range: args.range,
+        })
+    }
+
+    /// `diodes(...)`: a row of one diode, and its own tap's rail, its body,
+    /// as a row of resistors writes it.
+    fn diodes(&mut self, call: &ExprCall) -> Option<Diodes> {
+        const SIG: Sig = sig(&["pattern", "body"], None, &[], true);
+        let args = self.bind(call, "diodes", &SIG)?;
+        let pattern = self.formula(args.positional[0], "`diodes`' `pattern`");
+        let body = self.body(args.positional[1], "diodes");
+        let entry = self.entry(&args);
+        Some(Diodes {
+            pattern: pattern?,
+            body: Box::new(body?),
             entry,
             range: args.range,
         })
@@ -1928,8 +1961,10 @@ impl<'t> Reader<'t> {
         })
     }
 
-    fn body(&mut self, expr: &Py) -> Option<Labelled<Rail>> {
-        let (label, call, _) = self.definition(expr, &["rail"], "`resistors`' `body`")?;
+    /// A passive row's `body`, `rail(...)`, of `word`'s row.
+    fn body(&mut self, expr: &Py, word: &str) -> Option<Labelled<Rail>> {
+        let what = format!("`{word}`' `body`");
+        let (label, call, _) = self.definition(expr, &["rail"], &what)?;
         let range = span(expr.range());
         let label = self.always(label, Kind::Rail, range);
         Some(Labelled {

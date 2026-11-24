@@ -1940,6 +1940,49 @@ layers its descriptor names ...". *Rejected:* allowing a wire inside a plate
 space (the deck permits abutment); silently detouring an authored wire (its path
 is stated).
 
+**A row of a diode is drawn as `Layout.diode` draws one, a diode a row, its
+tap's rail the row's rail, the diode's terminal in the substrate or the well, so
+that a stick diagram and a script draw diodes.** It is Stick's
+`diodes("D1", body := rail("vss"))`, a script's `diodes("guard", "D1")` and
+declarations.proto's `Diodes`, which the rows' crate draws by `passives::diode`
+(layout_library.md, "A diode is drawn as the PDK's own generators draw it,
+..."), as a row of resistors draws `passives::resistors`: the diffusion's middle
+on the axis, as a capacitor's top plates are, and the diffusion's terminal grown
+to hold a via's pad either way, as a resistor's head is ("A row of resistors'
+terminals hold a via's pad either way"). The tap's rail is the row's rail, as a
+row of resistors' body is, the diode's anode in the substrate or a P+ diode's
+cathode in its n-well (`passives::diode_body`, by its class's junction), so a
+diagram writes it as a resistor row's `body`, held to that terminal's net, and
+the diode's other terminal is the row's one contact, `<row>.<diode>.<a or c>`.
+It stacks among the rows as a row of resistors does, every other row's shape
+keeping its drawing's clearance, its markers' space and, of a P+ diode, its
+well's ("A row of resistors is centred on the axis, ..."), and ends a run of
+rows in a well ("A passive row is outside wells, ..."); the statements' checks
+read it as a passive row of its own kind (`RowKind::Diodes`), which `clear`
+refuses as it refuses the others. Python's layouts declare none: they draw a
+diode by `Layout.diode`, and are to be deleted
+([proposals/layout_in_rust.md](../proposals/layout_in_rust.md), Decided 5), and
+a fixture that draws one, as ledare/tests/passives_fixture's `diode` and
+ledare/signoff/fixtures.py's, is to become a diagram (the repo owner's choice of
+2026-11-24). Ledare's case family `diodes` (ledare/layout/stick/cases) holds a
+row of an N+ diode alone, one of a P+ diode above it and one below an NMOS row
+and its tap, through DRC, LVS and the extraction's names, areas and perimeters
+on both PDKs, and `//ledare/tests/script_layout_test:diode_row` draws a script's
+row of a diode through the build's actions, DRC and LVS. *Rejected,* by the repo
+owner: a test-only cell fixture, Python of the tests' own that writes a diode's
+shapes, as Decided 5 allows where neither a diagram nor a script can state them
+(each fixture would copy the drawing that `passives::diode` holds through DRC
+and both LVS, apart from it); a diode imported as a GDS (a cell that Ledare
+didn't draw, whose shapes no check of a cell's own drawing reads and whose
+drawing moves apart from the PDK's rules in the descriptor). Also rejected:
+several diodes in a row (no drawing of diodes side by side exists, and DRC and
+both LVS hold `passives::diode`'s of one, sky130A's in its own ring of tap; a
+row of each is what a block needs today, and a matched pair would need its own
+drawing and recognition); a row with no `body`, its tap's rail named apart (the
+rail is a terminal of the diode's, which a diagram must join, as a resistor
+row's body is); `turned` (the drawing's tap stands below its diffusion, which
+every row's stacking reads, and no fixture turns a diode).
+
 **A row of cells places the schematic's instances as the cells that their
 blocks' own layouts drew, or a subcell of the layout's stick diagram as the cell
 that its own drawing drew, transparent, each mirrored and turned as the row

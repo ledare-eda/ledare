@@ -1,6 +1,6 @@
 //! The rows' declarations, as rows/declarations.py and rows/native.py make
 //! them: their values ([`Transistors`], [`Taps`], [`Resistors`],
-//! [`Capacitors`], and [`Instances`], a row of cells, with the [`Meet`]s
+//! [`Capacitors`], [`Diodes`], and [`Instances`], a row of cells, with the [`Meet`]s
 //! between rows of cells that only a stick diagram states), a row's
 //! pattern ([`parse_row`]), what each constructor refuses, and each
 //! declaration written as the code that makes it.
@@ -195,6 +195,17 @@ pub struct Capacitors {
     /// side of its bottom plate's cuts that `contacts` states turning with
     /// it ([`check_turned_capacitors`]).
     pub turned: Vec<(String, i64)>,
+    /// Where it was written, which its refusals stand after.
+    pub source: Source,
+}
+
+/// A row of one diode, as native.py's `Diodes` holds it (Stick's and a
+/// script's `diodes`; declarations.proto's `Diodes`).
+/// Mirrored: `ledare.layout.rows.native.Diodes`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Diodes {
+    pub names: Vec<String>,
+    pub name: Value,
     /// Where it was written, which its refusals stand after.
     pub source: Source,
 }
@@ -669,6 +680,15 @@ pub fn capacitors_repr(row: &Capacitors) -> String {
         row.name.repr(),
         row.contacts.repr(),
         turns_repr(&row.turned)
+    )
+}
+
+/// A row of a diode as the code that makes it, `diodes(...)`.
+pub fn diodes_repr(row: &Diodes) -> String {
+    format!(
+        "diodes({}, name={})",
+        repr(&row.names.join(" ")),
+        row.name.repr()
     )
 }
 
@@ -1342,6 +1362,51 @@ pub fn contacts(contacts: &Value) -> Result<(), Wrong> {
         "contacts is {}; its bottom plate's cuts stand \"left\" or \"right\" of its top plates",
         contacts.repr()
     ))
+}
+
+/// What `diodes(names, name=...)` writes, as code.
+pub fn diodes_call(names: &str, name: &Value) -> String {
+    format!("diodes({}, name={})", repr(names), name.repr())
+}
+
+/// The diode of `diodes(names, name=...)`, or what is wrong with it: a
+/// mark or an axis, as a row of one diode has neither, then no diode or
+/// several ([`one_diode`]).
+pub fn diodes(names: &str) -> Result<Vec<String>, Wrong> {
+    let words = split(names);
+    if let Some(glyph) = GLYPHS
+        .iter()
+        .find(|glyph| words.iter().any(|word| word.contains(**glyph)))
+    {
+        return wrong(format!(
+            "its pattern holds {}; a row draws one diode, so it has no axis or marks",
+            repr(glyph)
+        ));
+    }
+    let words: Vec<String> = words.iter().map(|word| word.to_string()).collect();
+    one_diode(&words)?;
+    Ok(words)
+}
+
+/// What is wrong with a row of a diode (`Diodes.__post_init__`): its
+/// pattern ([`diodes`]).
+pub fn check_diodes(row: &Diodes) -> Result<(), Wrong> {
+    diodes(&row.names.join(" ")).map(|_| ())
+}
+
+/// What is wrong with a row of a diode's `names` that aren't one.
+pub fn one_diode(names: &[String]) -> Result<(), Wrong> {
+    if names.is_empty() {
+        return wrong("it names no diode; a row names one");
+    }
+    if names.len() > 1 {
+        return wrong(format!(
+            "it names {} diodes; a row draws one diode, with its own tap, as Layout.diode \
+             does: put each in a row of its own",
+            names.len()
+        ));
+    }
+    Ok(())
 }
 
 /// What `capacitor_units(pattern, name=..., legs=...)` writes, as code.

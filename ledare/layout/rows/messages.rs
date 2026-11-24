@@ -14,7 +14,7 @@ use cell_rust_proto::ledare::{
     Library, Placement as PlacementMessage, Rect as RectMessage, Shape as ShapeMessage,
 };
 use circuit_rust_proto::ledare::{Instance, Module, device, module, port};
-use devices::passives::{Capacitor, Resistor};
+use devices::passives::{Capacitor, Diode, Resistor};
 use devices::{Rect, Shape};
 use placed::{Align, Gap};
 use placed_rust_proto::ledare::rows as view;
@@ -23,8 +23,8 @@ use python_format::repr;
 use tech::{LeastRows, Tech};
 
 use crate::declarations::{
-    self, CapacitorUnits, Capacitors, CellRow, Half, Instances, Meet, Pins, Resistors, Taps,
-    Transistors,
+    self, CapacitorUnits, Capacitors, CellRow, Diodes, Half, Instances, Meet, Pins, Resistors,
+    Taps, Transistors,
 };
 use crate::instances::{Children, Subcell};
 use crate::native::{self, Failure, Frame, Given, Native, Placement, StatedGap};
@@ -55,7 +55,7 @@ fn placed(request: &message::PlaceRequest) -> Result<Placement, Failure> {
         .map_err(|e| Failure::Error(e.into()))?;
     let least = LeastRows::of(request.least_rows.iter().map(String::as_str));
     let circuit = request.circuit.as_option().cloned().unwrap_or_default();
-    let (devices, resistors, capacitors) = circuit_of(&circuit);
+    let (devices, resistors, capacitors, diodes) = circuit_of(&circuit);
     let mut instances: BTreeMap<String, Instance> = match &circuit.body {
         Some(module::Body::Netlist(netlist)) => netlist
             .instances
@@ -99,6 +99,7 @@ fn placed(request: &message::PlaceRequest) -> Result<Placement, Failure> {
         grounds: &grounds,
         resistors: &resistors,
         capacitors: &capacitors,
+        diodes: &diodes,
         children: Children {
             instances: &instances,
             cells: &cells,
@@ -494,6 +495,13 @@ fn declared_row(row: &Native) -> Result<(), Failure> {
                 &format!("{code}: {wrong}"),
             ))
         }),
+        Native::Diodes(d) => declarations::check_diodes(d).map_err(|wrong| {
+            let code = declarations::diodes_repr(d);
+            refused(declarations::located(
+                &d.source,
+                &format!("{code}: {wrong}"),
+            ))
+        }),
         Native::Instances(i) => declarations::check_instances(i).map_err(|wrong| {
             let code = declarations::instances_repr(i);
             refused(declarations::located(
@@ -526,18 +534,26 @@ fn rows_of(declarations: &message::Declarations) -> Option<&message::DeclaredFra
     }
 }
 
-/// The module's MOSFETs, PDK resistors and PDK capacitors, by name.
-fn circuit_of(
-    circuit: &Module,
-) -> (
+/// A module's MOSFETs, PDK resistors, PDK capacitors and PDK diodes, by
+/// name ([`circuit_of`]).
+type CircuitDevices = (
     Devices,
     BTreeMap<String, Resistor>,
     BTreeMap<String, Capacitor>,
-) {
-    let (mut devices, mut resistors, mut capacitors) =
-        (Devices::new(), BTreeMap::new(), BTreeMap::new());
+    BTreeMap<String, Diode>,
+);
+
+/// The module's MOSFETs, PDK resistors, PDK capacitors and PDK diodes, by
+/// name.
+fn circuit_of(circuit: &Module) -> CircuitDevices {
+    let (mut devices, mut resistors, mut capacitors, mut diodes) = (
+        Devices::new(),
+        BTreeMap::new(),
+        BTreeMap::new(),
+        BTreeMap::new(),
+    );
     let Some(module::Body::Netlist(netlist)) = &circuit.body else {
-        return (devices, resistors, capacitors);
+        return (devices, resistors, capacitors, diodes);
     };
     for d in &netlist.devices {
         match &d.kind {
@@ -571,10 +587,22 @@ fn circuit_of(
                     },
                 );
             }
+            Some(device::Kind::PdkDiode(diode)) => {
+                diodes.insert(
+                    d.name.clone(),
+                    Diode {
+                        a: diode.a.clone(),
+                        c: diode.c.clone(),
+                        cell: diode.cell.clone(),
+                        width: diode.width_nm,
+                        length: diode.length_nm,
+                    },
+                );
+            }
             _ => {}
         }
     }
-    (devices, resistors, capacitors)
+    (devices, resistors, capacitors, diodes)
 }
 
 /// A value as Python gave it; unset, None.
@@ -726,6 +754,11 @@ pub fn native_of(row: &message::DeclaredRow) -> Native {
             turned: turns_of(&u.turned),
             source: u.source.clone(),
         }),
+        Some(R::Diodes(d)) => Native::Diodes(Diodes {
+            names: d.names.clone(),
+            name: value_of(d.name.as_option()),
+            source: d.source.clone(),
+        }),
         Some(R::Instances(i)) => Native::Instances(Instances {
             left: i.left.clone(),
             right: names_of(&i.right),
@@ -793,6 +826,12 @@ pub fn row_message(row: &Native) -> message::DeclaredRow {
                 legs: value(&u.legs),
                 turned: turns_message(&u.turned),
                 source: u.source.clone(),
+                ..Default::default()
+            })),
+            Native::Diodes(d) => R::Diodes(Box::new(message::Diodes {
+                names: d.names.clone(),
+                name: value(&d.name),
+                source: d.source.clone(),
                 ..Default::default()
             })),
             Native::Instances(i) => R::Instances(Box::new(message::Instances {
@@ -1254,6 +1293,7 @@ fn placed_message(p: &Placement) -> message::Placed {
         fingers: counts(&p.fingers),
         strips: counts(&p.strips),
         plates: counts(&p.plates),
+        diodes: counts(&p.diodes),
         dummies: p.dummies.clone(),
         description: p.description.clone(),
         ..Default::default()

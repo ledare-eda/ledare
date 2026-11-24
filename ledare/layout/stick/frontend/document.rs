@@ -207,6 +207,8 @@ pub enum RowsEntry {
     Resistors(Labelled<Resistors>),
     /// A row of capacitors.
     Capacitors(Labelled<Capacitors>),
+    /// A row of a diode.
+    Diodes(Labelled<Diodes>),
     /// A row of cells.
     Cells(Labelled<Cells>),
     /// A rail.
@@ -287,6 +289,20 @@ pub struct Capacitors {
     pub contacts: Formula<types::HEdge>,
     /// Its capacitor's turn.
     pub turned: Option<Turned>,
+    /// Its `why` and `when`.
+    pub entry: Entry,
+    /// The call.
+    pub range: Span,
+}
+
+/// `diodes(...)`: a row of one diode, and its own tap.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Diodes {
+    /// The row's pattern.
+    pub pattern: Formula<types::Pattern>,
+    /// The rail of its own tap, the diode's body: its terminal in the
+    /// substrate or the well.
+    pub body: Box<Labelled<Rail>>,
     /// Its `why` and `when`.
     pub entry: Entry,
     /// The call.
@@ -939,6 +955,8 @@ pub mod kinds {
         Resistors,
         /// `capacitors(...)`.
         Capacitors,
+        /// `diodes(...)`.
+        Diodes,
         /// `cells(...)`.
         Cells,
         /// `rail(...)`.
@@ -965,6 +983,7 @@ pub mod kinds {
                 Kind::Row => "row",
                 Kind::Resistors => "resistors",
                 Kind::Capacitors => "capacitors",
+                Kind::Diodes => "diodes",
                 Kind::Cells => "cells",
                 Kind::Rail => "rail",
                 Kind::Track => "track",
@@ -1026,10 +1045,10 @@ pub mod kinds {
         Column, "Column", [Column]);
     ref_kind!(
         /// What `left_end`, `right_end`, `clear` and the gaps name.
-        Band, "Band", [Row, Resistors, Capacitors, Cells, Rail]);
+        Band, "Band", [Row, Resistors, Capacitors, Diodes, Cells, Rail]);
     ref_kind!(
         /// What `within` names.
-        Line, "Line", [Row, Resistors, Capacitors, Cells, Rail, Track]);
+        Line, "Line", [Row, Resistors, Capacitors, Diodes, Cells, Rail, Track]);
     ref_kind!(
         /// What `left_of` and `above` name.
         Orderable, "Orderable", [Column, Track, Wire, Via]);
@@ -1038,10 +1057,11 @@ pub mod kinds {
         Released, "Via | Join", [Via, Join]);
     ref_kind!(
         /// What the gaps name.
-        GapEnd, "GapEnd", [Row, Resistors, Capacitors, Cells, Rail, Frame]);
+        GapEnd, "GapEnd", [Row, Resistors, Capacitors, Diodes, Cells, Rail, Frame]);
     ref_kind!(
         /// Whose contacts `contacts` and `contact_set` name.
-        Contacted, "Row | Resistors | Capacitors | Cells", [Row, Resistors, Capacitors, Cells]);
+        Contacted, "Row | Resistors | Capacitors | Diodes | Cells",
+        [Row, Resistors, Capacitors, Diodes, Cells]);
     ref_kind!(
         /// What `left` and `right` take the halves of.
         Halved, "Row | Cells", [Row, Cells]);

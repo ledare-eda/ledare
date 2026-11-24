@@ -2,8 +2,13 @@
 //! procedural_layout_test.proto's parameters, fixtures/parameters.txtpb or
 //! the fixture's own beside it, on gf180mcuD, with its circuit,
 //! circuits/gf180mcuD.txtpb, a fixture whose name starts with `each_pdk_`
-//! on each PDK, with that PDK's circuit, and a fixture whose name starts
-//! with the prefix of `--cells` on that flag's PDK, with its circuit, the
+//! on each PDK, with that PDK's circuit, a fixture whose name starts with
+//! the prefix of a `--circuit` on each PDK that one names for it, with its
+//! circuit and its parameters, as the diodes' fixtures, `diodes_*`, run on
+//! a block of diodes of each PDK's classes, which every script with
+//! subcells of the PDK's circuit would have to draw, and a fixture whose
+//! name starts with the prefix of `--cells` on that flag's PDK, with its
+//! circuit, the
 //! cells of the blocks that the circuit places, which its rows of cells
 //! place, and its parameters; and compares what comes of each with fixtures_golden.txt:
 //! its outputs as `describe` writes them, or each error rendered at its
@@ -212,6 +217,9 @@ fn main() -> ExitCode {
     // The fixtures of rows of cells: their names' prefix, their PDK, its
     // descriptor, their circuit and the cells that it places.
     let mut cells_flag: Option<(String, String, String, String, Vec<String>, String)> = None;
+    // The fixtures of a circuit of their own: their names' prefix, a PDK
+    // that `--pdk` names, the circuit on it and their parameters.
+    let mut circuits: Vec<(String, String, String, String)> = Vec::new();
     let mut update = false;
     let mut fixtures = Vec::new();
     for arg in std::env::args().skip(1) {
@@ -227,6 +235,18 @@ fn main() -> ExitCode {
                 name.to_string(),
                 descriptor.to_string(),
                 circuit.to_string(),
+            ));
+        } else if let Some(given) = arg.strip_prefix("--circuit=") {
+            let parts: Vec<&str> = given.split(':').collect();
+            let [prefix, name, circuit, parameters] = parts[..] else {
+                eprintln!("--circuit={given}: not --circuit=<prefix>:<pdk>:<circuit>:<parameters>");
+                return ExitCode::from(2);
+            };
+            circuits.push((
+                prefix.to_string(),
+                name.to_string(),
+                circuit.to_string(),
+                parameters.to_string(),
             ));
         } else if let Some(given) = arg.strip_prefix("--cells=") {
             let parts: Vec<&str> = given.split(':').collect();
@@ -258,6 +278,7 @@ fn main() -> ExitCode {
             eprintln!(
                 "usage: fixtures_test --descriptors=PATH --parameters=PATH --golden=PATH \
                  --pdk=NAME:DESCRIPTOR:CIRCUIT... \
+                 [--circuit=PREFIX:NAME:CIRCUIT:PARAMETERS]... \
                  [--cells=PREFIX:NAME:DESCRIPTOR:CIRCUIT:LIBRARY,...:PARAMETERS] [--update] \
                  FIXTURE[:PARAMETERS]..."
             );
@@ -325,6 +346,29 @@ fn main() -> ExitCode {
                 cells.clone(),
             );
             let _ = write!(actual, "\n== {name} on {process}\n{shown}");
+            continue;
+        }
+        let own: Vec<&(String, String, String, String)> = circuits
+            .iter()
+            .filter(|(prefix, ..)| name.starts_with(prefix.as_str()))
+            .collect();
+        if !own.is_empty() {
+            for (_, process, circuit, parameters) in own {
+                let (_, pdk, _) = processes
+                    .iter()
+                    .find(|(n, ..)| n == process)
+                    .unwrap_or_else(|| panic!("--circuit names {process}, which no --pdk does"));
+                let package = Package::decode_from_slice(&read(circuit)).expect("a circuit");
+                let shown = outcome(
+                    name,
+                    &text,
+                    parameters_of(parameters),
+                    package,
+                    pdk.clone(),
+                    Vec::new(),
+                );
+                let _ = write!(actual, "\n== {name} on {process}\n{shown}");
+            }
             continue;
         }
         if name.starts_with(SUBCELLS) {

@@ -127,6 +127,9 @@ message Placed {
   repeated ledare.Mosfet dummies = 7;
   // The rows, where they are, and their gaps, in words.
   string description = 8;
+  // Each diode that a row of a diode drew, once, in the order that they
+  // were drawn.
+  repeated Count diodes = 9;
 }
 
 // What only the caller reads of a row.

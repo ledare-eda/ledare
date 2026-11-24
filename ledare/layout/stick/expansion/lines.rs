@@ -19,13 +19,13 @@ pub type X = (usize, usize);
 pub struct Lines {
     /// Each line, a band or a track, by its frame and its place among its
     /// frame's lines, top to bottom, a row's own tracks around it, and a row
-    /// of cells'; a row of resistors' body at its row's.
+    /// of cells'; a row of resistors' or of a diode's body at its row's.
     pub at: BTreeMap<Id, (usize, usize)>,
     /// Each column's place.
     pub column: BTreeMap<Id, X>,
     /// Each band's ends: the places of its `left_end` and its `right_end`.
     pub ends: BTreeMap<Id, (X, X)>,
-    /// Of a row of resistors' body, the row.
+    /// Of a row of resistors' or of a diode's body, the row.
     pub body: BTreeMap<Id, Id>,
 }
 
@@ -54,6 +54,10 @@ impl Lines {
                         list.extend(&row.below);
                     }
                     Def::Resistors(row) => {
+                        lines.body.insert(row.body, id);
+                        list.push(id);
+                    }
+                    Def::Diodes(row) => {
                         lines.body.insert(row.body, id);
                         list.push(id);
                     }
@@ -95,7 +99,7 @@ impl Lines {
     }
 
     /// Where `line` stands top to bottom: its frame, its place among the
-    /// frame's lines, and 1 for a row of resistors' body, which stands below
+    /// frame's lines, and 1 for a passive row's body, which stands below
     /// its row, else 0; `None` for no line.
     pub fn height(&self, line: Id) -> Option<(usize, usize, usize)> {
         let (f, at) = self.at.get(&line).copied()?;

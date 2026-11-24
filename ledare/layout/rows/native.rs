@@ -1,14 +1,15 @@
 //! The rows placed, none of them routed (rows/native.py's `place` and
 //! `place_frames`, which [`place`] and [`place_frames`] are): rows of
-//! transistors, of taps, of resistors, of a capacitor and of capacitor
-//! units, from the top down, one frame about its axis, or frames side by
-//! side.
+//! transistors, of taps, of resistors, of a capacitor, of capacitor
+//! units and of a diode, from the top down, one frame about its axis, or
+//! frames side by side.
 //!
 //! A row of transistors or taps goes through the stages before it: the
 //! rows' checks, the mirroring, the planning, the building, the stacking,
 //! the rings and the rows' taps. A passive row is one drawing of the
-//! devices' (`passives::resistors`, `passives::capacitor`, or units of
-//! capacitors, [`crate::units`]), centred on the axis, which stacks among
+//! devices' (`passives::resistors`, `passives::capacitor`, units of
+//! capacitors, [`crate::units`], or `passives::diode`), centred on the
+//! axis, which stacks among
 //! them, and a tap row among passive rows alone is a substrate tie, which
 //! spans them. A row of cells (`instances`) is the
 //! cells that its blocks' own layouts drew, side by side, centred on the
@@ -35,7 +36,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use circuit_rust_proto::ledare::Mosfet;
-use devices::passives::{self, Capacitor, Drawing, Resistor};
+use devices::passives::{self, Capacitor, Diode, Drawing, Resistor};
 use devices::{Rect, Shape, mos, primitives};
 use placed::{
     Align, Apart, Edges, Gap, MatchedGroup, MatchedMember, PlacedChannels, Reach, StepReach,
@@ -46,9 +47,9 @@ use tech::{LeastRows, Tech};
 
 use crate::checking::{self, Devices, Problem};
 use crate::declarations::{
-    CapacitorUnits, Capacitors, CellRow, Instances, Meet, Resistors, Taps, capacitor_units_repr,
-    capacitors_repr, instances_repr, located, meet_repr, resistor_images, resistors_repr,
-    unit_count, unit_turn,
+    CapacitorUnits, Capacitors, CellRow, Diodes, Instances, Meet, Resistors, Taps,
+    capacitor_units_repr, capacitors_repr, diodes_repr, instances_repr, located, meet_repr,
+    one_diode, resistor_images, resistors_repr, unit_count, unit_turn,
 };
 use crate::instances::{self as cells, Children, Named, Pairs};
 use crate::planning::{self, MosRow};
@@ -58,7 +59,7 @@ use crate::text::{Value, set_order, tuple};
 use crate::{Error, Result, building, mirroring, rings, seams, units};
 
 /// A native row's declaration: transistors or taps, resistors, a
-/// capacitor, capacitor units, a row of cells, or any other item given
+/// capacitor, capacitor units, a diode, a row of cells, or any other item given
 /// among the rows, by the name that it has, which placement refuses
 /// (native.py's `Native`).
 #[derive(Clone, Debug, PartialEq)]
@@ -67,6 +68,7 @@ pub enum Native {
     Resistors(Resistors),
     Capacitors(Capacitors),
     CapacitorUnits(CapacitorUnits),
+    Diodes(Diodes),
     Instances(Instances),
     Other(Value),
 }
@@ -80,6 +82,7 @@ impl Native {
             Native::Resistors(r) => r.name.clone(),
             Native::Capacitors(c) => c.name.clone(),
             Native::CapacitorUnits(u) => u.name.clone(),
+            Native::Diodes(d) => d.name.clone(),
             Native::Instances(i) => i.name.clone(),
             Native::Other(name) => name.clone(),
         }
@@ -100,6 +103,7 @@ impl Native {
             Native::Resistors(r) => Some(r.names()),
             Native::Capacitors(c) => Some(c.names.clone()),
             Native::CapacitorUnits(u) => Some(u.names()),
+            Native::Diodes(d) => Some(d.names.clone()),
             _ => None,
         }
     }
@@ -112,6 +116,7 @@ impl Native {
             Native::Resistors(_)
                 | Native::Capacitors(_)
                 | Native::CapacitorUnits(_)
+                | Native::Diodes(_)
                 | Native::Instances(_)
         )
     }
@@ -125,6 +130,7 @@ impl Native {
             Native::Resistors(r) => r.source.as_deref(),
             Native::Capacitors(c) => c.source.as_deref(),
             Native::CapacitorUnits(u) => u.source.as_deref(),
+            Native::Diodes(d) => d.source.as_deref(),
             Native::Instances(i) => i.source.as_deref(),
             Native::Other(_) => None,
         }
@@ -137,6 +143,7 @@ impl Native {
             Native::Resistors(r) => resistors_repr(r),
             Native::Capacitors(c) => capacitors_repr(c),
             Native::CapacitorUnits(u) => capacitor_units_repr(u),
+            Native::Diodes(d) => diodes_repr(d),
             Native::Instances(i) => instances_repr(i),
             Native::Other(value) => value.repr(),
         }
@@ -204,7 +211,8 @@ pub struct Frame {
 
 /// What the placement reads beside the declarations: the PDK's rules and
 /// the rows' figures that the layout keeps at the PDK's least; the
-/// schematic's MOSFETs, PDK resistors and PDK capacitors, by name; its
+/// schematic's MOSFETs, PDK resistors, PDK capacitors and PDK diodes, by
+/// name; its
 /// instances, the cells of their blocks and the modules of those; its
 /// devices whose cuts the rows enclose as a matched device's; its matched
 /// groups that ask for the same current direction; and the nets that keep
@@ -218,6 +226,7 @@ pub struct Given<'a> {
     pub grounds: &'a checking::Grounds,
     pub resistors: &'a BTreeMap<String, Resistor>,
     pub capacitors: &'a BTreeMap<String, Capacitor>,
+    pub diodes: &'a BTreeMap<String, Diode>,
     /// What rows of cells place (`instances::Children`).
     pub children: Children<'a>,
     pub matched: &'a BTreeSet<String>,
@@ -553,6 +562,8 @@ pub struct Placement {
     pub stated_words: Vec<String>,
     pub strips: ByName<i64>,
     pub plates: ByName<i64>,
+    /// Each diode drawn, once.
+    pub diodes: ByName<i64>,
     pub object_spaces: ByName<Vec<(String, i64)>>,
     /// A row of cells' bound's spaces between a layer that its cells draw
     /// and a layer of the routing, `(layer, other, nm)`, where the seam asks
@@ -1277,6 +1288,75 @@ fn capacitor_row(given: &Given<'_>, declaration: &Capacitors) -> Placing<(Drawin
     Ok((drawn, rules.bottom.clone()))
 }
 
+/// A row's diode as `Layout.diode` draws one (`passives::diode`), its
+/// diffusion's middle on the axis, the terminal that its tap ties, its
+/// body (`passives::diode_body`), the row's rail, and its other terminal's
+/// "m1" at least a via's pad either way, as a row of resistors' terminals
+/// are ([`resistor_row`]); its refusals after the row's source and code.
+fn diode_row(given: &Given<'_>, declaration: &Diodes) -> Placing<Drawing> {
+    let tech = given.tech;
+    let code = located(&declaration.source, &diodes_repr(declaration));
+    let [device] = declaration.names.as_slice() else {
+        return refused(format!(
+            "{code}: {}",
+            one_diode(&declaration.names)
+                .err()
+                .map_or_else(String::new, |w| w.0)
+        ));
+    };
+    let Some(found) = given.diodes.get(device) else {
+        return refused(format!("{code}: {device} is no diode of the schematic"));
+    };
+    let own = |e: devices::Error| -> Failure {
+        match e {
+            devices::Error::Passives(words) => {
+                Failure::Error(Error::Rows(format!("{code}: {words}")))
+            }
+            e => e.into(),
+        }
+    };
+    let drawing = passives::diode(tech, given.least, device, found).map_err(own)?;
+    let body = passives::diode_body(tech, &found.cell)
+        .ok_or_else(|| Failure::Raised("StopIteration", String::new()))?;
+    let drawing = Drawing {
+        terminals: drawing
+            .terminals
+            .into_iter()
+            .map(|t| passives::Terminal {
+                name: if t.name == body {
+                    "body".to_string()
+                } else {
+                    t.name
+                },
+                ..t
+            })
+            .collect(),
+        ..drawing
+    };
+    let drawing = passives::with_matched_heads(tech, drawing, true)?;
+    let diffusion = devices::bounding(
+        drawing
+            .shapes
+            .iter()
+            .filter(|s| s.layer == "diff")
+            .map(|s| s.rect),
+    )?;
+    let dx = -tech.snap_down(devices::floor(diffusion.x0 + diffusion.x1, 2)?)?;
+    Ok(Drawing {
+        shapes: drawing.shapes.iter().map(|s| moved(s, dx, 0)).collect(),
+        terminals: drawing
+            .terminals
+            .iter()
+            .map(|t| passives::Terminal {
+                shape: moved(&t.shape, dx, 0),
+                ..t.clone()
+            })
+            .collect(),
+        turnable: drawing.turnable,
+        clearance: drawing.clearance,
+    })
+}
+
 /// A row of capacitor units drawn (`units::drawn`), each leg at the least
 /// length that the PDK allows, and its bottom plates' layer; its refusals
 /// after the row's source and code.
@@ -1386,8 +1466,8 @@ fn spacing_shapes(shapes: &[Shape]) -> Vec<spacing::Shape<'_>> {
         .collect()
 }
 
-/// A placed passive row, its terminals and a resistor row's tap's rail
-/// named as a row's contacts are, its bound its conductors and cuts
+/// A placed passive row, its terminals and a resistor row's or a diode
+/// row's tap's rail named as a row's contacts are, its bound its conductors and cuts
 /// (native.py's `_passive_row`).
 fn passive_row(
     tech: &Tech,
@@ -2475,6 +2555,10 @@ fn place_frame(
                 drawings.push((r.name(), resistor_row(given, declaration)?));
                 continue;
             }
+            Native::Diodes(declaration) => {
+                drawings.push((r.name(), diode_row(given, declaration)?));
+                continue;
+            }
             Native::Capacitors(declaration) => capacitor_row(given, declaration)?,
             Native::CapacitorUnits(declaration) => units_row(given, declaration)?,
             _ => continue,
@@ -2925,6 +3009,7 @@ fn place_frame(
     }
     let mut strips: ByName<i64> = ByName::default();
     let mut plates: ByName<i64> = ByName::default();
+    let mut diodes: ByName<i64> = ByName::default();
     for r in &passive {
         match r {
             Native::Resistors(d) => {
@@ -2942,6 +3027,11 @@ fn place_frame(
                     let had = plates.get(&n).copied().unwrap_or(0);
                     let drawn = i64::try_from(unit_count(d, &n)).expect("units within 64 bits");
                     plates.insert(&n, had + drawn);
+                }
+            }
+            Native::Diodes(d) => {
+                for n in &d.names {
+                    diodes.insert(n, 1);
                 }
             }
             _ => {}
@@ -3028,6 +3118,7 @@ fn place_frame(
         stated_words,
         strips,
         plates,
+        diodes,
         object_spaces,
         object_crosses: records.object_crosses,
         object_cells: records.object_cells,
@@ -4028,6 +4119,7 @@ fn merged(
     let mut owners = ByShape::default();
     let mut strips = ByName::default();
     let mut plates = ByName::default();
+    let mut diodes = ByName::default();
     let mut object_spaces = ByName::default();
     let mut object_crosses = ByName::default();
     let mut object_cells = ByName::default();
@@ -4051,6 +4143,7 @@ fn merged(
         owners.update(&native.owners);
         strips.update(&native.strips);
         plates.update(&native.plates);
+        diodes.update(&native.diodes);
         object_spaces.update(&native.object_spaces);
         object_crosses.update(&native.object_crosses);
         object_cells.update(&native.object_cells);
@@ -4131,6 +4224,7 @@ fn merged(
             .collect(),
         strips,
         plates,
+        diodes,
         object_spaces,
         object_crosses,
         object_cells,

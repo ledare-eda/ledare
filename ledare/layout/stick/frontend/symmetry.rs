@@ -298,10 +298,15 @@ fn points<'a>(ix: &'a Index<'a>, facts: &'a Facts) -> Points<'a> {
                 Def::Row(row) => (&row.pattern, &["d", "s"], row.dummies),
                 Def::Resistors(r) => (&r.pattern, &["a", "b"], 0),
                 Def::Capacitors(c) => (&c.pattern, &["a", "b"], 0),
+                Def::Diodes(d) => (&d.pattern, &["a", "c"], 0),
                 Def::Cells(c) => (&c.pattern, &[], 0),
                 _ => continue,
             };
             let row = matches!(v.thing(line).def, Def::Row(_));
+            // A diode's terminal in the substrate or the well is its row's
+            // body, its tap's rail, and no contact of the row's: that
+            // terminal alone, whatever net its other terminal is on.
+            let diode = matches!(v.thing(line).def, Def::Diodes(_));
             let cells = matches!(v.thing(line).def, Def::Cells(_));
             let halves: Vec<Option<Half>> = if pattern.right.is_some() {
                 vec![Some(Half::Left), Some(Half::Right)]
@@ -314,8 +319,11 @@ fn points<'a>(ix: &'a Index<'a>, facts: &'a Facts) -> Points<'a> {
                     let Some(d) = facts.devices.get(device.as_str()).map(|d| &d.terminals) else {
                         continue;
                     };
+                    let body = if diode { facts.body(device) } else { None };
                     for t in contacts {
-                        if let Some(net) = d.get(*t) {
+                        if Some(*t) != body
+                            && let Some(net) = d.get(*t)
+                        {
                             sets.insert((net.clone(), false));
                         }
                     }

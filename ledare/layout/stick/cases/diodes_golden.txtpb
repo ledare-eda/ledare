@@ -1,0 +1,20 @@
+# proto-file: ledare/layout/golden.proto
+# proto-message: ledare.GoldenFile
+#
+# Golden hashes of what layout code draws, an entry per line: the
+# SHA-256 of the whole drawing and its pins, shapes and other data,
+# facts about it,
+# and the SHA-256 of its rows' description; or why it can't be
+# drawn. Written by
+#   //ledare/layout/stick/cases:diodes_golden_test
+# After a change to what layout code draws, update every golden
+# file with
+#   bazel run //ledare/layout:golden_update
+# See "Changing what layout code draws" in docs/layout.md.
+
+entries { name: "gf180mcuD alone" drawn { sha256: "0cdabdfffeead42bf37d70fb1468d69d123b0070d395826f9e71718131d23195" shapes: 38 pins: 2 cells: 1 bbox { x0: -0.73 y0: -1.0 x1: 0.73 y1: 1.23 } description_sha256: "9e8dfca8cbff954865a51e5b9f37e84ad1010d4e6ec2aaa1e24a5e925b833fe0" pins_sha256: "2450cf2aac18e2c2791aee44c418ffaaa368e2e3904b45ebe75b4bc2f765f573" shapes_sha256: "09a1497f63f52b06bb55416c262aa6a784e3b41d2e7c2bec46d4f58c1e44f88e" other_sha256: "1d7be08e65eae7d787352481389d5b1c98619623b9a067fd35fd12923d5339b8" } }
+entries { name: "gf180mcuD both" drawn { sha256: "99e7fdb51407cb86b4f565f24c22b02cfa1b389f7a35c2b060dd6cea1f5be098" shapes: 76 pins: 3 cells: 1 bbox { x0: -0.93 y0: -1.0 x1: 1.095 y1: 5.06 } description_sha256: "f70c20c90631c189c258082d074fdd2fee1c129e5d26aed7a20c44f9bdad980e" pins_sha256: "47d5e8634e4f891ddeb2693ac0518e5969c514e251d2f2836dfdc8ea5b3acb1c" shapes_sha256: "71495b9f3633ed1f7cb6589842eb3480978c372cb33d8f69cb06e4157ac78e42" other_sha256: "bcf36d4cc424c1035cd131bb045b670ee97187028dca9a6289346dcc3e11fce1" } }
+entries { name: "gf180mcuD among" drawn { sha256: "589a78fe462ae91d04297e5ab217f42f332c24217f586b91cf833613ac24c087" shapes: 176 pins: 3 cells: 1 bbox { x0: -1.985 y0: -1.0 x1: 1.21 y1: 5.67 } description_sha256: "bc57757cbea5a13c11d490f6210a9558f6217f8823c3facfef27622a13dedca9" pins_sha256: "79a5f136777c487c7e815ac4b08c12fef5293b0282e3e05017eb42734db8df7b" shapes_sha256: "275c0f7c9bd742ce9e81c177819963d83de68f06c63e71bce2bc6934bf10397b" other_sha256: "7585b6cddb49a5720373b43a0e29b30b3150a44094efc121a0135bf7ccc1ee64" } }
+entries { name: "sky130A alone" drawn { sha256: "16f22ba32ff11374b676ad29293df014b229b8300c5719db76ac52fde630fcfc" shapes: 48 pins: 2 cells: 1 bbox { x0: -1.065 y0: -0.565 x1: 1.065 y1: 1.565 } description_sha256: "99009e4ef9b8925f3818dbf75afc21cf99e6fd740bf4e5df80401e9bc0e4b9b3" pins_sha256: "cd81d76757d0a1151b4b57aec63779e436dba18fd0871cab6869368b89fec89d" shapes_sha256: "fd2ee0c71a2fb59c66ef4ea99029dd6e4acba8bea360c743367bbcfe1a95e44b" other_sha256: "1e30e69e5a4bd9ec8150e648e630b01c6bdf9af8d773b6bb7a768ab3f455d20d" } }
+entries { name: "sky130A both" drawn { sha256: "37505ad104a91820e51d3fc61070440fc3941ee7398cc05775bdbc4657d83fae" shapes: 86 pins: 3 cells: 1 bbox { x0: -1.065 y0: -0.565 x1: 1.28 y1: 4.635 } description_sha256: "f3494633a8e61b99b9550c5f8f18d84c5264b6b2a9752fe6f3c6d9927d68884b" pins_sha256: "68c0181aa892fa8b9c70f57cac54a23c4fb76f7bdfa1b09c547244c3afd4d2c9" shapes_sha256: "15765f9c5a1186ce289061fdc5e240d5bd5e66fd405adfcb533f073b7cd95e70" other_sha256: "cbd8f94b624673d835a2dd328603d06238e1d34d225245f76d63a164855f3adb" } }
+entries { name: "sky130A among" drawn { sha256: "3db77bb1800b19b76763c17700c03af47c0f8d3047122db28f38cf585628287a" shapes: 140 pins: 3 cells: 1 bbox { x0: -1.28 y0: -0.72 x1: 1.065 y1: 4.855 } description_sha256: "3083fb8d3b59b42178c474c82f624c7a2f732f13a644c627823a1dfaed52f076" pins_sha256: "17576f1bd0172c43bc0b7ca48612f33df74288855b50733c9c438eccb0cee83e" shapes_sha256: "f36e17ed5166aebb84150f8e9b9a19ce936a4ef66621ff7b3849beb340714e02" other_sha256: "3b0da21504b0307f1d298d7136c155c8bf6bdc4e9c149de6649e5cacf9e550d4" } }

@@ -813,6 +813,58 @@ ledare_block(
     deps = [":drawn_py_pb2"],
 )
 
+# Ledare's fixture of a script's row of a diode (diode_row.stk.star;
+# procedural_layouts.md, "The rows"): an N+ diode in a row of its own, its
+# contact landed up to m3 and taken to the cell's top edge, its tap's rail
+# its body, each the block's pin, drawn through the build's actions, the
+# host's and the drawing's, which lower and finish it, and checked by its
+# DRC and LVS on each PDK (decisions/routing.md, "A row of a diode is drawn
+# as `Layout.diode` draws one, ...").
+ledare_block(
+    name = "diode_row",
+    srcs = [
+        "diode_row.py",
+    ],
+    exceptions = "exceptions.txtpb",
+    generator = "diode_row:diode_row",
+    layout = "diode_row.stk.star",
+    parameters_files = {
+        "gf180mcuD": "parameters/gf180mcuD.txtpb",
+        "sky130A": "parameters/sky130A.txtpb",
+    },
+    spec = spec_of_data(
+        bench = "drawn.bench",
+        descriptors = ":drawn_descriptors",
+        parameters_type = "ledare.tests.script_layout_test.DrawnParameters",
+        requirements_type = "ledare.NoRequirements",
+        spec = "diode_row.spec",
+        types = [],
+    ),
+    deps = [":drawn_py_pb2"],
+)
+
+# Where diode_row's build drew its pins, on each PDK (diode_row_test.py):
+# bias on m3 at the cell's top edge, over the diode's contact, and vss its
+# tap's rail on m1, the cell's pins its ports alone. Small: it reads the
+# build's outputs.
+py_test(
+    name = "diode_row_test",
+    size = "small",
+    srcs = ["diode_row_test.py"],
+    args = [
+        "--cells=%s|$(rlocationpath :diode_row_%s_cells.binpb)" % (pdk, pdk)
+        for pdk in ("gf180mcuD", "sky130A")
+    ],
+    data = [
+        ":diode_row_%s_cells.binpb" % pdk
+        for pdk in ("gf180mcuD", "sky130A")
+    ],
+    deps = [
+        "//ledare/layout:cell_py_pb2",
+        "@rules_python//python/runfiles",
+    ],
+)
+
 # Ledare's fixture of a script's subcells that are calls of functions with
 # arguments (sliced.stk.star; procedural_layouts.md, "Subcells"): three
 # transistors, each drawn by `unit(i)`, Mi over its tap, placed by
@@ -928,7 +980,7 @@ ledare_block(
             "sky130A",
         ],
     )
-    for block in ("cut_across", "drawn_cut", "drawn_nested", "drawn_nested_flat", "drawn_turned", "paired_list", "quarter", "sliced", "sliced_row")
+    for block in ("cut_across", "diode_row", "drawn_cut", "drawn_nested", "drawn_nested_flat", "drawn_turned", "paired_list", "quarter", "sliced", "sliced_row")
 ]
 
 [
@@ -950,7 +1002,7 @@ ledare_block(
             "@rules_python//python/runfiles",
         ],
     )
-    for block in ("cut_across", "drawn_cut", "drawn_nested", "drawn_nested_flat", "drawn_turned", "paired_list", "quarter", "sliced", "sliced_row")
+    for block in ("cut_across", "diode_row", "drawn_cut", "drawn_nested", "drawn_nested_flat", "drawn_turned", "paired_list", "quarter", "sliced", "sliced_row")
 ]
 
 # What drawn_nested's `name` returns of its script: its depth of 2, which

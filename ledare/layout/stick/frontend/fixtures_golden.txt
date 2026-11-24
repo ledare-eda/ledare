@@ -40,7 +40,7 @@ f += 1
 ^^^^^^
 
 == bare_name_at_a_definition.stk
-bare_name_at_a_definition.stk:11:17: a bare name at a definition position: `rows` takes `row(...)`, `resistors(...)`, `capacitors(...)`, `cells(...)`, `rail(...)` or `track(...)`, and `vss` would be a thing defined elsewhere
+bare_name_at_a_definition.stk:11:17: a bare name at a definition position: `rows` takes `row(...)`, `resistors(...)`, `capacitors(...)`, `diodes(...)`, `cells(...)`, `rail(...)` or `track(...)`, and `vss` would be a thing defined elsewhere
                 vss,
                 ^^^
 bare_name_at_a_definition.stk:16:9: a bare name at a definition position: `statements` takes `spacing(...)`, `least_spaces(...)`, `no_end_pads(...)`, `clear(...)`, `same_metal(...)`, `width(...)`, `shield(...)`, `allow_unrelated_conductors(...)`, `abut(...)`, `pins_at(...)`, `leave_open(...)`, `require(...)`, `single_cuts(...)`, `left_of(...)`, `above(...)`, `least_gap(...)`, `exact_gap(...)`, `most_gap(...)`, `cut_choices(...)`, `meet(...)`, `pass_through(...)` or `exclude_fill(...)`, and `top` would be a thing defined elsewhere
@@ -102,6 +102,26 @@ cells_statements_refused.stk:24:22: `exclude_fill`'s `rows` is a reference, a na
 comment.stk:1:18: a comment: a stick diagram has none, as the formatter couldn't keep it in place; a note is a `why`, which stays with its entry, or a docstring, the file's or a subcell's
 x = p().doubled  # a note
                  ^^^^^^^^
+
+== diodes.stk
+reads, and prints back to itself
+
+== diodes_refused.stk
+diodes_refused.stk:5:33: `guard_body` is bound nowhere: no label names a Band
+                left_end(guard, guard_body, other),
+                                ^^^^^^^^^^
+diodes_refused.stk:6:34: `guard_body` is bound nowhere: no label names a Band
+                right_end(guard, guard_body, other),
+                                 ^^^^^^^^^^
+diodes_refused.stk:9:66: unknown keyword: `diodes` has no `turned`
+                guard := diodes("D1", guard_body := rail("vss"), turned = ["D1"]),
+                                                                 ^^^^^^^^^^^^^^^
+diodes_refused.stk:10:39: `track(...)` can't stand here: `diodes`' `body` takes `rail(...)`
+                other := diodes("D2", track()),
+                                      ^^^^^^^
+diodes_refused.stk:11:52: `guard` is a diodes, and this position takes a Row | Cells
+                t := track(wire("g", contacts(left(guard), "g"))),
+                                                   ^^^^^
 
 == ends_when.stk
 reads, and prints back to itself
@@ -843,7 +863,7 @@ subcell_calls.stk:44:32: `once(...)` takes arguments: a subcell takes none, `cel
 subcell_calls.stk:44:44: `once` is a subcell: a formula names formulas, and a row of cells calls a subcell, `cells(once())`
                 e := cells(once(1), when = once),
                                            ^^^^
-subcell_calls.stk:47:37: `once` is a subcell, and this position takes a reference to a Row | Resistors | Capacitors | Cells: name the row of cells that calls it by its label
+subcell_calls.stk:47:37: `once` is a subcell, and this position takes a reference to a Row | Resistors | Capacitors | Diodes | Cells: name the row of cells that calls it by its label
                 strap("y", contacts(once, "y")),
                                     ^^^^
 
@@ -928,7 +948,7 @@ subcell_scopes.stk:11:5: the formula `clash` is used nowhere
 subcell_scopes.stk:22:21: `clash` is bound as a formula, and labels share one namespace with formulas
                     clash := rail("vss", c),
                     ^^^^^
-subcell_scopes.stk:26:41: `m_block` is bound nowhere: no label names a Row | Resistors | Capacitors | Cells
+subcell_scopes.stk:26:41: `m_block` is bound nowhere: no label names a Row | Resistors | Capacitors | Diodes | Cells
                     strap("a", contacts(m_block, "a")),
                                         ^^^^^^^
 subcell_scopes.stk:41:17: `stage` is a subcell's name, and the block's labels share one namespace with its subcells and formulas
@@ -1150,7 +1170,7 @@ when_not_switches.stk:14:51: `missing` is bound nowhere
                                                   ^^^^^^^
 
 == word_out_of_place.stk
-word_out_of_place.stk:11:22: `column(...)` can't stand here: `rows` takes `row(...)`, `resistors(...)`, `capacitors(...)`, `cells(...)`, `rail(...)` or `track(...)`
+word_out_of_place.stk:11:22: `column(...)` can't stand here: `rows` takes `row(...)`, `resistors(...)`, `capacitors(...)`, `diodes(...)`, `cells(...)`, `rail(...)` or `track(...)`
                 c := column("vss"),
                      ^^^^^^^^^^^^^
 word_out_of_place.stk:14:17: `wire(...)` can't stand here: `straps` takes `strap(...)`

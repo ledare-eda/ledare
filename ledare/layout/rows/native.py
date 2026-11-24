@@ -1,16 +1,18 @@
 """Native row placement for authored routing: the rows placed, none of them routed.
 
 The rows are rows of transistors (`row`), of taps (`tap`), of resistors
-(`resistors`), of a capacitor (`capacitors`) and of capacitor units
-(`capacitor_units`), from the top down. A resistor row, a capacitor row
-and a row of units are passive rows: one drawing, of matched resistors
-(`passives.resistors`), of a MIM capacitor (`passives.capacitor`) or of
-units of MIM capacitors, each on a bottom plate of its own with a leg
-(rows/units.rs), centred on the axis, which stacks among the other rows by
-the rules between their shapes and its drawing's clearance, a
+(`resistors`), of a capacitor (`capacitors`), of capacitor units
+(`capacitor_units`) and of a diode (`Diodes`, which a stick diagram's and
+a script's `diodes` declare), from the top down. A resistor row, a
+capacitor row, a row of units and a diode row are passive rows: one
+drawing, of matched resistors (`passives.resistors`), of a MIM capacitor
+(`passives.capacitor`), of units of MIM capacitors, each on a bottom plate
+of its own with a leg (rows/units.rs), or of a diode with its own tap
+(`passives.diode`), centred on the axis, which stacks among the other rows
+by the rules between their shapes and its drawing's clearance, a
 capacitor's on its bottom plate's layer
 (rows/stacking.rs's `native_offsets`); its terminals, and a resistor row's
-tap's rail, are named contacts as a row's are. Tap rows among passive rows
+or a diode row's tap's rail, are named contacts as a row's are. Tap rows among passive rows
 alone, or rows of cells, are substrate ties, which span them.
 
 A row of cells (`instances`) places the schematic's instances as the
@@ -305,6 +307,36 @@ def capacitor_units(
 
 
 @dataclass(frozen=True, repr=False)
+class Diodes(_Statement):
+    """A row of one of the schematic's PDK diodes, as a stick diagram's and
+    a script's `diodes` writes it (declarations.proto's `Diodes`), and
+    where it was written (`source`): ``names``, the diode, one. It is
+    drawn as `Layout.diode` draws one (`passives.diode`): its diffusion,
+    its middle on the axis, its terminal on "m1" over its contacts, at
+    least a via's pad either way, and below it a tap of the other implant,
+    in a ring of it where the PDK's descriptor says so, whose "m1" rail is
+    the row's ``rail``, the diode's terminal in the substrate or the
+    n-well, a of an N+ diode and c of a P+ one. Python's layouts declare
+    none (decisions/routing.md, "A row of a diode is drawn as
+    `Layout.diode` draws one, ..."). A row that isn't one is a
+    RowsError."""
+
+    names: tuple[str, ...]
+    name: str
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        crate.check_diodes(self)
+
+    def images(self) -> dict[str, str]:
+        """None: a row of one diode has no axis."""
+        return {}
+
+    def __repr__(self) -> str:
+        return crate.diodes_code(self)
+
+
+@dataclass(frozen=True, repr=False)
 class Instances(_Statement):
     """A row of cells (Stick's `cells`): the schematic's instances, each
     placed as the cell that its block's own layout drew, which the rows'
@@ -412,12 +444,14 @@ def instances(
 
 
 # A native row's declaration: transistors, taps, resistors, a capacitor,
-# capacitor units or cells.
-Native = Transistors | Taps | Resistors | Capacitors | CapacitorUnits | Instances
+# capacitor units, a diode or cells.
+Native = (
+    Transistors | Taps | Resistors | Capacitors | CapacitorUnits | Diodes | Instances
+)
 
 # A passive row's declaration, which native placement draws as one drawing
 # (`passives.Drawing`) and stacks among the rows.
-PassiveRow = Resistors | Capacitors | CapacitorUnits
+PassiveRow = Resistors | Capacitors | CapacitorUnits | Diodes
 
 
 @dataclass(frozen=True)
@@ -570,8 +604,9 @@ class NativeRow:
     ``offset`` is how far up the row was moved from its own coordinates,
     which every shape, contact and bound of the row moves with. A passive
     row's contacts are its devices' terminals a and b (``terminal``); a
-    resistor row's ``rail`` is its tap's, their body terminal, and a
-    capacitor row has none. A row of cells' contacts are its cells' pins,
+    resistor row's ``rail`` is its tap's, their body terminal, a diode
+    row's is its tap's, the diode's terminal in the substrate or the well,
+    its other terminal its one contact, and a capacitor row has none. A row of cells' contacts are its cells' pins,
     ``<row>.<instance>.<port>`` (``.<k>`` after it where a port has
     several), each a ``rail`` where it spans its cell from edge to edge and
     else a ``terminal``; it has no ``rail`` of its own, and its
@@ -747,9 +782,9 @@ class NativeRows:
     input, by name, kept for placing legacy declarations again. New
     declarations carry their rail heights in `Taps.rail_width`.
     ``fingers`` are each transistor's fingers drawn, ``strips`` each
-    resistor's strips (its multiplier) and ``plates`` each capacitor's top
+    resistor's strips (its multiplier), ``plates`` each capacitor's top
     plates (its multiplier, the units that rows of units draw of it,
-    together). ``object_spaces`` gives a capacitor row's, or a row of
+    together) and ``diodes`` each diode drawn, once. ``object_spaces`` gives a capacitor row's, or a row of
     units', bound the space that other shapes on its bottom plate's layer
     keep from
     it, its drawing's clearance (the capacitor rules' ``space_nm``), which
@@ -834,6 +869,8 @@ class NativeRows:
     # `Rows.placed_channels`).
     matched_groups: tuple[MatchedGroup, ...] = ()
     placed_channels: tuple[PlacedChannels, ...] = ()
+    # Each diode that a row of a diode drew, once.
+    diodes: Mapping[str, int] = MappingProxyType({})
 
     @property
     def matched(self) -> frozenset[str]:
@@ -948,7 +985,15 @@ def tap_width(tech: Tech, declaration: Taps) -> int:
 # Python's classes of the declarations, of which the extension writes a
 # request's.
 _REQUESTS = _placement.Requests(
-    Taps, Transistors, Resistors, Capacitors, CapacitorUnits, Instances, Frame, AtLeast
+    Taps,
+    Transistors,
+    Resistors,
+    Capacitors,
+    CapacitorUnits,
+    Diodes,
+    Instances,
+    Frame,
+    AtLeast,
 )
 
 
@@ -1316,6 +1361,7 @@ def _view(
             PlacedChannels(c.instance, c.row, tuple(_rect(r) for r in c.channels))
             for c in rows.placed_channels
         ),
+        diodes=MappingProxyType({c.name: c.count for c in found.diodes}),
     )
 
 

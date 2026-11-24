@@ -732,6 +732,57 @@ declarations.stk:16:47: rail_width is 0; a rail's width is a positive whole numb
 == defaults.stk
 passes on: gf180mcuD, sky130A
 
+== diodes_body_contacts.stk
+passes on: 
+diodes_body_contacts.stk:13:30: `guard` has no contact of "vss" (in gf180mcuD, sky130A)
+                strap("vss", contacts(guard, "vss"), vss_col),
+                             ^^^^^^^^^^^^^^^^^^^^^^
+
+== diodes_passes.stk
+passes on: gf180mcuD, sky130A
+
+== diodes_refused.stk
+passes on: 
+diodes_refused.stk:33:58: a row of a diode's body is the row's own tap, which it draws on its diode's terminal in the substrate or the well, "vss", as the schematic gives it: write the rail on "vss", not "g" (in gf180mcuD, sky130A)
+                wrong := diodes("D1", wrong_body := rail("g")),
+                                                         ^^^
+diodes_refused.stk:34:33: a row of a diode's pattern "D2 | D3": its pattern holds '|'; a row draws one diode, so it has no axis or marks (in gf180mcuD, sky130A)
+                twice := diodes("D2 | D3", twice_body := rail("w")),
+                                ^^^^^^^^^
+diodes_refused.stk:35:32: "R1" in a row of a diode's pattern "R1" is a resistor, where the row's devices are one diode (in gf180mcuD, sky130A)
+                kind := diodes("R1", kind_body := rail("vss")),
+                               ^^^^
+diodes_refused.stk:38:61: a row of a diode's body is the row's own tap, which takes no `contact_rows`: it takes joins, `cuts`, `to` and `pin` as any rail does (in gf180mcuD, sky130A)
+                    opts_body := rail("vss", contact_rows = 2, width = 900, ring = top),
+                                                            ^
+diodes_refused.stk:38:72: a row of a diode's body is the row's own tap, which takes no `width`: it takes joins, `cuts`, `to` and `pin` as any rail does (in gf180mcuD, sky130A)
+                    opts_body := rail("vss", contact_rows = 2, width = 900, ring = top),
+                                                                       ^^^
+diodes_refused.stk:38:84: a row of a diode's body is the row's own tap, which takes no `ring`: it takes joins, `cuts`, `to` and `pin` as any rail does (in gf180mcuD, sky130A)
+                    opts_body := rail("vss", contact_rows = 2, width = 900, ring = top),
+                                                                                   ^^^
+diodes_refused.stk:40:46: `opts_body` is a row of a diode's body, its own tap, which tops no ring: a ring's rails are rows of taps (in gf180mcuD, sky130A)
+                bottom := rail("vss", ring = opts_body),
+                                             ^^^^^^^^^
+
+== diodes_shared_net.stk
+passes on: gf180mcuD, sky130A
+listed: diodes_shared_net.stk:11:17: `well`'s contacts of "g" has no image under the symmetry statement at line 19 that compares it (in gf180mcuD, sky130A)
+                well := diodes("D2", well_body := rail("w", pin = True)),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+listed: diodes_shared_net.stk:12:17: `shared`'s contacts of "vss" has no image under the symmetry statement at line 19 that compares it (in gf180mcuD, sky130A)
+                shared := diodes("D4", shared_body := rail("vss", vss_col)),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+listed: diodes_shared_net.stk:12:67: "vss" at `vss_col` on `shared_body` has no image under the symmetry statement at line 19 that compares it (in gf180mcuD, sky130A)
+                shared := diodes("D4", shared_body := rail("vss", vss_col)),
+                                                                  ^^^^^^^
+listed: diodes_shared_net.stk:15:50: "g" at `g_col` on `well` has no image under the symmetry statement at line 19 that compares it (in gf180mcuD, sky130A)
+                strap("g", [contacts(well, "g"), g_col]),
+                                                 ^^^^^
+listed: diodes_shared_net.stk:16:55: "vss" at `vss_col` on `shared` has no image under the symmetry statement at line 19 that compares it (in gf180mcuD, sky130A)
+                strap("vss", contacts(shared, "vss"), vss_col),
+                                                      ^^^^^^^
+
 == drawable_columns.stk
 passes on: 
 drawable_columns.stk:6:17: `lone` joins nothing: no wire, rail or strap lists it, and such a column is drawn only from one edge to the other, with both in `to`, as its net's pin, so nothing of it is drawn (in gf180mcuD, sky130A)

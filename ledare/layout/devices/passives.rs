@@ -721,6 +721,19 @@ fn diode_terminals(junction: Junction) -> Option<(&'static str, &'static str)> {
     }
 }
 
+/// The terminal of a diode of `cell` that its tap ties, its body: the
+/// anode of an N+ diode in the substrate, the cathode of a P+ one in an
+/// n-well; None where the PDK's classes don't give its junction.
+pub fn diode_body(tech: &Tech, cell: &str) -> Option<&'static str> {
+    tech.pdk()
+        .diode_classes
+        .iter()
+        .find(|c| c.cell == cell)
+        .and_then(|c| c.junction.as_known())
+        .and_then(diode_terminals)
+        .map(|(_, outer)| outer)
+}
+
 /// Diode `name`, as passives.py's `diode` says.
 pub fn diode(tech: &Tech, least: LeastRows, name: &str, device: &Diode) -> Result<Drawing> {
     let rules = tech

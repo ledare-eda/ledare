@@ -427,6 +427,7 @@ fn frame(frame: &Frame) -> P {
             RowsEntry::Row(row) => labelled(&row.label, self::row(&row.thing)),
             RowsEntry::Resistors(row) => labelled(&row.label, resistors(&row.thing)),
             RowsEntry::Capacitors(row) => labelled(&row.label, capacitors(&row.thing)),
+            RowsEntry::Diodes(row) => labelled(&row.label, diodes(&row.thing)),
             RowsEntry::Cells(row) => labelled(&row.label, cells(&row.thing)),
             RowsEntry::Rail(rail) => labelled(&rail.label, self::rail(&rail.thing)),
             RowsEntry::Track(track) => labelled(&track.label, self::track(&track.thing)),
@@ -529,6 +530,17 @@ fn capacitors(row: &Capacitors) -> P {
             .required("contacts", &row.contacts)
             .p("turned", row.turned.as_ref().map(turned))
             .entry(&row.entry),
+    )
+}
+
+fn diodes(row: &Diodes) -> P {
+    call(
+        "diodes",
+        vec![
+            P::Formula(row.pattern.node.clone()),
+            labelled(&row.body.label, rail(&row.body.thing)),
+        ],
+        Keywords::new().entry(&row.entry),
     )
 }
 
