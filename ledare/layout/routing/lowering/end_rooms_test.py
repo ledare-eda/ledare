@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import unittest
 
-from ledare.layout import relaxed_rules
+from ledare.layout import cell_pb2, relaxed_rules
 from ledare.layout.cell import Shape
 from ledare.layout.devices import primitives
 from ledare.layout.geometry import Rect
@@ -54,7 +54,7 @@ def walled(
     if stated:
         layout.state(*stated)
     wall = Rect(-3000, above, 400, above + 400)
-    layout.add("m2", wall, "b0")
+    layout.cell.add("m2", wall, "b0", cell_pb2.Shape.BLOCK)
     low = primitives.via(tech, "m1", "m2", 0, 0, "link", landed={"m1", "m2"})
     pins = {"a": next(s for s in low if s.layer == "m1")}
     graph = Graph(
@@ -85,11 +85,11 @@ def branched(pdk_name: str, wall: int | None = None) -> tuple[Tech, lowered.Draw
         "q": Shape("m1", Rect.centered(630, y, 380, 380), "link"),
     }
     for shape in pins.values():
-        layout.add(shape.layer, shape.rect, shape.net)
+        layout.cell.add(shape.layer, shape.rect, shape.net, cell_pb2.Shape.BLOCK)
     objects = {}
     if wall is not None:
         rect = Rect(-3000, y + wall, 100, y + wall + 400)
-        layout.add("m2", rect, "b0")
+        layout.cell.add("m2", rect, "b0", cell_pb2.Shape.BLOCK)
         objects["wall"] = Object(rect)
     graph = Graph(
         (
@@ -122,7 +122,7 @@ def stacked(pdk_name: str, *stated: Stated) -> lowered.DrawnGraph:
     if stated:
         layout.state(*stated)
     pins = {"p": Shape("m1", Rect.centered(0, _BRANCHED_Y, 1000, 1400), "link")}
-    layout.add("m1", pins["p"].rect, "link")
+    layout.cell.add("m1", pins["p"].rect, "link", cell_pb2.Shape.BLOCK)
     graph = Graph(
         (
             Pin("p", "p"),
@@ -145,7 +145,7 @@ def chained(pdk_name: str, *stated: Stated) -> lowered.DrawnGraph:
     if stated:
         layout.state(*stated)
     pins = {"p": Shape("m1", Rect.centered(0, _BRANCHED_Y, 1000, 1400), "link")}
-    layout.add("m1", pins["p"].rect, "link")
+    layout.cell.add("m1", pins["p"].rect, "link", cell_pb2.Shape.BLOCK)
     graph = Graph(
         (
             Pin("p", "p"),
@@ -175,7 +175,7 @@ def collected(pdk_name: str, *stated: Stated) -> lowered.DrawnGraph:
         "q": Shape("m1", Rect.centered(3400, y, 380, 380), "link"),
     }
     for shape in pins.values():
-        layout.add(shape.layer, shape.rect, shape.net)
+        layout.cell.add(shape.layer, shape.rect, shape.net, cell_pb2.Shape.BLOCK)
     graph = Graph(
         (
             Pin("p", "p"),
@@ -403,7 +403,7 @@ class EndRoomsTest(unittest.TestCase):
             "b": Shape("m1", Rect(-4000, -3000, -3000, -2760), "link"),
         }
         for shape in pins.values():
-            layout.add(shape.layer, shape.rect, shape.net)
+            layout.cell.add(shape.layer, shape.rect, shape.net, cell_pb2.Shape.BLOCK)
         layout.state(two_cuts(("v1", "v2"), along="y"))
         graph = Graph(
             (
@@ -577,7 +577,7 @@ class BoxWithoutBoundaryTest(unittest.TestCase):
             "q": Shape("m1", Rect.centered(4000, y, 380, 380), "link"),
         }
         for shape in pins.values():
-            layout.add(shape.layer, shape.rect, shape.net)
+            layout.cell.add(shape.layer, shape.rect, shape.net, cell_pb2.Shape.BLOCK)
         graph = Graph(
             (
                 Pin("p", "p"),

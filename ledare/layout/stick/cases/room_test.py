@@ -26,6 +26,7 @@ from collections.abc import Callable, Sequence
 from unittest import mock
 
 from ledare import units
+from ledare.layout import cell_pb2
 from ledare.layout.geometry import Rect
 from ledare.layout.layout import (
     Layout,
@@ -897,7 +898,7 @@ class WidenedTest(unittest.TestCase):
         # A shape drawn between placing the rows and the routing would no
         # longer stand where the rows are, so the rows aren't placed again.
         layout, _, _, draw = _staged("gf180mcuD", (None, None))
-        layout.add("m4", Rect(30000, 0, 30500, 500), "x")
+        layout.cell.add("m4", Rect(30000, 0, 30500, 500), "x", cell_pb2.Shape.BLOCK)
         with self.assertRaisesRegex(LayoutError, "drawn before the routing"):
             draw()
 
@@ -905,7 +906,7 @@ class WidenedTest(unittest.TestCase):
         # Nor a shape drawn before the rows are placed, which stays where it
         # is.
         def shape(layout: Layout) -> None:
-            layout.add("m4", Rect(30000, 0, 30500, 500), "x")
+            layout.cell.add("m4", Rect(30000, 0, 30500, 500), "x", cell_pb2.Shape.BLOCK)
 
         _, native, _, draw = _staged("gf180mcuD", (None, None), before=shape)
         self.assertEqual(native.stated, (auto, auto))

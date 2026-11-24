@@ -12,6 +12,7 @@ import unittest
 from dataclasses import replace
 from pathlib import Path
 
+from ledare.layout import cell_pb2
 from ledare.layout.cell import Shape
 from ledare.layout.geometry import Rect
 from ledare.layout.layout import LayoutError, single_cuts
@@ -77,7 +78,7 @@ class OrdersTest(unittest.TestCase):
         # Extend its m1 so both cuts can land within a physical pad.
         head = f.pins["R0.a"]
         pad = Shape("m1", head.rect.grown(1000), head.net)
-        f.layout.add(pad.layer, pad.rect, pad.net)
+        f.layout.cell.add(pad.layer, pad.rect, pad.net, cell_pb2.Shape.BLOCK)
         f.pins["R0.a"] = pad
         graph = _graph("cuts_order")
         self.assertEqual(graph.orders[0].layers, ("via1",))

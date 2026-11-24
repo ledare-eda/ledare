@@ -13,7 +13,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from ledare.layout import gds, relaxed_rules
+from ledare.layout import cell_pb2, gds, relaxed_rules
 from ledare.layout.geometry import Rect
 from ledare.layout.layout import two_cuts
 from ledare.layout.routing.lowering.plate_reach_case import build
@@ -71,15 +71,16 @@ class PlateReachCheckTest(unittest.TestCase):
             key=lambda s: s.rect.x0,
         )
         for top in tops:
-            layout.pin(top.net, top.layer, top.rect)
+            layout.cell.pin(top.net, top.layer, top.rect)
         left, right = tops[0], tops[-1]
         width = tech.width(left.layer)
-        layout.add(
+        layout.cell.add(
             left.layer,
             Rect(left.rect.x0, left.rect.cy, right.rect.x1, left.rect.cy + width),
             left.net,
+            cell_pb2.Shape.BLOCK,
         )
-        layout.pin("bottom", case.bottom, case.plates[0])
+        layout.cell.pin("bottom", case.bottom, case.plates[0])
         cell = layout.finish()
         withheld = [
             o for o in cell.end_pad_outcomes if o.metal == case.bottom and not o.drawn

@@ -12,6 +12,7 @@ from __future__ import annotations
 import unittest
 
 from ledare import units
+from ledare.layout import cell_pb2
 from ledare.layout.cell import Shape
 from ledare.layout.geometry import Rect
 from ledare.layout.layout import Layout, no_end_pads
@@ -77,13 +78,16 @@ class LoweringTest(unittest.TestCase):
         # the end pad ...").
         layout.state(no_end_pads(why="the test's subject is the cuts' space"))
         for shape in ARRAY_CUTS:
-            layout.add(shape.layer, shape.rect, NET)
+            layout.cell.add(shape.layer, shape.rect, NET, cell_pb2.Shape.BLOCK)
         box = Rect(0, 0, EDGE, EDGE)
         pad = Rect(box.x0 - 10, box.y0 - 60, box.x1 + 10, box.y1 + 60)
-        layout.add("m2", pad, NET)
+        layout.cell.add("m2", pad, NET, cell_pb2.Shape.BLOCK)
         x = box.x1 + 350
-        layout.add(
-            "m1", Rect(box.x0 - 60, box.y0 - 60, x + SIZE + 460, box.y1 + 60), NET
+        layout.cell.add(
+            "m1",
+            Rect(box.x0 - 60, box.y0 - 60, x + SIZE + 460, box.y1 + 60),
+            NET,
+            cell_pb2.Shape.BLOCK,
         )
         pin = Shape("m1", Rect(x, box.y0, x + SIZE + 400, box.y0 + SIZE + 120), NET)
         graph = Graph(

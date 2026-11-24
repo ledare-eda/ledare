@@ -512,6 +512,7 @@ _GRAPHS = {
             ":lowering",
             ":lowering_py_pb2",
             "//ledare/layout",
+            "//ledare/layout:cell_py_pb2",
             "//ledare/layout:cells",
             "//ledare/layout/devices",
             "//ledare/layout/routing",
@@ -699,6 +700,7 @@ py_test(
         deps = [
             ":plate_reach_case",
             "//ledare/layout",
+            "//ledare/layout:cell_py_pb2",
             "//ledare/layout:cells",
             "//ledare/layout:gds",
             "//ledare/layout:relaxed_rules",

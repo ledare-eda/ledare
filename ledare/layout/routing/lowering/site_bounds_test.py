@@ -21,6 +21,7 @@ import unittest
 from collections.abc import Mapping
 from pathlib import Path
 
+from ledare.layout import cell_pb2
 from ledare.layout.cell import Shape
 from ledare.layout.geometry import Rect
 from ledare.layout.layout import Layout, Stated, single_cuts, two_cuts
@@ -79,7 +80,7 @@ def drawn_alone(
     pdk = pdks.load("gf180mcuD")
     layout = Layout(segment_cases.prepare(pdk, "bend").block, pdk)
     for shape in pins.values():
-        layout.add(shape.layer, shape.rect, shape.net)
+        layout.cell.add(shape.layer, shape.rect, shape.net, cell_pb2.Shape.BLOCK)
     layout.state(statement)
     return layout, lowered.apply_lowering(layout, graph, pins)
 
@@ -169,7 +170,9 @@ class ManyMembersTest(unittest.TestCase):
             )
             layout = Layout(block, pdk)
             for shape in pins.values():
-                layout.add(shape.layer, shape.rect, shape.net)
+                layout.cell.add(
+                    shape.layer, shape.rect, shape.net, cell_pb2.Shape.BLOCK
+                )
             vias = tuple(v.name for v in graph.nodes if ".via" in v.name)
             self.assertEqual(len(vias), n)
             layout.state(single_cuts("link", at=vias, why="the test's subject"))
