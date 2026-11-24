@@ -416,8 +416,16 @@ message Shape {
   // A layer of the PDK's LayoutRules, e.g. "m2", "poly", "nwell".
   string layer = 1;
   // The net the shape is part of, for shapes on conductors and cuts; empty
-  // for wells, implants and markers, and for diffusion under a gate (a
-  // transistor's channel). Nets are the module's nets.
+  // for implants and markers, and for diffusion under a gate (a
+  // transistor's channel). Nets are the module's nets. An n-well's is the
+  // net of the taps in it, which `Layout.finish` gives it
+  // (connectivity.py's `well_nets`), as the cell names it: a placed
+  // block's other nets by their path ("X1/mid"), as cell.py's `Nets`
+  // names them; it joins nothing, and reaches no label of the GDS. Empty
+  // for an n-well that no tap ties, whatever net its drawing gave it, and
+  // for other wells. A placed block's n-well carries the net of the taps
+  // that its own layout draws: `finish` refuses a cell whose taps alone tie
+  // one. A library written before n-wells carried nets has none on them.
   string net = 2;
   Rect rect = 3;
   // Recorded when Ledare draws the shape, for attributing guideline

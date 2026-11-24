@@ -2643,7 +2643,8 @@ class Layout:
     def add(self, layer: str, rect: Rect, net: str = "") -> None:
         """Adds a rectangle on `layer`, part of `net` (empty for wells,
         implants and markers, and for diffusion under a gate, a transistor's
-        channel, which joins nothing)."""
+        channel, which joins nothing; `finish` gives an n-well the net of its
+        taps)."""
         if not self.tech.has(layer):
             raise LayoutError(f"{self.pdk.name} has no layer {layer!r}")
         if net and net not in self.schematic.module.netlist.nets:
@@ -3738,9 +3739,14 @@ class Layout:
             problems += techniques.stray_dummy_switches(
                 assembled.shapes, switches, self._mosfets()
             )
+        # The net of each n-well, as the cell names it, its subcells' and its
+        # blocks' with its own, which the cell's own n-wells take as its last
+        # step.
+        well_nets: dict[Rect, str] = {}
         if not problems:
             flat = list(_flattened(self.cell, self.schematic, "", {}))
             shapes = [s for s in flat if isinstance(s, Shape)]
+            well_nets = connectivity.well_nets(shapes)
             placed = [p for p in flat if isinstance(p, PlacedPin)]
             # A subcell's port in pieces is joined by its placer, where each
             # piece reaches a pin of it; the block's own connectivity is
@@ -3756,6 +3762,16 @@ class Layout:
                 )
             ]
             problems += [p.message for p in connectivity.notches(shapes, self.tech)]
+            # A placed block's n-well carries the net of the taps that its own
+            # layout draws, which no later cell changes: one that only this
+            # cell's taps tie would reach the checks on no net.
+            problems += [
+                f"{path}'s n-well at {shape.rect} is tied to {well_nets[shape.rect]} "
+                "by taps outside its block alone: a placed block ties its n-wells "
+                "with taps of its own, whose net they carry"
+                for path, shape in _placed_wells(self.cell)
+                if not shape.net and shape.rect in well_nets
+            ]
         if problems:
             description = self.describe()
             raise LayoutError(
@@ -3838,6 +3854,18 @@ class Layout:
             for device in parts[path].devices:
                 drawn = _fingers(devices[device])
                 self._drawn[device] = self._drawn.get(device, 0) + drawn
+        # Each n-well on the net of the taps in it, as `connectivity.check`
+        # ties it, a flattened subcell's too, which the checks that read a
+        # well's net read (the high-voltage wells'); one that no tap ties
+        # carries none, whatever net its drawing gave it, so that no net
+        # stands in for a missing tap. The GDS labels metal alone, so the net
+        # reaches no label, and the extraction reads no net of the cell's.
+        self.cell.shapes = [
+            replace(s, net=well_nets.get(s.rect, ""))
+            if s.layer == connectivity.NWELL
+            else s
+            for s in self.cell.shapes
+        ]
         self.cell.freeze()
         return self.cell
 
@@ -4792,6 +4820,23 @@ def _flattened(
             connections[instance.name],
         ):
             yield item.transformed(instance.transform)
+
+
+def _placed_wells(cell: Cell) -> Iterator[tuple[str, Shape]]:
+    """The n-wells of the blocks that `cell` places, at any depth, those
+    that its subcells place too, where they are in it, each with the path
+    of the block's instance ("X1", "X1/X2" a level down), on the net that
+    the block's own cell gives it: a subcell is transparent, its shapes the
+    cell's own (`_flattened`)."""
+    for instance in cell.instances:
+        if instance.cell.subcell:
+            for path, shape in _placed_wells(instance.cell):
+                yield path, shape.transformed(instance.transform)
+            continue
+        for path, shape in instance.cell.flat():
+            if shape.layer == connectivity.NWELL:
+                within = f"{instance.name}/{path}" if path else instance.name
+                yield within, shape.transformed(instance.transform)
 
 
 def _drawn_landings(

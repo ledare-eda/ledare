@@ -31,8 +31,8 @@ pub fn bounding(rects: impl IntoIterator<Item = Rect>) -> Result<Rect> {
 }
 
 /// A rectangle on a layer, part of `net` ("" for wells, implants and
-/// markers, and for diffusion under a gate): Python's `Shape` as the
-/// devices draw it.
+/// markers, and for diffusion under a gate, until `Layout.finish` gives an
+/// n-well the net of its taps): Python's `Shape` as the devices draw it.
 ///
 /// Mirrored: `ledare.layout.cell.Shape`.
 #[derive(Clone, Debug, PartialEq, Eq)]

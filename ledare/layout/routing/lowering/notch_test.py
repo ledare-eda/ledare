@@ -59,11 +59,10 @@ class NotchTest(unittest.TestCase):
                 )
                 others = [r for o, r in m2 if not o.startswith("$pad_join:")]
                 self.assertFalse(covered(strip, others))
-                # The strip between them, and, within it, the fill between
-                # the via1's pad and the right one, side by side on the run,
-                # which the run's metal covers.
-                self.assertIn(strip, fills)
-                self.assertTrue(all(strip.contains(r) for r in fills), fills)
+                # The strip between them alone: the gap between the via1's
+                # pad and the right one, side by side on the run, is the
+                # run's metal's, which takes no fill.
+                self.assertEqual(fills, [strip])
 
     def test_finish_names_the_notches_that_nothing_fills(self) -> None:
         # The drawing without its fills, as the layout applies it: finish

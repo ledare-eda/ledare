@@ -773,17 +773,29 @@ conductor floats"), and a gap under a conductor's space between two shapes of
 one net, which nothing drawn fills, and a neck under its least width, by the two
 shapes (`connectivity.notches`). It takes milliseconds and points at the code
 that drew the shape; DRC and LVS, which decide, report Magic's and netgen's view
-a minute later. The gap is one that DRC's space rule finds whatever the nets: a
-notch where the layer joins the two shapes elsewhere, a space where it doesn't;
-the routing's lowering fills it between shapes that its proof takes as one
-conductor (routing.md, "The lowering fills the gap between two shapes of one net
-..."), so that what it names is what no fill closed. It reads the edges that
-face each other along x or y, at the layer's least space, which every PDK's
-space rule holds; and where one net's merged metal on a routing conductor meets
-itself corner to corner nearer than the space outside it or the least width
-inside it, a corner gap, a neck between two concave corners or a corner that it
-touches at a point, which both PDKs' decks measure alike, by a space and a width
-check with a euclidean metric on the merged layer, on every routing conductor
+a minute later. An n-well carries the net of the taps in it, which `finish`
+gives it as its check of shorts through a well ties them
+(`connectivity.well_nets`), named as the cell names it, a placed block's other
+nets by their path; it joins nothing, reaches no label of the GDS, which labels
+metal alone, nor the extraction, and a check that reads a well's net reads it
+there, never again from the taps (verification.md, "A well on a net above the
+PDK's voltage, ..."). An n-well that no tap ties carries no net, whatever net
+its drawing gave it, so that no net stands in for a missing tap. A cell's
+`finish` gives its own n-wells their nets, its subcells' among them, and a
+placed block's carry the net of the taps that the block's own layout draws, as
+its cell is data that no parent changes: `finish` refuses a cell whose taps
+alone tie a placed block's n-well, which would reach the checks on no net. The
+gap is one that DRC's space rule finds whatever the nets: a notch where the
+layer joins the two shapes elsewhere, a space where it doesn't; the routing's
+lowering fills it between shapes that its proof takes as one conductor
+(routing.md, "The lowering fills the gap between two shapes of one net ..."), so
+that what it names is what no fill closed. It reads the edges that face each
+other along x or y, at the layer's least space, which every PDK's space rule
+holds; and where one net's merged metal on a routing conductor meets itself
+corner to corner nearer than the space outside it or the least width inside it,
+a corner gap, a neck between two concave corners or a corner that it touches at
+a point, which both PDKs' decks measure alike, by a space and a width check with
+a euclidean metric on the merged layer, on every routing conductor
 (`corner_check_test` holds Ledare's cases to them, rule by rule and layer by
 layer). It finds those as the decks' engine finds them, which a test holds it
 to: the crate `cornered` (`connectivity.cornered`, through `_core`), KLayout's
@@ -827,7 +839,11 @@ metal's space otherwise, of a wide shape itself and where the decks space the
 opened wide region alone (gf180mcuD's M1.2b to M4.2b, where a stub keeps the
 layer's space), stays DRC's. *Rejected:* only LVS; KLayout's LayoutToNetlist (it
 reports clusters of shapes rather than which nets meet, and needs a KLayout
-layout); every wide metal's space (a DRC of Ledare's own, where the decks'
+layout); a well keeping a net that its drawing gave it where no tap ties it (the
+net would stand in for the missing tap, which the high-voltage wells' check
+reports); a parent recording the nets of its blocks' wells that its own taps tie
+(a record of its own, for a layout that no block draws: a block's tap rows tie
+its wells); every wide metal's space (a DRC of Ledare's own, where the decks'
 measures differ by PDK; the stub is the lowering's hole, and the descriptor says
 how the decks hold a stub); a stub held whole on every layer that holds wide
 metal (on gf180mcuD's lower metals it would refuse what DRC passes, and on

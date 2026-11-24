@@ -4212,10 +4212,14 @@ layout action drew, the PDK's rule (pdks_and_tools.md, "A PDK's high-voltage
 wells' rule is a well layer, a voltage, a marker, ...") and the pool's results:
 
 - a well is the touching shapes of the rule's layer in the cell, flat, on the
-  net of the taps in it, as connectivity.py ties a well to its taps, named as
-  the cell names it (`Nets`: `vdd`, a placed block's other nets `X1/mid`), which
-  is the item, without `at_most`; a well that no tap ties, or two nets tie, is
-  the report's error;
+  net that they carry, which each cell's `finish` gives its n-wells, the net of
+  the taps in them, as connectivity.py ties a well to its taps
+  (layout_library.md, "Every shape has a net, ..."), named as the cell names it
+  (`Nets`: `vdd`, a placed block's other nets `X1/mid`), which is the item,
+  without `at_most`; a well that no tap ties, or two nets tie, is the report's
+  error. The check reads no tap, and names no layer of its own: it counts
+  Ledare's n-wells by connectivity.py's layer (`NWELL`), whatever the PDK
+  answers;
 - a net's voltage is any of its devices' terminals' at a DC state, as the pool
   holds each device at its terminals' voltages, or over an activity's period, as
   its activity benches keep them, and its highest over the conditions at the
@@ -4240,8 +4244,11 @@ its condition's supply (a bench's input that the supply doesn't scale would read
 wrong); the DC states alone (a block that declares none would have its wells
 unmeasured, and the pool keeps the periods' voltages); a well's net from the
 PMOS bodies in it (the marker covers the drawn well, and its taps tie it); a
-deck's answer, by Magic's approximation (it sees devices, not a net's voltage,
-and its rules have no names to answer by: pdks_and_tools.md).
+well's net found again by the check from the taps in it, by the layer names of
+the taps and wells, as it did (the rule's reading of a tap in two places,
+connectivity.py's and the check's, which agreed only as both PDKs name the
+layers alike); a deck's answer, by Magic's approximation (it sees devices, not a
+net's voltage, and its rules have no names to answer by: pdks_and_tools.md).
 
 ## The hot carrier check
 

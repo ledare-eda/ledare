@@ -1,6 +1,7 @@
-"""Tests the checks of shorts and opens by net, of floating conductors, of
-one net's notches and gaps narrower than its layer's space, and of shapes
-narrower than their layer's width that their net's metal doesn't abut."""
+"""Tests the checks of shorts and opens by net, the n-wells' nets, the checks
+of floating conductors, of one net's notches and gaps narrower than its
+layer's space, and of shapes narrower than their layer's width that their
+net's metal doesn't abut."""
 
 from __future__ import annotations
 
@@ -18,6 +19,7 @@ from ledare.layout.connectivity import (
     notch_sites,
     notches,
     unspaced,
+    well_nets,
 )
 from ledare.layout.geometry import Rect
 from ledare.layout.tech import Tech
@@ -47,8 +49,10 @@ class CheckTest(unittest.TestCase):
                 _m1("b", 400, 0, 500, 100),
                 # Over a, but on another layer.
                 Shape("m2", Rect(0, 0, 100, 100), "c"),
-                # Wells and implants have no nets, and join nothing.
+                # Wells and implants join nothing, a well on the net of its
+                # taps (`well_nets`) or on none.
                 Shape("nwell", Rect(-1000, -1000, 1000, 1000)),
+                Shape("nwell", Rect(-1000, -1000, 1000, 1000), "b"),
                 Shape("nplus", Rect(-1000, -1000, 1000, 1000)),
             ),
             [],
@@ -221,6 +225,38 @@ class CheckTest(unittest.TestCase):
         self.assertRegex(
             problems[0].message,
             r"^s2 and vdd are shorted through the n-well at \(-1, -1\)-\(3, 2\) um",
+        )
+
+    def test_each_n_well_on_the_net_of_its_taps(self) -> None:
+        """The net that `finish` gives each n-well (`well_nets`): that of
+        the n-taps in it, or in the n-wells that touch it in turn; none for
+        an n-well that no tap ties, which a p-tap outside it doesn't, nor
+        for one that taps of two nets tie, a short."""
+
+        def tap(net: str, x: int, implant: str) -> list[Shape]:
+            return [
+                Shape("tap", Rect(x, 0, x + 500, 500), net),
+                Shape(implant, Rect(x - 100, -100, x + 600, 600)),
+            ]
+
+        well = Rect(-1000, -1000, 3000, 2000)
+        joined = Rect(3000, -1000, 6000, 2000)
+        untied = Rect(10_000, -1000, 12_000, 2000)
+        shorted = Rect(20_000, -1000, 26_000, 2000)
+        self.assertEqual(
+            well_nets(
+                [
+                    Shape("nwell", well),
+                    Shape("nwell", joined),
+                    Shape("nwell", untied),
+                    Shape("nwell", shorted),
+                    *tap("vdd", 0, "nplus"),
+                    *tap("vss", 14_000, "pplus"),
+                    *tap("a", 21_000, "nplus"),
+                    *tap("b", 24_000, "nplus"),
+                ]
+            ),
+            {well: "vdd", joined: "vdd"},
         )
 
     def test_long_shapes_far_from_the_origin(self) -> None:

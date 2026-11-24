@@ -18,9 +18,10 @@ use geometry::Rect;
 /// cell.py's `Shape`'s default (`UNKNOWN`).
 pub const UNKNOWN: i32 = 0;
 
-/// A rectangle on a layer, part of `net` ("" for wells, implants and
-/// markers, and for diffusion under a gate), with its source and whether it
-/// is a relaxed strip (cell.py's `Shape`).
+/// A rectangle on a layer, part of `net` ("" for implants and markers, for
+/// diffusion under a gate, and for a well until `Layout.finish` gives an
+/// n-well the net of its taps, as a placed cell's are), with its source and
+/// whether it is a relaxed strip (cell.py's `Shape`).
 #[derive(Clone, Debug)]
 pub struct Shape {
     pub layer: String,

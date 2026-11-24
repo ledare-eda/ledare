@@ -1226,36 +1226,37 @@ access it lands on, `•━•` in a picture, 0.14 µm off the contact on gf180m
 rather than 0.24). Named segments and intermediate points remain inspectable.
 Joint fills close the small same-net notches found so far, between an access's
 pad and its native bar, between two shapes of one net that the separation proof
-takes as one conductor (two via pads on one run, or either side of the axis over
-what joins them between, less tall), and between a via pad on a run that leaves
-a native pin and the native metal that holds the pin, and between an access's
-pad and other native metal of its net that it faces across its lane, each only
-where the gap is under the spacing, while preserving the chosen construction,
-and none narrower across the gap than the layer's least width. The proof holds a
-routed shape the layer's space from every shape of its net that it doesn't take
-as one conductor, drawn before the routing too: a shape drawn before joins the
-pins whose terminals lie on its native piece (the shapes of its net and layer
-that touch it, in turn) and what of the routing, a fill aside, stands at them on
-its layer (`native_joints`); an access's landing pad and escape are joined to
-every piece of their net on the landing's layer, so a fill there may join on
-that layer pieces that the graph joins only through another layer, one net's, as
-the fill between an access's pad and other native metal of its net does. A
-routed cut keeps the cut layer's space from every cut drawn before the routing.
-Where the two are one, the lowering fills a notch between them as between two
-routed shapes; where they aren't, the completion relates them as it relates two
-nets' shapes, where an object holds the shape drawn before. The proof holds a
-fill apart from what it doesn't take as one with it, another net's shapes and
-those of its own net that it isn't joined to, and a lack of its proof names the
-objects whose shapes it joins, so that `draw` can order them. Where two shapes
-that it takes as one conductor face each other across a gap under the space that
-nothing fills, as a fill would be narrower than the layer's least width or the
-gap is beside a fill, which isn't filled in turn, the proof lacks the two where
-the solve put them, so that an order can part them. `Layout.finish` names a gap
-under a conductor's least space between two shapes of one net that face each
-other, which nothing fills, of native metal and direct drawing too. `DrawnGraph`
-reports points, named emitted shapes, normalized run membership and
-native-access bounds for inspection, and the objective's levels at what it drew
-and its passes' CP-SAT work ("Lowering a request").
+takes as one conductor (two via pads on one run, or either side of the axis,
+where what joins them between is less tall than they are), and between a via pad
+on a run that leaves a native pin and the native metal that holds the pin, and
+between an access's pad and other native metal of its net that it faces across
+its lane, each only where the gap is under the spacing, while preserving the
+chosen construction, and none narrower across the gap than the layer's least
+width. The proof holds a routed shape the layer's space from every shape of its
+net that it doesn't take as one conductor, drawn before the routing too: a shape
+drawn before joins the pins whose terminals lie on its native piece (the shapes
+of its net and layer that touch it, in turn) and what of the routing, a fill
+aside, stands at them on its layer (`native_joints`); an access's landing pad
+and escape are joined to every piece of their net on the landing's layer, so a
+fill there may join on that layer pieces that the graph joins only through
+another layer, one net's, as the fill between an access's pad and other native
+metal of its net does. A routed cut keeps the cut layer's space from every cut
+drawn before the routing. Where the two are one, the lowering fills a notch
+between them as between two routed shapes; where they aren't, the completion
+relates them as it relates two nets' shapes, where an object holds the shape
+drawn before. The proof holds a fill apart from what it doesn't take as one with
+it, another net's shapes and those of its own net that it isn't joined to, and a
+lack of its proof names the objects whose shapes it joins, so that `draw` can
+order them. Where two shapes that it takes as one conductor face each other
+across a gap under the space that nothing fills, as a fill would be narrower
+than the layer's least width or the gap is beside a fill, which isn't filled in
+turn, the proof lacks the two where the solve put them, so that an order can
+part them. `Layout.finish` names a gap under a conductor's least space between
+two shapes of one net that face each other, which nothing fills, of native metal
+and direct drawing too. `DrawnGraph` reports points, named emitted shapes,
+normalized run membership and native-access bounds for inspection, and the
+objective's levels at what it drew and its passes' CP-SAT work ("Lowering a
+request").
 
 This is conservative modeled clearance, not a complete DRC engine. The proof
 also keeps edges on the descriptor's `no_straddle` layers out from under a

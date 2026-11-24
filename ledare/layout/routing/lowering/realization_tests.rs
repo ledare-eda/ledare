@@ -95,7 +95,6 @@ struct Case {
     terminals: Ordered<String, Shape>,
     caps: Ordered<String, Vec<Shape>>,
     runs: Vec<Vec<Segment>>,
-    tracks: Ordered<String, Track>,
     continued: Ordered<String, String>,
     base_shapes: Vec<Shape>,
     joints: Vec<BTreeSet<String>>,
@@ -127,7 +126,6 @@ impl Case {
             terminals: Ordered::new(),
             caps: Ordered::new(),
             runs: Vec::new(),
-            tracks: Ordered::new(),
             continued: Ordered::new(),
             base_shapes: Vec::new(),
             joints: Vec::new(),
@@ -145,7 +143,6 @@ impl Case {
             terminals: &self.terminals,
             caps: &self.caps,
             runs: &self.runs,
-            tracks: &self.tracks,
             continued: &self.continued,
             base_shapes: &self.base_shapes,
             joints: &self.joints,
@@ -282,60 +279,16 @@ fn an_accesss_notch_to_its_nets_metal_is_no_narrower() {
 }
 
 #[test]
-fn two_pads_on_a_run_are_joined_no_narrower_than_m2() {
-    // Two vias' m2 pads on one run along x, a grid step under m2's space
-    // apart, the second offset across the run so that they overlap by m2's
-    // width, or a grid step less: the first pair is filled, the second left.
-    let t = tech();
-    let (width, space, grid) = (
-        t.width("m2").unwrap(),
-        t.space("m2", None).unwrap(),
-        t.grid(),
-    );
-    let half = width / 2;
-    for across in [width, width - grid] {
-        let square = Rect::new(-half, -half, half, half);
-        let mut footprints = vec![
-            pad("a", "m2", square),
-            pad("b", "m2", square.moved(0, width - across)),
-        ];
-        let points = coordinates(&[
-            ("a.x", 0),
-            ("a.y", 0),
-            ("b.x", width + space - grid),
-            ("b.y", 0),
-        ]);
-        let mut case = Case::new(
-            Graph {
-                nodes: vec![via_node("a", "m1", "m2"), via_node("b", "m1", "m2")],
-                ..Default::default()
-            },
-            points.clone(),
-        );
-        case.runs = vec![vec![segment("run", "m2", "a", "b", Direction::RIGHT)]];
-        pad_joins(&case.given(), &mut footprints).expect("the joins");
-        let fills = &footprints[2..];
-        if across < width {
-            assert!(fills.is_empty(), "{across}");
-            continue;
-        }
-        let [fill] = fills else {
-            panic!("one fill: {fills:?}");
-        };
-        assert_eq!(
-            fill.shape(&points).expect("a shape").rect,
-            Rect::new(half, -half, width + half - grid, half)
-        );
-    }
-}
-
-#[test]
-fn pads_on_a_run_are_ordered_along_it() {
+fn two_pads_on_a_run_are_filled_where_its_wire_leaves_their_gap_open() {
     // Two vias' m2 pads twice m2's width across a run, a grid step under
     // m2's space apart along it, the second a grid step aside across it
-    // either way, along x and along y: the pads face each other along the
-    // run whatever way their centres order across it. Each fill a recorded
-    // value.
+    // either way, along x and along y, each joined to the run, as the
+    // lowering joins the pads at a run's points (graph_footprints.rs's
+    // `joins`), and the run's wire from one's centre to the other's: as
+    // tall as the pads, it covers their gap, which takes no fill; m2's
+    // width, it leaves the gap open either side of it, which one fill
+    // closes within the pads' common extent across the run, whatever way
+    // their centres order across it. Each fill a recorded value.
     let t = tech();
     let (width, space, grid) = (
         t.width("m2").unwrap(),
@@ -344,46 +297,81 @@ fn pads_on_a_run_are_ordered_along_it() {
     );
     let half = width / 2;
     let step = width + space - grid;
+    let joined = |f: Footprint| Footprint {
+        joins: BTreeSet::from([f.owner.clone(), "$run:run".to_string()]),
+        ..f
+    };
     let mut found = Vec::new();
     for (direction, along_x) in [(Direction::RIGHT, true), (Direction::UP, false)] {
         for by in [grid, -grid] {
-            let (tall, aside) = if along_x {
-                (Rect::new(-half, -width, half, width), (0, by))
-            } else {
-                (Rect::new(-width, -half, width, half), (by, 0))
-            };
-            let mut footprints = vec![
-                pad("a", "m2", tall),
-                pad("b", "m2", tall.moved(aside.0, aside.1)),
-            ];
-            let (bx, by_) = if along_x { (step, 0) } else { (0, step) };
-            let points = coordinates(&[("a.x", 0), ("a.y", 0), ("b.x", bx), ("b.y", by_)]);
-            let mut case = Case::new(
-                Graph {
-                    nodes: vec![via_node("a", "m1", "m2"), via_node("b", "m1", "m2")],
-                    ..Default::default()
-                },
-                points.clone(),
-            );
-            case.runs = vec![vec![segment("run", "m2", "a", "b", direction)]];
-            pad_joins(&case.given(), &mut footprints).expect("the joins");
-            let fills: Vec<(String, Rect)> = footprints[2..]
-                .iter()
-                .map(|f| (f.owner.clone(), f.shape(&points).expect("a shape").rect))
-                .collect();
-            found.push((along_x, by, fills));
+            for tall_wire in [true, false] {
+                let (tall, aside) = if along_x {
+                    (Rect::new(-half, -width, half, width), (0, by))
+                } else {
+                    (Rect::new(-width, -half, width, half), (by, 0))
+                };
+                let across = if tall_wire { width } else { half };
+                let (x0, y0, x1, y1) = if along_x {
+                    (("a.x", 0), ("a.y", -across), ("b.x", 0), ("a.y", across))
+                } else {
+                    (("a.x", -across), ("a.y", 0), ("a.x", across), ("b.y", 0))
+                };
+                let edge = |(variable, offset): (&str, i64)| Expr::new(variable, offset.into());
+                let wire = Footprint {
+                    owner: "run".into(),
+                    layer: "m2".into(),
+                    net: NET.into(),
+                    x0: edge(x0),
+                    y0: edge(y0),
+                    x1: edge(x1),
+                    y1: edge(y1),
+                    joins: BTreeSet::from(["a".to_string(), "b".to_string()]),
+                    of: Vec::new(),
+                };
+                let mut footprints = vec![
+                    joined(pad("a", "m2", tall)),
+                    joined(pad("b", "m2", tall.moved(aside.0, aside.1))),
+                    wire,
+                ];
+                let (bx, by_) = if along_x { (step, 0) } else { (0, step) };
+                let points = coordinates(&[
+                    ("$zero", 0),
+                    ("a.x", 0),
+                    ("a.y", 0),
+                    ("b.x", bx),
+                    ("b.y", by_),
+                ]);
+                let mut case = Case::new(
+                    Graph {
+                        nodes: vec![via_node("a", "m1", "m2"), via_node("b", "m1", "m2")],
+                        ..Default::default()
+                    },
+                    points.clone(),
+                );
+                case.runs = vec![vec![segment("run", "m2", "a", "b", direction)]];
+                filled(&case.given(), &mut footprints).expect("the fills");
+                let fills: Vec<(String, Rect)> = footprints[3..]
+                    .iter()
+                    .map(|f| (f.owner.clone(), f.shape(&points).expect("a shape").rect))
+                    .collect();
+                found.push((along_x, by, tall_wire, fills));
+            }
         }
     }
     let fill = |r: (i64, i64, i64, i64)| {
-        vec![("$pad_join:run:0".to_string(), Rect::new(r.0, r.1, r.2, r.3))]
+        vec![("$pad_join:a:b:0".to_string(), Rect::new(r.0, r.1, r.2, r.3))]
     };
     assert_eq!(
         found,
         vec![
-            (true, 5, fill((140, -275, 415, 280))),
-            (true, -5, fill((140, -280, 415, 275))),
-            (false, 5, fill((-275, 140, 280, 415))),
-            (false, -5, fill((-280, 140, 275, 415))),
+            (true, 5, true, vec![]),
+            (true, 5, false, fill((140, -275, 415, 280))),
+            (true, -5, true, vec![]),
+            (true, -5, false, fill((140, -280, 415, 275))),
+            (false, 5, true, vec![]),
+            (false, 5, false, fill((-275, 140, 280, 415))),
+            (false, -5, true, vec![]),
+            (false, -5, false, fill((-280, 140, 275, 415))),
         ]
     );
 }

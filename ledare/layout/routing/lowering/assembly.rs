@@ -2201,7 +2201,6 @@ fn filled_and_proven<S: Solver + Clone>(
         terminals: &moved.terminals,
         caps: &assembled.pad_sets.caps,
         runs: &read.runs,
-        tracks: &read.tracks,
         continued: &read.continued,
         base_shapes: &moved.base_shapes,
         joints: &assembled.joints,
