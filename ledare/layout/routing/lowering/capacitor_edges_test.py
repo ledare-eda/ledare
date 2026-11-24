@@ -1,4 +1,12 @@
-"""Routes keep edges on the descriptor's layers out from under MIM plates."""
+"""Routes keep edges on the descriptor's layers out from under MIM plates.
+
+`finish`'s and the lowering's checks are held on a capacitor placed as a row
+of its own, its declaration given as data (`_placed`, the drawing step's
+`Layout.place_declarations`), each case's shapes at offsets from the placed
+top plate's lower left corner, as they stood from the origin where the
+capacitor was drawn by `Layout.capacitor`. The tests of `Layout.route`'s
+and `Devices.orient`'s own handling of the plates draw the capacitor so
+still (`_layout`), and go with that API."""
 
 from __future__ import annotations
 
@@ -6,6 +14,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from ledare.layout import cell_pb2
 from ledare.layout.cell import Cell, Shape
 from ledare.layout.geometry import Rect
 from ledare.layout.layout import Layout, LayoutError
@@ -14,6 +23,7 @@ from ledare.layout.routing.graph import Graph
 from ledare.layout.routing.lowered import apply_lowering
 from ledare.layout.routing.lowering import Object, Unproven
 from ledare.layout.spacing import obstacles_of, plate_obstacles, plate_problems
+from ledare.layout.stick.cases import case_drawing
 from ledare.pdk import pdk as pdks
 from ledare.schematic.schematic import Netlist, inout
 
@@ -23,8 +33,9 @@ def _graph(name: str) -> Graph:
     return graph_texts.read(Path(__file__).parent / "testdata" / f"{name}.txtpb")
 
 
-def _layout(pdk: str = "sky130A", multiplier: int = 1) -> Layout:
-    process = pdks.load(pdk)
+def _block(process: pdks.Pdk, multiplier: int = 1) -> Netlist:
+    """A 10 um MIM capacitor C from top to bottom, `multiplier` of it, and
+    a resistor R from wire to bottom, which no case draws."""
     netlist = Netlist()
     netlist.add(
         "C",
@@ -41,7 +52,14 @@ def _layout(pdk: str = "sky130A", multiplier: int = 1) -> Layout:
         b="bottom",
         body="bottom",
     )
-    block = netlist.build(
+    return netlist
+
+
+def _layout(pdk: str = "sky130A", multiplier: int = 1) -> Layout:
+    """The capacitor drawn by `Layout.capacitor` at the origin, its
+    terminals pinned: for the tests of that API's own routes and turns."""
+    process = pdks.load(pdk)
+    block = _block(process, multiplier).build(
         "capacitor_edges", [inout(n) for n in ("top", "bottom", "wire")]
     )
     layout = Layout(block, process)
@@ -52,8 +70,33 @@ def _layout(pdk: str = "sky130A", multiplier: int = 1) -> Layout:
     return layout
 
 
+def _placed(pdk: str = "sky130A") -> tuple[Layout, int, int]:
+    """The capacitor placed as a row of its own, its bottom plate reaching
+    past its top plate on the right, as `Layout.capacitor` draws it, its
+    terminals pinned; and its top plate's lower left corner, from which each
+    case's shapes stand as they stood from the origin."""
+    process = pdks.load(pdk)
+    block = _block(process).build(
+        "capacitor_edges", [inout(n) for n in ("top", "bottom", "wire")]
+    )
+    layout = Layout(block, process)
+    native = layout.place_declarations(
+        case_drawing.declarations(case_drawing.capacitors("cap", "C", contacts="right"))
+    )
+    for name, pin in native.pins.items():
+        if name.startswith("cap.C."):
+            layout.cell.pin(pin.net, pin.layer, pin.rect)
+    plate = next(
+        s.rect
+        for s in layout._drawn_shapes()
+        if s.layer == next(c.plate for c in layout.tech.rules.capacitors)
+    )
+    return layout, plate.x0, plate.y0
+
+
 def _with_child() -> Layout:
-    """A capacitor beside a child's m1 pin, abutting the plate's left edge."""
+    """A capacitor, placed as a row of its own, beside a child's m1 pin,
+    abutting the top plate's left edge from its lower left corner up."""
     pdk = pdks.load("sky130A")
     child_nets = Netlist()
     child_nets.add(
@@ -74,13 +117,16 @@ def _with_child() -> Layout:
     nets.add("X", child, wire="wire", bottom="bottom")
     ports = ("top", "bottom", "wire")
     layout = Layout(nets.build("edge_parent", [inout(n) for n in ports]), pdk)
-    layout.capacitor("C")
+    layout.place_declarations(
+        case_drawing.declarations(case_drawing.capacitors("cap", "C", contacts="right"))
+    )
+    plate = next(s.rect for s in layout._drawn_shapes() if s.layer == "capm")
     cell = Cell(child.name)
     pin = Rect(-140, 0, 0, 12000)
     cell.add("m1", pin, "wire")
     cell.pin("wire", "m1", pin)
     cell.freeze()
-    layout.cell.place("X", cell)
+    layout.cell.place("X", cell).move(plate.x0, plate.y0)
     return layout
 
 
@@ -153,19 +199,21 @@ class CapacitorEdgesTest(unittest.TestCase):
         for layer in ("nwell", "diff", "tap", "poly", "li", "m1", "m2"):
             for rect in (Rect(-1000, 4000, 11000, 5000), Rect(4000, 4000, 5000, 5000)):
                 with self.subTest(layer=layer, rect=rect):
-                    layout = _layout()
-                    layout.add(layer, rect, "top")
+                    layout, x, y = _placed()
+                    layout.cell.add(
+                        layer, rect.moved(x, y), "top", cell_pb2.Shape.BLOCK
+                    )
                     with self.assertRaisesRegex(
                         LayoutError, f"{layer} .*edge under a MIM top plate"
                     ):
                         layout.finish()
 
     def test_outside_abutting_and_enclosing_are_allowed_but_inside_is_not(self) -> None:
-        layout = _layout()
+        layout, x, y = _placed()
         plate = next(s.rect for s in layout._drawn_shapes() if s.layer == "capm")
         space = layout.tech.space("m1")
-        inside = Shape("m1", Rect(0, 1000, 1000, 2000), "top")
-        outside = Shape("m1", Rect(-1000, 1000, 0, 2000), "top")
+        inside = Shape("m1", Rect(0, 1000, 1000, 2000).moved(x, y), "top")
+        outside = Shape("m1", Rect(-1000, 1000, 0, 2000).moved(x, y), "top")
         near = Shape("m1", outside.rect.moved(-layout.tech.grid, 0), "top")
         enclosing = Shape("m1", plate.grown(space), "top")
         equal = Shape("m1", plate, "top")
@@ -177,14 +225,16 @@ class CapacitorEdgesTest(unittest.TestCase):
         for net in ("wire", "top", "bottom"):
             for y in (-1000, -70, 5000, 0):
                 with self.subTest(net=net, y=y):
-                    layout = _layout()
+                    layout, x0, y0 = _placed()
                     xs = (2000, 8000) if y == 5000 else (-3000, 14000)
                     pins = {
-                        name: Shape("m1", Rect.centered(x, y, 140, 140), net)
+                        name: Shape("m1", Rect.centered(x0 + x, y0 + y, 140, 140), net)
                         for name, x in zip(("a", "b"), xs, strict=True)
                     }
                     for shape in pins.values():
-                        layout.add(shape.layer, shape.rect, shape.net)
+                        layout.cell.add(
+                            shape.layer, shape.rect, shape.net, cell_pb2.Shape.BLOCK
+                        )
                     graph = _graph("plate_across")
                     if y >= 0:
                         before = list(layout.cell.shapes)
@@ -198,27 +248,29 @@ class CapacitorEdgesTest(unittest.TestCase):
                         )
 
     def test_an_order_can_abut_a_projected_bound_without_a_margin(self) -> None:
-        layout = _layout()
+        layout, x0, y0 = _placed()
         pins = {
-            name: Shape("m1", Rect.centered(x, -70, 140, 140), "wire")
+            name: Shape("m1", Rect.centered(x0 + x, y0 - 70, 140, 140), "wire")
             for name, x in (("a", -3000), ("b", 14000))
         }
         for shape in pins.values():
-            layout.add(shape.layer, shape.rect, shape.net)
+            layout.cell.add(shape.layer, shape.rect, shape.net, cell_pb2.Shape.BLOCK)
         # Ordered below the plate's bound on m1.
+        plate = Rect(0, 0, 10000, 10000).moved(x0, y0)
         apply_lowering(
             layout,
             _graph("plate_abutting"),
             pins,
-            {"plate": Object(Rect(0, 0, 10000, 10000), ("m1",), {"m1": 0})},
+            {"plate": Object(plate, ("m1",), {"m1": 0})},
         )
         self.assertEqual(plate_problems(layout.tech, layout._drawn_shapes()), [])
 
     def test_lowering_proves_enclosure_of_the_whole_plate(self) -> None:
-        layout = _layout()
-        layout.add("m1", Rect(-10000, -5000, 20000, 15000), "wire")
+        layout, x0, y0 = _placed()
+        cover = Rect(-10000, -5000, 20000, 15000).moved(x0, y0)
+        layout.cell.add("m1", cover, "wire", cell_pb2.Shape.BLOCK)
         pins = {
-            name: Shape("m1", Rect.centered(x, 5000, 12000, 12000), "wire")
+            name: Shape("m1", Rect.centered(x0 + x, y0 + 5000, 12000, 12000), "wire")
             for name, x in (("a", 0), ("b", 10000))
         }
         # 12 um wide.
@@ -280,7 +332,7 @@ class CapacitorEdgesTest(unittest.TestCase):
     def test_finish_skips_projection_work_without_restricted_layers(self) -> None:
         # The lowering's projection work, its proof's, is the crate
         # `proofs`', in the lowering's program.
-        layout = _layout("gf180mcuD")
+        layout, _, _ = _placed("gf180mcuD")
         with mock.patch(
             "ledare.layout.layout._plate_problems",
             side_effect=AssertionError("unused"),
