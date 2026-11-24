@@ -1,4 +1,5 @@
-"""The rings' schematics: ledare/layout/ring_case.py's `nmos` and `pmos`, a
+"""The rings' schematics: `nmos` and `pmos`, which ledare/layout/ring_case.py
+places too, a
 transistor of two fingers in guard rings, its sources at the row's ends,
 between the ring's two tap rows, as generators of the cases' parameters,
 which the pictures' ring_cases.py drew too (rings_*.stk):
@@ -15,10 +16,53 @@ don't depend on blocks."""
 
 from __future__ import annotations
 
-from ledare.layout.ring_case import nmos, pmos
+from ledare import units
 from ledare.layout.stick.cases.cases_pb2 import CaseParameters
+from ledare.pdk import pdk as pdk_lib
 from ledare.pdk.pdk import Pdk
-from ledare.schematic.schematic import Block, Generator
+from ledare.schematic.intents import ForwardBiased
+from ledare.schematic.schematic import (
+    Block,
+    Generator,
+    Netlist,
+    ground,
+    inout,
+    supply,
+)
+
+
+def nmos(pdk: pdk_lib.Pdk, stated: bool = False, double: bool = False) -> Block:
+    """An NMOS of two fingers 1 um wide, from a to vss, gated by g; where
+    `stated`, its drain stated forward-biased, as a pad's would be; where
+    `double`, its drain on vdd, which its second ring is on, in place of a."""
+    core = pdk.device_class("core")
+    m1 = core.nmos(w=units.um(2), l=core.min_length_nm, fingers=2)
+    netlist = Netlist()
+    netlist.add("M1", m1, d="vdd" if double else "a", g="g", s="vss", b="vss")
+    if stated:
+        netlist.add_intents(ForwardBiased("M1", "d", _WHY))
+    name = "double_nmos" if double else "marked_nmos" if stated else "ringed_nmos"
+    drain = supply("vdd") if double else inout("a")
+    return netlist.build(name, [drain, inout("g"), ground("vss")])
+
+
+def pmos(pdk: pdk_lib.Pdk, stated: bool = False, double: bool = False) -> Block:
+    """A PMOS of two fingers 1 um wide, from a to vdd, gated by g; where
+    `stated`, its drain stated forward-biased; where `double`, its drain
+    on vss, which its second ring is on, in place of a."""
+    core = pdk.device_class("core")
+    m1 = core.pmos(w=units.um(2), l=core.min_length_nm, fingers=2)
+    netlist = Netlist()
+    netlist.add("M1", m1, d="vss" if double else "a", g="g", s="vdd", b="vdd")
+    if stated:
+        netlist.add_intents(ForwardBiased("M1", "d", _WHY))
+    name = "double_pmos" if double else "marked_pmos" if stated else "ringed_pmos"
+    drain = ground("vss") if double else inout("a")
+    return netlist.build(name, [drain, inout("g"), supply("vdd")])
+
+
+# The fixtures' reason for their statements.
+_WHY = "a test's: a pad drives a beyond the supplies"
 
 
 def _nmos(p: CaseParameters, pdk: Pdk) -> Block:

@@ -1,9 +1,9 @@
 """A block's circuit on a process from its schematic alone: the Package
 that its generator builds from its parameters, and the same bytes as the
-circuit that its layout's action writes, for a block drawn by Python
-(layout/generate.py) and for a parent that places others, Ledare's shared
-chain, drawn from its stick diagram (layout/stick/stick_layout.py), as its
-build wrote both; and a schematic that can't be built fails the action,
+circuit that its layout's action writes, for a leaf, the shared chain's
+stage, an inverter, and for a parent that places others, the chain, each
+drawn from its stick diagram (layout/stick/stick_layout.py), as its build
+wrote both; and a schematic that can't be built fails the action,
 saying whose."""
 
 from __future__ import annotations
@@ -18,9 +18,6 @@ from google.protobuf import text_format
 
 from ledare import schematic_circuit, units, units_pb2
 from ledare.circuit import circuit_pb2, net_images_pb2
-from ledare.layout import generate
-from ledare.layout.inverter_case import draw_inverter
-from ledare.layout.layout import Layout, layout
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic.intents import Symmetric
 from ledare.schematic.schematic import (
@@ -37,20 +34,6 @@ from ledare.tests.chain_fixture.chain import chain
 
 _PDKS = ("gf180mcuD", "sky130A")
 _PORTS = [inp("a"), out("y"), supply("vdd"), ground("vss")]
-
-
-@generator(parameters=units_pb2.Length, ports=_PORTS)
-def inverter(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
-    """An inverter whose NMOS is `p` wide and its PMOS twice as wide."""
-    core = pdk.device_class("core")
-    width, length = units.length_nm(p), core.min_length_nm
-    netlist.add("MP", core.pmos(w=2 * width, l=length), d="y", g="a", s="vdd", b="vdd")
-    netlist.add("MN", core.nmos(w=width, l=length), d="y", g="a", s="vss", b="vss")
-
-
-@layout(schematic=inverter)
-def inverter_layout(p: units_pb2.Length, layout: Layout) -> None:
-    draw_inverter(layout)
 
 
 @generator(
@@ -92,25 +75,6 @@ def _main(directory: Path, reference: str, pdk: str, parameters: str = "um: 2") 
     return written
 
 
-def _layout_circuit(directory: Path, reference: str, pdk: str) -> Path:
-    """The circuit that the layout action of `reference`, a layout
-    generator in this module, writes at 2 um on `pdk`."""
-    outputs = {
-        flag: directory / f"{pdk}_layout_{flag}"
-        for flag in ("gds", "cells", "drawing", "spice", "circuit")
-    }
-    generate.main(
-        [
-            f"--layout={__name__}:{reference}",
-            f"--parameters-file={directory / 'parameters.txtpb'}",
-            f"--pdk={pdk}",
-            f"--block=//test:{reference}",
-            *(f"--{flag}={path}" for flag, path in outputs.items()),
-        ]
-    )
-    return outputs["circuit"]
-
-
 class SchematicCircuitTest(unittest.TestCase):
     def test_the_generators_package(self) -> None:
         """The shared chain's, at its built parameters, which its build
@@ -137,23 +101,18 @@ class SchematicCircuitTest(unittest.TestCase):
                 self.assertEqual(3, len(block.package.modules))
 
     def test_the_layouts_circuit(self) -> None:
-        """The same bytes as the layout's action writes: of an inverter
-        drawn by Python here, and of a parent, whose children's modules its
-        own layout doesn't draw, the shared chain, whose diagram's draw
-        step wrote its circuit in its build."""
+        """The same bytes as the layout's action writes: of a leaf, the
+        shared chain's stage, an inverter, and of a parent, whose children's
+        modules its own layout doesn't draw, the chain, each drawn from its
+        stick diagram, whose draw step wrote its circuit in its build."""
         for pdk in _PDKS:
-            with (
-                self.subTest(pdk=pdk, block="inverter"),
-                tempfile.TemporaryDirectory() as d,
-            ):
-                written = _main(Path(d), "inverter", pdk)
-                drawn = _layout_circuit(Path(d), "inverter_layout", pdk)
-                self.assertEqual(drawn.read_bytes(), written.read_bytes())
-            with self.subTest(pdk=pdk, block="chain"):
-                built = testing.built("chain", pdk)
-                self.assertEqual(
-                    built.circuit.read_bytes(), built.schematic_circuit.read_bytes()
-                )
+            for block in ("stage", "chain"):
+                with self.subTest(pdk=pdk, block=block):
+                    built = testing.built(block, pdk)
+                    self.assertEqual(
+                        built.circuit.read_bytes(),
+                        built.schematic_circuit.read_bytes(),
+                    )
 
     def test_the_images_of_the_nets(self) -> None:
         """The nets' images under the schematic's pairs, as

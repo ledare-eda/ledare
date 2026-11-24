@@ -37,6 +37,7 @@ from ledare import units
 from ledare.layout import cell_pb2
 from ledare.layout.cell import from_library
 from ledare.layout.child_cells import ChildCell, ChildCells
+from ledare.layout.devices import primitives
 from ledare.layout.geometry import Rect
 from ledare.layout.layout import Layout
 from ledare.layout.stick import diagram
@@ -335,8 +336,9 @@ class ResistorPreampLayoutTest(unittest.TestCase):
     def test_a_parent_joins_both_pins_of_each_supply(self) -> None:
         # vdd's and vss's two pins each, of which a diagram parent can't pick
         # one (test_a_diagram_parent_reaches_its_single_pins), reach both of
-        # the cell's edges: a parent in Python places the cell that the
-        # build drew (`Cell.place`), runs each pin on in m3 past an edge,
+        # the cell's edges: a parent whose shapes the test writes into its
+        # cell, then finishes, places the cell that the build drew
+        # (`Cell.place`), runs each pin on in m3 past an edge,
         # vdd's past the top and vss's past the bottom, and joins the two by
         # m4 beyond the box, a via on each, the others' pins its own. The
         # child joins each pair inside it, so `finish` would pass with one of
@@ -349,25 +351,37 @@ class ResistorPreampLayoutTest(unittest.TestCase):
         placed = enclosing.cell.place(
             "X", enclosing.children.cell("X", block.instance("X"), pdk)
         )
+        # Written into the enclosing cell, then finished, which checks it.
+        own = enclosing.cell
+        block_shape = cell_pb2.Shape.BLOCK
+        generated = cell_pb2.Shape.GENERATED
         for pin in placed.pins():
             if pin.net not in ("vdd", "vss"):
-                enclosing.add(pin.layer, pin.rect, pin.net)
-                enclosing.pin(pin.net, pin.layer, pin.rect)
+                own.add(pin.layer, pin.rect, pin.net, block_shape)
+                own.pin(pin.net, pin.layer, pin.rect)
         tech = enclosing.tech
         box = placed.bbox
         half = tech.width("m4") // 2
+
+        def even(width: int) -> int:
+            """`width` rounded up to an even number of grid steps, as a
+            wire is drawn, so that it is centred on its points."""
+            return -(-width // (2 * tech.grid)) * 2 * tech.grid
+
         for net, edge, y in (
             ("vdd", box.y1, tech.snap_up(box.y1 + 1000)),
             ("vss", box.y0, tech.snap_down(box.y0 - 1000)),
         ):
             xs = [tech.snap_down(pin.rect.cx) for pin in placed.pins(net)]
             for x, pin in zip(xs, placed.pins(net), strict=True):
-                enclosing.wire(net, "m3", (x, edge), (x, y), width=pin.rect.width)
-                enclosing.via(net, x, y, "m3", "m4")
-            enclosing.wire(net, "m4", (min(xs), y), (max(xs), y))
-            enclosing.pin(
-                net, "m4", Rect(min(xs) - half, y - half, max(xs) + half, y + half)
-            )
+                w = even(pin.rect.width) // 2
+                run = Rect(x - w, min(edge, y) - w, x + w, max(edge, y) + w)
+                own.add("m3", run, net, generated)
+                for s in primitives.via(tech, "m3", "m4", x, y, net):
+                    own.add(s.layer, s.rect, s.net, generated)
+            w = even(tech.width("m4")) // 2
+            own.add("m4", Rect(min(xs) - w, y - w, max(xs) + w, y + w), net, generated)
+            own.pin(net, "m4", Rect(min(xs) - half, y - half, max(xs) + half, y + half))
         cell = enclosing.finish()
         cut = tech.cut_between("m3", "m4").name
         for net in ("vdd", "vss"):

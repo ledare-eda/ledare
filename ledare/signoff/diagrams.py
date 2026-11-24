@@ -17,7 +17,6 @@ depends on a fixture is given nothing more."""
 
 from __future__ import annotations
 
-import tempfile
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -33,10 +32,9 @@ from ledare.layout.child_cells import ChildCells
 from ledare.layout.devices import passives, primitives
 from ledare.layout.geometry import Rect, Transform
 from ledare.layout.layout import Layout, NativeRows
-from ledare.layout.rows.declarations_pb2 import Declarations
 from ledare.layout.statements import Stated
-from ledare.layout.statements_pb2 import Statements
 from ledare.layout.stick import diagram
+from ledare.layout.stick.cases import case_drawing
 from ledare.layout.tech import Tech
 from ledare.parameters_pb2 import NoParameters
 from ledare.pdk.pdk import Pdk
@@ -157,7 +155,8 @@ def rows(
 ) -> tuple[Layout, NativeRows]:
     """The rows that the diagram `name`, of rows alone, declares for
     `block` on `pdk`, placed on a layout of the block as the drawing step
-    places them (`diagram.place`), with the statements that they draw by:
+    places them (`case_drawing.rows`, the cases' own placing), with the
+    statements that they draw by:
     nothing routed or finished. Given `text`, the diagram is that text,
     named `name`, which a test writes of the rows that it varies, rather
     than a file of testdata; `stated` are stated on the layout before the
@@ -168,25 +167,12 @@ def rows(
     (`Cell.add`, `Cell.pin`), as a rule broken on purpose or a pin on a
     transistor's own contact, before it finishes it (`Layout.finish`),
     which checks it as it checks every drawn cell."""
-    programs = _programs()
-    parameters = NoParameters()
     layout_ = Layout(block, pdk)
     layout_.state(*stated)
-    with tempfile.TemporaryDirectory() as directory:
-        work = Path(directory)
-        path = None
-        if text is not None:
-            path = work / name
-            path.write_text(text)
-        written = stick(name, path)
-        variant = diagram.variant_files(block, pdk, parameters, work, block.name)
-        declared_path = work / "declarations.binpb"
-        statements_path = work / "statements.binpb"
-        diagram.declarations(programs, written, variant, declared_path, statements_path)
-        declared = Declarations.FromString(declared_path.read_bytes())
-        statements = Statements.FromString(statements_path.read_bytes())
-    native = diagram.place(layout_, parameters, declared, statements, written.block)
-    return layout_, native
+    if text is None:
+        text = _runfile(f"{_RUNFILES}/testdata/{name}").read_text()
+    label = f"{PACKAGE}:{name.removesuffix('.stk')}"
+    return layout_, case_drawing.rows(layout_, name, text=text, label=label)
 
 
 def of_block(
@@ -294,7 +280,8 @@ def connected(cell: Cell, block: Block, pdk: Pdk) -> Cell:
     checks a cell's connectivity, its children's shapes among it, each net
     named as the cell names it (`connectivity.check`'s shorts, opens and
     unconnected cuts, `floating`'s conductors that reach no terminal or
-    pin, and `notches`), so that a fixture that drew an open fails its own
+    pin, `notches`, and a placed block's n-well that only the cell's taps
+    tie), so that a fixture that drew an open fails its own
     construction, as one that `finish` drew would. An `Unconnected` naming
     each problem where it finds any."""
     flat = list(layout_module._flattened(cell, block, "", {}))
@@ -306,6 +293,7 @@ def connected(cell: Cell, block: Block, pdk: Pdk) -> Cell:
         p.message for p in connectivity.floating(shapes, tech, cell.pins, placed)
     ]
     problems += [p.message for p in connectivity.notches(shapes, tech)]
+    problems += layout_module.outside_tied_wells(cell, connectivity.well_nets(shapes))
     if problems:
         raise Unconnected(f"{cell.name}: " + "; ".join(problems))
     return cell

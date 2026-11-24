@@ -20,8 +20,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from ledare.layout.layout import Layout, NativeRows, row, single_cuts, tap
+from ledare.layout.layout import Layout, NativeRows, single_cuts
 from ledare.layout.routing import graph_texts
+from ledare.layout.stick.cases import case_drawing
 
 _TESTDATA = Path(__file__).parent / "testdata"
 
@@ -39,9 +40,27 @@ ROUTING = _TESTDATA / "inverter.txtpb"
 STAGE = _TESTDATA / "stage.txtpb"
 
 
+# The inverter's rows, as a diagram of rows alone.
+_ROWS = """layout(
+    frames = [
+        frame(
+            columns = [left_end(vdd, pmos, nmos, vss), right_end(vdd, pmos, nmos, vss)],
+            rows = [
+                vdd := rail("vdd"),
+                pmos := row("MP", sd = "up"),
+                nmos := row("MN", sd = "down"),
+                vss := rail("vss"),
+            ],
+        ),
+    ],
+)
+"""
+
+
 def place_inverter(layout: Layout) -> NativeRows:
     """The inverter's rows: vdd's tap, MP, MN and vss's tap, from the top,
-    their gaps auto. On gf180mcuD, vdd's connections keep single cuts, as
+    their gaps auto, placed from a diagram of rows alone, as the drawing
+    step places them (`case_drawing.rows`). On gf180mcuD, vdd's connections keep single cuts, as
     the inverter block's do there: the lowering can't prove two cuts' pads
     at vdd's landing and at y's access on the PMOS apart, and with vdd's
     one cut, y's hold two."""
@@ -56,12 +75,7 @@ def place_inverter(layout: Layout) -> NativeRows:
                 ),
             )
         )
-    return layout.place_rows(
-        tap("vdd", name="vdd"),
-        row("MP", name="pmos", sd="up"),
-        row("MN", name="nmos", sd="down"),
-        tap("vss", name="vss"),
-    )
+    return case_drawing.rows(layout, "inverter_case.stk", text=_ROWS)
 
 
 def draw_inverter(layout: Layout) -> NativeRows:

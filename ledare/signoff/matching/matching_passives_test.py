@@ -11,7 +11,7 @@ from collections.abc import Collection, Mapping, Sequence
 
 from ledare import units
 from ledare.layout import subcells
-from ledare.layout.cell import Cell
+from ledare.layout.cell import Cell, Shape
 from ledare.layout.devices import passives
 from ledare.layout.geometry import Rect, Transform
 from ledare.layout.rows import inputs as rows_inputs
@@ -22,7 +22,7 @@ from ledare.pdk.pdk import Pdk
 from ledare.schematic import parts
 from ledare.schematic.intents import minimal_match, moderate_match, precise_match
 from ledare.schematic.schematic import Block, Netlist, ground, inout, inp
-from ledare.signoff import verification_pb2
+from ledare.signoff import diagrams, verification_pb2
 from ledare.signoff.matching import matching, matching_measures, matching_reading
 from ledare.signoff.matching.matching_wiring import SAME_WIRING
 
@@ -893,6 +893,7 @@ def _joined(pdk: Pdk, kind: str, reversed_: bool) -> tuple[Block, Cell]:
     cell = Cell(block.name)
     x = 0
     ends: list[Rect] = []
+    bodies: list[Shape] = []
     for k in (1, 2, 3):
         name = f"{prefix}{k}"
         flipped = (name,) if kind == "resistor" and k == 3 and not reversed_ else ()
@@ -917,6 +918,11 @@ def _joined(pdk: Pdk, kind: str, reversed_: bool) -> tuple[Block, Cell]:
             if (t.device, t.name) == (name, side)
         }
         ends.append(terminal.rect)
+        bodies += [
+            t.shape.transformed(moved)
+            for t in drawing.terminals
+            if (t.device, t.name) == (name, "body")
+        ]
         layer = terminal.layer
         x = moved.rect(drawing.bbox).x1 + (80_000 if k == 1 else 2_000)
     width = tech.width(layer)
@@ -928,7 +934,16 @@ def _joined(pdk: Pdk, kind: str, reversed_: bool) -> tuple[Block, Cell]:
         Rect(ends[0].cx - width // 2, top - width, ends[2].cx + width // 2, top),
         "mid",
     )
-    return block, cell
+    # The resistors' body rails, each its own tap's, joined at their height,
+    # so that vss is one net.
+    if bodies:
+        rail = bodies[0]
+        span = Rect.bounding(b.rect for b in bodies)
+        cell.add(rail.layer, Rect(span.x0, rail.rect.y0, span.x1, rail.rect.y1), "vss")
+    cell.freeze()
+    # Checked as `finish` checks a cell's connectivity, as no drawing
+    # finished it.
+    return block, diagrams.connected(cell, block, pdk)
 
 
 class JoinedTest(unittest.TestCase):

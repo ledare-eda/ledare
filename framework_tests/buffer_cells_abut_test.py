@@ -1,8 +1,8 @@
 """How the rows' placement reads the inverter's `abut("left", "right")`, which
 each inverter's cell, drawn from the inverter's stick diagram, records
 (decisions/routing.md, "Two cells of a row of cells stand edge to edge where
-both abut there ..."), placing a buffer's two inverters in a row of cells,
-`instances("X1 X2")`, with `Layout.place_rows`, on both PDKs: the buffer's own
+both abut there ..."), placing a buffer's two inverters in a row of cells, `cells("X1 X2")`, from
+a diagram of rows alone (`case_drawing.rows`), on both PDKs: the buffer's own
 two, of two sizes and heights, whose supply rails don't meet, stand by the
 rules; two of one size, whose rails meet, edge to edge. The buffer's own
 diagram places its inverters in a row of cells too (buffer.stk's
@@ -33,9 +33,9 @@ from ledare.layout import cell_pb2, child_cells
 from ledare.layout.child_cells import ChildCell, ChildCells
 from ledare.layout.geometry import Rect
 from ledare.layout.layout import Layout
-from ledare.layout.rows import native
 from ledare.layout.rows.native import NativeRow
 from ledare.layout.stick import diagram
+from ledare.layout.stick.cases import case_drawing
 from ledare.pdk import pdk as pdk_lib
 
 
@@ -53,12 +53,25 @@ class _Files:
     inverter: diagram.DiagramLayout
 
 
+# The buffer's two inverters in one row of cells, as a diagram of rows alone.
+_STAGES = """layout(
+    frames = [
+        frame(
+            columns = [left_end(stages), right_end(stages)],
+            rows = [stages := cells("X1 X2")],
+        ),
+    ],
+)
+"""
+
+
 def _placed(
     parameters: buffer_pb2.BufferParameters, pdk: pdk_lib.Pdk, abut: bool = True
 ) -> tuple[Layout, NativeRow]:
     """The buffer at `parameters` on `pdk`, its inverters drawn from their
-    diagram, the edges at which they abut cleared unless `abut`, placed by
-    `Layout.place_rows` in one row of cells, and the row as placed."""
+    diagram, the edges at which they abut cleared unless `abut`, placed in
+    one row of cells from a diagram of rows alone, as the drawing step
+    places them (`case_drawing.rows`), and the row as placed."""
     schematic = buffer(parameters, pdk)
     children = child_cells.drawn(schematic, pdk, [_Files.inverter])
     if not abut:
@@ -73,8 +86,9 @@ def _placed(
             )
         children = ChildCells(cleared)
     layout = Layout(schematic, pdk, children)
-    stages = native.instances("X1 X2", name="stages")
-    return layout, layout.place_rows(stages).row(stages)
+    placed = case_drawing.rows(layout, "stages.stk", text=_STAGES)
+    (stages,) = [r for r in placed.rows if r.declaration.name == "stages"]
+    return layout, stages
 
 
 def _gap(layout: Layout) -> int:

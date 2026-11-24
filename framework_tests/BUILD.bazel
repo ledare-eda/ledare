@@ -674,6 +674,7 @@ py_test(
         "//ledare/layout",
         "//ledare/layout/rows:placement",
         "//ledare/layout/stick:diagram",
+        "//ledare/layout/stick/cases:case_drawing",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD",
         "//ledare/pdk:sky130A",

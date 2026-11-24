@@ -245,6 +245,7 @@ py_library(
     deps = [
         ":layout",
         "//ledare/layout/routing:graph_texts",
+        "//ledare/layout/stick/cases:case_drawing",
     ],
 )
 
@@ -258,10 +259,8 @@ py_library(
     srcs = ["switch_case.py"],
     deps = [
         ":layout",
-        "//ledare:parameters_py_pb2",
-        "//ledare:units",
-        "//ledare/pdk",
-        "//ledare/schematic",
+        "//ledare/layout/stick/cases:case_drawing",
+        "//ledare/layout/stick/cases:dummy_switches",
     ],
 )
 
@@ -271,9 +270,8 @@ py_library(
     srcs = ["ring_case.py"],
     deps = [
         ":layout",
-        "//ledare:units",
-        "//ledare/pdk",
-        "//ledare/schematic",
+        "//ledare/layout/stick/cases:case_drawing",
+        "//ledare/layout/stick/cases:rings",
     ],
 )
 
@@ -283,9 +281,8 @@ py_library(
     srcs = ["capacitor_case.py"],
     deps = [
         ":layout",
-        "//ledare:units",
-        "//ledare/pdk",
-        "//ledare/schematic",
+        "//ledare/layout/stick/cases:capacitors",
+        "//ledare/layout/stick/cases:case_drawing",
     ],
 )
 
@@ -2457,6 +2454,7 @@ py_library(
     deps = [
         ":layout",
         "//ledare:units",
+        "//ledare/layout/stick/cases:case_drawing",
         "//ledare/layout/stick/frontend:part_py_pb2",
         "//ledare/layout/taps:tap_distance_testing",
         "//ledare/pdk",
