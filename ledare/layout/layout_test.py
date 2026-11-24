@@ -1294,7 +1294,7 @@ class ShapesTest(unittest.TestCase):
             self.layout.state(least_spaces("y", layers="diff", why="pinned rows"))
         self.layout.state(least_spaces(layers="diff", why="pinned rows"))
         self.assertEqual(self.layout.tech.least_rows, {"diff"})
-        self.layout.add("m1", Rect(0, 0, 230, 230), "a")
+        self.layout.cell.add("m1", Rect(0, 0, 230, 230), "a", cell_pb2.Shape.BLOCK)
         with self.assertRaisesRegex(LayoutError, "before anything is drawn"):
             self.layout.state(least_spaces(layers="poly", why="pinned rows"))
 
@@ -1311,15 +1311,17 @@ class ShapesTest(unittest.TestCase):
             "two_ends", [inout("p", no_connect=True), inout("q", no_connect=True)]
         )
         layout = Layout(block, self.pdk)
-        layout.add("res_mk", Rect(-3000, -3000, 3000, 3000))
-        layout.add("m1", Rect(-2000, -140, 140, 140), "p")
-        layout.add("m1", Rect(-140, -2000, 140, 140), "p")
-        layout.pin("p", "m1", Rect(-2000, -140, -1500, 140))
+        layout.cell.add(
+            "res_mk", Rect(-3000, -3000, 3000, 3000), "", cell_pb2.Shape.BLOCK
+        )
+        layout.cell.add("m1", Rect(-2000, -140, 140, 140), "p", cell_pb2.Shape.BLOCK)
+        layout.cell.add("m1", Rect(-140, -2000, 140, 140), "p", cell_pb2.Shape.BLOCK)
+        layout.cell.pin("p", "m1", Rect(-2000, -140, -1500, 140))
         layout._add_generated("via1", Rect(-130, -130, 130, 130), "p")
-        layout.add("m2", Rect(-140, -140, 140, 2000), "p")
-        layout.add("m1", Rect(260, -2000, 540, 2000), "q")
-        layout.add("m1", Rect(-2000, 260, 540, 540), "q")
-        layout.pin("q", "m1", Rect(260, -2000, 540, -1500))
+        layout.cell.add("m2", Rect(-140, -140, 140, 2000), "p", cell_pb2.Shape.BLOCK)
+        layout.cell.add("m1", Rect(260, -2000, 540, 2000), "q", cell_pb2.Shape.BLOCK)
+        layout.cell.add("m1", Rect(-2000, 260, 540, 540), "q", cell_pb2.Shape.BLOCK)
+        layout.cell.pin("q", "m1", Rect(260, -2000, 540, -1500))
         cell = layout.finish()
         (cut,) = [s for s in cell.shapes if s.layer == "via1"]
         ends = [o for o in cell.end_pad_outcomes if o.cut == cut]
@@ -1340,10 +1342,12 @@ class ShapesTest(unittest.TestCase):
                 netlist.build("cut_rail", [inout("p", no_connect=True)]), self.pdk
             )
             # A marker, which no rule of these holds, to give the cell its box.
-            layout.add("res_mk", Rect(-2000, -2000, 2000, 2000))
+            layout.cell.add(
+                "res_mk", Rect(-2000, -2000, 2000, 2000), "", cell_pb2.Shape.BLOCK
+            )
             rail = Rect(-1500, -width // 2, 1500, width // 2)
-            layout.add("m1", rail, "p")
-            layout.pin("p", "m1", Rect(-1500, -width // 2, -1000, width // 2))
+            layout.cell.add("m1", rail, "p", cell_pb2.Shape.BLOCK)
+            layout.cell.pin("p", "m1", Rect(-1500, -width // 2, -1000, width // 2))
             if opted:
                 layout.state(no_end_pads("p", layers="m1", why="measured load"))
             _via(layout, "p", 1200, 0, "m1", "m2", cuts=2)
@@ -1372,13 +1376,21 @@ class ShapesTest(unittest.TestCase):
                 netlist.build("notched_pads", [inout("p", no_connect=True)]), self.pdk
             )
             # A marker, which no rule of these holds, to give the cell its box.
-            layout.add("res_mk", Rect(-3000, -3000, 3000, 3000))
+            layout.cell.add(
+                "res_mk", Rect(-3000, -3000, 3000, 3000), "", cell_pb2.Shape.BLOCK
+            )
             for x in (-290, 290):
-                layout.add("m1", Rect(x - 140, -2000, x + 140, 190), "p")
+                layout.cell.add(
+                    "m1", Rect(x - 140, -2000, x + 140, 190), "p", cell_pb2.Shape.BLOCK
+                )
                 _via(layout, "p", x, 0, "m1", "m2", landed=("m1", "m2"))
-            layout.add("m1", Rect(-430, -2000, 430, -1700), "p")
-            layout.add("m2", Rect(-2000, -140, 2000, 140), "p")
-            layout.pin("p", "m2", Rect(-2000, -140, -1500, 140))
+            layout.cell.add(
+                "m1", Rect(-430, -2000, 430, -1700), "p", cell_pb2.Shape.BLOCK
+            )
+            layout.cell.add(
+                "m2", Rect(-2000, -140, 2000, 140), "p", cell_pb2.Shape.BLOCK
+            )
+            layout.cell.pin("p", "m2", Rect(-2000, -140, -1500, 140))
             if declined:
                 layout.state(no_notch_fill("p", layers="m1", why="measured load"))
             cell = layout.finish()
@@ -1404,10 +1416,12 @@ class ShapesTest(unittest.TestCase):
                 netlist.build("width_rail", [inout("p", no_connect=True)]), self.pdk
             )
             # A marker, which no rule of these holds, to give the cell its box.
-            layout.add("res_mk", Rect(-2000, -3000, 2000, 3000))
+            layout.cell.add(
+                "res_mk", Rect(-2000, -3000, 2000, 3000), "", cell_pb2.Shape.BLOCK
+            )
             line = Rect(-140, -2000, 140, 2000)
-            layout.add("m3", line, "p")
-            layout.pin("p", "m3", Rect(-140, -2000, 140, -1500))
+            layout.cell.add("m3", line, "p", cell_pb2.Shape.BLOCK)
+            layout.cell.pin("p", "m3", Rect(-140, -2000, 140, -1500))
             if opted:
                 layout.state(least_widths("p", layers="m3", why="measured pin load"))
             cell = layout.finish()
@@ -1469,11 +1483,16 @@ class ShapesTest(unittest.TestCase):
                     )
                     # A marker, which no rule of these holds, to give the
                     # cell its box.
-                    layout.add("res_mk", Rect(-3000, -3000, 3000, 3000))
+                    layout.cell.add(
+                        "res_mk",
+                        Rect(-3000, -3000, 3000, 3000),
+                        "",
+                        cell_pb2.Shape.BLOCK,
+                    )
                     for net in order:
-                        layout.add("m3", metal[net], net)
+                        layout.cell.add("m3", metal[net], net, cell_pb2.Shape.BLOCK)
                     for net in reversed(order):
-                        layout.pin(net, "m3", pins[net])
+                        layout.cell.pin(net, "m3", pins[net])
                     cell = layout.finish()
                     self.assertEqual(
                         [(o.line.net, o.reason) for o in cell.g13_outcomes],
@@ -1495,9 +1514,11 @@ class ShapesTest(unittest.TestCase):
         )
         layout.state(least_spaces(layers="diff", why="pinned columns"))
         layout.state(least_spaces("p", layers="m3", why="pinned pins"))
-        layout.add("res_mk", Rect(-2000, -3000, 2000, 3000))
-        layout.add("m3", Rect(-200, -2000, 200, 2000), "p")
-        layout.pin("p", "m3", Rect(-200, -2000, 200, -1500))
+        layout.cell.add(
+            "res_mk", Rect(-2000, -3000, 2000, 3000), "", cell_pb2.Shape.BLOCK
+        )
+        layout.cell.add("m3", Rect(-200, -2000, 200, 2000), "p", cell_pb2.Shape.BLOCK)
+        layout.cell.pin("p", "m3", Rect(-200, -2000, 200, -1500))
         cell = layout.finish()
         self.assertEqual(
             cell.least_rows, [RelaxationStatement((), ("diff",), "pinned columns")]
@@ -2132,7 +2153,7 @@ class PassivesTest(unittest.TestCase):
         for k in (0, 1):
             for pin in (f"r{k}.R{k}.a", f"r{k}.R{k}.b", f"r{k}.rail"):
                 shape = native.pins[pin]
-                layout.pin(shape.net, shape.layer, shape.rect)
+                layout.cell.pin(shape.net, shape.layer, shape.rect)
         with self.assertRaisesRegex(
             LayoutError, "vdd and vss are shorted through the substrate"
         ):
@@ -2310,7 +2331,7 @@ class TransactionTest(unittest.TestCase):
             drawing.cell.instances[0].cell.shapes.append(
                 Shape("m1", Rect(0, 0, 10, 10))
             )
-            drawing.add("m2", Rect(0, 0, 500, 500), "a")
+            drawing.cell.add("m2", Rect(0, 0, 500, 500), "a", cell_pb2.Shape.BLOCK)
             raise LayoutError("refused")
         self.assertIs(self.layout.cell.instances[0].cell, child)
         self.assertEqual(child.shapes, shapes)
@@ -2340,13 +2361,18 @@ class TransactionTest(unittest.TestCase):
         # The layout took the copy's state, which the two would share: the
         # copy refuses any use, and the layout draws on.
         with self.layout.transaction() as drawing:
-            drawing.add("m2", Rect(0, 0, 500, 500), "a")
+            drawing.cell.add("m2", Rect(0, 0, 500, 500), "a", cell_pb2.Shape.BLOCK)
         with self.assertRaisesRegex(LayoutError, "was committed"):
             drawing.add("m2", Rect(1000, 0, 1500, 500), "a")
         with self.assertRaisesRegex(LayoutError, "was committed"):
             drawing.cell.add("m2", Rect(1000, 0, 1500, 500), "a")
         self.assertIn(Shape("m2", Rect(0, 0, 500, 500), "a"), self.layout.cell.shapes)
-        self.layout.add("m2", Rect(1000, 0, 1500, 500), "a")
+        # The layout draws on, its state whole: what it draws reaches its
+        # snapshot, which reads its rules and cell.
+        drawn = self.layout.cell.add(
+            "m2", Rect(1000, 0, 1500, 500), "a", cell_pb2.Shape.BLOCK
+        )
+        self.assertIn(drawn, self.layout.snapshot().shapes)
 
     def test_a_finished_layout_draws_no_transaction(self) -> None:
         self.layout.finish()
@@ -2499,7 +2525,7 @@ class NativeRowsTest(unittest.TestCase):
         with self.assertRaisesRegex(LayoutError, "changed since the snapshot"):
             self.layout.apply(routed)
         later = self.layout.snapshot()
-        self.layout.add("m1", Rect(0, 0, 230, 230), "s")
+        self.layout.cell.add("m1", Rect(0, 0, 230, 230), "s", cell_pb2.Shape.BLOCK)
         with self.assertRaisesRegex(LayoutError, "changed since the snapshot"):
             self.layout.apply(Routed(later, (wire,)))
         self.assertEqual(self.layout._lowerings, 1)
