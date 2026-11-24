@@ -32,7 +32,7 @@ from ledare.layout import layout as layout_lib
 from ledare.layout import matched_pair_case, statements, techniques
 from ledare.layout.cell import Shape
 from ledare.layout.geometry import Rect
-from ledare.layout.layout import Layout, NativeRows, frame, row, tap
+from ledare.layout.layout import Layout, NativeRows
 from ledare.layout.routing import graph as core
 from ledare.layout.routing import graph_texts, lowered
 from ledare.layout.routing.lowered import Run, apply_lowering, objects_of
@@ -41,6 +41,7 @@ from ledare.layout.routing.lowering.metric import ConstraintError, Room
 from ledare.layout.routing.lowering.request import Request, RoomRequest
 from ledare.layout.routing.lowering.results import Decision, Drawn
 from ledare.layout.routing.orders import SpatialOrder, left_to_right
+from ledare.layout.stick.cases import case_drawing
 from ledare.layout.taps.tap_distance_testing import fixture_pdk
 from ledare.pdk import pdk as pdks
 from ledare.schematic.intents import (
@@ -430,21 +431,23 @@ class EqualTest(unittest.TestCase):
         # the gates is the crate `assembly`'s (assembly_tests.rs).
         pdk = matched_pair_case.drawn_cuts_pdk("gf180mcuD")
         layout = Layout(matched_pair_case.block(pdk, moderate_match, "kept"), pdk)
-        native = layout.place_frames(
-            frame(
-                "pair",
-                row("M1 M2", name="pair", sd="down"),
-                tap("vss", name="vss"),
-                gaps=[0],
-            ),
-            frame(
-                "beside",
-                row("M3", name="lower", sd="up"),
-                tap("vss", name="beside"),
-                gaps=[0],
-            ),
-            gaps=[1000],
-            align="top",
+        native = layout.place_declarations(
+            case_drawing.frames(
+                case_drawing.frame(
+                    "pair",
+                    case_drawing.transistors("pair", "M1", "M2", sd="down"),
+                    case_drawing.taps("vss", "vss"),
+                    gaps=[0],
+                ),
+                case_drawing.frame(
+                    "beside",
+                    case_drawing.transistors("lower", "M3", sd="up"),
+                    case_drawing.taps("beside", "vss"),
+                    gaps=[0],
+                ),
+                gaps=[1000],
+                align="top",
+            )
         )
         pair = next(r for r in native.rows if r.declaration.name == "pair").envelope
         _, alone = _placed("gf180mcuD")

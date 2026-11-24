@@ -21,7 +21,7 @@ from ledare import units
 from ledare.layout import cell_pb2
 from ledare.layout.cell import Shape
 from ledare.layout.geometry import Rect
-from ledare.layout.layout import Layout, NativeRows, row, tap
+from ledare.layout.layout import Layout, NativeRows
 from ledare.layout.routing.lowered import rows_of
 from ledare.layout.routing.lowering import message_edits
 from ledare.layout.routing.lowering.rows import (
@@ -44,6 +44,7 @@ from ledare.layout.rows.placed import (
     StepReach,
     auto,
 )
+from ledare.layout.stick.cases import case_drawing
 from ledare.pdk import pdk as pdks
 from ledare.schematic.schematic import Netlist, ground, inout
 
@@ -61,7 +62,12 @@ def _placed() -> NativeRows:
     netlist.add("M1", device, d="x", g="x", s="vss", b="vss")
     block = netlist.build("rows", [inout("x"), ground("vss")])
     layout = Layout(block, pdk)
-    return layout.place_rows(row("M1", name="pair", sd="down"), tap("vss", name="vss"))
+    return layout.place_declarations(
+        case_drawing.declarations(
+            case_drawing.transistors("pair", "M1", sd="down"),
+            case_drawing.taps("vss", "vss"),
+        )
+    )
 
 
 class RowsMessagesTest(unittest.TestCase):

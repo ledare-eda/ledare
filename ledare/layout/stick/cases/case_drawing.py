@@ -19,7 +19,13 @@ from ledare.layout.routing.graph import Graph
 from ledare.layout.routing.graph_messages import graph_of_message
 from ledare.layout.routing.lowered import DrawnGraph
 from ledare.layout.rows.declarations import RowsError
-from ledare.layout.rows.declarations_pb2 import Declarations, DeclaredRow
+from ledare.layout.rows.declarations_pb2 import (
+    Declarations,
+    DeclaredFrame,
+    DeclaredRow,
+    StatedGap,
+    Value,
+)
 from ledare.layout.statements_messages import statement_of_message
 from ledare.layout.statements_pb2 import Statements
 from ledare.layout.stick import diagram
@@ -278,18 +284,72 @@ def rows(
     return native
 
 
-def declarations(*rows: DeclaredRow, gaps: Sequence[int] = ()) -> Declarations:
+def declarations(
+    *rows: DeclaredRow, gaps: Sequence[int | StatedGap] = ()
+) -> Declarations:
     """`rows`, from the top down, as one frame of the rows' declarations,
-    `gaps` nm apart, as a stick diagram's are written (`stick_declarations`)
-    and `Layout.place_declarations` places them: for a test whose rows of
+    `gaps` apart, each a number of nm or as `least` states it, as a stick
+    diagram's are written (`stick_declarations`) and
+    `Layout.place_declarations` places them: for a test whose rows of
     cells name a subcell's part that it draws itself, which a diagram
-    names only by a subcell of its own."""
+    names only by a subcell of its own, and for a case or a test that
+    places rows without a diagram's programs."""
     found = Declarations()
-    frame = found.frames.add()
-    frame.rows.extend(rows)
-    for gap in gaps:
-        frame.gaps.add(nm=gap)
+    found.frames.append(frame("", *rows, gaps=gaps))
     return found
+
+
+def least(nm: int = 0) -> StatedGap:
+    """A gap of at least `nm` nm, as a declaration states it: `auto` where
+    `nm` is 0, the rows' least."""
+    return StatedGap(at_least=nm)
+
+
+def _gap(gap: int | StatedGap) -> StatedGap:
+    """`gap`, a number of nm or a gap as stated, as stated."""
+    return gap if isinstance(gap, StatedGap) else StatedGap(nm=gap)
+
+
+def frame(
+    name: str, *rows: DeclaredRow, gaps: Sequence[int | StatedGap] = ()
+) -> DeclaredFrame:
+    """A frame `name` of `rows`, from the top down, `gaps` apart, as
+    `declarations` takes them, which `frames` places beside others."""
+    found = DeclaredFrame(name=name)
+    found.rows.extend(rows)
+    found.gaps.extend(_gap(g) for g in gaps)
+    return found
+
+
+def frames(
+    *framed: DeclaredFrame,
+    gaps: Sequence[int | StatedGap] = (),
+    align: str | Sequence[str],
+) -> Declarations:
+    """`framed`, from left to right, `gaps` apart, as `declarations` takes
+    them, aligned at `align`, which placement requires, as
+    `Layout.place_frames` takes it: "top", their top rows' tops level,
+    "bottom", their bottom rows' bottoms level, or the names of rows with
+    rails, one in each frame, left to right, a tap row or a resistor row
+    with its tap, the middles of whose rails stand level."""
+    found = Declarations()
+    found.frames.extend(framed)
+    found.gaps.extend(_gap(g) for g in gaps)
+    if isinstance(align, str):
+        found.align.str = align
+    else:
+        found.align.tuple.items.extend(Value(str=name) for name in align)
+    return found
+
+
+def capacitors(name: str, *names: str, contacts: str) -> DeclaredRow:
+    """A row of a capacitor `name` (`capacitors`): `names`, its contacts
+    on its `contacts` side."""
+    row = DeclaredRow()
+    row.capacitors.names.extend(names)
+    row.capacitors.name.str = name
+    row.capacitors.contacts.str = contacts
+    return row
 
 
 def instances(
@@ -320,14 +380,24 @@ def taps(name: str, net: str) -> DeclaredRow:
     return row
 
 
-def transistors(name: str, *left: str, sd: str) -> DeclaredRow:
-    """A row of transistors `name` (`row`): `left`, from left to right, no
-    axis, turned `sd`, with no dummies and nothing butted."""
+def transistors(
+    name: str,
+    *left: str,
+    sd: str,
+    right: Sequence[str] | None = None,
+    dummies: int = 0,
+) -> DeclaredRow:
+    """A row of transistors `name` (`row`): `left`, from left to right,
+    and, where given, `right`, the other half of a mirrored row, from left
+    to right, beyond its axis; turned `sd`, with `dummies` at each end and
+    nothing butted."""
     row = DeclaredRow()
     row.transistors.name = name
     row.transistors.left.extend(left)
+    if right is not None:
+        row.transistors.right.names.extend(right)
     row.transistors.sd.str = sd
-    row.transistors.dummies.int = 0
+    row.transistors.dummies.int = dummies
     row.transistors.butted.bool = False
     return row
 
