@@ -4171,6 +4171,18 @@ def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, u
         visibility = private,
     )
 
+    # The GDS as drawn and as filled, the files that the PDK's tools read,
+    # which framework_tests reads and writes back through ledare/layout/gds
+    # to show that the GDS crate keeps them. A test's alone, as no other
+    # package uses a layout but through name_<pdk>_gds.
+    native.filegroup(
+        name = name + "_gds_files",
+        testonly = True,
+        srcs = [layout],
+        output_group = "gds",
+        visibility = ["//framework_tests:__pkg__"],
+    )
+
     # LVS runs at the same time as extraction, and the LVS test and the spec
     # test after layout read its report.
     layout_lvs(

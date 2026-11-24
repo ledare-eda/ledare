@@ -1,6 +1,6 @@
 # Proposal: the layout and its checks in Rust
 
-Status: proposed on 2026-11-24, nothing built. It plans four things together:
+Status: proposed on 2026-11-24, step 0a built. It plans four things together:
 the port to Rust of the Python that draws a block's layout, the port of the rest
 of `ledare/layout` and of `ledare/signoff`, a directory structure for
 `ledare/layout`, which each piece moves into as it is ported, and a view of a
@@ -653,27 +653,10 @@ render stays (Decided 9).
 
 ## Open questions
 
-1. **Which GDS crate** (Decided 10). Neither candidate is proven, by what
-   crates.io and their pages said on 2026-11-24; neither was read in source.
-
-   - `gds21`, of the Layout21 project: BSD-3-Clause, about 47,900 downloads, the
-     most used. It reads and writes a whole library as a tree of structures and
-     elements, so Ledare would write least on it. Its stable release is 0.2.0
-     and its newest a pre-release of January 2023, with none since; the format
-     hasn't changed since, but its dependencies have.
-   - `gdsii`: MIT, about 4,800 downloads, three releases from May to August
-     2026, one author, two dependencies. It reads and writes the records as a
-     stream of events, every kind of element, with the 8-byte reals and the
-     polygons that span several records, and says that it writes a well-formed
-     file back as it read it. It tests itself against `gds21`. Ledare would
-     write the tree on it.
-   - `laykit`, `gdsdk`, `vcad-gdsii` and `gdsr` are younger still, and `gdsr`
-     says that it isn't for production; `gds` is of 2016.
-
-   Leaning, the repo owner's: `gdsii`, as the one still maintained, if it passes
-   step 0a's test; `gds21`, the one with the most use behind it, is tried beside
-   it on the same test. Either is pinned by its version and hash, as every crate
-   is.
+1. **Which GDS crate** (Decided 10). Answered by step 0a: `gdsii`, which
+   [layout_library.md, "GDS and rendering"](../decisions/layout_library.md#gds-and-rendering)
+   records with the rejected candidates ("GDS is read and written by the gdsii
+   crate, ..."); the trial's measurements are in its MR, !1150.
 
 2. **Sign-off's tolerance and its solver** (Decided 8). Which sparse solver from
    crates.io, and how near its figures must be to the Python's for the port of a
