@@ -1,39 +1,46 @@
-"""`Layout.place_rows` draws a row of cells (rows/native.py's `instances`,
-Stick's `cells`): each instance that it names placed as the cell that its
+"""A layout draws a row of cells (Stick's `cells`, rows/native.py's
+`instances`), its rows a stick diagram of rows alone placed as the drawing
+step places them (testdata/cell_rows_*.stk, `case_drawing.rows`): each
+instance that it names placed as the cell that its
 block's own layout drew, found among the layout's children by its module's
 name (`ChildCells.of_module`), where the rows' placement puts it, mirrored
 and turned as the row says; the cells moved with the rows that a lowering
 places again, in the layout and in its snapshot; what `finish` checks of
 them; and what placing them refuses. The children are an inverter's cells,
-given by their module alone, as a diagram parent's draw step is given
-them."""
+drawn as `inverter_case.draw_inverter` drew them, its rows a diagram of rows
+alone (testdata/inverter_rows.stk) under its graph kept as text, given by
+their module alone, as a diagram parent's draw step is given them. That a
+row written in
+Python places as its message does is `Layout.place_rows`' own, and goes
+with it."""
 
 from __future__ import annotations
 
+import sys
 import unittest
 from collections.abc import Sequence
 
 from ledare import units, units_pb2
-from ledare.layout import cell_pb2
-from ledare.layout.cell import Shape, from_library
+from ledare.layout import cell_pb2, inverter_case
+from ledare.layout.cell import Cell, Shape, from_library
 from ledare.layout.child_cells import ChildCell, ChildCells
 from ledare.layout.devices import primitives
 from ledare.layout.geometry import Rect, Transform
-from ledare.layout.inverter_case import draw_inverter
 from ledare.layout.layout import (
     Layout,
     LayoutError,
     NativeRows,
     Routed,
     Snapshot,
-    layout,
-    resistors,
+    single_cuts,
 )
 from ledare.layout.routing import graph as g
+from ledare.layout.routing import graph_texts
 from ledare.layout.routing.lowered import apply_lowering, objects_of, rows_of
 from ledare.layout.routing.lowering.rows_messages import message_of, rows_of_message
 from ledare.layout.routing.orders import bottom_to_top
 from ledare.layout.rows import native
+from ledare.layout.stick.cases import case_drawing, fixture_goldens
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic.schematic import (
@@ -60,9 +67,31 @@ def inverter(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
     netlist.add("MN", core.nmos(w=width, l=length), d="y", g="a", s="vss", b="vss")
 
 
-@layout(schematic=inverter)
-def inverter_layout(p: units_pb2.Length, layout: Layout) -> None:
-    draw_inverter(layout)
+def inverter_cell(p: units_pb2.Length, pdk: pdk_lib.Pdk) -> Cell:
+    """The inverter at `p` on `pdk`, finished, drawn as
+    `inverter_case.draw_inverter` drew it: its rows, from the top vdd's
+    tap, MP, MN and vss's tap, a stick diagram of rows alone
+    (testdata/inverter_rows.stk), on gf180mcuD with vdd's single cuts, and
+    routed from the inverter's graph kept as text (`inverter_case.ROUTING`),
+    m3 and m4 left open."""
+    layout = Layout(inverter(p, pdk), pdk)
+    if pdk.name == "gf180mcuD":
+        layout.state(
+            single_cuts(
+                "vdd",
+                why=(
+                    "the supply's landing and the output's access on the PMOS "
+                    "stand too near for the lowering to prove two cuts' pads "
+                    "apart on both: with vdd's one cut, y's vias hold two"
+                ),
+            )
+        )
+    case_drawing.rows(layout, "inverter_rows.stk")
+    layout.leave_open(
+        "m3", "m4", why="a parent routes over it on m4 and lands on its pins on m3"
+    )
+    graph_texts.drawn(layout, inverter_case.ROUTING)
+    return layout.finish()
 
 
 @generator(parameters=units_pb2.Length, ports=_PORTS)
@@ -86,7 +115,7 @@ def _children(pdk: pdk_lib.Pdk, *widths: int) -> ChildCells:
     their module alone (`ChildCell.of_library`)."""
     return ChildCells(
         ChildCell.of_library(
-            inverter_layout(units.um(w), pdk).library(pdk.name),
+            inverter_cell(units.um(w), pdk).library(pdk.name),
             f"//test:inverter_{w}um's layout",
         )
         for w in widths
@@ -162,10 +191,7 @@ class CellRowsTest(unittest.TestCase):
             with self.subTest(pdk=name):
                 pdk = pdk_lib.load(name)
                 layout = _layout(pdk)
-                stages = native.instances(
-                    "X1 X2", name="stages", mirrored=("X1",), turned={"X2": 90}
-                )
-                placed = layout.place_rows(stages).row(stages)
+                placed = case_drawing.rows(layout, "cell_rows_turned.stk").row("stages")
                 instances = {i.name: i for i in layout.cell.instances}
                 self.assertEqual(
                     {n: i.transform for n, i in instances.items()},
@@ -204,11 +230,11 @@ class CellRowsTest(unittest.TestCase):
         """A lowering that widens the gap below the row of cells moves its
         cells up with it, in the layout and in a snapshot of it alike."""
         pdk = pdk_lib.load("sky130A")
-        stages = native.instances("X1 X2", name="stages", mirrored=("X2",))
+        stages = "stages"
 
         def placed() -> tuple[Layout, NativeRows]:
             layout = _loaded(pdk)
-            return layout, layout.place_rows(stages, resistors("R1", name="load"))
+            return layout, case_drawing.rows(layout, "cell_rows_loaded.stk")
 
         layout, rows = placed()
         before = {i.name: i.transform for i in layout.cell.instances}
@@ -242,7 +268,7 @@ class CellRowsTest(unittest.TestCase):
             [(i.name, i.transform) for i in layout.cell.instances],
         )
         # Anything else drawn after the rows would stay, so they can't move.
-        layout.add("m1", Rect(0, -1000, 500, -500), "vss")
+        layout.cell.add("m1", Rect(0, -1000, 500, -500), "vss", cell_pb2.Shape.BLOCK)
         with self.assertRaisesRegex(LayoutError, "would no longer stand"):
             layout._widened([gap + 1000])
 
@@ -255,8 +281,8 @@ class CellRowsTest(unittest.TestCase):
         where it was drawn."""
         pdk = pdk_lib.load("sky130A")
         layout = _loaded(pdk)
-        stages = native.instances("X1 X2", name="stages", turned={"X2": 180})
-        rows = layout.place_rows(stages, resistors("R1", name="load"))
+        stages = "stages"
+        rows = case_drawing.rows(layout, "cell_rows_loaded_turned.stk")
         placed, load = rows.row(stages), rows.row("load")
         (gap,) = (
             rows.rows[i].envelope.y0 - rows.rows[j].envelope.y1
@@ -343,9 +369,8 @@ class CellRowsTest(unittest.TestCase):
                 for c in (upper_cells, floor_cells)
             ),
         )
-        uppers = native.instances("X1", name="uppers")
-        floors = native.instances("X2", name="floors")
-        rows = layout.place_rows(uppers, floors)
+        uppers, floors = "uppers", "floors"
+        rows = case_drawing.rows(layout, "cell_rows_stacked.stk")
         before = rows.row(uppers).offset
         # The z pin on m2 (z has two, `.0` on m1 and `.1` on m2).
         (shelf,) = (c for c in rows.row(floors).contacts if c.shape.layer == "m2")
@@ -410,7 +435,7 @@ class CellRowsTest(unittest.TestCase):
     ) -> None:
         # sky130A: a child that draws a MIM top plate, capm, over its bottom
         # plate's m3, filling every layer, placed as a row of cells through
-        # `Layout.place_rows`: the row's bound gives the seam's spaces
+        # its rows' placement: the row's bound gives the seam's spaces
         # between a layer that its cells draw and one of the routing, past the
         # rules' (placed.proto's `Object.crosses`), the plate's 0.4 um of
         # via3 and 0.5 um of m3 (capm.11) among them, in the placement's rows
@@ -436,7 +461,7 @@ class CellRowsTest(unittest.TestCase):
             pdk,
             ChildCells([ChildCell.of_library(plate_cells, "//test:plate")]),
         )
-        rows = layout.place_rows(native.instances("X1", name="plates"))
+        rows = case_drawing.rows(layout, "cell_rows_plates.stk")
         placed = dict(rows.object_crosses)["row.plates"]
         self.assertIn(("capm", "via3", 400), placed)
         self.assertIn(("capm", "m3", 500), placed)
@@ -507,7 +532,7 @@ class CellRowsTest(unittest.TestCase):
     def test_an_instance_left_out_is_unplaced(self) -> None:
         pdk = pdk_lib.load("sky130A")
         layout = _layout(pdk)
-        layout.place_rows(native.instances("X1", name="stages"))
+        case_drawing.rows(layout, "cell_rows_one.stk")
         with self.assertRaisesRegex(LayoutError, "instance X2 is not placed"):
             layout.finish()
 
@@ -521,7 +546,7 @@ class CellRowsTest(unittest.TestCase):
             ChildCell(
                 inverter,
                 units.um(w),
-                inverter_layout(units.um(w), pdk).library(pdk.name),
+                inverter_cell(units.um(w), pdk).library(pdk.name),
                 f"//test:inverter_{w}um's layout",
             )
             for w in (1, 2)
@@ -532,10 +557,10 @@ class CellRowsTest(unittest.TestCase):
         )
         with self.assertRaisesRegex(
             LayoutError,
-            r"cell_rows_test\.py:\d+: instances\('X1 X2', name='stages'\): X1 is "
+            r"cell_rows_two\.stk:\d+: instances\('X1 X2', name='stages'\): X1 is "
             "placed more than once",
         ):
-            layout.place_rows(native.instances("X1 X2", name="stages"))
+            case_drawing.rows(layout, "cell_rows_two.stk")
 
     def test_a_cell_not_given_is_refused_after_the_rows_source(self) -> None:
         """Where no cells of an instance's module are given, or two
@@ -546,11 +571,11 @@ class CellRowsTest(unittest.TestCase):
         block = chain(units.um(2), pdk)
         module = block.instance("X2").name
         # X2's cells with a shape fewer: another Library of its module.
-        other = inverter_layout(units.um(2), pdk).library(pdk.name)
+        other = inverter_cell(units.um(2), pdk).library(pdk.name)
         (top,) = (c for c in other.cells if c.name == module)
         top.geometry.shapes.pop()
         gf180 = pdk_lib.load("gf180mcuD")
-        elsewhere = inverter_layout(units.um(2), gf180).library(gf180.name)
+        elsewhere = inverter_cell(units.um(2), gf180).library(gf180.name)
         elsewhere.top = module
         for children, message in (
             (
@@ -572,12 +597,13 @@ class CellRowsTest(unittest.TestCase):
         ):
             with self.subTest(message=message):
                 layout = Layout(block, pdk, children)
+                # The diagram's refusal holds the rows' on a line of its own.
                 with self.assertRaisesRegex(
                     LayoutError,
-                    f"^{block.name}: cell_rows_test\\.py:\\d+: "
+                    f"(?m)^{block.name}: cell_rows_two\\.stk:\\d+: "
                     r"instances\('X1 X2', name='stages'\): X2\b.*" + message,
                 ):
-                    layout.place_rows(native.instances("X1 X2", name="stages"))
+                    case_drawing.rows(layout, "cell_rows_two.stk")
                 self.assertEqual(layout.cell.instances, [])
 
     def test_a_row_from_its_message_places_the_cells_alike(self) -> None:
@@ -598,4 +624,5 @@ class CellRowsTest(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    rest = fixture_goldens.configured(sys.argv[1:])
+    unittest.main(argv=[sys.argv[0], *rest])

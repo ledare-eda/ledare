@@ -1,0 +1,13 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(stages),
+                right_end(stages),
+            ],
+            rows = [
+                stages := cells("X1"),
+            ],
+        ),
+    ],
+)
