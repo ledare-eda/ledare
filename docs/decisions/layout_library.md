@@ -55,15 +55,22 @@ kinds, and on the circuit's symmetry, `circuit::symmetry::partial`'s.
 Then `geometry`'s values, `Rect` and `Transform`, and `cell`'s `Shape` and `Pin`
 (proposals/layout_in_rust.md, step 2): they are the extension's types, whose
 logic is the crate `geometry`'s alone ("A value type's data may be in both
-languages, ..."). Then, as the model holds: `connectivity` and `Layout`'s wiring
-and spacing (`route`'s via stacks, the clearances), which call the core through
-the extension until they move. The routing's lowering moved otherwise, once
-proposals/done/lowering.md's step 11 had made it a pure function of a request
-message (proposals/done/lowering_in_rust.md): whole, as a program that reads a
-request and writes its result, which is the way that Ledare lowers; its Rust was
-written beside the Python, held to it by a comparison of every model and result
-over every request that the blocks and Ledare's tests make, and switched to once
-they agreed, in three MRs (proposals/done/lowering_in_rust.md, Decided 02): the
+languages, ..."). Then what `finish` runs (step 3), each check a crate of the
+package `finish/`, which only the directories below it in the proposal's order,
+the package's root and tests may depend on (its `users`), and which depends on
+none of them (`dependencies_test`), and its Python a call through the extension
+that takes exactly the types that the Python states, refusing any other with a
+TypeError that says what it got, never a reading of it that the Python's would
+not have been: first the pins' (`pinning`). Then, as the model holds:
+`connectivity` and `Layout`'s wiring and spacing (`route`'s via stacks, the
+clearances), which call the core through the extension until they move. The
+routing's lowering moved otherwise, once proposals/done/lowering.md's step 11
+had made it a pure function of a request message
+(proposals/done/lowering_in_rust.md): whole, as a program that reads a request
+and writes its result, which is the way that Ledare lowers; its Rust was written
+beside the Python, held to it by a comparison of every model and result over
+every request that the blocks and Ledare's tests make, and switched to once they
+agreed, in three MRs (proposals/done/lowering_in_rust.md, Decided 02): the
 helpers that it shares with Python's other callers first, the statements'
 checks, `fingers`, `cut_connections`, `margins`, `cornered` and `straight_runs`,
 each a crate of its own, which those callers call through `_core` and the
@@ -1828,12 +1835,20 @@ that each port with an edge has a pin that reaches that edge of the cell's
 bounding box, and `pinning.misplaced` that a pin whose place the parameters
 state (`Layout.pins_at`) is centred there. They read the cell's pins, not the
 routing's data, so that they hold whoever chose the technique, and take
-milliseconds, so they run on every cell. `pinning_test` changes pins to break
-each rule (a pin short of its top, bottom, left or right edge) and finds each,
-and `finish` finds it whoever drew the pin. *Rejected:* checking in the code
-that draws the pins (it would check what it just drew from its own data, which a
-check from the cell is meant not to trust); a Bazel test per block (the check
-takes milliseconds).
+milliseconds, so they run on every cell. They are the crate `pinning`
+(finish/pinning.rs), which pinning.py calls through `_core`, given each pin's
+net and rectangle. They take `Pin`s, a `Rect`, and the edges and places as exact
+dicts of str to str and to int, which their callers give (the schematic's
+`edges`, `pins_at`'s places), names valid Unicode and places ints of 64 bits,
+and refuse any other value, a None edge among them, with a TypeError,
+UnicodeEncodeError or OverflowError, as pinning.py's docstring states.
+`pinning_test` changes pins to break each rule (a pin short of its top, bottom,
+left or right edge, one off its stated place) and finds each, and `finish` finds
+it whoever drew the pin. *Rejected:* checking in the code that draws the pins
+(it would check what it just drew from its own data, which a check from the cell
+is meant not to trust); a Bazel test per block (the check takes milliseconds);
+taking any mapping by its items, or a None edge for none (each a reading that
+the Python's dict lookups weren't, made silently).
 
 ## Composition
 

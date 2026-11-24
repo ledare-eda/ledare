@@ -1,13 +1,14 @@
 # Proposal: the layout and its checks in Rust
 
-Status: proposed on 2026-11-24, step 0b and step 2's first MR built. It plans
-four things together: the port to Rust of the Python that draws a block's
-layout, the port of the rest of `ledare/layout` and of `ledare/signoff`, a
-directory structure for `ledare/layout`, which each piece moves into as it is
-ported, and a view of a GDS file, which is wanted soon and goes first. The GDS
-library, the view and Part A, the drawing, are planned step by step. Parts B and
-C are planned by their order and their gates, and each is detailed into its MRs
-before it starts, as step 7 of [stick_blocks.md](done/stick_blocks.md) was.
+Status: proposed on 2026-11-24; step 0b and the first MRs of steps 2 and 3
+built. It plans four things together: the port to Rust of the Python that draws
+a block's layout, the port of the rest of `ledare/layout` and of
+`ledare/signoff`, a directory structure for `ledare/layout`, which each piece
+moves into as it is ported, and a view of a GDS file, which is wanted soon and
+goes first. The GDS library, the view and Part A, the drawing, are planned step
+by step. Parts B and C are planned by their order and their gates, and each is
+detailed into its MRs before it starts, as step 7 of
+[stick_blocks.md](done/stick_blocks.md) was.
 
 The figures here were measured on 2026-11-24 at `057551313`
 ([Where the code stands](#where-the-code-stands) says how). Nothing was profiled
@@ -518,7 +519,10 @@ These depend on no other step, start at once, and run beside Part A.
    function of plain data: connectivity; pinning; the rest of fingers, dummies,
    the passives' shapes and turned passives; latch-up; intervening rows; the
    fill's exclusion; the techniques' checks; the placed gates; the subcells'
-   flatten. One MR for each, smallest first.
+   flatten. One MR for each, smallest first. Done: pinning, the crate `pinning`
+   in the package `finish/`, whose group of users sets the order's rule and
+   whose `dependencies_test` holds its own side, called through the extension
+   with exactly the types that its Python states.
 
 4. **The relaxed rules,** in `finish/`: G13's widths and end pads, the largest
    single algorithm, which already calls Rust for its joins, end pads and

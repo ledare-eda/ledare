@@ -42,7 +42,7 @@ mod _core {
     use pdk_rust_proto::ledare::Pdk;
     use pyo3::exceptions::{
         PyAssertionError, PyIndexError, PyKeyError, PyOverflowError, PyRuntimeError,
-        PyStopIteration, PyValueError, PyZeroDivisionError,
+        PyStopIteration, PyTypeError, PyValueError, PyZeroDivisionError,
     };
     use pyo3::intern;
     use pyo3::prelude::*;
@@ -1476,6 +1476,172 @@ mod _core {
             _ => return Err(PyKeyError::new_err(side.clone().unbind())),
         };
         Ok(rect.get().rect.reach(side))
+    }
+
+    // The checks that `Layout.finish` runs, each a crate of finish/
+    // (proposals/layout_in_rust.md, step 3): the pins' (`pinning`), which
+    // pinning.py calls. Each takes exactly the types that its Python
+    // states, `Pin`s, a `Rect`, dicts of strs, and refuses any other with
+    // a TypeError that says what it got, never reading another value
+    // otherwise than its Python did; names are valid Unicode text, and
+    // lengths ints of 64 bits, as no layout's are past them.
+
+    /// The name of a value's type, as a refusal says what it got.
+    fn type_name(value: &Bound<'_, PyAny>) -> PyResult<String> {
+        Ok(value.get_type().name()?.to_string())
+    }
+
+    /// A str of the checks', which must be valid Unicode text, as every
+    /// netlist's names are: its own words, or a UnicodeEncodeError where it
+    /// holds a lone surrogate, which UTF-8 holds none of.
+    fn unicode_text(value: &Bound<'_, PyString>) -> PyResult<String> {
+        Ok(value.to_str()?.to_owned())
+    }
+
+    /// Each pin's net and rectangle: each of `pins` exactly a `Pin`, any
+    /// other value a TypeError that says what it is.
+    fn nets_and_rects(pins: &Bound<'_, PyAny>) -> PyResult<Vec<(String, Rect)>> {
+        let py = pins.py();
+        pins.try_iter()?
+            .map(|pin| {
+                let pin = pin?;
+                let Ok(pin) = pin.cast::<PyPin>() else {
+                    return Err(PyTypeError::new_err(format!(
+                        "pins must be Pins, not {}",
+                        type_name(&pin)?
+                    )));
+                };
+                let pin = pin.get();
+                Ok((unicode_text(pin.net.bind(py))?, pin.rect.get().rect))
+            })
+            .collect()
+    }
+
+    /// `mapping`'s items, which must be exactly a dict whose keys are exactly
+    /// strs, each key's value read by `value`, given the key's repr, which
+    /// a refusal quotes as Python does, in its order: any other a TypeError
+    /// that names its type, `what` naming the argument and what it must be,
+    /// never a reading of another mapping's `items` or `get`. A refusal
+    /// calls nothing of the value that it refuses, whose `__repr__` could
+    /// raise in its place; an exact str's repr can't.
+    fn exact_items<T>(
+        mapping: &Bound<'_, PyAny>,
+        what: &str,
+        mut value: impl FnMut(&str, &Bound<'_, PyAny>) -> PyResult<T>,
+    ) -> PyResult<Vec<(String, T)>> {
+        let Ok(dict) = mapping.cast::<PyDict>() else {
+            return Err(PyTypeError::new_err(format!(
+                "{what}, not {}",
+                type_name(mapping)?
+            )));
+        };
+        if !dict.is_exact_instance_of::<PyDict>() {
+            return Err(PyTypeError::new_err(format!(
+                "{what}, not {}",
+                type_name(mapping)?
+            )));
+        }
+        dict.iter()
+            .map(|(key, item)| {
+                if !key.is_exact_instance_of::<PyString>() {
+                    return Err(PyTypeError::new_err(format!(
+                        "{what}, not one with a key of type {}",
+                        type_name(&key)?
+                    )));
+                }
+                let name = unicode_text(key.cast::<PyString>()?)?;
+                let found = value(&key.repr()?.to_string(), &item)?;
+                Ok((name, found))
+            })
+            .collect()
+    }
+
+    /// `edges`, exactly a dict of str to str: each port's name and the word
+    /// of its edge, in its order.
+    fn edge_words(edges: &Bound<'_, PyAny>) -> PyResult<Vec<(String, String)>> {
+        const WHAT: &str = "edges must be a dict of str to str";
+        exact_items(edges, WHAT, |key, edge| {
+            if !edge.is_exact_instance_of::<PyString>() {
+                return Err(PyTypeError::new_err(format!(
+                    "{WHAT}, not one that maps {key} to a value of type {}",
+                    type_name(edge)?
+                )));
+            }
+            unicode_text(edge.cast::<PyString>()?)
+        })
+    }
+
+    /// `positions`, exactly a dict of str to int: each port's name and its
+    /// place in nm, an int of 64 bits, past which no layout's is, an
+    /// OverflowError.
+    fn lengths(positions: &Bound<'_, PyAny>) -> PyResult<Vec<(String, i64)>> {
+        const WHAT: &str = "positions must be a dict of str to int";
+        exact_items(positions, WHAT, |key, nm| {
+            if !nm.is_exact_instance_of::<PyInt>() {
+                return Err(PyTypeError::new_err(format!(
+                    "{WHAT}, not one that maps {key} to a value of type {}",
+                    type_name(nm)?
+                )));
+            }
+            nm.extract::<i64>().map_err(|_| {
+                PyOverflowError::new_err(format!(
+                    "positions[{key}] is {nm}, past the 64 bits of a length in nm"
+                ))
+            })
+        })
+    }
+
+    /// Pairs of owned strs, borrowed.
+    fn borrowed_words(pairs: &[(String, String)]) -> Vec<(&str, &str)> {
+        pairs
+            .iter()
+            .map(|(name, word)| (name.as_str(), word.as_str()))
+            .collect()
+    }
+
+    /// Pairs of owned strs and values, borrowed.
+    fn borrowed_pairs<T: Copy>(pairs: &[(String, T)]) -> Vec<(&str, T)> {
+        pairs
+            .iter()
+            .map(|(name, value)| (name.as_str(), *value))
+            .collect()
+    }
+
+    /// The ports of `edges` none of whose `pins` reaches its edge of a cell
+    /// that spans `bbox`, each a problem in words (`pinning::unreached`).
+    #[pyfunction]
+    fn pins_unreached(
+        pins: &Bound<'_, PyAny>,
+        bbox: &Bound<'_, PyRect>,
+        edges: &Bound<'_, PyAny>,
+    ) -> PyResult<Vec<String>> {
+        let (pins, edges) = (nets_and_rects(pins)?, edge_words(edges)?);
+        Ok(pinning::unreached(
+            &borrowed_pairs(&pins),
+            &bbox.get().rect,
+            &borrowed_words(&edges),
+        ))
+    }
+
+    /// The ports whose pins at their edge aren't where `positions` states,
+    /// each a problem in words (`pinning::misplaced`); a KeyError of an
+    /// edge's word of no side, where a pin of its port is read.
+    #[pyfunction]
+    fn pins_misplaced(
+        pins: &Bound<'_, PyAny>,
+        bbox: &Bound<'_, PyRect>,
+        edges: &Bound<'_, PyAny>,
+        positions: &Bound<'_, PyAny>,
+    ) -> PyResult<Vec<String>> {
+        let (pins, edges) = (nets_and_rects(pins)?, edge_words(edges)?);
+        let positions = lengths(positions)?;
+        pinning::misplaced(
+            &borrowed_pairs(&pins),
+            &bbox.get().rect,
+            &borrowed_words(&edges),
+            &borrowed_pairs(&positions),
+        )
+        .map_err(|pinning::UnknownEdge(word)| PyKeyError::new_err(word))
     }
 
     /// What the spacing reads of a `Shape`, its strs where Python holds

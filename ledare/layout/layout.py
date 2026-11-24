@@ -1474,7 +1474,7 @@ class Layout:
         self._pins_stated = [_copied(pin) for pin in stated]
 
     @property
-    def edges(self) -> Mapping[str, Edge]:
+    def edges(self) -> dict[str, Edge]:
         """The edges that the block's ports declare, by port, where a parent
         joins them (`Block.edges`); none in a subcell's own drawing
         (`part`), whose pins its placer joins, at no edge of the block's."""
