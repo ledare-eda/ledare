@@ -2005,27 +2005,77 @@ deck doesn't (Magic rounds what it reads to its grid). *Rejected:* leaving out
 the deck's `DBU` rule (it is a requirement of the PDK); rescaling the GDS for
 DRC (DRC would check a different file than the one that is used).
 
-**GDS is read and written by the gdsii crate, from crates.io, which only
-ledare/layout/gds's module `stream` names, so that another crate can take its
-place there.** Ledare's Rust writes no GDS bytes itself
-(proposals/layout_in_rust.md, Decided 10). On step 0a's trial (!1150), gdsii
-0.3.0 and gds21 0.2.0 each read every block's GDS as gdstk drew it and as the
-PDK's fill filled it and wrote each back as the same bytes, so that DRC, LVS,
-the fill and the extraction would read the same file. gdsii is maintained, has a
+**GDS's records are framed, and its reals converted, by the gdsii crate, from
+crates.io, which only ledare/layout/gds's module `stream` names, so that another
+crate can take its place there; the format's grammar, and the records' writing,
+are Ledare's.** The format's subtleties are to be someone else's work
+(proposals/layout_in_rust.md, Decided 10): gdsii reads each record's length and
+header, checks that its payload fits its data type, and converts the 8-byte
+reals, base 16 with a 56-bit fraction, to and from `f64`. Its event parser and
+writer, which step 0a used, lose what the format allows, as !1153's review
+found: FORMAT, MASK and ENDMASKS dropped, FONTS's and REFLIBS's fields of 44
+bytes cut to their text, LIBDIRSIZE, SRFNAME and LIBSECUR refused, reals through
+`f64`. So Ledare reads the records with gdsii's record iterator, past a record
+type that it doesn't know reading the header itself and starting it again, holds
+each record's data type and length and the records' order and count itself
+(records.rs), and writes each record as a header and its payload, which no API
+of gdsii's writes as it was read. On step 0a's trial (!1150), gdsii 0.3.0 and
+gds21 0.2.0 each read every block's GDS as gdstk drew it and as the PDK's fill
+filled it and wrote each back as the same bytes. gdsii is maintained, has a
 seventh of gds21's dependencies and was the faster; gds21 has had no release
 since a pre-release of January 2023. It is in a crate repository of its own,
 `@gds_crates`, as resvg is, so that its crates' features change nothing that the
 solver kernel, the lowering or Stick link ("Rust crates come from crates.io
 through crate_universe, ..." in pdks_and_tools.md), pinned exactly;
 `//framework_tests:gds_round_trip_test` holds every block's files to the same
-bytes, which an upgrade or another crate must keep. It writes a polygon of more
-than 8,190 points as several XY records, as gdstk and KLayout do. *Rejected:*
-gds21 (equal on the test, but unmaintained and many times the dependencies, for
-a tree of owned strings that step 0b's own values make needless); `laykit`,
-`gdsdk`, `vcad-gdsii` and `gdsr` (younger still, and `gdsr` says that it isn't
-for production) and `gds` (of 2016); `@crates` (the union of features, as for
-starlark); Ledare's own reader and writer (proposals/layout_in_rust.md, "Not
-chosen").
+bytes, which an upgrade or another crate must keep. A polygon of more than 8,190
+points is written as several XY records, as gdstk and KLayout write it.
+*Rejected:* gds21 (equal on the test, but unmaintained and many times the
+dependencies); `laykit`, `gdsdk`, `vcad-gdsii` and `gdsr` (younger still, and
+`gdsr` says that it isn't for production) and `gds` (of 2016); gdsii's event
+parser and writer (above); `@crates` (the union of features, as for starlark);
+the framing and the reals Ledare's own too (proposals/layout_in_rust.md, "Not
+chosen": the reals' encoding is where a writer of one's own goes wrong).
+
+**A GDS file is read into Ledare's own values, `gds::Library`, which hold each
+structure once and every record that the format has, and `gds::check` names what
+in a file the tools that read one would refuse.** The library header's optional
+records are kept as their bytes, as REFLIBS and FONTS have fields of a fixed
+width; a real, of the units, MAG or ANGLE, as its eight bytes, with its `f64`
+for drawing; a layer, datatype, text type, box type or node type as the unsigned
+number that its two bytes hold, as KLayout and gdstk read 40000; a transform's
+STRANS as its bits; a structure's STRCLASS; and which of an element's optional
+records were there. A string is its text without the NULs that pad it, written
+with one NUL where its length is odd, and a polygon's points are written in XY
+records of 8,190 points: a file whose writer does both, as gdstk and KLayout do,
+is written as the same bytes but what follows its ENDLIB, which
+`//framework_tests:gds_round_trip_test` holds on every block's GDS; another
+isn't. A reader takes the hierarchy as the file has it, each structure once and
+a reference by its structure's name (`Library::indices`), as the GDS view draws
+through it. Reading refuses a file that breaks the grammar, naming the record
+and its offset: a record type that the format hasn't, a data type or a payload's
+length that its type hasn't (FONTS is four fields of 44 bytes), a record out of
+its place or repeated where it comes once, MASKs after an archive's FORMAT, 0,
+or none after a filtered file's, 1, or another FORMAT, and a label, a reference,
+a box or a node of another count of points, and a string that isn't text or
+holds a NUL before its padding; writing refuses a value that it would write as
+what reading refuses. The check, a program too (`gds_check`), refuses a
+reference to a structure that the file hasn't, a structure that places itself
+directly or through others, two structures of one name or one without, a
+boundary not closed or of fewer than four points, a box not closed, a path of
+fewer than two points, a path type that the format hasn't (KLayout reads one as
+0), units, magnifications and arrays' counts that aren't positive, a property's
+attribute past 1 to 127, its value past 126 characters or two of one attribute,
+and a label past 512 characters. It accepts a polygon past one XY record, which
+gdstk writes for Ledare and KLayout reads, layers past 255 and names of any
+length, so that a GDS that a block supplies isn't refused for what newer tools
+read. *Rejected:* the crate's own types in the API (another crate couldn't take
+its place without a change to every reader); the reals as `f64` (the largest
+normalized real became unwritable, and another lost its last bit, !1153's
+review); layers as signed numbers (40000 read as -25536); strings borrowed from
+the file's bytes (every reader would carry their lifetime, to save little on
+files of a few MB); an array's pitches in place of its points (inexact where the
+count doesn't divide them, and the file wouldn't be written back as it was).
 
 **Layouts are rendered to PNG by KLayout's view, with the PDK's layer
 properties.** Looking at a layout is how to see why it is large or where a wire

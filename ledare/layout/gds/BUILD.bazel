@@ -1,26 +1,32 @@
 load("@rules_python//python:py_binary.bzl", "py_binary")
-load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 
 package(default_visibility = ["//ledare:users"])
 
-# The crate `gds`: GDS files read and written on the gdsii crate, which only
-# its module `stream` names, so that another crate can take its place
-# (decisions/layout_library.md, "GDS is read and written by the gdsii crate,
-# ..."; docs/proposals/layout_in_rust.md, step 0a). It knows nothing of
-# Ledare's cells. Step 0b adds the reading of a file into values and the
-# check of its validity.
+# The crate `gds`: GDS files read into Ledare's values by the format's
+# grammar (records.rs), written from them, and checked for what the tools
+# that read a GDS would refuse (check.rs), its records framed and its reals
+# converted by the gdsii crate, which only its module `stream` names, so
+# that another crate can take its place (decisions/layout_library.md,
+# "GDS's records are framed, and its reals converted, by the gdsii crate,
+# ..."; docs/proposals/layout_in_rust.md, steps 0a and 0b). It knows
+# nothing of Ledare's cells.
 rust_library(
     name = "gds",
     srcs = [
+        "check.rs",
         "lib.rs",
+        "records.rs",
         "stream.rs",
         "tests.rs",
     ],
     deps = ["@gds_crates//:gdsii"],
 )
 
-# testdata/cells.gds read and written back as the same bytes, a polygon past
-# one XY record among them, and files cut short or of no GDS refused.
+# testdata/cells.gds read into values that hold what gdstk drew and written
+# from them as the same bytes, a polygon past one XY record among them;
+# files cut short or of no GDS refused; and the check, which passes it, on
+# files that each break one of its rules.
 rust_test(
     name = "gds_test",
     size = "small",
@@ -30,6 +36,15 @@ rust_test(
     # The test's alone, so that a new cells.gds compiles only the test.
     compile_data = ["testdata/cells.gds"],
     crate = ":gds",
+)
+
+# Prints what in each GDS file that its arguments name the tools would
+# refuse, and exits non-zero on any:
+#   bazel run //ledare/layout/gds:gds_check -- $PWD/<file.gds> ...
+rust_binary(
+    name = "gds_check",
+    srcs = ["gds_check.rs"],
+    deps = [":gds"],
 )
 
 # Writes testdata/cells.gds, the tests' GDS, with gdstk, as Ledare's
