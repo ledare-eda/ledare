@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import assert_never
 
 import numpy as np
@@ -42,7 +42,9 @@ from ledare.signoff.electromigration.shapes import (
 # A current smaller than this, in amperes, 1 pA, is none: far below any
 # that wears a wire, and above the rounding of the simulator's and the
 # solutions' arithmetic, so that leakage neither fails the balance nor
-# fills the report.
+# fills the report. A resistor, a capacitor or a diode that draws less at
+# every time lets nothing in, and what it would have let in is kept apart
+# (`Entering.left_out`), which the balance tolerates.
 FLOOR = 1e-12
 
 
@@ -119,13 +121,18 @@ class Entering:
     """The current that enters each diffusion, tap and poly region of a
     cell's nets (`regions`) at a DC state, in amperes, by the region; and
     the sum of the sizes of the devices' currents that make it up, which
-    the balance of what nothing leads out of is held to (KCL_TOLERANCE).
-    Over a period of an activity, each at each of `times`, its
-    `Waveforms.times`; None at a DC state."""
+    the balance of what nothing leads out of is held to (KCL_TOLERANCE);
+    and the sum of the sizes of the currents that the floor left out of
+    it, the resistors', capacitors' and diodes' that draw less than 1 pA
+    at every time (`FLOOR`), which the balance tolerates (`measure.unbalanced`),
+    so that what balances with them balances without them too. Over a
+    period of an activity, each at each of `times`, its `Waveforms.times`;
+    None at a DC state."""
 
     amperes: Mapping[int, Amperes]
     gross: Mapping[int, Amperes]
     times: npt.NDArray[np.float64] | None = None
+    left_out: Mapping[int, Amperes] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -170,18 +177,43 @@ class Inlets:
     def entering(self, measured: Measured) -> Entering:
         """The current that enters each region at a DC state whose devices
         draw `measured`, or at each time of a period of an activity; none of
-        a resistor or a capacitor that draws less than 1 pA at every time.
-        Raises ElectromigrationError for a device of another kind than a
-        MOSFET, a resistor, a capacitor or a diode that draws current, and
-        for a resistor, a capacitor or a diode that draws current where the
-        cell has none of its strips, its plates or its diffusions."""
+        a resistor, a capacitor or a diode that draws less than 1 pA at
+        every time, whose currents' sizes it gives apart
+        (`Entering.left_out`). Raises ElectromigrationError for a current
+        that it reads that isn't finite, at a DC state or at any time,
+        for a device of another kind than a MOSFET, a resistor, a capacitor
+        or a diode that draws current, and for a resistor, a capacitor or a
+        diode that draws current where the cell has none of its strips, its
+        plates or its diffusions."""
         if isinstance(measured, Waveforms):
             currents, times = measured.currents, measured.times
         else:
             currents, times = measured, None
+        # The terminals whose currents let current in.
+        fed = {(device, terminal) for device, terminal, _, _, _ in self.inlets}
         for name, device in currents.items():
             kind = self.kinds.get(name)
-            if kind is None or _placed(kind):
+            if kind is None:
+                continue
+            # A current that the check reads and that isn't finite, as a
+            # simulation that didn't converge gives, compares as none
+            # (`_draws`), and would widen every balance that it reaches
+            # (`Entering.left_out`): every terminal's of a passive and of a
+            # kind that the check doesn't place, whether each draws reads
+            # them all, and a MOSFET's where it lets current in, not a
+            # bulk's whose net has no tap in the cell.
+            whole = name in self.passives or not _placed(kind)
+            for terminal, amperes in device.items():
+                if not whole and (name, terminal) not in fed:
+                    continue
+                bad = np.asarray(amperes)[~np.isfinite(amperes)]
+                if bad.size:
+                    raise ElectromigrationError(
+                        f"{name}'s current into its {terminal} is {bad.flat[0]}"
+                        f"{' at a time of the period' if times is not None else ''}, "
+                        "not a finite current"
+                    )
+            if _placed(kind):
                 continue
             if _draws(device.values()):
                 raise ElectromigrationError(
@@ -199,11 +231,12 @@ class Inlets:
                     f"{name}, {what}, draws current, and the cell has none of its "
                     f"{_PARTS[kind]}"
                 )
-        # A resistor or a capacitor that draws less than 1 pA at every time
-        # draws none, as the check reads "draws current" above, where it
-        # needs no strips or plates: a capacitor at a DC state, whose
-        # current is the simulator's rounding, and a resistor in series
-        # with one.
+        # A resistor, a capacitor or a diode that draws less than 1 pA at
+        # every time draws none, as the check reads "draws current" above,
+        # where it needs no strips, plates or diffusions: a capacitor at a
+        # DC state, whose current is the simulator's rounding, and a
+        # resistor in series with one. What they would have let in is kept
+        # apart, by its size, which the balance tolerates.
         quiet = {
             name
             for name in self.passives
@@ -211,14 +244,16 @@ class Inlets:
         }
         found: dict[int, Amperes] = defaultdict(float)
         gross: dict[int, Amperes] = defaultdict(float)
+        left_out: dict[int, Amperes] = defaultdict(float)
         for device, terminal, region, part, parts in self.inlets:
-            if device in quiet:
-                continue
             amperes = currents.get(device, {}).get(terminal, 0.0) * part / parts
+            if device in quiet:
+                left_out[region] = left_out[region] + abs(amperes)
+                continue
             # Into the net, out of the device.
             found[region] = found[region] - amperes
             gross[region] = gross[region] + abs(amperes)
-        return Entering(dict(found), dict(gross), times)
+        return Entering(dict(found), dict(gross), times, dict(left_out))
 
 
 def _placed(kind: circuit_devices.Kind) -> bool:

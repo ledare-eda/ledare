@@ -41,7 +41,7 @@ from ledare.signoff.electromigration.entering import (
     Waveforms,
     inlets_of,
 )
-from ledare.signoff.electromigration.measure import KCL_TOLERANCE, Units, rested
+from ledare.signoff.electromigration.measure import Units, rested, unbalanced
 from ledare.signoff.electromigration.mesh import MESH_ASPECT, MESH_SIZE
 from ledare.signoff.electromigration.network import Exit, Network, networks
 from ledare.signoff.electromigration.shapes import Face, Flat
@@ -216,11 +216,18 @@ def measure_poly_entering(
             inside = [i for i, nodes in enumerate(between) if member[nodes].all()]
             leaving = exits(network, component)
             if not leaving:
-                for j in here:
-                    left = float(into[on, j].sum())
-                    if abs(left) >= FLOOR and abs(left) > KCL_TOLERANCE * float(
-                        sizes[on, j].sum()
-                    ):
+                # What the floor left out of the piece at each DC state,
+                # which the balance tolerates.
+                out = feeds.shares[on] @ rested(
+                    [states[ats[j]].left_out for j in here], feeds.regions
+                )
+                for column, j in enumerate(here):
+                    left = unbalanced(
+                        float(into[on, j].sum()),
+                        float(sizes[on, j].sum()),
+                        float(out[:, column].sum()),
+                    )
+                    if left is not None:
                         problems.append(
                             f"{ats[j].describe()}: {left * 1e6:.4g} uA enters a "
                             f"piece of {net}'s metal and poly that no pin leads out of"
