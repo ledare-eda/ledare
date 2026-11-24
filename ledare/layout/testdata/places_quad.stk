@@ -1,0 +1,16 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(quad1, quad2, tail, vss),
+                right_end(quad1, quad2, tail, vss),
+            ],
+            rows = [
+                quad1 := row("M1 M2 | M1 M2", sd = "up"),
+                quad2 := row("M2 M1 | M2 M1", sd = "up"),
+                tail := row("M0 | M0", sd = "down"),
+                vss := rail("vss"),
+            ],
+        ),
+    ],
+)

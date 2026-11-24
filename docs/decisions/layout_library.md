@@ -107,17 +107,16 @@ error with the words of `figures::required`. Python keeps what the Rust gave
 only where a call through the extension measured slower than Python's own lookup
 did (`has`, `is_cut`, `is_conductor`, `layer`, `cut`, `wide_space`), by its
 arguments, never an error. The spacing (spacing.py) reads the rules of the
-`Tech` that it is given, through `tech._core`, and keeps each pair of layers'
-space in `tech.spaces`, as a lowering asks it of millions of pairs. The devices'
-drawing (devices/primitives.py, mos.py and passives.py) reads them so too, with
-its `least_rows`, and the caller's errors, `MosError` and `PassivesError`, go
-with each call that may raise them. Python's values cross as they are: the
-extension reads a `Rect`'s four ints and a `Shape`'s layer, rectangle and net,
-and a row's `Group`, its MOSFET and the schematic's devices' fields, by their
-attributes, once each, and returns ints, indices, strs and tuples of them, of
-which the wrapper makes Python's values, such as spacing's `Obstacle`s of the
-shapes that it was given or the devices' own dataclasses, a dummy's MOSFET among
-them. The statements' checks (statements.py) read a statement's dataclass so, by
+`Tech` that it is given, through `tech._core`. The devices' drawing
+(devices/primitives.py, mos.py and passives.py) reads them so too, with its
+`least_rows`, and the caller's errors, `MosError` and `PassivesError`, go with
+each call that may raise them. Python's values cross as they are: the extension
+reads a `Rect`'s four ints and a `Shape`'s layer, rectangle and net, and a row's
+`Group`, its MOSFET and the schematic's devices' fields, by their attributes,
+once each, and returns ints, indices, strs and tuples of them, of which the
+wrapper makes Python's values, such as spacing's `Obstacle`s of the shapes that
+it was given or the devices' own dataclasses, a dummy's MOSFET among them. The
+statements' checks (statements.py) read a statement's dataclass so, by
 `isinstance` against statements.py's own classes, each field's value as a block
 gave it: an exact str, int or bool by its value, and any other as the Python
 object, which the crate reads through Python's own operations only where the

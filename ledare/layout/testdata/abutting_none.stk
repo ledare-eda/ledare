@@ -1,0 +1,17 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair, ground),
+                right_end(pair, ground),
+            ],
+            rows = [
+                pair := row("M1 | M2", sd = "down"),
+                ground := rail("vss"),
+            ],
+        ),
+    ],
+    statements = [
+        exact_gap(pair, ground, 2000),
+    ],
+)

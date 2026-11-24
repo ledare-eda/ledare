@@ -1,0 +1,27 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(resistor0, body0, device0, ground0),
+                right_end(resistor0, body0, device0, ground0),
+            ],
+            rows = [
+                resistor0 := resistors("R0", body0 := rail("vss")),
+                device0 := row("M0", sd = "up"),
+                ground0 := rail("vss"),
+            ],
+        ),
+        frame(
+            columns = [
+                left_end(resistor1, body1, ground1, device1),
+                right_end(resistor1, body1, ground1, device1),
+            ],
+            rows = [
+                resistor1 := resistors("R1", body1 := rail("vss")),
+                ground1 := rail("vss"),
+                device1 := row("M1", sd = "up"),
+            ],
+        ),
+    ],
+    align = "top",
+)

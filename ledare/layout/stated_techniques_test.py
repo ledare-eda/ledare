@@ -12,11 +12,14 @@ lowering keeps of a spacing that the graph holds. The cells' graphs are the
 pictures' that the pictures' statements_test and unrelated_conductors_test
 drew, kept as text (testdata/shielded.txtpb, shielded_strapped.txtpb and
 unrelated_fixed.txtpb, each naming the program that wrote it), so that
-these tests outlive the pictures (stick_blocks.md, 7e)."""
+these tests outlive the pictures (stick_blocks.md, 7e). The rows that the
+graphs route are stick diagrams of rows alone (testdata/stated_*.stk),
+placed as the drawing step places them (`case_drawing.rows`)."""
 
 from __future__ import annotations
 
 import re
+import sys
 import unittest
 from collections.abc import Callable, Sequence
 from dataclasses import replace
@@ -35,17 +38,16 @@ from ledare.layout.layout import (
     NativeRows,
     allow_unrelated_conductors,
     clear,
-    row,
     same_metal,
     shield,
     spacing,
-    tap,
     width,
 )
 from ledare.layout.routing import graph_texts
 from ledare.layout.routing.graph import Spacing
 from ledare.layout.routing.lowered import DrawnGraph, apply_lowering, objects_of
 from ledare.layout.routing.lowering.metric import ConstraintError
+from ledare.layout.stick.cases import case_drawing, fixture_goldens
 from ledare.layout.taps.tap_distance_testing import fixture_pdk
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdks
@@ -116,12 +118,7 @@ def _placed(
                 single, why="the test's subject is the routing, not the cuts"
             )
         )
-    native = layout.place_rows(
-        tap("vss", name="top"),
-        row("M1", name="pair", sd="down"),
-        row("M2", name="other", sd="up"),
-        gaps=[3000, 2000],
-    )
+    native = case_drawing.rows(layout, "stated_rows.stk")
     # No graph routes y: its pin is the strap of M2's gates.
     (strap,) = (
         s
@@ -202,9 +199,7 @@ def _with_inverter(pdk_name: str) -> tuple[Layout, NativeRows]:
     pdk = pdks.load(pdk_name)
     block = _parent(pdk)
     layout = Layout(block, pdk, child_cells.drawn(block, pdk, [inverter_layout]))
-    native = layout.place_rows(
-        row("M1", name="pair", sd="down"), tap("vss", name="ground"), gaps=[1000]
-    )
+    native = case_drawing.rows(layout, "stated_pair.stk")
     return layout, native
 
 
@@ -234,12 +229,7 @@ def _matched(
     below it."""
     pdk = fixture_pdk("gf180mcuD")
     layout = Layout(_matched_block(pdk, match, name), pdk)
-    native = layout.place_rows(
-        row("M1 M2", name="pair", sd="down"),
-        tap("vss", name="vss"),
-        row("M3", name="lower", sd="up"),
-        gaps=[0, 1000],
-    )
+    native = case_drawing.rows(layout, "stated_matched.stk")
     return layout, native
 
 
@@ -855,9 +845,7 @@ def _switch_rows() -> Layout:
     )
     block = netlist.build("switch", [inout("out"), inout("g"), ground("vss")])
     layout = Layout(block, pdk)
-    layout.place_rows(
-        row("M0", name="switch", sd="down"), tap("vss", name="vss"), gaps=[1200]
-    )
+    case_drawing.rows(layout, "stated_switch.stk")
     return layout
 
 
@@ -1088,4 +1076,5 @@ def _beside(shapes: Sequence[Shape], column: Rect, by: str) -> Rect:
 
 
 if __name__ == "__main__":
-    unittest.main()
+    rest = fixture_goldens.configured(sys.argv[1:])
+    unittest.main(argv=[sys.argv[0], *rest])

@@ -9,6 +9,7 @@ fixtures."""
 
 from __future__ import annotations
 
+import sys
 import unittest
 from pathlib import Path
 
@@ -22,6 +23,7 @@ from ledare.layout.routing import graph_texts
 from ledare.layout.rows import testing
 from ledare.layout.rows.declarations import CellRow, RowsError
 from ledare.layout.rows.native import NativeRows
+from ledare.layout.stick.cases import case_drawing, fixture_goldens
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2
 from ledare.schematic.intents import ForwardBiased
@@ -113,11 +115,9 @@ class FinishTest(unittest.TestCase):
             with self.subTest(name):
                 pdk = pdk_lib.load(name)
                 layout = Layout(nmos(pdk, stated=True), pdk)
-                layout.place_rows(
-                    tap("vss", name="ringtop"),
-                    row("M1", name="row", sd="down"),
-                    tap("vss", name="bottom"),
-                )
+                # Its rows, a stick diagram of rows alone placed as the
+                # drawing step places them, and the graph lowered on them.
+                case_drawing.rows(layout, "latchup_unringed.stk")
                 graph_texts.drawn(layout, _UNRINGED)
                 with self.assertRaises(LayoutError) as raised:
                     layout.finish()
@@ -413,4 +413,5 @@ class HierarchyTest(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    rest = fixture_goldens.configured(sys.argv[1:])
+    unittest.main(argv=[sys.argv[0], *rest])

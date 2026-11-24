@@ -125,6 +125,26 @@ def written(name: str, text: str, directory: Path) -> str:
     return name
 
 
+def stick(name: str, label: str, path: Path | None = None) -> diagram.Diagram:
+    """The diagram `name` among the test's arguments (`configured`), or the
+    one at `path`, as `DiagramLayout` reads it, typed by the test's
+    descriptor set, its errors naming `label`."""
+    if _FILES.descriptors is None:
+        raise RuntimeError(f"{name}: fixture_goldens.configured first")
+    found = path or _FILES.diagrams.get(name)
+    if found is None:
+        raise RuntimeError(
+            f"{name} is not among the test's arguments (fixture_goldens.configured)"
+        )
+    return diagram.Diagram(found, _FILES.descriptors, PDKS, label)
+
+
+def programs() -> diagram.Programs:
+    """Stick's programs, as the test's arguments give them (`configured`)."""
+    assert _FILES.programs is not None, "fixture_goldens.configured first"
+    return _FILES.programs
+
+
 def diagram_text(name: str) -> str:
     """The text of the case's diagram `name`, as `configured` reads it."""
     found = _FILES.diagrams.get(name)

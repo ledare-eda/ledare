@@ -376,24 +376,6 @@ def drawn_from(
     return drawn_on(layout, decoded, script, outputs, subcell).layout
 
 
-def drawn(
-    host: Path,
-    script: diagram.Diagram,
-    variant: diagram.Variant,
-    layout: Layout,
-    parameters: Message,
-    work: Path,
-) -> Drawn:
-    """`layout` drawn from `script`, a procedural layout's, in `variant`, in
-    `work`, as a tool draws at parameters that no target declares: the
-    build's two steps, the host's run (`evaluated`), given the cells of the
-    children that `layout` is given, and the drawing step's script mode
-    (`drawn_on`). A script with subcells is drawn by
-    `drawn_with_subcells`."""
-    outputs = evaluated(host, script, variant, work, layout.children)
-    return drawn_on(layout, parameters, script, outputs)
-
-
 def drawn_with_subcells(
     host: Path,
     script: diagram.Diagram,
@@ -420,7 +402,7 @@ def drawn_with_subcells(
     and drawn on a `Layout` given level 1's subcells, their parts and
     cells, the plan's `--parts`, as the build's actions draw it
     (ledare/layout/layout.bzl, `_script_actions`). A script without
-    subcells plans none, and draws as `drawn` draws it."""
+    subcells plans none, and its own layout alone is run and drawn."""
     plan = work / "subcells"
     parts_of_level_one = work / "parts"
     planned(host, script, variant, work, plan, subcell_depth, parts_of_level_one)

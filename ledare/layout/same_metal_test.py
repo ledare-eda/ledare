@@ -12,7 +12,7 @@ import unittest
 from dataclasses import replace
 from pathlib import Path
 
-from ledare.layout import matched_pair_case, techniques
+from ledare.layout import cell_pb2, matched_pair_case, techniques
 from ledare.layout.layout import Layout, LayoutError, SameMetal, same_metal
 from ledare.layout.routing import graph as core
 from ledare.layout.routing import graph_texts
@@ -44,10 +44,11 @@ class FinishTest(unittest.TestCase):
         equal = same_metal("M1", "M2", coverage="equal")
         _drawn(equal).finish()
         layout = _drawn(equal)
-        layout.add(
+        layout.cell.add(
             "m4",
             techniques.gates(layout.cell.shapes, equal, layout._mosfets())["M2"][0],
             "a",
+            cell_pb2.Shape.BLOCK,
         )
         with self.assertRaisesRegex(
             LayoutError,
@@ -61,10 +62,11 @@ class FinishTest(unittest.TestCase):
         # routing: the lowering didn't draw it, finish names it.
         kept = same_metal("M1", "M2", coverage="none")
         layout = _drawn(kept)
-        layout.add(
+        layout.cell.add(
             "m4",
             techniques.gates(layout.cell.shapes, kept, layout._mosfets())["M2"][0],
             "a",
+            cell_pb2.Shape.BLOCK,
         )
         with self.assertRaisesRegex(
             LayoutError,

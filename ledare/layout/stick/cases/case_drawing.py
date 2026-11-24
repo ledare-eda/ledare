@@ -7,18 +7,23 @@ that it draws on, a copy of the case's with a rule changed."""
 from __future__ import annotations
 
 import dataclasses
-from collections.abc import Callable
+import tempfile
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 from ledare.layout.abutment import SIDES
 from ledare.layout.layout import Layout, NativeRows
 from ledare.layout.routing.graph import Graph
 from ledare.layout.routing.graph_messages import graph_of_message
 from ledare.layout.routing.lowered import DrawnGraph
+from ledare.layout.rows.declarations import RowsError
 from ledare.layout.rows.declarations_pb2 import Declarations
 from ledare.layout.statements_messages import statement_of_message
+from ledare.layout.statements_pb2 import Statements
 from ledare.layout.stick import diagram
 from ledare.layout.stick.cases import fixture_goldens
+from ledare.layout.stick.cases.cases_pb2 import CaseParameters
 from ledare.layout.stick.choices_pb2 import DiagramChoices
 from ledare.layout.stick.expansion import expansion_pb2
 from ledare.pdk import pdk as pdk_lib
@@ -95,6 +100,144 @@ def prepared(
         layout.pins_at(expanded.pins_at)
     layout.state(*(statement_of_message(m) for m in expanded.statements))
     return layout, native, graph_of_message(expanded.graph)
+
+
+def picture(
+    text: str,
+    *,
+    sd: str = "up",
+    alternate: bool = False,
+    dummies: Mapping[int, int] | None = None,
+    contact_rows: Mapping[int, int] | None = None,
+    butted: Collection[int] = (),
+    rings: Sequence[tuple[int, int]] = (),
+) -> str:
+    """A picture of rows (rows/testing.py's `rows_of`), from the top down,
+    as a stick diagram of rows alone, which `rows` takes as its `text`:
+    each line a row, named after its line ("line3"), a tap line `tap <net>`
+    a rail; each row of transistors turned `sd`, or, where `alternate`, the
+    other way from the one above it, the first `sd`; with `dummies` at the
+    ends of rows and `contact_rows` in rails, by each row's index among
+    the rows, the rows of transistors that are `butted`, and the guard
+    `rings`, each the indices of its top and bottom rails. It refuses, with
+    a RowsError, what `rows_of` and `ring` refused: a tap line that isn't
+    `tap <net>`, a row of more than one `|`, and a ring whose ends aren't
+    two rails, its top above its bottom, rather than write a diagram
+    without them."""
+    names: list[str] = []
+    lines: list[str] = []
+    for number, line in enumerate(text.splitlines(), start=1):
+        line = line.split("#", 1)[0].strip()
+        if not line:
+            continue
+        words = line.split()
+        if words[0] == "tap" and len(words) != 2:
+            raise RowsError(f"line {number}: a tap row is `tap <net>`")
+        if words.count("|") > 1:
+            raise RowsError(f"line {number}: a row has at most one `|`")
+        names.append(f"line{number}")
+        lines.append(line)
+    for i, (top, bottom) in enumerate(rings):
+        where = f"ring{i}, rows {top} to {bottom}"
+        if not 0 <= top < bottom < len(lines):
+            raise RowsError(
+                f"{where}: a ring's top and bottom are two of the {len(lines)} "
+                "rows, its top above its bottom"
+            )
+        for end in (top, bottom):
+            if not lines[end].startswith("tap "):
+                raise RowsError(
+                    f"{where}: a ring's top and bottom are rails, but row {end} "
+                    f"({names[end].replace('line', 'line ')}) is a row of transistors"
+                )
+    dummies, contact_rows = dummies or {}, contact_rows or {}
+    tops = {bottom: top for top, bottom in rings}
+    other = {"up": "down", "down": "up"}
+    written: list[str] = []
+    turned = 0
+    for k, (name, line) in enumerate(zip(names, lines, strict=True)):
+        words = line.split()
+        if words[0] == "tap":
+            options = [f'"{words[1]}"']
+            if k in contact_rows:
+                options.append(f"contact_rows = {contact_rows[k]}")
+            if k in tops:
+                options.append(f"ring = {names[tops[k]]}")
+            written.append(f"{name} := rail({', '.join(options)})")
+            continue
+        side = other[sd] if alternate and turned % 2 else sd
+        options = [f'"{line}"', f'sd = "{side}"']
+        if dummies.get(k):
+            options.append(f"dummies = {dummies[k]}")
+        if k in butted:
+            options.append("butted = True")
+        written.append(f"{name} := row({', '.join(options)})")
+        turned += 1
+    ends = ", ".join(names)
+    body = "".join(f"                {line},\n" for line in written)
+    return (
+        "layout(\n    frames = [\n        frame(\n            columns = [\n"
+        f"                left_end({ends}),\n                right_end({ends}),\n"
+        f"            ],\n            rows = [\n{body}            ],\n"
+        "        ),\n    ],\n)\n"
+    )
+
+
+def rows(
+    layout: Layout,
+    name: str,
+    parameters: CaseParameters | None = None,
+    text: str | None = None,
+    expanded: bool = False,
+) -> NativeRows:
+    """The rows that the diagram `name`, one of the test's arguments
+    (`fixture_goldens.configured`), declares for `layout`'s schematic at
+    `parameters`, placed on `layout` as the drawing step places them
+    (`diagram.place`), its statements stated, and nothing routed or
+    finished: for a test that reads rows as placed, as `Layout.place_rows`
+    placed the rows that it wrote in Python. The diagram reads its options
+    from `parameters`, the cases' own (cases.proto), which say nothing of
+    the schematic, whose own parameters `layout`'s schematic was made
+    from. Given `text`, the diagram is that text, named `name`, which a
+    test writes of a picture of rows, and no argument of the test's. Where
+    `expanded`, the layout states what the diagram's expansion on the
+    placed rows states before the drawing step lowers, its edges that abut,
+    its pins' places and its statements, as `prepared` states them, for a
+    test that routes the rows itself."""
+    given = parameters if parameters is not None else CaseParameters()
+    schematic = layout.schematic
+    label = f"{fixture_goldens.PACKAGE}:{name.removesuffix('.stk')}"
+    with tempfile.TemporaryDirectory() as directory:
+        work = Path(directory)
+        path = None
+        if text is not None:
+            path = work / name
+            path.write_text(text)
+        stick = fixture_goldens.stick(name, label, path)
+        variant = diagram.variant_files(
+            schematic, layout.pdk, given, work, schematic.name
+        )
+        declared_path, statements_path = (
+            work / "declarations.binpb",
+            work / "statements.binpb",
+        )
+        diagram.declarations(
+            fixture_goldens.programs(), stick, variant, declared_path, statements_path
+        )
+        declared = Declarations.FromString(declared_path.read_bytes())
+        statements = Statements.FromString(statements_path.read_bytes())
+        native = diagram.place(layout, given, declared, statements, label)
+        if expanded:
+            placed, output = work / "rows.binpb", work / "expanded.binpb"
+            placed.write_bytes(diagram.rows_of(native))
+            diagram.expand(fixture_goldens.programs(), stick, variant, placed, output)
+            expansion = expansion_pb2.Expanded.FromString(output.read_bytes())
+            if expansion.abut:
+                layout.abut(*(e for w in expansion.abut for e in SIDES if e == w))
+            if expansion.pins_at:
+                layout.pins_at(expansion.pins_at)
+            layout.state(*(statement_of_message(m) for m in expansion.statements))
+    return native
 
 
 def drawn(

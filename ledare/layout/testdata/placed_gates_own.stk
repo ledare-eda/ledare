@@ -1,0 +1,14 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(own, vss),
+                right_end(own, vss),
+            ],
+            rows = [
+                own := row("M5", sd = "up"),
+                vss := rail("vss"),
+            ],
+        ),
+    ],
+)

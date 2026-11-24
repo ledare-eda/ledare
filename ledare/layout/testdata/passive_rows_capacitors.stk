@@ -1,0 +1,16 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(c1, c2, pair, ground),
+                right_end(c1, c2, pair, ground),
+            ],
+            rows = [
+                c1 := capacitors("C1", contacts = "left"),
+                c2 := capacitors("C2", contacts = "right"),
+                pair := row(p().pattern, sd = "up"),
+                ground := rail("g"),
+            ],
+        ),
+    ],
+)

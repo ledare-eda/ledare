@@ -11,6 +11,7 @@ these tests outlive the pictures (stick_blocks.md, 7e5)."""
 from __future__ import annotations
 
 import re
+import sys
 import unittest
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -20,11 +21,12 @@ from ledare import units
 from ledare.layout import abutment
 from ledare.layout.cell import Pin, Shape
 from ledare.layout.geometry import Rect
-from ledare.layout.layout import Layout, LayoutError, NativeRows, row, tap
+from ledare.layout.layout import Layout, LayoutError, NativeRows
 from ledare.layout.layout import layout as declares_layout
 from ledare.layout.routing import graph_texts
 from ledare.layout.routing.lowering.metric import ConstraintError
 from ledare.layout.stated_pins_test_pb2 import Parameters, TwoPins
+from ledare.layout.stick.cases import case_drawing, fixture_goldens
 from ledare.parameters_pb2 import EdgePin
 from ledare.pdk import pdk as pdks
 from ledare.schematic.intents import Symmetric
@@ -92,17 +94,28 @@ def _block(pdk: pdks.Pdk, edges: Mapping[str, Edge]) -> Block:
     return netlist.build("supplies", _ports(edges))
 
 
-def _rows(layout: Layout) -> NativeRows:
-    rows = (row("M1 | M2", name="pair", sd="down"), tap("vss", name="ground"))
-    return layout.place_rows(*rows, gaps=[2000])
+# The pair's rows, a stick diagram of rows alone, 2 um apart
+# (testdata/abutting_*.stk), by the edges at which it abuts: none, or those
+# that `_drawn` names.
+_ABUTTING: dict[tuple[Edge, ...], str] = {
+    (): "abutting_none.stk",
+    tuple(abutment.SIDES): "abutting_all.stk",
+    ("top", "bottom"): "abutting_top_bottom.stk",
+    ("bottom",): "abutting_bottom.stk",
+}
 
 
 def _placed(
-    pdk_name: str, edges: Mapping[str, Edge] = _EDGES
+    pdk_name: str,
+    edges: Mapping[str, Edge] = _EDGES,
+    abut: tuple[Edge, ...] = (),
 ) -> tuple[Layout, NativeRows]:
+    """The pair's rows placed as the drawing step places a diagram's, the
+    cell abutting its neighbours at `abut`'s edges, as the diagram's
+    expansion states it."""
     pdk = pdks.load(pdk_name)
     layout = Layout(_block(pdk, edges), pdk)
-    return layout, _rows(layout)
+    return layout, case_drawing.rows(layout, _ABUTTING[abut], expanded=bool(abut))
 
 
 def _drawn(
@@ -115,9 +128,8 @@ def _drawn(
     """``graph`` lowered on the pair's rows on ``pdk_name``, the cell
     abutting its neighbours at ``abut``'s edges (all where True), its pins
     where ``stated`` states them."""
-    layout, _ = _placed(pdk_name)
-    if abut:
-        layout.abut(*(abutment.SIDES if abut is True else abut))
+    edges = tuple(abutment.SIDES) if abut is True else tuple(abut or ())
+    layout, _ = _placed(pdk_name, abut=edges)
     if stated is not None:
         layout.pins_at(stated)
     graph_texts.drawn(layout, graph)
@@ -141,7 +153,7 @@ def supplies(p: Parameters, pdk: pdks.Pdk, netlist: Netlist) -> None:
 @declares_layout(schematic=supplies)
 def stating_layout(p: Parameters, layout: Layout) -> None:
     """RAILS, with the pins where the parameters state them."""
-    _rows(layout)
+    case_drawing.rows(layout, "abutting_none.stk")
     layout.pins_at(p.pins)
     graph_texts.drawn(layout, RAILS)
 
@@ -155,14 +167,14 @@ def two_pinned(p: TwoPins, pdk: pdks.Pdk, netlist: Netlist) -> None:
 @declares_layout(schematic=two_pinned)
 def two_pinned_layout(p: TwoPins, layout: Layout) -> None:
     """RAILS, never drawn: the framework refuses the parameters first."""
-    _rows(layout)
+    case_drawing.rows(layout, "abutting_none.stk")
     graph_texts.drawn(layout, RAILS)
 
 
 @declares_layout(schematic=supplies)
 def restating_layout(p: Parameters, layout: Layout) -> None:
     """RAILS, stating no places of its own rather than the parameters'."""
-    _rows(layout)
+    case_drawing.rows(layout, "abutting_none.stk")
     layout.pins_at([])
     graph_texts.drawn(layout, RAILS)
 
@@ -170,7 +182,7 @@ def restating_layout(p: Parameters, layout: Layout) -> None:
 @declares_layout(schematic=supplies)
 def ignoring_layout(p: Parameters, layout: Layout) -> None:
     """RAILS, ignoring where the parameters state the pins."""
-    _rows(layout)
+    case_drawing.rows(layout, "abutting_none.stk")
     graph_texts.drawn(layout, RAILS)
 
 
@@ -468,4 +480,5 @@ class StatedPinsTest(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    rest = fixture_goldens.configured(sys.argv[1:])
+    unittest.main(argv=[sys.argv[0], *rest])

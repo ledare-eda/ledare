@@ -1,11 +1,11 @@
-//! The routing IR's own small methods that the lowering reads, copied as
-//! Decided 03 of proposals/done/lowering_in_rust.md allows a trivial helper
-//! from outside the lowering's package: graph.py's `Segment.horizontal`,
-//! orders.py's `SpatialOrder.axis`, `edges`, `labelled` and its equality, and
-//! transforms.py's `transformed_side`, on graph.proto's messages, each
-//! computing what its original does; and how the lowering names a within
-//! and a distance (`within_labelled`, `distance_labelled`), as graph.py's
-//! `Within.label` and `Distance.label` say. A crate of its
+//! The routing IR's own small methods that the lowering reads: a segment's
+//! direction (`horizontal`); orders.py's `SpatialOrder.axis`, `edges`,
+//! `labelled` and its equality, and transforms.py's `transformed_side`,
+//! copied as Decided 03 of proposals/done/lowering_in_rust.md allows a
+//! trivial helper from outside the lowering's package, on graph.proto's
+//! messages, each computing what its original does; and how the lowering
+//! names a within and a distance (`within_labelled`, `distance_labelled`),
+//! as graph.py's `Within.label` and `Distance.label` say. A crate of its
 //! own, which reads nothing of the lowering's, so that each of the
 //! lowering's crates that reads one of them may, whichever reads which (the
 //! crate `graph_rows` reads `proofs::separated`, and the crate `proofs`
@@ -17,7 +17,7 @@ use graph_rust_proto::ledare::routing::segment::Direction;
 use graph_rust_proto::ledare::routing::spatial_order::Direction as Order;
 use graph_rust_proto::ledare::routing::{Distance, Segment, SpatialOrder, Within};
 
-/// Whether `segment` runs left or right (graph.py's `horizontal`).
+/// Whether `segment` runs left or right, by its direction.
 pub fn horizontal(segment: &Segment) -> bool {
     matches!(
         segment.direction.as_known(),

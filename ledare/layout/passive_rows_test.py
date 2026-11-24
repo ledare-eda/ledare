@@ -4,10 +4,18 @@ schematic's pairs of them are mirrored, a mirrored pair of resistors is
 turned by the nets at its ends, a capacitor's row moves with the rows
 placed again, and `clear` keeps rows of transistors clear, not of passives.
 On blocks of the test's own, as the pictures' terminals_test and
-capacitor_terminals_test held them (stick_blocks.md, 7e5)."""
+capacitor_terminals_test held them (stick_blocks.md, 7e5).
+
+The rows are stick diagrams of rows alone (testdata/passive_rows_*.stk),
+placed as the drawing step places them (`case_drawing.rows`), whose
+refusals are the rows' placement's, at the diagram's lines. A resistor
+turned over (`flipped`) and a passive drawn by `Layout.resistors` or
+`Layout.capacitor` beside a row of it are `Layout`'s own Python API, which a
+diagram can't write, and their tests go with that API."""
 
 from __future__ import annotations
 
+import sys
 import unittest
 
 from ledare import units
@@ -19,9 +27,9 @@ from ledare.layout.layout import (
     capacitors,
     clear,
     resistors,
-    row,
-    tap,
 )
+from ledare.layout.stick.cases import case_drawing, fixture_goldens
+from ledare.layout.stick.cases.cases_pb2 import CaseParameters
 from ledare.pdk import pdk as pdks
 from ledare.schematic.intents import Mirrored, Symmetric
 from ledare.schematic.schematic import (
@@ -67,11 +75,7 @@ def _pair(pdk: pdks.Pdk, *, paired: bool = True) -> Block:
 
 
 def _pair_rows(layout: Layout) -> NativeRows:
-    return layout.place_rows(
-        resistors("R1 | R2", name="loads"),
-        row("M1 | M2", name="pair", sd="up"),
-        tap("vss", name="vss"),
-    )
+    return case_drawing.rows(layout, "passive_rows_pair.stk")
 
 
 def _chain(pdk: pdks.Pdk) -> Block:
@@ -150,7 +154,8 @@ class ResistorRowsTest(unittest.TestCase):
             r"outp, which isn't vdd's mirror image, vdd: turn R2 over \(name it "
             r"in flipped\), or R1",
         ):
-            layout.place_rows(resistors("R1 | R2", name="loads"))
+            case_drawing.rows(layout, "passive_rows_loads.stk")
+        # Turned over, which `Layout`'s own API alone writes.
         for flipped in (("R2",), ("R1",)):
             with self.subTest(flipped=flipped):
                 layout = Layout(_written_round(pdk), pdk)
@@ -158,7 +163,7 @@ class ResistorRowsTest(unittest.TestCase):
         # A mirrored pair's nets that have a mirror image face it: vdd its
         # own, where x and out, which have none, may stand anywhere.
         layout = Layout(_mirrored_loads(pdk), pdk)
-        layout.place_rows(resistors("R1 | R2", name="loads"))
+        case_drawing.rows(layout, "passive_rows_loads.stk")
         layout = Layout(_mirrored_loads(pdk), pdk)
         with self.assertRaisesRegex(
             LayoutError,
@@ -190,10 +195,10 @@ class ResistorRowsTest(unittest.TestCase):
                     r"resistors\('R1 R2', name='loads'\): the schematic pairs R1 "
                     "with R2, but R1 is in no row with an axis",
                 ) as raised:
-                    layout.place_rows(
-                        resistors("R1 R2", name="loads"),
-                        row(pair_row, name="pair", sd="up"),
-                        tap("vss", name="vss"),
+                    case_drawing.rows(
+                        layout,
+                        "passive_rows_unaxed.stk",
+                        CaseParameters(pattern=pair_row),
                     )
                 # Where no row has an axis, the pair of transistors isn't
                 # checked.
@@ -263,11 +268,10 @@ class CapacitorRowsTest(unittest.TestCase):
         pdk = pdks.load("gf180mcuD")
 
         def placed(pair_row: str) -> None:
-            Layout(_paired_capacitors(pdk), pdk).place_rows(
-                capacitors("C1", name="c1", contacts="left"),
-                capacitors("C2", name="c2", contacts="right"),
-                row(pair_row, name="pair", sd="up"),
-                tap("g", name="ground"),
+            case_drawing.rows(
+                Layout(_paired_capacitors(pdk), pdk),
+                "passive_rows_capacitors.stk",
+                CaseParameters(pattern=pair_row),
             )
 
         for pair_row in ("M1 | M2", "M1 M2"):
@@ -281,10 +285,9 @@ class CapacitorRowsTest(unittest.TestCase):
                     placed(pair_row)
                 if pair_row == "M1 M2":
                     self.assertNotIn("M1", str(raised.exception))
-        Layout(_paired_capacitors(pdk, capacitors=False), pdk).place_rows(
-            capacitors("C1", name="c1", contacts="left"),
-            row("M1 M2", name="pair", sd="up"),
-            tap("g", name="ground"),
+        case_drawing.rows(
+            Layout(_paired_capacitors(pdk, capacitors=False), pdk),
+            "passive_rows_capacitor.stk",
         )
 
     def test_clear_keeps_rows_of_transistors_clear(self) -> None:
@@ -298,4 +301,5 @@ class CapacitorRowsTest(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    rest = fixture_goldens.configured(sys.argv[1:])
+    unittest.main(argv=[sys.argv[0], *rest])
