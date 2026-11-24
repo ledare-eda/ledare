@@ -20,7 +20,7 @@ from ledare.layout import techniques
 from ledare.layout.cell import Shape
 from ledare.layout.errors import LayoutError
 from ledare.layout.geometry import Rect
-from ledare.layout.layout import Layout, NativeRows, row, tap, width
+from ledare.layout.layout import Layout, NativeRows, width
 from ledare.layout.routing.graph import (
     Boundary,
     Direction,
@@ -32,6 +32,7 @@ from ledare.layout.routing.graph import (
     Width,
 )
 from ledare.layout.routing.lowered import apply_lowering, objects_of
+from ledare.layout.stick.cases import case_drawing
 from ledare.pdk import pdk as pdks
 from ledare.schematic.schematic import Netlist, ground, inout
 
@@ -52,8 +53,12 @@ def _switch() -> tuple[Layout, NativeRows]:
     )
     block = netlist.build("switch", [inout("out"), inout("g"), ground("vss")])
     layout = Layout(block, pdk)
-    native = layout.place_rows(
-        row("M0", name="switch", sd="down"), tap("vss", name="vss"), gaps=[1000]
+    native = layout.place_declarations(
+        case_drawing.declarations(
+            case_drawing.transistors("switch", "M0", sd="down"),
+            case_drawing.taps("vss", "vss"),
+            gaps=[1000],
+        )
     )
     return layout, native
 

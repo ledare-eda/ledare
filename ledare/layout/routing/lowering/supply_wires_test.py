@@ -21,7 +21,7 @@ from ledare.layout.cell import Pin as CellPin
 from ledare.layout.cell import Shape
 from ledare.layout.errors import LayoutError
 from ledare.layout.geometry import Rect
-from ledare.layout.layout import Layout, NativeRows, row, tap
+from ledare.layout.layout import Layout, NativeRows
 from ledare.layout.routing import Unproven
 from ledare.layout.routing.graph import (
     Boundary,
@@ -37,6 +37,7 @@ from ledare.layout.routing.graph import (
 from ledare.layout.routing.lowered import DrawnGraph, apply_lowering, objects_of
 from ledare.layout.routing.lowering import Object
 from ledare.layout.routing.orders import SpatialOrder
+from ledare.layout.stick.cases import case_drawing
 from ledare.pdk import pdk as pdks
 from ledare.schematic.intents import Symmetric
 from ledare.schematic.schematic import Netlist, ground, inp, out
@@ -58,8 +59,12 @@ def _placed(pdk_name: str) -> tuple[Layout, NativeRows]:
         [inp("ina"), inp("inb"), out("outa"), out("outb"), ground("vss")],
     )
     layout = Layout(block, pdk)
-    native = layout.place_rows(
-        row("M1 | M2", name="pair", sd="down"), tap("vss", name="ground"), gaps=[2000]
+    native = layout.place_declarations(
+        case_drawing.declarations(
+            case_drawing.transistors("pair", "M1", sd="down", right=["M2"]),
+            case_drawing.taps("ground", "vss"),
+            gaps=[2000],
+        )
     )
     return layout, native
 

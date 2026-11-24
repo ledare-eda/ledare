@@ -16,7 +16,7 @@ from typing import Literal
 from ledare import units
 from ledare.layout.errors import LayoutError
 from ledare.layout.geometry import Rect
-from ledare.layout.layout import Layout, NativeRows, row, tap
+from ledare.layout.layout import Layout, NativeRows
 from ledare.layout.routing.graph import (
     Boundary,
     Export,
@@ -27,6 +27,7 @@ from ledare.layout.routing.graph import (
 )
 from ledare.layout.routing.lowered import apply_lowering, objects_of
 from ledare.layout.routing.lowering import Object
+from ledare.layout.stick.cases import case_drawing
 from ledare.pdk import pdk as pdks
 from ledare.schematic.schematic import Netlist, ground, inout
 
@@ -55,8 +56,11 @@ def _placed() -> tuple[Layout, NativeRows]:
     )
     block = netlist.build("rail_tail", [inout("tail"), inout("ibias"), ground("vss")])
     layout = Layout(block, pdk)
-    native = layout.place_rows(
-        row("M5 M0 | M0 M5", name="tail", sd="down"), tap("vss", name="taps")
+    native = layout.place_declarations(
+        case_drawing.declarations(
+            case_drawing.transistors("tail", "M5", "M0", sd="down", right=["M0", "M5"]),
+            case_drawing.taps("taps", "vss"),
+        )
     )
     return layout, native
 

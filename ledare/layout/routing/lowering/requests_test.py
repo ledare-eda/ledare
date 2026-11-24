@@ -54,11 +54,7 @@ from ledare.layout.layout import (
     NativeRows,
     Snapshot,
     auto,
-    capacitors,
-    frame,
-    row,
     single_cuts,
-    tap,
 )
 from ledare.layout.routing import graph as core
 from ledare.layout.routing import lowered
@@ -81,8 +77,8 @@ from ledare.layout.routing.lowering.results import (
 )
 from ledare.layout.routing.orders import SpatialOrder
 from ledare.layout.rows import matched_fixture
-from ledare.layout.rows.placed import Gap
 from ledare.layout.statements import TwoCuts
+from ledare.layout.stick.cases import case_drawing
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdks
 from ledare.schematic.intents import moderate_match
@@ -156,15 +152,18 @@ def _block(pdk: pdks.Pdk) -> Block:
     return netlist.build("requests", [inout("x"), inout("y"), ground("vss")])
 
 
-def _rows(gap: Gap = auto) -> tuple[Layout, NativeRows]:
-    """M1 above M2 and vss's tap on gf180mcuD, M1's gap to M2 ``gap``."""
+def _rows(gap: int | None = None) -> tuple[Layout, NativeRows]:
+    """M1 above M2 and vss's tap on gf180mcuD, M1's gap to M2 pinned at
+    ``gap`` nm, or auto where None."""
     pdk = pdks.load("gf180mcuD")
     layout = Layout(_block(pdk), pdk)
-    native = layout.place_rows(
-        row("M1", name="upper", sd="down"),
-        row("M2", name="lower", sd="up"),
-        tap("vss", name="vss"),
-        gaps=[gap, 0],
+    native = layout.place_declarations(
+        case_drawing.declarations(
+            case_drawing.transistors("upper", "M1", sd="down"),
+            case_drawing.transistors("lower", "M2", sd="up"),
+            case_drawing.taps("vss", "vss"),
+            gaps=[case_drawing.least() if gap is None else gap, 0],
+        )
     )
     return layout, native
 
@@ -174,11 +173,21 @@ def _frames() -> tuple[Layout, NativeRows]:
     between the frames auto."""
     pdk = pdks.load("gf180mcuD")
     layout = Layout(_block(pdk), pdk)
-    native = layout.place_frames(
-        frame("one", row("M1", name="left", sd="down"), tap("vss", name="lt")),
-        frame("two", row("M2", name="right", sd="down"), tap("vss", name="rt")),
-        gaps=[auto],
-        align="top",
+    native = layout.place_declarations(
+        case_drawing.frames(
+            case_drawing.frame(
+                "one",
+                case_drawing.transistors("left", "M1", sd="down"),
+                case_drawing.taps("lt", "vss"),
+            ),
+            case_drawing.frame(
+                "two",
+                case_drawing.transistors("right", "M2", sd="down"),
+                case_drawing.taps("rt", "vss"),
+            ),
+            gaps=[case_drawing.least()],
+            align="top",
+        )
     )
     return layout, native
 
@@ -195,10 +204,12 @@ def _capacitors() -> NativeRows:
     netlist.add("M1", device, d="x", g="x", s="vss", b="vss")
     block = netlist.build("capacitor", [inout("x"), ground("vss")])
     layout = Layout(block, pdk)
-    return layout.place_rows(
-        capacitors("C1", name="cc", contacts="left"),
-        row("M1", name="diode", sd="down"),
-        tap("vss", name="vss"),
+    return layout.place_declarations(
+        case_drawing.declarations(
+            case_drawing.capacitors("cc", "C1", contacts="left"),
+            case_drawing.transistors("diode", "M1", sd="down"),
+            case_drawing.taps("vss", "vss"),
+        )
     )
 
 
@@ -217,11 +228,13 @@ def _matched() -> tuple[Layout, NativeRows]:
     netlist.add_intents(*moderate_match(("M1", "M2")))
     ports = [inout("a"), inout("b"), inout("x"), ground("vss")]
     layout = Layout(netlist.build("matched", ports), pdk)
-    native = layout.place_rows(
-        row("M1 M2", name="pair", sd="down"),
-        tap("vss", name="vss"),
-        row("M3", name="lower", sd="up"),
-        gaps=[auto, 1000],
+    native = layout.place_declarations(
+        case_drawing.declarations(
+            case_drawing.transistors("pair", "M1", "M2", sd="down"),
+            case_drawing.taps("vss", "vss"),
+            case_drawing.transistors("lower", "M3", sd="up"),
+            gaps=[case_drawing.least(), 1000],
+        )
     )
     return layout, native
 
@@ -816,11 +829,13 @@ class PathsTest(request_checks.ProgramChecks):
         # across rows: there is no room to recommend, whatever their name.
         pdk = pdks.load("gf180mcuD")
         layout = Layout(_block(pdk), pdk)
-        native = layout.place_rows(
-            row("M1", name="y", sd="down"),
-            row("M2", name="lower", sd="up"),
-            tap("vss", name="vss"),
-            gaps=[auto, auto],
+        native = layout.place_declarations(
+            case_drawing.declarations(
+                case_drawing.transistors("y", "M1", sd="down"),
+                case_drawing.transistors("lower", "M2", sd="up"),
+                case_drawing.taps("vss", "vss"),
+                gaps=[case_drawing.least(), case_drawing.least()],
+            )
         )
         graph = dataclasses.replace(
             ROWS,

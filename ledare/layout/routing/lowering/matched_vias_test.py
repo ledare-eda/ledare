@@ -13,7 +13,7 @@ from ledare.layout import techniques
 from ledare.layout.cell import Pin as CellPin
 from ledare.layout.cell import Shape
 from ledare.layout.geometry import Rect
-from ledare.layout.layout import Layout, row, shield, single_cuts, tap
+from ledare.layout.layout import Layout, shield, single_cuts
 from ledare.layout.routing.graph import (
     Boundary,
     Graph,
@@ -24,6 +24,7 @@ from ledare.layout.routing.graph import (
 )
 from ledare.layout.routing.lowered import apply_lowering, objects_of
 from ledare.layout.routing.orders import bottom_to_top
+from ledare.layout.stick.cases import case_drawing
 from ledare.pdk import pdk as pdks
 from ledare.schematic.intents import moderate_match
 from ledare.schematic.schematic import Netlist, ground, inout
@@ -50,8 +51,12 @@ class ShieldsTest(unittest.TestCase):
         netlist.add_intents(*moderate_match(("M1", "M2")))
         block = netlist.build("kept", [inout("a"), inout("b"), ground("vss")])
         layout = Layout(block, GF180_PDK)
-        native = layout.place_rows(
-            row("M1 M2", sd="up", name="pair"), tap("vss", name="vss"), gaps=[1000]
+        native = layout.place_declarations(
+            case_drawing.declarations(
+                case_drawing.transistors("pair", "M1", "M2", sd="up"),
+                case_drawing.taps("vss", "vss"),
+                gaps=[1000],
+            )
         )
         strap = native.pins["pair.a.sd.2"].rect
         # The track's centre, on the strap's.

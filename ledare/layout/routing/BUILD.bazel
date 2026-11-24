@@ -529,6 +529,7 @@ py_library(
         "//ledare:units",
         "//ledare/layout",
         "//ledare/layout:cells",
+        "//ledare/layout/stick/cases:case_drawing",
         "//ledare/pdk",
         "//ledare/schematic",
     ],

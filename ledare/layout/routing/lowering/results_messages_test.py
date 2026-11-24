@@ -42,7 +42,7 @@ from ledare.layout import cell_pb2, statements_messages
 from ledare.layout.cell import CellError, NamedCut, Shape
 from ledare.layout.errors import LayoutError
 from ledare.layout.geometry import Rect
-from ledare.layout.layout import Layout, NativeRows, row, tap
+from ledare.layout.layout import Layout, NativeRows
 from ledare.layout.routing import graph as core
 from ledare.layout.routing import lowered
 from ledare.layout.routing.graph import AccessBound
@@ -106,6 +106,7 @@ from ledare.layout.routing.lowering.results import (
 from ledare.layout.routing.orders import SpatialOrder
 from ledare.layout.rows.placed import AtLeast
 from ledare.layout.statements import Ordered, SameMetal, Spaced, Widened
+from ledare.layout.stick.cases import case_drawing
 from ledare.layout.tech import TechError
 from ledare.pdk import pdk as pdks
 from ledare.schematic.schematic import Netlist, ground, inout
@@ -141,11 +142,13 @@ def _placed() -> tuple[Layout, NativeRows]:
     netlist.add("M2", device, d="y", g="y", s="vss", b="vss")
     block = netlist.build("rows", [inout("x"), inout("y"), ground("vss")])
     layout = Layout(block, pdk)
-    native = layout.place_rows(
-        row("M1", name="upper", sd="down"),
-        row("M2", name="lower", sd="up"),
-        tap("vss", name="vss"),
-        gaps=[0, 0],
+    native = layout.place_declarations(
+        case_drawing.declarations(
+            case_drawing.transistors("upper", "M1", sd="down"),
+            case_drawing.transistors("lower", "M2", sd="up"),
+            case_drawing.taps("vss", "vss"),
+            gaps=[0, 0],
+        )
     )
     return layout, native
 
