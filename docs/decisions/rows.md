@@ -397,8 +397,8 @@ second row of cuts (the strips are one cut tall, but where a tap's rows of
 contacts make them taller, "A tap row draws as many rows of contacts as it
 states, ...", and the stack's rows are as many as fit); a second pass that
 refills a tap's cuts after its straps take their extents (`strip_cuts`, until
-cleanups.md's D2: two places drew one stack's cuts, and the rows' sources,
-drains and heads didn't pass through the second).
+proposals/done/cleanups.md's D2: two places drew one stack's cuts, and the rows'
+sources, drains and heads didn't pass through the second).
 
 **A tap row draws as many rows of contacts as it states, one by default, the tap
 as tall as holds them; where the PDK's contacts keep a larger space in an array,

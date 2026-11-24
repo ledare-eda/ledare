@@ -1,13 +1,12 @@
 # Proposal: cleanups that building blocks left
 
-Status: no step open. The 27 steps written on 2026-11-23 from the entries of
-[framework_feedback.md](framework_feedback.md) that asked for no new feature
+Status: done. The 27 steps written on 2026-11-23 from the entries of
+[framework_feedback.md](../framework_feedback.md) that asked for no new feature
 were built by 2026-11-24, but for two: A6, moving the aggregate suites to a
 package of their own, needed a second list of the blocks, so the suites were
 tagged `manual` in `//blocks` instead (!1125); and D5, a floor under every
 device's current, could tip a net's balance near its tolerance, and every fix
-needed more than a cleanup (!1142, closed). Git keeps the steps. Add a new
-cleanup under its group; when a step is done, remove it here.
+needed more than a cleanup (!1142, closed). Git keeps the steps.
 
 ## What belongs here
 
@@ -27,9 +26,9 @@ because each is small and has a clear end.
   no longer applies, remove it.
 - **Show that nothing moved**, or say what did. A step that touches a layout or
   a check renders the tables before and after
-  ([Rendering the tables](../writing_a_block.md#rendering-the-tables)) and says
-  in its merge request that the goldens and the tables are the same, or which
-  lines differ and why.
+  ([Rendering the tables](../../writing_a_block.md#rendering-the-tables)) and
+  says in its merge request that the goldens and the tables are the same, or
+  which lines differ and why.
 - **Say what reran.** What each group below reruns is expected from where its
   files are used, not measured. The merge request gives the count of solver
   actions (`LedareSimulate`) that ran, which should be none except where a step
