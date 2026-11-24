@@ -15,12 +15,11 @@ from ledare import listing
 from ledare.layout import fingers as fingers_lib
 from ledare.layout.cell import Cell, Shape
 from ledare.layout.geometry import Rect
-from ledare.layout.layout import Layout, row, tap
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
 from ledare.pdk import signoff_pb2
 from ledare.schematic.schematic import Block, Netlist, ground, inout
-from ledare.signoff import answers_reading, main, report_pb2
+from ledare.signoff import answers_reading, diagrams, main, report_pb2
 from ledare.signoff.u_shaped_diffusion import u_shaped_diffusion
 
 PDKS = ("gf180mcuD", "sky130A")
@@ -45,11 +44,15 @@ def _block(pdk: pdk_lib.Pdk) -> Block:
 
 def _drawn(pdk: pdk_lib.Pdk, names: str, up: bool = True) -> tuple[Block, Cell]:
     """The row `names` above the taps of vss, turned `up` or the other way,
-    unrouted, as the sign-off checks read a cell."""
+    unrouted, as the sign-off checks read a cell: placed from a diagram of
+    rows alone."""
     block = _block(pdk)
-    layout = Layout(block, pdk)
-    layout.place_rows(
-        row(names, name="row", sd="up" if up else "down"), tap("vss", name="vss")
+    sd = "up" if up else "down"
+    layout, _ = diagrams.rows(
+        block,
+        "u_shaped.stk",
+        pdk,
+        diagrams.frame_of(f'row := row("{names}", sd = "{sd}")', 'vss := rail("vss")'),
     )
     layout.cell.freeze()
     return block, layout.cell

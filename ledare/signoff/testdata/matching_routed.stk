@@ -1,0 +1,43 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                i_pin := column("inp", to = "top", pin = True),
+                left_end(pair, tail, vss),
+                x_pin := column("outn", to = "top", pin = True),
+                o_pin := column("outp", to = "top", pin = True),
+                right_end(pair, tail, vss),
+                t_col := column("tail"),
+                n_pin := column("inn", to = "top", pin = True),
+                b_pin := column("bias", to = "top", pin = True),
+            ],
+            rows = [
+                pair := row(
+                    "M1 | M2",
+                    above = [
+                        t_out := track(
+                            wire("outn", [contacts(pair, "outn"), x_pin]),
+                            wire("outp", [contacts(pair, "outp"), o_pin]),
+                        ),
+                        t_tail := track(wire("tail", contacts(pair, "tail"), t_col)),
+                    ],
+                    sd = "up",
+                ),
+                t_in := track(
+                    wire("inp", i_pin, gate(pair, "inp")),
+                    wire("inn", gate(pair, "inn"), n_pin),
+                ),
+                t_bias := track(wire("bias", gate(tail, "bias"), b_pin)),
+                tail := row(
+                    "M0 | M0",
+                    below = [t_low := track(wire("tail", contacts(tail, "tail"), t_col))],
+                    sd = "down",
+                ),
+                vss := rail("vss", contacts(tail, "vss"), pin = True),
+            ],
+        ),
+    ],
+    statements = [
+        clear(pair),
+    ],
+)

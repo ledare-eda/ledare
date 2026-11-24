@@ -15,10 +15,9 @@ from unittest import mock
 
 from ledare import exceptions_pb2
 from ledare.circuit import circuit_pb2
-from ledare.layout import inverter_case, subcells
+from ledare.layout import subcells
 from ledare.layout.cell import Cell, GuardRingStatement
 from ledare.layout.geometry import Rect, Transform
-from ledare.layout.layout import Layout
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2, signoff_pb2
 from ledare.pdk import signoff as signoff_lib
@@ -32,7 +31,7 @@ from ledare.schematic.schematic import (
     out,
     supply,
 )
-from ledare.signoff import answers_reading, main, report_pb2
+from ledare.signoff import answers_reading, diagrams, main, report_pb2
 from ledare.signoff.well_bias import well_bias
 
 GF180 = pdk_lib.load("gf180mcuD")
@@ -324,13 +323,13 @@ class SecondRingTest(unittest.TestCase):
 
 class ReportTest(unittest.TestCase):
     """The sign-off report that the action writes (`main.measure`), of the
-    inverter of Ledare's layout tests drawn on gf180mcuD."""
+    inverter of the sign-off tests' diagram
+    (ledare/signoff/testdata/inverter.stk) drawn on gf180mcuD."""
 
     def setUp(self) -> None:
         self.block = _inverter()
-        layout = Layout(self.block, GF180)
-        inverter_case.draw_inverter(layout)
-        self.cells = layout.finish().library(GF180.name)
+        drawn = diagrams.of_block(self.block, "inverter.stk", GF180)
+        self.cells = drawn.cell.library(GF180.name)
 
     def test_its_findings_follow_the_tap_distance_s(self) -> None:
         """With the supply's role changed in the circuit, which the cell
@@ -475,9 +474,7 @@ class CircuitTest(unittest.TestCase):
         whatever the PDK answers, so that a module of SPICE text is its
         error even where the answer doesn't run the check."""
         block = _inverter()
-        layout = Layout(block, GF180)
-        inverter_case.draw_inverter(layout)
-        cells = layout.finish().library(GF180.name)
+        cells = diagrams.of_block(block, "inverter.stk", GF180).cell.library(GF180.name)
         answer = signoff_pb2.WellBias(unchecked=pdk_pb2.Unchecked(reason="a test's"))
         found = main.measure(cells, self.package, GF180, self._answered(answer))
         self.assertIn("well_bias", [e.hazard for e in found.errors])

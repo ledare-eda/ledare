@@ -1,5 +1,6 @@
 """Tests passive_units.py: the strips and plates of resistors and MIM
-capacitors drawn as Layout draws them on each PDK, and drawn with shapes:
+capacitors as the PDK's device library draws them on each PDK
+(`passives`), and drawn with shapes:
 turned, in an n-well, placed in a parent, dummies on one net, and each
 way that shapes can fail to be a unit of one device."""
 
@@ -10,8 +11,9 @@ import unittest
 from ledare import units
 from ledare.layout import subcells
 from ledare.layout.cell import Cell, TurnedDeviceRecord
+from ledare.layout.devices import passives
 from ledare.layout.geometry import Rect, Transform
-from ledare.layout.layout import Devices, Layout
+from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk.pdk import Pdk
 from ledare.schematic.schematic import Block, Netlist, ground, inout
@@ -51,13 +53,19 @@ def _units(block: Block, cell: Cell, pdk: Pdk) -> list[Unit]:
     return found_units(cell, block.package, pdk.descriptor.layout)
 
 
-def drawn(layout: Layout, *devices: Devices) -> Cell:
-    """`layout`'s cell with the shapes of `devices`, which join it when it
-    is finished, unrouted, as the rules measure units and not wires."""
-    for placed in devices:
-        for shape in placed.shapes:
-            layout.cell.add(shape.layer, shape.rect, shape.net)
-    return layout.cell
+def drawn(
+    block: Block, *devices: passives.Drawing | tuple[passives.Drawing, Transform]
+) -> Cell:
+    """A cell of `block` with the shapes of `devices`, as the PDK's device
+    library draws them (`passives`), each where its transform puts it,
+    unrouted, as the rules measure units and not wires."""
+    cell = Cell(block.name)
+    for device in devices:
+        drawing, placed = device if isinstance(device, tuple) else (device, Transform())
+        for shape in drawing.shapes:
+            moved = shape.transformed(placed)
+            cell.add(moved.layer, moved.rect, moved.net)
+    return cell
 
 
 def strip(
@@ -95,7 +103,7 @@ def plate(cell: Cell, x: int, y: int, top: str, bottom: str, size: int = 6000) -
 
 
 class DrawnTest(unittest.TestCase):
-    """Passives as Layout draws them, on each PDK."""
+    """Passives as the PDK's device library draws them, on each PDK."""
 
     def test_a_row_of_resistors(self) -> None:
         """Each multiplier is a strip, upright, terminal a at its top but
@@ -105,9 +113,15 @@ class DrawnTest(unittest.TestCase):
             with self.subTest(pdk=name):
                 pdk = pdk_lib.load(name)
                 block = _resistors(pdk, ("R1", "a", "m", 2), ("R2", "m", "b", 2))
-                layout = Layout(block, pdk)
-                row = layout.resistors("R1", "R2", flipped=("R2",))
-                found = _units(block, drawn(layout, row), pdk)
+                tech = Tech(pdk)
+                devices = {d.name: d.pdk_resistor for d in block.module.netlist.devices}
+                row = passives.matched_heads(
+                    tech,
+                    passives.resistors(
+                        tech, [(n, devices[n]) for n in ("R1", "R2")], ("R2",)
+                    ),
+                )
+                found = _units(block, drawn(block, row), pdk)
                 self.assertEqual([u.device for u in found], ["R1", "R1", "R2", "R2"])
                 for u in found:
                     self.assertEqual(u.kind, "resistor")
@@ -131,12 +145,18 @@ class DrawnTest(unittest.TestCase):
             with self.subTest(pdk=name):
                 pdk = pdk_lib.load(name)
                 block = _capacitors(pdk, ("C1", "t", "b1", 3), ("C2", "t", "b2", 2))
-                layout = Layout(block, pdk)
-                placed = [layout.capacitor("C1")]
+                tech = Tech(pdk)
+                devices = {
+                    d.name: d.pdk_capacitor for d in block.module.netlist.devices
+                }
+                placed: list[passives.Drawing | tuple[passives.Drawing, Transform]] = [
+                    passives.capacitor(tech, "C1", devices["C1"])
+                ]
                 for k in range(2):
-                    unit = layout.capacitor_unit("C2")
-                    placed.append(unit.place(left=k * 10000, bottom=20000))
-                found = _units(block, drawn(layout, *placed), pdk)
+                    unit = passives.capacitor_unit(tech, "C2", devices["C2"])
+                    box = unit.bbox
+                    placed.append((unit, Transform(k * 10000 - box.x0, 20000 - box.y0)))
+                found = _units(block, drawn(block, *placed), pdk)
                 self.assertEqual(
                     sorted(u.device for u in found), ["C1", "C1", "C1", "C2", "C2"]
                 )

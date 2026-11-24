@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import dataclasses
 import unittest
+from collections.abc import Sequence
 
 from ledare.layout import fingers as fingers_lib
 from ledare.layout import layout as layout_module
@@ -24,21 +25,13 @@ from ledare.layout import subcells
 from ledare.layout.cell import Cell, RelaxationStatement, Shape, SingleCutsStatement
 from ledare.layout.devices import mos
 from ledare.layout.geometry import Rect, Transform
-from ledare.layout.layout import (
-    Layout,
-    NativeRows,
-    frame,
-    least_spaces,
-    row,
-    single_cuts,
-    tap,
-)
+from ledare.layout.layout import Layout, NativeRows
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
 from ledare.pdk import signoff_pb2
 from ledare.schematic.schematic import Block, Netlist, ground, inout, supply
-from ledare.signoff import main
+from ledare.signoff import diagrams, main
 from ledare.signoff.source_taps import source_taps
 
 PDKS = ("gf180mcuD", "sky130A")
@@ -80,18 +73,23 @@ def _drawn(pdk: pdk_lib.Pdk, up: bool = True, gap: int = 0) -> tuple[Block, Cell
     of vss, turned `up` or the other way, `gap` asked for between each row
     and the taps beside it, unrouted, as the sign-off checks read a cell."""
     block = _block(pdk)
-    layout = Layout(block, pdk)
     sd, other = ("up", "down") if up else ("down", "up")
-    native = layout.place_rows(
-        tap("vdd", name="power"),
-        row("MP", name="mp", sd=sd),
-        tap("vdd", name="well"),
-        tap("vss", name="top"),
-        row("MN", name="mn", sd=other),
-        tap("vss", name="middle"),
-        row("MS", name="ms", sd=sd),
-        tap("vss", name="bottom"),
-        gaps=[gap, gap, 0, gap, gap, 0, 0] if gap else [],
+    apart = (("power", "mp"), ("mp", "well"), ("top", "mn"), ("mn", "middle"))
+    layout, native = diagrams.rows(
+        block,
+        "source_taps.stk",
+        pdk,
+        diagrams.frame_of(
+            'power := rail("vdd")',
+            f'mp := row("MP", sd = "{sd}")',
+            'well := rail("vdd")',
+            'top := rail("vss")',
+            f'mn := row("MN", sd = "{other}")',
+            'middle := rail("vss")',
+            f'ms := row("MS", sd = "{sd}")',
+            'bottom := rail("vss")',
+            statements=[f"exact_gap({a}, {b}, {gap})" for a, b in apart] if gap else [],
+        ),
     )
     _recorded(layout, native)
     layout.cell.freeze()
@@ -127,13 +125,17 @@ def _wired(pdk: pdk_lib.Pdk, wide: bool = False) -> tuple[Block, Cell]:
         "MG", core.nmos(w=1000, l=core.min_length_nm), d="z", g="vss", s="s", b="vss"
     )
     block = netlist.build("wired_gate", [inout("s"), inout("z"), ground("vss")])
-    layout = Layout(block, pdk)
-    _recorded(
-        layout,
-        layout.place_rows(
-            row("MG", name="mg", sd="up"), tap("vss", name="tap"), gaps=[2000]
+    layout, native = diagrams.rows(
+        block,
+        "wired_gate.stk",
+        pdk,
+        diagrams.frame_of(
+            'mg := row("MG", sd = "up")',
+            'tap := rail("vss")',
+            statements=["exact_gap(mg, tap, 2000)"],
         ),
     )
+    _recorded(layout, native)
     shapes = layout.cell.shapes
     taps = [s.rect for s in shapes if s.layer == "tap"]
     poly = [s.rect for s in shapes if s.layer == "poly"]
@@ -178,22 +180,27 @@ def _headed(
         "MH", core.nmos(w=width, l=core.min_length_nm), d="z", g="g", s="s", b="vss"
     )
     block = netlist.build("headed", [inout("s"), inout("z"), inout("g"), ground("vss")])
-    rows = (
-        tap("vss", name="tap", contact_rows=contact_rows),
-        row("MH", name="mh", sd="down"),
-    )
     why = "a test's poly at the PDK's least"
 
-    def laid() -> Layout:
-        layout = Layout(block, pdk)
+    def laid(gaps: Sequence[str]) -> tuple[Layout, NativeRows]:
+        stated = [*gaps]
         if least_poly:
-            layout.state(least_spaces(layers="poly", why=why))
-        return layout
+            stated.append(f'least_spaces(layers = ["poly"], why = "{why}")')
+        return diagrams.rows(
+            block,
+            "headed.stk",
+            pdk,
+            diagrams.frame_of(
+                f'tap := rail("vss", contact_rows = {contact_rows})',
+                'mh := row("MH", sd = "down")',
+                statements=stated,
+            ),
+        )
 
-    placed = {r.declaration.name: r for r in laid().place_rows(*rows).rows}
+    placed = {r.declaration.name: r for r in laid([])[1].rows}
     least = placed["tap"].envelope.y0 - placed["mh"].envelope.y1
-    layout = laid()
-    _recorded(layout, layout.place_rows(*rows, gaps=[least + gap]))
+    layout, native = laid([f"exact_gap(tap, mh, {least + gap})"])
+    _recorded(layout, native)
     if least_poly:
         layout.cell.least_rows = [RelaxationStatement((), ("poly",), why)]
     shapes = layout.cell.shapes
@@ -236,30 +243,29 @@ def _framed(pdk: pdk_lib.Pdk, gap: int) -> tuple[Block, Cell]:
     ports = [inout(p + d) for d in ("ma", "mb") for p in ("d", "g", "s")]
     block = netlist.build("framed", [*ports, ground("vss")])
 
-    def frames(gaps: list[int]) -> NativeRows:
-        layout = Layout(block, pdk)
-        return layout.place_frames(
-            frame("a", tap("vss", name="ta"), row("MA", name="ra", sd="up"), gaps=gaps),
-            frame("b", tap("vss", name="tb"), row("MB", name="rb", sd="down")),
-            align=("ta", "tb"),
+    def frames(gap: int | None) -> tuple[Layout, NativeRows]:
+        # Two frames, their top rows, the taps, aligned at their tops.
+        stated = f"    statements = [exact_gap(ta, ra, {gap})],\n" if gap else ""
+        text = (
+            "layout(\n    frames = [\n"
+            "        frame(\n"
+            "            columns = [left_end(ta, ra), right_end(ta, ra)],\n"
+            '            rows = [ta := rail("vss"), ra := row("MA", sd = "up")],\n'
+            "        ),\n"
+            "        frame(\n"
+            "            columns = [left_end(tb, rb), right_end(tb, rb)],\n"
+            '            rows = [tb := rail("vss"), rb := row("MB", sd = "down")],\n'
+            "        ),\n"
+            "    ],\n"
+            '    align = "top",\n'
+            f"{stated})\n"
         )
+        return diagrams.rows(block, "framed.stk", pdk, text)
 
-    placed = {r.declaration.name: r for r in frames([0]).rows}
+    placed = {r.declaration.name: r for r in frames(None)[1].rows}
     least = placed["ta"].envelope.y0 - placed["ra"].envelope.y1
-    layout = Layout(block, pdk)
-    _recorded(
-        layout,
-        layout.place_frames(
-            frame(
-                "a",
-                tap("vss", name="ta"),
-                row("MA", name="ra", sd="up"),
-                gaps=[least + gap],
-            ),
-            frame("b", tap("vss", name="tb"), row("MB", name="rb", sd="down")),
-            align=("ta", "tb"),
-        ),
-    )
+    layout, native = frames(least + gap)
+    _recorded(layout, native)
     layout.cell.freeze()
     return block, layout.cell
 
@@ -285,15 +291,17 @@ def _butted(pdk: pdk_lib.Pdk) -> tuple[Block, Cell]:
     )
     ports = [inout(n) for n in ("ds", "gs", "dh", "gh", "sh")]
     block = netlist.build("butted", [*ports, ground("vss")])
-    layout = Layout(block, pdk)
-    _recorded(
-        layout,
-        layout.place_rows(
-            row("MS / MH", name="r", sd="up", butted=True),
-            tap("vss", name="far"),
-            gaps=[3000],
+    layout, native = diagrams.rows(
+        block,
+        "butted_row.stk",
+        pdk,
+        diagrams.frame_of(
+            'r := row("MS / MH", sd = "up", butted = True)',
+            'far := rail("vss")',
+            statements=["exact_gap(r, far, 3000)"],
         ),
     )
+    _recorded(layout, native)
     layout.cell.freeze()
     return block, layout.cell
 
@@ -319,16 +327,16 @@ def _placed(pdk: pdk_lib.Pdk, gap: int, butted: bool = False) -> tuple[Block, Ce
         b="vss",
     )
     child = inner.build(f"child_{butted}", [inout("dc"), inout("gc"), ground("vss")])
-    above = Layout(child, pdk)
     if butted:
-        rows = (
-            tap("vss", name="cfar"),
-            row("MC", name="mc", sd="up", butted=True),
+        text = diagrams.frame_of(
+            'cfar := rail("vss")',
+            'mc := row("MC", sd = "up", butted = True)',
+            statements=["exact_gap(cfar, mc, 3000)"],
         )
-        _recorded(above, above.place_rows(*rows, gaps=[3000]))
     else:
-        rows = (row("MC", name="mc", sd="up"), tap("vss", name="ctap"))
-        _recorded(above, above.place_rows(*rows))
+        text = diagrams.frame_of('mc := row("MC", sd = "up")', 'ctap := rail("vss")')
+    above, child_rows = diagrams.rows(child, "child.stk", pdk, text)
+    _recorded(above, child_rows)
     above.cell.freeze()
     netlist = Netlist()
     netlist.add(
@@ -350,13 +358,17 @@ def _placed(pdk: pdk_lib.Pdk, gap: int, butted: bool = False) -> tuple[Block, Ce
     )
 
     def laid(dy: int, dx: int) -> Layout:
-        layout = Layout(block, pdk)
-        _recorded(
-            layout,
-            layout.place_rows(
-                row("MH", name="mh", sd="down"), tap("vss", name="far"), gaps=[3000]
+        layout, native = diagrams.rows(
+            block,
+            "placing.stk",
+            pdk,
+            diagrams.frame_of(
+                'mh := row("MH", sd = "down")',
+                'far := rail("vss")',
+                statements=["exact_gap(mh, far, 3000)"],
             ),
         )
+        _recorded(layout, native)
         layout.cell.place("X1", above.cell).move(dx, dy)
         return layout
 
@@ -399,11 +411,13 @@ def _mixed(pdk: pdk_lib.Pdk) -> tuple[Block, Cell]:
     )
     ports = [inout(n) for n in ("a", "ga", "sa", "b", "gb", "sb")]
     block = netlist.build("mixed_widths", [*ports, ground("vss")])
-    layout = Layout(block, pdk)
-    _recorded(
-        layout,
-        layout.place_rows(tap("vss", name="top"), row("MA MB", name="r", sd="up")),
+    layout, native = diagrams.rows(
+        block,
+        "mixed.stk",
+        pdk,
+        diagrams.frame_of('top := rail("vss")', 'r := row("MA MB", sd = "up")'),
     )
+    _recorded(layout, native)
     layout.cell.freeze()
     return block, layout.cell
 
@@ -428,11 +442,13 @@ def _gates(pdk: pdk_lib.Pdk, names: str, fingers: int) -> tuple[Block, Cell]:
         )
     ports = [inout(p + d.lower()) for d in devices for p in ("d", "g", "s")]
     block = netlist.build("gates", [*ports, ground("vss")])
-    layout = Layout(block, pdk)
-    _recorded(
-        layout,
-        layout.place_rows(row(names, name="r", sd="up"), tap("vss", name="tap")),
+    layout, native = diagrams.rows(
+        block,
+        "gates.stk",
+        pdk,
+        diagrams.frame_of(f'r := row("{names}", sd = "up")', 'tap := rail("vss")'),
     )
+    _recorded(layout, native)
     layout.cell.freeze()
     return block, layout.cell
 
@@ -917,9 +933,11 @@ class FindingsTest(unittest.TestCase):
                 [*(inout(n) for n in ("s", "z", "g", "y", "h")), ground("vss")],
             )
             # The cell's own tap row, as the rows draw one beside MS's.
-            scratch = Layout(block, pdk)
-            native = scratch.place_rows(
-                tap("vss", name="far"), row("MS", name="ms", sd="up")
+            scratch, native = diagrams.rows(
+                block,
+                "far.stk",
+                pdk,
+                diagrams.frame_of('far := rail("vss")', 'ms := row("MS", sd = "up")'),
             )
             (record,) = [
                 r
@@ -932,11 +950,15 @@ class FindingsTest(unittest.TestCase):
             far = record.tap
             for turn in (180, None):
                 with self.subTest(name, turn=turn):
-                    drawing = Layout(block, pdk)
-                    rows = drawing.place_rows(
-                        row("MN", name="mn", sd="up"),
-                        tap("vss", name="own"),
-                        row("MS", name="ms", sd="up"),
+                    drawing, rows = diagrams.rows(
+                        block,
+                        "own.stk",
+                        pdk,
+                        diagrams.frame_of(
+                            'mn := row("MN", sd = "up")',
+                            'own := rail("vss")',
+                            'ms := row("MS", sd = "up")',
+                        ),
                     )
                     _recorded(drawing, rows)
                     (own,) = (r.tap for r in drawing.cell.tap_rows)
@@ -1004,10 +1026,15 @@ class FindingsTest(unittest.TestCase):
                 )
 
                 def laid() -> Layout:
-                    layout = Layout(block, pdk)
-                    layout.state(single_cuts("g", why="one cut"))
-                    native = layout.place_rows(
-                        tap("vss", name="tap"), row("MH", name="mh", sd="down")
+                    layout, native = diagrams.rows(
+                        block,
+                        "single_headed.stk",
+                        pdk,
+                        diagrams.frame_of(
+                            'tap := rail("vss")',
+                            'mh := row("MH", sd = "down")',
+                            statements=['single_cuts(["g"])'],
+                        ),
                     )
                     _recorded(layout, native)
                     layout.cell.single_cuts = [SingleCutsStatement(("g",), "one cut")]

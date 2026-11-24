@@ -11,10 +11,10 @@ from __future__ import annotations
 import unittest
 
 from ledare.circuit import circuit_pb2
-from ledare.layout import inverter_case, subcells
+from ledare.layout import subcells
 from ledare.layout.cell import Cell, NamedCut, Shape, SingleCutsStatement
 from ledare.layout.geometry import Rect, Transform
-from ledare.layout.layout import Layout, single_cuts
+from ledare.layout.layout import single_cuts
 from ledare.layout.routing import segment_cases
 from ledare.layout.routing.lowered import apply_lowering
 from ledare.layout.tech import Tech
@@ -22,7 +22,7 @@ from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
 from ledare.pdk import signoff_pb2
 from ledare.schematic.schematic import Block, Netlist, ground, inp, out, supply
-from ledare.signoff import main
+from ledare.signoff import diagrams, main
 from ledare.signoff.redundant_cuts import redundant_cuts
 
 PDKS = ("gf180mcuD", "sky130A")
@@ -47,9 +47,7 @@ def _inverter(pdk: pdk_lib.Pdk) -> tuple[Block, Cell]:
     block = netlist.build(
         "inverter", [inp("a"), out("y"), supply("vdd"), ground("vss")]
     )
-    layout = Layout(block, pdk)
-    inverter_case.draw_inverter(layout)
-    return block, layout.finish()
+    return block, diagrams.of_block(block, "inverter.stk", pdk).cell
 
 
 def _pad(

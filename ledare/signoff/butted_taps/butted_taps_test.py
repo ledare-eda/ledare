@@ -11,7 +11,6 @@ from __future__ import annotations
 import unittest
 
 from ledare.layout.cell import Cell
-from ledare.layout.layout import Layout, row, tap
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
 from ledare.pdk import signoff_pb2
@@ -25,7 +24,7 @@ from ledare.schematic.schematic import (
     out,
     supply,
 )
-from ledare.signoff import main
+from ledare.signoff import diagrams, main
 from ledare.signoff.butted_taps import butted_taps
 
 PDKS = ("gf180mcuD", "sky130A")
@@ -64,21 +63,27 @@ def _block(pdk: pdk_lib.Pdk) -> Block:
 def _drawn(pdk: pdk_lib.Pdk, butted: bool, up: bool = True) -> tuple[Block, Cell]:
     """MP's row, MS's, MD's and MA and MB's mirrored row, all but MD's
     butted or not, each between tap rows of its bulk, turned `up` or the
-    other way, unrouted, as the sign-off checks read a cell."""
+    other way, unrouted, as the sign-off checks read a cell: placed from a
+    diagram of rows alone."""
     block = _block(pdk)
-    layout = Layout(block, pdk)
     sd, other = ("up", "down") if up else ("down", "up")
-    layout.place_rows(
-        tap("vdd", name="power"),
-        row("MP", name="mp", sd=sd, butted=butted),
-        tap("vdd", name="well"),
-        tap("vss", name="top"),
-        row("MS", name="ms", sd=other, butted=butted),
-        tap("vss", name="middle"),
-        row("MD", name="md", sd=sd),
-        tap("vss", name="lower"),
-        row("MA | MB", name="pair", sd=other, butted=butted),
-        tap("vss", name="bottom"),
+    butt = f", butted = {butted}"
+    layout, _ = diagrams.rows(
+        block,
+        "butted.stk",
+        pdk,
+        diagrams.frame_of(
+            'power := rail("vdd")',
+            f'mp := row("MP", sd = "{sd}"{butt})',
+            'well := rail("vdd")',
+            'top := rail("vss")',
+            f'ms := row("MS", sd = "{other}"{butt})',
+            'middle := rail("vss")',
+            f'md := row("MD", sd = "{sd}")',
+            'lower := rail("vss")',
+            f'pair := row("MA | MB", sd = "{other}"{butt})',
+            'bottom := rail("vss")',
+        ),
     )
     layout.cell.freeze()
     return block, layout.cell

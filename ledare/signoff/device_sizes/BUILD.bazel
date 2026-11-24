@@ -27,7 +27,6 @@ py_test(
     deps = [
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout",
-        "//ledare/layout:inverter_case",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_model_bins",
         "//ledare/pdk:gf180mcuD_signoff",
@@ -41,6 +40,7 @@ py_test(
         "//ledare/schematic",
         "//ledare/schematic:parts",
         "//ledare/signoff",
+        "//ledare/signoff:diagrams",
         "//ledare/signoff:estimated",
         "//ledare/signoff:main",
     ],

@@ -26,6 +26,7 @@ py_test(
         "//ledare:units",
         "//ledare/layout",
         "//ledare/layout:cells",
+        "//ledare/layout/devices",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:gf180mcuD_signoff",

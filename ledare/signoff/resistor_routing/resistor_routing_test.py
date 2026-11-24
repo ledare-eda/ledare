@@ -1,7 +1,7 @@
 """Tests resistor_routing.py: another net's conductor over or under a
 resistor's strip, of a class that the PDK's answer names, on each PDK's
-poly_high resistor as Layout draws it, with shapes added over and under
-it."""
+poly_high resistor as the PDK's device library draws it, with shapes
+added over and under it."""
 
 from __future__ import annotations
 
@@ -9,8 +9,8 @@ import unittest
 
 from ledare import units
 from ledare.layout.cell import Cell
+from ledare.layout.devices import passives
 from ledare.layout.geometry import Rect
-from ledare.layout.layout import Layout
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
@@ -53,11 +53,17 @@ def _findings(
     answer: signoff_pb2.RoutingOverResistors = HELD,
     shorted: bool = False,
 ) -> list[report_pb2.SignoffFinding]:
-    """The check's findings of R as Layout draws it, unrouted, with a
-    shape across the middle of its strip, as wide as its body, a fifth of
-    its length, for each of `shapes`, (layer, net)."""
+    """The check's findings of R as the PDK's device library draws it
+    (`passives.resistors`), unrouted, with a shape across the middle of its
+    strip, as wide as its body, a fifth of its length, for each of
+    `shapes`, (layer, net)."""
     block = _resistor(pdk, shorted)
-    drawn = [(s.layer, s.rect, s.net) for s in Layout(block, pdk).resistors("R").shapes]
+    tech = Tech(pdk)
+    (device,) = block.module.netlist.devices
+    drawing = passives.matched_heads(
+        tech, passives.resistors(tech, [("R", device.pdk_resistor)])
+    )
+    drawn = [(s.layer, s.rect, s.net) for s in drawing.shapes]
 
     def cell_of(extra: list[tuple[str, Rect, str]]) -> Cell:
         cell = Cell(block.name)

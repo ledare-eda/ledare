@@ -8,15 +8,13 @@ from __future__ import annotations
 import unittest
 
 from ledare.circuit import circuit_pb2
-from ledare.layout import inverter_case
-from ledare.layout.layout import Layout
 from ledare.pdk import model_bins, model_bins_pb2, pdk_pb2, signoff_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
 from ledare.schematic import parts
 from ledare.schematic.parts import Part
 from ledare.schematic.schematic import Block, Netlist, ground, inp, out, supply
-from ledare.signoff import main
+from ledare.signoff import diagrams, main
 from ledare.signoff.device_sizes import device_sizes
 
 GF180 = pdk_lib.load("gf180mcuD")
@@ -476,16 +474,15 @@ class PdkTest(unittest.TestCase):
 
 class ReportTest(unittest.TestCase):
     """The sign-off report that the action writes (`main.measure`), of the
-    inverter of Ledare's layout tests drawn on gf180mcuD."""
+    inverter of the sign-off tests' diagram (ledare/signoff/testdata/inverter.stk)
+    drawn on gf180mcuD."""
 
     def test_it_checks_the_circuit_s_devices(self) -> None:
         netlist = Netlist()
         netlist.add("MP", CORE.pmos(w=1_000, l=280), d="y", g="a", s="vdd", b="vdd")
         netlist.add("MN", CORE.nmos(w=1_000, l=280), d="y", g="a", s="vss", b="vss")
         block = netlist.build("inverter", PORTS)
-        layout = Layout(block, GF180)
-        inverter_case.draw_inverter(layout)
-        cells = layout.finish().library(GF180.name)
+        cells = diagrams.of_block(block, "inverter.stk", GF180).cell.library(GF180.name)
         report = main.measure(cells, block.package, GF180)
         self.assertIn("device_sizes", report.checked)
         self.assertEqual([f for f in report.findings if f.hazard == "device_sizes"], [])
@@ -510,9 +507,7 @@ class ReportTest(unittest.TestCase):
         netlist.add("MP", CORE.pmos(w=1_000, l=280), d="y", g="a", s="vdd", b="vdd")
         netlist.add("MN", CORE.nmos(w=1_000, l=280), d="y", g="a", s="vss", b="vss")
         block = netlist.build("inverter", PORTS)
-        layout = Layout(block, GF180)
-        inverter_case.draw_inverter(layout)
-        cells = layout.finish().library(GF180.name)
+        cells = diagrams.of_block(block, "inverter.stk", GF180).cell.library(GF180.name)
         report = main.measure(
             cells, block.package, GF180, bins=model_bins_pb2.ModelBins()
         )

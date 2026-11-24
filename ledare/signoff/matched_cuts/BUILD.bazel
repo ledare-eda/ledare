@@ -30,6 +30,7 @@ py_test(
     deps = [
         "//ledare:units_py_pb2",
         "//ledare/layout",
+        "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
         "//ledare/layout:fingers",
         "//ledare/layout:relaxed_rules",
@@ -43,6 +44,7 @@ py_test(
         "//ledare/schematic",
         "//ledare/signoff",
         "//ledare/signoff:answers_reading",
+        "//ledare/signoff:diagrams",
         "//ledare/signoff:estimated",
         "//ledare/signoff:fixtures",
         "//ledare/signoff:main",

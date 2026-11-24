@@ -39,7 +39,7 @@ diodes are in its children (`protected_chain`), an input of diodes alone
 from __future__ import annotations
 
 import math
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import assert_never
 
@@ -123,56 +123,6 @@ def _least(pdk: Pdk, pmos: bool = False, widths: int = 1) -> Mosfet:
     return make(w=widths * width, l=least.min_length_nm)
 
 
-def _add(layout: Layout, shapes: Iterable[Shape]) -> None:
-    """Writes `shapes` into `layout`'s cell, as the fixture draws them."""
-    for shape in shapes:
-        layout.cell.add(shape.layer, shape.rect, shape.net, shape.source)
-
-
-def _wire(tech: Tech, net: str, layer: str, *points: tuple[int, int]) -> list[Shape]:
-    """A wire of `net` on `layer` through `points`, each step horizontal or
-    vertical, at the layer's least width, rounded up to an even number of
-    grid steps so that it is centred on the points, reaching half its width
-    past its ends: each step a rectangle that the drawing generated."""
-    wide = -(-tech.width(layer) // (2 * tech.grid)) * 2 * tech.grid
-    half = wide // 2
-    return [
-        Shape(
-            layer,
-            Rect(
-                min(x0, x1) - half,
-                min(y0, y1) - half,
-                max(x0, x1) + half,
-                max(y0, y1) + half,
-            ),
-            net,
-            cell_pb2.Shape.GENERATED,
-        )
-        for (x0, y0), (x1, y1) in zip(points, points[1:])
-    ]
-
-
-def _via(
-    tech: Tech,
-    net: str,
-    x: int,
-    y: int,
-    bottom: str,
-    top: str,
-    horizontal: dict[str, bool] | None = None,
-    landed: tuple[str, ...] = (),
-) -> list[Shape]:
-    """A stack of single cuts at (x, y) from `bottom` up to `top`, with
-    their pads, as the PDK's rules draw it (`primitives.via`): pads on the
-    conductors in `landed` are on wires of the net, which hold their area;
-    `horizontal` says, by conductor, whether a pad's long side runs along
-    x."""
-    return [
-        Shape(s.layer, s.rect, s.net, cell_pb2.Shape.GENERATED)
-        for s in primitives.via(tech, bottom, top, x, y, net, horizontal, landed)
-    ]
-
-
 def _strapped(
     layout: Layout, native: NativeRows, net: str, rows: str, tap: str
 ) -> Rect:
@@ -185,7 +135,9 @@ def _strapped(
         if key.startswith(f"{rows}.{net}.sd."):
             x, end = region.rect.cx, region.rect
             y = end.y0 + width // 2 if rail.cy > end.cy else end.y1 - width // 2
-            _add(layout, _wire(layout.tech, net, "m1", (x, y), (x, rail.cy)))
+            diagrams.add(
+                layout, diagrams.wire(layout.tech, net, "m1", (x, y), (x, rail.cy))
+            )
     return rail
 
 
@@ -219,7 +171,9 @@ def _gate_strap(layout: Layout, native: NativeRows) -> tuple[int, int]:
     x = gate.rect.cx
     # Beyond the rows' wells and implants, and so their metal too.
     y = tech.snap_up(native.bbox.y1 + tech.space("m1") + width)
-    _add(layout, _wire(tech, "g", "m1", (x, gate.rect.y1 - width // 2), (x, y)))
+    diagrams.add(
+        layout, diagrams.wire(tech, "g", "m1", (x, gate.rect.y1 - width // 2), (x, y))
+    )
     return x, y
 
 
@@ -242,7 +196,7 @@ def _second_gate(pdk: Pdk) -> tuple[Block, Cell, tuple[int, int], Rect]:
     rail = native.pins["ground.rail"].rect
     x, y = _gate_strap(layout, native)
     tech = layout.tech
-    _add(layout, _via(tech, "g", x, y, "m1", "m3", landed=("m1",)))
+    diagrams.add(layout, diagrams.via(tech, "g", x, y, "m1", "m3", landed=("m1",)))
     half = tech.snap_up(tech.width("m3") // 2)
     layout.cell.pin("g", "m3", Rect(x - half, y - half, x + half, y + half))
     layout.cell.pin("b", "m1", rail)
@@ -359,7 +313,7 @@ def _antenna(pdk: Pdk, repair: str = "") -> Fixture:
     if repair:
         diode = _repaired(layout, block, y, rail)
     end = x + ANTENNA_WIRE_NM
-    _add(layout, _wire(tech, "g", "m1", (x, y), (end, y)))
+    diagrams.add(layout, diagrams.wire(tech, "g", "m1", (x, y), (end, y)))
     half = tech.snap_up(tech.width("m1") // 2)
     layout.cell.pin("g", "m1", Rect(end - half, y - half, end + half, y + half))
     layout.cell.place("X1", cell).move(-SECOND_GATE_NM, 0)
@@ -369,10 +323,12 @@ def _antenna(pdk: Pdk, repair: str = "") -> Fixture:
         raise ValueError(f"{pdk.name}: the antenna fixture's taps aren't level")
     joined = Rect(second_rail.x1 - SECOND_GATE_NM, rail.y0, rail.x0, rail.y1)
     layout.cell.add("m1", joined, "b", cell_pb2.Shape.BLOCK)
-    _add(layout, _wire(tech, "g", "m3", (xs, ys), (xs, y), (x + JOIN_NM, y)))
-    _add(
+    diagrams.add(
+        layout, diagrams.wire(tech, "g", "m3", (xs, ys), (xs, y), (x + JOIN_NM, y))
+    )
+    diagrams.add(
         layout,
-        _via(
+        diagrams.via(
             tech,
             "g",
             x + JOIN_NM,
@@ -437,9 +393,11 @@ def _repaired(layout: Layout, block: Block, y: int, rail: Rect) -> list[Shape]:
         cell_pb2.Shape.BLOCK,
     )
     column = tech.snap_down(cathode.cx)
-    _add(
+    diagrams.add(
         layout,
-        _wire(tech, "g", "m1", (column, tech.snap_down(cathode.cy)), (column, y)),
+        diagrams.wire(
+            tech, "g", "m1", (column, tech.snap_down(cathode.cy)), (column, y)
+        ),
     )
     return diode
 
@@ -708,7 +666,10 @@ def speed_critical_fanout(pdk: Pdk) -> Fixture:
     )
     if len(gates) > 1:
         y = gates[0].cy
-        _add(layout, _wire(layout.tech, "g", "m1", (gates[0].cx, y), (gates[-1].cx, y)))
+        diagrams.add(
+            layout,
+            diagrams.wire(layout.tech, "g", "m1", (gates[0].cx, y), (gates[-1].cx, y)),
+        )
     layout.cell.pin("g", "m1", gates[0])
     return Fixture(layout.finish(), block.package)
 
@@ -756,9 +717,11 @@ def contact_coverage(pdk: Pdk) -> Fixture:
     ]
     end = max(strip, key=lambda r: r.x1)
     y = end.cy
-    _add(
+    diagrams.add(
         layout,
-        _wire(tech, "b", lowest, (end.x1 - stub, y), (end.x1 + STUB_WIDTHS * stub, y)),
+        diagrams.wire(
+            tech, "b", lowest, (end.x1 - stub, y), (end.x1 + STUB_WIDTHS * stub, y)
+        ),
     )
     return Fixture(layout.finish(), layout.schematic.package)
 
@@ -923,7 +886,7 @@ def routing_over_resistors(pdk: Pdk) -> Fixture:
     added = [
         *stack,
         Shape("m3", column, "x", cell_pb2.Shape.GENERATED),
-        *_wire(tech, "x", "m3", (top.x0 - ROUTED_WIRE_NM, y), (x, y)),
+        *diagrams.wire(tech, "x", "m3", (top.x0 - ROUTED_WIRE_NM, y), (x, y)),
     ]
     pin = Shape("m3", column, "x")
     cell = diagrams.with_shapes(resistors, pdk.name, added, [pin])

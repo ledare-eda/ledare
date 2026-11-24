@@ -18,16 +18,14 @@ from unittest import mock
 
 from ledare import exceptions_pb2
 from ledare.circuit import circuit_pb2
-from ledare.layout import inverter_case
 from ledare.layout.cell import Cell
 from ledare.layout.geometry import Rect
-from ledare.layout.layout import Layout, row, tap
 from ledare.layout.taps import taps
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2, signoff_pb2
 from ledare.pdk import signoff as signoff_lib
 from ledare.schematic.schematic import Block, Netlist, ground, inp, out, supply
-from ledare.signoff import answers_reading, main
+from ledare.signoff import answers_reading, diagrams, main
 from ledare.signoff.tap_contacts import tap_contacts
 
 PDKS = ("gf180mcuD", "sky130A")
@@ -37,7 +35,9 @@ LU7 = signoff_lib.load(GF180).tap_contacts
 
 def _inverter(pdk: pdk_lib.Pdk) -> tuple[Block, Cell]:
     """An inverter of one finger a device, drawn as Ledare's layout tests
-    draw it: each row beside the tap of its bulk."""
+    draw it, from the sign-off tests' diagram of one
+    (ledare/signoff/testdata/inverter.stk): each row beside the tap of its
+    bulk."""
     core = pdk.device_class("core")
     netlist = Netlist()
     w, l = 1000, core.min_length_nm
@@ -46,9 +46,7 @@ def _inverter(pdk: pdk_lib.Pdk) -> tuple[Block, Cell]:
     block = netlist.build(
         "inverter", [inp("a"), out("y"), supply("vdd"), ground("vss")]
     )
-    layout = Layout(block, pdk)
-    inverter_case.draw_inverter(layout)
-    return block, layout.finish()
+    return block, diagrams.of_block(block, "inverter.stk", pdk).cell
 
 
 def _answer(fraction: float) -> signoff_pb2.TapContacts:
@@ -154,20 +152,25 @@ class FindingsTest(unittest.TestCase):
         )
 
     def test_it_counts_the_contacts_of_every_row_of_a_tap(self) -> None:
-        """The inverter's rows placed with taps of one, two and three rows of
-        contacts (`tap(..., contact_rows=n)`), unrouted: each region's
+        """The inverter's rows placed from a diagram of rows alone, with taps
+        of one, two and three rows of contacts (`rail(..., contact_rows =
+        n)`), unrouted: each region's
         contacts are n times one row's, their area too, on both PDKs."""
         for name in PDKS:
             pdk = pdk_lib.load(name)
             block, _ = _inverter(pdk)
             found: dict[int, dict[str, tuple[int, float]]] = {}
             for n in (1, 2, 3):
-                layout = Layout(block, pdk)
-                layout.place_rows(
-                    tap("vdd", name="vdd", contact_rows=n),
-                    row("MP", name="pmos", sd="up"),
-                    row("MN", name="nmos", sd="down"),
-                    tap("vss", name="vss", contact_rows=n),
+                layout, _ = diagrams.rows(
+                    block,
+                    f"contact_rows_{n}.stk",
+                    pdk,
+                    diagrams.frame_of(
+                        f'vdd := rail("vdd", contact_rows = {n})',
+                        'pmos := row("MP", sd = "up")',
+                        'nmos := row("MN", sd = "down")',
+                        f'vss := rail("vss", contact_rows = {n})',
+                    ),
                 )
                 layout.cell.freeze()
                 # A figure that every region falls short of, so that each
