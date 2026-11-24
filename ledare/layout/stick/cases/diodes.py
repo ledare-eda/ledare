@@ -5,7 +5,7 @@ n-well (decisions/routing.md, "A row of a diode is drawn as `Layout.diode`
 draws one, ..."):
 
 - `diode_alone` (the case `alone`): an N+ diode from vss, the substrate,
-  to g, as Ledare's passives fixture's `diode` draws one with Python, its
+  to g, as Ledare's passives fixture's `diode` draws one (diode.stk), its
   cathode a column's pin and its tap's rail a pin;
 - `diodes_both` (`both`): an N+ diode from vss to g below a P+ diode from
   g to w, its n-well, a column joining the two terminals on g;

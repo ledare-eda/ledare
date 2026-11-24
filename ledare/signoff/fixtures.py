@@ -5,9 +5,8 @@ placed from a stick diagram of rows alone (testdata/*.stk, diagrams.py), as
 the drawing step places them, and its wires and pins, which break a rule on
 purpose or stand where no diagram puts them, written into the cell
 (`Cell.add`, `Cell.pin`) before it is finished; a passive device as the
-PDK's device library draws it. The well bias's fixture alone still draws
-through Python's `Layout`, as its diodes are read as Ledare's cells and no
-diagram draws a diode yet. Each is a function of the PDK that returns the
+PDK's device library draws it, or as a diagram's row of diodes places it, as
+the well bias's fixture's are. Each is a function of the PDK that returns the
 finished cell with its circuit (`Fixture`), in `FIXTURES` by the hazard's
 field; a step of docs/proposals/done/signoff.md that builds a check adds
 its hazard's. The voltage check, which reads no layout, has a fixture of
@@ -52,7 +51,7 @@ from ledare.layout import cell_pb2
 from ledare.layout.cell import Cell, OpenLayersStatement, Shape
 from ledare.layout.devices import mos, passives, primitives
 from ledare.layout.geometry import Rect, Transform
-from ledare.layout.layout import Layout, NativeRows, row, tap
+from ledare.layout.layout import Layout, NativeRows
 from ledare.layout.taps.tap_distance_testing import fixture_pdk
 from ledare.layout.tech import Tech
 from ledare.pdk import high_voltage_well_rule_pb2, model_bins, pdk_pb2, signoff_pb2
@@ -472,9 +471,12 @@ def well_bias(pdk: Pdk) -> Fixture:
     diode, its anode the substrate, so on `vdd` too, its cathode on `dc`.
     Each row's tap ties its body to its source and drain, strapped on m1 to
     the tap's rail, the port's pin; each gate is a port of its own, its pin
-    on its strap. The diodes stand to the right of the rows, the N+ diode's
-    tap's rail level with the substrate's and joined to it on m1, each of
-    their other terminals a port's pin."""
+    on its strap. The diodes stand to the right of the rows, each a row of
+    diodes in a frame of its own, the frames' bottoms level, placed from
+    their diagram of rows alone (testdata/well_bias.stk): the N+ diode's
+    tap's rail, its anode, joined to the substrate's on m1, and each of the
+    diodes' other terminals, the P+ diode's tap's rail among them, a port's
+    pin."""
     netlist = Netlist()
     netlist.add("M1", _least(pdk, pmos=True), d="w", g="gp", s="w", b="w")
     netlist.add("M2", _least(pdk), d="vdd", g="gn", s="vdd", b="vdd")
@@ -499,49 +501,37 @@ def well_bias(pdk: Pdk) -> Fixture:
             supply("vdd"),
         ],
     )
-    layout = Layout(block, pdk)
-    native = layout.place_rows(
-        tap("w", name="well"),
-        row("M1", name="pmos", sd="up"),
-        row("M2", name="nmos", sd="down"),
-        tap("vdd", name="substrate"),
-    )
-    tech = Tech(pdk)
-    width = tech.width("m1")
+    layout, native = diagrams.rows(block, "well_bias.stk", pdk)
+    tech = layout.tech
     for net, rows, tap_row in (("w", "pmos", "well"), ("vdd", "nmos", "substrate")):
-        rail = native.pins[f"{tap_row}.rail"].rect
-        layout.pin(net, "m1", rail)
-        for key, region in native.pins.items():
-            if key.startswith(f"{rows}.{net}.sd."):
-                x, end = region.rect.cx, region.rect
-                y = end.y0 + width // 2 if rail.cy > end.cy else end.y1 - width // 2
-                layout.wire(net, "m1", (x, y), (x, rail.cy))
-    for gate, rows in (("gp", "pmos"), ("gn", "nmos")):
-        (strap,) = [
-            s for k, s in native.pins.items() if k.startswith(f"{rows}.{gate}.")
-        ]
-        layout.pin(gate, "m1", strap.rect)
-    # Beyond the rows' wells, and each diode beyond the other's.
-    apart = 2 * tech.space("nwell")
+        layout.cell.pin(net, "m1", _strapped(layout, native, net, rows, tap_row))
+    _pinned(layout, native, "gp", "pmos.gp.")
+    _pinned(layout, native, "gn", "nmos.gn.")
+    # The N+ diode's tap's rail, its anode, the substrate's, joined on m1 to
+    # the substrate's tap's rail, from within the one to within the other.
     substrate = native.pins["substrate.rail"].rect
-    n_plus = layout.diode("D2")
-    n_plus.move(0, tech.snap_down(substrate.cy - n_plus.terminal("D2", "a").rect.cy))
-    n_plus.move(tech.snap_up(native.bbox.x1 + apart) - n_plus.bbox.x0, 0)
-    rail = n_plus.terminal("D2", "a").rect
-    half = tech.snap_down(min(rail.height, substrate.height) // 2)
-    layout.add(
-        "m1",
-        Rect(substrate.x1, substrate.cy - half, rail.x0, substrate.cy + half),
-        "vdd",
+    body = native.pins["n_plus.rail"].rect
+    width = tech.width("m1")
+    middle = tech.snap_up((substrate.x1 + body.x0) // 2)
+    diagrams.add(
+        layout,
+        diagrams.wire(
+            tech,
+            "vdd",
+            "m1",
+            (tech.snap_down(substrate.x1 - width), tech.snap_down(substrate.cy)),
+            (middle, tech.snap_down(substrate.cy)),
+            (middle, tech.snap_down(body.cy)),
+            (tech.snap_up(body.x0 + width), tech.snap_down(body.cy)),
+        ),
     )
-    cathode = n_plus.terminal("D2", "c")
-    layout.pin("dc", cathode.layer, cathode.rect)
-    p_plus = layout.diode("D1")
-    p_plus.move(tech.snap_up(n_plus.bbox.x1 + apart) - p_plus.bbox.x0, 0)
-    p_plus.move(0, n_plus.bbox.y0 - p_plus.bbox.y0)
-    for terminal, net in (("a", "da"), ("c", "vb")):
-        shape = p_plus.terminal("D1", terminal)
-        layout.pin(net, shape.layer, shape.rect)
+    for net, terminal in (
+        ("dc", "n_plus.D2.c"),
+        ("da", "p_plus.D1.a"),
+        ("vb", "p_plus.rail"),
+    ):
+        shape = native.pins[terminal]
+        layout.cell.pin(net, shape.layer, shape.rect)
     return Fixture(layout.finish(), block.package)
 
 

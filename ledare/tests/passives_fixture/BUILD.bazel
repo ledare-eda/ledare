@@ -1,7 +1,6 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
-load("//ledare:dependency_test.bzl", "no_dependency_test")
 load("//ledare:ledare.bzl", "ledare_block", "spec_of_data")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 
@@ -30,7 +29,7 @@ descriptor_set(
     ],
 )
 
-# The leaves: the RC drawn from its stick diagram, the diode by Python.
+# The leaves, each drawn from its stick diagram.
 ledare_block(
     name = "rc",
     srcs = ["rc.py"],
@@ -49,29 +48,12 @@ ledare_block(
     deps = [":passives_fixture_py_pb2"],
 )
 
-# That a Python layout generator carries neither the netlister nor the
-# simulator: a block's code gets no simulator (`_FRAMEWORK_DEPS` in
-# ledare/ledare.bzl), and the layout writes its reference netlist with the
-# SPICE writer alone (ledare/layout/dummies.py), so that an edit of either
-# redraws no layout. ledare/layout/stick holds the program that draws a
-# stick or procedural layout to the same.
-no_dependency_test(
-    name = "diode_layout_generator_imports_test",
-    size = "small",
-    forbidden = [
-        "ledare/sim/netlister.py",
-        "ledare/sim/simulator.py",
-    ],
-    programs = [":diode_layout_generator"],
-    why = "A Python layout generator carries no simulator, as no block's code simulates (_FRAMEWORK_DEPS in ledare/ledare.bzl), and writes its reference netlist with the SPICE writer (ledare/layout/dummies.py, ledare/sim/spice_writer.py), apart from the netlister's dealing of a sample's values",
-)
-
 ledare_block(
     name = "diode",
     srcs = ["diode.py"],
     exceptions = "diode_exceptions.txtpb",
     generator = "diode:diode",
-    layout_py = "diode:diode_layout",
+    layout = "diode.stk",
     parameters = {pdk: {"size": {"um": 1}} for pdk in _PDKS},
     spec = spec_of_data(
         bench = "fixture.bench",
@@ -81,8 +63,6 @@ ledare_block(
         spec = "diode.spec",
         types = [],
     ),
-    # For ./elsewhere's variant of it.
-    visibility = ["//ledare/tests/passives_fixture/elsewhere:__pkg__"],
     deps = [":passives_fixture_py_pb2"],
 )
 

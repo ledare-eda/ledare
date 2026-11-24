@@ -1,0 +1,41 @@
+"""
+    The diode of Ledare's passives fixture: an N+ diode over its tap, whose rail, vss, runs on to
+    vss's column, and whose cathode, g, a strap takes to g's column, both columns to its right, each
+    a pin from the cell's bottom edge to its top, leaving m3 and m4 open for a parent's tracks over
+    it.
+"""
+
+pin_width = {"gf180mcuD": None, "sky130A": 330}[pdk()]
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(guard, body),
+                right_end(guard, body),
+                vss_pin := column(
+                    "vss",
+                    width = pin_width,
+                    to = ["top", "bottom"],
+                    pin = True,
+                    why = """
+                        a parent lands on the pin columns from m4 by via3, and the lowering holds a
+                        via's pad within the pin: on sky130A 330 nm, via2's pad from m2 (via3's is
+                        320 nm, m3's least 300 nm); on gf180mcuD both pads are 280 nm across, m3's
+                        least
+                    """,
+                ),
+                g_pin := column("g", width = pin_width, to = ["top", "bottom"], pin = True),
+            ],
+            rows = [
+                guard := diodes("D", body := rail("vss", vss_pin)),
+            ],
+            straps = [
+                strap("g", contacts(guard, "g"), g_pin),
+            ],
+        ),
+    ],
+    statements = [
+        leave_open("m3", "m4", why = "a parent's tracks run over it on m4"),
+    ],
+)

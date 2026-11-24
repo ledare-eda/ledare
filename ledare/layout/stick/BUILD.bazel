@@ -111,8 +111,7 @@ no_dependency_test(
 # That the program carries neither the netlister, which deals a Monte
 # Carlo sample's values, nor the simulator: it writes a layout's reference
 # netlist with the SPICE writer alone (ledare/sim/spice_writer.py), so that
-# an edit of either redraws no layout. ledare/tests/passives_fixture holds
-# a Python layout generator to the same.
+# an edit of either redraws no layout.
 no_dependency_test(
     name = "stick_layout_simulation_imports_test",
     size = "small",
