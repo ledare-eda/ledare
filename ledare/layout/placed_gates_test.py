@@ -12,12 +12,15 @@ from __future__ import annotations
 
 import sys
 import unittest
+from collections.abc import Callable
+from types import MappingProxyType
+from typing import Any, cast
 
 from ledare import units
 from ledare.layout import fingers as fingers_lib
 from ledare.layout import layout as layout_lib
 from ledare.layout import matched_pair_case, placed_gates, statements, techniques
-from ledare.layout.cell import Cell, Shape
+from ledare.layout.cell import Cell, Instance, Shape
 from ledare.layout.geometry import Rect
 from ledare.layout.layout import Layout
 from ledare.layout.rows.placed import MatchedGroup, MatchedMember
@@ -373,6 +376,317 @@ class PathTest(unittest.TestCase):
         self.assertTrue(statements.by_path(("XC/M1", "XC/M2")))
         self.assertTrue(statements.by_path(("XC/M1", "M2")))
         self.assertFalse(statements.by_path(("M1", "M2")))
+
+
+class Unprintable:
+    """A value whose repr raises, as a refusal must not call it."""
+
+    def __repr__(self) -> str:
+        raise RuntimeError("no repr")
+
+
+class SubCell(Cell):
+    """A subclass of `Cell`, which the walk refuses."""
+
+
+class SubInstance(Instance):
+    """A subclass of `Instance`, which the walk refuses."""
+
+
+class SubBlock(Block):
+    """A subclass of `Block`, which the walk refuses."""
+
+
+class SubGroup(MatchedGroup):
+    """A subclass of `MatchedGroup`, which the walk refuses."""
+
+
+class Name(str):
+    """A subclass of `str`, whose `__eq__` a key's lookup could call."""
+
+
+def _placing(pair_cell: Cell, change: Callable[[Cell, Instance], None]) -> Cell:
+    """A parent cell that places `pair_cell` as XC, its instance and the
+    cell changed by `change`."""
+    parent = Cell("top")
+    instance = parent.place("XC", pair_cell)
+    change(parent, instance)
+    return parent
+
+
+def _drawn_as(pair_cell: Cell, change: Callable[[Cell], None]) -> Cell:
+    """A copy of `pair_cell`, finished, then changed by `change`."""
+    copied = Cell(pair_cell.name)
+    for shape in pair_cell.shapes:
+        copied.add(shape.layer, shape.rect, shape.net)
+    copied.freeze()
+    change(copied)
+    return copied
+
+
+def _set(name: str, value: object) -> Callable[[object], None]:
+    return lambda target: setattr(target, name, value)
+
+
+class BoundaryTest(unittest.TestCase):
+    """`placed_groups` takes exactly the types that it states, each refused
+    otherwise with a TypeError that names its type, never its repr; reads
+    `by_rows` whole first, of a set, a frozenset, a dict, a list or a
+    tuple of strs, as membership in them runs no caller's code; and
+    refuses a channel moved past 64 bits as `Transform` does."""
+
+    def test_each_value_of_another_type_is_refused(self) -> None:
+        top, pair_cell, cell = _parent(fixture_pdk("sky130A"))
+        recorded = MatchedGroup("XC:M1/M2", ("XC/M1", "XC/M2"), True, False, ())
+        member = MatchedMember("XC/M1", ("p",), "XC", "upper", ())
+
+        def placed(changed: Cell) -> Callable[[], object]:
+            return lambda: placed_gates.placed_groups(
+                _placing(changed, lambda *_: None), top, (), ()
+            )
+
+        def instance(name: str, value: object) -> Callable[[], object]:
+            parent = _placing(pair_cell, lambda _, i: setattr(i, name, value))
+            return lambda: placed_gates.placed_groups(parent, top, (), ())
+
+        sub_instance = Cell("top")
+        sub_instance.instances.append(SubInstance("XC", pair_cell, sub_instance))
+        held = MatchedGroup("g", (), True, False, cast(Any, Unprintable()))
+        unnamed = MatchedGroup(cast(Any, 1), (), True, False, ())
+        refused: list[tuple[str, Callable[[], object]]] = [
+            (
+                "cell must be a Cell, not Block",
+                lambda: placed_gates.placed_groups(cast(Any, top), top, (), ()),
+            ),
+            (
+                "cell must be a Cell, not SubCell",
+                lambda: placed_gates.placed_groups(SubCell("top"), top, (), ()),
+            ),
+            (
+                "block must be a Block, not Cell",
+                lambda: placed_gates.placed_groups(cell, cast(Any, cell), (), ()),
+            ),
+            (
+                "block must be a Block, not SubBlock",
+                lambda: placed_gates.placed_groups(cell, SubBlock(top.package), (), ()),
+            ),
+            (
+                "recorded must be a list or a tuple, not generator",
+                lambda: placed_gates.placed_groups(
+                    cell, top, cast(Any, (g for g in [recorded])), ()
+                ),
+            ),
+            (
+                "recorded must be MatchedGroups, not str",
+                lambda: placed_gates.placed_groups(cell, top, cast(Any, ["XC"]), ()),
+            ),
+            (
+                "recorded must be MatchedGroups, not SubGroup",
+                lambda: placed_gates.placed_groups(
+                    cell, top, (SubGroup("g", (), True, False, ()),), ()
+                ),
+            ),
+            (
+                "a MatchedGroup's held must be a list or a tuple, not Unprintable",
+                lambda: placed_gates.placed_groups(cell, top, (held,), ()),
+            ),
+            (
+                "a MatchedGroup's held must be MatchedMembers, not str",
+                lambda: placed_gates.placed_groups(
+                    cell,
+                    top,
+                    (MatchedGroup("g", (), True, False, cast(Any, ("m",))),),
+                    (),
+                ),
+            ),
+            (
+                "a MatchedMember's member must be a str, not Unprintable",
+                lambda: placed_gates.placed_groups(
+                    cell,
+                    top,
+                    (
+                        MatchedGroup(
+                            "g",
+                            (),
+                            True,
+                            False,
+                            (
+                                MatchedMember(
+                                    cast(Any, Unprintable()), (), "XC", "", ()
+                                ),
+                            ),
+                        ),
+                    ),
+                    (),
+                ),
+            ),
+            (
+                "a MatchedMember's channels must be a list or a tuple, not Unprintable",
+                lambda: placed_gates.placed_groups(
+                    cell,
+                    top,
+                    (
+                        MatchedGroup(
+                            "g",
+                            (),
+                            True,
+                            False,
+                            (
+                                MatchedMember(
+                                    "XC/M1", (), "XC", "", cast(Any, Unprintable())
+                                ),
+                            ),
+                        ),
+                    ),
+                    (),
+                ),
+            ),
+            (
+                "a MatchedGroup's group must be a str, not int",
+                lambda: placed_gates.placed_groups(cell, top, (unnamed,), ()),
+            ),
+            (
+                "by_rows must be a set, a frozenset, a dict, a list or a tuple of strs, "
+                "not dict_keys",
+                lambda: placed_gates.placed_groups(
+                    cell, top, (), cast(Any, {"XC": 1}.keys())
+                ),
+            ),
+            (
+                "a name of by_rows must be a str, not Unprintable",
+                lambda: placed_gates.placed_groups(
+                    cell, top, (), cast(Any, [Unprintable()])
+                ),
+            ),
+            (
+                "a Cell's instances must be a list or a tuple, not Unprintable",
+                lambda: placed_gates.placed_groups(
+                    _placing(
+                        pair_cell, lambda c, _: setattr(c, "instances", Unprintable())
+                    ),
+                    top,
+                    (),
+                    (),
+                ),
+            ),
+            (
+                "a Cell's instances must be Instances, not str",
+                lambda: placed_gates.placed_groups(
+                    _placing(pair_cell, lambda c, _: setattr(c, "instances", ["XC"])),
+                    top,
+                    (),
+                    (),
+                ),
+            ),
+            (
+                "a Cell's instances must be Instances, not SubInstance",
+                lambda: placed_gates.placed_groups(sub_instance, top, (), ()),
+            ),
+            (
+                "an Instance's name must be a str, not Unprintable",
+                instance("name", Unprintable()),
+            ),
+            (
+                "an Instance's transform must be a Transform, not Unprintable",
+                instance("transform", Unprintable()),
+            ),
+            (
+                "an Instance's cell must be a Cell, not Unprintable",
+                instance("cell", Unprintable()),
+            ),
+            (
+                "a Cell's subcell must be a bool, not int",
+                placed(_drawn_as(pair_cell, _set("subcell", 1))),
+            ),
+            (
+                "a Cell's shapes must be a list or a tuple, not Unprintable",
+                placed(_drawn_as(pair_cell, _set("shapes", Unprintable()))),
+            ),
+            (
+                "a Cell's shapes must be Shapes, not MatchedMember",
+                placed(_drawn_as(pair_cell, _set("shapes", [member]))),
+            ),
+            (
+                "a Cell's dummies must be a list or a tuple, not Unprintable",
+                placed(_drawn_as(pair_cell, _set("dummies", Unprintable()))),
+            ),
+            (
+                "a Cell's dummies must be Devices, not str",
+                placed(_drawn_as(pair_cell, _set("dummies", ["M1"]))),
+            ),
+            (
+                "a Block's instance must be a Block, not str",
+                lambda: placed_gates.placed_groups(
+                    _placing(pair_cell, lambda *_: None),
+                    Block(top.package, _blocks=cast(Any, {"XC": "XC"})),
+                    (),
+                    (),
+                ),
+            ),
+        ]
+        # A block's own blocks and package, which `Block.blocks`,
+        # `instance` and `module` read.
+        refused += [
+            (
+                "a Block's _blocks must be a dict of strs, not mappingproxy",
+                lambda: placed_gates.placed_groups(
+                    cell,
+                    Block(top.package, _blocks=MappingProxyType(dict(top.blocks))),
+                    (),
+                    (),
+                ),
+            ),
+            (
+                "a Block's _blocks must be a dict of strs, not one with a key of type "
+                "Name",
+                lambda: placed_gates.placed_groups(
+                    cell, Block(top.package, _blocks={Name("XC"): top}), (), ()
+                ),
+            ),
+            (
+                "a Block's package must be a Package, not Unprintable",
+                lambda: placed_gates.placed_groups(
+                    cell, Block(cast(Any, Unprintable())), (), ()
+                ),
+            ),
+        ]
+        for words, call in refused:
+            with self.subTest(words=words):
+                with self.assertRaises(TypeError) as raised:
+                    call()
+                self.assertEqual(str(raised.exception), words)
+
+    def test_a_hierarchy_that_places_itself_is_a_recursion_error(self) -> None:
+        """Two cells that place each other, of two blocks that place each
+        other: a RecursionError, as the Python's recursion raised."""
+        top, _, _ = _parent(fixture_pdk("sky130A"))
+        a, b = Cell("a"), Cell("b")
+        a.freeze()
+        b.freeze()
+        a.instances.append(Instance("X", b, a))
+        b.instances.append(Instance("X", a, b))
+        first: dict[str, Block] = {}
+        second = Block(top.package, _blocks=first)
+        first["X"] = Block(top.package, _blocks={"X": second})
+        with self.assertRaisesRegex(RecursionError, "maximum recursion depth exceeded"):
+            placed_gates.placed_groups(a, second, (), ())
+
+    def test_by_rows_is_any_of_its_containers_of_strs(self) -> None:
+        top, _, cell = _parent(fixture_pdk("sky130A"))
+        for by_rows in ({"XC"}, frozenset({"XC"}), {"XC": None}, ["XC"], ("XC",)):
+            with self.subTest(by_rows=type(by_rows).__name__):
+                found = placed_gates.placed_groups(cell, top, (), cast(Any, by_rows))
+                self.assertEqual([g.group for g in found.groups], ["X1/X3:M1/M2"])
+
+    def test_a_channel_moved_past_64_bits_is_refused(self) -> None:
+        top, pair_cell, _ = _parent(fixture_pdk("sky130A"))
+        cell = Cell(top.module.name)
+        cell.place("XC", pair_cell).move(2**63 - 1000, 0)
+        with self.assertRaisesRegex(
+            OverflowError,
+            "a coordinate past the 64 bits that a Rect or a Transform holds",
+        ):
+            placed_gates.placed_groups(cell, top, (), ())
 
 
 if __name__ == "__main__":

@@ -541,7 +541,8 @@ These depend on no other step, start at once, and run beside Part A.
    `narrow`, `unspaced`), the crate `connectivity`; dummies, the crate `dummies`
    in `devices/`, the circuit as drawn, which dummies.py's `drawn` calls with
    circuit_pb2's messages (`by_module` reads the cells, Python's until they
-   move), and turned.py's `swap` too.
+   move), and turned.py's `swap` too; the placed blocks' matched groups, the
+   crate `placed_gates`.
 
 4. **The relaxed rules,** in `finish/`: G13's widths and end pads, the largest
    single algorithm, which already calls Rust for its joins, end pads and

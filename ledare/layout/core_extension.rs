@@ -1649,6 +1649,437 @@ mod _core {
         .map_err(|pinning::UnknownEdge(word)| PyKeyError::new_err(word))
     }
 
+    // The placed blocks' matched groups (`placed_gates`), which
+    // placed_gates.py calls: the crate's walk reads the layout's cells and
+    // the schematic's blocks, Python's objects until `Cell` moves to Rust
+    // (proposals/layout_in_rust.md, step 2), through `PlacedHierarchy`,
+    // each when the Python read it, by the Python's own operations where
+    // it asked a caller's value (`in`, a property, a method). It takes
+    // exactly the types that placed_gates.py states: `Cell`s and their
+    // `Instance`s, `Block`s, their modules and the cells' dummies as the
+    // circuit's messages, and the rows' `MatchedGroup`s, each refused
+    // otherwise with a TypeError that names its type.
+
+    static PLACED_CELL: PyOnceLock<Py<PyType>> = PyOnceLock::new();
+    static PLACED_INSTANCE: PyOnceLock<Py<PyType>> = PyOnceLock::new();
+    static PLACED_BLOCK: PyOnceLock<Py<PyType>> = PyOnceLock::new();
+    static CIRCUIT_MODULE: PyOnceLock<Py<PyType>> = PyOnceLock::new();
+    static CIRCUIT_DEVICE: PyOnceLock<Py<PyType>> = PyOnceLock::new();
+    static CIRCUIT_PACKAGE: PyOnceLock<Py<PyType>> = PyOnceLock::new();
+    static MATCHED_GROUP: PyOnceLock<Py<PyType>> = PyOnceLock::new();
+    static MATCHED_MEMBER: PyOnceLock<Py<PyType>> = PyOnceLock::new();
+
+    /// `value`, which must be exactly of `class`, its name `kind`: any
+    /// other a TypeError that names its type and `what` it was given as.
+    fn exactly<'py>(
+        value: Bound<'py, PyAny>,
+        class: &Bound<'py, PyType>,
+        what: &str,
+        kind: &str,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        if !value.get_type().is(class) {
+            return Err(PyTypeError::new_err(format!(
+                "{what} must be {kind}, not {}",
+                type_name(&value)?
+            )));
+        }
+        Ok(value)
+    }
+
+    /// `value`'s items, which must be exactly a list or a tuple, read
+    /// whole: any other a TypeError that names its type.
+    fn listed<'py>(value: &Bound<'py, PyAny>, what: &str) -> PyResult<Vec<Bound<'py, PyAny>>> {
+        if !value.is_exact_instance_of::<PyList>() && !value.is_exact_instance_of::<PyTuple>() {
+            return Err(PyTypeError::new_err(format!(
+                "{what} must be a list or a tuple, not {}",
+                type_name(value)?
+            )));
+        }
+        value.try_iter()?.collect()
+    }
+
+    /// An exact str's text, which must be valid Unicode text.
+    fn exact_text(value: &Bound<'_, PyAny>, what: &str) -> PyResult<String> {
+        if !value.is_exact_instance_of::<PyString>() {
+            return Err(PyTypeError::new_err(format!(
+                "{what} must be a str, not {}",
+                type_name(value)?
+            )));
+        }
+        unicode_text(value.cast::<PyString>()?)
+    }
+
+    /// A message of the circuit's, exactly of `class`, decoded from its
+    /// own bytes, as the Python holds it.
+    fn circuit_message<M: buffa::Message + Default>(
+        value: &Bound<'_, PyAny>,
+        class: &Bound<'_, PyType>,
+        what: &str,
+        kind: &str,
+    ) -> PyResult<M> {
+        let value = exactly(value.clone(), class, what, kind)?;
+        let bytes = value.call_method0(intern!(value.py(), "SerializeToString"))?;
+        M::decode_from_slice(bytes.cast::<pyo3::types::PyBytes>()?.as_bytes())
+            .map_err(|error| PyValueError::new_err(format!("{what}: {error}")))
+    }
+
+    /// The layout's cells and the schematic's blocks, Python's, as the
+    /// crate's walk reads them (`placed_gates::Hierarchy`): each module
+    /// decoded once a block, the blocks held while their addresses key the
+    /// modules, so that no other object takes one.
+    struct PlacedHierarchy<'py> {
+        py: Python<'py>,
+        by_rows: std::collections::HashSet<String>,
+        modules: std::collections::HashMap<usize, std::rc::Rc<circuit_rust_proto::ledare::Module>>,
+        held: Vec<Bound<'py, PyAny>>,
+    }
+
+    impl<'py> PlacedHierarchy<'py> {
+        fn class(
+            &self,
+            cell: &'static PyOnceLock<Py<PyType>>,
+            module: &str,
+            name: &str,
+        ) -> PyResult<Bound<'py, PyType>> {
+            Ok(cell.import(self.py, module, name)?.clone())
+        }
+    }
+
+    impl<'py> ::placed_gates::Hierarchy for PlacedHierarchy<'py> {
+        type Cell = Bound<'py, PyAny>;
+        type Block = Bound<'py, PyAny>;
+        type Error = PyErr;
+
+        fn instances(
+            &mut self,
+            cell: &Bound<'py, PyAny>,
+        ) -> PyResult<Vec<::placed_gates::Placement<Bound<'py, PyAny>>>> {
+            let py = self.py;
+            let cells = self.class(&PLACED_CELL, "ledare.layout.cell", "Cell")?;
+            let instances = self.class(&PLACED_INSTANCE, "ledare.layout.cell", "Instance")?;
+            listed(
+                &cell.getattr(intern!(py, "instances"))?,
+                "a Cell's instances",
+            )?
+            .into_iter()
+            .map(|instance| {
+                let instance = exactly(instance, &instances, "a Cell's instances", "Instances")?;
+                let name = exact_text(
+                    &instance.getattr(intern!(py, "name"))?,
+                    "an Instance's name",
+                )?;
+                let transform = instance.getattr(intern!(py, "transform"))?;
+                let Ok(transform) = transform.cast::<PyTransform>() else {
+                    return Err(PyTypeError::new_err(format!(
+                        "an Instance's transform must be a Transform, not {}",
+                        type_name(&transform)?
+                    )));
+                };
+                let placed = exactly(
+                    instance.getattr(intern!(py, "cell"))?,
+                    &cells,
+                    "an Instance's cell",
+                    "a Cell",
+                )?;
+                Ok(::placed_gates::Placement {
+                    name,
+                    transform: transform.get().transform,
+                    cell: placed,
+                })
+            })
+            .collect()
+        }
+
+        fn subcell(&mut self, cell: &Bound<'py, PyAny>) -> PyResult<bool> {
+            // Exactly a bool, whose truth runs no caller's code.
+            let subcell = cell.getattr(intern!(self.py, "subcell"))?;
+            if !subcell.is_exact_instance_of::<PyBool>() {
+                return Err(PyTypeError::new_err(format!(
+                    "a Cell's subcell must be a bool, not {}",
+                    type_name(&subcell)?
+                )));
+            }
+            subcell.is_truthy()
+        }
+
+        fn external(&mut self, cell: &Bound<'py, PyAny>) -> PyResult<bool> {
+            Ok(!cell.getattr(intern!(self.py, "external"))?.is_none())
+        }
+
+        fn shapes(&mut self, cell: &Bound<'py, PyAny>) -> PyResult<Vec<::placed_gates::Drawn>> {
+            let py = self.py;
+            listed(&cell.getattr(intern!(py, "shapes"))?, "a Cell's shapes")?
+                .into_iter()
+                .map(|shape| {
+                    let Ok(given) = shape.cast::<PyShape>() else {
+                        return Err(PyTypeError::new_err(format!(
+                            "a Cell's shapes must be Shapes, not {}",
+                            type_name(&shape)?
+                        )));
+                    };
+                    let given = given.get();
+                    Ok(::placed_gates::Drawn {
+                        layer: unicode_text(given.layer.bind(py))?,
+                        rect: given.rect.get().rect,
+                        net: unicode_text(given.net.bind(py))?,
+                    })
+                })
+                .collect()
+        }
+
+        fn dummies(
+            &mut self,
+            cell: &Bound<'py, PyAny>,
+        ) -> PyResult<Vec<(String, circuit_rust_proto::ledare::Mosfet)>> {
+            let devices = self.class(&CIRCUIT_DEVICE, "ledare.circuit.circuit_pb2", "Device")?;
+            listed(
+                &cell.getattr(intern!(self.py, "dummies"))?,
+                "a Cell's dummies",
+            )?
+            .iter()
+            .map(|dummy| {
+                let device: circuit_rust_proto::ledare::Device =
+                    circuit_message(dummy, &devices, "a Cell's dummies", "Devices")?;
+                // A device of another kind's MOSFET, as the Python's
+                // `d.mosfet` read it, the default.
+                let mosfet = match device.kind {
+                    Some(circuit_rust_proto::ledare::device::Kind::Mosfet(m)) => *m,
+                    _ => circuit_rust_proto::ledare::Mosfet::default(),
+                };
+                Ok((device.name, mosfet))
+            })
+            .collect()
+        }
+
+        fn module(
+            &mut self,
+            block: &Bound<'py, PyAny>,
+        ) -> PyResult<std::rc::Rc<circuit_rust_proto::ledare::Module>> {
+            let address = block.as_ptr() as usize;
+            if let Some(module) = self.modules.get(&address) {
+                return Ok(module.clone());
+            }
+            // A block is first read here, before its blocks and instances:
+            // its own blocks exactly a dict of exact strs and its package
+            // the circuit's message, so that `Block.blocks`, `instance` and
+            // `module` read exact built-ins and protobuf fields alone.
+            let py = self.py;
+            let blocks = block.getattr(intern!(py, "_blocks"))?;
+            let Ok(placed) = blocks.cast::<PyDict>() else {
+                return Err(PyTypeError::new_err(format!(
+                    "a Block's _blocks must be a dict of strs, not {}",
+                    type_name(&blocks)?
+                )));
+            };
+            if !blocks.is_exact_instance_of::<PyDict>() {
+                return Err(PyTypeError::new_err(format!(
+                    "a Block's _blocks must be a dict of strs, not {}",
+                    type_name(&blocks)?
+                )));
+            }
+            for name in placed.keys() {
+                if !name.is_exact_instance_of::<PyString>() {
+                    return Err(PyTypeError::new_err(format!(
+                        "a Block's _blocks must be a dict of strs, not one with a key of type {}",
+                        type_name(&name)?
+                    )));
+                }
+            }
+            let package = block.getattr(intern!(py, "package"))?;
+            let packages = self.class(&CIRCUIT_PACKAGE, "ledare.circuit.circuit_pb2", "Package")?;
+            if !package.get_type().is(&packages) {
+                return Err(PyTypeError::new_err(format!(
+                    "a Block's package must be a Package, not {}",
+                    type_name(&package)?
+                )));
+            }
+            let modules = self.class(&CIRCUIT_MODULE, "ledare.circuit.circuit_pb2", "Module")?;
+            let module: circuit_rust_proto::ledare::Module = circuit_message(
+                &block.getattr(intern!(self.py, "module"))?,
+                &modules,
+                "a Block's module",
+                "a Module",
+            )?;
+            let module = std::rc::Rc::new(module);
+            self.held.push(block.clone());
+            self.modules.insert(address, module.clone());
+            Ok(module)
+        }
+
+        fn places(&mut self, block: &Bound<'py, PyAny>, name: &str) -> PyResult<bool> {
+            block.getattr(intern!(self.py, "blocks"))?.contains(name)
+        }
+
+        fn instance(
+            &mut self,
+            block: &Bound<'py, PyAny>,
+            name: &str,
+        ) -> PyResult<Bound<'py, PyAny>> {
+            let blocks = self.class(&PLACED_BLOCK, "ledare.schematic.schematic", "Block")?;
+            exactly(
+                block.call_method1(intern!(self.py, "instance"), (name,))?,
+                &blocks,
+                "a Block's instance",
+                "a Block",
+            )
+        }
+
+        fn by_rows(&mut self, name: &str) -> PyResult<bool> {
+            Ok(self.by_rows.contains(name))
+        }
+
+        fn identity(
+            &mut self,
+            cell: &Bound<'py, PyAny>,
+            block: &Bound<'py, PyAny>,
+        ) -> (usize, usize) {
+            // The objects' addresses, which the walk's frames hold.
+            (cell.as_ptr() as usize, block.as_ptr() as usize)
+        }
+    }
+
+    /// `by_rows`, which must be exactly a set, a frozenset, a dict (its
+    /// keys), a list or a tuple of exact strs, read whole before the walk,
+    /// as membership in any of them runs no caller's code: any other a
+    /// TypeError that names its type.
+    fn row_names(by_rows: &Bound<'_, PyAny>) -> PyResult<std::collections::HashSet<String>> {
+        let exact = by_rows.is_exact_instance_of::<pyo3::types::PySet>()
+            || by_rows.is_exact_instance_of::<pyo3::types::PyFrozenSet>()
+            || by_rows.is_exact_instance_of::<PyDict>()
+            || by_rows.is_exact_instance_of::<PyList>()
+            || by_rows.is_exact_instance_of::<PyTuple>();
+        if !exact {
+            return Err(PyTypeError::new_err(format!(
+                "by_rows must be a set, a frozenset, a dict, a list or a tuple of strs, not {}",
+                type_name(by_rows)?
+            )));
+        }
+        by_rows
+            .try_iter()?
+            .map(|name| exact_text(&name?, "a name of by_rows"))
+            .collect()
+    }
+
+    /// A refusal of `placed_gates`' as placed_gates.py raised it: the
+    /// reading's error, a `Transform`'s past 64 bits, or a name's of a
+    /// numeric character of none of ASCII's digits.
+    fn placed_refusal(refusal: ::placed_gates::Refusal<PyErr>) -> PyErr {
+        match refusal {
+            ::placed_gates::Refusal::Read(error) => error,
+            ::placed_gates::Refusal::Past64Bits => past_64_bits(),
+            ::placed_gates::Refusal::Cycle => {
+                pyo3::exceptions::PyRecursionError::new_err("maximum recursion depth exceeded")
+            }
+            ::placed_gates::Refusal::Digit(name) => PyValueError::new_err(format!(
+                "{name:?}: a member's name of a numeric character of none of ASCII's \
+                 digits, which no netlist's names hold"
+            )),
+        }
+    }
+
+    /// The matched groups of the blocks that `cell`, a layout of `block`
+    /// unfinished, places (`placed_gates::placed_groups`): the groups, each
+    /// a record of `recorded`, itself, or one recognised, a new
+    /// `MatchedGroup`, sorted by name; and each MOSFET member's fingers
+    /// times its multiplier, by its path, as a dict.
+    #[pyfunction]
+    fn placed_groups<'py>(
+        cell: &Bound<'py, PyAny>,
+        block: &Bound<'py, PyAny>,
+        recorded: &Bound<'py, PyAny>,
+        by_rows: &Bound<'py, PyAny>,
+    ) -> PyResult<(Bound<'py, PyTuple>, Bound<'py, PyDict>)> {
+        let py = cell.py();
+        let cells = PLACED_CELL.import(py, "ledare.layout.cell", "Cell")?;
+        let blocks = PLACED_BLOCK.import(py, "ledare.schematic.schematic", "Block")?;
+        let groups = MATCHED_GROUP.import(py, "ledare.layout.rows.placed", "MatchedGroup")?;
+        let members = MATCHED_MEMBER.import(py, "ledare.layout.rows.placed", "MatchedMember")?;
+        let cell = exactly(cell.clone(), cells, "cell", "a Cell")?;
+        let block = exactly(block.clone(), blocks, "block", "a Block")?;
+        let records = listed(recorded, "recorded")?
+            .into_iter()
+            .map(|group| exactly(group, groups, "recorded", "MatchedGroups"))
+            .collect::<PyResult<Vec<_>>>()?;
+        let read = records
+            .iter()
+            .map(|group| {
+                let held = listed(
+                    &group.getattr(intern!(py, "held"))?,
+                    "a MatchedGroup's held",
+                )?
+                .into_iter()
+                .map(|member| {
+                    let member =
+                        exactly(member, members, "a MatchedGroup's held", "MatchedMembers")?;
+                    let path = exact_text(
+                        &member.getattr(intern!(py, "member"))?,
+                        "a MatchedMember's member",
+                    )?;
+                    let channels = listed(
+                        &member.getattr(intern!(py, "channels"))?,
+                        "a MatchedMember's channels",
+                    )?;
+                    Ok((path, channels.len()))
+                })
+                .collect::<PyResult<Vec<_>>>()?;
+                Ok(::placed_gates::Recorded {
+                    group: exact_text(
+                        &group.getattr(intern!(py, "group"))?,
+                        "a MatchedGroup's group",
+                    )?,
+                    held,
+                })
+            })
+            .collect::<PyResult<Vec<_>>>()?;
+        let mut hierarchy = PlacedHierarchy {
+            py,
+            by_rows: row_names(by_rows)?,
+            modules: std::collections::HashMap::new(),
+            held: Vec::new(),
+        };
+        let found = ::placed_gates::placed_groups(&mut hierarchy, &cell, &block, &read)
+            .map_err(placed_refusal)?;
+        let out = found
+            .groups
+            .into_iter()
+            .map(|group| match group {
+                ::placed_gates::Group::Recorded(k) => Ok(records[k].clone()),
+                ::placed_gates::Group::Found(g) => {
+                    let held = g
+                        .held
+                        .into_iter()
+                        .map(|m| {
+                            let channels = m
+                                .channels
+                                .iter()
+                                .map(|r| Py::new(py, PyRect::value(py, *r)?))
+                                .collect::<PyResult<Vec<_>>>()?;
+                            members.call1((
+                                m.member,
+                                PyTuple::new(py, m.nets)?,
+                                m.instance,
+                                m.row,
+                                PyTuple::new(py, channels)?,
+                            ))
+                        })
+                        .collect::<PyResult<Vec<_>>>()?;
+                    groups.call1((
+                        g.group,
+                        PyTuple::new(py, g.members)?,
+                        g.no_unrelated_conductors,
+                        g.equal_metal_coverage,
+                        PyTuple::new(py, held)?,
+                    ))
+                }
+            })
+            .collect::<PyResult<Vec<_>>>()?;
+        let fingers = PyDict::new(py);
+        for (member, count) in found.fingers {
+            fingers.set_item(member, count)?;
+        }
+        Ok((PyTuple::new(py, out)?, fingers))
+    }
+
     // connectivity's checks (`connectivity`), which connectivity.py calls,
     // take exactly what it states, as the pins' do: `Shape`s, `Pin`s and
     // its `PlacedPin`s, each refused otherwise with a TypeError that names
