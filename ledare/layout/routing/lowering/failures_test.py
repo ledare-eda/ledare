@@ -479,6 +479,23 @@ class WorkLimitTest(unittest.TestCase):
             "clearance queries 106.2",
         )
 
+    def test_a_pass_out_of_its_budget_that_left_nothing_open_says_so(self) -> None:
+        # The single-cut pass's metric out of a budget of 1e-9 units, its
+        # one solve having spent it, the pass having left nothing open: the
+        # budget at the shortest decimal that reads back as it, and that.
+        self.assertEqual(
+            failures.work_limit(
+                "single_cut",
+                "",
+                Limit("budget", 1e-9),
+                (Spent("solve", 1, 2.0),),
+                OpenChoices(),
+            ),
+            "the single-cut pass's metric solve exceeded its budget of "
+            "0.000000001 of CP-SAT's deterministic units: its 1 solve spent 2 of "
+            "them; the pass left nothing open",
+        )
+
     def test_each_kind_of_call_is_said_one_and_more(self) -> None:
         # Every kind, one call of the first two and more of the last two, so
         # that a word of one said of more, or of more of one, shows; the

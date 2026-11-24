@@ -279,8 +279,11 @@ py_library(
         ":routing",
         "//ledare:units",
         "//ledare/layout",
+        "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
         "//ledare/layout/devices",
+        "//ledare/layout/rows:placement_py_pb2",
+        "//ledare/layout/stick/cases:case_drawing",
         "//ledare/pdk",
         "//ledare/schematic",
     ],
@@ -390,6 +393,7 @@ py_test(
         "//ledare/layout/routing/lowering",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
+        "//ledare/schematic",
     ],
 )
 

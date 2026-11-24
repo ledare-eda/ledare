@@ -15,7 +15,7 @@ from pathlib import Path
 from ledare.layout import cell_pb2
 from ledare.layout.cell import Shape
 from ledare.layout.geometry import Rect
-from ledare.layout.layout import LayoutError, single_cuts
+from ledare.layout.layout import Layout, LayoutError, single_cuts
 from ledare.layout.routing import graph_texts, segment_cases
 from ledare.layout.routing.graph import (
     Correspondence,
@@ -26,10 +26,11 @@ from ledare.layout.routing.graph import (
 )
 from ledare.layout.routing.graph import Via as GraphVia
 from ledare.layout.routing.lowered import apply_lowering
-from ledare.layout.routing.lowering import Unproven
+from ledare.layout.routing.lowering import Object, Unproven
 from ledare.layout.routing.lowering.metric import ConstraintError
 from ledare.layout.routing.transforms import transformed_side
 from ledare.pdk import pdk as pdks
+from ledare.schematic.schematic import Netlist, inout
 
 
 def _graph(name: str) -> Graph:
@@ -96,6 +97,35 @@ class OrdersTest(unittest.TestCase):
         )
 
 
+def _rowless(pdk: pdks.Pdk) -> tuple[Layout, dict[str, Shape], dict[str, Object]]:
+    """On gf180mcuD, link's two heads, m1 drawn directly where
+    `segment_cases`' transition had R0's and R1's a before its resistors
+    were rows, those resistors' boxes as objects, and vss's m3 column from
+    the specimen's bottom to its top, four of m3's column pitches left of
+    R0, where the specimen's stood, on a layout of no devices and no rows:
+    the transition's graph lowers on it as it did on the specimen, for a
+    check that `finish` makes only of a layout without native rows."""
+    ports = [inout("link", no_connect=True), inout("vss", no_connect=True)]
+    block = Netlist().build("rowless", ports)
+    layout = Layout(block, pdk)
+    pins = {
+        "R0.a": Shape("m1", Rect(655, 8145, 1465, 8375), "link"),
+        "R1.a": Shape("m1", Rect(5135, 19345, 5945, 19575), "link"),
+    }
+    for pin in pins.values():
+        layout.cell.add(pin.layer, pin.rect, pin.net, cell_pb2.Shape.BLOCK)
+    tech = layout.tech
+    x = -4 * layout.column_pitch("m3")
+    half = -(-tech.width("m3") // (2 * tech.grid)) * tech.grid
+    column = Rect(x - half, 0, x + half, 20040)
+    layout.cell.add("m3", column, "vss", cell_pb2.Shape.BLOCK)
+    objects = {
+        "R0": Object(Rect(0, 0, 2120, 8840)),
+        "R1": Object(Rect(4480, 11200, 6600, 20040)),
+    }
+    return layout, pins, objects
+
+
 class SpacingsTest(unittest.TestCase):
     def test_the_lowering_keeps_a_spacing_or_says_what_it_lacks(self) -> None:
         # The transition's lifts reach m3, where vss's column stands left of
@@ -125,26 +155,28 @@ class SpacingsTest(unittest.TestCase):
                     )
 
     def test_finish_checks_a_lowered_spacing_without_native_rows(self) -> None:
-        # The lowering keeps it for finish, which checks the drawn cell:
-        # here vss's m3 drawn after it, a spacing from link's lift.
+        # The lowering keeps it for finish, which checks the drawn cell of a
+        # layout without native rows (`_rowless`, as the specimen's rows
+        # would leave the check to the rows'): here vss's m3 drawn after it,
+        # a spacing from link's lift.
         pdk = pdks.load("gf180mcuD")
-        f = segment_cases.prepare(pdk, "transition")
+        layout, pins, objects = _rowless(pdk)
         spaced = (Spacing("apart", ("link",), ("vss",), 2),)
         graph = replace(segment_cases.program("transition"), spacings=spaced)
-        drawn = apply_lowering(f.layout, graph, f.pins, f.objects)
+        drawn = apply_lowering(layout, graph, pins, objects)
         lift = next(
             s.rect for o, s in drawn.shapes if o == "a_lift" and s.layer == "m3"
         )
-        space = f.layout.tech.space("m3")
+        space = layout.tech.space("m3")
         near = Rect(lift.x1 + space, lift.y0, lift.x1 + 2 * space, lift.y1)
-        f.layout.cell.add("m3", near, "vss")
+        layout.cell.add("m3", near, "vss")
         with self.assertRaisesRegex(
             LayoutError,
             re.escape('spacing("link", "vss", times=2): link\'s m3 at ')
             + r".* um and vss's at .* are 0\.28 um apart, less than 0\.56 um, 2 "
             "times m3's least spacing",
         ):
-            f.layout.finish()
+            layout.finish()
 
     def test_the_completion_keeps_routed_nets_apart_that_no_order_relates(
         self,
@@ -172,9 +204,8 @@ class SpacingsTest(unittest.TestCase):
         def lowered(
             times: int | None, single: bool = False
         ) -> tuple[int, set[tuple[str, tuple[str, ...], tuple[str, ...]]]]:
-            f = segment_cases.prepare(pdk, "transition")
-            if single:
-                f.layout.state(single_cuts(("link", "b0"), why="one cut"))
+            stated = (single_cuts(("link", "b0"), why="one cut"),) if single else ()
+            f = segment_cases.prepare(pdk, "transition", stated)
             pin = next(p for p in f.layout.cell.pins if p.net == "b0")
             pins = {**f.pins, "R0.b": Shape(pin.layer, pin.rect, pin.net)}
             spaced = (Spacing("apart", ("link",), ("b0",), times),) if times else ()

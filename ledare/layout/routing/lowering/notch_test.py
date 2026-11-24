@@ -67,7 +67,8 @@ class NotchTest(unittest.TestCase):
     def test_finish_names_the_notches_that_nothing_fills(self) -> None:
         # The drawing without its fills, as the layout applies it: finish
         # fails where the gap is open, as DRC's M2.2a would.
-        # Its first request draws, as no native rows stand.
+        # Its first request draws: the resistor's one row stands in a frame
+        # of its own, which leaves the request no gap to choose.
         pdk = pdks.load("gf180mcuD")
         first = lowered.first
 
