@@ -14,6 +14,8 @@ in 1 nm units") and a fixed timestamp.
 - array.gds: an array of 7,500 by 7,500 placements of a 1 µm square.
 - labels.gds: an array of 3 by 3 placements of a structure of a label
   alone, whose box has no size at any zoom.
+- turned.gds: a 4 by 2 µm rectangle on layer 2/0, placed turned by 30
+  degrees.
 
 With --deep, it writes instead a chain of structures, each placing the one
 before it, as deep as it is asked, the leaf first, which the build writes
@@ -119,6 +121,17 @@ def labels() -> gdstk.Library:
     return result
 
 
+def turned() -> gdstk.Library:
+    """A rectangle placed turned by 30 degrees."""
+    unit = gdstk.Cell("unit")
+    unit.add(gdstk.rectangle((0, 0), (4, 2), layer=2, datatype=0))
+    top = gdstk.Cell("turned")
+    top.add(gdstk.Reference(unit, (0, 0), rotation=math.pi / 6))
+    result = gdstk.Library("turned", unit=1e-6, precision=1e-9)
+    result.add(unit, top)
+    return result
+
+
 def deep(depth: int) -> gdstk.Library:
     """A chain of `depth` placements of a 1 µm square, the leaf first."""
     result = gdstk.Library("deep", unit=1e-6, precision=1e-9)
@@ -148,6 +161,7 @@ def main() -> None:
         ("transforms", transforms()),
         ("array", array()),
         ("labels", labels()),
+        ("turned", turned()),
     ]:
         library.write_gds(
             directory / f"{name}.gds", timestamp=datetime.datetime(2000, 1, 1)

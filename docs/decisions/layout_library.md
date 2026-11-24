@@ -2120,40 +2120,86 @@ no global; and it sets nothing on the host's `html` or `body`.
 - **Decided in Rust:** what the script would otherwise decide, so the script
   only draws what the data says. That covers each structure's bounds and the
   layers in it or below, which the script culls by, each placement's matrix,
-  exact for quarter turns, a path's mitred outline, a label's anchor, and a
-  layer's colour by its number. A structure's bounds are its convex hull's,
-  which takes its children's hulls through their placements, so that turns
-  through many levels don't grow them, nor the fit. A path of absolute width,
-  which no magnification scales, is its spine and its outline's offsets, which
-  the script outlines at the magnification that it is drawn at; its reach is a
-  margin of the bounds, in units that no magnification scales.
+  exact for quarter turns, a path's mitred outline, a label's anchor, and each
+  layer's look. A structure's bounds are its convex hull's, which takes its
+  children's hulls through their placements, so that turns through many levels
+  don't grow them, nor the fit. A path of absolute width, which no magnification
+  scales, is its spine and its outline's offsets, which the script outlines at
+  the magnification that it is drawn at; its reach is a margin of the bounds, in
+  units that no magnification scales.
 - **Its encoding:** JSON of arrays in an element of the page, which only the
   page's own script reads (ledare/layout/view/json.rs). It is no file format of
   Ledare's (AGENTS.md, "Conventions").
 - **The script:** it draws on a canvas at the screen's pixel density, again at
   each pan and zoom (Decided 13). How an edge, a line, a fill and a label look
   is a style, which the data names (`--style`) and the script reads in one
-  place. Its one style now is KLayout's: edges on whole pixels and outlines a
-  pixel wide at any zoom. A layer is one path, filled by the nonzero rule, each
-  polygon wound as a rectangle is on the screen, so that two shapes that overlap
-  never cancel. It visits only the members of an array that the canvas shows,
-  solving each row's range from the canvas's edges, and draws an array whose
-  members are under two pixels across as one box. The data's and the script's
-  walks of the hierarchy keep stacks of their own, so that no depth overflows
-  either's.
+  place. Its one style now is KLayout's: edges on whole pixels, a layer's
+  stipple a bit to a CSS pixel at any pixel density, a fraction too, so that it
+  keeps its size at every zoom, and its frame of its width in CSS pixels. The
+  stipple's phase is anchored to the layout's origin on the screen, so that it
+  moves with the shapes as the view pans and zooms. A layer is one path, filled
+  by the nonzero rule, each polygon wound as a rectangle is on the screen, so
+  that two shapes that overlap never cancel. It visits only the members of an
+  array that the canvas shows, solving each row's range from the canvas's edges,
+  and draws an array whose members are under two pixels across as one box. The
+  data's and the script's walks of the hierarchy keep stacks of their own, so
+  that no depth overflows either's. *Rejected:* a stipple anchored to the
+  canvas, as KLayout's is (shapes slid over a still pattern as the view panned).
+- **The look:** the PDK's `.lyp`, as the render's. Each block's target gives the
+  `.lyp` that its descriptor names (`klayout_layer_properties`) under its PDK's
+  root (`--pdk-root`), the file that the render reads; any `.lyp` can be given
+  (`--layer-properties`). Each entry draws the layers that its source selects,
+  in the `.lyp`'s order, the last on top, as KLayout draws them, so that a layer
+  that two entries select, as gf180mcuD's two `IND_MK` entries select `151/5`,
+  draws twice. A source selects by layer and datatype, each a number, a range or
+  `*`, in the first layout (`@1` or `@*`); one of another layout (`@2` and on)
+  or a layer's name alone selects nothing; and the reader refuses KLayout's
+  other selectors (hierarchy levels, transformations, properties), which the
+  view wouldn't apply. Groups are read as KLayout writes them, each member a
+  `<group-members>` of its own, and a member's source within its group's: a part
+  that it leaves `*`, the group's, as KLayout resolves it (`10/*` in a group of
+  `*/5` is `10/5`). Each entry takes its name, its group, its fill and frame
+  colours brightened as KLayout does, its stipple, its line style and width,
+  whether it is crossed, which a turned rectangle is through its own corners,
+  and whether it shows. A transparent entry's fill and frame are drawn apart and
+  ORed into the view, each channel's bits, within the pixels that it drew alone,
+  a pixel that it covers in part by that part, as KLayout combines them
+  (`#8040c0` over `#c08040` drew `#c0c0c0` in its `LayoutView`), which no canvas
+  compositing does. A layer that no entry selects is coloured by its number and
+  starts hidden, as KLayout draws none once it has loaded a `.lyp`. Without a
+  `.lyp`, every layer shows, coloured by its number. As the render does, each
+  block's target also reads its PDK's descriptor (`--pdk-descriptor`): the
+  entries that name a pin layer alone start shown, and then those that name a
+  mark of its fill, which covers the block's box, hidden, so that a fill mark
+  wins; a layer that no entry selects stays hidden.
+- **KLayout's own patterns:** a `.lyp` names its own as `C<n>`, of order n + 1,
+  and KLayout's as `I<n>`, which no file holds. The reader holds the few that
+  the PDKs name: `I0` solid and `I1` hollow, as KLayout's documentation says,
+  and `I3`, `I5`, `I9` and the dotted line `I1`, read from what KLayout's
+  `LayoutView` draws (ledare/layout/view/lyp.rs). KLayout's brightness and its
+  transparency were measured the same way. A line style's pixel is as wide as
+  the frame, as KLayout draws a wide frame's style.
 - **Tests:** Rust tests hold the data, the JSON and the fragment's isolation.
-  Node tests hold the script on pages that `gds_view` wrote, in a jsdom document
-  with a canvas that records its calls: what each shown layer draws and where, a
-  reflected, magnified, turned array's members among them, overlaps filled by
-  the winding at each pixel's centre, the zoom, the pan, the fit, the pointer's
-  readout while it drags, a change of the pixel density, a chain of 6,500
-  placements, an array of 56 million members, and two views in one page.
+  Rust tests also read both PDKs' `.lyp` files, every entry, and find every
+  pattern that one names. Node tests hold the script on pages that `gds_view`
+  wrote, in a jsdom document with a canvas that records its calls: what each
+  shown layer draws and where, a reflected, magnified, turned array's members
+  among them, overlaps filled by the winding at each pixel's centre, the zoom,
+  the pan, the fit, the pointer's readout while it drags, a change of the pixel
+  density, a chain of 6,500 placements, an array of 56 million members, two
+  views in one page, a stipple's size on the screen at two zooms, a hidden layer
+  drawn only once shown, and the `.lyp`'s names and groups.
 
-The colours are by layer number until the view reads the PDK's `.lyp` (step 0c's
-next MR). A magnification or angle marked absolute is composed like any other,
-and a round path end is drawn square. *Rejected:* see
-proposals/layout_in_rust.md, "Not chosen": every shape flat; inline SVG; an
-enlarged image; one page with the routing view.
+On a block's layout, the view draws a layer's stipple in the same colour and
+bitmap as KLayout's render, though not at the same phase; a later test holds the
+two to each other within a tolerance (proposals/layout_in_rust.md, step 0d). A
+magnification or angle marked absolute is composed like any other, and a round
+path end is drawn square. *Rejected:* see proposals/layout_in_rust.md, "Not
+chosen": every shape flat; inline SVG; an enlarged image; one page with the
+routing view. Also rejected: KLayout's built-in stipples copied from its source
+(it is GPL, and the four that the PDKs name were read from its drawing); the
+PDK's fill marks left to the `.lyp` (gf180mcuD's shows its blockages and its
+boundary, which cover each block's box).
 
 ## Golden tests
 

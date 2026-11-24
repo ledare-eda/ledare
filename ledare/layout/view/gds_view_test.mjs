@@ -7,6 +7,10 @@
 // (0, 0) to (10, 10), a 2 µm square on layer 2/0 from (2, 2) to (4, 4), and a
 // label "pin" on layer 3/0 at (5, 5). two_views.html holds two fragments,
 // "first" of testdata/hierarchy.gds and "second" of square.gds.
+// square_lyp.html shows square.gds as testdata/square.lyp says: 1/0 "outer"
+// in its two-dot stipple, four pixels by two, and a dashed frame; 2/0
+// "inner" hidden, crossed, transparent, its frame two pixels wide; 3/0
+// "pins" hollow; the first two in the group "squares".
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
@@ -20,10 +24,35 @@ const WIDTH = 400;
 const HEIGHT = 300;
 
 // A 2D context that records each method called on it, with its arguments,
-// and each property set, with its value.
-function recordingContext(canvas) {
+// and each property set, with its value. A pattern that it makes holds its
+// source's size, which the canvas would repeat, and records the transforms
+// set on it. Its pixels, which getImageData reads, are each of one colour:
+// #c08040 on a canvas in the page, `apart` on one apart, such as the one
+// that a transparent layer draws on.
+function recordingContext(canvas, apart) {
   const calls = [];
-  const state = { canvas };
+  const colour = canvas.parentElement ? [0xc0, 0x80, 0x40, 0xff] : apart;
+  const state = {
+    canvas,
+    getImageData: (x, y, width, height) => {
+      calls.push(["getImageData", x, y, width, height]);
+      const data = new Uint8ClampedArray(width * height * 4);
+      for (let k = 0; k < data.length; k += 4) data.set(colour, k);
+      return { data, width, height };
+    },
+    createPattern: (source, repetition) => {
+      const transforms = [];
+      const pattern = {
+        width: source.width,
+        height: source.height,
+        repetition,
+        setTransform: (matrix) => transforms.push({ ...matrix }),
+      };
+      Object.defineProperty(pattern, "transforms", { value: transforms });
+      calls.push(["createPattern", pattern]);
+      return pattern;
+    },
+  };
   const context = new Proxy(state, {
     get: (target, name) =>
       name in target
@@ -44,8 +73,13 @@ function recordingContext(canvas) {
 // recording one, at the screen's pixel density given.
 // With `densities`, the window's media queries are recorded there, each
 // query's listeners, which a test calls as a change of the screen's pixel
-// density would.
-function load(name, ratio = 1, densities = null) {
+// density would. A canvas apart from the page reads as `apart`.
+function load(
+  name,
+  ratio = 1,
+  densities = null,
+  apart = [0x80, 0x40, 0xc0, 0xff],
+) {
   const html = readFileSync(new URL(name, import.meta.url), "utf8");
   const recordings = new Map();
   const dom = new JSDOM(html, {
@@ -70,7 +104,7 @@ function load(name, ratio = 1, densities = null) {
       canvas.getContext = function (kind) {
         assert.equal(kind, "2d");
         if (!recordings.has(this)) {
-          recordings.set(this, recordingContext(this));
+          recordings.set(this, recordingContext(this, apart));
         }
         return recordings.get(this).context;
       };
@@ -87,7 +121,22 @@ function load(name, ratio = 1, densities = null) {
       };
     },
   );
-  return { window: dom.window, views };
+  return { window: dom.window, views, recordings };
+}
+
+// The recording of the canvas that a transparent layer of `view` draws on
+// apart, of the view's size and in no page.
+function scratchRecording(recordings, view) {
+  for (const [canvas, recording] of recordings) {
+    if (
+      canvas !== view.canvas &&
+      !canvas.parentElement &&
+      canvas.width === view.canvas.width
+    ) {
+      return recording;
+    }
+  }
+  return null;
 }
 
 // The calls recorded since `from`, and which index the next starts at.
@@ -490,4 +539,281 @@ test("an array of labels alone draws each label", () => {
     labelsDrawn(views[0].recording.calls).map(({ text }) => text),
     Array(9).fill("p"),
   );
+});
+
+// The fills' styles, in their order.
+function fillStyles(calls) {
+  return calls.filter(([name]) => name === "fillStyle=").map(([, v]) => v);
+}
+
+test("fills a layer by its .lyp stipple, the same on screen at every zoom", async () => {
+  const { window, views } = load("square_lyp.html");
+  const [view] = views;
+  const patterns = view.recording.calls.filter(([n]) => n === "createPattern");
+  assert.deepEqual(
+    patterns.map(([, { width, height, repetition }]) => ({
+      width,
+      height,
+      repetition,
+    })),
+    [
+      { width: 4, height: 2, repetition: "repeat" },
+      { width: 8, height: 8, repetition: "repeat" },
+    ],
+  );
+  const [[, pattern]] = patterns;
+  assert.ok(fillStyles(view.recording.calls).includes(pattern));
+  // The outer square's dashed frame, "**.." a pixel wide; and the second
+  // entry's dotted one, "*." two pixels wide, each dot and gap as wide as
+  // the frame, as KLayout draws it. The arrays are the page's, so copied.
+  const dashes = view.recording.calls
+    .filter(([n]) => n === "setLineDash")
+    .map(([, dash]) => [...dash])
+    .filter((dash) => dash.length > 0);
+  assert.deepEqual(dashes, [
+    [2, 2],
+    [2, 2],
+  ]);
+
+  const from = view.recording.calls.length;
+  view.canvas.dispatchEvent(
+    new window.WheelEvent("wheel", {
+      clientX: 200,
+      clientY: 150,
+      deltaY: -400,
+    }),
+  );
+  await frame(window);
+  const calls = since(view.recording, from);
+  // The same pattern, made once, so the same size on the screen.
+  assert.equal(calls.filter(([n]) => n === "createPattern").length, 0);
+  assert.ok(fillStyles(calls).includes(pattern));
+  // While the square grew.
+  const [before] = layersDrawn(view.recording.calls.slice(0, from))[0]
+    .rectangles;
+  const [after] = layersDrawn(calls)[0].rectangles;
+  assert.ok(after[2] > before[2] * 2, `${after} from ${before}`);
+});
+
+test("a stipple's bit is a CSS pixel at the screen's pixel density", () => {
+  const { views } = load("square_lyp.html", 2);
+  const [[, pattern]] = views[0].recording.calls.filter(
+    ([n]) => n === "createPattern",
+  );
+  // A bit to a pixel of its source, scaled to the density.
+  assert.deepEqual([pattern.width, pattern.height], [4, 2]);
+  const { a, d } = pattern.transforms.at(-1);
+  assert.deepEqual([a, d], [2, 2]);
+});
+
+test("a stipple keeps its size at a fractional pixel density", () => {
+  const { views } = load("square_lyp.html", 1.25);
+  const [[, pattern]] = views[0].recording.calls.filter(
+    ([n]) => n === "createPattern",
+  );
+  // Four CSS pixels a period, five device pixels, its phase at the origin,
+  // which the fit puts at (75, 362.5): 0 and 363 modulo 2.5.
+  assert.deepEqual(pattern.transforms.at(-1), {
+    a: 1.25,
+    b: 0,
+    c: 0,
+    d: 1.25,
+    e: 0,
+    f: 0.5,
+  });
+});
+
+test("a layer that the .lyp hides isn't drawn until it is shown, and ORs with what is under it", async () => {
+  const { window, views, recordings } = load("square_lyp.html");
+  const [view] = views;
+  // 1/0 twice: "outer", its frame a pixel wide, and "outer again", two.
+  const drawn = layersDrawn(view.recording.calls);
+  assert.deepEqual(
+    drawn.map(({ rectangles }) => rectangles),
+    [[[60.5, 10.5, 280, 280]], [[60, 10, 280, 280]]],
+  );
+  const boxes = view.root.querySelectorAll(".layers input");
+  assert.deepEqual(
+    [...boxes].map((box) => box.checked),
+    [true, false, true, true],
+  );
+  boxes[1].checked = true;
+  boxes[1].dispatchEvent(new window.Event("change"));
+  const from = view.recording.calls.length;
+  await frame(window);
+  // Transparent: drawn apart, its frame two pixels wide, on pixels' edges,
+  // crossed corner to corner.
+  const scratch = scratchRecording(recordings, view);
+  const calls = scratch.calls;
+  assert.deepEqual(layersDrawn(calls).at(-1).rectangles, [[116, 178, 56, 56]]);
+  assert.ok(lineWidthsOf(calls).includes(2));
+  assert.deepEqual(
+    calls.filter(([n]) => n === "moveTo" || n === "lineTo").slice(-4),
+    [
+      ["moveTo", 116, 178],
+      ["lineTo", 172, 234],
+      ["moveTo", 172, 178],
+      ["lineTo", 116, 234],
+    ],
+  );
+  // Then ORed into the view, each channel: #8040c0 over #c08040 is #c0c0c0,
+  // as KLayout draws it; within what it drew alone, its square and frame,
+  // (116, 178) to (172, 234) widened by its frame's reach, 2.
+  const box = [114, 176, 60, 60];
+  assert.deepEqual(
+    calls
+      .filter(([n]) => n === "clearRect")
+      .at(-1)
+      .slice(1),
+    box,
+  );
+  assert.deepEqual(
+    calls
+      .filter(([n]) => n === "getImageData")
+      .at(-1)
+      .slice(1),
+    box,
+  );
+  const viewCalls = since(view.recording, from);
+  assert.deepEqual(
+    viewCalls.filter(([n]) => n === "getImageData").map(([, ...b]) => b),
+    [box],
+  );
+  const [, image, x, y] = viewCalls.find(([n]) => n === "putImageData");
+  assert.deepEqual([x, y], [114, 176]);
+  assert.equal(image.data.length, 60 * 60 * 4);
+  assert.deepEqual([...image.data.slice(0, 4)], [0xc0, 0xc0, 0xc0, 0xff]);
+  assert.ok(
+    !since(view.recording, from).some(
+      ([n, v]) => n === "globalCompositeOperation=" && v === "multiply",
+    ),
+  );
+});
+
+test("a turned rectangle of a crossed layer is crossed through its corners", async () => {
+  const { window, views, recordings } = load("turned_lyp.html");
+  const [view] = views;
+  // turned.gds's one layer, 2/0, "inner", hidden, crossed, transparent.
+  const [box] = view.root.querySelectorAll(".layers input");
+  box.checked = true;
+  box.dispatchEvent(new window.Event("change"));
+  await frame(window);
+  const calls = scratchRecording(recordings, view).calls;
+  const path = calls.slice(calls.findLastIndex(([n]) => n === "beginPath"));
+  // The rectangle, turned, as a polygon of four corners; then its two
+  // diagonals, each between opposite corners.
+  const moves = path.filter(([n]) => n === "moveTo").map(([, ...p]) => p);
+  const lines = path.filter(([n]) => n === "lineTo").map(([, ...p]) => p);
+  assert.equal(moves.length, 3);
+  assert.equal(lines.length, 5);
+  const corners = [moves[0], ...lines.slice(0, 3)];
+  const key = ([x, y]) => `${x},${y}`;
+  const diagonals = [
+    [moves[1], lines[3]],
+    [moves[2], lines[4]],
+  ];
+  for (const [from, to] of diagonals) {
+    assert.ok(
+      corners.some((c) => key(c) === key(from)),
+      key(from),
+    );
+    assert.ok(
+      corners.some((c) => key(c) === key(to)),
+      key(to),
+    );
+    assert.notEqual(key(from), key(to));
+  }
+});
+
+function lineWidthsOf(calls) {
+  return calls.filter(([n]) => n === "lineWidth=").map(([, w]) => w);
+}
+
+test("the list shows the .lyp's names under its groups", () => {
+  const { views } = load("square_lyp.html");
+  const items = [...views[0].root.querySelectorAll(".layers li")].map(
+    (item) => [item.className, item.textContent],
+  );
+  assert.deepEqual(items, [
+    ["group", "squares"],
+    ["member", "outer"],
+    ["member", "inner"],
+    ["", "pins 3/0"],
+    ["", "outer again"],
+  ]);
+  // The label of the hollow layer, in its frame colour.
+  assert.deepEqual(labelsDrawn(views[0].recording.calls), [
+    { text: "pin", x: 200.5, y: 150.5 },
+  ]);
+});
+
+test("a stipple moves with the shapes as the view pans, and keeps its size as it zooms", async () => {
+  const { window, views } = load("square_lyp.html");
+  const [view] = views;
+  const [[, pattern]] = view.recording.calls.filter(
+    ([n]) => n === "createPattern",
+  );
+  // The fit puts the origin at (60, 290): the four-by-two pattern's phase
+  // there is (0, 0).
+  const phase = () => {
+    const { e, f } = pattern.transforms.at(-1);
+    return [e, f];
+  };
+  assert.deepEqual(phase(), [0, 0]);
+
+  // A pan by (5, 3), no multiple of the period, moves the phase by as much,
+  // modulo the period.
+  const mouse = (type, x, y, target = view.canvas) =>
+    target.dispatchEvent(
+      new window.MouseEvent(type, { clientX: x, clientY: y, bubbles: true }),
+    );
+  mouse("mousedown", 100, 100);
+  mouse("mousemove", 105, 103, window);
+  mouse("mouseup", 105, 103, window);
+  await frame(window);
+  assert.deepEqual(phase(), [1, 1]);
+
+  // A zoom: the phase follows the origin, the period on the screen stays.
+  const from = view.recording.calls.length;
+  view.canvas.dispatchEvent(
+    new window.WheelEvent("wheel", {
+      clientX: 200,
+      clientY: 150,
+      deltaY: -300,
+    }),
+  );
+  await frame(window);
+  const calls = since(view.recording, from);
+  assert.equal(calls.filter(([n]) => n === "createPattern").length, 0);
+  assert.ok(fillStyles(calls).includes(pattern));
+  assert.deepEqual([pattern.width, pattern.height], [4, 2]);
+  const factor = Math.exp(0.6);
+  const x = 200 - (200 - 65) * factor;
+  const y = 150 - (150 - 293) * factor;
+  assert.deepEqual(phase(), [
+    ((Math.round(x) % 4) + 4) % 4,
+    ((Math.round(y) % 2) + 2) % 2,
+  ]);
+});
+
+test("a transparent layer's partly covered pixel takes the OR in part", async () => {
+  // What the layer draws apart covers each pixel by half.
+  const { window, views } = load(
+    "square_lyp.html",
+    1,
+    null,
+    [0x80, 0x40, 0xc0, 0x80],
+  );
+  const [view] = views;
+  const boxes = view.root.querySelectorAll(".layers input");
+  boxes[1].checked = true;
+  boxes[1].dispatchEvent(new window.Event("change"));
+  const from = view.recording.calls.length;
+  await frame(window);
+  const [, image] = since(view.recording, from).find(
+    ([n]) => n === "putImageData",
+  );
+  // #c08040 under, #8040c0 over at half: red c0 | 80 is c0 already; green
+  // 80 and half of c0 - 80, a0; blue 40 and half of c0 - 40, 80.
+  assert.deepEqual([...image.data.slice(0, 4)], [0xc0, 0xa0, 0x80, 0xff]);
 });

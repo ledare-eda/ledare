@@ -15,12 +15,16 @@ rust_library(
         "html.rs",
         "json.rs",
         "lib.rs",
+        "lyp.rs",
         "tests.rs",
     ],
     compile_data = ["gds_view.js"],
     crate_name = "gds_view",
     deps = [
         "//ledare/layout/gds",
+        "//ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
+        "@crates//:roxmltree",
         "@crates//:sha2",
     ],
 )
@@ -47,8 +51,34 @@ rust_test(
     compile_data = [
         "testdata/hierarchy.gds",
         "testdata/square.gds",
+        "testdata/square.lyp",
     ],
     crate = ":gds_view_library",
+)
+
+# Both PDKs' .lyp files read, and every pattern that an entry names found;
+# and the layers that their descriptors show and hide.
+rust_test(
+    name = "lyp_pdk_test",
+    size = "small",
+    srcs = ["lyp_pdk_test.rs"],
+    args = ["--test-threads=1"],
+    data = [
+        "//ledare/pdk:gf180mcuD_descriptor_binpb",
+        "//ledare/pdk:gf180mcuD_klayout_layer_files",
+        "//ledare/pdk:sky130A_descriptor_binpb",
+        "//ledare/pdk:sky130A_klayout_layer_files",
+    ],
+    env = {
+        "GF180MCUD_DESCRIPTOR": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
+        "GF180MCUD_LYP": "$(rlocationpaths //ledare/pdk:gf180mcuD_klayout_layer_files)",
+        "SKY130A_DESCRIPTOR": "$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
+        "SKY130A_LYP": "$(rlocationpaths //ledare/pdk:sky130A_klayout_layer_files)",
+    },
+    deps = [
+        ":gds_view_library",
+        "@rules_rust//rust/runfiles",
+    ],
 )
 
 # The script, which gds_view puts inline in its page, as a library so that
@@ -58,9 +88,10 @@ js_library(
     srcs = ["gds_view.js"],
 )
 
-# The pages that the script's tests load: square.gds's page, transforms.gds's,
-# a deep chain's, and a page of two fragments, hierarchy.gds's and
-# square.gds's, as a host page would hold them.
+# The pages that the script's tests load: square.gds's page, without and
+# with testdata/square.lyp's look, transforms.gds's, a deep chain's, and a
+# page of two fragments, hierarchy.gds's and square.gds's, as a host page
+# would hold them.
 genrule(
     name = "square_page",
     testonly = True,
@@ -114,6 +145,30 @@ genrule(
 )
 
 genrule(
+    name = "square_lyp_page",
+    testonly = True,
+    srcs = [
+        "testdata/square.gds",
+        "testdata/square.lyp",
+    ],
+    outs = ["square_lyp.html"],
+    cmd = "$(execpath :gds_view) $(execpath testdata/square.gds) --layer-properties=$(execpath testdata/square.lyp) --output=$@",
+    tools = [":gds_view"],
+)
+
+genrule(
+    name = "turned_lyp_page",
+    testonly = True,
+    srcs = [
+        "testdata/square.lyp",
+        "testdata/turned.gds",
+    ],
+    outs = ["turned_lyp.html"],
+    cmd = "$(execpath :gds_view) $(execpath testdata/turned.gds) --layer-properties=$(execpath testdata/square.lyp) --output=$@",
+    tools = [":gds_view"],
+)
+
+genrule(
     name = "two_views_page",
     testonly = True,
     srcs = [
@@ -148,8 +203,10 @@ js_test(
         ":deep_page",
         ":gds_view_test_source",
         ":labels_page",
+        ":square_lyp_page",
         ":square_page",
         ":transforms_page",
+        ":turned_lyp_page",
         ":two_views_page",
         "//:node_modules/jsdom",
     ],

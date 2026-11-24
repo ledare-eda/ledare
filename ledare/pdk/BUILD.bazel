@@ -325,6 +325,17 @@ py_library(
     ]
 ]
 
+# The same files for a program that isn't Python's, such as the GDS view
+# (ledare/layout/view): the PDK's .lyp, which the descriptor names
+# (`klayout_layer_properties`), with the PDK's root's marker.
+[
+    filegroup(
+        name = pdk + "_klayout_layer_files",
+        srcs = ["@" + REPOSITORIES[pdk] + "//:" + pdk + "_klayout_layers"],
+    )
+    for pdk in PDKS
+]
+
 py_test(
     name = "pdk_test",
     size = "small",

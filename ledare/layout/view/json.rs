@@ -5,7 +5,10 @@
 //!
 //! ```text
 //! {"unit": µm per database unit, "style": name, "extent": [x0, y0, x1, y1] or null,
-//!  "layers": [[layer, datatype, name, fill, frame, visible 1 or 0], ...],
+//!  "layers": [[layer, datatype, name, fill, frame, visible 1 or 0, stipple,
+//!              width, dash, transparent 1 or 0, xfill 1 or 0, group or null,
+//!              [source index, ...]], ...],
+//!  "stipples": [[row, ...], ...], "groups": [name, ...],
 //!  "structures": [[name, bounds or null, [layer index, ...], labelled 1 or 0,
 //!                  [[layer index, [rectangle, ...], [[x, y, ...], ...],
 //!                    [absolute path, ...] where it has one], ...],
@@ -18,7 +21,17 @@
 //! that no magnification scales. An absolute path is `[half width, begin,
 //! end, x, y, u, v, ...]`: how far it reaches beside its spine and past its
 //! ends, then each point of its spine and its outline's offset from it for
-//! a half width of 1. A rectangle is four numbers, `dx, dy, width, height`: its least corner
+//! a half width of 1.
+//!
+//! A layer is what the view draws and lists, each of the layers and
+//! datatypes that the file draws on, which shapes and labels name by their
+//! index in that order, or each `.lyp` entry that selects some of them,
+//! which it lists as its sources. A layer's stipple is its index in `stipples`, -1 where it draws no fill,
+//! or null where it fills in a translucent colour, as a layer that no `.lyp`
+//! lists does; its dash, the frame's pixels along the line, `*` drawn and
+//! `.` left, or "" for a solid line.
+//!
+//! A rectangle is four numbers, `dx, dy, width, height`: its least corner
 //! less the one of the rectangle before it in its list (the first's, less
 //! the origin), so that most numbers are short, as the data sorts each
 //! list by its rectangles' least y, then x. On the largest block's GDS,
@@ -31,7 +44,7 @@
 
 use std::fmt::Write;
 
-use crate::data::{Bounds, Data, Placement};
+use crate::data::{Bounds, Data, Fill, Placement};
 
 /// The data as JSON, with the style's name that the script draws in.
 #[must_use]
@@ -52,7 +65,45 @@ pub fn json(data: &Data, style: &str) -> String {
         string(&mut out, &layer.fill);
         out.push(',');
         string(&mut out, &layer.frame);
-        out.push_str(if layer.visible { ",1]" } else { ",0]" });
+        out.push_str(if layer.visible { ",1," } else { ",0," });
+        match layer.stipple {
+            Fill::Translucent => out.push_str("null"),
+            Fill::Hollow => out.push_str("-1"),
+            Fill::Stipple(index) => {
+                let _ = write!(out, "{index}");
+            }
+        }
+        let _ = write!(out, ",{},", layer.width);
+        string(&mut out, &layer.dash);
+        let _ = write!(
+            out,
+            ",{},{},",
+            u8::from(layer.transparent),
+            u8::from(layer.xfill)
+        );
+        match layer.group {
+            Some(group) => {
+                let _ = write!(out, "{group},[");
+            }
+            None => out.push_str("null,["),
+        }
+        integers(&mut out, layer.sources.iter().copied());
+        out.push_str("]]");
+    }
+    out.push_str("],\"stipples\":[");
+    for (index, stipple) in data.stipples.iter().enumerate() {
+        comma(&mut out, index);
+        out.push('[');
+        for (index, row) in stipple.rows.iter().enumerate() {
+            comma(&mut out, index);
+            string(&mut out, row);
+        }
+        out.push(']');
+    }
+    out.push_str("],\"groups\":[");
+    for (index, group) in data.groups.iter().enumerate() {
+        comma(&mut out, index);
+        string(&mut out, group);
     }
     out.push_str("],\"structures\":[");
     for (index, structure) in data.structures.iter().enumerate() {

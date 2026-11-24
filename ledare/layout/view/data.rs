@@ -18,10 +18,12 @@
 //! many levels grows no larger than what it holds (and the view's fit
 //! with it).
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt;
 
 use gds::{ElementKind, Library};
+
+use crate::lyp::{Colour, Entry, LayerProperties, Stipple};
 
 /// Why a file has no view: a reference to a structure that it hasn't, or a
 /// structure that places itself, which the hierarchy can't be drawn through.
@@ -80,18 +82,51 @@ impl Bounds {
 /// name, its colours, `#rrggbb`, and whether it shows at first.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Layer {
+    /// The first layer and datatype that it draws.
     pub layer: i32,
     pub datatype: i32,
+    /// The layers that it draws, each its index in [`Data::sources`]: one,
+    /// or those that a `.lyp` entry's wildcard or range selects.
+    pub sources: Vec<usize>,
+    /// The layer and datatype that its `.lyp` entry names alone, which the
+    /// PDK's own overrides ([`show`]) apply to; none for a layer that no
+    /// `.lyp` lists.
+    pub listed: Option<(i32, i32)>,
     pub name: String,
     pub fill: String,
     pub frame: String,
     pub visible: bool,
+    pub stipple: Fill,
+    /// The frame's width in pixels, 0 for none.
+    pub width: u32,
+    /// The frame's line style, its pixels along the line, `*` drawn and `.`
+    /// left; empty for a solid line.
+    pub dash: String,
+    /// Whether its fill and frame combine with what is under them, each
+    /// channel's bits ORed, as KLayout draws a transparent layer
+    /// (`#8040c0` over `#c08040` drew `#c0c0c0` in its `LayoutView`).
+    pub transparent: bool,
+    /// Whether each rectangle is crossed corner to corner.
+    pub xfill: bool,
+    /// The index of the group that holds it in [`Data::groups`], where one
+    /// does.
+    pub group: Option<usize>,
+}
+
+/// How a layer's shapes are filled: in a translucent colour, as a layer
+/// that no `.lyp` lists is, by a stipple of [`Data::stipples`], or not at
+/// all.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Fill {
+    Translucent,
+    Stipple(usize),
+    Hollow,
 }
 
 /// What one structure draws on one layer, in its own coordinates.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Shapes {
-    /// The layer's index in [`Data::layers`].
+    /// The layer's index in [`Data::sources`].
     pub layer: usize,
     /// Rectangles, each its least and its greatest x and y, by their least
     /// y, then x, which the JSON writes each from the one before.
@@ -172,14 +207,22 @@ pub struct Structure {
 }
 
 /// The page's data: the size of a database unit in µm, the extent of what
-/// the view shows, the file's layers in the order that they are drawn, its
-/// structures in the file's order and the indices of those that nothing
+/// the view shows, the file's layers in the order that they are drawn, with
+/// the stipples and groups that they name, its structures in the file's order and the indices of those that nothing
 /// places, which the view shows.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Data {
     pub unit: f64,
     pub extent: Option<Bounds>,
+    /// The layers and datatypes that the file draws on, in their numbers'
+    /// order, which the shapes and the labels name by their index.
+    pub sources: Vec<(i32, i32)>,
+    /// What the view draws and lists, in the order that it draws them.
     pub layers: Vec<Layer>,
+    /// The stipples that the layers fill by, each once.
+    pub stipples: Vec<Stipple>,
+    /// The names of the `.lyp`'s groups that hold layers.
+    pub groups: Vec<String>,
     pub structures: Vec<Structure>,
     pub tops: Vec<usize>,
 }
@@ -226,13 +269,15 @@ fn reflected(transform: Option<&gds::Transform>) -> bool {
     transform.is_some_and(gds::Transform::reflected)
 }
 
-/// The page's data of `library`.
+/// The page's data of `library`, its layers as `properties` show them where
+/// they are given.
 ///
 /// # Errors
 ///
 /// Where a reference names a structure that the file hasn't, or a
-/// structure places itself, directly or through others.
-pub fn data(library: &Library) -> Result<Data, Error> {
+/// structure places itself, directly or through others; or where a layer's
+/// entry in `properties` names a pattern that they haven't.
+pub fn data(library: &Library, properties: Option<&LayerProperties>) -> Result<Data, Error> {
     let indices = library.indices();
     let mut keys = BTreeSet::new();
     for structure in &library.structures {
@@ -242,22 +287,18 @@ pub fn data(library: &Library) -> Result<Data, Error> {
             }
         }
     }
-    let keys: Vec<(i32, i32)> = keys.into_iter().collect();
-    let layer_index = |key: (i32, i32)| keys.binary_search(&key).unwrap_or_default();
-    let layers = keys
+    let sources: Vec<(i32, i32)> = keys.iter().copied().collect();
+    let Look {
+        layers,
+        stipples,
+        groups,
+    } = look(&sources, properties)?;
+    let indices_of_sources: HashMap<(i32, i32), usize> = sources
         .iter()
-        .map(|&(layer, datatype)| {
-            let colour = colour(layer, datatype);
-            Layer {
-                layer,
-                datatype,
-                name: format!("{layer}/{datatype}"),
-                fill: colour.clone(),
-                frame: colour,
-                visible: true,
-            }
-        })
+        .enumerate()
+        .map(|(index, &key)| (key, index))
         .collect();
+    let layer_index = |key: (i32, i32)| indices_of_sources[&key];
 
     let mut structures = Vec::with_capacity(library.structures.len());
     for structure in &library.structures {
@@ -370,10 +411,182 @@ pub fn data(library: &Library) -> Result<Data, Error> {
     Ok(Data {
         unit: micrometres_per_unit(library),
         extent,
+        sources,
         layers,
+        stipples,
+        groups,
         structures,
         tops,
     })
+}
+
+/// The layers' look: the layers, in the order that they are drawn, with
+/// their stipples and groups.
+struct Look {
+    layers: Vec<Layer>,
+    stipples: Vec<Stipple>,
+    groups: Vec<String>,
+}
+
+/// The look of the layers `sources`, which the file draws on, in order:
+/// without `properties`, each by its number, in its numbers' order; with
+/// them, an entry for each of theirs that selects one or more of them, in
+/// their order, which KLayout draws in, the last on top, so that a layer
+/// that two entries select draws twice, as KLayout draws it; then each layer
+/// that no entry selects, by its number, after them and hidden at first, as
+/// KLayout draws none of them once it has loaded a `.lyp` (the render's
+/// view).
+fn look(sources: &[(i32, i32)], properties: Option<&LayerProperties>) -> Result<Look, Error> {
+    let mut look = Look {
+        layers: Vec::with_capacity(sources.len()),
+        stipples: Vec::new(),
+        groups: Vec::new(),
+    };
+    let mut selected = vec![false; sources.len()];
+    if let Some(properties) = properties {
+        for entry in &properties.entries {
+            let matched: Vec<usize> = sources
+                .iter()
+                .enumerate()
+                .filter(|&(_, &key)| entry.selection.matches(key))
+                .map(|(index, _)| index)
+                .collect();
+            let Some(&first) = matched.first() else {
+                continue;
+            };
+            for &index in &matched {
+                selected[index] = true;
+            }
+            let layer = listed(sources[first], matched, entry, properties, &mut look)?;
+            look.layers.push(layer);
+        }
+    }
+    for (index, &(layer, datatype)) in sources.iter().enumerate() {
+        if selected[index] {
+            continue;
+        }
+        let colour = colour(layer, datatype);
+        look.layers.push(Layer {
+            layer,
+            datatype,
+            sources: vec![index],
+            listed: None,
+            name: format!("{layer}/{datatype}"),
+            fill: colour.clone(),
+            frame: colour,
+            visible: properties.is_none(),
+            stipple: Fill::Translucent,
+            width: 1,
+            dash: String::new(),
+            transparent: false,
+            xfill: false,
+            group: None,
+        });
+    }
+    Ok(look)
+}
+
+/// A layer as its `.lyp` entry shows it, drawing the layers `sources`, the
+/// first of which is `(layer, datatype)`: the entry's name or source, its
+/// colours brightened as KLayout does, or a colour by its first layer's
+/// number where the entry gives none, its stipple and line style resolved.
+fn listed(
+    (layer, datatype): (i32, i32),
+    sources: Vec<usize>,
+    entry: &Entry,
+    properties: &LayerProperties,
+    look: &mut Look,
+) -> Result<Layer, Error> {
+    let lyp = |error: crate::lyp::Error| Error {
+        message: format!("{} in the layer properties: {error}", entry.source),
+    };
+    let by_number = || {
+        let colour = colour(layer, datatype);
+        let [r, g, b] =
+            [1, 3, 5].map(|start| u8::from_str_radix(&colour[start..start + 2], 16).unwrap_or(0));
+        Colour(r, g, b)
+    };
+    let fill = entry
+        .fill
+        .unwrap_or_else(by_number)
+        .brightened(entry.fill_brightness);
+    let frame = entry
+        .frame
+        .or(entry.fill)
+        .unwrap_or_else(by_number)
+        .brightened(entry.frame_brightness);
+    let stipple = match entry.stipple {
+        None => Fill::Stipple(stipple_index(
+            look,
+            properties
+                .stipple(crate::lyp::Reference::BuiltIn(0))
+                .map_err(lyp)?,
+        )),
+        Some(reference) => {
+            let stipple = properties.stipple(reference).map_err(lyp)?;
+            if stipple.is_hollow() {
+                Fill::Hollow
+            } else {
+                Fill::Stipple(stipple_index(look, stipple))
+            }
+        }
+    };
+    let dash = match entry.line_style {
+        None => String::new(),
+        Some(reference) => {
+            let pattern = properties.line_style(reference).map_err(lyp)?;
+            if pattern.contains('.') {
+                pattern
+            } else {
+                String::new()
+            }
+        }
+    };
+    let group = entry.group.as_ref().map(|name| {
+        look.groups
+            .iter()
+            .position(|group| group == name)
+            .unwrap_or_else(|| {
+                look.groups.push(name.clone());
+                look.groups.len() - 1
+            })
+    });
+    let name = entry.name.clone().unwrap_or_else(|| {
+        entry
+            .source
+            .split('@')
+            .next()
+            .unwrap_or(&entry.source)
+            .trim()
+            .to_owned()
+    });
+    Ok(Layer {
+        layer,
+        datatype,
+        sources,
+        listed: entry.selection.exact(),
+        name,
+        fill: fill.hex(),
+        frame: frame.hex(),
+        visible: entry.visible,
+        stipple,
+        width: entry.width.unwrap_or(1),
+        dash,
+        transparent: entry.transparent,
+        xfill: entry.xfill,
+        group,
+    })
+}
+
+/// The index of `stipple` in the look's stipples, added where it isn't yet.
+fn stipple_index(look: &mut Look, stipple: Stipple) -> usize {
+    look.stipples
+        .iter()
+        .position(|known| *known == stipple)
+        .unwrap_or_else(|| {
+            look.stipples.push(stipple);
+            look.stipples.len() - 1
+        })
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -773,4 +986,24 @@ fn colour(layer: i32, datatype: i32) -> String {
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let byte = |value: f64| ((value + m) * 255.0).round().clamp(0.0, 255.0) as u8;
     format!("#{:02x}{:02x}{:02x}", byte(r), byte(g), byte(b))
+}
+
+/// Starts the entries of the `.lyp` that name a layer of `shown` alone
+/// shown, and then those of `hidden` hidden, whatever their look says, as
+/// the render's PDK shows its pin layers and then hides its fill's marks,
+/// which win where a layer is both. A layer that no `.lyp` lists stays as it
+/// is, as the render changes only the entries that the `.lyp` has.
+pub fn show(data: &mut Data, shown: &BTreeSet<(i32, i32)>, hidden: &BTreeSet<(i32, i32)>) {
+    for layer in &mut data.layers {
+        let Some(key) = layer.listed else {
+            continue;
+        };
+        if shown.contains(&key) {
+            layer.visible = true;
+        }
+        // Last, as the render hides them after it shows the pins.
+        if hidden.contains(&key) {
+            layer.visible = false;
+        }
+    }
 }
