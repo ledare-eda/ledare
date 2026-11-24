@@ -8,8 +8,9 @@ passed, a cost that several blocks or merge requests paid, reruns that cost
 hours of simulation, or a gap that a decision or a PDK rule's answer cites by
 its title. The list was trimmed to those on 2026-11-23, from 132 entries; git
 keeps the rest. A cleanup that adds nothing to what an author or a maintainer
-must learn goes in [cleanups.md](cleanups.md) instead, and a wish that one
-investigation had isn't recorded: it comes back if it costs again.
+must learn goes in a new list of cleanups, taken as
+[cleanups.md](done/cleanups.md)'s steps were, and a wish that one investigation
+had isn't recorded: it comes back if it costs again.
 
 ## Functionality gaps
 
