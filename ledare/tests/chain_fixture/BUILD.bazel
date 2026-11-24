@@ -11,6 +11,9 @@ _PDKS = ("gf180mcuD", "sky130A")
 proto_library(
     name = "chain_fixture_proto",
     srcs = ["chain_fixture.proto"],
+    # As its Python, for the descriptor sets of Ledare's tests whose
+    # diagrams place the chain (ledare/layout:child_cells_descriptors).
+    visibility = ["//ledare:__subpackages__"],
     deps = ["//ledare:units_proto"],
 )
 

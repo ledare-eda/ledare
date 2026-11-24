@@ -1,0 +1,26 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(otop, ringtop, m1, bottom, obot, child),
+                bulk_pin := column("vss", to = "top", pin = True),
+                g_pin := column("g", to = "top", pin = True),
+                drain_pin := column("vdd", to = "top", pin = True),
+                right_end(otop, ringtop, m1, bottom, obot, child),
+            ],
+            rows = [
+                otop := rail("vdd", drain_pin),
+                ringtop := rail("vss", bulk_pin),
+                m1 := row(
+                    "M1",
+                    above = [t_g := track(wire("g", g_pin, gate(m1, "g")))],
+                    sd = "down",
+                ),
+                t_drain := track(wire("vdd", contacts(m1, "vdd"), drain_pin)),
+                bottom := rail("vss", contacts(m1, "vss"), ring = ringtop),
+                obot := rail("vdd", ring = otop),
+                child := cells("X2"),
+            ],
+        ),
+    ],
+)

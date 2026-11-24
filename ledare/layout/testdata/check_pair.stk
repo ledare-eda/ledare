@@ -1,0 +1,14 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair, b),
+                right_end(pair, b),
+            ],
+            rows = [
+                pair := row("M1 | M2", sd = "down"),
+                b := rail("b"),
+            ],
+        ),
+    ],
+)

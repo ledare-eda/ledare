@@ -8,18 +8,18 @@ from __future__ import annotations
 import contextlib
 import io
 import pstats
-import sys
 import tempfile
 import unittest
 from pathlib import Path
-from types import SimpleNamespace
 from unittest import mock
 
-from ledare.layout import profile
+from ledare.layout import cell_pb2, profile
+from ledare.layout.cell import Cell
+from ledare.layout.child_cells import ChildCells
 from ledare.layout.geometry import Rect
-from ledare.layout.layout import Layout, LayoutGenerator, layout
+from ledare.layout.layout import Layout
 from ledare.pdk import pdk as pdk_lib
-from ledare.schematic.schematic import Netlist, generator, out
+from ledare.schematic.schematic import Generator, Netlist, generator, out
 from ledare.units_pb2 import Length
 
 
@@ -28,17 +28,55 @@ def wire(p: Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
     pass
 
 
-def _generator(builds: list[int]) -> LayoutGenerator[Length]:
-    @layout(schematic=wire)
-    def build(p: Length, drawing: Layout) -> None:
-        builds.append(p.nm)
-        if not p.nm:
-            raise ValueError("no width")
-        rect = Rect(0, 0, p.nm, 1000)
-        drawing.add("m1", rect, "a")
-        drawing.pin("a", "m1", rect)
+def build(builds: list[int], p: Length, pdk: pdk_lib.Pdk) -> Layout:
+    """`wire`'s layout, finished: its one wire `p` long on m1, written into
+    the cell with its pin, the drawing counted in `builds`; a ValueError
+    where it has no length."""
+    builds.append(p.nm)
+    if not p.nm:
+        raise ValueError("no width")
+    drawing = Layout(wire(p, pdk), pdk)
+    rect = Rect(0, 0, p.nm, 1000)
+    drawing.cell.add("m1", rect, "a", cell_pb2.Shape.BLOCK)
+    drawing.cell.pin("a", "m1", rect)
+    drawing.finish()
+    return drawing
 
-    return build
+
+class _Drawer:
+    """A drawer of `wire`'s layout (`child_cells.Drawer`), as a block's
+    diagram or script is, which the profile takes whatever draws: each
+    drawing `build`'s, a cell cached by the parameters and the Pdk's
+    identity, as a diagram's is."""
+
+    def __init__(self, builds: list[int]) -> None:
+        self.builds = builds
+        self._cache: dict[tuple[int, int], Cell] = {}
+
+    @property
+    def name(self) -> str:
+        return "build"
+
+    @property
+    def schematic(self) -> Generator[Length]:
+        return wire
+
+    def __call__(
+        self, parameters: Length, pdk: pdk_lib.Pdk, children: ChildCells | None = None
+    ) -> Cell:
+        key = (parameters.nm, id(pdk))
+        if key not in self._cache:
+            self._cache[key] = self.draw(parameters, pdk, children).cell
+        return self._cache[key]
+
+    def draw(
+        self, parameters: Length, pdk: pdk_lib.Pdk, children: ChildCells | None = None
+    ) -> Layout:
+        return build(self.builds, parameters, pdk)
+
+
+def _generator(builds: list[int]) -> _Drawer:
+    return _Drawer(builds)
 
 
 class ProfileTest(unittest.TestCase):
@@ -116,13 +154,17 @@ class ProfileTest(unittest.TestCase):
             built = Path(directory, "built.txtpb")
             built.write_text("nm: 3450")
             builds: list[int] = []
-            module = SimpleNamespace(generated=_generator(builds))
+            # The layout that the reference names, which `references`
+            # resolves, a diagram's or a script's, is the test's drawer.
+            drawer = _generator(builds)
             files = mock.Mock()
             files.Rlocation.return_value = str(built)
             stream = io.StringIO()
             with (
                 mock.patch.object(profile.runfiles, "Create", return_value=files),
-                mock.patch.dict(sys.modules, {"fixture": module}),
+                mock.patch.object(
+                    profile.references, "resolve", return_value=drawer
+                ) as resolved,
                 mock.patch.dict("os.environ", BUILD_WORKING_DIRECTORY=directory),
                 contextlib.redirect_stdout(stream),
             ):
@@ -138,6 +180,7 @@ class ProfileTest(unittest.TestCase):
                     ]
                 )
             self.assertEqual(status, 0)
+            self.assertEqual(resolved.call_args.args[0], "fixture:generated")
             self.assertEqual(builds, [3450])
             files.Rlocation.assert_called_once_with("_main/merged_parameters.txtpb")
             self.assertTrue(Path(directory, "results/profile.prof").is_file())

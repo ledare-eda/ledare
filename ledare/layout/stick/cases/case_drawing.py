@@ -11,6 +11,7 @@ import tempfile
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from ledare.layout.abutment import SIDES
 from ledare.layout.layout import Layout, NativeRows
@@ -27,6 +28,7 @@ from ledare.layout.stick.cases.cases_pb2 import CaseParameters
 from ledare.layout.stick.choices_pb2 import DiagramChoices
 from ledare.layout.stick.expansion import expansion_pb2
 from ledare.pdk import pdk as pdk_lib
+from ledare.schematic.schematic import Generator
 
 # What a test changes of a case's expansion before it is drawn, and of its
 # rows' declarations before they are placed.
@@ -100,6 +102,40 @@ def prepared(
         layout.pins_at(expanded.pins_at)
     layout.state(*(statement_of_message(m) for m in expanded.statements))
     return layout, native, graph_of_message(expanded.graph)
+
+
+def layout(schematic: Generator[Any], name: str) -> diagram.DiagramLayout:
+    """`schematic`'s layout drawn from the diagram `name`, one of the test's
+    arguments (`fixture_goldens.configured`), in the test's process as a
+    tool draws a block's diagram: a drawer of children's cells
+    (`child_cells.drawn`) and of finished layouts, as a layout generator of
+    Python's was for Ledare's tests. The diagram reads the schematic's own
+    parameters, typed by the test's descriptor set, the one that its
+    arguments give (`stick_args`' `descriptors`), which holds their
+    message."""
+    label = f"{fixture_goldens.PACKAGE}:{name.removesuffix('.stk')}"
+    return diagram.DiagramLayout(
+        schematic, fixture_goldens.stick(name, label), fixture_goldens.programs()
+    )
+
+
+def reference(drawer: diagram.DiagramLayout, generator: str) -> str:
+    """`drawer`'s reference, as the build writes a block's
+    (`DiagramLayout.of`), its schematic generator `generator`,
+    "module:function": for a test of what reads the build's arguments."""
+    stick, programs = drawer.diagram, drawer.programs
+    fields = {
+        "generator": generator,
+        "block": stick.block,
+        "diagram": stick.path,
+        "descriptors": stick.descriptors,
+        "pdks": ",".join(stick.pdks),
+        "declarations": programs.declarations,
+        "expand": programs.expand,
+        "pdk_descriptors": programs.pdk_descriptors,
+        "subcell_depth": drawer.subcell_depth,
+    }
+    return diagram.PREFIX + ";".join(f"{k}={v}" for k, v in fields.items())
 
 
 def picture(

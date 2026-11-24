@@ -13,16 +13,18 @@ builds wrote them, or drawn here from their diagram at other widths."""
 from __future__ import annotations
 
 import dataclasses
+import functools
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
 from ledare import units
-from ledare.layout import cell_pb2, child_cells
+from ledare.layout import cell_pb2, child_cells, references
 from ledare.layout.child_cells import ChildCell, ChildCells, ChildLayout
 from ledare.layout.child_cells_test_pb2 import Styled, Styles
-from ledare.layout.inverter_case import draw_inverter, draw_stage
-from ledare.layout.layout import Layout, LayoutError, layout
+from ledare.layout.layout import LayoutError
+from ledare.layout.stick.cases import case_drawing, fixture_goldens
 from ledare.layout.stick.diagram import DiagramLayout
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic.schematic import Netlist, generator, ground, inp, out, supply
@@ -76,15 +78,12 @@ def alone(p: StageParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
     netlist.add("X1", stage(p, pdk), a="a", y="y", vss="vss")
 
 
-@layout(schematic=chains)
-def chains_layout(p: ChainParameters, layout: Layout) -> None:
-    x1 = layout.cell.place(
-        "X1", layout.children.cell("X1", layout.schematic.instance("X1"), layout.pdk)
-    )
-    for net in ("a", "y", "vss"):
-        for pin in x1.pins(net):
-            layout.add(pin.layer, pin.rect, net)
-            layout.pin(net, pin.layer, pin.rect)
+@functools.cache
+def chains_layout() -> DiagramLayout:
+    """The chain placed alone in a row of cells, its pins passed through as
+    the parent's own (testdata/placed_child.stk): one object, as a
+    layout's children are told apart by their identity."""
+    return case_drawing.layout(chains, "placed_child.stk")
 
 
 @generator(parameters=Styled, ports=_PORTS)
@@ -96,11 +95,12 @@ def styled(p: Styled, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
     netlist.add("MN", core.nmos(w=width, l=length), d="y", g="a", s="vss", b="vss")
 
 
-@layout(schematic=styled)
-def styled_layout(p: Styled, layout: Layout) -> None:
-    """The inverter's cells, or, with `stage`, a stage's routing of them,
-    other cells of the same module."""
-    (draw_stage if p.stage else draw_inverter)(layout)
+@functools.cache
+def styled_layout() -> DiagramLayout:
+    """The inverter's cells, or, with `stage`, its input's pin at its bottom
+    edge rather than its top, other cells of the same module
+    (testdata/child_cells_styled.stk)."""
+    return case_drawing.layout(styled, "child_cells_styled.stk")
 
 
 @generator(parameters=Styles, ports=_PORTS)
@@ -268,7 +268,7 @@ class ChildCellsTest(unittest.TestCase):
         their diagrams, and then a parent of Python's that places the
         chain's cell."""
         drawn = child_cells.draw(
-            chains_layout, _chain(1, 2), self.pdk, [chain_layout, stage_layout]
+            chains_layout(), _chain(1, 2), self.pdk, [chain_layout, stage_layout]
         )
         (chain_cell,) = [i.cell for i in drawn.cell.instances]
         self.assertEqual(len(chain_cell.instances), 2)
@@ -278,7 +278,7 @@ class ChildCellsTest(unittest.TestCase):
         with self.assertRaisesRegex(
             LayoutError, r"chain_\w+ places stage_\w+, stage_\w+, whose cells"
         ):
-            child_cells.draw(chains_layout, _chain(1, 3), self.pdk, [chain_layout])
+            child_cells.draw(chains_layout(), _chain(1, 3), self.pdk, [chain_layout])
 
     def test_two_layouts_of_one_block_are_refused(self) -> None:
         """Layout generators, as a fixture gives them, draw a block by its
@@ -311,7 +311,7 @@ class ChildCellsTest(unittest.TestCase):
         # other test draws the chain at, as a layout generator caches its
         # cells.
         drawn = child_cells.draw(
-            chains_layout,
+            chains_layout(),
             _chain(1, 5),
             self.pdk,
             (ChildLayout("x", chain_layout, declared),),
@@ -358,8 +358,8 @@ class ChildCellsTest(unittest.TestCase):
         of cells refuses the module, as the build's does (the review of
         !928); where it draws another module, it isn't given."""
         declared = (
-            ChildLayout("first", styled_layout),
-            ChildLayout("second", styled_layout),
+            ChildLayout("first", styled_layout()),
+            ChildLayout("second", styled_layout()),
         )
         width = units.um(4)
         staged = Styles(
@@ -370,8 +370,8 @@ class ChildCellsTest(unittest.TestCase):
         self.assertEqual(
             sorted(c.source for c in cells),
             [
-                "styled_layout, drawn in this process",
-                "styled_layout, drawn in this process (first)",
+                f"{styled_layout().name}, drawn in this process",
+                f"{styled_layout().name}, drawn in this process (first)",
             ],
         )
         with self.assertRaisesRegex(
@@ -385,41 +385,44 @@ class ChildCellsTest(unittest.TestCase):
                 cells = child_cells.drawn(second_style(p, self.pdk), self.pdk, declared)
                 self.assertEqual(
                     [c.source for c in cells],
-                    ["styled_layout, drawn in this process"],
+                    [f"{styled_layout().name}, drawn in this process"],
                 )
 
     def test_child_layouts_read_the_builds_arguments(self) -> None:
         """Each child's layout as `--child-layout`, by the path of fields to
         it, a child's children's after its own."""
         reference = f"{__name__}:"
+        # Each layout's reference as the build writes a diagram's.
+        chained = case_drawing.reference(chains_layout(), f"{reference}chains")
+        style = case_drawing.reference(styled_layout(), f"{reference}styled")
+        # As a tool reads them, a diagram's reference among them
+        # (`references.resolver`).
+        resolve = references.resolver()
         declared = child_cells.child_layouts(
-            [
-                f"x|{reference}chains_layout",
-                f"x.inner|{reference}styled_layout",
-                f"y|{reference}styled_layout",
-            ]
+            [f"x|{chained}", f"x.inner|{style}", f"y|{style}"], resolve
         )
         self.assertEqual(
             declared,
             (
-                ChildLayout("x", chains_layout, (ChildLayout("inner", styled_layout),)),
-                ChildLayout("y", styled_layout),
+                ChildLayout(
+                    "x", chains_layout(), (ChildLayout("inner", styled_layout()),)
+                ),
+                ChildLayout("y", styled_layout()),
             ),
         )
+        # One reference given twice is one layout, not two equal ones: a
+        # parent's children are told apart by their layouts' identity, and
+        # two would draw one block ambiguously.
+        self.assertIs(declared[0].children[0].layout, declared[1].layout)
         refused = {
-            "gives x's layout twice": [
-                f"x|{reference}chains_layout",
-                f"x|{reference}chains_layout",
-            ],
-            "gives the layout of x.inner, but not of x": [
-                f"x.inner|{reference}styled_layout"
-            ],
+            "gives x's layout twice": [f"x|{chained}", f"x|{chained}"],
+            "gives the layout of x.inner, but not of x": [f"x.inner|{style}"],
         }
         for message, arguments in refused.items():
             with self.subTest(message), self.assertRaisesRegex(ValueError, message):
-                child_cells.child_layouts(arguments)
+                child_cells.child_layouts(arguments, resolve)
         with self.assertRaisesRegex(TypeError, "is not a layout generator"):
-            child_cells.child_layouts([f"x|{reference}chains"])
+            child_cells.child_layouts([f"x|{reference}chains"], resolve)
 
     def test_read_takes_the_builds_arguments(self) -> None:
         """Each child as `--child`, its cells as `--child-cells`, by its
@@ -460,4 +463,5 @@ class ChildCellsTest(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    rest = fixture_goldens.configured(sys.argv[1:])
+    unittest.main(argv=[sys.argv[0], *rest])

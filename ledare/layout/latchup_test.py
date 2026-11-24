@@ -16,14 +16,14 @@ from pathlib import Path
 from ledare import units, units_pb2
 from ledare.circuit import circuit_pb2
 from ledare.layout import child_cells, latchup
-from ledare.layout.inverter_case import draw_inverter
-from ledare.layout.layout import Layout, LayoutError, layout, ring, row, tap
-from ledare.layout.ring_case import nmos, place
+from ledare.layout.layout import Layout, LayoutError, ring, row, tap
+from ledare.layout.ring_case import nmos
 from ledare.layout.routing import graph_texts
 from ledare.layout.rows import testing
 from ledare.layout.rows.declarations import CellRow, RowsError
 from ledare.layout.rows.native import NativeRows
 from ledare.layout.stick.cases import case_drawing, fixture_goldens
+from ledare.layout.stick.diagram import DiagramLayout
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2
 from ledare.schematic.intents import ForwardBiased
@@ -37,11 +37,9 @@ from ledare.schematic.schematic import (
     supply,
 )
 
-# The rows' graphs, kept as text, each with the picture that it was
-# written from as its comment: ring_case.py's NMOS between its tap rows,
-# and in its two rings.
+# The rows' graph, kept as text, with the picture that it was written from
+# as its comment: ring_case.py's NMOS between its tap rows.
 _UNRINGED = Path(__file__).parent / "testdata" / "latchup_unringed.txtpb"
-_DOUBLE = Path(__file__).parent / "testdata" / "latchup_double.txtpb"
 
 
 def _devices(pdk: pdk_lib.Pdk) -> dict[str, circuit_pb2.Mosfet]:
@@ -315,11 +313,10 @@ def marked(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
     netlist.add_intents(ForwardBiased("M1", "d", "a test's"))
 
 
-@layout(schematic=marked)
-def marked_layout(p: units_pb2.Length, layout: Layout) -> None:
-    """In its two rings, routed from `_DOUBLE`."""
-    place(layout, "vss", outer="vdd")
-    graph_texts.drawn(layout, _DOUBLE)
+def marked_layout() -> DiagramLayout:
+    """In its two rings, as the rings' case draws it
+    (ledare/layout/stick/cases/rings_nmos_double.stk)."""
+    return case_drawing.layout(marked, "rings_nmos_double.stk")
 
 
 _INVERTER = [inp("a"), out("y"), supply("vdd"), ground("vss")]
@@ -327,17 +324,19 @@ _INVERTER = [inp("a"), out("y"), supply("vdd"), ground("vss")]
 
 @generator(parameters=units_pb2.Length, ports=_INVERTER)
 def inverter(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
-    """inverter_case's inverter, its PMOS of one finger 2 um wide, its tap
-    row above it alone."""
+    """An inverter, its PMOS of one finger 1.46 um wide, its tap row above it
+    alone: as the inverter's diagram draws it, the PMOS's furthest point
+    stands 2.471 um from its tap, as inverter_case's PMOS of 2 um did, past
+    IO.1 (b)'s 2 um by as much."""
     core = pdk.device_class("core")
     length = core.min_length_nm
-    netlist.add("MP", core.pmos(w=2000, l=length), d="y", g="a", s="vdd", b="vdd")
+    netlist.add("MP", core.pmos(w=1460, l=length), d="y", g="a", s="vdd", b="vdd")
     netlist.add("MN", core.nmos(w=1000, l=length), d="y", g="a", s="vss", b="vss")
 
 
-@layout(schematic=inverter)
-def inverter_layout(p: units_pb2.Length, layout: Layout) -> None:
-    draw_inverter(layout)
+def inverter_layout() -> DiagramLayout:
+    """Its rows routed by testdata/inverter.stk."""
+    return case_drawing.layout(inverter, "inverter.stk")
 
 
 @generator(parameters=units_pb2.Length, ports=[*_RINGED, inp("a"), out("y")])
@@ -347,19 +346,11 @@ def children(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
     netlist.add("X2", inverter(p, pdk), a="a", y="y", vdd="vdd", vss="vss")
 
 
-@layout(schematic=children)
-def children_layout(p: units_pb2.Length, layout: Layout) -> None:
-    """The children side by side, their bottoms level, 2 um apart, as their
-    own layouts drew them, unrouted, which `finish` refuses for its opens
-    too."""
-    first, second = (
-        layout.cell.place(
-            name,
-            layout.children.cell(name, layout.schematic.instance(name), layout.pdk),
-        )
-        for name in ("X1", "X2")
-    )
-    second.place(left=first.bbox.x1 + 2000, bottom=first.bbox.y0)
+def children_layout() -> DiagramLayout:
+    """The children side by side in a row of cells, as their own layouts
+    drew them, unrouted, which `finish` refuses for its opens too
+    (testdata/latchup_children.stk)."""
+    return case_drawing.layout(children, "latchup_children.stk")
 
 
 @generator(parameters=units_pb2.Length, ports=[*_RINGED, inp("a"), out("y")])
@@ -372,17 +363,12 @@ def beside(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
     netlist.add("X2", inverter(p, pdk), a="a", y="y", vdd="vdd", vss="vss")
 
 
-@layout(schematic=beside)
-def beside_layout(p: units_pb2.Length, layout: Layout) -> None:
-    """The parent's rows, in their two rings, routed from `_DOUBLE`, and
-    the inverter beside them, unrouted between them."""
-    place(layout, "vss", outer="vdd")
-    graph_texts.drawn(layout, _DOUBLE)
-    child = layout.cell.place(
-        "X2", layout.children.cell("X2", layout.schematic.instance("X2"), layout.pdk)
-    )
-    right = max(s.rect.x1 for s in layout.cell.shapes)
-    child.move(right + 2000, 0)
+def beside_layout() -> DiagramLayout:
+    """The parent's rows, in their two rings, routed as the rings' case
+    routes them, and the inverter below them in a row of cells, unrouted
+    between them (testdata/latchup_beside.stk): a row of cells stands in
+    no frame beside another yet."""
+    return case_drawing.layout(beside, "latchup_beside.stk")
 
 
 class HierarchyTest(unittest.TestCase):
@@ -393,14 +379,17 @@ class HierarchyTest(unittest.TestCase):
 
     def test_each_child_passes_alone(self) -> None:
         pdk = pdk_lib.load("gf180mcuD")
-        marked_layout(units.um(1), pdk)
-        inverter_layout(units.um(1), pdk)
+        marked_layout()(units.um(1), pdk)
+        inverter_layout()(units.um(1), pdk)
 
     def test_a_marked_child_beside_another_child(self) -> None:
         pdk = pdk_lib.load("gf180mcuD")
         with self.assertRaises(LayoutError) as raised:
             child_cells.draw(
-                children_layout, units.um(1), pdk, [marked_layout, inverter_layout]
+                children_layout(),
+                units.um(1),
+                pdk,
+                [marked_layout(), inverter_layout()],
             )
         self.assertIn("within 15 um of a marked NMOS", str(raised.exception))
         self.assertIn("the diffusion on vdd, y from", str(raised.exception))
@@ -408,7 +397,7 @@ class HierarchyTest(unittest.TestCase):
     def test_a_parent_s_marked_row_beside_a_child(self) -> None:
         pdk = pdk_lib.load("gf180mcuD")
         with self.assertRaises(LayoutError) as raised:
-            child_cells.draw(beside_layout, units.um(1), pdk, [inverter_layout])
+            child_cells.draw(beside_layout(), units.um(1), pdk, [inverter_layout()])
         self.assertIn("within 15 um of a marked NMOS", str(raised.exception))
 
 

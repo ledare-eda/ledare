@@ -1,0 +1,26 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                vdd_pin := column("vdd", to = ["top", "bottom"], pin = True),
+                a_pin := column("a", to = "top", pin = True),
+                left_end(vdd, pmos, nmos, vss),
+                right_end(vdd, pmos, nmos, vss),
+                y_pin := column("y", to = "top", pin = True),
+                vss_pin := column("vss", to = ["top", "bottom"], pin = True),
+            ],
+            rows = [
+                vdd := rail("vdd", contacts(pmos, "vdd"), vdd_pin),
+                t_yp := track(wire("y", contacts(pmos, "y"), y_pin)),
+                pmos := row("MP", sd = "up"),
+                t_a := track(wire("a", a_pin, gate(pmos, "a"), gate(nmos, "a"))),
+                nmos := row("MN", sd = "down"),
+                t_yn := track(wire("y", contacts(nmos, "y"), y_pin)),
+                vss := rail("vss", contacts(nmos, "vss"), vss_pin),
+            ],
+        ),
+    ],
+    statements = [
+        leave_open("m3", "m4", why = "a parent routes over it on m4 and lands on its pins on m3"),
+    ],
+)

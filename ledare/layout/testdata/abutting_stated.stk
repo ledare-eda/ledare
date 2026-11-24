@@ -1,0 +1,25 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                ina_pin := column("ina", to = "top", pin = True),
+                left_end(pair, ground),
+                outa_pin := column("outa", to = "bottom", pin = True),
+                outb_pin := column("outb", to = "bottom", pin = True),
+                right_end(pair, ground),
+                inb_pin := column("inb", to = "top", pin = True),
+            ],
+            rows = [
+                t_ina := track(wire("ina", ina_pin, gate(pair, "ina"))),
+                t_inb := track(wire("inb", gate(pair, "inb"), inb_pin)),
+                pair := row("M1 | M2", sd = "down"),
+                t_outa := track(wire("outa", contacts(pair, "outa"), outa_pin)),
+                t_outb := track(wire("outb", contacts(pair, "outb"), outb_pin)),
+                ground := rail("vss", contacts(pair, "vss"), to = ["left", "right"], pin = True),
+            ],
+        ),
+    ],
+    statements = [
+        pins_at(p().pins),
+    ],
+)

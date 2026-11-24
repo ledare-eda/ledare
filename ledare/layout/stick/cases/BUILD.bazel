@@ -27,7 +27,21 @@ py_proto_library(
 # formulas, as a block on a diagram gets its code's.
 descriptor_set(
     name = "cases_descriptors",
-    deps = [":cases_proto"],
+    deps = [
+        ":cases_proto",
+        # The parameters of Ledare's tests' own schematics that draw from a
+        # diagram (`units.Length`, `NoParameters`), as ledare/layout's tests
+        # do.
+        "//ledare:parameters_proto",
+        "//ledare:units_proto",
+    ],
+)
+
+# The cases' diagrams, which Ledare's other tests may draw too, as
+# latchup_test draws the rings' doubly ringed NMOS.
+exports_files(
+    glob(["*.stk"]),
+    visibility = ["//ledare:__subpackages__"],
 )
 
 # Every case's diagram.
@@ -907,6 +921,7 @@ py_library(
         "//ledare/layout/stick:diagram",
         "//ledare/layout/stick/expansion:expansion_py_pb2",
         "//ledare/pdk",
+        "//ledare/schematic",
     ],
 )
 

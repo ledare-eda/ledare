@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import cast
 
 from ledare import units
-from ledare.layout import abutment
+from ledare.layout import abutment, cell_pb2
 from ledare.layout.cell import Pin, Shape
 from ledare.layout.geometry import Rect
 from ledare.layout.layout import Layout, LayoutError, NativeRows
@@ -27,6 +27,7 @@ from ledare.layout.routing import graph_texts
 from ledare.layout.routing.lowering.metric import ConstraintError
 from ledare.layout.stated_pins_test_pb2 import Parameters, TwoPins
 from ledare.layout.stick.cases import case_drawing, fixture_goldens
+from ledare.layout.stick.diagram import DiagramLayout
 from ledare.parameters_pb2 import EdgePin
 from ledare.pdk import pdk as pdks
 from ledare.schematic.intents import Symmetric
@@ -150,12 +151,10 @@ def supplies(p: Parameters, pdk: pdks.Pdk, netlist: Netlist) -> None:
     _devices(pdk, netlist)
 
 
-@declares_layout(schematic=supplies)
-def stating_layout(p: Parameters, layout: Layout) -> None:
-    """RAILS, with the pins where the parameters state them."""
-    case_drawing.rows(layout, "abutting_none.stk")
-    layout.pins_at(p.pins)
-    graph_texts.drawn(layout, RAILS)
+def stating_layout() -> DiagramLayout:
+    """The pair routed by its stick diagram (testdata/abutting_stated.stk),
+    whose drawing places the pins where the parameters state them."""
+    return case_drawing.layout(supplies, "abutting_stated.stk")
 
 
 @generator(parameters=TwoPins, ports=_ports(_EDGES))
@@ -164,11 +163,10 @@ def two_pinned(p: TwoPins, pdk: pdks.Pdk, netlist: Netlist) -> None:
     _devices(pdk, netlist)
 
 
-@declares_layout(schematic=two_pinned)
-def two_pinned_layout(p: TwoPins, layout: Layout) -> None:
-    """RAILS, never drawn: the framework refuses the parameters first."""
-    case_drawing.rows(layout, "abutting_none.stk")
-    graph_texts.drawn(layout, RAILS)
+def two_pinned_layout() -> DiagramLayout:
+    """The same diagram, never drawn: the framework refuses the parameters
+    first."""
+    return case_drawing.layout(two_pinned, "abutting_stated.stk")
 
 
 @declares_layout(schematic=supplies)
@@ -214,7 +212,7 @@ class AbutmentTest(unittest.TestCase):
         layout = _drawn("gf180mcuD", RAILS, abut=True)
         box = layout.cell.bbox
         well = Rect(box.x0, box.y0 + 2000, box.x0 + 1000, box.y0 + 3000)
-        layout.add("nwell", well)
+        layout.cell.add("nwell", well, "", cell_pb2.Shape.BLOCK)
         with self.assertRaisesRegex(
             LayoutError,
             re.escape(
@@ -227,7 +225,12 @@ class AbutmentTest(unittest.TestCase):
         # Abutting only at the top and bottom, the left edge is free.
         layout = _drawn("gf180mcuD", RAILS, abut=("top", "bottom"))
         box = layout.cell.bbox
-        layout.add("nwell", Rect(box.x0, box.y0 + 2000, box.x0 + 1000, box.y0 + 3000))
+        layout.cell.add(
+            "nwell",
+            Rect(box.x0, box.y0 + 2000, box.x0 + 1000, box.y0 + 3000),
+            "",
+            cell_pb2.Shape.BLOCK,
+        )
         layout.finish()
 
     def test_a_cell_that_doesnt_abut_isnt_checked(self) -> None:
@@ -340,7 +343,12 @@ class PinEdgesTest(unittest.TestCase):
         # finish refuses, naming the wire and both edges.
         layout = _drawn("gf180mcuD", RAILS)
         box = layout.cell.bbox
-        layout.add("nwell", Rect(box.x0, box.y1, box.x0 + 1000, box.y1 + 1000))
+        layout.cell.add(
+            "nwell",
+            Rect(box.x0, box.y1, box.x0 + 1000, box.y1 + 1000),
+            "",
+            cell_pb2.Shape.BLOCK,
+        )
         with self.assertRaisesRegex(
             LayoutError,
             r"\(m3, ina\) was routed to the cell's top edge, at y = "
@@ -361,8 +369,11 @@ class PinEdgesTest(unittest.TestCase):
                 layout = _drawn("gf180mcuD", SIDES)
                 box = layout.cell.bbox
                 if extend:
-                    layout.add(
-                        "nwell", Rect(box.x0 - 1000, box.y0, box.x0, box.y0 + 1000)
+                    layout.cell.add(
+                        "nwell",
+                        Rect(box.x0 - 1000, box.y0, box.x0, box.y0 + 1000),
+                        "",
+                        cell_pb2.Shape.BLOCK,
                     )
                 with self.assertRaisesRegex(
                     LayoutError, "port outa, outb has no pin"
@@ -451,12 +462,17 @@ class StatedPinsTest(unittest.TestCase):
 
     def test_a_layout_takes_the_places_that_the_parameters_state(self) -> None:
         pdk = pdks.load("gf180mcuD")
-        (ina,) = _pins(ignoring_layout.draw(Parameters(), pdk), "ina")
-        x = (ina.rect.x0 + ina.rect.x1) // 2
+        (ina,) = _pins(stating_layout().draw(Parameters(), pdk), "ina")
+        # A micron further out than the diagram draws it unstated.
+        x = (ina.rect.x0 + ina.rect.x1) // 2 - 1000
         params = Parameters(pins=_stated(ina=x, inb=-x))
-        stating_layout.draw(params, pdk)
-        # A layout that doesn't read them would leave the pins wherever it
-        # draws them.
+        stated = stating_layout().draw(params, pdk)
+        self.assertEqual(
+            [(p.rect.x0 + p.rect.x1) // 2 for p in _pins(stated, "ina")], [x]
+        )
+        # A layout of Python's that doesn't read them would leave the pins
+        # wherever it draws them, which a diagram's drawing can't: these two
+        # are `LayoutGenerator`'s, and go with it.
         with self.assertRaisesRegex(
             LayoutError,
             re.escape(
@@ -476,7 +492,7 @@ class StatedPinsTest(unittest.TestCase):
             LayoutError,
             re.escape("the parameters have 2 fields of stated pins (pins, others)"),
         ):
-            two_pinned_layout.draw(TwoPins(), pdk)
+            two_pinned_layout().draw(TwoPins(), pdk)
 
 
 if __name__ == "__main__":
