@@ -114,6 +114,7 @@ py_test(
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout",
         "//ledare/layout:cells",
+        "//ledare/layout/stick/cases:script_rows",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",

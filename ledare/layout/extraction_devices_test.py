@@ -25,7 +25,8 @@ from ledare.circuit import devices
 from ledare.layout import eda, extraction, gds, names
 from ledare.layout.cell import Cell
 from ledare.layout.devices import mos
-from ledare.layout.layout import Devices, Layout, row, tap
+from ledare.layout.layout import Layout
+from ledare.layout.stick.cases import case_drawing, script_rows
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic.schematic import Block, Netlist, ground, inout, supply
@@ -100,13 +101,18 @@ def _devices(spice: str, unit_m: float, mosfets: frozenset[str]) -> Counter[_Key
     return found
 
 
-def _pinned(layout: Layout, devices: Devices) -> Cell:
-    """`layout` finished, with a pin of each port on a terminal of
-    `devices`."""
-    for terminal in devices.drawing.terminals:
-        shape = devices.terminal(terminal.device, terminal.name)
+def _passive(block: Block, pdk: pdk_lib.Pdk, script: str) -> Cell:
+    """`block`'s passive row, placed from the procedural layout `script` of
+    the row alone, as the drawing step's script mode places it
+    (`script_rows.rows`), finished, with a pin of each port on a terminal
+    of the row, its tap's rail among them."""
+    layout = Layout(block, pdk)
+    native = script_rows.rows(layout, "passive.stk.star", text=script)
+    (row,) = native.rows
+    for contact in [*row.contacts, *([row.rail] if row.rail else [])]:
+        shape = contact.shape
         if shape.net not in {pin.net for pin in layout.cell.pins}:
-            layout.pin(shape.net, shape.layer, shape.rect)
+            layout.cell.pin(shape.net, shape.layer, shape.rect)
     return layout.finish()
 
 
@@ -121,8 +127,10 @@ class ExtractionDevicesTest(unittest.TestCase):
         """A layout of each device of the descriptor's classes that Ledare
         draws, by a name: a transistor of each polarity of the class that
         rows draw, "core", in a row, unrouted, over its tap, at its least
-        length and the least width that takes a contact; a resistor of each
-        class, upright and turned; and a capacitor of each class."""
+        length and the least width that takes a contact, its rows placed
+        from a diagram; a resistor of each class, upright and turned a
+        quarter, and a capacitor of each class, each a passive row placed
+        from a procedural layout."""
         for c in self.pdk.descriptor.device_classes:
             if c.name != "core":
                 continue
@@ -142,9 +150,8 @@ class ExtractionDevicesTest(unittest.TestCase):
 
                 def mosfet(block: Block = block, bulk: str = bulk) -> Cell:
                     layout = Layout(block, self.pdk)
-                    layout.place_rows(
-                        row("M1", name="m", sd="down"), tap(bulk, name="t")
-                    )
+                    rows = case_drawing.picture(f"M1\ntap {bulk}", sd="down")
+                    case_drawing.rows(layout, "mosfet.stk", text=rows)
                     layout.cell.freeze()
                     return layout.cell
 
@@ -157,11 +164,11 @@ class ExtractionDevicesTest(unittest.TestCase):
             for turned in (False, True):
 
                 def drawn(block: Block = block, turned: bool = turned) -> Cell:
-                    layout = Layout(block, self.pdk)
-                    devices = layout.resistors("R1")
-                    if turned:
-                        devices = devices.orient(90)
-                    return _pinned(layout, devices)
+                    turn = ', turned = {"R1": 90}' if turned else ""
+                    script = (
+                        f'def layout():\n    place_rows([resistors("r", "R1"{turn})])\n'
+                    )
+                    return _passive(block, self.pdk, script)
 
                 yield f"{c.name}_{'turned' if turned else 'upright'}", drawn
         for c in self.pdk.descriptor.capacitor_classes:
@@ -173,8 +180,11 @@ class ExtractionDevicesTest(unittest.TestCase):
             block = netlist.build("capacitor", [inout("a"), inout("b")])
 
             def plates(block: Block = block) -> Cell:
-                layout = Layout(block, self.pdk)
-                return _pinned(layout, layout.capacitor("C1"))
+                script = (
+                    "def layout():\n"
+                    '    place_rows([capacitors("c", "C1", contacts = "right")])\n'
+                )
+                return _passive(block, self.pdk, script)
 
             yield c.name, plates
 

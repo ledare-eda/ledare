@@ -42,13 +42,14 @@ import unittest
 from collections.abc import Sequence
 from pathlib import Path
 
-from ledare.layout import gds
+from ledare.layout import cell_pb2, gds
 from ledare.layout.cell import Cell, Shape
 from ledare.layout.geometry import Rect
-from ledare.layout.layout import Layout, capacitor_units
+from ledare.layout.layout import Layout
 from ledare.layout.routing import graph_texts
 from ledare.layout.routing.lowered import DrawnGraph, apply_lowering, objects_of
 from ledare.layout.routing.lowering.metric import ConstraintError
+from ledare.layout.stick.cases import script_rows
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic.schematic import Netlist, ground, inout
@@ -64,7 +65,8 @@ _COLUMN = (2500, 1000, 14000)
 def _layout(pdk: pdk_lib.Pdk, pattern: str, length: int, turned: int) -> Layout:
     """A layout of the row of units `pattern` of capacitors C1 and C2, of
     two units each, 5 um wide and `length` long, from top to b1 and b2,
-    every unit turned `turned`, legs down, placed alone."""
+    every unit turned `turned`, legs down, placed alone, from a procedural
+    layout of the row alone (`script_rows.rows`)."""
     mim = pdk.capacitor_class("mim")
     netlist = Netlist()
     for name, net in (("C1", "b1"), ("C2", "b2")):
@@ -80,9 +82,15 @@ def _layout(pdk: pdk_lib.Pdk, pattern: str, length: int, turned: int) -> Layout:
     )
     layout = Layout(block, pdk)
     angles = {n: turned for n in ("C1", "C2") if turned and n in pattern}
-    layout.place_rows(
-        capacitor_units(pattern, name="units", legs="down", turned=angles)
+    turns = ", ".join(f'"{n}": {a}' for n, a in angles.items())
+    script = (
+        "def layout():\n"
+        "    place_rows([\n"
+        f'        capacitor_units("units", "{pattern}", legs = "down", '
+        f"turned = {{{turns}}}),\n"
+        "    ])\n"
     )
+    script_rows.rows(layout, "units.stk.star", text=script)
     return layout
 
 
@@ -144,7 +152,7 @@ def _graph(
             Rect(bound.x1 + gap, bound.y0 - height, bound.x1 + gap + width, bound.y0),
         ),
     ):
-        layout.add(above, rect, "vss")
+        layout.cell.add(above, rect, "vss", cell_pb2.Shape.BLOCK)
         for end in ("t", "b"):
             pins[f"{side}{end}"] = Shape(above, rect, "vss")
     items = [row.obstacle]

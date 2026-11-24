@@ -3,7 +3,8 @@ the declaration and what it refuses, at its line; its units placed through
 the placement's request, their terminals, the row's bound and its spaces,
 the plates that it counts, among other rows of units and beside a tap row
 that ties the substrate; read from its message; and the turned units that
-`Layout` records in its cell. Its drawing's own figures, its pitch, legs and
+`Layout` records in its cell, its rows placed from a procedural layout of
+rows alone. Its drawing's own figures, its pitch, legs and
 turns, are rows/units_tests.rs's."""
 
 from __future__ import annotations
@@ -15,10 +16,11 @@ from typing import Any, cast
 
 from ledare import units
 from ledare.circuit import circuit_pb2
-from ledare.layout.layout import Layout, LayoutError, capacitor_units, tap
+from ledare.layout.layout import Layout, LayoutError, tap
 from ledare.layout.rows import declarations_pb2, native, testing
 from ledare.layout.rows.declarations import RowsError
 from ledare.layout.rows.from_message import declared
+from ledare.layout.stick.cases import script_rows
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic.schematic import Block, Netlist, ground, inout
@@ -210,6 +212,24 @@ class PlacementTest(unittest.TestCase):
                     _place(tech, rows)
 
 
+# Two rows of units over a tie, the lower's turned a quarter, and a row of
+# C1 whole beside its units, as procedural layouts of rows alone, which a
+# `Layout` places as the drawing step's script mode does (`script_rows.rows`).
+_TURNED = """def layout():
+    place_rows([
+        capacitor_units("upper", "C1 C1", legs = "down"),
+        capacitor_units("lower", "C2 C2", legs = "up", turned = {"C2": 90}),
+        rail("tie", "vss"),
+    ])
+"""
+_WHOLE_AND_UNITS = """def layout():
+    place_rows([
+        capacitors("whole", "C1", contacts = "left"),
+        capacitor_units("units", "C2 C1 C2", legs = "down"),
+    ])
+"""
+
+
 class LayoutTest(unittest.TestCase):
     def test_a_cell_records_its_turned_units(self) -> None:
         """The units turned a quarter are recorded in the cell, each
@@ -220,13 +240,7 @@ class LayoutTest(unittest.TestCase):
             with self.subTest(pdk=pdk):
                 process = pdk_lib.load(pdk)
                 layout = Layout(_block(process), process)
-                layout.place_rows(
-                    capacitor_units("C1 C1", name="upper", legs="down"),
-                    capacitor_units(
-                        "C2 C2", name="lower", legs="up", turned={"C2": 90}
-                    ),
-                    tap("vss", name="tie"),
-                )
+                script_rows.rows(layout, "turned_units.stk.star", text=_TURNED)
                 (record,) = layout._turned_devices()
                 self.assertEqual((record.device, record.rotation), ("C2", 90))
                 self.assertEqual(len(record.plates), 2)
@@ -242,10 +256,7 @@ class LayoutTest(unittest.TestCase):
         with self.assertRaisesRegex(
             LayoutError, "draws C1 in a row of its own and in rows of capacitor units"
         ):
-            layout.place_rows(
-                native.capacitors("C1", name="whole", contacts="left"),
-                capacitor_units("C2 C1 C2", name="units", legs="down"),
-            )
+            script_rows.rows(layout, "whole_and_units.stk.star", text=_WHOLE_AND_UNITS)
 
 
 if __name__ == "__main__":
