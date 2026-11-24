@@ -52,6 +52,7 @@ guideline_decline {
   why: "the least NMOS's source and drain hold one cut each"
   item { name: "b: contact" at_most: 1 }
   item { name: "d: contact" at_most: 1 }
+  item { name: "d: via1" at_most: 1 }
 }
 
 guideline_decline {
@@ -60,4 +61,5 @@ guideline_decline {
   why: "the least NMOS's source and drain hold one cut each"
   item { name: "b: mcon" at_most: 1 }
   item { name: "d: mcon" at_most: 1 }
+  item { name: "d: via1" at_most: 1 }
 }

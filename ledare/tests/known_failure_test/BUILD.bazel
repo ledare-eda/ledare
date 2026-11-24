@@ -1,10 +1,11 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:block_info_test.bzl", "block_info_test")
 load("//ledare:layout_check_test.bzl", "check_arguments_test", "gds_test", "layout_action_test")
-load("//ledare:ledare.bzl", "layout_golden_test", "ledare_block", "ledare_variant", "rules_for_tests", "simulation_schedule", "spec_of_data")
+load("//ledare:ledare.bzl", "layout_golden_test", "ledare_block", "ledare_layout_edit", "ledare_variant", "rules_for_tests", "simulation_schedule", "spec_of_data")
 load("//ledare:listing.bzl", "CHECKS")
 load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV")
 load("//ledare:spec_check_test.bzl", "spec_runner_report_test", "spec_runner_simulations_test", "spec_simulations_test")
@@ -46,7 +47,10 @@ ledare_block(
     ],
     exceptions = "unfinished_exceptions.txtpb",
     generator = "unfinished:unfinished",
-    layout_py = "unfinished:unfinished_layout",
+    layout = "unfinished.stk",
+    # The shapes that its diagram doesn't draw, which break DRC's width
+    # rule and the tap distance (unfinished_edit.py).
+    layout_edit = ":unfinished_edit",
     # Its least gate on each process: 0.36 by 0.28 um, as the rows draw it
     # on gf180mcuD, on 300 um of m1, about 8 of ANT.2's limit, with a stub
     # 220 nm wide, where m1's least is 230, and a well 8 um past its rows'
@@ -90,6 +94,158 @@ ledare_block(
     ),
     unfinished = ["gf180mcuD"],
     deps = [":unfinished_py_pb2"],
+)
+
+# The unfinished block's own edit of what its diagram drew, a program of
+# its tests' that writes shapes, which no block may name (`layout_edit`).
+ledare_layout_edit(
+    name = "unfinished_edit",
+    srcs = ["unfinished_edit.py"],
+    deps = [
+        ":unfinished_py_pb2",
+        "//ledare:units",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:gds",
+        "//ledare/layout:golden",
+        "//ledare/layout:golden_py_pb2",
+        "//ledare/pdk:pdk_py_pb2",
+        "//tools/python:protobuf",
+        "@pypi//gdstk",
+    ],
+)
+
+# What the edit added to the drawn GDS, on each process, against what it
+# added to the cells, each shape on its layer's GDS layer and datatype
+# (unfinished_edit_test.py): the golden test holds the cells and the
+# golden's Drawing to each other, and reads no GDS. What the drawing wrote,
+# which the edit read, is its layout's `edit` output group; the drawn GDS
+# that the edit wrote, `name_<pdk>_gds_files`'.
+[
+    filegroup(
+        name = "unfinished_%s_edit_files" % pdk,
+        srcs = [":unfinished_%s_layout" % pdk],
+        output_group = "edit",
+    )
+    for pdk in ("gf180mcuD", "sky130A")
+]
+
+py_test(
+    name = "unfinished_edit_test",
+    size = "small",
+    srcs = ["unfinished_edit_test.py"],
+    args = [
+        arg
+        for pdk in ("gf180mcuD", "sky130A")
+        for arg in (
+            "$(rlocationpath //ledare/pdk:%s_descriptor_binpb)" % pdk,
+            "$(rlocationpaths :unfinished_%s_edit_files)" % pdk,
+            "$(rlocationpath :unfinished_%s_cells.binpb)" % pdk,
+            "$(rlocationpaths :unfinished_%s_gds_files)" % pdk,
+        )
+    ],
+    data = [
+        target
+        for pdk in ("gf180mcuD", "sky130A")
+        for target in (
+            "//ledare/pdk:%s_descriptor_binpb" % pdk,
+            ":unfinished_%s_cells.binpb" % pdk,
+            ":unfinished_%s_edit_files" % pdk,
+            ":unfinished_%s_gds_files" % pdk,
+        )
+    ],
+    deps = [
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/pdk:pdk_py_pb2",
+        "@pypi//gdstk",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# Its sweep, and its layout drawn in a test's process, refuse it, naming
+# its layout's targets, as each would draw the diagram without the edit,
+# another layout (unfinished_sweep_test.py).
+py_test(
+    name = "unfinished_sweep_test",
+    size = "small",
+    srcs = ["unfinished_sweep_test.py"],
+    data = [":unfinished_sweep"],
+    deps = [
+        ":unfinished_library",
+        ":unfinished_py_pb2",
+        "//ledare/layout",
+        "//ledare/layout:references",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/sweep",
+        "//ledare/sweep:sweep_py_pb2",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# An edit that isn't `testonly` fails to build, saying so: an edit is
+# Ledare's fixtures' alone, which are, so that Bazel refuses one to a block
+# that isn't (`ledare_layout_edit`). Its program is one that no test owns,
+# which nothing runs.
+py_binary(
+    name = "untested_edit_program",
+    testonly = False,
+    srcs = ["unfinished_edit.py"],
+    main = "unfinished_edit.py",
+    tags = ["manual"],
+)
+
+rules_for_tests.layout_edit(
+    name = "untested_edit",
+    testonly = False,
+    program = ":untested_edit_program",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "untested_edit_test",
+    message = "//ledare/tests/known_failure_test:untested_edit: a layout's edit is for Ledare's fixtures alone, which are `testonly`, and so is it: make it with `ledare_layout_edit`",
+    target_under_test = ":untested_edit",
+)
+
+# And a block outside Ledare's fixtures that names one fails to build,
+# saying so; so does a variant outside them of a fixture that has one,
+# which takes its block's with the layout, though it names none itself:
+# scratch code may use the fixture's library, `unfinished_library`
+# (`_UNFINISHED_USERS`).
+rules_for_tests.block(
+    name = "elsewhere_edit_block",
+    testonly = True,
+    block = "//blocks/elsewhere:edited",
+    layout_edit = ":unfinished_edit",
+    parameters_files = {},
+    processes = [],
+    requirements_files = {},
+    tags = ["manual"],
+    deps = ["//ledare/quantity"],
+)
+
+fails_to_build_test(
+    name = "elsewhere_edit_test",
+    message = "//blocks/elsewhere:edited: its layout is edited after its drawing by `@@//ledare/tests/known_failure_test:unfinished_edit` (`layout_edit`), which is for Ledare's fixtures alone, under //ledare/tests/",
+    target_under_test = ":elsewhere_edit_block",
+)
+
+rules_for_tests.block(
+    name = "elsewhere_edit_variant",
+    testonly = True,
+    block = "//scratch/elsewhere:unfinished_variant",
+    parameters_files = {},
+    processes = [],
+    requirements_files = {},
+    tags = ["manual"],
+    deps = [":unfinished_library"],
+)
+
+fails_to_build_test(
+    name = "elsewhere_edit_variant_test",
+    message = "//scratch/elsewhere:unfinished_variant: its layout is edited after its drawing by its block's fixture's own program, //ledare/tests/known_failure_test:unfinished's (`layout_edit`), which is for Ledare's fixtures alone, under //ledare/tests/",
+    target_under_test = ":elsewhere_edit_variant",
 )
 
 # A block that would use it.
@@ -300,6 +456,7 @@ block_info_test(
 block_info_test(
     name = "unfinished_block_info_test",
     block = "//ledare/tests/known_failure_test:unfinished",
+    diagram = "ledare/tests/known_failure_test/unfinished.stk",
     electromigration_opt_out = "ledare/tests/known_failure_test/unfinished_exceptions/electromigration_opt_out.binpb",
     exceptions = {
         "gf180mcuD": [
@@ -318,7 +475,8 @@ block_info_test(
         "gf180mcuD": "ledare/tests/known_failure_test/unfinished_exceptions/gf180mcuD/guidelines.binpb",
         "sky130A": "ledare/tests/known_failure_test/unfinished_exceptions/sky130A/guidelines.binpb",
     },
-    layout = "ledare.tests.known_failure_test.unfinished:unfinished_layout",
+    layout = "ledare/tests/known_failure_test/unfinished.stk",
+    layout_edit = "ledare/tests/known_failure_test/unfinished_edit_program",
     parameters_files = {
         "gf180mcuD": "ledare/tests/known_failure_test/unfinished_gf180mcuD_parameters.txtpb",
         "sky130A": "ledare/tests/known_failure_test/unfinished_sky130A_parameters.txtpb",
@@ -575,22 +733,57 @@ layout_action_test(
 layout_action_test(
     name = "unfinished_layout_test",
     arguments = [
-        "--layout=ledare.tests.known_failure_test.unfinished:unfinished_layout",
+        "draw",
         "--pdk=gf180mcuD",
         "--block=//ledare/tests/known_failure_test:unfinished",
     ],
     block = "//ledare/tests/known_failure_test:unfinished",
+    edited = True,
     environment = {"PATH": "/bin:/usr/bin:/usr/local/bin"},
-    executable = "ledare/tests/known_failure_test/unfinished_layout_generator",
+    executable = "ledare/layout/stick/stick_layout",
     gds = "ledare/tests/known_failure_test/unfinished_gf180mcuD.gds",
-    inputs = {"--parameters-file": "ledare/tests/known_failure_test/unfinished_gf180mcuD_parameters.txtpb"},
+    inputs = {
+        # The directory of the block's own layout's derived source
+        # (ledare/layout/layout.bzl, `_stick_actions`).
+        "--diagram": "ledare/tests/known_failure_test/unfinished_gf180mcuD_stick_source",
+        "--parameters-text": "ledare/tests/known_failure_test/unfinished_gf180mcuD_parameters.txtpb",
+    },
     mnemonic = "LedareLayout",
     outputs = {
-        "--cells": "ledare/tests/known_failure_test/unfinished_gf180mcuD_cells.binpb",
+        "--cells": "ledare/tests/known_failure_test/unfinished_gf180mcuD_unedited_cells.binpb",
+        "--choices": "ledare/tests/known_failure_test/unfinished_gf180mcuD_choices.txtpb",
         "--circuit": "ledare/tests/known_failure_test/unfinished_gf180mcuD_circuit.binpb",
+        "--drawing": "ledare/tests/known_failure_test/unfinished_gf180mcuD_unedited_drawing.binpb",
+        "--gds": "ledare/tests/known_failure_test/unfinished_gf180mcuD_unedited_drawn.gds",
+        "--spice": "ledare/tests/known_failure_test/unfinished_gf180mcuD.spice",
+    },
+    pdk = "gf180mcuD",
+    target_under_test = ":unfinished_gf180mcuD_layout",
+)
+
+# And the fixture's own edit of what it drew (`layout_edit`), which writes
+# the cells, the drawn GDS and the Drawing that the fill and every check
+# read, from those that the drawing wrote, the parameters and the PDK's
+# descriptor.
+layout_action_test(
+    name = "unfinished_layout_edit_test",
+    arguments = ["--pdk=gf180mcuD"],
+    block = "//ledare/tests/known_failure_test:unfinished",
+    environment = {},
+    executable = "ledare/tests/known_failure_test/unfinished_edit_program",
+    gds = "ledare/tests/known_failure_test/unfinished_gf180mcuD.gds",
+    inputs = {
+        "--cells-in": "ledare/tests/known_failure_test/unfinished_gf180mcuD_unedited_cells.binpb",
+        "--drawing-in": "ledare/tests/known_failure_test/unfinished_gf180mcuD_unedited_drawing.binpb",
+        "--gds-in": "ledare/tests/known_failure_test/unfinished_gf180mcuD_unedited_drawn.gds",
+        "--parameters-file": "ledare/tests/known_failure_test/unfinished_gf180mcuD_parameters.txtpb",
+        "--pdk-descriptor": "ledare/pdk/gf180mcuD.binpb",
+    },
+    mnemonic = "LedareLayoutEdit",
+    outputs = {
+        "--cells": "ledare/tests/known_failure_test/unfinished_gf180mcuD_cells.binpb",
         "--drawing": "ledare/tests/known_failure_test/unfinished_gf180mcuD_drawing.binpb",
         "--gds": "ledare/tests/known_failure_test/unfinished_gf180mcuD_drawn.gds",
-        "--spice": "ledare/tests/known_failure_test/unfinished_gf180mcuD.spice",
     },
     pdk = "gf180mcuD",
     target_under_test = ":unfinished_gf180mcuD_layout",
@@ -783,6 +976,7 @@ check_arguments_test(
     arguments = [
         "--block=//ledare/tests/known_failure_test:unfinished",
         "--layout",
+        "--diagram",
         "--spec",
     ] + [
         "--check=" + check
@@ -1682,7 +1876,7 @@ check_arguments_test(
         "--parameters-file=sky130A=_main/ledare/tests/known_failure_test/unfinished_sky130A_parameters.txtpb",
         "--requirements-file=gf180mcuD=_main/ledare/tests/known_failure_test/unfinished_gf180mcuD_requirements.txtpb",
         "--requirements-file=sky130A=_main/ledare/tests/known_failure_test/unfinished_sky130A_requirements.txtpb",
-        "--layout=ledare.tests.known_failure_test.unfinished:unfinished_layout",
+        "--layout=stick:generator=ledare.tests.known_failure_test.unfinished:unfinished;block=//ledare/tests/known_failure_test:unfinished;diagram=_main/ledare/tests/known_failure_test/unfinished.stk;descriptors=_main/ledare/tests/known_failure_test/unfinished_parameters_descriptors.binpb;pdks=gf180mcuD,sky130A;declarations=_main/ledare/layout/stick/expansion/stick_declarations;expand=_main/ledare/layout/stick/expansion/stick_expand;pdk_descriptors=_main/ledare/layout/stick/frontend/pdk_descriptors.binpb;subcell_depth=1;edited=true",
         "--magic=+http_archive+magic/magic",
         "--netgen=+http_archive+netgen/netgen",
         "--klayout=_main/tools/klayout/strmrun",
@@ -2196,7 +2390,7 @@ rendered_table_test(
         "## gf180mcuD rules: 7 OK, 5 Unchecked, 4 Not OK",
         "| DRC: Not OK | Accepts `M1.1` (1 violation): a test of a listed DRC violation: a stub narrower than m1's least. Listing it marks the block unfinished: no other block can use it. Density isn't checked: its rules are a die's, which fill brings up to their coverage; a block alone can't be held to them | KLayout's `gf180mcu.drc` with `variant=D` and `decks=all,-density`; the DRC package's `own.drc` |",
         "| Antenna: Not OK | Accepts `ANT.16_i_ANT.2` (2 violations): a test of a listed antenna: the gate on 300 um of m1. Listing it marks the block unfinished: no other block can use it | KLayout's `gf180mcu.drc`, by the 24 of its rules that report the hazard |",
-        "| Spec: Not OK, before layout, without Ledare's rough estimate of the diffusion's stress; after layout, with Ledare's rough estimate of the diffusion's resistance where a source's or a drain's contacts don't span its width, in its transistor, adding at most 28 mΩ a terminal and with its own fill, 1 square of GF180MCU's fill scripts, extracted as floating metal and taken out exactly as the couplings that it adds and with Ledare's rough estimate of the diffusion's stress, from SKY130's coefficients | All 2 expectations met before layout, and after it all but those that it accepts. Accepts `schematic_only: unextracted`: a test of a listed post-layout shortfall, with $ and \\| and ' in its reason. Listing it marks the block unfinished: no other block can use it | Its requirements, before and after layout, at their conditions |",
+        "| Spec: Not OK, before layout, without Ledare's rough estimate of the diffusion's stress; after layout, with Ledare's rough estimate of the diffusion's resistance where a source's or a drain's contacts don't span its width, in its transistor, adding at most 28 mΩ a terminal and with its own fill, 248 squares of GF180MCU's fill scripts, extracted as floating metal and taken out exactly as the couplings that they add and with Ledare's rough estimate of the diffusion's stress, from SKY130's coefficients | All 2 expectations met before layout, and after it all but those that it accepts. Accepts `schematic_only: unextracted`: a test of a listed post-layout shortfall, with $ and \\| and ' in its reason. Listing it marks the block unfinished: no other block can use it | Its requirements, before and after layout, at their conditions |",
         "## sky130A rules: 12 OK, 5 Unchecked",
     ],
     parts = [
@@ -2303,7 +2497,8 @@ ledare_block(
     srcs = [],
     exceptions = "unfinished_file_exceptions.txtpb",
     generator = "unfinished:unfinished",
-    layout_py = "unfinished:unfinished_layout",
+    layout = "unfinished.stk",
+    layout_edit = ":unfinished_edit",
     parameters = {
         "gf180mcuD": {
             "antenna": {"um": 2},
@@ -2364,6 +2559,7 @@ ledare_variant(
 block_info_test(
     name = "unfinished_file_block_info_test",
     block = "//ledare/tests/known_failure_test:unfinished_file",
+    diagram = "ledare/tests/known_failure_test/unfinished.stk",
     electromigration_opt_out = "ledare/tests/known_failure_test/unfinished_file_exceptions/electromigration_opt_out.binpb",
     exceptions = {
         "gf180mcuD": [
@@ -2382,7 +2578,8 @@ block_info_test(
         "gf180mcuD": "ledare/tests/known_failure_test/unfinished_file_exceptions/gf180mcuD/guidelines.binpb",
         "sky130A": "ledare/tests/known_failure_test/unfinished_file_exceptions/sky130A/guidelines.binpb",
     },
-    layout = "ledare.tests.known_failure_test.unfinished:unfinished_layout",
+    layout = "ledare/tests/known_failure_test/unfinished.stk",
+    layout_edit = "ledare/tests/known_failure_test/unfinished_edit_program",
     parameters_files = {
         "gf180mcuD": "ledare/tests/known_failure_test/unfinished_file_gf180mcuD_parameters.txtpb",
         "sky130A": "ledare/tests/known_failure_test/unfinished_file_sky130A_parameters.txtpb",
@@ -2406,6 +2603,7 @@ block_info_test(
 block_info_test(
     name = "unfinished_file_variant_block_info_test",
     block = "//ledare/tests/known_failure_test:unfinished_file_variant",
+    diagram = "ledare/tests/known_failure_test/unfinished.stk",
     electromigration_opt_out = "ledare/tests/known_failure_test/unfinished_file_variant_exceptions/electromigration_opt_out.binpb",
     exceptions = {
         "gf180mcuD": [
@@ -2424,7 +2622,8 @@ block_info_test(
         "gf180mcuD": "ledare/tests/known_failure_test/unfinished_file_variant_exceptions/gf180mcuD/guidelines.binpb",
         "sky130A": "ledare/tests/known_failure_test/unfinished_file_variant_exceptions/sky130A/guidelines.binpb",
     },
-    layout = "ledare.tests.known_failure_test.unfinished:unfinished_layout",
+    layout = "ledare/tests/known_failure_test/unfinished.stk",
+    layout_edit = "ledare/tests/known_failure_test/unfinished_edit_program",
     parameters_files = {
         "gf180mcuD": "ledare/tests/known_failure_test/unfinished_file_variant_gf180mcuD_parameters.txtpb",
         "sky130A": "ledare/tests/known_failure_test/unfinished_file_variant_sky130A_parameters.txtpb",

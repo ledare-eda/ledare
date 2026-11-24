@@ -205,6 +205,49 @@ depend on them. A private target may opt out to test that Bazel rejects a
 production dependency on a testonly target. *Rejected:* marking only individual
 exported targets (new generated targets could escape the boundary).
 
+**One of Ledare's fixtures, under //ledare/tests, may edit what its stick
+diagram drew, by a `testonly` program of its own that its BUILD names
+(`ledare_block`'s `layout_edit`, a `ledare_layout_edit`), to add shapes that
+break a rule on purpose and that no diagram or script draws; no block may, and
+no tool draws such a fixture in its process.** A known failure's fixture must
+break what Ledare's drawing never breaks: every width that a diagram or a script
+states is its layer's least at the least, and a well stands only where the rows
+draw one, so the unfinished block's m1 stub under the least width and its n-well
+between a transistor and its tap can't be stated
+(ledare/tests/known_failure_test, unfinished.stk and unfinished_edit.py). The
+block's diagram draws the rest, and its layout action writes what the drawing
+wrote, the cells, the drawn GDS and the golden's Drawing, under names of their
+own, which the edit reads with the block's parameters and the PDK's descriptor
+and writes again as the layout's, before the fill and every check read them
+(layout.bzl, `_edit_action`); the edit places its shapes by what the cells
+record, as the gate's run and the rows' records, so that it follows the
+lowering. The golden test holds the Drawing to the cells, and reads no GDS, so
+the fixture's own test holds what the GDS gains to what the cells gain, layer,
+datatype and rectangle (`unfinished_edit_test`). The boundary is enforced, not
+stated: `ledare_layout_edit` alone makes an edit, which it and its program are
+`testonly`, and whose rule fails to build where it isn't or stands outside
+//ledare/tests; `layout_edit` takes nothing but its provider, so that Bazel
+refuses one to a block that isn't `testonly`; and a block's `name` outside
+//ledare/tests fails at analysis where it names one (`_block`). LedareBlockInfo
+carries it, and a variant takes its block's. A diagram's layout alone takes one,
+as its reference carries it (`edited=true`): the sweep refuses at once a sweep
+that checks a layout, and a drawing in a tool's process refuses, each naming the
+layout's targets, as either would check another layout (diagram.py,
+`DiagramLayout.edited`; references.py, `refused`). `finish` doesn't check the
+shapes that it adds: the fixture's own checks, DRC's among them, read them. It
+goes when a block may give its layout as a GDS, which Ledare then reads and
+checks (proposals/layout_in_rust.md, Decided 10): a fixture's GDS would then
+carry such shapes whole. *Rejected:* keeping the fixture's layout in Python
+(Python layout generators are deleted, layout_in_rust.md, Decided 5); the
+fixture's cells given whole as data, written by a test-only program (it would
+write by hand every record that `finish` writes and the checks read, per PDK);
+shapes as data at fixed coordinates (they would come apart from the wires that
+they stand on whenever the lowering moves them); a GDS as the fixture's layout
+now (it needs the nets and the cells' records rebuilt from the GDS, which no
+block yet needs); a sweep or a drawing in a tool's process that runs the edit
+too (a program of the tests' own in every tool's process, for one fixture that
+no sweep explores).
+
 **Generated checks have a tag per check and aggregate suites over the real
 blocks and their variants.** `//blocks:<check>_tests`, such as `signoff_tests`
 or `postlayout_tests`, expands each block package's implicit tagged suite. The

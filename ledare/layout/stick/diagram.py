@@ -1762,7 +1762,9 @@ def schematic_generator(reference: str) -> Generator[Any]:
 # diagram's layout from a layout generator's "module:attribute".
 PREFIX = "stick:"
 
-# The reference's fields, in its order.
+# The reference's fields, in its order; and the one that it carries only
+# where a fixture's own program edits what its layout drew (`edited`).
+_EDITED = "edited"
 _FIELDS = (
     "generator",
     "block",
@@ -1799,6 +1801,11 @@ class DiagramLayout:
     # The block's `subcell_depth`, the levels of its diagram's subcells,
     # which the front end reads (`ledare_block`).
     subcell_depth: int = 1
+    # Whether one of Ledare's fixtures edits what its layout drew by a
+    # program of its own (`ledare_block`'s `layout_edit`), which its layout
+    # action alone runs: then this refuses to draw it, as it would draw
+    # another layout (`edited_refusal`).
+    edited: bool = False
     _cache: dict[tuple[bytes, int, bytes], tuple[Pdk, Cell]] = field(
         default_factory=dict, repr=False, compare=False
     )
@@ -1818,13 +1825,18 @@ class DiagramLayout:
         set's paths, its PDKs, joined by commas, Stick's programs' and
         pdk.proto's descriptor set's paths, each path found by `locate`, as
         a test's runfiles find their rlocation paths, and its
-        `subcell_depth`, the levels of its subcells. A ValueError where it
-        isn't one."""
+        `subcell_depth`, the levels of its subcells; and `edited=true` where
+        a fixture's own program edits what its layout drew. A ValueError
+        where it isn't one."""
         if not reference.startswith(PREFIX):
             raise ValueError(f"{reference} is no stick diagram's layout")
         given: dict[str, str] = {}
+        edited = False
         for pair in reference.removeprefix(PREFIX).split(";"):
             key, equals, value = pair.partition("=")
+            if pair == f"{_EDITED}=true" and not edited:
+                edited = True
+                continue
             if not equals or key not in _FIELDS or key in given:
                 raise ValueError(f"{reference}: {pair!r} is no field of it")
             given[key] = value
@@ -1850,6 +1862,7 @@ class DiagramLayout:
                 locate(given["pdk_descriptors"]),
             ),
             int(given["subcell_depth"]),
+            edited,
         )
 
     def __call__(
@@ -1859,6 +1872,7 @@ class DiagramLayout:
         `draw` draws it, once for each set of children's cells, which a
         parent's cell is drawn from too: every call is checked as `draw`
         checks it, a drawn cell or not."""
+        self._refuse_edited(pdk)
         self._check(self.schematic(parameters, pdk), children)
         key = (
             parameters.SerializeToString(deterministic=True),
@@ -1888,6 +1902,7 @@ class DiagramLayout:
         lowering drew, for a tool or a test that inspects the routes: its
         subcells first, level by level, then the block, as the build's
         actions draw them (`drawn_with_subcells`)."""
+        self._refuse_edited(pdk)
         # The schematic's block, whose instances' blocks the rows of cells
         # flatten (`Block.instance`), as the draw step's `Block.of_package`.
         block = self.schematic(parameters, pdk)
@@ -1907,6 +1922,12 @@ class DiagramLayout:
                 self.subcell_depth,
             )
 
+    def _refuse_edited(self, pdk: Pdk) -> None:
+        """A LayoutError where a fixture's own program edits what the
+        layout drew (`edited`), which this process doesn't run."""
+        if self.edited:
+            raise LayoutError(edited_refusal(self.diagram.block, pdk.name))
+
     def _check(self, block: Block, children: ChildCells | None) -> None:
         """A LayoutError, naming what to pass, where `children` lack the
         cells of a module that `block` places (`missing_children`)."""
@@ -1920,6 +1941,30 @@ class DiagramLayout:
                 "first (ledare.layout.child_cells.drawn, by the layouts of the "
                 "children that the block's target declares)"
             )
+
+
+def edited(reference: str) -> bool:
+    """Whether `reference`, a layout's as the build writes it, is of a
+    diagram that a fixture's own program edits after it is drawn
+    (`DiagramLayout.edited`), with no file read."""
+    return reference.startswith(PREFIX) and f"{_EDITED}=true" in reference.removeprefix(
+        PREFIX
+    ).split(";")
+
+
+def edited_refusal(block: str, pdk: str) -> str:
+    """Why a tool refuses to draw `block`'s layout on `pdk` in its process:
+    one of Ledare's fixtures, whose own program edits what its diagram drew
+    (`ledare_block`'s `layout_edit`), which only its layout action runs."""
+    return (
+        f"{block}: its layout on {pdk} is its stick diagram's drawing edited by "
+        "the fixture's own program (`layout_edit`), which only its layout action "
+        "runs, so a drawing in this process would check another layout: read "
+        f"what {block}_{pdk}_layout drew, and its checks, by `bazel build` or "
+        f"`bazel test` of {block}_{pdk}_layout and the targets that read it "
+        "(decisions/blocks.md, \"One of Ledare's fixtures, under //ledare/tests, "
+        'may edit what its stick diagram drew, ...")'
+    )
 
 
 def missing_children(block: Block, children: ChildCells | None) -> list[str]:

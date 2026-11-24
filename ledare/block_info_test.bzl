@@ -46,6 +46,7 @@ def _block_info_test_impl(ctx):
     asserts.equals(env, ctx.attr.generator, info.generator)
     asserts.equals(env, ctx.attr.spec, info.spec)
     asserts.equals(env, ctx.attr.layout or None, info.layout)
+    asserts.equals(env, ctx.attr.layout_edit or None, info.layout_edit.executable.short_path if info.layout_edit else None, "%s's layout's edit" % info.block)
     asserts.equals(env, ctx.attr.processes, info.processes)
     asserts.equals(env, ctx.attr.parameters_files, _short_paths(info.parameters_files))
     asserts.equals(env, ctx.attr.requirements_files, _short_paths(info.requirements_files))
@@ -185,6 +186,9 @@ block_info_test = analysistest.make(
         "guideline_files": attr.string_dict(),
         # The layout generator, "module:function", or none.
         "layout": attr.string(),
+        # The short path of the program that edits what the layout drew, a
+        # fixture's (`layout_edit`), or none; a variant's is its block's.
+        "layout_edit": attr.string(),
         # The short path of the block's procedural layout, or none; a
         # variant's is its block's, and its `layout` too.
         "layout_script": attr.string(),

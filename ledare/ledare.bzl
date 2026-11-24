@@ -1103,6 +1103,67 @@ def _forwarded(library, validation = None):
         providers.append(OutputGroupInfo(**groups))
     return providers
 
+# The packages of Ledare's own fixtures, which alone may edit what their
+# layouts drew (`ledare_layout_edit`).
+LEDARE_FIXTURES = "//ledare/tests/"
+
+LedareLayoutEditInfo = provider(
+    doc = "A fixture's own program that edits what its layout drew (`ledare_layout_edit`).",
+    fields = {
+        "program": "The program's FilesToRunProvider, in the exec configuration.",
+    },
+)
+
+def _layout_edit_impl(ctx):
+    if not ctx.attr.testonly:
+        fail("%s: a layout's edit is for Ledare's fixtures alone, which are `testonly`, and so is it: make it with `ledare_layout_edit`" % ctx.label)
+    if ctx.label.repo_name or not ("//%s/" % ctx.label.package).startswith(LEDARE_FIXTURES):
+        fail("%s: a layout's edit is for Ledare's fixtures alone, under %s" % (ctx.label, LEDARE_FIXTURES))
+    return [LedareLayoutEditInfo(program = ctx.attr.program[DefaultInfo].files_to_run)]
+
+# A fixture's own program that edits what its layout drew, which
+# `ledare_block`'s `layout_edit` names (`ledare_layout_edit`).
+_layout_edit = rule(
+    implementation = _layout_edit_impl,
+    attrs = {
+        "program": attr.label(mandatory = True, executable = True, cfg = "exec"),
+    },
+)
+
+def ledare_layout_edit(name, srcs, deps = [], main = None, visibility = None):
+    """A program of one of Ledare's fixtures that edits what its layout drew.
+
+    It adds the shapes that break a rule on purpose and that no diagram
+    draws, which `ledare_block`'s `layout_edit` names (decisions/blocks.md,
+    "One of Ledare's fixtures, under //ledare/tests, may edit what its stick
+    diagram drew, ..."): a
+    `testonly` Python program, `name_program`, and `name`, which
+    `layout_edit` takes, `testonly` too, so that a block that isn't can't
+    depend on it, in a package of Ledare's fixtures, under //ledare/tests,
+    alone.
+
+    Args:
+      name: The edit, which `layout_edit` names.
+      srcs: The program's Python, its main module first unless `main`.
+      deps: What it imports.
+      main: Its main module, else the first of `srcs`.
+      visibility: The edit's visibility.
+    """
+    py_binary(
+        name = name + "_program",
+        testonly = True,
+        srcs = srcs,
+        main = main or srcs[0],
+        deps = deps,
+        visibility = ["//visibility:private"],
+    )
+    _layout_edit(
+        name = name,
+        testonly = True,
+        program = ":" + name + "_program",
+        visibility = visibility,
+    )
+
 def _block_impl(ctx):
     if len(ctx.attr.deps) != 1:
         fail("%s forwards one library, not %d" % (ctx.label, len(ctx.attr.deps)))
@@ -1148,6 +1209,22 @@ def _block_impl(ctx):
         ))
     if ctx.file.diagram and not ctx.file.diagram_descriptors:
         fail("%s: a block with a stick diagram needs the descriptor set of its code's protos, `diagram_descriptors`" % ctx.label)
+
+    # A program that edits what a layout drew is a fixture's of Ledare's
+    # alone, under //ledare/tests, made `testonly` by `ledare_layout_edit`,
+    # whose provider the attribute asks for, so that a block that isn't
+    # `testonly` can't depend on one (decisions/blocks.md, "One of Ledare's
+    # fixtures, under //ledare/tests, may edit what its stick diagram drew,
+    # ..."): the target's own or, a variant's, its block's, which it takes
+    # with the layout, each held to the target's own package, so that a
+    # variant elsewhere of a fixture with an edit is refused too.
+    if (ctx.attr.layout_edit or (base and base.layout_edit)) and not ctx.attr.block.startswith(LEDARE_FIXTURES):
+        fail("%s: its layout is edited after its drawing by %s (`layout_edit`), which is for Ledare's fixtures alone, under %s: a block draws its layout from its diagram, its script or Python, and nothing edits it after" % (
+            ctx.attr.block,
+            "`%s`" % ctx.attr.layout_edit.label if ctx.attr.layout_edit else "its block's fixture's own program, %s's" % base.block,
+            LEDARE_FIXTURES,
+        ))
+
     if ctx.file.layout_script and not ctx.file.diagram_descriptors:
         fail("%s: a block with a procedural layout needs the descriptor set of its code's protos, `diagram_descriptors`" % ctx.label)
     if ctx.file.script and not (ctx.file.script_descriptors and ctx.attr.parameters_type):
@@ -1210,6 +1287,7 @@ def _block_impl(ctx):
             diagram = diagram,
             generator = ctx.attr.generator,
             layout = (diagram or layout_script).file.short_path if diagram or layout_script else ctx.attr.layout or None,
+            layout_edit = ctx.attr.layout_edit[LedareLayoutEditInfo].program if ctx.attr.layout_edit else None,
             layout_generator = _files_to_run(ctx.attr.layout_generator),
             layout_script = layout_script,
             parameters_encoder = _files_to_run(ctx.attr.parameters_encoder),
@@ -1249,6 +1327,7 @@ def _block_impl(ctx):
         owner = base.owner if base else ctx.attr.block,
         generator = shared.generator,
         layout = shared.layout,
+        layout_edit = shared.layout_edit,
         layout_generator = shared.layout_generator,
         layout_script = shared.layout_script,
         parameters_encoder = shared.parameters_encoder,
@@ -1325,6 +1404,10 @@ _block = rule(
         # takes from its block.
         "generator": attr.string(),
         "layout": attr.string(),
+        # A fixture's own program that edits what its layout actions drew
+        # (`ledare_block`'s `layout_edit`), made by `ledare_layout_edit`,
+        # which a variant takes from its block.
+        "layout_edit": attr.label(providers = [LedareLayoutEditInfo]),
         "layout_generator": attr.label(cfg = "exec", executable = True),
         # The block's procedural layout, `layout` of `ledare_block` where it
         # names a `.stk.star` file, from which the framework's actions draw its
@@ -1808,6 +1891,12 @@ def _drawer_reference(info, path):
     diagram = info.diagram
     if not diagram:
         return struct(reference = info.layout, files = [])
+
+    # A fixture whose layout its own program edits (`layout_edit`), which
+    # only its layout action runs: a drawer in a tool's process refuses it,
+    # as it would draw another layout (ledare/layout/stick/diagram.py,
+    # `DiagramLayout.edited`).
+    edited = ["edited=true"] if info.layout_edit else []
     return struct(
         reference = "stick:" + ";".join([
             "generator=" + generator,
@@ -1819,7 +1908,7 @@ def _drawer_reference(info, path):
             "expand=" + path(diagram.expand),
             "pdk_descriptors=" + path(diagram.pdk_descriptors),
             "subcell_depth=%d" % diagram.subcell_depth,
-        ]),
+        ] + edited),
         files = [diagram.file, diagram.descriptors, diagram.declarations, diagram.expand, diagram.pdk_descriptors],
     )
 
@@ -2315,6 +2404,7 @@ def ledare_block(
         requirements = {},
         layout = None,
         layout_py = None,
+        layout_edit = None,
         exceptions = None,
         unfinished = [],
         unsimulated = {},
@@ -2920,6 +3010,22 @@ def ledare_block(
       layout_py: The layout generator, as "module:function", or None. Its file
         is in this package, in `layout_py_srcs` or `srcs`, or in another
         block's library in `deps`.
+      layout_edit: For one of Ledare's fixtures alone, under //ledare/tests,
+        whose layout is its stick diagram: a `ledare_layout_edit` of the
+        fixture's own, a label, a `testonly` program that edits what its
+        layout actions drew before the fill and every check read it, or
+        None (decisions/blocks.md, "One of Ledare's fixtures, under
+        //ledare/tests, may edit what its stick diagram drew, ..."): it adds the shapes that break a rule on
+        purpose and that no diagram draws, as a known failure's. The layout
+        action runs it as `--pdk=<pdk> --parameters-file=<txtpb>
+        --pdk-descriptor=<binpb> --cells-in=<binpb> --gds-in=<gds>
+        --drawing-in=<binpb> --cells=<binpb> --gds=<gds> --drawing=<binpb>`,
+        and it writes the cells, the drawn GDS and the golden's Drawing
+        again, alike. Its `name` fails to build in a package of another
+        block, and Bazel refuses it to a block that isn't `testonly`; a
+        tool that draws the block in its process, and a sweep that checks
+        a layout, refuse it, naming its layout's targets, as they would
+        draw another layout.
       exceptions: Label of the target's exceptions textproto file in the
         package (e.g. `"strongarm_exceptions.txtpb"`), a `ledare.Exceptions`
         message (`ledare/exceptions.proto`) holding its `known_violation`,
@@ -3171,6 +3277,8 @@ def ledare_block(
     diagram = layout if layout and layout.endswith(".stk") else None
     layout_script = layout if layout and layout.endswith(".stk.star") else None
     has_layout = bool(layout_py or layout)
+    if layout_edit and not diagram:
+        fail("%s: layout_edit = %s edits what its stick diagram drew, but its layout is no diagram: give it `layout = \"<block>.stk\"`" % (name, json.encode(layout_edit)))
 
     _check_exceptions(name, processes, exceptions, unfinished)
     check_unsimulated(name, unsimulated, spec = bool(spec))
@@ -3391,6 +3499,7 @@ def ledare_block(
         process_library = data.process if data and data.process else None,
         process = process or "",
         layout = layout_reference if layout_py else "",
+        layout_edit = layout_edit,
         diagram = diagram,
         subcell_depth = subcell_depth if subcell_depth != None else 1,
         layout_script = layout_script,
@@ -6473,6 +6582,7 @@ def _signoff_table(name, block, processes, reports):
 # private to its package. Blocks use the macros.
 rules_for_tests = struct(
     block = _block,
+    layout_edit = _layout_edit,
     exceptions_extract = _exceptions_extract,
     parameters_descriptors = _parameters_descriptors,
     spec_check_report = _spec_check_report,

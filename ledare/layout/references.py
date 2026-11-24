@@ -51,6 +51,15 @@ def _resolved(reference: str, locate: Callable[[str], Path]) -> Drawer:
     return found
 
 
+def refused(reference: str, block: str, pdk: str) -> str | None:
+    """Why a tool refuses to draw `block`'s layout, which `reference` names,
+    on `pdk` in its process, or None: where one of Ledare's fixtures edits
+    what its diagram drew by a program of its own, which only its layout
+    action runs (`diagram.edited`), so that the drawing would be another
+    layout. A tool that checks a layout asks before it draws any."""
+    return diagram.edited_refusal(block, pdk) if diagram.edited(reference) else None
+
+
 def resolver(locate: Callable[[str], Path] = Path) -> Callable[[str], Drawer]:
     """`resolve` with `locate`, as `child_cells.child_layouts` takes it."""
     return functools.partial(resolve, locate=locate)

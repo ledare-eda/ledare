@@ -112,6 +112,12 @@ def _layout_action_test_impl(ctx):
         asserts.equals(env, ctx.attr.block, info.block)
         asserts.equals(env, ctx.attr.pdk, info.pdk)
         for field, flag in (("gds", "--gds"), ("cells", "--cells"), ("drawing", "--drawing"), ("spice", "--spice"), ("circuit", "--circuit")):
+            # The drawing of a layout that a fixture's edit writes again
+            # writes the cells and the Drawing that the edit reads, not the
+            # layout's.
+            if ctx.attr.edited and field in ("cells", "drawing"):
+                continue
+
             # The layout's GDS is the fill action's, where `gds` names it.
             expected = ctx.attr.gds if field == "gds" and ctx.attr.gds else ctx.attr.outputs.get(flag)
             if expected:
@@ -139,7 +145,9 @@ def _layout_action_test_impl(ctx):
 # the short paths of the files that it names (`_check_reference`). Of a
 # layout, it also tests its LedareLayoutInfo:
 # `block`, `pdk` and the files that `outputs` names, the GDS as `gds` names
-# it where the fill action writes it; of an extraction,
+# it where the fill action writes it, but for `edited`, the drawing of a
+# fixture whose edit writes the layout's cells and Drawing again
+# (`layout_edit`), none of those two; of an extraction,
 # its LedareExtractionInfo: the netlist and the layout's GDS, as `outputs`
 # and `inputs` name them.
 layout_action_test = analysistest.make(
@@ -151,6 +159,10 @@ layout_action_test = analysistest.make(
         # The block's label and the process, as a layout's
         # LedareLayoutInfo has them.
         "block": attr.string(),
+        # Whether the action is the drawing of a layout that a fixture's
+        # edit writes again (`layout_edit`), whose cells and Drawing are
+        # the edit's inputs.
+        "edited": attr.bool(),
         "environment": attr.string_dict(mandatory = True),
         "executable": attr.string(mandatory = True),
         "files": attr.string_list(),

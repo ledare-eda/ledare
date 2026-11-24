@@ -1216,20 +1216,29 @@ for the inverter.
 ([procedural_layouts.md](procedural_layouts.md#the-file-and-its-build)), and the
 block has no layout code
 ([layout.md, Drawing a block from its stick diagram](layout.md#drawing-a-block-from-its-stick-diagram)).
-A block whose layout is Python's names it with `layout_py` instead, as two of
-Ledare's fixtures still do until Python layouts are deleted
+A block whose layout is Python's names it with `layout_py` instead, as one of
+Ledare's fixtures still does until Python layouts are deleted
 ([proposals/layout_in_rust.md](proposals/layout_in_rust.md), step 1), the
-known-failure fixture's unfinished block
-(`layout_py = "unfinished:unfinished_layout"`,
-//ledare/tests/known_failure_test) and the passives fixture's diode, and its
-code apart from the rest: `layout_py_srcs` are its files, the layout generator's
-module and any that only it imports, and `layout_deps` what only they import, as
-the routing pictures. The programs of the block's checks that draw nothing, as
-the spec checks' planners, depend on the rest alone (`:<block>_schematic`), so
-that an edit of the layout's code reruns none of them; a generator, bench or
-spec that imports the layout's code, or a library of `layout_deps`, fails its
-type check ([decisions/blocks.md](decisions/blocks.md), "A block's layout code
-is apart from its other code, ...").
+passives fixture's diode (`layout_py = "diode:diode_layout"`,
+//ledare/tests/passives_fixture), and its code apart from the rest:
+`layout_py_srcs` are its files, the layout generator's module and any that only
+it imports, and `layout_deps` what only they import, as the routing pictures.
+The programs of the block's checks that draw nothing, as the spec checks'
+planners, depend on the rest alone (`:<block>_schematic`), so that an edit of
+the layout's code reruns none of them; a generator, bench or spec that imports
+the layout's code, or a library of `layout_deps`, fails its type check
+([decisions/blocks.md](decisions/blocks.md), "A block's layout code is apart
+from its other code, ...").
+
+One of Ledare's own fixtures, under //ledare/tests, whose layout is its stick
+diagram, may also name `layout_edit`, a `ledare_layout_edit` of its own, a
+`testonly` program that adds the shapes that break a rule on purpose and that no
+diagram draws to what its layout drew, as the known-failure fixture's unfinished
+block adds its narrow m1 stub and its n-well (//ledare/tests/known_failure_test,
+`unfinished_edit`); no block may, and its sweep, if it checks a layout, and a
+drawing in a tool's process refuse it, naming its layout's targets
+([decisions/blocks.md](decisions/blocks.md), "One of Ledare's fixtures, under
+//ledare/tests, may edit what its stick diagram drew, ...").
 
 This creates `:inverter`, the block, which other blocks depend on to use its
 code, a spec test per PDK (`:inverter_sky130A`, `:inverter_gf180mcuD`) and
