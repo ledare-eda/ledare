@@ -242,8 +242,8 @@ class CapacitorUnits(_Statement):
     from, "down" or "up", towards a channel; and ``turned``, its
     capacitors turned, by name, 90, 180 or 270, counterclockwise, every
     unit of one about its own centre, its leg on the row's side whatever
-    the turn. Each unit is drawn as `Layout.capacitor_unit` draws one
-    (`passives.capacitor_unit`), a top plate on a bottom plate of its own,
+    the turn. Each unit is drawn as `passives.capacitor_unit` draws one, a
+    top plate on a bottom plate of its own,
     with a leg of the bottom plate's metal centred under it, as wide as a
     via's pad of one cut and as long as the PDK's decks take the bottom
     plate to reach; the places at one pitch, the row centred on the axis by
@@ -311,15 +311,14 @@ class Diodes(_Statement):
     """A row of one of the schematic's PDK diodes, as a stick diagram's and
     a script's `diodes` writes it (declarations.proto's `Diodes`), and
     where it was written (`source`): ``names``, the diode, one. It is
-    drawn as `Layout.diode` draws one (`passives.diode`): its diffusion,
+    drawn as `passives.diode` draws one: its diffusion,
     its middle on the axis, its terminal on "m1" over its contacts, at
     least a via's pad either way, and below it a tap of the other implant,
     in a ring of it where the PDK's descriptor says so, whose "m1" rail is
     the row's ``rail``, the diode's terminal in the substrate or the
-    n-well, a of an N+ diode and c of a P+ one. Python's layouts declare
-    none (decisions/routing.md, "A row of a diode is drawn as
-    `Layout.diode` draws one, ..."). A row that isn't one is a
-    RowsError."""
+    n-well, a of an N+ diode and c of a P+ one (decisions/routing.md, "A
+    row of a diode is drawn as `passives::diode` draws one, ..."). A row
+    that isn't one is a RowsError."""
 
     names: tuple[str, ...]
     name: str

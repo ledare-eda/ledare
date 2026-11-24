@@ -1050,8 +1050,8 @@ the body.
 
 A row of a diode holds one diode of the schematic, `pattern` its name alone,
 with no axis or mark, as a row of capacitors holds one capacitor: the diode
-drawn as `Layout.diode` draws one, its diffusion, the middle of which stands on
-the axis, its terminal on `m1` over its contacts, at least a via's pad either
+drawn as `passives::diode` draws one, its diffusion, the middle of which stands
+on the axis, its terminal on `m1` over its contacts, at least a via's pad either
 way as a resistor's head is, and below it a tap of the other implant, a ring of
 it around sky130A's N+ diode, whose `m1` rail is its `body`: the diode's
 terminal in the substrate or the n-well, a of an N+ diode and c of a P+ one, as
@@ -1064,7 +1064,7 @@ other terminal, its diffusion's, never the body, even where both are on one net.
 A P+ diode draws its own n-well around its diffusion and its tap, which its
 clearance keeps the space of wells from the rows beside it. A diode doesn't
 turn: the row takes no `turned`
-([decisions/routing.md, "A row of a diode is drawn as `Layout.diode` draws one, ..."](decisions/routing.md#native-rows-and-frames)).
+([decisions/routing.md, "A row of a diode is drawn as `passives::diode` draws one, ..."](decisions/routing.md#native-rows-and-frames)).
 `diodes("D1", body := rail("vss", pin = True))` is Ledare's case
 `ledare/layout/stick/cases/diodes_alone.stk`, an N+ diode from vss to g whose
 cathode a column over it takes to the cell's top.

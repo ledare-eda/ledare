@@ -65,16 +65,16 @@ have joined the same cell.** It measures the complete local geometry, including
 a direct via's landing on a child's rail, so that one default applies to all
 three ways of drawing and the room measure sees the final obstacles. Each shape
 that Ledare draws is marked as generated (`Shape.source`); the pass pads every
-generated cut of the cell, the routing's vias, `Layout.via`'s stacks and the
-rows' and the passives' contacts and taps alike, and a child's cut that the
-cell's own metal lands on, where the descriptor names the cut's conductor for an
-end pad (layout_library.md, "A finished cell draws G13's wider metal lines and
-cut end pads by default ..."), where a statement of the cell's explains only the
-landing that the cell's own metal draws, on its conductor and along its line, at
-any cut, the cell's own via on a child's rail as a child's cut: a line that a
-child draws, which the cell may still pad where the child had no room, carries
-the child's drawing, and no statement of the cell's explains it; and fills the
-notch that a pad would leave beside more of its net, routed, drawn directly or a
+generated cut of the cell, the routing's vias and the rows' and the passives'
+contacts and taps alike, and a child's cut that the cell's own metal lands on,
+where the descriptor names the cut's conductor for an end pad
+(layout_library.md, "A finished cell draws G13's wider metal lines and cut end
+pads by default ..."), where a statement of the cell's explains only the landing
+that the cell's own metal draws, on its conductor and along its line, at any
+cut, the cell's own via on a child's rail as a child's cut: a line that a child
+draws, which the cell may still pad where the child had no room, carries the
+child's drawing, and no statement of the cell's explains it; and fills the notch
+that a pad would leave beside more of its net, routed, drawn directly or a
 child's alike (layout_library.md, "G13 fills with a net's metal the notch ..."),
 as the lowering fills the gap of two shapes of one conductor ("The lowering
 fills the gap between two shapes of one net ..."). A cut drawn with `Layout.add`
@@ -1941,7 +1941,7 @@ layers its descriptor names ...". *Rejected:* allowing a wire inside a plate
 space (the deck permits abutment); silently detouring an authored wire (its path
 is stated).
 
-**A row of a diode is drawn as `Layout.diode` draws one, a diode a row, its
+**A row of a diode is drawn as `passives::diode` draws one, a diode a row, its
 tap's rail the row's rail, the diode's terminal in the substrate or the well, so
 that a stick diagram and a script draw diodes.** It is Stick's
 `diodes("D1", body := rail("vss"))`, a script's `diodes("guard", "D1")` and
@@ -1960,10 +1960,13 @@ keeping its drawing's clearance, its markers' space and, of a P+ diode, its
 well's ("A row of resistors is centred on the axis, ..."), and ends a run of
 rows in a well ("A passive row is outside wells, ..."); the statements' checks
 read it as a passive row of its own kind (`RowKind::Diodes`), which `clear`
-refuses as it refuses the others. `Layout.diode` draws one directly for Ledare's
-tests alone, as no layout is Python
-([proposals/layout_in_rust.md](../proposals/layout_in_rust.md), Decided 5); the
-fixtures that drew one so are diagrams (the repo owner's choice of 2026-11-24):
+refuses as it refuses the others. No block's layout draws a diode outside a row:
+`Layout.diode` went with `Layout`'s drawing API
+([proposals/layout_in_rust.md](../proposals/layout_in_rust.md), Decided 5 and
+step 1), a test's fixture whose check reads a diode's shapes writes the device
+library's drawing into its cell (Decided 5), as the conformance suite's repaired
+antenna fixture does (`passives.diode`), and the fixtures that drew one by
+`Layout.diode` are diagrams (the repo owner's choice of 2026-11-24):
 ledare/tests/passives_fixture's `diode`, `diode.stk`, and the rows of
 ledare/signoff/fixtures.py's well bias, `testdata/well_bias.stk`. Ledare's case
 family `diodes` (ledare/layout/stick/cases) holds a row of an N+ diode alone,
@@ -8182,8 +8185,8 @@ checks on the layer that its pieces stand on, so that a supply strap is wider
 than its net's tracks without a `width` statement that would widen every wire of
 the net on that layer; paired straps, found by their points' images, are as wide
 as each other; a diode, whose m1 stands on its row's windows, takes none, nor
-does a strap on a terminal alone, which draws no piece. Python's `Layout.column`
-draws its columns at the widest pad so (`_column_width`), and native placement a
+does a strap on a terminal alone, which draws no piece. `Layout.column_pitch`
+spaces columns at the widest pad so (`_column_width`), and native placement a
 row of resistors' terminals ("A row of resistors' terminals hold a via's pad
 either way"). A quarter turn lays a child's pin column across its layer's
 direction, and a pad on a layer runs as the layer does

@@ -11,7 +11,7 @@ the channels outside n-wells, as the current that a region's channels
 generate is collected by its own taps. It reads the cell flat, as the tap
 distance does (signoff/tap_distance/tap_distance.py), so that every tap
 counts: the rows' tap
-rows, resistors' taps and `substrate_tap`, its own and its children's. A
+rows and resistors' taps, its own and its children's. A
 region and a tap's contacts are layout/taps/taps.py's (`Drawing`,
 `Distances.region`); a
 channel is a finger's (`fingers.Finger.channel`), every poly over diffusion,

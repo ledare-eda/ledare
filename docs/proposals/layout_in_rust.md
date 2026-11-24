@@ -506,8 +506,15 @@ These depend on no other step, start at once, and run beside Part A.
      ([Decisions to revise](#decisions-to-revise)). Its first part is done:
      `LayoutGenerator`, the `@layout` decorator, `layout_py`, `layout_py_srcs`
      and `layout_deps` and the build's path for a layout in Python are deleted,
-     with the tests of that path, and the decisions revised; `Layout`'s own
-     drawing API remains, for the second.
+     with the tests of that path, and the decisions revised. Its second part is
+     done too: `via`, `route`, `wire`, `column`, `substrate_tap`,
+     `capacitor_unit` and `diode` are deleted with the tests of them, the
+     properties that those held of what stays tested on what stays. What remains
+     draws for tests alone: `resistors`, `capacitor` and `Devices`' `orient`,
+     `move` and `terminal` for fill_exclusion_test's mirrored capacitor, until
+     step 3's crate; and `add` and `pin`, which only layout_test and one
+     subcells_test case still draw with, for an MR that writes those tests'
+     shapes into their cells. `abut` stays, which the drawing step calls.
 
    Done when no layout is a Python generator and the port's size is a measured
    list of files and functions.

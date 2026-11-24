@@ -241,14 +241,14 @@ turning each row for its own share (a quad's rows balance each other).
 NMOS rows whose bulk is `vss`; `tap("vdd", name=...)` of well taps for the PMOS
 rows. A tap row on a ground port of the module that no transistor of the rows
 has as its bulk is a substrate tie, of the substrate's taps outside wells, which
-ties the substrate to its net as `Layout.substrate_tap` does, where no NMOS
-transistor of the module has another bulk net, which the tie would short to it
-(`checking::substrate_tie`): so a block whose transistors are all PMOS states
-its substrate's tie as a row, as the power switch's diagram does (`vss_tie`);
-any other tap row of no transistor's bulk is refused, naming the bulks. A frame
-of rows of cells or of passive rows, and no transistors, may hold tap rows, each
-such a tie, its tap spanning those rows as a tap row spans the transistors'
-diffusion: a parent's cells stand on a substrate that it may tie beside them
+ties the substrate to its net, where no NMOS transistor of the module has
+another bulk net, which the tie would short to it (`checking::substrate_tie`):
+so a block whose transistors are all PMOS states its substrate's tie as a row,
+as the power switch's diagram does (`vss_tie`); any other tap row of no
+transistor's bulk is refused, naming the bulks. A frame of rows of cells or of
+passive rows, and no transistors, may hold tap rows, each such a tie, its tap
+spanning those rows as a tap row spans the transistors' diffusion: a parent's
+cells stand on a substrate that it may tie beside them
 (proposals/done/stick_hierarchy.md, "What the placement does"), and a capacitor
 ties no substrate, where a cell without a tap has a floating substrate in its
 extracted netlist, which moved the capacitor array's DNL from 0.005 to 0.08 to
@@ -272,7 +272,7 @@ switch's tie row, above its well's taps, drew 416.1 µm² on gf180mcuD and 503.1
 µm² on sky130A, where its picture's `substrate_tap` beside the rows drew 451.6
 and 537.1, passing `finish`, DRC and LVS. *Rejected:* the tie drawn after the
 lowering, a statement that the drawing step applies, as the power switch's
-Python draws `substrate_tap` after its picture's routing (outside the IR: the
+Python drew `substrate_tap` after its picture's routing (outside the IR: the
 lowering keeps nothing off it, lands nothing on it and counts none of its area,
 and a field of `Expanded` that draws after the lowering would be a second
 channel beside the IR, which procedural layouts are to share); any tap row of no
@@ -353,19 +353,19 @@ otherwise, naming two rows. A unit turned a quarter is recorded in the cell with
 its top plate (`Cell.turned`), as a turned row of a capacitor's is, so that LVS
 compares a reference with its width and length swapped (layout_library.md, "A
 cell records each MIM capacitor and resistor that it turns a quarter, ...").
-*Rejected:* the bottom plate as terminal b, as `capacitor_unit` gives it (the
-lowering stood a via on the plate or against it, which gf180mcuD's DRC refused
-24 times, R66); a long leg whose foot is a landing the plate's space clear of
-the plate (nothing held a pad within a foot, and a via at the foot stood its pad
-within the space); a leg as short as its width on every PDK (on gf180mcuD the
-bound would end 40 nm or more short of the decks' plate, and a pad at the
-bound's space would be within the decks' plate's); a unit drawn as a capacitor
-of one multiplier, its bottom plate's cuts beside the top plate (both terminals
-on the metal above, the tracks' metal, the top metal on gf180mcuD, so a bottom
-plate's wire couldn't pass under another net's track); several names in a row of
-a capacitor's pattern (`capacitors("CC")` draws all of CC on one bottom plate,
-so a pattern of one name would mean two drawings); a unit per device in the
-schematic (the schematic would follow the layout and simulate more devices);
+*Rejected:* the bottom plate as terminal b, as `passives::capacitor_unit` gives
+it (the lowering stood a via on the plate or against it, which gf180mcuD's DRC
+refused 24 times, R66); a long leg whose foot is a landing the plate's space
+clear of the plate (nothing held a pad within a foot, and a via at the foot
+stood its pad within the space); a leg as short as its width on every PDK (on
+gf180mcuD the bound would end 40 nm or more short of the decks' plate, and a pad
+at the bound's space would be within the decks' plate's); a unit drawn as a
+capacitor of one multiplier, its bottom plate's cuts beside the top plate (both
+terminals on the metal above, the tracks' metal, the top metal on gf180mcuD, so
+a bottom plate's wire couldn't pass under another net's track); several names in
+a row of a capacitor's pattern (`capacitors("CC")` draws all of CC on one bottom
+plate, so a pattern of one name would mean two drawings); a unit per device in
+the schematic (the schematic would follow the layout and simulate more devices);
 merging the units' fill exclusions in the rows (`finish` would hold an exclusion
 that no statement gives a reason for, which DE.1 asks; a script states one over
 the units, step 3); a leg that turns with its unit (it would leave sideways,

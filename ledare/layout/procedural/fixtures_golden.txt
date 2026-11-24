@@ -1061,12 +1061,12 @@ diodes_turned.stk.star:5:5: `diodes` takes no `turned`: it takes no keywords
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == diodes_two.stk.star on gf180mcuD
-diodes_two.stk.star:4:5: diodes('D0 D1', name='guard'): it names 2 diodes; a row draws one diode, with its own tap, as Layout.diode does: put each in a row of its own
+diodes_two.stk.star:4:5: diodes('D0 D1', name='guard'): it names 2 diodes; a row draws one diode, with its own tap: put each in a row of its own
     diodes("guard", "D0 D1")
     ^^^^^^^^^^^^^^^^^^^^^^^^
 
 == diodes_two.stk.star on sky130A
-diodes_two.stk.star:4:5: diodes('D0 D1', name='guard'): it names 2 diodes; a row draws one diode, with its own tap, as Layout.diode does: put each in a row of its own
+diodes_two.stk.star:4:5: diodes('D0 D1', name='guard'): it names 2 diodes; a row draws one diode, with its own tap: put each in a row of its own
     diodes("guard", "D0 D1")
     ^^^^^^^^^^^^^^^^^^^^^^^^
 

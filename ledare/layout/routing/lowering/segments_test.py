@@ -653,6 +653,8 @@ class SegmentsTest(unittest.TestCase):
             segments=reference.graph.segments[::-1],
         )
         apply_lowering(f.layout, graph, f.pins, f.objects)
+        # Its column at the ends of the cell's lists, as `build` stands it.
+        cases.ended(f.layout, "vss", f.column)
         self.assertEqual(f.layout.finish().proto(), reference.cell.proto())
 
     def test_bend_direction_conflict_names_segment_and_pins(self) -> None:

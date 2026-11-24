@@ -49,6 +49,8 @@ class Prepared:
     layout: Layout
     pins: dict[str, Shape]
     objects: dict[str, Object]
+    # vss's column, which `ended` moves to the ends of the cell's lists.
+    column: Rect
 
 
 def _declared(count: int, gap: int, lift: int) -> Declarations:
@@ -99,6 +101,50 @@ def route(
     regions = primitives.row_regions(tech, "m2", "m3", 1, "x")
     for shape in primitives.via(tech, "m2", "m3", x, y, "vss", regions=regions):
         layout.cell.add(shape.layer, shape.rect, shape.net, cell_pb2.Shape.GENERATED)
+
+
+def column(layout: Layout, net: str, x: int, layer: str = "m3") -> Rect:
+    """A column of `net` on `layer` centred on `x` over the height of what
+    the cell holds so far, and the pin of `net` on it, written into the cell
+    as `Layout.column` drew one: as wide as the layer's least width, or the
+    pads of vias to it if they are wider, taken up to an even number of grid
+    steps. Written once the rest of the cell is drawn and before the
+    routing is lowered, which reads it as an obstacle, it stands where
+    `Layout.column` stood it wherever the lowering draws nothing above or
+    below what stood before it, as on `build`'s programs; a graph that
+    reaches past it, as some of lowered_graphs_test's do, leaves it shorter
+    than the cell, which none of those tests finishes. Its rectangle,
+    which `ended` reads."""
+    tech = layout.tech
+    wide = tech.width(layer)
+    for cut in tech.rules.cuts:
+        if cut.above == layer or layer in cut.below:
+            pad = primitives.via_pad(tech, layer, cut.name, horizontal=False)
+            wide = max(wide, pad.width)
+    wide = -(-wide // (2 * tech.grid)) * 2 * tech.grid
+    box = layout.cell.bbox
+    rect = Rect(x - wide // 2, box.y0, x - wide // 2 + wide, box.y1)
+    layout.cell.add(layer, rect, net, cell_pb2.Shape.GENERATED)
+    layout.cell.pin(net, layer, rect)
+    return rect
+
+
+def ended(layout: Layout, net: str, column: Rect, layer: str = "m3") -> None:
+    """`net`'s column at `column` on `layer`, and its pin, moved to the
+    ends of the cell's shapes and pins, where `Layout.column` drew them as
+    `finish` began, after what the lowering drew, so that the finished
+    cell's lists stand in the order that its GDS and its extracted
+    netlist's ports read, as they stood before; called once the routing is
+    lowered, before `finish`. The cell's fingerprint reads no order."""
+    cell = layout.cell
+    (shape,) = [
+        s for s in cell.shapes if (s.layer, s.net, s.rect) == (layer, net, column)
+    ]
+    cell.shapes.remove(shape)
+    cell.shapes.append(shape)
+    (pin,) = [p for p in cell.pins if (p.layer, p.net, p.rect) == (layer, net, column)]
+    cell.pins.remove(pin)
+    cell.pins.append(pin)
 
 
 def prepare(pdk: Pdk, kind: Kind, statements: Sequence[Stated] = ()) -> Prepared:
@@ -153,12 +199,12 @@ def prepare(pdk: Pdk, kind: Kind, statements: Sequence[Stated] = ()) -> Prepared
             layout.cell.add(shape.layer, shape.rect, shape.net, cell_pb2.Shape.BLOCK)
         landing = next(s for s in pads if s.layer == "m2")
         route(layout, landing, ground_x, landed)
-    layout.column("vss", ground_x, "m3")
     return Prepared(
         block,
         layout,
         {f"{name}.a": native.pins[f"{row}.{name}.a"] for name, row in rows.items()},
         {name: Object(native.row(row).envelope) for name, row in rows.items()},
+        column(layout, "vss", ground_x),
     )
 
 
@@ -227,6 +273,7 @@ def build(pdk: Pdk, kind: Kind, *, sugar: bool = False) -> Case:
     fixture = prepare(pdk, kind)
     graph = program(kind, sugar=sugar)
     drawn = apply_lowering(fixture.layout, graph, fixture.pins, fixture.objects)
+    ended(fixture.layout, "vss", fixture.column)
     return Case(fixture.block, fixture.layout.finish(), graph, drawn)
 
 
@@ -300,5 +347,5 @@ def three_vias(pdk: Pdk, *, mirrored: bool = False) -> tuple[Prepared, Graph]:
         ),
     )
     return Prepared(
-        fixture.block, layout, {**fixture.pins, **pads}, fixture.objects
+        fixture.block, layout, {**fixture.pins, **pads}, fixture.objects, fixture.column
     ), graph

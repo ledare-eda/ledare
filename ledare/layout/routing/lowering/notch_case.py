@@ -106,7 +106,6 @@ def build(pdk: Pdk) -> Case:
     box = native.row("r0").envelope
     ground_x = tech.snap_down(box.x0 - 4 * layout.column_pitch("m3"))
     segment_cases.route(layout, landing, ground_x)
-    layout.column("vss", ground_x, "m3")
     b = native.pins["r0.R0.b"]
     layout.cell.pin(b.net, b.layer, b.rect)
     # The m1 from the resistor's head up to the window on the axis, which
@@ -142,6 +141,8 @@ def build(pdk: Pdk) -> Case:
     for rail in rails:
         layout.cell.add("m3", rail, NET, cell_pb2.Shape.BLOCK)
     layout.cell.pin(NET, "m3", left)
+    # vss's column, over the height that the rest gives the cell.
+    column = segment_cases.column(layout, "vss", ground_x)
     pins = {
         "axis": Shape("m1", window, NET),
         "west": Shape("m3", left, NET),
@@ -152,4 +153,5 @@ def build(pdk: Pdk) -> Case:
     layout.state(two_cuts(("left", "right"), along="y"))
     routing = graph()
     drawn = apply_lowering(layout, routing, pins)
+    segment_cases.ended(layout, "vss", column)
     return Case(block, layout.finish(), routing, drawn, (left, right), window)

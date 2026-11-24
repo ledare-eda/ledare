@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import re
 import unittest
+from collections import Counter
 from dataclasses import replace
 from pathlib import Path
 
@@ -36,6 +37,11 @@ from ledare.schematic.schematic import Netlist, inout
 def _graph(name: str) -> Graph:
     """The graph of testdata/<name>.txtpb."""
     return graph_texts.read(Path(__file__).parent / "testdata" / f"{name}.txtpb")
+
+
+def _m3_pins(layout: Layout) -> list[Rect]:
+    """The rectangles of `layout`'s cell's pins on m3."""
+    return [p.rect for p in layout.cell.pins if p.layer == "m3"]
 
 
 class OrdersTest(unittest.TestCase):
@@ -333,6 +339,15 @@ class FreeCentreTest(unittest.TestCase):
 
 
 class BoundaryTest(unittest.TestCase):
+    def _one_added(self, before: list[Rect], after: list[Rect]) -> Rect:
+        """The one m3 pin that the lowering added, of `after`, asserting
+        that it kept each of `before`, the specimen's own, vss's column's
+        among them, and added no other."""
+        self.assertEqual(Counter(before) - Counter(after), Counter())
+        added = list((Counter(after) - Counter(before)).elements())
+        self.assertEqual(len(added), 1, added)
+        return added[0]
+
     def test_a_boundary_ends_its_wire_at_the_cells_edge(self) -> None:
         """m3 from R0's a to the top and bottom edges
         (testdata/to_the_edges.txtpb). Without a reflection, and with one of
@@ -343,9 +358,10 @@ class BoundaryTest(unittest.TestCase):
             for reflected in (False, True):
                 with self.subTest(pdk=name, reflected=reflected):
                     f = segment_cases.prepare(pdks.load(name), "bend")
-                    # The resistors and the ground column, which join the
-                    # cell when it is finished, included.
+                    # The ground column, which the specimen writes into the
+                    # cell before its routing is lowered, included.
                     before = f.layout._extent()
+                    pins_before = _m3_pins(f.layout)
                     graph = _graph("to_the_edges")
                     if reflected:
                         ends = Correspondence(
@@ -361,7 +377,7 @@ class BoundaryTest(unittest.TestCase):
                         key=lambda r: r.height,
                     )
                     self.assertEqual((column.y0, column.y1), (before.y0, before.y1))
-                    (pin,) = [p.rect for p in f.layout.cell.pins if p.layer == "m3"]
+                    pin = self._one_added(pins_before, _m3_pins(f.layout))
                     self.assertEqual(pin.y1, before.y1)
                     self.assertGreater(pin.y0, before.y0)
                     if reflected:
@@ -397,11 +413,12 @@ class BoundaryTest(unittest.TestCase):
             with self.subTest(pdk=name):
                 f = segment_cases.prepare(pdks.load(name), "bend")
                 drawn_before = f.layout._extent()
+                pins_before = _m3_pins(f.layout)
                 graph = _graph("edge_past_routing")
                 apply_lowering(f.layout, graph, f.pins, f.objects)
                 box = f.layout._extent()
                 self.assertGreater(box.y1, drawn_before.y1)
-                (pin,) = [p.rect for p in f.layout.cell.pins if p.layer == "m3"]
+                pin = self._one_added(pins_before, _m3_pins(f.layout))
                 self.assertEqual(pin.y1, box.y1)
 
     def test_a_boundarys_counterpart_is_a_boundary_on_the_mirrored_side(

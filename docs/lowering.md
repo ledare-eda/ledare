@@ -971,12 +971,6 @@ picture keeps its vias' names through more edits. The rows' contacts are no
 routing objects: a net whose contacts in the rows keep one cut, between
 diffusion and m1, is stated whole.
 
-Direct drawing draws one cut, as its author asks: `Layout.via` and
-`Layout.route` take `cuts=2` for two side by side (and `along=`, the axis that
-they stand along), and the check holds what they draw like any cut
-(decisions/layout_library.md, "Direct drawing draws one cut unless it asks for
-more, ...").
-
 ## The lowering's choices and their statements
 
 The lowering draws, of the layouts that the IR and the block's statements allow,

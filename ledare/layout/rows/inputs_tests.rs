@@ -428,10 +428,9 @@ fn a_paired_capacitor_in_its_row_is_refused_after_the_rows_source() {
         checked(&cell, &rows),
         Err(Failure::Rows(
             "a.py:7: capacitors('C1', name='c1', contacts='left'): the schematic pairs C1 with \
-             C2, but a row of a capacitor has no axis: draw paired capacitors with \
-             Layout.capacitor; capacitors('C2', name='c2', contacts='left'): the schematic \
-             pairs C2 with C1, but a row of a capacitor has no axis: draw paired capacitors \
-             with Layout.capacitor"
+             C2, but a row of a capacitor has no axis, so it mirrors no pair; \
+             capacitors('C2', name='c2', contacts='left'): the schematic pairs C2 with C1, but \
+             a row of a capacitor has no axis, so it mirrors no pair"
                 .to_string()
         ))
     );

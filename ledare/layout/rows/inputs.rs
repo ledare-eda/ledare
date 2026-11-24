@@ -456,10 +456,9 @@ pub fn check_pairs_among(
                     )
                 }
             } else if matches!(listed[k], Native::Capacitors(_)) {
-                "a row of a capacitor has no axis: draw paired capacitors with Layout.capacitor"
-                    .to_string()
+                "a row of a capacitor has no axis, so it mirrors no pair".to_string()
             } else if matches!(listed[k], Native::Diodes(_)) {
-                "a row of a diode has no axis: draw paired diodes with Layout.diode".to_string()
+                "a row of a diode has no axis, so it mirrors no pair".to_string()
             } else {
                 format!("{device} is in no row with an axis")
             };

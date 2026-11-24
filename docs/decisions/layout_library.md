@@ -80,34 +80,34 @@ shapes' own objects, as a str's identity is no one's to keep, as
 circuit as drawn, its cells' dummies added and its turned capacitors swapped
 (`dummies`), which takes circuit_pb2's messages exactly, each only as protobuf's
 serializer writes it: one whose bytes don't decode and encode back to themselves
-is refused. Then, as the model holds: `Layout`'s wiring and spacing (`route`'s
-via stacks, the clearances), which call the core through the extension until
-they move. The routing's lowering moved otherwise, once
-proposals/done/lowering.md's step 11 had made it a pure function of a request
-message (proposals/done/lowering_in_rust.md): whole, as a program that reads a
-request and writes its result, which is the way that Ledare lowers; its Rust was
-written beside the Python, held to it by a comparison of every model and result
-over every request that the blocks and Ledare's tests make, and switched to once
-they agreed, in three MRs (proposals/done/lowering_in_rust.md, Decided 02): the
-helpers that it shares with Python's other callers first, the statements'
-checks, `fingers`, `cut_connections`, `margins`, `cornered` and `straight_runs`,
-each a crate of its own, which those callers call through `_core` and the
-program links; then the callers to the program; then the Python's deletion. Its
-entry is one function of a few coarse requests, with one caller, and its modules
-pass internal values (constraints, footprints) among themselves, which a
-boundary between ported and unported stages would have converted across the
-extension, each stage a change to `_core` and a run of the suite; beside the
-Python, its duplication lasted the port alone, and the comparison held the whole
-function on every request, not a sample of a shared piece's inputs. Python's
-other value types cross the extension as they are, their data is in both
-languages, and a method of theirs is in both only as "A value type's data may be
-in both languages, ..." allows; geometry's algorithms over many rectangles
-(`regions`, `union_area`, `encloses`, ...) move with the first piece that reads
-them. Python retains block APIs, GDS writing and external-tool orchestration;
-the extension includes type stubs for its public types. *Rejected:* porting only
-the rows' placement, with the rules and geometry it shares written again in Rust
-(two implementations of shared rules, which tests of a sample of inputs don't
-hold together); the core ported beside Python and switched whole at the end, the
+is refused. Then, as the model holds: `Layout`'s spacing (the clearances), which
+calls the core through the extension until it moves. The routing's lowering
+moved otherwise, once proposals/done/lowering.md's step 11 had made it a pure
+function of a request message (proposals/done/lowering_in_rust.md): whole, as a
+program that reads a request and writes its result, which is the way that Ledare
+lowers; its Rust was written beside the Python, held to it by a comparison of
+every model and result over every request that the blocks and Ledare's tests
+make, and switched to once they agreed, in three MRs
+(proposals/done/lowering_in_rust.md, Decided 02): the helpers that it shares
+with Python's other callers first, the statements' checks, `fingers`,
+`cut_connections`, `margins`, `cornered` and `straight_runs`, each a crate of
+its own, which those callers call through `_core` and the program links; then
+the callers to the program; then the Python's deletion. Its entry is one
+function of a few coarse requests, with one caller, and its modules pass
+internal values (constraints, footprints) among themselves, which a boundary
+between ported and unported stages would have converted across the extension,
+each stage a change to `_core` and a run of the suite; beside the Python, its
+duplication lasted the port alone, and the comparison held the whole function on
+every request, not a sample of a shared piece's inputs. Python's other value
+types cross the extension as they are, their data is in both languages, and a
+method of theirs is in both only as "A value type's data may be in both
+languages, ..." allows; geometry's algorithms over many rectangles (`regions`,
+`union_area`, `encloses`, ...) move with the first piece that reads them. Python
+retains block APIs, GDS writing and external-tool orchestration; the extension
+includes type stubs for its public types. *Rejected:* porting only the rows'
+placement, with the rules and geometry it shares written again in Rust (two
+implementations of shared rules, which tests of a sample of inputs don't hold
+together); the core ported beside Python and switched whole at the end, the
 lowering aside (each piece would be in both languages for the whole port); the
 lowering in stages behind the extension (above); a subprocess for each geometry
 call (repeats setup on a fine-grained API); moving before the model stabilizes
@@ -782,9 +782,9 @@ wider-gate region 440 to 485 nm. Every drawer asks two things apart: where it
 places a shape, the drawn space (`Tech.drawn_space`); whether two shapes may
 stand where they do, the PDK's least (`Tech.space`), which the separation
 proof's legality, the shorts check, Ledare's other checks and the decks keep.
-The rows draw their metal, heads and steps at the drawn figures, direct drawing
-(`route`, `column_pitch`), the abutment margins and side by side placement at
-the drawn space, and the lowering asks it between every two nets' shapes, in its
+The rows draw their metal, heads and steps at the drawn figures, a column's
+pitch (`column_pitch`), the abutment margins and side by side placement at the
+drawn space, and the lowering asks it between every two nets' shapes, in its
 orders and its proof, as it asks a spacing statement's, and between the rooms of
 G13's end pads at its vias' cuts and other nets' shapes (routing.md, "The
 lowering keeps the room of the end pad ..."); G13's finishing pass grows lines
@@ -938,26 +938,6 @@ A test runs the primitives through each PDK's DRC and LVS over a range of sizes.
 *Rejected:* the PDKs' own layer names (block code would differ per PDK);
 glayout's convention of calling SKY130's `li` "met1", which shifts every metal
 by one.
-
-**Direct drawing draws one cut unless it asks for more, which one argument does:
-`Layout.via` and `Layout.route` take `cuts=2` and the axis they stand along (one
-cut unless asked, and two easy, decided by the user, 2026-10-31; the arguments,
-`cuts=` and `along=`, along x unless given, the author's call, pending the
-user's review).** The redundant cuts hold every connection to two cuts
-(verification.md, "The redundant cuts hold every connection to two cuts ..."),
-and the routing's lowering and the rows draw two by default; but "for direct
-drawing my expectation would be that you do it because you want full control.
-The API should make it easy to draw two cuts" (the user). So
-`Layout.via(net, x, y, bottom, top, cuts=2, along="x")` draws each cut of the
-stack as `cuts` cuts in a row about (x, y), along `along`, their pads enclosing
-them (`primitives.via`'s regions, `primitives.row_regions`), and `route` passes
-both on to the vias that it draws; the check holds what they draw like any cut,
-and a block whose direct drawing leaves a single cut either draws two so or
-states its net keeps single cuts (`single_cuts`). *Rejected:* two cuts by
-default here too (its author draws it to control every shape, which a second cut
-that the call didn't ask for would move; the user decided against it); a helper
-of its own beside each call (one more name for the same drawing, where the calls
-take their options as arguments).
 
 ## Techniques
 
@@ -1168,9 +1148,7 @@ bottom plate, not SkyWater's N/A figure. GF180MCU's option-B manual has no
 counterpart; its MIMTM.10 concerns vias from below, so its list stays empty.
 
 `spacing.plate_obstacles` projects each top plate onto those layers as
-keep-outs, without drawing metal or joining nets. `route` checks its straight
-path and doglegs, including vias, against the projections and other nets' shapes
-at their layer spacing; it fails if none fits. Only the projections apply on
+keep-outs, without drawing metal or joining nets. Only the projections apply on
 every net: a bottom plate's `space_nm` keeps unrelated metal away, and its own
 net may join it. The authored lowering proves separation or enclosure of the
 whole plate. `finish` checks explicit drawing and placed children. PDKs without
@@ -1201,47 +1179,52 @@ of a capacitor larger than DE.3 allows (more code for capacitors of 30 pF and
 more, which no block has).
 
 **Layout places resistors and capacitors like blocks.** `Layout.resistors` and
-`Layout.capacitor` return the devices drawn at the origin, as `Devices` that the
-generator moves, turns and places by their bounding boxes, as it does instances
-of blocks, and their shapes join the cell when it is finished. Each counts as
-drawn as many times as its multiplier, which `finish` checks. *Rejected:* a
+`Layout.capacitor` return the devices drawn at the origin, as `Devices` that a
+test moves and turns, as it does instances of blocks, and their shapes join the
+cell when it is finished. Each counts as drawn as many times as its multiplier,
+which `finish` checks. No block draws so: a block draws its passives in its
+diagram's or its script's rows, and these are kept for fill_exclusion_test's
+mirrored capacitor alone, a turn and a mirror that no row states, until step 3
+of proposals/layout_in_rust.md ports the fill's exclusion to Rust. *Rejected:* a
 position as an argument (the generator couldn't place a device by its size,
 which it only knows once drawn).
 
-**Blocks with passives put their pins on columns over the cell's height.**
-`Layout.column` draws a vertical wire of a net over the whole height of the
-finished cell, its pin if the net is a port, as rows do; `Layout.route` joins a
-terminal to it with a wire on the terminal's layer and vias. A capacitor's
-metals are those a parent's wires use (`m3` and `m4` on SKY130, `m4` and `m5` on
-GF180MCU), so a parent that joins the pins across a block with a capacitor must
-pass beside its plates, keeping the plates' space. *Rejected:* pins only beside
-the capacitor, where those metals are free (a parent could reach them only
-there, and the rule would be the block's alone).
+**Blocks with passives put their pins on columns over the cell's height.** A
+diagram's pin column reaches from the cell's bottom edge to its top,
+`column(net, to = ["top", "bottom"], pin = True)`, as the passives fixture's
+`diode.stk` draws its terminals', and the diagram joins each terminal to it. A
+capacitor's metals are those a parent's wires use (`m3` and `m4` on SKY130, `m4`
+and `m5` on GF180MCU), so a parent that joins the pins across a block with a
+capacitor must pass beside its plates, keeping the plates' space. *Rejected:*
+pins only beside the capacitor, where those metals are free (a parent could
+reach them only there, and the rule would be the block's alone).
 
-**Capacitor arrays place their units one at a time.** `Layout.capacitor_unit`
-draws one of a capacitor's multipliers on a bottom plate of its own, where
-`Layout.capacitor` draws them side by side on one: a common-centroid array
-spreads each capacitor's units over the array, among other capacitors' units.
-Each unit counts as one of the device's multipliers, which `finish` checks, and
-LVS merges the parallel units into the schematic's `m`. A wire on a bottom plate
-must be as wide as the via pads on it: a wider pad is a notch in the plate,
-which GF180MCU's MIMTM.1 and SKY130's capm.11 measure as other metal near the
-plate (a check with a narrower wire failed both). *Rejected:* neighbouring units
-of a capacitor on a shared bottom plate (they would differ from the others in
-their surroundings, and in a common-centroid array few units of a capacitor are
-neighbours); a device per unit in the schematic (the schematic would follow the
-layout, and simulate more devices).
+**Capacitor arrays place their units one at a time.** A row of capacitor units
+draws one of a capacitor's multipliers on a bottom plate of its own at each
+place of its pattern (`passives.capacitor_unit`; docs/layout.md, "Rows of
+capacitor units"), where a row of a capacitor draws them side by side on one: a
+common-centroid array spreads each capacitor's units over the array, among other
+capacitors' units. Each unit counts as one of the device's multipliers, which
+`finish` checks, and LVS merges the parallel units into the schematic's `m`. A
+wire on a bottom plate must be as wide as the via pads on it: a wider pad is a
+notch in the plate, which GF180MCU's MIMTM.1 and SKY130's capm.11 measure as
+other metal near the plate (a check with a narrower wire failed both).
+*Rejected:* neighbouring units of a capacitor on a shared bottom plate (they
+would differ from the others in their surroundings, and in a common-centroid
+array few units of a capacitor are neighbours); a device per unit in the
+schematic (the schematic would follow the layout, and simulate more devices).
 
 **Blocks without transistors tie their substrate with a tap.** Magic names the
 substrate of a cell without taps after a point in it (e.g. `w_n337_240#`), a
 node inside the extracted subcircuit, which floats. In the capacitor array, the
 top plate's capacitance to the substrate then reached the bottom plates through
 it: the LSB was 2.4 % heavier than its share, the DNL 0.08 to 0.10 LSB instead
-of 0.005, and the gain looked like 1. `Layout.substrate_tap` draws a p-tap,
-which names the substrate after its net, and the array has a ground port for it,
-`vss`, which no device of the schematic uses; LVS matches it as a pin.
-*Rejected:* leaving the substrate floating; tying it to ground in testbenches
-(it is a node inside the subcircuit).
+of 0.005, and the gain looked like 1. A tap row on a ground port that no
+transistor has as its bulk is a substrate tie, a p-tap (rows.md, "Taps are
+rows."), which names the substrate after its net, and the array has a ground
+port for it, `vss`, which no device of the schematic uses; LVS matches it as a
+pin. *Rejected:* leaving the substrate floating; tying it to ground in
+testbenches (it is a node inside the subcircuit).
 
 **A block states where the foundry's fill is kept out, by the resistors and
 capacitors whose area is fill-sensitive, with why; `finish` draws the PDK's fill
@@ -1363,7 +1346,7 @@ diffusion alone); a ring on every PDK (GF's deck needs none, and its PCells draw
 a strip); a diode drawn without the marker, as antenna.rst's AntennaDiode, which
 neither LVS extracts and so no circuit could name. A row of a diode draws this
 drawing among native rows (routing.md, "A row of a diode is drawn as
-`Layout.diode` draws one, ...").
+`passives::diode` draws one, ...").
 
 ## Hierarchy and pins
 
@@ -1827,12 +1810,12 @@ It is part of the circuit and its hash, so a block that declares other edges is
 another module, with a cell of its own: two parents that join one block at
 different edges get two cells, as "A module has one layout" requires. `finish`
 checks from the drawn cell that each port with an edge has a pin that reaches
-it, whoever drew the pins (a picture, a diagram, `column` or `pin`), so a block
-that draws above its rows, or a block of blocks whose port is a wire across it,
-can't declare an edge that its pins don't reach. *Rejected:* the edge in the
-layout generator, as an argument of `@layout` or a call of `Layout` (one module
-could then have two layouts, which one GDS can't hold, and a parent would ask
-the child's layout generator rather than its module); the block's parameters (a
+it, whoever drew the pins (a diagram, a script or `pin`), so a block that draws
+above its rows, or a block of blocks whose port is a wire across it, can't
+declare an edge that its pins don't reach. *Rejected:* the edge in the layout
+generator, as an argument of `@layout` or a call of `Layout` (one module could
+then have two layouts, which one GDS can't hold, and a parent would ask the
+child's layout generator rather than its module); the block's parameters (a
 sweep would vary the intent that is to bound it); the parent saying where it
 joins each instance (a block's cell is drawn once, from its own module, for
 every instance); an `Intent` in the circuit, as pairs are (a port has one edge,

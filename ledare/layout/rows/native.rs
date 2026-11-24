@@ -1288,7 +1288,7 @@ fn capacitor_row(given: &Given<'_>, declaration: &Capacitors) -> Placing<(Drawin
     Ok((drawn, rules.bottom.clone()))
 }
 
-/// A row's diode as `Layout.diode` draws one (`passives::diode`), its
+/// A row's diode as `passives::diode` draws one, its
 /// diffusion's middle on the axis, the terminal that its tap ties, its
 /// body (`passives::diode_body`), the row's rail, and its other terminal's
 /// "m1" at least a via's pad either way, as a row of resistors' terminals

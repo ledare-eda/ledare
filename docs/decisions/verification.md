@@ -5504,25 +5504,25 @@ a PDK doesn't publish).
 its report by the device that falls short, with the worst ratio that the block
 accepts where the check holds a figure.** The action (`layout_signoff`,
 ledare/signoff/main.py) reads the cells and the circuit that the layout action
-drew, flat, so that every tap counts, a resistor row's and `substrate_tap` among
-them, and writes the SignoffReport ("A sign-off report's findings are flat,
-..."): of the tap distance, each device whose diffusion is further than the
-rules allow, worst first, or the one that comes nearest, each the worst of the
-runs of its fingers (`fingers.Finger.diffusion`), which the fingers that share
-one share; of the well bias, which reads the circuit alone, each device whose
-body breaks its rule ("The well bias is held on the circuit, ..."); and, since
-8b, of the tap contacts and of the contact coverage, each region and each net's
-layer that falls short, or the nearest ("The tap contacts are held per region,
-...", "The contact coverage reads each net's runs without a cut, ..."), and of
-the redundant cuts, each net's cut layer with a connection by one cut, but those
-that the block states keep single cuts, which it lists apart ("The redundant
-cuts hold every connection to two cuts ..."), and, since 8c, of the matched
-cuts, each matched device's cut layer that the metal over it encloses by less
-than the PDK's figure ("The matched cuts hold each matched device's contacts
-..."), and, since G27 of proposals/done/pdk_rules.md, of the device sizes, which
-read the circuit alone, each device whose sizes its class doesn't allow ("A
-device's sizes are held to what its class allows, ..."). Its program is
-Ledare's, the same for every block, with every PDK's descriptor, as DRC's
+drew, flat, so that every tap counts, a resistor row's and a substrate tie's
+among them, and writes the SignoffReport ("A sign-off report's findings are
+flat, ..."): of the tap distance, each device whose diffusion is further than
+the rules allow, worst first, or the one that comes nearest, each the worst of
+the runs of its fingers (`fingers.Finger.diffusion`), which the fingers that
+share one share; of the well bias, which reads the circuit alone, each device
+whose body breaks its rule ("The well bias is held on the circuit, ..."); and,
+since 8b, of the tap contacts and of the contact coverage, each region and each
+net's layer that falls short, or the nearest ("The tap contacts are held per
+region, ...", "The contact coverage reads each net's runs without a cut, ..."),
+and of the redundant cuts, each net's cut layer with a connection by one cut,
+but those that the block states keep single cuts, which it lists apart ("The
+redundant cuts hold every connection to two cuts ..."), and, since 8c, of the
+matched cuts, each matched device's cut layer that the metal over it encloses by
+less than the PDK's figure ("The matched cuts hold each matched device's
+contacts ..."), and, since G27 of proposals/done/pdk_rules.md, of the device
+sizes, which read the circuit alone, each device whose sizes its class doesn't
+allow ("A device's sizes are held to what its class allows, ..."). Its program
+is Ledare's, the same for every block, with every PDK's descriptor, as DRC's
 package runner carries every PDK's configuration; it holds no judging code, not
 the catalogue that the DRC test judges by: signoff/report.py and
 signoff/catalogue.py both find the hazards through a library of their own,
@@ -5887,10 +5887,8 @@ framework can still allow single vias for space constrained blocks, if you use
 an opt-out and a suitable technique/routing annotation." So the lowering and the
 rows' gate heads draw two cuts by default (routing.md, "The lowering makes room
 for a second cut at every via ..."; rows.md, "A gate's head holds two cuts at
-least, ..."), a block's direct drawing as its author draws it
-(layout_library.md, "Direct drawing draws one cut unless it asks for more,
-..."), and the statement is the opt-out, made in the open where space or a spec
-forbids the second cut (lowering.md, "Single cuts").
+least, ..."), and the statement is the opt-out, made in the open where space or
+a spec forbids the second cut (lowering.md, "Single cuts").
 ledare/signoff/redundant_cuts/redundant_cuts.py, in the sign-off checks' action,
 reads the cell flat:
 

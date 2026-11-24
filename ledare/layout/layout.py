@@ -23,13 +23,11 @@ draws at the level that suits the block:
   child_cells.py), placed as near as the rules between their shapes allow;
   a test's fixture may place one by the cell's own `Cell.place`.
 * `resistors` and `capacitor`: the schematic's PDK resistors and MIM
-  capacitors (see ledare/layout/devices/passives.py), placed with the
-  result's `move`, `orient` or `place`, or a capacitor a unit at a time with
-  `capacitor_unit`; `column` for a port's pin over the height of the cell,
-  and `route` and `wire` to join terminals to it.
-* `add`, `via` and `pin`: shapes on the PDK's layers, by Ledare's layer
-  names, for anything else; `substrate_tap` for blocks without
-  transistors.
+  capacitors drawn directly (see ledare/layout/devices/passives.py), placed
+  with the result's `move` or `orient`, kept for one test's
+  mirrored capacitor until the fill's exclusion is ported (below).
+* `add` and `pin`: shapes on the PDK's layers, by Ledare's layer names, and
+  ports' pins, for what a test draws itself.
 * `exclude_fill`: that the area of some of the schematic's resistors,
   capacitors or blocks is fill-sensitive, with why, over which `finish`
   keeps the foundry's fill out (see ledare/layout/fill/fill_exclusion.py),
@@ -176,9 +174,6 @@ from ledare.layout.rows.native import (
     frame,
     resistors,
 )
-from ledare.layout.spacing import Obstacle as _Obstacle
-from ledare.layout.spacing import obstacles_of as _obstacles
-from ledare.layout.spacing import plate_obstacles as _plate_obstacles
 from ledare.layout.spacing import plate_problems as _plate_problems
 from ledare.layout.spacing import wide_stub_problems as _wide_stub_problems
 from ledare.layout.statements import by_path
@@ -1338,14 +1333,11 @@ class Layout:
         # which `finish` names and reports in the cell.
         self._dummies: list[circuit_pb2.Mosfet] = []
         # Resistors and capacitors, added to the cell where they are when
-        # it is finished, and columns: (net, layer, x, width).
+        # it is finished.
         self._devices: list[Devices] = []
-        self._columns: list[tuple[str, str, int, int]] = []
         # The areas that the block states fill-sensitive (`exclude_fill`),
         # over which `finish` draws the PDK's fill exclusions.
         self._fill_exclusions: list[fill_exclusion.FillExclusion] = []
-        # Capacitors drawn a unit at a time (capacitor_unit).
-        self._unit_capacitors: set[str] = set()
         # Wires that authored routing ended at the cell's edge (a routing
         # Boundary, a picture's arrow), as drawn: (name, side, shape), which
         # `finish` checks still reach it.
@@ -1509,8 +1501,8 @@ class Layout:
         least a via's pad either way. A capacitor row draws the schematic's
         MIM capacitor that it names as `capacitor` does, its top plates
         centred on the axis, and a row of capacitor units a unit of the
-        capacitor named at each place of its pattern, as `capacitor_unit`
-        does, with a leg of its bottom plate's metal, whose foot is its
+        capacitor named at each place of its pattern, as
+        `passives.capacitor_unit` draws one, with a leg of its bottom plate's metal, whose foot is its
         terminal b (see docs/layout.md, "Rows of capacitor units"). A tap
         row on a ground port among passive rows or rows of cells alone ties
         the substrate. A row of cells places the schematic's
@@ -1897,7 +1889,6 @@ class Layout:
             len(cell.pins),
             len(cell.instances),
             len(self._devices),
-            len(self._columns),
         )
 
     def _widened(self, gaps: Sequence[int], apart: Sequence[int] = ()) -> NativeRows:
@@ -2325,6 +2316,13 @@ class Layout:
 
     # --- Resistors and capacitors -----------------------------------------
 
+    # `resistors`, `capacitor` and `Devices` draw passives directly, which no
+    # block does, as a block draws them in its diagram's or its script's rows.
+    # They are kept for fill_exclusion_test's mirrored capacitor alone
+    # (`_drawn_mirrored`), a turn and a mirror that no row states, until step
+    # 3 of proposals/layout_in_rust.md ports the fill's exclusion to Rust,
+    # whose tests build that capacitor themselves.
+
     def resistors(self, *names: str, flipped: Collection[str] = ()) -> Devices:
         """Draws schematic resistors `names` side by side, left to right,
         upright, each multiplier a strip of its own, with their terminals a
@@ -2333,7 +2331,7 @@ class Layout:
         is their body terminal. They must be of one size, as matched
         resistors are, and share their body net, which the tap makes the
         substrate's. Returns them at the origin; move them with the
-        result's `move`, `orient` or `place`.
+        result's `move` or `orient`.
         """
         repeated = sorted({name for name in names if names.count(name) > 1})
         if repeated:
@@ -2364,63 +2362,13 @@ class Layout:
         bottom plate. Its width is along x, as Magic extracts it; turned a
         quarter (`orient`), the cell records it so (`Cell.turned`), and LVS
         compares it with its width and length swapped. Returns it at the
-        origin; move it with the result's `move`, `orient` or `place`.
+        origin; move it with the result's `move` or `orient`.
         """
         device = self._device(name, "pdk_capacitor")
         try:
             drawing = passives.capacitor(
                 self.tech, name, device.pdk_capacitor, contacts
             )
-        except passives.PassivesError as error:
-            raise LayoutError(f"{self.schematic.name}: {error}") from error
-        return self._add_devices(drawing, [device])
-
-    def capacitor_unit(self, name: str) -> Devices:
-        """Draws one of MIM capacitor `name`'s multipliers on a bottom plate
-        of its own (see `passives.capacitor_unit`), for arrays that place
-        their units one by one, such as common-centroid ones. Each call
-        draws one more unit, and counts as one of the device's multipliers.
-        Terminal a is over the top plate, on the metal above the bottom
-        plate, and terminal b is the bottom plate, on its metal. Returns it
-        at the origin (the top plate's lower left corner); move it with the
-        result's `move` or `place`.
-        """
-        if name in self._drawn and name not in self._unit_capacitors:
-            raise LayoutError(f"{name} is drawn more than once")
-        device = next(
-            (d for d in self.schematic.module.netlist.devices if d.name == name),
-            None,
-        )
-        if device is None:
-            raise LayoutError(f"{self.schematic.name} has no device {name}")
-        if device.WhichOneof("kind") != "pdk_capacitor":
-            raise LayoutError(f"{name} is not a pdk capacitor")
-        drawn = self._drawn.get(name, 0)
-        if drawn == device.pdk_capacitor.multiplier:
-            raise LayoutError(f"{name} has only {drawn} units")
-        try:
-            drawing = passives.capacitor_unit(self.tech, name, device.pdk_capacitor)
-        except passives.PassivesError as error:
-            raise LayoutError(f"{self.schematic.name}: {error}") from error
-        self._unit_capacitors.add(name)
-        self._drawn[name] = drawn + 1
-        placed = Devices(drawing, self.cell)
-        self._devices.append(placed)
-        return placed
-
-    def diode(self, name: str) -> Devices:
-        """Draws schematic diode `name` (see `passives.diode`): its
-        diffusion, its width along x and its length along y, the terminal
-        on "m1" over its contacts; and below it a tap of the other implant,
-        whose rail on "m1" is the terminal of the substrate or the n-well
-        under it, a for a diode of N+ diffusion in the substrate, c for one
-        of P+ diffusion in an n-well. Returns it at the origin (the
-        diffusion's lower left corner); move it with the result's `move`,
-        `orient` or `place`.
-        """
-        device = self._device(name, "pdk_diode")
-        try:
-            drawing = passives.diode(self.tech, name, device.pdk_diode)
         except passives.PassivesError as error:
             raise LayoutError(f"{self.schematic.name}: {error}") from error
         return self._add_devices(drawing, [device])
@@ -2582,24 +2530,18 @@ class Layout:
             tuple(cell.pins),
             tuple((i.name, i.transform) for i in cell.instances),
             tuple((d, d.transform) for d in self._devices),
-            tuple(self._columns),
         )
 
     def _drawn_shapes(self) -> list[Shape]:
         """Every shape drawn so far, where it is, with nets named as in this
-        cell: the cell's, the placed blocks', the resistors' and capacitors'
-        (which join the cell when it is finished), and the columns', over
-        the height drawn so far. `_drawing` holds what this and `_extent`
-        read, so that `apply` finds a snapshot's state changed: read anything
-        more here, and add it there."""
+        cell: the cell's, the placed blocks', and the resistors' and
+        capacitors' (which join the cell when it is finished). `_drawing`
+        holds what this and `_extent` read, so that `apply` finds a
+        snapshot's state changed: read anything more here, and add it
+        there."""
         shapes = list(_flat(self.cell, self.schematic, "", {}))
         for devices in self._devices:
             shapes += devices.shapes
-        if self._columns:
-            box = self._extent()
-            for net, layer, x, wide in self._columns:
-                rect = Rect(x - wide // 2, box.y0, x - wide // 2 + wide, box.y1)
-                shapes.append(Shape(layer, rect, net))
         return shapes
 
     def _held(self, box: Rect) -> Rect:
@@ -2608,16 +2550,13 @@ class Layout:
         return Rect.bounding([box, *self._reserved_pads])
 
     def _extent(self) -> Rect:
-        """The bounding box of everything drawn so far, columns included."""
+        """The bounding box of everything drawn so far."""
         cell = self.cell
         rects = [cell.bbox] if cell.shapes or cell.instances or cell.pins else []
         rects += [devices.bbox for devices in self._devices]
         if not rects:
             raise LayoutError(f"{self.schematic.name} has nothing drawn yet")
-        box = Rect.bounding(rects)
-        for _, _, x, wide in self._columns:
-            box = box.union(Rect(x - wide // 2, box.y0, x - wide // 2 + wide, box.y1))
-        return box
+        return Rect.bounding(rects)
 
     # --- Shapes ------------------------------------------------------------
 
@@ -2661,51 +2600,6 @@ class Layout:
             scope=scope,
         )
 
-    def wire(
-        self, net: str, layer: str, *points: tuple[int, int], width: int | None = None
-    ) -> None:
-        """A wire of `net` on `layer` through `points`, each step from one to
-        the next horizontal or vertical, `width` wide (by default the
-        layer's minimum). It reaches half its width past its ends, so that
-        its corners are square and its ends cover the points."""
-        if len(points) < 2:
-            raise LayoutError("a wire needs at least two points")
-        wide = self.tech.width(layer) if width is None else width
-        # An even number of grid steps, so that it is centred on the points.
-        wide = -(-wide // (2 * self.tech.grid)) * 2 * self.tech.grid
-        for (x0, y0), (x1, y1) in zip(points, points[1:]):
-            if x0 != x1 and y0 != y1:
-                raise LayoutError(
-                    f"wire of {net} from ({x0}, {y0}) to ({x1}, {y1}) is not "
-                    "horizontal or vertical"
-                )
-            half = wide // 2
-            self._add_generated(
-                layer,
-                Rect(
-                    min(x0, x1) - half,
-                    min(y0, y1) - half,
-                    max(x0, x1) + half,
-                    max(y0, y1) + half,
-                ),
-                net,
-            )
-
-    def column(
-        self, net: str, x: int, layer: str = "m3", width: int | None = None
-    ) -> None:
-        """A vertical wire of `net` on `layer` centred on x, over the whole
-        height of the finished cell, and the pin of `net` if it is a port:
-        what rows draw for their ports, so that a block placing this one can
-        reach it anywhere along it. `width` defaults to the layer's minimum,
-        or the width of vias' pads on it if they are wider.
-        """
-        if net not in self.schematic.module.netlist.nets:
-            raise LayoutError(f"{self.schematic.name} has no net {net!r}")
-        wide = self._column_width(layer) if width is None else width
-        wide = -(-wide // (2 * self.tech.grid)) * 2 * self.tech.grid
-        self._columns.append((net, layer, x, wide))
-
     def column_pitch(self, layer: str = "m3") -> int:
         """The least distance between the centres of columns on `layer` of
         the default width."""
@@ -2722,277 +2616,13 @@ class Layout:
                 width = max(width, pad.width)
         return -(-width // (2 * self.tech.grid)) * 2 * self.tech.grid
 
-    def route(
-        self,
-        net: str,
-        start: Shape,
-        x: int,
-        layer: str = "m3",
-        *,
-        cuts: int = 1,
-        along: str | None = None,
-    ) -> None:
-        """Joins `start`, a shape of `net` (e.g. a device's terminal), to a
-        column of `net` at x on `layer`: a wire on the shape's layer from its
-        centre straight across to x, and vias there to `layer`, each cut
-        `cuts` cuts in a row along `along` (`via`). Where the descriptor's
-        restricted layers keep a capacitor's top plate from straddling
-        them, it tries a dogleg below or above instead. The wires and vias
-        keep other nets' layer spacing too, or LayoutError says none fits."""
-        axis = _cut_axis(cuts, along)
-        if start.net != net:
-            raise LayoutError(f"{start.layer} {start.rect} is {start.net}, not {net}")
-        if layer == start.layer and start.rect.x0 <= x <= start.rect.x1:
-            return
-        y = self.tech.snap_down(start.rect.cy)
-        original_y = y
-        start_x = self.tech.snap_down(start.rect.cx)
-        if any(c.no_straddle for c in self.tech.rules.capacitors):
-            drawn = self._drawn_shapes()
-            if _plate_obstacles(self.tech, drawn):
-                keepouts = [
-                    o
-                    for o in _obstacles(self.tech, drawn)
-                    if o.plate or o.shape.net != net
-                ]
-                y = self._route_y(net, start, x, layer, cuts, axis, keepouts)
-        if y != original_y:
-            self.wire(net, start.layer, (start_x, original_y), (start_x, y))
-        if y != original_y or not start.rect.x0 <= x <= start.rect.x1:
-            self.wire(net, start.layer, (start_x, y), (x, y))
-        conductors = self.tech.conductors
-        low, high = sorted((start.layer, layer), key=conductors.index)
-        if low != high:
-            self.via(net, x, y, low, high, cuts=cuts, along=axis if cuts > 1 else None)
-
-    def _route_y(
-        self,
-        net: str,
-        start: Shape,
-        x: int,
-        layer: str,
-        cuts: int,
-        axis: str,
-        keepouts: Sequence[_Obstacle],
-    ) -> int:
-        """The nearest height where the wire and vias respect the plate
-        projections and other nets' spacing. Try straight across first,
-        then the obstacles' edges above and below; fail if none fits."""
-        tech = self.tech
-        sx, sy = tech.snap_down(start.rect.cx), tech.snap_down(start.rect.cy)
-        half = -(-tech.width(start.layer) // (2 * tech.grid)) * tech.grid
-        low, high = sorted((start.layer, layer), key=tech.conductors.index)
-        pads = (
-            primitives.via(
-                tech,
-                low,
-                high,
-                x,
-                0,
-                net,
-                regions=primitives.row_regions(tech, low, high, cuts, axis),
-            )
-            if low != high
-            else []
-        )
-        moving = list(pads)
-        moving.append(
-            Shape(
-                start.layer,
-                Rect(min(sx, x) - half, -half, max(sx, x) + half, half),
-                net,
-            )
-        )
-        space = tech.drawn_space(start.layer)
-        candidates = {
-            sy,
-            tech.snap_down(start.rect.y0 - space - half),
-            tech.snap_up(start.rect.y1 + space + half),
-        }
-        for obstacle in keepouts:
-            for shape in moving:
-                if shape.layer == obstacle.shape.layer:
-                    candidates.update(
-                        (
-                            tech.snap_down(
-                                obstacle.shape.rect.y0 - obstacle.space - shape.rect.y1
-                            ),
-                            tech.snap_up(
-                                obstacle.shape.rect.y1 + obstacle.space - shape.rect.y0
-                            ),
-                        )
-                    )
-        blocked: tuple[Shape, _Obstacle] | None = None
-        for y in sorted(candidates, key=lambda y: (abs(y - sy), y)):
-            # A narrow dogleg must not leave a sub-spacing notch along
-            # the rest of a wider terminal's facing edge.
-            if (
-                0 < start.rect.y0 - y - half < space
-                or 0 < y - half - start.rect.y1 < space
-            ):
-                continue
-            shapes = [Shape(s.layer, s.rect.moved(0, y), net) for s in moving]
-            if y != sy:
-                shapes.append(
-                    Shape(
-                        start.layer,
-                        Rect(
-                            sx - half, min(sy, y) - half, sx + half, max(sy, y) + half
-                        ),
-                        net,
-                    )
-                )
-            trial = _obstacles(tech, shapes)
-            blocked = next(
-                (
-                    (a.shape, o)
-                    for o in keepouts
-                    for a in trial
-                    if o.shape.layer == a.shape.layer
-                    and not o.clears(a.shape.rect, a.space)
-                ),
-                None,
-            )
-            if blocked is None:
-                return y
-        assert blocked is not None
-        shape, obstacle = blocked
-        why = (
-            "an edge under a MIM top plate"
-            if obstacle.plate
-            else f"{obstacle.shape.net}'s {obstacle.shape.layer} {obstacle.shape.rect} "
-            f"within {obstacle.space / 1000:g} um"
-        )
-        raise LayoutError(
-            f"no route of {net} from {start.layer} {start.rect} to {layer} "
-            f"at x = {x / 1000:g} um: {shape.layer} {shape.rect} has {why}; "
-            "change the path or layer"
-        )
-
-    def via(
-        self,
-        net: str,
-        x: int,
-        y: int,
-        bottom: str,
-        top: str,
-        horizontal: Mapping[str, bool] | None = None,
-        landed: Collection[str] = (),
-        *,
-        cuts: int = 1,
-        along: str | Mapping[str, str] | None = None,
-    ) -> None:
-        """A stack of vias at (x, y) from conductor `bottom` up to `top`, with
-        their pads. `horizontal` says, by conductor, whether a pad's long
-        side runs along x (by default along y on "m1", "m3", ...); pads on
-        the conductors in `landed` are on wires of the net, so they needn't
-        have the metal's minimum area themselves. Each cut is `cuts` cuts in
-        a row about (x, y), along `along`, "x" or "y", along x unless given:
-        one unless the call asks for more, as direct drawing draws what its
-        author asks, which the redundant cuts' check holds
-        (decisions/layout_library.md, "Direct drawing draws one cut unless
-        it asks for more, ..."). A LayoutError for fewer than one cut, an
-        axis with one cut, or another axis.
-
-        `along` may instead map the names of the stack's cuts to their
-        axes, `{"via1": "x", "via2": "y"}`, a cut that it leaves out along
-        x, for a stack whose rows run different ways, as a via from a rail
-        to a column does. Then each row of two or more cuts stands within
-        the cell's box as drawn so far: where its region (the pads that
-        hold it, `primitives.row_regions`) would cross an edge of the box,
-        it moves in, along x or along y, until it meets that edge, which
-        keeps a via at a rail's end within the cell; one cut, a region
-        larger than the box, or a cell with nothing drawn yet, stays at
-        (x, y). A LayoutError for a mapping that names a cut that isn't
-        in the stack."""
-        try:
-            stack = self.tech.stack(bottom, top)
-        except TechError as error:
-            raise LayoutError(str(error)) from error
-        if isinstance(along, Mapping):
-            unknown = set(along) - {cut.name for cut in stack}
-            if unknown:
-                raise LayoutError(f"no cut in this via stack is {sorted(unknown)}")
-            axes = {cut.name: _cut_axis(cuts, along.get(cut.name)) for cut in stack}
-            regions = (
-                {
-                    cut.name: primitives.row_regions(
-                        self.tech, bottom, top, cuts, axes[cut.name]
-                    )[cut.name]
-                    for cut in stack
-                }
-                if cuts > 1
-                else {}
-            )
-            try:
-                box = self.cell.bbox
-            except CellError:
-                box = None
-            centers = (
-                {
-                    cut.name: (
-                        min(max(x, box.x0 - region.x0), box.x1 - region.x1)
-                        if box is not None and box.width >= region.width
-                        else x,
-                        min(max(y, box.y0 - region.y0), box.y1 - region.y1)
-                        if box is not None and box.height >= region.height
-                        else y,
-                    )
-                    for cut in stack
-                    for region in (regions[cut.name],)
-                }
-                if cuts > 1
-                else {cut.name: (x, y) for cut in stack}
-            )
-        else:
-            axis = _cut_axis(cuts, along)
-            regions = primitives.row_regions(self.tech, bottom, top, cuts, axis)
-            centers = None
-        try:
-            shapes = primitives.via(
-                self.tech,
-                bottom,
-                top,
-                x,
-                y,
-                net,
-                None if horizontal is None else dict(horizontal),
-                landed,
-                regions=regions,
-                centers=centers,
-            )
-        except TechError as error:
-            raise LayoutError(str(error)) from error
-        for shape in shapes:
-            self._add_generated(shape.layer, shape.rect, shape.net)
-
-    def substrate_tap(self, net: str, x0: int, x1: int, y: int) -> Shape:
-        """Draws a substrate tap from x0 to x1, its bottom at y, which ties
-        the substrate to `net`. A block without transistors, such as a
-        capacitor array, needs one: otherwise its substrate is a net of its
-        own, and extraction leaves its capacitance to the substrate
-        floating. Returns its rail on "m1", to route to."""
-        if net not in self.schematic.module.netlist.nets:
-            raise LayoutError(f"{self.schematic.name} has no net {net!r}")
-        try:
-            row = mos.tap_row(self.tech, "ptap", net, x0, x1)
-            implant = row.active.grown(self.tech.enclosure("pplus", "tap").sides)
-            implant = primitives.at_least(self.tech, "pplus", implant)
-        except TechError as error:
-            raise LayoutError(str(error)) from error
-        dy = y - min(row.bottom, implant.y0)
-        for shape in [*row.shapes, Shape("pplus", implant)]:
-            self._add_generated(shape.layer, shape.rect.moved(0, dy), shape.net)
-        assert row.rail is not None
-        return Shape("m1", row.rail.moved(0, dy), net)
-
     def exclude_fill(self, *members: str, why: str) -> None:
         """States that the area of `members` is fill-sensitive, for `why`,
         the necessity that a PDK asks for before its fill is kept out: an
         array whose parasitics or matching fill would change, or a large
         area without diffusion that would otherwise break a rule that fill
         meets. A member is a resistor or capacitor of the schematic, drawn
-        by `resistors`, `capacitor`, `capacitor_unit` or a passive row, with
+        by a passive row (or by `resistors` or `capacitor`, for one test), with
         every device that the same call or row draws, or a block that a row
         of cells places, whose own layout states its areas: a block is filled on
         its own (decisions/layout_library.md, "A block carries its own fill,
@@ -3144,8 +2774,7 @@ class Layout:
                 parts = [(names, rect) for names, rect in drawn if member in names]
                 if not parts:
                     problems.append(
-                        f"{statement}: {member} isn't drawn by resistors, capacitor, "
-                        "capacitor_unit or a passive row"
+                        f"{statement}: {member} isn't drawn by a passive row"
                     )
                 for names, rect in parts:
                     others = sorted(names - set(statement.members))
@@ -3368,13 +2997,6 @@ class Layout:
                 self.cell.add(
                     shape.layer, shape.rect, shape.net, cell_pb2.Shape.GENERATED
                 )
-        if self._columns:
-            box = self.cell.bbox
-            for net, layer, x, wide in self._columns:
-                rect = Rect(x - wide // 2, box.y0, x - wide // 2 + wide, box.y1)
-                self.cell.add(layer, rect, net, cell_pb2.Shape.GENERATED)
-                if net in self._ports:
-                    self.cell.pin(net, layer, rect)
         # The fill exclusions over the stated areas, where every member is
         # placed, before G13, which reads none of them.
         areas, problems = self._excluded_areas()
@@ -4615,12 +4237,13 @@ def _matched_nets(device: circuit_pb2.Device) -> tuple[str, ...]:
 
 
 class Devices:
-    """Resistors, capacitors or diodes of the schematic as drawn, where they
-    are.
+    """Resistors or capacitors of the schematic as drawn, where they are
+    (`Layout.resistors`, `Layout.capacitor`), kept for fill_exclusion_test's
+    mirrored capacitor alone, as those are.
 
-    Move them with `move`, `orient` or `place` until the layout is finished,
-    which adds their shapes to the cell; `terminal` gives the shape of a
-    terminal where it is, to route to.
+    Move them with `move` or `orient` until the layout is finished, which
+    adds their shapes to the cell; `terminal` gives the shape of a terminal
+    where it is.
     """
 
     def __init__(self, drawing: passives.Drawing, cell: Cell) -> None:
@@ -4650,36 +4273,9 @@ class Devices:
         self.transform = Transform(t.x, t.y, rotation, mirror)
         return self
 
-    def place(
-        self,
-        *,
-        left: int | None = None,
-        right: int | None = None,
-        bottom: int | None = None,
-        top: int | None = None,
-    ) -> Devices:
-        """Moves the devices so that their bounding box's edges are where
-        given."""
-        box = self.bbox
-        dx = dy = 0
-        if left is not None:
-            dx = left - box.x0
-        elif right is not None:
-            dx = right - box.x1
-        if bottom is not None:
-            dy = bottom - box.y0
-        elif top is not None:
-            dy = top - box.y1
-        return self.move(dx, dy)
-
     @property
     def bbox(self) -> Rect:
         return self.transform.rect(self.drawing.bbox)
-
-    @property
-    def clearance(self) -> int:
-        """How far other devices' shapes must stay from the bounding box."""
-        return self.drawing.clearance
 
     @property
     def shapes(self) -> list[Shape]:
@@ -4933,21 +4529,6 @@ def _flat_by_instance(cell: Cell, block: Block) -> list[tuple[str, Shape]]:
         ):
             found.append((instance.name, shape.transformed(instance.transform)))
     return found
-
-
-def _cut_axis(cuts: int, along: str | None) -> str:
-    """The axis along which `cuts` cuts of a direct drawing's via stand,
-    `along` or x: a LayoutError for fewer than one cut, an axis given with
-    one cut, which has none, or an axis that is neither x nor y."""
-    if isinstance(cuts, bool) or not isinstance(cuts, int) or cuts < 1:
-        raise LayoutError(f"cuts={cuts!r}: draw one cut or more")
-    if along is not None and cuts < 2:
-        raise LayoutError(f"along={along!r} stands cuts in a row: give cuts=2 or more")
-    if along is None:
-        return "x"
-    if along not in ("x", "y"):
-        raise LayoutError(f"along={along!r}: cuts stand along x or y")
-    return along
 
 
 def parameters_single_cuts(params: Message) -> tuple[SingleCuts, ...]:
