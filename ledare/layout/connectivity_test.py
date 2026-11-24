@@ -491,6 +491,151 @@ class ExactTypesTest(unittest.TestCase):
                     call()
                 self.assertIn(words, str(raised.exception))
 
+    def test_the_facing_gaps_take_shapes_and_refuse_as_the_python_did(self) -> None:
+        """`notch_sites`, `narrow` and `unspaced` take a list or a tuple of
+        `Shape`s, `metal` read first, and refuse as the Python did, in its
+        words, past the 32 bits that KLayout read the corners in and the 64
+        bits of a `Rect`."""
+        sky = Tech(pdk_lib.load("sky130A"))
+        wire = _m1("a", 0, 0, 500, 300)
+        pin = Pin("a", "m1", Rect(0, 0, 100, 100))
+        sliver = _m1("a", -(2**63), 0, -(2**63) + 100, 800)
+        refused: list[tuple[type[Exception], str, Callable[[], object]]] = [
+            (
+                TypeError,
+                "shapes must be Shapes, not Pin",
+                lambda: notch_sites(cast(Any, [wire, pin]), sky),
+            ),
+            (
+                TypeError,
+                "metal must be Shapes, not tuple",
+                lambda: narrow(cast(Any, [pin]), cast(Any, [()]), sky),
+            ),
+            (
+                TypeError,
+                "metal must be Shapes, not Pin",
+                lambda: unspaced(cast(Any, [pin]), cast(Any, [pin]), sky),
+            ),
+            (
+                TypeError,
+                "shapes must be a list or a tuple of Shapes, not generator",
+                lambda: notch_sites(cast(Any, (s for s in [wire])), sky),
+            ),
+            (
+                TypeError,
+                "metal must be a list or a tuple of Shapes, not generator",
+                lambda: narrow([wire], cast(Any, (s for s in [wire])), sky),
+            ),
+            (
+                TypeError,
+                "shapes must be a list or a tuple of Shapes, not generator",
+                lambda: narrow(cast(Any, (s for s in [wire])), [wire], sky),
+            ),
+            (
+                TypeError,
+                "metal must be a list or a tuple of Shapes, not dict_values",
+                lambda: unspaced([wire], cast(Any, {0: wire}.values()), sky),
+            ),
+            (
+                TypeError,
+                "shapes must be a list or a tuple of Shapes, not set",
+                lambda: unspaced(cast(Any, {wire}), [wire], sky),
+            ),
+            (
+                TypeError,
+                "Value out of range: 2147483648, max value is 2147483647 for argument "
+                "#3 ('right') in Box.__init__",
+                lambda: notches([_m1("a", 0, 0, 2**31, 300)], sky),
+            ),
+            (
+                OverflowError,
+                "-9223372036854775848: an edge past the 64 bits that a Rect holds",
+                lambda: narrow([sliver], [sliver], sky),
+            ),
+            (
+                OverflowError,
+                "a coordinate past the 64 bits that a Rect or a Transform holds",
+                lambda: notches([_m1("a", 2**63 - 101, 0, 2**63 - 1, 300)], sky),
+            ),
+        ]
+        for error, words, call in refused:
+            with self.subTest(words=words):
+                with self.assertRaises(error) as raised:
+                    call()
+                self.assertEqual(str(raised.exception), words)
+
+    def test_among_and_least_are_asked_as_the_python_asked_them(self) -> None:
+        """`among` by `in`, of each shape of a net as it is met, and
+        `least` by its truth and its call, of each pair that doesn't touch on
+        a layer with a relaxed space, before its distance is measured; an
+        error of either is raised as it is. Each is given equal strs, not
+        the shapes' own."""
+        sky = Tech(pdk_lib.load("sky130A"))
+        below, above = _m1("a", 0, 0, 300, 300), _m1("a", 100, 400, 200, 700)
+        diagonal = [_m1("b", 1000, 0, 1300, 300), _m1("b", 1380, 380, 1700, 700)]
+        asked: list[object] = []
+
+        class Among:
+            def __contains__(self, pair: object) -> bool:
+                asked.append(pair)
+                return pair == ("m1", "b")
+
+        (site,) = notch_sites([below, above, *diagonal], sky, among=cast(Any, Among()))
+        self.assertEqual(site.net, "b")
+        self.assertEqual(asked, [("m1", "a"), ("m1", "a"), ("m1", "b"), ("m1", "b")])
+        # A site gives back the shapes themselves.
+        (gap,) = notch_sites([below, above], sky)
+        self.assertIs(gap.shapes[0], below)
+        self.assertIs(gap.shapes[1], above)
+
+        gf = Tech(pdk_lib.load("gf180mcuD"))
+        a = Shape("m2", Rect(0, 0, 1000, 280), "a")
+        near = Shape("m2", Rect(0, 580, 1000, 860), "b")
+        questions: list[tuple[str, str, str]] = []
+
+        def least(x: str, y: str, layer: str) -> object:
+            questions.append((x, y, layer))
+            return 0
+
+        self.assertEqual(len(unspaced([a], [a, near], gf, cast(Any, least))), 1)
+        self.assertEqual(questions, [("a", "b", "m2")])
+        # Of a pair 0.4 um apart too, past the relaxed space, 0.31 um, but
+        # in a square near: before its distance is measured, as the Python
+        # asked it.
+        questions.clear()
+        far = Shape("m2", Rect(0, 680, 1000, 960), "b")
+        self.assertEqual(unspaced([a], [a, far], gf, cast(Any, least)), [])
+        self.assertEqual(questions, [("a", "b", "m2")])
+
+        class Falsy:
+            calls = 0
+
+            def __bool__(self) -> bool:
+                return False
+
+            def __call__(self, *_: object) -> bool:
+                Falsy.calls += 1
+                return True
+
+        self.assertEqual(len(unspaced([a], [a, near], gf, cast(Any, Falsy()))), 1)
+        self.assertEqual(Falsy.calls, 0)
+
+        def refusing(*_: object) -> bool:
+            raise LookupError("asked")
+
+        with self.assertRaisesRegex(LookupError, "asked"):
+            unspaced([a], [a, near], gf, refusing)
+
+    def test_unspaced_tells_shapes_apart_by_their_objects(self) -> None:
+        """A pair once by its first shape, of one object: the same object
+        twice in `shapes` once, two equal objects each."""
+        gf = Tech(pdk_lib.load("gf180mcuD"))
+        a = Shape("m2", Rect(0, 0, 1000, 280), "a")
+        again = Shape("m2", Rect(0, 0, 1000, 280), "a")
+        near = Shape("m2", Rect(0, 580, 1000, 860), "b")
+        self.assertEqual(len(unspaced([a, a], [a, near], gf)), 1)
+        self.assertEqual(len(unspaced([a, again], [a, near], gf)), 2)
+
 
 class NotchesTest(unittest.TestCase):
     """On SKY130's m1, whose space is 0.14 um."""

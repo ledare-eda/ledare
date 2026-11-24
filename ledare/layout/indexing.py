@@ -1,9 +1,9 @@
 """The index and the disjoint sets with which a layout's checks find and
 join shapes: rectangles by the squares of a grid that they overlap
-(`Index`), and disjoint sets over indices (`Sets`). The notches of
-`Layout.finish`'s connectivity (connectivity.py) and the electromigration
-check (ledare/signoff/electromigration) share them; its connection checks
-are the crate `connectivity`, which has its own (finish/connectivity.rs)."""
+(`Index`), and disjoint sets over indices (`Sets`), which the
+electromigration check (ledare/signoff/electromigration) reads.
+`Layout.finish`'s connectivity, once connectivity.py's, is the crate
+`connectivity`, which has its own (finish/connectivity.rs)."""
 
 from __future__ import annotations
 

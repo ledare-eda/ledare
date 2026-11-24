@@ -530,7 +530,8 @@ These depend on no other step, start at once, and run beside Part A.
    in the package `finish/`, whose group of users sets the order's rule and
    whose `dependencies_test` holds its own side, called through the extension
    with exactly the types that its Python states; connectivity's connection
-   checks (`check`, `well_nets`, `floating`), the crate `connectivity`.
+   checks (`check`, `well_nets`, `floating`) and facing gaps (`notch_sites`,
+   `narrow`, `unspaced`), the crate `connectivity`.
 
 4. **The relaxed rules,** in `finish/`: G13's widths and end pads, the largest
    single algorithm, which already calls Rust for its joins, end pads and
