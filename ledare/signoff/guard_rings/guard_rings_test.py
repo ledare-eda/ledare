@@ -119,13 +119,23 @@ def _drawn(
 ) -> tuple[Block, Cell]:
     """MP's row in a ring of the well's taps above MN's in one of the
     substrate's, turned `up` or the other way, MN's ring's top tap `gap`
-    above MN's row, or as near as the rules let it, the rings' taps of
+    above MN's row, every other gap then none, or each as near as the
+    rules let it, the rings' taps of
     `contact_rows` rows of contacts, in `block`, or `_block`'s; placed from
     a diagram of rows alone, unrouted, its rings and tap rows recorded as
     `finish` records them."""
     block = block or _block(pdk)
     p_sd, n_sd = ("up", "down") if up else ("down", "up")
     taps = f"contact_rows = {contact_rows}"
+    # With a gap, every other gap is pinned to none, as Python's place_rows
+    # pinned them all where it was given any.
+    apart = (
+        ("pring", "p", 0),
+        ("p", "well", 0),
+        ("well", "nring", 0),
+        ("nring", "n", gap),
+        ("n", "bottom", 0),
+    )
     # Each ring named by its top rail, as a diagram names it.
     layout, native = diagrams.rows(
         block,
@@ -138,7 +148,9 @@ def _drawn(
             f'nring := rail("vss", {taps})',
             f'n := row("MN", sd = "{n_sd}")',
             f'bottom := rail("vss", {taps}, ring = nring)',
-            statements=[f"exact_gap(nring, n, {gap})"] if gap else [],
+            statements=[f"exact_gap({a}, {b}, {g})" for a, b, g in apart]
+            if gap
+            else [],
         ),
     )
     layout.cell.guard_rings = layout_module._guard_rings(native)
