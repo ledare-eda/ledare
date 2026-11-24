@@ -9,18 +9,3 @@ unchecked {
   why: "a fixture of Ledare's tests, which simulates nothing: its spec "
        "declares no DC state and no activity"
 }
-
-guideline_decline {
-  check: "redundant_cuts"
-  why: "a fixture of Ledare's tests, whose leaves route each terminal to its "
-       "column by a via of one cut (Layout.route), and whose subject isn't the "
-       "redundant cuts"
-  item { name: "g: via1" at_most: 1 target: "diode" }
-  item { name: "g: via1" at_most: 2 target: "two_diodes" }
-  item { name: "g: via2" at_most: 1 target: "diode" }
-  item { name: "g: via2" at_most: 2 target: "two_diodes" }
-  item { name: "vss: via1" at_most: 1 target: "diode" }
-  item { name: "vss: via1" at_most: 2 target: "two_diodes" }
-  item { name: "vss: via2" at_most: 1 target: "diode" }
-  item { name: "vss: via2" at_most: 2 target: "two_diodes" }
-}

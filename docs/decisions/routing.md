@@ -1831,38 +1831,39 @@ the length that Magic reads, which the cell records and LVS and the extraction
 answer (layout_library.md, "A cell records each MIM capacitor and resistor that
 it turns a quarter, ..."). Stick's `capacitors` and a procedural layout's take
 `turned` as Python's does, which each front end checks with the rows' crate
-(`check_turned_capacitors`): `turned_rc` (ledare/tests/turned_passives_test),
-drawn by Python, `turned_rc_drawn` by a diagram and `turned_rc_script` by a
-script, each hold a row turned 90 through DRC, LVS and post-layout simulation on
-both PDKs. The middle of its top plates' span stands at x = 0, on the grid, as a
-row of resistors centres its strips: the top plates are where its capacitance
-is, and the bottom plate reaches past them on its contacts' side. Its terminals
-are the rows' contacts of the terminal kind, `{row}.{device}.{a or b}`, their
-windows its metal above the bottom plate as drawn (`m4` on SKY130, `m5` on
-GF180MCU), a over the top plates and b over the cuts; it has no rail. It stacks
-among the rows by the rules between its shapes and theirs, as a row of resistors
-does ("A row of resistors is centred on the axis, ..."), its drawing's clearance
-the space that the capacitor rules ask between its bottom plate and other metal
-(`space_nm`: MIMTM.1, capm.11), which the next entry keeps on the plate's layer.
-`NativeRows.plates` gives each capacitor's top plates, which `finish` counts.
-*Rejected:* `capacitor(...)`, proposals/done/composition.md's sketch, which
-`layout.py` exported as the rows engine's passive (`passive_stack`) until step 9
-deleted it, where `capacitors`, the devices that the row draws, reads as
-`resistors` does; several capacitors in a row (no drawing of capacitors side by
-side is a matched one: `Layout.capacitor` draws one, and arrays place their
-units one by one, layout_library.md, "Capacitor arrays place their units one at
-a time"); a default side, as `Layout.capacitor` has; centring its box (its
-capacitance would stand off the axis by half the cuts' reach); `flipped` (a half
-turn drawn as a flip would say one thing and draw another); `contacts` stating
-the side as turned (a row's `sd` states its side as drawn too, and a turn would
-then change what `contacts` means); and Stick's `turned` read and dropped before
-the placement, as its expansion dropped it (a written option whose effect
-disappears is worse than a refusal); growing terminal b's metal to hold any
-via's pad, as a row of resistors' heads are (it would reach towards the top
-plate's, which the cuts' space keeps apart, and a via lands on a capacitor's
-terminal from above only, "A passive row's terminals are landed on from their
-own metal up, ..."; so no via lands on terminal b, which `expand` refuses, and a
-picture runs from it on its metal).
+(`check_turned_capacitors`): `turned_rc_drawn`
+(ledare/tests/turned_passives_test), drawn by a diagram, and `turned_rc_script`,
+by a script, each hold a row turned 90 through DRC, LVS and post-layout
+simulation on both PDKs. The middle of its top plates' span stands at x = 0, on
+the grid, as a row of resistors centres its strips: the top plates are where its
+capacitance is, and the bottom plate reaches past them on its contacts' side.
+Its terminals are the rows' contacts of the terminal kind,
+`{row}.{device}.{a or b}`, their windows its metal above the bottom plate as
+drawn (`m4` on SKY130, `m5` on GF180MCU), a over the top plates and b over the
+cuts; it has no rail. It stacks among the rows by the rules between its shapes
+and theirs, as a row of resistors does ("A row of resistors is centred on the
+axis, ..."), its drawing's clearance the space that the capacitor rules ask
+between its bottom plate and other metal (`space_nm`: MIMTM.1, capm.11), which
+the next entry keeps on the plate's layer. `NativeRows.plates` gives each
+capacitor's top plates, which `finish` counts. *Rejected:* `capacitor(...)`,
+proposals/done/composition.md's sketch, which `layout.py` exported as the rows
+engine's passive (`passive_stack`) until step 9 deleted it, where `capacitors`,
+the devices that the row draws, reads as `resistors` does; several capacitors in
+a row (no drawing of capacitors side by side is a matched one:
+`Layout.capacitor` draws one, and arrays place their units one by one,
+layout_library.md, "Capacitor arrays place their units one at a time"); a
+default side, as `Layout.capacitor` has; centring its box (its capacitance would
+stand off the axis by half the cuts' reach); `flipped` (a half turn drawn as a
+flip would say one thing and draw another); `contacts` stating the side as
+turned (a row's `sd` states its side as drawn too, and a turn would then change
+what `contacts` means); and Stick's `turned` read and dropped before the
+placement, as its expansion dropped it (a written option whose effect disappears
+is worse than a refusal); growing terminal b's metal to hold any via's pad, as a
+row of resistors' heads are (it would reach towards the top plate's, which the
+cuts' space keeps apart, and a via lands on a capacitor's terminal from above
+only, "A passive row's terminals are landed on from their own metal up, ..."; so
+no via lands on terminal b, which `expand` refuses, and a picture runs from it
+on its metal).
 
 **A row of a capacitor, or of its units, keeps its plate's space from the rows
 above and below it and from the frames beside it on its bottom plate's layer
@@ -1961,27 +1962,28 @@ rows in a well ("A passive row is outside wells, ..."); the statements' checks
 read it as a passive row of its own kind (`RowKind::Diodes`), which `clear`
 refuses as it refuses the others. Python's layouts declare none: they draw a
 diode by `Layout.diode`, and are to be deleted
-([proposals/layout_in_rust.md](../proposals/layout_in_rust.md), Decided 5), and
-a fixture that draws one, as ledare/tests/passives_fixture's `diode` and
-ledare/signoff/fixtures.py's, is to become a diagram (the repo owner's choice of
-2026-11-24). Ledare's case family `diodes` (ledare/layout/stick/cases) holds a
-row of an N+ diode alone, one of a P+ diode above it and one below an NMOS row
-and its tap, through DRC, LVS and the extraction's names, areas and perimeters
-on both PDKs, and `//ledare/tests/script_layout_test:diode_row` draws a script's
-row of a diode through the build's actions, DRC and LVS. *Rejected,* by the repo
-owner: a test-only cell fixture, Python of the tests' own that writes a diode's
-shapes, as Decided 5 allows where neither a diagram nor a script can state them
-(each fixture would copy the drawing that `passives::diode` holds through DRC
-and both LVS, apart from it); a diode imported as a GDS (a cell that Ledare
-didn't draw, whose shapes no check of a cell's own drawing reads and whose
-drawing moves apart from the PDK's rules in the descriptor). Also rejected:
-several diodes in a row (no drawing of diodes side by side exists, and DRC and
-both LVS hold `passives::diode`'s of one, sky130A's in its own ring of tap; a
-row of each is what a block needs today, and a matched pair would need its own
-drawing and recognition); a row with no `body`, its tap's rail named apart (the
-rail is a terminal of the diode's, which a diagram must join, as a resistor
-row's body is); `turned` (the drawing's tap stands below its diffusion, which
-every row's stacking reads, and no fixture turns a diode).
+([proposals/layout_in_rust.md](../proposals/layout_in_rust.md), Decided 5); the
+fixtures that drew one so are diagrams (the repo owner's choice of 2026-11-24):
+ledare/tests/passives_fixture's `diode`, `diode.stk`, and the rows of
+ledare/signoff/fixtures.py's well bias, `testdata/well_bias.stk`. Ledare's case
+family `diodes` (ledare/layout/stick/cases) holds a row of an N+ diode alone,
+one of a P+ diode above it and one below an NMOS row and its tap, through DRC,
+LVS and the extraction's names, areas and perimeters on both PDKs, and
+`//ledare/tests/script_layout_test:diode_row` draws a script's row of a diode
+through the build's actions, DRC and LVS. *Rejected,* by the repo owner: a
+test-only cell fixture, Python of the tests' own that writes a diode's shapes,
+as Decided 5 allows where neither a diagram nor a script can state them (each
+fixture would copy the drawing that `passives::diode` holds through DRC and both
+LVS, apart from it); a diode imported as a GDS (a cell that Ledare didn't draw,
+whose shapes no check of a cell's own drawing reads and whose drawing moves
+apart from the PDK's rules in the descriptor). Also rejected: several diodes in
+a row (no drawing of diodes side by side exists, and DRC and both LVS hold
+`passives::diode`'s of one, sky130A's in its own ring of tap; a row of each is
+what a block needs today, and a matched pair would need its own drawing and
+recognition); a row with no `body`, its tap's rail named apart (the rail is a
+terminal of the diode's, which a diagram must join, as a resistor row's body
+is); `turned` (the drawing's tap stands below its diffusion, which every row's
+stacking reads, and no fixture turns a diode).
 
 **A row of cells places the schematic's instances as the cells that their
 blocks' own layouts drew, or a subcell of the layout's stick diagram as the cell

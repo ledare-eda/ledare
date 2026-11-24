@@ -8,8 +8,6 @@ package(default_testonly = True)
 # child's parameters in from the child's target, as of the block's own
 # variant, and its layout is its block's stick diagram, which places the
 # child's cells, neither resolved against this package.
-# //ledare/tests/passives_fixture/elsewhere holds a variant of a block whose
-# layout is Python's alike.
 ledare_variant(
     name = "mismatched_parent_elsewhere",
     block = "//ledare/tests/known_failure_test:mismatched_parent",

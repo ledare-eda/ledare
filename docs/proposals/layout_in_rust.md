@@ -180,7 +180,10 @@ LVS's netlist, the circuit, the GDS, the choices). Steps 6 to 8 move it so.
 **The gates**, for every step:
 
 - No step moves a layout: the golden hashes of every block and fixture are
-  unchanged.
+  unchanged. The one exception is step 1's conversion of a fixture from a Python
+  generator to a diagram or a script, which may move that fixture's golden, its
+  MR showing that the checks that the fixture exists for still hold; a block's
+  golden never moves.
 - Before the drawing's swap, the two programs' outputs are the same bytes, file
   by file, for every declared variant of every block on each of its PDKs, every
   subcell, and Ledare's fixtures, the failing ones too, whose error text is

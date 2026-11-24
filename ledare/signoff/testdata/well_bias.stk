@@ -1,0 +1,42 @@
+"""
+    The well bias's fixture's rows (fixtures.py, `well_bias`): the least PMOS under its n-well's tap
+    and the least NMOS over its substrate's tap, and to their right an N+ diode over its tap and
+    then a P+ diode in its n-well over its tap, the frames' bottoms level, so that the N+ diode's
+    rail stands about as high as the substrate's.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(well, pmos, nmos, substrate),
+                right_end(well, pmos, nmos, substrate),
+            ],
+            rows = [
+                well := rail("w"),
+                pmos := row("M1", sd = "up"),
+                nmos := row("M2", sd = "down"),
+                substrate := rail("vdd"),
+            ],
+        ),
+        frame(
+            columns = [
+                left_end(n_plus, n_body),
+                right_end(n_plus, n_body),
+            ],
+            rows = [
+                n_plus := diodes("D2", n_body := rail("vdd")),
+            ],
+        ),
+        frame(
+            columns = [
+                left_end(p_plus, p_body),
+                right_end(p_plus, p_body),
+            ],
+            rows = [
+                p_plus := diodes("D1", p_body := rail("vb")),
+            ],
+        ),
+    ],
+    align = "bottom",
+)

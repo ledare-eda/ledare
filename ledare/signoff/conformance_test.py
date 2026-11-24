@@ -342,11 +342,16 @@ class ConformanceTest(unittest.TestCase):
 
     def test_the_well_bias_is_each_body_s(self) -> None:
         """The well bias's fixture falls short by each of its devices where
-        Ledare's check answers the hazard, gf180mcuD's LU.9 and LU.10: the
-        PMOS's n-well on a signal port, the NMOS's substrate on the supply,
-        the P+ diode's n-well, its cathode, on a bias port, and the N+
-        diode's substrate, its anode, on the supply; sky130A answers it
-        unchecked."""
+        Ledare's check answers the hazard: the PMOS's n-well on a signal
+        port, the NMOS's substrate on the supply, the P+ diode's n-well, its
+        cathode, on a bias port, and the N+ diode's substrate, its anode, on
+        the supply. The four are the same on both PDKs, as the checks' programs
+        read the catalogue: gf180mcuD's answers the hazard by LU.9 and LU.10,
+        and sky130A's, which answers it unchecked (SkyWater's latch-up rules
+        being under NDA), is filled from Ledare's estimate of the same two,
+        `estimated_well_bias` (ledare/pdk/sky130A_estimates.txtpb). Only a
+        catalogue left unchecked with no estimate, which this test doesn't
+        read, would find none and list the hazard unchecked."""
         _, signoff, _ = self._reports("well_bias")
         found = {f.item: f.context for f in signoff.findings if f.hazard == "well_bias"}
         answer = self.answers.well_bias

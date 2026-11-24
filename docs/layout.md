@@ -134,10 +134,9 @@ input's, from its bottom edge up to its gate, overlap (`cell_rows_test`). Its
 in the test's process, at its parameters or at others. Its `vias` places the
 stage under via stacks up to m5, from its ground rail continued out beside it
 and from its output's pin continued up above it. `ledare/tests/passives_fixture`
-holds blocks of passives, an RC drawn from its diagram and a diode drawn by
-Python, under diagram parents: two RCs joined over their capacitors, an RC
-beside the parent's own resistor, and two diodes, whose extraction
-`passives_check_test` reads.
+holds blocks of passives, an RC and a diode, each drawn from its diagram, under
+diagram parents: two RCs joined over their capacitors, an RC beside the parent's
+own resistor, and two diodes, whose extraction `passives_check_test` reads.
 
 The framework draws the diagram on each of the block's processes, and each
 variant's at the variant's own parameters, in four build actions, and a chain of
@@ -2294,9 +2293,10 @@ theirs, so the LVS check compares the MIM capacitors' sizes itself, in each
 cell's frame, capacitor by capacitor on its nets, and lists what differs, or a
 cell with MIM capacitors that Magic didn't extract (`signoff/lvs/mim_sizes.py`);
 a difference fails the LVS test, as a property that doesn't match does.
-`turned_rc` (ledare/tests/turned_passives_test) holds all of this on a row of
-resistors laid across and a capacitor turned a quarter, and `capped` on a child
-turned a quarter.
+`turned_rc_drawn` and `turned_rc_script` (ledare/tests/turned_passives_test),
+drawn by a diagram and by a script, and their `_270` variants, hold all of this
+on a row of resistors laid across and a capacitor turned a quarter, and `capped`
+(ledare/tests/stick_block_test) on a child turned a quarter.
 
 The matching check, `:<block>_<pdk>_matching_report`, measures the schematic's
 matched groups (matching presets in its `intents`; see
