@@ -12,12 +12,11 @@ With them, the pure functions on them, which read no rows, no cell and no
 * what is wrong with a statement as written (`stated_problem`); with one
   stated in a block, from its schematic's module and its name, the PDK's
   rules (`Tech`) and what the block states already (`block_width_problem`,
-  `spaced_from_shield`, `routed_width_problem`,
-  `routed_spacing_problem`); and with a shape
-  drawn as the block's routing (`generated_problem`);
+  `spaced_from_shield`); and with a shape drawn as the block's routing
+  (`generated_problem`);
 * what a block's statements state: the nets and the vias that keep single
-  cuts, the vias that stand two and the mode of the cuts' choices
-  (`single_nets`, `single_vias`, `stated_two_cut_vias`, `cut_mode`); and
+  cuts and the vias that stand two (`single_nets`, `single_vias`,
+  `stated_two_cut_vias`); and
   its schematic's MOSFETs (`mosfets`);
 * the gates of a matched group among a cell's shapes, and each member's
   share of its gate area under metal, which a statement of the same metal
@@ -787,12 +786,6 @@ def stated_two_cut_vias(stated: Sequence[Stated]) -> dict[str, tuple[str, TwoCut
     }
 
 
-def cut_mode(stated: Sequence[Stated]) -> str:
-    """The mode in which the lowering chooses the vias' cuts, as `stated`
-    states it (`cut_choices`), "auto" where it doesn't."""
-    return _core.cut_mode(stated)
-
-
 def by_path(members: Iterable[str]) -> bool:
     """Whether `members`, a statement's of a matched group, name a placed
     block's devices by their paths in the layout ("XC/M1", "X1/X3/M1"), as a
@@ -806,32 +799,6 @@ def mosfets(module: circuit_pb2.Module) -> dict[str, circuit_pb2.Mosfet]:
     """The MOSFETs of a schematic's `module`, by name."""
     devices = module.netlist.devices
     return {name: devices[i].mosfet for name, i in _core.mosfets(module)}
-
-
-def routed_spacing_problem(
-    name: str, frozen: bool, stated: Sequence[Stated], statement: Spaced
-) -> str:
-    """Why the routing lowering can't keep `statement` in block `name`'s
-    layout, finished where `frozen`, with `stated` (a spacing of a net from
-    its own shield, `spaced_from_shield`); "" if it can."""
-    return _core.routed_spacing_problem(name, frozen, stated, statement)
-
-
-def routed_width_problem(
-    tech: Tech,
-    module: circuit_pb2.Module,
-    name: str,
-    frozen: bool,
-    stated: Sequence[Stated],
-    statement: Widened,
-) -> str:
-    """Why the routing lowering can't draw `statement` in block `name`'s
-    layout, whose schematic's module is `module`, finished where `frozen`,
-    with `stated` (a net of another width, stated already); "" if it
-    can."""
-    return _core.routed_width_problem(
-        tech._core, module, name, frozen, stated, statement
-    )
 
 
 def generated_problem(

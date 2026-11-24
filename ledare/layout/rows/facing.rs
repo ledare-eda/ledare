@@ -1,6 +1,6 @@
 //! Which shapes of frames of native rows side by side face each other, and
 //! the space that placement keeps between them across ([`facing`]):
-//! rows/facing.py's, which calls it, what the rows' placement reads to
+//! what the rows' placement reads to
 //! place a frame beside the frames before it, and the routing lowering to
 //! hold the frames apart in its solve (decisions/routing.md,
 //! "Frames side by side are placed in the one solve, ..."). It reads of

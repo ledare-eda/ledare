@@ -7,11 +7,11 @@ are placed in the one solve, ..."). It reads of each frame's rows only
 what `_Placed` says, which the placement's `NativeRows` and the lowering's
 own rows both are, so that the lowering reads it apart from the placement.
 
-The facing is the crate `placed`'s (rows/facing.rs), which this calls
-through ledare.layout._core with each frame's rows, shapes, and each
-shape's owner and edges as the frame's mappings give them; `Facing` is
-Python's value, whose `need` and `faces` the Rust copies, as mirrored_test
-holds them.
+The facing is the crate `placed`'s (rows/facing.rs, `facing`), whose
+clearance this calls through ledare.layout._core with each frame's rows,
+shapes, and each shape's owner and edges as the frame's mappings give them
+(`clearance`); `Facing` is Python's value, whose `need` and `faces` the
+Rust copies, as mirrored_test holds them.
 """
 
 from __future__ import annotations
@@ -103,51 +103,6 @@ class Facing:
         nearer than their space."""
         a, b, space = self.left, self.right, self.space
         return b.y0 < a.y1 + space and a.y0 < b.y1 + space
-
-
-def facing(
-    tech: Tech, left: Sequence[_Placed], right: _Placed, nearer: int = 0
-) -> list[Facing]:
-    """Every two shapes, one of a frame of ``left`` and one of ``right``,
-    which stands right of them, that placement keeps apart, whose need
-    across (`Facing.need`) exceeds ``nearer``: by the rules' space between
-    their layers (`spacing.obstacles_of`), implants and wells among them,
-    and a MIM capacitor's top plate's projection kept from metal of its
-    layer; by a passive row's drawing's clearance, which the other frames'
-    shapes keep from its envelope, as rows above and below it keep it
-    (`stacking`): a resistor's every shape, the descriptors giving no rules
-    between its markers and other layers, a capacitor's their shapes on its
-    bottom plate's layer alone, whose space from other metal of its layer
-    the clearance is, its top plates kept from the layers that they mustn't
-    straddle by their projections; and by n+ and p+ implants not
-    overlapping, which no rule spaces. Only shapes within reach of each
-    other across are paired: a
-    shape left of the other by more than the largest space between their
-    layers, less ``nearer``, can't face it across. A shape is read where
-    its edges put it: a shape that a row owns moves with the row; an
-    implant, a well or a guard ring's tap has the edges that stacking and
-    the rings give it (``edges``); a shape with neither is an
-    AssertionError."""
-    found = _core.facing(
-        tech._core,
-        tech.least_rows,
-        [_frame(f) for f in left],
-        _frame(right),
-        nearer,
-    )
-    return [
-        Facing(Rect(*a), Rect(*b), space, low, high, _PLATES[plate])
-        for a, b, space, low, high, plate in found
-    ]
-
-
-# Which of two facing shapes is a top plate's projection, as the Rust names
-# it (`Facing.plate`).
-_PLATES: dict[str, Literal["", "left", "right"]] = {
-    "": "",
-    "left": "left",
-    "right": "right",
-}
 
 
 def clearance(tech: Tech, left: Sequence[_Placed], right: _Placed) -> int:

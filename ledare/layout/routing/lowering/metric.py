@@ -94,9 +94,6 @@ class Row:
     # (graph_rows.rs's `graph_orders`).
     source: str = ""
 
-    def value(self, values: Mapping[str, int]) -> int:
-        return sum(values[n] * c for n, c in self.terms)
-
     @cached_property
     def axes(self) -> tuple[Axis, ...]:
         """Of each of ``terms``, by its place, the axis of the point's

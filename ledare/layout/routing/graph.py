@@ -85,10 +85,6 @@ class Segment:
     # same way, from the end of a segment that does, past a via there.
     continues: bool = False
 
-    @property
-    def horizontal(self) -> bool:
-        return self.direction in ("right", "left")
-
 
 @dataclass(frozen=True)
 class Export:
