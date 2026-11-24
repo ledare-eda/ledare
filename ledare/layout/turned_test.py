@@ -7,6 +7,8 @@ capacitors found by their plates."""
 from __future__ import annotations
 
 import unittest
+from collections.abc import Callable
+from typing import Any, cast
 
 from ledare import units
 from ledare.circuit import circuit_pb2, external_spice
@@ -141,6 +143,13 @@ class StandingTest(unittest.TestCase):
         self.assertEqual(turned.standing(library, self.pdk), [])
 
 
+class Unprintable:
+    """A value whose repr raises, as a refusal must not call it."""
+
+    def __repr__(self) -> str:
+        raise RuntimeError("no repr")
+
+
 class SwapTest(unittest.TestCase):
     def test_a_turned_capacitors_width_and_length_swap(self) -> None:
         package = _pair(pdk_lib.load("gf180mcuD")).package
@@ -156,6 +165,72 @@ class SwapTest(unittest.TestCase):
         (r1,) = [d for d in module.netlist.devices if d.name == "R1"]
         (before,) = [d for d in package.modules[0].netlist.devices if d.name == "R1"]
         self.assertEqual(r1, before)
+
+    def test_swap_takes_exactly_the_types_that_it_states(self) -> None:
+        """A Module, as protobuf's serializer writes it, and a set or
+        frozenset of str, each refused otherwise with the error that names
+        it, never read another way, nor printed; a name is valid Unicode
+        text. It swaps in place, through the message that it is given."""
+        package = _pair(pdk_lib.load("gf180mcuD")).package
+        module = circuit_pb2.Module()
+        module.CopyFrom(package.modules[0])
+        names = "turned must be a set or frozenset of str, not"
+        refused: list[tuple[type[Exception], str, Callable[[], object]]] = [
+            (
+                TypeError,
+                "module must be a Module, not Package",
+                lambda: turned.swap(cast(Any, package), {"C1"}),
+            ),
+            (
+                TypeError,
+                "module must be a Module, not Unprintable",
+                lambda: turned.swap(cast(Any, Unprintable()), {"C1"}),
+            ),
+            (
+                TypeError,
+                f"{names} list",
+                lambda: turned.swap(module, cast(Any, ["C1"])),
+            ),
+            (
+                TypeError,
+                f"{names} Unprintable",
+                lambda: turned.swap(module, cast(Any, Unprintable())),
+            ),
+            (
+                TypeError,
+                f"{names} one holding a value of type int",
+                lambda: turned.swap(module, cast(Any, {1})),
+            ),
+            (
+                UnicodeEncodeError,
+                "surrogates not allowed",
+                lambda: turned.swap(module, {"x\ud800"}),
+            ),
+            (
+                ValueError,
+                "module's bytes don't decode and encode back to themselves",
+                lambda: turned.swap(
+                    circuit_pb2.Module.FromString(bytes.fromhex("a0068100")), {"C1"}
+                ),
+            ),
+            (
+                ValueError,
+                "module's bytes don't decode and encode back to themselves",
+                lambda: turned.swap(
+                    circuit_pb2.Module.FromString(bytes.fromhex("0801")), {"C1"}
+                ),
+            ),
+        ]
+        for error, words, call in refused:
+            with self.subTest(words=words):
+                with self.assertRaises(error) as raised:
+                    call()
+                self.assertIn(words, str(raised.exception))
+        (c1,) = [d for d in module.netlist.devices if d.name == "C1"]
+        turned.swap(module, frozenset({"C1"}))
+        self.assertEqual(
+            (c1.pdk_capacitor.width_nm, c1.pdk_capacitor.length_nm), (8000, 5000)
+        )
 
 
 class IntendedTest(unittest.TestCase):

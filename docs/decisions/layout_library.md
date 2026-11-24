@@ -76,9 +76,13 @@ widths (`notch_sites`, `narrow`, `unspaced`, `notch_sites` asking `among` by
 tuple of shapes, read whole before any question, which a generator's reading
 could interleave with, and giving a question and a result equal strs, not the
 shapes' own objects, as a str's identity is no one's to keep, as
-`Layout.state`'s check reads them). Then, as the model holds: `Layout`'s wiring
-and spacing (`route`'s via stacks, the clearances), which call the core through
-the extension until they move. The routing's lowering moved otherwise, once
+`Layout.state`'s check reads them). Then of devices/, a crate each there, the
+circuit as drawn, its cells' dummies added and its turned capacitors swapped
+(`dummies`), which takes circuit_pb2's messages exactly, each only as protobuf's
+serializer writes it: one whose bytes don't decode and encode back to themselves
+is refused. Then, as the model holds: `Layout`'s wiring and spacing (`route`'s
+via stacks, the clearances), which call the core through the extension until
+they move. The routing's lowering moved otherwise, once
 proposals/done/lowering.md's step 11 had made it a pure function of a request
 message (proposals/done/lowering_in_rust.md): whole, as a program that reads a
 request and writes its result, which is the way that Ledare lowers; its Rust was

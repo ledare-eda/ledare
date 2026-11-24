@@ -24,20 +24,36 @@ the schematic's are told of them:
 Post-layout simulation has the dummies from extraction, as devices that
 stay off and load the nets of the regions they share. The schematic's own
 simulation, and the symmetry test's terminals (`names.matched`), don't.
+
+The circuit as drawn is the crate `dummies` (devices/dummies.rs), which
+`drawn` calls through ledare.layout._core (proposals/layout_in_rust.md,
+step 3); `by_module` reads the cells, Python's until the cells are Rust.
+`drawn` takes exactly what it states: `package` a circuit_pb2 `Package`,
+`dummies` a dict of str to list of circuit_pb2 `Device`, and `turned`
+None or a dict of str to frozenset of str, each a dict, list and frozenset
+itself, not a subclass or another collection; anything else is a
+TypeError that names its type. Each message is taken as protobuf's
+serializer writes it, as every message of Ledare's is: one whose bytes
+don't decode and encode back to themselves, as a field of another wire type
+or a non-canonical encoding doesn't, is a ValueError, so that no field is
+dropped or read otherwise than Python held it. Names are valid Unicode
+text, as every netlist's are: a lone surrogate is a UnicodeEncodeError.
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
-
 from ledare.circuit import circuit_pb2
-from ledare.layout import turned as turned_lib
+from ledare.layout import _core
 from ledare.layout.cell import Cell
 from ledare.pdk import pdk_pb2
 from ledare.sim import spice_writer
 
 # Each module's dummies, by the module's name: its cell's.
-ByModule = Mapping[str, Sequence[circuit_pb2.Device]]
+ByModule = dict[str, list[circuit_pb2.Device]]
+
+# Each module's devices that its cell turns a quarter, by the module's name,
+# as `turned.by_module` gives them.
+TurnedByModule = dict[str, frozenset[str]]
 
 
 def by_module(cell: Cell) -> dict[str, list[circuit_pb2.Device]]:
@@ -54,44 +70,24 @@ def by_module(cell: Cell) -> dict[str, list[circuit_pb2.Device]]:
 def drawn(
     package: circuit_pb2.Package,
     dummies: ByModule,
-    turned: turned_lib.ByModule | None = None,
+    turned: TurnedByModule | None = None,
 ) -> circuit_pb2.Package:
     """`package` as drawn: each module's netlist with the `dummies` of its
     cell added to its devices, and the MIM capacitors that its cell turns a
     quarter (`turned`, by module, as `turned.by_module` gives them) with
     their width and length swapped (`turned.swap`). Its modules keep their
     names, which name the cells, so that LVS pairs each cell with its
-    subcircuit."""
-    copy = circuit_pb2.Package()
-    copy.CopyFrom(package)
-    names = {module.name for module in copy.modules}
-    unknown = sorted(set(dummies) - names)
-    if unknown:
-        raise ValueError(
-            f"dummies of {', '.join(unknown)}, which the circuit has no module of"
-        )
-    for module in copy.modules:
-        turned_lib.swap(module, (turned or {}).get(module.name, ()))
-        added = dummies.get(module.name, ())
-        if not added:
-            continue
-        taken = {d.name for d in module.netlist.devices}
-        taken |= {i.name for i in module.netlist.instances}
-        for device in added:
-            if device.name in taken:
-                raise ValueError(
-                    f"{module.name} has a device or instance {device.name}, the name "
-                    "of one of its cell's dummies"
-                )
-            module.netlist.devices.add().CopyFrom(device)
-    return copy
+    subcircuit. A ValueError of dummies of a module that the circuit
+    hasn't, by the modules' names, or of a dummy named as a device or an
+    instance of its module."""
+    return _core.dummies_drawn(package, dummies, turned)
 
 
 def netlist(
     package: circuit_pb2.Package,
     dummies: ByModule,
     pdk: pdk_pb2.Pdk,
-    turned: turned_lib.ByModule | None = None,
+    turned: TurnedByModule | None = None,
 ) -> str:
     """The reference netlist that LVS compares a layout with: every module
     of `package` as a subcircuit, with its cell's `dummies` and its turned

@@ -3263,6 +3263,213 @@ mod _core {
         }
     }
 
+    // The devices' pieces that the layout's action and its checks run, each
+    // a crate of devices/ (proposals/layout_in_rust.md, step 3): the circuit
+    // as drawn, its cells' dummies added and its turned capacitors swapped
+    // (`dummies`), which dummies.py calls, and the swap of the capacitors
+    // that a cell turns, which turned.py's `swap` calls. As the pins' checks
+    // above, each takes exactly the types that its Python states,
+    // circuit_pb2's messages among them, each only as protobuf's serializer
+    // writes it, and refuses any other with a TypeError that names its type,
+    // calling nothing of the value that it refuses; names are valid Unicode
+    // text.
+
+    /// circuit_pb2's message class `name`.
+    fn circuit_class<'py>(py: Python<'py>, name: &str) -> PyResult<Bound<'py, PyType>> {
+        Ok(py
+            .import(intern!(py, "ledare.circuit.circuit_pb2"))?
+            .getattr(name)?
+            .cast_into::<PyType>()?)
+    }
+
+    /// `value`, exactly a message of `class`, decoded from the bytes that
+    /// it serializes to, or None where it is another value. The bytes must
+    /// be protobuf's serializer's own, as every message of Ledare's is: they
+    /// decode and encode back to themselves, which a field of another wire
+    /// type, a non-canonical encoding and any field that the Rust message
+    /// can't hold as it was don't, and a ValueError naming `what` refuses
+    /// any other, so that no field is dropped or read otherwise than Python
+    /// held it.
+    fn exact_message<M: Message>(
+        value: &Bound<'_, PyAny>,
+        class: &Bound<'_, PyType>,
+        what: &str,
+    ) -> PyResult<Option<M>> {
+        if !value.is_exact_instance(class) {
+            return Ok(None);
+        }
+        let bytes: Vec<u8> = value
+            .call_method0(intern!(value.py(), "SerializeToString"))?
+            .extract()?;
+        let decoded = M::decode_from_slice(&bytes).ok();
+        match decoded {
+            Some(message) if message.encode_to_vec() == bytes => Ok(Some(message)),
+            _ => Err(PyValueError::new_err(format!(
+                "{what}'s bytes don't decode and encode back to themselves, as \
+                 protobuf's serializer writes them"
+            ))),
+        }
+    }
+
+    /// `dummies`, exactly a dict of str to list of circuit_pb2's `Device`:
+    /// each module's name and its cell's dummies, in its order.
+    fn dummies_by_module(
+        dummies: &Bound<'_, PyAny>,
+    ) -> PyResult<Vec<(String, Vec<circuit_rust_proto::ledare::Device>)>> {
+        const WHAT: &str = "dummies must be a dict of str to list of Device";
+        let class = circuit_class(dummies.py(), "Device")?;
+        exact_items(dummies, WHAT, |key, devices| {
+            if !devices.is_exact_instance_of::<PyList>() {
+                return Err(PyTypeError::new_err(format!(
+                    "{WHAT}, not one that maps {key} to a value of type {}",
+                    type_name(devices)?
+                )));
+            }
+            devices
+                .try_iter()?
+                .map(|device| {
+                    let device = device?;
+                    exact_message(&device, &class, &format!("dummies[{key}]'s Device"))?.ok_or_else(
+                        || {
+                            PyTypeError::new_err(format!(
+                                "{WHAT}, not one that maps {key} to a list holding a value \
+                             of type {}",
+                                type_name(&device).unwrap_or_default()
+                            ))
+                        },
+                    )
+                })
+                .collect()
+        })
+    }
+
+    /// `turned`, None or exactly a dict of str to frozenset of str: each
+    /// module's name and the devices that its cell turns a quarter.
+    fn turned_by_module(turned: &Bound<'_, PyAny>) -> PyResult<Vec<(String, Vec<String>)>> {
+        const WHAT: &str = "turned must be None or a dict of str to frozenset of str";
+        if turned.is_none() {
+            return Ok(Vec::new());
+        }
+        exact_items(turned, WHAT, |key, devices| {
+            if !devices.is_exact_instance_of::<pyo3::types::PyFrozenSet>() {
+                return Err(PyTypeError::new_err(format!(
+                    "{WHAT}, not one that maps {key} to a value of type {}",
+                    type_name(devices)?
+                )));
+            }
+            devices
+                .try_iter()?
+                .map(|name| {
+                    let name = name?;
+                    if !name.is_exact_instance_of::<PyString>() {
+                        return Err(PyTypeError::new_err(format!(
+                            "{WHAT}, not one that maps {key} to a frozenset holding a \
+                             value of type {}",
+                            type_name(&name)?
+                        )));
+                    }
+                    unicode_text(name.cast::<PyString>()?)
+                })
+                .collect()
+        })
+    }
+
+    /// `package` as drawn: each module's netlist with its cell's `dummies`
+    /// added and the MIM capacitors that `turned` names for it swapped, a
+    /// new circuit_pb2 `Package` (`dummies::drawn`); a ValueError of a
+    /// module that the circuit hasn't, or of a dummy named as a device or
+    /// an instance of its module.
+    #[pyfunction]
+    fn dummies_drawn<'py>(
+        package: &Bound<'py, PyAny>,
+        dummies: &Bound<'py, PyAny>,
+        turned: &Bound<'py, PyAny>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let py = package.py();
+        let class = circuit_class(py, "Package")?;
+        let Some(given) =
+            exact_message::<circuit_rust_proto::ledare::Package>(package, &class, "package")?
+        else {
+            return Err(PyTypeError::new_err(format!(
+                "package must be a Package, not {}",
+                type_name(package)?
+            )));
+        };
+        let (dummies, turned) = (dummies_by_module(dummies)?, turned_by_module(turned)?);
+        let dummies: Vec<(&str, &[circuit_rust_proto::ledare::Device])> = (dummies.iter())
+            .map(|(name, devices)| (name.as_str(), &devices[..]))
+            .collect();
+        let named: Vec<Vec<&str>> = (turned.iter())
+            .map(|(_, devices)| devices.iter().map(String::as_str).collect())
+            .collect();
+        let turned: Vec<(&str, &[&str])> = (turned.iter().zip(&named))
+            .map(|((name, _), devices)| (name.as_str(), &devices[..]))
+            .collect();
+        let drawn = ::dummies::drawn(&given, &dummies, &turned)
+            .map_err(|::dummies::Refusal(words)| PyValueError::new_err(words))?;
+        class.call_method1(
+            intern!(py, "FromString"),
+            (pyo3::types::PyBytes::new(py, &drawn.encode_to_vec()),),
+        )
+    }
+
+    /// `module`, exactly a circuit_pb2 `Module`, in place, with the width
+    /// and the length of each of its MIM capacitors that `turned`, exactly a
+    /// set or frozenset of str, names swapped (`dummies::swapped`): those
+    /// fields alone written, through the message, as turned.py's Python
+    /// wrote them, so that what a caller holds of the module stays its.
+    #[pyfunction]
+    fn turned_swap(module: &Bound<'_, PyAny>, turned: &Bound<'_, PyAny>) -> PyResult<()> {
+        let py = module.py();
+        let class = circuit_class(py, "Module")?;
+        let Some(given) =
+            exact_message::<circuit_rust_proto::ledare::Module>(module, &class, "module")?
+        else {
+            return Err(PyTypeError::new_err(format!(
+                "module must be a Module, not {}",
+                type_name(module)?
+            )));
+        };
+        const WHAT: &str = "turned must be a set or frozenset of str";
+        if !turned.is_exact_instance_of::<pyo3::types::PySet>()
+            && !turned.is_exact_instance_of::<pyo3::types::PyFrozenSet>()
+        {
+            return Err(PyTypeError::new_err(format!(
+                "{WHAT}, not {}",
+                type_name(turned)?
+            )));
+        }
+        let names = turned
+            .try_iter()?
+            .map(|name| {
+                let name = name?;
+                if !name.is_exact_instance_of::<PyString>() {
+                    return Err(PyTypeError::new_err(format!(
+                        "{WHAT}, not one holding a value of type {}",
+                        type_name(&name)?
+                    )));
+                }
+                unicode_text(name.cast::<PyString>()?)
+            })
+            .collect::<PyResult<Vec<String>>>()?;
+        let names: Vec<&str> = names.iter().map(String::as_str).collect();
+        let places = ::dummies::swapped(&given, &names);
+        if places.is_empty() {
+            return Ok(());
+        }
+        let devices = module
+            .getattr(intern!(py, "netlist"))?
+            .getattr(intern!(py, "devices"))?;
+        for i in places {
+            let capacitor = devices.get_item(i)?.getattr(intern!(py, "pdk_capacitor"))?;
+            let width = capacitor.getattr(intern!(py, "width_nm"))?;
+            let length = capacitor.getattr(intern!(py, "length_nm"))?;
+            capacitor.setattr(intern!(py, "width_nm"), length)?;
+            capacitor.setattr(intern!(py, "length_nm"), width)?;
+        }
+        Ok(())
+    }
+
     // The helpers that the routing lowering shares with the checks,
     // `Layout` and the pictures (proposals/done/lowering_in_rust.md,
     // "Helpers outside the package"): the crates `cut_connections`, which
