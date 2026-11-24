@@ -70,11 +70,23 @@ def _block(pdk: pdk_lib.Pdk) -> Block:
 
 def _drawn(pdk: pdk_lib.Pdk, up: bool = True, gap: int = 0) -> tuple[Block, Cell]:
     """MP's row between tap rows of vdd, and MN's and MS's between tap rows
-    of vss, turned `up` or the other way, `gap` asked for between each row
-    and the taps beside it, unrouted, as the sign-off checks read a cell."""
+    of vss, turned `up` or the other way, `gap` asked for between MP's and
+    MN's rows and the taps beside them, and none between the other rows,
+    or each as near as the rules let it, unrouted, as the sign-off checks
+    read a cell."""
     block = _block(pdk)
     sd, other = ("up", "down") if up else ("down", "up")
-    apart = (("power", "mp"), ("mp", "well"), ("top", "mn"), ("mn", "middle"))
+    # With a gap, the gaps between rails are pinned to none, as Python's
+    # place_rows pinned every gap where it was given any.
+    apart = (
+        ("power", "mp", gap),
+        ("mp", "well", gap),
+        ("well", "top", 0),
+        ("top", "mn", gap),
+        ("mn", "middle", gap),
+        ("middle", "ms", 0),
+        ("ms", "bottom", 0),
+    )
     layout, native = diagrams.rows(
         block,
         "source_taps.stk",
@@ -88,7 +100,9 @@ def _drawn(pdk: pdk_lib.Pdk, up: bool = True, gap: int = 0) -> tuple[Block, Cell
             'middle := rail("vss")',
             f'ms := row("MS", sd = "{sd}")',
             'bottom := rail("vss")',
-            statements=[f"exact_gap({a}, {b}, {gap})" for a, b in apart] if gap else [],
+            statements=[f"exact_gap({a}, {b}, {g})" for a, b, g in apart]
+            if gap
+            else [],
         ),
     )
     _recorded(layout, native)

@@ -3,7 +3,16 @@ the PDK's fill exclusions over every MIM capacitor's bottom plate and over
 the areas that a block states, by its own fixtures, turned and mirrored
 too, and nothing else; blocks' areas merged where their fill isn't; and a
 parent's shapes over a block only where its own fill isn't, or on a layer
-that it leaves open."""
+that it leaves open.
+
+The fixtures' passives are passive rows placed from a procedural layout of
+rows alone, as the drawing step's script mode places them
+(`script_rows.rows`), their pins and the shapes that they add written into
+the cell, and their blocks placed by the cell (`Cell.place`), whose cells
+they draw first. A capacitor mirrored about the x axis, which no row
+states, is drawn by `Layout`'s own `capacitor` and `orient` still
+(`_drawn_mirrored`): those cases move to Rust tests with step 3's port of
+the fill's exclusion, which build one directly."""
 
 from __future__ import annotations
 
@@ -11,19 +20,15 @@ import unittest
 from pathlib import Path
 
 from ledare import units, units_pb2
-from ledare.layout import capacitor_case, child_cells
-from ledare.layout.cell import Cell, OpenLayersStatement, Shape
+from ledare.layout import capacitor_case, cell_pb2
+from ledare.layout.cell import Cell, Instance, OpenLayersStatement, Shape
+from ledare.layout.devices import passives
 from ledare.layout.fill import fill_exclusion
 from ledare.layout.fill.fill_exclusion import FillExclusion
 from ledare.layout.geometry import Rect
-from ledare.layout.layout import (
-    Devices,
-    Layout,
-    LayoutError,
-    LayoutGenerator,
-    layout,
-)
+from ledare.layout.layout import Devices, Layout, LayoutError, NativeRows
 from ledare.layout.routing import graph_texts
+from ledare.layout.stick.cases import script_rows
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2
@@ -62,23 +67,66 @@ def _parts(pdk: Pdk, *, transistor: bool = False) -> Block:
 
 
 def _pinned(layout: Layout, devices: Devices, names: tuple[str, ...]) -> None:
-    """Pins on every terminal of `names` in `devices`."""
+    """Pins on every terminal of `names` in `devices` (`_drawn_mirrored`)."""
     for name in names:
         for terminal in ("a", "b"):
             shape = devices.terminal(name, terminal)
             layout.pin(shape.net, shape.layer, shape.rect)
 
 
+def _rows(layout: Layout, *rows: str, gaps: str = "") -> NativeRows:
+    """`rows`, each a script's passive row (`capacitors("c1", "C1")`), from
+    the top down, placed on `layout` from a procedural layout of the rows
+    alone, as the drawing step's script mode places them, with `gaps`, the
+    script's list of them (`least_gap("rs", "c1", 30000)`), each terminal of
+    theirs, their taps' rails among them, its net's pin, written into the
+    layout's cell."""
+    listed = "".join(f"        {row},\n" for row in rows)
+    script = f"def layout():\n    place_rows([\n{listed}    ], gaps = [{gaps}])\n"
+    native = script_rows.rows(layout, "parts.stk.star", text=script)
+    for row in native.rows:
+        for contact in [*row.contacts, *([row.rail] if row.rail else [])]:
+            shape = contact.shape
+            layout.cell.pin(shape.net, shape.layer, shape.rect)
+    return native
+
+
+def _area(native: NativeRows, row: str) -> Rect:
+    """The row `row`'s drawing's bounding box, its shapes', as `finish`
+    takes a passive row's devices' area."""
+    return Rect.bounding(s.rect for s, owner in native.owners.items() if owner == row)
+
+
 def _drawn(
-    pdk: Pdk, *, block: Block | None = None, turn: tuple[int, bool] = (0, False)
-) -> tuple[Layout, list[Devices]]:
-    """`_parts` laid out: C1 at the origin, turned by `turn`'s rotation and
-    mirrored if it says so, C2 30 um right of it, and R1 and R2 side by
-    side 30 um above them, each pinned; R1 and R2's tap rail is vss's
-    pin."""
+    pdk: Pdk, *, block: Block | None = None, rotation: int = 0
+) -> tuple[Layout, list[Rect]]:
+    """`_parts` laid out: R1 and R2 side by side in a row at least 30 um
+    above C1, as they stood 30 um above the capacitors, C1 turned
+    `rotation`, in a row of its own at least 22.34 um above C2's row, as C2
+    stood 22.34 um right of C1, past GF's 20 um between fill exclusions that
+    don't merge (DE.4), each pinned, R1 and R2's tap rail vss's pin; with
+    each row's area, C1's, C2's and the resistors'."""
     layout = Layout(block or _parts(pdk), pdk)
-    rotation, mirror = turn
-    c1 = layout.capacitor("C1").orient(rotation=rotation, mirror=mirror)
+    turned = f', turned = {{"C1": {rotation}}}' if rotation else ""
+    native = _rows(
+        layout,
+        'resistors("rs", "R1 R2")',
+        f'capacitors("c1", "C1", contacts = "right"{turned})',
+        'capacitors("c2", "C2", contacts = "right")',
+        gaps='least_gap("rs", "c1", 30000), least_gap("c1", "c2", 22340)',
+    )
+    return layout, [_area(native, "c1"), _area(native, "c2"), _area(native, "rs")]
+
+
+def _drawn_mirrored(pdk: Pdk, rotation: int) -> Layout:
+    """`_parts` laid out as `Layout`'s own `capacitor` draws them: C1 at the
+    origin, turned `rotation` and mirrored about the x axis, which no row
+    states, C2 30 um right of it, and R1 and R2 side by side 30 um above
+    them, each pinned; R1 and R2's tap rail is vss's pin. Left on Python
+    until step 3 ports the fill's exclusion to Rust, whose tests build a
+    mirrored capacitor directly."""
+    layout = Layout(_parts(pdk), pdk)
+    c1 = layout.capacitor("C1").orient(rotation=rotation, mirror=True)
     c2 = layout.capacitor("C2").move(30000, 0)
     row = layout.resistors("R1", "R2").move(0, 30000)
     _pinned(layout, c1, ("C1",))
@@ -86,7 +134,13 @@ def _drawn(
     _pinned(layout, row, ("R1", "R2"))
     rail = row.terminal("R1", "body")
     layout.pin("vss", rail.layer, rail.rect)
-    return layout, [c1, c2, row]
+    return layout
+
+
+def _gap(a: Rect, b: Rect) -> int:
+    """How far apart `a` and `b` stand, along the axis that separates them
+    most; 0 or less where they touch or overlap."""
+    return max(b.x0 - a.x1, a.x0 - b.x1, b.y0 - a.y1, a.y0 - b.y1)
 
 
 def _rects(cell: Cell, layer: str) -> list[Rect]:
@@ -104,42 +158,33 @@ def capacitor(p: units_pb2.Length, pdk: Pdk, netlist: Netlist) -> None:
     netlist.add("C", part, a="top", b="bottom")
 
 
-def _capacitor(layout: Layout, margin: int | None) -> None:
-    """The capacitor with its terminals' pins; with a `margin`, strips of
-    its terminal b's plate from its corner `margin` nm left of and below the
-    capacitor, so that the cell's edges stand that far from its drawing
-    there, and it stated fill-sensitive."""
-    c = layout.capacitor("C")
-    for terminal in ("a", "b"):
-        shape = c.terminal("C", terminal)
-        layout.pin(shape.net, shape.layer, shape.rect)
-    if margin is None:
-        return
-    box, plate = c.bbox, c.terminal("C", "b")
-    x, y = plate.rect.x0 + 300, plate.rect.y0 + 300
-    layout.add(plate.layer, Rect(box.x0 - margin, plate.rect.y0, x, y), plate.net)
-    layout.add(plate.layer, Rect(plate.rect.x0, box.y0 - margin, x, y), plate.net)
-    layout.exclude_fill("C", why=WHY)
+def _capacitor(block: Block, margin: int | None) -> Cell:
+    """The capacitor C of `block`, a capacitor row placed from a procedural
+    layout of the row alone, with its terminals' pins; with a `margin`,
+    strips of its terminal b's plate from its corner `margin` nm left of and
+    below the capacitor, so that the cell's edges stand that far from its
+    drawing there, and it stated fill-sensitive. Finished."""
+    layout = Layout(block, GF)
+    native = _rows(layout, 'capacitors("c", "C", contacts = "right")')
+    if margin is not None:
+        (row,) = native.rows
+        plate = row.terminal("C", "b")
+        assert plate is not None
+        box, rect, net = _area(native, "c"), plate.shape.rect, plate.shape.net
+        x, y = rect.x0 + 300, rect.y0 + 300
+        layer = plate.shape.layer
+        block_shape = cell_pb2.Shape.BLOCK
+        layout.cell.add(layer, Rect(box.x0 - margin, rect.y0, x, y), net, block_shape)
+        layout.cell.add(layer, Rect(rect.x0, box.y0 - margin, x, y), net, block_shape)
+        layout.exclude_fill("C", why=WHY)
+    return layout.finish()
 
 
-@layout(schematic=capacitor)
-def capacitor_layout(p: units_pb2.Length, layout: Layout) -> None:
-    """The capacitor, stated, 4 um inside its cell's left and bottom
-    edges, the ring of GF's diffusion fill, the least of its rings."""
-    _capacitor(layout, 4000)
-
-
-@layout(schematic=capacitor)
-def wide_layout(p: units_pb2.Length, layout: Layout) -> None:
-    """The capacitor, stated, 5 um inside its cell's left and bottom
-    edges, wider than the ring."""
-    _capacitor(layout, 5000)
-
-
-@layout(schematic=capacitor)
-def unstated_layout(p: units_pb2.Length, layout: Layout) -> None:
-    """The capacitor, stating nothing."""
-    _capacitor(layout, None)
+def capacitor_cell(margin: int | None = 4000) -> Cell:
+    """`capacitor`'s cell, 6 um square: by default stated, 4 um inside its
+    cell's left and bottom edges, the ring of GF's diffusion fill, the
+    least of its rings; 5000 wider than the ring; None stating nothing."""
+    return _capacitor(capacitor(units.um(6), GF), margin)
 
 
 @generator(parameters=units_pb2.Length, ports=[inout("top"), inout("bottom")])
@@ -149,10 +194,19 @@ def plain_capacitor(p: units_pb2.Length, pdk: Pdk, netlist: Netlist) -> None:
     netlist.add("C", part, a="top", b="bottom")
 
 
-@layout(schematic=plain_capacitor)
-def plain_capacitor_layout(p: units_pb2.Length, layout: Layout) -> None:
-    """The capacitor, stating nothing: its own NDMY over its bottom plate."""
-    _capacitor(layout, None)
+def plain_capacitor_cell() -> Cell:
+    """`plain_capacitor`'s cell, 6 um square, stating nothing: its own NDMY
+    over its bottom plate."""
+    return _capacitor(plain_capacitor(units.um(6), GF), None)
+
+
+def _exported(layout: Layout, placed: Instance, suffix: str) -> None:
+    """`placed`'s pins the layout's own, each over the pin's metal, on its
+    net and `suffix`, written into the layout's cell."""
+    for pin in placed.pins():
+        net = pin.net + suffix
+        layout.cell.add(pin.layer, pin.rect, net, cell_pb2.Shape.BLOCK)
+        layout.cell.pin(net, pin.layer, pin.rect)
 
 
 @generator(
@@ -207,27 +261,23 @@ def _placed(
     rotation: int = 0,
     mirror: bool = False,
     *,
-    child: LayoutGenerator[units_pb2.Length] = capacitor_layout,
+    margin: int | None = 4000,
     rise: int = 0,
 ) -> Layout:
     """`placed`'s X1, turned by `rotation` and mirrored if `mirror`, and
-    X2, as turned, 1 um right of it and `rise` nm higher, each laid out by
-    `child`, their pins their parent's, and stated together."""
+    X2, as turned, 1 um right of it and `rise` nm higher, each
+    `capacitor_cell(margin)` placed, their pins their parent's, and stated
+    together."""
     block = placed(units.um(6), GF)
-    layout = Layout(block, GF, child_cells.drawn(block, GF, [child]))
-    x1 = layout.cell.place(
-        "X1", layout.children.cell("X1", layout.schematic.instance("X1"), layout.pdk)
-    )
+    child = capacitor_cell(margin)
+    layout = Layout(block, GF)
+    x1 = layout.cell.place("X1", child)
     x1.orient(rotation=rotation, mirror=mirror).move(7000, 3000)
-    x2 = layout.cell.place(
-        "X2", layout.children.cell("X2", layout.schematic.instance("X2"), layout.pdk)
-    )
+    x2 = layout.cell.place("X2", child)
     x2.orient(rotation=rotation, mirror=mirror)
     x2.move(x1.bbox.x1 + 1000 - x2.bbox.x0, x1.bbox.y0 + rise - x2.bbox.y0)
     for x, suffix in ((x1, ""), (x2, "2")):
-        for pin in x.pins():
-            layout.add(pin.layer, pin.rect, pin.net + suffix)
-            layout.pin(pin.net + suffix, pin.layer, pin.rect)
+        _exported(layout, x, suffix)
     layout.exclude_fill("X1", "X2", why=WHY)
     return layout
 
@@ -242,9 +292,10 @@ class DrawnTest(unittest.TestCase):
         layout, (c1, c2, _) = _drawn(GF)
         layout.exclude_fill("C1", why=WHY)
         cell = layout.finish()
-        self.assertEqual(_rects(cell, PMNDMY), [c1.bbox])
-        self.assertEqual(_rects(cell, NDMY), sorted([c1.bbox, *_bottoms(cell)]))
-        self.assertTrue(c2.bbox.contains(_bottoms(cell)[1]))
+        self.assertEqual(_rects(cell, PMNDMY), [c1])
+        self.assertEqual(_rects(cell, NDMY), sorted([c1, *_bottoms(cell)]))
+        (unstated,) = [b for b in _bottoms(cell) if not c1.contains(b)]
+        self.assertTrue(c2.contains(unstated))
 
     def test_unstated_areas_get_nothing(self) -> None:
         """Without a statement, only the bottom plates are covered, and
@@ -261,16 +312,18 @@ class DrawnTest(unittest.TestCase):
         layout, (_, _, row) = _drawn(GF)
         layout.exclude_fill("R1", "R2", why=WHY)
         cell = layout.finish()
-        self.assertEqual(_rects(cell, PMNDMY), [row.bbox])
-        self.assertIn(row.bbox, _rects(cell, NDMY))
+        self.assertEqual(_rects(cell, PMNDMY), [row])
+        self.assertIn(row, _rects(cell, NDMY))
 
     def test_one_area_a_statement(self) -> None:
         """Members stated together are one area, their bounding box, over
-        the gap between them."""
+        the gap between them, though it is wider than the space that
+        keeps exclusions apart where they don't merge (DE.4, 20 um)."""
         layout, (c1, c2, _) = _drawn(GF)
+        self.assertGreater(_gap(c1, c2), 20000)
         layout.exclude_fill("C1", "C2", why=WHY)
         cell = layout.finish()
-        self.assertEqual(_rects(cell, PMNDMY), [Rect.bounding([c1.bbox, c2.bbox])])
+        self.assertEqual(_rects(cell, PMNDMY), [Rect.bounding([c1, c2])])
 
     def test_passive_rows(self) -> None:
         """A device of a passive row is stated by its row's shapes, among
@@ -309,11 +362,10 @@ class DrawnTest(unittest.TestCase):
 
     def test_capacitor_units_bottom_plates(self) -> None:
         """Every unit's bottom plate is covered, as a capacitor's."""
-        block = _parts(GF)
-        layout = Layout(block, GF)
-        unit = layout.capacitor_unit("C1")
+        (device,) = [d for d in _parts(GF).module.netlist.devices if d.name == "C1"]
+        unit = passives.capacitor_unit(Tech(GF), "C1", device.pdk_capacitor)
         (shape,) = [s for s in unit.shapes if s.layer == NDMY]
-        bottom = unit.terminal("C1", "b")
+        (bottom,) = [t.shape for t in unit.terminals if t.name == "b"]
         self.assertEqual(shape.rect, bottom.rect)
 
     def test_turned_and_mirrored(self) -> None:
@@ -324,7 +376,10 @@ class DrawnTest(unittest.TestCase):
         for rotation in (0, 90, 180, 270):
             for mirror in (False, True):
                 with self.subTest(rotation=rotation, mirror=mirror):
-                    layout, _ = _drawn(GF, turn=(rotation, mirror))
+                    if mirror:
+                        layout = _drawn_mirrored(GF, rotation)
+                    else:
+                        layout, _ = _drawn(GF, rotation=rotation)
                     cell = layout.finish()
                     self.assertEqual(_rects(cell, NDMY), sorted(_bottoms(cell)))
                     parent = _placed(rotation, mirror)
@@ -347,12 +402,16 @@ class DrawnTest(unittest.TestCase):
 
     def test_a_marker_beyond_the_areas_fails(self) -> None:
         """Either exclusion drawn beyond the bottom plates and the stated
-        areas fails `finish`."""
+        areas fails `finish`: a marker of C1's size 30 um left of it, in
+        clear space, more than 20 um from every shape of the cell."""
         for layer in (NDMY, PMNDMY):
             with self.subTest(layer=layer):
                 layout, (c1, _, _) = _drawn(GF)
                 layout.exclude_fill("C1", why=WHY)
-                layout.add(layer, c1.bbox.moved(0, -20000))
+                marker = c1.moved(-(c1.x1 - c1.x0) - 30000, 0)
+                for shape in layout.cell.shapes:
+                    self.assertGreater(_gap(marker, shape.rect), 20000)
+                layout.cell.add(layer, marker, "", cell_pb2.Shape.BLOCK)
                 with self.assertRaisesRegex(LayoutError, f"{layer} at .* reaches"):
                     layout.finish()
 
@@ -369,7 +428,7 @@ class DrawnTest(unittest.TestCase):
         cell = layout.finish()
         for layer in rules.stated_fill_exclusions:
             with self.subTest(layer=layer):
-                self.assertEqual(_rects(cell, layer), [c1.bbox])
+                self.assertEqual(_rects(cell, layer), [c1])
         layout, _ = _drawn(sky)
         cell = layout.finish()
         drawn = {s.layer for s in cell.shapes}
@@ -450,27 +509,15 @@ class BridgeTest(unittest.TestCase):
         # 25 um above it, finished.
         def placed_with(rise: int) -> Layout:
             block = beside(units.um(6), GF)
-            layout = Layout(
-                block,
-                GF,
-                child_cells.drawn(
-                    block, GF, [capacitor_layout, plain_capacitor_layout]
-                ),
-            )
-            schematic = layout.schematic
-            x1, x2, x3 = (
-                layout.cell.place(
-                    n, layout.children.cell(n, schematic.instance(n), layout.pdk)
-                )
-                for n in ("X1", "X2", "X3")
-            )
+            layout = Layout(block, GF)
+            stated = capacitor_cell()
+            x1, x2 = (layout.cell.place(n, stated) for n in ("X1", "X2"))
+            x3 = layout.cell.place("X3", plain_capacitor_cell())
             x1.move(7000, 3000)
             x2.move(x1.bbox.x1 + 1000 - x2.bbox.x0, x1.bbox.y0 - x2.bbox.y0)
             x3.move(x1.bbox.x0 - x3.bbox.x0, x1.bbox.y1 + rise - x3.bbox.y0)
             for x, suffix in ((x1, ""), (x2, "2"), (x3, "3")):
-                for pin in x.pins():
-                    layout.add(pin.layer, pin.rect, pin.net + suffix)
-                    layout.pin(pin.net + suffix, pin.layer, pin.rect)
+                _exported(layout, x, suffix)
             layout.exclude_fill("X1", "X2", why=WHY)
             return layout
 
@@ -510,27 +557,21 @@ class CrowdedTest(unittest.TestCase):
                     self.assertEqual(found, [])
 
     def _mixed(self, *, members: tuple[str, ...], apart: int) -> Layout:
-        """`mixed`: X1 and X2 1 um apart, their areas 5 um apart, and C
-        `apart` nm left of X1's area, level with it, each pinned, `members`
-        stated."""
+        """`mixed`: C a capacitor row of the cell's own, placed from a
+        procedural layout of the row alone, and X1 and X2 1 um apart, their
+        areas 5 um apart, X1's area `apart` nm right of C, level with it,
+        each pinned, `members` stated."""
         block = mixed(units.um(6), GF)
-        layout = Layout(block, GF, child_cells.drawn(block, GF, [capacitor_layout]))
-        x1, x2 = (
-            layout.cell.place(
-                n, layout.children.cell(n, layout.schematic.instance(n), layout.pdk)
-            )
-            for n in ("X1", "X2")
-        )
-        x1.move(7000, 30000)
+        layout = Layout(block, GF)
+        native = _rows(layout, 'capacitors("c", "C", contacts = "right")')
+        c = _area(native, "c")
+        child = capacitor_cell()
+        x1, x2 = (layout.cell.place(n, child) for n in ("X1", "X2"))
+        (area,) = fill_exclusion.stated_areas(x1, GF.descriptor.layout)
+        x1.move(c.x1 + apart - area.x0, c.y0 - area.y0)
         x2.move(x1.bbox.x1 + 1000 - x2.bbox.x0, x1.bbox.y0 - x2.bbox.y0)
         for x, suffix in ((x1, ""), (x2, "2")):
-            for pin in x.pins():
-                layout.add(pin.layer, pin.rect, pin.net + suffix)
-                layout.pin(pin.net + suffix, pin.layer, pin.rect)
-        (area,) = fill_exclusion.stated_areas(x1, GF.descriptor.layout)
-        c = layout.capacitor("C")
-        c.move(area.x0 - apart - c.bbox.x1, area.y0 - c.bbox.y0)
-        _pinned(layout, c, ("C",))
+            _exported(layout, x, suffix)
         layout.exclude_fill(*members, why=WHY)
         return layout
 
@@ -599,9 +640,9 @@ class StatementTest(unittest.TestCase):
         with self.assertRaisesRegex(
             LayoutError, "reaches into X2 .* where its own fill"
         ):
-            _placed(child=wide_layout).finish()
+            _placed(margin=5000).finish()
         with self.assertRaisesRegex(LayoutError, "X1 states no area of its own"):
-            _placed(child=unstated_layout).finish()
+            _placed(margin=None).finish()
 
     def test_a_block_drawn_elsewhere_states_no_area(self) -> None:
         """A block drawn elsewhere, an external GDS, whose shapes Ledare
@@ -612,27 +653,16 @@ class StatementTest(unittest.TestCase):
         reads the written GDS (layout_library.md, "A block states where the
         foundry's fill is kept out, ...")."""
         block = beside(units.um(6), GF)
-        layout = Layout(
-            block,
-            GF,
-            child_cells.drawn(block, GF, [capacitor_layout, plain_capacitor_layout]),
-        )
-        schematic = layout.schematic
-        x1, x2 = (
-            layout.cell.place(
-                n, layout.children.cell(n, schematic.instance(n), layout.pdk)
-            )
-            for n in ("X1", "X2")
-        )
-        drawn = layout.children.cell("X3", schematic.instance("X3"), layout.pdk)
+        layout = Layout(block, GF)
+        stated = capacitor_cell()
+        x1, x2 = (layout.cell.place(n, stated) for n in ("X1", "X2"))
+        drawn = plain_capacitor_cell()
         x3 = layout.cell.place("X3", Cell.from_gds(drawn.name, b"GDS", drawn.pins))
         x1.move(7000, 3000)
         x2.move(x1.bbox.x1 + 1000 - x2.bbox.x0, x1.bbox.y0 - x2.bbox.y0)
         x3.move(x2.bbox.x1 + 1000 - x3.bbox.x0, x1.bbox.y0 - x3.bbox.y0)
         for x, suffix in ((x1, ""), (x2, "2"), (x3, "3")):
-            for pin in x.pins():
-                layout.add(pin.layer, pin.rect, pin.net + suffix)
-                layout.pin(pin.net + suffix, pin.layer, pin.rect)
+            _exported(layout, x, suffix)
         layout.exclude_fill("X1", "X3", why=WHY)
         with self.assertRaisesRegex(LayoutError, "X3 states no area of its own"):
             layout.finish()

@@ -69,16 +69,22 @@ from ledare.layout.devices import primitives
 from ledare.layout.errors import LayoutError
 from ledare.layout.geometry import Rect, Transform
 from ledare.layout.layout import Layout, NativeRows, least_spaces, no_end_pads
-from ledare.layout.layout import layout as layout_generator
 from ledare.layout.routing import lowered
 from ledare.layout.routing.graph import Graph
 from ledare.layout.rows import placement_pb2
 from ledare.layout.rows.declarations_pb2 import DeclaredRow
-from ledare.layout.stick.cases import case_drawing, fixture_goldens
+from ledare.layout.stick.cases import case_drawing, fixture_goldens, script_rows
 from ledare.layout.stick.frontend import part_pb2
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
-from ledare.schematic.schematic import Block, Netlist, generator, inout, out
+from ledare.schematic.schematic import (
+    Block,
+    Generator,
+    Netlist,
+    generator,
+    inout,
+    out,
+)
 
 # A unit's cell: 2 um square, p's pin over its top, q's over its bottom.
 _P = Rect(200, 1400, 1800, 1800)
@@ -245,21 +251,62 @@ def capacitor(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
     netlist.add("C", part, a="top", b="bottom")
 
 
-@layout_generator(schematic=capacitor)
-def capacitor_layout(p: units_pb2.Length, layout: Layout) -> None:
-    """The capacitor with its terminals' pins, stated fill-sensitive, its
-    cell's edges 4 um left of it and below it, by strips of its bottom
-    plate, gf180mcuD's diffusion fill's ring, the least of its rings
-    (fill/fill_exclusion_test.py's)."""
-    c = layout.capacitor("C")
-    for terminal in ("a", "b"):
-        shape = c.terminal("C", terminal)
-        _pin(layout, shape.net, shape.layer, shape.rect)
-    box, plate = c.bbox, c.terminal("C", "b")
-    x, y = plate.rect.x0 + 300, plate.rect.y0 + 300
-    _add(layout, plate.layer, Rect(box.x0 - 4000, plate.rect.y0, x, y), plate.net)
-    _add(layout, plate.layer, Rect(plate.rect.x0, box.y0 - 4000, x, y), plate.net)
-    layout.exclude_fill("C", why="its parasitics would change")
+class _CapacitorRow:
+    """`capacitor`'s layout, FillReachTest's child: the capacitor a
+    capacitor row placed from a procedural layout of the row alone, as the
+    drawing step's script mode places it (`script_rows.rows`), with its
+    terminals' pins, stated fill-sensitive, its cell's edges 4 um left of it
+    and below it, by strips of its bottom plate written into the cell,
+    gf180mcuD's diffusion fill's ring, the least of its rings
+    (fill/fill_exclusion_test.py's); finished. A drawer of the cells that
+    `child_cells.drawn` gives a parent (`child_cells.Drawer`)."""
+
+    @property
+    def name(self) -> str:
+        return "capacitor_row"
+
+    @property
+    def schematic(self) -> Generator[units_pb2.Length]:
+        return capacitor
+
+    def __call__(
+        self,
+        parameters: units_pb2.Length,
+        pdk: pdk_lib.Pdk,
+        children: ChildCells | None = None,
+    ) -> Cell:
+        return self.draw(parameters, pdk, children).cell
+
+    def draw(
+        self,
+        parameters: units_pb2.Length,
+        pdk: pdk_lib.Pdk,
+        children: ChildCells | None = None,
+    ) -> Layout:
+        layout = Layout(capacitor(parameters, pdk), pdk, children)
+        script = (
+            "def layout():\n"
+            '    place_rows([capacitors("c", "C", contacts = "right")])\n'
+        )
+        native = script_rows.rows(layout, "capacitor.stk.star", text=script)
+        (row,) = native.rows
+        for terminal in ("a", "b"):
+            contact = row.terminal("C", terminal)
+            assert contact is not None
+            shape = contact.shape
+            _pin(layout, shape.net, shape.layer, shape.rect)
+        plate = row.terminal("C", "b")
+        assert plate is not None
+        box = Rect.bounding(
+            s.rect for s, owner in native.owners.items() if owner == "c"
+        )
+        rect, net, layer = plate.shape.rect, plate.shape.net, plate.shape.layer
+        x, y = rect.x0 + 300, rect.y0 + 300
+        _add(layout, layer, Rect(box.x0 - 4000, rect.y0, x, y), net)
+        _add(layout, layer, Rect(rect.x0, box.y0 - 4000, x, y), net)
+        layout.exclude_fill("C", why="its parasitics would change")
+        layout.finish()
+        return layout
 
 
 @generator(
@@ -924,13 +971,14 @@ class FillReachTest(unittest.TestCase):
         self,
     ) -> None:
         # X2, 6 um wide, in the subcell `half`, and C1, the block's own, 12
-        # um wide, below it, stated together: their area is the box over
-        # C1's drawing and X2's area, which reaches X2's corner below and
-        # left of its area, beyond its strips, where its own fill may stand.
-        # The refusal names X2, though the subcell places it.
+        # um wide, in a capacitor row 2 um below the subcell's, stated
+        # together: their area is the box over C1's drawing and X2's area,
+        # which reaches X2's corner below and beside its area, beyond its
+        # strips, where its own fill may stand. The refusal names X2, though
+        # the subcell places it.
         pdk = pdk_lib.load("gf180mcuD")
         block = beside(units.um(12), pdk)
-        children = child_cells.drawn(block, pdk, [capacitor_layout])
+        children = child_cells.drawn(block, pdk, [_CapacitorRow()])
         part = part_pb2.Part(name="half", instances=["X2"], ports=["top", "bottom"])
         drawing = Layout(block, pdk, children, part=part)
         rows = _rows(drawing, case_drawing.instances("row", "X2"))
@@ -938,14 +986,18 @@ class FillReachTest(unittest.TestCase):
         cells = drawing.finish().library(pdk.name)
         subcell = placement_pb2.Subcell(part=part, cells=cells)
         layout = Layout(block, pdk, children, subcells=[subcell])
-        rows = _rows(layout, case_drawing.instances("upper", "half"))
+        capacitor = DeclaredRow()
+        capacitor.capacitors.name.str = "lower"
+        capacitor.capacitors.names.append("C1")
+        capacitor.capacitors.contacts.str = "right"
+        rows = layout.place_declarations(
+            case_drawing.declarations(
+                case_drawing.instances("upper", "half"), capacitor, gaps=[2000]
+            )
+        )
         _pinned(layout, rows, {"upper.half.top": "top", "upper.half.bottom": "bottom"})
-        c1 = layout.capacitor("C1")
-        x2 = next(i for i in layout._assembled().instances if i.name == "X2").bbox
-        box = c1.bbox
-        c1.move(-(box.x0 + box.x1) // 2, x2.y0 - 2000 - box.y1)
-        for terminal in ("a", "b"):
-            shape = c1.terminal("C1", terminal)
+        for contact in rows.row("lower").contacts:
+            shape = contact.shape
             _pin(layout, shape.net, shape.layer, shape.rect)
         layout.exclude_fill("C1", "half", why="their areas are near")
         with self.assertRaises(LayoutError) as raised:

@@ -32,6 +32,7 @@ from ledare.layout.cell import Cell
 from ledare.layout.devices import primitives
 from ledare.layout.geometry import Rect
 from ledare.layout.layout import Layout
+from ledare.layout.stick.cases import script_rows
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import rules_pb2
@@ -611,8 +612,10 @@ class _Fixtures:
         name: str = "",
     ) -> str:
         """The netlist of a resistor of `resistor_class` `length` nm long from
-        a to b, drawn by `Layout.resistors`, pinned on its terminals, which
-        `change` changes, given its body's and its a end's head's poly."""
+        a to b, a script's resistor row, placed from a procedural layout of
+        the row alone, as the drawing step's script mode places it, pinned
+        on its terminals and its tap's rail, and finished, which `change`
+        changes, given its body's and its a end's head's poly."""
         netlist = Netlist()
         resistor = self.pdk.resistor_class(resistor_class).resistor(l=length)
         netlist.add("R1", resistor, a="a", b="b", body="vss")
@@ -620,11 +623,13 @@ class _Fixtures:
 
         def draw() -> Cell:
             layout = Layout(block, self.pdk)
-            devices = layout.resistors("R1")
-            for terminal in devices.drawing.terminals:
-                shape = devices.terminal(terminal.device, terminal.name)
+            script = 'def layout():\n    place_rows([resistors("r", "R1")])\n'
+            native = script_rows.rows(layout, "resistor.stk.star", text=script)
+            (row,) = native.rows
+            for contact in [*row.contacts, *([row.rail] if row.rail else [])]:
+                shape = contact.shape
                 if shape.net not in {pin.net for pin in layout.cell.pins}:
-                    layout.pin(shape.net, shape.layer, shape.rect)
+                    layout.cell.pin(shape.net, shape.layer, shape.rect)
             drawn = layout.finish()
             if change is None:
                 return drawn
