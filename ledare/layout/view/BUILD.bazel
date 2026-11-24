@@ -1,27 +1,157 @@
 load("@aspect_rules_js//js:defs.bzl", "js_library", "js_test")
+load("@rules_python//python:py_binary.bzl", "py_binary")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 
-# The GDS view's script (docs/proposals/layout_in_rust.md, "The GDS view"),
-# which the view's program will put inline in its page.
+package(default_visibility = ["//ledare:users"])
+
+# The GDS view (docs/proposals/layout_in_rust.md, "The GDS view";
+# decisions/layout_library.md, "A GDS file is shown by gds_view, ..."): the
+# page's data from a GDS read through ledare/layout/gds alone, and the page
+# or fragment that holds it with its style and its script inline.
+rust_library(
+    name = "gds_view_library",
+    srcs = [
+        "data.rs",
+        "html.rs",
+        "json.rs",
+        "lib.rs",
+        "tests.rs",
+    ],
+    compile_data = ["gds_view.js"],
+    crate_name = "gds_view",
+    deps = [
+        "//ledare/layout/gds",
+        "@crates//:sha2",
+    ],
+)
+
+# Writes a GDS file's view, a page or with --fragment the view alone:
+#   bazel run //ledare/layout/view:gds_view -- <file.gds> --output=<page.html>
+# and per block and PDK, `bazel build` of `name_<pdk>_gds_view`, of the
+# block's filled GDS.
+rust_binary(
+    name = "gds_view",
+    srcs = ["gds_view.rs"],
+    deps = [":gds_view_library"],
+)
+
+# The page's data, its JSON and its HTML, on testdata/'s files: two
+# fragments in one page share no id, among the rest.
+rust_test(
+    name = "gds_view_library_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    # The test's alone, so that a new test file compiles only the test.
+    compile_data = [
+        "testdata/hierarchy.gds",
+        "testdata/square.gds",
+    ],
+    crate = ":gds_view_library",
+)
+
+# The script, which gds_view puts inline in its page, as a library so that
+# the lint reads it.
 js_library(
     name = "gds_view_script",
     srcs = ["gds_view.js"],
 )
 
-# The test's source, as a library so that the lint reads it.
+# The pages that the script's tests load: square.gds's page, transforms.gds's,
+# a deep chain's, and a page of two fragments, hierarchy.gds's and
+# square.gds's, as a host page would hold them.
+genrule(
+    name = "square_page",
+    testonly = True,
+    srcs = ["testdata/square.gds"],
+    outs = ["square.html"],
+    cmd = "$(execpath :gds_view) $< --output=$@",
+    tools = [":gds_view"],
+)
+
+genrule(
+    name = "array_page",
+    testonly = True,
+    srcs = ["testdata/array.gds"],
+    outs = ["array.html"],
+    cmd = "$(execpath :gds_view) $< --output=$@",
+    tools = [":gds_view"],
+)
+
+genrule(
+    name = "labels_page",
+    testonly = True,
+    srcs = ["testdata/labels.gds"],
+    outs = ["labels.html"],
+    cmd = "$(execpath :gds_view) $< --output=$@",
+    tools = [":gds_view"],
+)
+
+genrule(
+    name = "transforms_page",
+    testonly = True,
+    srcs = ["testdata/transforms.gds"],
+    outs = ["transforms.html"],
+    cmd = "$(execpath :gds_view) $< --output=$@",
+    tools = [":gds_view"],
+)
+
+# A chain of 6,500 placements, the leaf first, which no call stack of the
+# script's may follow: written by write_testdata.py, too large to keep.
+genrule(
+    name = "deep_page",
+    testonly = True,
+    outs = ["deep.html"],
+    cmd = " && ".join([
+        "$(execpath :write_testdata) --deep $(RULEDIR)/deep.gds 6500",
+        "$(execpath :gds_view) $(RULEDIR)/deep.gds --output=$@",
+    ]),
+    tools = [
+        ":gds_view",
+        ":write_testdata",
+    ],
+)
+
+genrule(
+    name = "two_views_page",
+    testonly = True,
+    srcs = [
+        "testdata/hierarchy.gds",
+        "testdata/square.gds",
+    ],
+    outs = ["two_views.html"],
+    cmd = " && ".join([
+        "$(execpath :gds_view) $(execpath testdata/hierarchy.gds) --fragment --id=first --height=300 --output=$(RULEDIR)/first.fragment",
+        "$(execpath :gds_view) $(execpath testdata/square.gds) --fragment --id=second --height=200 --output=$(RULEDIR)/second.fragment",
+        "(echo '<!doctype html><html><head><meta charset=\"utf-8\"></head><body><p>Host</p>' && cat $(RULEDIR)/first.fragment $(RULEDIR)/second.fragment && echo '</body></html>') > $@",
+    ]),
+    tools = [":gds_view"],
+)
+
+# The tests' source, as a library so that the lint reads it.
 js_library(
     name = "gds_view_test_source",
     testonly = True,
     srcs = ["gds_view_test.mjs"],
+    deps = ["//:node_modules/jsdom"],
 )
 
 # Small: Node's own test runner, in its own process alone and one test at a
-# time, so that the test uses one CPU.
+# time, so that the test uses one CPU, on pages that gds_view wrote, in a
+# document of jsdom's with a canvas that records its calls.
 js_test(
     name = "gds_view_test",
     size = "small",
     data = [
-        ":gds_view_script",
+        ":array_page",
+        ":deep_page",
         ":gds_view_test_source",
+        ":labels_page",
+        ":square_page",
+        ":transforms_page",
+        ":two_views_page",
+        "//:node_modules/jsdom",
     ],
     entry_point = "gds_view_test.mjs",
     node_options = [
@@ -29,4 +159,15 @@ js_test(
         "--test-concurrency=1",
         "--test-isolation=none",
     ],
+)
+
+# Writes testdata/'s GDS files, the tests', with gdstk, as Ledare's layouts
+# are written: run it by hand after changing what they hold, and deep_page's
+# chain, which the build writes,
+#   bazel run //ledare/layout/view:write_testdata -- $PWD/ledare/layout/view/testdata
+py_binary(
+    name = "write_testdata",
+    srcs = ["write_testdata.py"],
+    visibility = ["//visibility:private"],
+    deps = ["@pypi//gdstk"],
 )

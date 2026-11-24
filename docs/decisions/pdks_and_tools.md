@@ -1789,34 +1789,35 @@ and tested under Node through rules_js, with a Node that Bazel fetches.** The
 first JavaScript is the GDS view's script (ledare/layout/view), which a page
 holds inline, and its tests are why Node is in the build: they run in
 `bazel test //...` by Node's own test runner (`node:test`), with no browser and
-no display, on a canvas that records the calls made on it, written in the tests
-(proposals/layout_in_rust.md, "The GDS view"). A test uses one CPU: one process,
-one test at a time (`--test-concurrency=1`, `--test-isolation=none`). rules_js
-fetches the Node that MODULE.bazel pins and never runs the host's; the npm
-packages that package.json names exactly, with their dependencies, are pinned by
-integrity in pnpm-lock.yaml, which the pnpm that rules_js pins writes. Bazel
-installs the lockfile's versions alone and checks each one's integrity.
-pnpm-workspace.yaml lets no package run an install script, and has pnpm resolve
-no version younger than two weeks; that guards a fresh resolution only, as a
-relock keeps a younger version that the lockfile already holds, so a relock's
-versions are checked for their age too. package.json, pnpm-lock.yaml and
-pnpm-workspace.yaml are npm's and pnpm's own files, not formats of Ledare's
-(AGENTS.md, "Conventions"). `//:format` gives JavaScript and the JSON that
-rules_lint counts with it, package.json among them, to Prettier, in its default
-style, reading no configuration file or .editorconfig, so that none outside the
-repository changes it. `--config=lint` runs ESLint's recommended rules on each
-`js_library`'s sources (//:eslint.config.mjs), every warning an error: a `.js`
-file as a browser script, a `.mjs` file as a module. rules_lint 2.9.0's ESLint
-report needs chalk, which ESLint 10 no longer brings, so
-tools/lint/rules_lint_eslint_10.patch backports rules_lint's own fix until a
-release has it. *Rejected:* Biome (formats and lints as one binary without Node,
-but needs Starlark of Ledare's own and runs no test); Oxlint through a newer
-rules_lint (one binary too, whose aspect loads rules_js's Starlark all the same,
-and no test); a script that no test runs (judged worse than Node in the build);
-the tests in a headless browser (the page as a reader sees it, but some hundred
-megabytes that the build must fetch and run in its sandbox: for what escapes the
-canvases that stand in for it); ESLint 9, which needs no patch (its last release
-was in July 2026).
+no display, on a canvas that records the calls made on it, written in the tests,
+in a document of jsdom's (proposals/layout_in_rust.md, "The GDS view"). jsdom's
+canvas package, an optional peer with native binaries, isn't installed. A test
+uses one CPU: one process, one test at a time (`--test-concurrency=1`,
+`--test-isolation=none`). rules_js fetches the Node that MODULE.bazel pins and
+never runs the host's; the npm packages that package.json names exactly, with
+their dependencies, are pinned by integrity in pnpm-lock.yaml, which the pnpm
+that rules_js pins writes. Bazel installs the lockfile's versions alone and
+checks each one's integrity. pnpm-workspace.yaml lets no package run an install
+script, and has pnpm resolve no version younger than two weeks; that guards a
+fresh resolution only, as a relock keeps a younger version that the lockfile
+already holds, so a relock's versions are checked for their age too.
+package.json, pnpm-lock.yaml and pnpm-workspace.yaml are npm's and pnpm's own
+files, not formats of Ledare's (AGENTS.md, "Conventions"). `//:format` gives
+JavaScript and the JSON that rules_lint counts with it, package.json among them,
+to Prettier, in its default style, reading no configuration file or
+.editorconfig, so that none outside the repository changes it. `--config=lint`
+runs ESLint's recommended rules on each `js_library`'s sources
+(//:eslint.config.mjs), every warning an error: a `.js` file as a browser
+script, a `.mjs` file as a module. rules_lint 2.9.0's ESLint report needs chalk,
+which ESLint 10 no longer brings, so tools/lint/rules_lint_eslint_10.patch
+backports rules_lint's own fix until a release has it. *Rejected:* Biome
+(formats and lints as one binary without Node, but needs Starlark of Ledare's
+own and runs no test); Oxlint through a newer rules_lint (one binary too, whose
+aspect loads rules_js's Starlark all the same, and no test); a script that no
+test runs (judged worse than Node in the build); the tests in a headless browser
+(the page as a reader sees it, but some hundred megabytes that the build must
+fetch and run in its sandbox: for what escapes the canvases that stand in for
+it); ESLint 9, which needs no patch (its last release was in July 2026).
 
 **Local Markdown links and heading anchors are checked hermetically by
 `//tools/lint:markdown_links`, including in the lint build.** The pinned

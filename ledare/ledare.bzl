@@ -2816,6 +2816,9 @@ def ledare_block(
     * `name_<pdk>_render`: the layout rendered as an image, `name_<pdk>.png`,
       to look at. Tagged "manual": `bazel build` it by name. See "Looking at
       a layout" in docs/writing_a_block.md.
+    * `name_<pdk>_gds_view`: a page that shows the filled GDS,
+      `name_<pdk>_gds_view.html`, to pan and zoom in a browser. Tagged
+      "manual", as the render is.
     * `name_<pdk>_profile`: a fresh drawing at the built parameters under
       cProfile, including finish checks, a parent's placing the cells that
       its children's layout actions drew, as its own action does. Manual; run it
@@ -4212,6 +4215,19 @@ def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, u
             "--out=$@",
         ]),
         tools = ["//ledare/layout:render"],
+        tags = ["manual"],
+        visibility = private,
+    )
+
+    # A page that shows the filled GDS, to pan and zoom in a browser or a
+    # T3 Code reply (ledare/layout/view). Built only on request, as the
+    # render is.
+    native.genrule(
+        name = name + "_gds_view",
+        srcs = [gds],
+        outs = [name + "_gds_view.html"],
+        cmd = "$(execpath //ledare/layout/view:gds_view) $< --output=$@",
+        tools = ["//ledare/layout/view:gds_view"],
         tags = ["manual"],
         visibility = private,
     )
@@ -6072,8 +6088,8 @@ def _block_checks(
 
     # That no program of its actions, its layout's, its checks' reports',
     # their planning's and simulations', those of its circuits and
-    # parameters in binary, its layout's render, and its bench's scenes
-    # and render, contains a library
+    # parameters in binary, its layout's render and GDS view, and its bench's
+    # scenes and render, contains a library
     # tagged `judges`, a test's judging code, nor names a judging library's
     # source, so that an edit of how a test judges reruns its tests alone
     # (decisions/verification.md, "No action's program contains a test's
@@ -6090,7 +6106,7 @@ def _block_checks(
         actions = sorted(signoff_reports.values()) + [
             ":%s_%s_%s" % (name, pdk, target)
             for pdk in processes
-            for target in ["schematic_circuit", "parameters_binary"] + (["render"] if layout else []) + (["bench_render"] if spec else [])
+            for target in ["schematic_circuit", "parameters_binary"] + (["render", "gds_view"] if layout else []) + (["bench_render"] if spec else [])
         ],
     )
 
