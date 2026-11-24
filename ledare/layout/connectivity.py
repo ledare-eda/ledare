@@ -22,32 +22,35 @@ than its layer's space, which DRC's space rule finds whatever the nets
 drawer made: metal narrower than its layer's least width, and metal nearer
 another net's than the layout draws two nets' metal apart.
 
-`check`, `well_nets` and `floating` are the crate `connectivity`
-(finish/connectivity.rs), which this module calls through
-ledare.layout._core (proposals/layout_in_rust.md, step 3). They take
-exactly what they state: `shapes` `Shape`s, `exports` and `pins` `Pin`s,
-and `placed` this module's `PlacedPin`s, each of a str instance and port, a
-`Pin` and a bool, each of its class itself, not a subclass or another
-object with its attributes, and anything else is a TypeError that names
-its type. Names are valid Unicode text, as every netlist's are: a lone
-surrogate is a UnicodeEncodeError. The rules are those of the descriptor
-that `tech` was made from, as `Tech` reads every rule in Rust.
+`check`, `well_nets`, `floating`, `notch_sites`, `narrow` and `unspaced`
+are the crate `connectivity` (finish/connectivity.rs), which this module
+calls through ledare.layout._core (proposals/layout_in_rust.md, step 3).
+They take exactly what they state: `shapes` and `metal` `Shape`s, `exports`
+and `pins` `Pin`s, and `placed` this module's `PlacedPin`s, each of a str
+instance and port, a `Pin` and a bool, each of its class itself, not a
+subclass or another object with its attributes, and anything else is a
+TypeError that names its type; the facing gaps' `shapes` and `metal` are
+exactly a list or a tuple, read whole before any question of a caller's is
+asked, not a generator's, whose reading the questions could interleave
+with. Names are valid Unicode text, as every netlist's are: a lone
+surrogate is a UnicodeEncodeError. What the Python asked of a caller's own
+value, the crate asks by the same operations, in the same order:
+`notch_sites`' `among` by `in`, `unspaced`'s `least` by its truth and its
+call. A question and a result are given equal strs, not the shapes' own
+objects, as a str's identity is no one's to keep. The rules are those of
+the descriptor that `tech` was made from, as `Tech` reads every rule in
+Rust.
 """
 
 from __future__ import annotations
 
-import math
-from collections import defaultdict
 from collections.abc import Callable, Collection, Iterable, Sequence
 from dataclasses import dataclass
-from functools import partial
-from itertools import pairwise
 from typing import NamedTuple
 
 from ledare.layout import _core
 from ledare.layout.cell import Pin, Shape
-from ledare.layout.geometry import Rect, Transform, covered
-from ledare.layout.indexing import Index
+from ledare.layout.geometry import Rect, Transform
 from ledare.layout.tech import Tech
 
 # Ledare's n-well, the same on every PDK, which the n-taps in it tie to
@@ -64,10 +67,6 @@ class Problem:
     # "short", "open", "shape", "floating", "notch", "narrow" or "unspaced"
     kind: str
     message: str
-
-
-def _where(shape: Shape) -> str:
-    return f"{shape.layer} {shape.rect}"
 
 
 def check(
@@ -150,7 +149,7 @@ def floating(
     ]
 
 
-def notches(shapes: Iterable[Shape], tech: Tech) -> list[Problem]:
+def notches(shapes: list[Shape] | tuple[Shape, ...], tech: Tech) -> list[Problem]:
     """What `notch_sites` finds of ``shapes``, each as a problem."""
     return [site.problem for site in notch_sites(shapes, tech)]
 
@@ -170,7 +169,7 @@ class NotchSite(NamedTuple):
 
 
 def notch_sites(
-    shapes: Iterable[Shape],
+    shapes: list[Shape] | tuple[Shape, ...],
     tech: Tech,
     among: Collection[tuple[str, str]] | None = None,
 ) -> list[NotchSite]:
@@ -191,121 +190,43 @@ def notch_sites(
     layer, find it (`cornered`). Not the wide metal's space: DRC checks
     that. With ``among``, only those of the nets that it names, each by
     its layer and net, what is drawn on the layer covering a gap as
-    before."""
-    by_layer: dict[str, list[Shape]] = defaultdict(list)
-    conductors = set(tech.conductors)
-    for shape in shapes:
-        if shape.layer in conductors:
-            by_layer[shape.layer].append(shape)
-    problems: list[NotchSite] = []
-    for layer in tech.conductors:
-        on = by_layer.get(layer)
-        space = tech.layer(layer).min_space_nm
-        if not on or not space:
-            continue
-        index = Index()
-        for i, shape in enumerate(on):
-            index.add(i, shape.rect)
-        width = tech.layer(layer).min_width_nm
-        drawn = partial(_drawn, [shape.rect for shape in on], index)
-        nets: dict[str, list[Rect]] = defaultdict(list)
-        for i, a in enumerate(on):
-            if not a.net or (among is not None and (layer, a.net) not in among):
-                continue
-            nets[a.net].append(a.rect)
-            for j in sorted(index.near(a.rect.grown(space))):
-                b = on[j]
-                if j <= i or b.net != a.net:
-                    continue
-                found = facing_gap(a.rect, b.rect, space)
-                if found is None or drawn(found.strip):
-                    continue
-                problems.append(
-                    NotchSite(
-                        Problem(
-                            "notch",
-                            f"{a.net} leaves a gap narrower than {layer}'s space, "
-                            f"{space / 1000:g} um: {_where(a)} and {_where(b)} "
-                            f"face each other {found.gap / 1000:g} um apart, and "
-                            f"the metal between them, {found.strip}, isn't all "
-                            "drawn, which DRC finds as a notch or a space",
-                        ),
-                        layer,
-                        a.net,
-                        shapes=(a, b),
-                    )
-                )
-        for net, rects in sorted(nets.items()):
-            for meeting in cornered(rects, width, space):
-                rule, least = (
-                    ("least width", width)
-                    if meeting.kind == "width"
-                    else ("space", space)
-                )
-                problems.append(
-                    NotchSite(
-                        Problem(
-                            "notch",
-                            f"{net}'s {layer} meets itself corner to corner "
-                            f"{meeting.distance / 1000:.3f} um apart, under "
-                            f"{layer}'s {rule}, {least / 1000:g} um, at "
-                            f"({_um(meeting.first)}) and ({_um(meeting.second)}) "
-                            f"um, which DRC finds as a {meeting.kind}",
-                        ),
-                        layer,
-                        net,
-                        points=(meeting.first, meeting.second),
-                    )
-                )
-    return problems
+    before. The crate `connectivity`'s `notch_sites`, which asks
+    ``among``, where given, by Python's ``in``, as each of the nets'
+    shapes is met."""
+    return [
+        NotchSite(Problem("notch", message), layer, net, pair, points)
+        for message, layer, net, pair, points in _core.connectivity_notch_sites(
+            tech._core, shapes, among
+        )
+    ]
 
 
 def narrow(
-    shapes: Iterable[Shape], metal: Iterable[Shape], tech: Tech
+    shapes: list[Shape] | tuple[Shape, ...],
+    metal: list[Shape] | tuple[Shape, ...],
+    tech: Tech,
 ) -> list[Problem]:
     """The shapes of ``shapes`` on a conductor (`Tech.conductors`) that
     stand narrower along x or along y than their layer's least width, where
     the union of the metal of their net on their layer (``metal``) doesn't
     hold them within a band of that width along that axis, on every line
-    along it through them (`_held`): a width that DRC finds. A fill
+    along it through them (the crate's `held`): a width that DRC finds. A fill
     between two shapes of one net is as narrow along its gap as the gap,
     but the two hold it in a band as wide as they are, and a shape split
     from a wider one is as wide as their union (decisions/routing.md,
     "The lowering fills the gap between two shapes of one net ..."). Only
     the lines along x or y through a shape are read, not a neck that two
-    wider shapes make where they overlap: DRC checks those."""
-    conductors = set(tech.conductors)
-    by: dict[tuple[str, str], list[Rect]] = defaultdict(list)
-    for shape in metal:
-        if shape.layer in conductors:
-            by[shape.layer, shape.net].append(shape.rect)
-    problems: list[Problem] = []
-    for shape in shapes:
-        if shape.layer not in conductors:
-            continue
-        least = tech.layer(shape.layer).min_width_nm
-        r = shape.rect
-        mine = by.get((shape.layer, shape.net), [])
-        for axis, extent in (("x", r.width), ("y", r.height)):
-            if extent >= least or _held(r, mine, axis, least):
-                continue
-            problems.append(
-                Problem(
-                    "narrow",
-                    f"{shape.net} has {_where(shape)} {extent / 1000:g} um "
-                    f"{'wide' if axis == 'x' else 'tall'}, under "
-                    f"{shape.layer}'s least width, {least / 1000:g} um, and "
-                    "the metal of its net holds it in no band as wide "
-                    f"along {axis}, which DRC finds",
-                )
-            )
-            break
-    return problems
+    wider shapes make where they overlap: DRC checks those. The crate
+    `connectivity`'s `narrow`."""
+    return [
+        Problem(kind, message)
+        for kind, message in _core.connectivity_narrow(tech._core, shapes, metal)
+    ]
 
 
 def unspaced(
-    shapes: Iterable[Shape],
-    metal: Iterable[Shape],
+    shapes: list[Shape] | tuple[Shape, ...],
+    metal: list[Shape] | tuple[Shape, ...],
     tech: Tech,
     least: Callable[[str, str, str], bool] | None = None,
 ) -> list[Problem]:
@@ -319,103 +240,17 @@ def unspaced(
     measures a space, corner to corner (decisions/layout_library.md, "The
     layout draws two nets' metal at Ledare's relaxed space, ..."). Shapes
     that touch, a short, are `check`'s. Each pair once, by its first
-    shape of ``shapes``."""
-    metals = set(tech.conductors)
-    step = 2000
-    bins: dict[tuple[str, int, int], list[Shape]] = defaultdict(list)
-    for shape in metal:
-        if shape.layer in metals and shape.net:
-            r = shape.rect
-            for i in range(r.x0 // step, r.x1 // step + 1):
-                for j in range(r.y0 // step, r.y1 // step + 1):
-                    bins[(shape.layer, i, j)].append(shape)
-    problems: list[Problem] = []
-    seen: set[tuple[int, int]] = set()
-    for shape in shapes:
-        layer, r = shape.layer, shape.rect
-        if layer not in metals or not shape.net:
-            continue
-        relaxed = tech.relaxed_space(layer) or 0
-        reach = max(tech.space(layer), tech.wide_space(layer, 1 << 40), relaxed)
-        near: dict[int, Shape] = {}
-        for i in range((r.x0 - reach) // step, (r.x1 + reach) // step + 1):
-            for j in range((r.y0 - reach) // step, (r.y1 + reach) // step + 1):
-                for other in bins.get((layer, i, j), ()):
-                    if other.net != shape.net:
-                        near[id(other)] = other
-        for key, other in sorted(near.items(), key=lambda item: item[1].rect):
-            pair = (min(id(shape), key), max(id(shape), key))
-            if pair in seen:
-                continue
-            seen.add(pair)
-            o = other.rect
-            dx = max(o.x0 - r.x1, r.x0 - o.x1, 0)
-            dy = max(o.y0 - r.y1, r.y0 - o.y1, 0)
-            if not dx and not dy:
-                continue
-            need = max(
-                tech.space(layer),
-                tech.wide_space(layer, min(r.width, r.height)),
-                tech.wide_space(layer, min(o.width, o.height)),
-            )
-            if relaxed and not (least and least(shape.net, other.net, layer)):
-                need = max(need, relaxed)
-            if dx * dx + dy * dy < need * need:
-                apart = math.sqrt(dx * dx + dy * dy)
-                problems.append(
-                    Problem(
-                        "unspaced",
-                        f"{shape.net}'s {_where(shape)} and {other.net}'s "
-                        f"{_where(other)} stand {apart / 1000:.3f} um apart, "
-                        f"under the {need / 1000:g} um at which the layout "
-                        "draws two nets' metal apart there",
-                    )
-                )
-    return problems
-
-
-def _held(r: Rect, metal: Sequence[Rect], axis: str, least: int) -> bool:
-    """Whether the union of ``metal`` holds ``r`` within a band ``least``
-    wide along ``axis``, on every line along it through ``r``: on each, the
-    metal covers a stretch at least that long that holds ``r``'s."""
-    if axis == "y":
-        r, metal = _flipped(r), [_flipped(m) for m in metal]
-    reach = Rect(r.x1 - least, r.y0, r.x0 + least, r.y1)
-    near = [m for m in metal if m.overlaps(reach)]
-    xs = sorted(
-        {e for m in near for e in (m.x0, m.x1) if reach.x0 < e < reach.x1}
-        | {reach.x0, reach.x1}
-    )
-    ys = sorted(
-        {e for m in near for e in (m.y0, m.y1) if r.y0 < e < r.y1} | {r.y0, r.y1}
-    )
-    # Between two of `ys`, the metal is the same on every line along x, so
-    # one stretch holds for all of them; and between two of `xs`, a slab is
-    # covered all or not at all.
-    for y0, y1 in pairwise(ys):
-
-        def full(x0: int, x1: int, y0: int = y0, y1: int = y1) -> bool:
-            slab = Rect(x0, y0, x1, y1)
-            return covered(slab, [m for m in near if m.overlaps(slab)])
-
-        left = r.x0
-        for x in reversed([x for x in xs if x < r.x0]):
-            if not full(x, left):
-                break
-            left = x
-        right = r.x1
-        for x in [x for x in xs if x > r.x1]:
-            if not full(right, x):
-                break
-            right = x
-        if right - left < least:
-            return False
-    return True
-
-
-def _flipped(r: Rect) -> Rect:
-    """``r`` mirrored about the line x = y, its x and y swapped."""
-    return Rect(r.y0, r.x0, r.y1, r.x1)
+    shape of ``shapes``, the others near it in their rectangles' order.
+    ``least`` is asked as `least and least(a, b, layer)` of each pair that
+    doesn't touch on a layer with a relaxed space, before its distance is
+    measured, in that order. The crate `connectivity`'s `unspaced`, which
+    tells shapes apart by their objects, as `id` does."""
+    return [
+        Problem(kind, message)
+        for kind, message in _core.connectivity_unspaced(
+            tech._core, shapes, metal, least
+        )
+    ]
 
 
 class Facing(NamedTuple):
@@ -436,13 +271,6 @@ def facing_gap(a: Rect, b: Rect, space: int) -> Facing | None:
     lowering reads too)."""
     found = _core.facing_gap(a, b, space)
     return None if found is None else Facing(*found)
-
-
-def _drawn(rects: Sequence[Rect], index: Index, region: Rect) -> bool:
-    """Whether ``rects``, which ``index`` holds by their places, cover
-    ``region``."""
-    near = [rects[k] for k in sorted(index.near(region))]
-    return covered(region, [r for r in near if r.overlaps(region)])
 
 
 class Cornered(NamedTuple):
@@ -478,8 +306,3 @@ def cornered(rects: Sequence[Rect], width: int, space: int) -> list[Cornered]:
         Cornered(kind, distance, first, second)
         for kind, distance, first, second in _core.cornered(rects, width, space)
     ]
-
-
-def _um(point: tuple[int, int]) -> str:
-    """``point`` in um."""
-    return f"{point[0] / 1000:g}, {point[1] / 1000:g}"

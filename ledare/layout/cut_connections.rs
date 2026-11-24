@@ -16,7 +16,7 @@
 //! `div_euclid`, which rounds down, so that a square holds the same span
 //! of coordinates on either side of 0.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{HashMap, HashSet};
 
 use geometry::{Rect, regions};
 
@@ -52,15 +52,30 @@ impl Index {
     }
 
     /// The rectangles that touch or overlap `r`, or come near it, by index,
-    /// each once, in order.
+    /// each once, in order: each square's hits made unique by a set, and
+    /// only the unique ones sorted, as indexing.py's set and `sorted` did,
+    /// so that shapes that share many squares with `r` cost a hit a square,
+    /// not an ordered set's insertion.
     pub fn near(&self, r: &Rect) -> Vec<usize> {
-        let found: BTreeSet<usize> = keys(r)
+        let mut seen: HashSet<usize> = HashSet::new();
+        let mut found: Vec<usize> = keys(r)
             .filter_map(|key| self.buckets.get(&key))
             .flatten()
             .copied()
+            .filter(|&i| seen.insert(i))
             .collect();
-        found.into_iter().collect()
+        #[cfg(test)]
+        SORTED.with(|sorted| sorted.set(sorted.get() + found.len()));
+        found.sort_unstable();
+        found
     }
+}
+
+#[cfg(test)]
+thread_local! {
+    /// The indices that `Index::near` sorted on this thread, which a test
+    /// counts to hold the sort to the unique ones.
+    static SORTED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 /// The squares of the index that `r` touches, by x and then y.

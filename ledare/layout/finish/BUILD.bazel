@@ -73,10 +73,12 @@ rust_test(
 )
 
 # connectivity.py's checks that a layout's shapes connect as their nets say:
-# shorts, opens and stray cuts (`check`), the nets of n-wells (`well_nets`)
-# and floating conductors (`floating`), which `Layout.finish` runs on every
-# cell (decisions/layout_library.md, "Every shape has a net, and layouts are
-# checked by net as they are made.").
+# shorts, opens and stray cuts (`check`), the nets of n-wells (`well_nets`),
+# floating conductors (`floating`) and one net's notches (`notch_sites`),
+# which `Layout.finish` runs on every cell (decisions/layout_library.md,
+# "Every shape has a net, and layouts are checked by net as they are
+# made."), and the widths and spaces of a drawer's shapes (`narrow`,
+# `unspaced`).
 rust_library(
     name = "connectivity_rust",
     srcs = [
@@ -84,17 +86,23 @@ rust_library(
         "connectivity_tests.rs",
     ],
     crate_name = "connectivity",
+    # Overflow checks, as Python's ints don't wrap: a length past 64 bits
+    # panics rather than wraps.
+    rustc_flags = ["-Coverflow-checks=on"],
     deps = [
+        "//ledare/layout:cornered_rust",
         "//ledare/layout:cut_connections_rust",
         "//ledare/layout:geometry_rust",
+        "//ledare/layout:python_format_rust",
         "//ledare/layout:spacing_rust",
         "//ledare/layout:tech_rust",
     ],
 )
 
-# Shorts, opens, stray shapes, ties through wells, the wells' nets and
-# floating pieces on sky130A's rules, in connectivity.py's words;
-# connectivity_test.py tests the checks through `finish`.
+# Shorts, opens, stray shapes, ties through wells, the wells' nets,
+# floating pieces, notches, narrow shapes and nets too near on sky130A's and
+# gf180mcuD's rules, in connectivity.py's words; connectivity_test.py tests
+# the checks through `finish`.
 rust_test(
     name = "connectivity_rust_test",
     size = "small",
@@ -102,8 +110,14 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":connectivity_rust",
-    data = ["//ledare/pdk:sky130A_descriptor_binpb"],
-    env = {"SKY130A": "$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)"},
+    data = [
+        "//ledare/pdk:gf180mcuD_descriptor_binpb",
+        "//ledare/pdk:sky130A_descriptor_binpb",
+    ],
+    env = {
+        "GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
+        "SKY130A": "$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
+    },
     deps = [
         "//ledare/pdk:pdk_rust_proto",
         "@crates//:buffa",

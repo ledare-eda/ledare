@@ -324,3 +324,1049 @@ fn floating_pieces_and_the_placed_pins_that_they_hold() {
         ])
     );
 }
+
+// The facing-gap checks, `notch_sites`, `narrow` and `unspaced`, on
+// sky130A's and gf180mcuD's rules: each case's answers, a refusal's class
+// and words, and each question that `least` was asked, in order, as the
+// Python gave them on the same shapes before its port (its own index's
+// candidates it sorted). `unspaced`'s shapes come with their identities,
+// as the Python's `id` told one object from another: one object twice in
+// `shapes`, and one of `metal` that `shapes` holds too.
+
+/// A shape of a case: its layer, rectangle and net.
+type Drawn = (&'static str, i64, i64, i64, i64, &'static str);
+
+/// A shape of a case with its identity.
+type Identified = (usize, &'static str, i64, i64, i64, i64, &'static str);
+
+/// What a check gave, or its refusal's class and words.
+type Outcome<T> = Result<T, (&'static str, &'static str)>;
+
+/// A site's words, layer, net, two shapes' indices and two points.
+type Site = (
+    &'static str,
+    &'static str,
+    &'static str,
+    Option<(usize, usize)>,
+    Option<((i64, i64), (i64, i64))>,
+);
+
+struct NotchCase {
+    name: &'static str,
+    pdk: &'static str,
+    shapes: &'static [Drawn],
+    among: Option<&'static [(&'static str, &'static str)]>,
+    sites: Outcome<&'static [Site]>,
+}
+
+struct NarrowCase {
+    name: &'static str,
+    pdk: &'static str,
+    shapes: &'static [Drawn],
+    metal: &'static [Drawn],
+    problems: Outcome<&'static [&'static str]>,
+}
+
+struct UnspacedCase {
+    name: &'static str,
+    pdk: &'static str,
+    shapes: &'static [Identified],
+    metal: &'static [Identified],
+    /// "true", "false", or "a": true where the first net is "a".
+    least: Option<&'static str>,
+    problems: Outcome<&'static [&'static str]>,
+    calls: &'static [(&'static str, &'static str, &'static str)],
+}
+
+/// The rules of `pdk`, from its descriptor, whose rlocation path the
+/// environment gives by the PDK's name in capitals.
+fn rules(pdk: &str) -> Tech {
+    let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
+    let path = std::env::var(pdk.to_uppercase()).expect("the descriptor's rlocation path");
+    let file = runfiles
+        .rlocation(&path)
+        .unwrap_or_else(|| panic!("{path} is not in the runfiles"));
+    let pdk = Pdk::decode_from_slice(&std::fs::read(file).expect("the descriptor's bytes"))
+        .expect("the descriptor decodes");
+    Tech::new(pdk).expect("it has layout rules")
+}
+
+fn drawn(shapes: &'static [Drawn]) -> Vec<Shape<'static>> {
+    shapes
+        .iter()
+        .map(|&(layer, x0, y0, x1, y1, net)| s(layer, x0, y0, x1, y1, net))
+        .collect()
+}
+
+fn identified(shapes: &'static [Identified]) -> Vec<(usize, Shape<'static>)> {
+    shapes
+        .iter()
+        .map(|&(id, layer, x0, y0, x1, y1, net)| (id, s(layer, x0, y0, x1, y1, net)))
+        .collect()
+}
+
+/// A refusal by the Python's class and words, as the binding raises it.
+fn refused<E: std::fmt::Debug>(refusal: Refusal<E>) -> (&'static str, String) {
+    match refusal {
+        Refusal::KLayout(words) => ("TypeError", words),
+        other => panic!("no refusal of the cases': {other:?}"),
+    }
+}
+
+#[test]
+fn notch_sites_in_the_pythons_words() {
+    for case in NOTCH_CASES {
+        let tech = rules(case.pdk);
+        let shapes = drawn(case.shapes);
+        let mut asked = |layer: &str, net: &str| -> Result<bool, std::convert::Infallible> {
+            Ok(case
+                .among
+                .is_some_and(|among| among.contains(&(layer, net))))
+        };
+        let among: Option<Among<'_, std::convert::Infallible>> =
+            case.among.map(|_| &mut asked as _);
+        let found = notch_sites(&shapes, &tech, among)
+            .map(|sites| {
+                sites
+                    .into_iter()
+                    .map(|site| {
+                        assert_eq!(site.problem.kind, "notch", "{}", case.name);
+                        (
+                            site.problem.message,
+                            site.layer,
+                            site.net,
+                            site.shapes,
+                            site.points,
+                        )
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .map_err(refused);
+        let expected = case.sites.map(|sites| {
+            sites
+                .iter()
+                .map(|&(message, layer, net, pair, points)| {
+                    (message.to_owned(), layer, net, pair, points)
+                })
+                .collect::<Vec<_>>()
+        });
+        assert_eq!(
+            found,
+            expected.map_err(|(kind, words)| (kind, words.to_owned())),
+            "{}",
+            case.name
+        );
+    }
+}
+
+#[test]
+fn narrow_shapes_in_the_pythons_words() {
+    for case in NARROW_CASES {
+        let tech = rules(case.pdk);
+        let found =
+            narrow::<std::convert::Infallible>(&drawn(case.shapes), &drawn(case.metal), &tech)
+                .map(|problems| {
+                    problems
+                        .into_iter()
+                        .map(|p| {
+                            assert_eq!(p.kind, "narrow", "{}", case.name);
+                            p.message
+                        })
+                        .collect::<Vec<_>>()
+                })
+                .map_err(refused);
+        let expected = case
+            .problems
+            .map(|words| words.iter().map(|w| (*w).to_owned()).collect::<Vec<_>>())
+            .map_err(|(kind, words)| (kind, words.to_owned()));
+        assert_eq!(found, expected, "{}", case.name);
+    }
+}
+
+#[test]
+fn unspaced_shapes_in_the_pythons_words_asking_least_as_it_did() {
+    for case in UNSPACED_CASES {
+        let tech = rules(case.pdk);
+        let mut calls: Vec<(String, String, String)> = Vec::new();
+        let mut asked = |a: &str, b: &str, layer: &str| -> Result<bool, std::convert::Infallible> {
+            calls.push((a.to_owned(), b.to_owned(), layer.to_owned()));
+            Ok(match case.least {
+                Some("true") => true,
+                Some("false") => false,
+                Some("a") => a == "a",
+                other => panic!("no least {other:?}"),
+            })
+        };
+        let least: Option<Least<'_, std::convert::Infallible>> =
+            case.least.map(|_| &mut asked as _);
+        let found = unspaced(
+            &identified(case.shapes),
+            &identified(case.metal),
+            &tech,
+            least,
+        )
+        .map(|problems| {
+            problems
+                .into_iter()
+                .map(|p| {
+                    assert_eq!(p.kind, "unspaced", "{}", case.name);
+                    p.message
+                })
+                .collect::<Vec<_>>()
+        })
+        .map_err(refused);
+        let expected = case
+            .problems
+            .map(|words| words.iter().map(|w| (*w).to_owned()).collect::<Vec<_>>())
+            .map_err(|(kind, words)| (kind, words.to_owned()));
+        assert_eq!(found, expected, "{}", case.name);
+        let expected_calls: Vec<(String, String, String)> = case
+            .calls
+            .iter()
+            .map(|&(a, b, layer)| (a.to_owned(), b.to_owned(), layer.to_owned()))
+            .collect();
+        assert_eq!(calls, expected_calls, "{}", case.name);
+    }
+}
+
+#[test]
+fn a_band_past_64_bits_is_refused_as_pythons_rect_refused_it() {
+    // A sliver at the 64 bits' end: the band that `held` reads past them.
+    let tech = rules("sky130A");
+    let sliver = [s("m1", i64::MIN, 0, i64::MIN + 100, 800, "a")];
+    let found = narrow::<std::convert::Infallible>(&sliver, &sliver, &tech);
+    // Its band's left edge, x1 less m1's least width, 0.14 um.
+    assert!(
+        matches!(found, Err(Refusal::Edge(value)) if value == i128::from(i64::MIN) - 40),
+        "{found:?}"
+    );
+}
+
+#[test]
+fn a_shape_grown_past_64_bits_is_refused_as_pythons_rect_refused_it() {
+    let tech = rules("sky130A");
+    let edge = [s("m1", i64::MAX - 100, 0, i64::MAX, 300, "a")];
+    assert!(matches!(
+        notch_sites::<std::convert::Infallible>(&edge, &tech, None),
+        Err(Refusal::Grown)
+    ));
+}
+
+const NOTCH_CASES: &[NotchCase] = &[
+    NotchCase {
+        name: "pads_either_side_of_a_bar",
+        pdk: "sky130A",
+        shapes: &[
+            ("m1", 0, 0, 300, 800, "a"),
+            ("m1", 100, 300, 600, 500, "a"),
+            ("m1", 400, 0, 700, 800, "a"),
+        ],
+        among: None,
+        sites: Ok(&[(
+            "a leaves a gap narrower than m1's space, 0.14 um: m1 (0, 0)-(0.3, 0.8) um and m1 (0.4, 0)-(0.7, 0.8) um face each other 0.1 um apart, and the metal between them, (0.3, 0)-(0.4, 0.8) um, isn't all drawn, which DRC finds as a notch or a space",
+            "m1",
+            "a",
+            Some((0, 2)),
+            None,
+        )]),
+    },
+    NotchCase {
+        name: "pads_filled",
+        pdk: "sky130A",
+        shapes: &[
+            ("m1", 0, 0, 300, 800, "a"),
+            ("m1", 100, 300, 600, 500, "a"),
+            ("m1", 400, 0, 700, 800, "a"),
+            ("m1", 300, 0, 400, 800, "a"),
+        ],
+        among: None,
+        sites: Ok(&[]),
+    },
+    NotchCase {
+        name: "filled_by_a_shape_of_no_net",
+        pdk: "sky130A",
+        shapes: &[
+            ("m1", 0, 0, 300, 800, "a"),
+            ("m1", 400, 0, 700, 800, "a"),
+            ("m1", 300, 0, 400, 800, ""),
+        ],
+        among: None,
+        sites: Ok(&[]),
+    },
+    NotchCase {
+        name: "sites",
+        pdk: "sky130A",
+        shapes: &[
+            ("m1", 0, 0, 300, 300, "a"),
+            ("m1", 100, 400, 200, 700, "a"),
+            ("m1", 1000, 0, 1300, 300, "b"),
+            ("m1", 1380, 380, 1700, 700, "b"),
+        ],
+        among: None,
+        sites: Ok(&[
+            (
+                "a leaves a gap narrower than m1's space, 0.14 um: m1 (0, 0)-(0.3, 0.3) um and m1 (0.1, 0.4)-(0.2, 0.7) um face each other 0.1 um apart, and the metal between them, (0.1, 0.3)-(0.2, 0.4) um, isn't all drawn, which DRC finds as a notch or a space",
+                "m1",
+                "a",
+                Some((0, 1)),
+                None,
+            ),
+            (
+                "b's m1 meets itself corner to corner 0.113 um apart, under m1's space, 0.14 um, at (1.3, 0.3) and (1.38, 0.38) um, which DRC finds as a space",
+                "m1",
+                "b",
+                None,
+                Some(((1300, 300), (1380, 380))),
+            ),
+        ]),
+    },
+    NotchCase {
+        name: "sites_among_b",
+        pdk: "sky130A",
+        shapes: &[
+            ("m1", 0, 0, 300, 300, "a"),
+            ("m1", 100, 400, 200, 700, "a"),
+            ("m1", 1000, 0, 1300, 300, "b"),
+            ("m1", 1380, 380, 1700, 700, "b"),
+        ],
+        among: Some(&[("m1", "b")]),
+        sites: Ok(&[(
+            "b's m1 meets itself corner to corner 0.113 um apart, under m1's space, 0.14 um, at (1.3, 0.3) and (1.38, 0.38) um, which DRC finds as a space",
+            "m1",
+            "b",
+            None,
+            Some(((1300, 300), (1380, 380))),
+        )]),
+    },
+    NotchCase {
+        name: "sites_among_m2",
+        pdk: "sky130A",
+        shapes: &[("m1", 0, 0, 300, 300, "a"), ("m1", 100, 400, 200, 700, "a")],
+        among: Some(&[("m2", "a")]),
+        sites: Ok(&[]),
+    },
+    NotchCase {
+        name: "nothing_faces",
+        pdk: "sky130A",
+        shapes: &[
+            ("m1", 0, 0, 300, 300, "a"),
+            ("m1", 440, 0, 700, 300, "a"),
+            ("m1", 2000, 0, 2300, 300, "a"),
+            ("m1", 2300, 0, 2700, 300, "a"),
+            ("m1", 4000, 0, 4300, 300, "a"),
+            ("m1", 4400, 0, 4700, 300, "b"),
+            ("m1", 6000, 0, 6300, 300, "a"),
+            ("m2", 6400, 0, 6700, 300, "a"),
+            ("m1", 8000, 0, 8300, 300, "a"),
+            ("m1", 8400, 0, 8700, 300, "a"),
+            ("m1", 8250, 0, 8450, 150, "a"),
+            ("m1", 8250, 150, 8450, 300, "a"),
+        ],
+        among: None,
+        sites: Ok(&[]),
+    },
+    NotchCase {
+        name: "layers_and_nets_in_order",
+        pdk: "sky130A",
+        shapes: &[
+            ("m2", -50000, -50000, -49700, -49700, "z"),
+            ("m2", -49600, -50000, -49300, -49700, "z"),
+            ("m1", 1000, 0, 1300, 300, "b"),
+            ("m1", 1380, 380, 1700, 700, "b"),
+            ("m1", 5000, 0, 5300, 300, "a"),
+            ("m1", 5380, 380, 5700, 700, "a"),
+            ("m1", 0, 0, 300, 300, "a"),
+            ("m1", 100, 400, 200, 700, "a"),
+            ("li", 0, 0, 300, 300, "c"),
+            ("li", 0, 400, 300, 700, "c"),
+            ("via1", 0, 0, 100, 100, "a"),
+        ],
+        among: None,
+        sites: Ok(&[
+            (
+                "c leaves a gap narrower than li's space, 0.17 um: li (0, 0)-(0.3, 0.3) um and li (0, 0.4)-(0.3, 0.7) um face each other 0.1 um apart, and the metal between them, (0, 0.3)-(0.3, 0.4) um, isn't all drawn, which DRC finds as a notch or a space",
+                "li",
+                "c",
+                Some((8, 9)),
+                None,
+            ),
+            (
+                "a leaves a gap narrower than m1's space, 0.14 um: m1 (0, 0)-(0.3, 0.3) um and m1 (0.1, 0.4)-(0.2, 0.7) um face each other 0.1 um apart, and the metal between them, (0.1, 0.3)-(0.2, 0.4) um, isn't all drawn, which DRC finds as a notch or a space",
+                "m1",
+                "a",
+                Some((6, 7)),
+                None,
+            ),
+            (
+                "a's m1 meets itself corner to corner 0.113 um apart, under m1's space, 0.14 um, at (5.3, 0.3) and (5.38, 0.38) um, which DRC finds as a space",
+                "m1",
+                "a",
+                None,
+                Some(((5300, 300), (5380, 380))),
+            ),
+            (
+                "b's m1 meets itself corner to corner 0.113 um apart, under m1's space, 0.14 um, at (1.3, 0.3) and (1.38, 0.38) um, which DRC finds as a space",
+                "m1",
+                "b",
+                None,
+                Some(((1300, 300), (1380, 380))),
+            ),
+            (
+                "z leaves a gap narrower than m2's space, 0.14 um: m2 (-50, -50)-(-49.7, -49.7) um and m2 (-49.6, -50)-(-49.3, -49.7) um face each other 0.1 um apart, and the metal between them, (-49.7, -50)-(-49.6, -49.7) um, isn't all drawn, which DRC finds as a notch or a space",
+                "m2",
+                "z",
+                Some((0, 1)),
+                None,
+            ),
+        ]),
+    },
+    NotchCase {
+        name: "corner_corner",
+        pdk: "sky130A",
+        shapes: &[
+            ("m1", 0, 0, 1400, 1400, "a"),
+            ("m1", 1470, 1470, 2870, 2870, "a"),
+            ("m1", 0, 2870, 2870, 4270, "a"),
+            ("m1", -1400, 0, 0, 4270, "a"),
+        ],
+        among: None,
+        sites: Ok(&[(
+            "a's m1 meets itself corner to corner 0.099 um apart, under m1's space, 0.14 um, at (1.4, 1.4) and (1.47, 1.47) um, which DRC finds as a space",
+            "m1",
+            "a",
+            None,
+            Some(((1400, 1400), (1470, 1470))),
+        )]),
+    },
+    NotchCase {
+        name: "corner_corner_covered",
+        pdk: "sky130A",
+        shapes: &[
+            ("m1", 0, 0, 1400, 1400, "a"),
+            ("m1", 1470, 1470, 2870, 2870, "a"),
+            ("m1", 0, 2870, 2870, 4270, "a"),
+            ("m1", -1400, 0, 0, 4270, "a"),
+            ("m1", 1260, 1260, 1610, 1610, "a"),
+        ],
+        among: None,
+        sites: Ok(&[]),
+    },
+    NotchCase {
+        name: "corner_corner_in_line",
+        pdk: "sky130A",
+        shapes: &[
+            ("m1", 0, 0, 1400, 1400, "a"),
+            ("m1", 1470, 1400, 2870, 2800, "a"),
+            ("m1", 0, 2800, 2870, 4200, "a"),
+            ("m1", -1400, 0, 0, 4200, "a"),
+        ],
+        among: None,
+        sites: Ok(&[(
+            "a's m1 meets itself corner to corner 0.070 um apart, under m1's space, 0.14 um, at (1.4, 1.4) and (1.47, 1.4) um, which DRC finds as a space",
+            "m1",
+            "a",
+            None,
+            Some(((1400, 1400), (1470, 1400))),
+        )]),
+    },
+    NotchCase {
+        name: "corner_corner_far",
+        pdk: "sky130A",
+        shapes: &[
+            ("m1", 0, 0, 1400, 1400, "a"),
+            ("m1", 1505, 1505, 2905, 2905, "a"),
+            ("m1", 0, 2905, 2905, 4305, "a"),
+            ("m1", -1400, 0, 0, 4305, "a"),
+        ],
+        among: None,
+        sites: Ok(&[]),
+    },
+    NotchCase {
+        name: "corner_corner_touch",
+        pdk: "sky130A",
+        shapes: &[
+            ("m1", 0, 0, 1400, 1400, "a"),
+            ("m1", 1400, 1400, 2800, 2800, "a"),
+            ("m1", 0, 2800, 2800, 4200, "a"),
+            ("m1", -1400, 0, 0, 4200, "a"),
+        ],
+        among: None,
+        sites: Ok(&[
+            (
+                "a's m1 meets itself corner to corner 0.000 um apart, under m1's space, 0.14 um, at (1.4, 1.4) and (1.4, 1.4) um, which DRC finds as a space",
+                "m1",
+                "a",
+                None,
+                Some(((1400, 1400), (1400, 1400))),
+            ),
+            (
+                "a's m1 meets itself corner to corner 0.000 um apart, under m1's least width, 0.14 um, at (1.4, 1.4) and (1.4, 1.4) um, which DRC finds as a width",
+                "m1",
+                "a",
+                None,
+                Some(((1400, 1400), (1400, 1400))),
+            ),
+        ]),
+    },
+    NotchCase {
+        name: "corner_neck",
+        pdk: "sky130A",
+        shapes: &[
+            ("m1", 0, 0, 1400, 1400, "a"),
+            ("m1", 1330, 1365, 2730, 2765, "a"),
+        ],
+        among: None,
+        sites: Ok(&[(
+            "a's m1 meets itself corner to corner 0.078 um apart, under m1's least width, 0.14 um, at (1.33, 1.4) and (1.4, 1.365) um, which DRC finds as a width",
+            "m1",
+            "a",
+            None,
+            Some(((1330, 1400), (1400, 1365))),
+        )]),
+    },
+    NotchCase {
+        name: "corner_neck_held",
+        pdk: "sky130A",
+        shapes: &[
+            ("m1", 0, 0, 1400, 1400, "a"),
+            ("m1", 1330, 1365, 2730, 2765, "a"),
+            ("m1", 1190, 1365, 1330, 1540, "a"),
+        ],
+        among: None,
+        sites: Ok(&[]),
+    },
+    NotchCase {
+        name: "corner_neck_moved",
+        pdk: "sky130A",
+        shapes: &[
+            ("m1", 0, 0, 1400, 1400, "a"),
+            ("m1", 1330, 1365, 2730, 2765, "a"),
+            ("m1", 1195, 1265, 1335, 1405, "a"),
+        ],
+        among: None,
+        sites: Ok(&[(
+            "a's m1 meets itself corner to corner 0.081 um apart, under m1's least width, 0.14 um, at (1.33, 1.405) and (1.4, 1.365) um, which DRC finds as a width",
+            "m1",
+            "a",
+            None,
+            Some(((1330, 1405), (1400, 1365))),
+        )]),
+    },
+    NotchCase {
+        name: "corner_neck_wide",
+        pdk: "sky130A",
+        shapes: &[
+            ("m1", 0, 0, 1400, 1400, "a"),
+            ("m1", 1260, 1260, 2660, 2660, "a"),
+        ],
+        among: None,
+        sites: Ok(&[]),
+    },
+    NotchCase {
+        name: "gf180_m2_gap",
+        pdk: "gf180mcuD",
+        shapes: &[("m2", 0, 0, 500, 500, "a"), ("m2", 600, 0, 1100, 500, "a")],
+        among: None,
+        sites: Ok(&[(
+            "a leaves a gap narrower than m2's space, 0.28 um: m2 (0, 0)-(0.5, 0.5) um and m2 (0.6, 0)-(1.1, 0.5) um face each other 0.1 um apart, and the metal between them, (0.5, 0)-(0.6, 0.5) um, isn't all drawn, which DRC finds as a notch or a space",
+            "m2",
+            "a",
+            Some((0, 1)),
+            None,
+        )]),
+    },
+    NotchCase {
+        name: "past_32_bits_right",
+        pdk: "sky130A",
+        shapes: &[("m1", 0, 0, 2147483648, 300, "a")],
+        among: None,
+        sites: Err((
+            "TypeError",
+            "Value out of range: 2147483648, max value is 2147483647 for argument #3 ('right') in Box.__init__",
+        )),
+    },
+    NotchCase {
+        name: "past_32_bits_left",
+        pdk: "sky130A",
+        shapes: &[("m1", -2147483649, 0, 0, 300, "a")],
+        among: None,
+        sites: Err((
+            "TypeError",
+            "Value out of range: -2147483649, min value is -2147483648 for argument #1 ('left') in Box.__init__",
+        )),
+    },
+    NotchCase {
+        name: "past_32_bits_after_a_gap",
+        pdk: "sky130A",
+        shapes: &[
+            ("m1", 0, 0, 300, 300, "a"),
+            ("m1", 100, 400, 200, 700, "a"),
+            ("m1", 0, 5000, 2147483653, 5300, "c"),
+        ],
+        among: None,
+        sites: Err((
+            "TypeError",
+            "Value out of range: 2147483653, max value is 2147483647 for argument #3 ('right') in Box.__init__",
+        )),
+    },
+];
+
+const NARROW_CASES: &[NarrowCase] = &[
+    NarrowCase {
+        name: "fill_held",
+        pdk: "sky130A",
+        shapes: &[("m1", 300, 0, 400, 140, "a")],
+        metal: &[
+            ("m1", 300, 0, 400, 140, "a"),
+            ("m1", 0, 0, 300, 800, "a"),
+            ("m1", 400, 0, 700, 800, "a"),
+        ],
+        problems: Ok(&[]),
+    },
+    NarrowCase {
+        name: "fill_narrow",
+        pdk: "sky130A",
+        shapes: &[("m1", 300, 0, 400, 135, "a")],
+        metal: &[
+            ("m1", 300, 0, 400, 135, "a"),
+            ("m1", 0, 0, 300, 800, "a"),
+            ("m1", 400, 0, 700, 800, "a"),
+        ],
+        problems: Ok(&[
+            "a has m1 (0.3, 0)-(0.4, 0.135) um 0.135 um tall, under m1's least width, 0.14 um, and the metal of its net holds it in no band as wide along y, which DRC finds",
+        ]),
+    },
+    NarrowCase {
+        name: "stub_0",
+        pdk: "sky130A",
+        shapes: &[("m1", 300, 0, 400, 800, "a")],
+        metal: &[("m1", 300, 0, 400, 800, "a"), ("m1", 0, 0, 300, 800, "a")],
+        problems: Ok(&[]),
+    },
+    NarrowCase {
+        name: "stub_1",
+        pdk: "sky130A",
+        shapes: &[("m1", 300, 0, 400, 800, "a")],
+        metal: &[
+            ("m1", 300, 0, 400, 800, "a"),
+            ("m1", 0, 0, 300, 400, "a"),
+            ("m1", 400, 400, 700, 800, "a"),
+        ],
+        problems: Ok(&[]),
+    },
+    NarrowCase {
+        name: "stub_2",
+        pdk: "sky130A",
+        shapes: &[("m1", 300, 0, 400, 800, "a")],
+        metal: &[
+            ("m1", 300, 0, 400, 800, "a"),
+            ("m1", 0, 0, 300, 400, "a"),
+            ("m1", 0, 400, 300, 800, "a"),
+        ],
+        problems: Ok(&[]),
+    },
+    NarrowCase {
+        name: "stub_3",
+        pdk: "sky130A",
+        shapes: &[("m1", 300, 0, 400, 800, "a")],
+        metal: &[("m1", 300, 0, 400, 800, "a")],
+        problems: Ok(&[
+            "a has m1 (0.3, 0)-(0.4, 0.8) um 0.1 um wide, under m1's least width, 0.14 um, and the metal of its net holds it in no band as wide along x, which DRC finds",
+        ]),
+    },
+    NarrowCase {
+        name: "stub_4",
+        pdk: "sky130A",
+        shapes: &[("m1", 300, 0, 400, 800, "a")],
+        metal: &[
+            ("m1", 300, 0, 400, 800, "a"),
+            ("m1", 400, 100, 700, 800, "a"),
+        ],
+        problems: Ok(&[
+            "a has m1 (0.3, 0)-(0.4, 0.8) um 0.1 um wide, under m1's least width, 0.14 um, and the metal of its net holds it in no band as wide along x, which DRC finds",
+        ]),
+    },
+    NarrowCase {
+        name: "stub_5",
+        pdk: "sky130A",
+        shapes: &[("m1", 300, 0, 400, 800, "a")],
+        metal: &[("m1", 300, 0, 400, 800, "a"), ("m1", 0, 0, 300, 800, "b")],
+        problems: Ok(&[
+            "a has m1 (0.3, 0)-(0.4, 0.8) um 0.1 um wide, under m1's least width, 0.14 um, and the metal of its net holds it in no band as wide along x, which DRC finds",
+        ]),
+    },
+    NarrowCase {
+        name: "stub_6",
+        pdk: "sky130A",
+        shapes: &[("m1", 300, 0, 400, 800, "a")],
+        metal: &[("m1", 300, 0, 400, 800, "a"), ("m2", 0, 0, 300, 800, "a")],
+        problems: Ok(&[
+            "a has m1 (0.3, 0)-(0.4, 0.8) um 0.1 um wide, under m1's least width, 0.14 um, and the metal of its net holds it in no band as wide along x, which DRC finds",
+        ]),
+    },
+    NarrowCase {
+        name: "wide_enough_or_off_conductors",
+        pdk: "sky130A",
+        shapes: &[
+            ("m1", 0, 0, 140, 140, "a"),
+            ("via1", 0, 0, 100, 100, "a"),
+            ("poly", 0, 0, 50, 50, "a"),
+        ],
+        metal: &[("m1", 0, 0, 140, 140, "a")],
+        problems: Ok(&[]),
+    },
+    NarrowCase {
+        name: "narrow_both_ways_once",
+        pdk: "sky130A",
+        shapes: &[
+            ("m1", -1000, -1000, -900, -900, "a"),
+            ("li", 5000, 0, 5100, 2000, "b"),
+        ],
+        metal: &[
+            ("m1", -1000, -1000, -900, -900, "a"),
+            ("li", 5000, 0, 5100, 2000, "b"),
+            ("li", 5100, 0, 5200, 1000, "b"),
+        ],
+        problems: Ok(&[
+            "a has m1 (-1, -1)-(-0.9, -0.9) um 0.1 um wide, under m1's least width, 0.14 um, and the metal of its net holds it in no band as wide along x, which DRC finds",
+            "b has li (5, 0)-(5.1, 2) um 0.1 um wide, under li's least width, 0.17 um, and the metal of its net holds it in no band as wide along x, which DRC finds",
+        ]),
+    },
+    NarrowCase {
+        name: "held_by_other_shapes_on_each_line",
+        pdk: "sky130A",
+        shapes: &[("m1", 0, 0, 100, 600, "a")],
+        metal: &[
+            ("m1", 0, 0, 100, 600, "a"),
+            ("m1", 100, 0, 300, 300, "a"),
+            ("m1", -60, 300, 0, 600, "a"),
+        ],
+        problems: Ok(&[]),
+    },
+    NarrowCase {
+        name: "held_on_some_lines_only",
+        pdk: "sky130A",
+        shapes: &[("m1", 0, 0, 100, 600, "a")],
+        metal: &[
+            ("m1", 0, 0, 100, 600, "a"),
+            ("m1", 100, 0, 300, 300, "a"),
+            ("m1", -30, 300, 0, 600, "a"),
+        ],
+        problems: Ok(&[
+            "a has m1 (0, 0)-(0.1, 0.6) um 0.1 um wide, under m1's least width, 0.14 um, and the metal of its net holds it in no band as wide along x, which DRC finds",
+        ]),
+    },
+    NarrowCase {
+        name: "gf180_m2",
+        pdk: "gf180mcuD",
+        shapes: &[("m2", 0, 0, 200, 2000, "a")],
+        metal: &[("m2", 0, 0, 200, 2000, "a")],
+        problems: Ok(&[
+            "a has m2 (0, 0)-(0.2, 2) um 0.2 um wide, under m2's least width, 0.28 um, and the metal of its net holds it in no band as wide along x, which DRC finds",
+        ]),
+    },
+];
+
+const UNSPACED_CASES: &[UnspacedCase] = &[
+    UnspacedCase {
+        name: "relaxed",
+        pdk: "gf180mcuD",
+        shapes: &[(0, "m2", 0, 0, 1000, 280, "a")],
+        metal: &[
+            (0, "m2", 0, 0, 1000, 280, "a"),
+            (1, "m2", 0, 580, 1000, 860, "b"),
+        ],
+        least: None,
+        problems: Ok(&[
+            "a's m2 (0, 0)-(1, 0.28) um and b's m2 (0, 0.58)-(1, 0.86) um stand 0.300 um apart, under the 0.31 um at which the layout draws two nets' metal apart there",
+        ]),
+        calls: &[],
+    },
+    UnspacedCase {
+        name: "relaxed_least_true",
+        pdk: "gf180mcuD",
+        shapes: &[(0, "m2", 0, 0, 1000, 280, "a")],
+        metal: &[
+            (0, "m2", 0, 0, 1000, 280, "a"),
+            (1, "m2", 0, 580, 1000, 860, "b"),
+        ],
+        least: Some("true"),
+        problems: Ok(&[]),
+        calls: &[("a", "b", "m2")],
+    },
+    UnspacedCase {
+        name: "relaxed_least_false",
+        pdk: "gf180mcuD",
+        shapes: &[(0, "m2", 0, 0, 1000, 280, "a")],
+        metal: &[
+            (0, "m2", 0, 0, 1000, 280, "a"),
+            (1, "m2", 0, 580, 1000, 860, "b"),
+        ],
+        least: Some("false"),
+        problems: Ok(&[
+            "a's m2 (0, 0)-(1, 0.28) um and b's m2 (0, 0.58)-(1, 0.86) um stand 0.300 um apart, under the 0.31 um at which the layout draws two nets' metal apart there",
+        ]),
+        calls: &[("a", "b", "m2")],
+    },
+    UnspacedCase {
+        name: "relaxed_kept",
+        pdk: "gf180mcuD",
+        shapes: &[(0, "m2", 0, 0, 1000, 280, "a")],
+        metal: &[
+            (0, "m2", 0, 0, 1000, 280, "a"),
+            (1, "m2", 0, 590, 1000, 870, "b"),
+        ],
+        least: None,
+        problems: Ok(&[]),
+        calls: &[],
+    },
+    UnspacedCase {
+        name: "one_net",
+        pdk: "gf180mcuD",
+        shapes: &[(0, "m2", 0, 0, 1000, 280, "a")],
+        metal: &[
+            (0, "m2", 0, 0, 1000, 280, "a"),
+            (1, "m2", 0, 300, 1000, 580, "a"),
+        ],
+        least: None,
+        problems: Ok(&[]),
+        calls: &[],
+    },
+    UnspacedCase {
+        name: "corner_200",
+        pdk: "gf180mcuD",
+        shapes: &[(0, "m2", 0, 0, 1000, 280, "a")],
+        metal: &[
+            (0, "m2", 0, 0, 1000, 280, "a"),
+            (1, "m2", 1200, 480, 2200, 760, "b"),
+        ],
+        least: None,
+        problems: Ok(&[
+            "a's m2 (0, 0)-(1, 0.28) um and b's m2 (1.2, 0.48)-(2.2, 0.76) um stand 0.283 um apart, under the 0.31 um at which the layout draws two nets' metal apart there",
+        ]),
+        calls: &[],
+    },
+    UnspacedCase {
+        name: "corner_250",
+        pdk: "gf180mcuD",
+        shapes: &[(0, "m2", 0, 0, 1000, 280, "a")],
+        metal: &[
+            (0, "m2", 0, 0, 1000, 280, "a"),
+            (1, "m2", 1250, 530, 2250, 810, "b"),
+        ],
+        least: None,
+        problems: Ok(&[]),
+        calls: &[],
+    },
+    UnspacedCase {
+        name: "wide_near",
+        pdk: "gf180mcuD",
+        shapes: &[(0, "m1", 0, 0, 10005, 10005, "a")],
+        metal: &[
+            (0, "m1", 0, 0, 10005, 10005, "a"),
+            (1, "m1", 0, 10295, 1000, 10575, "b"),
+        ],
+        least: Some("true"),
+        problems: Ok(&[
+            "a's m1 (0, 0)-(10.005, 10.005) um and b's m1 (0, 10.295)-(1, 10.575) um stand 0.290 um apart, under the 0.3 um at which the layout draws two nets' metal apart there",
+        ]),
+        calls: &[("a", "b", "m1")],
+    },
+    UnspacedCase {
+        name: "wide_far",
+        pdk: "gf180mcuD",
+        shapes: &[(0, "m1", 0, 0, 10005, 10005, "a")],
+        metal: &[
+            (0, "m1", 0, 0, 10005, 10005, "a"),
+            (1, "m1", 0, 10305, 1000, 10585, "b"),
+        ],
+        least: Some("true"),
+        problems: Ok(&[]),
+        calls: &[("a", "b", "m1")],
+    },
+    UnspacedCase {
+        name: "touching",
+        pdk: "gf180mcuD",
+        shapes: &[(0, "m2", 0, 0, 1000, 280, "a")],
+        metal: &[
+            (0, "m2", 0, 0, 1000, 280, "a"),
+            (1, "m2", 1000, 0, 2000, 280, "b"),
+        ],
+        least: None,
+        problems: Ok(&[]),
+        calls: &[],
+    },
+    UnspacedCase {
+        name: "sky_least_kept",
+        pdk: "sky130A",
+        shapes: &[(0, "m1", 0, 0, 1000, 140, "a")],
+        metal: &[
+            (0, "m1", 0, 0, 1000, 140, "a"),
+            (1, "m1", 0, 280, 1000, 420, "b"),
+        ],
+        least: None,
+        problems: Ok(&[]),
+        calls: &[],
+    },
+    UnspacedCase {
+        name: "sky_least_under",
+        pdk: "sky130A",
+        shapes: &[(0, "m1", 0, 0, 1000, 140, "a")],
+        metal: &[
+            (0, "m1", 0, 0, 1000, 140, "a"),
+            (1, "m1", 0, 275, 1000, 415, "b"),
+        ],
+        least: Some("true"),
+        problems: Ok(&[
+            "a's m1 (0, 0)-(1, 0.14) um and b's m1 (0, 0.275)-(1, 0.415) um stand 0.135 um apart, under the 0.14 um at which the layout draws two nets' metal apart there",
+        ]),
+        calls: &[],
+    },
+    UnspacedCase {
+        name: "li_near",
+        pdk: "sky130A",
+        shapes: &[(0, "li", 0, 0, 1000, 170, "a")],
+        metal: &[
+            (0, "li", 0, 0, 1000, 170, "a"),
+            (1, "li", 0, 270, 1000, 440, "b"),
+        ],
+        least: None,
+        problems: Ok(&[
+            "a's li (0, 0)-(1, 0.17) um and b's li (0, 0.27)-(1, 0.44) um stand 0.100 um apart, under the 0.17 um at which the layout draws two nets' metal apart there",
+        ]),
+        calls: &[],
+    },
+    UnspacedCase {
+        name: "li_far",
+        pdk: "sky130A",
+        shapes: &[(0, "li", 0, 0, 1000, 170, "a")],
+        metal: &[
+            (0, "li", 0, 0, 1000, 170, "a"),
+            (1, "li", 0, 340, 1000, 510, "b"),
+        ],
+        least: None,
+        problems: Ok(&[]),
+        calls: &[],
+    },
+    UnspacedCase {
+        name: "many",
+        pdk: "gf180mcuD",
+        shapes: &[
+            (0, "m2", -4100, -3000, -2100, -2720, "x"),
+            (1, "m2", -3000, -2700, -2000, -2420, "y"),
+            (0, "m2", -4100, -3000, -2100, -2720, "x"),
+            (2, "m2", -1800, -3000, -800, -2720, "a"),
+            (3, "m2", -4100, -3300, -3000, -3020, ""),
+        ],
+        metal: &[
+            (0, "m2", -4100, -3000, -2100, -2720, "x"),
+            (4, "m2", -4100, -2700, -3100, -2420, "y"),
+            (1, "m2", -3000, -2700, -2000, -2420, "y"),
+            (5, "m2", -3000, -2700, -2000, -2420, "z"),
+            (2, "m2", -1800, -3000, -800, -2720, "a"),
+            (3, "m2", -4100, -3300, -3000, -3020, ""),
+            (6, "m2", 9000, 9000, 9500, 9280, "y"),
+            (7, "m1", -4100, -2700, -3100, -2420, "y"),
+        ],
+        least: Some("a"),
+        problems: Ok(&[
+            "x's m2 (-4.1, -3)-(-2.1, -2.72) um and y's m2 (-4.1, -2.7)-(-3.1, -2.42) um stand 0.020 um apart, under the 0.31 um at which the layout draws two nets' metal apart there",
+            "x's m2 (-4.1, -3)-(-2.1, -2.72) um and y's m2 (-3, -2.7)-(-2, -2.42) um stand 0.020 um apart, under the 0.31 um at which the layout draws two nets' metal apart there",
+            "x's m2 (-4.1, -3)-(-2.1, -2.72) um and z's m2 (-3, -2.7)-(-2, -2.42) um stand 0.020 um apart, under the 0.31 um at which the layout draws two nets' metal apart there",
+            "x's m2 (-4.1, -3)-(-2.1, -2.72) um and a's m2 (-1.8, -3)-(-0.8, -2.72) um stand 0.300 um apart, under the 0.31 um at which the layout draws two nets' metal apart there",
+            "y's m2 (-3, -2.7)-(-2, -2.42) um and a's m2 (-1.8, -3)-(-0.8, -2.72) um stand 0.201 um apart, under the 0.31 um at which the layout draws two nets' metal apart there",
+            "a's m2 (-1.8, -3)-(-0.8, -2.72) um and z's m2 (-3, -2.7)-(-2, -2.42) um stand 0.201 um apart, under the 0.28 um at which the layout draws two nets' metal apart there",
+        ]),
+        calls: &[
+            ("x", "y", "m2"),
+            ("x", "y", "m2"),
+            ("x", "z", "m2"),
+            ("x", "a", "m2"),
+            ("y", "a", "m2"),
+            ("a", "y", "m2"),
+            ("a", "z", "m2"),
+        ],
+    },
+    UnspacedCase {
+        name: "many_least_none",
+        pdk: "gf180mcuD",
+        shapes: &[
+            (0, "m2", -3000, -2700, -2000, -2420, "y"),
+            (1, "m2", -4100, -3000, -2100, -2720, "x"),
+        ],
+        metal: &[
+            (1, "m2", -4100, -3000, -2100, -2720, "x"),
+            (2, "m2", -4100, -2700, -3100, -2420, "y"),
+            (0, "m2", -3000, -2700, -2000, -2420, "y"),
+            (3, "m2", -3000, -2700, -2000, -2420, "z"),
+            (4, "m2", -1800, -3000, -800, -2720, "a"),
+            (5, "m2", -4100, -3300, -3000, -3020, ""),
+            (6, "m2", 9000, 9000, 9500, 9280, "y"),
+            (7, "m1", -4100, -2700, -3100, -2420, "y"),
+        ],
+        least: None,
+        problems: Ok(&[
+            "y's m2 (-3, -2.7)-(-2, -2.42) um and x's m2 (-4.1, -3)-(-2.1, -2.72) um stand 0.020 um apart, under the 0.31 um at which the layout draws two nets' metal apart there",
+            "y's m2 (-3, -2.7)-(-2, -2.42) um and a's m2 (-1.8, -3)-(-0.8, -2.72) um stand 0.201 um apart, under the 0.31 um at which the layout draws two nets' metal apart there",
+            "x's m2 (-4.1, -3)-(-2.1, -2.72) um and y's m2 (-4.1, -2.7)-(-3.1, -2.42) um stand 0.020 um apart, under the 0.31 um at which the layout draws two nets' metal apart there",
+            "x's m2 (-4.1, -3)-(-2.1, -2.72) um and z's m2 (-3, -2.7)-(-2, -2.42) um stand 0.020 um apart, under the 0.31 um at which the layout draws two nets' metal apart there",
+            "x's m2 (-4.1, -3)-(-2.1, -2.72) um and a's m2 (-1.8, -3)-(-0.8, -2.72) um stand 0.300 um apart, under the 0.31 um at which the layout draws two nets' metal apart there",
+        ]),
+        calls: &[],
+    },
+    UnspacedCase {
+        name: "many_least_false",
+        pdk: "gf180mcuD",
+        shapes: &[
+            (0, "m2", -3000, -2700, -2000, -2420, "z"),
+            (1, "m2", -4100, -3000, -2100, -2720, "x"),
+            (2, "m2", -4100, -2700, -3100, -2420, "y"),
+        ],
+        metal: &[
+            (1, "m2", -4100, -3000, -2100, -2720, "x"),
+            (2, "m2", -4100, -2700, -3100, -2420, "y"),
+            (3, "m2", -3000, -2700, -2000, -2420, "y"),
+            (0, "m2", -3000, -2700, -2000, -2420, "z"),
+            (4, "m2", -1800, -3000, -800, -2720, "a"),
+            (5, "m2", -4100, -3300, -3000, -3020, ""),
+            (6, "m2", 9000, 9000, 9500, 9280, "y"),
+            (7, "m1", -4100, -2700, -3100, -2420, "y"),
+        ],
+        least: Some("false"),
+        problems: Ok(&[
+            "z's m2 (-3, -2.7)-(-2, -2.42) um and x's m2 (-4.1, -3)-(-2.1, -2.72) um stand 0.020 um apart, under the 0.31 um at which the layout draws two nets' metal apart there",
+            "z's m2 (-3, -2.7)-(-2, -2.42) um and y's m2 (-4.1, -2.7)-(-3.1, -2.42) um stand 0.100 um apart, under the 0.31 um at which the layout draws two nets' metal apart there",
+            "z's m2 (-3, -2.7)-(-2, -2.42) um and a's m2 (-1.8, -3)-(-0.8, -2.72) um stand 0.201 um apart, under the 0.31 um at which the layout draws two nets' metal apart there",
+            "x's m2 (-4.1, -3)-(-2.1, -2.72) um and y's m2 (-4.1, -2.7)-(-3.1, -2.42) um stand 0.020 um apart, under the 0.31 um at which the layout draws two nets' metal apart there",
+            "x's m2 (-4.1, -3)-(-2.1, -2.72) um and y's m2 (-3, -2.7)-(-2, -2.42) um stand 0.020 um apart, under the 0.31 um at which the layout draws two nets' metal apart there",
+            "x's m2 (-4.1, -3)-(-2.1, -2.72) um and a's m2 (-1.8, -3)-(-0.8, -2.72) um stand 0.300 um apart, under the 0.31 um at which the layout draws two nets' metal apart there",
+        ]),
+        calls: &[
+            ("z", "x", "m2"),
+            ("z", "y", "m2"),
+            ("z", "a", "m2"),
+            ("x", "y", "m2"),
+            ("x", "y", "m2"),
+            ("x", "a", "m2"),
+        ],
+    },
+    UnspacedCase {
+        name: "long_shapes",
+        pdk: "gf180mcuD",
+        shapes: &[
+            (0, "m2", -9000, 0, 9000, 280, "p"),
+            (1, "m2", 5000, 560, 6000, 840, "r"),
+        ],
+        metal: &[
+            (0, "m2", -9000, 0, 9000, 280, "p"),
+            (2, "m2", -8000, 550, -7000, 830, "q"),
+            (3, "m2", 7990, -560, 9000, -275, "s"),
+        ],
+        least: Some("true"),
+        problems: Ok(&[
+            "p's m2 (-9, 0)-(9, 0.28) um and q's m2 (-8, 0.55)-(-7, 0.83) um stand 0.270 um apart, under the 0.28 um at which the layout draws two nets' metal apart there",
+            "p's m2 (-9, 0)-(9, 0.28) um and s's m2 (7.99, -0.56)-(9, -0.275) um stand 0.275 um apart, under the 0.28 um at which the layout draws two nets' metal apart there",
+        ]),
+        calls: &[("p", "q", "m2"), ("p", "s", "m2"), ("r", "p", "m2")],
+    },
+];

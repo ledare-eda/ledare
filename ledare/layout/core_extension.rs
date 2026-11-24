@@ -568,9 +568,7 @@ mod _core {
     fn edge(value: &Bound<'_, PyAny>) -> PyResult<(i64, Py<PyInt>)> {
         let nm: i64 = value.extract().map_err(|error: PyErr| {
             if error.is_instance_of::<PyOverflowError>(value.py()) {
-                PyOverflowError::new_err(format!(
-                    "{value}: an edge past the 64 bits that a Rect holds"
-                ))
+                edge_past_64_bits(value)
             } else {
                 error
             }
@@ -581,6 +579,13 @@ mod _core {
             nm.into_pyobject(value.py())?.unbind()
         };
         Ok((nm, held))
+    }
+
+    /// A `Rect`'s refusal of an edge, `value`, past its 64 bits.
+    fn edge_past_64_bits(value: impl std::fmt::Display) -> PyErr {
+        PyOverflowError::new_err(format!(
+            "{value}: an edge past the 64 bits that a Rect holds"
+        ))
     }
 
     /// The error of a value made past 64 bits, a `Rect`'s edge or a
@@ -1850,6 +1855,206 @@ mod _core {
             found.set_item(&rects[i], net)?;
         }
         Ok(found)
+    }
+
+    /// Each of `shapes`, which must be exactly a list or a tuple, read whole
+    /// before any of a caller's questions is asked, of exactly `Shape`s
+    /// (`exact_shapes`): any other a TypeError that names its type. With the
+    /// values themselves, which a notch's site gives back, and which the
+    /// caller holds while it reads them, so that no object's address is
+    /// another's while the check identifies shapes by theirs.
+    fn exact_shape_values<'py>(
+        shapes: &Bound<'py, PyAny>,
+        what: &str,
+    ) -> PyResult<(Vec<Read>, Vec<Bound<'py, PyAny>>)> {
+        let py = shapes.py();
+        if !shapes.is_exact_instance_of::<PyList>() && !shapes.is_exact_instance_of::<PyTuple>() {
+            return Err(PyTypeError::new_err(format!(
+                "{what} must be a list or a tuple of Shapes, not {}",
+                type_name(shapes)?
+            )));
+        }
+        let (mut read, mut values) = (Vec::new(), Vec::new());
+        for shape in shapes.try_iter()? {
+            let shape = shape?;
+            let Ok(given) = shape.cast::<PyShape>() else {
+                return Err(PyTypeError::new_err(format!(
+                    "{what} must be Shapes, not {}",
+                    type_name(&shape)?
+                )));
+            };
+            let given = given.get();
+            read.push(held(py, &given.layer, &given.rect, &given.net)?);
+            values.push(shape);
+        }
+        Ok((read, values))
+    }
+
+    /// Each of `shapes` (`exact_shape_values`) with its identity, its
+    /// object's address, as Python's `id` tells one from another, and the
+    /// values, which the caller holds for as long as it uses the addresses,
+    /// so that no other object takes one of them.
+    #[allow(clippy::type_complexity)]
+    fn identified_shapes<'py>(
+        shapes: &Bound<'py, PyAny>,
+        what: &str,
+    ) -> PyResult<(Vec<(usize, Read)>, Vec<Bound<'py, PyAny>>)> {
+        let (read, values) = exact_shape_values(shapes, what)?;
+        let identified = values
+            .iter()
+            .map(|value| value.as_ptr() as usize)
+            .zip(read)
+            .collect();
+        Ok((identified, values))
+    }
+
+    /// Identified shapes, borrowed, with their identities.
+    fn identified(read: &[(usize, Read)]) -> Vec<(usize, spacing::Shape<'_>)> {
+        read.iter()
+            .map(|(id, r)| {
+                (
+                    *id,
+                    spacing::Shape {
+                        layer: &r.layer,
+                        rect: r.rect,
+                        net: &r.net,
+                    },
+                )
+            })
+            .collect()
+    }
+
+    /// A facing-gap check's refusal as connectivity.py raised it: the
+    /// rules' error, a `Rect`'s past 64 bits or empty, KLayout's TypeError,
+    /// or the error of the caller's question.
+    fn gap_refusal(py: Python<'_>, tech: &Tech, refusal: ::connectivity::Refusal<PyErr>) -> PyErr {
+        use ::connectivity::Refusal;
+        match refusal {
+            Refusal::Rules(error) => tech.fail(py, error),
+            Refusal::Grown => past_64_bits(),
+            Refusal::Emptied(empty) => emptied(empty),
+            Refusal::Edge(value) => edge_past_64_bits(value),
+            Refusal::KLayout(words) => PyTypeError::new_err(words),
+            Refusal::Asked(error) => error,
+        }
+    }
+
+    /// The notches, gaps and corner meetings of one net's metal among
+    /// `shapes` (`connectivity::notch_sites`), of the nets that `among`
+    /// holds where it isn't None, asked by Python's `in` as each of their
+    /// shapes is met, of a tuple of equal strs, not the shapes' own: each
+    /// site's words, layer and net, equal strs too, the two shapes that face
+    /// across a gap, the values given, and the two corners of a meeting,
+    /// each pair empty where the other is given.
+    #[pyfunction]
+    #[allow(clippy::type_complexity)]
+    fn connectivity_notch_sites<'py>(
+        py: Python<'py>,
+        tech: &Bound<'py, Tech>,
+        shapes: &Bound<'py, PyAny>,
+        among: &Bound<'py, PyAny>,
+    ) -> PyResult<
+        Vec<(
+            String,
+            String,
+            String,
+            Bound<'py, PyTuple>,
+            Bound<'py, PyTuple>,
+        )>,
+    > {
+        let (read, values) = exact_shape_values(shapes, "shapes")?;
+        let mut asked = |layer: &str, net: &str| -> PyResult<bool> { among.contains((layer, net)) };
+        let question: Option<::connectivity::Among<'_, PyErr>> = if among.is_none() {
+            None
+        } else {
+            Some(&mut asked)
+        };
+        let tech = tech.get();
+        let found = ::connectivity::notch_sites(&self::shapes(&read), &tech.tech, question)
+            .map_err(|refusal| gap_refusal(py, tech, refusal))?;
+        found
+            .into_iter()
+            .map(|site| {
+                let pair = match site.shapes {
+                    Some((a, b)) => PyTuple::new(py, [&values[a], &values[b]])?,
+                    None => PyTuple::empty(py),
+                };
+                let points = match site.points {
+                    Some((first, second)) => PyTuple::new(py, [first, second])?,
+                    None => PyTuple::empty(py),
+                };
+                Ok((
+                    site.problem.message,
+                    site.layer.to_owned(),
+                    site.net.to_owned(),
+                    pair,
+                    points,
+                ))
+            })
+            .collect()
+    }
+
+    /// The shapes of `shapes` narrower than their layer's least width,
+    /// where their net's metal among `metal` holds them in no band as wide
+    /// (`connectivity::narrow`), `metal` read first, as the Python read it.
+    #[pyfunction]
+    fn connectivity_narrow(
+        py: Python<'_>,
+        tech: &Bound<'_, Tech>,
+        shapes: &Bound<'_, PyAny>,
+        metal: &Bound<'_, PyAny>,
+    ) -> PyResult<Vec<(&'static str, String)>> {
+        let (metal, _metal_values) = exact_shape_values(metal, "metal")?;
+        let (read, _values) = exact_shape_values(shapes, "shapes")?;
+        let tech = tech.get();
+        let found = ::connectivity::narrow::<PyErr>(
+            &self::shapes(&read),
+            &self::shapes(&metal),
+            &tech.tech,
+        )
+        .map_err(|refusal| gap_refusal(py, tech, refusal))?;
+        Ok(problems_out(found))
+    }
+
+    /// The shapes of `shapes` nearer another net's of `metal` than the
+    /// layout draws two nets' metal apart (`connectivity::unspaced`),
+    /// `metal` read first, as the Python read it, each shape by its
+    /// identity, its object held while the check runs; `least`, where it
+    /// isn't None, asked as the Python asked it, `least and least(a, b,
+    /// layer)`, by its truth and its answer's, given equal strs, not the
+    /// shapes' own objects.
+    #[pyfunction]
+    fn connectivity_unspaced(
+        py: Python<'_>,
+        tech: &Bound<'_, Tech>,
+        shapes: &Bound<'_, PyAny>,
+        metal: &Bound<'_, PyAny>,
+        least: &Bound<'_, PyAny>,
+    ) -> PyResult<Vec<(&'static str, String)>> {
+        // The values held until the check ends, as their addresses are the
+        // shapes' identities.
+        let (metal, _metal_values) = identified_shapes(metal, "metal")?;
+        let (read, _values) = identified_shapes(shapes, "shapes")?;
+        let mut asked = |a: &str, b: &str, layer: &str| -> PyResult<bool> {
+            if !least.is_truthy()? {
+                return Ok(false);
+            }
+            least.call1((a, b, layer))?.is_truthy()
+        };
+        let question: Option<::connectivity::Least<'_, PyErr>> = if least.is_none() {
+            None
+        } else {
+            Some(&mut asked)
+        };
+        let tech = tech.get();
+        let found = ::connectivity::unspaced(
+            &identified(&read),
+            &identified(&metal),
+            &tech.tech,
+            question,
+        )
+        .map_err(|refusal| gap_refusal(py, tech, refusal))?;
+        Ok(problems_out(found))
     }
 
     /// What the spacing reads of a `Shape`, its strs where Python holds

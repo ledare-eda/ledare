@@ -61,15 +61,22 @@ the package's root and tests may depend on (its `users`), and which depends on
 none of them (`dependencies_test`), and its Python a call through the extension
 that takes exactly the types that the Python states, refusing any other with a
 TypeError that names its type, never a reading of it that the Python's would not
-have been: first the pins' (`pinning`), then the connection checks (the crate
-`connectivity`, `check`, `well_nets` and `floating`), whose short names the
-first pair of its nets' shapes that it joins, the conductors before the cuts,
-each layer's candidates in the shapes' order, where the Python's index gave them
-in a set's, which stated none, so that the port changes which pair a short can
-name. Each check reads the rules of the descriptor that its `Tech` was made
-from, as `Tech` reads every rule in Rust, where the Python read `tech.rules` as
-it ran: nothing changes them after. Then, as the model holds: connectivity's
-facing gaps and widths (`notches`, `narrow`, `unspaced`) and `Layout`'s wiring
+have been, and that asks what the Python asked of a caller's own value, a
+collection's `in` or a callable's truth and call, by those operations, in the
+Python's order: first the pins' (`pinning`), then the connection checks (the
+crate `connectivity`, `check`, `well_nets` and `floating`), whose short names
+the first pair of its nets' shapes that it joins, the conductors before the
+cuts, each layer's candidates in the shapes' order, where the Python's index
+gave them in a set's, which stated none, so that the port changes which pair a
+short can name. Each check reads the rules of the descriptor that its `Tech` was
+made from, as `Tech` reads every rule in Rust, where the Python read
+`tech.rules` as it ran: nothing changes them after. Then its facing gaps and
+widths (`notch_sites`, `narrow`, `unspaced`, `notch_sites` asking `among` by
+`in` and `unspaced` asking `least` as the Python did, of exactly a list or a
+tuple of shapes, read whole before any question, which a generator's reading
+could interleave with, and giving a question and a result equal strs, not the
+shapes' own objects, as a str's identity is no one's to keep, as
+`Layout.state`'s check reads them). Then, as the model holds: `Layout`'s wiring
 and spacing (`route`'s via stacks, the clearances), which call the core through
 the extension until they move. The routing's lowering moved otherwise, once
 proposals/done/lowering.md's step 11 had made it a pure function of a request

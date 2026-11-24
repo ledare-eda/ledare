@@ -200,3 +200,16 @@ fn the_index_finds_rectangles_by_their_squares_at_every_sign() {
 fn pieces_need_a_net_for_each_rectangle() {
     pieces(&[rect(0, 0, 1, 1)], &[]);
 }
+
+#[test]
+fn near_sorts_each_rectangle_once_however_many_squares_it_shares() {
+    // 350 coincident rectangles 500 um long, each in 251 squares of the
+    // grid with the query's: each index sorted once, 350, where an ordered
+    // set took each of the 87,850 hits (!1185's review).
+    let rects = vec![Rect::new(0, 0, 500_000, 100); 350];
+    let index = Index::new(&rects);
+    SORTED.with(|sorted| sorted.set(0));
+    let found = index.near(&rects[0]);
+    assert_eq!(found, (0..350).collect::<Vec<_>>());
+    assert_eq!(SORTED.with(std::cell::Cell::get), 350);
+}

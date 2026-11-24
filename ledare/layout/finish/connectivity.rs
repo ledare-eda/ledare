@@ -14,6 +14,12 @@
 //! `floating` finds the floating conductors of a cell: the pieces of a net
 //! that reach no device's terminal and no pin of the cell, which connect
 //! nothing (decisions/verification.md, "No conductor floats").
+//! `notch_sites` finds where one net's metal leaves a notch or a gap
+//! narrower than its layer's space, which DRC's space rule finds whatever
+//! the nets, and where it meets itself corner to corner under its width or
+//! space; `narrow` and `unspaced` find what `finish` doesn't read, of shapes
+//! that a drawer made: metal narrower than its layer's least width, and
+//! metal nearer another net's than the layout draws two nets' metal apart.
 //!
 //! The words are connectivity.py's, a rectangle as Python's `str` of a
 //! `Rect` writes it. A short names the first pair of its nets' shapes that
@@ -47,9 +53,10 @@ const TAP: &str = "tap";
 /// the implants of n-taps and p-taps.
 const WELL_LAYERS: [&str; 3] = [NWELL, "nplus", "pplus"];
 
-/// A short, an open, a stray shape or a floating piece of a net, described
-/// for a person: its kind, "short", "open", "shape" or "floating", and its
-/// words.
+/// A short, an open, a stray shape, a floating piece of a net, a notch, a
+/// narrow shape or two nets' shapes too near, described for a person: its
+/// kind, "short", "open", "shape", "floating", "notch", "narrow" or
+/// "unspaced", and its words.
 ///
 /// Mirrored: `ledare.layout.connectivity.Problem`.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -661,6 +668,504 @@ pub fn floating(
         ));
     }
     problems.sort_by(|a, b| a.message.cmp(&b.message));
+    Ok(problems)
+}
+
+/// A question of the caller's about a layer and a net: whether `among`
+/// holds them (`notch_sites`), its error `E`.
+pub type Among<'q, E> = &'q mut dyn FnMut(&str, &str) -> Result<bool, E>;
+
+/// A question of the caller's about two nets on a layer: whether they may
+/// stand at the least space there (`unspaced`), its error `E`.
+pub type Least<'q, E> = &'q mut dyn FnMut(&str, &str, &str) -> Result<bool, E>;
+
+/// Why a facing-gap check stopped, as connectivity.py raised it.
+#[derive(Debug)]
+pub enum Refusal<E> {
+    /// An error of the rules', the `Tech`'s.
+    Rules(tech::Error),
+    /// A shape's rectangle grown by its layer's space past 64 bits, as
+    /// Python's `Rect.grown` refused it.
+    Grown,
+    /// A shape's rectangle grown empty, as Python's `Rect.grown` refused
+    /// it.
+    Emptied(geometry::Empty),
+    /// An edge past 64 bits of a rectangle that the check makes, the
+    /// edge's value, as Python's `Rect` refused it.
+    Edge(i128),
+    /// KLayout's refusal, a TypeError's words, of a rectangle's side or a
+    /// distance where the corners are read (`cornered`): KLayout read them
+    /// before the crate `cornered` did.
+    KLayout(String),
+    /// The error of a question of the caller's (`among`, `least`).
+    Asked(E),
+}
+
+impl<E> From<tech::Error> for Refusal<E> {
+    fn from(error: tech::Error) -> Refusal<E> {
+        Refusal::Rules(error)
+    }
+}
+
+/// `nm` in um, as Python's `/ 1000` and `:g` write it.
+fn um(nm: i128) -> String {
+    python_format::format_g(python_format::true_divide_wide(nm, 1000))
+}
+
+/// A point in um, as connectivity.py's `_um` writes it.
+fn um_point(point: (i64, i64)) -> String {
+    format!("{}, {}", um(point.0.into()), um(point.1.into()))
+}
+
+/// A notch, a gap or a corner meeting that `notch_sites` finds: the
+/// problem, its layer and net, and where it is, the two shapes that face
+/// each other across a gap, by their indices in the shapes given, or the
+/// two corners at which the net's merged metal meets itself, the same
+/// point where it touches itself at a corner.
+///
+/// Mirrored: `ledare.layout.connectivity.NotchSite`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NotchSite<'a> {
+    pub problem: Problem,
+    pub layer: &'a str,
+    pub net: &'a str,
+    pub shapes: Option<(usize, usize)>,
+    pub points: Option<((i64, i64), (i64, i64))>,
+}
+
+/// Whether `rects`, which `index` holds by their places, cover `region`
+/// (connectivity.py's `_drawn`).
+fn drawn(rects: &[Rect], index: &Index, region: &Rect) -> bool {
+    let near = index.near(region);
+    let found: Result<bool, std::convert::Infallible> = geometry::covered(
+        region,
+        near.into_iter()
+            .map(|k| rects[k])
+            .filter(|r| r.overlaps(region))
+            .map(Ok),
+    );
+    found.unwrap_or_else(|never| match never {})
+}
+
+/// What KLayout refused of the corners' arguments, where the Python's
+/// `cornered` gave them to it, in its words and order: each rectangle's
+/// sides, as `Box(left, bottom, right, top)` takes them in 32 bits, then
+/// the width and then the space, as `width_check` and `space_check` take
+/// them, unsigned, in 32 bits, an int modulo 2^64 (core_extension.rs's
+/// `cornered`, of any Python value).
+fn klayout_refusal(rects: &[Rect], width: i64, space: i64) -> Option<String> {
+    for r in rects {
+        for (number, (name, side)) in [
+            ("left", r.x0),
+            ("bottom", r.y0),
+            ("right", r.x1),
+            ("top", r.y1),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            if i32::try_from(side).is_err() {
+                let (bound, limit) = if side < 0 {
+                    ("min", i32::MIN)
+                } else {
+                    ("max", i32::MAX)
+                };
+                return Some(format!(
+                    "Value out of range: {side}, {bound} value is {limit} for argument #{} \
+                     ('{name}') in Box.__init__",
+                    number + 1
+                ));
+            }
+        }
+    }
+    for (value, check) in [(width, "width_check"), (space, "space_check")] {
+        // An int modulo 2^64, as C reads it.
+        let read = value as u64;
+        if read > u64::from(u32::MAX) {
+            return Some(format!(
+                "Value out of range: {read}, max value is {} for argument #1 ('d') in \
+                 Region.{check}",
+                u32::MAX
+            ));
+        }
+    }
+    None
+}
+
+/// The notches and gaps that one net's metal leaves narrower than its
+/// layer's space, on the conductors that cuts join above diffusion and
+/// poly (`Tech::conductors`), in their order: two shapes of one net there
+/// that face each other along x or along y across a gap under the space,
+/// within a common extent across it that what is drawn on the layer
+/// doesn't all cover, by the first's order and then the second's; and,
+/// after each layer's gaps, by net in their order, where one net's merged
+/// metal meets itself corner to corner nearer than the space outside it
+/// or the least width inside it (`cornered`). Of the nets that `among`
+/// keeps, where given, each asked by its layer and net as each of its
+/// shapes is met (connectivity.py's `notch_sites`).
+pub fn notch_sites<'a, E>(
+    shapes: &[Shape<'a>],
+    tech: &Tech,
+    mut among: Option<Among<'_, E>>,
+) -> Result<Vec<NotchSite<'a>>, Refusal<E>> {
+    let conductors = tech.conductors();
+    let mut by_layer: HashMap<&str, Vec<usize>> = HashMap::new();
+    for (k, shape) in shapes.iter().enumerate() {
+        if conductors.contains(&shape.layer) {
+            by_layer.entry(shape.layer).or_default().push(k);
+        }
+    }
+    let mut sites = Vec::new();
+    for layer in &conductors {
+        let rule = tech.layer(layer)?;
+        let space = rule.min_space_nm;
+        let Some(on) = by_layer.get(layer) else {
+            continue;
+        };
+        if space == 0 {
+            continue;
+        }
+        let rects: Vec<Rect> = on.iter().map(|&k| shapes[k].rect).collect();
+        let index = Index::new(&rects);
+        let width = rule.min_width_nm;
+        let mut nets: BTreeMap<&'a str, Vec<Rect>> = BTreeMap::new();
+        for (i, &k) in on.iter().enumerate() {
+            let a = &shapes[k];
+            if a.net.is_empty() {
+                continue;
+            }
+            if let Some(asked) = among.as_mut()
+                && !asked(layer, a.net).map_err(Refusal::Asked)?
+            {
+                continue;
+            }
+            nets.entry(a.net).or_default().push(a.rect);
+            let grown = match a.rect.checked_grown(space, space) {
+                None => return Err(Refusal::Grown),
+                Some(Err(empty)) => return Err(Refusal::Emptied(empty)),
+                Some(Ok(grown)) => grown,
+            };
+            for j in index.near(&grown) {
+                let b = &shapes[on[j]];
+                if j <= i || b.net != a.net {
+                    continue;
+                }
+                let Some(found) = a.rect.facing_gap(&b.rect, space) else {
+                    continue;
+                };
+                if drawn(&rects, &index, &found.strip) {
+                    continue;
+                }
+                sites.push(NotchSite {
+                    problem: problem(
+                        "notch",
+                        format!(
+                            "{} leaves a gap narrower than {layer}'s space, {} um: {} and {} face \
+                             each other {} um apart, and the metal between them, {}, isn't all \
+                             drawn, which DRC finds as a notch or a space",
+                            a.net,
+                            um(space.into()),
+                            place(a),
+                            place(b),
+                            um(found.gap.into()),
+                            found.strip
+                        ),
+                    ),
+                    layer: a.layer,
+                    net: a.net,
+                    shapes: Some((k, on[j])),
+                    points: None,
+                });
+            }
+        }
+        let layer = shapes[on[0]].layer;
+        for (&net, rects) in &nets {
+            if let Some(words) = klayout_refusal(rects, width, space) {
+                return Err(Refusal::KLayout(words));
+            }
+            for meeting in cornered::cornered(rects, width, space) {
+                let (rule, least, kind) = match meeting.kind {
+                    cornered::Kind::Width => ("least width", width, "width"),
+                    cornered::Kind::Space => ("space", space, "space"),
+                };
+                sites.push(NotchSite {
+                    problem: problem(
+                        "notch",
+                        format!(
+                            "{net}'s {layer} meets itself corner to corner {} um apart, under \
+                             {layer}'s {rule}, {} um, at ({}) and ({}) um, which DRC finds as a \
+                             {kind}",
+                            python_format::format_fixed(meeting.distance / 1000.0, 3),
+                            um(least.into()),
+                            um_point(meeting.first),
+                            um_point(meeting.second)
+                        ),
+                    ),
+                    layer,
+                    net,
+                    shapes: None,
+                    points: Some((meeting.first, meeting.second)),
+                });
+            }
+        }
+    }
+    Ok(sites)
+}
+
+/// `r` mirrored about the line x = y, its x and y swapped.
+fn flipped(r: &Rect) -> Rect {
+    Rect::new(r.y0, r.x0, r.y1, r.x1)
+}
+
+/// An edge of a rectangle that a check makes, which must be within the 64
+/// bits that a `Rect` holds, as Python's `Rect` refused it past them.
+fn edge<E>(value: i128) -> Result<i64, Refusal<E>> {
+    i64::try_from(value).map_err(|_| Refusal::Edge(value))
+}
+
+/// Whether the union of `metal` holds `r` within a band `least` wide
+/// along x, or along y where `along_y`, on every line along it through `r`:
+/// on each, the metal covers a stretch at least that long that holds `r`'s
+/// (connectivity.py's `_held`).
+fn held<E>(r: &Rect, metal: &[Rect], along_y: bool, least: i64) -> Result<bool, Refusal<E>> {
+    let (r, metal): (Rect, Vec<Rect>) = if along_y {
+        (flipped(r), metal.iter().map(flipped).collect())
+    } else {
+        (*r, metal.to_vec())
+    };
+    let reach_x0 = edge(i128::from(r.x1) - i128::from(least))?;
+    let reach_x1 = edge(i128::from(r.x0) + i128::from(least))?;
+    let reach = Rect::checked(reach_x0, r.y0, reach_x1, r.y1).map_err(Refusal::Emptied)?;
+    let near: Vec<Rect> = metal.into_iter().filter(|m| m.overlaps(&reach)).collect();
+    let mut xs: BTreeSet<i64> = near
+        .iter()
+        .flat_map(|m| [m.x0, m.x1])
+        .filter(|&e| reach.x0 < e && e < reach.x1)
+        .collect();
+    xs.extend([reach.x0, reach.x1]);
+    let mut ys: BTreeSet<i64> = near
+        .iter()
+        .flat_map(|m| [m.y0, m.y1])
+        .filter(|&e| r.y0 < e && e < r.y1)
+        .collect();
+    ys.extend([r.y0, r.y1]);
+    let (xs, ys): (Vec<i64>, Vec<i64>) = (xs.into_iter().collect(), ys.into_iter().collect());
+    // Between two of `ys`, the metal is the same on every line along x, so
+    // one stretch holds for all of them; and between two of `xs`, a slab is
+    // covered all or not at all.
+    for pair in ys.windows(2) {
+        let (y0, y1) = (pair[0], pair[1]);
+        let full = |x0: i64, x1: i64| {
+            let slab = Rect::new(x0, y0, x1, y1);
+            let found: Result<bool, std::convert::Infallible> = geometry::covered(
+                &slab,
+                near.iter().filter(|m| m.overlaps(&slab)).map(|m| Ok(*m)),
+            );
+            found.unwrap_or_else(|never| match never {})
+        };
+        let mut left = r.x0;
+        for &x in xs.iter().rev().filter(|&&x| x < r.x0) {
+            if !full(x, left) {
+                break;
+            }
+            left = x;
+        }
+        let mut right = r.x1;
+        for &x in xs.iter().filter(|&&x| x > r.x1) {
+            if !full(right, x) {
+                break;
+            }
+            right = x;
+        }
+        if i128::from(right) - i128::from(left) < i128::from(least) {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+/// The shapes of `shapes` on a conductor (`Tech::conductors`) that stand
+/// narrower along x or along y than their layer's least width, where the
+/// union of the metal of their net on their layer (`metal`) doesn't hold
+/// them within a band of that width along that axis, on every line along
+/// it through them (`held`): a width that DRC finds; each shape once, by
+/// its first axis so (connectivity.py's `narrow`).
+pub fn narrow<E>(
+    shapes: &[Shape],
+    metal: &[Shape],
+    tech: &Tech,
+) -> Result<Vec<Problem>, Refusal<E>> {
+    let conductors = tech.conductors();
+    let mut by: HashMap<(&str, &str), Vec<Rect>> = HashMap::new();
+    for shape in metal {
+        if conductors.contains(&shape.layer) {
+            by.entry((shape.layer, shape.net))
+                .or_default()
+                .push(shape.rect);
+        }
+    }
+    let mut problems = Vec::new();
+    for shape in shapes {
+        if !conductors.contains(&shape.layer) {
+            continue;
+        }
+        let least = tech.layer(shape.layer)?.min_width_nm;
+        let r = shape.rect;
+        let mine = by
+            .get(&(shape.layer, shape.net))
+            .map_or(&[][..], Vec::as_slice);
+        let extents = [
+            ("x", i128::from(r.x1) - i128::from(r.x0)),
+            ("y", i128::from(r.y1) - i128::from(r.y0)),
+        ];
+        for (axis, extent) in extents {
+            if extent >= i128::from(least) || held(&r, mine, axis == "y", least)? {
+                continue;
+            }
+            problems.push(problem(
+                "narrow",
+                format!(
+                    "{} has {} {} um {}, under {}'s least width, {} um, and the metal of its net \
+                     holds it in no band as wide along {axis}, which DRC finds",
+                    shape.net,
+                    place(shape),
+                    um(extent),
+                    if axis == "x" { "wide" } else { "tall" },
+                    shape.layer,
+                    um(least.into())
+                ),
+            ));
+            break;
+        }
+    }
+    Ok(problems)
+}
+
+/// The grid's square of `v`, as Python's `//` floors it.
+fn square(v: i128) -> i128 {
+    v.div_euclid(2000)
+}
+
+/// A length's width for the wide metal's rule, which reads an i64: one
+/// past 64 bits as the most, wider than any rule's width.
+fn wide_width(length: i128) -> i64 {
+    i64::try_from(length).unwrap_or(i64::MAX)
+}
+
+/// The shapes of `shapes` on a routing conductor (`Tech::conductors`)
+/// that stand nearer a shape of another net of `metal`, on their layer,
+/// than the layout draws two nets' metal apart: the PDK's least space, or
+/// its wide metal's, and on a metal Ledare's relaxed space, where `least`
+/// doesn't let the two nets stand at the least there (by the two nets and
+/// the layer), measured corner to corner. `least` is asked of each pair
+/// that doesn't touch on a layer with a relaxed space, before its distance
+/// is measured, in the pairs' order, as the Python asked it.
+/// Shapes that touch, a short, are `check`'s. Each pair once, by its first
+/// shape of `shapes`, the others near each in their rectangles' order.
+/// Each shape is given with its identity, the same for the same Python
+/// object, by which a pair is met once (connectivity.py's `unspaced`, its
+/// `id`).
+pub fn unspaced<'a, E>(
+    shapes: &[(usize, Shape<'a>)],
+    metal: &[(usize, Shape<'a>)],
+    tech: &Tech,
+    mut least: Option<Least<'_, E>>,
+) -> Result<Vec<Problem>, Refusal<E>> {
+    let metals = tech.conductors();
+    let mut bins: HashMap<(&str, i128, i128), Vec<usize>> = HashMap::new();
+    for (k, (_, shape)) in metal.iter().enumerate() {
+        if metals.contains(&shape.layer) && !shape.net.is_empty() {
+            let r = shape.rect;
+            for i in square(r.x0.into())..=square(r.x1.into()) {
+                for j in square(r.y0.into())..=square(r.y1.into()) {
+                    bins.entry((shape.layer, i, j)).or_default().push(k);
+                }
+            }
+        }
+    }
+    let mut problems = Vec::new();
+    let mut seen: HashSet<(usize, usize)> = HashSet::new();
+    for (id, shape) in shapes {
+        let (id, layer, r) = (*id, shape.layer, shape.rect);
+        if !metals.contains(&layer) || shape.net.is_empty() {
+            continue;
+        }
+        let relaxed = tech
+            .relaxed_space(layer, None, tech::LeastRows::default())?
+            .unwrap_or(0);
+        let reach = i128::from(
+            tech.space(layer, None)?
+                .max(tech.wide_space(layer, 1 << 40)?)
+                .max(relaxed),
+        );
+        // The other nets' shapes near, each once, in the order first met.
+        let mut near: Vec<usize> = Vec::new();
+        let mut met: HashSet<usize> = HashSet::new();
+        for i in square(i128::from(r.x0) - reach)..=square(i128::from(r.x1) + reach) {
+            for j in square(i128::from(r.y0) - reach)..=square(i128::from(r.y1) + reach) {
+                for &k in bins.get(&(layer, i, j)).into_iter().flatten() {
+                    let (other_id, other) = &metal[k];
+                    if other.net != shape.net && met.insert(*other_id) {
+                        near.push(k);
+                    }
+                }
+            }
+        }
+        near.sort_by_key(|&k| metal[k].1.rect);
+        for k in near {
+            let (other_id, other) = &metal[k];
+            if !seen.insert((id.min(*other_id), id.max(*other_id))) {
+                continue;
+            }
+            let o = other.rect;
+            let (r0, o0) = ((r.x0, r.y0, r.x1, r.y1), (o.x0, o.y0, o.x1, o.y1));
+            let apart = |a0: i64, a1: i64, b0: i64, b1: i64| {
+                (i128::from(b0) - i128::from(a1))
+                    .max(i128::from(a0) - i128::from(b1))
+                    .max(0)
+            };
+            let dx = apart(r0.0, r0.2, o0.0, o0.2);
+            let dy = apart(r0.1, r0.3, o0.1, o0.3);
+            if dx == 0 && dy == 0 {
+                continue;
+            }
+            let side = |q: &Rect| {
+                wide_width(
+                    (i128::from(q.x1) - i128::from(q.x0)).min(i128::from(q.y1) - i128::from(q.y0)),
+                )
+            };
+            let mut need = tech
+                .space(layer, None)?
+                .max(tech.wide_space(layer, side(&r))?)
+                .max(tech.wide_space(layer, side(&o))?);
+            if relaxed != 0 {
+                let kept = match least.as_mut() {
+                    Some(asked) => asked(shape.net, other.net, layer).map_err(Refusal::Asked)?,
+                    None => false,
+                };
+                if !kept {
+                    need = need.max(relaxed);
+                }
+            }
+            let squared = dx * dx + dy * dy;
+            if squared < i128::from(need) * i128::from(need) {
+                let apart = (squared as f64).sqrt();
+                problems.push(problem(
+                    "unspaced",
+                    format!(
+                        "{}'s {} and {}'s {} stand {} um apart, under the {} um at which the \
+                         layout draws two nets' metal apart there",
+                        shape.net,
+                        place(shape),
+                        other.net,
+                        place(other),
+                        python_format::format_fixed(apart / 1000.0, 3),
+                        um(need.into())
+                    ),
+                ));
+            }
+        }
+    }
     Ok(problems)
 }
 
