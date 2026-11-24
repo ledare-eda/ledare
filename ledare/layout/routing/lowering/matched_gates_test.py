@@ -28,8 +28,8 @@ from unittest import mock
 from google.protobuf import text_format
 from python.runfiles import runfiles
 
+from ledare.layout import cell_pb2, matched_pair_case, statements, techniques
 from ledare.layout import layout as layout_lib
-from ledare.layout import matched_pair_case, statements, techniques
 from ledare.layout.cell import Shape
 from ledare.layout.geometry import Rect
 from ledare.layout.layout import Layout, NativeRows
@@ -704,7 +704,12 @@ class PlacedGatesTest(unittest.TestCase):
                 layout, native = _placed(pdk_name)
                 gate = min(_gates(layout)["M1"], key=lambda r: (r.x0, r.y0))
                 cx, cy = (gate.x0 + gate.x1) // 2, (gate.y0 + gate.y1) // 2
-                layout.add("m1", Rect(cx - 50, cy - 50, cx + 50, cy + 50), "x")
+                layout.cell.add(
+                    "m1",
+                    Rect(cx - 50, cy - 50, cx + 50, cy + 50),
+                    "x",
+                    cell_pb2.Shape.BLOCK,
+                )
                 found = techniques.covered_gates(
                     [layout.cell.shapes], layout.cell.shapes, [KEPT], layout._mosfets()
                 )

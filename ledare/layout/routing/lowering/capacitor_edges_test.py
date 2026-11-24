@@ -66,7 +66,7 @@ def _layout(pdk: str = "sky130A", multiplier: int = 1) -> Layout:
     capacitor = layout.capacitor("C")
     for terminal in ("a", "b"):
         shape = capacitor.terminal("C", terminal)
-        layout.pin(shape.net, shape.layer, shape.rect)
+        layout.cell.pin(shape.net, shape.layer, shape.rect)
     return layout
 
 
@@ -137,7 +137,7 @@ class CapacitorEdgesTest(unittest.TestCase):
                 with self.subTest(layer=layer, net=net):
                     layout = _layout()
                     start = Shape(layer, Rect(-3500, -140, -2500, 140), net)
-                    layout.add(layer, start.rect, net)
+                    layout.cell.add(layer, start.rect, net, cell_pb2.Shape.BLOCK)
                     layout.route(net, start, 14000, cuts=2, along="y")
                     shapes = layout._drawn_shapes()
                     self.assertEqual(plate_problems(layout.tech, shapes), [])
@@ -160,7 +160,7 @@ class CapacitorEdgesTest(unittest.TestCase):
     def test_route_already_on_its_column_draws_nothing_at_the_plate_edge(self) -> None:
         layout = _layout()
         start = Shape("m1", Rect(-1000, 1000, 0, 2000), "top")
-        layout.add(start.layer, start.rect, start.net)
+        layout.cell.add(start.layer, start.rect, start.net, cell_pb2.Shape.BLOCK)
         before = list(layout.cell.shapes)
         with mock.patch.object(
             layout, "_drawn_shapes", side_effect=AssertionError("no-op drew")
@@ -294,8 +294,10 @@ class CapacitorEdgesTest(unittest.TestCase):
             with self.subTest(layer=layer):
                 layout = _layout()
                 start = Shape("m1", Rect(-3500, -140, -2500, 140), "wire")
-                layout.add(start.layer, start.rect, start.net)
-                layout.add(layer, rect, "bottom")
+                layout.cell.add(
+                    start.layer, start.rect, start.net, cell_pb2.Shape.BLOCK
+                )
+                layout.cell.add(layer, rect, "bottom", cell_pb2.Shape.BLOCK)
                 layout.route("wire", start, 14000)
                 routed = [
                     s
