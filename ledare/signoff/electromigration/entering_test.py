@@ -5,6 +5,7 @@ the cells that it places; and an activity's period."""
 
 from __future__ import annotations
 
+import math
 import unittest
 from collections.abc import Sequence
 
@@ -42,8 +43,10 @@ from ledare.signoff.electromigration.testing import (
     MA,
     TECH,
     TT,
+    drawn_capacitors,
     drawn_inverter,
     through_inverter,
+    two_capacitors,
 )
 
 
@@ -58,14 +61,6 @@ def capacitor(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
         a="a",
         b="b",
     )
-
-
-@generator(parameters=NoParameters, ports=[inout("a1"), inout("a2"), inout("b")])
-def two_capacitors(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
-    """Two MIM capacitors 10 um square, from a1 and from a2 to b."""
-    mim = pdk.capacitor_class("mim")
-    for name, a in (("C1", "a1"), ("C2", "a2")):
-        netlist.add(name, mim.capacitor(w=units.um(10), l=units.um(10)), a=a, b="b")
 
 
 @generator(parameters=units_pb2.Length, ports=[inout("a"), inout("b"), ground("vss")])
@@ -446,6 +441,82 @@ class EnteringTest(unittest.TestCase):
         for top, bottom in zip(tops, bottoms):
             np.testing.assert_allclose(drawn.amperes[top], -pulse / 2)
             np.testing.assert_allclose(drawn.amperes[bottom], pulse / 2)
+
+    def test_what_the_floor_leaves_out(self) -> None:
+        """What a passive that draws less than 1 pA at every time would let
+        in is kept apart, by its size, region by region, at a DC state and
+        at each time of a period, which the balance tolerates: C2's 0.4 pA,
+        out of b under its top plate and into its top plate from a2; C1's
+        1.2 pA is let in, and leaves nothing out."""
+        cell, package = drawn_capacitors()
+        n = len(cell.shapes)
+        first, second = 1, 2
+        steady = entering(
+            cell,
+            package,
+            TECH,
+            {"C1": {"a": 1.2e-12, "b": -1.2e-12}, "C2": {"a": -4e-13, "b": 4e-13}},
+        )
+        self.assertEqual(set(steady.amperes), {first, n + first})
+        self.assertAlmostEqual(float(steady.amperes[n + first]), 1.2e-12, delta=1e-24)
+        self.assertEqual(set(steady.left_out), {second, n + second})
+        for region in (second, n + second):
+            self.assertAlmostEqual(float(steady.left_out[region]), 4e-13, delta=1e-24)
+        times = np.linspace(0, 1e-9, 3)
+        low = np.array([0.0, 4e-13, -3e-13])
+        pulsed = entering(
+            cell,
+            package,
+            TECH,
+            Waveforms(
+                times,
+                {"C1": {"a": 3 * low, "b": -3 * low}, "C2": {"a": low, "b": -low}},
+            ),
+        )
+        self.assertEqual(set(pulsed.amperes), {first, n + first})
+        self.assertEqual(set(pulsed.left_out), {second, n + second})
+        for region in (second, n + second):
+            np.testing.assert_allclose(pulsed.left_out[region], np.abs(low))
+        # Every passive drawing 1 pA or more, nothing is left out.
+        drawn = entering(
+            cell,
+            package,
+            TECH,
+            {"C1": {"a": 1.2e-12, "b": -1.2e-12}, "C2": {"a": -2e-12, "b": 2e-12}},
+        )
+        self.assertEqual(drawn.left_out, {})
+
+    def test_a_current_that_isnt_finite_where_the_check_reads_it(self) -> None:
+        """A current that isn't finite fails where the check reads it, as a
+        MOSFET's drain's, and refuses nothing where it doesn't, as the
+        inverter's bulks' without the cell's taps, whose current enters
+        nowhere in the cell."""
+        cell, package = drawn_inverter()
+        untapped = _drawing(cell.name, [s for s in cell.shapes if s.layer != "tap"])
+        currents = through_inverter(MA)
+        currents["MN"]["b"] = math.nan
+        currents["MP"]["b"] = math.inf
+        found = entering(untapped, package, TECH, currents)
+        self.assertEqual(
+            {k: round(float(a) / MA, 9) for k, a in found.amperes.items()},
+            {
+                k: round(float(a) / MA, 9)
+                for k, a in entering(
+                    untapped, package, TECH, through_inverter(MA)
+                ).amperes.items()
+            },
+        )
+        currents["MN"]["d"] = math.nan
+        with self.assertRaisesRegex(
+            ElectromigrationError,
+            "MN's current into its d is nan, not a finite current",
+        ):
+            entering(untapped, package, TECH, currents)
+        with self.assertRaisesRegex(
+            ElectromigrationError,
+            "MN's current into its b is nan, not a finite current",
+        ):
+            entering(cell, package, TECH, {"MN": {"b": math.nan}})
 
     def test_a_capacitor_without_plates(self) -> None:
         """A capacitor that draws current where the cell has none of its

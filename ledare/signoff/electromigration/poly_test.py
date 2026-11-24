@@ -31,6 +31,7 @@ from ledare.signoff.electromigration.testing import (
     TT,
     diffusion,
     drawn_inverter,
+    split,
     through_inverter,
 )
 
@@ -206,6 +207,31 @@ class PolyTest(unittest.TestCase):
         _, unmeshed = measure_entering(cell, TECH, 125.0, state)
         self.assertEqual(len(unmeshed), 1)
         self.assertIn("no pin leads out of", unmeshed[0])
+
+    def test_what_the_floor_leaves_out_of_a_piece_without_a_pin(self) -> None:
+        """What the floor left out is tolerated on a piece of metal and poly
+        that no pin leads out of by the piece's share of each region: the
+        left piece of `split`, with a run of poly from its m1 to a pad of
+        its own, takes half of the diffusion's 2.2 pA and 2.6 pA, 1.1 pA and
+        1.3 pA, beside half of the 0.8 pA and 0.4 pA left out of it, 0.4 pA
+        and 0.2 pA, so that 1.1 pA could be 0.7 pA with every current and
+        balances, and 1.3 pA couldn't be under 1.1 pA and fails."""
+        cell = Cell("pinless")
+        region = split(cell)
+        _jumper(cell, 0, 10000, 180)
+        cell.freeze()
+        states = {
+            At(name, TT): Entering({region: a}, {region: a}, None, {region: q})
+            for name, a, q in (("early", 2.2e-12, 8e-13), ("late", 2.6e-12, 4e-13))
+        }
+        _, problems = measure_poly_entering(cell, TECH, states, POLY)
+        self.assertEqual(
+            problems,
+            [
+                f"late at {TT}: 1.3e-06 uA enters a piece of a's metal and poly "
+                "that no pin leads out of"
+            ],
+        )
 
     def test_poly_beside_metal_shares_its_current(self) -> None:
         """Poly beside an m1 wire of the same net, each 0.4 um wide, joined

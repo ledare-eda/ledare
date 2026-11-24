@@ -67,13 +67,24 @@ def rested(
     return found
 
 
-def _unbalanced(left: Amperes, scale: Amperes) -> float | None:
-    """`left`, what should add up to nothing, where it doesn't, by more than
-    KCL_TOLERANCE of `scale`, the sum of the sizes of the currents that make
-    it up, and by 1 pA or more (`FLOOR`), at its worst time; None where it
-    does."""
-    left_, scale_ = np.atleast_1d(left), np.atleast_1d(scale)
-    over = (np.abs(left_) >= FLOOR) & (np.abs(left_) > KCL_TOLERANCE * scale_)
+def unbalanced(left: Amperes, scale: Amperes, left_out: Amperes = 0.0) -> float | None:
+    """`left`, what should add up to nothing, where it doesn't, at its worst
+    time; None where it does. It doesn't where its size, less (1 +
+    KCL_TOLERANCE) times `left_out`, is 1 pA or more (`FLOOR`) and more
+    than KCL_TOLERANCE of `scale`, the sum of the sizes of the currents
+    that make it up. `left_out` is the sum of the sizes of the currents
+    that the floor left out of it (`Entering.left_out`), so that what
+    balances with them balances without them too: with them, what is left
+    is at least |left| - left_out, and the scale is scale + left_out, so
+    each time that fails here fails with them, in exact arithmetic (at the
+    boundary, rounding can tip one either way). The price: what is left
+    may then exceed the cutoff without them by up to 1.001 left_out, and
+    the cutoff with them by up to 2.001 left_out, unseen."""
+    left_, scale_, out_ = np.broadcast_arrays(
+        np.atleast_1d(left), np.atleast_1d(scale), np.atleast_1d(left_out)
+    )
+    excess = np.abs(left_) - (1 + KCL_TOLERANCE) * out_
+    over = (excess >= FLOOR) & (excess > KCL_TOLERANCE * scale_)
     if not np.any(over):
         return None
     return float(left_[np.argmax(np.where(over, np.abs(left_), -1.0))])
@@ -86,14 +97,15 @@ def _contactless(
     at a state or an activity and a condition, `at`, and doesn't leave
     through it to other devices: the currents into such a region, as
     series devices share one, add up to nothing, within KCL_TOLERANCE of
-    their sizes' sum, at each time of an activity's period."""
+    their sizes' sum, at each time of an activity's period, tolerating
+    what the floor left out (`unbalanced`)."""
     contacted = {region for n in built.values() for region in n.contacts}
     problems = []
     shapes = list(cell.shapes)
     for region, amperes in found.amperes.items():
         if region in contacted:
             continue
-        left = _unbalanced(amperes, found.gross[region])
+        left = unbalanced(amperes, found.gross[region], found.left_out.get(region, 0.0))
         if left is not None:
             shape = shapes[region]
             problems.append(
@@ -236,9 +248,16 @@ def measure_entering(
                 continue
             leaving = exits(network, component)
             if not leaving:
-                for j in dc_here:
-                    left = _unbalanced(
-                        float(into[on, j].sum()), float(sizes[on, j].sum())
+                # What the floor left out of the piece at each DC state,
+                # which the balance tolerates.
+                out = feeds.shares[on] @ rested(
+                    [dc[dc_ats[j]].left_out for j in dc_here], regions
+                )
+                for column, j in enumerate(dc_here):
+                    left = unbalanced(
+                        float(into[on, j].sum()),
+                        float(sizes[on, j].sum()),
+                        float(out[:, column].sum()),
                     )
                     if left is not None:
                         problems.append(
@@ -246,9 +265,14 @@ def measure_entering(
                             f"piece of {net}'s metal that no pin leads out of"
                         )
                 for at, (_, w, gross) in active.items():
-                    left = _unbalanced(
+                    left_out = switching[at].left_out
+                    left = unbalanced(
                         sum(share[k] * w[k] for k in here),
                         sum(share[k] * gross[k] for k in here),
+                        sum(
+                            share[k] * np.asarray(left_out.get(regions[k], 0.0))
+                            for k in here
+                        ),
                     )
                     if left is not None:
                         problems.append(

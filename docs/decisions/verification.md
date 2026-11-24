@@ -3206,23 +3206,25 @@ region that no contact joins to metal, as series devices share, adds up to
 nothing at each state, within 0.1 % of the sum of the sizes of the devices'
 currents into it at that state, and so does what enters a piece of a net's metal
 that no pin leads out of, or the test fails: a numerical check that the
-simulated currents balance (`KCL_TOLERANCE`), not a design limit. What enters a
-net is taken by region, each region's share at the nodes of its contacts or
-plates (`Feeds`), not as a vector over every node for each state. A sparse LU
-factorization of each piece of a net's network, with an exit at 0 V, one for its
-DC states and its activities alike, gives its nodes' potentials, from which a
-sparse readout gives each cut's and cross-section's current, not every face's,
-at the descriptor's typical, high and low resistances, the worst kept, as loops
-split a current by the ratios that the process varies (the folded cascode's
-supplies; proposals/done/electromigration.md, "What it would find today"); with
-the current leaving at each pin alone, at its middle and at either end of its
-shape, as far in as half its width, and at every pin joined at its middle, as a
-parent may join a strap anywhere and needn't join every pin. Each is a point,
-the cells that hold it joined, not every cell under the pin, which would short a
-strap that a pin covers, and a pin whose middle or ends aren't over its net's
-metal fails. A net without a pin draws what it is fed. A later state, set or
-exit names the worst only where its current is larger beyond rounding, so that
-in a tree the typical set is named. A cell that places others is measured flat
+simulated currents balance (`KCL_TOLERANCE`), not a design limit, which
+tolerates what the floor leaves out ("A capacitor's current enters its plates
+where they face each other, ..."). What enters a net is taken by region, each
+region's share at the nodes of its contacts or plates (`Feeds`), not as a vector
+over every node for each state. A sparse LU factorization of each piece of a
+net's network, with an exit at 0 V, one for its DC states and its activities
+alike, gives its nodes' potentials, from which a sparse readout gives each cut's
+and cross-section's current, not every face's, at the descriptor's typical, high
+and low resistances, the worst kept, as loops split a current by the ratios that
+the process varies (the folded cascode's supplies;
+proposals/done/electromigration.md, "What it would find today"); with the
+current leaving at each pin alone, at its middle and at either end of its shape,
+as far in as half its width, and at every pin joined at its middle, as a parent
+may join a strap anywhere and needn't join every pin. Each is a point, the cells
+that hold it joined, not every cell under the pin, which would short a strap
+that a pin covers, and a pin whose middle or ends aren't over its net's metal
+fails. A net without a pin draws what it is fed. A later state, set or exit
+names the worst only where its current is larger beyond rounding, so that in a
+tree the typical set is named. A cell that places others is measured flat
 (below). *Rejected:* one grid for a net's metal on a layer, as before (every
 shape's edges crossed every piece, so that a child's figures moved with where
 its siblings stood: measure_test's oriented child's `vss` `m2`, 0.0148 mA per µm
@@ -3384,24 +3386,50 @@ alike, as resistors share their strips. The plates' metal then carries it to
 their cuts and pins, the bottom plate's held to its metal's limit and the top
 plate's reported, as no source limits it. A capacitor that draws current where
 the cell has none of its plates fails, as a resistor without strips does. A
-resistor or a capacitor that draws less than 1 pA at every time draws none,
-where it has its strips or its plates too, as the check reads "draws current"
-for that refusal (`FLOOR`): at a DC state a capacitor carries only the
-simulator's rounding, and a resistor in series with one, as the Miller OTA's
-nulling resistor, femtoamperes. Placed, the Miller OTA's compensation
-capacitor's rounding, about 0.1 pA on sky130A, differs at each of its corners,
-and moved `out`'s `m3` by 2.7e-9 of itself, past the rounding within which the
-report names the earliest condition, so that it named a passive corner rather
-than the typical one; with the floor, its figures are step 8's within 2e-13 of
-themselves. *Rejected:* its current at its plates' cuts, as a resistor's at its
-heads' contacts (the CDAC's units, `passives.capacitor_unit`, reach their bottom
-plates with a wire on the plate's own metal, no cut, and the bottom plate's
-metal would carry nothing); refusing a capacitor that draws current, as step 5
-did (the DAC comparator and its CDAC would be refused once it has a spec); every
-passive's current placed however small (the rounding above); the floor for
-capacitors alone (a resistor's femtoamperes are as much rounding, and the
-refusal reads both alike); the floor for every device (a MOSFET's leakage is
-placed today, and every block's figures would move by it).
+resistor, a capacitor or a diode (below) that draws less than 1 pA at every time
+draws none, where it has its strips, its plates or its diffusions too, as the
+check reads "draws current" for that refusal (`FLOOR`): at a DC state a
+capacitor carries only the simulator's rounding, and a resistor in series with
+one, as the Miller OTA's nulling resistor, femtoamperes. Placed, the Miller
+OTA's compensation capacitor's rounding, about 0.1 pA on sky130A, differs at
+each of its corners, and moved `out`'s `m3` by 2.7e-9 of itself, past the
+rounding within which the report names the earliest condition, so that it named
+a passive corner rather than the typical one; with the floor, its figures are
+step 8's within 2e-13 of themselves. What such a passive would let in is kept
+apart, by region, the sum of its currents' sizes (`Entering.left_out`), and
+every balance tolerates it (`measure.unbalanced`), of a region that no contact
+joins to metal and of a piece of metal, or of metal and poly, that no pin leads
+out of, at a DC state and at each time of a period: one fails only where what is
+left, less 1.001 times what was left out, is 1 pA or more and more than
+`KCL_TOLERANCE` of the rest's sizes. With every current, what is left differs by
+at most what was left out, and the sizes by exactly it, so a balance fails only
+where it fails with every current too, in exact arithmetic (rounding can tip one
+at the boundary), and the floor never fails one that held: on a piece without a
+pin, a device's 1.2 pA beside a quiet passive's −0.4 pA balance, 0.8 pA
+together, where 1.2 pA alone wouldn't (!1142's review). The price is what it
+lets pass: where Q is what was left out, projected onto the piece, what is left
+may exceed the cutoff without it by up to 1.001 Q, and the cutoff with every
+current by up to 2.001 Q, unseen, as a kept device's +10 pA beside twenty quiet
+passives' +0.9 pA each, 28 pA with every current; a numerical check, it gives
+that up rather than fail a balance that holds. A current that the check reads
+and that isn't finite fails it, as one that compared as none would widen every
+balance that it reaches: every terminal's of a passive and of a kind that it
+doesn't place, and a MOSFET's where it lets current in, not a bulk's whose net
+has no tap in the cell. A pinned net whose current reaches 1 pA only with such
+passives', as 0.8 pA beside 0.4 pA, isn't reported, which this leaves.
+*Rejected:* its current at its plates' cuts, as a resistor's at its heads'
+contacts (the CDAC's units, `passives.capacitor_unit`, reach their bottom plates
+with a wire on the plate's own metal, no cut, and the bottom plate's metal would
+carry nothing); refusing a capacitor that draws current, as step 5 did (the DAC
+comparator and its CDAC would be refused once it has a spec); every passive's
+current placed however small (the rounding above); the floor for capacitors
+alone (a resistor's femtoamperes are as much rounding, and the refusal reads
+both alike); the floor for every device (a MOSFET's leakage is placed today, and
+every block's figures would move by it); the balance blind to what the floor
+leaves out, as before (the false error above); the balance judged on every
+current, beside the floored currents that are placed (a second set of currents
+through measure.py and poly.py, where one sum per region bounds what they could
+change).
 
 **A diode's current enters its own diffusion, as its drawing says whose it is,
 and its other terminal's the tap that ties the substrate or the well under it.**

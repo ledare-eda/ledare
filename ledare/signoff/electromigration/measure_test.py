@@ -7,10 +7,13 @@ figures."""
 
 from __future__ import annotations
 
+import math
 import unittest
 from collections.abc import Mapping, Sequence
+from typing import TypeVar
 
 import numpy as np
+import numpy.typing as npt
 from scipy import sparse
 
 from ledare import units, units_pb2
@@ -29,13 +32,13 @@ from ledare.signoff.electromigration.measure import (
     Units,
     _by_region,
     _contactless,
-    _unbalanced,
     measure,
     measure_entering,
+    unbalanced,
 )
 from ledare.signoff.electromigration.network import Cut, Network, Section, networks
 from ledare.signoff.electromigration.report import known_problems, summary
-from ledare.signoff.electromigration.shapes import Flat
+from ledare.signoff.electromigration.shapes import ElectromigrationError, Flat
 from ledare.signoff.electromigration.testing import (
     GF180,
     MA,
@@ -43,16 +46,21 @@ from ledare.signoff.electromigration.testing import (
     TT,
     chain,
     diffusion,
+    drawn_capacitors,
     drawn_chain,
     drawn_inverter,
     inverter_layout,
     layer_of,
     loop,
+    split,
     through_chain,
     through_inverter,
     wired,
     without_pins,
 )
+
+# A current at a DC state, or at each time of a period.
+_Amperes = TypeVar("_Amperes", float, npt.NDArray[np.float64])
 
 
 def _state(amperes: Mapping[int, float]) -> Entering:
@@ -89,6 +97,17 @@ def _cycle(times: Sequence[float], into_y: Sequence[float]) -> Waveforms:
             "MN": {"d": down, "s": -down, "g": none, "b": none},
         },
     )
+
+
+def _through_plates(
+    first: _Amperes, second: _Amperes
+) -> dict[str, dict[str, _Amperes]]:
+    """`drawn_capacitors`' currents: `first` into b from a1 through C1, and
+    `second` out of b to a2 through C2, into each terminal."""
+    return {
+        "C1": {"a": first, "b": -first},
+        "C2": {"a": -second, "b": second},
+    }
 
 
 def _worst_of(
@@ -251,6 +270,147 @@ class MeasureTest(unittest.TestCase):
                 "leads out of",
             ],
         )
+
+    def test_what_the_floor_leaves_out_of_a_piece_without_a_pin(self) -> None:
+        """On b's bottom plate, which no pin leads out of, C1 lets in 1.2 pA
+        and C2, which draws less than 1 pA, would let out 0.4 pA: with C2's
+        current, 0.8 pA is left, under 1 pA, so the piece balances, and it
+        balances with C2's left out too, at a DC state and at each time of a
+        period, as the balance tolerates what the floor leaves out."""
+        cell, package = drawn_capacitors()
+        times = np.linspace(0, 1e-9, 3)
+        ones = np.ones(3)
+        report, problems = measure(
+            cell,
+            package,
+            TECH,
+            125,
+            {
+                At("on", TT): _through_plates(1.2e-12, 4e-13),
+                At("cycling", TT): Waveforms(
+                    times, _through_plates(1.2e-12 * ones, 4e-13 * ones)
+                ),
+            },
+        )
+        self.assertEqual(problems, [])
+        # The bottom plate carries C1's current from where it enters to where
+        # it leaves, through its other terminals.
+        carried = {net.net: net.amperes for net in report.nets}
+        self.assertAlmostEqual(carried["b"], 1.2e-12, delta=1e-21)
+
+    def test_an_imbalance_beyond_what_the_floor_left_out_fails(self) -> None:
+        """Where C1 lets 5 pA into b's bottom plate, which no pin leads out
+        of, 4.6 pA is left with C2's 0.4 pA, more than C2's current could
+        explain: the piece fails, at a DC state and over a period, as it
+        would with C2's current let in."""
+        cell, package = drawn_capacitors()
+        times = np.linspace(0, 1e-9, 3)
+        ones = np.ones(3)
+        _, problems = measure(
+            cell,
+            package,
+            TECH,
+            125,
+            {
+                At("on", TT): _through_plates(5e-12, 4e-13),
+                At("cycling", TT): Waveforms(
+                    times, _through_plates(5e-12 * ones, 4e-13 * ones)
+                ),
+            },
+        )
+        self.assertEqual(
+            problems,
+            [
+                f"on at {TT}: 5e-06 uA enters a piece of b's metal that no pin "
+                "leads out of",
+                f"cycling at {TT}: 5e-06 uA enters a piece of b's metal that no "
+                "pin leads out of, at its worst time",
+            ],
+        )
+
+    def test_what_the_floor_left_out_of_a_piece_by_its_share(self) -> None:
+        """What the floor left out is tolerated on a piece by the piece's
+        share of each region, and at each time on its own: the left piece of
+        `split`, which no pin leads out of, takes half of the diffusion's
+        2.2 pA and 2.6 pA, 1.1 pA and 1.3 pA, beside half of the 0.8 pA and
+        0.4 pA left out of it, 0.4 pA and 0.2 pA, so that 1.1 pA could be 0.7
+        pA with every current and balances, and 1.3 pA couldn't be under 1.1
+        pA and fails; at two DC states, and at two times of a period."""
+        cell = Cell("split")
+        region = split(cell)
+        into, out = np.array([2.2e-12, 2.6e-12]), np.array([8e-13, 4e-13])
+        states = {
+            At(name, TT): Entering(
+                {region: float(a)}, {region: float(a)}, None, {region: float(q)}
+            )
+            for name, a, q in zip(("early", "late"), into, out)
+        }
+        _, problems = measure_entering(cell, TECH, 125, states)
+        self.assertEqual(
+            problems,
+            [
+                f"late at {TT}: 1.3e-06 uA enters a piece of a's metal that no pin "
+                "leads out of"
+            ],
+        )
+        times = np.array([0.0, 1e-9])
+        _, problems = measure_entering(
+            cell,
+            TECH,
+            125,
+            {
+                At("cycling", TT): Entering(
+                    {region: into}, {region: into}, times, {region: out}
+                )
+            },
+        )
+        self.assertEqual(
+            problems,
+            [
+                f"cycling at {TT}: 1.3e-06 uA enters a piece of a's metal that no "
+                "pin leads out of, at its worst time"
+            ],
+        )
+        # The first sample alone, at each time of a period, balances.
+        _, problems = measure_entering(
+            cell,
+            TECH,
+            125,
+            {
+                At("cycling", TT): Entering(
+                    {region: np.full(2, into[0])},
+                    {region: np.full(2, into[0])},
+                    times,
+                    {region: np.full(2, out[0])},
+                )
+            },
+        )
+        self.assertEqual(problems, [])
+
+    def test_a_current_that_isnt_finite(self) -> None:
+        """A passive's current that isn't finite at a DC state or at any
+        time, as a simulation that didn't converge gives, fails, rather than
+        reading as none, or widening the balance of b's bottom plate, where
+        C1's 5 pA would fail."""
+        cell, package = drawn_capacitors()
+        times = np.linspace(0, 1e-9, 3)
+        for measured, at in (
+            (_through_plates(5e-12, math.nan), ""),
+            (
+                Waveforms(
+                    times,
+                    _through_plates(
+                        np.full(3, 5e-12), np.array([3e-13, math.nan, 3e-13])
+                    ),
+                ),
+                " at a time of the period",
+            ),
+        ):
+            with self.assertRaisesRegex(
+                ElectromigrationError,
+                f"C2's current into its a is nan{at}, not a finite current",
+            ):
+                measure(cell, package, TECH, 125, {At("on", TT): measured})
 
     def test_what_isnt_reported(self) -> None:
         """A net that carries less than 1 pA, leakage."""
@@ -678,16 +838,39 @@ class PartsTest(unittest.TestCase):
         """What is left within 0.1 % of the sizes of the currents that make
         it up, or less than 1 pA, adds up to nothing; else what is left, at
         its worst time."""
-        self.assertIsNone(_unbalanced(1e-7, 1e-3))
-        self.assertEqual(_unbalanced(1e-5, 1e-3), 1e-5)
-        self.assertIsNone(_unbalanced(5e-13, 0.0))
-        self.assertEqual(_unbalanced(1e-12, 0.0), 1e-12)
-        self.assertEqual(_unbalanced(2e-12, 0.0), 2e-12)
+        self.assertIsNone(unbalanced(1e-7, 1e-3))
+        self.assertEqual(unbalanced(1e-5, 1e-3), 1e-5)
+        self.assertIsNone(unbalanced(5e-13, 0.0))
+        self.assertEqual(unbalanced(1e-12, 0.0), 1e-12)
+        self.assertEqual(unbalanced(2e-12, 0.0), 2e-12)
         self.assertEqual(
-            _unbalanced(np.array([0.0, 2e-5, -3e-5]), np.full(3, 1e-3)), -3e-5
+            unbalanced(np.array([0.0, 2e-5, -3e-5]), np.full(3, 1e-3)), -3e-5
         )
         # Each time held to its own sizes.
-        self.assertIsNone(_unbalanced(np.array([1e-7, 1e-5]), np.array([1e-3, 1e-1])))
+        self.assertIsNone(unbalanced(np.array([1e-7, 1e-5]), np.array([1e-3, 1e-1])))
+
+    def test_what_the_floor_left_out_is_tolerated(self) -> None:
+        """What is left, less 1.001 times the sizes of the currents that the
+        floor left out, against 1 pA and 0.1 % of the sizes of the rest:
+        1.2 pA left beside 0.4 pA left out could be 0.8 pA with it, under 1
+        pA, and 1.5 uA of 1 mA beside 0.6 uA could be 0.9 uA of 1.0006 mA,
+        within 0.1 %; 5 pA beside 0.4 pA, or 2 uA of 1 mA beside 0.6 uA,
+        couldn't. Each time held to its own."""
+        self.assertIsNone(unbalanced(1.2e-12, 1.2e-12, 4e-13))
+        self.assertEqual(unbalanced(-5e-12, 5e-12, 4e-13), -5e-12)
+        self.assertIsNone(unbalanced(1.5e-6, 1e-3, 6e-7))
+        self.assertEqual(unbalanced(2e-6, 1e-3, 6e-7), 2e-6)
+        self.assertEqual(
+            unbalanced(
+                np.array([1.2e-12, 5e-12, 1.2e-12]),
+                np.array([1.2e-12, 5e-12, 1.2e-12]),
+                np.array([4e-13, 4e-13, 0.0]),
+            ),
+            5e-12,
+        )
+        self.assertIsNone(
+            unbalanced(np.array([1.2e-12, 0.0]), np.array([1.2e-12, 0.0]), 4e-13)
+        )
 
     def test_what_enters_each_region_at_each_time(self) -> None:
         times = np.arange(3.0)
@@ -741,6 +924,69 @@ class PartsTest(unittest.TestCase):
         )
         series = Entering({0: MA, loose: 0.0}, {0: MA, loose: 2 * MA})
         self.assertEqual(_contactless(cell, at, series, built), [])
+
+    def test_what_the_floor_leaves_out_of_diffusion_that_no_contact_joins(
+        self,
+    ) -> None:
+        """Diffusion that no contact joins to metal, where a device lets in
+        1.2 pA and a passive that the floor left out would let out 0.4 pA,
+        balances, at a DC state and at each time of a period; at 5 pA, more
+        than the passive could explain, it fails."""
+        cell = Cell("loose")
+        wired(cell, [Rect(0, 0, 400, 400), Rect(0, 0, 5000, 400)], [])
+        loose = len(cell.shapes)
+        cell.add("diff", Rect(0, 5000, 400, 5400), "b")
+        built = networks(cell, TECH)
+        at = At("on", TT)
+
+        def entering(
+            amperes: float, period: npt.NDArray[np.float64] | None
+        ) -> Entering:
+            """`amperes` into the loose diffusion, beside the 0.4 pA left
+            out, at a DC state, or at each time of `period`."""
+            into = amperes if period is None else np.full(len(period), amperes)
+            out = 4e-13 if period is None else np.full(len(period), 4e-13)
+            return Entering(
+                {0: MA, loose: into}, {0: MA, loose: into}, period, {loose: out}
+            )
+
+        for period in (None, np.array([0.0, 1.0])):
+            self.assertEqual(
+                _contactless(cell, at, entering(1.2e-12, period), built), []
+            )
+            self.assertEqual(
+                _contactless(cell, at, entering(5e-12, period), built),
+                [
+                    f"on at {TT}: 5e-06 uA enters b's diff at (0, 5)-(0.4, 5.4) um, "
+                    "which no contact joins to metal"
+                ],
+            )
+        # Each time beside its own: 1.1 pA beside 0.4 pA balances, 1.3 pA
+        # beside 0.2 pA doesn't, as it would beside the period's 0.4 pA.
+        times = np.array([0.0, 1.0])
+        into = np.array([1.1e-12, 1.3e-12])
+        cycling = Entering(
+            {0: MA, loose: into},
+            {0: MA, loose: into},
+            times,
+            {loose: np.array([4e-13, 2e-13])},
+        )
+        self.assertEqual(
+            _contactless(cell, at, cycling, built),
+            [
+                f"on at {TT}: 1.3e-06 uA enters b's diff at (0, 5)-(0.4, 5.4) um, "
+                "which no contact joins to metal"
+            ],
+        )
+        # The first sample alone, at each time of a period, balances.
+        first = np.full(2, into[0])
+        alone = Entering(
+            {0: MA, loose: first},
+            {0: MA, loose: first},
+            times,
+            {loose: np.full(2, 4e-13)},
+        )
+        self.assertEqual(_contactless(cell, at, alone, built), [])
 
 
 if __name__ == "__main__":
