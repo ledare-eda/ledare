@@ -140,7 +140,7 @@ fn the_rows_words_refuse_their_arguments_in_their_words() {
         (
             "diodes(\"guard\", \"D0 D1\")",
             "diodes('D0 D1', name='guard'): it names 2 diodes; a row draws one diode, with its own \
-             tap, as Layout.diode does: put each in a row of its own",
+             tap: put each in a row of its own",
         ),
         (
             "least_gap(\"pair\", \"tail\", 1, why = \"x\")",

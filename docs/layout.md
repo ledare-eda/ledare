@@ -24,8 +24,8 @@ of which Ledare's tests also use `Layout`'s own words directly:
 | `layout.place_rows` or `place_frames`, then the routing's `lower` (`ledare.layout.routing`) | Not a block's: the framework's build actions, which draw a diagram or a script so, and Ledare's tests. Block code may not import `ledare.layout.routing` ([blocks.md, Strict scope](decisions/blocks.md#all-blocks)); a block draws its transistors' rows, and resistors and capacitors among them or alone, from a stick diagram, or from a procedural layout where a diagram can't state its routing (the rows above and below) | Rows placed from named declarations ([Rows](#rows)), with explicit orientations, and gaps normally `auto`, which the lowering widens to the room that the routing needs ([Gaps between rows](#gaps-between-rows)); rows of resistors and of a capacitor among them (`resistors("R1 \| R2", name="loads")`, `capacitors("CC", name="cc", contacts="left")`); frames of such rows side by side, aligned at their top or bottom rows or at named rows' rails, the gaps between them `auto` too unless stated (`frame`, [Frames side by side](#frames-side-by-side)); the layout states the routing as the routing IR on the placed rows, which the lowering sizes and places ([lowering.md](lowering.md)) |
 | A procedural layout, which the block's BUILD names, `layout = "<block>.stk.star"` | The rows and routing of a block that a diagram can't state, as routes that the sizes choose between, its children placed as cells in rows among them, with no Python of the block's | A Starlark script ([procedural_layouts.md](procedural_layouts.md)) declares the rows with Stick's words, places them, reads them and the PDK's rules, and states the routing IR; the framework's build actions evaluate it and draw it as they draw a diagram's. Ledare's fixtures (`//ledare/tests/script_layout_test:drawn`, and `paired`, which places it twice) draw so |
 | `layout.cell.place`, given a child's cell (`layout.children.cell`) | A child's drawn cell placed in Python, as Ledare's tests place one; a block made of blocks places them in its diagram's or its script's rows of cells (above) | Places the cell at the origin, to be moved with `move`, `place` and `orient`; the parent's own wires, vias and pins join it ([Blocks of blocks](#blocks-of-blocks)) |
-| `layout.resistors`, `layout.capacitor` | PDK resistors and MIM capacitors that no row of `place_rows` draws, in Ledare's tests | Drawn at their sizes; placed and wired by the test |
-| `layout.add`, `via`, `wire`, `column`, `route`, `pin` | Anything else, in Ledare's tests: arrays, special wiring | Rectangles on named layers, in nm |
+| `layout.resistors`, `layout.capacitor` | PDK resistors and MIM capacitors that no row draws, kept for one test's mirrored capacitor alone ([Resistors and capacitors](#resistors-and-capacitors)) | Drawn at their sizes; placed by the test |
+| `layout.add`, `pin` | Anything else, in Ledare's tests | Rectangles on named layers, in nm, and ports' pins |
 
 [layout_coverage.md](layout_coverage.md) sets the analog layout techniques that
 designers use (common centroid, dummies, guard rings, ...) against what these
@@ -857,7 +857,7 @@ substrate so beside its capacitor).
 A row of capacitor units, `capacitor_units(pattern, name=..., legs=...)` (from
 `ledare.layout.layout`), stands among the rows as a row of a capacitor does. At
 each place of its pattern it draws one unit of the schematic's capacitor named
-there, as `Layout.capacitor_unit` draws one, a top plate on a bottom plate of
+there, as `passives.capacitor_unit` draws one, a top plate on a bottom plate of
 its own, with the PDK's markers and its own fill exclusion, and nothing at a
 `-`, for an array whose units are dealt over a grid, as a common centroid's are.
 A script writes it
@@ -913,10 +913,10 @@ foot = native.row(lower).terminal("C1", "b.0")  # the leg's foot, kind "terminal
   its top plate, as it records a turned row of a capacitor, so that LVS compares
   it swapped.
 - On gf180mcuD each unit's bottom plate keeps its own fill exclusion, which
-  `finish` refuses within 20 µm of another unmerged (DE.4), as it refuses
-  `capacitor_unit`'s: the rows merge none unasked. A script's `exclude_fill` of
-  the rows merges them, and the rows' placement keeps no fill exclusion's space
-  between two neighbouring passive rows of one `exclude_fill`
+  `finish` refuses within 20 µm of another unmerged (DE.4): the rows merge none
+  unasked. A script's `exclude_fill` of the rows merges them, and the rows'
+  placement keeps no fill exclusion's space between two neighbouring passive
+  rows of one `exclude_fill`
   ([procedural_layouts.md, Rows of capacitor units](procedural_layouts.md#rows-of-capacitor-units)).
 - A script leaves each foot by a stub to a via that an order holds beyond the
   row's bound; the host refuses a via on a foot, and a stub that no such order
@@ -1304,7 +1304,7 @@ rest of it adds capacitance, and couples to the wires beside it.
 
 `finish` checks the intent from the drawn cell (`ledare/layout/pinning.py`):
 that each port with an edge has a pin that reaches that edge of the cell,
-whoever drew it (a diagram, `column` or `pin`), naming the port, the edge and
+whoever drew it (a diagram, a script or `pin`), naming the port, the edge and
 how far its pins reach instead.
 
 ### Stated pin positions
@@ -1353,8 +1353,8 @@ the buffer does
 procedural layout, as Ledare's fixture `paired` does
 ([procedural_layouts.md, Rows of cells](procedural_layouts.md#rows-of-cells)).
 One of Ledare's tests that draws on a `Layout` itself places the cell that the
-child's own layout drew with `Cell.place`, and joins it with wires, vias and
-pins of its own (`wire`, `via`, `pin`):
+child's own layout drew with `Cell.place`, and joins it with shapes and pins of
+its own, written into its cell:
 
 ```python
 x1 = layout.cell.place(
@@ -1464,42 +1464,24 @@ DAC comparator").
 
 A block draws its resistors and capacitors in rows of its diagram or its script
 ([Rows of resistors and of a capacitor](#rows-of-resistors-and-of-a-capacitor);
-[stick_format.md, Passive rows](stick_format.md#passive-rows)). Ledare's tests
-also draw them directly on a `Layout` of the schematic, as here a resistor and a
-capacitor of an RC filter, joined to columns of their nets:
+[stick_format.md, Passive rows](stick_format.md#passive-rows)), each drawn as
+the device library draws it (ledare/layout/devices/passives.py).
+`Layout.resistors` and `Layout.capacitor` draw them directly, returning
+`Devices` at the origin, placed like instances (`move`, `orient`), with their
+terminals (`terminal(name, "a")`). They are kept for fill_exclusion_test's
+mirrored capacitor alone, a turn and a mirror that no row states, until step 3
+of [proposals/layout_in_rust.md](proposals/layout_in_rust.md) ports the fill's
+exclusion to Rust.
 
-```python
-def rc_layout(layout: Layout) -> None:
-    r = layout.resistors("R")
-    pitch = layout.column_pitch()
-    x_a = layout.tech.snap_up(r.bbox.x1 + r.clearance + pitch // 2)
-    x_b = x_a + pitch
-    c = layout.capacitor("C")
-    c.place(left=x_b + pitch // 2 + c.clearance, bottom=r.bbox.y0)
-    x_vss = layout.tech.snap_up(c.bbox.x1 + c.clearance + pitch // 2)
-    layout.route("a", r.terminal("R", "a"), x_a)
-    layout.route("b", r.terminal("R", "b"), x_b)
-    layout.route("b", c.terminal("C", "a"), x_b)
-    layout.route("vss", c.terminal("C", "b"), x_vss)
-    layout.route("vss", r.terminal("R", "body"), x_vss)
-    for net, x in (("a", x_a), ("b", x_b), ("vss", x_vss)):
-        layout.column(net, x)
-```
-
-- `resistors(*names)` draws matched resistors of one size side by side, each
+- A row of resistors draws matched resistors of one size side by side, each
   multiplier a strip, with a substrate tap for their body terminal: the body net
   is the substrate's.
-- `capacitor(name)` draws a MIM capacitor's multipliers on one bottom plate. Its
-  width is along x, as Magic extracts it. Turned a quarter (`orient(90)`), the
-  cell records it (`Cell.turned`), and LVS and the extraction take it at its own
+- A row of a capacitor draws its multipliers on one bottom plate. Its width is
+  along x, as Magic extracts it. Turned a quarter (the row's `turned`), the cell
+  records it (`Cell.turned`), and LVS and the extraction take it at its own
   width and length (see [Checks](#checks)). A capacitor that isn't square can't
-  have some units turned a quarter and others not (`capacitor_unit`), which
-  `finish` refuses, as LVS compares one size for all its units.
-- Both return `Devices` at the origin, placed like instances (`move`, `orient`,
-  `place`), with their terminals (`terminal(name, "a")`) and the space they need
-  around them (`clearance`). `route(net, shape, x)` joins a terminal to a
-  `column` of the net at x; `column(net, x)` spans the finished cell and is the
-  pin of a port; `wire(net, layer, *points)` draws a Manhattan path.
+  have some units turned a quarter and others not (a row of capacitor units),
+  which `finish` refuses, as LVS compares one size for all its units.
 - A capacitor's plates are on the metals a parent's wires use (`m3`/`m4` on
   SKY130, `m4`/`m5` on GF180MCU): a parent's route over such a block keeps the
   space its bottom plate needs (1.2 um) and that of wide metal, so it needs pins
@@ -1509,9 +1491,9 @@ def rc_layout(layout: Layout) -> None:
   and m2, capm.10 by the decks' reading one metal up, not SkyWater's N/A figure.
   Shapes are disjoint from the plate or enclose it, even on the capacitor's own
   nets. Abutment is allowed; an edge under the plate is refused, including a
-  shape wholly inside it. `route` takes a dogleg below or above a plate where
-  needed, or fails if none fits; its vias keep the rule too. `finish` checks
-  explicit drawing and placed cells. A PDK without the list draws as before.
+  shape wholly inside it. The lowering keeps its routing so, and `finish` checks
+  every shape of the cell and of its placed cells. A PDK without the list draws
+  as before.
 - On GF180MCU, NDMY over a capacitor's bottom plate, and a unit's, keeps the
   foundry's fill out, which DRC would otherwise ask for under a large one
   (DCF.1a). NDMY shapes are 20 µm apart or merged (DE.4): capacitors closer
@@ -1573,7 +1555,7 @@ among a drawn schematic's `parts`, with `wires` or `labels` connecting its anode
 `label("g", at = "D1.c")`, [schematic_format.md](schematic_format.md)), or, in a
 script, `diode("D1", "ndiode", a = "vss", c = "g", w = 2000, l = 2000)`.
 
-- `diode(name)` draws the diode's diffusion, its width along x and its length
+- A row of a diode draws the diode's diffusion, its width along x and its length
   along y, in its implant, under the class's marker (GF180MCU's DIODE_MK,
   SKY130's areaid.diode), with its contacts and the metal over them up to `m1`,
   its terminal; and a tap of the other implant below it, whose rail on `m1` is
@@ -1586,12 +1568,11 @@ script, `diode("D1", "ndiode", a = "vss", c = "g", w = 2000, l = 2000)`.
   ring around it, whose lower side alone is contacted, as SKY130's KLayout LVS
   takes the anode from the holes of the p-taps around it; a wire leaves the
   diffusion upward over the ring's other sides.
-- It returns `Devices`, as `capacitor` does: place it beside the gate, join its
-  terminals to their nets with `route` or `wire`. The conformance suite's
-  repaired antenna fixture (`repaired_antenna` in ledare/signoff/fixtures.py)
-  writes the device library's drawing of one (`passives.diode`), 2 µm square,
-  into its cell beside a gate whose m1 wire is about eight times each PDK's
-  limit, which then breaks no rule, in its cell or in a cell of its own.
+- The conformance suite's repaired antenna fixture (`repaired_antenna` in
+  ledare/signoff/fixtures.py) writes the device library's drawing of one
+  (`passives.diode`), 2 µm square, into its cell beside a gate whose m1 wire is
+  about eight times each PDK's limit, which then breaks no rule, in its cell or
+  in a cell of its own.
 - Its models simulate it: SKY130's vary with the MOSFET corners, whose sections
   hold them, and GF180MCU's are at their typical corner at every corner, as GF
   gives them corners of their own that pair with none of Ledare's.
@@ -1599,8 +1580,7 @@ script, `diode("D1", "ndiode", a = "vss", c = "g", w = 2000, l = 2000)`.
   `diodes("D1", body := rail("vss"))` and `diodes("guard", "D1")`, its tap's
   rail the row's, its other terminal the row's contact, which the routing joins
   ([stick_format.md, Passive rows](stick_format.md#passive-rows);
-  [procedural_layouts.md, The rows](procedural_layouts.md#the-rows)); Python's
-  layouts don't, as they draw it with `diode`.
+  [procedural_layouts.md, The rows](procedural_layouts.md#the-rows)).
 - No block draws a diode yet, as every block passes the antenna rules of both
   decks.
 
@@ -1620,36 +1600,30 @@ on every PDK, mapped to GDS layers by the PDK's descriptor (`layout` in
 | `nplus`, `pplus`, `nwell`, `npc` | Implants, wells, SKY130's nitride poly cut |
 | `resistor`, `capm`, `capm_via`, and markers | Resistor bodies, MIM capacitors' top plates and their cuts, and the PDK's markers around them, which `resistors` and `capacitor` draw |
 
+A test draws a shape of its own on a `Layout`, and a port's pin on it:
+
 ```python
-layout.add("m2", Rect(0, 0, 4000, 280), net="out")
-layout.via("out", x=2000, y=140, bottom="m2", top="m3")
-layout.wire("out", "m3", (2000, 140), (2000, 3000))
+layout.add("m3", Rect(1860, 0, 2140, 3000), net="out")
 layout.pin("out", "m3", Rect(1860, 0, 2140, 3000))
 ```
 
-A pin must be on one shape of its net, here the wire.
-`layout.column("out", 2000)` would draw an `m3` column over the cell's height
-instead, and make it the pin.
+A pin must be on the shapes of its net. A block draws neither: its diagram or
+its script states its shapes and pins.
 
 `Rect.centered`, `grown`, `moved` and `Rect.bounding` help with arithmetic.
 `layout.tech` has the PDK's rules (`tech.width("m2")`, `tech.space("m2")`,
 `tech.enclosure("m2", "via1")`).
 
-A via stack whose rows of cuts run different ways, as from a rail to a column,
-names each cut's axis, the rest along x:
-`layout.via("vss", x, y, "m1", "m3", cuts=2, along={"via1": "x", "via2": "y"})`.
-Each row of such a stack then stands within the cell's box as drawn so far,
-moved in along x and along y where its pads' region would cross an edge, so that
-a via at a rail's end stays within the cell.
-
 On a PDK whose descriptor gives G13's width figure, `finish` also widens the
 cell's metal and pads its cuts where room allows: see
 [G13: wider lines and end pads](#g13-wider-lines-and-end-pads).
 
-For arrays of passives, `layout.capacitor_unit(name)` draws one of a MIM
-capacitor's multipliers on a bottom plate of its own, to place one by one (see
+For arrays of passives, a row of capacitor units draws one of a MIM capacitor's
+multipliers on a bottom plate of its own at each place of its pattern (see
+[Rows of capacitor units](#rows-of-capacitor-units) and
 [blocks/cdac](../blocks/cdac)); a block without transistors ties its substrate
-to a net with `layout.substrate_tap`.
+to a net with a tap row of the net, a substrate tie
+([decisions/rows.md](decisions/rows.md), "Taps are rows.").
 
 ### Fill
 
@@ -1960,7 +1934,7 @@ each of its fingers (below), is held to what the PDK's rules allow it, at its
 space to an n-well, by its furthest point from the nearest contact of a tap of
 its region, around wells: what the rows hold themselves to as they place their
 taps, here with every tap and well of the finished cell, its children's, a
-resistor row's and `substrate_tap` among them. Its test,
+resistor row's and a substrate tie's among them. Its test,
 `:<block>_<pdk>_signoff`, prints each device that falls short, or the one that
 comes nearest, that a check that found nothing ran, and the hazards that the PDK
 answers as unchecked:
@@ -2126,12 +2100,11 @@ The rows fill a tap's strips with as many cuts as fit and give a gate's head two
 contacts and two cuts up its straps, and the lowering makes room for a second
 cut at every via that would make a connection by one, so they leave none of
 their own but on stated nets, and where the lowering finds no room: there the
-check names the via, which the block states, or draws otherwise. Direct drawing
-(`Layout.via`, `route`) draws one cut unless the call asks for more (`cuts=2`).
-A source's or a drain's contacts are as many as its width holds, so a finger too
-narrow for two keeps one, which the block states. Beside a matched device's cut,
-the lowering fills another only where the metal that the matched cuts ask for
-fits around it too.
+check names the via, which the block states, or draws otherwise. A source's or a
+drain's contacts are as many as its width holds, so a finger too narrow for two
+keeps one, which the block states. Beside a matched device's cut, the lowering
+fills another only where the metal that the matched cuts ask for fits around it
+too.
 
 The matched cuts hold each matched device's contacts, a transistor's on its
 sources, drains and gates and a resistor's on its heads, the cuts of the straps
@@ -2158,8 +2131,7 @@ device's vias above its first via1s keep ...").
 The rows and the resistors draw the figure around a matched device's contacts,
 and the lowering around every via whose `m1` the routing joins to a matched
 strap, head or terminal (decisions/rows.md, decisions/routing.md), so a block's
-layout has none short. A via that you draw on that metal yourself, with
-`Layout.via`, has the layers' own pads, short of it.
+layout has none short.
 
 A block declines the guideline where its spec or its layout forbids what the
 figure costs, with a statement and why, which its parameters give for a variant
@@ -2473,9 +2445,9 @@ on its nets, and each channel holds one.
 `bazel build //blocks/<block>:<block>_<pdk>_layout` runs the generator and shows
 a `LayoutError` with its traceback.
 
-- Raised while drawing, by `place_rows`, `route`, the drawing of a diagram and
-  the like, it says what the call can't do, e.g. for rows, after the line that
-  declared the row:
+- Raised while drawing, by `place_rows`, the drawing of a diagram and the like,
+  it says what the call can't do, e.g. for rows, after the line that declared
+  the row:
   `` <file>:<line>: row("MN", sd="down", name="nmos"): no `tap("vss")` row reaches these NMOS transistors' bulk without crossing a well; ... ``,
   for rows whose only `tap("vss")` is left out, then the rows as `place_rows`
   took them. A string that isn't a row fails at once, after its line.

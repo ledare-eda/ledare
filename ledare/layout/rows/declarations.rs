@@ -1401,8 +1401,8 @@ pub fn one_diode(names: &[String]) -> Result<(), Wrong> {
     }
     if names.len() > 1 {
         return wrong(format!(
-            "it names {} diodes; a row draws one diode, with its own tap, as Layout.diode \
-             does: put each in a row of its own",
+            "it names {} diodes; a row draws one diode, with its own tap: put each in a \
+             row of its own",
             names.len()
         ));
     }

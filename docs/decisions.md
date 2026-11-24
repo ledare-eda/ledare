@@ -461,13 +461,13 @@ its devices' transients to a figure of its own, ...";
 or the vias of the routing on them that it names, keep single cuts, with a
 reason.** The lowering makes room for a second cut at each via that it draws,
 keeping one where it finds none, which the check then holds, and the rows' gate
-heads hold two; direct drawing draws what its call asks (`cuts=2`); the
-redundant cuts' check holds every single cut, and those on the nets that the
-block's parameters state (`single_cuts`, each variant its own), or of the vias
-that they name (`at`), are shortfalls that it accepts, which the sign-off table
-rates Not followed with the reason. A block drawn from a stick diagram states
-them in the diagram instead, its parameters' refused, and its exceptions file's
-`redundant_cuts` entries give the reasons, which its table gives.
+heads hold two; the redundant cuts' check holds every single cut, and those on
+the nets that the block's parameters state (`single_cuts`, each variant its
+own), or of the vias that they name (`at`), are shortfalls that it accepts,
+which the sign-off table rates Not followed with the reason. A block drawn from
+a stick diagram states them in the diagram instead, its parameters' refused, and
+its exceptions file's `redundant_cuts` entries give the reasons, which its table
+gives.
 [Details](decisions/verification.md#the-tap-contacts-the-contact-coverage-the-redundant-cuts-and-the-matched-cuts);
 [the lowering](decisions/routing.md#routing-statements),
 [the rows](decisions/rows.md#rows),

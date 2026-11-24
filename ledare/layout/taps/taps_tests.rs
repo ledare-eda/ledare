@@ -473,8 +473,8 @@ fn tech(name: &str) -> Tech {
 }
 
 /// A tap row of `kind`, "ptap" or "ntap", from x0 to x1, its diffusion's
-/// bottom at y, with its contacts and its implant, as the rows and
-/// `substrate_tap` draw it (`devices::mos::tap_row`): each shape's layer
+/// bottom at y, with its contacts and its implant, as the rows draw it
+/// (`devices::mos::tap_row`): each shape's layer
 /// and rectangle.
 fn tap(tech: &Tech, kind: &str, x0: i64, x1: i64, y: i64) -> Vec<(String, Rect)> {
     let options = devices::mos::TapOptions {

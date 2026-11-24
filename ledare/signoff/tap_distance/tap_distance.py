@@ -5,8 +5,8 @@ measures it, in the sign-off report's findings (docs/proposals/done/
 signoff.md, "Latch-up: the tap distance by its context").
 
 It reads the cell flat, the cells that it places with it, as `Cell.flat`
-gives it, so that it covers every tap: the rows' tap rows, resistors' taps
-and `substrate_tap`, its own and its children's. A transistor's diffusion is
+gives it, so that it covers every tap: the rows' tap rows and resistors'
+taps, its own and its children's. A transistor's diffusion is
 the run of each of its fingers (`fingers.Finger.diffusion`), which the
 fingers that share it share; its item is the device, by its path as the
 matching test names a placed block's group (`item`: "M3", "XC:M3"), a

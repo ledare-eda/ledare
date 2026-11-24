@@ -69,7 +69,7 @@ pub type Grounds = BTreeSet<String>;
 
 /// Whether a tap row on `net`, which no transistor of its rows has as its
 /// bulk, is a substrate tie: a row of the substrate's taps, outside wells,
-/// which ties the substrate to `net`, as `Layout.substrate_tap` does
+/// which ties the substrate to `net`, as a block without transistors needs
 /// (decisions/rows.md, "Taps are rows. ..."). So it is where `net` is a
 /// ground port of the module and no NMOS transistor of the module, whose
 /// bulk is the substrate, has another bulk net, which the tie would short

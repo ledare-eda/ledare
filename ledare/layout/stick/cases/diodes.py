@@ -1,8 +1,8 @@
 """The diodes' schematics, rows of a diode among native rows
 (diodes_alone.stk, diodes_both.stk, diodes_among.stk), each diode drawn
 with its own tap, whose rail is its terminal in the substrate or the
-n-well (decisions/routing.md, "A row of a diode is drawn as `Layout.diode`
-draws one, ..."):
+n-well (decisions/routing.md, "A row of a diode is drawn as
+`passives::diode` draws one, ..."):
 
 - `diode_alone` (the case `alone`): an N+ diode from vss, the substrate,
   to g, as Ledare's passives fixture's `diode` draws one (diode.stk), its

@@ -23,7 +23,6 @@ from ledare import units, units_pb2
 from ledare.circuit import circuit_pb2
 from ledare.layout import (
     cell_pb2,
-    connectivity,
     golden,
     inverter_case,
     layout_state,
@@ -65,6 +64,7 @@ from ledare.layout.layout import (
     parameters_no_matched_enclosures,
     parameters_pins_field,
     parameters_single_cuts,
+    resistors,
     row,
     same_metal,
     single_cuts,
@@ -159,13 +159,25 @@ def _pin(layout: Layout, net: str, layer: str, rect: Rect) -> None:
     layout.cell.pin(net, layer, rect)
 
 
-def _via(layout: Layout, net: str, x: int, y: int, bottom: str, top: str) -> None:
-    """A stack of vias of `net` at (x, y) from `bottom` up to `top`, one cut
-    each, written into `layout`'s cell as its routing's, as direct drawing
-    drew one (`primitives.via`, `row_regions`)."""
+def _via(
+    layout: Layout,
+    net: str,
+    x: int,
+    y: int,
+    bottom: str,
+    top: str,
+    landed: tuple[str, ...] = (),
+    cuts: int = 1,
+) -> None:
+    """A stack of vias of `net` at (x, y) from `bottom` up to `top`, each
+    cut `cuts` cuts in a row along x, its pads on the conductors `landed`
+    standing on wires of the net, written into `layout`'s cell as its
+    routing's, as `Layout.via` drew one (`primitives.via`, `row_regions`)."""
     tech = layout.tech
-    regions = primitives.row_regions(tech, bottom, top, 1, "x")
-    for shape in primitives.via(tech, bottom, top, x, y, net, regions=regions):
+    regions = primitives.row_regions(tech, bottom, top, cuts, "x")
+    for shape in primitives.via(
+        tech, bottom, top, x, y, net, landed=landed, regions=regions
+    ):
         layout.cell.add(shape.layer, shape.rect, shape.net, cell_pb2.Shape.GENERATED)
 
 
@@ -1286,34 +1298,6 @@ class ShapesTest(unittest.TestCase):
         with self.assertRaisesRegex(LayoutError, "before anything is drawn"):
             self.layout.state(least_spaces(layers="poly", why="pinned rows"))
 
-    def test_via_draws_a_stack(self) -> None:
-        self.layout.via("a", 1000, 2000, "m1", "m3")
-        layers = sorted((s.layer, s.net) for s in self.layout.cell.shapes)
-        self.assertEqual(
-            layers,
-            [("m1", "a"), ("m2", "a"), ("m3", "a"), ("via1", "a"), ("via2", "a")],
-        )
-        for shape in self.layout.cell.shapes:
-            self.assertEqual((shape.rect.cx, shape.rect.cy), (1000, 2000), shape)
-        with self.assertRaisesRegex(
-            LayoutError, "gf180mcuD has no way from m3 up to m1"
-        ):
-            self.layout.via("a", 0, 0, "m3", "m1")
-        with self.assertRaisesRegex(LayoutError, "has no net 'b'"):
-            self.layout.via("b", 0, 0, "m1", "m2")
-
-    def test_via_pads_landed_on_wires_and_turned(self) -> None:
-        """Pads on wires needn't have the metal's minimum area, and can be
-        turned to run along the wires."""
-        self.layout.via(
-            "a", 0, 0, "m1", "m2", horizontal={"m2": False}, landed=("m1", "m2")
-        )
-        pads = {s.layer: s.rect for s in self.layout.cell.shapes}
-        tech = self.layout.tech
-        for layer in ("m1", "m2"):
-            self.assertLess(pads[layer].area, tech.area(layer), layer)
-        self.assertGreater(pads["m2"].height, pads["m2"].width)
-
     def test_g13_records_the_direction_of_each_of_two_ends(self) -> None:
         """A generated via1 cut of p where two narrow m1 lines end, one
         along x and one along y, with no landing of its own to pad them,
@@ -1362,7 +1346,7 @@ class ShapesTest(unittest.TestCase):
             layout.pin("p", "m1", Rect(-1500, -width // 2, -1000, width // 2))
             if opted:
                 layout.state(no_end_pads("p", layers="m1", why="measured load"))
-            layout.via("p", 1200, 0, "m1", "m2", cuts=2, along="x")
+            _via(layout, "p", 1200, 0, "m1", "m2", cuts=2)
             cell = layout.finish()
             self.assertTrue(any(s.layer == "via1" for s in cell.shapes))
             self.assertEqual(
@@ -1391,7 +1375,7 @@ class ShapesTest(unittest.TestCase):
             layout.add("res_mk", Rect(-3000, -3000, 3000, 3000))
             for x in (-290, 290):
                 layout.add("m1", Rect(x - 140, -2000, x + 140, 190), "p")
-                layout.via("p", x, 0, "m1", "m2", landed=("m1", "m2"))
+                _via(layout, "p", x, 0, "m1", "m2", landed=("m1", "m2"))
             layout.add("m1", Rect(-430, -2000, 430, -1700), "p")
             layout.add("m2", Rect(-2000, -140, 2000, 140), "p")
             layout.pin("p", "m2", Rect(-2000, -140, -1500, 140))
@@ -1627,21 +1611,6 @@ class ShapesTest(unittest.TestCase):
             ),
         )
 
-    def test_substrate_tap(self) -> None:
-        rail = self.layout.substrate_tap("vss", 0, 2000, 500)
-        shapes = self.layout.cell.shapes
-        self.assertEqual(min(s.rect.y0 for s in shapes), 500)
-        self.assertLessEqual(
-            {"tap", "pplus", "contact", "m1"}, {s.layer for s in shapes}
-        )
-        self.assertEqual((rail.layer, rail.net), ("m1", "vss"))
-        self.assertTrue(
-            any(s.layer == "m1" and s.rect.contains(rail.rect) for s in shapes)
-        )
-        self.assertEqual(connectivity.check(shapes, self.layout.tech), [])
-        with self.assertRaisesRegex(LayoutError, "has no net 'sub'"):
-            self.layout.substrate_tap("sub", 0, 2000, 0)
-
     def test_pins_are_ports_on_metal(self) -> None:
         with self.assertRaisesRegex(LayoutError, r"inverter_\w+ has no port 'x'"):
             self.layout.pin("x", "m1", Rect(0, 0, 100, 100))
@@ -1651,106 +1620,6 @@ class ShapesTest(unittest.TestCase):
             self.layout.pin("a", "poly", Rect(0, 0, 100, 100))
         self.layout.pin("a", "m2", Rect(0, 0, 100, 100))
         self.assertEqual(self.layout.cell.pins, [Pin("a", "m2", Rect(0, 0, 100, 100))])
-
-
-class CutsTest(unittest.TestCase):
-    """Direct drawing draws one cut unless its call asks for more: `via` and
-    `route` take `cuts=2` for two in a row about the point,
-    along `along`, x unless given (decisions/layout_library.md, "Direct
-    drawing draws one cut unless it asks for more, ...")."""
-
-    def setUp(self) -> None:
-        self.pdk = pdk_lib.load("gf180mcuD")
-        self.layout = Layout(inverter(units.um(1), self.pdk), self.pdk)
-
-    def cuts(self, layout: Layout, layer: str, net: str = "a") -> list[Rect]:
-        return sorted(
-            (s.rect for s in layout.cell.shapes if s.layer == layer and s.net == net),
-            key=lambda r: (r.x0, r.y0),
-        )
-
-    def test_a_via_draws_one_cut_unless_asked(self) -> None:
-        self.layout.via("a", 1000, 2000, "m1", "m3")
-        for layer in ("via1", "via2"):
-            self.assertEqual(len(self.cuts(self.layout, layer)), 1, layer)
-
-    def test_a_via_with_axes_by_cut(self) -> None:
-        """A mapping of the stack's cuts to axes, the rest along x; one cut
-        needs none, and an empty cell has no box to keep a row within."""
-        layout = Layout(inverter(units.um(1), self.pdk), self.pdk)
-        layout.via("a", 0, 0, "m1", "m3", along={})
-        self.assertEqual(len(self.cuts(layout, "via1")), 1)
-        layout = Layout(inverter(units.um(1), self.pdk), self.pdk)
-        layout.via("a", 0, 0, "m1", "m3", cuts=2, along={"via2": "y"})
-        first, second = self.cuts(layout, "via1")
-        self.assertEqual(first.cy, second.cy)
-        first, second = self.cuts(layout, "via2")
-        self.assertEqual(first.cx, second.cx)
-        with self.assertRaisesRegex(LayoutError, "no cut in this via stack"):
-            layout.via("a", 0, 0, "m1", "m2", cuts=2, along={"via2": "y"})
-
-    def test_a_via_with_axes_by_cut_keeps_its_rows_within_the_cell(self) -> None:
-        """At a rail's end, each row of cuts moves in, along x and along
-        y, until its pads' region meets the cell's edge, the rail's."""
-        for x, y, along in (
-            (1900, 0, {"via1": "x", "via2": "y"}),
-            (0, 400, {"via1": "y", "via2": "y"}),
-        ):
-            with self.subTest(x=x, y=y):
-                layout = Layout(inverter(units.um(1), self.pdk), self.pdk)
-                box = Rect(-2000, -600, 2000, 600)
-                layout.add("m1", box, "a")
-                layout.via("a", x, y, "m1", "m3", cuts=2, along=along)
-                for shape in layout.cell.shapes:
-                    self.assertTrue(box.contains(shape.rect), shape)
-
-    def test_a_via_draws_its_cuts_in_a_row_along_x_unless_given(self) -> None:
-        grid = self.layout.tech.grid
-        for along, axis in ((None, "x"), ("x", "x"), ("y", "y")):
-            with self.subTest(along=along):
-                layout = Layout(inverter(units.um(1), self.pdk), self.pdk)
-                layout.via("a", 1000, 2000, "m1", "m3", cuts=2, along=along)
-                for layer, below, above in (
-                    ("via1", "m1", "m2"),
-                    ("via2", "m2", "m3"),
-                ):
-                    first, second = self.cuts(layout, layer)
-                    if axis == "x":
-                        self.assertEqual(first.cy, second.cy)
-                        self.assertGreater(second.x0, first.x1)
-                    else:
-                        self.assertEqual(first.cx, second.cx)
-                        self.assertGreater(second.y0, first.y1)
-                    both = Rect.bounding((first, second))
-                    self.assertLessEqual(abs(both.cx - 1000), grid)
-                    self.assertLessEqual(abs(both.cy - 2000), grid)
-                    # The pads on either side hold both.
-                    for metal in (below, above):
-                        (pad,) = self.cuts(layout, metal)
-                        self.assertTrue(pad.contains(both), (metal, pad, both))
-
-    def test_route_draws_the_cuts_asked_for(self) -> None:
-        start = Shape("m1", Rect(0, 0, 2000, 400), "a")
-        self.layout.route("a", start, 4000, "m3", cuts=2, along="y")
-        for layer in ("via1", "via2"):
-            first, second = self.cuts(self.layout, layer)
-            self.assertEqual((first.cx, second.cx), (4000, 4000), layer)
-
-    def test_cuts_and_axes_that_it_refuses(self) -> None:
-        start = Shape("m1", Rect(0, 0, 2000, 400), "a")
-        refused: list[tuple[int, str | None, str]] = [
-            (0, None, r"cuts=0: draw one cut or more"),
-            (1, "y", r"along='y' stands cuts in a row: give cuts=2 or more"),
-            (2, "z", r"along='z': cuts stand along x or y"),
-        ]
-        for cuts, along, message in refused:
-            with self.subTest(cuts=cuts, along=along):
-                with self.assertRaisesRegex(LayoutError, message):
-                    self.layout.via("a", 0, 0, "m1", "m2", cuts=cuts, along=along)
-                with self.assertRaisesRegex(LayoutError, message):
-                    self.layout.route("a", start, 4000, "m3", cuts=cuts, along=along)
-        # A refused call draws nothing.
-        self.assertEqual(self.layout.cell.shapes, [])
 
 
 class AlikeTest(unittest.TestCase):
@@ -2113,7 +1982,7 @@ class SingleCutsTest(unittest.TestCase):
     def test_stated_after_other_drawing_is_refused(self) -> None:
         layout = Layout(inverter(units.um(1), self.pdk), self.pdk)
         inverter_case.place_inverter(layout)
-        layout.via("a", 0, 0, "m1", "m2")
+        _via(layout, "a", 0, 0, "m1", "m2")
         with self.assertRaisesRegex(
             LayoutError, "state single_cuts before drawing anything but the rows"
         ):
@@ -2253,23 +2122,16 @@ class PassivesTest(unittest.TestCase):
     def setUp(self) -> None:
         self.pdk = pdk_lib.load("gf180mcuD")
 
-    def test_resistors_are_named_once(self) -> None:
-        layout = Layout(_resistors(self.pdk, "vss", "vss"), self.pdk)
-        with self.assertRaisesRegex(
-            LayoutError, "^R1 named more than once; resistors draws each multiplier"
-        ):
-            layout.resistors("R0", "R1", "R1")
-
     def test_the_substrate_is_one_net(self) -> None:
         """Each row of resistors has a substrate tap for their body, so
-        resistors with different body nets short them."""
+        two rows of resistors with different body nets short them."""
         layout = Layout(_resistors(self.pdk, "vdd", "vss"), self.pdk)
-        r0 = layout.resistors("R0")
-        r1 = layout.resistors("R1")
-        r1.place(left=r0.bbox.x1 + 10_000, bottom=r0.bbox.y0)
-        for k, r in enumerate((r0, r1)):
-            for terminal in ("a", "b", "body"):
-                shape = r.terminal(f"R{k}", terminal)
+        native = layout.place_rows(
+            resistors("R0", name="r0"), resistors("R1", name="r1")
+        )
+        for k in (0, 1):
+            for pin in (f"r{k}.R{k}.a", f"r{k}.R{k}.b", f"r{k}.rail"):
+                shape = native.pins[pin]
                 layout.pin(shape.net, shape.layer, shape.rect)
         with self.assertRaisesRegex(
             LayoutError, "vdd and vss are shorted through the substrate"
@@ -2651,18 +2513,10 @@ class NativeRowsTest(unittest.TestCase):
         self.layout.apply(Routed(self.layout.snapshot(), (), choices=second))
         self.assertEqual(self.layout.lowered_choices, (first, second))
 
-    def test_apply_refuses_a_result_once_a_passive_or_a_block_has_moved(
-        self,
-    ) -> None:
+    def test_apply_refuses_a_result_once_a_block_has_moved(self) -> None:
         """Moving what was drawn keeps how much is drawn, but the lowering
-        read where it stood: a resistor moved, or a block placed in the
-        cell, after the snapshot."""
-        layout = Layout(_resistors(self.pdk, "vss"), self.pdk)
-        r0 = layout.resistors("R0")
-        snapshot = layout.snapshot()
-        r0.move(1000, 0)
-        with self.assertRaisesRegex(LayoutError, "changed since the snapshot"):
-            layout.apply(Routed(snapshot, ()))
+        read where it stood: a block placed in the cell, moved after the
+        snapshot."""
         layout = _two(units.um(1), self.pdk)
         x1 = layout.cell.place(
             "X1",

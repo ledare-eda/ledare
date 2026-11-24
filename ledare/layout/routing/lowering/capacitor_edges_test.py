@@ -4,9 +4,8 @@
 of its own, its declaration given as data (`_placed`, the drawing step's
 `Layout.place_declarations`), each case's shapes at offsets from the placed
 top plate's lower left corner, as they stood from the origin where the
-capacitor was drawn by `Layout.capacitor`. The tests of `Layout.route`'s
-and `Devices.orient`'s own handling of the plates draw the capacitor so
-still (`_layout`), and go with that API."""
+capacitor was drawn by `Layout.capacitor`, and each plate checked whatever
+the turn that the row gives it."""
 
 from __future__ import annotations
 
@@ -22,7 +21,7 @@ from ledare.layout.routing import graph_texts
 from ledare.layout.routing.graph import Graph
 from ledare.layout.routing.lowered import apply_lowering
 from ledare.layout.routing.lowering import Object, Unproven
-from ledare.layout.spacing import obstacles_of, plate_obstacles, plate_problems
+from ledare.layout.spacing import plate_problems
 from ledare.layout.stick.cases import case_drawing
 from ledare.pdk import pdk as pdks
 from ledare.schematic.schematic import Netlist, inout
@@ -55,34 +54,23 @@ def _block(process: pdks.Pdk, multiplier: int = 1) -> Netlist:
     return netlist
 
 
-def _layout(pdk: str = "sky130A", multiplier: int = 1) -> Layout:
-    """The capacitor drawn by `Layout.capacitor` at the origin, its
-    terminals pinned: for the tests of that API's own routes and turns."""
+def _placed(
+    pdk: str = "sky130A", multiplier: int = 1, turned: int = 0
+) -> tuple[Layout, int, int]:
+    """The capacitor, `multiplier` of it, placed as a row of its own, its
+    bottom plate reaching past its top plates on the right, turned
+    `turned`, its terminals pinned; and its first top plate's lower left
+    corner, from which each case's shapes stand as they stood from the
+    origin where `Layout.capacitor` drew it."""
     process = pdks.load(pdk)
     block = _block(process, multiplier).build(
         "capacitor_edges", [inout(n) for n in ("top", "bottom", "wire")]
     )
     layout = Layout(block, process)
-    capacitor = layout.capacitor("C")
-    for terminal in ("a", "b"):
-        shape = capacitor.terminal("C", terminal)
-        layout.cell.pin(shape.net, shape.layer, shape.rect)
-    return layout
-
-
-def _placed(pdk: str = "sky130A") -> tuple[Layout, int, int]:
-    """The capacitor placed as a row of its own, its bottom plate reaching
-    past its top plate on the right, as `Layout.capacitor` draws it, its
-    terminals pinned; and its top plate's lower left corner, from which each
-    case's shapes stand as they stood from the origin."""
-    process = pdks.load(pdk)
-    block = _block(process).build(
-        "capacitor_edges", [inout(n) for n in ("top", "bottom", "wire")]
-    )
-    layout = Layout(block, process)
-    native = layout.place_declarations(
-        case_drawing.declarations(case_drawing.capacitors("cap", "C", contacts="right"))
-    )
+    row = case_drawing.capacitors("cap", "C", contacts="right")
+    if turned:
+        row.capacitors.turned.add(instance="C", degrees=turned)
+    native = layout.place_declarations(case_drawing.declarations(row))
     for name, pin in native.pins.items():
         if name.startswith("cap.C."):
             layout.cell.pin(pin.net, pin.layer, pin.rect)
@@ -131,70 +119,6 @@ def _with_child() -> Layout:
 
 
 class CapacitorEdgesTest(unittest.TestCase):
-    def test_direct_route_passes_below_plate_whatever_its_net(self) -> None:
-        for layer in ("li", "m1", "m2"):
-            for net in ("wire", "top", "bottom"):
-                with self.subTest(layer=layer, net=net):
-                    layout = _layout()
-                    start = Shape(layer, Rect(-3500, -140, -2500, 140), net)
-                    layout.cell.add(layer, start.rect, net, cell_pb2.Shape.BLOCK)
-                    layout.route(net, start, 14000, cuts=2, along="y")
-                    shapes = layout._drawn_shapes()
-                    self.assertEqual(plate_problems(layout.tech, shapes), [])
-                    horizontal = [
-                        s
-                        for s in layout.cell.shapes
-                        if s.layer == layer and s.rect.x0 < 0 and s.rect.x1 > 10000
-                    ]
-                    self.assertTrue(horizontal)
-                    self.assertLessEqual(max(s.rect.y1 for s in horizontal), 0)
-
-    def test_route_that_cannot_leave_plate_fails_without_drawing(self) -> None:
-        layout = _layout()
-        start = Shape("m1", Rect(4500, 4500, 5500, 5500), "wire")
-        before = list(layout.cell.shapes)
-        with self.assertRaisesRegex(LayoutError, "no route of wire.*MIM top plate"):
-            layout.route("wire", start, 14000)
-        self.assertEqual(layout.cell.shapes, before)
-
-    def test_route_already_on_its_column_draws_nothing_at_the_plate_edge(self) -> None:
-        layout = _layout()
-        start = Shape("m1", Rect(-1000, 1000, 0, 2000), "top")
-        layout.cell.add(start.layer, start.rect, start.net, cell_pb2.Shape.BLOCK)
-        before = list(layout.cell.shapes)
-        with mock.patch.object(
-            layout, "_drawn_shapes", side_effect=AssertionError("no-op drew")
-        ):
-            layout.route("top", start, -500, "m1")
-        self.assertEqual(layout.cell.shapes, before)
-
-    def test_route_moves_its_vias_past_both_plates(self) -> None:
-        layout = _layout()
-        start = layout._devices[0].terminal("C", "a")
-        layout.route("top", start, 0, "m1", cuts=2, along="y")
-        shapes = layout._drawn_shapes()
-        self.assertEqual(plate_problems(layout.tech, shapes), [])
-        plate = next(
-            o
-            for o in obstacles_of(layout.tech, shapes)
-            if o.shape.layer == "m3" and o.space == 1200
-        )
-        pads = [s for s in layout.cell.shapes if s.layer == "m3"]
-        self.assertTrue(pads)
-        self.assertTrue(all(plate.clears(s.rect) for s in pads))
-
-    def test_without_descriptor_rule_route_stays_straight(self) -> None:
-        layout = _layout("gf180mcuD")
-        start = Shape("m1", Rect(-3500, -140, -2500, 140), "wire")
-        with mock.patch.object(
-            layout, "_drawn_shapes", side_effect=AssertionError("unused")
-        ):
-            layout.route("wire", start, 14000)
-        self.assertEqual(plate_obstacles(layout.tech, layout._drawn_shapes()), [])
-        wires = [s for s in layout.cell.shapes if s.layer == "m1"]
-        self.assertEqual(len(wires), 2)  # Straight wire and the via's pad.
-        self.assertEqual(wires[0].rect.cy, 0)
-
     def test_finish_catches_explicit_crossings_on_every_listed_layer(self) -> None:
         for layer in ("nwell", "diff", "tap", "poly", "li", "m1", "m2"):
             for rect in (Rect(-1000, 4000, 11000, 5000), Rect(4000, 4000, 5000, 5000)):
@@ -277,41 +201,6 @@ class CapacitorEdgesTest(unittest.TestCase):
         apply_lowering(layout, _graph("plate_enclosing"), pins)
         self.assertEqual(plate_problems(layout.tech, layout._drawn_shapes()), [])
 
-    def test_route_can_join_its_own_bottom_plate(self) -> None:
-        layout = _layout()
-        layout = Layout(layout.schematic, layout.pdk)
-        unit = layout.capacitor_unit("C")
-        start = unit.terminal("C", "b")
-        layout.route("bottom", start, start.rect.x1 + 2000, "m3")
-        self.assertTrue(layout.cell.shapes)
-        self.assertEqual(plate_problems(layout.tech, layout._drawn_shapes()), [])
-
-    def test_dogleg_keeps_other_nets_layer_spacing(self) -> None:
-        for layer, rect in (
-            ("m1", Rect(-1000, -300, 11000, -140)),
-            ("m2", Rect(13500, -1000, 14500, 2000)),
-        ):
-            with self.subTest(layer=layer):
-                layout = _layout()
-                start = Shape("m1", Rect(-3500, -140, -2500, 140), "wire")
-                layout.cell.add(
-                    start.layer, start.rect, start.net, cell_pb2.Shape.BLOCK
-                )
-                layout.cell.add(layer, rect, "bottom", cell_pb2.Shape.BLOCK)
-                layout.route("wire", start, 14000)
-                routed = [
-                    s
-                    for s in layout.cell.shapes
-                    if s.net == "wire" and s.layer == layer
-                ]
-                self.assertTrue(routed)
-                self.assertTrue(
-                    all(
-                        s.rect.distance(rect) >= layout.tech.space(layer)
-                        for s in routed
-                    )
-                )
-
     def test_finish_checks_placed_child_shapes_under_a_parent_plate(self) -> None:
         layout = _with_child()
         layout.cell.instances[0].move(5000, 0)
@@ -319,10 +208,12 @@ class CapacitorEdgesTest(unittest.TestCase):
             layout.finish()
 
     def test_each_plate_of_a_turned_capacitor_is_checked(self) -> None:
-        for rotation in (0, 90, 180, 270):
-            with self.subTest(rotation=rotation):
-                layout = _layout(multiplier=2)
-                layout._devices[0].orient(rotation).move(3000, 4000)
+        """Each top plate of a capacitor of two, its row turning it 0, 90,
+        180 or 270, is a plate that an edge under it breaks: a wire within
+        each, and none where one covers both."""
+        for turned in (0, 90, 180, 270):
+            with self.subTest(turned=turned):
+                layout, _, _ = _placed(multiplier=2, turned=turned)
                 shapes = layout._drawn_shapes()
                 plates = [s for s in shapes if s.layer == "capm"]
                 self.assertEqual(len(plates), 2)

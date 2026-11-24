@@ -280,7 +280,7 @@ class CapacitorRowsTest(unittest.TestCase):
                     LayoutError,
                     r"capacitors\('C1', name='c1', contacts='left'\): the "
                     "schematic pairs C1 with C2, but a row of a capacitor has no "
-                    "axis: draw paired capacitors with Layout.capacitor",
+                    "axis, so it mirrors no pair",
                 ) as raised:
                     placed(pair_row)
                 if pair_row == "M1 M2":

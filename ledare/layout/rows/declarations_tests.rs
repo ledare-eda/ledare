@@ -378,8 +378,8 @@ fn a_row_of_a_diode_names_one_diode_with_no_axis_or_marks() {
     );
     assert_eq!(
         diodes("D1 D2").unwrap_err().0,
-        "it names 2 diodes; a row draws one diode, with its own tap, as Layout.diode does: put \
-         each in a row of its own"
+        "it names 2 diodes; a row draws one diode, with its own tap: put each in a row of its \
+         own"
     );
     let row = Diodes {
         names: strs(&["D1"]),

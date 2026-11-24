@@ -1,5 +1,5 @@
 """Tests the tap distance (taps.py) on fixtures drawn with Ledare's API on
-both PDKs: taps as the rows and `substrate_tap` draw them (`mos.tap_row`),
+both PDKs: taps as the rows draw them (`mos.tap_row`),
 n-type diffusion under its implant, and n-wells, each from the PDK's rules.
 A brute force over a fine grid of each diffusion's points checks the search
 for the furthest. The arithmetic that another language is held to bit for
@@ -31,8 +31,7 @@ PDKS = ("gf180mcuD", "sky130A")
 
 def _tap(tech: Tech, kind: str, x0: int, x1: int, y: int) -> list[Shape]:
     """A tap row of `kind`, "ptap" or "ntap", from x0 to x1, its diffusion's
-    bottom at y, with its contacts and its implant, as the rows and
-    `substrate_tap` draw it."""
+    bottom at y, with its contacts and its implant, as the rows draw it."""
     row = mos.tap_row(tech, kind, "b", x0, x1)
     dy = y - row.active.y0
     implant = "pplus" if kind == "ptap" else "nplus"
