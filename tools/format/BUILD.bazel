@@ -1,4 +1,5 @@
 load("@aspect_rules_lint//format:defs.bzl", "format_multirun")
+load("@npm//:prettier/package_json.bzl", prettier_bin = "bin")
 load("@pypi//:requirements.bzl", "requirement")
 load("@rules_multirun//:defs.bzl", "command", "multirun")
 load("@rules_python//python:py_binary.bzl", "py_binary")
@@ -13,6 +14,19 @@ py_binary(
     deps = [
         requirement("mdformat"),
         requirement("mdformat-gfm"),
+    ],
+)
+
+# JavaScript, and the JSON that rules_lint counts with it, by the pinned
+# Prettier (//:package.json) in its default style. It reads no configuration
+# file or .editorconfig, so that none above the repository's root changes it.
+prettier_bin.prettier_binary(
+    name = "prettier",
+    # rules_lint's format command runs it in the working tree.
+    env = {"BAZEL_BINDIR": "."},
+    fixed_args = [
+        "--no-config",
+        "--no-editorconfig",
     ],
 )
 
@@ -280,6 +294,7 @@ _FIX_WARNINGS = [
 format_multirun(
     name = "code_format",
     cc = "@llvm_toolchain//:clang-format",
+    javascript = ":prettier",
     markdown = ":markdown_format",
     markdown_check_args = [
         "--check",

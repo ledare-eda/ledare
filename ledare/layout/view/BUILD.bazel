@@ -1,0 +1,32 @@
+load("@aspect_rules_js//js:defs.bzl", "js_library", "js_test")
+
+# The GDS view's script (docs/proposals/layout_in_rust.md, "The GDS view"),
+# which the view's program will put inline in its page.
+js_library(
+    name = "gds_view_script",
+    srcs = ["gds_view.js"],
+)
+
+# The test's source, as a library so that the lint reads it.
+js_library(
+    name = "gds_view_test_source",
+    testonly = True,
+    srcs = ["gds_view_test.mjs"],
+)
+
+# Small: Node's own test runner, in its own process alone and one test at a
+# time, so that the test uses one CPU.
+js_test(
+    name = "gds_view_test",
+    size = "small",
+    data = [
+        ":gds_view_script",
+        ":gds_view_test_source",
+    ],
+    entry_point = "gds_view_test.mjs",
+    node_options = [
+        "--test",
+        "--test-concurrency=1",
+        "--test-isolation=none",
+    ],
+)

@@ -30,11 +30,16 @@ bazel_dep(name = "rules_rust_pyo3", version = "0.73.0")
 bazel_dep(name = "aspect_rules_lint", version = "2.9.0", dev_dependency = True)
 
 # clang-tidy keeps the absolute paths of a toolchain that doesn't target
-# Windows, which 2.9.0 drops as MSVC options; see the patch.
+# Windows, which 2.9.0 drops as MSVC options; and ESLint's report is styled
+# without chalk, which 2.9.0 requires and ESLint 10 doesn't bring. See the
+# patches.
 single_version_override(
     module_name = "aspect_rules_lint",
     patch_strip = 1,
-    patches = ["//tools/lint:rules_lint_absolute_paths.patch"],
+    patches = [
+        "//tools/lint:rules_lint_absolute_paths.patch",
+        "//tools/lint:rules_lint_eslint_10.patch",
+    ],
     version = "2.9.0",
 )
 
@@ -173,6 +178,40 @@ pip.parse(
     },
 )
 use_repo(pip, "pypi")
+
+# ---------------------------------------------------------------------------
+# Node and npm packages, for JavaScript's tools and tests
+# ---------------------------------------------------------------------------
+
+# rules_js runs JavaScript's formatter, linter and tests under a Node that
+# Bazel fetches, never the host's (decisions/pdks_and_tools.md, "JavaScript is
+# formatted by Prettier and linted by ESLint, ..."). rules_lint asks for an
+# older rules_js, 1.40.0; its ESLint aspect reads rules_js 2's providers too,
+# which 3 keeps.
+bazel_dep(name = "aspect_rules_js", version = "3.6.0")
+bazel_dep(name = "rules_nodejs", version = "6.7.7")
+
+node = use_extension("@rules_nodejs//nodejs:extensions.bzl", "node")
+node.toolchain(node_version = "24.22.1")
+
+# The npm packages that package.json names, each pinned by its integrity in
+# pnpm-lock.yaml. After editing package.json, write the lockfile again with
+# the pinned pnpm:
+#   bazel run -- @pnpm --dir "$PWD" install --lockfile-only
+npm = use_extension("@aspect_rules_js//npm:extensions.bzl", "npm")
+npm.npm_translate_lock(
+    name = "npm",
+    data = [
+        "//:package.json",
+        "//:pnpm-workspace.yaml",
+    ],
+    pnpm_lock = "//:pnpm-lock.yaml",
+    verify_node_modules_ignored = "//:.bazelignore",
+)
+use_repo(npm, "npm")
+
+pnpm = use_extension("@aspect_rules_js//npm:extensions.bzl", "pnpm", dev_dependency = True)
+use_repo(pnpm, "pnpm")
 
 # ---------------------------------------------------------------------------
 # Rust toolchain

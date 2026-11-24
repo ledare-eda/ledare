@@ -45,6 +45,7 @@ build --nobuild_runfile_links
 build:lint --aspects=//tools/lint:linters.bzl%ruff
 build:lint --aspects=//tools/lint:linters.bzl%buildifier
 build:lint --aspects=//tools/lint:linters.bzl%clang_tidy
+build:lint --aspects=//tools/lint:linters.bzl%eslint
 # The C++ that uses OR-Tools is compatible with OR-Tools' own configuration
 # alone (third_party/ortools/native.bzl), which lint's must be for clang-tidy
 # to read it.
