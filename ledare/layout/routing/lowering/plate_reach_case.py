@@ -9,14 +9,23 @@ The lowering holds each routed shape of the bottom plate's layer the
 capacitor's space from the plate as the decks grow it, whatever its net, on
 a PDK whose capacitor states a reach (decisions/routing.md, "The proof
 holds a MIM capacitor's bottom plate as its decks grow it ..."), and a cut
-on the plate cut's GDS layer its contact space from the top plate."""
+on the plate cut's GDS layer its contact space from the top plate.
+
+The units are the cell of a block of their own, X, which the case's layout
+places: their shapes the device library's drawing of a unit
+(`passives.capacitor_unit`), written into that cell directly where the case
+puts them, as no row of capacitor units states a leg of the case's length,
+or none, which the case's legs are. The legs too are written into the case's
+cell directly."""
 
 from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
 
+from ledare.layout import cell_pb2
 from ledare.layout.cell import Cell, Shape
+from ledare.layout.devices import passives
 from ledare.layout.geometry import Rect
 from ledare.layout.layout import Layout
 from ledare.layout.routing.graph import Graph, Pin, Segment, Via
@@ -40,7 +49,9 @@ class Case:
     """A case's layout, as the lowering left it, with its block, what the
     lowering drew (its end pads' rooms among it), and the rules' figures
     that the tests read: the bottom plate's layer, the cut up from it, the
-    stubs' and legs' width, and the units' bottom plates and top plates."""
+    stubs' and legs' width, the units' bottom plates and top plates, each
+    unit's terminal over its top plate, left to right, and the legs that
+    the case drew in its own cell, none where it draws none."""
 
     layout: Layout
     drawn: DrawnGraph
@@ -50,6 +61,8 @@ class Case:
     wire: int
     plates: tuple[Rect, ...]
     tops: tuple[Rect, ...]
+    terminals: tuple[Shape, ...]
+    legs: tuple[Rect, ...]
 
     @property
     def tech(self) -> Tech:
@@ -95,8 +108,8 @@ def build(
     capacitor row's bound does, else a stub's width past it. `stated` is
     stated of the layout before the lowering, as two cuts along x at the
     vias. Raises what the lowering raises."""
-    netlist = Netlist()
-    netlist.add(
+    units = Netlist()
+    units.add(
         "C",
         pdk.capacitor_class("mim").capacitor(
             w=SIDES[pdk.name], l=SIDES[pdk.name], multiplier=2
@@ -104,31 +117,66 @@ def build(
         a="top",
         b="bottom",
     )
+    child = units.build("plate_reach_units", [inout("top"), inout("bottom")])
+    netlist = Netlist()
+    netlist.add("X", child, top="top", bottom="bottom")
     block = netlist.build("plate_reach", [inout("top"), inout("bottom")])
     layout = Layout(block, pdk)
     layout.state(*stated)
     tech = layout.tech
-    units = [layout.capacitor_unit("C") for _ in range(2)]
-    first = units[0].terminal("C", "b")
-    bottom, above = first.layer, units[0].terminal("C", "a").layer
+    (device,) = child.module.netlist.devices
+    drawing = passives.capacitor_unit(tech, "C", device.pdk_capacitor)
+    box = Rect.bounding(s.rect for s in drawing.shapes)
+    first = next(t.shape for t in drawing.terminals if t.name == "b")
+    bottom = first.layer
+    above = next(t.shape for t in drawing.terminals if t.name == "a").layer
     rules = next(c for c in pdk.descriptor.layout.capacitors if c.bottom == bottom)
-    for k, unit in enumerate(units):
-        unit.place(left=k * (first.rect.width + APART), bottom=0)
+    # Each unit where `Layout.capacitor_unit`'s `place` put it: its box's
+    # left `k` plates' widths and `APART` each to the right, its bottom at 0.
+    cell = Cell(child.name)
+    plates: list[Shape] = []
+    terminals: list[Shape] = []
+    for k in range(2):
+        dx, dy = k * (first.rect.width + APART) - box.x0, -box.y0
+        drawn = [s.replace(rect=s.rect.moved(dx, dy)) for s in drawing.shapes]
+        for shape in drawn:
+            cell.add(shape.layer, shape.rect, shape.net)
+        for terminal in drawing.terminals:
+            moved = terminal.shape.rect.moved(dx, dy)
+            # A pin stands on its net's metal: the unit's drawing covers
+            # its terminal, which the child's cell, data that no finish
+            # checks here, exports.
+            if not any(
+                s.layer == terminal.shape.layer
+                and s.net == terminal.shape.net
+                and s.rect.contains(moved)
+                for s in drawn
+            ):
+                raise ValueError(
+                    f"unit {k}'s drawing leaves its terminal {terminal.name}, "
+                    f"{terminal.shape.layer} {moved}, uncovered"
+                )
+            cell.pin(terminal.shape.net, terminal.shape.layer, moved)
+            if terminal.name == "b":
+                plates.append(Shape(bottom, moved, terminal.shape.net))
+            else:
+                terminals.append(terminal.shape.replace(rect=moved))
+    cell.freeze()
+    layout.cell.place("X", cell)
     cut = tech.cut_between(bottom, above)
     wire = max(
         cut.size_nm + 2 * tech.enclosure(bottom, cut.name).sides, tech.width(bottom)
     )
     pins: dict[str, Shape] = {}
     objects: dict[str, Object] = {}
-    plates = []
-    for k, unit in enumerate(units):
-        plate = unit.terminal("C", "b")
-        plates.append(plate.rect)
+    legs: list[Rect] = []
+    for k, plate in enumerate(plates):
         b = plate.rect
         pins[f"b{k}"] = plate
         if leg:
             x0 = tech.snap_down(b.cx) - wire // 2
-            layout.add(bottom, Rect(x0, b.y0 - leg, x0 + wire, b.y0), plate.net)
+            legs.append(Rect(x0, b.y0 - leg, x0 + wire, b.y0))
+            layout.cell.add(bottom, legs[-1], plate.net, cell_pb2.Shape.BLOCK)
             foot = Rect(x0, b.y0 - leg, x0 + wire, b.y0 - leg + wire)
             pins[f"b{k}"] = Shape(bottom, foot, plate.net)
         if held:
@@ -138,6 +186,17 @@ def build(
             )
     # A unit's top plate, which its bottom plate encloses by the rules'.
     enclosure = tech.enclosure(bottom, rules.plate).sides
-    tops = tuple(p.grown(-enclosure, -enclosure) for p in plates)
+    tops = tuple(p.rect.grown(-enclosure, -enclosure) for p in plates)
     drawn = apply_lowering(layout, _graph(bottom, above, wire), pins, objects or None)
-    return Case(layout, drawn, block, bottom, cut.name, wire, tuple(plates), tops)
+    return Case(
+        layout,
+        drawn,
+        block,
+        bottom,
+        cut.name,
+        wire,
+        tuple(p.rect for p in plates),
+        tops,
+        tuple(terminals),
+        tuple(legs),
+    )

@@ -64,23 +64,17 @@ class PlateReachCheckTest(unittest.TestCase):
             pdk, 460, held=True, stated=[two_cuts(("v0", "v1"), along="x")], tight=True
         )
         layout, tech = case.layout, case.tech
-        # The cell's ports: each unit's terminal over its top plate, the
-        # two joined over them, and a bottom plate.
-        tops = sorted(
-            (unit.terminal("C", "a") for unit in layout._devices),
-            key=lambda s: s.rect.x0,
-        )
-        for top in tops:
-            layout.cell.pin(top.net, top.layer, top.rect)
+        # The cell's ports, each pinned on metal of the cell's own: top's on
+        # the strap that joins the units' terminals over their top plates,
+        # bottom's on the first unit's leg. The units are the cell of a block
+        # that it places, whose own pins stand on the units' metal.
+        tops = sorted(case.terminals, key=lambda s: s.rect.x0)
         left, right = tops[0], tops[-1]
         width = tech.width(left.layer)
-        layout.cell.add(
-            left.layer,
-            Rect(left.rect.x0, left.rect.cy, right.rect.x1, left.rect.cy + width),
-            left.net,
-            cell_pb2.Shape.BLOCK,
-        )
-        layout.cell.pin("bottom", case.bottom, case.plates[0])
+        strap = Rect(left.rect.x0, left.rect.cy, right.rect.x1, left.rect.cy + width)
+        layout.cell.add(left.layer, strap, left.net, cell_pb2.Shape.BLOCK)
+        layout.cell.pin(left.net, left.layer, strap)
+        layout.cell.pin("bottom", case.bottom, case.legs[0])
         cell = layout.finish()
         withheld = [
             o for o in cell.end_pad_outcomes if o.metal == case.bottom and not o.drawn

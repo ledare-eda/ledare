@@ -670,8 +670,10 @@ py_library(
     deps = [
         ":lowering",
         "//ledare/layout",
+        "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
         "//ledare/layout:statements",
+        "//ledare/layout/devices",
         "//ledare/layout/routing",
         "//ledare/layout/routing:ir",
         "//ledare/pdk",
