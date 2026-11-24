@@ -117,8 +117,8 @@ absl::Status CheckStarts(absl::Span<const int64_t> starts, size_t terms) {
 }
 
 // Refuses limits that bound no solve: a deterministic time that isn't positive
-// and finite, which CP-SAT would refuse as a parameter or read as no limit, or
-// conflicts that aren't positive.
+// and finite, which CP-SAT would refuse as a parameter or read as no limit,
+// conflicts that aren't positive, or a worker count that isn't positive.
 absl::Status CheckLimits(const SolveLimits& limits) {
   if (!(limits.work > 0) || !std::isfinite(limits.work)) {
     return absl::InvalidArgumentError(absl::StrCat(
@@ -127,6 +127,10 @@ absl::Status CheckLimits(const SolveLimits& limits) {
   if (limits.conflicts <= 0) {
     return absl::InvalidArgumentError(absl::StrCat(
         "the conflict limit ", limits.conflicts, " isn't positive"));
+  }
+  if (limits.workers <= 0) {
+    return absl::InvalidArgumentError(
+        absl::StrCat("the worker count ", limits.workers, " isn't positive"));
   }
   return absl::OkStatus();
 }
@@ -270,22 +274,32 @@ Built Build(absl::Span<const Row> rows, const Rows& bounds,
   return built;
 }
 
-// Every solve's parameters: one worker, a fixed seed, presolve, the linear
-// relaxation with cuts and the search from the objective's lower bound, and the
-// work limits. Presolve keeps every feasible solution, which leaves out its
-// dual reductions, whose rounds ran to their cap of 1,000 on first solves,
-// narrowing free columns' domains from the box a step at a time: 0.21 s, where
-// the solve without them takes 0.02 s (third_party/ortools/README.md). The
-// permutations and absl's random engine are set off explicitly: CP-SAT turns
-// them on where they are unset and it finds itself in a unit test (TEST_TMPDIR,
-// which Bazel sets for every test), which would take a test's solves down other
-// paths than the layout actions'. SIGINT is left to the process, so that a
-// timeout that stops it does.
-SatParameters Parameters(const SolveLimits& limit) {
+// Every solve's parameters: one worker unless `parallel` enables `limit`'s
+// workers (Solve's lead objectives and binary tie runs with open binaries), a
+// fixed seed, presolve, the linear relaxation with cuts, and the work limits.
+// Presolve keeps every feasible solution, which leaves out its dual reductions,
+// whose rounds ran to their cap of 1,000 on first solves, narrowing free
+// columns' domains from the box a step at a time: 0.21 s, where the solve
+// without them takes 0.02 s (third_party/ortools/README.md). On one worker,
+// `use_objective_lb_search` stays on: without it, linear scan
+// (`MinimizeIntegerVariableWithLinearScanAndLazyEncoding`) can step down a
+// wide ±2^31 box domain one unit per feasible solution with zero conflicts and
+// negligible deterministic time (hanging >1,000 s on `order_row_track_far`).
+// On several workers, `use_objective_lb_search` is left off on the base
+// parameters and `objective_lb_search_max_lp` is prepended via
+// `extra_subsolvers`, so worker 0 still guards against linear-scan
+// box-stepping while the remaining workers (`default_lp`, `core`, `no_lp`,
+// `max_lp`) avoid level-0 objective shaving that stalls freed-order big-M
+// solves. The permutations and absl's random engine are set off explicitly:
+// CP-SAT turns them on where they are unset and it finds itself in a unit test
+// (TEST_TMPDIR, which Bazel sets for every test), which would take a test's
+// solves down other paths than the layout actions'. SIGINT is left to the
+// process, so that a timeout that stops it does.
+SatParameters Parameters(const SolveLimits& limit, bool parallel) {
   SatParameters parameters;
   parameters.set_catch_sigint_signal(false);
   parameters.set_max_number_of_conflicts(limit.conflicts);
-  parameters.set_num_workers(1);
+  parameters.set_num_workers(parallel ? limit.workers : 1);
   parameters.set_random_seed(1);
   parameters.set_permute_variable_randomly(false);
   parameters.set_permute_presolve_constraint_order(false);
@@ -293,7 +307,15 @@ SatParameters Parameters(const SolveLimits& limit) {
   parameters.set_cp_model_presolve(true);
   parameters.set_keep_all_feasible_solutions_in_presolve(true);
   parameters.set_linearization_level(2);
-  parameters.set_use_objective_lb_search(true);
+  if (parallel && limit.workers > 1) {
+    // Keep one portfolio worker on objective-LB search to prevent linear-scan
+    // box-stepping on wide ±2^31 domains, while leaving the other workers
+    // (default_lp, core, no_lp, max_lp) free of level-0 objective shaving,
+    // which stalls freed-order big-M solves.
+    parameters.add_extra_subsolvers("objective_lb_search_max_lp");
+  } else {
+    parameters.set_use_objective_lb_search(true);
+  }
   // An optimum is one that CP-SAT's bound proves exactly: no gap is allowed.
   parameters.set_absolute_gap_limit(0);
   parameters.set_relative_gap_limit(0);
@@ -304,24 +326,31 @@ SatParameters Parameters(const SolveLimits& limit) {
 
 // What a solve that `limits` bound may take, of `budget` with `spent` of it
 // gone: their deterministic time, or what is left of the budget where that is
-// less, and their conflicts; none where the budget is gone.
+// less, their conflicts and their workers; none where the budget is gone.
 std::optional<SolveLimits> Limit(double budget, double spent,
                                  const SolveLimits& limits) {
   const double left = budget - spent;
   if (left <= 0) return std::nullopt;
   return SolveLimits{.work = std::min(limits.work, left),
-                     .conflicts = limits.conflicts};
+                     .conflicts = limits.conflicts,
+                     .workers = limits.workers};
 }
 
-// The work limits or the budget, whichever stopped a solve that `limit`, of
-// `limits` (Limit), bounded, with its `conflicts`: the budget where what was
-// left of it bounded the solve below their work and the solve stopped short of
-// their conflicts.
+// What stopped a solve that `limit`, of `limits` (Limit), bounded, with its
+// elapsed deterministic time `work`: `kConflictLimit` where it stopped short
+// of `limit.work` (so deterministic time did not expire and a search hit
+// `max_number_of_conflicts`); otherwise `kBudget` where remaining budget
+// bounded `limit.work` below `limits.work`, else `kWorkLimit`. This compares
+// `work` against `limit.work` rather than raw `num_conflicts` against
+// `limits.conflicts`: OR-Tools applies `max_number_of_conflicts` per internal
+// search while reporting worker 0's cumulative conflicts across searches, so
+// cumulative conflicts can exceed the cap before deterministic time expires
+// (and in a multi-worker portfolio another worker can hit the cap while worker
+// 0 stays below it).
 Outcome Stopped(const SolveLimits& limit, const SolveLimits& limits,
-                int64_t conflicts) {
-  return limit.work < limits.work && conflicts < limits.conflicts
-             ? Outcome::kBudget
-             : Outcome::kWorkLimit;
+                double work) {
+  if (work < limit.work) return Outcome::kConflictLimit;
+  return limit.work < limits.work ? Outcome::kBudget : Outcome::kWorkLimit;
 }
 
 // A solve of `built` within `limit`: its point over every column, the fixed
@@ -338,15 +367,16 @@ struct Result {
 };
 
 absl::StatusOr<Result> Run(const Built& built, absl::Span<const int64_t> point,
-                           int num_columns, const SolveLimits& limit) {
+                           int num_columns, const SolveLimits& limit,
+                           bool parallel) {
   if (const std::string invalid =
           operations_research::sat::ValidateCpModel(built.model);
       !invalid.empty()) {
     return absl::InternalError(absl::StrCat("an invalid model: ", invalid));
   }
   const CpSolverResponse response =
-      operations_research::sat::SolveWithParameters(built.model,
-                                                    Parameters(limit));
+      operations_research::sat::SolveWithParameters(
+          built.model, Parameters(limit, parallel));
   Result result;
   result.status = response.status();
   result.work = response.deterministic_time();
@@ -391,7 +421,8 @@ struct Minimized {
 absl::StatusOr<Minimized> MinimizeRows(
     absl::Span<const Row> rows, const Rows& bounds, const Objective& objective,
     const std::vector<bool>* fixed, absl::Span<const int64_t> point,
-    bool hinted, const SolveLimits& limit, const SolveLimits& limits) {
+    bool hinted, const SolveLimits& limit, const SolveLimits& limits,
+    bool parallel) {
   Built built = Build(rows, bounds, fixed, point, /*only_used=*/false,
                       /*guarded=*/false);
   auto* proto = built.model.mutable_objective();
@@ -417,8 +448,18 @@ absl::StatusOr<Minimized> MinimizeRows(
     minimized.outcome = Outcome::kInfeasible;
     return minimized;
   }
+  bool use_workers = false;
+  if (parallel && limit.workers > 1 && proto->vars_size() > 0) {
+    for (int column = 0; column < bounds.num_columns(); ++column) {
+      if (built.variable_of[column] >= 0 && bounds.column_lower[column] == 0 &&
+          bounds.column_upper[column] == 1) {
+        use_workers = true;
+        break;
+      }
+    }
+  }
   absl::StatusOr<Result> result =
-      Run(built, point, bounds.num_columns(), limit);
+      Run(built, point, bounds.num_columns(), limit, use_workers);
   if (!result.ok()) return result.status();
   minimized.work = result->work;
   minimized.conflicts = result->conflicts;
@@ -429,7 +470,7 @@ absl::StatusOr<Minimized> MinimizeRows(
       minimized.outcome = Outcome::kInfeasible;
       return minimized;
     default:
-      minimized.outcome = Stopped(limit, limits, result->conflicts);
+      minimized.outcome = Stopped(limit, limits, result->work);
       return minimized;
   }
   if (const int broken = Broken(rows, result->point); broken >= 0) {
@@ -652,9 +693,10 @@ std::optional<SolveLimits> SolveParametersOf(double budget, double spent,
                                              const SolveLimits& limits) {
   const std::optional<SolveLimits> limit = Limit(budget, spent, limits);
   if (!limit.has_value()) return std::nullopt;
-  const SatParameters parameters = Parameters(*limit);
+  const SatParameters parameters = Parameters(*limit, /*parallel=*/true);
   return SolveLimits{.work = parameters.max_deterministic_time(),
-                     .conflicts = parameters.max_number_of_conflicts()};
+                     .conflicts = parameters.max_number_of_conflicts(),
+                     .workers = parameters.num_workers()};
 }
 
 absl::StatusOr<Solution> Minimize(const Rows& rows, const Objective& objective,
@@ -686,9 +728,9 @@ absl::StatusOr<Solution> Minimize(const Rows& rows, const Objective& objective,
   }
   std::vector<int64_t> start(hint.begin(), hint.end());
   start.resize(rows.num_columns(), 0);
-  absl::StatusOr<Minimized> minimized =
-      MinimizeRows(*all, rows, objective, /*fixed=*/nullptr, start,
-                   /*hinted=*/!hint.empty(), *limit, limits);
+  absl::StatusOr<Minimized> minimized = MinimizeRows(
+      *all, rows, objective, /*fixed=*/nullptr, start,
+      /*hinted=*/!hint.empty(), *limit, limits, /*parallel=*/false);
   if (!minimized.ok()) return minimized.status();
   solution.outcome = minimized->outcome;
   solution.objective = minimized->objective;
@@ -757,7 +799,8 @@ absl::StatusOr<Solved> Solve(const Rows& rows, const Levels& levels,
   // Runs a level, from `point` where it isn't the first, and keeps its point;
   // false where it stopped the solve.
   auto level = [&](int index, const Objective& objective,
-                   const std::vector<bool>* fixed) -> absl::StatusOr<bool> {
+                   const std::vector<bool>* fixed,
+                   bool parallel) -> absl::StatusOr<bool> {
     solved.level = index;
     const std::optional<SolveLimits> limit = Limit(budget, solved.work, limits);
     if (!limit.has_value()) {
@@ -766,7 +809,7 @@ absl::StatusOr<Solved> Solve(const Rows& rows, const Levels& levels,
     }
     const bool hinted = index > 0;
     absl::StatusOr<Minimized> minimized = MinimizeRows(
-        held, rows, objective, fixed, point, hinted, *limit, limits);
+        held, rows, objective, fixed, point, hinted, *limit, limits, parallel);
     if (!minimized.ok()) {
       return absl::Status(
           minimized.status().code(),
@@ -790,7 +833,8 @@ absl::StatusOr<Solved> Solve(const Rows& rows, const Levels& levels,
     return true;
   };
   for (int k = 0; k < num_leads; ++k) {
-    absl::StatusOr<bool> went = level(k, leads[k], /*fixed=*/nullptr);
+    absl::StatusOr<bool> went =
+        level(k, leads[k], /*fixed=*/nullptr, /*parallel=*/true);
     if (!went.ok()) return went.status();
     if (!*went) return solved;
     const int64_t optimum =
@@ -823,7 +867,8 @@ absl::StatusOr<Solved> Solve(const Rows& rows, const Levels& levels,
            binary(levels.ties[end])) {
       ++end;
     }
-    if (end == i) end = i + 1;
+    const bool binary_run = end > i;
+    if (!binary_run) end = i + 1;
     const absl::Span<const int32_t> columns = levels.ties.subspan(i, end - i);
     if (std::any_of(columns.begin(), columns.end(), open)) {
       std::vector<int64_t> weights;
@@ -834,7 +879,7 @@ absl::StatusOr<Solved> Solve(const Rows& rows, const Levels& levels,
           level(num_leads + static_cast<int>(i),
                 {columns, columns.size() == 1 ? absl::MakeConstSpan(one)
                                               : absl::MakeConstSpan(weights)},
-                &settled.fixed());
+                &settled.fixed(), /*parallel=*/binary_run);
       if (!went.ok()) return went.status();
       if (!*went) return solved;
     }
@@ -890,7 +935,8 @@ absl::StatusOr<Conflict> Narrow(const Rows& rows, double budget,
     for (const int32_t r : chosen) subset.push_back((*all)[r]);
     const Built built = Build(subset, rows, /*fixed=*/nullptr, /*point=*/{},
                               /*only_used=*/true, /*guarded=*/true);
-    absl::StatusOr<Result> result = Run(built, {}, rows.num_columns(), *limit);
+    absl::StatusOr<Result> result =
+        Run(built, {}, rows.num_columns(), *limit, /*parallel=*/false);
     if (!result.ok()) return result.status();
     ++conflict.solves;
     conflict.work += result->work;
@@ -915,7 +961,7 @@ absl::StatusOr<Conflict> Narrow(const Rows& rows, double budget,
         }
         return Holds::kNo;
       default:
-        conflict.outcome = Stopped(*limit, limits, result->conflicts);
+        conflict.outcome = Stopped(*limit, limits, result->work);
         return Holds::kStopped;
     }
   };

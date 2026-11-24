@@ -592,3 +592,149 @@ fn nothing_under_the_output_is_written_through_a_link() {
         ["proposal.diff", "proposal.stk", "report.binpb", "table.md"]
     );
 }
+
+#[test]
+fn workers_reach_freed_draws_alone_and_auto_widen_every_track() {
+    use buffa::Message;
+    use search_report_rust_proto::ledare::stick::search::SearchReport;
+    let place = directory("workers");
+    let diagram = place.join("fixture.stk");
+    std::fs::write(&diagram, DIAGRAM).unwrap();
+
+    // Helper: search with custom --jobs (overriding search()'s --jobs=1 via
+    // last-flag-wins in stick_search's flags map), plus overlap log to verify
+    // active worker slots stay within --jobs.
+    let run_case = |name: &str, extra: &[&str]| {
+        let output = place.join(name);
+        let log = place.join(format!("{name}.log"));
+        let overlap = place.join(format!("{name}.overlap"));
+        let ran = search(
+            &diagram,
+            &output,
+            extra,
+            &[("FAKE_DRAW_ARGS", &log), ("FAKE_DRAW_OVERLAP", &overlap)],
+        );
+        assert_eq!(ran.status.code(), Some(0), "{name}: {}", said(&ran));
+        let report =
+            SearchReport::decode_from_slice(&std::fs::read(output.join("report.binpb")).unwrap())
+                .unwrap();
+        let table = std::fs::read_to_string(output.join("table.md")).unwrap();
+        let mut active: i32 = 0;
+        let mut peak: i32 = 0;
+        for line in std::fs::read_to_string(&overlap).unwrap().lines() {
+            let delta: i32 = line.parse().unwrap();
+            active += delta;
+            assert!(active >= 0, "{name}: negative active workers");
+            peak = peak.max(active);
+        }
+        assert_eq!(active, 0, "{name}: leaked worker slots");
+        (drawn_with(&log), report, table, peak)
+    };
+
+    // 1. Default with --jobs=4: every-track (`*`) frees auto-use 4 workers;
+    //    channel frees and all strict draws stay on 1 (no --workers flag), and
+    //    active worker slots never exceed 4.
+    let (draws, report, table, peak) = run_case("auto4", &["--jobs=4"]);
+    assert!(peak <= 4, "peak active workers {peak} exceeded --jobs=4");
+    assert_eq!(report.freed_workers, None);
+    assert!(
+        table.contains("Drawn at the build's limits, with 4 workers on every-track solves;"),
+        "{table}"
+    );
+    let mut saw_star = false;
+    let mut saw_channel = false;
+    let mut saw_strict = false;
+    for draw in &draws {
+        let free = draw.iter().find_map(|a| a.strip_prefix("--free="));
+        let workers = draw.iter().find_map(|a| a.strip_prefix("--workers="));
+        match free {
+            Some("*") => {
+                saw_star = true;
+                assert_eq!(workers, Some("4"), "{draw:?}");
+            }
+            Some(_) => {
+                saw_channel = true;
+                assert_eq!(workers, None, "{draw:?}");
+            }
+            None => {
+                saw_strict = true;
+                assert_eq!(workers, None, "{draw:?}");
+            }
+        }
+    }
+    assert!(saw_star && saw_channel && saw_strict, "{draws:?}");
+
+    // 2. Explicit --workers=1 with --jobs=4 disables auto-widening.
+    let (draws, report, table, peak) = run_case("explicit1", &["--jobs=4", "--workers=1"]);
+    assert!(peak <= 4, "peak active workers {peak} exceeded --jobs=4");
+    assert_eq!(report.freed_workers, Some(1));
+    assert!(
+        table.contains("Drawn at the build's limits; every strict draw at the build's."),
+        "{table}"
+    );
+    assert!(
+        draws
+            .iter()
+            .all(|d| !d.iter().any(|a| a.starts_with("--workers="))),
+        "{draws:?}"
+    );
+
+    // 3. Explicit --workers=2 with --jobs=4 gives all freed draws 2 workers
+    //    and strict draws none, keeping combined active workers <= 4.
+    let (draws, report, table, peak) = run_case("explicit2", &["--jobs=4", "--workers=2"]);
+    assert!(peak <= 4, "peak active workers {peak} exceeded --jobs=4");
+    assert_eq!(report.freed_workers, Some(2));
+    assert!(
+        table.contains("Drawn at the build's limits, with `--workers=2`;"),
+        "{table}"
+    );
+    for draw in &draws {
+        let freed = draw.iter().any(|a| a.starts_with("--free="));
+        let workers = draw.iter().find_map(|a| a.strip_prefix("--workers="));
+        assert_eq!(workers, freed.then_some("2"), "{draw:?}");
+    }
+    for run in &report.freed {
+        let l = run.result.as_option().unwrap().limits.as_option().unwrap();
+        assert_eq!(l.workers, 2, "{}", run.what);
+    }
+    for result in &report.strict {
+        let l = result.limits.as_option().unwrap();
+        assert_eq!(l.workers, 0);
+    }
+}
+
+#[test]
+fn workers_that_the_lowering_wouldnt_take_are_refused_before_anything_is_written() {
+    let place = directory("wrong_workers");
+    let diagram = place.join("fixture.stk");
+    std::fs::write(&diagram, DIAGRAM).unwrap();
+    let output = place.join("out");
+    for given in ["0", "-1", "1.5", "four", "2147483648"] {
+        let ran = search(&diagram, &output, &[&format!("--workers={given}")], &[]);
+        assert_eq!(ran.status.code(), Some(2), "{given}: {}", said(&ran));
+        assert!(
+            said(&ran).contains(&format!("--workers={given}: not a whole number from 1 to")),
+            "{given}: {}",
+            said(&ran)
+        );
+        assert!(!output.exists(), "{given}");
+    }
+    // --workers exceeding --jobs and --jobs=0 are refused before writing.
+    let ran = search(&diagram, &output, &["--jobs=2", "--workers=3"], &[]);
+    assert_eq!(ran.status.code(), Some(2), "{}", said(&ran));
+    assert!(
+        said(&ran).contains("--workers=3 exceeds --jobs=2"),
+        "{}",
+        said(&ran)
+    );
+    assert!(!output.exists());
+
+    let ran = search(&diagram, &output, &["--jobs=0"], &[]);
+    assert_eq!(ran.status.code(), Some(2), "{}", said(&ran));
+    assert!(
+        said(&ran).contains("--jobs=0: not a positive count"),
+        "{}",
+        said(&ran)
+    );
+    assert!(!output.exists());
+}

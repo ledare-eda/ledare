@@ -56,11 +56,12 @@ struct LedareCpsatLevels {
   struct LedareCpsatInt32s after;
 };
 
-// cpsat.h's SolveLimits: the deterministic time and the conflicts that one
-// solve of a call may take.
+// cpsat.h's SolveLimits: the deterministic time, the conflicts and the CP-SAT
+// workers of one solve of a call.
 struct LedareCpsatSolveLimits {
   double work;
   int64_t conflicts;
+  int32_t workers;
 };
 
 // cpsat.h's Outcome, by its value.
@@ -70,6 +71,7 @@ enum {
   kLedareCpsatUnanchored = 2,
   kLedareCpsatWorkLimit = 3,
   kLedareCpsatBudget = 4,
+  kLedareCpsatConflictLimit = 5,
 };
 
 // How a call ended: the solver answered (its outcome says how the solve
@@ -82,13 +84,14 @@ enum {
   kLedareCpsatRaised = 2,
 };
 
-// cpsat.h's constants, the work and conflict limits a build's.
+// cpsat.h's constants, the work, conflict and worker defaults a build's.
 struct LedareCpsatConstants {
   int64_t box;
   int64_t no_lower;
   int64_t no_upper;
   double work_limit;
   int64_t conflict_limit;
+  int32_t workers;
 };
 
 // What a call gave back: how it ended, the message, empty where the solver

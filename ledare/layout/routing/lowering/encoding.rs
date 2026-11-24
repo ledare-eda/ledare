@@ -43,15 +43,17 @@ use work::{Call, Limit, Limited, Pass, Spent};
 
 /// The limits that a request's solves were held to as their message
 /// (`limits_message`): the deterministic time that one solve may take,
-/// `work`, the conflicts that one solve may take, `conflicts`, and the
-/// deterministic time that a metric's solves may take in all, `budget`, as
-/// the crate `metric`'s `Limits` holds them, which this crate takes apart,
-/// as it links no OR-Tools.
-pub fn limits_message(work: f64, conflicts: i64, budget: f64) -> lowering::Limits {
+/// `work`, the conflicts that one solve may take, `conflicts`, the
+/// deterministic time that a metric's solves may take in all, `budget`, and
+/// the CP-SAT workers for branching solves, `workers` (left unset, 0, for 1
+/// worker, a build's), as the crate `metric`'s `Limits` holds them, which
+/// this crate takes apart, as it links no OR-Tools.
+pub fn limits_message(work: f64, conflicts: i64, budget: f64, workers: i32) -> lowering::Limits {
     lowering::Limits {
         work,
         conflicts,
         budget,
+        workers: if workers > 1 { workers } else { 0 },
         ..Default::default()
     }
 }

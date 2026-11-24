@@ -8,7 +8,7 @@ takes as arguments (proposals/done/stick_blocks.md, step 6b; stick_format.md,
     bazel run //framework_tests:stick_search -- --block=strongarm \\
         --output=DIR [--for=PDK] [--allow-loss=PERCENT] [--singles=none] \\
         [--apply] [--diagram=PATH] [--jobs=N] \\
-        [--limits=WORK,CONFLICTS,BUDGET]
+        [--limits=WORK,CONFLICTS,BUDGET] [--workers=N]
 
 The diagram is the block's checked-in one where left out
 (`default_diagram`): its own, in its package, for a block that draws from
@@ -84,6 +84,7 @@ def main(argv: Sequence[str]) -> int:
     parser.add_argument("--apply", action="store_true")
     parser.add_argument("--jobs", type=int)
     parser.add_argument("--limits")
+    parser.add_argument("--workers")
     args = parser.parse_args(argv)
     block = args.block
     here = Path(os.environ.get("BUILD_WORKING_DIRECTORY", "."))
@@ -132,6 +133,7 @@ def main(argv: Sequence[str]) -> int:
         *(["--apply"] if args.apply else []),
         *([] if args.jobs is None else [f"--jobs={args.jobs}"]),
         *([] if args.limits is None else [f"--limits={args.limits}"]),
+        *([] if args.workers is None else [f"--workers={args.workers}"]),
     ]
     status = subprocess.run(command, check=False).returncode
     # The search exits 0 or 1 only where it wrote its outputs, its binary

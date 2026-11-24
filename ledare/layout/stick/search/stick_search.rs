@@ -21,7 +21,10 @@
 //! need more than a strict one, but every strict draw, of the diagram, of a
 //! candidate, of a combination and of the proposal, runs at the build's,
 //! as a build draws the text, so that no proposal stands that only lowers
-//! at raised limits.
+//! at raised limits. `--workers=N` sets the CP-SAT worker count for the
+//! freed draws' branching solves (`stick_draw_report --workers`); when
+//! omitted, every-track (`*`) frees use up to 4 workers within `--jobs`,
+//! per-channel frees 1, and every strict draw always runs on 1 worker.
 //!
 //! The variants counted toward "better" are every variant, the compromise,
 //! or those of `--for=<pdk>`, where every other must still pass. Without
@@ -46,11 +49,12 @@
 //!     --variant=<name>:<pdk>:<parameters>:<circuit>:<images>:<pdk descriptor> ...
 //!     --output=<directory> [--for=<pdk>] [--allow-loss=<percent>]
 //!     [--singles=neighbours|none] [--apply] [--jobs=<count>]
-//!     [--limits=<work>,<conflicts>,<budget>]
+//!     [--limits=<work>,<conflicts>,<budget>] [--workers=<count>]
 //! ```
 //!
-//! The draws are subprocesses of the draw program, `--jobs` at once, the
-//! machine's CPUs by default; no decision reads time or their order of
+//! The draws are subprocesses of the draw program, keeping total active
+//! worker slots within `--jobs` (the machine's CPUs by default); no
+//! decision reads time or their order of
 //! completion. Exits 0 where it wrote its outputs, 1 where it wrote them but
 //! a strict draw of the diagram fails or `--apply` is refused, and 2 where
 //! its inputs don't read or anything fails before it wrote them all: only 0
@@ -65,7 +69,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 
 use buffa::{EnumValue, Message, MessageField};
 use stick_frontend::{
@@ -89,6 +93,10 @@ use stick_search::writeback::{Inexpressible as InexpressiblePart, inexpressible,
 const HEURISTIC: &str = "a heuristic over the candidates tried, each variant's freed solves \
                          written back and single edits, each judged in every variant, those \
                          admitted combined and pruned; not an optimum across the variants";
+
+/// The default CP-SAT worker cap for every-track (`*`) freed draws when
+/// `--workers` is left out, bounded further by `--jobs`.
+const DEFAULT_WIDE_WORKERS: usize = 4;
 
 /// A variant: its name, its PDK, and its files as `stick_check` takes them.
 struct Variant {
@@ -120,6 +128,10 @@ struct Args {
     apply: bool,
     /// The freed draws' limits (`--limits`), the build's where `None`.
     limits: Option<Limits>,
+    /// The freed draws' explicit CP-SAT worker count (`--workers`), or
+    /// `None` to use up to `DEFAULT_WIDE_WORKERS` (within `jobs`) on
+    /// every-track frees and 1 on per-channel frees.
+    workers: Option<i32>,
 }
 
 /// The limits that `--limits` gives, `WORK,CONFLICTS,BUDGET`, each read as
@@ -175,15 +187,45 @@ fn limits_flag(limits: &Limits) -> String {
     )
 }
 
-/// `limits` in words, or the build's where `None`.
-fn limits_said(limits: Option<&Limits>) -> String {
-    match limits {
+/// The CP-SAT worker count that `--workers` gives: a whole number from 1 to
+/// 2^31 - 1, matching `lower`'s `--workers`.
+fn workers(given: &str) -> Result<i32, String> {
+    given.parse::<i32>().ok().filter(|w| *w > 0).ok_or_else(|| {
+        format!(
+            "--workers={given}: not a whole number from 1 to {}",
+            i32::MAX
+        )
+    })
+}
+
+/// The CP-SAT workers to give a freed draw of `free`.
+fn freed_workers(args: &Args, free: &str) -> i32 {
+    if let Some(w) = args.workers {
+        return w;
+    }
+    if free == "*" {
+        return args.jobs.clamp(1, DEFAULT_WIDE_WORKERS) as i32;
+    }
+    1
+}
+
+/// `limits` in words, or the build's where `None`, with the freed workers
+/// setting where more than 1 worker is used.
+fn limits_said(limits: Option<&Limits>, workers: Option<i32>, default_wide: i32) -> String {
+    let base = match limits {
         Some(l) => format!(
             "`--limits`, a work limit of {} of CP-SAT's units and a conflict limit of {} a \
              solve, and a budget of {} units a metric",
             l.work, l.conflicts, l.budget
         ),
         None => "the build's limits".to_string(),
+    };
+    match workers {
+        Some(w) if w > 1 => format!("{base}, with `--workers={w}`"),
+        None if default_wide > 1 => {
+            format!("{base}, with {default_wide} workers on every-track solves")
+        }
+        _ => base,
     }
 }
 
@@ -232,8 +274,10 @@ fn args() -> Result<Args, String> {
         variants,
         jobs: match flags.remove("--jobs") {
             Some(jobs) => jobs
-                .parse()
-                .map_err(|_| format!("--jobs={jobs}: not a count"))?,
+                .parse::<usize>()
+                .ok()
+                .filter(|j| *j > 0)
+                .ok_or_else(|| format!("--jobs={jobs}: not a positive count"))?,
             None => std::thread::available_parallelism().map_or(1, |n| n.get()),
         },
         counted_pdk: flags.remove("--for"),
@@ -253,6 +297,7 @@ fn args() -> Result<Args, String> {
         },
         apply,
         limits: flags.remove("--limits").map(|l| limits(&l)).transpose()?,
+        workers: flags.remove("--workers").map(|w| workers(&w)).transpose()?,
     };
     if let Some(flag) = flags.keys().next() {
         return Err(format!("{flag}: no flag that it takes"));
@@ -264,6 +309,14 @@ fn args() -> Result<Args, String> {
         && !found.variants.iter().any(|v| v.pdk == *pdk)
     {
         return Err(format!("--for={pdk}: no variant given is on it"));
+    }
+    if let Some(w) = found.workers
+        && w as usize > found.jobs
+    {
+        return Err(format!(
+            "--workers={w} exceeds --jobs={}: raise --jobs or lower --workers",
+            found.jobs
+        ));
     }
     Ok(found)
 }
@@ -497,32 +550,101 @@ fn prepare_output(output: &Path, diagram: &Path) -> Result<(), String> {
 
 /// A draw that the search asks for: of the variant at `variant`, of the
 /// diagram at `diagram`, its report written to `output`, the tracks that
-/// `free` names freed. A freed draw alone is given `--limits`; a strict
-/// one, `free` `None`, runs at the build's.
+/// `free` names freed, and `workers` CP-SAT workers for branching solves.
+/// A freed draw alone is given `--limits` or `--workers`; a strict one,
+/// `free` `None`, runs at the build's limits on 1 worker.
 struct Draw {
     variant: usize,
     diagram: PathBuf,
     output: PathBuf,
     free: Option<String>,
+    workers: i32,
 }
 
-/// Each of `draws` drawn by the draw program, `jobs` at once: each one's
+/// Each of `draws` drawn by the draw program, keeping total active worker
+/// slots within `args.jobs` and starting wider draws first: each one's
 /// report, or why it gave none, in the order of `draws`.
 fn draw_all(args: &Args, draws: Vec<Draw>) -> Vec<Result<DrawReport, String>> {
     let count = draws.len();
-    let queue = Arc::new(Mutex::new(
-        draws.into_iter().enumerate().collect::<VecDeque<_>>(),
+    if count == 0 {
+        return Vec::new();
+    }
+    let budget = args.jobs;
+    assert!(budget >= 1, "--jobs must be positive");
+    let mut indexed: Vec<(usize, usize, Draw)> = draws
+        .into_iter()
+        .enumerate()
+        .map(|(i, draw)| {
+            let slots = usize::try_from(draw.workers).expect("positive worker count");
+            assert!(
+                (1..=budget).contains(&slots),
+                "draw workers ({slots}) must fit within --jobs ({budget})"
+            );
+            (i, slots, draw)
+        })
+        .collect();
+    indexed.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+
+    struct Pool {
+        free: usize,
+        aborted: bool,
+        pending: VecDeque<(usize, usize, Draw)>,
+    }
+
+    struct SlotGuard<'a> {
+        pool: &'a (Mutex<Pool>, Condvar),
+        slots: usize,
+    }
+
+    impl Drop for SlotGuard<'_> {
+        fn drop(&mut self) {
+            let (lock, cvar) = self.pool;
+            let mut state = lock.lock().unwrap_or_else(|e| e.into_inner());
+            state.free += self.slots;
+            if std::thread::panicking() {
+                state.aborted = true;
+            }
+            cvar.notify_all();
+        }
+    }
+
+    let pool = Arc::new((
+        Mutex::new(Pool {
+            free: budget,
+            aborted: false,
+            pending: indexed.into(),
+        }),
+        Condvar::new(),
     ));
     let found = Arc::new(Mutex::new(BTreeMap::new()));
     std::thread::scope(|scope| {
-        for _ in 0..args.jobs.max(1).min(count.max(1)) {
-            let (queue, found) = (Arc::clone(&queue), Arc::clone(&found));
+        for _ in 0..budget.min(count) {
+            let (pool, found) = (Arc::clone(&pool), Arc::clone(&found));
             scope.spawn(move || {
                 loop {
-                    let next = queue.lock().expect("the queue").pop_front();
-                    let Some((i, draw)) = next else {
-                        return;
+                    let (i, slots, draw) = {
+                        let (lock, cvar) = &*pool;
+                        let mut state = lock.lock().expect("the pool");
+                        loop {
+                            if state.aborted || state.pending.is_empty() {
+                                return;
+                            }
+                            if let Some(pos) = state
+                                .pending
+                                .iter()
+                                .position(|(_, need, _)| *need <= state.free)
+                            {
+                                let item = state.pending.remove(pos).expect("a pending draw");
+                                state.free -= item.1;
+                                if state.pending.is_empty() {
+                                    cvar.notify_all();
+                                }
+                                break item;
+                            }
+                            state = cvar.wait(state).expect("the pool");
+                        }
                     };
+                    let _guard = SlotGuard { pool: &pool, slots };
                     let one = draw_one(args, &draw);
                     found.lock().expect("the results").insert(i, one);
                 }
@@ -548,6 +670,9 @@ fn draw_one(args: &Args, draw: &Draw) -> Result<DrawReport, String> {
         command.arg(format!("--free={free}"));
         if let Some(limits) = &args.limits {
             command.arg(limits_flag(limits));
+        }
+        if draw.workers > 1 {
+            command.arg(format!("--workers={}", draw.workers));
         }
     }
     let ran = command
@@ -654,6 +779,7 @@ impl Search<'_> {
                     diagram: path.clone(),
                     output: self.work.join(WorkFile::Drawn(batch, k, v).name()),
                     free: None,
+                    workers: 1,
                 });
             }
         }
@@ -783,6 +909,7 @@ fn search_all(s: &Search) -> Result<bool, String> {
             .limits
             .clone()
             .map_or_else(MessageField::none, MessageField::some),
+        freed_workers: args.workers,
         heuristic: match &args.counted_pdk {
             Some(pdk) => format!(
                 "for {pdk}: only its variants count toward better, and every other must pass; \
@@ -802,6 +929,7 @@ fn search_all(s: &Search) -> Result<bool, String> {
                 diagram: s.snapshot.clone(),
                 output: s.work.join(WorkFile::Strict(v).name()),
                 free: None,
+                workers: 1,
             })
             .collect(),
     );
@@ -858,6 +986,7 @@ fn search_all(s: &Search) -> Result<bool, String> {
                 diagram: s.snapshot.clone(),
                 output: s.work.join(WorkFile::Freed(k).name()),
                 free: Some(free.clone()),
+                workers: freed_workers(args, free),
             })
             .collect(),
     );
@@ -1160,11 +1289,16 @@ fn write_outputs(
         table.push_str("\nA strict draw fails: no candidate is judged against it.\n");
     }
     if !report.freed.is_empty() {
+        let default_wide = args.jobs.clamp(1, DEFAULT_WIDE_WORKERS) as i32;
         let _ = write!(
             table,
             "\n## Freed solves\n\nDrawn at {}; every strict draw at the build's.\n\n\
              | Variant | Freed | Result | Against the strict |\n| -- | -- | -- | -- |\n",
-            limits_said(report.freed_limits.as_option())
+            limits_said(
+                report.freed_limits.as_option(),
+                report.freed_workers,
+                default_wide
+            )
         );
         for f in &report.freed {
             let r = f.result.as_option().cloned().unwrap_or_default();
@@ -1319,7 +1453,18 @@ fn write_outputs(
 
 #[cfg(test)]
 mod tests {
-    use super::{Batch, WorkFile, limits};
+    use super::{Batch, WorkFile, limits, workers};
+
+    #[test]
+    fn workers_read_as_the_lowerings_program_reads_its_flag() {
+        assert_eq!(workers("1"), Ok(1));
+        assert_eq!(workers("4"), Ok(4));
+        assert_eq!(workers("+8"), Ok(8));
+        assert_eq!(workers("2147483647"), Ok(i32::MAX));
+        for given in ["0", "-1", "1.5", "four", "2147483648", ""] {
+            assert!(workers(given).is_err(), "{given}");
+        }
+    }
 
     #[test]
     fn limits_read_as_the_lowerings_program_reads_its_flags() {

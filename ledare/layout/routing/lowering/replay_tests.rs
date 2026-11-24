@@ -117,7 +117,7 @@ fn an_anchored_value_past_64_bits_is_read_in_decimal() {
         grid: 1,
         ..Default::default()
     };
-    let mut metric = metric_of(&model);
+    let mut metric = metric_of(&model).expect("valid model");
     for (coefficient, wide, held) in [
         (3, "", true),
         (0, "", true),
@@ -148,7 +148,10 @@ fn a_metric_is_built_again_at_its_traced_limits() {
         grid: 1,
         ..Default::default()
     };
-    assert_eq!(metric_of(&model).limits, Limits::DEFAULT);
+    assert_eq!(
+        metric_of(&model).expect("valid model").limits,
+        Limits::DEFAULT
+    );
     model.limits = buffa::MessageField::some(trace::Limits {
         work: 20.0_f64.to_bits(),
         conflicts: 5_000,
@@ -156,11 +159,348 @@ fn a_metric_is_built_again_at_its_traced_limits() {
         ..Default::default()
     });
     assert_eq!(
-        metric_of(&model).limits,
+        metric_of(&model).expect("valid model").limits,
         Limits {
             work: 20.0,
             conflicts: 5_000,
             budget: 30.0,
+            workers: 1,
         }
     );
+    model.limits = buffa::MessageField::some(trace::Limits {
+        work: 20.0_f64.to_bits(),
+        conflicts: 5_000,
+        budget: 30.0_f64.to_bits(),
+        workers: 4,
+        ..Default::default()
+    });
+    assert_eq!(
+        metric_of(&model).expect("valid model").limits,
+        Limits {
+            work: 20.0,
+            conflicts: 5_000,
+            budget: 30.0,
+            workers: 4,
+        }
+    );
+    model.limits = buffa::MessageField::some(trace::Limits {
+        work: 20.0_f64.to_bits(),
+        conflicts: 5_000,
+        budget: 30.0_f64.to_bits(),
+        workers: -1,
+        ..Default::default()
+    });
+    assert!(metric_of(&model).is_err());
+}
+
+#[test]
+fn parallel_trace_replay_accepts_alternate_optimal_witnesses_and_checks_proven_results() {
+    // Build a model with workers=2, two symmetric optima for x + y = 14
+    // (b0=0,b1=1,x=10,y=4 vs b0=1,b1=0,x=4,y=10; ties=["$choice.b0",
+    // "$choice.b1", "x", "y"] uniquely select the first), and an untied
+    // variable `z` (0 <= z <= 10, rest=false), mirroring the single-cut pass's
+    // first solve (assembly.rs). Two parallel runs must agree on the proven
+    // optimum and all tied variables, but may choose different feasible values
+    // for untied `z` (changing both `native.point` and `z` in `Kind::Solve`).
+    let model = trace::Model {
+        variables: vec![
+            "$choice.b0".into(),
+            "$choice.b1".into(),
+            "x".into(),
+            "y".into(),
+            "z".into(),
+        ],
+        rows: vec![
+            trace::Row {
+                terms: term_messages(&[("$choice.b0".into(), 1), ("$choice.b1".into(), 1)]),
+                lower: 1,
+                upper: Some(1),
+                reason: "b0 + b1 == 1".into(),
+                axes: vec![String::new(), String::new()],
+                edges: vec![String::new(), String::new()],
+                ..Default::default()
+            },
+            trace::Row {
+                terms: term_messages(&[("x".into(), 1), ("$choice.b0".into(), 6)]),
+                lower: 10,
+                upper: None,
+                reason: "x + 6 b0 >= 10".into(),
+                axes: vec![String::new(), String::new()],
+                edges: vec![String::new(), String::new()],
+                ..Default::default()
+            },
+            trace::Row {
+                terms: term_messages(&[("y".into(), 1), ("$choice.b1".into(), 6)]),
+                lower: 10,
+                upper: None,
+                reason: "y + 6 b1 >= 10".into(),
+                axes: vec![String::new(), String::new()],
+                edges: vec![String::new(), String::new()],
+                ..Default::default()
+            },
+            trace::Row {
+                terms: term_messages(&[("z".into(), 1)]),
+                lower: 0,
+                upper: Some(10),
+                reason: "0 <= z <= 10".into(),
+                axes: vec![String::new()],
+                edges: vec![String::new()],
+                ..Default::default()
+            },
+        ],
+        grid: 1,
+        choices: vec!["$choice.b0".into(), "$choice.b1".into()],
+        limits: buffa::MessageField::some(trace::Limits {
+            work: 10.0_f64.to_bits(),
+            conflicts: 100_000,
+            budget: 110.0_f64.to_bits(),
+            workers: 2,
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let obj = [("x".into(), 1), ("y".into(), 1)];
+    let ties = [
+        "$choice.b0".into(),
+        "$choice.b1".into(),
+        "x".into(),
+        "y".into(),
+    ];
+    let mut live = metric_of(&model).expect("valid model");
+    let values = live
+        .solve(&obj, None, &ties, false, false, &[], None)
+        .expect("solves");
+    let live_z = values.iter().find(|(n, _)| n == "z").expect("z present").1;
+    let alt_z = if live_z == 7 { 3 } else { 7 };
+
+    let set_vals = |base: &[(String, i64)], edits: &[(&str, i64)]| -> Vec<(String, i64)> {
+        let mut out = base.to_vec();
+        for (name, val) in &mut out {
+            if let Some((_, next)) = edits.iter().find(|(k, _)| k == name) {
+                *val = *next;
+            }
+        }
+        out
+    };
+
+    let alt_values = set_vals(&values, &[("z", alt_z)]);
+    let mut recorded_native = native_message(0, &live.solver.calls[0]);
+    recorded_native.work = 999.0_f64.to_bits();
+    recorded_native.conflicts = 42_424;
+    recorded_native.solves = 99;
+    recorded_native.budget = 12.5_f64.to_bits();
+    recorded_native.point = vec![0xaa; 32];
+
+    let trace_of = |native: trace::Native, solve_event: trace::Solve| trace::Trace {
+        entry: "first".into(),
+        events: vec![
+            trace::Event {
+                kind: Some(Kind::Model(Box::new(model.clone()))),
+                ..Default::default()
+            },
+            trace::Event {
+                kind: Some(Kind::Native(Box::new(native))),
+                ..Default::default()
+            },
+            trace::Event {
+                kind: Some(Kind::Solve(Box::new(solve_event))),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+
+    let solve_of = |vals: &[(String, i64)], rest: bool| trace::Solve {
+        metric: 0,
+        objective: term_messages(&obj),
+        ties: ties.to_vec(),
+        rest,
+        result: Some(solve::Result::Values(Box::new(trace::Terms {
+            terms: term_messages(vals),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+
+    // 1. Alternate feasible optimal witness on untied `z` (with different
+    //    point hash and search counters) must be accepted.
+    let mut tally = Tally::default();
+    replay(
+        "parallel_alt_witness",
+        &trace_of(recorded_native.clone(), solve_of(&alt_values, false)),
+        &mut tally,
+    );
+    assert_eq!(tally.differing, 0);
+
+    // 2. An infeasible value for untied `z` (z = 11 > 10) must be rejected.
+    let infeasible_values = set_vals(&alt_values, &[("z", 11)]);
+    let mut tally = Tally::default();
+    replay(
+        "parallel_infeasible_witness",
+        &trace_of(recorded_native.clone(), solve_of(&infeasible_values, false)),
+        &mut tally,
+    );
+    assert!(tally.differing > 0);
+
+    // 3. Another feasible witness attaining the same optimum (x + y = 14) but
+    //    violating the tie-break order (b0=1, b1=0, x=4, y=10) must be
+    //    rejected.
+    let wrong_tie_same_opt = set_vals(
+        &values,
+        &[("$choice.b0", 1), ("$choice.b1", 0), ("x", 4), ("y", 10)],
+    );
+    let mut tally = Tally::default();
+    replay(
+        "parallel_wrong_tie_same_opt",
+        &trace_of(
+            recorded_native.clone(),
+            solve_of(&wrong_tie_same_opt, false),
+        ),
+        &mut tally,
+    );
+    assert!(tally.differing > 0);
+
+    // 4. A feasible suboptimal witness (x=11, y=4 -> 15 != 14) must be
+    //    rejected.
+    let suboptimal = set_vals(&values, &[("x", 11)]);
+    let mut tally = Tally::default();
+    replay(
+        "parallel_suboptimal",
+        &trace_of(recorded_native.clone(), solve_of(&suboptimal, false)),
+        &mut tally,
+    );
+    assert!(tally.differing > 0);
+
+    // 5. Perturbing the proven optima on the native call must be rejected.
+    let mut wrong_native = recorded_native;
+    wrong_native.optima = vec![9999];
+    let mut tally = Tally::default();
+    replay(
+        "parallel_wrong_optima",
+        &trace_of(wrong_native, solve_of(&values, false)),
+        &mut tally,
+    );
+    assert!(tally.differing > 0);
+
+    // 6. When `rest = true`, `z` IS tied (minimum 0), so an alternate `z`
+    //    must be rejected.
+    let mut live_rest = metric_of(&model).expect("valid model");
+    let rest_values = live_rest
+        .solve(&obj, None, &ties, true, false, &[], None)
+        .expect("solves");
+    let rest_native = native_message(0, &live_rest.solver.calls[0]);
+    let wrong_rest = set_vals(&rest_values, &[("z", 7)]);
+    let mut tally = Tally::default();
+    replay(
+        "parallel_wrong_rest_tie",
+        &trace_of(rest_native, solve_of(&wrong_rest, true)),
+        &mut tally,
+    );
+    assert!(tally.differing > 0);
+
+    // 7. An untied objective variable past half the solver box (which the
+    //    native solver would classify as UNANCHORED) must be rejected even
+    //    when rows hold and the objective sum matches. With `x >= 0`, `-y >= 0`,
+    //    `x + y >= 0` and no binaries, CP-SAT deterministically solves to
+    //    (0, 0) while `limits.workers = 2` exercises the parallel replay path
+    //    and both (10, -10) and (BOX, -BOX) are feasible optimal witnesses.
+    let unanchored_model = trace::Model {
+        variables: vec!["x".into(), "y".into()],
+        rows: vec![
+            trace::Row {
+                terms: term_messages(&[("x".into(), 1)]),
+                lower: 0,
+                upper: None,
+                reason: "x >= 0".into(),
+                axes: vec![String::new()],
+                edges: vec![String::new()],
+                ..Default::default()
+            },
+            trace::Row {
+                terms: term_messages(&[("y".into(), -1)]),
+                lower: 0,
+                upper: None,
+                reason: "y <= 0".into(),
+                axes: vec![String::new()],
+                edges: vec![String::new()],
+                ..Default::default()
+            },
+            trace::Row {
+                terms: term_messages(&[("x".into(), 1), ("y".into(), 1)]),
+                lower: 0,
+                upper: None,
+                reason: "x + y >= 0".into(),
+                axes: vec![String::new(), String::new()],
+                edges: vec![String::new(), String::new()],
+                ..Default::default()
+            },
+        ],
+        grid: 1,
+        limits: buffa::MessageField::some(trace::Limits {
+            work: 10.0_f64.to_bits(),
+            conflicts: 100_000,
+            budget: 110.0_f64.to_bits(),
+            workers: 2,
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut live_u = metric_of(&unanchored_model).expect("valid model");
+    let u_values = live_u
+        .solve(
+            &[("x".into(), 1), ("y".into(), 1)],
+            None,
+            &[],
+            false,
+            false,
+            &[],
+            None,
+        )
+        .expect("solves");
+    let u_native = native_message(0, &live_u.solver.calls[0]);
+    let u_trace = |vals: Vec<(String, i64)>| trace::Trace {
+        entry: "first".into(),
+        events: vec![
+            trace::Event {
+                kind: Some(Kind::Model(Box::new(unanchored_model.clone()))),
+                ..Default::default()
+            },
+            trace::Event {
+                kind: Some(Kind::Native(Box::new(u_native.clone()))),
+                ..Default::default()
+            },
+            trace::Event {
+                kind: Some(Kind::Solve(Box::new(trace::Solve {
+                    metric: 0,
+                    objective: term_messages(&[("x".into(), 1), ("y".into(), 1)]),
+                    rest: false,
+                    result: Some(solve::Result::Values(Box::new(trace::Terms {
+                        terms: term_messages(&vals),
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    // An anchored alternate optimal witness (10, -10) is accepted...
+    let anchored_alt = set_vals(&u_values, &[("x", 10), ("y", -10)]);
+    let mut tally = Tally::default();
+    replay(
+        "parallel_anchored_obj_alt",
+        &u_trace(anchored_alt),
+        &mut tally,
+    );
+    assert_eq!(tally.differing, 0);
+    // ...while (BOX, -BOX), which crosses half the box, must be rejected.
+    let unanchored_alt = set_vals(&u_values, &[("x", cpsat::BOX), ("y", -cpsat::BOX)]);
+    let mut tally = Tally::default();
+    replay(
+        "parallel_unanchored_obj_alt",
+        &u_trace(unanchored_alt),
+        &mut tally,
+    );
+    assert!(tally.differing > 0);
 }

@@ -33,12 +33,27 @@ fn written<M: Message>(variable: &str) -> (M, Vec<u8>) {
 
 #[test]
 fn the_limits_are_written_each_in_its_field() {
-    // Three values, each its own, so that two written in each other's
-    // fields show.
-    let message = limits_message(20.0, 200_000, 220.0);
+    // Each value its own, so that two written in each other's fields show;
+    // one worker is left unset (0), more than one written.
+    let message = limits_message(20.0, 200_000, 220.0, 1);
     assert_eq!(
-        (message.work, message.conflicts, message.budget),
-        (20.0, 200_000, 220.0)
+        (
+            message.work,
+            message.conflicts,
+            message.budget,
+            message.workers
+        ),
+        (20.0, 200_000, 220.0, 0)
+    );
+    let parallel = limits_message(20.0, 200_000, 220.0, 4);
+    assert_eq!(
+        (
+            parallel.work,
+            parallel.conflicts,
+            parallel.budget,
+            parallel.workers
+        ),
+        (20.0, 200_000, 220.0, 4)
     );
 }
 

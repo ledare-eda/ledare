@@ -21,6 +21,8 @@ static_assert(static_cast<int>(Outcome::kInfeasible) == kLedareCpsatInfeasible);
 static_assert(static_cast<int>(Outcome::kUnanchored) == kLedareCpsatUnanchored);
 static_assert(static_cast<int>(Outcome::kWorkLimit) == kLedareCpsatWorkLimit);
 static_assert(static_cast<int>(Outcome::kBudget) == kLedareCpsatBudget);
+static_assert(static_cast<int>(Outcome::kConflictLimit) ==
+              kLedareCpsatConflictLimit);
 
 // The messages of a call whose C++ raised an exception, of static storage, so
 // that answering with one allocates nothing.
@@ -52,7 +54,9 @@ LedareCpsatInt32s ViewOf(const std::vector<int32_t>& values) {
 }
 
 SolveLimits LimitsOf(LedareCpsatSolveLimits limits) {
-  return SolveLimits{.work = limits.work, .conflicts = limits.conflicts};
+  return SolveLimits{.work = limits.work,
+                     .conflicts = limits.conflicts,
+                     .workers = limits.workers};
 }
 
 Rows RowsOf(const LedareCpsatRows& rows) {
@@ -133,6 +137,7 @@ LedareCpsatConstants LedareCpsatConstantsOf() {
       .no_upper = ::ledare::routing::kNoUpper,
       .work_limit = ::ledare::routing::kWorkLimit,
       .conflict_limit = ::ledare::routing::kConflictLimit,
+      .workers = ::ledare::routing::kWorkers,
   };
 }
 
@@ -221,7 +226,9 @@ int32_t LedareCpsatSolveParametersOf(double budget, double spent,
     const std::optional<routing::SolveLimits> found =
         routing::SolveParametersOf(budget, spent, routing::LimitsOf(limits));
     if (!found.has_value()) return 0;
-    *parameters = {.work = found->work, .conflicts = found->conflicts};
+    *parameters = {.work = found->work,
+                   .conflicts = found->conflicts,
+                   .workers = found->workers};
     return 1;
   } catch (...) {
     return -1;

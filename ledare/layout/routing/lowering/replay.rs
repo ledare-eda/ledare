@@ -10,10 +10,19 @@
 //! compares field by field, but a conflict's message, which the metric
 //! leaves to the caller's side to render from its fields (metric.py's
 //! `Conflict.describe`); a native call that failed compares its arguments
-//! and the solver's message alone, as a fault has no result. It prints each
+//! and the solver's message alone, as a fault has no result. For a metric
+//! whose limits ask for more than one CP-SAT worker (`workers > 1`),
+//! portfolio synchronization can vary deterministic work, conflicts, solves,
+//! subsequent budgets and untied variables' values across alternate optimal
+//! witnesses from run to run, so replay checks each native call's
+//! deterministic fields (entry, arrays, outcome, level, objective, optima and
+//! rows, plus point for single-worker calls) and verifies for each `solve`
+//! that both witnesses are feasible, attain the same optimum on every
+//! objective level, and match on every tied variable. It prints each
 //! difference, at most three a trace, and a summary, and exits 1 where any
 //! event differs.
 
+use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -156,6 +165,7 @@ fn outcome_name(outcome: cpsat::Outcome) -> &'static str {
         cpsat::Outcome::Unanchored => "UNANCHORED",
         cpsat::Outcome::WorkLimit => "WORK_LIMIT",
         cpsat::Outcome::Budget => "BUDGET",
+        cpsat::Outcome::ConflictLimit => "CONFLICT_LIMIT",
     }
 }
 
@@ -184,22 +194,174 @@ fn native_message(place: u32, call: &Call) -> trace::Native {
 }
 
 /// `native` as it compares: a call that failed by its arguments and the
-/// solver's message alone.
-fn comparable(native: &trace::Native) -> trace::Native {
-    if native.error.is_empty() {
-        return native.clone();
+/// solver's message alone; under `parallel` (`workers > 1`), without the
+/// portfolio-dependent search counters (`budget`, `work`, `conflicts`,
+/// `solves`) and, for `solve`, without the full-vector point hash (`point`),
+/// which may vary on untied variables across alternate optimal witnesses.
+fn comparable(native: &trace::Native, parallel: bool) -> trace::Native {
+    if !native.error.is_empty() {
+        return trace::Native {
+            metric: native.metric,
+            entry: native.entry.clone(),
+            arrays: native.arrays.clone(),
+            budget: if parallel { 0 } else { native.budget },
+            error: native.error.clone(),
+            ..Default::default()
+        };
     }
-    trace::Native {
-        metric: native.metric,
-        entry: native.entry.clone(),
-        arrays: native.arrays.clone(),
-        budget: native.budget,
-        error: native.error.clone(),
-        ..Default::default()
+    let mut kept = native.clone();
+    if parallel {
+        kept.budget = 0;
+        kept.work = 0;
+        kept.conflicts = 0;
+        kept.solves = 0;
+        if kept.entry == "solve" {
+            kept.point.clear();
+        }
     }
+    kept
 }
 
-fn metric_of(model: &trace::Model) -> Metric {
+/// Whether `at`, a value for every name in `metric.names`, satisfies every
+/// column bound and every row of `metric`.
+fn feasible(metric: &Metric, at: &HashMap<&str, i64>) -> bool {
+    for name in &metric.names {
+        let Some(&value) = at.get(name.as_str()) else {
+            return false;
+        };
+        let (lo, hi) = if metric::binary(name) {
+            (0, 1)
+        } else {
+            (-cpsat::BOX, cpsat::BOX)
+        };
+        if value < lo || value > hi {
+            return false;
+        }
+    }
+    for row in &metric.rows {
+        let mut total: i128 = 0;
+        for (name, coeff) in &row.terms {
+            let Some(&value) = at.get(name.as_str()) else {
+                return false;
+            };
+            total += i128::from(*coeff) * i128::from(value);
+        }
+        if total < i128::from(row.lower) {
+            return false;
+        }
+        if row.upper.is_some_and(|upper| total > i128::from(upper)) {
+            return false;
+        }
+    }
+    true
+}
+
+/// Exact linear-expression value of `terms` at `at`, in 128 bits.
+fn evaluate(terms: &[trace::Term], at: &HashMap<&str, i64>) -> Option<i128> {
+    let mut total: i128 = 0;
+    for t in terms {
+        if !t.wide.is_empty() {
+            return None;
+        }
+        total += i128::from(t.coefficient) * i128::from(*at.get(t.variable.as_str())?);
+    }
+    Some(total)
+}
+
+/// Whether a replayed `Solve` matches `recorded` under multi-worker CP-SAT
+/// (`workers > 1`): failures must match identically, while optimal witnesses
+/// must carry the metric's variable list, satisfy every row and column bound,
+/// attain the exact same optimum on every lead objective (`levels`,
+/// `objective`, `extent`, `preference`), and match on every tied variable
+/// (`ties`, and every non-choice variable when `rest` is true), allowing
+/// alternate feasible optimal values on untied variables.
+fn solve_matches_parallel(
+    metric: &Metric,
+    recorded: &trace::Solve,
+    computed: &trace::Solve,
+) -> bool {
+    let (Some(solve::Result::Values(rec)), Some(solve::Result::Values(comp))) =
+        (&recorded.result, &computed.result)
+    else {
+        return computed == recorded;
+    };
+    if rec.terms.len() != metric.names.len() || comp.terms.len() != metric.names.len() {
+        return false;
+    }
+    let mut rec_at: HashMap<&str, i64> = HashMap::with_capacity(metric.names.len());
+    let mut comp_at: HashMap<&str, i64> = HashMap::with_capacity(metric.names.len());
+    for ((name, r), c) in metric.names.iter().zip(&rec.terms).zip(&comp.terms) {
+        if r.variable != *name || c.variable != *name || !r.wide.is_empty() || !c.wide.is_empty() {
+            return false;
+        }
+        rec_at.insert(name.as_str(), r.coefficient);
+        comp_at.insert(name.as_str(), c.coefficient);
+    }
+    if !feasible(metric, &rec_at) || !feasible(metric, &comp_at) {
+        return false;
+    }
+    let half = cpsat::BOX / 2;
+    let same_objective = |terms: &[trace::Term]| -> bool {
+        let anchored = terms.iter().filter(|t| t.coefficient != 0).all(|t| {
+            metric::binary(&t.variable)
+                || (rec_at
+                    .get(t.variable.as_str())
+                    .is_some_and(|v| (-half..=half).contains(v))
+                    && comp_at
+                        .get(t.variable.as_str())
+                        .is_some_and(|v| (-half..=half).contains(v)))
+        });
+        anchored
+            && match (evaluate(terms, &rec_at), evaluate(terms, &comp_at)) {
+                (Some(r), Some(c)) => r == c,
+                _ => false,
+            }
+    };
+    for level in &recorded.levels {
+        if !level.terms.is_empty() && !same_objective(&level.terms) {
+            return false;
+        }
+    }
+    if !same_objective(&recorded.objective) {
+        return false;
+    }
+    if recorded
+        .extent
+        .as_option()
+        .is_some_and(|e| !e.terms.is_empty() && !same_objective(&e.terms))
+    {
+        return false;
+    }
+    if recorded
+        .preference
+        .as_option()
+        .is_some_and(|p| !p.terms.is_empty() && !same_objective(&p.terms))
+    {
+        return false;
+    }
+    let names: BTreeSet<&str> = metric.names.iter().map(String::as_str).collect();
+    for tie in &recorded.ties {
+        if tie != "$zero"
+            && names.contains(tie.as_str())
+            && rec_at[tie.as_str()] != comp_at[tie.as_str()]
+        {
+            return false;
+        }
+    }
+    if recorded.rest {
+        for name in &names {
+            if *name != "$zero"
+                && !metric.choices.contains(*name)
+                && rec_at[*name] != comp_at[*name]
+            {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+fn metric_of(model: &trace::Model) -> Result<Metric, String> {
     let mut built = IntegerMetric::new(
         &model.variables,
         model.rows.iter().map(row_of).collect(),
@@ -221,13 +383,21 @@ fn metric_of(model: &trace::Model) -> Metric {
     // The limits that it was held to, the request's; a build's where the
     // trace holds none, as one written before a model held them.
     if let Some(limits) = model.limits.as_option() {
+        if limits.workers < 0 {
+            return Err(format!("limits.workers: {} is negative", limits.workers));
+        }
         built.limits = Limits {
             work: f64::from_bits(limits.work),
             conflicts: limits.conflicts,
             budget: f64::from_bits(limits.budget),
+            workers: if limits.workers > 0 {
+                limits.workers
+            } else {
+                cpsat::WORKERS
+            },
         };
     }
-    built
+    Ok(built)
 }
 
 #[derive(Default)]
@@ -353,7 +523,13 @@ fn replay(name: &str, given: &trace::Trace, tally: &mut Tally) {
         match kind {
             Kind::Model(model) => {
                 tally.models += 1;
-                let built = metric_of(model);
+                let built = match metric_of(model) {
+                    Ok(built) => built,
+                    Err(why) => {
+                        differ(format!("event {i}: invalid model: {why}"), tally);
+                        continue;
+                    }
+                };
                 // Each row's axes and edges, as the trace holds them,
                 // against those that the row derives from its terms
                 // (`Row::axes`, `Row::edges`).
@@ -374,7 +550,7 @@ fn replay(name: &str, given: &trace::Trace, tally: &mut Tally) {
                 }
                 metrics.push(built);
             }
-            Kind::Native(native) => natives.push(comparable(native)),
+            Kind::Native(native) => natives.push((**native).clone()),
             Kind::Solve(_) | Kind::Minimum(_) | Kind::Anchored(_) | Kind::Conflict(_) => {
                 tally.calls += 1;
                 let place = place_of(kind);
@@ -385,25 +561,34 @@ fn replay(name: &str, given: &trace::Trace, tally: &mut Tally) {
                     );
                     continue;
                 };
+                let parallel = metric.limits.workers > 1;
                 metric.solver.calls.clear();
                 let computed = replayed(metric, kind);
+                let recorded_natives: Vec<trace::Native> =
+                    natives.iter().map(|n| comparable(n, parallel)).collect();
                 let called: Vec<trace::Native> = metric
                     .solver
                     .calls
                     .iter()
-                    .map(|c| comparable(&native_message(place, c)))
+                    .map(|c| comparable(&native_message(place, c), parallel))
                     .collect();
-                tally.natives += natives.len();
-                if called != natives {
+                tally.natives += recorded_natives.len();
+                if called != recorded_natives {
                     differ(
                         format!(
-                            "event {i}: its native calls differ\n  recorded: {natives:?}\n  computed: \
-                             {called:?}"
+                            "event {i}: its native calls differ\n  recorded: \
+                             {recorded_natives:?}\n  computed: {called:?}"
                         ),
                         tally,
                     );
                 }
-                if &computed != kind {
+                let matches = match (parallel, kind, &computed) {
+                    (true, Kind::Solve(rec), Kind::Solve(comp)) => {
+                        solve_matches_parallel(metric, rec, comp)
+                    }
+                    _ => &computed == kind,
+                };
+                if !matches {
                     differ(
                         format!(
                             "event {i} differs\n  recorded: {kind:?}\n  computed: {computed:?}"

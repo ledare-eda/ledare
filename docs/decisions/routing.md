@@ -3341,56 +3341,57 @@ many size variants selects a larger Bazel test size and shards
 (`layout_golden_test`'s `size` and `shard_count`, as `framework_tests`' do); the
 blocks' goldens, of their parameters only, are small.
 
-The three are one value, `Limits` (metric.rs), which the program `lower` takes
-from its flags, `--work-limit`, `--conflict-limit` and `--budget`, a build's
-where they are left out, and hands its entries (the crate `passes`), whose
-solver, the request's (traces.rs's `Recorder`), gives it to each metric as it is
-built, of every pass and of the room, and each metric each of its calls of
-CP-SAT (cpsat.h's `SolveLimits`). A build always solves at a build's limits, and
-the build enforces it: nothing that block code can import gives the program a
-flag. routing/lowered.py hands each request to the program through `result_of`,
-which gives none, or through a runner that its caller gives (`lower_with`),
-which block code, held by the purity test to running no process, can't make give
-flags; no function there takes limits. The one runner that gives them is
-tool_limits.py's, whose Bazel target (`//ledare/layout/routing:tool_limits`) and
-whose source file itself (`exports_files`, as a source that a package uses is
-otherwise visible everywhere, and another library could take it in its own
-`srcs`) are visible to framework_tests alone, so that the build refuses a
-dependency of a block's on either when it is analysed, and framework_tests'
-`tool_limits_visibility_test` holds that of both by Bazel's own query of
-visibility. The tool that raises them is the search for a better track order
-("The search for a better track order proposes, ..."), for its freed draws
-alone, as a freed lowering may need more than a strict one
-(`stick_search --limits`, which it hands its draw, `stick_draw_report --limits`,
-through the harness's `stick_layouts.draw`), whose report records them
-(`DrawReport.limits`). Every result names its limits (lowering.proto's
-`Result.limits`), which the caller's side surfaces on what it gives
-(`DrawnGraph.limits`, of the solve and not of what it drew, so no part of the
-drawing to compare) and raises (`lowered.limits_of`), every error made of a
-failure, a copy of a conflict's or a picture's in its place, naming them as the
-failure did (`named_like`), and so does every metric's trace (trace.proto's
-`Model.limits`), which the replay builds it again at, so that a tool's solve is
-never taken for a build's. A failure names the limit that it met at its value: a
-solve's work limit, a solve's conflict limit where the stopped solve took as
-many conflicts, or the budget, each the shortest decimal that reads back as it
-(10 and 110 at a build's). It names too what spent the work, so that a designer
-knows which choices to state and a tool which limit to raise: the pass whose
-metric met it, the level or the query whose solve met a solve's limit, and the
-calls of CP-SAT of the metric's chain (`Constraints::settle` carries it from one
-metric to the next), by their kind, solves, clearance queries, points within
-half the box and conflicts' narrowings, each with how many called it and the
-units that they took, the stopped call's among them (lowering.proto's
-`WorkLimit`, `Pass` and `Spent`; "A lowering's failure holds as records ...");
-and, where the pass's solve or its proof met it, what the pass left its solve to
-choose, by the graph's names (`OpenChoices`), which says which choices to state.
-The metric adds up its calls' work by kind as it adds up its work (the crate
-`work`), and the entry names the pass, which the metric doesn't know: a room's
-request's builds and solves are the room's, whichever pass they make again. A
-limit below a build's is a limit as well, a quicker answer that proves less, as
-a limit is a guard: a tool may ask for one, and its result says so. A flag's
-value that isn't a limit (a work limit or budget that isn't a positive, finite
-double, a conflict limit that isn't a whole number from 1 to 2^63 - 1) is a
-wrong command line, exit 2.
+The limits are one value, `Limits` (metric.rs), which the program `lower` takes
+from its flags, `--work-limit`, `--conflict-limit`, `--budget` and `--workers`,
+a build's where they are left out, and hands its entries (the crate `passes`),
+whose solver, the request's (traces.rs's `Recorder`), gives it to each metric as
+it is built, of every pass and of the room, and each metric each of its calls of
+CP-SAT (cpsat.h's `SolveLimits`). A build always solves at a build's limits (10
+units, 100,000 conflicts, 110 budget, 1 worker), and the build enforces it:
+nothing that block code can import gives the program a flag. routing/lowered.py
+hands each request to the program through `result_of`, which gives none, or
+through a runner that its caller gives (`lower_with`), which block code, held by
+the purity test to running no process, can't make give flags; no function there
+takes limits. The one runner that gives them is tool_limits.py's, whose Bazel
+target (`//ledare/layout/routing:tool_limits`) and whose source file itself
+(`exports_files`, as a source that a package uses is otherwise visible
+everywhere, and another library could take it in its own `srcs`) are visible to
+framework_tests alone, so that the build refuses a dependency of a block's on
+either when it is analysed, and framework_tests' `tool_limits_visibility_test`
+holds that of both by Bazel's own query of visibility. The tool that raises them
+is the search for a better track order ("The search for a better track order
+proposes, ..."), for its freed draws alone, as a freed lowering may need more
+work and benefits from parallel branching solves (`stick_search --limits` and
+`--workers`, handed to `stick_draw_report`, through the harness's
+`stick_layouts.draw`), whose report records them (`DrawReport.limits`). Every
+result names its limits (lowering.proto's `Result.limits`), which the caller's
+side surfaces on what it gives (`DrawnGraph.limits`, of the solve and not of
+what it drew, so no part of the drawing to compare) and raises
+(`lowered.limits_of`), every error made of a failure, a copy of a conflict's or
+a picture's in its place, naming them as the failure did (`named_like`), and so
+does every metric's trace (trace.proto's `Model.limits`), which the replay
+builds it again at, so that a tool's solve is never taken for a build's. A
+failure names the limit that it met at its value: a solve's work limit, a
+solve's conflict limit where the stopped solve took as many conflicts, or the
+budget, each the shortest decimal that reads back as it (10 and 110 at a
+build's). It names too what spent the work, so that a designer knows which
+choices to state and a tool which limit to raise: the pass whose metric met it,
+the level or the query whose solve met a solve's limit, and the calls of CP-SAT
+of the metric's chain (`Constraints::settle` carries it from one metric to the
+next), by their kind, solves, clearance queries, points within half the box and
+conflicts' narrowings, each with how many called it and the units that they
+took, the stopped call's among them (lowering.proto's `WorkLimit`, `Pass` and
+`Spent`; "A lowering's failure holds as records ..."); and, where the pass's
+solve or its proof met it, what the pass left its solve to choose, by the
+graph's names (`OpenChoices`), which says which choices to state. The metric
+adds up its calls' work by kind as it adds up its work (the crate `work`), and
+the entry names the pass, which the metric doesn't know: a room's request's
+builds and solves are the room's, whichever pass they make again. A limit below
+a build's is a limit as well, a quicker answer that proves less, as a limit is a
+guard: a tool may ask for one, and its result says so. A flag's value that isn't
+valid (a work limit or budget that isn't a positive, finite double, a conflict
+limit that isn't a whole number from 1 to 2^63 - 1, or a worker count that isn't
+a whole number from 1 to 2^31 - 1) is a wrong command line, exit 2.
 
 *Rejected:* budgets of CPU or wall-clock time (above); a limit set as a target,
 at the most that a layout needs (the next layout to need more would fail where
@@ -3419,96 +3420,146 @@ proof's hundreds of queries, where a count and a sum say which kind spent it).
 **The metric solve runs CP-SAT, OR-Tools' solver, at a pinned commit of its
 main, behind a native boundary: C++ builds each model from arrays that the
 lowering's Rust hands over, and runs a solve's levels, and a conflict's
-narrowing, in one call each, every solve on one worker with presolve but without
-its dual reductions, each after the first from the point before it, over a box
-that every drawing lies in; an optimum counts only where its bound proves it
-exactly, and every point is checked in exact integers.** Every solve and
-clearance query of `IntegerMetric`, and the narrowing of a conflict, go to it
-(the crate `cpsat`, over cpsat_c.h's C ABI), from the lowering's Rust. HiGHS,
-which it replaced, gave wrong answers that Ledare kept adding rules around: 1.8
-to 1.10's presolve called feasible rows infeasible, 1.12 to 1.15.1's called
-worse points optimal, and 1.11.0, the pin, given an exactly feasible start,
-could stop at the root calling the start optimal, 7.8 % worse than the optimum
-(lowering step 3), which no option fixed. On the 11,155 metric solves that step
-3 exported from the ten layouts that step 1 profiled, CP-SAT gives every verdict
-and optimum that HiGHS recorded, the three faults' true optima, and the same
-point and work in every run; it took 96.9 s of CPU on the solves with binaries,
-where HiGHS took 315.4 s, its worst 98.8 s, and 20.5 s on those without, where
-HiGHS took 15.6 s. On every integer solve of main's 59 block layouts (17,885),
-its verdicts and optima were HiGHS's, so no golden moved. The boundary is native
-as CP-SAT's Python API, measured while the lowering was Python, built the models
-row by row, at about 1 µs a nonzero: 209.8 and 88.5 s on the same solves. The
-crate `metric` hands over the rows in compressed sparse rows, their bounds, the
-objectives, the ties and the columns that others determine, through the crate
-`cpsat` and cpsat_c.h's C ABI, whose calls catch every exception of the C++, so
-that none unwinds into Rust; C++ builds each `CpModelProto`, runs the levels,
-each objective's optimum then held and each tie at its least but where the rows
-settle it (cpsat.cc's `Settled`, "The metric solve breaks its ties in the
-graph's order"), and returns the point, the optima and the work. Every solve and
-every clearance query ranges over one box: each variable without bounds of its
-own, all but the binaries, stands within ±2^31 grid units, 2.1 m at 1 nm. So
-every point that a solve returns lies in the box, and with it every drawing,
-which is such a point: a minimum over the feasible points in the box is no more
-than any drawing holds, and a clearance proved over the box holds for every
-drawing, even where the box binds a variable that isn't a coordinate, as the
-drawn point is in the box too. A minimum is the box's, with no verdict of
-unbounded, and it bounds every drawing because every drawing lies in the box,
-whatever its sign: a clearance that it proves holds, and one that it doesn't
-fails, which an order then has to hold. It needn't be near the box's edge: where
-the box binds a variable through another, the minimum is anywhere, as x - t =
-50000 with y = 75000 t gives x's at 21,367, where y reaches the edge, a bound
-all the same. In the exported solves, the four clearances that HiGHS called
-unbounded have minima near the edge, -2,147,482,469 grid units, which fail them.
-A solve whose result, a tie or a variable of an objective, lies beyond half the
-box is a fault of the model, `Unanchored`, naming the variables, as no
-coordinate of a layout comes near it (they are under 10^7 grid units); where the
-other variables of a solve that breaks only some ties stand is no result, and
-CP-SAT leaves those that nothing holds at the box's edge. An optimum counts only
-where CP-SAT's integer bound equals it exactly, with no gap allowed, compared in
-128-bit integers, as 2^56 and 2^56 + 1 are one double. Infeasible raises
-`ConstraintError` for the first solve, whose conflict the narrowing finds, and
-is the solver's fault (`LayoutError`, naming the level) for every solve after
-it, whose rows the point before met, and for a clearance query; a solve from a
-point can't end above it. Presolve is on, the path on which CP-SAT is mostly
-run: without it, CP-SAT stalls on trivially feasible models that a narrowing's
-trials can be, `x0 - x1 >= 118` and `x0 + x1 = 0` among five free columns,
-trying `x0`'s values one conflict at a time while its deterministic time hardly
-advances (77,674 conflicts in 10 s, 0.042 units; 9.15 too:
-third_party/ortools/README.md), which presolve's affine relations solve at once.
-Its dual reductions are off (`keep_all_feasible_solutions_in_presolve`): their
-rounds ran to CP-SAT's cap of 1,000 on first solves, narrowing free columns from
-the box a step at a time, and #5552's wrong optimum was theirs. So the exported
-solves took 96.9 and 20.5 s, against 103.6 and 32.6 s with dual reductions and
-72.3 and 17.5 s without presolve, a cost small against the layouts' own time
-(step 1's ten drew alike), and the most that one took was 1.574 deterministic
-units and 216 conflicts. The pin is a commit of main after 9.15 that holds the
-fixes of those answers (google/or-tools#5552, #5293 and #5564), of others in
-cuts and the LP, and of level-zero propagation that crept across the box until
-it ran out of memory; //third_party/ortools patches it, a test of its own holds
-the issues' reproducers and the creep's, and it moves to v10.0's tag once there
-is one (pdks_and_tools.md, "OR-Tools' CP-SAT is built from source by Bazel,
-..."). The solver's faults are caught by the exact check of every point, in C++
-and again in the crate `metric`, and by `cpsat_rust_test`, which solves 64 of
-the exported solves, a few of each layout's and kind's and the three faults, as
-recorded. CP-SAT turns on random permutations where it finds itself in a unit
-test and the parameters leave them unset, so they are set off, and its handler
-of SIGINT is off, so that a timeout stops the process. *Rejected:* HiGHS at any
-version (each has the faults above); two solvers, HiGHS, or OR-Tools' GLOP, for
-linear programs and CP-SAT for the rest (two sets of faults and code paths,
-where the narrowing needs no duals: "An infeasible lowering reports a conflict,
-..."); CP-SAT through its Python API (above); a released 9.15 (#5552 and #5293
-are wrong optima, and #5564's wrong INFEASIBLE comes from the linear and
-at-most-one presolve, the structure of the open choices' solves); presolve off,
-as at first, for the speed above and as all three of 9.15's wrong answers were
-in presolve (the stall above, and a clock that doesn't count it, on a path that
-CP-SAT is less often run on); presolve with its dual reductions (their rounds
-above; the corpus's solves took longer in all with them);
-`exploit_integer_lp_solution` off, rather than the patch of the fault that it
-had (lp_solution_assumptions.patch: the fault fixed where it is, rather than a
-feature turned off); a solver in Rust (its work, and so the limits' outcomes,
-would differ: proposals/done/lowering_in_rust.md, "Not chosen"); the solver's
-own choice among optima as a result (the tie-breaks make every coordinate's
-value unique, whatever path the solver takes).
+narrowing, in one call each, on one worker in builds (and optionally several
+workers in designer tools for `Solve`'s lead objectives and binary tie runs with
+open binaries), with presolve but without its dual reductions, with
+`use_objective_lb_search` on single-worker solves and a prepended
+`objective_lb_search_max_lp` worker in multi-worker portfolios, each after the
+first from the point before it, over a box that every drawing lies in; an
+optimum counts only where its bound proves it exactly, and every point is
+checked in exact integers.** Every solve and clearance query of `IntegerMetric`,
+and the narrowing of a conflict, go to it (the crate `cpsat`, over cpsat_c.h's C
+ABI), from the lowering's Rust. HiGHS, which it replaced, gave wrong answers
+that Ledare kept adding rules around: 1.8 to 1.10's presolve called feasible
+rows infeasible, 1.12 to 1.15.1's called worse points optimal, and 1.11.0, the
+pin, given an exactly feasible start, could stop at the root calling the start
+optimal, 7.8 % worse than the optimum (lowering step 3), which no option fixed.
+On the 11,155 metric solves that step 3 exported from the ten layouts that step
+1 profiled, CP-SAT gives every verdict and optimum that HiGHS recorded, the
+three faults' true optima, and the same point and work in every run; it took
+96.9 s of CPU on the solves with binaries, where HiGHS took 315.4 s, its worst
+98.8 s, and 20.5 s on those without, where HiGHS took 15.6 s. On every integer
+solve of main's 59 block layouts (17,885), its verdicts and optima were HiGHS's,
+so no golden moved. The boundary is native as CP-SAT's Python API, measured
+while the lowering was Python, built the models row by row, at about 1 µs a
+nonzero: 209.8 and 88.5 s on the same solves. The crate `metric` hands over the
+rows in compressed sparse rows, their bounds, the objectives, the ties and the
+columns that others determine, through the crate `cpsat` and cpsat_c.h's C ABI,
+whose calls catch every exception of the C++, so that none unwinds into Rust;
+C++ builds each `CpModelProto`, runs the levels, each objective's optimum then
+held and each tie at its least but where the rows settle it (cpsat.cc's
+`Settled`, "The metric solve breaks its ties in the graph's order"), and returns
+the point, the optima and the work. Every solve and every clearance query ranges
+over one box: each variable without bounds of its own, all but the binaries,
+stands within ±2^31 grid units, 2.1 m at 1 nm. So every point that a solve
+returns lies in the box, and with it every drawing, which is such a point: a
+minimum over the feasible points in the box is no more than any drawing holds,
+and a clearance proved over the box holds for every drawing, even where the box
+binds a variable that isn't a coordinate, as the drawn point is in the box too.
+A minimum is the box's, with no verdict of unbounded, and it bounds every
+drawing because every drawing lies in the box, whatever its sign: a clearance
+that it proves holds, and one that it doesn't fails, which an order then has to
+hold. It needn't be near the box's edge: where the box binds a variable through
+another, the minimum is anywhere, as x - t = 50000 with y = 75000 t gives x's at
+21,367, where y reaches the edge, a bound all the same. In the exported solves,
+the four clearances that HiGHS called unbounded have minima near the edge,
+-2,147,482,469 grid units, which fail them. A solve whose result, a tie or a
+variable of an objective, lies beyond half the box is a fault of the model,
+`Unanchored`, naming the variables, as no coordinate of a layout comes near it
+(they are under 10^7 grid units); where the other variables of a solve that
+breaks only some ties stand is no result, and CP-SAT leaves those that nothing
+holds at the box's edge. An optimum counts only where CP-SAT's integer bound
+equals it exactly, with no gap allowed, compared in 128-bit integers, as 2^56
+and 2^56 + 1 are one double. Infeasible raises `ConstraintError` for the first
+solve, whose conflict the narrowing finds, and is the solver's fault
+(`LayoutError`, naming the level) for every solve after it, whose rows the point
+before met, and for a clearance query; a solve from a point can't end above it.
+Presolve is on, the path on which CP-SAT is mostly run: without it, CP-SAT
+stalls on trivially feasible models that a narrowing's trials can be,
+`x0 - x1 >= 118` and `x0 + x1 = 0` among five free columns, trying `x0`'s values
+one conflict at a time while its deterministic time hardly advances (77,674
+conflicts in 10 s, 0.042 units; 9.15 too: third_party/ortools/README.md), which
+presolve's affine relations solve at once. Its dual reductions are off
+(`keep_all_feasible_solutions_in_presolve`): their rounds ran to CP-SAT's cap of
+1,000 on first solves, narrowing free columns from the box a step at a time, and
+#5552's wrong optimum was theirs. So the exported solves took 96.9 and 20.5 s,
+against 103.6 and 32.6 s with dual reductions and 72.3 and 17.5 s without
+presolve, a cost small against the layouts' own time (step 1's ten drew alike),
+and the most that one took was 1.574 deterministic units and 216 conflicts. The
+pin is a commit of main after 9.15 that holds the fixes of those answers
+(google/or-tools#5552, #5293 and #5564), of others in cuts and the LP, and of
+level-zero propagation that crept across the box until it ran out of memory;
+//third_party/ortools patches it, a test of its own holds the issues'
+reproducers and the creep's, and it moves to v10.0's tag once there is one
+(pdks_and_tools.md, "OR-Tools' CP-SAT is built from source by Bazel, ..."). The
+solver's faults are caught by the exact check of every point, in C++ and again
+in the crate `metric`, and by `cpsat_rust_test`, which solves 64 of the exported
+solves, a few of each layout's and kind's and the three faults, as recorded.
+Single-worker solves keep `use_objective_lb_search(true)`: turning it off left
+single-worker CP-SAT in linear scan
+(`MinimizeIntegerVariableWithLinearScanAndLazyEncoding`), which stepped down a
+wide ±2^31 box domain one unit per feasible solution with zero conflicts and
+negligible deterministic time, hanging >1,000 s on
+`ledare/layout/stick/expansion/fixtures/order_row_track_far.stk` (16 s with it
+on). Multi-worker solves (`--workers=<n>`, tool-only through `tool_limits.py`)
+leave `use_objective_lb_search` off on the base parameters and prepend
+`objective_lb_search_max_lp` via `extra_subsolvers`, so worker 0 still runs the
+exact objective-LB strategy to guard against linear-scan box-stepping while the
+remaining portfolio workers (`default_lp`, `core`, `no_lp`, `max_lp`) run
+without level-0 objective shaving (which otherwise stalls freed-order big-M
+solves: with all 4 workers forcing `use_objective_lb_search(true)`,
+`current_dac` on sky130A `--free=*` timed out past 240 s, whereas the hybrid
+portfolio finishes in 39.1 s wall / 139.3 work). Multiple CP-SAT workers apply
+only to `Solve`'s lead objectives and binary tie runs that have open binaries
+and a non-empty objective, while `Minimize`, `Narrow` (CP-SAT disables
+`sufficient_assumptions_for_infeasibility` above 1 worker) and coordinate ties
+always run on 1 worker; on freed-order (`--free=*`) solves this gives 1.5×–4.2×
+wall-clock speedups with byte-identical drawn geometry (the lexicographic
+tie-breaks uniquely pin the point, though wall-clock race order can vary
+deterministic work reported; in multi-worker mode `max_deterministic_time` is a
+soft portfolio limit checked at worker synchronization points, so a parallel
+solve can slightly overshoot its work or remaining budget and an already-proven
+optimum is accepted before checking the budget for the next level; stop reasons
+are carried explicitly in `cpsat::Outcome` (`kWorkLimit`, `kBudget`,
+`kConflictLimit`) by comparing elapsed deterministic time against `limit.work`
+rather than inspecting the cumulative conflict counter, because OR-Tools applies
+`max_number_of_conflicts` per internal search (so in a multi-worker portfolio
+other subsolvers can keep running until deterministic time expires even after
+worker 0 reaches the cap, making `--work-limit`/`--budget` the effective
+multi-worker stop); and `replay` ignores portfolio search counters and `solve`'s
+full-vector point hash for `workers > 1` traces while verifying every proven
+optimum, every tied variable, and witness feasibility and half-box anchoring on
+untied variables), while checked-in block builds stay at 1 worker (measured
+0.92×–1.04×, keeps single-worker solves bit-identical to `main`, and keeps Bazel
+`LedareLayout` actions single-core without `resource_set` scheduling). CP-SAT
+turns on random permutations where it finds itself in a unit test and the
+parameters leave them unset, so they are set off, and its handler of SIGINT is
+off, so that a timeout stops the process. *Rejected:* HiGHS at any version (each
+has the faults above); two solvers, HiGHS, or OR-Tools' GLOP, for linear
+programs and CP-SAT for the rest (two sets of faults and code paths, where the
+narrowing needs no duals: "An infeasible lowering reports a conflict, ...");
+CP-SAT through its Python API (above); a released 9.15 (#5552 and #5293 are
+wrong optima, and #5564's wrong INFEASIBLE comes from the linear and at-most-one
+presolve, the structure of the open choices' solves); presolve off, as at first,
+for the speed above and as all three of 9.15's wrong answers were in presolve
+(the stall above, and a clock that doesn't count it, on a path that CP-SAT is
+less often run on); presolve with its dual reductions (their rounds above; the
+corpus's solves took longer in all with them); turning `use_objective_lb_search`
+off on 1 worker (hangs `order_row_track_far` >1,000 s in linear scan across the
+±2^31 box); forcing `use_objective_lb_search(true)` on every worker of a
+multi-worker portfolio (stalls freed-order big-M solves such as `current_dac`
+sky130A past 240 s); multi-worker builds without a Bazel `resource_set` or on
+`Minimize`/`Narrow`/coordinate ties (no gain on checked-in blocks, breaks
+conflict-core assumptions in `Narrow`, adds thread-pool overhead on small
+LP-like solves); `interleave_search=true` for deterministic multi-worker work
+(measured 0.49×–1.03×, slower everywhere with ~2× RSS and 1.5×–4× work);
+silently multiplying `max_deterministic_time` by `workers` (the CLI value is
+CP-SAT's own limit); `exploit_integer_lp_solution` off, rather than the patch of
+the fault that it had (lp_solution_assumptions.patch: the fault fixed where it
+is, rather than a feature turned off); a solver in Rust (its work, and so the
+limits' outcomes, would differ: proposals/done/lowering_in_rust.md, "Not
+chosen"); the solver's own choice among optima as a result (the tie-breaks make
+every coordinate's value unique, whatever path the solver takes).
 
 **The metric solve breaks its ties in the graph's order.** Among the objective's
 optima (wire length, then the cell's extent), `IntegerMetric::solve` minimises

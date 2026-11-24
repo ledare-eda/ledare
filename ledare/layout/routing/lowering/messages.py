@@ -381,8 +381,16 @@ def message_of(
     if isinstance(value, Drawn):
         return _drawn_message(value)
     if isinstance(value, Limits):
+        if not (1 <= value.workers < 2**31):
+            raise ValueError(
+                f"limits.workers: {value.workers} is not a whole number from 1 to "
+                f"{2**31 - 1}"
+            )
         return lowering_pb2.Limits(
-            work=value.work, conflicts=value.conflicts, budget=value.budget
+            work=value.work,
+            conflicts=value.conflicts,
+            budget=value.budget,
+            workers=value.workers if value.workers > 1 else 0,
         )
     return _decision_message(value)
 
@@ -427,8 +435,16 @@ def drawn_of_message(message: lowering_pb2.Drawn) -> Drawn:
 
 
 def limits_of_message(message: lowering_pb2.Limits) -> Limits:
-    """The limits that ``message`` holds."""
-    return Limits(message.work, message.conflicts, message.budget)
+    """The limits that ``message`` holds; refused where its workers are
+    negative."""
+    if message.workers < 0:
+        raise ValueError(f"limits.workers: {message.workers} is negative")
+    return Limits(
+        message.work,
+        message.conflicts,
+        message.budget,
+        message.workers if message.workers > 0 else 1,
+    )
 
 
 def result_limits(result: lowering_pb2.Result) -> Limits:

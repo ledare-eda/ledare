@@ -549,18 +549,35 @@ class ResultsMessagesTest(unittest.TestCase):
                     messages.drawn_of_message(wrong)
 
     def test_the_limits_go_both_ways_and_a_result_names_them(self) -> None:
-        # Each of three values in its own field, each value its own, so that
-        # two written or read in each other's fields show; a result's, which
-        # every result of the program's names, and one that names none,
-        # refused, naming the field.
+        # Each of the values in its own field, each value its own, so that
+        # two written or read in each other's fields show; one worker left
+        # unset (0), more than one written, and negative workers refused;
+        # a result's, which every result of the program's names, and one
+        # that names none, refused, naming the field.
         limits = Limits(20.0, 200_000, 220.0)
         message = messages.message_of(limits)
         self.assertEqual(
-            (message.work, message.conflicts, message.budget), (20.0, 200_000, 220.0)
+            (message.work, message.conflicts, message.budget, message.workers),
+            (20.0, 200_000, 220.0, 0),
         )
         self.assertEqual(messages.limits_of_message(message), limits)
-        named = lowering_pb2.Result(no_room=True, limits=message)
-        self.assertEqual(messages.result_limits(named), limits)
+        parallel = Limits(20.0, 200_000, 220.0, workers=4)
+        parallel_message = messages.message_of(parallel)
+        self.assertEqual(parallel_message.workers, 4)
+        self.assertEqual(messages.limits_of_message(parallel_message), parallel)
+        with self.assertRaisesRegex(ValueError, r"^limits\.workers: -1 is negative$"):
+            messages.limits_of_message(
+                lowering_pb2.Limits(
+                    work=10.0, conflicts=100_000, budget=110.0, workers=-1
+                )
+            )
+        for bad in (0, -1, 2**31):
+            with self.assertRaisesRegex(
+                ValueError, r"^limits\.workers: .* is not a whole number from 1 to"
+            ):
+                messages.message_of(Limits(10.0, 100_000, 110.0, workers=bad))
+        named = lowering_pb2.Result(no_room=True, limits=parallel_message)
+        self.assertEqual(messages.result_limits(named), parallel)
         with self.assertRaisesRegex(ValueError, r"^result\.limits: unset$"):
             messages.result_limits(lowering_pb2.Result(no_room=True))
 

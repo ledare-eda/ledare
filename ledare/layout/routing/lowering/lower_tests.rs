@@ -121,11 +121,14 @@ fn the_limits_are_read_in_either_form_the_last_counting() {
             "b",
             "--budget",
             "220",
+            "--workers",
+            "4",
         ])),
         lower(Limits {
             work: 20.0,
             conflicts: 200_000,
             budget: 220.0,
+            workers: 4,
         })
     );
     assert_eq!(
@@ -139,6 +142,13 @@ fn the_limits_are_read_in_either_form_the_last_counting() {
         asked(&args(&["--budget=1e3", "a", "b"])),
         lower(Limits {
             budget: 1000.0,
+            ..Limits::DEFAULT
+        })
+    );
+    assert_eq!(
+        asked(&args(&["--workers=8", "--workers=2", "a", "b"])),
+        lower(Limits {
+            workers: 2,
             ..Limits::DEFAULT
         })
     );
@@ -170,6 +180,9 @@ fn a_limit_that_isnt_one_is_a_wrong_command_line() {
              9223372036854775807"
         )
     };
+    let worker = |value: &str| {
+        format!("argument --workers: '{value}' is not a whole number from 1 to 2147483647")
+    };
     let mut cases: Vec<(Vec<String>, String)> = Vec::new();
     for flag in ["--work-limit", "--budget"] {
         for value in ["0", "-1", "ten", "inf", "nan", "1e400", ""] {
@@ -192,6 +205,14 @@ fn a_limit_that_isnt_one_is_a_wrong_command_line() {
     cases.push((
         vec!["--conflict-limit".into()],
         "argument --conflict-limit: expected one argument".into(),
+    ));
+    for value in ["0", "-2", "1.5", "four", "2147483648"] {
+        cases.push((vec![format!("--workers={value}")], worker(value)));
+    }
+    cases.push((vec!["--workers".into(), "-2".into()], worker("-2")));
+    cases.push((
+        vec!["--workers".into()],
+        "argument --workers: expected one argument".into(),
     ));
     let here = directory("limits");
     for (flags, why) in cases {
@@ -625,20 +646,20 @@ fn a_request_that_draws_is_0_with_the_wire_and_its_trace() {
 }
 
 /// The limits that `result` names, as the program wrote them.
-fn named(result: &lowering::Result) -> (f64, i64, f64) {
+fn named(result: &lowering::Result) -> (f64, i64, f64, i32) {
     let limits = result.limits.as_option().expect("the result's limits");
-    (limits.work, limits.conflicts, limits.budget)
+    (limits.work, limits.conflicts, limits.budget, limits.workers)
 }
 
 #[test]
 fn a_result_names_the_limits_that_it_was_solved_at() {
     // The wire (`wire_request`), drawn at a build's limits where no flag
-    // gives them, 10 units and 100,000 conflicts a solve and 110 units a
-    // metric (decisions/routing.md, "Budget the metric solve's
+    // gives them, 10 units, 100,000 conflicts, 110 units and 1 worker
+    // (written unset, 0) (decisions/routing.md, "Budget the metric solve's
     // work ..."), which its result names; and at raised ones, 20 units,
-    // 200,000 conflicts and 220 units, which it names, the same points
-    // drawn, as its solves take a sliver of either. A failure names them
-    // too: the ruleless request's, refused before any solve.
+    // 200,000 conflicts, 220 units and 4 workers, which it names, the same
+    // points drawn, as its solves take a sliver of either. A failure names
+    // them too: the ruleless request's, refused before any solve.
     let here = directory("named");
     let wire = lowering::LoweringRequest {
         request: Some(Kind::First(Box::new(wire_request()))),
@@ -659,17 +680,18 @@ fn a_result_names_the_limits_that_it_was_solved_at() {
         "--work-limit=20",
         "--conflict-limit=200000",
         "--budget=220",
+        "--workers=4",
         "-",
         "-",
     ];
     let (status, out, err) = ran(&["-", "-"], &here, &wire);
     assert_eq!((status, err.as_str()), (0, ""));
     let built = lowering::Result::decode_from_slice(&out).expect("a result");
-    assert_eq!(named(&built), (10.0, 100_000, 110.0));
+    assert_eq!(named(&built), (10.0, 100_000, 110.0, 0));
     let (status, out, err) = ran(&raised, &here, &wire);
     assert_eq!((status, err.as_str()), (0, ""));
     let tools = lowering::Result::decode_from_slice(&out).expect("a result");
-    assert_eq!(named(&tools), (20.0, 200_000, 220.0));
+    assert_eq!(named(&tools), (20.0, 200_000, 220.0, 4));
     assert_eq!(points(&tools), points(&built));
     let ruleless = lowering::LoweringRequest {
         request: Some(Kind::First(Box::new(ruleless()))),
@@ -680,7 +702,7 @@ fn a_result_names_the_limits_that_it_was_solved_at() {
     assert_eq!(status, 0);
     let failed = lowering::Result::decode_from_slice(&out).expect("a result");
     assert!(matches!(failed.result, Some(Given::Failure(_))));
-    assert_eq!(named(&failed), (20.0, 200_000, 220.0));
+    assert_eq!(named(&failed), (20.0, 200_000, 220.0, 4));
 }
 
 #[test]

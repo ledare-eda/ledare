@@ -156,8 +156,8 @@ rust_test(
     name = "search_binary_test",
     size = "small",
     srcs = ["search_binary_test.rs"],
-    # One thread, as every test uses one CPU unless it declares more
-    # (decisions/netlists_and_simulation.md).
+    # Test cases run serially (--test-threads=1); concurrency cases pass
+    # --jobs=4, so reserve 4 CPUs (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     data = [
         ":fake_draw",
@@ -179,6 +179,7 @@ rust_test(
         "PDK_DESCRIPTORS": "$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
         "SEARCH": "$(rlocationpath :stick_search)",
     },
+    tags = ["cpu:4"],
     deps = [
         ":search_report_rust_proto",
         "@crates//:buffa",

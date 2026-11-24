@@ -7,11 +7,13 @@
 // every solve and every query: every point that a solve returns, and so every
 // drawing, lies in it, so that a minimum over the box bounds every drawing. A
 // solve whose result puts such a column beyond half the box is a fault of the
-// model, as no coordinate of a layout comes near it. Every solve runs on one
-// worker, with presolve but without its dual reductions, within work limits
-// that are the same on every machine, a call's own (SolveLimits); an optimum
-// counts only where CP-SAT's integer bound equals it exactly, and its point is
-// checked against every row in exact integers.
+// model, as no coordinate of a layout comes near it. Every solve runs with
+// presolve but without its dual reductions, within work limits that are the
+// same on every machine, a call's own (SolveLimits); a build's run on one
+// worker, and a tool's may give Solve's lead objectives and binary tie runs
+// more where binaries are open, Minimize, Narrow and coordinate ties always on
+// one; an optimum counts only where CP-SAT's integer bound equals it exactly,
+// and its point is checked against every row in exact integers.
 
 #ifndef LEDARE_LAYOUT_ROUTING_LOWERING_CPSAT_H_
 #define LEDARE_LAYOUT_ROUTING_LOWERING_CPSAT_H_
@@ -44,15 +46,20 @@ inline constexpr double kWorkLimit = 10.0;
 // (third_party/ortools/README.md).
 inline constexpr int64_t kConflictLimit = 100'000;
 
+// The CP-SAT workers of a build's solve.
+inline constexpr int32_t kWorkers = 1;
+
 // The most that one solve of a call may take: deterministic time, in CP-SAT's
-// units, positive and finite, and conflicts, positive
-// (decisions/routing.md, "Budget the metric solve's work in CP-SAT's
+// units, positive and finite, conflicts, positive, and CP-SAT workers,
+// positive, used for Solve's lead objectives and binary tie runs where binaries
+// are open (decisions/routing.md, "Budget the metric solve's work in CP-SAT's
 // deterministic time and its conflicts, ..."). A build's are the defaults; a
 // tool that a designer runs may give others, through the lowering's program
 // (lower.rs's flags).
 struct SolveLimits {
   double work = kWorkLimit;
   int64_t conflicts = kConflictLimit;
+  int32_t workers = kWorkers;
 };
 
 // Rows of integer linear constraints in compressed sparse rows: row r has the
@@ -88,11 +95,14 @@ enum class Outcome {
   // A solve's result, a tie or a column of an objective, without bounds of its
   // own lies beyond half the box: nothing anchors it.
   kUnanchored,
-  // A solve reached its SolveLimits' work or conflicts before it proved
+  // A solve reached its SolveLimits' deterministic time before it proved
   // either.
   kWorkLimit,
   // The budget ran out before or during a solve.
   kBudget,
+  // A solve stopped short of its deterministic-time limit at its SolveLimits'
+  // conflict cap.
+  kConflictLimit,
 };
 
 struct Solution {
@@ -166,8 +176,9 @@ absl::StatusOr<Solved> Solve(const Rows& rows, const Levels& levels,
 
 struct Conflict {
   // kInfeasible where `rows` can't all hold, each of them needed; kOptimal
-  // where every group of the rows can hold; kWorkLimit or kBudget where the
-  // narrowing stopped first, `rows` those that can't all hold so far.
+  // where every group of the rows can hold; kWorkLimit, kConflictLimit or
+  // kBudget where the narrowing stopped first, `rows` those that can't all
+  // hold so far.
   Outcome outcome = Outcome::kInfeasible;
   // Rows, in their order.
   std::vector<int32_t> rows;

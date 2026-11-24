@@ -65,6 +65,7 @@ fn outcome_value(outcome: Outcome) -> i32 {
         Outcome::Unanchored => 2,
         Outcome::WorkLimit => 3,
         Outcome::Budget => 4,
+        Outcome::ConflictLimit => 5,
     }
 }
 
