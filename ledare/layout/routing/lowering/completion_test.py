@@ -12,6 +12,7 @@ import unittest
 from dataclasses import replace
 
 from ledare import units
+from ledare.layout import cell_pb2
 from ledare.layout.cell import Shape
 from ledare.layout.geometry import Rect
 from ledare.layout.layout import Layout, LayoutError
@@ -45,7 +46,9 @@ class UnheldTest(unittest.TestCase):
         layout = Layout(block, pdk)
         tech = layout.tech
         width, near = tech.width("m1"), tech.width("m1") + tech.space("m1") - tech.grid
-        layout.add("m1", Rect(near, 0, near + 1000, 3000), "m")
+        layout.cell.add(
+            "m1", Rect(near, 0, near + 1000, 3000), "m", cell_pb2.Shape.BLOCK
+        )
         graph = Graph(
             (Pin("a", "a"), Pin("c", "c")), (Segment("w", "m1", "a", "c", "up"),)
         )

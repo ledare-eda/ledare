@@ -9,6 +9,7 @@ from dataclasses import replace
 from itertools import pairwise, product
 from typing import cast
 
+from ledare.layout import cell_pb2
 from ledare.layout.cell import Shape
 from ledare.layout.devices import primitives
 from ledare.layout.geometry import Rect, covered, union_area
@@ -71,15 +72,16 @@ class SegmentsTest(unittest.TestCase):
             ):
                 layout = Layout(fixture.block, pdk)
                 if kind != "missing":
-                    layout.add(
+                    layout.cell.add(
                         "m3" if kind == "wrong_layer" else "m2",
                         pins["a"].rect
                         if kind == "small"
                         else Rect(-2000, -2000, half, 2000),
                         "b0" if kind == "wrong_net" else "link",
+                        cell_pb2.Shape.BLOCK,
                     )
                 if kind == "blocked":
-                    layout.add("m2", pins["b"].rect, "b0")
+                    layout.cell.add("m2", pins["b"].rect, "b0", cell_pb2.Shape.BLOCK)
                 before = tuple(layout.cell.shapes)
                 if kind == "valid":
                     drawn = apply_lowering(layout, graph, pins)
@@ -109,10 +111,11 @@ class SegmentsTest(unittest.TestCase):
             for qualified in (False, True):
                 with self.subTest(pdk=name, qualified=qualified):
                     layout = Layout(fixture.block, pdk)
-                    layout.add(
+                    layout.cell.add(
                         "m2",
                         Rect(-2000, -2000, half, 2000) if qualified else pin.rect,
                         "link",
+                        cell_pb2.Shape.BLOCK,
                     )
                     drawn = apply_lowering(layout, graph, {"a": pin})
                     wire = next(s for owner, s in drawn.shapes if owner == "escape")
@@ -141,7 +144,12 @@ class SegmentsTest(unittest.TestCase):
                             (distance, 0) if direction == "right" else (0, distance)
                         )
                         layout = Layout(fixture.block, pdk)
-                        layout.add("m1", Rect(-2000, -2000, 4000, 4000), "link")
+                        layout.cell.add(
+                            "m1",
+                            Rect(-2000, -2000, 4000, 4000),
+                            "link",
+                            cell_pb2.Shape.BLOCK,
+                        )
                         graph = Graph(
                             (
                                 Pin("a", "a", True),
@@ -306,7 +314,7 @@ class SegmentsTest(unittest.TestCase):
                     layout.state(
                         no_end_pads("link", why="the test's subject is the pads")
                     )
-                    layout.add("m1", rail, "link")
+                    layout.cell.add("m1", rail, "link", cell_pb2.Shape.BLOCK)
                     graph = Graph(
                         (Pin("a", "a"), Via("v", "m1", "m2")),
                         (Segment("extension", "m1", "a", "v", "right"),),
@@ -368,7 +376,7 @@ class SegmentsTest(unittest.TestCase):
                 behind = m1.x0 - min(p.rect.x0 for p in pads)
                 gap = space - tech.grid
                 layout = Layout(fixture.block, pdk)
-                layout.add("m1", rail, "link")
+                layout.cell.add("m1", rail, "link", cell_pb2.Shape.BLOCK)
                 top = rail.y0 + width + space
                 strap = Rect(
                     rail.x1 - tech.grid - width, top, rail.x1 - tech.grid, 3000
@@ -556,7 +564,9 @@ class SegmentsTest(unittest.TestCase):
             self.assertTrue(any(owner == "via" for owner, _ in drawn.shapes))
             # A foreign-net obstacle inside the run must still be rejected.
             blocked = Layout(fixture.block, pdk)
-            blocked.add("m2", Rect(900, -100, 1100, 100), "b0")
+            blocked.cell.add(
+                "m2", Rect(900, -100, 1100, 100), "b0", cell_pb2.Shape.BLOCK
+            )
             before = tuple(blocked.cell.shapes)
             with self.assertRaisesRegex(UnspecifiedGeometry, "separation"):
                 apply_lowering(
@@ -687,7 +697,7 @@ class SegmentsTest(unittest.TestCase):
         gap = f.objects["R1"].rect.x0 - f.objects["R0"].rect.x1
         x = f.objects["R0"].rect.x1 + gap // 2
         obstacle = Rect(x, a.y1 + gap // 2, x + gap // 4, b.y0 - gap // 2)
-        f.layout.add("m1", obstacle, "b0")
+        f.layout.cell.add("m1", obstacle, "b0", cell_pb2.Shape.BLOCK)
         graph = replace(cases.program("dogleg"), orders=())
         before = tuple(f.layout.cell.shapes)
         with self.assertRaisesRegex(UnspecifiedGeometry, "separation"):

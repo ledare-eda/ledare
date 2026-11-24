@@ -24,11 +24,8 @@ from ledare.layout.layout import (
     Layout,
     LayoutError,
     NativeRows,
-    auto,
     order,
-    row,
     single_cuts,
-    tap,
 )
 from ledare.layout.routing import graph as core
 from ledare.layout.routing import lowered
@@ -43,6 +40,7 @@ from ledare.layout.routing.lowering.metric import (
 from ledare.layout.routing.lowering.request import RoomRequest
 from ledare.layout.routing.lowering.results import Limits
 from ledare.layout.routing.orders import SpatialOrder
+from ledare.layout.stick.cases import case_drawing
 from ledare.pdk import pdk as pdks
 from ledare.schematic.schematic import Netlist, ground, inout
 
@@ -119,11 +117,13 @@ def _placed(
     netlist.add("M2", device, d="y", g="y", s="vss", b="vss")
     block = netlist.build("rows", [inout("x"), inout("y"), ground("vss")])
     layout = Layout(block, pdk)
-    native = layout.place_rows(
-        row("M1", name="upper", sd="down"),
-        row("M2", name="lower", sd="up"),
-        tap("vss", name="vss"),
-        gaps=list(gaps),
+    native = layout.place_declarations(
+        case_drawing.declarations(
+            case_drawing.transistors("upper", "M1", sd="down"),
+            case_drawing.transistors("lower", "M2", sd="up"),
+            case_drawing.taps("vss", "vss"),
+            gaps=gaps,
+        )
     )
     return layout, native
 
@@ -309,11 +309,13 @@ def _crossed(upper: str) -> tuple[ConstraintError, RoomRequest]:
     netlist.add("M2", device, d="y", g="y", s="vss", b="vss")
     block = netlist.build("rows", [inout("x"), inout("y"), ground("vss")])
     layout = Layout(block, pdk)
-    native = layout.place_rows(
-        row("M1", name=upper, sd="down"),
-        row("M2", name="lower", sd="up"),
-        tap("vss", name="vss"),
-        gaps=[auto, auto],
+    native = layout.place_declarations(
+        case_drawing.declarations(
+            case_drawing.transistors(upper, "M1", sd="down"),
+            case_drawing.transistors("lower", "M2", sd="up"),
+            case_drawing.taps("vss", "vss"),
+            gaps=[case_drawing.least(), case_drawing.least()],
+        )
     )
     graph = core.Graph(
         GRAPH.nodes,

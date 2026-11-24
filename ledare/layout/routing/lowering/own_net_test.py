@@ -13,6 +13,7 @@ from __future__ import annotations
 import unittest
 
 from ledare import units
+from ledare.layout import cell_pb2
 from ledare.layout.cell import Shape
 from ledare.layout.geometry import Rect
 from ledare.layout.layout import Layout
@@ -61,8 +62,13 @@ class ProofTest(unittest.TestCase):
         gap = SPACE - GRID
         layout = _layout()
         piece = Rect(0, 0, 4000, 400)
-        layout.add("m1", piece, NET)
-        layout.add("m1", Rect(-gap - WIDTH - 1000, -3000, -gap, -1500), NET)
+        layout.cell.add("m1", piece, NET, cell_pb2.Shape.BLOCK)
+        layout.cell.add(
+            "m1",
+            Rect(-gap - WIDTH - 1000, -3000, -gap, -1500),
+            NET,
+            cell_pb2.Shape.BLOCK,
+        )
         graph = Graph(
             (Pin("a", "a"), Pin("c", "c"), Junction("n", "m1"), Junction("m", "m1")),
             (

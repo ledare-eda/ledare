@@ -4,17 +4,20 @@ net's gate and drain accessed on m2 and its mate's the image under
 mirror_x, each landing ordered against the rows' bounds and exported, and
 each vss source strapped down to the ground rail. A script selects the
 pair's contacts by the schematic's intent with `matched_nets`
-(ledare/layout/procedural/fixtures/matched_nets_terminals.stk.star)."""
+(ledare/layout/procedural/fixtures/matched_nets_terminals.stk.star). The
+rows are their declarations given as data, placed as the drawing step
+places a diagram's (`Layout.place_declarations`)."""
 
 from dataclasses import dataclass
 from pathlib import Path
 
 from ledare import units
 from ledare.layout.cell import Cell
-from ledare.layout.layout import Layout, NativeRows, row, tap
+from ledare.layout.layout import Layout, NativeRows
 from ledare.layout.routing import graph_texts
 from ledare.layout.routing.graph import Graph
 from ledare.layout.routing.lowered import DrawnGraph, apply_lowering, objects_of
+from ledare.layout.stick.cases import case_drawing
 from ledare.pdk.pdk import Pdk
 from ledare.schematic.intents import ParasiticSymmetry, Symmetric
 from ledare.schematic.schematic import Block, Netlist, ground, inp, out
@@ -51,9 +54,13 @@ def graph() -> Graph:
 def build(pdk: Pdk) -> Case:
     block = schematic(pdk)
     layout = Layout(block, pdk)
-    devices = row("M1 | M2", name="devices", sd="down")
-    ground_row = tap("vss", name="ground")
-    native = layout.place_rows(devices, ground_row, gaps=[2000])
+    native = layout.place_declarations(
+        case_drawing.declarations(
+            case_drawing.transistors("devices", "M1", sd="down", right=["M2"]),
+            case_drawing.taps("ground", "vss"),
+            gaps=[2000],
+        )
+    )
     routing = graph()
     drawn = apply_lowering(layout, routing, native.pins, objects_of(native))
     return Case(block, layout.finish(), native, routing, drawn)

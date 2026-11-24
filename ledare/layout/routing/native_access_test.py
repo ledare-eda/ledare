@@ -14,6 +14,7 @@ from itertools import pairwise
 from pathlib import Path
 from typing import Literal
 
+from ledare.layout import cell_pb2
 from ledare.layout.cell import CellError, Shape
 from ledare.layout.devices import primitives
 from ledare.layout.geometry import Rect
@@ -57,7 +58,7 @@ class NativeAccessTest(unittest.TestCase):
                 for gap in (0, tech.grid, tech.space("m1")):
                     layout = Layout(fixture.block, pdk)
                     native = Rect(-1000, 0, 1000, 400)
-                    layout.add("m1", native, "link")
+                    layout.cell.add("m1", native, "link", cell_pb2.Shape.BLOCK)
                     y = -m1.y1 - gap if side == "down" else native.y1 - m1.y0 + gap
                     pins = {
                         "native": Shape("m1", Rect(-half, 0, half, 400), "link"),
@@ -149,9 +150,11 @@ class NativeAccessTest(unittest.TestCase):
         for across in (tech.width("m1"), tech.width("m1") - tech.grid):
             with self.subTest(across=across):
                 layout = Layout(fixture.block, pdk)
-                layout.add("m1", Rect(-1000, 0, 1000, 400), "link")
+                layout.cell.add(
+                    "m1", Rect(-1000, 0, 1000, 400), "link", cell_pb2.Shape.BLOCK
+                )
                 strap = Rect(pad.x1 + gap, 200, pad.x1 + gap + 400, pad.y0 + across)
-                layout.add("m1", strap, "link")
+                layout.cell.add("m1", strap, "link", cell_pb2.Shape.BLOCK)
                 pins = {
                     "native": Shape("m1", Rect(-half, 0, half, 400), "link"),
                     "anchor": Shape("m2", m2.moved(0, y), "link"),
@@ -235,7 +238,9 @@ class NativeAccessTest(unittest.TestCase):
                     # subject is the bounds.
                     target.state(no_end_pads(why="the test's subject is the bounds"))
                     for shape in (*pins.values(), native_floor):
-                        target.add(shape.layer, shape.rect, shape.net)
+                        target.cell.add(
+                            shape.layer, shape.rect, shape.net, cell_pb2.Shape.BLOCK
+                        )
                 before = tuple(actual.cell.shapes)
                 drawn = apply_lowering(actual, graph, pins)
                 if offset == 0:
@@ -257,7 +262,9 @@ class NativeAccessTest(unittest.TestCase):
                     )
                     reordered = Layout(fixture.block, pdk)
                     for shape in reversed(before):
-                        reordered.add(shape.layer, shape.rect, shape.net)
+                        reordered.cell.add(
+                            shape.layer, shape.rect, shape.net, cell_pb2.Shape.BLOCK
+                        )
                     reverse_graph = replace(
                         graph, accesses=tuple(reversed(graph.accesses))
                     )
@@ -272,8 +279,13 @@ class NativeAccessTest(unittest.TestCase):
             # A window straddling a nearby obstacle does not select above/below it.
             blocked = Layout(fixture.block, pdk)
             for pin in pins.values():
-                blocked.add(pin.layer, pin.rect, pin.net)
-            blocked.add("m1", Rect(half + tech.space("m1"), 500, 1000, 1500), "b0")
+                blocked.cell.add(pin.layer, pin.rect, pin.net, cell_pb2.Shape.BLOCK)
+            blocked.cell.add(
+                "m1",
+                Rect(half + tech.space("m1"), 500, 1000, 1500),
+                "b0",
+                cell_pb2.Shape.BLOCK,
+            )
             before = tuple(blocked.cell.shapes)
             with self.assertRaisesRegex(LayoutError, "collector.access0:.*obstructs"):
                 apply_lowering(blocked, graph, pins)
@@ -285,7 +297,7 @@ class NativeAccessTest(unittest.TestCase):
             for layer in ("m2", "m3"):
                 layout = Layout(fixture.block, pdk)
                 for pin in pins.values():
-                    layout.add(pin.layer, pin.rect, pin.net)
+                    layout.cell.add(pin.layer, pin.rect, pin.net, cell_pb2.Shape.BLOCK)
                 edited = _graph(f"native_collector_{layer}")
                 lowered = apply_lowering(layout, edited, pins)
                 self.assertTrue(
@@ -318,7 +330,9 @@ class NativeAccessTest(unittest.TestCase):
             self.assertEqual([a.side for a in graph.accesses], ["up", "down"])
             layout = Layout(fixture.block, pdk)
             for shape in (*pins.values(), *bars):
-                layout.add(shape.layer, shape.rect, shape.net)
+                layout.cell.add(
+                    shape.layer, shape.rect, shape.net, cell_pb2.Shape.BLOCK
+                )
             drawn = apply_lowering(layout, graph, pins)
             at = {n: y for n, _, y in drawn.points}
             low, high = at["track.via0"], at["track.via1"]
@@ -358,7 +372,7 @@ def _notch(
     half = -(-tech.width("m1") // (2 * tech.grid)) * tech.grid
     m1, m2 = _notch_pads(tech)
     layout = Layout(fixture.block, pdk)
-    layout.add("m1", Rect(-1000, 0, 1000, 400), "link")
+    layout.cell.add("m1", Rect(-1000, 0, 1000, 400), "link", cell_pb2.Shape.BLOCK)
     x0 = m1.x1 - overlap if overlap else -1000
     if side == "up":
         y = 300 - m1.y0
@@ -366,7 +380,7 @@ def _notch(
     else:
         y = 100 - m1.y1
         strap = Rect(x0, y + m1.y0 - gap - 400, 1000, y + m1.y0 - gap)
-    layout.add("m1", strap, "link")
+    layout.cell.add("m1", strap, "link", cell_pb2.Shape.BLOCK)
     pins = {
         "native": Shape("m1", Rect(-half, 0, half, 400), "link"),
         "anchor": Shape("m2", m2.moved(0, y), "link"),
@@ -682,7 +696,7 @@ def _at_pin(
         "far": Shape("m2", Rect.centered(far, 0, wide, wide), "link"),
     }
     layout = Layout(fixture.block, pdk)
-    layout.add("m1", pins["pin"].rect, "link")
+    layout.cell.add("m1", pins["pin"].rect, "link", cell_pb2.Shape.BLOCK)
     if stated:
         layout.state(*stated)
     graph = core.Graph(
@@ -779,15 +793,15 @@ def _head(
     if tech.conductors[0] == "li":
         mcon = tech.cut_between("li", "m1")
         inset = tech.enclosure("m1", mcon.name).ends
-        layout.add("li", head, "link")
+        layout.cell.add("li", head, "link", cell_pb2.Shape.BLOCK)
         for c in primitives.cuts(tech, mcon.name, head.grown(-inset), "link"):
-            layout.add(c.layer, c.rect, c.net)
+            layout.cell.add(c.layer, c.rect, c.net, cell_pb2.Shape.BLOCK)
             native_cuts.append(c.rect)
-    layout.add("m1", head, "link")
+    layout.cell.add("m1", head, "link", cell_pb2.Shape.BLOCK)
     placed = None
     if other is not None:
         placed = Rect.centered(other, y, via1.size_nm, via1.size_nm)
-        layout.add(via1.name, placed, "link")
+        layout.cell.add(via1.name, placed, "link", cell_pb2.Shape.BLOCK)
     far = max(abs(x) for x in xs) + length
     pins = {
         "west": Shape("m2", Rect.centered(-far, y, wide, wide), "link"),
