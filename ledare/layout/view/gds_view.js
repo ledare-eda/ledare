@@ -31,11 +31,13 @@
       // A layer's frame width, its width in CSS pixels in whole device
       // pixels.
       lineWidth: (ratio, width) => width * Math.max(1, Math.round(ratio)),
-      // A coordinate on the nearest pixel edge, moved to the middle of the
-      // pixel after it where the line is of an odd width, so that a line
-      // covers whole pixels.
-      snap: (value, lineWidth) =>
-        Math.round(value) + (lineWidth % 2 === 1 ? 0.5 : 0),
+      // A corner's coordinate on the nearest pixel edge, and for y a row
+      // up, as KLayout draws an edge on the screen a row above where it
+      // falls, the screen's y being the layout's turned over (measured from
+      // its render). A shape fills each pixel whose bottom left corner it
+      // holds (addPolygon), and its frame's line is on the pixels after its
+      // edge (stroke). `axis` is 0 for x and 1 for y.
+      snap: (value, axis) => Math.round(value) - axis,
       fill(view, context, layer) {
         if (layer.stipple === -1) return;
         if (layer.stipple === null) {
@@ -58,21 +60,117 @@
           c: 0,
           d: ratio,
           e: modulo(Math.round(view.x), width * ratio),
-          f: modulo(Math.round(view.y), height * ratio),
+          // KLayout's offset of each layer's stipple, a pixel down for its
+          // entry's place, so that layers of one stipple that overlap
+          // don't hide each other.
+          f: modulo(Math.round(view.y) + layer.offset * ratio, height * ratio),
         });
         context.imageSmoothingEnabled = false;
         context.fillStyle = pattern.canvasPattern;
         context.fill();
       },
-      // A frame's dashes restart at each corner of each shape, so they move
-      // with the shapes as the view pans.
-      stroke(view, context, layer, lineWidth) {
+      // Where a line w pixels wide runs, as KLayout draws it on an edge at
+      // pixel e: from e - before(w) to e + after(w), centred on the line a
+      // pixel wide there, its odd pixel after it (measured from KLayout's
+      // render at widths 1 to 6); its middle is middle(w) past e.
+      before: (lineWidth) => Math.floor((lineWidth - 1) / 2),
+      middle: (lineWidth) => lineWidth / 2 - Math.floor((lineWidth - 1) / 2),
+      // A frame, `record` what addShapes recorded. A solid frame strokes
+      // the path that the fill filled, which runs on the lines' middles;
+      // its line hides the pixels that the fill leaves in part. A line
+      // exactly a pixel wide the canvas draws as a hairline, which leaves
+      // each corner a quarter short whatever its join, and puts a pixel's
+      // ink in each column of a turned edge, as KLayout does; a hair wider,
+      // it draws corners whole, and a turned edge the line's own width
+      // across, a seventh more ink at 30° (each measured on Skia). So a
+      // frame a pixel wide strokes its straight outlines a hair wider, and
+      // its turned ones apart, at a pixel. A frame in a line style, with
+      // `record.edges`, its edges' ends as snapped, x0, y0, x1, y1, draws
+      // each edge alone, reaching the line's width past its ends, so that
+      // its corners are whole, its dashes anchored to the screen as KLayout
+      // anchors them: each pixel at its place along the edge's major axis,
+      // its column's x and before(w) along an edge no steeper than 45°, its
+      // row's height above the canvas's bottom, H - 1 - y, and after(w)
+      // along a steeper one (measured from KLayout's render at widths 1 to
+      // 5, on straight edges and edges turned by 30°, and as the view pans).
+      stroke(view, context, layer, lineWidth, record) {
         if (lineWidth === 0) return;
-        context.setLineDash(dashes(layer.dash, lineWidth));
-        context.lineWidth = lineWidth;
         context.strokeStyle = layer.frame;
-        context.stroke();
+        const edges = record.edges;
+        if (!edges) {
+          strokeSolid(context, lineWidth, record.outlines);
+          return;
+        }
+        const pattern = dashes(layer.dash, lineWidth);
+        const period = pattern.reduce((sum, run) => sum + run, 0);
+        const before = this.before(lineWidth);
+        const after = lineWidth - 1 - before;
+        const middle = this.middle(lineWidth);
+        const half = lineWidth / 2;
+        const { width, height } = view.canvas;
+        // Of a straight edge, only what the canvas shows, which leaves the
+        // dashes where they are, as they are anchored to the screen.
+        const shown = (across, end, size) =>
+          across > -lineWidth && across < end + lineWidth && size > 0;
+        const turned = [];
+        context.fillStyle = layer.frame;
+        for (let k = 0; k < edges.length; k += 4) {
+          const x0 = edges[k];
+          const y0 = edges[k + 1];
+          const x1 = edges[k + 2];
+          const y1 = edges[k + 3];
+          if (y0 === y1) {
+            const start = Math.max(Math.min(x0, x1) - before, -lineWidth);
+            const end = Math.min(Math.max(x0, x1) + after + 1, width + 1);
+            const top = y0 - before;
+            if (!shown(top, height, end - start)) continue;
+            runs(pattern, period, start + before, end - start, (from, to) =>
+              context.fillRect(start + from, top, to - from, lineWidth),
+            );
+          } else if (x0 === x1) {
+            const start = Math.min(Math.max(y0, y1) + after + 1, height + 1);
+            const end = Math.max(Math.min(y0, y1) - before, -lineWidth);
+            const left = x0 - before;
+            if (!shown(left, width, start - end)) continue;
+            runs(
+              pattern,
+              period,
+              height - start + after,
+              start - end,
+              (from, to) =>
+                context.fillRect(left, start - to, lineWidth, to - from),
+            );
+          } else {
+            turned.push(x0, y0, x1, y1);
+          }
+        }
+        // A turned edge, on its line's middle, half the line past each end,
+        // stroked from where its place along its major axis is least, its
+        // dashes as long along it as their places across the axis, and the
+        // line as thick as KLayout's across that axis, w pixels.
+        for (let k = 0; k < turned.length; k += 4) {
+          let [x0, y0, x1, y1] = turned.slice(k, k + 4);
+          const steep = Math.abs(y1 - y0) > Math.abs(x1 - x0);
+          if (steep ? y1 > y0 : x1 < x0) [x0, y0, x1, y1] = [x1, y1, x0, y0];
+          const length = Math.hypot(x1 - x0, y1 - y0);
+          const u = (x1 - x0) / length;
+          const v = (y1 - y0) / length;
+          const ax = x0 + middle - u * half;
+          const ay = y0 + middle - v * half;
+          const scale = 1 / Math.abs(steep ? v : u);
+          // A line a pixel wide the canvas draws as a hairline, a pixel
+          // across its major axis already, and a thinner one fainter.
+          context.lineWidth = lineWidth === 1 ? 1 : lineWidth / scale;
+          const place = steep ? height - ay + after : ax + before;
+          context.beginPath();
+          context.moveTo(ax, ay);
+          context.lineTo(x1 + middle + u * half, y1 + middle + v * half);
+          context.setLineDash(pattern.map((run) => run * scale));
+          context.lineDashOffset = modulo(place, period) * scale;
+          context.stroke();
+        }
         context.setLineDash([]);
+        context.lineDashOffset = 0;
       },
       label(context, layer, label, x, y, ratio) {
         context.font = `${LABEL_SIZE * ratio}px sans-serif`;
@@ -101,10 +199,64 @@
         length = 1;
       }
     }
+    // A pattern that starts with a gap starts with a run of no length, the
+    // first that the loop pushes.
     runs.push(length * pixel);
-    // A pattern that starts with a gap starts with a run of no length.
-    if (pattern[0] === ".") runs.unshift(0);
     return runs.length % 2 === 1 ? [...runs, 0] : runs;
+  }
+
+  // The drawn runs of a line `length` long in the dashes `pattern`, whose
+  // runs alternate drawn and left, `period` their sum, its start at
+  // `phase` in the pattern: each run's start and end along the line, to
+  // `emit`. The whole line where the pattern is empty.
+  function runs(pattern, period, phase, length, emit) {
+    if (period === 0) {
+      emit(0, length);
+      return;
+    }
+    let at = -modulo(phase, period);
+    while (at < length) {
+      for (let k = 0; k < pattern.length; k += 2) {
+        const from = Math.max(at, 0);
+        const to = Math.min(at + pattern[k], length);
+        if (to > from) emit(from, to);
+        at += pattern[k] + pattern[k + 1];
+      }
+    }
+  }
+
+  // A solid frame's stroke of the path, as the style's stroke says: with
+  // `outlines`, a frame a pixel wide's, its straight outlines a hair wider
+  // and its turned ones at a pixel, each apart where it has both.
+  function strokeSolid(context, lineWidth, outlines) {
+    const hair = 1 + 1 / 1024;
+    const straight = !outlines || outlines.turned.length === 0;
+    if (straight || outlines.boxes.length + outlines.straight.length === 0) {
+      context.lineWidth = straight && lineWidth === 1 ? hair : lineWidth;
+      context.stroke();
+      return;
+    }
+    const subpaths = (list) => {
+      for (const { points, closed } of list) {
+        context.moveTo(points[0], points[1]);
+        for (let k = 2; k < points.length; k += 2) {
+          context.lineTo(points[k], points[k + 1]);
+        }
+        if (closed) context.closePath();
+      }
+    };
+    context.beginPath();
+    const boxes = outlines.boxes;
+    for (let k = 0; k < boxes.length; k += 4) {
+      context.rect(boxes[k], boxes[k + 1], boxes[k + 2], boxes[k + 3]);
+    }
+    subpaths(outlines.straight);
+    context.lineWidth = hair;
+    context.stroke();
+    context.beginPath();
+    subpaths(outlines.turned);
+    context.lineWidth = 1;
+    context.stroke();
   }
 
   // `value` modulo `period`, from 0 up to the period.
@@ -171,6 +323,7 @@
         xfill,
         group,
         sources,
+        offset,
       ]) => ({
         layer,
         datatype,
@@ -185,6 +338,7 @@
         xfill: xfill === 1,
         group,
         sources,
+        offset,
       }),
     );
     // For each of the file's layers, the entries that draw it, which draw
@@ -479,19 +633,19 @@
   }
 
   // Adds a structure's shapes on one layer to the canvas's path, in device
-  // pixels, snapped as the style says.
-  // With `extent`, `[left, top, right, bottom]` in device pixels, grows it
-  // by each corner added.
-  function addShapes(
-    view,
-    context,
-    shapes,
-    matrix,
-    lineWidth,
-    crossed,
-    extent,
-  ) {
-    const snap = (value) => view.data.style.snap(value, lineWidth);
+  // pixels, their corners snapped as the style says, as `record` says: with
+  // its `middle`, where a solid frame's line runs past its edge, each moved
+  // by it onto that line, which the frame strokes, and with `crossed` each
+  // rectangle's diagonals; without, as filled (addPolygon). With its
+  // `extent`, `[left, top, right, bottom]` in device pixels, grows it by
+  // each corner added; with its `edges`, adds to them each edge that a
+  // frame in a line style draws, x0, y0, x1, y1, the diagonals too; with
+  // its `outlines`, a frame a pixel wide's, adds to them each box, `boxes`,
+  // as rect() takes it, and each outline, `straight` or `turned` as its
+  // edges are, the diagonals turned, each its points and whether closed.
+  function addShapes(view, context, shapes, matrix, crossed, record) {
+    const snapX = (value) => view.data.style.snap(value, 0);
+    const snapY = (value) => view.data.style.snap(value, 1);
     const [a, b, c, d, e, f] = matrix;
     const straight = (b === 0 && c === 0) || (a === 0 && d === 0);
     const rectangles = shapes.rectangles;
@@ -501,50 +655,42 @@
       const x1 = rectangles[k + 2];
       const y1 = rectangles[k + 3];
       if (straight) {
-        const u0 = snap(a * x0 + c * y0 + e);
-        const v0 = snap(b * x0 + d * y0 + f);
-        const u1 = snap(a * x1 + c * y1 + e);
-        const v1 = snap(b * x1 + d * y1 + f);
+        const u0 = snapX(a * x0 + c * y0 + e);
+        const v0 = snapY(b * x0 + d * y0 + f);
+        const u1 = snapX(a * x1 + c * y1 + e);
+        const v1 = snapY(b * x1 + d * y1 + f);
         const left = Math.min(u0, u1);
         const top = Math.min(v0, v1);
         const right = Math.max(u0, u1);
         const bottom = Math.max(v0, v1);
-        context.rect(left, top, right - left, bottom - top);
-        if (extent) {
-          grow(extent, left, top);
-          grow(extent, right, bottom);
-        }
+        addBox(context, left, top, right, bottom, record);
         if (crossed) {
           // Corner to corner, lines that the fill leaves and the frame
           // draws.
-          context.moveTo(left, top);
-          context.lineTo(right, bottom);
-          context.moveTo(right, top);
-          context.lineTo(left, bottom);
+          addLine(context, left, top, right, bottom, record);
+          addLine(context, right, top, left, bottom, record);
         }
       } else {
         addPolygon(
           context,
           [x0, y0, x1, y0, x1, y1, x0, y1],
           matrix,
-          snap,
-          extent,
+          [snapX, snapY],
+          record,
         );
         if (crossed) {
           // Corner to corner, through the turned rectangle's own corners.
           const corner = (x, y) => [
-            snap(a * x + c * y + e),
-            snap(b * x + d * y + f),
+            snapX(a * x + c * y + e),
+            snapY(b * x + d * y + f),
           ];
-          context.moveTo(...corner(x0, y0));
-          context.lineTo(...corner(x1, y1));
-          context.moveTo(...corner(x1, y0));
-          context.lineTo(...corner(x0, y1));
+          addLine(context, ...corner(x0, y0), ...corner(x1, y1), record);
+          addLine(context, ...corner(x1, y0), ...corner(x0, y1), record);
         }
       }
     }
     for (const polygon of shapes.polygons) {
-      addPolygon(context, polygon, matrix, snap, extent);
+      addPolygon(context, polygon, matrix, [snapX, snapY], record);
     }
     if (shapes.absolute.length > 0) {
       // The placement's magnification, which a path of absolute width
@@ -555,8 +701,8 @@
           context,
           absoluteOutline(path, magnification),
           matrix,
-          snap,
-          extent,
+          [snapX, snapY],
+          record,
         );
       }
     }
@@ -593,6 +739,54 @@
     return left.concat(right);
   }
 
+  // A box, its snapped edges from (left, top) to (right, bottom), added to
+  // the path and to `record` as addShapes says: on its frame's line's
+  // middle, or a pixel wider and taller, as filled (see addPolygon).
+  function addBox(context, left, top, right, bottom, record) {
+    const middle = record.middle;
+    if (middle === null) {
+      context.rect(left, top, right - left + 1, bottom - top + 1);
+    } else {
+      context.rect(left + middle, top + middle, right - left, bottom - top);
+    }
+    if (record.outlines) {
+      record.outlines.boxes.push(
+        left + middle,
+        top + middle,
+        right - left,
+        bottom - top,
+      );
+    }
+    if (record.extent) {
+      grow(record.extent, left, top);
+      grow(record.extent, right + 1, bottom + 1);
+    }
+    if (record.edges) {
+      record.edges.push(
+        ...[left, top, right, top, right, top, right, bottom],
+        ...[right, bottom, left, bottom, left, bottom, left, top],
+      );
+    }
+  }
+
+  // A line, from (x0, y0) to (x1, y1) as snapped, a crossed rectangle's
+  // diagonal: on a solid frame's line's middle in the path, which the fill
+  // leaves, or in `record`'s edges.
+  function addLine(context, x0, y0, x1, y1, record) {
+    const middle = record.middle;
+    if (middle !== null) {
+      context.moveTo(x0 + middle, y0 + middle);
+      context.lineTo(x1 + middle, y1 + middle);
+    }
+    if (record.outlines) {
+      record.outlines.turned.push({
+        points: [x0 + middle, y0 + middle, x1 + middle, y1 + middle],
+        closed: false,
+      });
+    }
+    if (record.edges) record.edges.push(x0, y0, x1, y1);
+  }
+
   // `extent`, `[left, top, right, bottom]`, grown to hold (x, y).
   function grow(extent, x, y) {
     extent[0] = Math.min(extent[0], x);
@@ -601,10 +795,18 @@
     extent[3] = Math.max(extent[3], y);
   }
 
-  // Adds a polygon, its points under `matrix`, snapped, wound as rect()
-  // winds, positive in device coordinates, so that under the nonzero rule
-  // where two shapes of a layer overlap neither cancels the other.
-  function addPolygon(context, points, matrix, snap, extent) {
+  // Adds a polygon, its points under `matrix`, snapped, to `record`'s edges,
+  // and to the path, wound as rect() winds, positive in device coordinates,
+  // so that under the nonzero rule where two shapes of a layer overlap
+  // neither cancels the other: with `record.half`, each point moved by it
+  // onto a solid frame's line's middle; without, as filled. Filled, it holds
+  // each pixel whose top left corner its snapped edges hold, a row up of
+  // the pixels whose bottom left corner the shape holds on the screen, as
+  // KLayout fills (measured from its render), the pixels of a frame's line
+  // a pixel wide on each edge among them: each corner moves a pixel right
+  // where its edges face right, and a pixel down where they face down,
+  // which for a polygon of straight edges is exact.
+  function addPolygon(context, points, matrix, [snapX, snapY], record) {
     const [a, b, c, d, e, f] = matrix;
     const count = points.length / 2;
     const us = new Array(count);
@@ -612,21 +814,62 @@
     for (let k = 0; k < count; k++) {
       const x = points[2 * k];
       const y = points[2 * k + 1];
-      us[k] = snap(a * x + c * y + e);
-      vs[k] = snap(b * x + d * y + f);
-      if (extent) grow(extent, us[k], vs[k]);
+      us[k] = snapX(a * x + c * y + e);
+      vs[k] = snapY(b * x + d * y + f);
+      if (record.extent) grow(record.extent, us[k], vs[k]);
     }
     let area = 0;
     for (let k = 0; k < count; k++) {
       const next = (k + 1) % count;
       area += us[k] * vs[next] - us[next] * vs[k];
     }
+    // The k-th point in the winding, and the outward normal, of no length
+    // past a point repeated, of the edge from it to the next.
+    const at = (n) => (area < 0 ? count - 1 - n : n);
+    const normal = (n) => {
+      const k = at(n);
+      const next = at((n + 1) % count);
+      const dx = us[next] - us[k];
+      const dy = vs[next] - vs[k];
+      const length = Math.hypot(dx, dy);
+      return length === 0 ? [0, 0] : [dy / length, -dx / length];
+    };
+    const middle = record.middle;
+    const outline = record.outlines ? [] : null;
+    let before = normal(count - 1);
     for (let n = 0; n < count; n++) {
-      const k = area < 0 ? count - 1 - n : n;
-      if (n === 0) context.moveTo(us[k], vs[k]);
-      else context.lineTo(us[k], vs[k]);
+      const k = at(n);
+      const after = normal(n);
+      const x =
+        middle === null
+          ? us[k] + (before[0] + after[0] > 1e-9 ? 1 : 0)
+          : us[k] + middle;
+      const y =
+        middle === null
+          ? vs[k] + (before[1] + after[1] > 1e-9 ? 1 : 0)
+          : vs[k] + middle;
+      if (record.extent) grow(record.extent, x, y);
+      if (outline) outline.push(x, y);
+      if (n === 0) context.moveTo(x, y);
+      else context.lineTo(x, y);
+      before = after;
     }
     context.closePath();
+    if (outline) {
+      let straight = true;
+      for (let k = 0; k < count; k++) {
+        const next = (k + 1) % count;
+        if (us[k] !== us[next] && vs[k] !== vs[next]) straight = false;
+      }
+      const list = straight ? record.outlines.straight : record.outlines.turned;
+      list.push({ points: outline, closed: true });
+    }
+    if (record.edges) {
+      for (let k = 0; k < count; k++) {
+        const next = (k + 1) % count;
+        record.edges.push(us[k], vs[k], us[next], vs[next]);
+      }
+    }
   }
 
   // Draws the view: its background, each shown layer's shapes in the
@@ -649,6 +892,18 @@
       const extent = layer.transparent
         ? [Infinity, Infinity, -Infinity, -Infinity]
         : null;
+      // A solid frame strokes the path, on its lines' middles, which the
+      // fill fills; a frame in a line style draws each edge alone, which
+      // it records, and the fill's path is as KLayout fills.
+      const record = {
+        extent,
+        middle: frame && !layer.dash ? style.middle(frame) : null,
+        edges: frame && layer.dash ? [] : null,
+        outlines:
+          frame === 1 && !layer.dash
+            ? { boxes: [], straight: [], turned: [] }
+            : null,
+      };
       target.beginPath();
       let drawn = false;
       walk(
@@ -659,34 +914,25 @@
           for (const source of layer.sources) {
             const shapes = structure.byLayer.get(source);
             if (!shapes) continue;
-            addShapes(
-              view,
-              target,
-              shapes,
-              matrix,
-              frame || lineWidth,
-              layer.xfill,
-              extent,
-            );
+            addShapes(view, target, shapes, matrix, layer.xfill, record);
             drawn = true;
           }
         },
-        // A shape's outline reaches half the line past its edge, which the
-        // snap moves by up to a pixel.
-        (frame || lineWidth) / 2 + 1,
+        // A shape's frame reaches its width past its edge, which the snap
+        // moves by up to a pixel.
+        frame + 1,
         // An array too small to tell its members apart, as one box.
         ([left, top, right, bottom]) => {
-          const snap = (value) => style.snap(value, frame || lineWidth);
-          target.rect(
-            snap(left),
-            snap(top),
-            Math.max(snap(right) - snap(left), 1),
-            Math.max(snap(bottom) - snap(top), 1),
+          const snapX = (value) => style.snap(value, 0);
+          const snapY = (value) => style.snap(value, 1);
+          addBox(
+            target,
+            snapX(left),
+            snapY(top),
+            Math.max(snapX(right), snapX(left) + 1),
+            Math.max(snapY(bottom), snapY(top) + 1),
+            record,
           );
-          if (extent) {
-            grow(extent, snap(left), snap(top));
-            grow(extent, snap(right), snap(bottom));
-          }
           drawn = true;
         },
       );
@@ -694,11 +940,11 @@
       if (!drawn) return;
       // The pixels that it may paint: its shapes' box, widened by the
       // frame's reach, on the canvas.
-      const box = extent && region(view, extent, (frame || lineWidth) / 2 + 1);
+      const box = extent && region(view, extent, frame + 1);
       if (extent && !box) return;
       if (box) target.clearRect(...box);
       style.fill(view, target, layer);
-      style.stroke(view, target, layer, frame);
+      style.stroke(view, target, layer, frame, record);
       if (box) combine(view, target, box);
     });
     // A label's text, at a fixed size on the screen whatever the zoom, may
@@ -732,8 +978,8 @@
               context,
               layer,
               label,
-              style.snap(x, lineWidth),
-              style.snap(y, lineWidth),
+              style.snap(x, 0) + lineWidth / 2,
+              style.snap(y, 1) + lineWidth / 2,
               view.ratio,
             );
           }

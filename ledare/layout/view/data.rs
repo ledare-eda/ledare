@@ -108,6 +108,10 @@ pub struct Layer {
     pub transparent: bool,
     /// Whether each rectangle is crossed corner to corner.
     pub xfill: bool,
+    /// How many pixels down its stipple is offset, its `.lyp` entry's place
+    /// in KLayout's list, as KLayout offsets it ([`crate::lyp::Entry`]);
+    /// 0 for a layer that no `.lyp` lists.
+    pub offset: u32,
     /// The index of the group that holds it in [`Data::groups`], where one
     /// does.
     pub group: Option<usize>,
@@ -480,6 +484,7 @@ fn look(sources: &[(i32, i32)], properties: Option<&LayerProperties>) -> Result<
             dash: String::new(),
             transparent: false,
             xfill: false,
+            offset: 0,
             group: None,
         });
     }
@@ -574,6 +579,7 @@ fn listed(
         dash,
         transparent: entry.transparent,
         xfill: entry.xfill,
+        offset: entry.place,
         group,
     })
 }

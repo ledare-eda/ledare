@@ -165,6 +165,9 @@ function labelsDrawn(calls) {
     .map(([, text, x, y]) => ({ text, x, y }));
 }
 
+// A frame a pixel wide, as the script strokes it: a hair wider.
+const HAIR = 1 + 1 / 1024;
+
 function lineWidths(calls) {
   return calls.filter(([name]) => name === "lineWidth=").map(([, w]) => w);
 }
@@ -190,8 +193,9 @@ function rgb(hex) {
 }
 
 // A fit of square.gds, 10 µm, on a 400 by 300 canvas with a margin of 10
-// pixels: 28 pixels a µm, the square from x 60 to 340 and y 10 to 290, its
-// edges on pixels' middles for outlines a pixel wide.
+// pixels: 28 pixels a µm, the square from x 60 to 340 and y 10 to 290,
+// each edge a row up, as KLayout draws it, and on its line's middle, for a
+// frame a pixel wide.
 test("draws each shown layer's shapes in the layers' order where the fit puts them", () => {
   const { views } = load("square.html");
   const [view] = views;
@@ -200,7 +204,7 @@ test("draws each shown layer's shapes in the layers' order where the fit puts th
   const drawn = layersDrawn(view.recording.calls);
   assert.deepEqual(
     drawn.map(({ rectangles }) => rectangles),
-    [[[60.5, 10.5, 280, 280]], [[116.5, 178.5, 56, 56]]],
+    [[[60.5, 9.5, 280, 280]], [[116.5, 177.5, 56, 56]]],
   );
   const listed = colours(view);
   assert.deepEqual(Object.keys(listed), ["1/0", "2/0", "3/0"]);
@@ -209,9 +213,10 @@ test("draws each shown layer's shapes in the layers' order where the fit puts th
     [listed["1/0"], listed["2/0"]],
   );
   assert.deepEqual(labelsDrawn(view.recording.calls), [
-    { text: "pin", x: 200.5, y: 150.5 },
+    { text: "pin", x: 200.5, y: 149.5 },
   ]);
-  assert.deepEqual(lineWidths(view.recording.calls), [1, 1]);
+  // A pixel, and a hair more, so that the canvas draws its corners whole.
+  assert.deepEqual(lineWidths(view.recording.calls), [HAIR, HAIR]);
 });
 
 test("draws nothing of a hidden layer", async () => {
@@ -225,7 +230,7 @@ test("draws nothing of a hidden layer", async () => {
   const drawn = layersDrawn(since(view.recording, from));
   assert.deepEqual(
     drawn.map(({ rectangles }) => rectangles),
-    [[[60.5, 10.5, 280, 280]]],
+    [[[60.5, 9.5, 280, 280]]],
   );
 });
 
@@ -235,9 +240,9 @@ test("draws at the screen's pixel density, outlines a pixel wide", () => {
   assert.equal(view.canvas.width, 800);
   assert.equal(view.canvas.height, 600);
   // 56 device pixels a µm, the margin 20, the square 560 wide; a CSS
-  // pixel's outline is two device pixels, its edges on pixels' edges.
+  // pixel's outline is two device pixels.
   assert.deepEqual(layersDrawn(view.recording.calls)[0].rectangles, [
-    [120, 20, 560, 560],
+    [121, 20, 560, 560],
   ]);
   assert.deepEqual(lineWidths(view.recording.calls), [2, 2]);
 });
@@ -269,9 +274,9 @@ test("zooms at the pointer, which stays on the layout's point under it", async (
   // wide, from 0.5 µm left of the pointer, and outlines still a pixel.
   const calls = since(view.recording, from);
   assert.deepEqual(layersDrawn(calls)[1].rectangles, [
-    [102.5, 136.5, 112, 112],
+    [102.5, 135.5, 112, 112],
   ]);
-  assert.deepEqual(lineWidths(calls), [1, 1]);
+  assert.deepEqual(lineWidths(calls), [HAIR, HAIR]);
 });
 
 test("pans by dragging, and a fit shows the whole layout again", async () => {
@@ -287,14 +292,14 @@ test("pans by dragging, and a fit shows the whole layout again", async () => {
   let from = view.recording.calls.length;
   await frame(window);
   assert.deepEqual(layersDrawn(since(view.recording, from))[0].rectangles, [
-    [110.5, -9.5, 280, 280],
+    [110.5, -10.5, 280, 280],
   ]);
 
   view.root.querySelector(".fit").click();
   from = view.recording.calls.length;
   await frame(window);
   assert.deepEqual(layersDrawn(since(view.recording, from))[0].rectangles, [
-    [60.5, 10.5, 280, 280],
+    [60.5, 9.5, 280, 280],
   ]);
 });
 
@@ -314,13 +319,13 @@ test("two views in one page each draw their own and answer to their own", async 
   const firstDrawn = layersDrawn(first.recording.calls);
   assert.equal(firstDrawn[0].rectangles.length, 8);
   assert.deepEqual(layersDrawn(second.recording.calls)[0].rectangles, [
-    [60.5, 10.5, 280, 280],
+    [60.5, 9.5, 280, 280],
   ]);
 
   // The leaf placed as it is, at (0, 1 µm): hierarchy.gds's extent, 22 by
   // 17 µm, fits 16.47 pixels a µm, its origin at (35.3, 273.5).
   assert.ok(
-    firstDrawn[0].rectangles.some((r) => r.join() === "35.5,249.5,17,8"),
+    firstDrawn[0].rectangles.some((r) => r.join() === "35.5,248.5,17,8"),
     `${firstDrawn[0].rectangles.join(" | ")}`,
   );
 
@@ -343,7 +348,7 @@ test("two views in one page each draw their own and answer to their own", async 
   // The square's corner, 40 pixels left of the pointer and 210 below it,
   // is now twice as far.
   assert.deepEqual(layersDrawn(since(second.recording, from))[0].rectangles, [
-    [20.5, -59.5, 560, 560],
+    [20.5, -60.5, 560, 560],
   ]);
   assert.equal(second.readout.textContent, "x 1.429 µm, y 7.500 µm");
   assert.equal(window.ledareGdsView, undefined);
@@ -405,7 +410,7 @@ test("shapes of one layer that overlap fill where they overlap, whichever way th
   // layout, which the screen's flipped y turns the other way.
   assert.deepEqual(
     path.filter(([n]) => n === "rect").map(([, ...r]) => r),
-    [[79.5, 215.5, 74, 75]],
+    [[79.5, 214.5, 74, 75]],
   );
   // Every pixel centre inside the triangle is filled, inside both shapes.
   for (const [x, y] of [
@@ -429,10 +434,10 @@ test("draws a reflected, magnified, turned array's members where they go", () =>
   assert.deepEqual(
     rectangles.map((r) => r.join()).sort(),
     [
-      [265.5, 10.5, 19, 37],
-      [265.5, 66.5, 19, 37],
-      [303.5, 10.5, 18, 37],
-      [303.5, 66.5, 18, 37],
+      [265.5, 9.5, 19, 37],
+      [265.5, 65.5, 19, 37],
+      [303.5, 9.5, 18, 37],
+      [303.5, 65.5, 18, 37],
     ]
       .map((r) => r.join())
       .sort(),
@@ -467,7 +472,7 @@ test("a change of the screen's pixel density sizes the canvas again", async () =
   assert.equal(densities.at(-1).query, "(resolution: 2dppx)");
   await frame(window);
   assert.deepEqual(layersDrawn(views[0].recording.calls).at(-2).rectangles, [
-    [120, 20, 560, 560],
+    [121, 20, 560, 560],
   ]);
 });
 
@@ -503,9 +508,12 @@ test("draws an array of 56 million members, at a fit and zoomed in, in few calls
   await frame(window);
   const shown = layersDrawn(since(view.recording, from))[0].rectangles;
   assert.ok(shown.length > 500 && shown.length < 2000, `${shown.length}`);
+  // Each on the canvas, or within its frame's reach of it, its width, a
+  // pixel, and a pixel.
   for (const [left, top, width, height] of shown) {
     assert.ok(
-      left + width >= 0 && left <= 400 && top + height >= 0 && top <= 300,
+      left + width >= -2 && left <= 402 && top + height >= -2 && top <= 302,
+      `${[left, top, width, height]}`,
     );
   }
 });
@@ -565,15 +573,19 @@ test("fills a layer by its .lyp stipple, the same on screen at every zoom", asyn
   assert.ok(fillStyles(view.recording.calls).includes(pattern));
   // The outer square's dashed frame, "**.." a pixel wide; and the second
   // entry's dotted one, "*." two pixels wide, each dot and gap as wide as
-  // the frame, as KLayout draws it. The arrays are the page's, so copied.
-  const dashes = view.recording.calls
-    .filter(([n]) => n === "setLineDash")
-    .map(([, dash]) => [...dash])
-    .filter((dash) => dash.length > 0);
-  assert.deepEqual(dashes, [
-    [2, 2],
-    [2, 2],
-  ]);
+  // the frame, as KLayout draws it: each a rectangle of the line's width,
+  // two pixels long at most, a whole period of four pixels from the
+  // canvas's left along a row, so that a dash starts at a multiple of four
+  // or is cut short by the frame's corner.
+  for (const width of [1, 2]) {
+    const runs = view.recording.calls
+      .filter(([n, , , w, h]) => n === "fillRect" && h === width && w <= 2)
+      .map(([, x, , w]) => [x, w]);
+    assert.ok(runs.length > 100, `${width}: ${runs.length}`);
+    for (const [x, w] of runs) {
+      assert.ok((x % 4) + w <= 2, `${width}: ${x}, ${w}`);
+    }
+  }
 
   const from = view.recording.calls.length;
   view.canvas.dispatchEvent(
@@ -595,6 +607,27 @@ test("fills a layer by its .lyp stipple, the same on screen at every zoom", asyn
   assert.ok(after[2] > before[2] * 2, `${after} from ${before}`);
 });
 
+test("a dashed frame zoomed in draws the dashes that the canvas shows alone", async () => {
+  const { window, views } = load("square_lyp.html");
+  const [view] = views;
+  // A zoom by about 1,100 at the square's corner, (60, 290): its edges
+  // 300,000 pixels long, 75,000 dashes each, but the canvas's own, a
+  // hundred at most a row, as many a column.
+  view.canvas.dispatchEvent(
+    new window.WheelEvent("wheel", {
+      clientX: 60,
+      clientY: 290,
+      deltaY: -3500,
+    }),
+  );
+  const from = view.recording.calls.length;
+  await frame(window);
+  const runs = since(view.recording, from).filter(
+    ([n, , , w, h]) => n === "fillRect" && (w <= 2 || h <= 2),
+  );
+  assert.ok(runs.length > 50 && runs.length < 500, `${runs.length}`);
+});
+
 test("a stipple's bit is a CSS pixel at the screen's pixel density", () => {
   const { views } = load("square_lyp.html", 2);
   const [[, pattern]] = views[0].recording.calls.filter(
@@ -612,14 +645,15 @@ test("a stipple keeps its size at a fractional pixel density", () => {
     ([n]) => n === "createPattern",
   );
   // Four CSS pixels a period, five device pixels, its phase at the origin,
-  // which the fit puts at (75, 362.5): 0 and 363 modulo 2.5.
+  // which the fit puts at (75, 362.5), and down a CSS pixel for "outer"'s
+  // place in the .lyp, after its group's: 0 and 364.25 modulo 2.5.
   assert.deepEqual(pattern.transforms.at(-1), {
     a: 1.25,
     b: 0,
     c: 0,
     d: 1.25,
     e: 0,
-    f: 0.5,
+    f: 1.75,
   });
 });
 
@@ -630,7 +664,7 @@ test("a layer that the .lyp hides isn't drawn until it is shown, and ORs with wh
   const drawn = layersDrawn(view.recording.calls);
   assert.deepEqual(
     drawn.map(({ rectangles }) => rectangles),
-    [[[60.5, 10.5, 280, 280]], [[60, 10, 280, 280]]],
+    [[[60, 9, 281, 281]], [[60, 9, 281, 281]]],
   );
   const boxes = view.root.querySelectorAll(".layers input");
   assert.deepEqual(
@@ -641,25 +675,26 @@ test("a layer that the .lyp hides isn't drawn until it is shown, and ORs with wh
   boxes[1].dispatchEvent(new window.Event("change"));
   const from = view.recording.calls.length;
   await frame(window);
-  // Transparent: drawn apart, its frame two pixels wide, on pixels' edges,
-  // crossed corner to corner.
+  // Transparent: drawn apart, its frame two pixels wide, on its line's
+  // middle, a pixel past its edges, (116, 177) to (172, 233), crossed corner
+  // to corner.
   const scratch = scratchRecording(recordings, view);
   const calls = scratch.calls;
-  assert.deepEqual(layersDrawn(calls).at(-1).rectangles, [[116, 178, 56, 56]]);
+  assert.deepEqual(layersDrawn(calls).at(-1).rectangles, [[117, 178, 56, 56]]);
   assert.ok(lineWidthsOf(calls).includes(2));
   assert.deepEqual(
     calls.filter(([n]) => n === "moveTo" || n === "lineTo").slice(-4),
     [
-      ["moveTo", 116, 178],
-      ["lineTo", 172, 234],
-      ["moveTo", 172, 178],
-      ["lineTo", 116, 234],
+      ["moveTo", 117, 178],
+      ["lineTo", 173, 234],
+      ["moveTo", 173, 178],
+      ["lineTo", 117, 234],
     ],
   );
   // Then ORed into the view, each channel: #8040c0 over #c08040 is #c0c0c0,
-  // as KLayout draws it; within what it drew alone, its square and frame,
-  // (116, 178) to (172, 234) widened by its frame's reach, 2.
-  const box = [114, 176, 60, 60];
+  // as KLayout draws it; within what it drew alone, its square, (116, 177)
+  // to (173, 234), widened by its frame's reach, 3.
+  const box = [113, 174, 63, 63];
   assert.deepEqual(
     calls
       .filter(([n]) => n === "clearRect")
@@ -680,8 +715,8 @@ test("a layer that the .lyp hides isn't drawn until it is shown, and ORs with wh
     [box],
   );
   const [, image, x, y] = viewCalls.find(([n]) => n === "putImageData");
-  assert.deepEqual([x, y], [114, 176]);
-  assert.equal(image.data.length, 60 * 60 * 4);
+  assert.deepEqual([x, y], [113, 174]);
+  assert.equal(image.data.length, 63 * 63 * 4);
   assert.deepEqual([...image.data.slice(0, 4)], [0xc0, 0xc0, 0xc0, 0xff]);
   assert.ok(
     !since(view.recording, from).some(
@@ -743,7 +778,7 @@ test("the list shows the .lyp's names under its groups", () => {
   ]);
   // The label of the hollow layer, in its frame colour.
   assert.deepEqual(labelsDrawn(views[0].recording.calls), [
-    { text: "pin", x: 200.5, y: 150.5 },
+    { text: "pin", x: 200.5, y: 149.5 },
   ]);
 });
 
@@ -754,12 +789,13 @@ test("a stipple moves with the shapes as the view pans, and keeps its size as it
     ([n]) => n === "createPattern",
   );
   // The fit puts the origin at (60, 290): the four-by-two pattern's phase
-  // there is (0, 0).
+  // there is (0, 0), and a pixel down for "outer"'s place in the .lyp,
+  // after its group's: (0, 1).
   const phase = () => {
     const { e, f } = pattern.transforms.at(-1);
     return [e, f];
   };
-  assert.deepEqual(phase(), [0, 0]);
+  assert.deepEqual(phase(), [0, 1]);
 
   // A pan by (5, 3), no multiple of the period, moves the phase by as much,
   // modulo the period.
@@ -771,7 +807,7 @@ test("a stipple moves with the shapes as the view pans, and keeps its size as it
   mouse("mousemove", 105, 103, window);
   mouse("mouseup", 105, 103, window);
   await frame(window);
-  assert.deepEqual(phase(), [1, 1]);
+  assert.deepEqual(phase(), [1, 0]);
 
   // A zoom: the phase follows the origin, the period on the screen stays.
   const from = view.recording.calls.length;
@@ -792,7 +828,7 @@ test("a stipple moves with the shapes as the view pans, and keeps its size as it
   const y = 150 - (150 - 293) * factor;
   assert.deepEqual(phase(), [
     ((Math.round(x) % 4) + 4) % 4,
-    ((Math.round(y) % 2) + 2) % 2,
+    ((Math.round(y + 1) % 2) + 2) % 2,
   ]);
 });
 

@@ -7,7 +7,7 @@
 //! {"unit": µm per database unit, "style": name, "extent": [x0, y0, x1, y1] or null,
 //!  "layers": [[layer, datatype, name, fill, frame, visible 1 or 0, stipple,
 //!              width, dash, transparent 1 or 0, xfill 1 or 0, group or null,
-//!              [source index, ...]], ...],
+//!              [source index, ...], stipple offset], ...],
 //!  "stipples": [[row, ...], ...], "groups": [name, ...],
 //!  "structures": [[name, bounds or null, [layer index, ...], labelled 1 or 0,
 //!                  [[layer index, [rectangle, ...], [[x, y, ...], ...],
@@ -88,7 +88,7 @@ pub fn json(data: &Data, style: &str) -> String {
             None => out.push_str("null,["),
         }
         integers(&mut out, layer.sources.iter().copied());
-        out.push_str("]]");
+        let _ = write!(out, "],{}]", layer.offset);
     }
     out.push_str("],\"stipples\":[");
     for (index, stipple) in data.stipples.iter().enumerate() {

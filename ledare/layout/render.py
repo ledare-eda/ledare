@@ -11,6 +11,7 @@ docs/writing_a_block.md):
 
     render --gds=<path> --pdk=sky130A --out=<out.png>
            [--size=<pixels>] [--window=x1,y1,x2,y2] [--cell=<name>]
+           [--layer-properties=<file.lyp>] [--bare]
 
 With `bazel run`, relative paths are relative to where it was invoked.
 """
@@ -98,6 +99,7 @@ def render(
     cell: str | None = None,
     *,
     pdk: pdk_lib.Pdk | None = None,
+    bare: bool = False,
 ) -> None:
     """Writes `out`, a PNG of `cell` (the top cell by default) of `gds`.
 
@@ -105,9 +107,14 @@ def render(
     show, in micrometers; by default, the whole cell with a small margin.
     With `pdk`, its descriptor's pin layers are visible even if hidden in
     `layer_properties`, and its fill's marks hidden; all other layer
-    properties are retained.
+    properties are retained. With `bare`, the image has the layout alone,
+    without KLayout's grid and scale bar, as the GDS view's comparison with
+    it reads it (ledare/layout/view).
     """
     view = klay.LayoutView()
+    if bare:
+        view.set_config("grid-visible", "false")
+        view.set_config("grid-show-ruler", "false")
     index = view.load_layout(str(gds), True)
     cellview = view.cellview(index)
     layout = cellview.layout()
@@ -170,20 +177,34 @@ def main(argv: Sequence[str]) -> int:
         help="region to show, as x1,y1,x2,y2 in micrometers (default: all)",
     )
     parser.add_argument("--cell", help="cell to show (default: the top cell)")
+    parser.add_argument(
+        "--layer-properties",
+        help="a .lyp to show the layers by (default: the PDK's)",
+    )
+    parser.add_argument(
+        "--bare",
+        action="store_true",
+        help="leave out KLayout's grid and scale bar",
+    )
     args = parser.parse_args(argv)
 
     pdk = pdk_lib.load(args.pdk)
-    layer_properties = pdk.descriptor.klayout_layer_properties
-    if not layer_properties:
-        raise ValueError(f"{args.pdk}'s descriptor has no klayout_layer_properties")
+    if args.layer_properties:
+        properties = _user_path(args.layer_properties)
+    else:
+        layer_properties = pdk.descriptor.klayout_layer_properties
+        if not layer_properties:
+            raise ValueError(f"{args.pdk}'s descriptor has no klayout_layer_properties")
+        properties = pdk_lib.root(pdk) / layer_properties
     render(
         _user_path(args.gds),
-        pdk_lib.root(pdk) / layer_properties,
+        properties,
         _user_path(args.out),
         args.size,
         args.window,
         args.cell,
         pdk=pdk,
+        bare=args.bare,
     )
     return 0
 
