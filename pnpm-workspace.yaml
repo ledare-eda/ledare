@@ -1,0 +1,15 @@
+# pnpm's settings for the npm packages that package.json names. A version that
+# pnpm resolves afresh must be two weeks old (in minutes); a version that the
+# lockfile already holds stays, whatever its age, so check the age of what a
+# relock keeps. Bazel installs the lockfile's versions alone and checks each
+# one's integrity.
+minimumReleaseAge: 20160
+
+# The lockfile's minimatch 10.2.6, which ESLint uses, is flagged by
+# GHSA-g3hv-75wg-m249, whose path needs optimization level 2 or more; ESLint
+# calls it at the default, 1, so it doesn't apply. ESLint 10.15.0 brings the
+# fixed minimatch: take it once it is two weeks old.
+
+# No package runs a script of its own as it is installed, which rules_js would
+# run as an action.
+allowBuilds: {}

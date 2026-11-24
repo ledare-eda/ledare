@@ -1,4 +1,5 @@
 load("@markdown_sources//:paths.bzl", "PATHS")
+load("@npm//:eslint/package_json.bzl", eslint_bin = "bin")
 load("@pypi//:requirements.bzl", "requirement")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_test.bzl", "py_test")
@@ -6,6 +7,9 @@ load(":markdown_links.bzl", "markdown_links")
 load(":textproto_headers.bzl", "textproto_headers")
 
 exports_files(["linters.bzl"])
+
+# The pinned ESLint (//:package.json), which linters.bzl's aspect runs.
+eslint_bin.eslint_binary(name = "eslint")
 
 markdown_links(
     name = "markdown_links",
