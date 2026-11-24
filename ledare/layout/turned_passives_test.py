@@ -8,8 +8,10 @@ Ledare's own comparison of its sizes finds (signoff/lvs/mim_sizes.py),
 and has its own back in the extraction with its parasitics where the
 extraction is told of the turn (`turned.intended`).
 
-Each case is a layout of the passive alone, its terminals pinned, drawn
-by `Layout.resistors` or `Layout.capacitor` and turned by `orient`.
+Each case is a layout of the passives alone, its terminals pinned, each a
+passive row turned by its `turned`, placed from a procedural layout of the
+rows alone, as the drawing step's script mode places them
+(`script_rows.rows`).
 
 Usage: turned_passives_test.py <pdk> <magic rlocation> <netgen rlocation>
 """
@@ -19,16 +21,21 @@ from __future__ import annotations
 import sys
 import tempfile
 import unittest
+from collections.abc import Sequence
 from pathlib import Path
 
 from python.runfiles import runfiles
 
 from ledare import units
 from ledare.circuit.external_spice import Card, number, parse, vocabulary
-from ledare.layout import dummies, extraction, gds
+from ledare.layout import cell_pb2, dummies, extraction, gds
 from ledare.layout import turned as turned_lib
 from ledare.layout.cell import Cell
-from ledare.layout.layout import Devices, Layout, LayoutError, resistors
+from ledare.layout.devices import primitives
+from ledare.layout.geometry import Rect
+from ledare.layout.layout import Layout, LayoutError, NativeRows
+from ledare.layout.rows.native import CapacitorUnits, NativeRow
+from ledare.layout.stick.cases import script_rows
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic.schematic import Block, Netlist, ground, inout
@@ -46,14 +53,32 @@ def _tool(rlocation: str) -> Path:
     return Path(located)
 
 
-def _pinned(layout: Layout, *devices: Devices) -> Cell:
-    """`layout` finished, each terminal of `devices` its net's pin."""
-    for d in devices:
-        for t in d.drawing.terminals:
-            shape = d.terminal(t.device, t.name)
+def _placed(block: Block, pdk: pdk_lib.Pdk, *rows: str) -> tuple[Layout, NativeRows]:
+    """`block`'s passive rows, each a script's row (`resistors("r", "R1")`),
+    from the top down, placed from a procedural layout of the rows alone,
+    as the drawing step's script mode places them (`script_rows.rows`)."""
+    layout = Layout(block, pdk)
+    listed = "".join(f"        {row},\n" for row in rows)
+    script = f"def layout():\n    place_rows([\n{listed}    ])\n"
+    return layout, script_rows.rows(layout, "passives.stk.star", text=script)
+
+
+def _pinned(layout: Layout, native: NativeRows, *names: str) -> Cell:
+    """`layout` finished, each terminal of the rows `names` (all, where it
+    names none), their taps' rails among them, its net's pin."""
+    for row in native.rows:
+        if names and row.declaration.name not in names:
+            continue
+        for contact in [*row.contacts, *([row.rail] if row.rail else [])]:
+            shape = contact.shape
             if shape.net not in {p.net for p in layout.cell.pins}:
-                layout.pin(shape.net, shape.layer, shape.rect)
+                layout.cell.pin(shape.net, shape.layer, shape.rect)
     return layout.finish()
+
+
+def _row(native: NativeRows, name: str) -> NativeRow:
+    (found,) = [r for r in native.rows if r.declaration.name == name]
+    return found
 
 
 class TurnedPassivesTest(unittest.TestCase):
@@ -118,8 +143,11 @@ class TurnedPassivesTest(unittest.TestCase):
             sizes = {}
             for turn in (0, 90, 180, 270):
                 with self.subTest(resistor=c.name, turn=turn):
-                    layout = Layout(block, self.pdk)
-                    cell = _pinned(layout, layout.resistors("R1").orient(turn))
+                    turned = f', turned = {{"R1": {turn}}}' if turn else ""
+                    layout, native = _placed(
+                        block, self.pdk, f'resistors("r", "R1"{turned})'
+                    )
+                    cell = _pinned(layout, native)
                     self.assertEqual(
                         [(t.device, t.rotation) for t in cell.turned],
                         [("R1", turn)] if turn % 180 else [],
@@ -151,11 +179,16 @@ class TurnedPassivesTest(unittest.TestCase):
         )
 
     def _turned_capacitor(self, block: Block, turn: int) -> Cell:
-        layout = Layout(block, self.pdk)
-        r = layout.resistors("R1")
-        c = layout.capacitor("C1").orient(turn)
-        c.place(left=r.bbox.x1 + max(r.clearance, c.clearance), bottom=r.bbox.y0)
-        return _pinned(layout, r, c)
+        """C1 turned `turn` in a capacitor row above R1's resistor row, each
+        terminal pinned."""
+        turned = f', turned = {{"C1": {turn}}}' if turn else ""
+        layout, native = _placed(
+            block,
+            self.pdk,
+            f'capacitors("c", "C1", contacts = "right"{turned})',
+            'resistors("r", "R1")',
+        )
+        return _pinned(layout, native)
 
     def _size(self, cards: list[Card], cell: str) -> tuple[str, str]:
         """The width and the length of the netlist's one capacitor."""
@@ -231,39 +264,80 @@ class TurnedPassivesTest(unittest.TestCase):
         )
         self.assertNotEqual(width, length)
 
-    def _stacked(self, block: Block, layout: Layout, *capacitors: Devices) -> Cell:
-        """`layout` finished: its resistor R1 at the origin, the column of a
-        at its right, `capacitors` stacked above one another right of that,
-        the column of b at their right, their terminals a and b routed to
-        their columns, and R1's terminals pinned. The capacitors stand as
-        far apart as their own rules ask and the PDK's fill exclusion's
-        space, which their bottom plates' own exclusions keep where no
-        statement merges them (GF180MCU's DE.4, 20 um), as `finish`
-        holds them."""
-        r = layout.resistors("R1")
-        pitch = layout.column_pitch()
-        clearance = max(c.clearance for c in capacitors)
-        exclusion = layout.tech.rules.fill_exclusion
-        apart = layout.tech.layer(exclusion).min_space_nm if exclusion else 0
-        x_a = layout.tech.snap_up(r.bbox.x1 + max(r.clearance, clearance) + pitch)
-        left = x_a + pitch + clearance
-        bottom = r.bbox.y0
-        for c in capacitors:
-            c.place(left=left, bottom=bottom)
-            bottom = layout.tech.snap_up(c.bbox.y1 + max(c.clearance, apart))
-        x_b = layout.tech.snap_up(
-            max(c.bbox.x1 for c in capacitors) + clearance + pitch
-        )
-        for c in capacitors:
-            for t in c.drawing.terminals:
-                if t.name in ("a", "b"):
-                    x = x_a if t.name == "a" else x_b
-                    layout.route(
-                        t.name, c.terminal(t.device, t.name), x, cuts=2, along="y"
+    def _stacked(self, block: Block, rows: Sequence[str]) -> tuple[Cell, NativeRows]:
+        """R1's resistor row below the capacitor rows `rows`, each a
+        script's row, stacked as the rows' placement stacks them, as far
+        apart as their own rules ask and the PDK's fill exclusion's space,
+        which their bottom plates' own exclusions keep where no statement
+        merges them (GF180MCU's DE.4, 20 um), as `finish` holds them; the
+        column of a left of them and of b right of them, on m3 over the
+        cell's height; each capacitor's terminals a and b run on their
+        metal straight across to their columns, as `Layout.route` ran them,
+        with a stack of vias of two cuts along y up to the column there, a
+        unit's foot's run dropping clear of its plate first;
+        the columns and R1's terminals pinned. Written into the cell, then
+        finished; with the rows as placed."""
+        layout, native = _placed(block, self.pdk, *rows, 'resistors("r", "R1")')
+        tech = layout.tech
+        wide = tech.width("m3")
+        for cut in tech.rules.cuts:
+            if cut.above == "m3" or "m3" in cut.below:
+                pad = primitives.via_pad(tech, "m3", cut.name, horizontal=False)
+                wide = max(wide, pad.width)
+        wide = -(-wide // (2 * tech.grid)) * 2 * tech.grid
+        pitch = -(-(wide + tech.drawn_space("m3")) // (2 * tech.grid)) * 2 * tech.grid
+        capacitors = [r for r in native.rows if r.declaration.name != "r"]
+        box = Rect.bounding(r.envelope for r in native.rows)
+        clearance = max(r.clearance for r in capacitors)
+        x_a = tech.snap_down(box.x0 - clearance - pitch)
+        x_b = tech.snap_up(box.x1 + clearance + pitch)
+        cell = layout.cell
+        drawn = cell_pb2.Shape.GENERATED
+        for row in capacitors:
+            for contact in row.contacts:
+                net = contact.shape.net
+                x = x_a if net == "a" else x_b
+                start = contact.shape
+                y = tech.snap_down(start.rect.cy)
+                half = -(-tech.width(start.layer) // (2 * tech.grid)) * tech.grid
+                sx = tech.snap_down(start.rect.cx)
+                if isinstance(row.declaration, CapacitorUnits) and net == "b":
+                    # A unit's foot stands just below its plate: the run
+                    # drops clear of the plate before it turns across.
+                    low = tech.snap_down(
+                        start.rect.y0 - tech.drawn_space(start.layer) - 2 * half
                     )
-        layout.column("a", x_a)
-        layout.column("b", x_b)
-        return _pinned(layout, r)
+                    cell.add(
+                        start.layer,
+                        Rect(sx - half, low - half, sx + half, y + half),
+                        net,
+                        drawn,
+                    )
+                    y = low
+                cell.add(
+                    start.layer,
+                    Rect(min(sx, x) - half, y - half, max(sx, x) + half, y + half),
+                    net,
+                    drawn,
+                )
+                low, high = sorted((start.layer, "m3"), key=tech.conductors.index)
+                if low != high:
+                    for s in primitives.via(
+                        tech,
+                        low,
+                        high,
+                        x,
+                        y,
+                        net,
+                        regions=primitives.row_regions(tech, low, high, 2, "y"),
+                    ):
+                        cell.add(s.layer, s.rect, s.net, drawn)
+        extent = Rect.bounding(s.rect for s in cell.shapes)
+        for net, x in (("a", x_a), ("b", x_b)):
+            column = Rect(x - wide // 2, extent.y0, x - wide // 2 + wide, extent.y1)
+            cell.add("m3", column, net, drawn)
+            cell.pin(net, "m3", column)
+        return _pinned(layout, native, "r"), native
 
     def test_of_two_capacitors_in_parallel_the_turned_one_is_swapped_back(
         self,
@@ -298,12 +372,12 @@ class TurnedPassivesTest(unittest.TestCase):
                 block = netlist.build(
                     "parallel", [inout(n) for n in "abcd"] + [ground("vss")]
                 )
-                layout = Layout(block, self.pdk)
-                cell = self._stacked(
+                cell, _ = self._stacked(
                     block,
-                    layout,
-                    layout.capacitor("C1").orient(90),
-                    layout.capacitor("C2"),
+                    (
+                        'capacitors("c1", "C1", contacts = "right", turned = {"C1": 90})',
+                        'capacitors("c2", "C2", contacts = "right")',
+                    ),
                 )
                 with tempfile.TemporaryDirectory() as work:
                     report, cards = self._checked(block, cell, Path(work))
@@ -337,27 +411,36 @@ class TurnedPassivesTest(unittest.TestCase):
             unit = self.pdk.resistor_class("poly_high").resistor(l=units.um(4))
             netlist.add("R1", unit, a="c", b="d", body="vss")
             block = netlist.build("units", [inout(n) for n in "abcd"] + [ground("vss")])
-            layout = Layout(block, self.pdk)
-            upright = layout.capacitor_unit("C1")
-            across = layout.capacitor_unit("C1").orient(90)
+            # Each unit in a row of its own, as a row turns all of a
+            # capacitor's units alike.
+            rows = (
+                'capacitor_units("upright", "C1", legs = "down")',
+                'capacitor_units("across", "C1", legs = "down", turned = {"C1": 90})',
+            )
             with self.subTest(width=width, length=length):
                 if width != length:
+                    # The rows' placement refuses them, as `finish` refused
+                    # units drawn one by one.
                     with self.assertRaisesRegex(
-                        LayoutError, "C1 has units turned a quarter and units that"
+                        LayoutError,
+                        "C1 isn't square, but row 'across' turns its units a quarter",
                     ):
-                        self._stacked(block, layout, upright, across)
+                        self._stacked(block, rows)
                     continue
-                cell = self._stacked(block, layout, upright, across)
+                cell, native = self._stacked(block, rows)
                 (record,) = cell.turned
                 plate = self.tech.rules.capacitors[0].plate
-                self.assertEqual(
-                    record.plates,
-                    tuple(
-                        across.transform.rect(s.rect)
-                        for s in across.drawing.shapes
-                        if s.layer == plate
-                    ),
-                )
+                # The turned unit's top plate, as drawn in the cell: the one
+                # plate under the `across` row's terminal a, found apart
+                # from the rows' owners, which the record is made from.
+                terminal = native.row("across").terminal("C1", "a.0")
+                assert terminal is not None
+                (across,) = [
+                    shape.rect
+                    for shape in cell.shapes
+                    if shape.layer == plate and shape.rect.overlaps(terminal.shape.rect)
+                ]
+                self.assertEqual(list(record.plates), [across])
                 with tempfile.TemporaryDirectory() as work:
                     report, _ = self._checked(block, cell, Path(work))
                 self.assertTrue(report.netlists_match, report.result)
@@ -405,21 +488,13 @@ class TurnedPassivesTest(unittest.TestCase):
                 block = netlist.build(
                     "across", [inout(n) for n in ports] + [ground("vss")]
                 )
-                layout = Layout(block, self.pdk)
-                row = resistors(names, name="row", turned=turned)
-                native = layout.place_rows(row)
-                placed = native.row(row)
-                for name in names.split():
-                    for t in "ab":
-                        contact = placed.terminal(name, t)
-                        assert contact is not None
-                        layout.pin(
-                            contact.shape.net, contact.shape.layer, contact.shape.rect
-                        )
-                rail = placed.rail
-                assert rail is not None
-                layout.pin("vss", rail.shape.layer, rail.shape.rect)
-                cell = layout.finish()
+                turns = ", ".join(f'"{n}": {a}' for n, a in turned.items())
+                layout, native = _placed(
+                    block,
+                    self.pdk,
+                    f'resistors("row", "{names}", turned = {{{turns}}})',
+                )
+                cell = _pinned(layout, native)
                 self.assertEqual(self._drc(cell), [])
 
 

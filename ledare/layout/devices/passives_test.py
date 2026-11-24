@@ -10,10 +10,11 @@ import unittest
 from ledare import units
 from ledare.circuit import circuit_pb2
 from ledare.layout import connectivity
-from ledare.layout.cell import Shape, TurnedDeviceRecord
+from ledare.layout.cell import Shape
 from ledare.layout.devices import passives
-from ledare.layout.geometry import Rect
+from ledare.layout.geometry import Rect, Transform
 from ledare.layout.layout import Layout, LayoutError
+from ledare.layout.stick.cases import script_rows
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic.schematic import Block, Netlist, ground, inout
@@ -330,89 +331,68 @@ def _rc(pdk: pdk_lib.Pdk) -> Block:
     return netlist.build("rc", [inout("a"), inout("b"), ground("vss")])
 
 
-class LayoutTest(unittest.TestCase):
-    def setUp(self) -> None:
-        self.pdk = pdk_lib.load("gf180mcuD")
-        self.layout = Layout(_rc(self.pdk), self.pdk)
-
-    def test_devices_are_drawn_where_they_are_placed(self) -> None:
-        """The resistor, the columns of a and b, the capacitor and the
-        column of vss, left to right, as the passives fixture's RC has
-        them."""
-        layout = self.layout
-        r = layout.resistors("R")
-        pitch = layout.column_pitch()
-        x_a = layout.tech.snap_up(r.bbox.x1 + r.clearance + pitch)
-        x_b = x_a + pitch
-        c = layout.capacitor("C")
-        c.place(left=x_b + pitch + c.clearance, bottom=r.bbox.y0)
-        x_vss = layout.tech.snap_up(c.bbox.x1 + c.clearance + pitch)
-        layout.route("a", r.terminal("R", "a"), x_a)
-        layout.route("b", r.terminal("R", "b"), x_b)
-        layout.route("b", c.terminal("C", "a"), x_b)
-        layout.route("vss", c.terminal("C", "b"), x_vss)
-        layout.route("vss", r.terminal("R", "body"), x_vss)
-        for net, x in (("a", x_a), ("b", x_b), ("vss", x_vss)):
-            layout.column(net, x)
-        cell = layout.finish()
-        layers = {shape.layer for shape in cell.shapes}
-        self.assertTrue({"resistor", "capm", "cap_mk", "res_mk"} <= layers)
-        (plate,) = [s.rect for s in cell.shapes if s.layer == "capm"]
-        self.assertTrue(c.bbox.contains(plate))
-        self.assertGreater(plate.x0, x_b)
-        # Columns span the cell, and are the ports' pins.
-        box = cell.bbox
-        pins = {pin.net: pin for pin in cell.pins}
-        self.assertEqual(set(pins), {"a", "b", "vss"})
-        for pin in pins.values():
-            self.assertEqual(
-                (pin.layer, pin.rect.y0, pin.rect.y1), ("m3", box.y0, box.y1)
-            )
-
-    def test_a_multiplier_counts_as_devices(self) -> None:
-        self.layout.resistors("R")
+class FinishTest(unittest.TestCase):
+    def test_a_device_left_undrawn_is_refused(self) -> None:
+        """`finish` refuses a layout whose rows leave a device of its
+        module undrawn: the RC's resistor in a passive row, placed from a
+        procedural layout of the row alone, and its capacitor drawn
+        nowhere."""
+        pdk = pdk_lib.load("gf180mcuD")
+        layout = Layout(_rc(pdk), pdk)
+        script = 'def layout():\n    place_rows([resistors("r", "R")])\n'
+        script_rows.rows(layout, "rc.stk.star", text=script)
         with self.assertRaisesRegex(LayoutError, "C has 1 devices in the schematic"):
-            self.layout.finish()
+            layout.finish()
 
-    def test_devices_are_drawn_once_and_by_kind(self) -> None:
-        self.layout.resistors("R")
-        with self.assertRaisesRegex(LayoutError, "more than once"):
-            self.layout.resistors("R")
-        with self.assertRaisesRegex(LayoutError, "not a pdk resistor"):
-            self.layout.resistors("C")
-
-    def test_a_capacitor_turned_a_quarter_is_recorded(self) -> None:
-        """A MIM capacitor that isn't square may be turned a quarter: the
-        layout records it, with its top plates where they stand, for the
-        cell (`Cell.turned`), which LVS's reference reads to swap its width
-        and length, and the extraction to find it by its plates; a half
-        turn, mirrored or not, swaps neither and isn't recorded."""
-        c = self.layout.capacitor("C")
-        c.orient(180, mirror=True)
-        self.assertEqual(self.layout._turned_devices(), [])
-        c.orient(90, mirror=True)
-        plate = self.layout.tech.rules.capacitors[0].plate
-        plates = tuple(
-            sorted(
-                c.transform.rect(s.rect) for s in c.drawing.shapes if s.layer == plate
-            )
+    def test_a_capacitor_drawn_in_part_is_refused(self) -> None:
+        """`finish` refuses a capacitor of two units of which it counts one
+        drawn, by the count of each device, not only where it counts none.
+        Neither a script's host nor the rows' placement lets a row of one
+        unit of it through to `finish` (each refuses "place_rows draws 1
+        unit of C in rows units, but the schematic's C has 2"), so the
+        state that `finish` reads is made directly: both units placed in a
+        script's row, and the count it keeps of C, which `Layout.drawn`
+        gives, set to one."""
+        pdk = pdk_lib.load("gf180mcuD")
+        netlist = Netlist()
+        capacitor = pdk.capacitor_class("mim").capacitor(
+            w=units.um(5), l=units.um(5), multiplier=2
         )
-        self.assertTrue(plates)
+        netlist.add("C", capacitor, a="top", b="bottom")
+        layout = Layout(netlist.build("units", [inout("top"), inout("bottom")]), pdk)
+        script = (
+            "def layout():\n"
+            '    place_rows([capacitor_units("units", "C C", legs = "down")])\n'
+        )
+        native = script_rows.rows(layout, "units.stk.star", text=script)
+        # Otherwise clean: the units' exclusions merged, a pin on each net.
+        layout.exclude_fill("C", why="an array, whose units' exclusions merge")
+        for net in ("top", "bottom"):
+            pin = next(c.shape for c in native.rows[0].contacts if c.shape.net == net)
+            layout.cell.pin(net, pin.layer, pin.rect)
+        self.assertEqual(layout.drawn["C"], 2)
+        layout._drawn["C"] = 1
+        with self.assertRaises(LayoutError) as raised:
+            layout.finish()
+        # Its problems: the lines after the cell's name, before the rows.
+        problems = str(raised.exception).split("\n\n")[0].splitlines()[1:]
         self.assertEqual(
-            self.layout._turned_devices(), [TurnedDeviceRecord("C", 90, True, plates)]
+            problems, ["  C has 2 devices in the schematic but 1 in the layout"]
         )
 
+
+class TransformedTest(unittest.TestCase):
     def test_a_turned_or_mirrored_capacitor_marks_its_length(self) -> None:
         """The length marker turns with its top plate, onto the edge where
         the turned plate's length starts: a half turn takes it from the
         bottom edge to the top one, a mirror about the x axis with it back,
-        and a quarter turn of a square plate to its right edge."""
-        marker = self.layout.tech.rules.capacitors[0].length_marker
+        and a quarter turn of a square plate to its right edge; the
+        capacitor as the PDK's device library draws it (`passives`), moved
+        and turned as a cell places it."""
+        pdk = pdk_lib.load("gf180mcuD")
+        tech = Tech(pdk)
+        marker = tech.rules.capacitors[0].length_marker
         depth = marker.depth_nm
-        netlist = Netlist()
-        square = self.pdk.capacitor_class("mim").capacitor(w=units.um(6), l=units.um(6))
-        netlist.add("C", square, a="top", b="bottom")
-        block = netlist.build("square", [inout("top"), inout("bottom")])
 
         def bottom(p: Rect) -> Rect:
             return Rect(p.x0, p.y0, p.x1, p.y0 + depth)
@@ -426,6 +406,7 @@ class LayoutTest(unittest.TestCase):
         def left(p: Rect) -> Rect:
             return Rect(p.x0, p.y0, p.x0 + depth, p.y1)
 
+        sizes = {"square": (6, 6), "rectangle": (10, 8)}
         for rotation, mirror, edge in (
             (0, True, top),
             (180, False, top),
@@ -437,51 +418,16 @@ class LayoutTest(unittest.TestCase):
             # Only a square plate turns by a quarter.
             for kind in ("square",) if rotation % 180 else ("square", "rectangle"):
                 with self.subTest(rotation=rotation, mirror=mirror, kind=kind):
-                    layout = Layout(
-                        block if kind == "square" else _rc(self.pdk), self.pdk
+                    drawing = passives.capacitor(
+                        tech, "C", _capacitor(pdk, *sizes[kind])
                     )
-                    c = layout.capacitor("C").move(3000, 7000)
-                    c.orient(rotation, mirror)
-                    (plate,) = [s.rect for s in c.shapes if s.layer == "capm"]
+                    placed = Transform(3000, 7000, rotation, mirror)
+                    shapes = [s.transformed(placed) for s in drawing.shapes]
+                    (plate,) = [s.rect for s in shapes if s.layer == "capm"]
                     self.assertEqual(
-                        [s.rect for s in c.shapes if s.layer == marker.layer],
+                        [s.rect for s in shapes if s.layer == marker.layer],
                         [edge(plate)],
                     )
-
-    def test_units_count_as_multipliers(self) -> None:
-        netlist = Netlist()
-        capacitor = self.pdk.capacitor_class("mim").capacitor(
-            w=units.um(5), l=units.um(5), multiplier=2
-        )
-        netlist.add("C", capacitor, a="top", b="bottom")
-        block = netlist.build("units", [inout("top"), inout("bottom")])
-        layout = Layout(block, self.pdk)
-        first = layout.capacitor_unit("C")
-        self.assertTrue(first.drawing.turnable)
-        with self.assertRaisesRegex(
-            LayoutError, "C has 2 devices in the schematic but 1"
-        ):
-            layout.finish()
-        layout.capacitor_unit("C")
-        with self.assertRaisesRegex(LayoutError, "C has only 2 units"):
-            layout.capacitor_unit("C")
-        with self.assertRaisesRegex(LayoutError, "more than once"):
-            layout.capacitor("C")
-        with self.assertRaisesRegex(LayoutError, "not a pdk capacitor"):
-            self.layout.capacitor_unit("R")
-        self.layout.capacitor("C")
-        with self.assertRaisesRegex(LayoutError, "more than once"):
-            self.layout.capacitor_unit("C")
-
-    def test_wires_are_horizontal_or_vertical(self) -> None:
-        self.layout.wire("a", "m1", (0, 0), (1000, 0), (1000, 2000))
-        shapes = self.layout.cell.shapes
-        self.assertEqual(
-            [s.rect for s in shapes],
-            [Rect(-115, -115, 1115, 115), Rect(885, -115, 1115, 2115)],
-        )
-        with self.assertRaisesRegex(LayoutError, "not horizontal or vertical"):
-            self.layout.wire("a", "m1", (0, 0), (1000, 1000))
 
 
 class MatchedHeadsTest(unittest.TestCase):
