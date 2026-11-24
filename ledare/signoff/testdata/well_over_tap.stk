@@ -1,0 +1,14 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pmos, well),
+                right_end(pmos, well),
+            ],
+            rows = [
+                pmos := row("MP", sd = "down"),
+                well := rail("w"),
+            ],
+        ),
+    ],
+)

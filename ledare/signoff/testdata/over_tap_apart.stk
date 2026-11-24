@@ -1,0 +1,17 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(nmos, ground),
+                right_end(nmos, ground),
+            ],
+            rows = [
+                nmos := row("M1", sd = "down"),
+                ground := rail("b"),
+            ],
+        ),
+    ],
+    statements = [
+        exact_gap(nmos, ground, 3000),
+    ],
+)

@@ -1593,8 +1593,9 @@ script, `diode("D1", "ndiode", a = "vss", c = "g", w = 2000, l = 2000)`.
 - It returns `Devices`, as `capacitor` does: place it beside the gate, join its
   terminals to their nets with `route` or `wire`. The conformance suite's
   repaired antenna fixture (`repaired_antenna` in ledare/signoff/fixtures.py)
-  draws one 2 µm square beside a gate whose m1 wire is about eight times each
-  PDK's limit, which then breaks no rule, in its cell or in a cell of its own.
+  writes the device library's drawing of one (`passives.diode`), 2 µm square,
+  into its cell beside a gate whose m1 wire is about eight times each PDK's
+  limit, which then breaks no rule, in its cell or in a cell of its own.
 - Its models simulate it: SKY130's vary with the MOSFET corners, whose sections
   hold them, and GF180MCU's are at their typical corner at every corner, as GF
   gives them corners of their own that pair with none of Ledare's.

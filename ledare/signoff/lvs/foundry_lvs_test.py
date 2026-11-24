@@ -34,9 +34,10 @@ import gdstk
 from google.protobuf import text_format
 from python.runfiles import runfiles
 
-from ledare.layout import gds, inverter_case
-from ledare.layout.cell import Cell
-from ledare.layout.layout import Layout
+from ledare.layout import gds
+from ledare.layout.cell import Cell, Shape
+from ledare.layout.devices import passives, primitives
+from ledare.layout.geometry import Rect, Transform
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic.schematic import (
@@ -48,6 +49,7 @@ from ledare.schematic.schematic import (
     out,
     supply,
 )
+from ledare.signoff import diagrams
 from ledare.signoff.lvs import foundry_lvs_pb2, lvs_check
 from ledare.sim import spice_writer
 
@@ -118,6 +120,8 @@ class FoundryLvsTest(unittest.TestCase):
         return self._capacitor(fixture.capacitor)
 
     def _inverter(self, p: foundry_lvs_pb2.Inverter) -> tuple[Block, Cell]:
+        """An inverter, drawn from the sign-off tests' diagram of one
+        (ledare/signoff/testdata/inverter.stk)."""
         core = self.pdk.device_class("core")
         length = core.min_length_nm
         netlist = Netlist()
@@ -128,14 +132,15 @@ class FoundryLvsTest(unittest.TestCase):
         block = netlist.build(
             "inverter", [inp("a"), out("y"), supply("vdd"), ground("vss")]
         )
-        layout = Layout(block, self.pdk)
-        inverter_case.draw_inverter(layout)
-        return block, layout.finish()
+        return block, diagrams.of_block(block, "inverter.stk", self.pdk).cell
 
     def _resistors(self, p: foundry_lvs_pb2.Resistors) -> tuple[Block, Cell]:
-        """Resistors side by side, pinned at their terminals; or one whose
-        terminals are routed to columns on m3, left to right: its body's,
-        a's and b's."""
+        """Resistors side by side over their substrate tap, as the PDK's
+        device library draws them (`passives.resistors`), pinned at their
+        terminals; or one whose terminals are routed to columns on m3, left
+        to right: its body's, a's and b's, each a wire on its terminal's
+        metal from the terminal's middle across to its column and a stack of
+        vias up to it there."""
         resistor = self.pdk.resistor_class(p.resistor_class).resistor(
             l=p.length_nm, multiplier=p.multiplier
         )
@@ -146,50 +151,90 @@ class FoundryLvsTest(unittest.TestCase):
             netlist.add(name, resistor, a=f"a{k}", b=f"b{k}", body="vss")
             ports += [inout(f"a{k}"), inout(f"b{k}")]
         block = netlist.build("resistors", ports)
-        layout = Layout(block, self.pdk)
-        r = layout.resistors(*names)
-        if p.routed:
-            self.assertEqual(p.count, 1, "a routed fixture has one resistor")
-            pitch = layout.column_pitch()
-            x = layout.tech.snap_up(r.bbox.x1 + r.clearance + pitch // 2)
-            for net, terminal in (("vss", "body"), ("a0", "a"), ("b0", "b")):
-                layout.route(net, r.terminal("R0", terminal), x)
-                layout.column(net, x)
-                x += pitch
-        else:
-            for terminal in r.drawing.terminals:
-                shape = r.terminal(terminal.device, terminal.name)
-                if shape.net not in {pin.net for pin in layout.cell.pins}:
-                    layout.pin(shape.net, shape.layer, shape.rect)
-        return block, layout.finish()
+        tech = self.tech
+        devices = {d.name: d.pdk_resistor for d in block.module.netlist.devices}
+        drawing = passives.matched_heads(
+            tech, passives.resistors(tech, [(n, devices[n]) for n in names])
+        )
+        if not p.routed:
+            pins: dict[tuple[str, str], str] = {}
+            for terminal in drawing.terminals:
+                if terminal.shape.net not in pins.values():
+                    pins[(terminal.device, terminal.name)] = terminal.shape.net
+            cell = diagrams.devices(block.module.name, drawing, pins=pins)
+            return block, diagrams.connected(cell, block, self.pdk)
+        self.assertEqual(p.count, 1, "a routed fixture has one resistor")
+        drawn = diagrams.devices(block.module.name, drawing)
+        # A column on m3 as wide as the pads of vias to it, and the least
+        # distance between two such columns' centres, each on an even
+        # number of grid steps.
+        wide = tech.width("m3")
+        for cut in tech.rules.cuts:
+            if cut.above == "m3" or "m3" in cut.below:
+                pad = primitives.via_pad(tech, "m3", cut.name, horizontal=False)
+                wide = max(wide, pad.width)
+        wide = -(-wide // (2 * tech.grid)) * 2 * tech.grid
+        pitch = wide + tech.drawn_space("m3")
+        pitch = -(-pitch // (2 * tech.grid)) * 2 * tech.grid
+        x = tech.snap_up(drawing.bbox.x1 + drawing.clearance + pitch // 2)
+        shapes: list[Shape] = []
+        columns: list[tuple[str, int]] = []
+        for net, name in (("vss", "body"), ("a0", "a"), ("b0", "b")):
+            (start,) = {
+                t.shape for t in drawing.terminals if (t.device, t.name) == ("R0", name)
+            }
+            y = tech.snap_down(start.rect.cy)
+            line = -(-tech.width(start.layer) // (2 * tech.grid)) * tech.grid
+            left = tech.snap_down(start.rect.cx)
+            shapes.append(
+                Shape(start.layer, Rect(left - line, y - line, x + line, y + line), net)
+            )
+            shapes += primitives.via(tech, start.layer, "m3", x, y, net)
+            columns.append((net, x))
+            x += pitch
+        box = Rect.bounding([drawing.bbox, *(s.rect for s in shapes)])
+        rects = [
+            (net, Rect(at - wide // 2, box.y0, at - wide // 2 + wide, box.y1))
+            for net, at in columns
+        ]
+        shapes += [Shape("m3", rect, net) for net, rect in rects]
+        pins = [Shape("m3", rect, net) for net, rect in rects]
+        cell = diagrams.with_shapes(drawn, self.pdk.name, shapes, pins)
+        return block, diagrams.connected(cell, block, self.pdk)
 
     def _capacitor(self, p: foundry_lvs_pb2.Capacitor) -> tuple[Block, Cell]:
-        """A capacitor from top to bottom, its terminals the ports' pins."""
+        """A capacitor from top to bottom, as the PDK's device library draws
+        it (`passives.capacitor`), turned a half about its origin and
+        mirrored, its terminals the ports' pins."""
         capacitor = self.pdk.capacitor_class(p.capacitor_class).capacitor(
             w=p.width_nm, l=p.length_nm
         )
         netlist = Netlist()
         netlist.add("C", capacitor, a="top", b="bottom")
         block = netlist.build("capacitor", [inout("top"), inout("bottom")])
-        layout = Layout(block, self.pdk)
-        c = layout.capacitor("C").orient(180, mirror=True)
-        for terminal, net in (("a", "top"), ("b", "bottom")):
-            shape = c.terminal("C", terminal)
-            layout.pin(net, shape.layer, shape.rect)
-        return block, layout.finish()
+        (device,) = block.module.netlist.devices
+        cell = diagrams.devices(
+            block.module.name,
+            passives.capacitor(self.tech, "C", device.pdk_capacitor),
+            Transform(rotation=180, mirror=True),
+            pins={("C", "a"): "top", ("C", "b"): "bottom"},
+        )
+        return block, diagrams.connected(cell, block, self.pdk)
 
     def _diode(self, p: foundry_lvs_pb2.Diode) -> tuple[Block, Cell]:
-        """A diode from a to c, its terminals the ports' pins."""
+        """A diode from a to c, as the PDK's device library draws it
+        (`passives.diode`), its terminals the ports' pins."""
         diode = self.pdk.diode_class(p.diode_class).diode(w=p.width_nm, l=p.length_nm)
         netlist = Netlist()
         netlist.add("D", diode, a="a", c="c")
         block = netlist.build("diode", [inout("a"), inout("c")])
-        layout = Layout(block, self.pdk)
-        d = layout.diode("D")
-        for terminal in ("a", "c"):
-            shape = d.terminal("D", terminal)
-            layout.pin(terminal, shape.layer, shape.rect)
-        return block, layout.finish()
+        (device,) = block.module.netlist.devices
+        cell = diagrams.devices(
+            block.module.name,
+            passives.diode(self.tech, "D", device.pdk_diode),
+            pins={("D", "a"): "a", ("D", "c"): "c"},
+        )
+        return block, diagrams.connected(cell, block, self.pdk)
 
     def _cdl(self, block: Block) -> str:
         """`block`'s circuit as CDL, as the PDK's own netlists give it to

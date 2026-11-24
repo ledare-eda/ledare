@@ -20,10 +20,9 @@ from google.protobuf import text_format
 
 from ledare import units
 from ledare.circuit import circuit_pb2
+from ledare.layout import cell_pb2
 from ledare.layout.cell import Cell
 from ledare.layout.geometry import Rect
-from ledare.layout.inverter_case import draw_inverter
-from ledare.layout.layout import Layout
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2, signoff_pb2
@@ -39,7 +38,6 @@ from ledare.signoff.electromigration.simulation import (
 )
 from ledare.signoff.electromigration.testing import (
     LogicSpec,
-    inverter,
     inverter_layout,
     inverter_spec,
 )
@@ -98,11 +96,14 @@ class WellsTest(unittest.TestCase):
 
     def test_a_finished_well_whose_drawing_named_a_net_has_no_tap(self) -> None:
         """A well that no tap ties is the check's error though its drawing
-        named vdd's net for it: `finish` gives it none, so that no net
-        stands in for its missing tap."""
-        layout = Layout(inverter(units.um(2), SKY130), SKY130)
-        draw_inverter(layout)
-        layout.add("nwell", Rect(50_000, 0, 52_000, 2_000), "vdd")
+        named w's net for it, a net that a tap of the cell ties another well
+        to: `finish` gives it none, so that no net stands in for its missing
+        tap. The well is written into the cell of the fixture's layout
+        before it is finished."""
+        layout = fixtures.high_voltage_well_layout(SKY130)
+        layout.cell.add(
+            "nwell", Rect(50_000, 0, 52_000, 2_000), "w", cell_pb2.Shape.BLOCK
+        )
         cell = layout.finish()
         with self.assertRaisesRegex(
             high_voltage_wells.HighVoltageWellsError,

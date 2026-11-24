@@ -1,0 +1,14 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(nmos, ground),
+                right_end(nmos, ground),
+            ],
+            rows = [
+                nmos := row("M1 M2", sd = "down"),
+                ground := rail("b"),
+            ],
+        ),
+    ],
+)
