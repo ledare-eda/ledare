@@ -765,6 +765,7 @@ py_library(
         "//ledare/layout:statements",
         "//ledare/layout/devices",
         "//ledare/layout/stick:diagram",
+        "//ledare/layout/stick/cases:case_drawing",
         "//ledare/pdk",
         "//ledare/schematic",
         "@rules_python//python/runfiles",

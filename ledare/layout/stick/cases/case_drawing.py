@@ -225,6 +225,7 @@ def rows(
     parameters: CaseParameters | None = None,
     text: str | None = None,
     expanded: bool = False,
+    label: str | None = None,
 ) -> NativeRows:
     """The rows that the diagram `name`, one of the test's arguments
     (`fixture_goldens.configured`), declares for `layout`'s schematic at
@@ -239,10 +240,11 @@ def rows(
     `expanded`, the layout states what the diagram's expansion on the
     placed rows states before the drawing step lowers, its edges that abut,
     its pins' places and its statements, as `prepared` states them, for a
-    test that routes the rows itself."""
+    test that routes the rows itself. Its errors name `label`, the
+    diagram's package's label, by default the cases'."""
     given = parameters if parameters is not None else CaseParameters()
     schematic = layout.schematic
-    label = f"{fixture_goldens.PACKAGE}:{name.removesuffix('.stk')}"
+    label = label or f"{fixture_goldens.PACKAGE}:{name.removesuffix('.stk')}"
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)
         path = None

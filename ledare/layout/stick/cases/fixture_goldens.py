@@ -127,10 +127,41 @@ def written(name: str, text: str, directory: Path) -> str:
     return name
 
 
+# Where Stick's programs and the cases' descriptor set stand in the runfiles
+# of a test that `configured` didn't give them, as case_drawing's data.
+_STICK = "_main/ledare/layout/stick"
+_FROM_RUNFILES = {
+    "descriptors": "_main/ledare/layout/stick/cases/cases_descriptors.binpb",
+    "declarations": f"{_STICK}/expansion/stick_declarations",
+    "expand": f"{_STICK}/expansion/stick_expand",
+    "pdk_descriptors": f"{_STICK}/frontend/pdk_descriptors.binpb",
+}
+
+
+def _unconfigured() -> None:
+    """For a test that draws a diagram's text and no case's file, and so
+    isn't given the cases' files by its arguments (`configured`), as a test
+    that places a case module's rows: Stick's programs and the cases'
+    descriptor set from the runfiles, where case_drawing's data puts them.
+    Nothing where `configured` gave them already."""
+    if _FILES.programs is not None and _FILES.descriptors is not None:
+        return
+    _FILES.descriptors = _runfile(_FROM_RUNFILES["descriptors"])
+    _FILES.programs = diagram.Programs(
+        _runfile(_FROM_RUNFILES["declarations"]),
+        _runfile(_FROM_RUNFILES["expand"]),
+        _runfile(_FROM_RUNFILES["pdk_descriptors"]),
+    )
+
+
 def stick(name: str, label: str, path: Path | None = None) -> diagram.Diagram:
     """The diagram `name` among the test's arguments (`configured`), or the
     one at `path`, as `DiagramLayout` reads it, typed by the test's
-    descriptor set, its errors naming `label`."""
+    descriptor set, its errors naming `label`; for a diagram at `path`, the
+    descriptor set from the runfiles where the test's arguments didn't give
+    it (`_unconfigured`)."""
+    if _FILES.descriptors is None and path is not None:
+        _unconfigured()
     if _FILES.descriptors is None:
         raise RuntimeError(f"{name}: fixture_goldens.configured first")
     found = path or _FILES.diagrams.get(name)
@@ -142,8 +173,10 @@ def stick(name: str, label: str, path: Path | None = None) -> diagram.Diagram:
 
 
 def programs() -> diagram.Programs:
-    """Stick's programs, as the test's arguments give them (`configured`)."""
-    assert _FILES.programs is not None, "fixture_goldens.configured first"
+    """Stick's programs, as the test's arguments give them (`configured`),
+    or from the runfiles where they didn't (`_unconfigured`)."""
+    _unconfigured()
+    assert _FILES.programs is not None
     return _FILES.programs
 
 

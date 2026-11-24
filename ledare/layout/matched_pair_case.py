@@ -11,7 +11,8 @@ import functools
 from collections.abc import Callable, Sequence
 
 from ledare import units
-from ledare.layout.layout import Layout, NativeRows, row, tap
+from ledare.layout.layout import Layout, NativeRows
+from ledare.layout.stick.cases import case_drawing
 from ledare.layout.stick.frontend import part_pb2
 from ledare.layout.taps.tap_distance_testing import fixture_pdk
 from ledare.pdk import pdk as pdks
@@ -74,6 +75,24 @@ def drawn_cuts_pdk(pdk_name: str) -> pdks.Pdk:
     return pdks.Pdk(descriptor)
 
 
+# The pair, a tap of vss right below it, and M3 1 um below the tap, as a
+# diagram of rows alone, both gaps pinned, as a lowering may widen neither.
+_ROWS = """layout(
+    frames = [
+        frame(
+            columns = [left_end(pair, vss, lower), right_end(pair, vss, lower)],
+            rows = [
+                pair := row("M1 M2", sd = "down"),
+                vss := rail("vss"),
+                lower := row("M3", sd = "up"),
+            ],
+        ),
+    ],
+    statements = [exact_gap(pair, vss, 0), exact_gap(vss, lower, 1000)],
+)
+"""
+
+
 def placed(
     pdk: pdks.Pdk,
     match: Match,
@@ -83,14 +102,11 @@ def placed(
     groups: Sequence[tuple[str, ...]] = (),
 ) -> tuple[Layout, NativeRows]:
     """`block`'s rows on ``pdk``: the pair, a tap of vss right below it, and
-    M3 1 um below the tap; drawn as the subcell of ``part``'s own drawing,
+    M3 1 um below the tap, placed from a diagram of rows alone, as the
+    drawing step places them (`case_drawing.rows`); drawn as the subcell of
+    ``part``'s own drawing,
     where given, as subcell_gates_test draws them; of the block with M4,
     which they don't draw, where ``fourth``, and of ``groups`` where given."""
     layout = Layout(block(pdk, match, name, fourth, groups), pdk, part=part)
-    native = layout.place_rows(
-        row("M1 M2", name="pair", sd="down"),
-        tap("vss", name="vss"),
-        row("M3", name="lower", sd="up"),
-        gaps=[0, 1000],
-    )
+    native = case_drawing.rows(layout, "matched_pair_case.stk", text=_ROWS)
     return layout, native

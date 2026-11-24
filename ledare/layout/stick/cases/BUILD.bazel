@@ -81,7 +81,6 @@ py_library(
     deps = [
         ":cases_py_pb2",
         "//ledare:units",
-        "//ledare/layout:capacitor_case",
         "//ledare/pdk",
         "//ledare/schematic",
     ],
@@ -129,7 +128,8 @@ py_library(
     srcs = ["dummy_switches.py"],
     deps = [
         ":cases_py_pb2",
-        "//ledare/layout:switch_case",
+        "//ledare:parameters_py_pb2",
+        "//ledare:units",
         "//ledare/pdk",
         "//ledare/schematic",
     ],
@@ -177,7 +177,7 @@ py_library(
     srcs = ["rings.py"],
     deps = [
         ":cases_py_pb2",
-        "//ledare/layout:ring_case",
+        "//ledare:units",
         "//ledare/pdk",
         "//ledare/schematic",
     ],
@@ -970,6 +970,15 @@ py_library(
     name = "case_drawing",
     testonly = True,
     srcs = ["case_drawing.py"],
+    # What a test that draws a diagram's text, and so isn't given the
+    # cases' files by its arguments, finds in its runfiles instead
+    # (fixture_goldens.py's `_unconfigured`), as a case module's users do.
+    data = [
+        ":cases_descriptors",
+        "//ledare/layout/stick:stick_declarations",
+        "//ledare/layout/stick:stick_expand",
+        "//ledare/layout/stick/frontend:pdk_descriptors",
+    ],
     deps = [
         ":cases_py_pb2",
         ":fixture_goldens",

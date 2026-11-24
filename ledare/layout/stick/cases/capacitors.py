@@ -2,8 +2,8 @@
 (capacitors_*.stk), with the pictures' capacitor_cases.py's names, so that
 the cells are named alike:
 
-- `capacitor_over` (the case `over`): ledare/layout/capacitor_case.py's
-  `over`, a MIM capacitor over a resistor in series, as a Miller
+- `capacitor_over` (the case `over`): `over`, which
+  ledare/layout/capacitor_case.py places too, a MIM capacitor over a resistor in series, as a Miller
   compensation's are, as a generator of the cases' parameters;
 - `capacitor_among` (`among`): a capacitor between the rows of a
   common-source stage, from its drains to its input's gate, moved from
@@ -20,8 +20,8 @@ don't depend on blocks."""
 from __future__ import annotations
 
 from ledare import units
-from ledare.layout.capacitor_case import over
 from ledare.layout.stick.cases.cases_pb2 import CaseParameters
+from ledare.pdk import pdk as pdk_lib
 from ledare.pdk.pdk import Pdk
 from ledare.schematic.schematic import (
     Block,
@@ -29,10 +29,23 @@ from ledare.schematic.schematic import (
     Netlist,
     generator,
     ground,
+    inout,
     inp,
     out,
     supply,
 )
+
+
+def over(pdk: pdk_lib.Pdk) -> Block:
+    """A MIM capacitor 6 by 5 um from z to out, its bottom plate out's, in
+    series with a unit resistor 4 um long from x to z, its body vss."""
+    cap = pdk.capacitor_class("mim").capacitor(w=units.um(6), l=units.um(5))
+    unit = pdk.resistor_class("poly_high").resistor(l=units.um(4))
+    netlist = Netlist()
+    netlist.add("CC", cap, a="z", b="out")
+    netlist.add("RZ", unit, a="x", b="z", body="vss")
+    return netlist.build("capacitor_over", [inout("out"), inout("x"), ground("vss")])
+
 
 # The guarded case's capacitor's side, which breaks SKY130's capm.12.
 GUARDED_SIDE = units.um(85)

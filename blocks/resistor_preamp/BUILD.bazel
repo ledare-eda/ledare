@@ -92,7 +92,7 @@ ledare_block(
 # at the edges that its schematic declares, the loads' landings and vdd's
 # strap, and other parameters drawn from its diagram in the test's process:
 # a diagram parent's connections to its single pins
-# (resistor_preamp_parent.stk) and a Python parent's to both pins of each
+# (resistor_preamp_parent.stk) and a parent's written by the test to both pins of each
 # supply, vdd's width, what its `require`s refuse and other sizes
 # (resistor_preamp_layout_test.py). The tests of Ledare on the diagram
 # are //framework_tests:resistor_preamp_stick_test. Its eleven draws in
@@ -129,6 +129,7 @@ py_test(
         "//ledare/layout",
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
+        "//ledare/layout/devices",
         "//ledare/layout/stick:diagram",
         "//ledare/pdk",
         "//ledare/pdk:sky130A_descriptor",

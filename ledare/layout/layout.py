@@ -3750,16 +3750,7 @@ class Layout:
                 )
             ]
             problems += [p.message for p in connectivity.notches(shapes, self.tech)]
-            # A placed block's n-well carries the net of the taps that its own
-            # layout draws, which no later cell changes: one that only this
-            # cell's taps tie would reach the checks on no net.
-            problems += [
-                f"{path}'s n-well at {shape.rect} is tied to {well_nets[shape.rect]} "
-                "by taps outside its block alone: a placed block ties its n-wells "
-                "with taps of its own, whose net they carry"
-                for path, shape in _placed_wells(self.cell)
-                if not shape.net and shape.rect in well_nets
-            ]
+            problems += outside_tied_wells(self.cell, well_nets)
         if problems:
             description = self.describe()
             raise LayoutError(
@@ -4808,6 +4799,22 @@ def _flattened(
             connections[instance.name],
         ):
             yield item.transformed(instance.transform)
+
+
+def outside_tied_wells(cell: Cell, well_nets: Mapping[Rect, str]) -> list[str]:
+    """What is wrong with `cell`'s placed blocks' n-wells, given the net of
+    each n-well of the cell's shapes, flat (`connectivity.well_nets`): a
+    placed block's n-well carries the net of the taps that its own layout
+    draws, which no later cell changes, so one that only this cell's taps
+    tie would reach the checks on no net. `finish` holds a cell to it, and
+    a test's fixture that completes a cell without `finish` too."""
+    return [
+        f"{path}'s n-well at {shape.rect} is tied to {well_nets[shape.rect]} "
+        "by taps outside its block alone: a placed block ties its n-wells "
+        "with taps of its own, whose net they carry"
+        for path, shape in _placed_wells(cell)
+        if not shape.net and shape.rect in well_nets
+    ]
 
 
 def _placed_wells(cell: Cell) -> Iterator[tuple[str, Shape]]:
