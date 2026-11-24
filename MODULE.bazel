@@ -209,6 +209,7 @@ use_repo(rust_prost, "rrprd")
 #   @crates:          CARGO_BAZEL_REPIN=1 CARGO_BAZEL_REPIN_ONLY=crates bazel query @crates//:all
 #   @starlark_crates: CARGO_BAZEL_REPIN=1 CARGO_BAZEL_REPIN_ONLY=starlark_crates bazel query @starlark_crates//:all
 #   @resvg_crates:    CARGO_BAZEL_REPIN=1 CARGO_BAZEL_REPIN_ONLY=resvg_crates bazel query @resvg_crates//:all
+#   @gds_crates:      CARGO_BAZEL_REPIN=1 CARGO_BAZEL_REPIN_ONLY=gds_crates bazel query @gds_crates//:all
 crate = use_extension("@rules_rust//crate_universe:extensions.bzl", "crate")
 
 # The protobuf runtime of Ledare's Rust but the solver kernel's and the merge
@@ -386,6 +387,33 @@ resvg_crate.from_specs(
     ],
 )
 use_repo(resvg_crate, "resvg_crates")
+
+# GDS files' reader and writer, for ledare/layout/gds alone
+# (decisions/layout_library.md, "GDS is read and written by the gdsii crate,
+# ..."), in a crate repository of its own, as resvg is, so that its crates'
+# features change nothing that the solver kernel, the lowering or Stick link.
+# Pinned exactly: an upgrade is an MR of its own, which the round trip of
+# every block's GDS (//framework_tests:gds_round_trip_test) holds.
+gds_crate = use_extension(
+    "@rules_rust//crate_universe:extensions.bzl",
+    "crate",
+    isolate = True,
+)
+gds_crate.spec(
+    package = "gdsii",
+    version = "=0.3.0",
+)
+gds_crate.from_specs(
+    name = "gds_crates",
+    cargo_lockfile = "//third_party/rust/gds:Cargo.lock",
+    lockfile = "//third_party/rust/gds:Cargo.Bazel.lock",
+    supported_platform_triples = [
+        "aarch64-apple-darwin",
+        "x86_64-apple-darwin",
+        "x86_64-unknown-linux-gnu",
+    ],
+)
+use_repo(gds_crate, "gds_crates")
 
 # ---------------------------------------------------------------------------
 # OR-Tools' CP-SAT, the metric solve's solver; see //third_party/ortools

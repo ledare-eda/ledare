@@ -2005,6 +2005,28 @@ deck doesn't (Magic rounds what it reads to its grid). *Rejected:* leaving out
 the deck's `DBU` rule (it is a requirement of the PDK); rescaling the GDS for
 DRC (DRC would check a different file than the one that is used).
 
+**GDS is read and written by the gdsii crate, from crates.io, which only
+ledare/layout/gds's module `stream` names, so that another crate can take its
+place there.** Ledare's Rust writes no GDS bytes itself
+(proposals/layout_in_rust.md, Decided 10). On step 0a's trial (!1150), gdsii
+0.3.0 and gds21 0.2.0 each read every block's GDS as gdstk drew it and as the
+PDK's fill filled it and wrote each back as the same bytes, so that DRC, LVS,
+the fill and the extraction would read the same file. gdsii is maintained, has a
+seventh of gds21's dependencies and was the faster; gds21 has had no release
+since a pre-release of January 2023. It is in a crate repository of its own,
+`@gds_crates`, as resvg is, so that its crates' features change nothing that the
+solver kernel, the lowering or Stick link ("Rust crates come from crates.io
+through crate_universe, ..." in pdks_and_tools.md), pinned exactly;
+`//framework_tests:gds_round_trip_test` holds every block's files to the same
+bytes, which an upgrade or another crate must keep. It writes a polygon of more
+than 8,190 points as several XY records, as gdstk and KLayout do. *Rejected:*
+gds21 (equal on the test, but unmaintained and many times the dependencies, for
+a tree of owned strings that step 0b's own values make needless); `laykit`,
+`gdsdk`, `vcad-gdsii` and `gdsr` (younger still, and `gdsr` says that it isn't
+for production) and `gds` (of 2016); `@crates` (the union of features, as for
+starlark); Ledare's own reader and writer (proposals/layout_in_rust.md, "Not
+chosen").
+
 **Layouts are rendered to PNG by KLayout's view, with the PDK's layer
 properties.** Looking at a layout is how to see why it is large or where a wire
 runs, and coding agents can read images but can't run a GUI. The pip `klayout`

@@ -1,0 +1,8 @@
+# The lockfiles of @gds_crates, the crate repository of gdsii, used solely by
+# ledare/layout/gds (MODULE.bazel), which
+# `CARGO_BAZEL_REPIN=1 CARGO_BAZEL_REPIN_ONLY=gds_crates bazel query @gds_crates//:all`
+# writes.
+exports_files([
+    "Cargo.Bazel.lock",
+    "Cargo.lock",
+])

@@ -912,7 +912,9 @@ def _block_layout_impl(ctx):
         # In the runfiles of what has it in its `data`, as a genrule's
         # outputs are.
         DefaultInfo(files = depset(outputs), data_runfiles = ctx.runfiles(files = outputs)),
-        OutputGroupInfo(choices = depset(choices), stick = depset(stick), layout_script = depset(script)),
+        # `gds`: the GDS as drawn and as filled, the two that the PDK's tools
+        # read, for framework_tests' round trip through the GDS crate.
+        OutputGroupInfo(choices = depset(choices), gds = depset([drawn, ctx.outputs.gds]), stick = depset(stick), layout_script = depset(script)),
         LedareLayoutInfo(
             block = info.block,
             cells = ctx.outputs.cells,

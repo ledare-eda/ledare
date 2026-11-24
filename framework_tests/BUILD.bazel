@@ -20,6 +20,96 @@ _PDKS = [
     "sky130A",
 ]
 
+# Every layout of the blocks and their variants, by package, with its PDKs,
+# whose GDS the round trip below reads: a BUILD file can't find another
+# package's layouts, so they are stated here, and `:gds_layouts` holds the
+# list to the layouts that the build has. A block or a variant added with a
+# layout is added here too, or the round trip fails, naming it.
+_GDS_LAYOUTS = {
+    "buck_stage": {"buck_stage": _PDKS},
+    "buffer": {
+        "buffer": _PDKS,
+        "inverter_x3": _PDKS,
+    },
+    "cdac": {"cdac": _PDKS},
+    "current_dac": {"current_dac": _PDKS},
+    "current_mirror": {
+        "current_mirror": _PDKS,
+        "current_mirror_length0p9": _PDKS,
+        "current_mirror_length1p1": _PDKS,
+        "current_mirror_ratio1": _PDKS,
+        "current_mirror_width3p6": _PDKS,
+        "current_mirror_width4p4": _PDKS,
+    },
+    "dac_comparator": {"dac_comparator": _PDKS},
+    "double_tail": {
+        "double_tail": _PDKS,
+        "double_tail_procedural": _PDKS,
+    },
+    "folded_cascode": {"folded_cascode": ["gf180mcuD"]},
+    "inverter": {"inverter": _PDKS},
+    "miller_ota": {"miller_ota": _PDKS},
+    "mirror_bank": {"mirror_bank": _PDKS},
+    "ota": {
+        "ota": _PDKS,
+        "ota_fast": _PDKS,
+        "ota_low_offset": _PDKS,
+    },
+    "power_switch": {"power_switch": _PDKS},
+    "preamp": {"preamp": ["gf180mcuD"]},
+    "rc_lowpass": {"rc_lowpass": _PDKS},
+    "resistor_preamp": {"resistor_preamp": ["sky130A"]},
+    "strongarm": {
+        "strongarm": _PDKS,
+        "strongarm_four_tracks": _PDKS,
+    },
+    "voltage_divider": {
+        "voltage_divider": _PDKS,
+        "voltage_divider_procedural": _PDKS,
+        "voltage_divider_units2_2": _PDKS,
+        "voltage_divider_units2_2_procedural": _PDKS,
+    },
+}
+
+_GDS_FILES = [
+    "//blocks/%s:%s_%s_gds_files" % (package, target, pdk)
+    for package, targets in _GDS_LAYOUTS.items()
+    for target, pdks in targets.items()
+    for pdk in pdks
+]
+
+# Every block's layout, as a query finds them through the blocks' golden
+# tests, which every layout has, as each block's suite of them gathers its
+# package's tests by their tag (//blocks:layout_golden_tests): what the
+# round trip holds `_GDS_LAYOUTS` to, so that a layout left out of it fails
+# the test rather than escape it.
+genquery(
+    name = "gds_layouts",
+    testonly = True,
+    expression = "kind(block_layout, deps(//blocks:layout_golden_tests))",
+    scope = ["//blocks:layout_golden_tests"],
+)
+
+# Every block's GDS, as gdstk drew it and as the PDK's fill filled it, read
+# and written back by ledare/layout/gds as the same bytes, so that the tools
+# that read a GDS would read the same file (decisions/layout_library.md,
+# "GDS is read and written by the gdsii crate, ..."). One test of 118 files,
+# 16 MB, which reads and writes them in 3 s, unoptimized: small. What it
+# costs is the blocks' layouts, which their golden tests draw already. The
+# files are held to `:gds_layouts`, each layout's two.
+rust_test(
+    name = "gds_round_trip_test",
+    size = "small",
+    srcs = ["gds_round_trip_test.rs"],
+    args = ["--layouts=$(rlocationpath :gds_layouts)"] + ["$(rlocationpaths %s)" % files for files in _GDS_FILES],
+    data = [":gds_layouts"] + _GDS_FILES,
+    use_libtest_harness = False,
+    deps = [
+        "//ledare/layout/gds",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
 # A real block whose extracted resistor topology used to vary by process.
 # Eight extractions per PDK, serial within each test.
 [
