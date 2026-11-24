@@ -60,17 +60,24 @@ package `finish/`, which only the directories below it in the proposal's order,
 the package's root and tests may depend on (its `users`), and which depends on
 none of them (`dependencies_test`), and its Python a call through the extension
 that takes exactly the types that the Python states, refusing any other with a
-TypeError that says what it got, never a reading of it that the Python's would
-not have been: first the pins' (`pinning`). Then, as the model holds:
-`connectivity` and `Layout`'s wiring and spacing (`route`'s via stacks, the
-clearances), which call the core through the extension until they move. The
-routing's lowering moved otherwise, once proposals/done/lowering.md's step 11
-had made it a pure function of a request message
-(proposals/done/lowering_in_rust.md): whole, as a program that reads a request
-and writes its result, which is the way that Ledare lowers; its Rust was written
-beside the Python, held to it by a comparison of every model and result over
-every request that the blocks and Ledare's tests make, and switched to once they
-agreed, in three MRs (proposals/done/lowering_in_rust.md, Decided 02): the
+TypeError that names its type, never a reading of it that the Python's would not
+have been: first the pins' (`pinning`), then the connection checks (the crate
+`connectivity`, `check`, `well_nets` and `floating`), whose short names the
+first pair of its nets' shapes that it joins, the conductors before the cuts,
+each layer's candidates in the shapes' order, where the Python's index gave them
+in a set's, which stated none, so that the port changes which pair a short can
+name. Each check reads the rules of the descriptor that its `Tech` was made
+from, as `Tech` reads every rule in Rust, where the Python read `tech.rules` as
+it ran: nothing changes them after. Then, as the model holds: connectivity's
+facing gaps and widths (`notches`, `narrow`, `unspaced`) and `Layout`'s wiring
+and spacing (`route`'s via stacks, the clearances), which call the core through
+the extension until they move. The routing's lowering moved otherwise, once
+proposals/done/lowering.md's step 11 had made it a pure function of a request
+message (proposals/done/lowering_in_rust.md): whole, as a program that reads a
+request and writes its result, which is the way that Ledare lowers; its Rust was
+written beside the Python, held to it by a comparison of every model and result
+over every request that the blocks and Ledare's tests make, and switched to once
+they agreed, in three MRs (proposals/done/lowering_in_rust.md, Decided 02): the
 helpers that it shares with Python's other callers first, the statements'
 checks, `fingers`, `cut_connections`, `margins`, `cornered` and `straight_runs`,
 each a crate of its own, which those callers call through `_core` and the

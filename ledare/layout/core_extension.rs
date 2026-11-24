@@ -48,7 +48,7 @@ mod _core {
     use pyo3::prelude::*;
     use pyo3::pybacked::PyBackedStr;
     use pyo3::sync::PyOnceLock;
-    use pyo3::types::{PyDict, PyInt, PyIterator, PyList, PyString, PyTuple, PyType};
+    use pyo3::types::{PyBool, PyDict, PyInt, PyIterator, PyList, PyString, PyTuple, PyType};
     use std::collections::BTreeSet;
     use tech::{Error, LeastRows, Resistances, Reversing, TapError};
 
@@ -1642,6 +1642,214 @@ mod _core {
             &borrowed_pairs(&positions),
         )
         .map_err(|pinning::UnknownEdge(word)| PyKeyError::new_err(word))
+    }
+
+    // connectivity's checks (`connectivity`), which connectivity.py calls,
+    // take exactly what it states, as the pins' do: `Shape`s, `Pin`s and
+    // its `PlacedPin`s, each refused otherwise with a TypeError that names
+    // its type, never read by its attributes; their names valid Unicode
+    // text.
+
+    /// A problem of connectivity's as connectivity.py makes its `Problem`
+    /// of it: its kind and its words.
+    fn problems_out(found: Vec<::connectivity::Problem>) -> Vec<(&'static str, String)> {
+        found.into_iter().map(|p| (p.kind, p.message)).collect()
+    }
+
+    /// A `Shape`'s or a `Pin`'s layer, rectangle and net, read from the
+    /// value itself, its strs where Python holds them: a lone surrogate in
+    /// one, which UTF-8 holds none of, a UnicodeEncodeError.
+    fn held(
+        py: Python<'_>,
+        layer: &Py<PyString>,
+        rect: &Py<PyRect>,
+        net: &Py<PyString>,
+    ) -> PyResult<Read> {
+        Ok(Read {
+            layer: layer.bind(py).clone().try_into()?,
+            rect: rect.get().rect,
+            net: net.bind(py).clone().try_into()?,
+        })
+    }
+
+    /// Each of `shapes`, which must be exactly a `Shape`, any other value a
+    /// TypeError that names its type and `what` it was given as.
+    fn exact_shapes(shapes: &Bound<'_, PyAny>, what: &str) -> PyResult<Vec<Read>> {
+        let py = shapes.py();
+        shapes
+            .try_iter()?
+            .map(|shape| {
+                let shape = shape?;
+                let Ok(shape) = shape.cast::<PyShape>() else {
+                    return Err(PyTypeError::new_err(format!(
+                        "{what} must be Shapes, not {}",
+                        type_name(&shape)?
+                    )));
+                };
+                let shape = shape.get();
+                held(py, &shape.layer, &shape.rect, &shape.net)
+            })
+            .collect()
+    }
+
+    /// A `Pin`'s layer, rectangle and net, `pin` exactly a `Pin`, any other
+    /// value a TypeError that names its type and `what` it was given as.
+    fn exact_pin(pin: &Bound<'_, PyAny>, what: &str) -> PyResult<Read> {
+        let Ok(pin) = pin.cast::<PyPin>() else {
+            return Err(PyTypeError::new_err(format!(
+                "{what} must be Pins, not {}",
+                type_name(pin)?
+            )));
+        };
+        let held_pin = pin.get();
+        held(pin.py(), &held_pin.layer, &held_pin.rect, &held_pin.net)
+    }
+
+    /// Each of `pins`, exactly `Pin`s (`exact_pin`).
+    fn exact_pins(pins: &Bound<'_, PyAny>, what: &str) -> PyResult<Vec<Read>> {
+        pins.try_iter()?.map(|pin| exact_pin(&pin?, what)).collect()
+    }
+
+    /// connectivity.py's `PlacedPin`, which `floating` takes exactly.
+    static PLACED_PIN: PyOnceLock<Py<PyType>> = PyOnceLock::new();
+
+    /// What `floating` reads of a placed cell's pin (`PlacedPin`): its
+    /// instance, its port, its pin and whether its cell was drawn
+    /// elsewhere, its strs where Python holds them.
+    struct ReadPlaced {
+        instance: PyBackedStr,
+        port: PyBackedStr,
+        pin: Read,
+        elsewhere: bool,
+    }
+
+    /// One of a `PlacedPin`'s fields, `field`, exactly a `T`: any other
+    /// value a TypeError that names the field and the value's type.
+    fn placed_field<'py, T: pyo3::PyTypeInfo>(
+        placed: &Bound<'py, PyAny>,
+        field: &Bound<'py, PyString>,
+    ) -> PyResult<Bound<'py, T>> {
+        let value = placed.getattr(field)?;
+        if !value.is_exact_instance_of::<T>() {
+            return Err(PyTypeError::new_err(format!(
+                "placed must be PlacedPins of a str instance and port and a bool \
+                 elsewhere, not one whose {field} is of type {}",
+                type_name(&value)?
+            )));
+        }
+        Ok(value.cast_into::<T>()?)
+    }
+
+    /// Each of `placed`, which must be exactly connectivity.py's
+    /// `PlacedPin`, of an exact str instance and port, a `Pin` and a bool:
+    /// any other value a TypeError that names its type.
+    fn read_placed(placed: &Bound<'_, PyAny>) -> PyResult<Vec<ReadPlaced>> {
+        let py = placed.py();
+        let class = PLACED_PIN.import(py, "ledare.layout.connectivity", "PlacedPin")?;
+        placed
+            .try_iter()?
+            .map(|placed_pin| {
+                let placed_pin = placed_pin?;
+                if !placed_pin.get_type().is(class) {
+                    return Err(PyTypeError::new_err(format!(
+                        "placed must be PlacedPins, not {}",
+                        type_name(&placed_pin)?
+                    )));
+                }
+                let instance = placed_field::<PyString>(&placed_pin, intern!(py, "instance"))?;
+                let port = placed_field::<PyString>(&placed_pin, intern!(py, "port"))?;
+                let pin = placed_pin.getattr(intern!(py, "pin"))?;
+                let elsewhere = placed_field::<PyBool>(&placed_pin, intern!(py, "elsewhere"))?;
+                Ok(ReadPlaced {
+                    instance: instance.try_into()?,
+                    port: port.try_into()?,
+                    pin: exact_pin(&pin, "a PlacedPin's pin")?,
+                    elsewhere: elsewhere.is_true(),
+                })
+            })
+            .collect()
+    }
+
+    /// The shorts, opens and unconnected cuts among `shapes`, of `tech`'s
+    /// rules, but where each piece of a net overlaps one of `exports`, a
+    /// subcell's own drawing's pins (`connectivity::check`); the rules'
+    /// errors are the `Tech`'s.
+    #[pyfunction]
+    fn connectivity_check(
+        py: Python<'_>,
+        tech: &Bound<'_, Tech>,
+        shapes: &Bound<'_, PyAny>,
+        exports: &Bound<'_, PyAny>,
+    ) -> PyResult<Vec<(&'static str, String)>> {
+        let read = exact_shapes(shapes, "shapes")?;
+        let exported = exact_pins(exports, "exports")?;
+        let tech = tech.get();
+        let found =
+            ::connectivity::check(&self::shapes(&read), &tech.tech, &self::shapes(&exported));
+        Ok(problems_out(tech.check(py, found)?))
+    }
+
+    /// The floating conductors among `shapes`, those of a cell whose pins
+    /// are `pins` and in which `placed`, `PlacedPin`s, stand
+    /// (`connectivity::floating`); the rules' errors are the `Tech`'s.
+    #[pyfunction]
+    fn connectivity_floating(
+        py: Python<'_>,
+        tech: &Bound<'_, Tech>,
+        shapes: &Bound<'_, PyAny>,
+        pins: &Bound<'_, PyAny>,
+        placed: &Bound<'_, PyAny>,
+    ) -> PyResult<Vec<(&'static str, String)>> {
+        let read = exact_shapes(shapes, "shapes")?;
+        let pinned = exact_pins(pins, "pins")?;
+        let placed = read_placed(placed)?;
+        let placed: Vec<::connectivity::PlacedPin> = placed
+            .iter()
+            .map(|p| ::connectivity::PlacedPin {
+                instance: &p.instance,
+                port: &p.port,
+                pin: spacing::Shape {
+                    layer: &p.pin.layer,
+                    rect: p.pin.rect,
+                    net: &p.pin.net,
+                },
+                elsewhere: p.elsewhere,
+            })
+            .collect();
+        let tech = tech.get();
+        let found = ::connectivity::floating(
+            &self::shapes(&read),
+            &tech.tech,
+            &self::shapes(&pinned),
+            &placed,
+        );
+        Ok(problems_out(tech.check(py, found)?))
+    }
+
+    /// The net of each n-well of `shapes`, exactly `Shape`s, that one net's
+    /// taps tie, by its rectangle, the shape's own
+    /// (`connectivity::well_nets`).
+    #[pyfunction]
+    fn connectivity_well_nets<'py>(shapes: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyDict>> {
+        let py = shapes.py();
+        let (mut read, mut rects) = (Vec::new(), Vec::new());
+        for shape in shapes.try_iter()? {
+            let shape = shape?;
+            let Ok(shape) = shape.cast::<PyShape>() else {
+                return Err(PyTypeError::new_err(format!(
+                    "shapes must be Shapes, not {}",
+                    type_name(&shape)?
+                )));
+            };
+            let shape = shape.get();
+            read.push(held(py, &shape.layer, &shape.rect, &shape.net)?);
+            rects.push(shape.rect.clone_ref(py));
+        }
+        let found = PyDict::new(py);
+        for (i, net) in ::connectivity::well_nets(&self::shapes(&read)) {
+            found.set_item(&rects[i], net)?;
+        }
+        Ok(found)
     }
 
     /// What the spacing reads of a `Shape`, its strs where Python holds

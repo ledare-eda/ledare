@@ -21,13 +21,24 @@ than its layer's space, which DRC's space rule finds whatever the nets
 `narrow` and `unspaced` find what `finish` doesn't read, of shapes that a
 drawer made: metal narrower than its layer's least width, and metal nearer
 another net's than the layout draws two nets' metal apart.
+
+`check`, `well_nets` and `floating` are the crate `connectivity`
+(finish/connectivity.rs), which this module calls through
+ledare.layout._core (proposals/layout_in_rust.md, step 3). They take
+exactly what they state: `shapes` `Shape`s, `exports` and `pins` `Pin`s,
+and `placed` this module's `PlacedPin`s, each of a str instance and port, a
+`Pin` and a bool, each of its class itself, not a subclass or another
+object with its attributes, and anything else is a TypeError that names
+its type. Names are valid Unicode text, as every netlist's are: a lone
+surrogate is a UnicodeEncodeError. The rules are those of the descriptor
+that `tech` was made from, as `Tech` reads every rule in Rust.
 """
 
 from __future__ import annotations
 
 import math
 from collections import defaultdict
-from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Sequence
 from dataclasses import dataclass
 from functools import partial
 from itertools import pairwise
@@ -35,24 +46,14 @@ from typing import NamedTuple
 
 from ledare.layout import _core
 from ledare.layout.cell import Pin, Shape
-from ledare.layout.geometry import Rect, Transform, covered, regions
-from ledare.layout.indexing import Index, Sets
+from ledare.layout.geometry import Rect, Transform, covered
+from ledare.layout.indexing import Index
 from ledare.layout.tech import Tech
-
-# Layers whose shapes without a net are transistor channels.
-_CHANNEL_LAYERS = ("diff",)
 
 # Ledare's n-well, the same on every PDK, which the n-taps in it tie to
 # their net: the well that `finish` gives that net (`well_nets`), and that
 # the checks that read a well's net, as the high-voltage wells', count.
 NWELL = "nwell"
-
-# The layer of the taps that tie a well or the substrate to their net.
-_TAP = "tap"
-
-# The layers that say which well or substrate a tap ties: the n-well, and
-# the implants of n-taps and p-taps.
-_WELL_LAYERS = (NWELL, "nplus", "pplus")
 
 
 @dataclass(frozen=True)
@@ -76,174 +77,26 @@ def check(
     pieces is no open where each piece overlaps a pin of the net among
     `exports` on a shape of its own net and layer: a subcell's own drawing's
     pins, which its placer joins, whose own connectivity is strict
-    (stick_format.md, "Subcells")."""
-    conductors: list[Shape] = []
-    problems: list[Problem] = []
-    cuts: list[Shape] = []
-    wells: dict[str, list[Rect]] = defaultdict(list)
-    for shape in shapes:
-        if shape.layer in _WELL_LAYERS:
-            wells[shape.layer].append(shape.rect)
-        cut = tech.is_cut(shape.layer)
-        if not cut and not tech.is_conductor(shape.layer):
-            continue
-        if not shape.net:
-            if shape.layer not in _CHANNEL_LAYERS:
-                problems.append(Problem("shape", f"{_where(shape)} has no net"))
-            continue
-        (cuts if cut else conductors).append(shape)
-    everything = conductors + cuts
-    sets = Sets(len(everything))
-    indices: dict[str, Index] = defaultdict(Index)
-    for i, shape in enumerate(conductors):
-        indices[shape.layer].add(i, shape.rect)
-    # The first pair of touching shapes of different nets, for each pair of
-    # nets: where a short is.
-    contacts: dict[frozenset[str], tuple[Shape, Shape]] = {}
-
-    def join(i: int, j: int) -> None:
-        a, b = everything[i], everything[j]
-        if a.net != b.net:
-            contacts.setdefault(frozenset((a.net, b.net)), (a, b))
-        sets.union(i, j)
-
-    for i, shape in enumerate(conductors):
-        for j in indices[shape.layer].near(shape.rect):
-            if j > i and shape.rect.touches(conductors[j].rect):
-                join(i, j)
-    for k, cut in enumerate(cuts):
-        i = len(conductors) + k
-        joined: set[str] = set()
-        for layer in tech.connects(cut.layer):
-            for j in indices[layer].near(cut.rect):
-                if cut.rect.overlaps(conductors[j].rect):
-                    join(i, j)
-                    joined.add(layer)
-        if len(joined) < 2:
-            problems.append(
-                Problem(
-                    "shape",
-                    f"{_where(cut)} ({cut.net}) joins "
-                    f"{', '.join(sorted(joined)) or 'nothing'}, not two conductors",
-                )
-            )
-    # Nets by component, and components by net; and the components that
-    # reach an export of their net.
-    nets_of: dict[int, set[str]] = defaultdict(set)
-    pieces: dict[str, dict[int, Shape]] = defaultdict(dict)
-    exported: set[int] = set()
-    for i, shape in enumerate(everything):
-        root = sets.find(i)
-        nets_of[root].add(shape.net)
-        pieces[shape.net].setdefault(root, shape)
-        if any(
-            pin.net == shape.net
-            and pin.layer == shape.layer
-            and pin.rect.overlaps(shape.rect)
-            for pin in exports
-        ):
-            exported.add(root)
-    reported: set[frozenset[str]] = set()
-    for nets in nets_of.values():
-        if len(nets) < 2:
-            continue
-        ordered = sorted(nets)
-        for a_index, a in enumerate(ordered):
-            for b in ordered[a_index + 1 :]:
-                pair = frozenset((a, b))
-                if pair in contacts and pair not in reported:
-                    reported.add(pair)
-                    x, y = contacts[pair]
-                    problems.append(
-                        Problem(
-                            "short",
-                            f"{a} and {b} are shorted: {_where(x)} ({x.net}) "
-                            f"touches {_where(y)} ({y.net})",
-                        )
-                    )
-        if not any(frozenset(p) in reported for p in _pairs(ordered)):
-            problems.append(
-                Problem("short", f"{', '.join(ordered)} are shorted together")
-            )
-    for net in sorted(pieces):
-        parts = pieces[net]
-        if len(parts) > 1 and not all(root in exported for root in parts):
-            examples = "; ".join(_where(s) for s in list(parts.values())[:4])
-            problems.append(
-                Problem(
-                    "open",
-                    f"{net} is in {len(parts)} unconnected pieces, e.g. at {examples}",
-                )
-            )
-    return problems + _ties(conductors, wells)
-
-
-def _tied(
-    conductors: Iterable[Shape], wells: Mapping[str, list[Rect]]
-) -> tuple[list[Rect], list[int], dict[int, dict[str, Shape]]]:
-    """What ties each n-well and the substrate to a net: an n-tap ties the
-    n-well it is in to its net, and a p-tap outside n-wells the substrate
-    (Ledare draws no isolated p-wells). Of `conductors`, the taps;
-    `wells` are the shapes of `_WELL_LAYERS`, by layer. Gives the n-wells,
-    the region of touching n-wells that each is in, by the region's first
-    n-well, and the first tap of each net in each region, by the region's
-    first n-well, -1 for the substrate."""
-    nwells = wells.get(NWELL, [])
-    region = [0] * len(nwells)
-    for group in regions(nwells):
-        for i in group:
-            region[i] = group[0]
-    taps: dict[int, dict[str, Shape]] = defaultdict(dict)
-    for tap in conductors:
-        if tap.layer != _TAP:
-            continue
-        inside = [i for i, well in enumerate(nwells) if well.overlaps(tap.rect)]
-        implant = "nplus" if inside else "pplus"
-        if any(rect.overlaps(tap.rect) for rect in wells.get(implant, [])):
-            taps[region[inside[0]] if inside else -1].setdefault(tap.net, tap)
-    return nwells, region, taps
-
-
-def _ties(conductors: list[Shape], wells: Mapping[str, list[Rect]]) -> list[Problem]:
-    """Shorts through n-wells and the substrate: taps of two nets in one of
-    them short the nets (`_tied`). `wells` are the shapes of
-    `_WELL_LAYERS`, by layer."""
-    nwells, _, taps = _tied(conductors, wells)
-    problems = []
-    for well, first in sorted(taps.items()):
-        if len(first) > 1:
-            nets = sorted(first)
-            where = "the substrate" if well < 0 else f"the n-well at {nwells[well]}"
-            examples = "; ".join(f"{_where(first[net])} ({net})" for net in nets[:4])
-            problems.append(
-                Problem(
-                    "short",
-                    f"{', '.join(nets[:-1])} and {nets[-1]} are shorted through "
-                    f"{where}, which taps tie to each: {examples}",
-                )
-            )
-    return problems
+    (stick_format.md, "Subcells"). A short names the first pair of its
+    nets' shapes that the check joins: each conductor, in the shapes'
+    order, with the later ones of its layer that touch it, and then each
+    cut, in the shapes' order, with the conductors that it overlaps on the
+    layers that it joins, in the rules' order of those layers; on each
+    layer, the candidates in the shapes' order (the crate `connectivity`'s
+    `check`)."""
+    return [
+        Problem(kind, message)
+        for kind, message in _core.connectivity_check(tech._core, shapes, exports)
+    ]
 
 
 def well_nets(shapes: Iterable[Shape]) -> dict[Rect, str]:
     """The net of each n-well of `shapes`, by its rectangle, which `finish`
     gives it: that of the n-taps in its region, the n-wells that touch it in
-    turn, as `check` ties them (`_tied`). None where no tap ties it, or
-    where taps of two nets do, which `check` finds a short."""
-    wells: dict[str, list[Rect]] = defaultdict(list)
-    taps: list[Shape] = []
-    for shape in shapes:
-        if shape.layer in _WELL_LAYERS:
-            wells[shape.layer].append(shape.rect)
-        elif shape.layer == _TAP and shape.net:
-            taps.append(shape)
-    nwells, region, tied = _tied(taps, wells)
-    found: dict[Rect, str] = {}
-    for i, rect in enumerate(nwells):
-        nets = tied.get(region[i], {})
-        if len(nets) == 1:
-            found[rect] = next(iter(nets))
-    return found
+    turn, as `check` ties them. None where no tap ties it, or where taps of
+    two nets do, which `check` finds a short (the crate `connectivity`'s
+    `well_nets`)."""
+    return _core.connectivity_well_nets(shapes)
 
 
 @dataclass(frozen=True)
@@ -284,131 +137,17 @@ def floating(
     Of the pins of the cells placed in it, `placed`, those of cells drawn
     elsewhere end a piece, as they stand for what those cells hold; the
     others don't, as a child's piece that only its pin ends reaches nothing
-    in the child, but a problem names those that a floating piece holds."""
-    rules = tech.rules
-    heads = {r.head for r in rules.resistors}
-    bodies = {r.body for r in rules.resistors}
-    # Each capacitor's top plate's layer, and its bottom plate's: a top
-    # plate is one over metal of the bottom plate's layer, and that metal
-    # under it is the bottom plate.
-    under: dict[str, set[str]] = defaultdict(set)
-    over: dict[str, set[str]] = defaultdict(set)
-    for c in rules.capacitors:
-        under[c.plate].add(c.bottom)
-        over[c.bottom].add(c.plate)
-    conductors: list[Shape] = []
-    cuts: list[Shape] = []
-    # What makes a terminal of a conductor that touches or overlaps it,
-    # with nets or without: channels, resistors' bodies, and the plates of
-    # capacitors, top and bottom.
-    marks: dict[str, list[Rect]] = defaultdict(list)
-    for shape in shapes:
-        if shape.layer in bodies or (shape.layer in _CHANNEL_LAYERS and not shape.net):
-            marks[shape.layer].append(shape.rect)
-        if not shape.net:
-            continue
-        if tech.is_cut(shape.layer):
-            cuts.append(shape)
-        elif tech.is_conductor(shape.layer):
-            conductors.append(shape)
-            if shape.layer in under or shape.layer in over:
-                marks[shape.layer].append(shape.rect)
-    marked: dict[str, Index] = defaultdict(Index)
-    for layer, rects in marks.items():
-        for i, rect in enumerate(rects):
-            marked[layer].add(i, rect)
-    pinned: dict[tuple[str, str], list[Rect]] = defaultdict(list)
-    for pin in pins:
-        pinned[pin.net, pin.layer].append(pin.rect)
-    named: dict[tuple[str, str], list[PlacedPin]] = defaultdict(list)
-    for placed_pin in placed:
-        pin = placed_pin.pin
-        if placed_pin.elsewhere:
-            pinned[pin.net, pin.layer].append(pin.rect)
-        else:
-            named[pin.net, pin.layer].append(placed_pin)
-
-    def near(layers: Iterable[str], rect: Rect) -> Iterator[Rect]:
-        for layer in layers:
-            for i in marked[layer].near(rect):
-                yield marks[layer][i]
-
-    def terminal(shape: Shape) -> bool:
-        layer, rect = shape.layer, shape.rect
-        if layer in ("diff", "tap"):
-            return True
-        if layer == "poly" and any(
-            rect.overlaps(c) for c in near(_CHANNEL_LAYERS, rect)
-        ):
-            return True
-        if layer in heads and any(rect.touches(b) for b in near(bodies, rect)):
-            return True
-        if any(rect.overlaps(b) for b in near(under.get(layer, ()), rect)):
-            return True
-        if any(rect.overlaps(p) for p in near(over.get(layer, ()), rect)):
-            return True
-        return any(rect.overlaps(p) for p in pinned.get((shape.net, layer), ()))
-
-    everything = conductors + cuts
-    sets = Sets(len(everything))
-    indices: dict[str, Index] = defaultdict(Index)
-    for i, shape in enumerate(conductors):
-        indices[shape.layer].add(i, shape.rect)
-    for i, shape in enumerate(conductors):
-        for j in indices[shape.layer].near(shape.rect):
-            other = conductors[j]
-            if j > i and other.net == shape.net and shape.rect.touches(other.rect):
-                sets.union(i, j)
-    for k, cut in enumerate(cuts):
-        for layer in tech.connects(cut.layer):
-            for j in indices[layer].near(cut.rect):
-                other = conductors[j]
-                if other.net == cut.net and cut.rect.overlaps(other.rect):
-                    sets.union(len(conductors) + k, j)
-    pieces: dict[int, list[Shape]] = defaultdict(list)
-    reached: set[int] = set()
-    for i, shape in enumerate(everything):
-        root = sets.find(i)
-        pieces[root].append(shape)
-        if i < len(conductors) and terminal(shape):
-            reached.add(root)
-    problems = []
-    for root, piece in pieces.items():
-        if root in reached:
-            continue
-        net = piece[0].net
-        if len(piece) == 1:
-            where = f"{_where(piece[0])} reaches"
-        else:
-            *others, last = sorted({s.layer for s in piece})
-            layers = f"{', '.join(others)} and {last}" if others else last
-            where = (
-                f"{len(piece)} shapes on {layers} within "
-                f"{Rect.bounding(s.rect for s in piece)}, e.g. "
-                f"{_where(piece[0])}, reach"
-            )
-        children = sorted(
-            {
-                (p.instance, p.port)
-                for s in piece
-                for p in named.get((s.net, s.layer), ())
-                if s.rect.overlaps(p.pin.rect)
-            }
+    in the child, but a problem names those that a floating piece holds.
+    The problems by their words (the crate `connectivity`'s `floating`).
+    The terminals are those of the rules of the descriptor that `tech` was
+    made from, as every rule that `Tech` reads in Rust is: a change to
+    `tech.rules` after reaches none of them, as nothing makes one."""
+    return [
+        Problem(kind, message)
+        for kind, message in _core.connectivity_floating(
+            tech._core, shapes, pins, placed
         )
-        held = "".join(
-            f"; it holds {instance}'s pin of {port}, which reaches nothing in "
-            f"{instance} and so ends no piece here: connect {net} to a "
-            "terminal, or delete the pin"
-            for instance, port in children
-        )
-        problems.append(
-            Problem(
-                "floating",
-                f"a piece of net {net} floats: {where} no gate, diffusion, tap, "
-                f"resistor head, capacitor plate or pin{held}",
-            )
-        )
-    return sorted(problems, key=lambda p: p.message)
+    ]
 
 
 def notches(shapes: Iterable[Shape], tech: Tech) -> list[Problem]:
@@ -739,12 +478,6 @@ def cornered(rects: Sequence[Rect], width: int, space: int) -> list[Cornered]:
         Cornered(kind, distance, first, second)
         for kind, distance, first, second in _core.cornered(rects, width, space)
     ]
-
-
-def _pairs(items: list[str]) -> Iterator[tuple[str, str]]:
-    for i, a in enumerate(items):
-        for b in items[i + 1 :]:
-            yield a, b
 
 
 def _um(point: tuple[int, int]) -> str:
