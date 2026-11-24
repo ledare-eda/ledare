@@ -2096,6 +2096,65 @@ read); the KLayout we build from source (it is limited to `strmrun`, without the
 layout view, libpng or Python); a test that writes the image to its outputs (a
 render is not a check, and tests are for checks).
 
+**A GDS file is shown by `gds_view`, one HTML page that holds the file's
+hierarchy as data and draws it on a canvas, from the file alone; it is no
+routing view.** It shows the finished layout, the file that goes to the foundry,
+whatever made it: each block's `<block>_<pdk>_gds_view`, tagged manual as the
+render is, shows the filled GDS, and `bazel run //ledare/layout/view:gds_view`
+shows any file. It reads the file through ledare/layout/gds and nothing of
+Ledare's cells. It isn't the routing view
+([routing_view.md](../proposals/routing_view.md)), which shows what a stick
+diagram means. The page holds its style, data and script inline and loads
+nothing, so it opens from `bazel-bin` and shows in a T3 Code reply. With
+`--fragment` it writes the view alone, one element for another page to embed.
+The whole page is that fragment in a skeleton, so there is one view. The
+fragment names nothing globally: its style applies under its root element, whose
+id is `--id`'s or the file's name and a hash of its bytes and the options, so
+that two views of one file at two heights, or of two files of one name, don't
+restyle each other; its script finds that root from where it stands and defines
+no global; and it sets nothing on the host's `html` or `body`.
+
+- **The data:** each structure once, with its placements, arrays included, which
+  the script draws through (proposals/layout_in_rust.md, Decided 14). Geometry
+  is in database units, and each layer's properties are values, never pixels.
+- **Decided in Rust:** what the script would otherwise decide, so the script
+  only draws what the data says. That covers each structure's bounds and the
+  layers in it or below, which the script culls by, each placement's matrix,
+  exact for quarter turns, a path's mitred outline, a label's anchor, and a
+  layer's colour by its number. A structure's bounds are its convex hull's,
+  which takes its children's hulls through their placements, so that turns
+  through many levels don't grow them, nor the fit. A path of absolute width,
+  which no magnification scales, is its spine and its outline's offsets, which
+  the script outlines at the magnification that it is drawn at; its reach is a
+  margin of the bounds, in units that no magnification scales.
+- **Its encoding:** JSON of arrays in an element of the page, which only the
+  page's own script reads (ledare/layout/view/json.rs). It is no file format of
+  Ledare's (AGENTS.md, "Conventions").
+- **The script:** it draws on a canvas at the screen's pixel density, again at
+  each pan and zoom (Decided 13). How an edge, a line, a fill and a label look
+  is a style, which the data names (`--style`) and the script reads in one
+  place. Its one style now is KLayout's: edges on whole pixels and outlines a
+  pixel wide at any zoom. A layer is one path, filled by the nonzero rule, each
+  polygon wound as a rectangle is on the screen, so that two shapes that overlap
+  never cancel. It visits only the members of an array that the canvas shows,
+  solving each row's range from the canvas's edges, and draws an array whose
+  members are under two pixels across as one box. The data's and the script's
+  walks of the hierarchy keep stacks of their own, so that no depth overflows
+  either's.
+- **Tests:** Rust tests hold the data, the JSON and the fragment's isolation.
+  Node tests hold the script on pages that `gds_view` wrote, in a jsdom document
+  with a canvas that records its calls: what each shown layer draws and where, a
+  reflected, magnified, turned array's members among them, overlaps filled by
+  the winding at each pixel's centre, the zoom, the pan, the fit, the pointer's
+  readout while it drags, a change of the pixel density, a chain of 6,500
+  placements, an array of 56 million members, and two views in one page.
+
+The colours are by layer number until the view reads the PDK's `.lyp` (step 0c's
+next MR). A magnification or angle marked absolute is composed like any other,
+and a round path end is drawn square. *Rejected:* see
+proposals/layout_in_rust.md, "Not chosen": every shape flat; inline SVG; an
+enlarged image; one page with the routing view.
+
 ## Golden tests
 
 **Golden hashes pin the blocks' layouts.** So that a change meant to draw the
