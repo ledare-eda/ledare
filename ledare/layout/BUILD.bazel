@@ -297,6 +297,7 @@ py_library(
     srcs = ["pinning.py"],
     deps = [
         ":cells",
+        ":core_extension",
         "//ledare/layout/rows:placement",
     ],
 )
@@ -1037,6 +1038,7 @@ pyo3_module(
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout/cuts",
         "//ledare/layout/devices:devices_rust",
+        "//ledare/layout/finish:pinning_rust",
         "//ledare/layout/rows:placed_rust",
         "//ledare/layout/taps:taps_rust",
         "//ledare/pdk:figures_rust",

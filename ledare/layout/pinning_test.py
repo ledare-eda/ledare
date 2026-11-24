@@ -7,11 +7,15 @@ from __future__ import annotations
 
 import re
 import unittest
+from collections import OrderedDict
+from collections.abc import Callable
 from pathlib import Path
+from types import MappingProxyType
+from typing import Any, cast
 
 from ledare import units, units_pb2
 from ledare.layout import cell_pb2, pinning
-from ledare.layout.cell import Pin
+from ledare.layout.cell import Pin, Shape
 from ledare.layout.geometry import Rect
 from ledare.layout.inverter_case import (
     STAGE,
@@ -64,6 +68,13 @@ def anywhere(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
 def _layout(pdk: pdk_lib.Pdk, edges: bool = True) -> Layout:
     block = (inverter if edges else anywhere)(units.um(1), pdk)
     return Layout(block, pdk)
+
+
+class Unprintable:
+    """A value whose repr raises, as a refusal must not call it."""
+
+    def __repr__(self) -> str:
+        raise RuntimeError("no repr")
 
 
 class EdgesTest(unittest.TestCase):
@@ -166,6 +177,138 @@ class EdgesTest(unittest.TestCase):
             ],
         )
         self.assertEqual(pinning.unreached(pins, box, {"a": "right", "y": "left"}), [])
+
+    def test_a_pin_at_its_edge_off_its_stated_place(self) -> None:
+        """Of the pins that reach their port's edge, one must be centred
+        where the parameters state, along the edge; a port without pins
+        there, or without an edge, is left out."""
+        box = Rect(0, 0, 10_000, 20_000)
+        pins = [
+            Pin("a", "m3", Rect(0, 19_000, 500, 20_000)),
+            Pin("y", "m2", Rect(9900, 100, 10_000, 1300)),
+            Pin("y", "m2", Rect(9800, 300, 9950, 1500)),
+            Pin("z", "m3", Rect(1, 1, 2, 2)),
+        ]
+        edges: dict[str, Edge] = {"a": "top", "y": "right", "z": "bottom"}
+        self.assertEqual(
+            pinning.misplaced(pins, box, edges, {"a": 250, "y": 700, "z": 3, "q": 1}),
+            [],
+        )
+        self.assertEqual(
+            pinning.misplaced(pins, box, edges, {"y": 801, "a": 251}),
+            [
+                "port a's pins at the cell's top edge are centred at x = 0.25 um, "
+                "but the parameters state x = 0.251 um (Layout.pins_at)",
+                "port y's pins at the cell's right edge are centred at y = 0.7 um, "
+                "but the parameters state y = 0.801 um (Layout.pins_at)",
+            ],
+        )
+
+    def test_an_unknown_edge_is_a_key_error_of_its_word(self) -> None:
+        pins = [Pin("a", "m3", Rect(0, 19_000, 500, 20_000))]
+        edges: Any = {"a": "up"}
+        with self.assertRaises(KeyError) as raised:
+            pinning.misplaced(pins, Rect(0, 0, 10_000, 20_000), edges, {"a": 1})
+        self.assertEqual(raised.exception.args, ("up",))
+        # Taken for the left where only its reach is read.
+        self.assertEqual(
+            pinning.unreached(pins, Rect(-5, 0, 10_000, 20_000), edges),
+            [
+                "port a's pins don't reach the cell's up edge, at x = -0.005 um, "
+                "where the schematic says that a parent joins it: they reach "
+                "x = 0 um at least"
+            ],
+        )
+
+    def test_the_checks_take_exactly_the_types_that_they_state(self) -> None:
+        """Pins, a Rect, and dicts of str to str and of str to int, each
+        refused otherwise with a TypeError that names its type, never read
+        another way, nor printed, as its `__repr__` could raise in the
+        TypeError's place; names are valid Unicode text, and places ints of
+        64 bits."""
+        box = Rect(0, 0, 10_000, 20_000)
+        pins = [Pin("a", "m3", Rect(0, 19_000, 500, 20_000))]
+        edges: dict[str, Edge] = {"a": "top"}
+        refused: list[tuple[type[Exception], str, Callable[[], object]]] = [
+            (
+                TypeError,
+                "edges must be a dict of str to str, not OrderedDict",
+                lambda: pinning.unreached(pins, box, cast(Any, OrderedDict(edges))),
+            ),
+            (
+                TypeError,
+                "edges must be a dict of str to str, not mappingproxy",
+                lambda: pinning.unreached(
+                    pins, box, cast(Any, MappingProxyType(edges))
+                ),
+            ),
+            (
+                TypeError,
+                "edges must be a dict of str to str, not one that maps 'a' to a "
+                "value of type NoneType",
+                lambda: pinning.unreached(pins, box, cast(Any, {"a": None})),
+            ),
+            (
+                TypeError,
+                "edges must be a dict of str to str, not one with a key of type int",
+                lambda: pinning.unreached(pins, box, cast(Any, {1: "top"})),
+            ),
+            (
+                TypeError,
+                "edges must be a dict of str to str, not one that maps 'a' to a "
+                "value of type Unprintable",
+                lambda: pinning.unreached(pins, box, cast(Any, {"a": Unprintable()})),
+            ),
+            (
+                TypeError,
+                "edges must be a dict of str to str, not one with a key of type "
+                "Unprintable",
+                lambda: pinning.unreached(pins, box, cast(Any, {Unprintable(): "top"})),
+            ),
+            (
+                TypeError,
+                "positions must be a dict of str to int, not one that maps 'a' to a "
+                "value of type bool",
+                lambda: pinning.misplaced(pins, box, edges, cast(Any, {"a": True})),
+            ),
+            (
+                TypeError,
+                "positions must be a dict of str to int, not one that maps 'a' to a "
+                "value of type Unprintable",
+                lambda: pinning.misplaced(
+                    pins, box, edges, cast(Any, {"a": Unprintable()})
+                ),
+            ),
+            (
+                OverflowError,
+                "positions['a'] is 9223372036854775808, past the 64 bits of a length in nm",
+                lambda: pinning.misplaced(pins, box, edges, {"a": 2**63}),
+            ),
+            (
+                TypeError,
+                "pins must be Pins, not Shape",
+                lambda: pinning.unreached(
+                    cast(Any, [Shape("m3", box, "a")]), box, edges
+                ),
+            ),
+            (
+                UnicodeEncodeError,
+                "surrogates not allowed",
+                lambda: pinning.unreached([Pin("x\ud800", "m3", box)], box, edges),
+            ),
+            (
+                UnicodeEncodeError,
+                "surrogates not allowed",
+                lambda: pinning.unreached(pins, box, {"x\ud800": "top"}),
+            ),
+        ]
+        for error, words, call in refused:
+            with self.subTest(words=words):
+                with self.assertRaises(error) as raised:
+                    call()
+                self.assertIn(words, str(raised.exception))
+        with self.assertRaises(TypeError):
+            pinning.unreached(pins, cast(Any, (0, 0, 1, 1)), edges)
 
     def test_finish_checks_the_edges_of_a_graphs_pins(self) -> None:
         """The stage's pins reach the edges where its schematic says that a

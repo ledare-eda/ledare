@@ -1,0 +1,109 @@
+load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+
+# What `Layout.finish` runs, each check a crate of its own, a function of
+# plain data, which its Python calls through ledare.layout._core until the
+# drawing is Rust (proposals/layout_in_rust.md, step 3, and "The directory
+# structure").
+#
+# A directory of ledare/layout depends only on those above it in the
+# proposal's order (model, devices, statements, rows, subcells, stick,
+# procedural, routing, then finish), which visibility enforces: each
+# directory's targets are visible to the directories below it alone. So
+# finish/'s are visible to those below it (draw, fill, extraction, golden,
+# view), to the package root, which holds `Layout` and the extension
+# (`_core`) until draw/ takes them (steps 5 and 6), and to tests and scratch
+# code, and never to a directory above it, which the negations state. That
+# finish/ itself depends on nothing below it, which visibility can't say
+# from here, `dependencies_test` holds, on a query of its crates'
+# dependencies: no target of those directories, nor the root's `Layout` or
+# extension. Each of those directories, as it is made, keeps finish/ out by a
+# group of its own, which then says it too.
+package(default_visibility = [":users"])
+
+package_group(
+    name = "users",
+    packages = [
+        "-//ledare/layout/devices/...",
+        "-//ledare/layout/model/...",
+        "-//ledare/layout/procedural/...",
+        "-//ledare/layout/routing/...",
+        "-//ledare/layout/rows/...",
+        "-//ledare/layout/statements/...",
+        "-//ledare/layout/stick/...",
+        "-//ledare/layout/subcells/...",
+        "//framework_tests/...",
+        "//ledare/layout",
+        "//ledare/layout/draw/...",
+        "//ledare/layout/extraction/...",
+        "//ledare/layout/fill/...",
+        "//ledare/layout/finish/...",
+        "//ledare/layout/golden/...",
+        "//ledare/layout/view/...",
+        "//scratch/...",
+    ],
+)
+
+# The checks of a cell's pins against the edges where its schematic joins
+# its ports and the places that the layout states, of pinning.py, which
+# `Layout.finish` runs on every cell (decisions/layout_library.md,
+# "`finish` checks the pins from the drawn cell.").
+rust_library(
+    name = "pinning_rust",
+    srcs = [
+        "pinning.rs",
+        "pinning_tests.rs",
+    ],
+    crate_name = "pinning",
+    deps = [
+        "//ledare/layout:geometry_rust",
+        "//ledare/layout:python_format_rust",
+    ],
+)
+
+# Each rule broken and kept, and an edge of no side, in pinning.py's words;
+# centres past 64 bits. pinning_test.py tests the checks through `finish`.
+rust_test(
+    name = "pinning_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":pinning_rust",
+)
+
+# Every dependency of finish/'s crates, each a crate of this package
+# (`existing_rules`, so that a crate added is queried too), which
+# `dependencies_test` holds to the proposal's order. `existing_rules` sees
+# only the rules above it, so the test also reads this file and fails on a
+# crate declared below, which the query would leave out.
+_CRATES = sorted([
+    "//%s:%s" % (
+        package_name(),
+        rule["name"],
+    )
+    for rule in existing_rules().values()
+    if rule["kind"] == "rust_library"
+])
+
+genquery(
+    name = "dependencies",
+    testonly = True,
+    expression = "deps(set(%s))" % " ".join(_CRATES),
+    scope = _CRATES,
+)
+
+py_test(
+    name = "dependencies_test",
+    size = "small",
+    srcs = ["dependencies_test.py"],
+    args = [
+        "$(rlocationpath :dependencies)",
+        "$(rlocationpath BUILD.bazel)",
+    ],
+    data = [
+        "BUILD.bazel",
+        ":dependencies",
+    ],
+    deps = ["@rules_python//python/runfiles"],
+)
