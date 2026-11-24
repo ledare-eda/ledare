@@ -281,6 +281,32 @@ class DeckReadingTest(unittest.TestCase):
         marker = Shape("ndmy", Rect(0, 0, 100 * UM, 100 * UM), "")
         self.assertEqual(_problems(marker, *_channel(45 * UM, 45 * UM)), [])
 
+    def test_a_diffusion_that_abuts_the_marker_is_0_um_from_it(self) -> None:
+        """A transistor's diffusion whose left edge stands on the marker's
+        right edge, as a frame beside a capacitor's may: the deck's
+        separation finds the edges at 0 um, so it needs a row, which none
+        stands between them to give."""
+        (problem,) = _problems(_marker(), *_channel(SIDE, 40 * UM))
+        self.assertIn("is 0 um from the ndmy at (0, 0)-(85, 85) um,", problem)
+
+    def test_collinear_edges_apart_along_are_no_separation(self) -> None:
+        """NDMY (0, 0)-(85, 85) and (85, 0)-(100, 30) um, merged, and a
+        transistor's diffusion at (80, 30)-(81, 31), wholly inside it: the
+        marker's top edge from (85, 30) to (100, 30) lies on the line of
+        the diffusion's bottom edge, 4 um from it along, which the deck's
+        separation doesn't pair, so no row."""
+        foot = Shape("ndmy", Rect(0, 0, SIDE, SIDE), "")
+        step = Shape("ndmy", Rect(SIDE, 0, 100 * UM, 30 * UM), "")
+        diffusion = Rect(80 * UM, 30 * UM, 81 * UM, 31 * UM)
+        marker = intervening_rows.boundary([foot.rect, step.rect])
+        active = intervening_rows.boundary([diffusion])
+        self.assertIsNone(intervening_rows.separation(marker, active))
+        channel = [
+            Shape("diff", diffusion, "d"),
+            Shape("poly", Rect(80_400, 29_700, 80_600, 31_300), "g"),
+        ]
+        self.assertEqual(_problems(foot, step, *channel), [])
+
     def test_beside_a_marker_a_guard_rings_column_is_named(self) -> None:
         (beside,) = _problems(_marker(), *_channel(SIDE + 6 * UM, 40 * UM))
         self.assertIn("or a guard ring around the channel's rows, `ring(...)`", beside)

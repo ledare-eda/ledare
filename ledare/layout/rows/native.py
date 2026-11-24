@@ -580,8 +580,9 @@ class NativeRow:
     where several stand side by side (`Layout.place_frames`), else "".
     ``clearance`` is a passive row's drawing's clearance
     (`passives.Drawing.clearance`), which other rows' shapes keep from its
-    envelope, a capacitor's those on its bottom plate's layer alone in its
-    frame (rows/stacking.rs's `drawings_clear`); 0 for other rows.
+    envelope, in its frame and in the frames beside it, a capacitor's those
+    on its bottom plate's layer alone (rows/stacking.rs's `drawings_clear`,
+    rows/facing.rs's `held_layer`); 0 for other rows.
     ``metal`` names the row's boxes of one net's
     "m1" among NativeRows.objects, and a row of cells' cells' shapes on the
     layers that they leave open, each with its net. ``plan`` is a

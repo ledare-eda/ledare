@@ -371,7 +371,8 @@ class PlacementTest(unittest.TestCase):
         # With gaps of 0, each frame stands where its shapes keep the rules
         # from those of every frame before it, a grid step further left
         # breaking them; n+ and p+ implants don't overlap, and every shape
-        # keeps a passive row's clearance from its envelope.
+        # keeps a resistor row's clearance from its envelope, every shape
+        # on its bottom plate's layer a capacitor row's.
         for pdk in testing.PDKS:
             for align in ("top", "bottom"):
                 with self.subTest(pdk=pdk, align=align):
@@ -400,15 +401,34 @@ class PlacementTest(unittest.TestCase):
                             for b in right:
                                 if {a.layer, b.layer} == {"nplus", "pplus"}:
                                     self.assertFalse(_overlap(a.rect, b.rect))
+                    (rules,) = tech.rules.capacitors
                     for passive in placed.rows:
                         if not passive.clearance:
                             continue
                         box = passive.envelope.grown(passive.clearance)
+                        name = passive.declaration.name
+                        plates = [
+                            s.rect
+                            for s, r in placed.owners.items()
+                            if r == name and s.layer == rules.plate
+                        ]
                         for other in placed.frames:
                             if other.name == passive.frame:
                                 continue
                             for s in other.shapes:
-                                self.assertFalse(_overlap(box, s.rect), s)
+                                # A capacitor's clearance is its bottom
+                                # plate's space from other metal of its
+                                # layer, and no shape on a layer that its
+                                # top plate mustn't straddle straddles it.
+                                if not plates or s.layer == rules.bottom:
+                                    self.assertFalse(_overlap(box, s.rect), s)
+                                if s.layer in rules.no_straddle:
+                                    for p in plates:
+                                        self.assertFalse(
+                                            s.rect.overlaps(p)
+                                            and not s.rect.contains(p),
+                                            (s, p),
+                                        )
 
     def test_a_pinned_gap_holds_where_the_rules_allow_less(self) -> None:
         for pdk in testing.PDKS:

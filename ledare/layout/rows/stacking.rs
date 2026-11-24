@@ -1664,23 +1664,12 @@ fn drawings_clear(
 }
 
 /// The one layer whose shapes keep passive row drawing `d`'s clearance
-/// from its box, where only one does: a MIM capacitor's bottom plate's,
-/// whose space from other metal of its layer the clearance is
-/// (`CapacitorLayout.space_nm`, MIMTM.1, capm.11), as the lowering holds it
-/// from a capacitor row's bound (`NativeRows.object_spaces`); the
-/// capacitor's top plate keeps the layers that it must not straddle
-/// ([`plates_clear`]), and its other layers keep the rules between them
-/// and the other row's. None for a resistor's, whose clearance, its
-/// markers' largest space, every shape of the other row keeps: the
-/// descriptors give no rules between the markers and other layers, which
-/// it stands for.
+/// from its box, where only one does, as frames side by side read it
+/// (`placed::facing::held_layer`): a MIM capacitor's bottom plate's, its
+/// top plate kept from the layers that it must not straddle
+/// ([`plates_clear`]); None for a resistor's, which every shape keeps.
 fn held_layer<'a>(tech: &'a Tech, d: &Drawing) -> Option<&'a str> {
-    tech.pdk()
-        .layout
-        .capacitors
-        .iter()
-        .find(|rules| d.shapes.iter().any(|s| s.layer == rules.plate))
-        .map(|rules| rules.bottom.as_str())
+    placed::facing::held_layer(tech, d.shapes.iter().map(|s| s.layer.as_str()))
 }
 
 /// A row's shapes, with its implant and, in a well, its well as far as they

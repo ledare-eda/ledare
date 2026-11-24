@@ -115,9 +115,13 @@ def facing(
     and a MIM capacitor's top plate's projection kept from metal of its
     layer; by a passive row's drawing's clearance, which the other frames'
     shapes keep from its envelope, as rows above and below it keep it
-    (`stacking`), the descriptors giving no rules between its markers and
-    other layers; and by n+ and p+ implants not overlapping, which no rule
-    spaces. Only shapes within reach of each other across are paired: a
+    (`stacking`): a resistor's every shape, the descriptors giving no rules
+    between its markers and other layers, a capacitor's their shapes on its
+    bottom plate's layer alone, whose space from other metal of its layer
+    the clearance is, its top plates kept from the layers that they mustn't
+    straddle by their projections; and by n+ and p+ implants not
+    overlapping, which no rule spaces. Only shapes within reach of each
+    other across are paired: a
     shape left of the other by more than the largest space between their
     layers, less ``nearer``, can't face it across. A shape is read where
     its edges put it: a shape that a row owns moves with the row; an

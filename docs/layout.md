@@ -1186,16 +1186,17 @@ native = layout.place_frames(first, second, compensation, align="top")
 - Each frame stands as near the frames before it as the rules between their
   shapes allow, as a row of cells places blocks (`spacing.clearance`, implants
   and wells among them; a passive row's drawing's clearance kept from its
-  envelope by every shape of the other frames, as rows above and below a row of
-  resistors keep it, a capacitor's too, which the rows above and below it keep
-  on its bottom plate's layer alone; n+ and p+ implants, which no rule spaces,
-  never overlapping), but at least the gap stated from the one before, between
-  their envelopes, the boxes of their rows'. `gaps` gives one between each two
-  neighbouring frames, as `place_rows` takes a gap between rows: `auto`, as near
-  as the rules allow, which the lowering widens to the room that the routing
-  needs; `at_least(n)`, which it widens likewise, for a least that something
-  other than the routing sets, such as a well's edge; or a number of nm, pinned.
-  Omitted, as above, every gap is `auto`.
+  envelope as the rows above and below it keep it, a resistor's by every shape
+  of the other frames, a capacitor's by their shapes on its bottom plate's layer
+  alone, its top plates kept from the layers that they mustn't straddle; n+ and
+  p+ implants, which no rule spaces, never overlapping), but at least the gap
+  stated from the one before, between their envelopes, the boxes of their rows'.
+  `gaps` gives one between each two neighbouring frames, as `place_rows` takes a
+  gap between rows: `auto`, as near as the rules allow, which the lowering
+  widens to the room that the routing needs; `at_least(n)`, which it widens
+  likewise, for a least that something other than the routing sets, such as a
+  well's edge; or a number of nm, pinned. Omitted, as above, every gap is
+  `auto`.
 - `native.frames` gives each frame as placed: its offset across, its envelope
   and its extent (`NativeFrame`); `native.frame_gaps` the gaps between them as
   stated, `native.frames_free` which of them a lowering may widen,

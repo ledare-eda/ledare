@@ -1865,30 +1865,34 @@ own metal up, ..."; so no via lands on terminal b, which `expand` refuses, and a
 picture runs from it on its metal).
 
 **A row of a capacitor, or of its units, keeps its plate's space from the rows
-above and below it on its bottom plate's layer alone, and their shapes on the
-layers that its top plates must not straddle off the plates; their other layers
-keep the rules between them.** Stacking keeps the drawing's clearance from its
-box by the other row's shapes on that layer (`stacking::drawings_clear`), as the
-lowering keeps it from the row's bound (next entry), and keeps those shapes on
-the no-straddle layers below or above each top plate, meeting it at most
-(`stacking::plates_clear`, sky130A's capm.10), as the plate's projection keeps
-them in a seam and between frames (`spacing.plate_obstacles`). A row of
+above and below it and from the frames beside it on its bottom plate's layer
+alone, and their shapes on the layers that its top plates must not straddle off
+the plates; their other layers keep the rules between them.** Stacking keeps the
+drawing's clearance from its box by the other row's shapes on that layer
+(`stacking::drawings_clear`), and frames side by side keep it from its envelope
+by the other frames' shapes on that layer (`facing::facing_passives`), both
+reading the layer from the shapes that the row draws (`facing::held_layer`), as
+the lowering keeps it from the row's bound (next entry). Stacking keeps those
+shapes on the no-straddle layers below or above each top plate, meeting it at
+most (`stacking::plates_clear`, sky130A's capm.10), as the plate's projection
+keeps them in a seam and between frames (`spacing.plate_obstacles`). A row of
 transistors or a tap stands by the rules alone, its well and implant reaching
 past its diffusion by their enclosures, which may stand within the capacitor's
 box. The decks hold no other rule between a MIM capacitor's layers and the
 rows': on sky130A capm.8 keeps `via2` 0.14 um from the top plate, which `m3`'s
 enclosure of `via2` holds once `m3` keeps the plate's space, and gf180mcuD's
 NDMY keeps DE.4's space from another as the rules keep it; every layout that
-moved passes DRC and LVS. A resistor's clearance, its markers' largest space,
-stands for rules that the descriptors don't give between the markers and other
-layers, so every shape keeps it, as before. Frames side by side still keep a
-capacitor's clearance from its envelope by every shape of the other frames
-("Frames of rows stand side by side, ..."). *Rejected:* the clearance kept from
-its box on every layer, as `Devices.clearance` asks of other devices and as
-stacking first kept it (rows stood 1.2 to 1.4 um from a capacitor where no rule
-asks it); the plate's space kept from the drawn bottom plate alone, as
+moved, stacked or beside another frame, passes DRC and LVS. A resistor's
+clearance, its markers' largest space, stands for rules that the descriptors
+don't give between the markers and other layers, so every shape keeps it, above,
+below and beside, as before. *Rejected:* the clearance kept from its box on
+every layer, as `Devices.clearance` asks of other devices and as stacking and
+the frames first kept it (rows stood 1.2 to 1.4 um from a capacitor where no
+rule asks it); the plate's space kept from the drawn bottom plate alone, as
 `spacing.obstacles_of` keeps it (a unit's leg is of the plate as gf180mcuD's
-decks grow it, which the box holds).
+decks grow it, which the box holds); the capacitor's layer carried with each row
+through facing.py's frames and the lowering's messages (the shapes that the row
+owns name it already, as stacking reads them).
 
 **A row of a capacitor's bound keeps other metal of its bottom plate's layer the
 plate's space, and the proof keeps unrelated metal that far from the plate.**
@@ -2833,40 +2837,40 @@ would put its rows, its axis at x = 0 and its bottom row's diffusion from y = 0,
 from which stated pins count. Each frame stands as near the frames before it as
 the rules between their shapes allow: by `spacing.clearance`, as a row of cells
 places blocks, implants and wells among them; by a passive row's drawing's
-clearance from its envelope, by every shape of the other frame, as the rows
-above and below a row of resistors keep it ("A row of resistors is centred on
-the axis, ..."), and a capacitor's too, which the rows above and below it keep
-on its bottom plate's layer alone ("A row of a capacitor, or of its units, keeps
-its plate's space ..."); and with n+ and p+ implants apart, which no rule spaces
-but which mustn't overlap, as a frame starts at the one before's envelope, which
-leaves the rows' implants out, where `Layout.side_by_side` started a block at
-the box of those before it (defensive: it sets no frame's place in
-`frame_cases.py`'s frames or in the Miller OTA's, the only block of the 59 with
-frames, on either PDK, facing.rs's `IMPLANTS`). These rules between the frames'
-shapes are what the one solve keeps between the frames at the heights that it
-gives them ("Frames side by side are placed in the one solve, ..."). But it
-stands at least the stated gap from the one before, between their envelopes, the
-boxes of their rows', which is stated as a gap between rows is: `auto`
-(normally, and where none are stated), `at_least(n)`, which a lowering widens,
-or a number of nm, pinned ("A gap between native rows is pinned, or at least a
-value, ..."). `finish` finds each frame's rows among its own shapes, as their
-diffusion's bands overlap across frames, and a `clear` keeps rows of one frame
-clear. `frame_cases.py`'s three cases, three frames each, aligned at their tops
-and at their bottoms, and PAIRS pass DRC and LVS on both PDKs, at the gaps that
-the lowering derives and at the pinned ones that proposals/done/composition.md's
-step 5 stated. *Rejected:* another name than proposals/done/composition.md's
-`frame` for the declaration, which its section 1 left open: `stack`, `column`
-and `group` were the rows engine's or are a picture's already, and `frame`
-clashed with no name that `layout.py` exported, as `capacitor` did in step 4,
-only with the rows engine's `frames.py`, whose frames were the same idea, stacks
-side by side, and which step 9 deleted; one frame through `place_frames` (it is
-`place_rows`); a default alignment; the gaps between frames as the rows engine's
-`Corridor` lanes, counted before the routing (the picture states what stands in
-a gap); alignment by the frames' drawn extents, routing included, as `Beside`
-aligned them (the routing comes after placement); named rows aligned at their
-envelopes (a resistor row's holds the implant, not the rail) or rows without a
-rail (nothing to join), or the names in any order (each names one frame's row,
-left to right, as the gaps do); a rail drawn taller to meet another's middle
+clearance from its envelope, as the rows above and below it keep it: a
+resistor's by every shape of the other frame ("A row of resistors is centred on
+the axis, ..."), a capacitor's by its shapes on the capacitor's bottom plate's
+layer alone ("A row of a capacitor, or of its units, keeps its plate's space
+..."); and with n+ and p+ implants apart, which no rule spaces but which mustn't
+overlap, as a frame starts at the one before's envelope, which leaves the rows'
+implants out, where `Layout.side_by_side` started a block at the box of those
+before it (defensive: it sets no frame's place in `frame_cases.py`'s frames or
+in the Miller OTA's, the only block of the 59 with frames, on either PDK,
+facing.rs's `IMPLANTS`). These rules between the frames' shapes are what the one
+solve keeps between the frames at the heights that it gives them ("Frames side
+by side are placed in the one solve, ..."). But it stands at least the stated
+gap from the one before, between their envelopes, the boxes of their rows',
+which is stated as a gap between rows is: `auto` (normally, and where none are
+stated), `at_least(n)`, which a lowering widens, or a number of nm, pinned ("A
+gap between native rows is pinned, or at least a value, ..."). `finish` finds
+each frame's rows among its own shapes, as their diffusion's bands overlap
+across frames, and a `clear` keeps rows of one frame clear. `frame_cases.py`'s
+three cases, three frames each, aligned at their tops and at their bottoms, and
+PAIRS pass DRC and LVS on both PDKs, at the gaps that the lowering derives and
+at the pinned ones that proposals/done/composition.md's step 5 stated.
+*Rejected:* another name than proposals/done/composition.md's `frame` for the
+declaration, which its section 1 left open: `stack`, `column` and `group` were
+the rows engine's or are a picture's already, and `frame` clashed with no name
+that `layout.py` exported, as `capacitor` did in step 4, only with the rows
+engine's `frames.py`, whose frames were the same idea, stacks side by side, and
+which step 9 deleted; one frame through `place_frames` (it is `place_rows`); a
+default alignment; the gaps between frames as the rows engine's `Corridor`
+lanes, counted before the routing (the picture states what stands in a gap);
+alignment by the frames' drawn extents, routing included, as `Beside` aligned
+them (the routing comes after placement); named rows aligned at their envelopes
+(a resistor row's holds the implant, not the rail) or rows without a rail
+(nothing to join), or the names in any order (each names one frame's row, left
+to right, as the gaps do); a rail drawn taller to meet another's middle
 (`rail_widths`, a number for one PDK's implant); frames apart by their
 envelopes' clearance alone (they would stand apart by their widest rows' wells
 wherever any of their rows face).
@@ -3011,24 +3015,25 @@ separations failing; at `s` = 0, where their y-ranges overlap. Their space is
 the rules' (`spacing.obstacles_of`): between two layers the PDK's space between
 them, and on one layer the larger of that and each shape's own space, its
 layer's drawn space, a wide metal's or a capacitor's bottom plate's; a passive
-row's drawing's clearance between its envelope and the other frame's shapes,
-every one, as the rows above and below a row of resistors keep it ("Frames of
-rows stand side by side, ..."); and 0 for an n+ and a p+ implant, and for a MIM
-capacitor's top plate's projection and metal of its layer, which keep apart by
-not overlapping, the projection kept too where the metal encloses it whole. The
-required gap at frame `k`'s left edge is the least gap between its envelope and
-frame `k − 1`'s at which every two facing shapes of frame `k` and of any earlier
-frame, each earlier frame at its solved place, stand their space apart across,
-`b.x0 ≥ a.x1 + s`, 0 where none face; every earlier frame, not only the one
-before, as a well can reach past the next. The solve's coordinates and the gaps
-are on the grid, and each distance rounds up to it, as placement snaps a frame's
-offset up. A gap between frames that the layout lets widen, `auto` or
-`at_least(n)`, holds two inequalities: at least the stated least between the
-frames' envelopes, and at least the required gap; not at least as placed, which
-is the rules' at the heights as first placed. A pinned gap between frames keeps
-its meaning, as `place_frames` places it: the larger of the stated gap and the
-required gap, which the solve holds by a choice, the stated gap or a pair of
-facing shapes that asks more and then sets it.
+row's drawing's clearance between its envelope and the other frame's shapes, a
+resistor's every one, a capacitor's those on its bottom plate's layer, as the
+rows above and below it keep it ("Frames of rows stand side by side, ..."); and
+0 for an n+ and a p+ implant, and for a MIM capacitor's top plate's projection
+and metal of its layer, which keep apart by not overlapping, the projection kept
+too where the metal encloses it whole. The required gap at frame `k`'s left edge
+is the least gap between its envelope and frame `k − 1`'s at which every two
+facing shapes of frame `k` and of any earlier frame, each earlier frame at its
+solved place, stand their space apart across, `b.x0 ≥ a.x1 + s`, 0 where none
+face; every earlier frame, not only the one before, as a well can reach past the
+next. The solve's coordinates and the gaps are on the grid, and each distance
+rounds up to it, as placement snaps a frame's offset up. A gap between frames
+that the layout lets widen, `auto` or `at_least(n)`, holds two inequalities: at
+least the stated least between the frames' envelopes, and at least the required
+gap; not at least as placed, which is the rules' at the heights as first placed.
+A pinned gap between frames keeps its meaning, as `place_frames` places it: the
+larger of the stated gap and the required gap, which the solve holds by a
+choice, the stated gap or a pair of facing shapes that asks more and then sets
+it.
 
 The rules between two frames' shapes are placement's ("Frames of rows stand side
 by side, ..."), between every two frames, the later right of the earlier, as
