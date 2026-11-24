@@ -16,6 +16,17 @@ in 1 nm units") and a fixed timestamp.
   alone, whose box has no size at any zoom.
 - turned.gds: a 4 by 2 µm rectangle on layer 2/0, placed turned by 30
   degrees.
+- klayout_sky130A.gds, klayout_gf180mcuD.gds and klayout_look.gds: what
+  the view is compared with KLayout's render on, each over a background
+  from (-0.3, -0.3) to (18.7, 18.7) µm, which a 400 by 400 view fits at 20
+  pixels a µm with the origin at (16, 384), whole periods of every
+  stipple: rectangles on several of the PDK's layers, overlapping, a shape
+  turned by 30 degrees, a boundary or a frame of a line style and a label;
+  klayout_look.gds for testdata/compare.lyp, with its transparent layer;
+  klayout_frames.gds and klayout_pan.gds for testdata/frames.lyp, frames
+  of widths 1, 3 and 5 pixels, solid and in line styles, one that starts
+  with a gap, and a frame a pixel wide that a rectangle and a turned shape
+  share; klayout_pan.gds's are hollow, which the view's comparison pans.
 
 With --deep, it writes instead a chain of structures, each placing the one
 before it, as deep as it is asked, the leaf first, which the build writes
@@ -132,6 +143,34 @@ def turned() -> gdstk.Library:
     return result
 
 
+def comparison(name: str, layers: dict[str, tuple[int, int]]) -> gdstk.Library:
+    """A file for the comparison with KLayout's render: `layers` names the
+    background, the four layers of rectangles that overlap, the turned
+    shape's, the boundary's (in the look's, framed in a line style), and
+    the label's."""
+    cell = gdstk.Cell("compare")
+
+    def box(role: str, corner: tuple[float, float], other: tuple[float, float]) -> None:
+        layer, datatype = layers[role]
+        cell.add(gdstk.rectangle(corner, other, layer=layer, datatype=datatype))
+
+    box("background", (-0.3, -0.3), (18.7, 18.7))
+    box("first", (1, 1), (8, 6))
+    box("second", (3, 0), (4, 9))
+    box("third", (6, 4), (12, 10))
+    box("fourth", (9, 2), (16, 8))
+    box("boundary", (0.5, 11), (8, 17.5))
+    layer, datatype = layers["turned"]
+    turned = gdstk.rectangle((10, 12), (16, 15), layer=layer, datatype=datatype)
+    turned.rotate(math.pi / 6, (13, 13.5))
+    cell.add(turned)
+    layer, texttype = layers["label"]
+    cell.add(gdstk.Label("vdd", (14, 17), layer=layer, texttype=texttype))
+    result = gdstk.Library(name, unit=1e-6, precision=1e-9)
+    result.add(cell)
+    return result
+
+
 def deep(depth: int) -> gdstk.Library:
     """A chain of `depth` placements of a 1 µm square, the leaf first."""
     result = gdstk.Library("deep", unit=1e-6, precision=1e-9)
@@ -162,6 +201,86 @@ def main() -> None:
         ("array", array()),
         ("labels", labels()),
         ("turned", turned()),
+        (
+            "klayout_sky130A",
+            comparison(
+                "klayout_sky130A",
+                {
+                    "background": (64, 20),  # nwell.drawing
+                    "first": (65, 20),  # diff.drawing
+                    "second": (66, 20),  # poly.drawing
+                    "third": (67, 20),  # li1.drawing
+                    "fourth": (68, 20),  # met1.drawing
+                    "turned": (69, 20),  # met2.drawing
+                    "boundary": (235, 4),  # prBoundary.boundary
+                    "label": (68, 5),  # met1.label
+                },
+            ),
+        ),
+        (
+            "klayout_gf180mcuD",
+            comparison(
+                "klayout_gf180mcuD",
+                {
+                    "background": (21, 0),  # Nwell
+                    "first": (22, 0),  # COMP
+                    "second": (30, 0),  # Poly2
+                    "third": (34, 0),  # Metal1
+                    "fourth": (36, 0),  # Metal2
+                    "turned": (42, 0),  # Metal3
+                    "boundary": (32, 0),  # Nplus
+                    "label": (42, 10),  # Metal3_Label
+                },
+            ),
+        ),
+        (
+            "klayout_look",
+            comparison(
+                "klayout_look",
+                {
+                    "background": (5, 0),  # not in compare.lyp: hidden
+                    "first": (1, 0),
+                    "second": (1, 0),
+                    "third": (2, 0),  # transparent, over 1/0
+                    "fourth": (1, 0),
+                    "turned": (3, 0),
+                    "boundary": (3, 0),
+                    "label": (4, 0),
+                },
+            ),
+        ),
+        (
+            "klayout_frames",
+            comparison(
+                "klayout_frames",
+                {
+                    "background": (5, 0),  # not in frames.lyp: hidden
+                    "first": (1, 0),  # 3 pixels, solid, in a stipple
+                    "second": (9, 0),  # 5 pixels, solid
+                    "third": (6, 0),  # a pixel, solid, with the turned shape
+                    "fourth": (2, 0),  # 5 pixels, dashed
+                    "turned": (6, 0),
+                    "boundary": (8, 0),  # 3 pixels, dashed
+                    "label": (4, 0),
+                },
+            ),
+        ),
+        (
+            "klayout_pan",
+            comparison(
+                "klayout_pan",
+                {
+                    "background": (5, 0),
+                    "first": (3, 0),  # a pixel, dashed, a gap first
+                    "second": (7, 0),  # a pixel, dashed
+                    "third": (6, 0),
+                    "fourth": (7, 0),
+                    "turned": (7, 0),
+                    "boundary": (3, 0),
+                    "label": (4, 0),
+                },
+            ),
+        ),
     ]:
         library.write_gds(
             directory / f"{name}.gds", timestamp=datetime.datetime(2000, 1, 1)

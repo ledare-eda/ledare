@@ -2132,18 +2132,27 @@ no global; and it sets nothing on the host's `html` or `body`.
 - **The script:** it draws on a canvas at the screen's pixel density, again at
   each pan and zoom (Decided 13). How an edge, a line, a fill and a label look
   is a style, which the data names (`--style`) and the script reads in one
-  place. Its one style now is KLayout's: edges on whole pixels, a layer's
-  stipple a bit to a CSS pixel at any pixel density, a fraction too, so that it
-  keeps its size at every zoom, and its frame of its width in CSS pixels. The
-  stipple's phase is anchored to the layout's origin on the screen, so that it
-  moves with the shapes as the view pans and zooms. A layer is one path, filled
-  by the nonzero rule, each polygon wound as a rectangle is on the screen, so
-  that two shapes that overlap never cancel. It visits only the members of an
-  array that the canvas shows, solving each row's range from the canvas's edges,
-  and draws an array whose members are under two pixels across as one box. The
-  data's and the script's walks of the hierarchy keep stacks of their own, so
-  that no depth overflows either's. *Rejected:* a stipple anchored to the
-  canvas, as KLayout's is (shapes slid over a still pattern as the view panned).
+  place. Its one style now is KLayout's, held to KLayout's render (below): edges
+  on whole pixels, a layer's stipple a bit to a CSS pixel at any pixel density,
+  a fraction too, so that it keeps its size at every zoom, and its frame of its
+  width in CSS pixels. The stipple's phase is anchored to the layout's origin on
+  the screen, so that it moves with the shapes as the view pans and zooms. A
+  layer's fill is one path, filled by the nonzero rule, each polygon wound as a
+  rectangle is on the screen, so that two shapes that overlap never cancel. A
+  solid frame strokes that path, its edges moved onto the line's middle; a frame
+  a pixel wide strokes its straight outlines a hair over a pixel wide and its
+  turned ones apart, at a pixel, as the canvas draws a line exactly a pixel wide
+  as a hairline, whose corners it leaves a quarter short and which puts a
+  pixel's ink in each column of a turned edge, as KLayout does. A frame in a
+  line style draws each edge alone: a straight edge's dashes as rectangles, a
+  turned edge stroked as thick as KLayout's line across its major axis, its
+  dashes stretched to their places along that axis. It visits only the members
+  of an array that the canvas shows, solving each row's range from the canvas's
+  edges, and draws an array whose members are under two pixels across as one
+  box. The data's and the script's walks of the hierarchy keep stacks of their
+  own, so that no depth overflows either's. *Rejected:* a stipple anchored to
+  the canvas, as KLayout's is (shapes slid over a still pattern as the view
+  panned).
 - **The look:** the PDK's `.lyp`, as the render's. Each block's target gives the
   `.lyp` that its descriptor names (`klayout_layer_properties`) under its PDK's
   root (`--pdk-root`), the file that the render reads; any `.lyp` can be given
@@ -2188,17 +2197,57 @@ no global; and it sets nothing on the host's `html` or `body`.
   density, a chain of 6,500 placements, an array of 56 million members, two
   views in one page, a stipple's size on the screen at two zooms, a hidden layer
   drawn only once shown, and the `.lyp`'s names and groups.
+- **Held to KLayout's render:** a Node test
+  (ledare/layout/view/gds_view_klayout_test.mjs) draws three small files, on
+  each PDK's `.lyp` and descriptor and on a `.lyp` of the test's own, with the
+  script on a canvas that draws pixels (pdks_and_tools.md, "JavaScript is
+  formatted ..."), and compares them with the PNG that ledare/layout/render.py
+  writes of each, as a build action, at the same window and size (its `--bare`
+  draws no grid, its `--layer-properties` takes another `.lyp`). The files hold
+  rectangles in stipples on several layers, a transparent layer over others, a
+  frame in a line style, a turned rectangle, a crossed one and a label. The
+  window puts the layout's origin a whole period of every stipple from the
+  image's bottom left, where KLayout anchors its stipples, so that the two fall
+  alike. The test found, and the style now copies, what KLayout does that no
+  document says: it offsets each `.lyp` entry's stipple a pixel down for its
+  place in the `.lyp`'s list, groups counted (its `stipple-offset`, on by
+  default); it draws each edge a row above where it falls and fills each pixel
+  whose bottom left corner the shape holds; it draws a line w pixels wide on an
+  edge's pixel e from e − ⌊(w − 1)/2⌋ to e + ⌈(w − 1)/2⌉, centred on the line a
+  pixel wide, its odd pixel after it; and it anchors a line style's dashes to
+  the screen, each pixel at its place along its edge's major axis: its column x
+  plus ⌊(w − 1)/2⌋ along an edge no steeper than 45°, else its row's height
+  above the bottom, H − 1 − y, plus ⌈(w − 1)/2⌉, the style's characters w pixels
+  each, a style that starts with a gap too (each measured at widths 1 to 5, on
+  straight edges and edges turned by 30°, and as the view pans). Outside a band
+  of 3.5 pixels about each edge that isn't straight, which the canvas
+  antialiases and KLayout doesn't, and the label's glyphs, no pixel differs by
+  more than 8 in a channel (1 at most, measured). Each band is held apart: its
+  light within 35% of KLayout's; its light place by place along the edge within
+  half of it, which a dash out of place breaks; and its light's mean distance
+  from the edge's line within half a pixel of KLayout's, which an edge moved
+  sideways breaks (within 7%, 0.22 and 0.22 pixels on edges a pixel wide; 28%,
+  0.37 and 0.25 pixels on two-pixel dotted edges at 60°, where KLayout leaves
+  out some dots, which the view doesn't copy; an edge moved a pixel sideways,
+  0.73 pixels or more). The label's text, which each draws in its own font, the
+  canvas in the host's, is compared apart: its colour, and its anchor to the
+  pixel. A wrong colour, a missing stipple, a stipple's wrong offset, a
+  transparent layer under the layer that it overlaps, a solid or wider frame, a
+  turned frame or two of its edges left out, a turned edge moved a pixel or two
+  sideways, and a label missing, moved by 5 pixels or recoloured each fail it.
 
-On a block's layout, the view draws a layer's stipple in the same colour and
-bitmap as KLayout's render, though not at the same phase; a later test holds the
-two to each other within a tolerance (proposals/layout_in_rust.md, step 0d). A
+On a block's layout, the view draws as KLayout's render does, as far as the
+comparison's files tell, though its stipples at another phase, the origin's. A
 magnification or angle marked absolute is composed like any other, and a round
 path end is drawn square. *Rejected:* see proposals/layout_in_rust.md, "Not
 chosen": every shape flat; inline SVG; an enlarged image; one page with the
 routing view. Also rejected: KLayout's built-in stipples copied from its source
 (it is GPL, and the four that the PDKs name were read from its drawing); the
 PDK's fill marks left to the `.lyp` (gf180mcuD's shows its blockages and its
-boundary, which cover each block's box).
+boundary, which cover each block's box); a comparison of the label's pixels (the
+host may have no font, and none is KLayout's); a comparison blind to stipples'
+phase (a stipple a pixel off is as wrong as a wrong colour, and the window makes
+the phases meet).
 
 ## Golden tests
 

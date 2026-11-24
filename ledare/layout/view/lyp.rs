@@ -175,6 +175,14 @@ pub struct Entry {
     pub xfill: bool,
     /// The name of the group that holds it, where one does.
     pub group: Option<String>,
+    /// Its place in KLayout's list of the file's entries, each group's
+    /// own among them, in their order, from 0: what KLayout offsets its
+    /// stipple by, a pixel down for each, so that two layers of one
+    /// stipple that overlap don't hide each other (its `stipple-offset`,
+    /// on by default; measured from its `LayoutView` 0.30.12, an entry
+    /// after a layer that the file hasn't, a group and a hidden entry
+    /// offset by their places, 0, 3 and 5).
+    pub place: u32,
 }
 
 /// A `.lyp` file: its entries, in its order, which is the order that KLayout
@@ -267,11 +275,17 @@ pub fn read(text: &str) -> Result<LayerProperties, Error> {
         )));
     }
     let mut properties = LayerProperties::default();
+    let mut places = 0;
     for node in root.children().filter(roxmltree::Node::is_element) {
         match node.tag_name().name() {
-            "properties" => {
-                read_entry(node, None, true, Source::default(), &mut properties.entries)?
-            }
+            "properties" => read_entry(
+                node,
+                None,
+                true,
+                Source::default(),
+                &mut places,
+                &mut properties.entries,
+            )?,
             "custom-dither-pattern" => {
                 let order = order(node)?;
                 let pattern = child(node, "pattern")
@@ -573,8 +587,12 @@ fn read_entry(
     group: Option<&str>,
     group_visible: bool,
     parent: Source,
+    places: &mut u32,
     entries: &mut Vec<Entry>,
 ) -> Result<(), Error> {
+    // This node's place in KLayout's list, a group's too.
+    let place = *places;
+    *places += 1;
     let source = text_of(node, "source").unwrap_or_default();
     let resolved = Source::parse(&source)?.within(parent);
     let name = text_of(node, "name").filter(|name| !name.is_empty());
@@ -587,6 +605,7 @@ fn read_entry(
                 Some(&group_name),
                 group_visible && visible,
                 resolved,
+                places,
                 entries,
             )?;
         }
@@ -619,6 +638,7 @@ fn read_entry(
         transparent: flag(node, "transparent", false)?,
         xfill: flag(node, "xfill", false)?,
         group: group.map(str::to_owned),
+        place,
         source,
     });
     Ok(())

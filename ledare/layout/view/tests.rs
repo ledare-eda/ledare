@@ -1025,13 +1025,24 @@ fn layers_take_the_lyp_look_in_its_order_and_others_follow_by_number() {
         [0, 1, 3]
     );
 
+    // Each entry's stipple a pixel lower for its place in KLayout's list,
+    // the group's own entry counted, as KLayout offsets them; 7/0, which
+    // the .lyp doesn't list, not at all.
+    assert_eq!(
+        data.layers
+            .iter()
+            .map(|layer| layer.offset)
+            .collect::<Vec<_>>(),
+        [1, 2, 3, 4, 0]
+    );
+
     let json = json::json(&data, "klayout");
     assert!(
-        json.contains("\"layers\":[[1,0,\"outer\",\"#ff0000\",\"#800000\",1,0,1,\"**..\",0,0,0,[0]],[2,0,\"inner\",\"#80ff80\",\"#004000\",0,1,2,\"\",1,1,0,[1]],[3,0,\"pins 3/0\",\"#0000ff\",\"#0000ff\",1,-1,1,\"\",0,0,null,[2]],[1,0,\"outer again\",\"#ffff00\",\"#ffff00\",1,2,2,\"*.\",0,0,null,[0]],[7,0,\"7/0\","),
+        json.contains("\"layers\":[[1,0,\"outer\",\"#ff0000\",\"#800000\",1,0,1,\"**..\",0,0,0,[0],1],[2,0,\"inner\",\"#80ff80\",\"#004000\",0,1,2,\"\",1,1,0,[1],2],[3,0,\"pins 3/0\",\"#0000ff\",\"#0000ff\",1,-1,1,\"\",0,0,null,[2],3],[1,0,\"outer again\",\"#ffff00\",\"#ffff00\",1,2,2,\"*.\",0,0,null,[0],4],[7,0,\"7/0\","),
         "{json}"
     );
     assert!(
-        json.contains(",null,[3]]],\"stipples\":[[\"..*.\",\"*...\"],[\"*.......\","),
+        json.contains(",null,[3],0]],\"stipples\":[[\"..*.\",\"*...\"],[\"*.......\","),
         "{json}"
     );
     assert!(

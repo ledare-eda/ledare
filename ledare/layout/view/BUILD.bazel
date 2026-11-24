@@ -218,12 +218,119 @@ js_test(
     ],
 )
 
+# The view held to KLayout's render (docs/proposals/layout_in_rust.md, step
+# 0d): of each comparison file, the PNG that ledare/layout/render.py writes,
+# KLayout's own view, and the view's page, both of the window that a 400 by
+# 400 view fits it to, at 20 pixels a µm with the origin at (16, 384), whole
+# periods of every stipple, so that KLayout's stipples, which it anchors to
+# the image, and the view's, which it anchors to the origin, fall alike.
+# Each case's PDK, whose descriptor both read, and its own .lyp, where it
+# has one, in place of the PDK's.
+_COMPARED = {
+    "frames": ("sky130A", "testdata/frames.lyp"),
+    "gf180mcuD": ("gf180mcuD", None),
+    "look": ("sky130A", "testdata/compare.lyp"),
+    "pan": ("sky130A", "testdata/frames.lyp"),
+    "sky130A": ("sky130A", None),
+}
+
+# KLayout's renders: each case's at the window above, and the pan's also at
+# the window moved right by a pixel, 0.05 µm, and by 20 pixels, a period of
+# each of its line styles, as the view panned left by as much.
+_RENDERS = {
+    case: (case, "-0.8,-0.8,19.2,19.2")
+    for case in _COMPARED
+} | {
+    "pan_1": ("pan", "-0.75,-0.8,19.25,19.2"),
+    "pan_20": ("pan", "0.2,-0.8,20.2,19.2"),
+}
+
+[
+    genrule(
+        name = "klayout_%s_render" % name,
+        testonly = True,
+        srcs = ["testdata/klayout_%s.gds" % case] + (
+            [_COMPARED[case][1]] if _COMPARED[case][1] else []
+        ),
+        outs = ["klayout_%s.png" % name],
+        cmd = " ".join([
+            "$(execpath //ledare/layout:render)",
+            "--gds=$(execpath testdata/klayout_%s.gds)" % case,
+            "--pdk=" + _COMPARED[case][0],
+            "--out=$@",
+            "--window=" + window,
+            "--size=400",
+            "--bare",
+        ] + (
+            ["--layer-properties=$(execpath %s)" % _COMPARED[case][1]] if _COMPARED[case][1] else []
+        )),
+        tools = ["//ledare/layout:render"],
+    )
+    for name, (case, window) in _RENDERS.items()
+]
+
+[
+    genrule(
+        name = "klayout_%s_page" % case,
+        testonly = True,
+        srcs = [
+            "testdata/klayout_%s.gds" % case,
+            "//ledare/pdk:%s_descriptor_binpb" % pdk,
+            "//ledare/pdk:%s_klayout_layer_files" % pdk,
+        ] + ([lyp] if lyp else []),
+        outs = ["klayout_%s.html" % case],
+        cmd = " ".join([
+            "root=; for file in $(execpaths //ledare/pdk:%s_klayout_layer_files); do case $$file in */PDK_ROOT) root=$$(dirname $$file);; esac; done;" % pdk,
+            "$(execpath :gds_view) $(execpath testdata/klayout_%s.gds)" % case,
+            "--pdk-descriptor=$(execpath //ledare/pdk:%s_descriptor_binpb)" % pdk,
+            "--pdk-root=$$root",
+            "--output=$@",
+        ] + (["--layer-properties=$(execpath %s)" % lyp] if lyp else [])),
+        tools = [":gds_view"],
+    )
+    for case, (pdk, lyp) in _COMPARED.items()
+]
+
+js_library(
+    name = "gds_view_klayout_test_source",
+    testonly = True,
+    srcs = ["gds_view_klayout_test.mjs"],
+    deps = [
+        "//:node_modules/@napi-rs/canvas",
+        "//:node_modules/jsdom",
+    ],
+)
+
+# The view's klayout style held to KLayout's render, pixel by pixel, on a
+# canvas that draws pixels (@napi-rs/canvas), with no browser and no
+# display. Small: five pages of 400 by 400 pixels, and the regressions that
+# must fail, in one process, one test at a time.
+js_test(
+    name = "gds_view_klayout_test",
+    size = "small",
+    data = [
+        ":gds_view_klayout_test_source",
+        "//:node_modules/@napi-rs/canvas",
+        "//:node_modules/jsdom",
+    ] + [":klayout_%s_page" % case for case in _COMPARED] + [":klayout_%s_render" % name for name in _RENDERS],
+    entry_point = "gds_view_klayout_test.mjs",
+    node_options = [
+        "--test",
+        "--test-concurrency=1",
+        "--test-isolation=none",
+    ],
+)
+
 # Writes testdata/'s GDS files, the tests', with gdstk, as Ledare's layouts
 # are written: run it by hand after changing what they hold, and deep_page's
 # chain, which the build writes,
 #   bazel run //ledare/layout/view:write_testdata -- $PWD/ledare/layout/view/testdata
 py_binary(
     name = "write_testdata",
+    # The tests' data alone, which may name the PDKs whose looks it holds
+    # the view to (decisions/pdks_and_tools.md, "Ledare's Python names no
+    # PDK, ...").
+    testonly = True,
     srcs = ["write_testdata.py"],
     visibility = ["//visibility:private"],
     deps = ["@pypi//gdstk"],
