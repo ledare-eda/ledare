@@ -1,11 +1,11 @@
 """An inverter of Ledare's own for the electromigration check's tests, in
-this package and ledare/sweep: its schematic and its layout
-(ledare/layout/inverter_case.py), a spec that declares a DC state, its
-input at half the supply so that both MOSFETs conduct, a spec that
-declares an activity, its input cycling into a load, and one that refuses
-both, a use's lifetime (testing.proto), and a layout whose net's current
-has no way out; and a chain of two of them, a block of blocks, with its
-layout. And what the package's tests share: cells of wires and contacted
+this package and ledare/sweep: its schematic and its layout, drawn from
+its stick diagram (ledare/signoff/testdata/inverter.stk), a spec that
+declares a DC state, its input at half the supply so that both MOSFETs
+conduct, a spec that declares an activity, its input cycling into a load,
+and one that refuses both, a use's lifetime (testing.proto), and a layout
+whose net's current has no way out; and a chain of two of them, a block
+of blocks, with its cell, the inverter's placed and joined. And what the package's tests share: cells of wires and contacted
 diffusion of their own, two capacitors on one bottom plate, the
 inverter's currents, and its check; estimates
 of Ledare's own of gf180mcuD's limits, a column above its hottest and the
@@ -26,11 +26,10 @@ import numpy.typing as npt
 from ledare import units, units_pb2
 from ledare.child import Child
 from ledare.circuit import circuit_pb2
-from ledare.layout import child_cells, names
-from ledare.layout.cell import Cell
+from ledare.layout import cell_pb2, names
+from ledare.layout.cell import Cell, Shape
+from ledare.layout.devices import primitives
 from ledare.layout.geometry import Rect
-from ledare.layout.inverter_case import draw_inverter
-from ledare.layout.layout import Layout, layout
 from ledare.layout.tech import Resistances, Tech
 from ledare.parameters_pb2 import Lifetime, NoParameters
 from ledare.pdk import estimate_part_pb2, pdk_pb2
@@ -49,6 +48,7 @@ from ledare.schematic.schematic import (
     out,
     supply,
 )
+from ledare.signoff import diagrams
 from ledare.signoff.electromigration import electromigration_report_pb2
 from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.check import measure_target
@@ -80,9 +80,13 @@ def inverter(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
     netlist.add("MN", core.nmos(w=width, l=length), d="y", g="a", s="vss", b="vss")
 
 
-@layout(schematic=inverter)
-def inverter_layout(p: units_pb2.Length, layout: Layout) -> None:
-    draw_inverter(layout)
+# The inverter's layout, drawn from its diagram
+# (ledare/signoff/testdata/inverter.stk): MP above MN, each beside the tap
+# of its bulk, its gates joined on one wire between the rows and its drains
+# on y's column, a's and y's pins columns on m3 up to the top edge, and
+# vdd's and vss's from the bottom edge to the top, landed on their rails,
+# leaving m3 and m4 open to a parent's wires over it.
+inverter_layout = diagrams.layout(inverter, "inverter.stk")
 
 
 @generator(
@@ -95,64 +99,92 @@ def chain(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
     netlist.add("X2", inverter(p, pdk), a="mid", y="y", vdd="vdd", vss="vss")
 
 
-@layout(schematic=chain)
-def chain_layout(p: units_pb2.Length, layout: Layout) -> None:
-    """X2 2 um to the right of X1, each the cell that the inverter's own
-    layout drew placed (`Cell.place`), their pins joined by net with `m4`
+@dataclass(frozen=True)
+class Chain:
+    """The chain's cell, and its schematic."""
+
+    cell: Cell
+    schematic: Block
+
+
+def drawn_chain(p: units_pb2.Length, pdk: pdk_lib.Pdk) -> Chain:
+    """The chain's cell: X2 2 um to the right of X1, each the cell that the
+    inverter's own layout drew placed, their pins joined by net with `m4`
     wires across them, each with a via down to each of its pins, a port's
     the port's pin: a's, mid's and y's from the top down, whose pins rise
     from the gates and the drains to the top edge, and vss's and vdd's from
-    the bottom up, whose straps span the cell, a pitch apart."""
-    placed = [
-        layout.cell.place(
-            name,
-            layout.children.cell(name, layout.schematic.instance(name), layout.pdk),
-        )
-        for name in ("X1", "X2")
-    ]
-    x1, x2 = placed
-    x2.place(left=x1.bbox.x1 + 2000, bottom=x1.bbox.y0)
-    tech = layout.tech
-    pitch = layout.column_pitch("m4")
-    box = x1.bbox.union(x2.bbox)
+    the bottom up, whose pins span the cell, a pitch apart. Shapes written
+    into the cell's message, as no diagram of the tests' own places cells."""
+    block = chain(p, pdk)
+    tech = Tech(pdk)
+    stage = inverter_layout(p, pdk)
+    first = stage.bbox
+    apart = first.x1 + 2000 - first.x0
+    placed = {"X1": 0, "X2": apart}
+    # The least pitch of columns on m4, as wide as the pads of vias to it.
+    wide = tech.width("m4")
+    for cut in tech.rules.cuts:
+        if cut.above == "m4" or "m4" in cut.below:
+            pad = primitives.via_pad(tech, "m4", cut.name, horizontal=False)
+            wide = max(wide, pad.width)
+    pitch = wide + tech.drawn_space("m4")
+    pitch = -(-pitch // (2 * tech.grid)) * 2 * tech.grid
+    box = first.union(first.moved(apart, 0))
     top = tech.snap_down(box.y1 - pitch // 2)
     bottom = tech.snap_up(box.y0 + pitch // 2)
     heights = {"a": top, "mid": top - pitch, "y": top - 2 * pitch}
     heights |= {"vss": bottom, "vdd": bottom + pitch}
-    ports = {port.name for port in layout.schematic.module.ports}
+    ports = {port.name for port in block.module.ports}
     # Each instance's ports by the chain's net that its connection names.
     joined = {
         i.name: {c.net: c.port for c in i.connections}
-        for i in layout.schematic.module.netlist.instances
+        for i in block.module.netlist.instances
     }
     half = tech.width("m4") // 2
+    shapes: list[Shape] = []
+    pins: list[Shape] = []
     for net, y in heights.items():
-        pins = [
-            pin
-            for instance in placed
-            if net in joined[instance.name]
-            for pin in instance.pins(joined[instance.name][net])
+        found = [
+            Shape(pin.layer, pin.rect.moved(dx, 0), net)
+            for name, dx in placed.items()
+            if net in joined[name]
+            for pin in stage.pins
+            if pin.net == joined[name][net]
         ]
-        for pin in pins:
+        for pin in found:
             if not pin.rect.y0 + pitch // 2 <= y <= pin.rect.y1 - pitch // 2:
                 raise ValueError(
                     f"{net}'s pin at {pin.rect} doesn't hold a wire at {y} nm"
                 )
-            layout.via(net, tech.snap_down(pin.rect.cx), y, pin.layer, "m4")
+            shapes += [
+                Shape(s.layer, s.rect, s.net, cell_pb2.Shape.GENERATED)
+                for s in primitives.via(
+                    tech, pin.layer, "m4", tech.snap_down(pin.rect.cx), y, net
+                )
+            ]
         if net in ports:
             x0, x_1 = box.x0, box.x1
         else:
-            x0 = min(pin.rect.x0 for pin in pins)
-            x_1 = max(pin.rect.x1 for pin in pins)
-        layout.wire(net, "m4", (x0 + half, y), (x_1 - half, y))
+            x0 = min(pin.rect.x0 for pin in found)
+            x_1 = max(pin.rect.x1 for pin in found)
+        # A wire through (x0 + half, y) and (x_1 - half, y), at m4's least
+        # width rounded up to an even number of grid steps, reaching half
+        # of it past its ends.
+        even = -(-tech.width("m4") // (2 * tech.grid)) * tech.grid
+        wire = Rect(x0 + half - even, y - even, x_1 - half + even, y + even)
+        shapes.append(Shape("m4", wire, net, cell_pb2.Shape.GENERATED))
         if net in ports:
-            layout.pin(net, "m4", Rect(x0, y - half, x_1, y + half))
-
-
-def drawn_chain(p: units_pb2.Length, pdk: pdk_lib.Pdk) -> Layout:
-    """The chain's layout, drawn afresh, its inverters drawn first by their
-    own layout, whose cells it places."""
-    return child_cells.draw(chain_layout, p, pdk, [inverter_layout])
+            pins.append(Shape("m4", Rect(x0, y - half, x_1, y + half), net))
+    empty = Cell(block.module.name)
+    empty.freeze()
+    cell = diagrams.with_shapes(
+        empty,
+        pdk.name,
+        shapes,
+        pins,
+        [diagrams.Placed(name, stage, dx, 0) for name, dx in placed.items()],
+    )
+    return Chain(diagrams.connected(cell, block, pdk), block)
 
 
 def midway_bench(dut: Block, condition: Condition) -> Block:

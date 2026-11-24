@@ -156,6 +156,7 @@ py_test(
         "//ledare/schematic",
         "//ledare/schematic:parts",
         "//ledare/signoff",
+        "//ledare/signoff:diagrams",
         "//ledare/signoff:fixtures",
         "//ledare/signoff:narrow_poly_main",
         "//ledare/signoff:pool",

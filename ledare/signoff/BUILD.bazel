@@ -6,6 +6,7 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:dependency_test.bzl", "no_dependency_test", "no_judging_test")
 load("//ledare:listing.bzl", "CHECKS", "estimates_of", "estimates_planned", "estimates_read_by")
 load("//ledare:threads.bzl", "threads_main")
+load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/pdk:pdks.bzl", "PDKS")
 load(":heavy.bzl", "HEAVY", "MEASURING")
 
@@ -735,6 +736,39 @@ py_library(
     ],
 )
 
+# The descriptor set of the sign-off tests' diagrams' parameters, by which
+# Stick's front end types their formulas.
+descriptor_set(
+    name = "diagrams_descriptors",
+    testonly = True,
+    deps = ["//ledare:parameters_proto"],
+)
+
+# The sign-off tests' own stick diagrams, drawn in a test's process, with
+# what they are drawn by, found in the runfiles (diagrams.py).
+py_library(
+    name = "diagrams",
+    testonly = True,
+    srcs = ["diagrams.py"],
+    data = glob(["testdata/*.stk"]) + [
+        ":diagrams_descriptors",
+        "//ledare/layout/stick:stick_declarations",
+        "//ledare/layout/stick:stick_expand",
+        "//ledare/layout/stick/frontend:pdk_descriptors",
+    ],
+    deps = [
+        "//ledare:parameters_py_pb2",
+        "//ledare/layout",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/layout/devices",
+        "//ledare/layout/stick:diagram",
+        "//ledare/pdk",
+        "//ledare/schematic",
+        "@rules_python//python/runfiles",
+    ],
+)
+
 # The conformance suite's fixtures: a layout per hazard that breaks it,
 # drawn from a PDK's rules, and the voltage check's devices, DC states and
 # activities' periods beyond its descriptor's figures.
@@ -743,10 +777,12 @@ py_library(
     testonly = True,
     srcs = ["fixtures.py"],
     deps = [
+        ":diagrams",
         "//ledare:units",
         "//ledare/circuit",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout",
+        "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
         "//ledare/layout/devices",
         "//ledare/layout/taps:tap_distance_testing",

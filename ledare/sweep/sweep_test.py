@@ -34,7 +34,7 @@ from ledare.pdk import estimate_part_pb2, estimated_figure_pb2, pdk_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk.pdk import Pdk
 from ledare.schematic.schematic import Block, Generator, Netlist, inout
-from ledare.signoff import fixtures, report_pb2, verification_pb2
+from ledare.signoff import diagrams, fixtures, report_pb2, verification_pb2
 from ledare.signoff.electromigration.simulation import limits_of
 from ledare.signoff.electromigration.testing import (
     BiasedSpec,
@@ -1132,7 +1132,7 @@ class PoolChecksTest(unittest.TestCase):
             label="//t:inverter",
             generator=f"{testing}:inverter",
             spec=f"{testing}:BiasedSpec",
-            layout=f"{testing}:inverter_layout",
+            layout=diagrams.reference(f"{testing}:inverter", "inverter.stk"),
             parameters_files={pdk: self.directory / "parameters.txtpb"},
             requirements_files={pdk: requirements},
             magic=None,
