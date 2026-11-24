@@ -34,7 +34,7 @@ _stubs = rule(
     attrs = {"extension": attr.label(mandatory = True)},
 )
 
-def pyo3_module(name, module, srcs, deps = [], visibility = None, **kwargs):
+def pyo3_module(name, module, srcs, deps = [], py_deps = [], visibility = None, **kwargs):
     """A py_library, `name`, of the extension `module` of its package.
 
     `pyo3_extension` builds `<name>_pyo3`, a shared library of `srcs`
@@ -53,6 +53,8 @@ def pyo3_module(name, module, srcs, deps = [], visibility = None, **kwargs):
         srcs: The extension's Rust: its module, which converts Python's
             values and calls `deps`, the crates that hold the logic.
         deps: The crates that the extension links.
+        py_deps: The Python libraries that the extension imports as it
+            runs, which its py_library carries.
         visibility: The py_library's; the rest are the package's own.
         **kwargs: Passed to every target, as `tags`.
     """
@@ -81,7 +83,7 @@ def pyo3_module(name, module, srcs, deps = [], visibility = None, **kwargs):
     py_library(
         name = name,
         pyi_srcs = [name + "_stubs"],
-        deps = [extension],
+        deps = [extension] + py_deps,
         visibility = visibility,
         **kwargs
     )

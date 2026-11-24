@@ -1,7 +1,7 @@
 """The parity units partition the declared visits and construct only their slice.
 
 Use the real discovered test bodies for shard assignment. Small non-divisible
-corpora are compared with the original four generator loops, independently of
+corpora are compared with the original generator loops, independently of
 the slicing helper; real boundary probes retain the signed-64-bit sentinels.
 """
 
@@ -33,15 +33,6 @@ def _legacy(
         yield from itertools.product(small, small)
         yield from itertools.product(large, large)
         yield from itertools.product(random, random)
-    elif kind == "gaps":
-        for a, b in itertools.product(small, small):
-            for space in range(-1, 5):
-                yield a, b, space
-        for a, b in itertools.chain(
-            itertools.product(large, large), itertools.product(random, random)
-        ):
-            for space in (cases._LOW, 0, 1, 2**53 + 2, cases._HIGH):
-                yield a, b, space
     elif kind == "obstacles":
         for rect, other in itertools.product(small, small):
             for space, plate in itertools.product(range(3), (False, True)):
@@ -62,8 +53,6 @@ def _legacy(
 
 
 REPRESENTATIVES = {
-    "pairs": "geometry::Rect::union",
-    "gaps": "geometry::Rect::facing_gap",
     "obstacles": "spacing::Obstacle::clears",
     "facings": "rows::facing::Facing::need",
 }
@@ -87,39 +76,8 @@ class MirroredShardingTest(unittest.TestCase):
         for path, visits in cases.VISITS.items():
             units = [unit for unit in cases.UNITS if unit.path == path]
             self.assertTrue(units, path)
-            # Classify paths independently of the generator dispatch. The six
-            # reduced comparisons remain sliced even though they are cheap.
-            method = path.removeprefix("geometry::Rect::")
-            comparisons = {
-                "overlaps",
-                "contains",
-                "meets",
-                "touches",
-                "Ord::cmp",
-                "PartialOrd::partial_cmp",
-            }
-            if method in comparisons:
-                sizes = dict.fromkeys(
-                    (
-                        "small",
-                        "negative_i64",
-                        "negative_float",
-                        "positive_float",
-                        "positive_i64",
-                        "signed",
-                        "wide",
-                    ),
-                    36,
-                )
-                if method == "touches":
-                    sizes["random"] = 60
-            elif method in {
-                "union",
-                "squared_distance",
-                "distance",
-                "holds_middle",
-                "facing_gap",
-            } or path in {
+            # Classify paths independently of the generator dispatch.
+            if path in {
                 "spacing::Obstacle::clears",
                 "rows::facing::Facing::need",
                 "rows::facing::Facing::faces",
@@ -144,8 +102,8 @@ class MirroredShardingTest(unittest.TestCase):
                     self.assertEqual(outers, list(range(size)), (path, family))
             totals[path] = sum(unit.count for unit in units)
         self.assertEqual(dict(totals), cases.VISITS)
-        self.assertEqual(sum(totals.values()), 30_537_131)
-        self.assertEqual(len(totals), 75)
+        self.assertEqual(sum(totals.values()), 15_246_640)
+        self.assertEqual(len(totals), 44)
 
     def test_discovered_shards_partition_units_and_structural_tests_once(self) -> None:
         structural = unittest.defaultTestLoader.getTestCaseNames(cases.MirroredTest)
@@ -208,21 +166,7 @@ class MirroredShardingTest(unittest.TestCase):
                     with self.subTest(kind=kind, family=family, start=start):
                         found = list(factory(family, start, start + 1))
                         a = rects[start]
-                        if kind == "pairs":
-                            first, last, repeat = (a, rects[0]), (a, rects[-1]), 1
-                        elif kind == "gaps":
-                            first = (
-                                a,
-                                rects[0],
-                                -1 if family == "small" else cases._LOW,
-                            )
-                            last = (
-                                a,
-                                rects[-1],
-                                4 if family == "small" else cases._HIGH,
-                            )
-                            repeat = 6 if family == "small" else 5
-                        elif kind == "obstacles":
+                        if kind == "obstacles":
                             first = (
                                 cases.Obstacle(cases.Shape("m1", a), 0, True),
                                 rects[0],
@@ -294,7 +238,7 @@ class MirroredShardingTest(unittest.TestCase):
         unit = next(
             u
             for u in cases.UNITS
-            if u.path == REPRESENTATIVES["pairs"] and u.family == "small"
+            if u.path == REPRESENTATIVES["facings"] and u.family == "small"
         )
         name = "ParityTest." + unit.name
         selected: list[cases.Unit] = []

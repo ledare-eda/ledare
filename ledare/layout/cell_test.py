@@ -2,7 +2,13 @@
 
 from __future__ import annotations
 
+import copy
+import gc
+import inspect
+import pickle
 import unittest
+import weakref
+from typing import Any
 
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2, turned
@@ -23,6 +29,188 @@ from ledare.layout.cell import (
 )
 from ledare.layout.geometry import Rect, Transform
 from ledare.pdk import pdk as pdk_lib
+
+
+class _Marker:
+    """An object whose weak reference tells when it is collected."""
+
+
+class _Layer(str):
+    """A str of a subclass, which may hold a reference back."""
+
+    back: object = None
+
+
+class ShapeAndPinTest(unittest.TestCase):
+    """What `Shape` and `Pin` keep of the frozen dataclasses that they
+    replace: their fields and defaults, an equality, hash and `repr` without
+    what drew them, `replace`, copies and matching."""
+
+    def test_fields_and_defaults(self) -> None:
+        shape = Shape("m1", Rect(0, 0, 1, 1))
+        self.assertEqual(
+            (shape.layer, shape.rect, shape.net, shape.source),
+            ("m1", Rect(0, 0, 1, 1), "", cell_pb2.Shape.UNKNOWN),
+        )
+        self.assertEqual((shape.relaxed_strip, shape.scope), (False, ""))
+        named = Shape(
+            layer="m2",
+            rect=Rect(0, 0, 2, 2),
+            net="a",
+            source=cell_pb2.Shape.BLOCK,
+            relaxed_strip=True,
+            scope="X1",
+        )
+        self.assertEqual(
+            (named.layer, named.net, named.source, named.relaxed_strip, named.scope),
+            ("m2", "a", cell_pb2.Shape.BLOCK, True, "X1"),
+        )
+        pin = Pin("a", "m1", Rect(0, 0, 1, 1))
+        self.assertEqual((pin.net, pin.layer, pin.scope), ("a", "m1", ""))
+        # The very objects given.
+        rect = Rect(0, 0, 3, 3)
+        self.assertIs(Shape("m1", rect).rect, rect)
+
+    def test_what_drew_it_is_out_of_its_equality_hash_and_repr(self) -> None:
+        a = Shape("m1", Rect(0, 0, 1, 1), "n", cell_pb2.Shape.BLOCK, scope="X1")
+        b = Shape("m1", Rect(0, 0, 1, 1), "n", cell_pb2.Shape.GENERATED)
+        self.assertEqual(a, b)
+        self.assertEqual(hash(a), hash(b))
+        self.assertEqual(
+            repr(a),
+            "Shape(layer='m1', rect=Rect(x0=0, y0=0, x1=1, y1=1), net='n', "
+            "source=2, relaxed_strip=False)",
+        )
+        self.assertNotEqual(a, a.replace(relaxed_strip=True))
+        self.assertNotEqual(a, a.replace(net="m"))
+        p = Pin("n", "m1", Rect(0, 0, 1, 1), "X1")
+        self.assertEqual(p, Pin("n", "m1", Rect(0, 0, 1, 1)))
+        self.assertEqual(
+            repr(p), "Pin(net='n', layer='m1', rect=Rect(x0=0, y0=0, x1=1, y1=1))"
+        )
+        self.assertNotEqual(p, p.replace(layer="m2"))
+        other: object = (a.layer, a.rect, a.net, a.relaxed_strip)
+        self.assertNotEqual(a, other)
+
+    def test_hashes_are_their_compared_fields_tuples(self) -> None:
+        for layer, net, strip in (("m1", "", False), ("µ", "X1/a b", True)):
+            for rect in (Rect(-1, -1, 0, 0), Rect(-(2**63), 0, 2**63 - 1, 2**61 - 1)):
+                shape = Shape(layer, rect, net, relaxed_strip=strip)
+                pin = Pin(net, layer, rect)
+                with self.subTest(shape=shape):
+                    self.assertEqual(hash(shape), hash((layer, rect, net, strip)))
+                    self.assertEqual(hash(pin), hash((net, layer, rect)))
+
+    def test_replace_changes_the_fields_given(self) -> None:
+        shape = Shape("m1", Rect(0, 0, 1, 1), "n", 1, True, "X1")
+        moved = shape.replace(rect=Rect(5, 5, 6, 6), scope="")
+        self.assertEqual(
+            (moved.layer, moved.rect, moved.net, moved.source, moved.relaxed_strip),
+            ("m1", Rect(5, 5, 6, 6), "n", 1, True),
+        )
+        self.assertEqual((moved.scope, shape.scope), ("", "X1"))
+        pin = Pin("n", "m1", Rect(0, 0, 1, 1), "X1").replace(net="o")
+        self.assertEqual((pin.net, pin.scope), ("o", "X1"))
+
+    def test_transformed_keeps_all_but_the_rectangle(self) -> None:
+        shape = Shape("m1", Rect(0, 0, 10, 20), "n", 2, True, "X1")
+        turned_shape = shape.transformed(Transform(5, 0, 90))
+        self.assertEqual(turned_shape.rect, Rect(-15, 0, 5, 10))
+        self.assertEqual(
+            (turned_shape.source, turned_shape.relaxed_strip, turned_shape.scope),
+            (2, True, "X1"),
+        )
+        pin = Pin("n", "m1", Rect(0, 0, 10, 20), "X1").transformed(
+            Transform(mirror=True)
+        )
+        self.assertEqual((pin.rect, pin.scope), (Rect(0, -20, 10, 0), "X1"))
+
+    def test_none_is_no_str_of_theirs(self) -> None:
+        # Refused, never taken for the default "" (or for a field that
+        # `replace` keeps), as a dataclass held None as given.
+        rect = Rect(0, 0, 1, 1)
+        none: Any = None
+        for made in (
+            lambda: Shape("m1", rect, none),
+            lambda: Shape("m1", rect, "a", scope=none),
+            lambda: Shape(none, rect),
+            lambda: Pin("a", "m1", rect, none),
+            lambda: Pin(none, "m1", rect),
+            lambda: Shape("m1", rect).replace(net=none),
+            lambda: Shape("m1", rect).replace(rect=none),
+            lambda: Shape("m1", rect).replace(source=none),
+            lambda: Pin("a", "m1", rect).replace(scope=none),
+        ):
+            with self.assertRaises(TypeError):
+                made()
+
+    def test_signatures_give_the_defaults(self) -> None:
+        self.assertEqual(
+            str(inspect.signature(Shape)),
+            "(layer, rect, net='', source=0, relaxed_strip=False, scope='')",
+        )
+        self.assertEqual(str(inspect.signature(Pin)), "(net, layer, rect, scope='')")
+        self.assertEqual(
+            str(inspect.signature(Transform)), "(x=0, y=0, rotation=0, mirror=False)"
+        )
+
+    def test_a_str_subclass_is_held_as_its_str_and_no_cycle_outlives_gc(self) -> None:
+        # A str of a subclass could refer back to the value that holds it,
+        # a cycle that these types, which the collector doesn't traverse,
+        # would keep: they hold its exact str.
+        layer = _Layer("m1")
+        shape = Shape(layer, Rect(0, 0, 1, 1), _Layer("a"), scope=_Layer("X1"))
+        pin = Pin(_Layer("a"), layer, Rect(0, 0, 1, 1), _Layer("X1"))
+        for held in (
+            shape.layer,
+            shape.net,
+            shape.scope,
+            pin.net,
+            pin.layer,
+            pin.scope,
+        ):
+            self.assertIs(type(held), str)
+        self.assertEqual((shape.layer, shape.net, shape.scope), ("m1", "a", "X1"))
+        self.assertIs(type(shape.replace(net=_Layer("b")).net), str)
+        self.assertIs(type(pin.replace(layer=_Layer("m2")).layer), str)
+        # A cycle through the str given, its values and an object that
+        # tells when it goes: collected.
+        marker = _Marker()
+        layer.back = (shape, pin, marker)
+        gone = weakref.ref(marker)
+        del layer, shape, pin, marker
+        gc.collect()
+        self.assertIsNone(gone())
+
+    def test_frozen_copied_and_matched(self) -> None:
+        shape = Shape("m1", Rect(0, 0, 1, 1), "n", 2, True, "X1")
+        with self.assertRaises(AttributeError):
+            setattr(shape, "net", "o")
+        for copied in (
+            copy.copy(shape),
+            copy.deepcopy(shape),
+            pickle.loads(pickle.dumps(shape)),
+        ):
+            self.assertEqual(copied, shape)
+            self.assertEqual((copied.source, copied.scope), (2, "X1"))
+            self.assertIsNot(copied, shape)
+        pin = Pin("n", "m1", Rect(0, 0, 1, 1), "X1")
+        self.assertEqual(pickle.loads(pickle.dumps(pin)).scope, "X1")
+        match shape:
+            case Shape(layer, rect, net=net, scope=scope):
+                self.assertEqual(
+                    (layer, rect, net, scope), ("m1", Rect(0, 0, 1, 1), "n", "X1")
+                )
+            case _:
+                self.fail("no match")
+        match pin:
+            case Pin(net, layer, rect, scope):
+                self.assertEqual((net, layer, scope), ("n", "m1", "X1"))
+            case _:
+                self.fail("no match")
+        self.assertEqual(
+            (Shape.__module__, Pin.__module__), ("ledare.layout.cell",) * 2
+        )
 
 
 def _leaf(name: str = "leaf", width: int = 100) -> Cell:

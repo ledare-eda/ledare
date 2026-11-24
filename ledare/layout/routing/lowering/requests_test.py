@@ -1045,9 +1045,9 @@ class EncodingTest(unittest.TestCase):
             tuple(m.SerializeToString() for m in self.handed), self.expected * 2
         )
         request = dataclasses.replace(
-            self.direct.first, pins={"bad": Shape("m1", Rect(0, 0, 2**63, 100), "x")}
+            self.direct.first, pins={"bad": Shape("m1", Rect(0, 0, 1, 100), "x\ud800")}
         )
-        with self.assertRaisesRegex(LayoutError, "pins.*bad.*rect.x1"):
+        with self.assertRaisesRegex(LayoutError, "pins.*bad.*net"):
             lowered.drawing(dataclasses.replace(self.direct, first=request), self.reply)
 
     def test_public_recording_hooks_keep_the_fresh_path_and_call_order(self) -> None:
@@ -1345,7 +1345,9 @@ class EncodingTest(unittest.TestCase):
         self.assertEqual(self.encodes(self.lower), 1)
 
     def test_every_new_drawing_field_is_still_validated(self) -> None:
-        far = Rect(0, 0, 2**63, 100)
+        # A shape by its net, which isn't UTF-8, as no `Rect` holds an edge
+        # past 64 bits; and the extent none refuses, as it is a `Rect`.
+        bad = Shape("m1", Rect(0, 0, 100, 100), "x\ud800")
         edits: tuple[tuple[str, Callable[[Drawing], Drawing]], ...] = (
             (
                 "decision.row_offsets",
@@ -1364,9 +1366,8 @@ class EncodingTest(unittest.TestCase):
             ),
             (
                 "shapes",
-                lambda d: dataclasses.replace(d, shapes=(Shape("m1", far, "x"),)),
+                lambda d: dataclasses.replace(d, shapes=(bad,)),
             ),
-            ("extent", lambda d: dataclasses.replace(d, extent=far)),
         )
         factory = lowered._drawing_of
         for field, edit in edits:

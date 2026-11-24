@@ -1,31 +1,36 @@
-//! Geometry's algorithms over many rectangles: `encloses`, `union_area`,
-//! `covered`, `regions`, `Region` and `joined` of geometry.py, which calls
-//! them through ledare.layout._core (proposals/done/rows_in_rust.md,
-//! step 6), and `within`, which `Region` reads. The rectangle stays Python's
-//! value: `Rect` here holds its four ints, and of its methods only those
-//! that the algorithms, the spacing, the devices' drawing (the crate
-//! `devices`), the tap distance (the crate `taps`) and the routing
-//! lowering's port (`facing_gap`, connectivity.py's, and `reach`,
-//! abutment.py's: proposals/done/lowering_in_rust.md) read, each a copy of
-//! Python's `Rect`'s or of its arithmetic, which
-//! core_extension.rs's `mirrored!` lists and mirrored_test.py holds to it
-//! (decisions/layout_library.md, "A value type's data may be in both
-//! languages, ..."). So is a placement's `Transform`, of which the rows'
-//! placement reads where a row of cells puts each cell's shapes and pins.
+//! Rectangles and transformations in integer nanometers, and geometry's
+//! algorithms over many rectangles: `encloses`, `union_area`, `covered`,
+//! `regions`, `Region` and `joined` of geometry.py, which calls them
+//! through ledare.layout._core (proposals/done/rows_in_rust.md, step 6), and
+//! `within`, which `Region` reads.
 //!
-//! The answers are Python's, to the bit: lengths are whole nm, a product or
-//! a sum that could pass 64 bits is computed in 128, and where Python
-//! compared a float midpoint (`encloses`) this compares the doubled
-//! integers, which give the same answer for every edge within 2^52 nm of
-//! the origin (`between`).
+//! `Rect` and `Transform` are the one implementation of Python's values of
+//! those names: `_core`'s `Rect` and `Transform` (core_extension.rs) each
+//! hold one and call its methods, and geometry.py gives them under its
+//! names (proposals/layout_in_rust.md, step 2), so that nothing of theirs
+//! is in both languages. Where a method answers what a function of
+//! Python's did, the function calls it through `_core` (`facing_gap`,
+//! connectivity.py's, and `reach`, abutment.py's); the rest of what the
+//! spacing, the devices' drawing (the crate `devices`), the tap distance
+//! (the crate `taps`) and the routing lowering read is theirs alone.
+//!
+//! The answers are Python's, to the bit, as long as they hold in 64 bits:
+//! lengths are whole nm, a product or a sum that could pass 64 bits is
+//! computed in 128, and where Python compared a float midpoint (`encloses`)
+//! this compares the doubled integers, which give the same answer for every
+//! edge within 2^52 nm of the origin (`between`). An edge past 64 bits,
+//! which Python's ints held and no layout reaches, is refused where a
+//! rectangle is made; a method whose answer may pass them has a form that
+//! holds it exactly (`spans`, `wide_area`, `wide_point`, `facing_strip`)
+//! or says None (`checked_moved`, ...), which `_core` gives Python as its
+//! exact int or refuses as an OverflowError, and a form for the Rust's
+//! callers that panics there (`in_64_bits`).
 
 use std::fmt;
 
 /// An axis-aligned rectangle, in nm: x0 < x1 and y0 < y1, as Python's
-/// `Rect` checks when made (`Rect::checked`). Ordered as Python orders its
-/// dataclass, by x0, y0, x1, then y1.
-///
-/// Mirrored: `ledare.layout.geometry.Rect`.
+/// `Rect` checks when made (`Rect::checked`). Ordered as Python orders it,
+/// by x0, y0, x1, then y1, as its dataclass was.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Rect {
     pub x0: i64,
@@ -36,8 +41,6 @@ pub struct Rect {
 
 /// A rectangle that Python's `Rect` refuses as empty, which its error
 /// names in its words (`Display`).
-///
-/// Mirrored: `ledare.layout.geometry.Rect.__post_init__`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Empty(pub Rect);
 
@@ -74,8 +77,6 @@ pub enum Side {
 /// a GDS reference transforms its cell: mirrored about the x axis where
 /// `mirror`, then turned counterclockwise by `rotation` degrees, 0, 90, 180
 /// or 270, then moved by (x, y).
-///
-/// Mirrored: `ledare.layout.geometry.Transform`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Transform {
     pub x: i64,
@@ -84,39 +85,170 @@ pub struct Transform {
     pub mirror: bool,
 }
 
+/// A rotation of none of a transform's four, which Python's `Transform`
+/// refuses when made, in its words (`Display`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Unturned(pub i64);
+
+impl fmt::Display for Unturned {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "rotation must be a multiple of 90, not {}", self.0)
+    }
+}
+
+impl std::error::Error for Unturned {}
+
 impl Transform {
+    /// The transform, or the error of a rotation of none of the four.
+    pub fn checked(x: i64, y: i64, rotation: i64, mirror: bool) -> Result<Transform, Unturned> {
+        match rotation {
+            0 | 90 | 180 | 270 => Ok(Transform {
+                x,
+                y,
+                rotation: rotation as i32,
+                mirror,
+            }),
+            other => Err(Unturned(other)),
+        }
+    }
+
+    /// Where the transform puts the point (x, y), exact, of any point of
+    /// 128 bits, as Python's ints did; None where a coordinate passes 128
+    /// bits, as no layout's comes near.
+    pub fn wide_point(&self, x: i128, y: i128) -> Option<(i128, i128)> {
+        let (x, y) = self.checked_linear(x, y)?;
+        Some((
+            x.checked_add(i128::from(self.x))?,
+            y.checked_add(i128::from(self.y))?,
+        ))
+    }
+
+    /// Where the transform puts the point (x, y), None where a coordinate
+    /// passes 64 bits (`wide_point`, which holds any point of 64 bits).
+    pub fn checked_point(&self, x: i64, y: i64) -> Option<(i64, i64)> {
+        let (x, y) = self.wide_point(i128::from(x), i128::from(y))?;
+        Some((i64::try_from(x).ok()?, i64::try_from(y).ok()?))
+    }
+
+    /// Where the transform puts the point (x, y); it panics where a
+    /// coordinate passes 64 bits (`checked_point`).
+    pub fn point(&self, x: i64, y: i64) -> (i64, i64) {
+        self.checked_point(x, y).expect(PAST_64_BITS)
+    }
+
+    /// The point mirrored and turned, not moved: the transform's linear
+    /// part, None where a coordinate's negation passes 128 bits. It panics
+    /// on a rotation of none of the four, which `checked` refuses.
+    fn checked_linear(&self, x: i128, y: i128) -> Option<(i128, i128)> {
+        let y = if self.mirror { y.checked_neg()? } else { y };
+        Some(match self.rotation {
+            0 => (x, y),
+            90 => (y.checked_neg()?, x),
+            180 => (x.checked_neg()?, y.checked_neg()?),
+            270 => (y, x.checked_neg()?),
+            other => panic!("a rotation of 0, 90, 180 or 270 degrees, not {other}"),
+        })
+    }
+
+    /// The linear part of a point of 64 bits, or of a unit vector, which
+    /// 128 bits always hold (`checked_linear`).
+    fn linear(&self, x: i128, y: i128) -> (i128, i128) {
+        self.checked_linear(x, y)
+            .expect("a point of 64 bits, which 128 hold turned")
+    }
+
     /// `rect` where the transform puts it, the box of its two corners'
-    /// images: Python's `Transform.rect`. It panics where a coordinate
-    /// passes 64 bits, where Python's int goes on, each corner turned in
-    /// 128 so that only the answer's coordinates do; and on a rotation of
-    /// none of the four, which Python's `Transform` refuses when made.
+    /// images; None where a coordinate passes 64 bits.
+    pub fn checked_rect(&self, rect: &Rect) -> Option<Rect> {
+        let (ax, ay) = self.checked_point(rect.x0, rect.y0)?;
+        let (bx, by) = self.checked_point(rect.x1, rect.y1)?;
+        Some(Rect::new(ax.min(bx), ay.min(by), ax.max(bx), ay.max(by)))
+    }
+
+    /// `rect` where the transform puts it; it panics where a coordinate
+    /// passes 64 bits (`checked_rect`).
     pub fn rect(&self, rect: &Rect) -> Rect {
-        let point = |x: i64, y: i64| -> (i64, i64) {
-            let (x, y) = (i128::from(x), i128::from(y));
-            let y = if self.mirror { -y } else { y };
-            let (x, y) = match self.rotation {
-                0 => (x, y),
-                90 => (-y, x),
-                180 => (-x, -y),
-                270 => (y, -x),
-                other => panic!("a rotation of 0, 90, 180 or 270 degrees, not {other}"),
-            };
-            let moved = |at: i128, by: i64| in_64_bits(i64::try_from(at + i128::from(by)).ok());
-            (moved(x, self.x), moved(y, self.y))
+        self.checked_rect(rect).expect(PAST_64_BITS)
+    }
+
+    /// This transform followed by `outer`: the linear parts composed by
+    /// their effect on the unit vectors, whose turn of (1, 0) is the
+    /// rotation, as the mirror keeps it, and a mirror where they turn the
+    /// plane over; this one's offset where `outer` puts it, None where it
+    /// passes 64 bits.
+    pub fn checked_then(&self, outer: &Transform) -> Option<Transform> {
+        let image = |x: i128, y: i128| {
+            let (x, y) = self.linear(x, y);
+            outer.linear(x, y)
         };
-        let (ax, ay) = point(rect.x0, rect.y0);
-        let (bx, by) = point(rect.x1, rect.y1);
-        Rect::new(ax.min(bx), ay.min(by), ax.max(bx), ay.max(by))
+        let (ex, ey) = (image(1, 0), image(0, 1));
+        let mirror = ex.0 * ey.1 - ex.1 * ey.0 < 0;
+        let rotation = match ex {
+            (1, 0) => 0,
+            (0, 1) => 90,
+            (-1, 0) => 180,
+            (0, -1) => 270,
+            other => unreachable!("a unit vector turned by quarters, not {other:?}"),
+        };
+        let (x, y) = outer.checked_point(self.x, self.y)?;
+        Some(Transform {
+            x,
+            y,
+            rotation,
+            mirror,
+        })
+    }
+
+    /// This transform followed by `outer`; it panics where its offset
+    /// passes 64 bits (`checked_then`).
+    pub fn then(&self, outer: &Transform) -> Transform {
+        self.checked_then(outer).expect(PAST_64_BITS)
+    }
+
+    /// The transform that undoes this one: it takes where this one puts a
+    /// point back to the point. Mirroring then turning by r is undone by
+    /// turning by -r, then mirroring, which is mirroring, then turning by
+    /// r. None where its offset passes 64 bits.
+    pub fn checked_inverse(&self) -> Option<Transform> {
+        let rotation = if self.mirror {
+            self.rotation
+        } else {
+            (360 - self.rotation) % 360
+        };
+        let linear = Transform {
+            x: 0,
+            y: 0,
+            rotation,
+            mirror: self.mirror,
+        };
+        let (x, y) = linear.linear(-i128::from(self.x), -i128::from(self.y));
+        Some(Transform {
+            x: i64::try_from(x).ok()?,
+            y: i64::try_from(y).ok()?,
+            ..linear
+        })
+    }
+
+    /// The transform that undoes this one; it panics where its offset
+    /// passes 64 bits (`checked_inverse`).
+    pub fn inverse(&self) -> Transform {
+        self.checked_inverse().expect(PAST_64_BITS)
     }
 
     /// The transform moved by (dx, dy), its mirror and its turn kept, as
-    /// `Instance.move` moves an instance's; it panics past 64 bits.
-    pub fn moved(&self, dx: i64, dy: i64) -> Transform {
-        Transform {
-            x: in_64_bits(self.x.checked_add(dx)),
-            y: in_64_bits(self.y.checked_add(dy)),
+    /// `Instance.move` moves an instance's; None past 64 bits.
+    pub fn checked_moved(&self, dx: i64, dy: i64) -> Option<Transform> {
+        Some(Transform {
+            x: self.x.checked_add(dx)?,
+            y: self.y.checked_add(dy)?,
             ..*self
-        }
+        })
+    }
+
+    /// The transform moved by (dx, dy); it panics past 64 bits
+    /// (`checked_moved`).
+    pub fn moved(&self, dx: i64, dy: i64) -> Transform {
+        self.checked_moved(dx, dy).expect(PAST_64_BITS)
     }
 }
 
@@ -137,18 +269,30 @@ impl Rect {
     }
 
     /// A rectangle of the given size, centred on (x, y): Python's
-    /// `Rect.centered`, the extra nm of an odd size on the high side.
-    pub fn centered(x: i64, y: i64, width: i64, height: i64) -> Result<Rect, Empty> {
+    /// `Rect.centered`, the extra nm of an odd size on the high side, an
+    /// error where it is empty; None where an edge passes 64 bits.
+    pub fn checked_centered(
+        x: i64,
+        y: i64,
+        width: i64,
+        height: i64,
+    ) -> Option<Result<Rect, Empty>> {
         let (x0, y0) = (
-            in_64_bits(x.checked_sub(width.div_euclid(2))),
-            in_64_bits(y.checked_sub(height.div_euclid(2))),
+            x.checked_sub(width.div_euclid(2))?,
+            y.checked_sub(height.div_euclid(2))?,
         );
-        Rect::checked(
+        Some(Rect::checked(
             x0,
             y0,
-            in_64_bits(x0.checked_add(width)),
-            in_64_bits(y0.checked_add(height)),
-        )
+            x0.checked_add(width)?,
+            y0.checked_add(height)?,
+        ))
+    }
+
+    /// A rectangle of the given size, centred on (x, y); it panics where an
+    /// edge passes 64 bits (`checked_centered`).
+    pub fn centered(x: i64, y: i64, width: i64, height: i64) -> Result<Rect, Empty> {
+        Rect::checked_centered(x, y, width, height).expect(PAST_64_BITS)
     }
 
     /// The smallest rectangle containing all of `rects`, None for none:
@@ -181,6 +325,22 @@ impl Rect {
         in_64_bits(self.width().checked_mul(self.height()))
     }
 
+    /// The width and the height, exact: each within 128 bits, as Python's
+    /// ints held them.
+    pub fn spans(&self) -> (i128, i128) {
+        (
+            i128::from(self.x1) - i128::from(self.x0),
+            i128::from(self.y1) - i128::from(self.y0),
+        )
+    }
+
+    /// The area of a rectangle as made (x0 < x1 and y0 < y1), exact: at
+    /// most (2^64 - 1)^2, which 128 bits unsigned hold.
+    pub fn wide_area(&self) -> u128 {
+        let (width, height) = self.spans();
+        width.unsigned_abs() * height.unsigned_abs()
+    }
+
     /// The centre's x, rounded down, exactly at either end of 64 bits.
     pub fn cx(&self) -> i64 {
         middle(self.x0, self.x1)
@@ -191,24 +351,38 @@ impl Rect {
         middle(self.y0, self.y1)
     }
 
+    /// The rectangle moved by (dx, dy), None where an edge passes 64 bits.
+    pub fn checked_moved(&self, dx: i64, dy: i64) -> Option<Rect> {
+        Some(Rect::new(
+            self.x0.checked_add(dx)?,
+            self.y0.checked_add(dy)?,
+            self.x1.checked_add(dx)?,
+            self.y1.checked_add(dy)?,
+        ))
+    }
+
+    /// The rectangle moved by (dx, dy); it panics where an edge passes 64
+    /// bits (`checked_moved`).
     pub fn moved(&self, dx: i64, dy: i64) -> Rect {
-        Rect::new(
-            in_64_bits(self.x0.checked_add(dx)),
-            in_64_bits(self.y0.checked_add(dy)),
-            in_64_bits(self.x1.checked_add(dx)),
-            in_64_bits(self.y1.checked_add(dy)),
-        )
+        self.checked_moved(dx, dy).expect(PAST_64_BITS)
     }
 
     /// The rectangle grown by `x` left and right and `y` at the top and
-    /// bottom: Python's `grown(x, y)`, an error where it is then empty.
+    /// bottom: Python's `grown(x, y)`, an error where it is then empty;
+    /// None where an edge passes 64 bits.
+    pub fn checked_grown(&self, x: i64, y: i64) -> Option<Result<Rect, Empty>> {
+        Some(Rect::checked(
+            self.x0.checked_sub(x)?,
+            self.y0.checked_sub(y)?,
+            self.x1.checked_add(x)?,
+            self.y1.checked_add(y)?,
+        ))
+    }
+
+    /// The rectangle grown by `x` left and right and `y` at the top and
+    /// bottom; it panics where an edge passes 64 bits (`checked_grown`).
     pub fn grown(&self, x: i64, y: i64) -> Result<Rect, Empty> {
-        Rect::checked(
-            in_64_bits(self.x0.checked_sub(x)),
-            in_64_bits(self.y0.checked_sub(y)),
-            in_64_bits(self.x1.checked_add(x)),
-            in_64_bits(self.y1.checked_add(y)),
-        )
+        self.checked_grown(x, y).expect(PAST_64_BITS)
     }
 
     /// Whether the rectangles share area.
@@ -238,17 +412,28 @@ impl Rect {
         )
     }
 
-    /// The square of the Euclidean distance between the rectangles, 0 if
-    /// they touch or overlap, exact; None where it passes 2^128, as no
-    /// square of a length of 64 bits does, where Python's int goes on.
-    pub fn squared_distance(&self, other: &Rect) -> Option<u128> {
-        let gap = |low: i64, high: i64, other_low: i64, other_high: i64| -> u128 {
+    /// The gaps between the rectangles along x and along y, 0 where they
+    /// meet across it, each within 64 bits unsigned.
+    pub fn gaps(&self, other: &Rect) -> (u64, u64) {
+        let gap = |low: i64, high: i64, other_low: i64, other_high: i64| -> u64 {
             let below = i128::from(other_low) - i128::from(high);
             let above = i128::from(low) - i128::from(other_high);
-            below.max(above).max(0).unsigned_abs()
+            // At most 2^64 - 2, the span of 64 bits less an edge's width.
+            below.max(above).max(0) as u64
         };
-        let dx = gap(self.x0, self.x1, other.x0, other.x1);
-        let dy = gap(self.y0, self.y1, other.y0, other.y1);
+        (
+            gap(self.x0, self.x1, other.x0, other.x1),
+            gap(self.y0, self.y1, other.y0, other.y1),
+        )
+    }
+
+    /// The square of the Euclidean distance between the rectangles, 0 if
+    /// they touch or overlap, exact; None where it passes 2^128, as no
+    /// square of a length of 64 bits does, where Python's int goes on: the
+    /// sum of the squares of `gaps`.
+    pub fn squared_distance(&self, other: &Rect) -> Option<u128> {
+        let (dx, dy) = self.gaps(other);
+        let (dx, dy) = (u128::from(dx), u128::from(dy));
         (dx * dx).checked_add(dy * dy)
     }
 
@@ -318,37 +503,42 @@ impl Rect {
 
     /// How far apart this rectangle and `other` face each other along x or
     /// along y, under `space`, the strip between their facing edges within
-    /// their common extent across them, and that extent; None where they
-    /// don't so face: connectivity.py's `facing_gap`, along x first. The
-    /// extent panics past 64 bits, where Python's int goes on; the gap,
-    /// under `space`, never does.
-    pub fn facing_gap(&self, other: &Rect, space: i64) -> Option<Facing> {
+    /// their common extent across them, and that extent, exact in 128
+    /// bits; None where they don't so face: connectivity.py's
+    /// `facing_gap`, along x first. The gap, under `space`, holds in 64.
+    pub fn facing_strip(&self, other: &Rect, space: i64) -> Option<(i64, Rect, i128)> {
         let (a, b) = (self, other);
         let across_y = (a.y0.max(b.y0), a.y1.min(b.y1));
         let across_x = (a.x0.max(b.x0), a.x1.min(b.x1));
+        let extent = |(low, high): (i64, i64)| i128::from(high) - i128::from(low);
         if across_y.1 > across_y.0 {
             let (left, right) = if a.x0 <= b.x0 { (a, b) } else { (b, a) };
             let gap = i128::from(right.x0) - i128::from(left.x1);
             if 0 < gap && gap < i128::from(space) {
-                return Some(Facing {
-                    gap: gap as i64,
-                    strip: Rect::new(left.x1, across_y.0, right.x0, across_y.1),
-                    across: in_64_bits(across_y.1.checked_sub(across_y.0)),
-                });
+                let strip = Rect::new(left.x1, across_y.0, right.x0, across_y.1);
+                return Some((gap as i64, strip, extent(across_y)));
             }
         }
         if across_x.1 > across_x.0 {
             let (low, high) = if a.y0 <= b.y0 { (a, b) } else { (b, a) };
             let gap = i128::from(high.y0) - i128::from(low.y1);
             if 0 < gap && gap < i128::from(space) {
-                return Some(Facing {
-                    gap: gap as i64,
-                    strip: Rect::new(across_x.0, low.y1, across_x.1, high.y0),
-                    across: in_64_bits(across_x.1.checked_sub(across_x.0)),
-                });
+                let strip = Rect::new(across_x.0, low.y1, across_x.1, high.y0);
+                return Some((gap as i64, strip, extent(across_x)));
             }
         }
         None
+    }
+
+    /// The facing of this rectangle and `other` under `space`
+    /// (`facing_strip`), whose extent across panics past 64 bits.
+    pub fn facing_gap(&self, other: &Rect, space: i64) -> Option<Facing> {
+        let (gap, strip, across) = self.facing_strip(other, space)?;
+        Some(Facing {
+            gap,
+            strip,
+            across: in_64_bits(i64::try_from(across).ok()),
+        })
     }
 
     /// How far the rectangle reaches toward `side`: its y1 for the top, its
@@ -368,8 +558,12 @@ impl Rect {
 /// overflow checks: these small methods are compiled into the crate that
 /// calls them, with its flags, so that one built without them would wrap.
 fn in_64_bits(length: Option<i64>) -> i64 {
-    length.expect("a length past 64 bits")
+    length.expect(PAST_64_BITS)
 }
+
+/// The words of `in_64_bits`' panic, and of each method's whose checked
+/// form gives None past 64 bits.
+const PAST_64_BITS: &str = "a length past 64 bits";
 
 /// `(a + b) // 2`, as Python's ints compute it.
 fn middle(a: i64, b: i64) -> i64 {

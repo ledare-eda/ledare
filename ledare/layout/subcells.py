@@ -127,8 +127,7 @@ def _moved(cell: Cell, instance: Instance, numbers: Iterable[int]) -> None:
     blocks = {child.name for child in sub.instances}
 
     def moved(shape: Shape) -> Shape:
-        return dataclasses.replace(
-            shape.transformed(t),
+        return shape.transformed(t).replace(
             scope=shape.scope
             if shape.scope.split("/")[0] in blocks
             else within(path, shape.scope),
@@ -263,7 +262,7 @@ def _end_pad_outcome(outcome: EndPadOutcome, t: Transform, path: str) -> EndPadO
     cut = outcome.cut.transformed(t)
     return dataclasses.replace(
         outcome,
-        cut=dataclasses.replace(cut, scope=within(path, cut.scope)),
+        cut=cut.replace(scope=within(path, cut.scope)),
         along=along,
         scope=within(path, outcome.scope),
     )

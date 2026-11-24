@@ -8,7 +8,6 @@ reads the finished cell ...")."""
 
 from __future__ import annotations
 
-import dataclasses
 import unittest
 from collections.abc import Sequence
 
@@ -23,7 +22,7 @@ PDK = "gf180mcuD"
 # has room and no outcome.
 LINE = Shape("m3", Rect(0, -2000, 280, 2000), "a")
 OWN = G13Line(LINE, 310, 280, relaxed_rules.STATED, "measured load")
-COPY = G13Line(dataclasses.replace(LINE, scope="X1"), 310, 280)
+COPY = G13Line(LINE.replace(scope="X1"), 310, 280)
 
 
 def drawn(findings: Sequence[G13Line]) -> Cell:

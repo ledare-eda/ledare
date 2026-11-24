@@ -2000,8 +2000,8 @@ never draws a child again (layout_library.md, "A placed block's cell is the one
 that its own layout drew, ..."). rows/instances.rs places the row: each cell
 mirrored left to right where `mirrored` names it, then turned counterclockwise
 by `turned`'s 90, 180 or 270 degrees, which cell.proto's placement writes as a
-mirror about x with a further half turn (`Transform`, geometry.rs, held to
-geometry.py's by mirrored_test); the cells from left to right, their boxes'
+mirror about x with a further half turn (`Transform`, geometry.rs, which is
+geometry.py's own, through `_core`); the cells from left to right, their boxes'
 bottoms level, each as near the cells before it as `spacing::clearance` allows,
 as `Layout.side_by_side` placed blocks (layout_library.md, "Blocks side by side
 are as close as the rules between their shapes allow."), each pair of their

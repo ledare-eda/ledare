@@ -24,7 +24,6 @@ cornered_answers_test recomputes them through KLayout.
 
 import math
 from collections.abc import Sequence
-from dataclasses import astuple
 
 import klayout.db as kdb
 
@@ -91,7 +90,12 @@ _TIED = [
 # Each case: its name, its rectangles, the width and the space.
 CASES: list[tuple[str, list[Box], int, int]] = [
     *(
-        (f"corner_cases_{name}", [astuple(r) for r in draw(_M1, _M1)], _M1, _M1)
+        (
+            f"corner_cases_{name}",
+            [(r.x0, r.y0, r.x1, r.y1) for r in draw(_M1, _M1)],
+            _M1,
+            _M1,
+        )
         for name, (draw, _) in corner_cases.CASES.items()
     ),
     ("corner_gap_in_line", [_SQUARE, (13, 10, 20, 20)], 10, 10),

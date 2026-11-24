@@ -48,8 +48,9 @@ def margins(tech: Tech, shapes: Sequence[Shape]) -> list[int]:
 
 def reach(rect: Rect, side: Edge) -> int:
     """How far `rect` reaches toward `side`: its y1 for the top, its x0 for
-    the left, and so on."""
-    return {"top": rect.y1, "bottom": rect.y0, "left": rect.x0, "right": rect.x1}[side]
+    the left, and so on (geometry.rs's `Rect::reach`, through `_core`,
+    which the routing lowering's margins read too)."""
+    return _core.reach(rect, side)
 
 
 def edge_shapes(

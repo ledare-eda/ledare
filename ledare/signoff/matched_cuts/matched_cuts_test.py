@@ -13,7 +13,6 @@ short, an unmatched device's beside them as before."""
 
 from __future__ import annotations
 
-import dataclasses
 import math
 import unittest
 from collections.abc import Sequence
@@ -897,7 +896,7 @@ class ResistorsTest(unittest.TestCase):
             r for r in Tech(GF180).rules.resistors if r.cell == r1.pdk_resistor.cell
         )
         cell.shapes = [
-            dataclasses.replace(shape, net="q")
+            shape.replace(net="q")
             if shape.layer == rule.head and shape.net == "a"
             else shape
             for shape in cell.shapes

@@ -193,7 +193,7 @@ class NativeAccessTest(unittest.TestCase):
         self.assertEqual(support, native.rect)
         self.assertTrue(support.contains(window.rect))
         self.assertEqual((window.rect.y0, window.rect.y1), (0, 2000))
-        for shapes in ([], [replace(native, net="b0")], [replace(native, layer="m2")]):
+        for shapes in ([], [native.replace(net="b0")], [native.replace(layer="m2")]):
             with self.assertRaisesRegex(CellError, "port: no covered"):
                 vertical_window("port", nominal, shapes, tech)
 
@@ -223,7 +223,7 @@ class NativeAccessTest(unittest.TestCase):
             spine = "collector.via1"
             snapshots = []
             for offset in (0, -500):
-                native_floor = replace(floor, rect=floor.rect.moved(0, offset))
+                native_floor = floor.replace(rect=floor.rect.moved(0, offset))
                 actual = Layout(fixture.block, pdk)
                 explicit = Layout(fixture.block, pdk)
                 for target in (actual, explicit):

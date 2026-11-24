@@ -20,7 +20,8 @@ from types import MappingProxyType
 
 from python.runfiles import runfiles
 
-from ledare.layout.cell import Shape
+from ledare.layout.cell import Pin, Shape
+from ledare.layout.geometry import Rect, Transform
 from ledare.layout.layout import Frame, Layout, NativeRows, Routed, Snapshot
 from ledare.layout.routing import graph as core
 from ledare.layout.routing import lowered
@@ -342,8 +343,11 @@ def parsed(native: NativeRows, name: str) -> tuple[str | None, str]:
 def mutable_parts(value: object, path: str = "rows") -> list[str]:
     """Where ``value`` holds something that could change after the fact:
     every part of it a tuple, a frozenset, a read-only mapping, a frozen
-    dataclass or a scalar, else its path."""
+    dataclass, one of the extension's frozen values (`Shape`, `Pin`,
+    `Rect`, `Transform`) or a scalar, else its path."""
     if value is None or isinstance(value, (str, int, float, bool)):
+        return []
+    if isinstance(value, (Shape, Pin, Rect, Transform)):
         return []
     if isinstance(value, (tuple, frozenset)):
         return [

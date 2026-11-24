@@ -1093,7 +1093,7 @@ class FlattenTest(unittest.TestCase):
         sub.add(line.layer, line.rect, line.net)
         sub.g13_lines = [
             G13Line(line, 310, 280, "stated", "measured load"),
-            G13Line(dataclasses.replace(line, scope="X1"), 310, 280),
+            G13Line(line.replace(scope="X1"), 310, 280),
         ]
         sub.place("X1", block)
         sub.subcell = True

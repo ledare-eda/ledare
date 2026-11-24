@@ -692,28 +692,11 @@ class Facing(NamedTuple):
 def facing_gap(a: Rect, b: Rect, space: int) -> Facing | None:
     """How far apart `a` and `b` face each other along x or along y, under
     `space`, the strip between their facing edges within their common
-    extent across them, and that extent; None where they don't so face."""
-    across_y = (max(a.y0, b.y0), min(a.y1, b.y1))
-    across_x = (max(a.x0, b.x0), min(a.x1, b.x1))
-    if across_y[1] > across_y[0]:
-        left, right = (a, b) if a.x0 <= b.x0 else (b, a)
-        gap = right.x0 - left.x1
-        if 0 < gap < space:
-            return Facing(
-                gap,
-                Rect(left.x1, across_y[0], right.x0, across_y[1]),
-                across_y[1] - across_y[0],
-            )
-    if across_x[1] > across_x[0]:
-        low, high = (a, b) if a.y0 <= b.y0 else (b, a)
-        gap = high.y0 - low.y1
-        if 0 < gap < space:
-            return Facing(
-                gap,
-                Rect(across_x[0], low.y1, across_x[1], high.y0),
-                across_x[1] - across_x[0],
-            )
-    return None
+    extent across them, and that extent; None where they don't so face
+    (geometry.rs's `Rect::facing_gap`, through `_core`, which the routing
+    lowering reads too)."""
+    found = _core.facing_gap(a, b, space)
+    return None if found is None else Facing(*found)
 
 
 def _drawn(rects: Sequence[Rect], index: Index, region: Rect) -> bool:

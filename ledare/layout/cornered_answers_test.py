@@ -70,6 +70,12 @@ def _answer(compute: Callable[[], object]) -> tuple[object, str | None]:
         return None, f"{type(error).__name__}: {error}"
 
 
+def _sides(x0: int, y0: int, x1: int, y1: int) -> Rect:
+    """An object with a rectangle's sides, which `cornered` reads by them,
+    of sides that no `Rect` holds."""
+    return cast(Rect, SimpleNamespace(x0=x0, y0=y0, x1=x1, y1=y1))
+
+
 class CorneredAnswersTest(unittest.TestCase):
     def test_klayout_gives_each_recorded_answer(self) -> None:
         cases = text_format.Parse(_file(), cornered_pb2.CorneredCases())
@@ -112,9 +118,10 @@ class CorneredAnswersTest(unittest.TestCase):
             ([square], 5, 2**32),
             # The sides before the distances, whatever their size.
             ([Rect(high + 1, 0, high + 11, 10)], 2**63, 5),
-            # A side past 64 bits, which KLayout doesn't convert.
-            ([Rect(2**64 - 5, 0, 2**64 + 15, 10)], 5, 5),
-            ([Rect(0, 0, 10, 10), Rect(0, -(2**70), 10, 0)], 5, 5),
+            # A side past 64 bits, which KLayout doesn't convert, of an
+            # object with sides, as no `Rect` holds one.
+            ([_sides(2**64 - 5, 0, 2**64 + 15, 10)], 5, 5),
+            ([Rect(0, 0, 10, 10), _sides(0, -(2**70), 10, 0)], 5, 5),
         ):
             with self.subTest(rects=rects, width=width, space=space):
                 self.assertEqual(
@@ -181,12 +188,11 @@ class CorneredAnswersTest(unittest.TestCase):
                     _answer(lambda: cornered(rects, 5, 6)),
                     _answer(lambda: cornered_answers.klayout_cornered(rects, 5, 6)),
                 )
-        # The issue's case: a Rect of a float side, truncated.
-        rects = [Rect(cast(int, 0.5), 0, 10, 10), Rect(13, 14, 20, 20)]
-        self.assertEqual(
-            _answer(lambda: cornered(rects, 5, 6)),
-            _answer(lambda: cornered_answers.klayout_cornered(rects, 5, 6)),
-        )
+        # The issue's case, a Rect of a float side, is no `Rect` now: it
+        # refuses one where it is made, and KLayout's truncation is read of an
+        # object with sides above.
+        with self.assertRaises(TypeError):
+            Rect(cast(int, 0.5), 0, 10, 10)
 
     def test_the_file_is_the_cases_written(self) -> None:
         # The cases as cornered_answers.py has them, in the file's format.

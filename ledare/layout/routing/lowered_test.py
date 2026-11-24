@@ -131,6 +131,13 @@ def _edge(value: int) -> str:
     return "x1" if value > 0 else "x0"
 
 
+def _a_rects(place: str) -> bool:
+    """Whether the place that a refusal names is a rectangle's edge, which
+    no `Rect` holds past 64 bits: refused where it would be made
+    (OverflowError, geometry_test.py), never in a request."""
+    return ".rect." in place or ".extent." in place
+
+
 def _graph(request: Request, **edit: object) -> Request:
     return replace(request, graph=replace(request.graph, **edit))
 
@@ -354,7 +361,7 @@ _TEXTS: tuple[
     (
         "a pin's layer",
         lambda r, t: (
-            replace(r, pins={**r.pins, "R0.a": replace(r.pins["R0.a"], layer=t)}),
+            replace(r, pins={**r.pins, "R0.a": r.pins["R0.a"].replace(layer=t)}),
             "pins['R0.a'].layer: ",
         ),
         lambda m: _pin(m).layer,
@@ -362,7 +369,7 @@ _TEXTS: tuple[
     (
         "a pin's net",
         lambda r, t: (
-            replace(r, pins={**r.pins, "R0.a": replace(r.pins["R0.a"], net=t)}),
+            replace(r, pins={**r.pins, "R0.a": r.pins["R0.a"].replace(net=t)}),
             "pins['R0.a'].net: ",
         ),
         lambda m: _pin(m).net,
@@ -437,7 +444,7 @@ _PATHS: tuple[
         "placed.shapes[0].layer: ",
         lowered.first,
         lambda r, v: _placed(
-            r, shapes=(replace(r.placed.shapes[0], layer=v), *r.placed.shapes[1:])
+            r, shapes=(r.placed.shapes[0].replace(layer=v), *r.placed.shapes[1:])
         ),
         lambda m: m.first.placed.shapes[0].layer,
     ),
@@ -446,7 +453,7 @@ _PATHS: tuple[
         "placed.shapes[0].net: ",
         lowered.needed_room,
         lambda r, v: _placed(
-            r, shapes=(replace(r.placed.shapes[0], net=v), *r.placed.shapes[1:])
+            r, shapes=(r.placed.shapes[0].replace(net=v), *r.placed.shapes[1:])
         ),
         lambda m: m.needed_room.placed.shapes[0].net,
     ),
@@ -927,6 +934,10 @@ class LoweredTest(unittest.TestCase):
                 (least - 1, True),
             ):
                 with self.subTest(field=name, value=value):
+                    if refused and _a_rects(name(value)):
+                        with self.assertRaises(OverflowError):
+                            edit(self.request, value)
+                        continue
                     request = edit(self.request, value)
                     if refused:
                         bound = "past" if value > 0 else "below"
@@ -1017,11 +1028,11 @@ class LoweredTest(unittest.TestCase):
                 f"shape source {most + 1}: not one of {known}",
                 replace(
                     self.request,
-                    pins={**self.request.pins, "R0.a": replace(pin, source=most + 1)},
+                    pins={**self.request.pins, "R0.a": pin.replace(source=most + 1)},
                 ),
                 replace(
                     self.request,
-                    pins={**self.request.pins, "R0.a": replace(pin, source=most)},
+                    pins={**self.request.pins, "R0.a": pin.replace(source=most)},
                 ),
             ),
             (
@@ -1088,6 +1099,10 @@ class LoweredTest(unittest.TestCase):
         for kind, words, entry, edit, read in _PATHS:
             for value, refused in values[kind]:
                 with self.subTest(place=words, value=ascii(value)):
+                    if refused and _a_rects(words):
+                        with self.assertRaises(OverflowError):
+                            edit(self.request, value)
+                        continue
                     given = edit(self.request, value)
                     if not refused:
                         self.assertEqual(read(_asked(entry, given)), value)
