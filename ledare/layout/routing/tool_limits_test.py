@@ -107,9 +107,12 @@ class ToolLimitsTest(unittest.TestCase):
         # it, which the error says, of the single-cut pass, naming the budget
         # at its value, the shortest decimal that reads back as it, and the
         # one solve that spent it, and that the pass, which completes no order
-        # of the completion's with more than one relation, chooses no via's
-        # cuts and has no rows, left nothing open; and the error names the
-        # limits that its result named.
+        # of the completion's with more than one relation and chooses no
+        # via's cuts, left open only what the specimen's rows leave it: their
+        # gaps, which a pass frees, pinned as they are, the gap below R1, to
+        # the row of taps that raises it, and the gap between R0's frame and
+        # R1's, and the sides on which the two frames' shapes stand apart;
+        # and the error names the limits that its result named.
         fixture, graph = segment_cases.three_vias(pdks.load("gf180mcuD"), mirrored=True)
         tiny = Limits(10.0, 100_000, 1e-9)
         with self.assertRaises(OutOfBudget) as raised:
@@ -122,8 +125,16 @@ class ToolLimitsTest(unittest.TestCase):
             ("single_cut", "", Limit("budget", 1e-9)),
         )
         self.assertEqual([(s.call, s.calls) for s in error.spent], [("solve", 1)])
-        self.assertEqual(error.open_, OpenChoices())
-        self.assertTrue(str(error).endswith("; the pass left nothing open"), str(error))
+        self.assertEqual(
+            error.open_, OpenChoices(row_gaps=1, frame_gaps=1, frame_sides=29)
+        )
+        self.assertTrue(
+            str(error).endswith(
+                "; the pass left open 1 gap between rows, 1 gap between frames "
+                "and 29 frame clearance choices: state a gap in nm"
+            ),
+            str(error),
+        )
         self.assertTrue(
             str(error).startswith(
                 "the single-cut pass's metric solve exceeded its budget of "

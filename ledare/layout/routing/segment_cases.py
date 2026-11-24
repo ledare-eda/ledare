@@ -1,15 +1,26 @@
-"""Physical specimens for the segment graph, using native resistor terminals."""
+"""Physical specimens for the segment graph, using native resistor terminals.
+
+The resistors are rows of the rows' own placement, their declarations given
+as data (`Layout.place_declarations`, the drawing step's own entry): R0 in a
+frame of its own, R1 in a frame to its right and, in the branch, R2 in one
+to its left, each raised by a row of vss's taps below it, so that each
+stands one gap beside R0 and one gap above it, where the specimens placed
+them before they were rows. Each row's tap, R1's and R2's raising rows'
+among them, is joined by a via and a wire on m2 to a column of vss on m3
+left of them all."""
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Literal
 
 from ledare import units
+from ledare.layout import cell_pb2
 from ledare.layout.cell import Cell, Shape
 from ledare.layout.devices import primitives
 from ledare.layout.geometry import Rect
-from ledare.layout.layout import Layout
+from ledare.layout.layout import Layout, Stated
 from ledare.layout.routing.graph import (
     Correspondence,
     Export,
@@ -24,6 +35,8 @@ from ledare.layout.routing.graph import (
 from ledare.layout.routing.lowered import DrawnGraph, apply_lowering
 from ledare.layout.routing.lowering import Object
 from ledare.layout.routing.orders import left_to_right
+from ledare.layout.rows.declarations_pb2 import Declarations, DeclaredFrame
+from ledare.layout.stick.cases import case_drawing
 from ledare.pdk.pdk import Pdk
 from ledare.schematic.schematic import Block, Netlist, ground, inout
 
@@ -38,7 +51,60 @@ class Prepared:
     objects: dict[str, Object]
 
 
-def prepare(pdk: Pdk, kind: Kind) -> Prepared:
+def _declared(count: int, gap: int, lift: int) -> Declarations:
+    """The resistors' rows: R0's in a frame "r0", R1's in a frame "r1" to
+    its right and, where there are three, R2's in a frame "r2" to its left,
+    each of those two above a row of vss's taps ("r1_lift", "r2_lift"),
+    `lift` nm below it; the frames `gap` nm apart, the rails of R0's row
+    and of the raising rows level, so that vss's wires from their taps to
+    its column run on one line and their vias there coincide."""
+
+    def raised(row: str, device: str) -> DeclaredFrame:
+        return case_drawing.frame(
+            row,
+            case_drawing.resistors(row, device),
+            case_drawing.taps(f"{row}_lift", "vss"),
+            gaps=[lift],
+        )
+
+    frames = [case_drawing.frame("r0", case_drawing.resistors("r0", "R0"))]
+    frames.append(raised("r1", "R1"))
+    if count == 3:
+        frames.insert(0, raised("r2", "R2"))
+    level = ["r0", "r1_lift"] if count == 2 else ["r2_lift", "r0", "r1_lift"]
+    return case_drawing.frames(*frames, gaps=[gap] * (len(frames) - 1), align=level)
+
+
+def route(
+    layout: Layout, landing: Shape, x: int, landed: set[int] | None = None
+) -> None:
+    """vss's `landing` on m2 joined to its column at `x` on m3, as
+    `Layout.route` drew it, written into the cell as its routing's: a wire
+    on m2 from the landing's centre straight across to x, of m2's least
+    width taken up to an even number of grid steps, and a via of one cut
+    up to m3 there (`primitives.via`, `row_regions`), unless one stands
+    there already: `landed` holds the heights at which this column's vias
+    stand, to which it adds, so that two wires on one line land on one
+    via, not on one drawn twice."""
+    tech = layout.tech
+    y, start = tech.snap_down(landing.rect.cy), tech.snap_down(landing.rect.cx)
+    if not landing.rect.x0 <= x <= landing.rect.x1:
+        half = -(-tech.width("m2") // (2 * tech.grid)) * tech.grid
+        wire = Rect(min(start, x) - half, y - half, max(start, x) + half, y + half)
+        layout.cell.add("m2", wire, "vss", cell_pb2.Shape.GENERATED)
+    if landed is not None:
+        if y in landed:
+            return
+        landed.add(y)
+    regions = primitives.row_regions(tech, "m2", "m3", 1, "x")
+    for shape in primitives.via(tech, "m2", "m3", x, y, "vss", regions=regions):
+        layout.cell.add(shape.layer, shape.rect, shape.net, cell_pb2.Shape.GENERATED)
+
+
+def prepare(pdk: Pdk, kind: Kind, statements: Sequence[Stated] = ()) -> Prepared:
+    """The specimen of `kind` on `pdk`, its layout stated `statements`
+    before its rows are placed, as statements of the rows' heads, such as
+    `single_cuts`, are stated before anything but the rows is drawn."""
     nets = Netlist()
     count = 3 if kind == "branch" else 2
     for i in range(count):
@@ -49,19 +115,31 @@ def prepare(pdk: Pdk, kind: Kind) -> Prepared:
         [inout("link"), ground("vss"), *(inout(f"b{i}") for i in range(count))],
     )
     layout = Layout(block, pdk)
-    devices = {f"R{i}": layout.resistors(f"R{i}") for i in range(count)}
-    first = devices["R0"]
-    first.place(left=0, bottom=0)
+    layout.state(*statements)
     gap = 4 * layout.column_pitch("m3")
-    devices["R1"].place(left=first.bbox.x1 + gap, bottom=first.bbox.y1 + gap)
-    if count == 3:
-        devices["R2"].place(right=first.bbox.x0 - gap, bottom=first.bbox.y1 + gap)
-    ground_x = min(d.bbox.x0 for d in devices.values()) - gap
-    for name, device in devices.items():
-        b = device.terminal(name, "b")
+    # The specimens placed each raised resistor's box `gap` above R0's, its
+    # bottom at R0's top plus `gap`, as R1's at `gap` right of R0's, which
+    # the frames' gap keeps, their envelopes being the boxes. A first
+    # placement, each raising row `gap` below its resistor, measures how
+    # far R1's bottom stands from R0's top plus `gap`; that difference
+    # added to the raising row's gap stands it there.
+    trial = Layout(block, pdk).place_declarations(_declared(count, gap, gap))
+    r0, r1 = trial.row("r0").envelope, trial.row("r1").envelope
+    native = layout.place_declarations(_declared(count, gap, gap + r0.y1 + gap - r1.y0))
+    names = [f"R{i}" for i in range(count)]
+    rows = {name: f"r{name[1:]}" for name in names}
+    ground_x = min(native.row(row).envelope.x0 for row in rows.values()) - gap
+    for name, row in rows.items():
+        b = native.pins[f"{row}.{name}.b"]
         layout.cell.pin(b.net, b.layer, b.rect)
-        tap = device.terminal(name, "body")
-        # Existing body construction is outside the signal graph.
+    # Existing body construction is outside the signal graph: each row's
+    # tap, a resistor's and a raising row's, landed on m2 and routed to
+    # vss's column.
+    landed: set[int] = set()
+    for placed in native.rows:
+        if placed.rail is None:
+            continue
+        tap = placed.rail.shape
         pads = primitives.via(
             layout.tech,
             tap.layer,
@@ -72,15 +150,15 @@ def prepare(pdk: Pdk, kind: Kind) -> Prepared:
             landed=(tap.layer,),
         )
         for shape in pads:
-            layout.add(shape.layer, shape.rect, shape.net)
+            layout.cell.add(shape.layer, shape.rect, shape.net, cell_pb2.Shape.BLOCK)
         landing = next(s for s in pads if s.layer == "m2")
-        layout.route("vss", landing, ground_x, "m3")
+        route(layout, landing, ground_x, landed)
     layout.column("vss", ground_x, "m3")
     return Prepared(
         block,
         layout,
-        {name + ".a": d.terminal(name, "a") for name, d in devices.items()},
-        {name: Object(d.bbox) for name, d in devices.items()},
+        {f"{name}.a": native.pins[f"{row}.{name}.a"] for name, row in rows.items()},
+        {name: Object(native.row(row).envelope) for name, row in rows.items()},
     )
 
 
@@ -188,7 +266,7 @@ def three_vias(pdk: Pdk, *, mirrored: bool = False) -> tuple[Prepared, Graph]:
         ),
     }
     for pad in pads.values():
-        layout.add(pad.layer, pad.rect, pad.net)
+        layout.cell.add(pad.layer, pad.rect, pad.net, cell_pb2.Shape.BLOCK)
     if mirrored:
         wires = (
             Segment("p-j", "m2", "vp", "vj", "right"),

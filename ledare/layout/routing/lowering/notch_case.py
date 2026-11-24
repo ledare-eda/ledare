@@ -7,19 +7,25 @@ m2's space where the PDK's enclosures make them so (gf180mcuD, 0.18 um,
 not sky130A), and the m2 between them, the run's and the via1's, is less
 tall than they are, so that m2 leaves a notch above it and one below,
 which the lowering fills (realization.rs's `joined_gaps`) and `Layout.finish`
-finds where nothing fills them (`connectivity.notches`)."""
+finds where nothing fills them (`connectivity.notches`). The resistor is a
+row of the rows' own placement, its declaration given as data
+(`Layout.place_declarations`), and what the specimen draws stands about its
+head as it stood about the head that `Layout.resistors` drew."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 
 from ledare import units
+from ledare.layout import cell_pb2
 from ledare.layout.cell import Cell, Shape
 from ledare.layout.devices import primitives
 from ledare.layout.geometry import Rect
 from ledare.layout.layout import Layout, two_cuts
+from ledare.layout.routing import segment_cases
 from ledare.layout.routing.graph import Graph, Pin, Segment, Via
 from ledare.layout.routing.lowered import DrawnGraph, apply_lowering
+from ledare.layout.stick.cases import case_drawing
 from ledare.layout.tech import Tech
 from ledare.pdk.pdk import Pdk
 from ledare.schematic.schematic import Block, Netlist, ground, inout
@@ -85,25 +91,28 @@ def build(pdk: Pdk) -> Case:
     block = nets.build("facing_pads", [inout(NET), inout("m"), ground("vss")])
     layout = Layout(block, pdk)
     tech = layout.tech
-    device = layout.resistors("R0")
-    device.place(left=0, bottom=0)
-    # The body, to a column of vss left of the resistor, and m's pin.
-    tap = device.terminal("R0", "body")
+    native = layout.place_declarations(
+        case_drawing.declarations(case_drawing.resistors("r0", "R0"))
+    )
+    # The body, the row's tap, to a column of vss left of the resistor, and
+    # m's pin.
+    tap = native.pins["r0.rail"]
     stack = primitives.via(
         tech, tap.layer, "m2", tap.rect.cx, tap.rect.cy, "vss", landed=(tap.layer,)
     )
     for shape in stack:
-        layout.add(shape.layer, shape.rect, shape.net)
+        layout.cell.add(shape.layer, shape.rect, shape.net, cell_pb2.Shape.BLOCK)
     landing = next(s for s in stack if s.layer == "m2")
-    ground_x = tech.snap_down(device.bbox.x0 - 4 * layout.column_pitch("m3"))
-    layout.route("vss", landing, ground_x, "m3")
+    box = native.row("r0").envelope
+    ground_x = tech.snap_down(box.x0 - 4 * layout.column_pitch("m3"))
+    segment_cases.route(layout, landing, ground_x)
     layout.column("vss", ground_x, "m3")
-    b = device.terminal("R0", "b")
+    b = native.pins["r0.R0.b"]
     layout.cell.pin(b.net, b.layer, b.rect)
     # The m1 from the resistor's head up to the window on the axis, which
     # holds the via1's m1 pad, two cuts along x, with its cuts' end
     # enclosure all round, as the lowering asks of a pin's window.
-    head = device.terminal("R0", "a")
+    head = native.pins["r0.R0.a"]
     x = tech.snap_down(head.rect.cx)
     y = tech.snap_down(head.rect.y1 + 2000)
     cut = tech.cut_between("m1", "m2")
@@ -112,8 +121,9 @@ def build(pdk: Pdk) -> Case:
         x, y, 2 * cut.size_nm + cut.space_nm + 2 * ends, cut.size_nm + 2 * ends
     )
     half = -(-tech.width("m1") // (2 * tech.grid)) * tech.grid
-    layout.add("m1", Rect(x - half, head.rect.y0, x + half, window.y0), NET)
-    layout.add("m1", window, NET)
+    strap = Rect(x - half, head.rect.y0, x + half, window.y0)
+    layout.cell.add("m1", strap, NET, cell_pb2.Shape.BLOCK)
+    layout.cell.add("m1", window, NET, cell_pb2.Shape.BLOCK)
     # The rails, as wide as the via2s' m3 pads, two cuts along y, and the
     # space of m3 apart.
     wide = pad(tech, "m2", "m3", "y", "m3").width
@@ -130,7 +140,7 @@ def build(pdk: Pdk) -> Case:
     )
     left, right = rails
     for rail in rails:
-        layout.add("m3", rail, NET)
+        layout.cell.add("m3", rail, NET, cell_pb2.Shape.BLOCK)
     layout.cell.pin(NET, "m3", left)
     pins = {
         "axis": Shape("m1", window, NET),

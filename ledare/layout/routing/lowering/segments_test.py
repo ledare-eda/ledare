@@ -770,16 +770,22 @@ class SegmentsTest(unittest.TestCase):
             segments=(),
             exports=(),
         )
-        # The via's m1 pad is taller than the pin's window, which says so.
+        # The pin's window as a resistor's head drew it before its rows,
+        # 0.81 um wide and 0.23 um tall, about the row's own contact, which
+        # is 0.38 um tall and would hold the via's pad: the via's m1 pad is
+        # taller than the window, which says so.
+        source = cast(Pin, original.nodes[0]).source
+        pin = f.pins[source].rect
+        window = Rect(pin.cx - 405, pin.cy - 115, pin.cx + 405, pin.cy + 115)
         with self.assertRaisesRegex(
             ConstraintError,
             r"a: native m1 pin window lower y \(the m1 that lands on it, "
             r"0\.38 um tall, is taller than the window, 0\.23 um\)",
         ):
-            apply_lowering(f.layout, graph, f.pins)
+            apply_lowering(
+                f.layout, graph, {**f.pins, source: f.pins[source].replace(rect=window)}
+            )
         # Turned on its side, the window is too narrow instead.
-        source = cast(Pin, original.nodes[0]).source
-        pin = f.pins[source].rect
         turned = Rect(pin.cx - 115, pin.cy - 1000, pin.cx + 115, pin.cy + 1000)
         f = cases.prepare(pdks.load("gf180mcuD"), "bend")
         pins = {**f.pins, source: f.pins[source].replace(rect=turned)}
@@ -853,14 +859,15 @@ class SegmentsTest(unittest.TestCase):
 
     def test_via_area_is_shared_only_on_incident_segment_layers(self) -> None:
         pdk = pdks.load("gf180mcuD")
-        fixture = cases.prepare(pdk, "transition")
-        tech = fixture.layout.tech
         # The lifts keep one cut: two cuts' pads meet every metal's minimum
         # area alone, which leaves no pad for the area to grow, and the
         # subject here is which pads it grows, not the cuts.
-        fixture.layout.state(
-            single_cuts("link", why="the test's subject is the pads' area")
+        fixture = cases.prepare(
+            pdk,
+            "transition",
+            (single_cuts("link", why="the test's subject is the pads' area"),),
         )
+        tech = fixture.layout.tech
         drawn = apply_lowering(
             fixture.layout,
             cases.program("transition"),

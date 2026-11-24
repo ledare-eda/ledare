@@ -342,6 +342,17 @@ def frames(
     return found
 
 
+def resistors(name: str, *left: str) -> DeclaredRow:
+    """A row of resistors `name` (`resistors`): `left`, from left to right,
+    no axis, none flipped, each on the tap of its body below it, the row's
+    rail."""
+    row = DeclaredRow()
+    row.resistors.left.extend(left)
+    row.resistors.name.str = name
+    row.resistors.flipped.tuple.SetInParent()
+    return row
+
+
 def capacitors(name: str, *names: str, contacts: str) -> DeclaredRow:
     """A row of a capacitor `name` (`capacitors`): `names`, its contacts
     on its `contacts` side."""
