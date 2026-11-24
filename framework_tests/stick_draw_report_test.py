@@ -471,14 +471,20 @@ class LimitsTest(unittest.TestCase):
             self.assertEqual(str(raised.exception), words)
 
     def test_the_draw_is_given_the_limits_and_a_wrong_one_is_2(self) -> None:
-        # The program hands `--limits` to the draw, which holds the
-        # lowering's solves to them, and none where it is left out, so that
-        # the lowering solves at a build's; a value that `limits` refuses
-        # is a wrong command line, 2, before anything is drawn.
-        given: list[Limits | None] = []
+        # The program hands `--limits` and `--workers` to the draw, which
+        # holds the lowering's solves to them, and none where left out, so
+        # that the lowering solves at a build's; a value that `limits` or
+        # `workers` refuses is a wrong command line, 2, before anything is
+        # drawn.
+        given: list[tuple[Limits | None, int | None]] = []
 
-        def drawn(*arguments: Any, limits: Limits | None, **options: Any) -> Any:
-            given.append(limits)
+        def drawn(
+            *arguments: Any,
+            limits: Limits | None,
+            workers: int | None = None,
+            **options: Any,
+        ) -> Any:
+            given.append((limits, workers))
             return pb.DrawReport()
 
         common = ["--block=voltage_divider", "--pdk=gf180mcuD", "--diagram=d.stk"]
@@ -486,12 +492,36 @@ class LimitsTest(unittest.TestCase):
             output = f"--output={Path(directory, 'report.txtpb')}"
             with mock.patch.object(report, "draw", drawn):
                 self.assertEqual(
-                    report.main([*common, output, "--limits=20,200000,220"]), 0
+                    report.main(
+                        [*common, output, "--limits=20,200000,220", "--workers=4"]
+                    ),
+                    0,
                 )
                 self.assertEqual(report.main([*common, output]), 0)
                 with mock.patch("sys.stderr"):
                     self.assertEqual(report.main([*common, "--limits=0,1,1"]), 2)
-        self.assertEqual(given, [Limits(20.0, 200_000, 220.0), None])
+                    self.assertEqual(report.main([*common, "--workers=0"]), 2)
+                    self.assertEqual(report.main([*common, "--workers=-2"]), 2)
+        self.assertEqual(given, [(Limits(20.0, 200_000, 220.0), 4), (None, None)])
+
+    def test_workers_parser_matches_lowerings_syntax(self) -> None:
+        self.assertEqual(report.workers("1"), 1)
+        self.assertEqual(report.workers("+4"), 4)
+        self.assertEqual(report.workers(str(2**31 - 1)), 2**31 - 1)
+        for bad in ("0", "-2", "1.5", "four", "٤", "", str(2**31)):
+            with self.subTest(bad=bad):
+                with self.assertRaises(argparse.ArgumentTypeError):
+                    report.workers(bad)
+
+    def test_workers_above_one_are_recorded_in_the_report(self) -> None:
+        limits = Limits(10.0, 100_000, 110.0, workers=4)
+        error = WorkLimit("decide", "the wire length", Limit("work", 10.0), ())
+        name_limits(error, limits)
+        found = report.report(_outcome("lowering", error), "text")
+        self.assertEqual(
+            found.limits,
+            pb.Limits(work=10.0, conflicts=100_000, budget=110.0, workers=4),
+        )
 
 
 class PdksTest(unittest.TestCase):

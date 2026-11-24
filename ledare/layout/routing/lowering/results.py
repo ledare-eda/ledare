@@ -65,14 +65,16 @@ class Limits:
     routing.md, "Budget the metric solve's work in CP-SAT's
     deterministic time and its conflicts, ..."): the deterministic time, in
     CP-SAT's units, and the conflicts that one solve may take (``work``,
-    ``conflicts``), and the deterministic time that a metric's solves may
-    take in all (``budget``). A build's are 10, 100,000 and 110; only a tool
-    that a designer runs asks for others (routing/tool_limits.py), so that
-    its result is never taken for a build's."""
+    ``conflicts``), the deterministic time that a metric's solves may take
+    in all (``budget``), and the CP-SAT workers for branching solves
+    (``workers``). A build's are 10, 100,000, 110 and 1; only a tool that a
+    designer runs asks for others (routing/tool_limits.py), so that its
+    result is never taken for a build's."""
 
     work: float
     conflicts: int
     budget: float
+    workers: int = 1
 
 
 @dataclass(frozen=True)

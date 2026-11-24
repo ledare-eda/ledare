@@ -197,7 +197,7 @@ fn apart() -> Arrays {
 fn the_constants_are_cpsat_hs() {
     assert_eq!(
         native_constants(),
-        (BOX, NO_LOWER, NO_UPPER, WORK_LIMIT, CONFLICT_LIMIT)
+        (BOX, NO_LOWER, NO_UPPER, WORK_LIMIT, CONFLICT_LIMIT, WORKERS)
     );
 }
 
@@ -320,7 +320,7 @@ fn each_call_stops_at_its_own_work_limit() {
     // rows infeasible.
     let tiny = SolveLimits {
         work: 1e-9,
-        conflicts: CONFLICT_LIMIT,
+        ..SolveLimits::DEFAULT
     };
     let solution = minimized_at(&apart(), &[(0, 1)], &[], 20.0, tiny).unwrap();
     assert_eq!(solution.outcome, Outcome::WorkLimit);
@@ -343,7 +343,7 @@ fn the_budget_left_stops_a_solve_only_below_the_work_limit() {
     let at = |work: f64| {
         let limits = SolveLimits {
             work,
-            conflicts: CONFLICT_LIMIT,
+            ..SolveLimits::DEFAULT
         };
         minimized_at(&apart(), &[(0, 1)], &[], 1e-9, limits)
             .unwrap()
@@ -356,26 +356,29 @@ fn the_budget_left_stops_a_solve_only_below_the_work_limit() {
 #[test]
 fn a_calls_limits_are_cpsats_parameters_above_a_builds_too() {
     // What CP-SAT's parameters give a solve, read back from them: at a
-    // tool's limits above a build's, 20 units and 200,000 conflicts, with
-    // 220 units of the budget left, 20 and 200,000, where a bound by a
-    // build's, 10 and 100,000, would give those; with 5 left, the budget's
-    // 5, below the call's 20; at limits below a build's, 0.5 and 7, those;
-    // and with the budget gone, none, as no solve runs.
+    // tool's limits above a build's, 20 units, 200,000 conflicts and 4
+    // workers, with 220 units of the budget left, those, where a bound by a
+    // build's, 10, 100,000 and 1, would give those; with 5 left, the
+    // budget's 5, below the call's 20; at limits below a build's, 0.5 and 7,
+    // those; and with the budget gone, none, as no solve runs.
     let raised = SolveLimits {
         work: 20.0,
         conflicts: 200_000,
+        workers: 4,
     };
     assert_eq!(solve_parameters_of(220.0, 0.0, raised), Ok(Some(raised)));
     assert_eq!(
         solve_parameters_of(220.0, 215.0, raised),
         Ok(Some(SolveLimits {
             work: 5.0,
-            conflicts: 200_000
+            conflicts: 200_000,
+            workers: 4,
         }))
     );
     let lowered = SolveLimits {
         work: 0.5,
         conflicts: 7,
+        workers: WORKERS,
     };
     assert_eq!(solve_parameters_of(220.0, 0.0, lowered), Ok(Some(lowered)));
     assert_eq!(solve_parameters_of(220.0, 220.0, raised), Ok(None));
@@ -384,35 +387,65 @@ fn a_calls_limits_are_cpsats_parameters_above_a_builds_too() {
 #[test]
 fn limits_that_bound_no_solve_are_refused() {
     // A work limit that isn't positive and finite, which CP-SAT would
-    // refuse as a parameter, or read as no limit (inf), and conflicts that
-    // aren't positive: refused by each call before it solves, in absl's
-    // words of the value.
+    // refuse as a parameter, or read as no limit (inf), conflicts that
+    // aren't positive, and a worker count that isn't positive: refused by
+    // each call before it solves, in absl's words of the value.
     let arrays = apart();
-    for (work, conflicts, words) in [
+    for (work, conflicts, workers, words) in [
         (
             0.0,
             CONFLICT_LIMIT,
+            WORKERS,
             "the work limit 0 isn't positive and finite",
         ),
         (
             -1.0,
             CONFLICT_LIMIT,
+            WORKERS,
             "the work limit -1 isn't positive and finite",
         ),
         (
             f64::NAN,
             CONFLICT_LIMIT,
+            WORKERS,
             "the work limit nan isn't positive and finite",
         ),
         (
             f64::INFINITY,
             CONFLICT_LIMIT,
+            WORKERS,
             "the work limit inf isn't positive and finite",
         ),
-        (WORK_LIMIT, 0, "the conflict limit 0 isn't positive"),
-        (WORK_LIMIT, -1, "the conflict limit -1 isn't positive"),
+        (
+            WORK_LIMIT,
+            0,
+            WORKERS,
+            "the conflict limit 0 isn't positive",
+        ),
+        (
+            WORK_LIMIT,
+            -1,
+            WORKERS,
+            "the conflict limit -1 isn't positive",
+        ),
+        (
+            WORK_LIMIT,
+            CONFLICT_LIMIT,
+            0,
+            "the worker count 0 isn't positive",
+        ),
+        (
+            WORK_LIMIT,
+            CONFLICT_LIMIT,
+            -1,
+            "the worker count -1 isn't positive",
+        ),
     ] {
-        let limits = SolveLimits { work, conflicts };
+        let limits = SolveLimits {
+            work,
+            conflicts,
+            workers,
+        };
         assert_eq!(
             failed(minimized_at(&arrays, &[(0, 1)], &[], 20.0, limits)),
             words
@@ -423,6 +456,163 @@ fn limits_that_bound_no_solve_are_refused() {
         );
         assert_eq!(failed(narrow(&arrays.rows(), 20.0, limits)), words);
     }
+}
+
+#[test]
+fn multi_worker_solve_matches_single_worker_and_keeps_narrow_valid() {
+    // Columns 0, 1 are coordinates (x, y) and 2, 3 are binaries (b0, b1):
+    // b0 + b1 == 1, x >= 10 - 6*b0, y >= 10 - 6*b1 (so minimizing x + y
+    // gives 14 with either (4, 10, 1, 0) or (10, 4, 0, 1), and breaking ties
+    // on binaries [2, 3] then coordinates [0, 1] uniquely picks b0=0, b1=1,
+    // x=10, y=4). Multi-worker Solve must produce the exact same optima and
+    // point as single-worker Solve, and Narrow with workers > 1 must still
+    // stay single-worker so assumptions extract the minimal conflict.
+    let arrays = rows(
+        &[
+            (&[(2, 1), (3, 1)], Some(1), Some(1)),
+            (&[(0, 1), (2, 6)], Some(10), None),
+            (&[(1, 1), (3, 6)], Some(10), None),
+        ],
+        4,
+        2,
+    );
+    let parallel = SolveLimits {
+        workers: 4,
+        ..SolveLimits::DEFAULT
+    };
+    let one = solved_at(
+        &arrays,
+        &[&[(0, 1), (1, 1)]],
+        &[2, 3, 0, 1],
+        &[],
+        20.0,
+        SolveLimits::DEFAULT,
+    )
+    .unwrap();
+    let many = solved_at(
+        &arrays,
+        &[&[(0, 1), (1, 1)]],
+        &[2, 3, 0, 1],
+        &[],
+        20.0,
+        parallel,
+    )
+    .unwrap();
+    assert_eq!(one.outcome, Outcome::Optimal);
+    assert_eq!(many.outcome, Outcome::Optimal);
+    assert_eq!(many.optima, one.optima);
+    assert_eq!(many.point, one.point);
+    assert_eq!(many.point, [10, 4, 0, 1]);
+
+    // Minimize (empty objective and real objective) and Narrow stay valid
+    // under workers > 1.
+    let min_one = minimized_at(&arrays, &[(0, 1), (1, 1)], &[], 20.0, parallel).unwrap();
+    assert_eq!((min_one.outcome, min_one.objective), (Outcome::Optimal, 14));
+    let empty = minimized_at(&arrays, &[], &[], 20.0, parallel).unwrap();
+    assert_eq!(empty.outcome, Outcome::Optimal);
+
+    let conflict = narrow(&apart().rows(), 20.0, parallel).unwrap();
+    assert_eq!(conflict.outcome, Outcome::Infeasible);
+    assert_eq!(conflict.rows, [0, 1]);
+}
+
+#[test]
+fn multi_worker_solve_classifies_work_budget_and_conflict_limits() {
+    // 10 squares of size 10x10 packed into [0, 30) x [0, 30) with pairwise
+    // 4-way big-M non-overlap binaries (mirroring the lowering's 2D
+    // disjunctive rows): the LP relaxation is trivially feasible at (0, 0)
+    // with each binary at 0.25, while total area 1000 > 900 makes every
+    // integer assignment infeasible and forces branching on both 1 and 4
+    // workers.
+    let n = 10usize;
+    let size = 10i64;
+    let max_coord = 20i64;
+    let big_m = 1000i64;
+    let pairs = n * (n - 1) / 2;
+    let binaries = 4 * pairs;
+    let cols = 2 * n + binaries;
+    let mut spec = Vec::new();
+    for i in 0..n {
+        let x = (2 * i) as i32;
+        let y = (2 * i + 1) as i32;
+        spec.push((vec![(x, 1)], Some(0), Some(max_coord)));
+        spec.push((vec![(y, 1)], Some(0), Some(max_coord)));
+    }
+    let mut b = (2 * n) as i32;
+    for i in 0..n {
+        let xi = (2 * i) as i32;
+        let yi = (2 * i + 1) as i32;
+        for j in (i + 1)..n {
+            let xj = (2 * j) as i32;
+            let yj = (2 * j + 1) as i32;
+            let (bl, br, bb, ba) = (b, b + 1, b + 2, b + 3);
+            spec.push((vec![(bl, 1), (br, 1), (bb, 1), (ba, 1)], Some(1), None));
+            spec.push((
+                vec![(xj, 1), (xi, -1), (bl, -big_m)],
+                Some(size - big_m),
+                None,
+            ));
+            spec.push((
+                vec![(xi, 1), (xj, -1), (br, -big_m)],
+                Some(size - big_m),
+                None,
+            ));
+            spec.push((
+                vec![(yj, 1), (yi, -1), (bb, -big_m)],
+                Some(size - big_m),
+                None,
+            ));
+            spec.push((
+                vec![(yi, 1), (yj, -1), (ba, -big_m)],
+                Some(size - big_m),
+                None,
+            ));
+            b += 4;
+        }
+    }
+    let refs: Vec<Row<'_>> = spec
+        .iter()
+        .map(|(t, lo, hi)| (t.as_slice(), *lo, *hi))
+        .collect();
+    let arrays = rows(&refs, cols, binaries);
+    let obj: Vec<(i32, i64)> = (0..(2 * n)).map(|i| (i as i32, 1i64)).collect();
+
+    // 1. Tight work limit below budget with a small conflict cap: in
+    //    multi-worker mode OR-Tools enforces `max_number_of_conflicts` per
+    //    internal search while other portfolio subsolvers keep running until
+    //    `max_deterministic_time` expires. Classification compares elapsed
+    //    work against `limit.work`, so exhausting work reports `WorkLimit`
+    //    (not `ConflictLimit`) even when worker 0's conflicts reach the cap.
+    let work_tight = SolveLimits {
+        work: 0.05,
+        conflicts: 5,
+        workers: 4,
+    };
+    let res = solved_at(&arrays, &[&obj], &[], &[], 20.0, work_tight).unwrap();
+    assert_eq!(res.outcome, Outcome::WorkLimit, "{res:?}");
+    assert!(res.work >= work_tight.work, "{res:?}");
+
+    // 2. Tight budget below work limit with the same small conflict cap ->
+    //    `Budget` (not `ConflictLimit` or `WorkLimit`).
+    let budget_tight = SolveLimits {
+        work: WORK_LIMIT,
+        conflicts: 5,
+        workers: 4,
+    };
+    let res = solved_at(&arrays, &[&obj], &[], &[], 0.05, budget_tight).unwrap();
+    assert_eq!(res.outcome, Outcome::Budget, "{res:?}");
+    assert!(res.work >= 0.05, "{res:?}");
+
+    // 3. Single-worker tight conflict cap with ample work and budget (< work)
+    //    stops short of `limit.work` -> `ConflictLimit` (not `Budget`).
+    let conflict_tight = SolveLimits {
+        work: 10.0,
+        conflicts: 5,
+        workers: 1,
+    };
+    let res = solved_at(&arrays, &[&obj], &[], &[], 5.0, conflict_tight).unwrap();
+    assert_eq!(res.outcome, Outcome::ConflictLimit, "{res:?}");
+    assert!(res.work < 5.0, "{res:?}");
 }
 
 #[test]
@@ -917,6 +1107,7 @@ fn outcome_value(outcome: Outcome) -> i32 {
         Outcome::Unanchored => 2,
         Outcome::WorkLimit => 3,
         Outcome::Budget => 4,
+        Outcome::ConflictLimit => 5,
     }
 }
 

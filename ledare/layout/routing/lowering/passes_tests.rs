@@ -60,6 +60,7 @@ const RAISED: Limits = Limits {
     work: 20.0,
     conflicts: 5_000,
     budget: 30.0,
+    workers: 1,
 };
 
 /// The limits of each metric that `events` built, as its `model` event
@@ -75,6 +76,7 @@ fn models_held(events: &[trace::Event]) -> Vec<Limits> {
                     work: f64::from_bits(held.work),
                     conflicts: held.conflicts,
                     budget: f64::from_bits(held.budget),
+                    workers: if held.workers > 0 { held.workers } else { 1 },
                 })
             }
             _ => None,

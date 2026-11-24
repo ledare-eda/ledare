@@ -53,7 +53,26 @@ fn main() {
             .open(log)
             .expect("the arguments' log");
         let given: Vec<String> = std::env::args().skip(1).collect();
-        writeln!(file, "{}", given.join("\t")).expect("a line");
+        let line = format!("{}\n", given.join("\t"));
+        file.write_all(line.as_bytes()).expect("a line");
+    }
+    // Optional concurrency probe: record +<workers> on entry, pause briefly so
+    // concurrent draws overlap, and record -<workers> on exit (short single
+    // O_APPEND write_all calls are atomic on POSIX).
+    let active_workers = flags
+        .get("--workers")
+        .map(|w| w.parse::<i32>().expect("a worker count"))
+        .unwrap_or(1);
+    let overlap_log = std::env::var("FAKE_DRAW_OVERLAP").ok();
+    if let Some(log) = &overlap_log {
+        let mut file = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(log)
+            .expect("the overlap log");
+        file.write_all(format!("+{active_workers}\n").as_bytes())
+            .expect("entry");
+        std::thread::sleep(std::time::Duration::from_millis(40));
     }
     if let Ok(log) = std::env::var("FAKE_DRAW_LOG") {
         let mut file = std::fs::OpenOptions::new()
@@ -121,6 +140,11 @@ fn main() {
         (false, true) => 900_000,
         (false, false) => 1_000_000,
     };
+    let workers = flags
+        .get("--workers")
+        .map(|w| w.parse::<i32>().expect("a worker count"))
+        .filter(|&w| w > 1)
+        .unwrap_or(0);
     let limits = match flags.get("--limits") {
         Some(given) => {
             let parts: Vec<&str> = given.split(',').collect();
@@ -128,6 +152,7 @@ fn main() {
                 work: parts[0].parse().expect("a work limit"),
                 conflicts: parts[1].parse().expect("a conflict limit"),
                 budget: parts[2].parse().expect("a budget"),
+                workers,
                 ..Default::default()
             }
         }
@@ -135,6 +160,7 @@ fn main() {
             work: 10.0,
             conflicts: 100_000,
             budget: 110.0,
+            workers,
             ..Default::default()
         },
     };
@@ -206,4 +232,13 @@ fn main() {
         ..Default::default()
     };
     std::fs::write(output, report.encode_to_vec()).expect("the report");
+    if let Some(log) = &overlap_log {
+        let mut file = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(log)
+            .expect("the overlap log");
+        file.write_all(format!("-{active_workers}\n").as_bytes())
+            .expect("exit");
+    }
 }

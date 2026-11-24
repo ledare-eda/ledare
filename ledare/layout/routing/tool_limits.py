@@ -30,11 +30,14 @@ from ledare.layout.routing.lowering.rows import Object
 def flags(limits: Limits) -> list[str]:
     """The program's flags of ``limits``, each number as Python writes it,
     which the program reads back as it (lower.rs)."""
-    return [
+    found = [
         f"--work-limit={limits.work!r}",
         f"--conflict-limit={limits.conflicts}",
         f"--budget={limits.budget!r}",
     ]
+    if limits.workers != 1:
+        found.append(f"--workers={limits.workers}")
+    return found
 
 
 def result_at(

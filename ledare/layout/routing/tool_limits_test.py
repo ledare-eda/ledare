@@ -73,6 +73,32 @@ class ToolLimitsTest(unittest.TestCase):
         self.assertEqual(drawn, built)
         self.assertEqual(drawn, replace(built, limits=_RAISED))
 
+        # With workers > 1, `--workers` is handed to the program and named by
+        # the drawing, which still equals a build's.
+        parallel = replace(_RAISED, workers=4)
+        fixture_parallel = segment_cases.prepare(pdk, "transition")
+        with _flags() as given_parallel:
+            drawn_parallel = tool_limits.apply_lowering(
+                fixture_parallel.layout,
+                segment_cases.program("transition"),
+                fixture_parallel.pins,
+                fixture_parallel.objects,
+                limits=parallel,
+            )
+        self.assertEqual(
+            given_parallel,
+            [
+                [
+                    "--work-limit=20.0",
+                    "--conflict-limit=200000",
+                    "--budget=220.0",
+                    "--workers=4",
+                ]
+            ],
+        )
+        self.assertEqual(drawn_parallel.limits, parallel)
+        self.assertEqual(drawn_parallel, built)
+
     def test_a_failure_names_the_limits_that_it_met(self) -> None:
         # Three vias, two of them mirror images (segment_cases.three_vias),
         # whose solves are the metric's, the single-cut pass's first: at a

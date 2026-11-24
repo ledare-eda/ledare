@@ -3380,6 +3380,7 @@ edits a diagram only with `--apply`:
 bazel run //framework_tests:stick_search -- --block=<block> --output=<dir>
     [--for=<pdk>] [--allow-loss=<percent>] [--singles=none] [--apply]
     [--diagram=<path>] [--jobs=<count>] [--limits=<work>,<conflicts>,<budget>]
+    [--workers=<count>]
 ```
 
 It takes every declared variant of the block that its diagram is of, and the
@@ -3397,9 +3398,14 @@ block's checked-in diagram, or any copy that `--diagram` names:
    and the pass and the solve that met it, as the lowering's failure records
    them, as "needs raised limits at work=10 (the `decide` pass's solve of the
    wire length)": at the build's it needs raised limits, at `--limits` higher
-   ones still. Only the freed draws take `--limits`: every strict draw below, of
-   a candidate, a combination or the proposal, runs at the build's, as a build
-   draws the text, so that no proposal lowers only at raised limits.
+   ones still. `--workers=<count>` sets the CP-SAT worker count for the freed
+   draws' branching solves (the lowering's `--workers`, at most `--jobs`); when
+   left out, every-track (`*`) frees use up to 4 workers within `--jobs` and
+   per-channel frees use 1, with active draws scheduled so their combined worker
+   slots stay within `--jobs`. Only the freed draws take `--limits` and
+   `--workers`: every strict draw below, of a candidate, a combination or the
+   proposal, runs at the build's limits on 1 worker, as a build draws the text,
+   so that no proposal lowers only at raised limits.
 3. It writes each freed solve back as track edits: a track whose wires stand on
    both sides of another of its list split, the tracks of each list ordered by
    their heights, and neighbours at overlapping heights whose wires don't pass

@@ -40,6 +40,10 @@ message SearchReport {
   // The limits that the freed draws were given (`--limits`); unset where
   // they ran at the build's. No strict draw is given any.
   Limits freed_limits = 11;
+  // The CP-SAT worker count explicitly requested for freed draws (`--workers`);
+  // unset where omitted (every-track frees then auto-use up to 4 workers
+  // within `--jobs`, per-channel frees 1). No strict draw is given any.
+  optional int32 freed_workers = 12;
 }
 
 // A draw's result in a variant.

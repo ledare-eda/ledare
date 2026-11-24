@@ -428,9 +428,10 @@ binary_proto(
 native_test(
     name = "cpsat_rust_test",
     size = "small",
-    # One thread, as every test uses one CPU unless it declares more
-    # (decisions/netlists_and_simulation.md).
+    # Test cases run serially (--test-threads=1); multi-worker solver cases use
+    # up to 4 CP-SAT workers, so reserve 4 CPUs (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
+    tags = ["cpu:4"],
     test = ":cpsat_rust_unit_test",
 )
 
@@ -1143,9 +1144,11 @@ rust_test(
 native_test(
     name = "replay_rust_test",
     size = "small",
-    # One thread, as every test uses one CPU unless it declares more
+    # Test cases run serially (--test-threads=1); the parallel trace replay
+    # case runs 2 CP-SAT workers, so reserve 2 CPUs
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
+    tags = ["cpu:2"],
     test = ":replay_rust_unit_test",
 )
 

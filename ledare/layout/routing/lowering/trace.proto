@@ -239,12 +239,13 @@ message Model {
 
 // A metric's limits (the crate `metric`'s `Limits`): the bits of the
 // deterministic time that one solve may take, the conflicts that one solve
-// may take, and the bits of the deterministic time that its solves may take
-// in all.
+// may take, the bits of the deterministic time that its solves may take in
+// all, and the CP-SAT workers for branching solves (unset or 1 means 1).
 message Limits {
   fixed64 work = 1;
   int64 conflicts = 2;
   fixed64 budget = 3;
+  int32 workers = 4;
 }
 
 message Determined {

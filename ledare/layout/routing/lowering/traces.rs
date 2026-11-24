@@ -262,6 +262,7 @@ pub fn outcome_name(outcome: cpsat::Outcome) -> &'static str {
         cpsat::Outcome::Unanchored => "UNANCHORED",
         cpsat::Outcome::WorkLimit => "WORK_LIMIT",
         cpsat::Outcome::Budget => "BUDGET",
+        cpsat::Outcome::ConflictLimit => "CONFLICT_LIMIT",
     }
 }
 
@@ -320,12 +321,17 @@ pub fn model(model: &Model<'_>) -> trace::Event {
 }
 
 /// A metric's limits as the trace holds them: the bits of each solve's work
-/// limit and of the budget, and the conflicts.
+/// limit and of the budget, the conflicts, and the workers (0 where 1).
 pub fn limits(limits: &Limits) -> trace::Limits {
     trace::Limits {
         work: limits.work.to_bits(),
         conflicts: limits.conflicts,
         budget: limits.budget.to_bits(),
+        workers: if limits.workers > 1 {
+            limits.workers
+        } else {
+            0
+        },
         ..Default::default()
     }
 }

@@ -473,11 +473,13 @@ fn a_raised_budget_lets_a_metric_solve_past_a_builds() {
 #[test]
 fn each_call_hands_its_solver_the_metrics_limits_and_names_the_one_met() {
     // At limits of 20 units and 5,000 conflicts a solve and a budget of 30,
-    // none a build's, each call of the solver is given 20 and 5,000; a solve
-    // that the solver answers as stopped met its conflict limit where it
-    // took 5,000 conflicts, as CP-SAT stops at them, else its work limit,
-    // each at its value; and one answered as the budget's met the budget,
-    // at 30. Each call names what it solved, a minimum, a point within half
+    // none a build's, each call of the solver is given 20 and 5,000; each
+    // stop reason comes directly from cpsat::Outcome (`WorkLimit`,
+    // `ConflictLimit`, `Budget`) rather than comparing the raw cumulative
+    // conflict counter against the cap, so `WorkLimit` and `Budget` still
+    // name work/budget even if cumulative conflicts exceed 5,000, and
+    // `ConflictLimit` names conflicts even if worker 0 reports fewer than
+    // 5,000. Each call names what it solved, a minimum, a point within half
     // the box and a solve's tie-break, but where the budget ran out, which
     // no one solve meets alone; and what the calls spent so far, each
     // stopped call's own 1 unit among them (the solve's none), so that the
@@ -486,12 +488,13 @@ fn each_call_hands_its_solver_the_metrics_limits_and_names_the_one_met() {
         work: 20.0,
         conflicts: 5_000,
         budget: 30.0,
+        workers: 4,
     };
     let rows = vec![Row::new(&[("a", 1)], 0, Some(0), "a at 0")];
     for (outcome, taken, limit) in [
-        (cpsat::Outcome::WorkLimit, 4_999, Limit::Work(20.0)),
-        (cpsat::Outcome::WorkLimit, 5_000, Limit::Conflicts(5_000)),
-        (cpsat::Outcome::Budget, 0, Limit::Budget(30.0)),
+        (cpsat::Outcome::WorkLimit, 9_999, Limit::Work(20.0)),
+        (cpsat::Outcome::ConflictLimit, 2, Limit::Conflicts(5_000)),
+        (cpsat::Outcome::Budget, 9_999, Limit::Budget(30.0)),
     ] {
         let what = |what: &str| {
             if matches!(limit, Limit::Budget(_)) {
@@ -1530,9 +1533,9 @@ fn a_conflict_of_binaries_chooses_and_sums_nothing() {
 
 #[test]
 fn narrowing_reports_budget_limits_solver_faults_and_unexpected_feasibility() {
-    // A narrowing stopped by its work limit names it, and one whose stopped
-    // solve took as many conflicts as the metric's conflict limit, 5,000 and
-    // not a build's 100,000, as CP-SAT stops at them, names that.
+    // A narrowing stopped by its work limit, conflict limit, or budget names
+    // the stop reason carried in `cpsat::Outcome` directly, independent of
+    // the raw cumulative conflict count.
     let rows = vec![
         Row::new(&[("a", 1)], 5, None, "a past 5"),
         Row::new(&[("a", -1)], -2, None, "a at most 2"),
@@ -1540,17 +1543,17 @@ fn narrowing_reports_budget_limits_solver_faults_and_unexpected_feasibility() {
     for (outcome, conflicts, stopped) in [
         (
             cpsat::Outcome::Budget,
-            0,
+            9_999,
             "the metric solve's budget ran out",
         ),
         (
             cpsat::Outcome::WorkLimit,
-            4_999,
+            9_999,
             "the solver stopped at its work limit",
         ),
         (
-            cpsat::Outcome::WorkLimit,
-            5_000,
+            cpsat::Outcome::ConflictLimit,
+            2,
             "the solver stopped at its conflict limit",
         ),
     ] {

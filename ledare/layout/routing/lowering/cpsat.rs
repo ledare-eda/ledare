@@ -27,22 +27,29 @@ pub const WORK_LIMIT: f64 = 10.0;
 /// The most conflicts that one solve may take, a build's (`kConflictLimit`).
 pub const CONFLICT_LIMIT: i64 = 100_000;
 
+/// The CP-SAT workers of a build's solve (`kWorkers`).
+pub const WORKERS: i32 = 1;
+
 /// The most that one solve of a call may take (cpsat.h's `SolveLimits`):
-/// deterministic time, in CP-SAT's units, positive and finite, and
-/// conflicts, positive, which the C++ checks. A build's are the defaults
-/// ([`SolveLimits::DEFAULT`]); a tool that a designer runs may give others,
-/// through the lowering's program (lower.rs's flags).
+/// deterministic time, in CP-SAT's units, positive and finite, conflicts,
+/// positive, and CP-SAT workers, positive (used for [`solve`]'s lead
+/// objectives and binary tie runs with open binaries), which the C++ checks.
+/// A build's are the defaults ([`SolveLimits::DEFAULT`]); a tool that a
+/// designer runs may give others, through the lowering's program (lower.rs's
+/// flags).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SolveLimits {
     pub work: f64,
     pub conflicts: i64,
+    pub workers: i32,
 }
 
 impl SolveLimits {
-    /// A build's: [`WORK_LIMIT`] and [`CONFLICT_LIMIT`].
+    /// A build's: [`WORK_LIMIT`], [`CONFLICT_LIMIT`] and [`WORKERS`].
     pub const DEFAULT: SolveLimits = SolveLimits {
         work: WORK_LIMIT,
         conflicts: CONFLICT_LIMIT,
+        workers: WORKERS,
     };
 }
 
@@ -102,11 +109,14 @@ pub enum Outcome {
     Infeasible,
     /// A solve's result lies beyond half the box: nothing anchors it.
     Unanchored,
-    /// A solve reached its [`SolveLimits`]' work or conflicts before it
+    /// A solve reached its [`SolveLimits`]' deterministic time before it
     /// proved either.
     WorkLimit,
     /// The budget ran out before or during a solve.
     Budget,
+    /// A solve stopped short of its deterministic-time limit at its
+    /// [`SolveLimits`]' conflict cap.
+    ConflictLimit,
 }
 
 /// What [`minimize`] found (cpsat.h's `Solution`): where optimal, the
@@ -268,15 +278,16 @@ pub fn solve_parameters_of(
         1 => Ok(Some(SolveLimits {
             work: found.work,
             conflicts: found.conflicts,
+            workers: found.workers,
         })),
         _ => Err(Fault::Raised("the solver's C++ raised an exception".into())),
     }
 }
 
 /// cpsat.h's constants as the C++ holds them, which [`BOX`], [`NO_LOWER`],
-/// [`NO_UPPER`], [`WORK_LIMIT`] and [`CONFLICT_LIMIT`] copy, for the tests
-/// that hold the copies to them.
-pub fn native_constants() -> (i64, i64, i64, f64, i64) {
+/// [`NO_UPPER`], [`WORK_LIMIT`], [`CONFLICT_LIMIT`] and [`WORKERS`] copy,
+/// for the tests that hold the copies to them.
+pub fn native_constants() -> (i64, i64, i64, f64, i64, i32) {
     // SAFETY: the call reads and writes nothing of the caller's.
     let found = unsafe { ffi::LedareCpsatConstantsOf() };
     (
@@ -285,6 +296,7 @@ pub fn native_constants() -> (i64, i64, i64, f64, i64) {
         found.no_upper,
         found.work_limit,
         found.conflict_limit,
+        found.workers,
     )
 }
 
@@ -319,6 +331,7 @@ impl Owned {
             2 => Outcome::Unanchored,
             3 => Outcome::WorkLimit,
             4 => Outcome::Budget,
+            5 => Outcome::ConflictLimit,
             other => panic!("cpsat.h has no outcome {other}"),
         }
     }
@@ -439,6 +452,7 @@ mod ffi {
     pub struct SolveLimits {
         pub work: f64,
         pub conflicts: i64,
+        pub workers: i32,
     }
 
     impl SolveLimits {
@@ -446,6 +460,7 @@ mod ffi {
             SolveLimits {
                 work: limits.work,
                 conflicts: limits.conflicts,
+                workers: limits.workers,
             }
         }
     }
@@ -457,6 +472,7 @@ mod ffi {
         pub no_upper: i64,
         pub work_limit: f64,
         pub conflict_limit: i64,
+        pub workers: i32,
     }
 
     #[repr(C)]

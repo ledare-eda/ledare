@@ -5,7 +5,7 @@
 //!
 //!     bazel run //ledare/layout/routing/lowering:lower -- \
 //!         [--trace=<dir>] [--work-limit=<units>] [--conflict-limit=<n>] \
-//!         [--budget=<units>] <request> <result>
+//!         [--budget=<units>] [--workers=<n>] <request> <result>
 //!
 //! Each is a binary protobuf file, its path relative to where `bazel run`
 //! was invoked, or `-` for stdin or stdout. It is the lowering's interface
@@ -21,9 +21,10 @@
 //! decisions/routing.md, "Budget the metric solve's work in
 //! CP-SAT's deterministic time and its conflicts, ..."): the deterministic
 //! time, in CP-SAT's units, that one solve may take (`--work-limit`), the
-//! conflicts that one solve may take (`--conflict-limit`) and the
+//! conflicts that one solve may take (`--conflict-limit`), the
 //! deterministic time that a metric's solves may take in all (`--budget`),
-//! each a build's where the flag is left out. They are flags, never a field
+//! and the CP-SAT workers for branching solves (`--workers`), each a
+//! build's where the flag is left out. They are flags, never a field
 //! of the request, so that no build raises them: the caller's side gives
 //! them only in routing/tool_limits.py, a Bazel target that only a tool
 //! that a designer runs may depend on. Every result
@@ -84,12 +85,12 @@ const IO: u8 = 4;
 
 const USAGE_LINES: &str = "\
 usage: lower [-h] [--trace TRACE] [--work-limit UNITS]
-             [--conflict-limit CONFLICTS] [--budget UNITS]
+             [--conflict-limit CONFLICTS] [--budget UNITS] [--workers WORKERS]
              request result";
 
 const HELP: &str = "\
 usage: lower [-h] [--trace TRACE] [--work-limit UNITS]
-             [--conflict-limit CONFLICTS] [--budget UNITS]
+             [--conflict-limit CONFLICTS] [--budget UNITS] [--workers WORKERS]
              request result
 
 Lower a LoweringRequest's file into its Result's (lower.rs).
@@ -108,6 +109,8 @@ options:
                         100000)
   --budget UNITS        the deterministic time, in CP-SAT's units, that a
                         metric's solves may take in all (a build's: 110)
+  --workers WORKERS     the CP-SAT workers for branching metric solves
+                        (a build's: 1)
 ";
 
 /// What the command line asks for.
@@ -125,7 +128,13 @@ enum Asked {
 }
 
 /// The options that take a value.
-const VALUED: [&str; 4] = ["--trace", "--work-limit", "--conflict-limit", "--budget"];
+const VALUED: [&str; 5] = [
+    "--trace",
+    "--work-limit",
+    "--conflict-limit",
+    "--budget",
+    "--workers",
+];
 
 /// The command line `argv`, in its documented forms (lowering.md,
 /// "Lowering a request"): two paths, `-` among them, and the options that
@@ -171,7 +180,8 @@ fn asked(argv: &[OsString]) -> Asked {
             }
             "--work-limit" => units(name, value).map(|v| limits.work = v),
             "--conflict-limit" => conflicts(name, value).map(|v| limits.conflicts = v),
-            _ => units(name, value).map(|v| limits.budget = v),
+            "--budget" => units(name, value).map(|v| limits.budget = v),
+            _ => workers(name, value).map(|v| limits.workers = v),
         };
         if let Err(why) = read {
             return Asked::Wrong(why);
@@ -243,6 +253,20 @@ fn conflicts(name: &str, value: &OsStr) -> Result<i64, String> {
             "argument {name}: {} is not a whole number from 1 to {}",
             python_format::repr(&shown(value)),
             i64::MAX
+        )),
+    }
+}
+
+/// The option `name`'s `value` as a CP-SAT worker count: a whole number
+/// from 1 to 2^31 - 1, which CP-SAT's parameter holds; or the words that
+/// refuse it.
+fn workers(name: &str, value: &OsStr) -> Result<i32, String> {
+    match value.to_str().and_then(|v| v.parse::<i32>().ok()) {
+        Some(workers) if workers > 0 => Ok(workers),
+        _ => Err(format!(
+            "argument {name}: {} is not a whole number from 1 to {}",
+            python_format::repr(&shown(value)),
+            i32::MAX
         )),
     }
 }
@@ -394,6 +418,7 @@ fn lowered(
             limits.work,
             limits.conflicts,
             limits.budget,
+            limits.workers,
         )),
         ..Default::default()
     })

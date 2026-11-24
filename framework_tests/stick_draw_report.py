@@ -17,12 +17,14 @@ noncanonical text is the build's, at `layout`'s lines. A diagram whose
 layout calls subcells is refused there, as the report draws none. The cell
 is finished; with `--check`, DRC and LVS check it too.
 The limits are the build's, the lowering's own and the harness's CPU
-deadline (`LOWERING_CPU`), but where `--limits` gives the lowering's.
+deadline (`LOWERING_CPU`), but where `--limits` or `--workers` gives the
+lowering's (both opt-in overrides on this standalone tool; `stick_search`
+passes them to freed draws alone, and builds pass neither).
 
     bazel run //framework_tests:stick_draw_report -- --block=strongarm \\
         --variant=strongarm --pdk=gf180mcuD --diagram=PATH [--check] \\
         [--output=report.txtpb] [--free=TRACK,...|*] \\
-        [--limits=WORK,CONFLICTS,BUDGET]
+        [--limits=WORK,CONFLICTS,BUDGET] [--workers=N]
 
 `--check` takes `--magic` and `--netgen`, their rlocation paths, which the
 BUILD file's `args` give under `bazel run`.
@@ -52,6 +54,7 @@ import argparse
 import hashlib
 import math
 import os
+import re
 import sys
 import tempfile
 from collections.abc import Callable, Mapping, Sequence
@@ -235,6 +238,18 @@ def limits(given: str) -> Limits:
     return Limits(found[0], int(conflicts), found[1])
 
 
+def workers(given: str) -> int:
+    """The CP-SAT worker count that `--workers` gives: a whole number from
+    1 to 2^31 - 1 (ASCII digits with optional leading `+`, matching
+    `lower`'s Rust `i32` parser); an `argparse.ArgumentTypeError` that says
+    what isn't."""
+    if not (re.fullmatch(r"\+?[0-9]+", given) and 0 < int(given) < 2**31):
+        raise argparse.ArgumentTypeError(
+            f"{given!r} is not a whole number from 1 to {2**31 - 1}"
+        )
+    return int(given)
+
+
 def solved_at(outcome: stick_layouts.Outcome) -> Limits | None:
     """The limits that `outcome`'s lowering solved at, as its result named
     them: of what it drew (`DrawnGraph.limits`), or of the failure that it
@@ -367,11 +382,12 @@ def report(
     _freed(found, free)
     limits = solved_at(outcome)
     if limits is not None:
-        found.limits.CopyFrom(
-            pb.Limits(
-                work=limits.work, conflicts=limits.conflicts, budget=limits.budget
-            )
+        recorded = pb.Limits(
+            work=limits.work, conflicts=limits.conflicts, budget=limits.budget
         )
+        if limits.workers > 1:
+            recorded.workers = limits.workers
+        found.limits.CopyFrom(recorded)
     found.outcome.passed = outcome.stage is None
     if "drc" in outcome.times:
         found.outcome.drc = pb.FAILED if outcome.stage == "drc" else pb.PASSED
@@ -501,6 +517,7 @@ def draw(
     tools: tuple[Path, Path] | None = None,
     free: str | None = None,
     limits: Limits | None = None,
+    workers: int | None = None,
 ) -> pb.DrawReport:
     """The draw report of `block`'s variant `name` on `pdk`, drawn from the
     diagram at `path`; `find` gives a file's path of its path in the main
@@ -508,9 +525,9 @@ def draw(
     `tools`, magic and netgen, are given. Where `free` is given, the
     tracks that it names, or all for `*`, are freed of their orders
     against each other (`stick_expand`'s `--free`), the search's own mode,
-    which the report records. Where `limits` are given, the lowering's
-    solves are held to them rather than to a build's; the report records
-    those that it solved at, either.
+    which the report records. Where `limits` or `workers` (> 1) are given,
+    the lowering's solves are held to them rather than to a build's; the
+    report records those that it solved at, either.
 
     It draws from a copy of the diagram named as the block's own,
     `<block>.stk`, so that what the report says of it, as the diagnostics'
@@ -518,6 +535,11 @@ def draw(
     does, from that copy's derived source (`_declarations`), so that what it
     says of a copy with a note, or a text that the formatter would change,
     is what the build says, at the lines of `layout`."""
+    if workers is not None:
+        if limits is not None:
+            limits = replace(limits, workers=workers)
+        elif workers != 1:
+            limits = Limits(10.0, 100_000, 110.0, workers=workers)
     text = path.read_text()
     # The block's parameters message, by its full name, as its schema types
     # the diagram's formulas.
@@ -588,8 +610,10 @@ def main(argv: Sequence[str]) -> int:
     parser.add_argument("--check", action="store_true")
     # The search's own mode: the tracks, by their labels, or `*`.
     parser.add_argument("--free")
-    # The search's too: the lowering's limits, WORK,CONFLICTS,BUDGET.
+    # The search's too: the lowering's limits, WORK,CONFLICTS,BUDGET, and
+    # CP-SAT workers for branching solves.
     parser.add_argument("--limits", type=limits)
+    parser.add_argument("--workers", type=workers)
     # Magic's and netgen's rlocation paths, which the BUILD file gives.
     parser.add_argument("--magic")
     parser.add_argument("--netgen")
@@ -626,6 +650,7 @@ def main(argv: Sequence[str]) -> int:
         tools=tools,
         free=args.free,
         limits=args.limits,
+        workers=args.workers,
     )
     if args.output is None:
         sys.stdout.write(text_of(found))
