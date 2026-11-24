@@ -290,6 +290,7 @@ pub fn check_pairs_among(
                 Native::Resistors(_)
                     | Native::Capacitors(_)
                     | Native::CapacitorUnits(_)
+                    | Native::Diodes(_)
                     | Native::Instances(_)
             )
         })
@@ -413,6 +414,7 @@ pub fn check_pairs_among(
             Native::Resistors(r) => r.names(),
             Native::Capacitors(c) => c.names.clone(),
             Native::CapacitorUnits(u) => u.names(),
+            Native::Diodes(d) => d.names.clone(),
             Native::Instances(i) => i
                 .names()
                 .into_iter()
@@ -456,6 +458,8 @@ pub fn check_pairs_among(
             } else if matches!(listed[k], Native::Capacitors(_)) {
                 "a row of a capacitor has no axis: draw paired capacitors with Layout.capacitor"
                     .to_string()
+            } else if matches!(listed[k], Native::Diodes(_)) {
+                "a row of a diode has no axis: draw paired diodes with Layout.diode".to_string()
             } else {
                 format!("{device} is in no row with an axis")
             };

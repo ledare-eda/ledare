@@ -92,14 +92,21 @@ class Device:
     # the nets' resistor networks ("M1.d.t2").
     nodes: tuple[str, ...] = ()
 
-    def key(self, mosfets: frozenset[str]) -> tuple[object, ...]:
+    def key(
+        self, mosfets: frozenset[str], diodes: frozenset[str] = frozenset()
+    ) -> tuple[object, ...]:
         """What the device is, by its cell and the nets of its terminals:
         for a MOSFET, whose source and drain can be either way round, its
-        gate, bulk and the two of them; for other devices, their two ends
-        either way round and the rest in order."""
+        gate, bulk and the two of them; for a diode, of a cell of `diodes`,
+        its anode and its cathode in order, as a diode the other way round
+        is another circuit (`devices.KINDS`' `ends`, none of a diode's); for
+        other devices, their two ends either way round and the rest in
+        order."""
         if self.cell in mosfets and len(self.nets) == 4:
             d, g, s, b = self.nets
             return (self.cell, g, b, frozenset((d, s)))
+        if self.cell in diodes:
+            return (self.cell, *self.nets)
         # A resistor's or capacitor's ends, either way round, and its body.
         return (self.cell, frozenset(self.nets[:2]), *self.nets[2:])
 
@@ -220,13 +227,25 @@ def mosfet_cells(package: circuit_pb2.Package) -> frozenset[str]:
     )
 
 
+def diode_cells(package: circuit_pb2.Package) -> frozenset[str]:
+    """The cells of the diodes in `package`, whose terminals `Device.key`
+    takes in order."""
+    return frozenset(
+        device.pdk_diode.cell
+        for module in package.modules
+        if module.WhichOneof("body") == "netlist"
+        for device in module.netlist.devices
+        if device.WhichOneof("kind") == "pdk_diode"
+    )
+
+
 def _by_key(package: circuit_pb2.Package) -> dict[tuple[object, ...], list[Device]]:
     """The schematic devices of `package`, by what they are (`Device.key`).
     Devices in parallel are one key."""
-    mosfets = mosfet_cells(package)
+    mosfets, diodes = mosfet_cells(package), diode_cells(package)
     devices: dict[tuple[object, ...], list[Device]] = {}
     for device in schematic_devices(package):
-        devices.setdefault(device.key(mosfets), []).append(device)
+        devices.setdefault(device.key(mosfets, diodes), []).append(device)
     return devices
 
 
@@ -249,12 +268,12 @@ def matched(
     (A schematic device with multipliers is several devices of the netlist,
     and devices in parallel can't be told apart.) `cells` are as for
     `check`."""
-    mosfets = mosfet_cells(package)
+    mosfets, diodes = mosfet_cells(package), diode_cells(package)
     schematic = _by_key(package)
     return [
-        (device, schematic[device.key(mosfets)])
+        (device, schematic[device.key(mosfets, diodes)])
         for device in _extracted(spice, flat_nets(package), cells)
-        if device.key(mosfets) in schematic
+        if device.key(mosfets, diodes) in schematic
     ]
 
 
@@ -272,19 +291,19 @@ def check(
     device and each dummy is in it. `cells` maps the cells Magic extracts
     devices as to the schematic's, where they differ
     (`CapacitorClass.extracted_cell` in pdk.proto)."""
-    mosfets = mosfet_cells(package)
+    mosfets, diodes = mosfet_cells(package), diode_cells(package)
     expected = _by_key(package)
     # A dummy is of the cell of the device beside it, one of the package's
     # MOSFETs'.
     drawn: dict[tuple[object, ...], list[Device]] = {}
     for device in dummy_devices(package, dummies or {}):
-        drawn.setdefault(device.key(mosfets), []).append(device)
+        drawn.setdefault(device.key(mosfets, diodes), []).append(device)
     nets = flat_nets(package)
     extracted = _extracted(spice, nets, cells)
     problems: list[str] = []
     for device in extracted:
         unknown = sorted(set(device.nets) - nets)
-        key = device.key(mosfets)
+        key = device.key(mosfets, diodes)
         if unknown:
             problems.append(
                 f"{device.name} ({device.describe()}) is on "
@@ -297,7 +316,7 @@ def check(
                 f"{device.name} ({device.describe()}) is no {what}: a label names "
                 "the wrong net"
             )
-    found = {device.key(mosfets) for device in extracted}
+    found = {device.key(mosfets, diodes) for device in extracted}
     for key, group in [*expected.items(), *drawn.items()]:
         if key not in found:
             problems += [

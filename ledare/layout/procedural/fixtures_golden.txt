@@ -982,6 +982,94 @@ depth.stk.star:9:5: called here
     _chain(100)
     ^^^^^^^^^^^
 
+== diodes_no_diode.stk.star on gf180mcuD
+diodes_no_diode.stk.star:5:5: diodes_no_diode.stk.star:5: diodes('R0', name='guard'): R0 is no diode of the schematic
+    place_rows([diodes("guard", "R0")])
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== diodes_no_diode.stk.star on sky130A
+diodes_no_diode.stk.star:5:5: diodes_no_diode.stk.star:5: diodes('R0', name='guard'): R0 is no diode of the schematic
+    place_rows([diodes("guard", "R0")])
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== diodes_rows.stk.star on gf180mcuD
+declarations:
+  frame ""
+    diodes('D0', name='guard') at diodes_rows.stk.star:6
+rows' statements:
+rows:
+  row "guard" offset 0 envelope -730 -1000 730 1230
+pins:
+  guard.D0.c bias on m1 at -405 150 405 850
+  guard.rail vss on m1 at -500 -850 500 -470
+nodes:
+  pin guard.D0.c source guard.D0.c native_area off
+  via bias_up m1 to m3 at guard.D0.c
+  boundary bias_edge on m3 side TOP
+  pin guard_pin source guard.rail native_area off
+segments:
+  bias_rise on m3: bias_up up to bias_edge
+accesses:
+exports:
+  bias at bias_rise
+  vss at guard_pin
+provenance:
+  guard.D0.c: diodes_rows.stk.star:8:17: one of the terminals of `guard` on "bias"
+  bias_up: diodes_rows.stk.star:9:10: the via `bias_up`, m1 to m3, at `guard.D0.c`
+  bias_edge: diodes_rows.stk.star:13:9: the boundary `bias_edge` on m3, at the cell's top edge
+  guard_pin: diodes_rows.stk.star:18:19: the terminal `guard_pin`, at the rows' pin `guard.rail`
+  bias_rise: diodes_rows.stk.star:10:12: the segment `bias_rise` on m3, from `bias_up` up to `bias_edge`
+  row.guard: diodes_rows.stk.star:6:17: the bound of the row `guard`, as the rows place it
+
+== diodes_rows.stk.star on sky130A
+declarations:
+  frame ""
+    diodes('D0', name='guard') at diodes_rows.stk.star:6
+rows' statements:
+rows:
+  row "guard" offset 0 envelope -1065 -565 1065 1565
+pins:
+  guard.D0.c bias on m1 at -505 205 505 795
+  guard.rail vss on m1 at -940 -515 940 -195
+nodes:
+  pin guard.D0.c source guard.D0.c native_area off
+  via bias_up m1 to m3 at guard.D0.c
+  boundary bias_edge on m3 side TOP
+  pin guard_pin source guard.rail native_area off
+segments:
+  bias_rise on m3: bias_up up to bias_edge
+accesses:
+exports:
+  bias at bias_rise
+  vss at guard_pin
+provenance:
+  guard.D0.c: diodes_rows.stk.star:8:17: one of the terminals of `guard` on "bias"
+  bias_up: diodes_rows.stk.star:9:10: the via `bias_up`, m1 to m3, at `guard.D0.c`
+  bias_edge: diodes_rows.stk.star:13:9: the boundary `bias_edge` on m3, at the cell's top edge
+  guard_pin: diodes_rows.stk.star:18:19: the terminal `guard_pin`, at the rows' pin `guard.rail`
+  bias_rise: diodes_rows.stk.star:10:12: the segment `bias_rise` on m3, from `bias_up` up to `bias_edge`
+  row.guard: diodes_rows.stk.star:6:17: the bound of the row `guard`, as the rows place it
+
+== diodes_turned.stk.star on gf180mcuD
+diodes_turned.stk.star:5:5: `diodes` takes no `turned`: it takes no keywords
+    diodes("guard", "D0", turned = ["D0"])
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== diodes_turned.stk.star on sky130A
+diodes_turned.stk.star:5:5: `diodes` takes no `turned`: it takes no keywords
+    diodes("guard", "D0", turned = ["D0"])
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== diodes_two.stk.star on gf180mcuD
+diodes_two.stk.star:4:5: diodes('D0 D1', name='guard'): it names 2 diodes; a row draws one diode, with its own tap, as Layout.diode does: put each in a row of its own
+    diodes("guard", "D0 D1")
+    ^^^^^^^^^^^^^^^^^^^^^^^^
+
+== diodes_two.stk.star on sky130A
+diodes_two.stk.star:4:5: diodes('D0 D1', name='guard'): it names 2 diodes; a row draws one diode, with its own tap, as Layout.diode does: put each in a row of its own
+    diodes("guard", "D0 D1")
+    ^^^^^^^^^^^^^^^^^^^^^^^^
+
 == each_pdk_routing.stk.star on gf180mcuD
 declarations:
   frame ""
@@ -3811,12 +3899,12 @@ row_pattern_refused.stk.star:5:5: row("M1 | M2 M0", sd="up"): it names 1 device 
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == rows_empty.stk.star
-rows_empty.stk.star:4:5: `rows` holds no row: a list of rows, each of `row(...)`, `rail(...)`, `resistors(...)`, `capacitors(...)`, `capacitor_units(...)` or `cells(...)`, one or more
+rows_empty.stk.star:4:5: `rows` holds no row: a list of rows, each of `row(...)`, `rail(...)`, `resistors(...)`, `capacitors(...)`, `capacitor_units(...)`, `diodes(...)` or `cells(...)`, one or more
     place_rows([])
     ^^^^^^^^^^^^^^
 
 == rows_holds_other.stk.star
-rows_holds_other.stk.star:4:5: `rows` holds a str: a list of rows, each of `row(...)`, `rail(...)`, `resistors(...)`, `capacitors(...)`, `capacitor_units(...)` or `cells(...)`
+rows_holds_other.stk.star:4:5: `rows` holds a str: a list of rows, each of `row(...)`, `rail(...)`, `resistors(...)`, `capacitors(...)`, `capacitor_units(...)`, `diodes(...)` or `cells(...)`
     place_rows(["pair"])
     ^^^^^^^^^^^^^^^^^^^^
 
@@ -3826,7 +3914,7 @@ rows_holds_twice.stk.star:5:5: `rows` holds the row `pair` twice
     ^^^^^^^^^^^^^^^^^^^^^^^^
 
 == rows_not_a_list.stk.star
-rows_not_a_list.stk.star:4:5: `rows` is a row: a list of rows, each of `row(...)`, `rail(...)`, `resistors(...)`, `capacitors(...)`, `capacitor_units(...)` or `cells(...)`
+rows_not_a_list.stk.star:4:5: `rows` is a row: a list of rows, each of `row(...)`, `rail(...)`, `resistors(...)`, `capacitors(...)`, `capacitor_units(...)`, `diodes(...)` or `cells(...)`
     place_rows(row("pair", "M1 M2", sd = "up"))
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 

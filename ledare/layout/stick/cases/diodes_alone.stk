@@ -1,0 +1,20 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(guard, body),
+                g_pin := column("g", over = contact_set(guard, "g"), to = "top", pin = True),
+                right_end(guard, body),
+            ],
+            rows = [
+                guard := diodes("D1", body := rail("vss", pin = True)),
+            ],
+            straps = [
+                strap("g", [contacts(guard, "g"), g_pin]),
+            ],
+            symmetry = [
+                mirror_x(columns = {g_pin: g_pin}),
+            ],
+        ),
+    ],
+)

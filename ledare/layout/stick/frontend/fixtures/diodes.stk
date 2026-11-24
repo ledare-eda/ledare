@@ -1,0 +1,20 @@
+two = p().doubled
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(guard, guard_body, well, well_body),
+                g := column("g", over = contact_set(guard, "g"), to = "top", pin = True),
+                right_end(guard, guard_body, well, well_body),
+            ],
+            rows = [
+                guard := diodes("D1", guard_body := rail("vss", pin = True)),
+                well := diodes("D2", well_body := rail("w", to = "right", pin = True), when = two),
+            ],
+            straps = [
+                strap("g", [contacts(guard, "g"), g]),
+            ],
+        ),
+    ],
+)

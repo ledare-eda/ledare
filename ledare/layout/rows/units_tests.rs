@@ -110,6 +110,7 @@ fn placed_among(
         grounds: &["vss".to_string()].into(),
         resistors: &BTreeMap::new(),
         capacitors: &found,
+        diodes: &BTreeMap::new(),
         children: Children {
             instances,
             cells,

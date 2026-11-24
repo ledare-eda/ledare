@@ -176,6 +176,7 @@ comes first, as Starlark can't see the name of the variable that holds it:
 | `resistors` | the row's name, its pattern | `turned = []` |
 | `capacitors` | the row's name, its pattern | `contacts`, `turned = []` |
 | `capacitor_units` | the row's name, its pattern | `legs`, `turned = []` |
+| `diodes` | the row's name, its pattern |  |
 | `cells` | the row's name, its pattern of instances, a subcell, a subcell's call, or a list of its cells | `mirrored = []`, `turned = []` |
 | `least_gap`, `exact_gap` | two neighbouring rows' or frames' names, nm or None |  |
 | `frame` | the frame's name, a list of its rows, from the top down | `gaps = []` |
@@ -191,8 +192,17 @@ mirrored row's pair is turned a quarter both or neither. A capacitor turns 90,
 ([stick_format.md, Passive rows](stick_format.md#passive-rows)):
 `resistors("loads", "R1 | R2", turned = {"R1": 90, "R2": 270})`,
 `capacitors("cap", "C1", contacts = "left", turned = {"C1": 90})`, as
-`ledare/tests/turned_passives_test`'s `turned_rc_script` draws them. A row of
-capacitor units is a script's alone
+`ledare/tests/turned_passives_test`'s `turned_rc_script` draws them. A row of a
+diode holds one diode of the schematic, drawn with its own tap as a diagram's
+`diodes` draws it
+([stick_format.md, Passive rows](stick_format.md#passive-rows)), and takes no
+keyword: `diodes("guard", "D0")`. Its tap's rail is the row's rail, the diode's
+terminal in the substrate or the n-well, `guard.rail` in `place_rows`' pins,
+which a script joins as it joins a row of resistors' body, and its other
+terminal a passive terminal, `guard.D0.c` of an N+ diode (the host's fixture
+`diodes_rows.stk.star`, on each PDK, and
+`//ledare/tests/script_layout_test:diode_row`, drawn through the build's
+actions, its DRC and its LVS). A row of capacitor units is a script's alone
 ([Rows of capacitor units](#rows-of-capacitor-units)). **The rows are placed
 once:** `place_rows` places them by the rows' own placement, with the inputs
 that the schematic's intents and the statements before it give, checks their

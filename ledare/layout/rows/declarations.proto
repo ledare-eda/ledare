@@ -5,7 +5,7 @@
 // messages"). The rows' crate (rows/declarations.rs) holds them so, and
 // checks them, as Python's `row`, `tap`, `ring`, `frame`, `resistors`,
 // `capacitors`, `capacitor_units` and `instances` make them and the Stick
-// front end reads a diagram's.
+// front end reads a diagram's, its `diodes` among them.
 //
 // A declaration holds an argument as it was given (`Value`), which the
 // rows' checks may find of the wrong type and write as the code that gave
@@ -95,6 +95,7 @@ message DeclaredRow {
     Value other = 5;
     Instances instances = 6;
     CapacitorUnits capacitor_units = 7;
+    Diodes diodes = 8;
   }
 }
 
@@ -151,6 +152,18 @@ message Capacitors {
   // Its capacitor turned, 90, 180 or 270, once at most: its drawing turned
   // about its origin, `contacts`' side with it.
   repeated Turn turned = 5;
+}
+
+// A row of one diode (Stick's and a script's `diodes`): the diode drawn as
+// `Layout.diode` draws one, its diffusion and its own tap, whose `m1` rail
+// is its terminal in the substrate or the well, the anode of an N+ diode
+// and the cathode of a P+ one (decisions/routing.md, "A row of a diode is
+// drawn as `Layout.diode` draws one, ...").
+message Diodes {
+  repeated string names = 1;
+  Value name = 2;
+  // The place that wrote it, as a row of transistors' (`Transistors`).
+  optional string source = 3;
 }
 
 // A row of capacitor units (`capacitor_units`): at each place of its

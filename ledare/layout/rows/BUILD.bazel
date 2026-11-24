@@ -272,6 +272,25 @@ py_test(
 # refusals, the units placed through the request, their terminals, bound and
 # counts beside a tie, the row read from its message, and the turned units
 # that a cell records.
+# A row of a diode in Python's in-process path: read from its message,
+# refused as the rows' crate refuses it, and placed through
+# `Layout.place_rows` on each PDK, its diode drawn once. Small: two
+# placements of one row and a finish.
+py_test(
+    name = "diode_rows_test",
+    size = "small",
+    srcs = ["diode_rows_test.py"],
+    deps = [
+        ":placement",
+        ":placement_py_pb2",
+        ":testing",
+        "//ledare:units",
+        "//ledare/layout",
+        "//ledare/pdk",
+        "//ledare/schematic",
+    ],
+)
+
 py_test(
     name = "capacitor_units_test",
     size = "small",

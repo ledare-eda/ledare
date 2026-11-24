@@ -16,8 +16,10 @@
 //!   (`resistors(...)`), whose `turned`'s half turns are its `flipped`
 //!   and its quarter turns its `turned`, and whose `body` is its own tap,
 //!   which is no row of its own and states none of a tap row's options, as
-//!   the front end refuses them, and a `capacitors` a row of one capacitor
-//!   (`capacitors(...)`), with the side of its contacts and its turn, and
+//!   the front end refuses them, a `capacitors` a row of one capacitor
+//!   (`capacitors(...)`), with the side of its contacts and its turn, a
+//!   `diodes` a row of one diode (declarations.proto's `Diodes`), whose
+//!   `body` is its own tap, as a row of resistors' is, and
 //!   a `cells` a row of
 //!   cells (`instances(...)`, declarations.proto's `Instances`: Stick's
 //!   word is `cells`, the crates' `CellRow` being a row of transistors or
@@ -40,7 +42,7 @@
 //!   across the frames, directly or through each other, which are one
 //!   group of one rail of each frame, named left to right as the rows'
 //!   placement names them (`align=("ground", "rz")`): a row of resistors'
-//!   body by the row's name. Straps that join separate groups, or a group
+//!   or of a diode's body by the row's name. Straps that join separate groups, or a group
 //!   of more or fewer rails than one of each frame, are refused, as
 //!   `place_frames` aligns at one tuple.
 //! - Each row has its `source`, the diagram's file and the line where its
@@ -60,7 +62,7 @@
 //! and check theirs, so that a diagram's declaration and Python's agree by
 //! construction: a row's pattern by `row`, a ring by `ring`, a row of
 //! resistors' sides by `resistors`, a row of a capacitor's by
-//! `capacitors`, a row of cells' by `instances`. What it refuses, the front end has refused already
+//! `capacitors`, a row of a diode's by `diodes`, a row of cells' by `instances`. What it refuses, the front end has refused already
 //! in a variant that resolves, but for what no check of the front end's
 //! reads: a frame's name and rows, and the frames' alignment.
 //!
@@ -73,8 +75,8 @@ use std::collections::BTreeSet;
 use buffa::MessageField;
 use placement_rust_proto::ledare::rows as message;
 use rows::declarations::{
-    self as rows_declarations, Capacitors, CellRow, Instances, Item, Resistors, Taps, Transistors,
-    Wrong,
+    self as rows_declarations, Capacitors, CellRow, Diodes, Instances, Item, Resistors, Taps,
+    Transistors, Wrong,
 };
 use rows::declarations::{Half as PinsHalf, Meet, Pins};
 use rows::messages::{gap_message, meet_message, row_message, value_message};
@@ -237,6 +239,7 @@ impl Expansion<'_> {
             .iter()
             .filter_map(|&id| match &variant.thing(id).def {
                 Def::Resistors(row) => Some(row.body),
+                Def::Diodes(row) => Some(row.body),
                 _ => None,
             })
             .collect();
@@ -246,6 +249,7 @@ impl Expansion<'_> {
                 Def::Rail(rail) => self.taps(id, rail),
                 Def::Resistors(row) => self.resistors(id, row),
                 Def::Capacitors(row) => self.capacitors(id, row),
+                Def::Diodes(row) => self.diodes(id, row),
                 Def::Cells(row) => self.instances(id, row),
                 _ => continue,
             };
@@ -302,21 +306,30 @@ impl Expansion<'_> {
         Native::Cell(CellRow::Taps(taps))
     }
 
+    /// That a passive row's `body`, its own tap, which the row draws, states
+    /// none of a tap row's own options, which the front end refuses and
+    /// which have nowhere to go; `row` what the row is.
+    fn own_tap(&mut self, body: Id, row: &str) {
+        if let Def::Rail(rail) = &self.variant.thing(body).def
+            && (rail.contact_rows != 1 || rail.width.is_some() || rail.ring.is_some())
+        {
+            self.fail(
+                self.variant.thing(body).range,
+                format!(
+                    "{row} body states none of a tap row's options, `contact_rows`, `width` and \
+                     `ring`, as the row draws its own tap"
+                ),
+            );
+        }
+    }
+
     /// `resistors(...)`: its sides as `resistors` reads them, the units that
     /// `turned` turns a half its `flipped`, a tuple, and those that it turns
     /// a quarter its `turned`, as `Resistors` holds them.
     fn resistors(&mut self, id: Id, row: &stick_frontend::variant::Resistors) -> Native {
         // Its body is its own tap, which the row draws: a tap row's own
         // options on it, which the front end refuses, have nowhere to go.
-        if let Def::Rail(body) = &self.variant.thing(row.body).def
-            && (body.contact_rows != 1 || body.width.is_some() || body.ring.is_some())
-        {
-            self.fail(
-                self.variant.thing(row.body).range,
-                "a row of resistors' body states none of a tap row's options, `contact_rows`, \
-                 `width` and `ring`, as the row draws its own tap",
-            );
-        }
+        self.own_tap(row.body, "a row of resistors'");
         let name = Value::Str(self.label(id));
         let text = &row.pattern.text;
         let (left, right) = rows_declarations::resistors(text, None).unwrap_or_else(|wrong| {
@@ -375,6 +388,27 @@ impl Expansion<'_> {
             self.refused(id, &rows_declarations::capacitors_repr(&found), wrong);
         }
         Native::Capacitors(found)
+    }
+
+    /// `diodes(...)`: its diode as `diodes` reads it; its body is its own
+    /// tap, as a row of resistors' is.
+    fn diodes(&mut self, id: Id, row: &stick_frontend::variant::Diodes) -> Native {
+        self.own_tap(row.body, "a row of a diode's");
+        let name = Value::Str(self.label(id));
+        let text = &row.pattern.text;
+        let names = rows_declarations::diodes(text).unwrap_or_else(|wrong| {
+            self.refused(id, &rows_declarations::diodes_call(text, &name), wrong);
+            row.pattern.left.clone()
+        });
+        let found = Diodes {
+            names,
+            name,
+            source: self.source(id),
+        };
+        if let Err(wrong) = rows_declarations::check_diodes(&found) {
+            self.refused(id, &rows_declarations::diodes_repr(&found), wrong);
+        }
+        Native::Diodes(found)
     }
 
     /// `cells(...)`: its halves as `instances` reads them, the instances
@@ -661,13 +695,17 @@ impl Expansion<'_> {
 }
 
 /// The band that `id` stands for among `frames`' bands: a row of resistors
-/// for its body, which is no row of its own, else itself.
+/// or of a diode for its body, which is no row of its own, else itself.
 fn band_of(variant: &Variant, frames: &[Rows], id: Id) -> Id {
     frames
         .iter()
         .flat_map(|rows| &rows.bands)
         .copied()
-        .find(|&band| matches!(&variant.thing(band).def, Def::Resistors(row) if row.body == id))
+        .find(|&band| match &variant.thing(band).def {
+            Def::Resistors(row) => row.body == id,
+            Def::Diodes(row) => row.body == id,
+            _ => false,
+        })
         .unwrap_or(id)
 }
 

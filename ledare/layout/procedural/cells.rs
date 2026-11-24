@@ -55,6 +55,7 @@ pub(crate) fn row_kind(row: &Native) -> &'static str {
         Native::Resistors(_) => "row of resistors",
         Native::Capacitors(_) => "row of a capacitor",
         Native::CapacitorUnits(_) => "row of capacitor units",
+        Native::Diodes(_) => "row of a diode",
         Native::Cell(CellRow::Taps(_)) => "row of taps",
         Native::Cell(CellRow::Transistors(_)) => "row of transistors",
         Native::Instances(_) => "row of cells",
@@ -108,6 +109,7 @@ fn fill_members(call: &Call, argument: &str, name: &str) -> starlark::Result<Vec
             Native::Resistors(r) => Some(r.names()),
             Native::Capacitors(c) => Some(c.names.clone()),
             Native::CapacitorUnits(u) => Some(u.names()),
+            Native::Diodes(d) => Some(d.names.clone()),
             _ => None,
         })
     };

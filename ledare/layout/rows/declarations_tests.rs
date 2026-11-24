@@ -362,6 +362,44 @@ fn resistors_and_capacitors() {
 }
 
 #[test]
+fn a_row_of_a_diode_names_one_diode_with_no_axis_or_marks() {
+    assert_eq!(diodes(" D1 "), Ok(strs(&["D1"])));
+    assert_eq!(
+        diodes("D1 | D2").unwrap_err().0,
+        "its pattern holds '|'; a row draws one diode, so it has no axis or marks"
+    );
+    assert_eq!(
+        diodes("D1 ~ D2").unwrap_err().0,
+        "its pattern holds '~'; a row draws one diode, so it has no axis or marks"
+    );
+    assert_eq!(
+        diodes("").unwrap_err().0,
+        "it names no diode; a row names one"
+    );
+    assert_eq!(
+        diodes("D1 D2").unwrap_err().0,
+        "it names 2 diodes; a row draws one diode, with its own tap, as Layout.diode does: put \
+         each in a row of its own"
+    );
+    let row = Diodes {
+        names: strs(&["D1"]),
+        name: Value::from("guard"),
+        source: Some("a.stk:3".into()),
+    };
+    assert_eq!(check_diodes(&row), Ok(()));
+    assert_eq!(diodes_repr(&row), "diodes('D1', name='guard')");
+    assert_eq!(
+        diodes_call("D1 D2", &Value::from("guard")),
+        "diodes('D1 D2', name='guard')"
+    );
+    let two = Diodes {
+        names: strs(&["D1", "D2"]),
+        ..row
+    };
+    assert!(check_diodes(&two).unwrap_err().0.contains("names 2 diodes"));
+}
+
+#[test]
 fn a_row_of_units_names_a_capacitor_or_none_at_each_place() {
     assert_eq!(
         capacitor_units("C1 - C2 C1", &Value::from("down")),

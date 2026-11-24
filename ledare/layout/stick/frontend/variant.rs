@@ -215,9 +215,11 @@ pub enum Def {
     Resistors(Resistors),
     /// `capacitors(...)`.
     Capacitors(Capacitors),
+    /// `diodes(...)`.
+    Diodes(Diodes),
     /// `cells(...)`.
     Cells(Cells),
-    /// `rail(...)`, a resistors' body too.
+    /// `rail(...)`, a resistors' or a diodes' body too.
     Rail(Rail),
     /// `track(...)`.
     Track(Track),
@@ -237,6 +239,7 @@ impl Def {
             Def::Row(_) => "row",
             Def::Resistors(_) => "resistors",
             Def::Capacitors(_) => "capacitors",
+            Def::Diodes(_) => "diodes",
             Def::Cells(_) => "cells",
             Def::Rail(_) => "rail",
             Def::Track(_) => "track",
@@ -254,7 +257,7 @@ pub struct Frame {
     pub columns: Vec<ColumnsEntry>,
     /// The rows, passive rows, rows of cells, rails and tracks, top to
     /// bottom: a row's own tracks, and a row of cells', are in its `above`
-    /// and `below`, and a resistors' body in it.
+    /// and `below`, and a resistors' or a diodes' body in it.
     pub rows: Vec<Id>,
     /// The straps whose joins are all of this frame.
     pub straps: Vec<Strap>,
@@ -349,6 +352,16 @@ pub struct Capacitors {
     /// Its capacitor's turn, once at most, 90, 180 or 270, the side of its
     /// cuts turning with it.
     pub turned: Turned,
+}
+
+/// `diodes(...)`: a row of one diode.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Diodes {
+    /// Its pattern.
+    pub pattern: Pattern,
+    /// The rail of its own tap, below it: its body, the diode's terminal
+    /// in the substrate or the well.
+    pub body: Id,
 }
 
 /// `cells(...)`: a row of cells, the schematic's instances, each placed as

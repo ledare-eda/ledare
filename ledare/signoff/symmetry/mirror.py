@@ -387,18 +387,24 @@ def _extracted_terminals(
     parallel, which can't be told apart, are one, named `M1a+M1b`. `cells`
     are as for `names.check`."""
     mosfets = names.mosfet_cells(package)
+    diodes = names.diode_cells(package)
     found: list[tuple[str, list[tuple[str, str, str]]]] = []
     for extracted, devices in names.matched(spice, package, cells):
         device = devices[0]
         name = "+".join(sorted(d.name for d in devices))
+        ends: tuple[int, int] | None
         if device.cell in mosfets and len(device.nets) == 4:
             labels, ends = ["d", "g", "s", ""], (0, 2)
+        elif device.cell in diodes:
+            # Its anode and cathode, in order, which `names.matched` holds.
+            labels, ends = ["a", "c"], None
         else:
             labels, ends = ["a", "b", "body"][: len(device.nets)], (0, 1)
         # Magic writes the ends (a MOSFET's source and drain) either way round.
-        first, second = ends
-        if extracted.nets[first] != device.nets[first]:
-            labels[first], labels[second] = labels[second], labels[first]
+        if ends is not None:
+            first, second = ends
+            if extracted.nets[first] != device.nets[first]:
+                labels[first], labels[second] = labels[second], labels[first]
         found.append(
             (
                 name,

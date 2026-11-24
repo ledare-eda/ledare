@@ -119,6 +119,7 @@ pub fn channels(document: &Document) -> Vec<Channel> {
                 }
                 RowsEntry::Resistors(r) => label(r),
                 RowsEntry::Capacitors(c) => label(c),
+                RowsEntry::Diodes(d) => label(d),
                 RowsEntry::Rail(r) => label(r),
             };
             let band = format!("`{band}`");

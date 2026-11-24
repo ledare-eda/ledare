@@ -46,6 +46,7 @@ from ledare.layout.stick import diagram
 from ledare.layout.stick.cases import (
     capacitors,
     crossings,
+    diodes,
     dummies,
     dummy_switches,
     frames,
@@ -66,6 +67,7 @@ from ledare.schematic.schematic import Block, Generator
 FAMILIES = (
     "capacitors",
     "crossings",
+    "diodes",
     "dummies",
     "dummy_switches",
     "frames",
@@ -470,6 +472,14 @@ def fixtures(family: str) -> Iterator[Fixture]:
             CaseParameters(),
             at_fixture_tap_distance=True,
         )
+    elif family == "diodes":
+        # Ledare's own, which no picture had: rows of a diode.
+        for name, schematic in (
+            ("alone", diodes.diode_alone),
+            ("both", diodes.diodes_both),
+            ("among", diodes.diode_among),
+        ):
+            yield Fixture(name, f"diodes_{name}.stk", schematic, CaseParameters())
     elif family == "dummies":
         yield Fixture(
             "two", "dummies_two.stk", dummies.dummies_two, CaseParameters(dummies=2)

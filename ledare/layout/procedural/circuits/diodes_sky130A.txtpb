@@ -1,0 +1,53 @@
+# proto-file: ledare/circuit/circuit.proto
+# proto-message: ledare.Package
+# The block of the host's diodes' fixtures (fixtures/diodes_*.stk.star) on
+# sky130A, written by hand, which copies no block, apart from sky130A.txtpb's,
+# whose every script with subcells would have to draw its diodes: N+ diodes
+# D0 from vss, the substrate, to bias and D1 to out, and R0, a resistor
+# from bias to out, which no row of a diode takes.
+top: "diodes"
+modules {
+  name: "diodes"
+  kind: MANUFACTURABLE
+  ports { name: "bias" direction: INPUT role: BIAS }
+  ports { name: "out" direction: OUTPUT role: SIGNAL }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: [ "bias", "out", "vss" ]
+    devices {
+      name: "D0"
+      pdk_diode {
+        a: "vss"
+        c: "bias"
+        cell: "sky130_fd_pr__diode_pw2nd_05v5"
+        device_class: "ndiode"
+        width_nm: 1000
+        length_nm: 1000
+      }
+    }
+    devices {
+      name: "D1"
+      pdk_diode {
+        a: "vss"
+        c: "out"
+        cell: "sky130_fd_pr__diode_pw2nd_05v5"
+        device_class: "ndiode"
+        width_nm: 1000
+        length_nm: 1000
+      }
+    }
+    devices {
+      name: "R0"
+      pdk_resistor {
+        a: "bias"
+        b: "out"
+        body: "vss"
+        cell: "sky130_fd_pr__res_high_po_0p35"
+        device_class: "poly_high"
+        width_nm: 350
+        length_nm: 2000
+        multiplier: 1
+      }
+    }
+  }
+}

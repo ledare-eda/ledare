@@ -302,7 +302,8 @@ fn drawing(variant: &Variant, at: Span) -> cuts::Drawing<Span> {
         match &thing.def {
             Def::Row(variant::Row { pattern, .. })
             | Def::Resistors(variant::Resistors { pattern, .. })
-            | Def::Capacitors(variant::Capacitors { pattern, .. }) => drawn
+            | Def::Capacitors(variant::Capacitors { pattern, .. })
+            | Def::Diodes(variant::Diodes { pattern, .. }) => drawn
                 .devices
                 .extend(pattern.devices().map(|d| cuts::Item::new(d, range))),
             Def::Cells(cells) => match &cells.subcell {

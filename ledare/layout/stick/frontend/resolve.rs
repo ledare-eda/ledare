@@ -516,7 +516,7 @@ fn built(
         joins: BTreeMap::new(),
         things: Vec::new(),
         rings: Vec::new(),
-        bodies: BTreeSet::new(),
+        bodies: BTreeMap::new(),
         placed: BTreeMap::new(),
         placing: None,
         strap_pins: BTreeSet::new(),
@@ -571,8 +571,9 @@ struct Builder<'a> {
     /// The rings of the frame being built: each bottom rail, the top that it
     /// names, and where.
     rings: Vec<(Id, Id, Span)>,
-    /// The rows of resistors' bodies of the frame being built.
-    bodies: BTreeSet<Id>,
+    /// The passive rows' bodies of the frame being built, each with what
+    /// its row is: "a row of resistors'" or "a row of a diode's".
+    bodies: BTreeMap<Id, &'static str>,
     /// The instances that the rows of cells built so far place, each with
     /// its row's pattern's place.
     placed: BTreeMap<String, Span>,
@@ -649,6 +650,7 @@ impl<'a> Builder<'a> {
             .filter_map(|entry| match entry {
                 doc::RowsEntry::Rail(rail) => rail.label.as_ref(),
                 doc::RowsEntry::Resistors(row) => row.thing.body.label.as_ref(),
+                doc::RowsEntry::Diodes(row) => row.thing.body.label.as_ref(),
                 _ => None,
             })
             .map(|label| label.value.as_str())
@@ -705,6 +707,20 @@ impl<'a> Builder<'a> {
                     doc::RowsEntry::Capacitors(row) => {
                         let exists = self.exists(&row.thing.entry);
                         self.slot(Kind::Capacitors, &row.label, row.range, exists, Some(index));
+                    }
+                    doc::RowsEntry::Diodes(row) => {
+                        let exists = self.exists(&row.thing.entry);
+                        self.slot(Kind::Diodes, &row.label, row.range, exists, Some(index));
+                        let body = &row.thing.body;
+                        let body_exists = exists && self.exists(&body.thing.entry);
+                        self.slot(
+                            Kind::Rail,
+                            &body.label,
+                            body.range,
+                            body_exists,
+                            Some(index),
+                        );
+                        self.collect_rail_vias(&body.thing, body_exists, Some(index));
                     }
                     doc::RowsEntry::Cells(row) => {
                         let exists = self.exists(&row.thing.entry);
@@ -1086,10 +1102,14 @@ impl<'a> Builder<'a> {
     /// checked"), which its crate does here: a row's pattern as `row` reads
     /// it, its marks and its halves; a row of resistors' as `resistors`
     /// does, its axis and its halves; a row of capacitors' one capacitor,
-    /// as `capacitors` does; and a row of cells' instances, its axis and
+    /// as `capacitors` does; a row of a diode's one diode, as `diodes`
+    /// does; and a row of cells' instances, its axis and
     /// its halves, as `instances` does. Where the rows' crate refuses a
     /// pattern, the pattern holds the words left and right of its first
-    /// `|`, without the marks, for the checks that read it after.
+    /// `|`, without the marks, for the checks that read it after. `kind` is
+    /// the row's devices': no row is of `DeviceKind::Other`, an ideal
+    /// element, which a row of capacitors' words stand for, as every row
+    /// that names one refuses it.
     fn pattern(&mut self, formula: &doc::Formula<types::Pattern>, kind: DeviceKind) -> Pattern {
         let range = formula.node.range;
         let text = self.value(formula).unwrap_or_default();
@@ -1102,7 +1122,8 @@ impl<'a> Builder<'a> {
             DeviceKind::Mosfet => "a row's",
             DeviceKind::Resistor => "a row of resistors'",
             DeviceKind::Instance => "a row of cells'",
-            _ => "a row of capacitors'",
+            DeviceKind::Diode => "a row of a diode's",
+            DeviceKind::Capacitor | DeviceKind::Other => "a row of capacitors'",
         };
         let words = rows::text::split(&text);
         for &word in &words {
@@ -1123,7 +1144,8 @@ impl<'a> Builder<'a> {
                             DeviceKind::Mosfet => "MOSFETs",
                             DeviceKind::Resistor => "resistors",
                             DeviceKind::Instance => "instances of blocks",
-                            _ => "one capacitor",
+                            DeviceKind::Diode => "one diode",
+                            DeviceKind::Capacitor | DeviceKind::Other => "one capacitor",
                         }
                     ),
                 ),
@@ -1149,10 +1171,12 @@ impl<'a> Builder<'a> {
                 })?;
                 Ok((left, right))
             }),
-            _ => declarations::capacitor_words(&text).and_then(|names| {
-                declarations::one_capacitor(&names)?;
-                Ok((names, None))
-            }),
+            DeviceKind::Diode => declarations::diodes(&text).map(|names| (names, None)),
+            DeviceKind::Capacitor | DeviceKind::Other => declarations::capacitor_words(&text)
+                .and_then(|names| {
+                    declarations::one_capacitor(&names)?;
+                    Ok((names, None))
+                }),
         };
         let (left, right) = parsed.unwrap_or_else(|wrong| {
             self.fail(range, format!("{row} pattern {text:?}: {wrong}"));
@@ -1533,8 +1557,8 @@ impl<'a> Builder<'a> {
                     if let Some(written) = &r.turned {
                         self.resistor_turns(&pattern, &turned, written.range());
                     }
-                    self.body_options(&r.body.thing);
-                    self.body_net(&pattern, &r.body.thing.net);
+                    self.body_options(&r.body.thing, "a row of resistors'");
+                    self.body_net(&pattern, &r.body.thing.net, DeviceKind::Resistor);
                     let body = self.rail(&r.body, Some(index));
                     rows.push(id);
                     if let Some(body) = body {
@@ -1546,13 +1570,37 @@ impl<'a> Builder<'a> {
                                 turned,
                             }),
                         );
-                        self.bodies.insert(body);
+                        self.bodies.insert(body, "a row of resistors'");
                         rows.push(body);
                     } else {
                         let range = r.body.range;
                         self.fail(
                             range,
                             "a row of resistors' body doesn't exist in this variant, where its \
+                             row does",
+                        );
+                    }
+                }
+                doc::RowsEntry::Diodes(row) => {
+                    if !self.exists(&row.thing.entry) {
+                        continue;
+                    }
+                    let id = self.defined(row.range);
+                    let r = &row.thing;
+                    let pattern = self.pattern(&r.pattern, DeviceKind::Diode);
+                    self.body_options(&r.body.thing, "a row of a diode's");
+                    self.body_net(&pattern, &r.body.thing.net, DeviceKind::Diode);
+                    let body = self.rail(&r.body, Some(index));
+                    rows.push(id);
+                    if let Some(body) = body {
+                        self.define(id, Def::Diodes(Diodes { pattern, body }));
+                        self.bodies.insert(body, "a row of a diode's");
+                        rows.push(body);
+                    } else {
+                        let range = r.body.range;
+                        self.fail(
+                            range,
+                            "a row of a diode's body doesn't exist in this variant, where its \
                              row does",
                         );
                     }
@@ -1697,9 +1745,8 @@ impl<'a> Builder<'a> {
             match def {
                 Some(Def::Row(Row { pattern, .. }))
                 | Some(Def::Resistors(Resistors { pattern, .. }))
-                | Some(Def::Capacitors(Capacitors { pattern, .. })) => {
-                    nets.extend(devices(pattern))
-                }
+                | Some(Def::Capacitors(Capacitors { pattern, .. }))
+                | Some(Def::Diodes(Diodes { pattern, .. })) => nets.extend(devices(pattern)),
                 Some(Def::Cells(cells)) => {
                     nets.extend(devices(&cells.pattern));
                     nets.extend(cells.exports.iter().cloned());
@@ -1840,12 +1887,12 @@ impl<'a> Builder<'a> {
         let mut tops: BTreeMap<Id, Span> = BTreeMap::new();
         for (bottom, top, range) in rings {
             let name = self.things[top.index()].0.clone().unwrap_or_default();
-            if bodies.contains(&top) {
+            if let Some(row) = bodies.get(&top) {
                 self.fail(
                     range,
                     format!(
-                        "`{name}` is a row of resistors' body, its own tap, which tops no ring: \
-                         a ring's rails are rows of taps"
+                        "`{name}` is {row} body, its own tap, which tops no ring: a ring's \
+                         rails are rows of taps"
                     ),
                 );
             }
@@ -1881,13 +1928,13 @@ impl<'a> Builder<'a> {
         }
     }
 
-    /// That a row of resistors' body states none of a tap row's own
-    /// options (stick_format.md, "Passive rows"): it is the row's own tap,
-    /// which the row draws, and takes joins, `cuts`, `to` and `pin` as any
-    /// rail does, but no `contact_rows` or `width`, which a row of
-    /// resistors' tap has none of, nor `ring`, as a ring's rails are rows of
+    /// That a row of resistors' or of a diode's body, `row`'s, states none
+    /// of a tap row's own options (stick_format.md, "Passive rows"): it is
+    /// the row's own tap, which the row draws, and takes joins, `cuts`, `to`
+    /// and `pin` as any rail does, but no `contact_rows` or `width`, which
+    /// the row's tap has none of, nor `ring`, as a ring's rails are rows of
     /// taps.
-    fn body_options(&mut self, body: &doc::Rail) {
+    fn body_options(&mut self, body: &doc::Rail, row: &str) {
         let written = |builder: &mut Self, formula: &Option<doc::Formula<Option<types::Int>>>| {
             let range = formula.as_ref().map(|f| f.node.range)?;
             builder.keyword(formula).map(|_| range)
@@ -1901,33 +1948,45 @@ impl<'a> Builder<'a> {
                 self.fail(
                     range,
                     format!(
-                        "a row of resistors' body is the row's own tap, which takes no `{word}`: \
-                         it takes joins, `cuts`, `to` and `pin` as any rail does"
+                        "{row} body is the row's own tap, which takes no `{word}`: it takes \
+                         joins, `cuts`, `to` and `pin` as any rail does"
                     ),
                 );
             }
         }
     }
 
-    /// That a row of resistors' body is on its resistors' body net, on
-    /// which the row draws its tap whatever the rail says, so that what the
-    /// diagram joins to the rail is on the tap's net; resistors of two
-    /// bodies in one row are the rows' placement's to refuse.
-    fn body_net(&mut self, pattern: &Pattern, net: &Spanned<String>) {
+    /// That a row of resistors' or of a diode's body, of devices of `kind`,
+    /// is on its devices' body net, on which the row draws its tap whatever
+    /// the rail says, so that what the diagram joins to the rail is on the
+    /// tap's net: the resistors' body, and the diode's terminal that its
+    /// class's junction puts in the substrate or the well ([`Facts::body`]);
+    /// resistors of two bodies in one row are the rows' placement's to
+    /// refuse, and a diode of a class that the PDK doesn't draw too.
+    fn body_net(&mut self, pattern: &Pattern, net: &Spanned<String>, kind: DeviceKind) {
+        let facts = self.facts;
         let bodies: BTreeSet<&str> = pattern
             .devices()
-            .filter_map(|name| self.facts.devices.get(name))
-            .filter(|device| device.kind == DeviceKind::Resistor)
-            .filter_map(|device| device.net("body"))
+            .filter_map(|name| {
+                let device = facts.devices.get(name).filter(|d| d.kind == kind)?;
+                device.net(facts.body(name)?)
+            })
             .collect();
         let [body] = bodies.into_iter().collect::<Vec<_>>()[..] else {
             return;
         };
         if body != net.value {
+            let (row, devices) = if kind == DeviceKind::Diode {
+                (
+                    "a row of a diode's",
+                    "diode's terminal in the substrate or the well",
+                )
+            } else {
+                ("a row of resistors'", "resistors' body")
+            };
             let message = format!(
-                "a row of resistors' body is the row's own tap, which it draws on its \
-                 resistors' body, {body:?}, as the schematic gives it: write the rail on \
-                 {body:?}, not {:?}",
+                "{row} body is the row's own tap, which it draws on its {devices}, {body:?}, as \
+                 the schematic gives it: write the rail on {body:?}, not {:?}",
                 net.value
             );
             self.fail(net.range, message);

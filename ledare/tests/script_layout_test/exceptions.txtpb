@@ -16,6 +16,7 @@ target: "quarter"
 target: "sliced"
 target: "sliced_row"
 target: "paired_list"
+target: "diode_row"
 
 unchecked {
   check: "electromigration"

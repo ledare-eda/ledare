@@ -1729,6 +1729,7 @@ impl<'a> Checker<'a> {
             Def::Row(row) => (&row.pattern, row.dummies),
             Def::Resistors(r) => (&r.pattern, 0),
             Def::Capacitors(c) => (&c.pattern, 0),
+            Def::Diodes(d) => (&d.pattern, 0),
             Def::Cells(_) if gate => {
                 self.fail(
                     range,
@@ -1757,16 +1758,25 @@ impl<'a> Checker<'a> {
         let terminals: &[&str] = match (gate, &self.v.thing(of.band).def) {
             (true, _) => &["g"],
             (false, Def::Row(_)) => &["d", "s"],
+            (false, Def::Diodes(_)) => &["a", "c"],
             (false, _) => &["a", "b"],
         };
         let cells = matches!(self.v.thing(of.band).def, Def::Cells(_));
+        // A diode's terminal in the substrate or the well is its row's
+        // body, its tap's rail, and no contact of the row's, as a
+        // resistor's body is none: that terminal alone, whatever net its
+        // other terminal is on.
+        let diode = matches!(self.v.thing(of.band).def, Def::Diodes(_));
         let exported = matches!(&self.v.thing(of.band).def,
             Def::Cells(c) if c.exports.iter().any(|n| n == net));
         let found = exported
             || pattern.half(of.half).iter().any(|device| {
+                let body = if diode { self.facts.body(device) } else { None };
                 self.facts.devices.get(device.as_str()).is_some_and(|d| {
                     (cells && d.nets().contains(&net))
-                        || terminals.iter().any(|t| d.net(t) == Some(net))
+                        || terminals
+                            .iter()
+                            .any(|t| Some(*t) != body && d.net(t) == Some(net))
                         || (gate && dummies > 0 && d.net("b") == Some(net))
                 })
             });
@@ -1848,7 +1858,11 @@ impl<'a> Checker<'a> {
                 let id = *lines.get(usize::try_from(i).ok()?)?;
                 match &self.v.thing(id).def {
                     Def::Track(_) => continue,
-                    Def::Row(_) | Def::Resistors(_) | Def::Capacitors(_) | Def::Cells(_) => {
+                    Def::Row(_)
+                    | Def::Resistors(_)
+                    | Def::Capacitors(_)
+                    | Def::Diodes(_)
+                    | Def::Cells(_) => {
                         return Some(id);
                     }
                     _ => return None,
@@ -1896,7 +1910,7 @@ impl<'a> Checker<'a> {
         let there = self.ix.height(band).map(|(f, _)| f);
         let passive = matches!(
             self.v.thing(band).def,
-            Def::Resistors(_) | Def::Capacitors(_)
+            Def::Resistors(_) | Def::Capacitors(_) | Def::Diodes(_)
         );
         // A passive row has no tracks of its own: straps join its terminals
         // in its frame, and a wire lists them only from a neighbouring frame
@@ -3451,7 +3465,7 @@ impl<'a> Checker<'a> {
                 Def::Rail(rail) => {
                     allowed.insert(rail.net.clone());
                 }
-                Def::Resistors(_) | Def::Capacitors(_) => {
+                Def::Resistors(_) | Def::Capacitors(_) | Def::Diodes(_) => {
                     self.fail(
                         range,
                         format!(

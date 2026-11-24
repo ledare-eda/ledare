@@ -1,0 +1,26 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                vss_pin := column("vss", to = "top", pin = True),
+                left_end(nmos, taps, guard, guard_body),
+                g_pin := column("g", to = "top", pin = True),
+                out_pin := column("out", to = "top", pin = True),
+                right_end(nmos, taps, guard, guard_body),
+            ],
+            rows = [
+                nmos := row(
+                    "M1",
+                    above = [t_g := track(wire("g", g_pin, gate(nmos, "g")))],
+                    sd = "down",
+                ),
+                t_out := track(wire("out", contacts(nmos, "out"), out_pin)),
+                taps := rail("vss", contacts(nmos, "vss"), vss_pin),
+                guard := diodes("D1", guard_body := rail("vss", vss_pin)),
+            ],
+            straps = [
+                strap("g", g_pin, contacts(guard, "g")),
+            ],
+        ),
+    ],
+)

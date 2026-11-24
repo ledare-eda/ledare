@@ -1,0 +1,19 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(well, well_body, guard, guard_body),
+                right_end(well, well_body, guard, guard_body),
+                g_pin := column("g", to = "top", pin = True),
+            ],
+            rows = [
+                well := diodes("D2", well_body := rail("w", pin = True)),
+                guard := diodes("D1", guard_body := rail("vss", pin = True)),
+            ],
+            straps = [
+                strap("g", contacts(well, "g"), g_pin),
+                strap("g", contacts(guard, "g"), g_pin),
+            ],
+        ),
+    ],
+)

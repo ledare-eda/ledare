@@ -1,0 +1,76 @@
+# proto-file: ledare/circuit/circuit.proto
+# proto-message: ledare.Package
+# The block of the check fixtures of rows of a diode, diodes_*.stk, apart
+# from circuit.txtpb's, so that the other fixtures check as they did: D1 and
+# D3, N+ diodes from vss, the substrate, to g and to h; D2, a P+ diode from
+# g to w, its n-well; D4, an N+ diode whose two terminals are on vss, the
+# substrate's; and R1, a resistor, which no row of a diode takes.
+top: "diodes"
+modules {
+  name: "diodes"
+  kind: MANUFACTURABLE
+  ports { name: "g" direction: INOUT role: SIGNAL }
+  ports { name: "h" direction: INOUT role: SIGNAL }
+  ports { name: "w" direction: INOUT role: SIGNAL }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: [ "g", "h", "vss", "w" ]
+    devices {
+      name: "D1"
+      pdk_diode {
+        a: "vss"
+        c: "g"
+        cell: "ndio"
+        device_class: "ndiode"
+        width_nm: 1000
+        length_nm: 1000
+      }
+    }
+    devices {
+      name: "D2"
+      pdk_diode {
+        a: "g"
+        c: "w"
+        cell: "pdio"
+        device_class: "pdiode"
+        width_nm: 1000
+        length_nm: 1000
+      }
+    }
+    devices {
+      name: "D3"
+      pdk_diode {
+        a: "vss"
+        c: "h"
+        cell: "ndio"
+        device_class: "ndiode"
+        width_nm: 1000
+        length_nm: 1000
+      }
+    }
+    devices {
+      name: "D4"
+      pdk_diode {
+        a: "vss"
+        c: "vss"
+        cell: "ndio"
+        device_class: "ndiode"
+        width_nm: 1000
+        length_nm: 1000
+      }
+    }
+    devices {
+      name: "R1"
+      pdk_resistor {
+        a: "g"
+        b: "h"
+        body: "vss"
+        cell: "res"
+        device_class: "poly"
+        width_nm: 1000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+  }
+}

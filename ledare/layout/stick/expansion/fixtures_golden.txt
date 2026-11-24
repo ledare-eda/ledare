@@ -3698,6 +3698,41 @@ provenance:
   row.ground: cuts_shared.stk:15:17: the bound of `ground`, as the rows place it
   metal.ground.vss: cuts_shared.stk:15:17: the metal on "vss" of `ground`, as the rows place it
 
+== diode.stk
+nodes:
+  boundary mid_col.top on m3 side TOP
+  boundary vss_col.bottom on m3 side BOTTOM
+  via vss_col@guard_body m1 to m3
+  pin guard_body.right_end source guard.rail native_area off
+  pin guard.D1.c source guard.D1.c native_area off
+  via mid_col@strap.mid.guard-mid_col m1 to m3 at guard.D1.c
+segments:
+  mid_col/guard-top on m3: mid_col@strap.mid.guard-mid_col up to mid_col.top
+  vss_col/bottom-guard_body on m3: vss_col.bottom up to vss_col@guard_body
+  guard_body/right_end-vss_col on m1: guard_body.right_end right to vss_col@guard_body, continues
+accesses:
+exports:
+  mid at mid_col/guard-top, its whole straight run
+  vss at vss_col/bottom-guard_body
+withins:
+  left_end(guard), mid_col, right_end(guard)/mid_col/guard-top: mid_col/guard-top within row.guard, by its points, labelled left_end(guard), mid_col, right_end(guard)
+provenance:
+  mid_col.top: diode.stk:6:17: the end of `mid_col` at the cell's top edge
+  vss_col.bottom: diode.stk:8:17: the end of `vss_col` at the cell's bottom edge
+  vss_col@guard_body: diode.stk:11:65: the via where `vss_col` lands on `guard_body`
+  guard_body.right_end: diode.stk:11:39: the pin at `guard_body`'s right end
+  guard.D1.c: diode.stk:14:31: one of `guard`'s terminals of "mid"
+  mid_col@strap.mid.guard-mid_col: diode.stk:14:31: the via of the strap strap.mid.guard-mid_col on the middle one of `guard`'s terminals of "mid", which `mid_col` rises from
+  mid_col/guard-top: diode.stk:6:17: a piece of `mid_col`
+  vss_col/bottom-guard_body: diode.stk:8:17: a piece of `vss_col`
+  guard_body/right_end-vss_col: diode.stk:11:39: `guard_body`'s metal taken on beyond its right end
+  left_end(guard), mid_col, right_end(guard)/mid_col/guard-top: diode.stk:6:17: the hold of `mid_col` within the width of `guard`, as `columns` writes it between the band's ends
+  native.guard.D1.c: diode.stk:11:17: the support of one of `guard`'s terminals of "mid", as the rows place it
+  native.guard.rail: diode.stk:11:17: the rail of `guard`, as the rows place it
+  row.guard: diode.stk:11:17: the bound of `guard`, as the rows place it
+  metal.guard.mid: diode.stk:11:17: the metal on "mid" of `guard`, as the rows place it
+  metal.guard.vss: diode.stk:11:17: the metal on "vss" of `guard`, as the rows place it
+
 == edges_both.stk
 nodes:
   boundary outn_col.top on m3 side TOP

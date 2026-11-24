@@ -259,23 +259,24 @@ descriptor_set(
 )
 
 # The circuit that the fixtures are given on each PDK, written by hand, in
-# binary, as the build writes a block's (name_<pdk>_schematic_circuit.binpb).
+# binary, as the build writes a block's (name_<pdk>_schematic_circuit.binpb),
+# and the diodes' fixtures' block of diodes on each.
 [
     genrule(
-        name = "circuit_" + pdk,
+        name = "circuit_" + circuit,
         testonly = True,
         srcs = [
-            "circuits/%s.txtpb" % pdk,
+            "circuits/%s.txtpb" % circuit,
             ":circuit_descriptors",
         ],
-        outs = ["circuits/%s.binpb" % pdk],
+        outs = ["circuits/%s.binpb" % circuit],
         cmd = "$(execpath @protobuf//:protoc) --descriptor_set_in=$(execpath :circuit_descriptors) " +
               "--encode=ledare.Package ledare/circuit/circuit.proto " +
-              "< $(execpath circuits/%s.txtpb) > $@" % pdk,
+              "< $(execpath circuits/%s.txtpb) > $@" % circuit,
         tools = ["@protobuf//:protoc"],
         visibility = ["//ledare/layout/stick:__pkg__"],
     )
-    for pdk in PDKS
+    for circuit in list(PDKS) + ["diodes_" + pdk for pdk in PDKS]
 ]
 
 # The rows' fixtures' DAC and its children's cells (//ledare/layout/rows:
@@ -364,7 +365,9 @@ rust_test(
 
 # The fixtures, each evaluated with fixtures/parameters.txtpb, or its own
 # parameters beside it, on gf180mcuD with its circuit, each whose name
-# starts with `each_pdk_` on each PDK, and each whose name starts with
+# starts with `each_pdk_` on each PDK, each whose name starts with `diodes_`
+# on each PDK with circuits/diodes_<pdk>.txtpb's block of diodes and
+# fixtures/diodes.txtpb's parameters, and each whose name starts with
 # `cells_` on sky130A with the DAC's circuit, its children's cells and
 # fixtures/cells.txtpb's parameters: its
 # outputs, or each error at its place, as fixtures_golden.txt holds them; of
@@ -386,6 +389,12 @@ rust_test(
         "--pdk=%s:$(rlocationpath //ledare/pdk:%s_descriptor_binpb):$(rlocationpath circuits/%s.binpb)" % (pdk, pdk, pdk)
         for pdk in sorted(PDKS)
     ] + [
+        # The diodes' fixtures, on each PDK, on a block of diodes of its
+        # classes, which every script with subcells of the PDK's circuit
+        # would have to draw.
+        "--circuit=diodes_:%s:$(rlocationpath circuits/diodes_%s.binpb):$(rlocationpath fixtures/diodes.binpb)" % (pdk, pdk)
+        for pdk in sorted(PDKS)
+    ] + [
         "--cells=cells_:sky130A:$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb):" +
         "$(rlocationpath circuits/dac.binpb):" +
         "$(rlocationpath circuits/latch.binpb),$(rlocationpath circuits/half.binpb):" +
@@ -402,6 +411,9 @@ rust_test(
         ":procedural_layout_test_descriptors",
         # The DAC's, but its PDK's descriptor, which each PDK's below is.
     ] + _DAC[:-1] + ["circuits/%s.binpb" % pdk for pdk in PDKS] + [
+        "circuits/diodes_%s.binpb" % pdk
+        for pdk in PDKS
+    ] + [
         "//ledare/pdk:%s_descriptor_binpb" % pdk
         for pdk in PDKS
     ] + glob(["fixtures/*.stk.star"]) + [path + ".binpb" for path in _PARAMETERS],

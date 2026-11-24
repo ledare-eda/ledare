@@ -42,6 +42,7 @@ fn placement(tech: &Tech, rows: &[CellRow], devices: &Devices, gaps: &[i64]) -> 
         grounds: &BTreeSet::new(),
         resistors: &BTreeMap::new(),
         capacitors: &BTreeMap::new(),
+        diodes: &BTreeMap::new(),
         children: crate::instances::Children {
             instances: &BTreeMap::new(),
             cells: &BTreeMap::new(),

@@ -311,12 +311,15 @@ pub(crate) fn placed_row<'r>(
     }
 }
 
-/// Whether `declared` is a row of resistors, of a capacitor or of
-/// capacitor units.
+/// Whether `declared` is a row of resistors, of a capacitor, of capacitor
+/// units or of a diode.
 fn passive(declared: &Native) -> bool {
     matches!(
         declared,
-        Native::Resistors(_) | Native::Capacitors(_) | Native::CapacitorUnits(_)
+        Native::Resistors(_)
+            | Native::Capacitors(_)
+            | Native::CapacitorUnits(_)
+            | Native::Diodes(_)
     )
 }
 

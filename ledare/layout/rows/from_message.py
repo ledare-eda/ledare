@@ -2,8 +2,8 @@
 (rows/declarations.proto) as Python's API makes them, which
 `Layout.place_declarations` places as `place_rows` or `place_frames`
 places those that a layout writes: a row of transistors and of taps, a
-ring's taps, a row of resistors, of a capacitor, of capacitor units or of
-cells, a frame, the
+ring's taps, a row of resistors, of a capacitor, of capacitor units, of a
+diode or of cells, a frame, the
 gaps and the alignment; and the meets between rows of cells, which
 Python's declarations don't hold, as their messages, which
 `Layout.place_declarations` puts in the placement's request beside the
@@ -36,6 +36,7 @@ from ledare.layout.rows.declarations import (
 from ledare.layout.rows.native import (
     Capacitors,
     CapacitorUnits,
+    Diodes,
     Frame,
     Instances,
     Native,
@@ -169,6 +170,13 @@ def _row(row: declarations_pb2.DeclaredRow, frame: str, index: int) -> Native:
             _legs(units.legs, where),
             tuple((t.instance, t.degrees) for t in units.turned),
             source=units.source if units.HasField("source") else None,
+        )
+    if kind == "diodes":
+        diodes = row.diodes
+        return Diodes(
+            tuple(diodes.names),
+            _str(diodes.name, f"{where}'s name"),
+            source=diodes.source if diodes.HasField("source") else None,
         )
     if kind == "instances":
         cells = row.instances

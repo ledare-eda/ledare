@@ -1,0 +1,48 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(
+                    top,
+                    wrong,
+                    wrong_body,
+                    twice,
+                    twice_body,
+                    kind,
+                    kind_body,
+                    opts,
+                    opts_body,
+                    bottom,
+                ),
+                right_end(
+                    top,
+                    wrong,
+                    wrong_body,
+                    twice,
+                    twice_body,
+                    kind,
+                    kind_body,
+                    opts,
+                    opts_body,
+                    bottom,
+                ),
+                h_col := column("h"),
+            ],
+            rows = [
+                top := rail("vss"),
+                wrong := diodes("D1", wrong_body := rail("g")),
+                twice := diodes("D2 | D3", twice_body := rail("w")),
+                kind := diodes("R1", kind_body := rail("vss")),
+                opts := diodes(
+                    "D3",
+                    opts_body := rail("vss", contact_rows = 2, width = 900, ring = top),
+                ),
+                bottom := rail("vss", ring = opts_body),
+            ],
+            straps = [
+                strap("vss", contacts(opts, "vss")),
+                strap("h", contacts(opts, "h"), h_col),
+            ],
+        ),
+    ],
+)

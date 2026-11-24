@@ -132,14 +132,15 @@ impl Kind {
 }
 
 /// The kind of a native row as the statements' checks read it: a row of
-/// transistors, of resistors or of a capacitor, or any other, a row of
-/// taps.
+/// transistors, of resistors, of a capacitor or of a diode, or any other, a
+/// row of taps.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum RowKind {
     Transistors,
     Taps,
     Resistors,
     Capacitors,
+    Diodes,
 }
 
 impl RowKind {
@@ -151,6 +152,7 @@ impl RowKind {
             "taps" => RowKind::Taps,
             "resistors" => RowKind::Resistors,
             "capacitors" => RowKind::Capacitors,
+            "diodes" => RowKind::Diodes,
             _ => return None,
         })
     }
@@ -1441,6 +1443,7 @@ pub fn cleared_rows(
             "a row of a capacitor",
             "rows of a capacitor each",
         ),
+        (RowKind::Diodes, "a row of a diode", "rows of a diode each"),
     ] {
         let found: Vec<&str> = (statement.rows.iter())
             .map(String::as_str)

@@ -1599,6 +1599,12 @@ script, `diode("D1", "ndiode", a = "vss", c = "g", w = 2000, l = 2000)`.
 - Its models simulate it: SKY130's vary with the MOSFET corners, whose sections
   hold them, and GF180MCU's are at their typical corner at every corner, as GF
   gives them corners of their own that pair with none of Ledare's.
+- A stick diagram or a script draws it as a row of its own among the rows,
+  `diodes("D1", body := rail("vss"))` and `diodes("guard", "D1")`, its tap's
+  rail the row's, its other terminal the row's contact, which the routing joins
+  ([stick_format.md, Passive rows](stick_format.md#passive-rows);
+  [procedural_layouts.md, The rows](procedural_layouts.md#the-rows)); Python's
+  layouts don't, as they draw it with `diode`.
 - No block draws a diode yet, as every block passes the antenna rules of both
   decks.
 

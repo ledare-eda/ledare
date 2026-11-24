@@ -1876,6 +1876,7 @@ class Layout:
             *drawn.fingers.items(),
             *drawn.strips.items(),
             *drawn.plates.items(),
+            *drawn.diodes.items(),
         ):
             self._drawn[device] = self._drawn.get(device, 0) + fingers
         self._dummies += drawn.dummies

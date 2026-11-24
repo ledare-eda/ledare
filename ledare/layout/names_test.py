@@ -179,6 +179,33 @@ class NamesTest(unittest.TestCase):
             names.check(spice, block.package)
         names.check(spice, block.package, {extracted: cell})
 
+    def test_a_diode_is_anode_then_cathode(self) -> None:
+        """A diode's terminals are compared in order, anode then cathode: one
+        extracted the other way round is another circuit, which the names
+        check refuses, where a resistor's or a capacitor's ends may be
+        either way round."""
+        netlist = Netlist()
+        diode = self.pdk.diode_class("ndiode").diode(w=units.um(1), l=units.um(1))
+        netlist.add("D", diode, a="vss", c="g")
+        block = netlist.build("diode", [inout("g"), ground("vss")])
+        cell = block.module.netlist.devices[0].pdk_diode.cell
+        self.assertEqual(names.diode_cells(block.package), frozenset({cell}))
+        good = _parsed(self.pdk, "diode", "g vss", [f"D0 vss.t0 g.t0 {cell} area=1p"])
+        names.check(good, block.package)
+        swapped = _parsed(
+            self.pdk, "diode", "g vss", [f"D0 g.t0 vss.t0 {cell} area=1p"]
+        )
+        with self.assertRaises(NamesError) as raised:
+            names.check(swapped, block.package)
+        problems = str(raised.exception).splitlines()[1:]
+        self.assertRegex(
+            problems[0], rf"^D0 \({cell} on g vss\) is no schematic device"
+        )
+        self.assertRegex(
+            problems[1], rf"^D \({cell} on vss g\) is not in the extracted"
+        )
+        self.assertEqual(names.matched(swapped, block.package), [])
+
     def test_devices_in_parallel_are_one(self) -> None:
         netlist = Netlist()
         nmos = self.pdk.device_class("core").nmos(w=units.um(1), l=units.um(0.5))

@@ -1297,8 +1297,9 @@ over the tap too, as GF's N+ PCell draws it (Magic's area is the marked
 diffusion's, so a marker past it measures nothing more, and SKY130's marks the
 diffusion alone); a ring on every PDK (GF's deck needs none, and its PCells draw
 a strip); a diode drawn without the marker, as antenna.rst's AntennaDiode, which
-neither LVS extracts and so no circuit could name; a diode in native rows or
-pictures, which no block needs yet.
+neither LVS extracts and so no circuit could name. A row of a diode draws this
+drawing among native rows (routing.md, "A row of a diode is drawn as
+`Layout.diode` draws one, ...").
 
 ## Hierarchy and pins
 

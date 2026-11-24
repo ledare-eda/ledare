@@ -27,7 +27,8 @@ pub enum DeviceKind {
     Resistor,
     /// A PDK capacitor: `a` and `b`.
     Capacitor,
-    /// A PDK diode: `a` and `c`.
+    /// A PDK diode: `a` and `c`, one of which is its body, in the
+    /// substrate or the well, which its row's tap ties ([`Facts::body`]).
     Diode,
     /// An instance of another block, by the names of its ports.
     Instance,
@@ -139,6 +140,11 @@ pub struct PdkLayers {
     /// and rules give them. A terminal holds a parent's via where its metal
     /// holds this pad either way round.
     pub pads: BTreeMap<String, (i64, i64)>,
+    /// Of each diode class's cell whose junction the descriptor gives, the
+    /// terminal in the substrate or the well, which a row of a diode's tap
+    /// ties: "a" of an N+ diode in the substrate, "c" of a P+ one in an
+    /// n-well (pdk.proto's `DiodeClass.Junction`).
+    pub diode_bodies: BTreeMap<String, String>,
 }
 
 impl PdkLayers {
@@ -189,6 +195,25 @@ impl PdkLayers {
         }
         if found.metals.is_empty() {
             return Err("the PDK's descriptor names no metals".to_string());
+        }
+        if let Some(Field::List(classes)) = field(&pdk, "diode_classes") {
+            for class in classes {
+                let Field::Message(class) = class else {
+                    continue;
+                };
+                let (Some(Field::String(cell)), Some(Field::EnumNumber(junction))) =
+                    (field(&class, "cell"), field(&class, "junction"))
+                else {
+                    continue;
+                };
+                // N_IN_SUBSTRATE and P_IN_NWELL, by their numbers.
+                let body = match junction {
+                    1 => "a",
+                    2 => "c",
+                    _ => continue,
+                };
+                found.diode_bodies.insert(cell, body.to_string());
+            }
         }
         // Each metal's enclosures of each cut, by the rules of a metal over
         // a cut: its sides', and its ends' where stated.
@@ -282,6 +307,10 @@ pub struct Facts {
     /// ([`Facts::of_part`]), whose `same_metal` may name part of a matched
     /// group that other diagrams draw too, at coverage "none".
     pub cut: bool,
+    /// Of each diode whose class's junction the PDK's descriptor gives, by
+    /// its name, its terminal in the substrate or the well, its body: "a"
+    /// of an N+ diode, "c" of a P+ one ([`PdkLayers::diode_bodies`]).
+    pub diode_bodies: BTreeMap<String, String>,
 }
 
 impl Facts {
@@ -300,6 +329,7 @@ impl Facts {
             ));
         };
         let mut devices = BTreeMap::new();
+        let mut diode_bodies = BTreeMap::new();
         for device in &netlist.devices {
             let terminals = |pairs: &[(&str, &String)]| -> BTreeMap<String, String> {
                 pairs
@@ -321,6 +351,9 @@ impl Facts {
                     terminals(&[("a", &c.a), ("b", &c.b)]),
                 ),
                 Some(device::Kind::PdkDiode(d)) => {
+                    if let Some(body) = pdk.diode_bodies.get(&d.cell) {
+                        diode_bodies.insert(device.name.clone(), body.clone());
+                    }
                     (DeviceKind::Diode, terminals(&[("a", &d.a), ("c", &d.c)]))
                 }
                 _ => (DeviceKind::Other, BTreeMap::new()),
@@ -395,6 +428,7 @@ impl Facts {
                 .collect(),
             pdk,
             cut: false,
+            diode_bodies,
         })
     }
 
@@ -426,6 +460,22 @@ impl Facts {
             ports,
             cut: true,
             ..self.clone()
+        }
+    }
+
+    /// The terminal of device `name` that is its body, which its row's tap
+    /// ties and which is no contact of its row: a resistor's `body`, and a
+    /// diode's terminal in the substrate or the well, by its class's
+    /// junction; None of any other device, and of a diode of a class whose
+    /// junction the PDK's descriptor doesn't give.
+    pub fn body(&self, name: &str) -> Option<&str> {
+        match self.devices.get(name)?.kind {
+            DeviceKind::Resistor => Some("body"),
+            DeviceKind::Diode => self.diode_bodies.get(name).map(String::as_str),
+            DeviceKind::Mosfet
+            | DeviceKind::Capacitor
+            | DeviceKind::Instance
+            | DeviceKind::Other => None,
         }
     }
 

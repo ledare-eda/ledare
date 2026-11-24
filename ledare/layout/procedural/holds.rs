@@ -93,7 +93,7 @@ fn rail_object(call: &Call, row: Value) -> starlark::Result<Arc<Thing>> {
         let Some(object) = object else {
             return Err(call.fail(format!(
                 "the rows place `{row}` with no rail: a tap row's rail, of `rail(...)`, or a row \
-                 of resistors' body has one"
+                 of resistors' or of a diode's body has one"
             )));
         };
         (object.name.clone(), row, declared.place.clone())

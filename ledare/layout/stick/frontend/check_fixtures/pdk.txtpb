@@ -2,9 +2,12 @@
 # proto-message: ledare.Pdk
 # The layers of the check fixtures' PDK, the only part of a PDK's descriptor
 # that the checks read, with the grid and the least widths of m2 and m3,
-# which a column's `width` is checked against.
+# which a column's `width` is checked against, and its diode classes'
+# junctions, which say a row of a diode's body (diodes_*.stk).
 name: "fixture"
 grid_nm: 5
+diode_classes { name: "ndiode" cell: "ndio" junction: N_IN_SUBSTRATE }
+diode_classes { name: "pdiode" cell: "pdio" junction: P_IN_NWELL }
 layout {
   layers { name: "diff" }
   layers { name: "m1" }

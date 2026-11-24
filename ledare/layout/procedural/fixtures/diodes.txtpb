@@ -1,0 +1,5 @@
+# proto-file: ledare/layout/procedural/procedural_layout_test.proto
+# proto-message: ledare.procedural_layout_test.LayoutTestParameters
+# The diodes' fixtures' parameters (fixtures/diodes_*.stk.star): no
+# statement, as their block has none of the devices that parameters.txtpb's
+# statements name.

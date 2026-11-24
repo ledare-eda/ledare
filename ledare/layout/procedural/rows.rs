@@ -1,6 +1,6 @@
 //! The rows' words and their placement, as `#[starlark_module]` functions
 //! (proposals/done/procedural_layouts.md, "The rows and their placement"):
-//! Stick's words for a row, `row`, `rail`, `resistors` and `capacitors`,
+//! Stick's words for a row, `row`, `rail`, `resistors`, `capacitors` and `diodes`,
 //! and the rows' `capacitor_units`, which no diagram writes yet, each
 //! named first, and its gap statements, `least_gap` and `exact_gap`,
 //! each giving a value that states nothing until `place_rows` takes it; and
@@ -37,8 +37,8 @@ use procedural_host::{
     Call, Keywords, bool_of, described, known_keywords, no_keywords, str_of, strs,
 };
 use rows::declarations::{
-    self as declared, CapacitorUnits, Capacitors, CellRow, Half, Item, Meet, Pins, Resistors, Taps,
-    Transistors,
+    self as declared, CapacitorUnits, Capacitors, CellRow, Diodes, Half, Item, Meet, Pins,
+    Resistors, Taps, Transistors,
 };
 use rows::messages::{gap_message, meet_message, row_message, value_message};
 use rows::native::{Native, StatedGap};
@@ -616,6 +616,33 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
         )
     }
 
+    /// A row of one diode named `name`, the diode of `pattern`, drawn with
+    /// its own tap, whose rail, its terminal in the substrate or the well,
+    /// is the row's (`<name>.rail`), as a row of resistors' is.
+    fn diodes<'v>(
+        #[starlark(require = pos)] name: Value<'v>,
+        #[starlark(require = pos)] pattern: Value<'v>,
+        #[starlark(kwargs)] kwargs: DictRef<'v>,
+        eval: &mut Evaluator<'v, '_, '_>,
+    ) -> starlark::Result<Value<'v>> {
+        let call = layout_call(eval, "diodes")?;
+        row_before_placement(&call, "diodes")?;
+        no_keywords(&call, "diodes", kwargs)?;
+        let name = new_row_name(&call, name)?;
+        let text = str_of(&call, "pattern", pattern, "a row's diode, a str, as \"D1\"")?;
+        let named = Given::Str(name.clone());
+        let names = declared::diodes(text)
+            .map_err(|wrong| refused(&call, &declared::diodes_call(text, &named), wrong))?;
+        let found = Diodes {
+            names,
+            name: named,
+            source: Some(source(&call)),
+        };
+        declared::check_diodes(&found)
+            .map_err(|wrong| refused(&call, &declared::diodes_repr(&found), wrong))?;
+        declare(call, "diodes", name, Native::Diodes(found), None, eval)
+    }
+
     /// A row of capacitor units named `name`, of `pattern`, left to right,
     /// a capacitor of the schematic at each place, of which it draws one
     /// unit, or `-`, an empty place; each unit's leg leaving it `legs`,
@@ -1083,6 +1110,7 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
                     Native::Cell(CellRow::Transistors(_)) => RowKind::Transistors,
                     Native::Resistors(_) => RowKind::Resistors,
                     Native::Capacitors(_) | Native::CapacitorUnits(_) => RowKind::Capacitors,
+                    Native::Diodes(_) => RowKind::Diodes,
                     // Of any other, a row of taps, as techniques.py's
                     // `row_kind` reads it: a row of cells among them, and
                     // an item of no declaration, which no word declares.

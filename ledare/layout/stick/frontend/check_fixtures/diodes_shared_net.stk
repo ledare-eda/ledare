@@ -1,0 +1,23 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(well, well_body, shared, shared_body),
+                g_col := column("g", to = ["top", "bottom"], pin = True),
+                right_end(well, well_body, shared, shared_body),
+                vss_col := column("vss", to = ["top", "bottom"], pin = True),
+            ],
+            rows = [
+                well := diodes("D2", well_body := rail("w", pin = True)),
+                shared := diodes("D4", shared_body := rail("vss", vss_col)),
+            ],
+            straps = [
+                strap("g", [contacts(well, "g"), g_col]),
+                strap("vss", contacts(shared, "vss"), vss_col),
+            ],
+            symmetry = [
+                mirror_y(),
+            ],
+        ),
+    ],
+)

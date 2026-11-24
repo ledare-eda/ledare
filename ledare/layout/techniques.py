@@ -45,6 +45,7 @@ from ledare.layout.rows.declarations import CellRow, Transistors
 from ledare.layout.rows.native import (
     Capacitors,
     CapacitorUnits,
+    Diodes,
     Native,
     NativeRows,
     Resistors,
@@ -181,14 +182,16 @@ def cleared_rows(statement: Cleared, rows: Sequence[Native]) -> tuple[int, int] 
 def row_kind(row: Native) -> str:
     """The kind of `row` as the statements' checks read it
     (`_core.cleared_rows`, `_core.state_problem`): "transistors",
-    "resistors", "capacitors" of a row of a capacitor or of its units, or
-    "taps" of any other."""
+    "resistors", "capacitors" of a row of a capacitor or of its units,
+    "diodes" of a row of a diode, or "taps" of any other."""
     if isinstance(row, Transistors):
         return "transistors"
     if isinstance(row, Resistors):
         return "resistors"
     if isinstance(row, Capacitors | CapacitorUnits):
         return "capacitors"
+    if isinstance(row, Diodes):
+        return "diodes"
     return "taps"
 
 

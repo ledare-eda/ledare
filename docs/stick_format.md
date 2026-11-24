@@ -468,6 +468,7 @@ Composite:
 | `Row` | `row(...)` | always |
 | `Resistors` | `resistors(...)` | always |
 | `Capacitors` | `capacitors(...)` | always |
+| `Diodes` | `diodes(...)` | always |
 | `Cells` | `cells(...)` | always |
 | `Rail` | `rail(...)` | always |
 | `Track` | `track(...)` | always |
@@ -479,8 +480,8 @@ Composite:
 
 Unions of kinds that the signatures use:
 
-- `Band` = `Row` | `Resistors` | `Capacitors` | `Cells` | `Rail`: what
-  `left_end`, `right_end`, `clear` and the gaps name.
+- `Band` = `Row` | `Resistors` | `Capacitors` | `Diodes` | `Cells` | `Rail`:
+  what `left_end`, `right_end`, `clear` and the gaps name.
 - `Line` = `Band` | `Track`: what `within` names.
 - `Orderable` = `Column` | `Track` | `Wire` | `Via`: what `left_of` and `above`
   name.
@@ -491,7 +492,7 @@ Unions of kinds that the signatures use:
 
 - `Half` = `left(Ref<Row | Cells>)` | `right(Ref<Row | Cells>)`.
 - `Of` = `Ref<Row>` | `Half`: whose contacts or gate straps a join takes.
-- `ContactsOf` = `Of` | `Ref<Resistors | Capacitors | Cells>`.
+- `ContactsOf` = `Of` | `Ref<Resistors | Capacitors | Diodes | Cells>`.
 - `ContactSet` = `contact_set(ContactsOf, Net)` |
   `inner(ContactSet, F<Int> = 1)` | `outer(ContactSet, F<Int> = 1)`: a net's
   contacts that exist, or a part of them (see [Halves](#halves)), which `over`,
@@ -677,7 +678,7 @@ A switch is a formula of type `Bool`. `when` names switches and nothing else.
 | -- | -- | -- | -- | -- | -- |
 | `n = formula` | a formula | at the top of the file or of a subcell | below its binding in its scope, and a top-level one in every subcell | once | at least once |
 | `def n():` | a subcell | at the top of the file | in the block's `layout(...)` | once | exactly once |
-| `n := row(...)`, `resistors`, `capacitors`, `cells`, `rail`, `track`, `column` | a thing | at its definition | in its scope | always | any number of times |
+| `n := row(...)`, `resistors`, `capacitors`, `diodes`, `cells`, `rail`, `track`, `column` | a thing | at its definition | in its scope | always | any number of times |
 | `n := wire(...)`, `via`, `frame` | a thing | at its definition | in its scope | only where a statement names it | at least once |
 | `n := contacts(...)`, `gate`, `inner`, `outer`, as a wire's or a strap's join | a join | at its definition | in its scope | only where a statement names it | at least once |
 
@@ -739,8 +740,8 @@ so it stands there once.
   [Formatting](#formatting)). It must be written on `least_spaces`,
   `allow_unrelated_conductors`, `leave_open` and `require`.
 - These take `when` and `why`: `frame`, `column`, `left_end`, `right_end`,
-  `row`, `resistors`, `capacitors`, `rail`, `track`, `wire`, `strap`, and every
-  statement. Joins and the layout take neither.
+  `row`, `resistors`, `capacitors`, `diodes`, `rail`, `track`, `wire`, `strap`,
+  and every statement. Joins and the layout take neither.
 - A frame that doesn't exist takes every entry of its lists with it, which don't
   exist either, whatever their own `when`, so their formulas aren't evaluated
   there. The frames that exist stand left to right in the order of `frames`, and
@@ -796,7 +797,7 @@ layout(
 frame(
     *,
     columns: [Column | LeftEnd | RightEnd],
-    rows: [Row | Resistors | Capacitors | Cells | Rail | Track],
+    rows: [Row | Resistors | Capacitors | Diodes | Cells | Rail | Track],
     straps: [Strap] = [],
     symmetry: [Symmetry] = [],
 ) -> Frame
@@ -988,6 +989,7 @@ rail and a strap take a set whole and take no part.
 ```
 resistors(pattern: F<Pattern>, body: Rail, *, turned: F<List[Device]>? | {Device: F<Int>} = []) -> Resistors
 capacitors(pattern: F<Pattern>, *, contacts: F<HEdge>, turned: F<List[Device]>? | {Device: F<Int>} = []) -> Capacitors
+diodes(pattern: F<Pattern>, body: Rail) -> Diodes
 ```
 
 A row of resistors holds the pattern's devices side by side, and a row of
@@ -1045,6 +1047,27 @@ bottom. It is the row's own tap, not a tap row placed beside it, and a band of
 its own, which the frame's `left_end` and `right_end` name. A row of capacitors
 has none. `contacts(chain, net)` names the units' end terminals on `net`, never
 the body.
+
+A row of a diode holds one diode of the schematic, `pattern` its name alone,
+with no axis or mark, as a row of capacitors holds one capacitor: the diode
+drawn as `Layout.diode` draws one, its diffusion, the middle of which stands on
+the axis, its terminal on `m1` over its contacts, at least a via's pad either
+way as a resistor's head is, and below it a tap of the other implant, a ring of
+it around sky130A's N+ diode, whose `m1` rail is its `body`: the diode's
+terminal in the substrate or the n-well, a of an N+ diode and c of a P+ one, as
+its class's junction puts it. `body` is a rail on that terminal's net, which
+each variant holds it to, as a row of resistors' body is held to their body, and
+takes joins, `cuts`, `to` and `pin` and none of a tap row's own options; a
+ring's top or bottom it is not. It is a band of its own, which the frame's
+`left_end` and `right_end` name, and `contacts(row, net)` names the diode's
+other terminal, its diffusion's, never the body, even where both are on one net.
+A P+ diode draws its own n-well around its diffusion and its tap, which its
+clearance keeps the space of wells from the rows beside it. A diode doesn't
+turn: the row takes no `turned`
+([decisions/routing.md, "A row of a diode is drawn as `Layout.diode` draws one, ..."](decisions/routing.md#native-rows-and-frames)).
+`diodes("D1", body := rail("vss", pin = True))` is Ledare's case
+`ledare/layout/stick/cases/diodes_alone.stk`, an N+ diode from vss to g whose
+cathode a column over it takes to the cell's top.
 
 A passive row has no tracks of its own. Its terminals are joined by straps, each
 at its terminals' height and on the strap's layer: to each other, to a column
@@ -2897,9 +2920,11 @@ schematic; a row of cells that calls a subcell places no instance, and its
   holds; each turn of a `turned` dict is 90, 180 or 270.
 - **The schematic:** each `Net`, `Device` and `Pattern` value against it, and a
   `turned` dict's names; a `row`'s devices are transistors, a `resistors`'
-  resistors, a `capacitors`' capacitors and a `cells`' instances, each instance
-  in one row of cells at most; a `resistors`' body is on its resistors' body
-  net, on which the row draws its tap whatever the rail's net says.
+  resistors, a `capacitors`' capacitors, a `diodes`' diode and a `cells`'
+  instances, each instance in one row of cells at most; a `resistors`' body is
+  on its resistors' body net, and a `diodes`' on its diode's terminal in the
+  substrate or the well, as the PDK's descriptor gives its class's junction, on
+  which the row draws its tap whatever the rail's net says.
 - **The rows' declarations:** what the rows' placement refuses of a declaration,
   by its crate (`rows`) and in its words: a `row`'s pattern (an axis and marks
   apart from the names, one axis at most, marks between two names, halves of one
@@ -2907,12 +2932,13 @@ schematic; a row of cells that calls a subcell places no instance, and its
   `resistors`' pattern (an axis apart from the names, one at most, halves of one
   length, no unit twice) and its `turned` units, the row's own, a mirrored row's
   pair turned a quarter both or neither; a `capacitors`' one capacitor, without
-  an axis, and its `turned`, of that capacitor, once; a `cells`' pattern (an
-  axis apart from the names, one at most, halves of one length, no instance
-  twice) and its `mirrored` and `turned` instances, the row's own, each once;
-  and a rail's `contact_rows` and `width`, `rail_width` of today, which a row of
-  resistors' body states neither of. A ring's rails are the rows' placement's to
-  check, but that a body is none.
+  an axis, and its `turned`, of that capacitor, once; a `diodes`' one diode,
+  without an axis or a mark; a `cells`' pattern (an axis apart from the names,
+  one at most, halves of one length, no instance twice) and its `mirrored` and
+  `turned` instances, the row's own, each once; and a rail's `contact_rows` and
+  `width`, `rail_width` of today, which a row of resistors' or of a diode's body
+  states neither of. A ring's rails are the rows' placement's to check, but that
+  a body is none.
 - **Existence:** an existing entry's references are to things that exist; at
   most one of a label's definitions exists; each set of contacts or gate straps
   that a join or `contact_set` names exists: the row, half or passive row has a
