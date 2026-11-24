@@ -31,8 +31,8 @@ import unittest
 from dataclasses import replace
 from pathlib import Path
 
+from ledare.layout import cell_pb2, matched_pair_case, techniques
 from ledare.layout import layout as layout_lib
-from ledare.layout import matched_pair_case, techniques
 from ledare.layout.cell import Cell, PartialSameMetalStatement, Shape, from_library
 from ledare.layout.geometry import Rect
 from ledare.layout.layout import (
@@ -40,14 +40,13 @@ from ledare.layout.layout import (
     LayoutError,
     SameMetal,
     allow_unrelated_conductors,
-    row,
     same_metal,
-    tap,
 )
 from ledare.layout.routing import graph as core
 from ledare.layout.routing import graph_texts
 from ledare.layout.routing.lowered import apply_lowering, objects_of
-from ledare.layout.rows import native, placement_pb2
+from ledare.layout.rows import placement_pb2
+from ledare.layout.stick.cases import case_drawing
 from ledare.layout.stick.frontend import part_pb2
 from ledare.pdk import pdk as pdks
 from ledare.schematic.intents import moderate_match, precise_match
@@ -102,13 +101,15 @@ def _placing(
     off, and which the block's coverage "none" would then refuse."""
     block = matched_pair_case.block(pdk, match, "cut")
     layout = Layout(block, pdk, subcells=[subcell], part=part)
-    rows = layout.place_rows(native.instances(subcell.part.name, name="sub"))
+    rows = layout.place_declarations(
+        case_drawing.declarations(case_drawing.instances("sub", subcell.part.name))
+    )
     for key, pin in rows.pins.items():
         if key.startswith(f"sub.{subcell.part.name}.") and pin.net in _PORTS:
             r = pin.rect
             rect = r if part is None else Rect(r.x0, max(r.y0, r.y1 - 500), r.x1, r.y1)
-            layout.add(pin.layer, rect, pin.net)
-            layout.pin(pin.net, pin.layer, rect)
+            layout.cell.add(pin.layer, rect, pin.net, cell_pb2.Shape.BLOCK)
+            layout.cell.pin(pin.net, pin.layer, rect)
     layout.leave_open("m4", why="the placer's metal over the pair's gates")
     return layout
 
@@ -206,24 +207,32 @@ def _steered(pdk_name: str, stated: bool) -> Layout:
     graph, outer = _split(stated)
     part = part_pb2.Part(name="pair", devices=["M1", "M2"], ports=["a", "b", "vss"])
     drawing = Layout(block, pdk, part=part)
-    rows = drawing.place_rows(
-        row("M1 M2", name="pair", sd="down"), tap("vss", name="vss"), gaps=[0]
+    rows = drawing.place_declarations(
+        case_drawing.declarations(
+            case_drawing.transistors("pair", "M1", "M2", sd="down"),
+            case_drawing.taps("vss", "vss"),
+            gaps=[0],
+        )
     )
     apply_lowering(drawing, graph, rows.pins, objects_of(rows))
     drawing.leave_open("m2", "m3", "m4", why="the block's join of vss and column T")
     cell = drawing.finish()
     subcell = placement_pb2.Subcell(part=part, cells=cell.library(pdk.name))
     layout = Layout(block, pdk, subcells=[subcell])
-    rows = layout.place_rows(
-        native.instances("pair", name="sub"),
-        tap("vss", name="vss"),
-        row("M3", name="lower", sd="up"),
-        gaps=[1000, 1000],
+    rows = layout.place_declarations(
+        case_drawing.declarations(
+            case_drawing.instances("sub", "pair"),
+            case_drawing.taps("vss", "vss"),
+            case_drawing.transistors("lower", "M3", sd="up"),
+            gaps=[1000, 1000],
+        )
     )
     for key, contact in rows.pins.items():
         if key.startswith("sub.pair."):
-            layout.add(contact.layer, contact.rect, contact.net)
-            layout.pin(contact.net, contact.layer, contact.rect)
+            layout.cell.add(
+                contact.layer, contact.rect, contact.net, cell_pb2.Shape.BLOCK
+            )
+            layout.cell.pin(contact.net, contact.layer, contact.rect)
     if stated:
         layout.state(_KEPT)
     apply_lowering(layout, outer, rows.pins, objects_of(rows))
@@ -249,7 +258,7 @@ class SubcellGatesTest(unittest.TestCase):
                 layout = _block("gf180mcuD", depth)
                 layout.state(_KEPT)
                 gate = _subcell_gates(layout)["M2"][0]
-                layout.add("m4", gate, "a")
+                layout.cell.add("m4", gate, "a", cell_pb2.Shape.BLOCK)
                 with self.assertRaisesRegex(
                     LayoutError,
                     r'same_metal\("M1", "M2", coverage="none"\): m4 of a over 50 % '
@@ -529,7 +538,9 @@ class SplitGroupTest(unittest.TestCase):
         subcell = placement_pb2.Subcell(part=part, cells=cell.library(pdk.name))
         block = matched_pair_case.block(pdk, moderate_match, "split", fourth=True)
         layout = Layout(block, pdk, subcells=[subcell])
-        layout.place_rows(native.instances("pair", name="sub"))
+        layout.place_declarations(
+            case_drawing.declarations(case_drawing.instances("sub", "pair"))
+        )
         refused = (
             'same_metal("M1", "M2", coverage="none"), of the subcell `pair`: it '
             "names part of the matched group M1/M2/M4, which the block's own "
@@ -574,7 +585,9 @@ class SplitGroupEligibleTest(unittest.TestCase):
                     pdk, moderate_match, "split", fourth=True, groups=groups
                 )
                 layout = Layout(block, pdk, subcells=[subcell])
-                layout.place_rows(native.instances("pair", name="sub"))
+                layout.place_declarations(
+                    case_drawing.declarations(case_drawing.instances("sub", "pair"))
+                )
                 layout.state(stated)
                 problems = layout._unstated_partials()
                 self.assertEqual(len(problems), 1 if refused else 0, problems)

@@ -1519,12 +1519,27 @@ py_test(
     ],
 )
 
+# cell_rows_test's rows of cells, stick diagrams of rows alone, and the rows
+# of the inverter that it places.
+_CELL_ROWS = [
+    "testdata/cell_rows_loaded.stk",
+    "testdata/cell_rows_loaded_turned.stk",
+    "testdata/cell_rows_one.stk",
+    "testdata/cell_rows_plates.stk",
+    "testdata/cell_rows_stacked.stk",
+    "testdata/cell_rows_turned.stk",
+    "testdata/cell_rows_two.stk",
+    "testdata/inverter_rows.stk",
+]
+
 # Rows of cells drawn by a layout: the cells placed where the rows' placement
 # puts them, found by their module's name, and moved with the rows.
 py_test(
     name = "cell_rows_test",
     size = "small",
     srcs = ["cell_rows_test.py"],
+    args = stick_args(_CELL_ROWS),
+    data = stick_data(_CELL_ROWS),
     deps = [
         ":cell_py_pb2",
         ":cells",
@@ -1533,9 +1548,12 @@ py_test(
         "//ledare:units",
         "//ledare:units_py_pb2",
         "//ledare/layout/routing",
+        "//ledare/layout/routing:graph_texts",
         "//ledare/layout/routing:ir",
         "//ledare/layout/routing/lowering",
         "//ledare/layout/rows:placement",
+        "//ledare/layout/stick/cases:case_drawing",
+        "//ledare/layout/stick/cases:fixture_goldens",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
@@ -2499,12 +2517,14 @@ py_test(
     srcs = ["subcell_gates_test.py"],
     data = [":kept_graphs"],
     deps = [
+        ":cell_py_pb2",
         ":layout",
         ":matched_pair_case",
         ":techniques",
         "//ledare/layout/routing",
         "//ledare/layout/routing:graph_texts",
         "//ledare/layout/rows:placement_py_pb2",
+        "//ledare/layout/stick/cases:case_drawing",
         "//ledare/layout/stick/frontend:part_py_pb2",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
@@ -2754,6 +2774,9 @@ py_test(
     name = "subcells_test",
     size = "small",
     srcs = ["subcells_test.py"],
+    # DrawnTest's subcell, a row of a capacitor.
+    args = stick_args(["testdata/subcells_mim.stk"]),
+    data = stick_data(["testdata/subcells_mim.stk"]),
     deps = [
         ":cell_py_pb2",
         ":cells",
@@ -2767,10 +2790,13 @@ py_test(
         "//ledare:units",
         "//ledare:units_py_pb2",
         "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout/devices",
         "//ledare/layout/routing",
         "//ledare/layout/routing:ir",
         "//ledare/layout/rows:placement",
         "//ledare/layout/rows:placement_py_pb2",
+        "//ledare/layout/stick/cases:case_drawing",
+        "//ledare/layout/stick/cases:fixture_goldens",
         "//ledare/layout/stick/frontend:part_py_pb2",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",

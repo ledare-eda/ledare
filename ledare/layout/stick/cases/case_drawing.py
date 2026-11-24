@@ -19,7 +19,7 @@ from ledare.layout.routing.graph import Graph
 from ledare.layout.routing.graph_messages import graph_of_message
 from ledare.layout.routing.lowered import DrawnGraph
 from ledare.layout.rows.declarations import RowsError
-from ledare.layout.rows.declarations_pb2 import Declarations
+from ledare.layout.rows.declarations_pb2 import Declarations, DeclaredRow
 from ledare.layout.statements_messages import statement_of_message
 from ledare.layout.statements_pb2 import Statements
 from ledare.layout.stick import diagram
@@ -274,6 +274,60 @@ def rows(
                 layout.pins_at(expansion.pins_at)
             layout.state(*(statement_of_message(m) for m in expansion.statements))
     return native
+
+
+def declarations(*rows: DeclaredRow, gaps: Sequence[int] = ()) -> Declarations:
+    """`rows`, from the top down, as one frame of the rows' declarations,
+    `gaps` nm apart, as a stick diagram's are written (`stick_declarations`)
+    and `Layout.place_declarations` places them: for a test whose rows of
+    cells name a subcell's part that it draws itself, which a diagram
+    names only by a subcell of its own."""
+    found = Declarations()
+    frame = found.frames.add()
+    frame.rows.extend(rows)
+    for gap in gaps:
+        frame.gaps.add(nm=gap)
+    return found
+
+
+def instances(
+    name: str,
+    *left: str,
+    mirrored: Sequence[str] = (),
+    turned: Mapping[str, int] | None = None,
+) -> DeclaredRow:
+    """A row of cells `name` (`cells`): the instances or subcells' parts
+    `left`, from left to right, those `mirrored` and those `turned`, by
+    their turns."""
+    row = DeclaredRow()
+    row.instances.left.extend(left)
+    row.instances.name.str = name
+    row.instances.mirrored.extend(mirrored)
+    for instance, degrees in (turned or {}).items():
+        row.instances.turned.add(instance=instance, degrees=degrees)
+    return row
+
+
+def taps(name: str, net: str) -> DeclaredRow:
+    """A row of taps `name` on `net` (`rail`), of one row of contacts."""
+    row = DeclaredRow()
+    row.taps.name, row.taps.net = name, net
+    row.taps.rail_width.SetInParent()
+    row.taps.contact_rows.int = 1
+    row.taps.width.SetInParent()
+    return row
+
+
+def transistors(name: str, *left: str, sd: str) -> DeclaredRow:
+    """A row of transistors `name` (`row`): `left`, from left to right, no
+    axis, turned `sd`, with no dummies and nothing butted."""
+    row = DeclaredRow()
+    row.transistors.name = name
+    row.transistors.left.extend(left)
+    row.transistors.sd.str = sd
+    row.transistors.dummies.int = 0
+    row.transistors.butted.bool = False
+    return row
 
 
 def drawn(

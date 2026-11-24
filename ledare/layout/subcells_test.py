@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import dataclasses
 import re
+import sys
 import tempfile
 import unittest
 from collections.abc import Sequence
@@ -64,14 +65,16 @@ from ledare.layout.cell import (
     from_library,
 )
 from ledare.layout.child_cells import ChildCell, ChildCells
+from ledare.layout.devices import primitives
 from ledare.layout.errors import LayoutError
 from ledare.layout.geometry import Rect, Transform
 from ledare.layout.layout import Layout, NativeRows, least_spaces, no_end_pads
 from ledare.layout.layout import layout as layout_generator
 from ledare.layout.routing import lowered
 from ledare.layout.routing.graph import Graph
-from ledare.layout.rows import native, placement_pb2
-from ledare.layout.rows.declarations import row, tap
+from ledare.layout.rows import placement_pb2
+from ledare.layout.rows.declarations_pb2 import DeclaredRow
+from ledare.layout.stick.cases import case_drawing, fixture_goldens
 from ledare.layout.stick.frontend import part_pb2
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
@@ -108,6 +111,39 @@ def _unit(
     return block, cell_pb2.Library(pdk=pdk.name, top=block.name, cells=[cell])
 
 
+def _rows(layout: Layout, *rows: DeclaredRow) -> NativeRows:
+    """`rows`, rows of cells of the block's instances and its subcells'
+    parts, placed on `layout` as the drawing step places a diagram's rows'
+    declarations (`Layout.place_declarations`), given as their message:
+    the test draws its subcells itself, which a diagram names only by its
+    own."""
+    return layout.place_declarations(case_drawing.declarations(*rows))
+
+
+def _add(layout: Layout, layer: str, rect: Rect, net: str = "") -> None:
+    """`rect` on `layer` of `net` written into `layout`'s cell, as a block
+    draws a shape of its own."""
+    layout.cell.add(layer, rect, net, cell_pb2.Shape.BLOCK)
+
+
+def _pin(layout: Layout, net: str, layer: str, rect: Rect) -> None:
+    """Port `net`'s pin on `rect` of `layer`, written into `layout`'s
+    cell."""
+    layout.cell.pin(net, layer, rect)
+
+
+def _via(
+    layout: Layout, net: str, x: int, y: int, *, cuts: int = 1, along: str = "x"
+) -> None:
+    """A via of `net` from m1 to m2 at (x, y), `cuts` cuts in a row along
+    `along`, written into `layout`'s cell as its routing's, as direct
+    drawing drew one (`primitives.via`, `row_regions`)."""
+    tech = layout.tech
+    regions = primitives.row_regions(tech, "m1", "m2", cuts, along)
+    for shape in primitives.via(tech, "m1", "m2", x, y, net, regions=regions):
+        layout.cell.add(shape.layer, shape.rect, shape.net, cell_pb2.Shape.GENERATED)
+
+
 class _Chain:
     """The chain on `pdk`, its units leaving `open_layers` open, each
     stating its box fill-sensitive where `areas`, its port a joined at its
@@ -141,20 +177,20 @@ class _Chain:
         and mid copies of X1's, with `extra`, a piece of a on m2 apart
         from them, pinned where `pinned`."""
         layout = Layout(self.block, self.pdk, self.children, part=self.part)
-        rows = layout.place_rows(native.instances("X1", name="one"))
+        rows = _rows(layout, case_drawing.instances("one", "X1"))
         for port, net in (("p", "a"), ("q", "mid")):
             pin = rows.pins[f"one.X1.{port}"]
             if self.passed:
                 layout.pass_pin("X1", rows.contact(f"one.X1.{port}"), net)
                 if self.doubled and net == "a":
-                    layout.pin(net, pin.layer, pin.rect)
+                    _pin(layout, net, pin.layer, pin.rect)
                 continue
-            layout.add(pin.layer, pin.rect, net)
-            layout.pin(net, pin.layer, pin.rect)
+            _add(layout, pin.layer, pin.rect, net)
+            _pin(layout, net, pin.layer, pin.rect)
         if extra is not None:
-            layout.add("m2", extra, "a")
+            _add(layout, "m2", extra, "a")
             if pinned:
-                layout.pin("a", "m2", extra)
+                _pin(layout, "a", "m2", extra)
         return layout
 
     def subcell(self, cut: Rect | None = None) -> placement_pb2.Subcell:
@@ -162,8 +198,8 @@ class _Chain:
         a via1 of a's at `cut` and m1 under it, where given."""
         drawing = self.drawing()
         if cut is not None:
-            drawing.add("via1", cut, "a")
-            drawing.add("m1", cut.grown(100), "a")
+            _add(drawing, "via1", cut, "a")
+            _add(drawing, "m1", cut.grown(100), "a")
         cell = drawing.finish()
         return placement_pb2.Subcell(part=self.part, cells=cell.library(self.pdk.name))
 
@@ -173,9 +209,10 @@ class _Chain:
         layout = Layout(
             self.block, self.pdk, self.children, subcells=[self.subcell(cut)]
         )
-        rows = layout.place_rows(
-            native.instances("first", name="sub"),
-            native.instances("X2", name="stages"),
+        rows = _rows(
+            layout,
+            case_drawing.instances("sub", "first"),
+            case_drawing.instances("stages", "X2"),
         )
         return layout, rows
 
@@ -190,15 +227,15 @@ class _Chain:
             ("stages.X2.q", "b"),
         ):
             pin = rows.pins[contact]
-            layout.add(pin.layer, pin.rect, net)
-            layout.pin(net, pin.layer, pin.rect)
+            _add(layout, pin.layer, pin.rect, net)
+            _pin(layout, net, pin.layer, pin.rect)
         if join:
             upper, lower = (
                 rows.pins["sub.first.mid"].rect,
                 rows.pins["stages.X2.p"].rect,
             )
             x0, x1 = max(upper.x0, lower.x0), min(upper.x1, lower.x1)
-            layout.add("m2", Rect(x0, lower.y0, x1, upper.y1), "mid")
+            _add(layout, "m2", Rect(x0, lower.y0, x1, upper.y1), "mid")
 
 
 @generator(parameters=units_pb2.Length, ports=[inout("top"), inout("bottom")])
@@ -217,11 +254,11 @@ def capacitor_layout(p: units_pb2.Length, layout: Layout) -> None:
     c = layout.capacitor("C")
     for terminal in ("a", "b"):
         shape = c.terminal("C", terminal)
-        layout.pin(shape.net, shape.layer, shape.rect)
+        _pin(layout, shape.net, shape.layer, shape.rect)
     box, plate = c.bbox, c.terminal("C", "b")
     x, y = plate.rect.x0 + 300, plate.rect.y0 + 300
-    layout.add(plate.layer, Rect(box.x0 - 4000, plate.rect.y0, x, y), plate.net)
-    layout.add(plate.layer, Rect(plate.rect.x0, box.y0 - 4000, x, y), plate.net)
+    _add(layout, plate.layer, Rect(box.x0 - 4000, plate.rect.y0, x, y), plate.net)
+    _add(layout, plate.layer, Rect(plate.rect.x0, box.y0 - 4000, x, y), plate.net)
     layout.exclude_fill("C", why="its parasitics would change")
 
 
@@ -242,8 +279,8 @@ def _pinned(layout: Layout, rows: NativeRows, contacts: dict[str, str]) -> None:
     contacts, each a copy of the contact's pin."""
     for contact, net in contacts.items():
         pin = rows.pins[contact]
-        layout.add(pin.layer, pin.rect, net)
-        layout.pin(net, pin.layer, pin.rect)
+        _add(layout, pin.layer, pin.rect, net)
+        _pin(layout, net, pin.layer, pin.rect)
 
 
 def _instance(layout: Layout, name: str) -> Instance:
@@ -352,9 +389,10 @@ class SubcellTest(unittest.TestCase):
                     subcells=[chain.subcell()],
                     part=part,
                 )
-                drawing.place_rows(
-                    native.instances("first", name="sub"),
-                    native.instances("X2", name="stages"),
+                _rows(
+                    drawing,
+                    case_drawing.instances("sub", "first"),
+                    case_drawing.instances("stages", "X2"),
                 )
                 chain.joined(drawing)
                 inner = _instance(drawing, "first").transform
@@ -368,7 +406,7 @@ class SubcellTest(unittest.TestCase):
                 layout = Layout(
                     chain.block, chain.pdk, chain.children, subcells=[outer]
                 )
-                rows = layout.place_rows(native.instances("outer", name="top"))
+                rows = _rows(layout, case_drawing.instances("top", "outer"))
                 _pinned(
                     layout,
                     rows,
@@ -431,8 +469,8 @@ class SubcellTest(unittest.TestCase):
                     name="first", instances=["X1"], ports=["a", "mid"]
                 )
                 drawing = Layout(chain.block, chain.pdk, chain.children, part=first)
-                rows = drawing.place_rows(
-                    native.instances("X1", name="one", turned={"X1": 90})
+                rows = _rows(
+                    drawing, case_drawing.instances("one", "X1", turned={"X1": 90})
                 )
                 _pinned(drawing, rows, {"one.X1.p": "a", "one.X1.q": "mid"})
                 inner = placement_pb2.Subcell(
@@ -447,11 +485,12 @@ class SubcellTest(unittest.TestCase):
                 drawing = Layout(
                     chain.block, chain.pdk, chain.children, subcells=[inner], part=part
                 )
-                rows = drawing.place_rows(
-                    native.instances(
-                        "first", name="sub", mirrored=["first"], turned={"first": 180}
+                rows = _rows(
+                    drawing,
+                    case_drawing.instances(
+                        "sub", "first", mirrored=["first"], turned={"first": 180}
                     ),
-                    native.instances("X2", name="stages"),
+                    case_drawing.instances("stages", "X2"),
                 )
                 _pinned(
                     drawing,
@@ -477,10 +516,11 @@ class SubcellTest(unittest.TestCase):
                 layout = Layout(
                     chain.block, chain.pdk, chain.children, subcells=[outer]
                 )
-                rows = layout.place_rows(
-                    native.instances(
-                        "outer", name="top", mirrored=["outer"], turned={"outer": 90}
-                    )
+                rows = _rows(
+                    layout,
+                    case_drawing.instances(
+                        "top", "outer", mirrored=["outer"], turned={"outer": 90}
+                    ),
                 )
                 boxes = {i: r for i, r, _ in rows.object_cells["row.top"]}
                 assembled = {i.name: i.bbox for i in layout._assembled().instances}
@@ -511,8 +551,8 @@ class SubcellTest(unittest.TestCase):
         layout, rows = chain.placer()
         chain.joined(layout, join=False)
         pin = rows.pins["sub.first.mid"]
-        layout.add(pin.layer, pin.rect, "mid")
-        layout.pin("mid", pin.layer, pin.rect)
+        _add(layout, pin.layer, pin.rect, "mid")
+        _pin(layout, "mid", pin.layer, pin.rect)
         with self.assertRaisesRegex(LayoutError, "mid is in 2 unconnected pieces"):
             layout.finish()
 
@@ -536,7 +576,7 @@ class SubcellTest(unittest.TestCase):
         # X2 placed by the drawing of `first`, whose part owns X1 alone.
         chain = _Chain(pdk_lib.load("sky130A"))
         drawing = Layout(chain.block, chain.pdk, chain.children, part=chain.part)
-        drawing.place_rows(native.instances("X1 X2", name="one"))
+        _rows(drawing, case_drawing.instances("one", "X1", "X2"))
         with self.assertRaisesRegex(
             LayoutError,
             r"instance X2 is placed, but the part of the subcell \S+/first doesn't "
@@ -657,20 +697,20 @@ class SubcellTest(unittest.TestCase):
         block = Netlist().build("rail_on_a_cut", [inout("p", no_connect=True)])
         part = part_pb2.Part(name="first", ports=["p"])
         drawing = Layout(block, pdk, part=part)
-        drawing.via("p", 0, 0, "m1", "m2", cuts=2, along="x")
+        _via(drawing, "p", 0, 0, cuts=2, along="x")
         (top_pad,) = [s for s in drawing.cell.shapes if s.layer == "m2"]
-        drawing.pin("p", "m2", top_pad.rect)
+        _pin(drawing, "p", "m2", top_pad.rect)
         cells = drawing.finish().library(pdk.name)
         layout = Layout(
             block, pdk, subcells=[placement_pb2.Subcell(part=part, cells=cells)]
         )
-        layout.place_rows(native.instances("first", name="sub"))
+        _rows(layout, case_drawing.instances("sub", "first"))
         at = _instance(layout, "first").transform
         cuts = [at.rect(s.rect) for s in drawing.cell.shapes if s.layer == "via1"]
         x, y = Rect.bounding(cuts).cx, Rect.bounding(cuts).cy
-        layout.add("res_mk", Rect(x - 4000, y - 4000, x + 4000, y + 4000))
-        layout.add("m1", Rect(x - 2700, y - 250, x + 300, y + 250), "p")
-        layout.pin("p", "m1", Rect(x - 2700, y - 250, x - 2200, y + 250))
+        _add(layout, "res_mk", Rect(x - 4000, y - 4000, x + 4000, y + 4000))
+        _add(layout, "m1", Rect(x - 2700, y - 250, x + 300, y + 250), "p")
+        _pin(layout, "p", "m1", Rect(x - 2700, y - 250, x - 2200, y + 250))
         layout.state(no_end_pads("p", layers="m1", why="measured load"))
         cell = layout.finish()
         theirs = [
@@ -693,7 +733,7 @@ class SubcellTest(unittest.TestCase):
         layout, _ = chain.placer(cut=at)
         chain.joined(layout)
         placed = _instance(layout, "first").transform.rect(at)
-        layout.add("via1", placed, "a")
+        _add(layout, "via1", placed, "a")
         with (
             mock.patch.object(layout, "_relax") as relax,
             self.assertRaisesRegex(
@@ -721,14 +761,14 @@ class SubcellTest(unittest.TestCase):
         drawing = Layout(block, pdk, part=part)
         for net, x in (("p", 0), ("q", 230 + 230)):
             r = Rect(x, 0, x + 230, 3000)
-            drawing.add("m1", r, net)
-            drawing.pin(net, "m1", r)
+            _add(drawing, "m1", r, net)
+            _pin(drawing, net, "m1", r)
         drawing.state(least_spaces(("p", "q"), layers="m1", why="pinned pins"))
         cells = drawing.finish().library(pdk.name)
         layout = Layout(
             block, pdk, subcells=[placement_pb2.Subcell(part=part, cells=cells)]
         )
-        rows = layout.place_rows(native.instances("first", name="sub"))
+        rows = _rows(layout, case_drawing.instances("sub", "first"))
         # The block pins each net on m1 of its own that leads away from the
         # other, which stands no nearer to it than the subcell's.
         p, q = rows.pins["sub.first.p"].rect, rows.pins["sub.first.q"].rect
@@ -737,8 +777,8 @@ class SubcellTest(unittest.TestCase):
             ("p", Rect(p.x0 - 1000, p.y0, p.x0, p.y1)),
             ("q", Rect(q.x1, q.y0, q.x1 + 1000, q.y1)),
         ):
-            layout.add("m1", r, net)
-            layout.pin(net, "m1", r)
+            _add(layout, "m1", r, net)
+            _pin(layout, net, "m1", r)
         cell = layout.finish()
         spaces = [line for line in cell.g13_lines if line.kind == "space"]
         self.assertTrue(spaces)
@@ -868,7 +908,9 @@ class SubcellTest(unittest.TestCase):
         chain.joined(layout)
         layout.leave_open("m3", why="a parent routes over it")
         x1 = _instance(layout, "first").bbox
-        layout.add("m3", Rect(x1.x0 + 600, x1.y0 + 600, x1.x0 + 1400, x1.y1 - 600), "a")
+        _add(
+            layout, "m3", Rect(x1.x0 + 600, x1.y0 + 600, x1.x0 + 1400, x1.y1 - 600), "a"
+        )
         with self.assertRaises(LayoutError) as raised:
             layout.finish()
         text = str(raised.exception)
@@ -891,12 +933,12 @@ class FillReachTest(unittest.TestCase):
         children = child_cells.drawn(block, pdk, [capacitor_layout])
         part = part_pb2.Part(name="half", instances=["X2"], ports=["top", "bottom"])
         drawing = Layout(block, pdk, children, part=part)
-        rows = drawing.place_rows(native.instances("X2", name="row"))
+        rows = _rows(drawing, case_drawing.instances("row", "X2"))
         _pinned(drawing, rows, {"row.X2.top": "top", "row.X2.bottom": "bottom"})
         cells = drawing.finish().library(pdk.name)
         subcell = placement_pb2.Subcell(part=part, cells=cells)
         layout = Layout(block, pdk, children, subcells=[subcell])
-        rows = layout.place_rows(native.instances("half", name="upper"))
+        rows = _rows(layout, case_drawing.instances("upper", "half"))
         _pinned(layout, rows, {"upper.half.top": "top", "upper.half.bottom": "bottom"})
         c1 = layout.capacitor("C1")
         x2 = next(i for i in layout._assembled().instances if i.name == "X2").bbox
@@ -904,7 +946,7 @@ class FillReachTest(unittest.TestCase):
         c1.move(-(box.x0 + box.x1) // 2, x2.y0 - 2000 - box.y1)
         for terminal in ("a", "b"):
             shape = c1.terminal("C1", terminal)
-            layout.pin(shape.net, shape.layer, shape.rect)
+            _pin(layout, shape.net, shape.layer, shape.rect)
         layout.exclude_fill("C1", "half", why="their areas are near")
         with self.assertRaises(LayoutError) as raised:
             layout.finish()
@@ -1472,7 +1514,8 @@ def mim(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
 
 class DrawnTest(unittest.TestCase):
     def test_what_a_subcell_draws_is_drawn_in_the_block(self) -> None:
-        # C1, drawn by the subcell `half`, is the block's once its `finish`
+        # C1, drawn by the subcell `half`, a row of a capacitor of the rows'
+        # own (testdata/subcells_mim.stk), is the block's once its `finish`
         # flattens the subcell: what the block drew of each device
         # (`Layout.drawn`), which its golden drawing holds with its cells.
         for name in ("gf180mcuD", "sky130A"):
@@ -1481,15 +1524,15 @@ class DrawnTest(unittest.TestCase):
                 block = mim(units.um(6), pdk)
                 part = part_pb2.Part(name="half", devices=["C1"], ports=["ca", "cb"])
                 drawing = Layout(block, pdk, part=part)
-                c1 = drawing.capacitor("C1")
-                for terminal in ("a", "b"):
-                    shape = c1.terminal("C1", terminal)
-                    drawing.pin(shape.net, shape.layer, shape.rect)
+                caps = case_drawing.rows(drawing, "subcells_mim.stk").row("caps")
+                for contact in caps.contacts:
+                    shape = contact.shape
+                    _pin(drawing, shape.net, shape.layer, shape.rect)
                 cells = drawing.finish().library(pdk.name)
                 self.assertEqual(drawing.drawn, {"C1": 1})
                 subcell = placement_pb2.Subcell(part=part, cells=cells)
                 layout = Layout(block, pdk, subcells=[subcell])
-                rows = layout.place_rows(native.instances("half", name="upper"))
+                rows = _rows(layout, case_drawing.instances("upper", "half"))
                 _pinned(layout, rows, {"upper.half.ca": "ca", "upper.half.cb": "cb"})
                 self.assertEqual(layout.drawn, {})
                 cell = layout.finish()
@@ -1511,16 +1554,21 @@ class DummySwitchAcrossACutTest(unittest.TestCase):
         block = switch_case.switch(pdk)
         part = part_pb2.Part(name="dummy", devices=["MD1"], ports=["clkb", "vss", "y"])
         drawing = Layout(block, pdk, part=part)
-        drawing.place_rows(row("MD1", name="dummy", sd="down"), tap("vss", name="vss"))
+        _rows(
+            drawing,
+            case_drawing.transistors("dummy", "MD1", sd="down"),
+            case_drawing.taps("vss", "vss"),
+        )
         # The subcell's cell as its rows drew it, which this test of its
         # placer's checks needs, and not its own finish.
         drawing.cell.freeze()
         subcell = placement_pb2.Subcell(part=part, cells=drawing.cell.library(pdk.name))
         layout = Layout(block, pdk, subcells=[subcell])
-        layout.place_rows(
-            native.instances("dummy", name="sub"),
-            row("M1", name="switch", sd="up"),
-            tap("vss", name="vss"),
+        _rows(
+            layout,
+            case_drawing.instances("sub", "dummy"),
+            case_drawing.transistors("switch", "M1", sd="up"),
+            case_drawing.taps("vss", "vss"),
         )
         return layout
 
@@ -1553,10 +1601,11 @@ class DummySwitchAcrossACutTest(unittest.TestCase):
         pdk = pdk_lib.load("sky130A")
         part = part_pb2.Part(name="dummy", devices=["MD1"], ports=["clkb", "vss", "y"])
         drawing = Layout(switch_case.switch(pdk), pdk, part=part)
-        drawing.place_rows(
-            row("MD1", name="dummy", sd="down"),
-            row("M1", name="switch", sd="up"),
-            tap("vss", name="vss"),
+        _rows(
+            drawing,
+            case_drawing.transistors("dummy", "MD1", sd="down"),
+            case_drawing.transistors("switch", "M1", sd="up"),
+            case_drawing.taps("vss", "vss"),
         )
         with self.assertRaisesRegex(
             LayoutError,
@@ -1578,4 +1627,5 @@ class DummySwitchAcrossACutTest(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    rest = fixture_goldens.configured(sys.argv[1:])
+    unittest.main(argv=[sys.argv[0], *rest])
