@@ -8,10 +8,13 @@ extracted devices in its drawn cell too (see ledare/spec/dut/block.py),
 and check_test does on extractions of its own.
 
 The pair's rows are placed natively and not routed: places reads the
-fingers' channels, which routing doesn't change."""
+fingers' channels, which routing doesn't change. They are stick diagrams of
+rows alone (testdata/places_*.stk), placed as the drawing step places them
+(`case_drawing.rows`)."""
 
 from __future__ import annotations
 
+import sys
 import unittest
 from collections import defaultdict
 from collections.abc import Callable, Sequence
@@ -21,7 +24,9 @@ from ledare.circuit.external_spice import Spice
 from ledare.layout import places
 from ledare.layout.cell import Cell, from_library
 from ledare.layout.fingers import fingers
-from ledare.layout.layout import Layout, Native, row, tap
+from ledare.layout.layout import Layout
+from ledare.layout.stick.cases import case_drawing, fixture_goldens
+from ledare.layout.stick.cases.cases_pb2 import CaseParameters
 from ledare.layout.taps.tap_distance_testing import fixture_pdk
 from ledare.parameters_pb2 import NoParameters
 from ledare.pdk import pdk as pdk_lib
@@ -45,17 +50,10 @@ PDKS = ("gf180mcuD", "sky130A")
 # tap distance, as the fingers' places are their subject
 # (decisions/rows.md, "A fixture of Ledare's whose subject isn't the tap
 # distance ...").
-QUAD = (
-    row("M1 M2 | M1 M2", name="quad1", sd="up"),
-    row("M2 M1 | M2 M1", name="quad2", sd="up"),
-    row("M0 | M0", name="tail", sd="down"),
-    tap("vss", name="vss"),
-)
-PLAIN = (
-    row("M1 | M2", name="pair", sd="up"),
-    row("M0 | M0", name="tail", sd="down"),
-    tap("vss", name="vss"),
-)
+QUAD = "places_quad.stk"
+# The pair beside each other above its tail, with `CaseParameters.dummies`
+# dummies at each row's ends.
+PLAIN = "places_plain.stk"
 
 
 @generator(
@@ -114,12 +112,15 @@ def _pair(pdk: Pdk) -> Block:
     return pair(NoParameters(), pdk)
 
 
-def _drawn(block: Block, pdk: Pdk, *rows: Native) -> Cell:
-    """The cell of `block` with `rows` placed natively, unrouted, and the
-    dummies that they drew reported in it, named as `Layout.finish` names
-    them; frozen, as a finished cell is."""
+def _drawn(
+    block: Block, pdk: Pdk, rows: str, parameters: CaseParameters | None = None
+) -> Cell:
+    """The cell of `block` with the rows of the diagram `rows` placed
+    natively, at `parameters`, unrouted, and the dummies that they drew
+    reported in it, named as `Layout.finish` names them; frozen, as a
+    finished cell is."""
     layout = Layout(block, pdk)
-    layout.place_rows(*rows)
+    case_drawing.rows(layout, rows, parameters)
     for k, mosfet in enumerate(layout.dummies, start=1):
         layout.cell.dummy(circuit_pb2.Device(name=f"dummy{k}", mosfet=mosfet))
     layout.cell.freeze()
@@ -175,7 +176,7 @@ class DrawnTest(unittest.TestCase):
             for picture, items in (("plain", PLAIN), ("quad", QUAD)):
                 pdk = fixture_pdk(name) if picture == "quad" else pdk_lib.load(name)
                 block = _pair(pdk)
-                cell = _drawn(block, pdk, *items)
+                cell = _drawn(block, pdk, items)
                 found = places.drawn(cell, block.package)
                 with self.subTest(pdk=name, picture=picture):
                     box = cell.bbox
@@ -209,7 +210,7 @@ class ExtractedTest(unittest.TestCase):
     def setUp(self) -> None:
         self.pdk = pdk_lib.load("gf180mcuD")
         self.block = _pair(self.pdk)
-        self.cell = _drawn(self.block, self.pdk, *QUAD)
+        self.cell = _drawn(self.block, self.pdk, QUAD)
         self.fingers = fingers(self.cell, self.block.package)
 
     def test_each_device_is_the_finger_whose_channel_holds_it(self) -> None:
@@ -270,7 +271,7 @@ class ExtractedTest(unittest.TestCase):
         pdk = fixture_pdk("sky130A")
         block = loaded_pair(NoParameters(), pdk)
         pair_block = _pair(pdk)
-        cell = _drawn(pair_block, pdk, *QUAD)
+        cell = _drawn(pair_block, pdk, QUAD)
         spice = _extracted(pair_block, cell).splitlines()
         fingers = places.extracted(
             _parsed(pdk, "\n".join(spice)), cell, pair_block.package
@@ -315,7 +316,7 @@ class ExtractedTest(unittest.TestCase):
         pdk = pdk_lib.load("gf180mcuD")
         block = loaded_pair(NoParameters(), pdk)
         pair_block = _pair(pdk)
-        cell = _drawn(pair_block, pdk, *QUAD)
+        cell = _drawn(pair_block, pdk, QUAD)
         spice = _extracted(pair_block, cell).splitlines()
         fingers = places.extracted(
             _parsed(pdk, "\n".join(spice)), cell, pair_block.package
@@ -403,12 +404,7 @@ class DummiesTest(unittest.TestCase):
     def setUp(self) -> None:
         self.pdk = pdk_lib.load("gf180mcuD")
         self.block = _pair(self.pdk)
-        dummied = (
-            row("M1 | M2", name="pair", sd="up", dummies=1),
-            row("M0 | M0", name="tail", sd="down", dummies=1),
-            tap("vss", name="vss"),
-        )
-        self.cell = _drawn(self.block, self.pdk, *dummied)
+        self.cell = _drawn(self.block, self.pdk, PLAIN, CaseParameters(dummies=1))
         self.fingers = fingers(self.cell, self.block.package)
 
     def test_dummies_have_no_places(self) -> None:
@@ -462,7 +458,7 @@ class AttachTest(unittest.TestCase):
     def test_the_places_of_the_drawn_cell(self) -> None:
         block = _pair(self.pdk)
         calls: list[str] = []
-        drawn = _drawn(block, self.pdk, *PLAIN)
+        drawn = _drawn(block, self.pdk, PLAIN)
         attached = places.attach(
             block, self._cell(calls, drawn), block.package, self.pdk
         )
@@ -477,7 +473,7 @@ class AttachTest(unittest.TestCase):
         """A cell made from what a layout action wrote, its Library, has the
         drawn cell's places."""
         block = _pair(self.pdk)
-        drawn = _drawn(block, self.pdk, *PLAIN)
+        drawn = _drawn(block, self.pdk, PLAIN)
         read = from_library(drawn.library(self.pdk.name))
         attached = places.attach(block, lambda: read, block.package, self.pdk)
         assert attached.places is not None
@@ -508,7 +504,7 @@ class AttachTest(unittest.TestCase):
         pair = _pair(self.pdk)
         block = places.attach(
             other,
-            lambda: _drawn(pair, self.pdk, *PLAIN),
+            lambda: _drawn(pair, self.pdk, PLAIN),
             pair.package,
             self.pdk,
         )
@@ -520,4 +516,5 @@ class AttachTest(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    rest = fixture_goldens.configured(sys.argv[1:])
+    unittest.main(argv=[sys.argv[0], *rest])

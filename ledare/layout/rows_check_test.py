@@ -19,7 +19,6 @@ Usage: rows_check_test.py <pdk>
 
 from __future__ import annotations
 
-import dataclasses
 import functools
 import os
 import re
@@ -37,17 +36,10 @@ from ledare.layout import connectivity, gds, techniques
 from ledare.layout.cell import Cell, Shape
 from ledare.layout.devices import mos
 from ledare.layout.geometry import Rect, union_area
-from ledare.layout.layout import (
-    Layout,
-    LayoutError,
-    NativeRows,
-    frame,
-    ring,
-    row,
-    tap,
-)
+from ledare.layout.layout import Layout, LayoutError, NativeRows
 from ledare.layout.rows import testing
-from ledare.layout.rows.declarations import CellRow, Transistors
+from ledare.layout.rows.declarations import CellRow
+from ledare.layout.stick.cases import case_drawing, fixture_goldens
 from ledare.layout.taps.tap_distance_testing import fixture_pdk
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
@@ -167,38 +159,30 @@ class _Rows:
     rings: tuple[tuple[int, int], ...] = ()
 
 
-def _declared(rows: _Rows) -> list[CellRow]:
-    """The rows of `rows`' picture, from the top down, as a layout declares
-    them: each row of transistors turned the other way from the one above
-    it, the first with its sources and drains up, so that neighbouring
-    rows face each other both ways, gates to gates and sources and drains
-    to sources and drains; with the dummies and the taps' rows of contacts
-    that `rows` states."""
-    found = list(testing.rows_of(rows.picture))
-    dummies = dict(rows.dummies)
-    contact_rows = dict(rows.contact_rows)
-    turned = 0
-    for k, declared in enumerate(found):
-        if isinstance(declared, Transistors):
-            sd = "up" if turned % 2 == 0 else "down"
-            found[k] = dataclasses.replace(
-                declared, sd=sd, dummies=dummies.get(k, 0), butted=k in rows.butted
-            )
-            turned += 1
-        elif k in contact_rows:
-            found[k] = dataclasses.replace(declared, contact_rows=contact_rows[k])
-    for i, (top, bottom) in enumerate(rows.rings):
-        found[top : bottom + 1] = ring(*found[top : bottom + 1], name=f"ring{i}")
-    return found
+def _stick(rows: _Rows) -> str:
+    """`rows`' picture as a stick diagram of rows alone, each row of
+    transistors turned the other way from the one above it, the first with
+    its sources and drains up, so that neighbouring rows face each other
+    both ways, gates to gates and sources and drains to sources and drains;
+    with the dummies, the butted rows, the rails' rows of contacts and the
+    guard rings that `rows` states (`case_drawing.picture`)."""
+    return case_drawing.picture(
+        rows.picture,
+        alternate=True,
+        dummies=dict(rows.dummies),
+        contact_rows=dict(rows.contact_rows),
+        butted=rows.butted,
+        rings=rows.rings,
+    )
 
 
 def _placed(rows: _Rows, pdk: pdk_lib.Pdk) -> tuple[Cell, NativeRows]:
-    """`rows` placed in a layout of its block as `Layout.place_rows` places
-    them (`_declared`), and nothing routed: the layout's cell, frozen, with
-    the dummies that the rows drew reported in it, named as `finish` names
-    them; and the rows as placed."""
+    """`rows` placed in a layout of its block as the drawing step places a
+    diagram's rows (`_stick`), and nothing routed: the layout's cell,
+    frozen, with the dummies that the rows drew reported in it, named as
+    `finish` names them; and the rows as placed."""
     layout = Layout(rows.block, pdk)
-    native = layout.place_rows(*_declared(rows))
+    native = case_drawing.rows(layout, f"{rows.block.name}.stk", text=_stick(rows))
     for k, mosfet in enumerate(layout.dummies, start=1):
         layout.cell.dummy(circuit_pb2.Device(name=f"dummy{k}", mosfet=mosfet))
     layout.cell.freeze()
@@ -774,27 +758,7 @@ def _framed_layout(rows: _Rows, pdk: pdk_lib.Pdk) -> tuple[Cell, NativeRows]:
     """`_framed`'s rows in two frames side by side, each a ring, aligned at
     their bottoms, nothing routed."""
     layout = Layout(rows.block, pdk)
-    native = layout.place_frames(
-        frame(
-            "left",
-            *ring(
-                tap("vss", name="lt"),
-                row("MN", name="n", sd="up"),
-                tap("vss", name="lb"),
-                name="nring",
-            ),
-        ),
-        frame(
-            "right",
-            *ring(
-                tap("vdd", name="rt"),
-                row("MP", name="p", sd="up"),
-                tap("vdd", name="rb"),
-                name="pring",
-            ),
-        ),
-        align="bottom",
-    )
+    native = case_drawing.rows(layout, "rows_check_framed.stk")
     layout.cell.freeze()
     return layout.cell, native
 
@@ -1106,8 +1070,9 @@ def _cases(pdk: pdk_lib.Pdk) -> dict[str, Callable[[], _Case]]:
         case = _framed(n, p)
         cell, native = _framed_layout(case, pdk)
         problems = _unfinished(case, pdk, cell, native)
+        # A diagram's ring is named by its top rail.
         self_rings = [r.name for r in native.rings]
-        if self_rings != ["nring", "pring"]:
+        if self_rings != ["lt", "rt"]:
             problems.append(f"the frames' rings are {self_rings}")
         return _Case(case.block, cell, problems=tuple(problems))
 
@@ -1351,6 +1316,6 @@ class RowsCheckTest(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    PDK = sys.argv[1]
-    del sys.argv[1]
-    unittest.main()
+    rest = fixture_goldens.configured(sys.argv[1:])
+    PDK = rest[0]
+    unittest.main(argv=[sys.argv[0], *rest[1:]])

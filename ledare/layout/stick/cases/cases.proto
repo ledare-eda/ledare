@@ -31,4 +31,13 @@ message CaseParameters {
   // Whether the frames' gaps between them are pinned, at those that
   // composition.md's step 5 pinned, 2000 and 2500 nm, rather than derived.
   bool pinned = 8;
+  // The pattern of a row of transistors where one diagram of rows alone
+  // places it at each that a test varies (`row(pattern)`), as
+  // passive_rows_test's pair writes it mirrored and not; and of the row
+  // below it, where the test varies two (techniques_test's marks).
+  string pattern = 9;
+  string lower_pattern = 10;
+  // Whether that row is turned down rather than up (`row(sd)`), where the
+  // test turns it both ways (intervening_rows_test's input).
+  bool down = 11;
 }

@@ -1,0 +1,16 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(cc, ringtop, input, ringbottom),
+                right_end(cc, ringtop, input, ringbottom),
+            ],
+            rows = [
+                cc := capacitors("CC1", contacts = "left"),
+                ringtop := rail("vss"),
+                input := row("MN", sd = "up"),
+                ringbottom := rail("vss", ring = ringtop),
+            ],
+        ),
+    ],
+)

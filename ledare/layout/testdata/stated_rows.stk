@@ -1,0 +1,19 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(top, pair, other),
+                right_end(top, pair, other),
+            ],
+            rows = [
+                top := rail("vss"),
+                pair := row("M1", sd = "down"),
+                other := row("M2", sd = "up"),
+            ],
+        ),
+    ],
+    statements = [
+        exact_gap(top, pair, 3000),
+        exact_gap(pair, other, 2000),
+    ],
+)

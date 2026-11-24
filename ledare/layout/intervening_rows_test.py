@@ -10,18 +10,23 @@ NMOS input near a capacitor 85 um square, turned either way and mirrored,
 refused without a tap row of vss between them and taken with one or
 with a guard ring around it, whose top tap stands between them, and a
 stated fill-excluded area of two capacitors, larger than 80 um both ways
-where neither is, whose tie must stand outside it."""
+where neither is, whose tie must stand outside it. Those rows are stick
+diagrams of rows alone (testdata/intervening_*.stk), placed as the drawing
+step places them (`case_drawing.rows`)."""
 
 from __future__ import annotations
 
 import random
+import sys
 import unittest
 
 from ledare import units
 from ledare.layout import intervening_rows
 from ledare.layout.cell import Shape
 from ledare.layout.geometry import Rect
-from ledare.layout.layout import Layout, LayoutError, capacitors, ring, row, tap
+from ledare.layout.layout import Layout, LayoutError
+from ledare.layout.stick.cases import case_drawing, fixture_goldens
+from ledare.layout.stick.cases.cases_pb2 import CaseParameters
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2
 from ledare.schematic.schematic import Block, Netlist, ground, inout
@@ -321,55 +326,34 @@ class FinishTest(unittest.TestCase):
         row to state; that row, stated between them, answers it, and the
         rows draw what they drew."""
         for declared in (
-            row("MN", name="input", sd="up"),
-            row("MN", name="input", sd="down"),
-            row("MN | MN", name="input", sd="up"),
+            CaseParameters(pattern="MN"),
+            CaseParameters(pattern="MN", down=True),
+            CaseParameters(pattern="MN | MN"),
         ):
-            with self.subTest(row=str(declared)):
+            with self.subTest(row=declared.pattern, down=declared.down):
                 bare = Layout(_block(), GF_PDK)
-                bare.place_rows(
-                    capacitors("CC1", name="cc", contacts="left"),
-                    declared,
-                    tap("vss", name="ground"),
-                )
+                case_drawing.rows(bare, "intervening_bare.stk", declared)
                 refused = _refusals(bare)
                 self.assertTrue(refused)
                 for line in refused:
                     self.assertIn("in row 'input',", line)
                     self.assertIn('state tap("vss") between them', line)
                 tied = Layout(_block(), GF_PDK)
-                tied.place_rows(
-                    capacitors("CC1", name="cc", contacts="left"),
-                    tap("vss", name="tie"),
-                    declared,
-                    tap("vss", name="ground"),
-                )
+                case_drawing.rows(tied, "intervening_tied.stk", declared)
                 self.assertEqual(_refusals(tied), [])
 
     def test_a_guard_ring_is_a_tie(self) -> None:
         """A ring of vss around the input (G6's `ring`), its top tap between
         the input and the capacitor, is the row that the rule asks for."""
         layout = Layout(_block(), GF_PDK)
-        layout.place_rows(
-            capacitors("CC1", name="cc", contacts="left"),
-            *ring(
-                tap("vss", name="ringtop"),
-                row("MN", name="input", sd="up"),
-                tap("vss", name="ringbottom"),
-                name="guard",
-            ),
-        )
+        case_drawing.rows(layout, "intervening_ringed.stk")
         self.assertEqual(_refusals(layout), [])
 
     def test_a_fill_exclusion_within_80_um_one_way_needs_none(self) -> None:
         # The fill exclusion over a capacitor 77 um wide, its bottom plate's,
         # is 78.66 um wide.
         layout = Layout(_block(((77, 85),)), GF_PDK)
-        layout.place_rows(
-            capacitors("CC1", name="cc", contacts="left"),
-            row("MN", name="input", sd="up"),
-            tap("vss", name="ground"),
-        )
+        case_drawing.rows(layout, "intervening_bare.stk", CaseParameters(pattern="MN"))
         self.assertEqual(_refusals(layout), [])
 
     def test_a_stated_fill_excluded_area(self) -> None:
@@ -379,30 +363,18 @@ class FinishTest(unittest.TestCase):
         the capacitors, inside the area, isn't."""
         sides = ((82, 41), (82, 41))
         why = "a test of a stated area's tie"
-        for between, refused in (("inside", True), ("outside", False), ("", True)):
+        for between, refused in (("inside", True), ("outside", False), ("two", True)):
             with self.subTest(tie=between):
                 layout = Layout(_block(sides), GF_PDK)
-                tie = (tap("vss", name="tie"),)
-                layout.place_rows(
-                    capacitors("CC1", name="cc1", contacts="left"),
-                    *(tie if between == "inside" else ()),
-                    capacitors("CC2", name="cc2", contacts="left"),
-                    *(tie if between == "outside" else ()),
-                    row("MN", name="input", sd="up"),
-                    tap("vss", name="ground"),
-                )
+                case_drawing.rows(layout, f"intervening_{between}.stk")
                 layout.exclude_fill("CC1", "CC2", why=why)
                 self.assertEqual(bool(_refusals(layout)), refused)
         # Without the statement, neither capacitor's own needs one.
         layout = Layout(_block(sides), GF_PDK)
-        layout.place_rows(
-            capacitors("CC1", name="cc1", contacts="left"),
-            capacitors("CC2", name="cc2", contacts="left"),
-            row("MN", name="input", sd="up"),
-            tap("vss", name="ground"),
-        )
+        case_drawing.rows(layout, "intervening_two.stk")
         self.assertEqual(_refusals(layout), [])
 
 
 if __name__ == "__main__":
-    unittest.main()
+    rest = fixture_goldens.configured(sys.argv[1:])
+    unittest.main(argv=[sys.argv[0], *rest])

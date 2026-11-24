@@ -1,0 +1,15 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(ringtop, row, bottom),
+                right_end(ringtop, row, bottom),
+            ],
+            rows = [
+                ringtop := rail("vss"),
+                row := row("M1", sd = "down"),
+                bottom := rail("vss"),
+            ],
+        ),
+    ],
+)

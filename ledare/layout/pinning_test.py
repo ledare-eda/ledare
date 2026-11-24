@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 
 from ledare import units, units_pb2
-from ledare.layout import pinning
+from ledare.layout import cell_pb2, pinning
 from ledare.layout.cell import Pin
 from ledare.layout.geometry import Rect
 from ledare.layout.inverter_case import (
@@ -176,7 +176,13 @@ class EdgesTest(unittest.TestCase):
         layout = _layout(pdk)
         draw_stage(layout)
         box = layout.cell.bbox
-        layout.add("m1", Rect(box.x0, box.y1 + 1000, box.x0 + 1000, box.y1 + 2000))
+        # Written into the cell directly, as a shape drawn after the routing.
+        layout.cell.add(
+            "m1",
+            Rect(box.x0, box.y1 + 1000, box.x0 + 1000, box.y1 + 2000),
+            "",
+            cell_pb2.Shape.BLOCK,
+        )
         with self.assertRaisesRegex(
             LayoutError,
             re.escape(
@@ -188,7 +194,7 @@ class EdgesTest(unittest.TestCase):
             layout.finish()
 
     def test_finish_checks_the_edges_of_a_pin_drawn_by_hand(self) -> None:
-        """A block that draws a port's pin itself (`Layout.pin`), its
+        """A block whose cell holds a port's pin drawn by hand (`Cell.pin`), its
         graph leaving the port out, is checked alike: y's pin over its
         column, from the NMOS's drain up to the top edge, as `draw_stage`
         drew it before its routing could, passes, and one that stops short
@@ -215,8 +221,8 @@ class EdgesTest(unittest.TestCase):
                 # A pin is on one shape of its net: the column's metal is two
                 # wires, joined at the PMOS's drain, so the pin's is drawn too.
                 pin = Rect(column.x0, bottom, column.x1, box.y1 - short)
-                layout.add("m3", pin, "y")
-                layout.pin("y", "m3", pin)
+                layout.cell.add("m3", pin, "y", cell_pb2.Shape.BLOCK)
+                layout.cell.pin("y", "m3", pin)
                 if not short:
                     layout.finish()
                     continue

@@ -14,6 +14,7 @@ fingers of its layouts too (see block_golden.py)."""
 from __future__ import annotations
 
 import itertools
+import sys
 import unittest
 from collections import defaultdict
 from collections.abc import Iterator, Mapping
@@ -25,11 +26,11 @@ from ledare.layout.cell import Cell, Shape, from_library
 from ledare.layout.devices import mos
 from ledare.layout.fingers import Edge, Finger, FingerError, Side
 from ledare.layout.geometry import Rect, Transform
-from ledare.layout.layout import Layout, NativeRows, tap
-from ledare.layout.layout import row as declared_row
+from ledare.layout.layout import Layout, NativeRows
 from ledare.layout.rows import testing
 from ledare.layout.rows.declarations import CellRow, Taps, Transistors
 from ledare.layout.rows.native import MosRow
+from ledare.layout.stick.cases import case_drawing, fixture_goldens
 from ledare.layout.taps.tap_distance_testing import fixture_pdk
 from ledare.layout.tech import Tech
 from ledare.parameters_pb2 import NoParameters
@@ -1023,14 +1024,10 @@ def stage(p: NoParameters, pdk: Pdk, netlist: Netlist) -> None:
 
 def _stage_cell(pdk: Pdk) -> Cell:
     """The stage's rows placed, MP above MN between their taps, and nothing
-    routed, which fingers don't need: the layout's cell, frozen."""
+    routed, which fingers don't need (testdata/fingers_stage.stk, placed as
+    the drawing step places it): the layout's cell, frozen."""
     layout = Layout(stage(NoParameters(), pdk), pdk)
-    layout.place_rows(
-        tap("vdd", name="vdd"),
-        declared_row("MP", name="pmos", sd="up"),
-        declared_row("MN", name="nmos", sd="down"),
-        tap("vss", name="vss"),
-    )
+    case_drawing.rows(layout, "fingers_stage.stk")
     layout.cell.freeze()
     return layout.cell
 
@@ -1211,4 +1208,5 @@ class EdgesTest(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    rest = fixture_goldens.configured(sys.argv[1:])
+    unittest.main(argv=[sys.argv[0], *rest])

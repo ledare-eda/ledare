@@ -6,6 +6,7 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 load("//ledare:dependency_test.bzl", "no_dependency_test")
 load("//ledare:parallel.bzl", "parallel_py_test")
+load("//ledare/layout/stick/cases:cases.bzl", "stick_args", "stick_data")
 load("//ledare/pdk:pdks.bzl", "PDKS")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load("//tools/proto:binary_proto.bzl", "binary_proto")
@@ -1638,6 +1639,10 @@ py_test(
     name = "extraction_fingers_test",
     size = "small",
     srcs = ["extraction_fingers_test.py"],
+    # rows_check_test's cases, which it reads, write their diagrams as text
+    # (`case_drawing.picture`): Stick's programs alone.
+    args = stick_args([]),
+    data = stick_data([]),
     deps = [
         ":cells",
         ":extraction",
@@ -1645,6 +1650,7 @@ py_test(
         ":gds",
         ":rows_check_cases",
         "//ledare/layout/rows:testing",
+        "//ledare/layout/stick/cases:fixture_goldens",
         "//ledare/layout/taps:tap_distance_testing",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
@@ -2065,10 +2071,11 @@ py_test(
     name = "latchup_test",
     size = "small",
     srcs = ["latchup_test.py"],
+    args = stick_args(["testdata/latchup_unringed.stk"]),
     data = [
         "testdata/latchup_double.txtpb",
         "testdata/latchup_unringed.txtpb",
-    ],
+    ] + stick_data(["testdata/latchup_unringed.stk"]),
     deps = [
         ":inverter_case",
         ":latchup",
@@ -2080,6 +2087,8 @@ py_test(
         "//ledare/layout/routing:graph_texts",
         "//ledare/layout/rows:placement",
         "//ledare/layout/rows:testing",
+        "//ledare/layout/stick/cases:case_drawing",
+        "//ledare/layout/stick/cases:fixture_goldens",
         "//ledare/pdk",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/schematic",
@@ -2107,11 +2116,30 @@ py_test(
     name = "intervening_rows_test",
     size = "medium",
     srcs = ["intervening_rows_test.py"],
+    args = stick_args([
+        "testdata/intervening_bare.stk",
+        "testdata/intervening_inside.stk",
+        "testdata/intervening_outside.stk",
+        "testdata/intervening_ringed.stk",
+        "testdata/intervening_tied.stk",
+        "testdata/intervening_two.stk",
+    ]),
+    data = stick_data([
+        "testdata/intervening_bare.stk",
+        "testdata/intervening_inside.stk",
+        "testdata/intervening_outside.stk",
+        "testdata/intervening_ringed.stk",
+        "testdata/intervening_tied.stk",
+        "testdata/intervening_two.stk",
+    ]),
     deps = [
         ":cells",
         ":intervening_rows",
         ":layout",
         "//ledare:units",
+        "//ledare/layout/stick/cases:case_drawing",
+        "//ledare/layout/stick/cases:cases_py_pb2",
+        "//ledare/layout/stick/cases:fixture_goldens",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:pdk_py_pb2",
@@ -2157,6 +2185,8 @@ py_library(
         "//ledare/layout/devices",
         "//ledare/layout/rows:placement",
         "//ledare/layout/rows:testing",
+        "//ledare/layout/stick/cases:case_drawing",
+        "//ledare/layout/stick/cases:fixture_goldens",
         "//ledare/layout/taps:tap_distance_testing",
         "//ledare/pdk",
         "//ledare/schematic",
@@ -2191,6 +2221,12 @@ py_test(
     name = "placed_gates_test",
     size = "small",
     srcs = ["placed_gates_test.py"],
+    args = stick_args([
+        "testdata/placed_gates_own.stk",
+    ]),
+    data = stick_data([
+        "testdata/placed_gates_own.stk",
+    ]),
     deps = [
         ":cells",
         ":fingers",
@@ -2200,6 +2236,8 @@ py_test(
         ":techniques",
         "//ledare:units",
         "//ledare/layout/rows:placed",
+        "//ledare/layout/stick/cases:case_drawing",
+        "//ledare/layout/stick/cases:fixture_goldens",
         "//ledare/layout/taps:tap_distance_testing",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
@@ -2212,6 +2250,14 @@ py_test(
     name = "fingers_test",
     size = "small",
     srcs = ["fingers_test.py"],
+    args = stick_args([
+        "testdata/fingers_stage.stk",
+        "testdata/rows_check_framed.stk",
+    ]),
+    data = stick_data([
+        "testdata/fingers_stage.stk",
+        "testdata/rows_check_framed.stk",
+    ]),
     deps = [
         ":cell_py_pb2",
         ":cells",
@@ -2223,6 +2269,8 @@ py_test(
         "//ledare/layout/devices",
         "//ledare/layout/rows:placement",
         "//ledare/layout/rows:testing",
+        "//ledare/layout/stick/cases:case_drawing",
+        "//ledare/layout/stick/cases:fixture_goldens",
         "//ledare/layout/taps:tap_distance_testing",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
@@ -2234,10 +2282,20 @@ py_test(
     ],
 )
 
+# Its pair's rows are stick diagrams of rows alone, placed as the drawing
+# step places them.
 py_test(
     name = "places_test",
     size = "small",
     srcs = ["places_test.py"],
+    args = stick_args([
+        "testdata/places_plain.stk",
+        "testdata/places_quad.stk",
+    ]),
+    data = stick_data([
+        "testdata/places_plain.stk",
+        "testdata/places_quad.stk",
+    ]),
     deps = [
         ":cells",
         ":fingers",
@@ -2246,6 +2304,9 @@ py_test(
         "//ledare:parameters_py_pb2",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/circuit:external_spice",
+        "//ledare/layout/stick/cases:case_drawing",
+        "//ledare/layout/stick/cases:cases_py_pb2",
+        "//ledare/layout/stick/cases:fixture_goldens",
         "//ledare/layout/taps:tap_distance_testing",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
@@ -2267,6 +2328,14 @@ py_proto_library(
     deps = [":stated_pins_test_proto"],
 )
 
+# The rows of abutting_pins_test's pair, by the edges at which it abuts.
+_ABUTTING = [
+    "testdata/abutting_all.stk",
+    "testdata/abutting_bottom.stk",
+    "testdata/abutting_none.stk",
+    "testdata/abutting_top_bottom.stk",
+]
+
 # A cell that abuts its neighbours and pins whose places the parameters state
 # (abutting_pins_test.py), which the lowering keeps and finish checks, on
 # cells routed from the supplies' and the edges' graphs kept as text. Small: it
@@ -2277,7 +2346,8 @@ py_test(
     name = "abutting_pins_test",
     size = "small",
     srcs = ["abutting_pins_test.py"],
-    data = [":kept_graphs"],
+    args = stick_args(_ABUTTING),
+    data = [":kept_graphs"] + stick_data(_ABUTTING),
     deps = [
         ":abutment",
         ":cells",
@@ -2288,6 +2358,8 @@ py_test(
         "//ledare:units_py_pb2",
         "//ledare/layout/routing",
         "//ledare/layout/routing:graph_texts",
+        "//ledare/layout/stick/cases:case_drawing",
+        "//ledare/layout/stick/cases:fixture_goldens",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
@@ -2341,6 +2413,7 @@ py_test(
     srcs = ["same_metal_test.py"],
     data = [":kept_graphs"],
     deps = [
+        ":cell_py_pb2",
         ":layout",
         ":matched_pair_case",
         ":techniques",
@@ -2448,6 +2521,7 @@ py_test(
     srcs = ["pinning_test.py"],
     data = ["testdata/stage_unexported.txtpb"],
     deps = [
+        ":cell_py_pb2",
         ":cells",
         ":inverter_case",
         ":layout",
@@ -2474,10 +2548,27 @@ py_test(
     name = "passive_rows_test",
     size = "small",
     srcs = ["passive_rows_test.py"],
+    args = stick_args([
+        "testdata/passive_rows_capacitor.stk",
+        "testdata/passive_rows_capacitors.stk",
+        "testdata/passive_rows_loads.stk",
+        "testdata/passive_rows_pair.stk",
+        "testdata/passive_rows_unaxed.stk",
+    ]),
+    data = stick_data([
+        "testdata/passive_rows_capacitor.stk",
+        "testdata/passive_rows_capacitors.stk",
+        "testdata/passive_rows_loads.stk",
+        "testdata/passive_rows_pair.stk",
+        "testdata/passive_rows_unaxed.stk",
+    ]),
     deps = [
         ":capacitor_case",
         ":layout",
         "//ledare:units",
+        "//ledare/layout/stick/cases:case_drawing",
+        "//ledare/layout/stick/cases:cases_py_pb2",
+        "//ledare/layout/stick/cases:fixture_goldens",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
@@ -2507,6 +2598,14 @@ filegroup(
     ],
 )
 
+# The rows that stated_techniques_test's graphs route.
+_STATED = [
+    "testdata/stated_matched.stk",
+    "testdata/stated_pair.stk",
+    "testdata/stated_rows.stk",
+    "testdata/stated_switch.stk",
+]
+
 # The statements of techniques as Layout's constructors make them and
 # Layout.state and finish hold them (stated_techniques_test.py), on cells routed
 # from graphs kept as text (:kept_graphs).
@@ -2519,7 +2618,8 @@ py_test(
     name = "stated_techniques_test",
     size = "small",
     srcs = ["stated_techniques_test.py"],
-    data = [":kept_graphs"],
+    args = stick_args(_STATED),
+    data = [":kept_graphs"] + stick_data(_STATED),
     deps = [
         ":cells",
         ":inverter_case",
@@ -2529,6 +2629,8 @@ py_test(
         "//ledare:units_py_pb2",
         "//ledare/layout/routing",
         "//ledare/layout/routing:graph_texts",
+        "//ledare/layout/stick/cases:case_drawing",
+        "//ledare/layout/stick/cases:fixture_goldens",
         "//ledare/layout/taps:tap_distance_testing",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
@@ -2543,6 +2645,22 @@ py_test(
     name = "techniques_test",
     size = "small",
     srcs = ["techniques_test.py"],
+    args = stick_args([
+        "testdata/techniques_band.stk",
+        "testdata/techniques_groups.stk",
+        "testdata/techniques_indexed.stk",
+        "testdata/techniques_indexed_frames.stk",
+        "testdata/techniques_marked.stk",
+        "testdata/techniques_switch_apart.stk",
+    ]),
+    data = stick_data([
+        "testdata/techniques_band.stk",
+        "testdata/techniques_groups.stk",
+        "testdata/techniques_indexed.stk",
+        "testdata/techniques_indexed_frames.stk",
+        "testdata/techniques_marked.stk",
+        "testdata/techniques_switch_apart.stk",
+    ]),
     deps = [
         ":cells",
         ":fingers",
@@ -2554,6 +2672,9 @@ py_test(
         "//ledare/layout/devices",
         "//ledare/layout/rows:placement",
         "//ledare/layout/rows:testing",
+        "//ledare/layout/stick/cases:case_drawing",
+        "//ledare/layout/stick/cases:cases_py_pb2",
+        "//ledare/layout/stick/cases:fixture_goldens",
         "//ledare/layout/taps:tap_distance_testing",
         "//ledare/pdk",
         "//ledare/schematic",
@@ -2647,7 +2768,8 @@ py_test(
         # with other jobs running.
         size = "medium",
         srcs = ["rows_check_test.py"],
-        args = [pdk],
+        args = [pdk] + stick_args(["testdata/rows_check_framed.stk"]),
+        data = stick_data(["testdata/rows_check_framed.stk"]),
         main = "rows_check_test.py",
         tags = ["cpu:4"],
         deps = [
@@ -2658,6 +2780,8 @@ py_test(
             "//ledare/layout/devices",
             "//ledare/layout/rows:placement",
             "//ledare/layout/rows:testing",
+            "//ledare/layout/stick/cases:case_drawing",
+            "//ledare/layout/stick/cases:fixture_goldens",
             "//ledare/layout/taps:tap_distance_testing",
             "//ledare/pdk",
             "//ledare/signoff:verification_py_pb2",

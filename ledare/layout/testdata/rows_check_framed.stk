@@ -1,0 +1,27 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(lt, n, lb),
+                right_end(lt, n, lb),
+            ],
+            rows = [
+                lt := rail("vss"),
+                n := row("MN", sd = "up"),
+                lb := rail("vss", ring = lt),
+            ],
+        ),
+        frame(
+            columns = [
+                left_end(rt, p, rb),
+                right_end(rt, p, rb),
+            ],
+            rows = [
+                rt := rail("vdd"),
+                p := row("MP", sd = "up"),
+                rb := rail("vdd", ring = rt),
+            ],
+        ),
+    ],
+    align = "bottom",
+)

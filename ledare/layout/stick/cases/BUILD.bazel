@@ -894,16 +894,31 @@ py_library(
     testonly = True,
     srcs = ["case_drawing.py"],
     deps = [
+        ":cases_py_pb2",
         ":fixture_goldens",
         "//ledare/layout",
         "//ledare/layout:abutment",
         "//ledare/layout:statements",
+        "//ledare/layout:statements_py_pb2",
         "//ledare/layout/routing",
+        "//ledare/layout/rows:placement",
         "//ledare/layout/rows:placement_py_pb2",
         "//ledare/layout/stick:choices_py_pb2",
         "//ledare/layout/stick:diagram",
         "//ledare/layout/stick/expansion:expansion_py_pb2",
         "//ledare/pdk",
+    ],
+)
+
+# What `case_drawing.picture` writes of a picture of rows, and what it
+# refuses as rows/testing.py's `rows_of` and `ring` refused it.
+py_test(
+    name = "case_drawing_test",
+    size = "small",
+    srcs = ["case_drawing_test.py"],
+    deps = [
+        ":case_drawing",
+        "//ledare/layout/rows:placement",
     ],
 )
 

@@ -1,0 +1,16 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(cc1, cc2, input, ground),
+                right_end(cc1, cc2, input, ground),
+            ],
+            rows = [
+                cc1 := capacitors("CC1", contacts = "left"),
+                cc2 := capacitors("CC2", contacts = "left"),
+                input := row("MN", sd = "up"),
+                ground := rail("vss"),
+            ],
+        ),
+    ],
+)

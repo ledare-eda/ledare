@@ -10,6 +10,7 @@ and G13's keep-off over them (`Layout._kept_off_gates`)."""
 
 from __future__ import annotations
 
+import sys
 import unittest
 
 from ledare import units
@@ -18,14 +19,19 @@ from ledare.layout import layout as layout_lib
 from ledare.layout import matched_pair_case, placed_gates, statements, techniques
 from ledare.layout.cell import Cell, Shape
 from ledare.layout.geometry import Rect
-from ledare.layout.layout import Layout, row, tap
+from ledare.layout.layout import Layout
 from ledare.layout.rows.placed import MatchedGroup, MatchedMember
+from ledare.layout.stick.cases import case_drawing, fixture_goldens
 from ledare.layout.taps.tap_distance_testing import fixture_pdk
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic.intents import minimal_match, precise_match
 from ledare.schematic.schematic import Block, Netlist, ground, inout
 
 _PDKS = ("gf180mcuD", "sky130A")
+
+# A parent's own transistor, M5, over its tap, a stick diagram of rows alone
+# placed as the drawing step places them (`case_drawing.rows`).
+OWN = "placed_gates_own.stk"
 
 
 def _pair(pdk: pdk_lib.Pdk) -> tuple[Block, Cell]:
@@ -278,7 +284,7 @@ class KeptOffTest(unittest.TestCase):
         )
         top = netlist.build("top", [inout("p"), inout("q"), inout("x"), ground("vss")])
         layout = Layout(top, pdk)
-        layout.place_rows(row("M5", name="own", sd="up"), tap("vss", name="vss"))
+        case_drawing.rows(layout, OWN)
         layout.cell.place("XC", pair_cell).move(0, 20_000)
         gates = placed_gates.placed_groups(layout.cell, top, (), ()).gates()
         unrelated = layout._kept_off_gates()
@@ -347,7 +353,7 @@ class WaivedTest(unittest.TestCase):
             [inout("p"), inout("q"), inout("r"), inout("t"), inout("x"), ground("vss")],
         )
         layout = Layout(parent, pdk)
-        layout.place_rows(row("M5", name="own", sd="up"), tap("vss", name="vss"))
+        case_drawing.rows(layout, OWN)
         layout.cell.place("XC", pair_cell).move(0, 20_000)
         layout.cell.place("XD", pair_cell).move(0, 40_000)
         layout.state(
@@ -370,4 +376,5 @@ class PathTest(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    rest = fixture_goldens.configured(sys.argv[1:])
+    unittest.main(argv=[sys.argv[0], *rest])

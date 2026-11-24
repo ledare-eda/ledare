@@ -1,0 +1,17 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(switch, vss),
+                right_end(switch, vss),
+            ],
+            rows = [
+                switch := row("M0", sd = "down"),
+                vss := rail("vss"),
+            ],
+        ),
+    ],
+    statements = [
+        exact_gap(switch, vss, 1200),
+    ],
+)

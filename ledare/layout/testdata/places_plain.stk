@@ -1,0 +1,15 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair, tail, vss),
+                right_end(pair, tail, vss),
+            ],
+            rows = [
+                pair := row("M1 | M2", sd = "up", dummies = p().dummies),
+                tail := row("M0 | M0", sd = "down", dummies = p().dummies),
+                vss := rail("vss"),
+            ],
+        ),
+    ],
+)

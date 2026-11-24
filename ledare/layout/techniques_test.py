@@ -5,13 +5,19 @@ other dummies, and on shapes changed to break it; that `Layout.finish`
 runs that check; what a shield's check reads as a column; and that a
 schematic's dummy switches stand beside their switches, in rows that put
 them there and in rows that don't, on shapes changed to break it, and
-that `Layout.finish` runs that check."""
+that `Layout.finish` runs that check.
+
+Where a test places rows itself, they are stick diagrams of rows alone
+(testdata/techniques_*.stk, or a picture of rows written as one,
+`case_drawing.picture`), placed as the drawing step places them
+(`case_drawing.rows`)."""
 
 from __future__ import annotations
 
 import dataclasses
 import functools
 import re
+import sys
 import unittest
 from collections.abc import Callable
 
@@ -24,7 +30,6 @@ from ledare.layout.layout import (
     Layout,
     LayoutError,
     NativeRows,
-    frame,
     resistors,
     ring,
     row,
@@ -32,6 +37,8 @@ from ledare.layout.layout import (
 )
 from ledare.layout.rows import testing
 from ledare.layout.rows.declarations import CellRow, Taps, Transistors
+from ledare.layout.stick.cases import case_drawing, fixture_goldens
+from ledare.layout.stick.cases.cases_pb2 import CaseParameters
 from ledare.layout.taps.tap_distance_testing import fixture_pdk
 from ledare.layout.tech import Tech
 from ledare.pdk.pdk import Pdk
@@ -227,21 +234,23 @@ class DummiesTest(unittest.TestCase):
         block = netlist.build(
             "quad_dummies", [*(inout(n) for n in nets), supply("vdd"), ground("vss")]
         )
-        rows = [
-            dataclasses.replace(r, sd="up", dummies=1)
-            if isinstance(r, Transistors)
-            else r
-            for r in testing.rows_of(testing.pictures(pdk)["quad"][0])
-        ]
+        picture = testing.pictures(pdk)["quad"][0]
+        lines = [line for line in picture.splitlines() if line.strip()]
+        rows = case_drawing.picture(
+            picture,
+            dummies={
+                k: 1 for k, line in enumerate(lines) if not line.startswith("tap")
+            },
+        )
         layout = Layout(block, pdk)
-        layout.place_rows(*rows)
+        case_drawing.rows(layout, "quad_dummies.stk", text=rows)
         self.assertEqual(sum(m.fingers for m in layout.dummies), 8)
         self.assertEqual(len(layout.dummies), 4)
         with self.assertRaisesRegex(LayoutError, "port .* has no pin") as raised:
             layout.finish()
         self.assertNotRegex(str(raised.exception), "at its (left|right) end")
         layout = Layout(block, pdk)
-        native = layout.place_rows(*rows)
+        native = case_drawing.rows(layout, "quad_dummies.stk", text=rows)
         twice = list(native.rows)
         pair = twice[2].declaration
         assert isinstance(pair, Transistors)
@@ -279,24 +288,12 @@ class DummiesTest(unittest.TestCase):
             "indexed_dummies",
             [*(inout(n) for n in ("a0", "y0", "a1", "y1")), ground("vss")],
         )
-        first = (
-            resistors("R0", name="resistor0"),
-            row("M0", name="device0", sd="up"),
-            tap("vss", name="ground0"),
-        )
-        second = (
-            resistors("R1", name="resistor1"),
-            tap("vss", name="ground1"),
-            row("M1", name="device1", sd="up"),
-        )
         for framed in (False, True):
             layout = Layout(block, pdk)
-            if framed:
-                native = layout.place_frames(
-                    frame("first", *first), frame("second", *second), align="top"
-                )
-            else:
-                native = layout.place_rows(*first, *second)
+            native = case_drawing.rows(
+                layout,
+                "techniques_indexed_frames.stk" if framed else "techniques_indexed.stk",
+            )
             # Neither passive taps nor the next frame's diffusion may be
             # mistaken for a transistor band's dummies.
             with self.assertRaises(LayoutError) as raised:
@@ -392,11 +389,7 @@ class DummySwitchesTest(unittest.TestCase):
         rows unrouted, for that as for the pins."""
         pdk = _tech("sky130A").pdk
         layout = Layout(switch_case.switch(pdk), pdk)
-        layout.place_rows(
-            row("MD1", name="dummy", sd="down"),
-            tap("vss", name="vss"),
-            row("M1", name="switch", sd="up"),
-        )
+        case_drawing.rows(layout, "techniques_switch_apart.stk")
         (problem,) = self.stray(layout)
         self.assertRegex(
             problem,
@@ -413,17 +406,13 @@ class DummySwitchesTest(unittest.TestCase):
         pdk = _tech("gf180mcuD").pdk
         block = switch_case.switch(pdk, fingers=4)
         layout = Layout(block, pdk)
-        layout.place_rows(
-            row("MD1 M1", name="upper", sd="down"),
-            tap("vss", name="vss"),
-            row("MD1 M1", name="lower", sd="up"),
+        case_drawing.rows(
+            layout, "techniques_groups.stk", CaseParameters(pattern="MD1 M1")
         )
         self.assertEqual(self.stray(layout), [])
         layout = Layout(block, pdk)
-        layout.place_rows(
-            row("MD1 M1", name="upper", sd="down"),
-            tap("vss", name="vss"),
-            row("MD1", name="lower", sd="up"),
+        case_drawing.rows(
+            layout, "techniques_groups.stk", CaseParameters(pattern="MD1")
         )
         (problem,) = self.stray(layout)
         self.assertIn("its finger at (", problem)
@@ -625,11 +614,10 @@ class MarksTest(unittest.TestCase):
         `placed` with `dummies` at each end and checked as `declared`."""
         pdk = _tech(pdk_name).pdk
         layout = Layout(_marked_block(pdk), pdk)
-        native = layout.place_rows(
-            tap("vss", name="top"),
-            row(placed[0], name="plain", sd="up", dummies=dummies),
-            row(placed[1], name="mirrored", sd="down", dummies=dummies),
-            tap("vss", name="bottom"),
+        native = case_drawing.rows(
+            layout,
+            "techniques_marked.stk",
+            CaseParameters(pattern=placed[0], lower_pattern=placed[1], dummies=dummies),
         )
         marks = {
             "plain": row(declared[0], sd="up").marks,
@@ -691,12 +679,7 @@ class MarksTest(unittest.TestCase):
         its marks can't be checked: that is the problem, not silence."""
         pdk = _tech("sky130A").pdk
         layout = Layout(_marked_block(pdk), pdk)
-        native = layout.place_rows(
-            tap("vss", name="top"),
-            row("P1 ~ P2", name="plain", sd="up", dummies=1),
-            row("M1 ~ M2 / M3 | M4 / M5 ~ M6", name="mirrored", sd="down"),
-            tap("vss", name="bottom"),
-        )
+        native = case_drawing.rows(layout, "techniques_band.stk")
         cells = [
             dataclasses.replace(c, dummies=0) if isinstance(c, Transistors) else c
             for c in _cells(native)
@@ -1318,4 +1301,5 @@ class ClearedRowsTest(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    rest = fixture_goldens.configured(sys.argv[1:])
+    unittest.main(argv=[sys.argv[0], *rest])
