@@ -1,8 +1,12 @@
 """Tests the API layout generators draw with, without DRC or LVS: the
-schematic's pairs checked against the rows that `place_rows` places, what
-`finish` checks, shapes, passive devices, blocks of blocks, layout
-generators, and the native rows themselves. A finished cell of transistors
-is an inverter routed from a graph kept as text (`inverter_case`)."""
+schematic's pairs checked against rows placed as the drawing step places a
+diagram's, what `finish` checks, shapes, passive devices, blocks of blocks,
+layout generators, and the native rows themselves. A finished cell of
+transistors is an inverter drawn as `inverter_case.draw_inverter` draws it:
+its rows a stick diagram of rows alone (testdata/inverter_rows.stk), routed
+from its graph kept as text. The shapes and pins that `finish`'s checks are
+held to, which stand exactly where a test puts them, are written into the
+cells directly, a wire's and a via's as routing's."""
 
 from __future__ import annotations
 
@@ -10,17 +14,15 @@ import dataclasses
 import inspect
 import itertools
 import re
+import sys
 import unittest
 from pathlib import Path
-from typing import Any, cast
-
-from google.protobuf.message import Message
+from typing import Any, Protocol, cast
 
 from ledare import units, units_pb2
 from ledare.circuit import circuit_pb2
 from ledare.layout import (
     cell_pb2,
-    child_cells,
     connectivity,
     golden,
     inverter_case,
@@ -35,12 +37,13 @@ from ledare.layout.cell import (
 )
 from ledare.layout.child_cells import ChildCell, ChildCells
 from ledare.layout.choices import Choices, OrderTaken, RoomTaken, RoomVia
+from ledare.layout.devices import primitives
 from ledare.layout.layout import (
     Cell,
-    Gap,
     Layout,
     LayoutError,
     LayoutGenerator,
+    NativeRows,
     Ordered,
     Pin,
     Rect,
@@ -52,8 +55,6 @@ from ledare.layout.layout import (
     _stated_field,
     alike,
     allow_unrelated_conductors,
-    at_least,
-    auto,
     frame,
     layout,
     least_enclosures,
@@ -81,6 +82,7 @@ from ledare.layout.layout_test_pb2 import (
 from ledare.layout.routing import graph_texts
 from ledare.layout.rows import inputs, testing
 from ledare.layout.rows.declarations import RowsError
+from ledare.layout.stick.cases import case_drawing, fixture_goldens
 from ledare.layout.taps import tap_distance_testing
 from ledare.layout.taps import taps as distance
 from ledare.parameters_pb2 import NoParameters
@@ -135,40 +137,104 @@ def inverter(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
 _DUMMY_GATE = Path(__file__).parent / "testdata" / "inverter_dummy_gate.txtpb"
 
 
-def _routed(
-    layout: Layout,
-    pmos: Transistors,
-    nmos: Transistors,
-    *,
-    top: Gap = auto,
-    graph: Path = inverter_case.ROUTING,
+# Why the inverter leaves m3 and m4 open, as `inverter_case` says it.
+_OPEN = "a parent routes over it on m4 and lands on its pins on m3"
+
+# Why the inverter's vdd keeps single cuts on gf180mcuD, as `inverter_case`
+# says it.
+_SINGLE = (
+    "the supply's landing and the output's access on the PMOS stand too near "
+    "for the lowering to prove two cuts' pads apart on both: with vdd's one "
+    "cut, y's vias hold two"
+)
+
+
+def _add(layout: Layout, layer: str, rect: Rect, net: str = "") -> None:
+    """`rect` on `layer` of `net` written into `layout`'s cell, as a block
+    draws a shape of its own."""
+    layout.cell.add(layer, rect, net, cell_pb2.Shape.BLOCK)
+
+
+def _pin(layout: Layout, net: str, layer: str, rect: Rect) -> None:
+    """Port `net`'s pin on `rect` of `layer`, written into `layout`'s
+    cell."""
+    layout.cell.pin(net, layer, rect)
+
+
+def _via(layout: Layout, net: str, x: int, y: int, bottom: str, top: str) -> None:
+    """A stack of vias of `net` at (x, y) from `bottom` up to `top`, one cut
+    each, written into `layout`'s cell as its routing's, as direct drawing
+    drew one (`primitives.via`, `row_regions`)."""
+    tech = layout.tech
+    regions = primitives.row_regions(tech, bottom, top, 1, "x")
+    for shape in primitives.via(tech, bottom, top, x, y, net, regions=regions):
+        layout.cell.add(shape.layer, shape.rect, shape.net, cell_pb2.Shape.GENERATED)
+
+
+def _wire(
+    layout: Layout, net: str, layer: str, start: tuple[int, int], end: tuple[int, int]
 ) -> None:
-    """The inverter's rows, `pmos` above `nmos` between the taps of their
-    bulks, the PMOS at least `top` below vdd's tap, routed from `graph`, a
-    graph kept as text, which names the rows and not their devices."""
-    layout.place_rows(
-        tap("vdd", name="vdd"),
-        pmos,
-        nmos,
-        tap("vss", name="vss"),
-        gaps=[top, auto, auto],
+    """A wire of `net` on `layer` from `start` to `end`, along x or y, of
+    the layer's least width taken up to an even number of grid steps,
+    reaching half of it past its ends, written into `layout`'s cell as its
+    routing's, as direct drawing drew one."""
+    tech = layout.tech
+    half = -(-tech.width(layer) // (2 * tech.grid)) * tech.grid
+    (x0, y0), (x1, y1) = start, end
+    rect = Rect(
+        min(x0, x1) - half, min(y0, y1) - half, max(x0, x1) + half, max(y0, y1) + half
     )
+    layout.cell.add(layer, rect, net, cell_pb2.Shape.GENERATED)
+
+
+def _routed(
+    layout: Layout, diagram: str, graph: Path = inverter_case.ROUTING
+) -> NativeRows:
+    """The inverter's rows, from the top vdd's tap, the PMOS, the NMOS and
+    vss's tap, a stick diagram of rows alone, `diagram`, one of the test's
+    arguments, placed as the drawing step places them (`case_drawing.rows`),
+    and routed from `graph`, a graph kept as text, which names the rows and
+    not their devices; unfinished."""
+    native = case_drawing.rows(layout, diagram)
     graph_texts.drawn(layout, graph)
+    return native
+
+
+def _drawn_inverter(layout: Layout) -> NativeRows:
+    """The inverter drawn as `inverter_case.draw_inverter` draws it,
+    unfinished: on gf180mcuD with vdd's single cuts, its rows
+    testdata/inverter_rows.stk, m3 and m4 left open, and routed from
+    `inverter_case.ROUTING`."""
+    if layout.pdk.name == "gf180mcuD":
+        layout.state(single_cuts("vdd", why=_SINGLE))
+    native = case_drawing.rows(layout, "inverter_rows.stk")
+    layout.leave_open("m3", "m4", why=_OPEN)
+    graph_texts.drawn(layout, inverter_case.ROUTING)
+    return native
+
+
+def inverter_layout(p: units_pb2.Length, pdk: pdk_lib.Pdk) -> Cell:
+    """The inverter at `p` on `pdk` (`_drawn_inverter`), finished."""
+    layout = Layout(inverter(p, pdk), pdk)
+    _drawn_inverter(layout)
+    return layout.finish()
 
 
 @layout(schematic=inverter)
-def inverter_layout(p: units_pb2.Length, layout: Layout) -> None:
-    inverter_case.draw_inverter(layout)
+def generated_inverter_layout(p: units_pb2.Length, layout: Layout) -> None:
+    """The inverter (`_drawn_inverter`) as a layout generator of Python's,
+    for GeneratorTest's tests of what a generator caches."""
+    _drawn_inverter(layout)
 
 
-@layout(schematic=inverter)
-def other_inverter_layout(p: units_pb2.Length, layout: Layout) -> None:
-    """Another layout of `inverter`, with the PMOS a micron below its tap,
-    leaving m3 and m4 open to its parent's connect, as
-    `inverter_case.draw_inverter` does."""
+def other_inverter_layout(p: units_pb2.Length, pdk: pdk_lib.Pdk) -> Cell:
+    """Another layout of `inverter`, with the PMOS a micron below its tap
+    (testdata/inverter_spaced.stk), leaving m3 and m4 open to its parent's
+    connect, as `inverter_layout` does; finished."""
+    layout = Layout(inverter(p, pdk), pdk)
     layout.leave_open("m3", "m4", why="its parent joins its pins from m4, over it")
-    pmos = row("MP", name="pmos", sd="up")
-    _routed(layout, pmos, row("MN", name="nmos", sd="down"), top=at_least(1000))
+    _routed(layout, "inverter_spaced.stk")
+    return layout.finish()
 
 
 @generator(parameters=Stated, ports=_PORTS)
@@ -215,7 +281,8 @@ def _place_two(layout: Layout) -> None:
     vdd and vss each by the parent's own m4 wire across the cell, a pin,
     with a via down to each of its pins, one pitch apart below the lowest
     top of the pins, which all three reach there; y1 and y2 each its
-    inverter's pin."""
+    inverter's pin. Its shapes and pins are written into the cell, the
+    wires and vias as its routing's."""
     x1, x2 = (
         layout.cell.place(
             name,
@@ -226,8 +293,8 @@ def _place_two(layout: Layout) -> None:
     x2.place(left=x1.bbox.x1 + 2000, bottom=x1.bbox.y0)
     for k, placed in ((1, x1), (2, x2)):
         for pin in placed.pins("y"):
-            layout.add(pin.layer, pin.rect, f"y{k}")
-            layout.pin(f"y{k}", pin.layer, pin.rect)
+            _add(layout, pin.layer, pin.rect, f"y{k}")
+            _pin(layout, f"y{k}", pin.layer, pin.rect)
     tech = layout.tech
     half = tech.width("m4") // 2
     pitch = 2 * (tech.width("m4") + tech.space("m4"))
@@ -237,9 +304,9 @@ def _place_two(layout: Layout) -> None:
         y = tech.snap_down(top - k * pitch)
         for placed in (x1, x2):
             for pin in placed.pins(net):
-                layout.via(net, tech.snap_down(pin.rect.cx), y, pin.layer, "m4")
-        layout.wire(net, "m4", (box.x0 + half, y), (box.x1 - half, y))
-        layout.pin(net, "m4", Rect(box.x0, y - half, box.x1, y + half))
+                _via(layout, net, tech.snap_down(pin.rect.cx), y, pin.layer, "m4")
+        _wire(layout, net, "m4", (box.x0 + half, y), (box.x1 - half, y))
+        _pin(layout, net, "m4", Rect(box.x0, y - half, box.x1, y + half))
 
 
 # An n-well beside the inverter, far to the right of its rows, which no tap
@@ -247,11 +314,22 @@ def _place_two(layout: Layout) -> None:
 _UNTIED_WELL = Rect(50_000, 0, 52_000, 2_000)
 
 
-@layout(schematic=inverter)
-def untied_well_inverter_layout(p: units_pb2.Length, layout: Layout) -> None:
-    """The inverter's picture and `_UNTIED_WELL`, on no net."""
-    inverter_case.draw_inverter(layout)
-    layout.add("nwell", _UNTIED_WELL)
+def untied_well_inverter_layout(p: units_pb2.Length, pdk: pdk_lib.Pdk) -> Cell:
+    """The inverter's picture and `_UNTIED_WELL`, on no net; finished."""
+    layout = Layout(inverter(p, pdk), pdk)
+    _drawn_inverter(layout)
+    _add(layout, "nwell", _UNTIED_WELL)
+    return layout.finish()
+
+
+class _Drawing(Protocol):
+    """What draws the inverter's cell at its parameters on a PDK, finished:
+    one of the inverter's layouts above, which a parent's child cells name
+    as their source."""
+
+    __name__: str
+
+    def __call__(self, p: units_pb2.Length, pdk: pdk_lib.Pdk, /) -> Cell: ...
 
 
 def _two_layout() -> LayoutGenerator[units_pb2.Length]:
@@ -263,23 +341,18 @@ def _two_layout() -> LayoutGenerator[units_pb2.Length]:
     return layout(schematic=two)(two_layout)
 
 
-def _child(
-    drawing: LayoutGenerator[Any], params: Message, pdk: pdk_lib.Pdk
-) -> ChildCell:
-    """The cells that `drawing` draws from `params` on `pdk`, as a parent
-    is given them."""
+def _child(drawing: _Drawing, params: units_pb2.Length, pdk: pdk_lib.Pdk) -> ChildCell:
+    """The inverter's cells that `drawing` draws from `params` on `pdk`, as
+    a parent is given them, their source named after it."""
     return ChildCell(
-        drawing.schematic,
-        params,
-        drawing(params, pdk).library(pdk.name),
-        drawing.name,
+        inverter, params, drawing(params, pdk).library(pdk.name), drawing.__name__
     )
 
 
 def _two_children(
     p: units_pb2.Length,
     pdk: pdk_lib.Pdk,
-    second: LayoutGenerator[units_pb2.Length] = inverter_layout,
+    second: _Drawing = inverter_layout,
 ) -> ChildCells:
     """The cells of `two`'s inverters at `p`: X1's, 1 um wide, drawn by
     `inverter_layout`, and X2's, `p` wide, by `second`."""
@@ -291,7 +364,7 @@ def _two_children(
 def _two(
     p: units_pb2.Length,
     pdk: pdk_lib.Pdk,
-    second: LayoutGenerator[units_pb2.Length] = inverter_layout,
+    second: _Drawing = inverter_layout,
 ) -> Layout:
     """A layout of `two` at `p`, given its inverters' cells, X2's drawn by
     `second`."""
@@ -301,11 +374,16 @@ def _two(
 def _two_cell(
     p: units_pb2.Length,
     pdk: pdk_lib.Pdk,
-    second: LayoutGenerator[units_pb2.Length] = inverter_layout,
+    second: _Drawing = inverter_layout,
+    children: ChildCells | None = None,
 ) -> Cell:
-    """`two`'s cell at `p`, drawn by a new `_two_layout`, its inverters'
-    cells given, X2's drawn by `second`."""
-    return _two_layout()(p, pdk, _two_children(p, pdk, second))
+    """`two`'s cell at `p`, its inverters' cells given, X2's drawn by
+    `second`, or `children` where given, placed and joined (`_place_two`);
+    finished."""
+    given = children if children is not None else _two_children(p, pdk, second)
+    drawing = Layout(two(p, pdk), pdk, given)
+    _place_two(drawing)
+    return drawing.finish()
 
 
 @generator(parameters=NoParameters, ports=[*_PORTS, inout("p", no_connect=True)])
@@ -315,13 +393,15 @@ def stubbed(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
     _inverter(units.um(1), pdk, netlist)
 
 
-@layout(schematic=stubbed)
-def stubbed_layout(p: NoParameters, layout: Layout) -> None:
-    """The inverter, and p's pin on a stub of m2 of its own, right of it."""
-    inverter_case.draw_inverter(layout)
+def stubbed_layout(p: NoParameters, pdk: pdk_lib.Pdk) -> Cell:
+    """The inverter, and p's pin on a stub of m2 of its own, right of it;
+    finished."""
+    layout = Layout(stubbed(p, pdk), pdk)
+    _drawn_inverter(layout)
     stub = Rect(layout.cell.bbox.x1 + 2000, 0, layout.cell.bbox.x1 + 3000, 1000)
-    layout.add("m2", stub, "p")
-    layout.pin("p", "m2", stub)
+    _add(layout, "m2", stub, "p")
+    _pin(layout, "p", "m2", stub)
+    return layout.finish()
 
 
 @generator(parameters=NoParameters, ports=_PORTS)
@@ -465,6 +545,16 @@ def _differential(
     return netlist.build("differential", ports + ([] if load else [out("x")]))
 
 
+def _placed(block: Block, pdk: pdk_lib.Pdk, picture: str) -> None:
+    """`block`'s rows of `picture`, each turned up, named after its line
+    ("line1"), placed as the drawing step places a diagram's rows: the
+    picture written as a stick diagram of rows alone (`case_drawing.picture`,
+    `case_drawing.rows`), whose refusals name its lines."""
+    case_drawing.rows(
+        Layout(block, pdk), "pairs.stk", text=case_drawing.picture(picture, sd="up")
+    )
+
+
 class PairsTest(unittest.TestCase):
     """Rows with an axis mirror the schematic's symmetric and mirrored
     pairs, and the schematic declares the pairs that they mirror; a
@@ -480,13 +570,22 @@ class PairsTest(unittest.TestCase):
         pairs: bool = True,
         mirrored: bool = False,
     ) -> None:
-        """Places the rows of `picture`, each turned up, named and sourced
-        after its line ("line1", "line 1")."""
-        block = _differential(self.pdk, load, pairs, mirrored)
-        Layout(block, self.pdk).place_rows(*testing.rows_of(picture, sd="up"))
+        """Places the rows of `picture`, each turned up, named after its
+        line ("line1"), as a stick diagram of rows alone placed as the
+        drawing step places it (`_placed`)."""
+        _placed(_differential(self.pdk, load, pairs, mirrored), self.pdk, picture)
 
     def _fails(self, message: str, picture: str, **kwargs: bool) -> None:
-        with self.assertRaisesRegex(LayoutError, re.escape(message)):
+        """A refusal of `message`, "line N: <row>: <problem>", the row as
+        declared and the problem, at the diagram's line of the row, the
+        picture's line N: `case_drawing.picture` writes the rows one a line
+        from the diagram's line 9, so a picture of no blank or comment
+        line holds its line N's row at the diagram's line 8 + N."""
+        number, _, declared = message.partition(": ")
+        line = 8 + int(number.removeprefix("line "))
+        with self.assertRaisesRegex(
+            LayoutError, rf"pairs\.stk:{line}: " + re.escape(declared)
+        ):
             self._place(picture, **kwargs)
 
     def test_pairs_mirrored(self) -> None:
@@ -542,25 +641,28 @@ class PairsTest(unittest.TestCase):
         self.assertEqual(layout.drawn, {})
 
     def test_a_problem_names_the_line_of_its_row(self) -> None:
-        """Of the row that the device is first in, which a blank line or a
-        comment above puts on a line other than its index among the rows
-        plus one, and which isn't the first row."""
+        """Of the row that the device is first in, at the diagram's line of
+        that row, which isn't the first row's; each row named after its
+        picture's line, which a blank line or a comment above puts on a line
+        other than its index among the rows plus one. The diagram that
+        `case_drawing.picture` writes holds its rows from its line 9, one a
+        line."""
         cases = {
             "tap vss\n\nM1 M2\nM0 | M0": (
-                'line 3: row("M1 M2", sd="up", name="line3"): the schematic pairs '
-                "M1 with M2, but M1 is in no row with an axis; line 3: "
+                'pairs.stk:10: row("M1 M2", sd="up", name="line3"): the schematic '
+                "pairs M1 with M2, but M1 is in no row with an axis; pairs.stk:10: "
                 'row("M1 M2", sd="up", name="line3"): the schematic pairs M2 with '
                 "M1, but M2 is in no row with an axis"
             ),
             "# the tail\nM0 | M0\n\nM1 M2 | M2 M1\ntap vss": (
-                'line 4: row("M1 M2 | M2 M1", sd="up", name="line4"): M1 is on the '
-                "axis, but the schematic pairs it with M2; line 4: "
+                'pairs.stk:10: row("M1 M2 | M2 M1", sd="up", name="line4"): M1 is '
+                "on the axis, but the schematic pairs it with M2; pairs.stk:10: "
                 'row("M1 M2 | M2 M1", sd="up", name="line4"): M2 is on the axis, '
                 "but the schematic pairs it with M1"
             ),
             "tap vss\n# M1 mirrored to the tail\nM1 | M0\nM2": (
-                'line 3: row("M1 | M0", sd="up", name="line3"): M1 is mirrored to '
-                "M0, but the schematic pairs it with M2; line 4: "
+                'pairs.stk:10: row("M1 | M0", sd="up", name="line3"): M1 is mirrored '
+                "to M0, but the schematic pairs it with M2; pairs.stk:11: "
                 'row("M2", sd="up", name="line4"): the schematic pairs M2 with M1, '
                 "but M2 is in no row with an axis"
             ),
@@ -588,9 +690,7 @@ class PairsTest(unittest.TestCase):
             r"the rows mirror \(M1, M2\), which with \(R1, R2\) is a "
             "symmetry of the circuit: declare them",
         ):
-            Layout(block, self.pdk).place_rows(
-                *testing.rows_of("M1 | M2\nM0 | M0\ntap vss", sd="up")
-            )
+            _placed(block, self.pdk, "M1 | M2\nM0 | M0\ntap vss")
 
     def test_a_symmetry_beside_a_pair_mirrored_for_matching(self) -> None:
         """The bias's current mirror is mirrored only to match it, which
@@ -602,9 +702,7 @@ class PairsTest(unittest.TestCase):
             r"symmetry of the circuit: declare them as symmetric pairs in the "
             r"schematic; add ParasiticSymmetry\(\) to require equal parasitics$",
         ):
-            Layout(block, self.pdk).place_rows(
-                *testing.rows_of("M1 | M2\nM5 | M6\ntap vss", sd="up")
-            )
+            _placed(block, self.pdk, "M1 | M2\nM5 | M6\ntap vss")
 
     def test_a_mirrored_pair_that_is_a_symmetry(self) -> None:
         """A pair declared mirrored, but which is a symmetry with the
@@ -668,9 +766,7 @@ class PairsTest(unittest.TestCase):
             "neither pairs nor mirrors, and which are no symmetry of the "
             "circuit: declare them as mirrored pairs",
         ):
-            Layout(block, self.pdk).place_rows(
-                *testing.rows_of("M3 | M4\nM1 | M2\nM0 | M0\ntap vss", sd="up")
-            )
+            _placed(block, self.pdk, "M3 | M4\nM1 | M2\nM0 | M0\ntap vss")
 
     def test_a_mirrored_pair_must_be_mirrored(self) -> None:
         cases = {
@@ -757,9 +853,9 @@ class _WideCase:
         if owner == "cell":
             flat = Layout(Netlist().build("wide_stub", list(_WIDE_PORTS)), pdk)
             for rect, net in plated + island:
-                flat.add(self.layer, rect, net)
-            flat.pin("p", self.layer, self.stub)
-            flat.pin("q", self.layer, self.island)
+                _add(flat, self.layer, rect, net)
+            _pin(flat, "p", self.layer, self.stub)
+            _pin(flat, "q", self.layer, self.island)
             flat.finish()
             return
         # Each level draws one side of the gap and the other net's far
@@ -770,27 +866,33 @@ class _WideCase:
         else:
             inner, outer = [*plated, q_extension], [*island, p_extension]
 
-        def draw(p: NoParameters, child: Layout) -> None:
+        def draw() -> Cell:
+            """The child's side of the gap, finished."""
+            child = Layout(wide_child(NoParameters(), pdk), pdk)
             child.leave_open(self.layer, why="the parent draws the other side")
             for rect, net in inner:
-                child.add(self.layer, rect, net)
+                _add(child, self.layer, rect, net)
             for net in ("p", "q"):
                 rect = next(r for r, n in inner if n == net)
-                child.pin(net, self.layer, rect)
+                _pin(child, net, self.layer, rect)
+            return child.finish()
 
-        drawer = layout(schematic=wide_child)(draw)
+        cells = draw().library(pdk.name)
+        given = ChildCell(
+            wide_child, NoParameters(), cells, f"{draw.__name__}, drawn in this process"
+        )
         block = wide_parent(NoParameters(), pdk)
-        parent = Layout(block, pdk, child_cells.drawn(block, pdk, [drawer]))
+        parent = Layout(block, pdk, ChildCells([given]))
         x1 = parent.cell.place(
             "X1", parent.children.cell("X1", parent.schematic.instance("X1"), pdk)
         )
         drawn = Rect.bounding([rect for rect, _ in inner])
         x1.move(drawn.x0 - x1.bbox.x0, drawn.y0 - x1.bbox.y0)
         for rect, net in outer:
-            parent.add(self.layer, rect, net)
+            _add(parent, self.layer, rect, net)
         for net in ("p", "q"):
             rect = next(r for r, n in outer if n == net)
-            parent.pin(net, self.layer, rect)
+            _pin(parent, net, self.layer, rect)
         parent.finish()
 
 
@@ -865,8 +967,8 @@ class FinishTest(unittest.TestCase):
         return text
 
     def test_every_device_and_port(self) -> None:
-        self.layout.place_rows(
-            row("MN", name="nmos", sd="down"), tap("vss", name="vss")
+        case_drawing.rows(
+            self.layout, "nmos.stk", text=case_drawing.picture("MN\ntap vss", sd="down")
         )
         text = self._fails(
             "port a, y, vdd, vss has no pin",
@@ -888,12 +990,7 @@ class FinishTest(unittest.TestCase):
         netlist.add("dummy1", core.pmos(w=2000, l=l), d="y", g="a", s="vdd", b="vdd")
         netlist.add("dummy3", core.nmos(w=1000, l=l), d="y", g="a", s="vss", b="vss")
         layout = Layout(netlist.build("named", _PORTS), self.pdk)
-        _routed(
-            layout,
-            row("dummy1", name="pmos", sd="up"),
-            row("dummy3", name="nmos", sd="down", dummies=1),
-            graph=_DUMMY_GATE,
-        )
+        _routed(layout, "finish_dummies.stk", _DUMMY_GATE)
         self.assertEqual(
             sorted((m.d, m.g, m.s, m.fingers) for m in layout.dummies),
             [("vss", "vss", "vss", 1), ("y", "vss", "y", 1)],
@@ -901,7 +998,7 @@ class FinishTest(unittest.TestCase):
         cell = layout.finish()
         self.assertEqual([d.name for d in cell.dummies], ["dummy2", "dummy4"])
         self.assertEqual([d.mosfet for d in cell.dummies], layout.dummies)
-        inverter_case.draw_inverter(self.layout)
+        _drawn_inverter(self.layout)
         self.assertFalse(self.layout.finish().dummies)
 
     def test_each_n_well_carries_the_net_of_its_taps(self) -> None:
@@ -909,7 +1006,7 @@ class FinishTest(unittest.TestCase):
         of shorts through a well ties them (`connectivity.well_nets`): the
         inverter's PMOS's well, which vdd's tap ties, in the cell and its
         library alike."""
-        inverter_case.draw_inverter(self.layout)
+        _drawn_inverter(self.layout)
         cell = self.layout.finish()
         wells = [s for s in cell.shapes if s.layer == "nwell"]
         self.assertTrue(wells)
@@ -923,8 +1020,8 @@ class FinishTest(unittest.TestCase):
         """An n-well that no tap ties carries no net after `finish`, though
         its drawing named vdd's, so that no net stands in for its missing
         tap; the inverter's own well keeps vdd's, which its tap ties."""
-        inverter_case.draw_inverter(self.layout)
-        self.layout.add("nwell", _UNTIED_WELL, "vdd")
+        _drawn_inverter(self.layout)
+        _add(self.layout, "nwell", _UNTIED_WELL, "vdd")
         cell = self.layout.finish()
         self.assertEqual(
             {
@@ -948,8 +1045,8 @@ class FinishTest(unittest.TestCase):
         (x2,) = [i for i in layout.cell.instances if i.name == "X2"]
         well = x2.transform.rect(_UNTIED_WELL)
         tap = Rect(well.x0 + 500, well.y0 + 500, well.x0 + 1000, well.y0 + 1000)
-        layout.add("tap", tap, "vdd")
-        layout.add("nplus", tap.grown(200))
+        _add(layout, "tap", tap, "vdd")
+        _add(layout, "nplus", tap.grown(200))
         with self.assertRaisesRegex(
             LayoutError,
             r"X2's n-well at .* is tied to vdd by taps outside its block alone: a "
@@ -961,11 +1058,11 @@ class FinishTest(unittest.TestCase):
         """The edges where the block states that its cell abuts
         (`abut`) are the cell's, in its library too, where a parent reads
         them; a block that states none records none."""
-        inverter_case.draw_inverter(self.layout)
+        _drawn_inverter(self.layout)
         self.assertFalse(self.layout.finish().abutting)
         layout = Layout(inverter(units.um(1), self.pdk), self.pdk)
         layout.abut("bottom", "top")
-        inverter_case.draw_inverter(layout)
+        _drawn_inverter(layout)
         cell = layout.finish()
         self.assertEqual(cell.abutting, {"top", "bottom"})
         top = cell.library("gf180mcuD").cells[0]
@@ -975,9 +1072,9 @@ class FinishTest(unittest.TestCase):
         )
 
     def test_short(self) -> None:
-        inverter_case.draw_inverter(self.layout)
-        self.layout.add("m2", Rect(100_000, 0, 101_000, 1000), "a")
-        self.layout.add("m2", Rect(101_000, 0, 102_000, 1000), "y")
+        _drawn_inverter(self.layout)
+        _add(self.layout, "m2", Rect(100_000, 0, 101_000, 1000), "a")
+        _add(self.layout, "m2", Rect(101_000, 0, 102_000, 1000), "y")
         self._fails(
             re.escape(
                 "a and y are shorted: m2 (100, 0)-(101, 1) um (a) touches "
@@ -986,8 +1083,8 @@ class FinishTest(unittest.TestCase):
         )
 
     def test_open(self) -> None:
-        inverter_case.draw_inverter(self.layout)
-        self.layout.add("m1", Rect(100_000, 0, 101_000, 1000), "a")
+        _drawn_inverter(self.layout)
+        _add(self.layout, "m1", Rect(100_000, 0, 101_000, 1000), "a")
         self._fails(
             re.escape("a is in 2 unconnected pieces, e.g. at "),
             re.escape("m1 (100, 0)-(101, 1) um"),
@@ -996,10 +1093,10 @@ class FinishTest(unittest.TestCase):
     def test_floating(self) -> None:
         """A piece of a net that reaches no device's terminal and no pin
         floats, as open's stray m1 does; the rest of a reaches the gates."""
-        inverter_case.draw_inverter(self.layout)
-        self.layout.add("m1", Rect(100_000, 0, 101_000, 1000), "a")
-        self.layout.add("via1", Rect(100_100, 100, 100_360, 360), "a")
-        self.layout.add("m2", Rect(100_000, 0, 101_000, 3000), "a")
+        _drawn_inverter(self.layout)
+        _add(self.layout, "m1", Rect(100_000, 0, 101_000, 1000), "a")
+        _add(self.layout, "via1", Rect(100_100, 100, 100_360, 360), "a")
+        _add(self.layout, "m2", Rect(100_000, 0, 101_000, 3000), "a")
         text = self._fails(
             re.escape(
                 "a piece of net a floats: 3 shapes on m1, m2 and via1 within "
@@ -1014,17 +1111,19 @@ class FinishTest(unittest.TestCase):
         the pin ends its piece; its parent ties p to n, which nothing else
         is on, so the stub floats there, and the problem names the pin."""
         block = stub_holder(NoParameters(), self.pdk)
-        layout = Layout(
-            block, self.pdk, child_cells.drawn(block, self.pdk, [stubbed_layout])
+        cells = stubbed_layout(NoParameters(), self.pdk).library(self.pdk.name)
+        given = ChildCell(
+            stubbed, NoParameters(), cells, "stubbed_layout, drawn in this process"
         )
+        layout = Layout(block, self.pdk, ChildCells([given]))
         x1 = layout.cell.place(
             "X1",
             layout.children.cell("X1", layout.schematic.instance("X1"), layout.pdk),
         )
         for pin in x1.pins():
             if pin.net != "p":
-                layout.add(pin.layer, pin.rect, pin.net)
-                layout.pin(pin.net, pin.layer, pin.rect)
+                _add(layout, pin.layer, pin.rect, pin.net)
+                _pin(layout, pin.net, pin.layer, pin.rect)
         (stub,) = x1.pins("p")
         with self.assertRaises(LayoutError) as caught:
             layout.finish()
@@ -1053,15 +1152,15 @@ class FinishTest(unittest.TestCase):
             Rect(0, 1000, 1500, 1500),
             Rect(0, 1000, 500, 2500),
         ):
-            layout.add("m4", rect, "mid")
+            _add(layout, "m4", rect, "mid")
         for net, rect in (
             ("a", Rect(0, 0, 500, 500)),
             ("y", Rect(1000, 2000, 1500, 2500)),
             ("vdd", Rect(2000, 0, 2500, 2500)),
             ("vss", Rect(3000, 0, 3500, 2500)),
         ):
-            layout.add("m4", rect, net)
-            layout.pin(net, "m4", rect)
+            _add(layout, "m4", rect, net)
+            _pin(layout, net, "m4", rect)
         layout.finish()
 
     def test_a_pin_may_span_several_shapes_of_its_net(self) -> None:
@@ -1081,17 +1180,17 @@ class FinishTest(unittest.TestCase):
             Rect(0, 1000, 1500, 1500),
             Rect(0, 1000, 500, 2500),
         ):
-            layout.add("m4", rect, "mid")
+            _add(layout, "m4", rect, "mid")
         for net, rect in (
             ("a", Rect(0, 0, 500, 500)),
             ("y", Rect(1000, 2000, 1500, 2500)),
             ("vdd", Rect(2000, 0, 2500, 2500)),
         ):
-            layout.add("m4", rect, net)
-            layout.pin(net, "m4", rect)
-        layout.add("m4", Rect(3000, 0, 3500, 1200), "vss")
-        layout.add("m4", Rect(3000, 1200, 3500, 2500), "vss")
-        layout.pin("vss", "m4", Rect(3000, 0, 3500, 2500))
+            _add(layout, "m4", rect, net)
+            _pin(layout, net, "m4", rect)
+        _add(layout, "m4", Rect(3000, 0, 3500, 1200), "vss")
+        _add(layout, "m4", Rect(3000, 1200, 3500, 2500), "vss")
+        _pin(layout, "vss", "m4", Rect(3000, 0, 3500, 2500))
         layout.finish()
 
     def test_a_pin_over_a_gap_in_its_nets_metal_is_refused(self) -> None:
@@ -1112,22 +1211,22 @@ class FinishTest(unittest.TestCase):
             Rect(0, 1000, 1500, 1500),
             Rect(0, 1000, 500, 2500),
         ):
-            layout.add("m4", rect, "mid")
+            _add(layout, "m4", rect, "mid")
         for net, rect in (
             ("a", Rect(0, 0, 500, 500)),
             ("y", Rect(1000, 2000, 1500, 2500)),
             ("vdd", Rect(2000, 0, 2500, 2500)),
         ):
-            layout.add("m4", rect, net)
-            layout.pin(net, "m4", rect)
+            _add(layout, "m4", rect, net)
+            _pin(layout, net, "m4", rect)
         for rect in (
             Rect(3000, 0, 3500, 2500),
             Rect(4000, 0, 4500, 2500),
             Rect(3000, 2000, 4500, 2500),
         ):
-            layout.add("m4", rect, "vss")
+            _add(layout, "m4", rect, "vss")
         over = Rect(3000, 0, 4500, 500)
-        layout.pin("vss", "m4", over)
+        _pin(layout, "vss", "m4", over)
         with self.assertRaises(LayoutError) as caught:
             layout.finish()
         problems = str(caught.exception)
@@ -1138,16 +1237,16 @@ class FinishTest(unittest.TestCase):
         self.assertNotIn("space", problems)
 
     def test_pins_are_on_shapes_of_their_net(self) -> None:
-        inverter_case.draw_inverter(self.layout)
+        _drawn_inverter(self.layout)
         (y,) = [pin for pin in self.layout.cell.pins if pin.net == "y"]
-        self.layout.pin("a", y.layer, y.rect)
+        _pin(self.layout, "a", y.layer, y.rect)
         self._fails(
             re.escape(f"pin a at {y.layer} {y.rect} is not on a shape of its net")
         )
 
     def test_shapes_are_on_the_grid(self) -> None:
-        inverter_case.draw_inverter(self.layout)
-        self.layout.add("m2", Rect(100_000, 0, 101_002, 1000), "a")
+        _drawn_inverter(self.layout)
+        _add(self.layout, "m2", Rect(100_000, 0, 101_002, 1000), "a")
         self._fails(re.escape("off the 5 nm grid: m2 (100, 0)-(101.002, 1) um (a)"))
 
     def test_blocks_are_placed_on_the_grid(self) -> None:
@@ -1170,7 +1269,7 @@ class FinishTest(unittest.TestCase):
         layout = _two(units.um(2), self.pdk)
         _place_two(layout)
         x1 = layout.cell.instances[0]
-        layout.add("m3", x1.pin("a").rect, "vdd")
+        _add(layout, "m3", x1.pin("a").rect, "vdd")
         with self.assertRaisesRegex(LayoutError, "a and vdd are shorted: m3"):
             layout.finish()
 
@@ -2315,25 +2414,26 @@ class HierarchyTest(unittest.TestCase):
         given, or at other parameters, the instance and the fix are
         named."""
 
-        def placing_layout(p: units_pb2.Length, layout: Layout) -> None:
-            layout.cell.place(
+        def placing(children: ChildCells | None) -> None:
+            """`two`'s X2 placed, at 3 um, on a layout given `children`."""
+            drawing = Layout(two(units.um(3), self.pdk), self.pdk, children)
+            drawing.cell.place(
                 "X2",
-                layout.children.cell("X2", layout.schematic.instance("X2"), layout.pdk),
+                drawing.children.cell("X2", drawing.schematic.instance("X2"), self.pdk),
             )
 
-        placing = layout(schematic=two)(placing_layout)
         with self.assertRaisesRegex(
             LayoutError,
             r"X2 \(inverter_\w+\) is a block of inverter's, and no cells of it "
             r"are given at the parameters that the schematic gave it\. A layout "
             r"places a block as the cell that the block's own layout drew",
         ):
-            placing.draw(units.um(3), self.pdk)
+            placing(None)
         other = ChildCells([_child(inverter_layout, units.um(2), self.pdk)])
         with self.assertRaisesRegex(
             LayoutError, "its cells are given at other parameters, from inverter_layout"
         ):
-            placing.draw(units.um(3), self.pdk, other)
+            placing(other)
 
     def test_every_instance_is_placed(self) -> None:
         partial = _two(units.um(4), self.pdk)
@@ -2452,13 +2552,15 @@ class GeneratorTest(unittest.TestCase):
                 self.assertEqual(cell.instances, [])
 
     def test_layouts_are_cached(self) -> None:
-        cell = inverter_layout(units.um(1), self.pdk)
-        self.assertIs(inverter_layout(units.um(1), self.pdk), cell)
-        self.assertIsNot(inverter_layout(units.um(1), pdk_lib.load("sky130A")), cell)
-        self.assertIsNot(inverter_layout(units.um(2), self.pdk), cell)
+        cell = generated_inverter_layout(units.um(1), self.pdk)
+        self.assertIs(generated_inverter_layout(units.um(1), self.pdk), cell)
+        self.assertIsNot(
+            generated_inverter_layout(units.um(1), pdk_lib.load("sky130A")), cell
+        )
+        self.assertIsNot(generated_inverter_layout(units.um(2), self.pdk), cell)
         # The same circuit from parameters written differently: a cell of
         # its own, with the same shapes.
-        same = inverter_layout(units_pb2.Length(nm=1000), self.pdk)
+        same = generated_inverter_layout(units_pb2.Length(nm=1000), self.pdk)
         self.assertIsNot(same, cell)
         self.assertEqual(same.fingerprint(), cell.fingerprint())
 
@@ -2473,17 +2575,37 @@ class GeneratorTest(unittest.TestCase):
         pdk = pdk_lib.load("sky130A")
         at_15 = tap_distance_testing.at_tap_distance(pdk, 15_000)
         wide, narrow = units.um(4), units.um(1)
-        cell = inverter_layout(wide, at_15)
-        self.assertIs(inverter_layout(wide, at_15), cell)
+        cell = generated_inverter_layout(wide, at_15)
+        self.assertIs(generated_inverter_layout(wide, at_15), cell)
         refused = "sky130A allows 6 um"
         with self.assertRaisesRegex(LayoutError, refused):
-            inverter_layout(wide, pdk)
+            generated_inverter_layout(wide, pdk)
+
+        def cached(p: units_pb2.Length, on: pdk_lib.Pdk) -> ChildCells:
+            """`two`'s inverters' cells at `p` on `on`, each drawn through
+            the generator whose cache holds the cell drawn at 15 um, as a
+            parent is given them."""
+            return ChildCells(
+                ChildCell(
+                    inverter,
+                    params,
+                    generated_inverter_layout(params, on).library(on.name),
+                    generated_inverter_layout.name,
+                )
+                for params in (units.um(1), p)
+            )
+
         with self.assertRaisesRegex(LayoutError, refused):
-            _two_cell(wide, pdk)
-        self.assertIsNot(inverter_layout(narrow, pdk), inverter_layout(narrow, at_15))
+            _two_cell(wide, pdk, children=cached(wide, pdk))
+        self.assertIsNot(
+            generated_inverter_layout(narrow, pdk),
+            generated_inverter_layout(narrow, at_15),
+        )
         self.assertEqual(
-            _two_cell(narrow, at_15).instances[0].cell.fingerprint(),
-            inverter_layout(narrow, at_15).fingerprint(),
+            _two_cell(narrow, at_15, children=cached(narrow, at_15))
+            .instances[0]
+            .cell.fingerprint(),
+            generated_inverter_layout(narrow, at_15).fingerprint(),
         )
 
     def test_errors_of_cells_name_the_generator(self) -> None:
@@ -2806,4 +2928,5 @@ class NativeRowsTest(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    rest = fixture_goldens.configured(sys.argv[1:])
+    unittest.main(argv=[sys.argv[0], *rest])
