@@ -12,8 +12,10 @@ from collections.abc import Collection, Mapping, Sequence
 from ledare import units
 from ledare.layout import subcells
 from ledare.layout.cell import Cell
+from ledare.layout.devices import passives
 from ledare.layout.geometry import Rect, Transform
-from ledare.layout.layout import Devices, Layout
+from ledare.layout.rows import inputs as rows_inputs
+from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2
 from ledare.pdk.pdk import Pdk
@@ -863,7 +865,8 @@ class CapacitorsTest(unittest.TestCase):
 def _joined(pdk: Pdk, kind: str, reversed_: bool) -> tuple[Block, Cell]:
     """Two matched passives of `kind`, "resistor" or "capacitor", 1 and 2,
     whose a is on mid, a net without a pin, and a third, 3, on mid by its b
-    or, `reversed_`, by its a, as Layout draws each, 1 far from 2 and 3,
+    or, `reversed_`, by its a, as the PDK's device library draws each
+    (`passives`), 1 far from 2 and 3,
     which stand side by side: each terminal on mid joined up to an m-layer
     bar over them, as long from 1 as it is short from 2, so that 1's wiring
     to 3, mid's node, is unlike 2's."""
@@ -882,26 +885,41 @@ def _joined(pdk: Pdk, kind: str, reversed_: bool) -> tuple[Block, Cell]:
     netlist.add_intents(*moderate_match((f"{prefix}1", f"{prefix}2")))
     ports = [inout(n) for n in ("p1", "p2", "out")]
     block = netlist.build("joined", ports + ([ground("vss")] if body else []))
-    layout = Layout(block, pdk)
+    tech = Tech(pdk)
+    # The matched devices, whose heads' cuts the resistors enclose as the
+    # PDK asks for a matched device's.
+    matched = rows_inputs.matched(block.module, ())
+    devices = {d.name: d for d in block.module.netlist.devices}
     cell = Cell(block.name)
     x = 0
     ends: list[Rect] = []
     for k in (1, 2, 3):
         name = f"{prefix}{k}"
         flipped = (name,) if kind == "resistor" and k == 3 and not reversed_ else ()
-        drawn: Devices = (
-            layout.resistors(name, flipped=flipped)
+        drawing = (
+            passives.matched_heads(
+                tech,
+                passives.resistors(
+                    tech, [(name, devices[name].pdk_resistor)], flipped, matched
+                ),
+            )
             if kind == "resistor"
-            else layout.capacitor(name)
+            else passives.capacitor(tech, name, devices[name].pdk_capacitor)
         )
-        drawn.move(x - drawn.bbox.x0, 0)
-        for shape in drawn.shapes:
-            cell.add(shape.layer, shape.rect, shape.net)
-        terminal = drawn.terminal(name, "a" if k < 3 or reversed_ else "b")
+        moved = Transform(x - drawing.bbox.x0, 0)
+        for shape in drawing.shapes:
+            placed = shape.transformed(moved)
+            cell.add(placed.layer, placed.rect, placed.net)
+        side = "a" if k < 3 or reversed_ else "b"
+        (terminal,) = {
+            t.shape.transformed(moved)
+            for t in drawing.terminals
+            if (t.device, t.name) == (name, side)
+        }
         ends.append(terminal.rect)
         layer = terminal.layer
-        x = drawn.bbox.x1 + (80_000 if k == 1 else 2_000)
-    width = layout.tech.width(layer)
+        x = moved.rect(drawing.bbox).x1 + (80_000 if k == 1 else 2_000)
+    width = tech.width(layer)
     top = max(r.y1 for r in ends) + 20_000
     for r in ends:
         cell.add(layer, Rect(r.cx - width // 2, r.cy, r.cx + width // 2, top), "mid")

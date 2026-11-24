@@ -8,17 +8,23 @@ cell records them apart (`table.gaps_alike_line`)."""
 from __future__ import annotations
 
 import unittest
+from dataclasses import dataclass
 
 from drc import report_pb2 as package_report_pb2
 from ledare import units, units_pb2
-from ledare.layout import cell_pb2, child_cells, inverter_case, subcells
-from ledare.layout.cell import Cell, RelaxationStatement, SubcellScope
+from ledare.layout import cell_pb2, subcells
+from ledare.layout.cell import (
+    Cell,
+    RelaxationStatement,
+    Shape,
+    SubcellScope,
+)
+from ledare.layout.devices import primitives
 from ledare.layout.geometry import Rect, Transform
-from ledare.layout.layout import Layout, alike, layout
-from ledare.layout.routing import graph_texts
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic.schematic import (
+    Block,
     Netlist,
     generator,
     ground,
@@ -26,30 +32,44 @@ from ledare.schematic.schematic import (
     out,
     supply,
 )
-from ledare.signoff import main, report_pb2, table
+from ledare.signoff import diagrams, main, report_pb2, table
 from ledare.signoff.guidelines import guidelines
 
-WHY = "the test's subject"
+# Why the gaps are alike, as Stick's expansion states it of a diagram's
+# symmetry statements (ledare/layout/stick/expansion/symmetry.rs).
+WHY = "the diagram's symmetry statements keep the gaps each other's images"
 PORTS = [inp("a"), out("y"), supply("vdd"), ground("vss")]
 
 
 @generator(parameters=units_pb2.Length, ports=PORTS)
 def held(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
-    """An inverter whose NMOS is `p` wide and its PMOS twice as wide."""
+    """An inverter whose NMOS and PMOS are each `p` wide, so that their rows
+    can stand as mirror images up and down."""
     core = pdk.device_class("core")
     width, length = units.length_nm(p), core.min_length_nm
-    netlist.add("MP", core.pmos(w=2 * width, l=length), d="y", g="a", s="vdd", b="vdd")
+    netlist.add("MP", core.pmos(w=width, l=length), d="y", g="a", s="vdd", b="vdd")
     netlist.add("MN", core.nmos(w=width, l=length), d="y", g="a", s="vss", b="vss")
 
 
-@layout(schematic=held)
-def held_layout(p: units_pb2.Length, layout: Layout) -> None:
-    """The inverter of inverter_case.py, its taps' gaps to its transistor
-    rows held equal."""
-    inverter_case.place_inverter(layout)
-    layout.state(alike(("vdd", "pmos"), ("nmos", "vss"), why=WHY))
-    layout.leave_open("m4", why="its parent joins its ground's pins on m4, over it")
-    graph_texts.drawn(layout, inverter_case.ROUTING)
+# The gaps that the inverter holds alike, by its rows' names.
+GAPS = (("vdd", "pmos"), ("nmos", "vss"))
+
+
+@dataclass(frozen=True)
+class Drawn:
+    """A cell, and its schematic."""
+
+    cell: Cell
+    schematic: Block
+
+
+def held_cell(p: units_pb2.Length, pdk: pdk_lib.Pdk) -> Drawn:
+    """The inverter drawn from its diagram (testdata/held.stk), MP's row
+    and its tap above MN's and theirs, mirror images up and down
+    (`mirror_y`), so that Stick's expansion states their taps' gaps alike
+    and the drawing records it in the cell, as a block's drawing does."""
+    drawn = diagrams.layout(held, "held.stk").draw(p, pdk)
+    return Drawn(drawn.cell, drawn.schematic)
 
 
 @generator(
@@ -72,37 +92,59 @@ def held_pair(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
         )
 
 
-@layout(schematic=held_pair)
-def held_pair_layout(p: units_pb2.Length, layout: Layout) -> None:
-    """X2 2 um to the right of X1, each placed by `Cell.place` as its own
-    layout drew it, their pins the parent's, and vss, the one net of both,
+def held_pair_cell(p: units_pb2.Length, pdk: pdk_lib.Pdk) -> Drawn:
+    """X2 2 um to the right of X1, each the inverter's cell placed
+    (`held_cell`), their pins the parent's, and vss, the one net of both,
     joined by the parent's own m4 wire over them, with a via down to each
-    of its pins."""
-    x1, x2 = (
-        layout.cell.place(
-            name,
-            layout.children.cell(name, layout.schematic.instance(name), layout.pdk),
-        )
-        for name in ("X1", "X2")
-    )
-    x2.place(left=x1.bbox.x1 + 2000, bottom=x1.bbox.y0)
-    for k, placed in ((1, x1), (2, x2)):
-        for pin in placed.pins():
+    of its pins: written into the parent's message, as no diagram of the
+    tests' own places cells, and checked as `finish` checks a cell's
+    connectivity (`diagrams.connected`)."""
+    block = held_pair(p, pdk)
+    child = held_cell(p, pdk).cell
+    tech = Tech(pdk)
+    first = child.bbox
+    placed = {1: 0, 2: first.x1 + 2000 - first.x0}
+    shapes: list[Shape] = []
+    pins: list[Shape] = []
+    for k, dx in placed.items():
+        for pin in child.pins:
             net = pin.net if pin.net == "vss" else f"{pin.net}{k}"
-            layout.add(pin.layer, pin.rect, net)
-            layout.pin(net, pin.layer, pin.rect)
-    tech = layout.tech
-    y = tech.snap_down(x1.bbox.cy)
-    xs = [tech.snap_down(pin.rect.cx) for c in (x1, x2) for pin in c.pins("vss")]
+            rect = pin.rect.moved(dx, 0)
+            shapes.append(Shape(pin.layer, rect, net, cell_pb2.Shape.BLOCK))
+            pins.append(Shape(pin.layer, rect, net))
+    y = tech.snap_down(first.cy)
+    xs = [
+        tech.snap_down(pin.rect.cx) + dx
+        for dx in placed.values()
+        for pin in child.pins
+        if pin.net == "vss"
+    ]
     for x in xs:
-        layout.via("vss", x, y, "m3", "m4")
-    layout.wire("vss", "m4", (min(xs), y), (max(xs), y))
+        shapes += [
+            Shape(s.layer, s.rect, s.net, cell_pb2.Shape.GENERATED)
+            for s in primitives.via(tech, "m3", "m4", x, y, "vss")
+        ]
+    # m4's least width, rounded up to an even number of grid steps, through
+    # the outermost vias and half of it past them.
+    half = -(-tech.width("m4") // (2 * tech.grid)) * tech.grid
+    wire = Rect(min(xs) - half, y - half, max(xs) + half, y + half)
+    shapes.append(Shape("m4", wire, "vss", cell_pb2.Shape.GENERATED))
+    empty = Cell(block.name)
+    empty.freeze()
+    cell = diagrams.with_shapes(
+        empty,
+        pdk.name,
+        shapes,
+        pins,
+        [diagrams.Placed(f"X{k}", child, dx, 0) for k, dx in placed.items()],
+    )
+    return Drawn(diagrams.connected(cell, block, pdk), block)
 
 
 class GapsAlikeTest(unittest.TestCase):
     def test_the_report_reads_each_cells_statement_by_its_path(self) -> None:
         pdk = pdk_lib.load("gf180mcuD")
-        drawn = child_cells.draw(held_pair_layout, units.um(1), pdk, [held_layout])
+        drawn = held_pair_cell(units.um(1), pdk)
         library = drawn.cell.library(pdk.name)
         package = drawn.schematic.package
         found = main.measure(library, package, pdk)
@@ -110,7 +152,7 @@ class GapsAlikeTest(unittest.TestCase):
             (s.path, [(g.upper, g.lower) for g in s.gaps], s.why)
             for s in found.stated_gaps_alike
         ]
-        gaps = [("vdd", "pmos"), ("nmos", "vss")]
+        gaps = list(GAPS)
         self.assertEqual(stated, [("X1", gaps, WHY), ("X2", gaps, WHY)])
         (width,) = {g.width for s in found.stated_gaps_alike for g in s.gaps}
         line = table.gaps_alike_line(found)
@@ -151,7 +193,7 @@ class SubcellTest(unittest.TestCase):
         line, by the subcell's reason or another."""
         pdk = pdk_lib.load("gf180mcuD")
         tech = Tech(pdk)
-        drawn = held_layout.draw(units.um(1), pdk)
+        drawn = held_cell(units.um(1), pdk)
         cell = drawn.cell
         cell.least_widths = [RelaxationStatement((), ("m1",), "the subcell's")]
         cell.subcell = True
@@ -179,7 +221,7 @@ class SubcellTest(unittest.TestCase):
         top.add("m1", both.rect, both.net)
         top.freeze()
         found = main.measure(top.library(pdk.name), drawn.schematic.package, pdk)
-        gaps = [("vdd", "pmos"), ("nmos", "vss")]
+        gaps = list(GAPS)
         self.assertEqual(
             [
                 (s.path, [(g.upper, g.lower) for g in s.gaps], s.why)

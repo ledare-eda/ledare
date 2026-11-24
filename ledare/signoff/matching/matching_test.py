@@ -19,21 +19,10 @@ from ledare import exceptions_pb2, units
 from ledare.child import Other
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2, child_cells, subcells
-from ledare.layout.cell import AllowUnrelatedStatement, Cell, SubcellScope
+from ledare.layout.cell import AllowUnrelatedStatement, Cell, Shape, SubcellScope
 from ledare.layout.fingers import fingers
 from ledare.layout.geometry import Rect, Transform
-from ledare.layout.layout import (
-    Gap,
-    Instance,
-    Layout,
-    Native,
-    auto,
-    clear,
-    layout,
-    row,
-    tap,
-)
-from ledare.layout.routing import graph_texts
+from ledare.layout.layout import Instance, Layout
 from ledare.layout.taps.tap_distance_testing import fixture_pdk
 from ledare.parameters_pb2 import NoParameters
 from ledare.pdk import pdk as pdk_lib
@@ -60,7 +49,7 @@ from ledare.schematic.schematic import (
     out,
 )
 from ledare.schematic.testing import fragment
-from ledare.signoff import reading, verification_pb2
+from ledare.signoff import diagrams, reading, verification_pb2
 from ledare.signoff.matching import (
     matching,
     matching_measures,
@@ -129,15 +118,17 @@ def _pair(
     return netlist.build("pair", _PAIR_PORTS)
 
 
-def _drawn(block: Block, pdk: Pdk, *rows: Native, gaps: Sequence[Gap] = ()) -> Cell:
-    """The cell of `block` with `rows` placed natively, `gaps` apart (by
-    default as near as the rules let them be), unrouted, and the dummies
-    that they drew reported in it, named as `Layout.finish` names them;
-    frozen, as a finished cell is. The rules measure the fingers and the
-    dummies, and only the metal ones the routing, which `routed_layout`
-    draws."""
-    layout_ = Layout(block, pdk)
-    layout_.place_rows(*rows, gaps=gaps)
+def _drawn(block: Block, pdk: Pdk, *rows: str, statements: Sequence[str] = ()) -> Cell:
+    """The cell of `block` with `rows`, each a row's or a rail's binding as
+    a diagram writes it, placed from a diagram of rows alone, as the drawing
+    step places them, apart as `statements` hold them (by default as near
+    as the rules let them be), unrouted, and the dummies that they drew
+    reported in it, named as `Layout.finish` names them; frozen, as a
+    finished cell is. The rules measure the fingers and the dummies, and
+    only the metal ones the routing, which `routed_layout` draws."""
+    layout_, _ = diagrams.rows(
+        block, "matching.stk", pdk, diagrams.frame_of(*rows, statements=statements)
+    )
     for k, mosfet in enumerate(layout_.dummies, start=1):
         layout_.cell.dummy(circuit_pb2.Device(name=f"dummy{k}", mosfet=mosfet))
     layout_.cell.freeze()
@@ -159,16 +150,16 @@ def _verdicts(rules: dict[str, verification_pb2.MatchingRule]) -> dict[str, bool
 
 # Pictures of the pair: rows from the top down, the pair's above the tail's
 # and the tap.
-_TAIL = row("M0 | M0", name="tail", sd="down")
-_TAP = tap("vss", name="vss")
+_TAIL = 'tail := row("M0 | M0", sd = "down")'
+_TAP = 'vss := rail("vss")'
 
 
-def _quad(dummies: int = 0) -> tuple[Native, ...]:
+def _quad(dummies: int = 0) -> tuple[str, ...]:
     """The pair as a cross-coupled quad, with `dummies` at its rows' ends."""
     return (
-        row("M1 M2 | M1 M2", name="quad1", sd="up", dummies=dummies),
-        row("M2 M1 | M2 M1", name="quad2", sd="up", dummies=dummies),
-        row("M0 | M0", name="tail", sd="down", dummies=dummies),
+        f'quad1 := row("M1 M2 | M1 M2", sd = "up", dummies = {dummies})',
+        f'quad2 := row("M2 M1 | M2 M1", sd = "up", dummies = {dummies})',
+        f'tail := row("M0 | M0", sd = "down", dummies = {dummies})',
         _TAP,
     )
 
@@ -178,22 +169,22 @@ def _quad(dummies: int = 0) -> tuple[Native, ...]:
 # distance, as matching is their subject (decisions/rows.md, "A fixture of
 # Ledare's whose subject isn't the tap distance ...").
 QUAD = _quad()
-PLAIN = (row("M1 | M2", name="pair", sd="up"), _TAIL, _TAP)
+PLAIN = ('pair := row("M1 | M2", sd = "up")', _TAIL, _TAP)
 QUAD_APART = (
-    row("M1 M2 | M1 M2", name="quad1", sd="up"),
+    'quad1 := row("M1 M2 | M1 M2", sd = "up")',
     _TAIL,
-    row("M2 M1 | M2 M1", name="quad2", sd="up"),
+    'quad2 := row("M2 M1 | M2 M1", sd = "up")',
     _TAP,
 )
 # The tail's row 2 um from each of the quad's halves in QUAD_APART.
-_APART: list[Gap] = [2000, 2000, auto]
-MIRRORED = (row("M1 M2 | M1 M2", name="pair", sd="up"), _TAIL, _TAP)
+_APART = ["exact_gap(quad1, tail, 2000)", "exact_gap(tail, quad2, 2000)"]
+MIRRORED = ('pair := row("M1 M2 | M1 M2", sd = "up")', _TAIL, _TAP)
 
 
-def _one_row(order: str, dummies: int = 0) -> tuple[Native, ...]:
+def _one_row(order: str, dummies: int = 0) -> tuple[str, ...]:
     return (
-        row(order, name="pair", sd="up", dummies=dummies),
-        row("M0", name="tail", sd="down"),
+        f'pair := row("{order}", sd = "up", dummies = {dummies})',
+        'tail := row("M0", sd = "down")',
         _TAP,
     )
 
@@ -288,7 +279,11 @@ class RowsTest(unittest.TestCase):
             for sd in ("up", "down"):
                 with self.subTest(pdk=pdk_name, fingers="three a place, apart", sd=sd):
                     block = _pair(pdk, 6, "moderate")
-                    apart = (row("M1 / M2 | M1 / M2", name="pair", sd=sd), _TAIL, _TAP)
+                    apart = (
+                        f'pair := row("M1 / M2 | M1 / M2", sd = "{sd}")',
+                        _TAIL,
+                        _TAP,
+                    )
                     rules = _measured(block, _drawn(block, pdk, *apart), pdk_name)
                     rule = rules["current direction"]
                     self.assertTrue(rule.passed, rule.detail)
@@ -380,7 +375,7 @@ class RowsTest(unittest.TestCase):
         for pdk_name in PDKS:
             pdk = pdk_lib.load(pdk_name)
             block = _mirror(pdk)
-            mirror = row("M2 M1 M2", name="mirror", sd="up")
+            mirror = 'mirror := row("M2 M1 M2", sd = "up")'
             cell = _drawn(block, pdk, mirror, _TAP)
             rules = _measured(block, cell, pdk_name)
             with self.subTest(pdk=pdk_name):
@@ -399,7 +394,7 @@ class RowsTest(unittest.TestCase):
             pdk = fixture_pdk(pdk_name)
             block = _pair(pdk, 4)
             with self.subTest(pdk=pdk_name):
-                cell = _drawn(block, pdk, *QUAD_APART, gaps=_APART)
+                cell = _drawn(block, pdk, *QUAD_APART, statements=_APART)
                 rules = _measured(block, cell, pdk_name)
                 self.assertTrue(rules["common centroid"].passed)
                 self.assertTrue(rules["dispersion"].passed)
@@ -707,8 +702,9 @@ class WaiverTest(unittest.TestCase):
             ((), []),
         ):
             with self.subTest(waived=waived):
-                layout_ = Layout(block, pdk)
-                layout_.place_rows(*PLAIN)
+                layout_, _ = diagrams.rows(
+                    block, "matching.stk", pdk, diagrams.frame_of(*PLAIN)
+                )
                 if waived:
                     layout_.cell.allow_unrelated_conductors = [
                         AllowUnrelatedStatement(waived, why)
@@ -1918,7 +1914,7 @@ class PlacedTest(unittest.TestCase):
         )
 
     def test_a_parents_wire_over_a_block(self) -> None:
-        """A block on native rows, routed from a picture that keeps its
+        """A block on native rows, drawn from its diagram, which keeps its
         pair's row clear of other nets' metal (`clear`), so that its group
         meets no unrelated conductors by itself, placed by `Cell.place`
         under the parent's own m4 wire of its bias across the pair's row, at
@@ -1933,10 +1929,8 @@ class PlacedTest(unittest.TestCase):
         as this wire must stand."""
         pdk = pdk_lib.load("gf180mcuD")
         block = biased(NoParameters(), pdk)
-        layout_ = Layout(block, pdk, child_cells.drawn(block, pdk, [routed_layout]))
-        x1 = layout_.cell.place(
-            "X1", layout_.children.cell("X1", block.instance("X1"), pdk)
-        )
+        layout_ = Layout(block, pdk)
+        x1 = layout_.cell.place("X1", routed_layout(NoParameters(), pdk))
         _export(layout_, x1, "inp", "inn", "vss")
         package = routed(NoParameters(), pdk).package
         (own,) = _report(x1.cell, package, "gf180mcuD").groups
@@ -1968,44 +1962,40 @@ def routed(p: NoParameters, pdk: Pdk, netlist: Netlist) -> None:
     _add_pair(pdk, netlist, 4, "precise")
 
 
-# PLAIN's rows routed: each port's pin a column to the top edge, beside the
+# PLAIN's rows routed, from their diagram (ledare/signoff/testdata/
+# matching_routed.stk): each port's pin a column to the top edge, beside the
 # pair's row but for the outputs', which rise from their tracks above it,
 # and vss's the rail; the pair's tails and the tail's joined by a column
-# beside the rows; a graph kept as text, with the picture that it was
-# written from as its comment.
-ROUTING = Path(__file__).parent / "testdata" / "routed.txtpb"
-
-
-@layout(schematic=routed)
-def routed_layout(p: NoParameters, layout: Layout) -> None:
-    """The pair's rows as PLAIN places them, routed from `ROUTING`, the
-    row of the pair kept clear of other nets' metal (`clear`), which
-    `finish` checks."""
-    layout.place_rows(*PLAIN)
-    layout.state(clear("pair"))
-    graph_texts.drawn(layout, ROUTING)
+# beside the rows; the row of the pair kept clear of other nets' metal
+# (`clear`), which `finish` checks.
+routed_layout = diagrams.layout(routed, "matching_routed.stk")
 
 
 def _wire_across(layout: Layout, placed: Instance, net: str, y: int) -> None:
     """The parent's own wire of `net` on m4 at `y`, across `placed`'s box,
     with a via down to each of its pins of `net` there, and the wire its
-    port's pin."""
+    port's pin, written into the parent's cell."""
     tech = layout.tech
     half = tech.width("m4") // 2
+    drawn: list[Shape] = []
     for pin in placed.pins(net):
-        layout.via(net, tech.snap_down(pin.rect.cx), y, pin.layer, "m4")
+        drawn += diagrams.via(
+            tech, net, tech.snap_down(pin.rect.cx), y, pin.layer, "m4"
+        )
     box = placed.bbox
-    layout.wire(net, "m4", (box.x0 + half, y), (box.x1 - half, y))
-    layout.pin(net, "m4", Rect(box.x0, y - half, box.x1, y + half))
+    drawn += diagrams.wire(tech, net, "m4", (box.x0 + half, y), (box.x1 - half, y))
+    diagrams.add(layout, drawn)
+    layout.cell.pin(net, "m4", Rect(box.x0, y - half, box.x1, y + half))
 
 
 def _export(layout: Layout, placed: Instance, *nets: str) -> None:
     """`placed`'s pins of `nets` the layout's own, each over the pin's
-    metal: the parent's ports, on the nets of the same names."""
+    metal: the parent's ports, on the nets of the same names, written into
+    the parent's cell."""
     for pin in placed.pins():
         if pin.net in nets:
-            layout.add(pin.layer, pin.rect, pin.net)
-            layout.pin(pin.net, pin.layer, pin.rect)
+            layout.cell.add(pin.layer, pin.rect, pin.net, cell_pb2.Shape.BLOCK)
+            layout.cell.pin(pin.net, pin.layer, pin.rect)
 
 
 @generator(parameters=NoParameters, ports=_PAIR_PORTS)
@@ -2018,13 +2008,9 @@ def holder(p: NoParameters, pdk: Pdk, netlist: Netlist) -> None:
     )
 
 
-@layout(schematic=holder)
-def holder_layout(p: NoParameters, layout: Layout) -> None:
-    """The routed pair, placed, its pins the holder's."""
-    x1 = layout.cell.place(
-        "X1", layout.children.cell("X1", layout.schematic.instance("X1"), layout.pdk)
-    )
-    _export(layout, x1, *(port.name for port in _PAIR_PORTS))
+# The routed pair placed, its pins the holder's, from the holder's diagram
+# (ledare/signoff/testdata/matching_holder.stk), a row of cells.
+holder_layout = diagrams.layout(holder, "matching_holder.stk")
 
 
 @generator(
@@ -2179,7 +2165,10 @@ class MainTest(unittest.TestCase):
             action = matching.main(
                 [
                     "report",
-                    f"--layout={__name__}:holder_layout",
+                    "--layout="
+                    + diagrams.reference(
+                        f"{__name__}:holder", "matching_holder.stk", True
+                    ),
                     f"--parameters-file={empty}",
                     f"--pdk={pdk.name}",
                     f"--cells={library}",
@@ -2282,7 +2271,8 @@ class MainTest(unittest.TestCase):
         with self.assertRaisesRegex(
             ValueError,
             r"has the cells of routed_\w+, not of the module that "
-            r"holder_layout lays out from these parameters, holder_\w+",
+            r"//ledare/signoff:matching_holder's matching_holder\.stk lays out "
+            r"from these parameters, holder_\w+",
         ):
             self._run(cells=routed_layout(NoParameters(), pdk))
 

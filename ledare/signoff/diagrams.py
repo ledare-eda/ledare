@@ -18,7 +18,7 @@ depends on a fixture is given nothing more."""
 from __future__ import annotations
 
 import tempfile
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -30,10 +30,11 @@ from ledare.layout import cell_pb2, connectivity
 from ledare.layout import layout as layout_module
 from ledare.layout.cell import Cell, OpenLayersStatement, Shape, from_library
 from ledare.layout.child_cells import ChildCells
-from ledare.layout.devices import passives
-from ledare.layout.geometry import Transform
+from ledare.layout.devices import passives, primitives
+from ledare.layout.geometry import Rect, Transform
 from ledare.layout.layout import Layout, NativeRows
 from ledare.layout.rows.declarations_pb2 import Declarations
+from ledare.layout.statements import Stated
 from ledare.layout.statements_pb2 import Statements
 from ledare.layout.stick import diagram
 from ledare.layout.tech import Tech
@@ -69,21 +70,24 @@ def _programs() -> diagram.Programs:
     )
 
 
-def stick(name: str) -> diagram.Diagram:
-    """The diagram `name`, a file of testdata, as `DiagramLayout` reads it."""
+def stick(name: str, path: Path | None = None) -> diagram.Diagram:
+    """The diagram `name`, a file of testdata, or the file at `path`, as
+    `DiagramLayout` reads it."""
     return diagram.Diagram(
-        _runfile(f"{_RUNFILES}/testdata/{name}"),
+        path or _runfile(f"{_RUNFILES}/testdata/{name}"),
         _runfile(f"{_RUNFILES}/diagrams_descriptors.binpb"),
         PDKS,
         f"{PACKAGE}:{name.removesuffix('.stk')}",
     )
 
 
-def reference(generator: str, name: str) -> str:
+def reference(generator: str, name: str, located: bool = False) -> str:
     """The reference to the layout of `generator`, a schematic generator's
     "module:function", drawn from the diagram `name`, as the build writes a
     block's (`DiagramLayout.of`), each file by its rlocation path, for a
-    tool that finds a block's layout by its reference, as the sweep does."""
+    tool that finds a block's layout by its reference, as the sweep does;
+    `located`, each by its path in the runfiles, for a program that reads
+    the paths as they are, as a check's program does."""
     fields = {
         "generator": generator,
         "block": f"{PACKAGE}:{name.removesuffix('.stk')}",
@@ -95,6 +99,15 @@ def reference(generator: str, name: str) -> str:
         "pdk_descriptors": f"{_STICK}/frontend/pdk_descriptors.binpb",
         "subcell_depth": "1",
     }
+    if located:
+        for key in (
+            "diagram",
+            "descriptors",
+            "declarations",
+            "expand",
+            "pdk_descriptors",
+        ):
+            fields[key] = str(_runfile(fields[key]))
     return diagram.PREFIX + ";".join(f"{k}={v}" for k, v in fields.items())
 
 
@@ -116,29 +129,63 @@ def drawn(
     return layout(schematic, name).draw(parameters, pdk, children)
 
 
-def rows(block: Block, name: str, pdk: Pdk) -> tuple[Layout, NativeRows]:
+def frame_of(*rows: str, statements: Sequence[str] = ()) -> str:
+    """A diagram of rows alone, one frame of `rows`, each a row's or a
+    rail's binding as a diagram writes it (`nmos := row("MN", sd = "down")`,
+    `vss := rail("vss", contact_rows = 2)`), from the top down, with every
+    row's ends, and the layout's `statements` (`exact_gap(nring, n, 2000)`):
+    for a test that writes the rows that it varies (`rows`'s `text`)."""
+    names = ", ".join(row.split(":=")[0].strip() for row in rows)
+    listed = "".join(f"                {row},\n" for row in rows)
+    stated = "".join(f"        {statement},\n" for statement in statements)
+    return (
+        "layout(\n    frames = [\n        frame(\n            columns = [\n"
+        f"                left_end({names}),\n                right_end({names}),\n"
+        f"            ],\n            rows = [\n{listed}            ],\n"
+        "        ),\n    ],\n"
+        + (f"    statements = [\n{stated}    ],\n" if statements else "")
+        + ")\n"
+    )
+
+
+def rows(
+    block: Block,
+    name: str,
+    pdk: Pdk,
+    text: str | None = None,
+    stated: Sequence[Stated] = (),
+) -> tuple[Layout, NativeRows]:
     """The rows that the diagram `name`, of rows alone, declares for
     `block` on `pdk`, placed on a layout of the block as the drawing step
     places them (`diagram.place`), with the statements that they draw by:
-    nothing routed or finished. For a fixture
-    that draws what no diagram states, its wires by the rows' terminals,
-    which it writes into the layout's cell (`Cell.add`, `Cell.pin`), as a
-    rule broken on purpose or a pin on a transistor's own contact, before
-    it finishes it (`Layout.finish`), which checks it as it checks every
-    drawn cell."""
-    stated = stick(name)
+    nothing routed or finished. Given `text`, the diagram is that text,
+    named `name`, which a test writes of the rows that it varies, rather
+    than a file of testdata; `stated` are stated on the layout before the
+    rows are placed, as a block's parameters state what no diagram states
+    (`no_matched_enclosures`). For a test of the rows as placed, which
+    freezes the cell, or a fixture that draws what no diagram states, its
+    wires by the rows' terminals, which it writes into the layout's cell
+    (`Cell.add`, `Cell.pin`), as a rule broken on purpose or a pin on a
+    transistor's own contact, before it finishes it (`Layout.finish`),
+    which checks it as it checks every drawn cell."""
     programs = _programs()
     parameters = NoParameters()
     layout_ = Layout(block, pdk)
+    layout_.state(*stated)
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)
+        path = None
+        if text is not None:
+            path = work / name
+            path.write_text(text)
+        written = stick(name, path)
         variant = diagram.variant_files(block, pdk, parameters, work, block.name)
         declared_path = work / "declarations.binpb"
         statements_path = work / "statements.binpb"
-        diagram.declarations(programs, stated, variant, declared_path, statements_path)
+        diagram.declarations(programs, written, variant, declared_path, statements_path)
         declared = Declarations.FromString(declared_path.read_bytes())
         statements = Statements.FromString(statements_path.read_bytes())
-    native = diagram.place(layout_, parameters, declared, statements, stated.block)
+    native = diagram.place(layout_, parameters, declared, statements, written.block)
     return layout_, native
 
 
@@ -262,3 +309,53 @@ def connected(cell: Cell, block: Block, pdk: Pdk) -> Cell:
     if problems:
         raise Unconnected(f"{cell.name}: " + "; ".join(problems))
     return cell
+
+
+def add(layout: Layout, shapes: Iterable[Shape]) -> None:
+    """Writes `shapes` into `layout`'s cell, as the fixture draws them."""
+    for shape in shapes:
+        layout.cell.add(shape.layer, shape.rect, shape.net, shape.source)
+
+
+def wire(tech: Tech, net: str, layer: str, *points: tuple[int, int]) -> list[Shape]:
+    """A wire of `net` on `layer` through `points`, each step horizontal or
+    vertical, at the layer's least width, rounded up to an even number of
+    grid steps so that it is centred on the points, reaching half its width
+    past its ends: each step a rectangle that the drawing generated."""
+    wide = -(-tech.width(layer) // (2 * tech.grid)) * 2 * tech.grid
+    half = wide // 2
+    return [
+        Shape(
+            layer,
+            Rect(
+                min(x0, x1) - half,
+                min(y0, y1) - half,
+                max(x0, x1) + half,
+                max(y0, y1) + half,
+            ),
+            net,
+            cell_pb2.Shape.GENERATED,
+        )
+        for (x0, y0), (x1, y1) in zip(points, points[1:])
+    ]
+
+
+def via(
+    tech: Tech,
+    net: str,
+    x: int,
+    y: int,
+    bottom: str,
+    top: str,
+    horizontal: dict[str, bool] | None = None,
+    landed: tuple[str, ...] = (),
+) -> list[Shape]:
+    """A stack of single cuts at (x, y) from `bottom` up to `top`, with
+    their pads, as the PDK's rules draw it (`primitives.via`): pads on the
+    conductors in `landed` are on wires of the net, which hold their area;
+    `horizontal` says, by conductor, whether a pad's long side runs along
+    x."""
+    return [
+        Shape(s.layer, s.rect, s.net, cell_pb2.Shape.GENERATED)
+        for s in primitives.via(tech, bottom, top, x, y, net, horizontal, landed)
+    ]

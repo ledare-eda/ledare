@@ -15,9 +15,8 @@ from unittest import mock
 
 from ledare import exceptions_pb2, units, units_pb2
 from ledare.circuit import circuit_pb2
-from ledare.layout import cell_pb2, inverter_case
+from ledare.layout import cell_pb2
 from ledare.layout.cell import Cell
-from ledare.layout.layout import Layout
 from ledare.layout.taps import taps
 from ledare.layout.taps.tap_distance_testing import at_tap_distance
 from ledare.layout.tech import Tech
@@ -32,7 +31,7 @@ from ledare.schematic.schematic import (
     out,
     supply,
 )
-from ledare.signoff import answers_reading, main, report_pb2
+from ledare.signoff import answers_reading, diagrams, main, report_pb2
 from ledare.signoff.tap_distance import tap_distance
 
 PDKS = ("gf180mcuD", "sky130A")
@@ -52,9 +51,7 @@ def inverter(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
 
 def _inverter(pdk: pdk_lib.Pdk) -> tuple[Block, Cell]:
     block = inverter(units_pb2.Length(nm=1000), pdk)
-    layout = Layout(block, pdk)
-    inverter_case.draw_inverter(layout)
-    return block, layout.finish()
+    return block, diagrams.of_block(block, "inverter.stk", pdk).cell
 
 
 class FindingsTest(unittest.TestCase):

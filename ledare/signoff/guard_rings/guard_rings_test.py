@@ -1,5 +1,5 @@
 """Tests the guard rings' check of cells (guard_rings.py) whose rows the
-rows draw with rings (`ring`) on both PDKs: a ring of the substrate's taps
+rows draw with rings (a rail's `ring`) on both PDKs: a ring of the substrate's taps
 around an NMOS row and one of a well's around a PMOS row, turned up and
 down, which hold as many contacts as fit, their metal closed, with no room
 beside them for another row of contacts, and whose metal the rows draw at
@@ -26,13 +26,12 @@ from ledare.layout import layout as layout_module
 from ledare.layout import subcells
 from ledare.layout.cell import Cell, Shape
 from ledare.layout.geometry import Rect, Transform
-from ledare.layout.layout import Layout, ring, row, tap
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
 from ledare.pdk import signoff_pb2
 from ledare.schematic.schematic import Block, Netlist, ground, inout, supply
-from ledare.signoff import answers_reading, main
+from ledare.signoff import answers_reading, diagrams, main
 from ledare.signoff.guard_rings import guard_rings
 
 PDKS = ("gf180mcuD", "sky130A")
@@ -121,26 +120,27 @@ def _drawn(
     """MP's row in a ring of the well's taps above MN's in one of the
     substrate's, turned `up` or the other way, MN's ring's top tap `gap`
     above MN's row, or as near as the rules let it, the rings' taps of
-    `contact_rows` rows of contacts, in `block`, or `_block`'s; unrouted,
-    its rings and tap rows recorded as `finish` records them."""
+    `contact_rows` rows of contacts, in `block`, or `_block`'s; placed from
+    a diagram of rows alone, unrouted, its rings and tap rows recorded as
+    `finish` records them."""
     block = block or _block(pdk)
-    layout = Layout(block, pdk)
-    rows = (
-        *ring(
-            tap("vdd", name="top", contact_rows=contact_rows),
-            row("MP", name="p", sd="up" if up else "down"),
-            tap("vdd", name="well", contact_rows=contact_rows),
-            name="pring",
-        ),
-        *ring(
-            tap("vss", name="substrate", contact_rows=contact_rows),
-            row("MN", name="n", sd="down" if up else "up"),
-            tap("vss", name="bottom", contact_rows=contact_rows),
-            name="nring",
+    p_sd, n_sd = ("up", "down") if up else ("down", "up")
+    taps = f"contact_rows = {contact_rows}"
+    # Each ring named by its top rail, as a diagram names it.
+    layout, native = diagrams.rows(
+        block,
+        "guarded.stk",
+        pdk,
+        diagrams.frame_of(
+            f'pring := rail("vdd", {taps})',
+            f'p := row("MP", sd = "{p_sd}")',
+            f'well := rail("vdd", {taps}, ring = pring)',
+            f'nring := rail("vss", {taps})',
+            f'n := row("MN", sd = "{n_sd}")',
+            f'bottom := rail("vss", {taps}, ring = nring)',
+            statements=[f"exact_gap(nring, n, {gap})"] if gap else [],
         ),
     )
-    gaps = [0, 0, 0, gap, 0] if gap else []
-    native = layout.place_rows(*rows, gaps=gaps)
     layout.cell.guard_rings = layout_module._guard_rings(native)
     layout.cell.tap_rows = layout_module._tap_rows(layout.tech, native)
     layout.cell.freeze()

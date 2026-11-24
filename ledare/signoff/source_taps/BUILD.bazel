@@ -38,6 +38,7 @@ py_test(
         "//ledare/pdk:sky130A_signoff",
         "//ledare/schematic",
         "//ledare/signoff",
+        "//ledare/signoff:diagrams",
         "//ledare/signoff:estimated",
         "//ledare/signoff:main",
     ],

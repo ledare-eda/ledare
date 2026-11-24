@@ -35,6 +35,7 @@ py_test(
         "//ledare/schematic",
         "//ledare/signoff",
         "//ledare/signoff:answers_reading",
+        "//ledare/signoff:diagrams",
         "//ledare/signoff:estimated",
         "//ledare/signoff:main",
         "//ledare/signoff:report_py_pb2",
