@@ -6,6 +6,8 @@ net's metal doesn't abut."""
 from __future__ import annotations
 
 import unittest
+from collections.abc import Callable
+from typing import Any, cast
 
 from ledare.layout import corner_cases
 from ledare.layout.cell import Pin, Shape
@@ -25,6 +27,7 @@ from ledare.layout.connectivity import (
 from ledare.layout.geometry import Rect
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import pdk_pb2
 
 
 def _m1(net: str, x0: int, y0: int, x1: int, y1: int) -> Shape:
@@ -374,6 +377,23 @@ class FloatingTest(unittest.TestCase):
         beside = Shape(capacitor.bottom, Rect(2000, 0, 4000, 2000), "b")
         self.assertEqual(len(self._floating(plate, beside)), 2)
 
+    def test_the_terminals_are_those_of_the_rules_tech_was_made_from(self) -> None:
+        """`floating` reads the rules of the descriptor that its `Tech` was
+        made from, as `Tech` reads every rule in Rust: a change to
+        `tech.rules` after reaches none of them, nor a copy's
+        (`with_least_rows`), which shares them."""
+        descriptor = pdk_pb2.Pdk()
+        descriptor.CopyFrom(pdk_lib.load("sky130A").descriptor)
+        tech = Tech(pdk_lib.Pdk(descriptor))
+        (resistor,) = tech.rules.resistors
+        body = Shape(resistor.body, Rect(0, 0, 350, 2000))
+        head = Shape(resistor.head, Rect(0, 2000, 350, 4000), "r")
+        self.assertEqual(floating([body, head], tech, []), [])
+        resistor.head = "m1"
+        for checked in (tech, tech.with_least_rows({"poly"})):
+            with self.subTest(least_rows=checked.least_rows):
+                self.assertEqual(floating([body, head], checked, []), [])
+
     def test_a_childs_pin_ends_no_piece_but_one_drawn_elsewhere_does(self) -> None:
         """A piece that only a placed child's pin ends floats, and the
         problem names the pin; a pin of a cell drawn elsewhere ends it."""
@@ -390,6 +410,86 @@ class FloatingTest(unittest.TestCase):
         )
         drawn = PlacedPin("X1", "p", pin, elsewhere=True)
         self.assertEqual(self._floating(wire, placed=(drawn,)), [])
+
+
+class _Placed(PlacedPin):
+    """A subclass of `PlacedPin`, which the checks refuse."""
+
+
+class ExactTypesTest(unittest.TestCase):
+    """`check`, `well_nets` and `floating` take `Shape`s, `Pin`s and
+    `PlacedPin`s of exact fields, each refused otherwise with a TypeError
+    that names its type, and names that are valid Unicode text."""
+
+    def test_each_value_of_another_type_is_refused(self) -> None:
+        tech = Tech(pdk_lib.load("sky130A"))
+        wire = _m1("n", 0, 0, 500, 100)
+        pin = Pin("n", "m1", Rect(0, 0, 100, 100))
+        refused: list[tuple[type[Exception], str, Callable[[], object]]] = [
+            (
+                TypeError,
+                "shapes must be Shapes, not Pin",
+                lambda: check(cast(Any, [wire, pin]), tech),
+            ),
+            (
+                TypeError,
+                "exports must be Pins, not Shape",
+                lambda: check([wire], tech, cast(Any, [wire])),
+            ),
+            (
+                TypeError,
+                "shapes must be Shapes, not tuple",
+                lambda: well_nets(cast(Any, [("nwell", Rect(0, 0, 1, 1), "")])),
+            ),
+            (
+                TypeError,
+                "pins must be Pins, not Shape",
+                lambda: floating([wire], tech, cast(Any, [wire])),
+            ),
+            (
+                TypeError,
+                "placed must be PlacedPins, not _Placed",
+                lambda: floating([wire], tech, [], [_Placed("X1", "p", pin)]),
+            ),
+            (
+                TypeError,
+                "placed must be PlacedPins of a str instance and port and a bool "
+                "elsewhere, not one whose port is of type NoneType",
+                lambda: floating(
+                    [wire], tech, [], [PlacedPin("X1", cast(Any, None), pin)]
+                ),
+            ),
+            (
+                TypeError,
+                "placed must be PlacedPins of a str instance and port and a bool "
+                "elsewhere, not one whose elsewhere is of type int",
+                lambda: floating(
+                    [wire], tech, [], [PlacedPin("X1", "p", pin, cast(Any, 1))]
+                ),
+            ),
+            (
+                TypeError,
+                "a PlacedPin's pin must be Pins, not Shape",
+                lambda: floating(
+                    [wire], tech, [], [PlacedPin("X1", "p", cast(Any, wire))]
+                ),
+            ),
+            (
+                UnicodeEncodeError,
+                "surrogates not allowed",
+                lambda: check([_m1("n\ud800", 0, 0, 500, 100)], tech),
+            ),
+            (
+                UnicodeEncodeError,
+                "surrogates not allowed",
+                lambda: floating([wire], tech, [], [PlacedPin("X\ud800", "p", pin)]),
+            ),
+        ]
+        for error, words, call in refused:
+            with self.subTest(words=words):
+                with self.assertRaises(error) as raised:
+                    call()
+                self.assertIn(words, str(raised.exception))
 
 
 class NotchesTest(unittest.TestCase):

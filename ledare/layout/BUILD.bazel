@@ -1038,6 +1038,7 @@ pyo3_module(
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout/cuts",
         "//ledare/layout/devices:devices_rust",
+        "//ledare/layout/finish:connectivity_rust",
         "//ledare/layout/finish:pinning_rust",
         "//ledare/layout/rows:placed_rust",
         "//ledare/layout/taps:taps_rust",
@@ -1241,6 +1242,7 @@ py_test(
         ":corner_cases",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:sky130A_descriptor",
     ],
 )

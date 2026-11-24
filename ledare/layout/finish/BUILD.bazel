@@ -72,6 +72,45 @@ rust_test(
     crate = ":pinning_rust",
 )
 
+# connectivity.py's checks that a layout's shapes connect as their nets say:
+# shorts, opens and stray cuts (`check`), the nets of n-wells (`well_nets`)
+# and floating conductors (`floating`), which `Layout.finish` runs on every
+# cell (decisions/layout_library.md, "Every shape has a net, and layouts are
+# checked by net as they are made.").
+rust_library(
+    name = "connectivity_rust",
+    srcs = [
+        "connectivity.rs",
+        "connectivity_tests.rs",
+    ],
+    crate_name = "connectivity",
+    deps = [
+        "//ledare/layout:cut_connections_rust",
+        "//ledare/layout:geometry_rust",
+        "//ledare/layout:spacing_rust",
+        "//ledare/layout:tech_rust",
+    ],
+)
+
+# Shorts, opens, stray shapes, ties through wells, the wells' nets and
+# floating pieces on sky130A's rules, in connectivity.py's words;
+# connectivity_test.py tests the checks through `finish`.
+rust_test(
+    name = "connectivity_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":connectivity_rust",
+    data = ["//ledare/pdk:sky130A_descriptor_binpb"],
+    env = {"SKY130A": "$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)"},
+    deps = [
+        "//ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
 # Every dependency of finish/'s crates, each a crate of this package
 # (`existing_rules`, so that a crate added is queried too), which
 # `dependencies_test` holds to the proposal's order. `existing_rules` sees
