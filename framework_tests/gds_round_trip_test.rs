@@ -1,8 +1,9 @@
-//! Every block's GDS, as drawn and as filled, read and written back by
-//! ledare/layout/gds is the same bytes, so that DRC, LVS, the fill and the
-//! extraction would read the same file from it as from gdstk
-//! (decisions/layout_library.md, "GDS is read and written by the gdsii
-//! crate, ..."). Its arguments are `--layouts=` the rlocation path of a
+//! Every block's GDS, as drawn and as filled, read by ledare/layout/gds
+//! into its values and written from them is the same bytes, so that DRC,
+//! LVS, the fill and the extraction would read the same file from it as
+//! from gdstk (decisions/layout_library.md, "GDS's records are framed, and
+//! its reals converted, by the gdsii crate, ..."); and each passes the crate's check of what those
+//! tools would refuse. Its arguments are `--layouts=` the rlocation path of a
 //! file that lists every block's layout target, one label a line, as the
 //! build's query finds them, then the files' rlocation paths, each block's
 //! `<block>_<pdk>_drawn.gds` with its `<block>_<pdk>.gds`: the files must be
@@ -55,9 +56,15 @@ fn check(runfiles: &runfiles::Runfiles, rlocation: &str) -> Result<usize, String
         .rlocation(rlocation)
         .ok_or_else(|| format!("{rlocation} is not in the runfiles"))?;
     let bytes = std::fs::read(&path).map_err(|e| format!("{rlocation}: {e}"))?;
-    let written = gds::read(&bytes)
-        .and_then(|gds| gds.write())
-        .map_err(|e| format!("{rlocation}: {e}"))?;
+    let library = gds::read(&bytes).map_err(|e| format!("{rlocation}: {e}"))?;
+    let problems: Vec<String> = gds::check(&library)
+        .iter()
+        .map(|problem| format!("{rlocation}: {problem}"))
+        .collect();
+    if !problems.is_empty() {
+        return Err(problems.join("\n"));
+    }
+    let written = library.write().map_err(|e| format!("{rlocation}: {e}"))?;
     match first_difference(&bytes, &written) {
         None => Ok(bytes.len()),
         Some(at) => Err(format!(
@@ -115,7 +122,7 @@ fn main() -> ExitCode {
         eprintln!("{failure}");
     }
     println!(
-        "{} of {} files, {bytes} bytes, read and written back as the same bytes in {:.2?}",
+        "{} of {} files, {bytes} bytes, valid, and read and written back as the same bytes in {:.2?}",
         files.len() - failures.len(),
         files.len(),
         start.elapsed()

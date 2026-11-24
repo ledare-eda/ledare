@@ -427,10 +427,11 @@ resvg_crate.from_specs(
 )
 use_repo(resvg_crate, "resvg_crates")
 
-# GDS files' reader and writer, for ledare/layout/gds alone
-# (decisions/layout_library.md, "GDS is read and written by the gdsii crate,
-# ..."), in a crate repository of its own, as resvg is, so that its crates'
-# features change nothing that the solver kernel, the lowering or Stick link.
+# The framing of GDS files' records and their reals, for ledare/layout/gds
+# alone (decisions/layout_library.md, "GDS's records are framed, and its
+# reals converted, by the gdsii crate, ..."), in a crate repository of its
+# own, as resvg is, so that its crates' features change nothing that the
+# solver kernel, the lowering or Stick link.
 # Pinned exactly: an upgrade is an MR of its own, which the round trip of
 # every block's GDS (//framework_tests:gds_round_trip_test) holds.
 gds_crate = use_extension(

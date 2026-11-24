@@ -1,6 +1,6 @@
 # Proposal: the layout and its checks in Rust
 
-Status: proposed on 2026-11-24, step 0a built. It plans four things together:
+Status: proposed on 2026-11-24, step 0b built. It plans four things together:
 the port to Rust of the Python that draws a block's layout, the port of the rest
 of `ledare/layout` and of `ledare/signoff`, a directory structure for
 `ledare/layout`, which each piece moves into as it is ported, and a view of a
@@ -655,8 +655,9 @@ render stays (Decided 9).
 
 1. **Which GDS crate** (Decided 10). Answered by step 0a: `gdsii`, which
    [layout_library.md, "GDS and rendering"](../decisions/layout_library.md#gds-and-rendering)
-   records with the rejected candidates ("GDS is read and written by the gdsii
-   crate, ..."); the trial's measurements are in its MR, !1150.
+   records with the rejected candidates ("GDS's records are framed, and its
+   reals converted, by the gdsii crate, ..."); the trial's measurements are in
+   its MR, !1150.
 
 2. **Sign-off's tolerance and its solver** (Decided 8). Which sparse solver from
    crates.io, and how near its figures must be to the Python's for the port of a

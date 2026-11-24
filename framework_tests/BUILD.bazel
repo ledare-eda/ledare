@@ -91,9 +91,10 @@ genquery(
 )
 
 # Every block's GDS, as gdstk drew it and as the PDK's fill filled it, read
-# and written back by ledare/layout/gds as the same bytes, so that the tools
-# that read a GDS would read the same file (decisions/layout_library.md,
-# "GDS is read and written by the gdsii crate, ..."). One test of 118 files,
+# by ledare/layout/gds into its values and written from them as the same
+# bytes, so that the tools that read a GDS would read the same file
+# (decisions/layout_library.md, "GDS's records are framed, and its reals
+# converted, by the gdsii crate, ..."), and valid by the crate's check. One test of 118 files,
 # 16 MB, which reads and writes them in 3 s, unoptimized: small. What it
 # costs is the blocks' layouts, which their golden tests draw already. The
 # files are held to `:gds_layouts`, each layout's two.
