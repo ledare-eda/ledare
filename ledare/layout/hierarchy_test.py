@@ -1,27 +1,80 @@
 """Tests of layouts of blocks of blocks: what a parent's checks find
 between the cells that it places, which neither child's own check sees.
-Its fixtures place their children by the cells' own `Cell.place`."""
+Its fixtures place their children by the cells' own `Cell.place`, and write
+their shapes, a via's among them, into their cells directly, as the shapes
+that a check is held to stand exactly where the test puts them; each
+child's finished cell is given to its parent as data, by its module."""
 
 from __future__ import annotations
 
 import unittest
-from typing import Any
+from collections.abc import Callable
 
 from ledare import units, units_pb2
-from ledare.layout import child_cells, relaxed_rules
+from ledare.layout import cell_pb2, relaxed_rules
 from ledare.layout import layout as layout_library
-from ledare.layout.cell import Cell, EndPadOutcome, Shape
-from ledare.layout.layout import (
-    Layout,
-    LayoutGenerator,
-    Rect,
-    layout,
-    no_end_pads,
-    no_notch_fill,
-)
+from ledare.layout.cell import Cell, EndPadOutcome, Instance, Shape
+from ledare.layout.child_cells import ChildCell, ChildCells
+from ledare.layout.devices import primitives
+from ledare.layout.layout import Layout, Rect, no_end_pads, no_notch_fill
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
-from ledare.schematic.schematic import Netlist, generator, inout
+from ledare.schematic.schematic import Block, Netlist, generator, inout
+
+
+def _add(layout: Layout, layer: str, rect: Rect, net: str = "") -> None:
+    """`rect` on `layer` of `net` written into `layout`'s cell, as a block
+    draws a shape of its own."""
+    layout.cell.add(layer, rect, net, cell_pb2.Shape.BLOCK)
+
+
+def _via(
+    layout: Layout,
+    net: str,
+    x: int,
+    y: int,
+    *,
+    cuts: int = 1,
+    along: str = "x",
+    horizontal: dict[str, bool] | None = None,
+) -> None:
+    """A via of `net` from m1 to m2 at (x, y), `cuts` cuts in a row along
+    `along`, its pads long along x on the conductors that `horizontal`
+    says, written into `layout`'s cell as its routing's, as direct
+    drawing drew one (`primitives.via`, `row_regions`)."""
+    tech = layout.tech
+    regions = primitives.row_regions(tech, "m1", "m2", cuts, along)
+    for shape in primitives.via(
+        tech, "m1", "m2", x, y, net, horizontal, regions=regions
+    ):
+        layout.cell.add(shape.layer, shape.rect, shape.net, cell_pb2.Shape.GENERATED)
+
+
+def _open(layout: Layout, why: str) -> None:
+    """Leaves every layer that the PDK fills open."""
+    layout.leave_open(
+        *(f.layer for f in layout.pdk.descriptor.verification.fill.layers), why=why
+    )
+
+
+def _children(child: Layout, pdk: pdk_lib.Pdk) -> ChildCells:
+    """`child`'s finished cells, given to a parent as data, by the
+    schematic generator and the parameters that made the child, 1 um, as
+    the build gives a parent the cells that its child's layout action
+    drew."""
+    origin = child.schematic.origin
+    assert origin is not None
+    library = child.cell.library(pdk.name)
+    return ChildCells(
+        [ChildCell(origin.generator, origin.parameters, library, "the test's child")]
+    )
+
+
+def _placed(layout: Layout, name: str) -> Instance:
+    """`layout`'s child `name` placed, its cell as given."""
+    return layout.cell.place(
+        name, layout.children.cell(name, layout.schematic.instance(name), layout.pdk)
+    )
 
 
 @generator(parameters=units_pb2.Length, ports=[inout("p", no_connect=True)])
@@ -29,19 +82,18 @@ def strip(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
     """A port and nothing else, whose layout is one m3 wire."""
 
 
-@layout(schematic=strip)
-def strip_layout(p: units_pb2.Length, layout: Layout) -> None:
+def strip_layout(pdk: pdk_lib.Pdk) -> Layout:
     """An m3 wire 400 nm wide, wider than G13 widens a wire of the least
     width to, 3 um long, its pin, and a marker, which no rule of these
     holds, to give the cell its box, leaving every layer that the PDK
-    fills open, so that its box may overlap another's."""
-    layout.leave_open(
-        *(f.layer for f in layout.pdk.descriptor.verification.fill.layers),
-        why="a test's strips, whose boxes overlap",
-    )
-    layout.add("res_mk", Rect(-1000, -1000, 1400, 4000))
-    layout.add("m3", Rect(0, 0, 400, 3000), "p")
-    layout.pin("p", "m3", Rect(0, 0, 400, 500))
+    fills open, so that its box may overlap another's; finished."""
+    layout = Layout(strip(units.um(1), pdk), pdk)
+    _open(layout, "a test's strips, whose boxes overlap")
+    _add(layout, "res_mk", Rect(-1000, -1000, 1400, 4000))
+    _add(layout, "m3", Rect(0, 0, 400, 3000), "p")
+    layout.cell.pin("p", "m3", Rect(0, 0, 400, 500))
+    layout.finish()
+    return layout
 
 
 @generator(parameters=units_pb2.Length, ports=[inout("a"), inout("b")])
@@ -51,27 +103,22 @@ def strips(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
     netlist.add("X2", strip(units.um(1), pdk), p="b")
 
 
-@layout(schematic=strips)
-def strips_layout(p: units_pb2.Length, layout: Layout) -> None:
-    """The strips' wires `p` apart, their boxes overlapping, the second's
-    2 um higher, so that the wires run side by side for 1 um, and the
-    parent's pins on wires of its own over the strips' far ends."""
-    first, second = (
-        layout.cell.place(
-            name,
-            layout.children.cell(name, layout.schematic.instance(name), layout.pdk),
-        )
-        for name in ("X1", "X2")
-    )
-    second.place(
-        left=first.bbox.x0 + 400 + units.length_nm(p), bottom=first.bbox.y0 + 2000
-    )
+def strips_layout(gap: int, pdk: pdk_lib.Pdk) -> Layout:
+    """The strips' wires `gap` nm apart, their boxes overlapping, the
+    second's 2 um higher, so that the wires run side by side for 1 um, and
+    the parent's pins on wires of its own over the strips' far ends;
+    finished."""
+    layout = Layout(strips(units.nm(gap), pdk), pdk, _children(strip_layout(pdk), pdk))
+    first, second = _placed(layout, "X1"), _placed(layout, "X2")
+    second.place(left=first.bbox.x0 + 400 + gap, bottom=first.bbox.y0 + 2000)
     for net, instance, y in (("a", first, 0), ("b", second, 2500)):
         # The wire stands 1 um inside the strip's marker.
         x0, y0 = instance.bbox.x0 + 1000, instance.bbox.y0 + 1000 + y
         rect = Rect(x0, y0, x0 + 400, y0 + 500)
-        layout.add("m3", rect, net)
-        layout.pin(net, "m3", rect)
+        _add(layout, "m3", rect, net)
+        layout.cell.pin(net, "m3", rect)
+    layout.finish()
+    return layout
 
 
 @generator(parameters=units_pb2.Length, ports=[inout("p", no_connect=True)])
@@ -79,23 +126,22 @@ def landed(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
     """A port and nothing else, whose layout is a rail on a via."""
 
 
-@layout(schematic=landed)
-def landed_layout(p: units_pb2.Length, layout: Layout) -> None:
+def landed_layout(pdk: pdk_lib.Pdk) -> Layout:
     """An m1 rail of p 500 nm wide, whose end lands on a via of two cuts up
     to m2, its pin at its far end, which keeps no end pad on m1 by the
     block's own statement (layout_test.py's
     test_g13_direct_via_end_pad_uses_existing_rail), and a marker, which no
     rule of these holds, to give the cell its box, leaving every layer that
-    the PDK fills open."""
-    layout.leave_open(
-        *(f.layer for f in layout.pdk.descriptor.verification.fill.layers),
-        why="a test's block, whose parent lands on its via",
-    )
-    layout.add("res_mk", Rect(-2000, -2000, 2000, 2000))
-    layout.add("m1", Rect(-1500, -250, 1500, 250), "p")
-    layout.pin("p", "m1", Rect(-1500, -250, -1000, 250))
+    the PDK fills open; finished."""
+    layout = Layout(landed(units.um(1), pdk), pdk)
+    _open(layout, "a test's block, whose parent lands on its via")
+    _add(layout, "res_mk", Rect(-2000, -2000, 2000, 2000))
+    _add(layout, "m1", Rect(-1500, -250, 1500, 250), "p")
+    layout.cell.pin("p", "m1", Rect(-1500, -250, -1000, 250))
     layout.state(no_end_pads("p", layers="m1", why="the block's"))
-    layout.via("p", 1200, 0, "m1", "m2", cuts=2, along="x")
+    _via(layout, "p", 1200, 0, cuts=2, along="x")
+    layout.finish()
+    return layout
 
 
 @generator(parameters=units_pb2.Length, ports=[inout("p")])
@@ -104,23 +150,23 @@ def lands(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
     netlist.add("X1", landed(units.um(1), pdk), p="p")
 
 
-@layout(schematic=lands)
-def lands_layout(p: units_pb2.Length, layout: Layout) -> None:
+def lands_layout(pdk: pdk_lib.Pdk) -> Layout:
     """The block placed, and an m2 line of p 280 nm wide of the parent's
     own that ends on the block's via from the right, its pin at its far
     end; the parent states that p's m1, the block's metal alone, keeps no
-    end pads."""
-    placed = layout.cell.place(
-        "X1", layout.children.cell("X1", layout.schematic.instance("X1"), layout.pdk)
-    )
+    end pads; finished."""
+    layout = Layout(lands(units.um(1), pdk), pdk, _children(landed_layout(pdk), pdk))
+    placed = _placed(layout, "X1")
     cuts = [
         placed.transform.rect(s.rect) for s in placed.cell.shapes if s.layer == "via1"
     ]
     box = Rect.bounding(cuts)
     line = Rect(box.x0, box.cy - 140, box.x1 + 3000, box.cy + 140)
-    layout.add("m2", line, "p")
-    layout.pin("p", "m2", Rect(line.x1 - 500, line.y0, line.x1, line.y1))
+    _add(layout, "m2", line, "p")
+    layout.cell.pin("p", "m2", Rect(line.x1 - 500, line.y0, line.x1, line.y1))
     layout.state(no_end_pads("p", layers="m1", why="the parent's"))
+    layout.finish()
+    return layout
 
 
 @generator(parameters=units_pb2.Length, ports=[inout("p", no_connect=True)])
@@ -128,20 +174,19 @@ def railed(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
     """A port and nothing else, whose layout is a narrow rail."""
 
 
-@layout(schematic=railed)
-def railed_layout(p: units_pb2.Length, layout: Layout) -> None:
+def railed_layout(pdk: pdk_lib.Pdk) -> Layout:
     """An m1 rail of p 440 nm wide, wider than a via's own landing, which
     so leaves its end an end, its pin at its far left end, whose right end
     its parent's via lands on, and a marker, which no rule of
     these holds, to give the cell its box, leaving every layer that the
-    PDK fills open."""
-    layout.leave_open(
-        *(f.layer for f in layout.pdk.descriptor.verification.fill.layers),
-        why="a test's block, whose parent's via lands on its rail",
-    )
-    layout.add("res_mk", Rect(-2000, -2000, 2000, 2000))
-    layout.add("m1", Rect(-1500, -220, 1340, 220), "p")
-    layout.pin("p", "m1", Rect(-1500, -220, -1000, 220))
+    PDK fills open; finished."""
+    layout = Layout(railed(units.um(1), pdk), pdk)
+    _open(layout, "a test's block, whose parent's via lands on its rail")
+    _add(layout, "res_mk", Rect(-2000, -2000, 2000, 2000))
+    _add(layout, "m1", Rect(-1500, -220, 1340, 220), "p")
+    layout.cell.pin("p", "m1", Rect(-1500, -220, -1000, 220))
+    layout.finish()
+    return layout
 
 
 @generator(parameters=units_pb2.Length, ports=[inout("p")])
@@ -150,50 +195,54 @@ def rails(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
     netlist.add("X1", railed(units.um(1), pdk), p="p")
 
 
-def _railed_via(layout: Layout) -> None:
-    """The railed block placed, and a via of the parent's own from m1 to m2
-    on the end of the block's rail, its m1 pad along the rail, which so
-    leaves the rail's end an end, its m2 line leading away to its pin."""
-    layout.cell.place(
-        "X1", layout.children.cell("X1", layout.schematic.instance("X1"), layout.pdk)
-    )
-    layout.via("p", 1200, 0, "m1", "m2", horizontal={"m1": True})
+def _railed_via(block: Block, pdk: pdk_lib.Pdk) -> Layout:
+    """`block`'s layout: the railed block placed, and a via of the
+    parent's own from m1 to m2 on the end of the block's rail, its m1 pad
+    along the rail, which so leaves the rail's end an end, its m2 line
+    leading away to its pin."""
+    layout = Layout(block, pdk, _children(railed_layout(pdk), pdk))
+    _placed(layout, "X1")
+    _via(layout, "p", 1200, 0, horizontal={"m1": True})
     line = Rect(1070, -140, 4000, 140)
-    layout.add("m2", line, "p")
-    layout.pin("p", "m2", Rect(line.x1 - 500, line.y0, line.x1, line.y1))
+    _add(layout, "m2", line, "p")
+    layout.cell.pin("p", "m2", Rect(line.x1 - 500, line.y0, line.x1, line.y1))
+    return layout
 
 
-@layout(schematic=rails)
-def rails_layout(p: units_pb2.Length, layout: Layout) -> None:
+def rails_layout(pdk: pdk_lib.Pdk) -> Layout:
     """The parent's via on the block's rail (`_railed_via`); the parent
-    states that p's m1 keeps no end pads."""
-    _railed_via(layout)
+    states that p's m1 keeps no end pads; finished."""
+    layout = _railed_via(rails(units.um(1), pdk), pdk)
     layout.state(no_end_pads("p", layers="m1", why="the parent's"))
+    layout.finish()
+    return layout
 
 
-@layout(schematic=rails)
-def mixed_rails_layout(p: units_pb2.Length, layout: Layout) -> None:
+def mixed_rails_layout(pdk: pdk_lib.Pdk) -> Layout:
     """The parent's via on the block's rail (`_railed_via`), and a strip of
     p's m1 of the parent's own over the rail where the end-pad reading
     takes its line, 520 nm across, wider than the rail, so that both
     drawings draw the end; the parent states that p's m1 keeps no end
-    pads."""
-    _railed_via(layout)
-    layout.add("m1", Rect(400, -260, 800, 260), "p")
+    pads; finished."""
+    layout = _railed_via(rails(units.um(1), pdk), pdk)
+    _add(layout, "m1", Rect(400, -260, 800, 260), "p")
     layout.state(no_end_pads("p", layers="m1", why="the parent's"))
+    layout.finish()
+    return layout
 
 
-@layout(schematic=rails)
-def filled_rails_layout(p: units_pb2.Length, layout: Layout) -> None:
+def filled_rails_layout(pdk: pdk_lib.Pdk) -> Layout:
     """The parent's via on the block's rail (`_railed_via`), and p's m1 of
     the parent's own above the rail's end, 230 nm from the rail and nearer
     the pad that its end takes, joined to the rail far from it, so that the
     pad leaves a notch that a fill closes; the parent states, alone, that
-    p's m1 pads take no fill."""
-    _railed_via(layout)
-    layout.add("m1", Rect(-800, 0, -500, 730), "p")
-    layout.add("m1", Rect(-800, 450, 1400, 730), "p")
+    p's m1 pads take no fill; finished."""
+    layout = _railed_via(rails(units.um(1), pdk), pdk)
+    _add(layout, "m1", Rect(-800, 0, -500, 730), "p")
+    _add(layout, "m1", Rect(-800, 450, 1400, 730), "p")
     layout.state(no_notch_fill("p", layers="m1", why="the parent's fill"))
+    layout.finish()
+    return layout
 
 
 @generator(parameters=units_pb2.Length, ports=[inout("p"), inout("q", no_connect=True)])
@@ -203,15 +252,16 @@ def crowded_rails(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> No
     netlist.add("X1", railed(units.um(1), pdk), p="p")
 
 
-@layout(schematic=crowded_rails)
-def crowded_rails_layout(p: units_pb2.Length, layout: Layout) -> None:
+def crowded_rails_layout(pdk: pdk_lib.Pdk) -> Layout:
     """The parent's via on the block's rail (`_railed_via`), and q's m1 wire
     above it, at m1's least space from the rail, too near for the pad that
-    the rail's end takes."""
-    _railed_via(layout)
+    the rail's end takes; finished."""
+    layout = _railed_via(crowded_rails(units.um(1), pdk), pdk)
     wire = Rect(500, 450, 2000, 730)
-    layout.add("m1", wire, "q")
-    layout.pin("q", "m1", wire)
+    _add(layout, "m1", wire, "q")
+    layout.cell.pin("q", "m1", wire)
+    layout.finish()
+    return layout
 
 
 class PlacedLandingTest(unittest.TestCase):
@@ -222,7 +272,7 @@ class PlacedLandingTest(unittest.TestCase):
         which it may pad where it has room, but its own statement of m1
         gives it no reason, as the parent draws no m1 there."""
         pdk = pdk_lib.load("gf180mcuD")
-        cell = child_cells.draw(lands_layout, units.um(1), pdk, [landed_layout]).cell
+        cell = lands_layout(pdk).cell
         (placed,) = cell.instances
         block = {
             o.metal: o.statement_why
@@ -247,13 +297,11 @@ class OwnViaOnABlocksRailTest(unittest.TestCase):
     end: the end is the rail's, which the block draws, so no statement of
     the parent's gives it a reason, though the cut is the parent's."""
 
-    def _theirs(self, layout_generator: LayoutGenerator[Any]) -> list[EndPadOutcome]:
-        """The parent's outcomes at its via on m1, as `layout_generator`
-        draws it on gf180mcuD."""
+    def _theirs(self, drawn: Callable[[pdk_lib.Pdk], Layout]) -> list[EndPadOutcome]:
+        """The parent's outcomes at its via on m1, as `drawn` draws it on
+        gf180mcuD."""
         pdk = pdk_lib.load("gf180mcuD")
-        cell = child_cells.draw(
-            layout_generator, units.um(1), pdk, [railed_layout]
-        ).cell
+        cell = drawn(pdk).cell
         own = [s.rect for s in cell.shapes if s.layer == "via1" and not s.relaxed_strip]
         self.assertTrue(own)
         theirs = [
@@ -361,9 +409,7 @@ class SpaceAcrossChildrenTest(unittest.TestCase):
         pdk = pdk_lib.load("gf180mcuD")
         for gap, found in ((290, 1), (310, 0)):
             with self.subTest(gap=gap):
-                cell = child_cells.draw(
-                    strips_layout, units.nm(gap), pdk, [strip_layout]
-                ).cell
+                cell = strips_layout(gap, pdk).cell
                 spaces = [line for line in cell.g13_lines if line.kind == "space"]
                 self.assertEqual(len(spaces), found)
                 for line in spaces:

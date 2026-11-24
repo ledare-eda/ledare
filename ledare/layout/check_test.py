@@ -40,8 +40,9 @@ from ledare.layout import (
 )
 from ledare.layout.cell import Cell, from_library
 from ledare.layout.geometry import Rect
-from ledare.layout.layout import Layout, Native, layout, row, tap
+from ledare.layout.layout import Layout
 from ledare.layout.routing import graph_texts
+from ledare.layout.stick.cases import case_drawing, fixture_goldens
 from ledare.layout.tech import Tech
 from ledare.parameters_pb2 import NoParameters, NoRequirements
 from ledare.pdk import pdk as pdk_lib
@@ -124,21 +125,22 @@ PAIR = _TESTDATA / "check_pair.txtpb"
 TRANSISTORS = _TESTDATA / "check_transistors.txtpb"
 
 
-def _draw(layout: Layout, graph: Path, *rows: Native) -> None:
-    """`rows`, placed and routed from `graph`."""
-    layout.place_rows(*rows)
+def _draw(layout: Layout, graph: Path, rows: str) -> None:
+    """The rows of the diagram `rows`, a stick diagram of rows alone
+    (testdata/check_*.stk) placed as the drawing step places them, and
+    routed from `graph`."""
+    case_drawing.rows(layout, rows)
     graph_texts.drawn(layout, graph)
 
 
 def _one(layout: Layout, graph: Path = ONE) -> None:
     """M1 over its tap, routed from `graph`, `ONE` or `ONE_FINGER`."""
-    _draw(layout, graph, row("M1", name="nmos", sd="down"), tap("s", name="ground"))
+    _draw(layout, graph, "check_one.stk")
 
 
 def _stage(layout: Layout) -> None:
     """M1 and M2 over their tap, routed from `STAGE`."""
-    rows = (row("M1 M2", name="nmos", sd="down"), tap("s", name="ground"))
-    _draw(layout, STAGE, *rows)
+    _draw(layout, STAGE, "check_stage.stk")
 
 
 def _cell(block: Block, pdk: pdk_lib.Pdk, drawn: Callable[[Layout], None]) -> Cell:
@@ -214,14 +216,19 @@ def _pair_layout(block: Block, pdk: pdk_lib.Pdk, stub_nm: int = 0) -> Cell:
     """The pair as mirror images, and a wire `stub_nm` long on the left end
     of M1's drain's metal on m2, which spoils the symmetry."""
     layout = Layout(block, pdk)
-    rows = (row("M1 | M2", name="pair", sd="down"), tap("b", name="b"))
-    _draw(layout, PAIR, *rows)
+    _draw(layout, PAIR, "check_pair.stk")
     if stub_nm:
         track = min(
             (s.rect for s in layout.cell.shapes if s.net == "d1" and s.layer == "m2"),
             key=lambda r: r.x0,
         )
-        layout.add("m2", Rect(track.x0 - stub_nm, track.y0, track.x0, track.y1), "d1")
+        # Drawn after the routing, into the cell.
+        layout.cell.add(
+            "m2",
+            Rect(track.x0 - stub_nm, track.y0, track.x0, track.y1),
+            "d1",
+            cell_pb2.Shape.BLOCK,
+        )
     return layout.finish()
 
 
@@ -233,10 +240,11 @@ def transistor(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
     netlist.add("M1", nmos, d="d", g="g", s="s", b="s")
 
 
-@layout(schematic=transistor)
-def transistor_layout(p: units_pb2.Length, layout: Layout) -> None:
-    """The transistor, of one finger."""
+def transistor_layout(p: units_pb2.Length, pdk: pdk_lib.Pdk) -> Cell:
+    """The transistor, of one finger: its finished cell."""
+    layout = Layout(transistor(p, pdk), pdk)
     _one(layout, ONE_FINGER)
+    return layout.finish()
 
 
 # Fingers, multipliers and whether the gates are as short as they can be, of
@@ -263,29 +271,17 @@ def _transistors(pdk: pdk_lib.Pdk) -> Block:
 
 def _transistors_layout(layout: Layout) -> None:
     """`_transistors`' rows, routed from `TRANSISTORS`."""
-    _draw(
-        layout,
-        TRANSISTORS,
-        tap("s", name="top"),
-        row("M1", name="m1", sd="up"),
-        row("M2", name="m2", sd="down"),
-        tap("s", name="mid"),
-        row("M3", name="m3", sd="down"),
-        row("M4", name="m4", sd="down"),
-        tap("s", name="bottom"),
-    )
+    _draw(layout, TRANSISTORS, "check_transistors.stk")
 
 
 def _mirror_layout(layout: Layout) -> None:
     """A mirror's M1 and M2 over their tap, routed from `MIRROR`."""
-    rows = (row("M1 M2", name="nmos", sd="down"), tap("s", name="ground"))
-    _draw(layout, MIRROR, *rows)
+    _draw(layout, MIRROR, "check_mirror.stk")
 
 
 def _grouped_layout(layout: Layout) -> None:
     """`grouped_mirror` as M2 M1 M2 over its tap, routed from `GROUPED`."""
-    rows = (row("M2 M1 M2", name="mirror", sd="down"), tap("vss", name="ground"))
-    _draw(layout, GROUPED, *rows)
+    _draw(layout, GROUPED, "check_grouped.stk")
 
 
 def _net(node: str) -> str:
@@ -1592,6 +1588,6 @@ class ArgumentsTest(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    PDK, MAGIC, NETGEN = sys.argv[1:4]
-    del sys.argv[1:4]
-    unittest.main()
+    rest = fixture_goldens.configured(sys.argv[1:])
+    PDK, MAGIC, NETGEN = rest[:3]
+    unittest.main(argv=[sys.argv[0], *rest[3:]])

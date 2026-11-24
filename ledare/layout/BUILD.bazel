@@ -7,6 +7,7 @@ load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 load("//ledare:dependency_test.bzl", "no_dependency_test")
 load("//ledare:parallel.bzl", "parallel_py_test")
 load("//ledare/layout/stick/cases:cases.bzl", "stick_args", "stick_data")
+load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/pdk:pdks.bzl", "PDKS")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load("//tools/proto:binary_proto.bzl", "binary_proto")
@@ -1369,6 +1370,7 @@ py_test(
     size = "small",
     srcs = ["profile_test.py"],
     deps = [
+        ":cell_py_pb2",
         ":cells",
         ":layout",
         ":profile",
@@ -1395,20 +1397,38 @@ py_proto_library(
     deps = [":block_golden_test_proto"],
 )
 
+# block_golden_test's stage, the inverter's diagram, and its parent, which
+# places it alone, and the descriptor set that types them, with the test's
+# parameters.
+_BLOCK_GOLDEN = [
+    "testdata/inverter.stk",
+    "testdata/placed_child.stk",
+]
+
+descriptor_set(
+    name = "block_golden_descriptors",
+    testonly = True,
+    deps = [":block_golden_test_proto"],
+)
+
 py_test(
     name = "block_golden_test",
     size = "small",
     srcs = ["block_golden_test.py"],
+    args = stick_args(_BLOCK_GOLDEN, ":block_golden_descriptors"),
+    data = stick_data(_BLOCK_GOLDEN, ":block_golden_descriptors"),
     deps = [
         ":block_golden",
         ":block_golden_test_py_pb2",
         ":cells",
         ":golden",
-        ":inverter_case",
         ":layout",
         "//ledare:parameters_py_pb2",
         "//ledare:units_py_pb2",
         "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout/stick:diagram",
+        "//ledare/layout/stick/cases:case_drawing",
+        "//ledare/layout/stick/cases:fixture_goldens",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
@@ -1453,20 +1473,41 @@ py_proto_library(
     deps = [":child_cells_test_proto"],
 )
 
+# child_cells_test's diagrams of its parent of the chain and of its styled
+# inverter, and the descriptor set that types them, with its own parameters
+# and the chain's.
+_CHILD_CELLS = [
+    "testdata/placed_child.stk",
+    "testdata/child_cells_styled.stk",
+]
+
+descriptor_set(
+    name = "child_cells_descriptors",
+    testonly = True,
+    deps = [
+        ":child_cells_test_proto",
+        "//ledare/tests/chain_fixture:chain_fixture_proto",
+    ],
+)
+
 # The cells of the blocks that a layout places, given as data, as the build
 # reads them and as a tool draws them.
 py_test(
     name = "child_cells_test",
     size = "small",
     srcs = ["child_cells_test.py"],
+    args = stick_args(_CHILD_CELLS, ":child_cells_descriptors"),
+    data = stick_data(_CHILD_CELLS, ":child_cells_descriptors"),
     deps = [
         ":cell_py_pb2",
         ":child_cells_test_py_pb2",
-        ":inverter_case",
         ":layout",
+        ":references",
         "//ledare:units",
         "//ledare:units_py_pb2",
         "//ledare/layout/stick:diagram",
+        "//ledare/layout/stick/cases:case_drawing",
+        "//ledare/layout/stick/cases:fixture_goldens",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
@@ -2067,17 +2108,23 @@ py_library(
     ],
 )
 
+# latchup_test's diagrams: its unringed rows, the inverter, the parents that
+# place it beside the marked NMOS, and the rings' case's doubly ringed NMOS.
+_LATCHUP = [
+    "testdata/inverter.stk",
+    "testdata/latchup_beside.stk",
+    "testdata/latchup_children.stk",
+    "testdata/latchup_unringed.stk",
+    "//ledare/layout/stick/cases:rings_nmos_double.stk",
+]
+
 py_test(
     name = "latchup_test",
     size = "small",
     srcs = ["latchup_test.py"],
-    args = stick_args(["testdata/latchup_unringed.stk"]),
-    data = [
-        "testdata/latchup_double.txtpb",
-        "testdata/latchup_unringed.txtpb",
-    ] + stick_data(["testdata/latchup_unringed.stk"]),
+    args = stick_args(_LATCHUP),
+    data = ["testdata/latchup_unringed.txtpb"] + stick_data(_LATCHUP),
     deps = [
-        ":inverter_case",
         ":latchup",
         ":layout",
         ":ring_case",
@@ -2087,6 +2134,7 @@ py_test(
         "//ledare/layout/routing:graph_texts",
         "//ledare/layout/rows:placement",
         "//ledare/layout/rows:testing",
+        "//ledare/layout/stick:diagram",
         "//ledare/layout/stick/cases:case_drawing",
         "//ledare/layout/stick/cases:fixture_goldens",
         "//ledare/pdk",
@@ -2328,11 +2376,24 @@ py_proto_library(
     deps = [":stated_pins_test_proto"],
 )
 
+# The descriptor set that types abutting_pins_test's diagrams: the cases'
+# parameters, which its rows read, and its stated pins', which its drawn
+# pair's read.
+descriptor_set(
+    name = "abutting_pins_descriptors",
+    testonly = True,
+    deps = [
+        ":stated_pins_test_proto",
+        "//ledare/layout/stick/cases:cases_proto",
+    ],
+)
+
 # The rows of abutting_pins_test's pair, by the edges at which it abuts.
 _ABUTTING = [
     "testdata/abutting_all.stk",
     "testdata/abutting_bottom.stk",
     "testdata/abutting_none.stk",
+    "testdata/abutting_stated.stk",
     "testdata/abutting_top_bottom.stk",
 ]
 
@@ -2346,10 +2407,11 @@ py_test(
     name = "abutting_pins_test",
     size = "small",
     srcs = ["abutting_pins_test.py"],
-    args = stick_args(_ABUTTING),
-    data = [":kept_graphs"] + stick_data(_ABUTTING),
+    args = stick_args(_ABUTTING, ":abutting_pins_descriptors"),
+    data = [":kept_graphs"] + stick_data(_ABUTTING, ":abutting_pins_descriptors"),
     deps = [
         ":abutment",
+        ":cell_py_pb2",
         ":cells",
         ":layout",
         ":stated_pins_test_py_pb2",
@@ -2358,6 +2420,7 @@ py_test(
         "//ledare:units_py_pb2",
         "//ledare/layout/routing",
         "//ledare/layout/routing:graph_texts",
+        "//ledare/layout/stick:diagram",
         "//ledare/layout/stick/cases:case_drawing",
         "//ledare/layout/stick/cases:fixture_goldens",
         "//ledare/pdk",
@@ -2600,6 +2663,7 @@ filegroup(
 
 # The rows that stated_techniques_test's graphs route.
 _STATED = [
+    "testdata/inverter.stk",
     "testdata/stated_matched.stk",
     "testdata/stated_pair.stk",
     "testdata/stated_rows.stk",
@@ -2622,7 +2686,6 @@ py_test(
     data = [":kept_graphs"] + stick_data(_STATED),
     deps = [
         ":cells",
-        ":inverter_case",
         ":layout",
         ":techniques",
         "//ledare:units",
@@ -2802,6 +2865,7 @@ py_test(
     size = "small",
     srcs = ["hierarchy_test.py"],
     deps = [
+        ":cell_py_pb2",
         ":cells",
         ":inverter_case",
         ":layout",
@@ -2951,6 +3015,16 @@ _EXTRACTION_RULE_SOURCES = {
     for pdk in PDKS
 ]
 
+# The rows that check_test's kept graphs route, stick diagrams of rows alone.
+_CHECK_ROWS = [
+    "testdata/check_grouped.stk",
+    "testdata/check_mirror.stk",
+    "testdata/check_one.stk",
+    "testdata/check_pair.stk",
+    "testdata/check_stage.stk",
+    "testdata/check_transistors.stk",
+]
+
 # Checks package DRC and Magic/netgen LVS on known good and bad layouts.
 [
     parallel_py_test(
@@ -2962,7 +3036,7 @@ _EXTRACTION_RULE_SOURCES = {
             pdk,
             "$(rlocationpath //tools/magic)",
             "$(rlocationpath //tools/netgen)",
-        ],
+        ] + stick_args(_CHECK_ROWS),
         data = [
             "testdata/check_grouped.txtpb",
             "testdata/check_mirror.txtpb",
@@ -2973,7 +3047,7 @@ _EXTRACTION_RULE_SOURCES = {
             "testdata/check_transistors.txtpb",
             "//tools/magic",
             "//tools/netgen",
-        ],
+        ] + stick_data(_CHECK_ROWS),
         main = "check_test.py",
         workers = 2,
         deps = [
@@ -2997,6 +3071,8 @@ _EXTRACTION_RULE_SOURCES = {
             "//ledare/circuit:external_spice",
             "//ledare/layout",
             "//ledare/layout/routing:graph_texts",
+            "//ledare/layout/stick/cases:case_drawing",
+            "//ledare/layout/stick/cases:fixture_goldens",
             "//ledare/pdk",
             "//ledare/signoff:answers_reading",
             "//ledare/signoff:fixtures",

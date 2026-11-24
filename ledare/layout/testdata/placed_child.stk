@@ -1,0 +1,16 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(x1),
+                right_end(x1),
+            ],
+            rows = [
+                x1 := cells("X1"),
+            ],
+        ),
+    ],
+    statements = [
+        pass_through(x1),
+    ],
+)

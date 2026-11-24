@@ -11,8 +11,10 @@ from __future__ import annotations
 import contextlib
 import copy
 import dataclasses
+import functools
 import io
 import re
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -25,10 +27,11 @@ from ledare.circuit import circuit_pb2
 from ledare.layout import block_golden, golden
 from ledare.layout.block_golden_test_pb2 import Parameters, Stage
 from ledare.layout.cell import Cell
-from ledare.layout.child_cells import ChildLayout
+from ledare.layout.child_cells import ChildLayout, Drawer
 from ledare.layout.geometry import Rect
-from ledare.layout.inverter_case import draw_inverter
-from ledare.layout.layout import Layout, LayoutError, LayoutGenerator, layout
+from ledare.layout.layout import LayoutError
+from ledare.layout.stick.cases import case_drawing, fixture_goldens
+from ledare.layout.stick.diagram import DiagramLayout
 from ledare.parameters_pb2 import MosfetSize
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic.schematic import Netlist, generator, ground, inp, out, supply
@@ -215,7 +218,7 @@ ALL = list(block_golden.CHANGES)
 
 class EntriesTest(unittest.TestCase):
     def test_shards_partition_pdks_and_variants_in_order(self) -> None:
-        generator = cast(LayoutGenerator[Message], _Generator())
+        generator = cast(Drawer, _Generator())
         params: dict[str, Message] = {
             "sky130A": Parameters(input=_size(1000, fingers=2)),
             "gf180mcuD": Parameters(input=_size(2000)),
@@ -250,7 +253,7 @@ class EntriesTest(unittest.TestCase):
         ):
             entries = list(
                 block_golden.entries(
-                    cast(LayoutGenerator[Message], generator),
+                    cast(Drawer, generator),
                     params,
                     changes=ALL,
                     shard=golden.Shard(7, 0),
@@ -261,7 +264,7 @@ class EntriesTest(unittest.TestCase):
         draw.assert_called_once()
 
     def test_unrecognised_fingers_belong_only_to_their_shard(self) -> None:
-        generator = cast(LayoutGenerator[Message], _Generator())
+        generator = cast(Drawer, _Generator())
         params: dict[str, Message] = {"sky130A": Parameters(input=_size(1000))}
         for index in range(7):
             unrecognised: list[str] = []
@@ -279,7 +282,7 @@ class EntriesTest(unittest.TestCase):
             self.assertEqual(len(unrecognised), int(index == 5))
 
     def test_the_parameters_only(self) -> None:
-        generator = cast(LayoutGenerator[Message], _Generator())
+        generator = cast(Drawer, _Generator())
         params: dict[str, Message] = {
             "sky130A": Parameters(input=_size(1000, fingers=2)),
             "gf180mcuD": Parameters(input=_size(2000)),
@@ -292,7 +295,7 @@ class EntriesTest(unittest.TestCase):
         self.assertEqual(drawing.description, "M1 2")
 
     def test_variants_in_place_of_the_parameters(self) -> None:
-        generator = cast(LayoutGenerator[Message], _Generator())
+        generator = cast(Drawer, _Generator())
         params: dict[str, Message] = {
             "sky130A": Parameters(input=_size(1000, fingers=2))
         }
@@ -323,7 +326,7 @@ class EntriesTest(unittest.TestCase):
     def test_fingers_that_arent_the_schematics(self) -> None:
         """A layout whose fingers aren't the schematic's is still pinned,
         and reported."""
-        generator = cast(LayoutGenerator[Message], _Generator())
+        generator = cast(Drawer, _Generator())
         params: dict[str, Message] = {"sky130A": Parameters(input=_size(1000))}
         unrecognised: list[str] = []
         entries = {
@@ -359,7 +362,7 @@ class EntriesTest(unittest.TestCase):
 
     def test_changes_without_sizes_to_vary_fail(self) -> None:
         # A test of size variants that has none would pin nothing.
-        generator = cast(LayoutGenerator[Message], _Generator())
+        generator = cast(Drawer, _Generator())
         params: dict[str, Message] = {"sky130A": Parameters(fingers=2)}
         with self.assertRaisesRegex(
             ValueError, "sky130A's parameters have no ledare.MosfetSize field"
@@ -390,7 +393,7 @@ class EntriesTest(unittest.TestCase):
 
     def test_the_parameters_error_is_pinned_whole(self) -> None:
         """Drawn without changes, an entry keeps its error's listing."""
-        generator = cast(LayoutGenerator[Message], _Generator())
+        generator = cast(Drawer, _Generator())
         params: dict[str, Message] = {
             "sky130A": Parameters(input=_size(1000, fingers=3))
         }
@@ -404,7 +407,7 @@ class EntriesTest(unittest.TestCase):
         # (the stand-in generator doesn't look at the length).
         size = MosfetSize(w=Length(nm=1000), l=Length(um=0.1500005))
         params: dict[str, Message] = {"sky130A": Parameters(input=size)}
-        generator = cast(LayoutGenerator[Message], _Generator())
+        generator = cast(Drawer, _Generator())
         failed = {
             e.name: e.error
             for e in block_golden.entries(generator, params, changes=ALL)
@@ -430,9 +433,11 @@ def stage(p: Stage, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
     netlist.add("MN", core.nmos(w=w, l=length), d="y", g="a", s="vss", b="vss")
 
 
-@layout(schematic=stage)
-def stage_layout(p: Stage, layout: Layout) -> None:
-    draw_inverter(layout)
+@functools.cache
+def stage_layout() -> DiagramLayout:
+    """The stage drawn from the inverter's stick diagram
+    (testdata/inverter.stk)."""
+    return case_drawing.layout(stage, "inverter.stk")
 
 
 @generator(parameters=Parameters, ports=_PORTS)
@@ -441,15 +446,11 @@ def staged(p: Parameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
     netlist.add("X1", stage(p.stage, pdk), a="a", y="y", vdd="vdd", vss="vss")
 
 
-@layout(schematic=staged)
-def staged_layout(p: Parameters, layout: Layout) -> None:
-    x1 = layout.cell.place(
-        "X1", layout.children.cell("X1", layout.schematic.instance("X1"), layout.pdk)
-    )
-    for net in ("a", "y", "vdd", "vss"):
-        for pin in x1.pins(net):
-            layout.add(pin.layer, pin.rect, net)
-            layout.pin(net, pin.layer, pin.rect)
+@functools.cache
+def staged_layout() -> DiagramLayout:
+    """The stage placed alone in a row of cells, its pins passed through as
+    the parent's own (testdata/placed_child.stk)."""
+    return case_drawing.layout(staged, "placed_child.stk")
 
 
 class ParentEntriesTest(unittest.TestCase):
@@ -462,8 +463,8 @@ class ParentEntriesTest(unittest.TestCase):
         params: dict[str, Message] = {
             "gf180mcuD": Parameters(stage=Stage(load=_size(1000)))
         }
-        declared = (ChildLayout("stage", stage_layout),)
-        parent = cast(LayoutGenerator[Message], staged_layout)
+        declared = (ChildLayout("stage", stage_layout()),)
+        parent = staged_layout()
         unrecognised: list[str] = []
         entries = list(
             block_golden.entries(
@@ -484,7 +485,10 @@ class ParentEntriesTest(unittest.TestCase):
         # The variant's stage is wider than the parameters'.
         self.assertNotEqual(entries[0].drawing, base.drawing)
         (without,) = block_golden.entries(parent, params)
-        self.assertIn("no cells of it are given", without.error)
+        self.assertIn(
+            "whose cells a stick diagram drawn in a tool's process is given",
+            without.error,
+        )
 
 
 def _write(directory: Path, pdk: str, drawn: _Drawn) -> block_golden.Drawn:
@@ -639,4 +643,5 @@ class ReadTest(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    rest = fixture_goldens.configured(sys.argv[1:])
+    unittest.main(argv=[sys.argv[0], *rest])

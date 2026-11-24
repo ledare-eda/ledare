@@ -28,7 +28,7 @@ from typing import cast
 
 from ledare import units, units_pb2
 from ledare.layout import cell as cells
-from ledare.layout import child_cells, inverter_case, techniques
+from ledare.layout import child_cells, techniques
 from ledare.layout import layout as layout_lib
 from ledare.layout.cell import Pin, Shape
 from ledare.layout.geometry import Rect
@@ -119,13 +119,14 @@ def _placed(
             )
         )
     native = case_drawing.rows(layout, "stated_rows.stk")
-    # No graph routes y: its pin is the strap of M2's gates.
+    # No graph routes y: its pin is the strap of M2's gates, written into
+    # the cell.
     (strap,) = (
         s
         for s in layout.cell.shapes
         if s.net == "y" and s.layer == layout.tech.conductors[0]
     )
-    layout.pin("y", strap.layer, strap.rect)
+    layout.cell.pin("y", strap.layer, strap.rect)
     return layout, native
 
 
@@ -170,11 +171,6 @@ def inverter(p: units_pb2.Length, pdk: pdks.Pdk, netlist: Netlist) -> None:
     netlist.add("MN", core.nmos(w=width, l=length), d="y", g="a", s="vss", b="vss")
 
 
-@layout_lib.layout(schematic=inverter)
-def inverter_layout(p: units_pb2.Length, layout: Layout) -> None:
-    inverter_case.draw_inverter(layout)
-
-
 def _parent(pdk: pdks.Pdk) -> Block:
     """The pair, M1, and an inverter, X1, driving z, which nothing else is
     on."""
@@ -198,7 +194,9 @@ def _with_inverter(pdk_name: str) -> tuple[Layout, NativeRows]:
     as its child's."""
     pdk = pdks.load(pdk_name)
     block = _parent(pdk)
-    layout = Layout(block, pdk, child_cells.drawn(block, pdk, [inverter_layout]))
+    # The inverter drawn from its stick diagram (testdata/inverter.stk).
+    drawer = case_drawing.layout(inverter, "inverter.stk")
+    layout = Layout(block, pdk, child_cells.drawn(block, pdk, [drawer]))
     native = case_drawing.rows(layout, "stated_pair.stk")
     return layout, native
 

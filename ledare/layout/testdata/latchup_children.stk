@@ -1,0 +1,13 @@
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(children),
+                right_end(children),
+            ],
+            rows = [
+                children := cells("X1 X2"),
+            ],
+        ),
+    ],
+)
