@@ -184,7 +184,6 @@ from ledare.layout.statements import by_path
 from ledare.layout.statements import generated_problem as _generated_problem
 from ledare.layout.statements import mosfets as _mosfets
 from ledare.layout.statements import single_nets as _single_nets
-from ledare.layout.statements import single_vias as _single_vias
 from ledare.layout.stick.frontend import part_pb2
 from ledare.layout.tech import Tech, TechError
 from ledare.layout.techniques import (
@@ -1369,9 +1368,9 @@ class Layout:
         # order lowered (`lowered_choices`).
         self._choices: tuple[Choices, ...] = ()
         # How many routing lowerings drew; the vias that statements of
-        # single cuts name (`_single_vias`), and the orders stated, that their
-        # graphs held; and the cuts that those vias drew, which `finish`
-        # records in the cell for the redundant cuts' check.
+        # single cuts name, and the orders stated, that their graphs held;
+        # and the cuts that those vias drew, which `finish` records in the
+        # cell for the redundant cuts' check.
         self._lowerings = 0
         self._vias_found: set[str] = set()
         self._orders_found: set[Ordered] = set()
@@ -1441,8 +1440,9 @@ class Layout:
         parent exists, for a parent to place the block so that they meet a
         neighbour's. The lowering of authored routing puts the end of each
         such port's exported wire at its edge there, in its own solve (it
-        reads `pin_positions`), and `finish` checks that a pin of each port
-        is centred there. A subcell's drawing (`part`) has none."""
+        reads the snapshot's `pin_positions`), and `finish` checks that a
+        pin of each port is centred there. A subcell's drawing (`part`) has
+        none."""
         # A subcell's pins are its placer's to join, at no edge of the
         # block's (stick_format.md, "Subcells").
         if self.part is not None:
@@ -1479,12 +1479,6 @@ class Layout:
         joins them (`Block.edges`); none in a subcell's own drawing
         (`part`), whose pins its placer joins, at no edge of the block's."""
         return self.schematic.edges if self.part is None else {}
-
-    @property
-    def pin_positions(self) -> Mapping[str, int]:
-        """Where the ports' pins stand along their edges, by port, in nm, as
-        `pins_at` states them."""
-        return dict(self._positions)
 
     @property
     def native_rows(self) -> NativeRows | None:
@@ -1999,7 +1993,7 @@ class Layout:
         commit (`add = drawing.cell.add`) writes to this layout's state,
         which `_Committed` doesn't guard, as it guards the copy alone; and
         the derived data that the copy shares, memoized, the PDK's and the
-        rules' caches (`Tech.spaces` and the rules' memos of their Rust),
+        rules' caches (the rules' memos of their Rust),
         is neither rolled back nor compared: writing one directly is a bug
         of its own."""
         if self.cell.frozen:
@@ -2219,13 +2213,6 @@ class Layout:
         them whole (`single_cuts` without `at`): the rows' heads and the
         lowering make no room for a second cut on them."""
         return _single_nets(self._stated)
-
-    def _single_vias(self) -> dict[str, SingleCuts]:
-        """The routing's vias that keep one cut, by name, each with the
-        statement that names it (`single_cuts`'s `at`): the lowering makes
-        no room for a second cut at them, as it makes room at every other
-        via of their nets."""
-        return _single_vias(self._stated)
 
     def single_cuts(self) -> tuple[SingleCuts, ...]:
         """The block's statements of nets that keep single cuts, as stated."""

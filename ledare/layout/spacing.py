@@ -3,8 +3,7 @@
 The spacing is computed in Rust, by the crate `spacing` (spacing.rs), which
 this module calls through ledare.layout._core with the rules that its
 `Tech` holds (proposals/done/rows_in_rust.md, step 6): this module returns its
-answers as Python's values, `Obstacle`s of the shapes that it was given,
-and keeps each pair of layers' space in `tech.spaces`.
+answers as Python's values, `Obstacle`s of the shapes that it was given.
 """
 
 from collections.abc import Sequence
@@ -14,19 +13,6 @@ from ledare.layout import _core
 from ledare.layout.cell import Shape
 from ledare.layout.geometry import Rect
 from ledare.layout.tech import Tech
-
-
-def layer_space(tech: Tech, a: str, b: str) -> int:
-    """The least space between shapes on layers `a` and `b` of different
-    cells; 0 if the rules give none. Kept in `tech.spaces`: a lowering's
-    proof asks it of every pair of shapes, millions on a large block (the
-    low-offset OTA's picture on sky130A), and a dict's lookup costs less
-    than a call through the extension."""
-    key = (a, b)
-    found = tech.spaces.get(key)
-    if found is None:
-        found = tech.spaces[key] = _core.layer_space(tech._core, a, b)
-    return found
 
 
 @dataclass(frozen=True)
@@ -81,11 +67,6 @@ def wide_stub_problems(tech: Tech, shapes: Sequence[Shape]) -> list[str]:
     that name it, the wide shape and the other shape (spacing.rs,
     `wide_stubs`)."""
     return _core.wide_stub_problems(tech._core, shapes)
-
-
-def capacitor_spaces(tech: Tech, shapes: Sequence[Shape]) -> dict[Shape, int]:
-    """Bottom plates' spacing to unrelated metal on their layer."""
-    return {shapes[i]: space for i, space in _core.capacitor_spaces(tech._core, shapes)}
 
 
 @dataclass(frozen=True)

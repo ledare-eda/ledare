@@ -105,9 +105,6 @@ class Tech:
         self._wide: _Memo[str, _Memo[int, int]] = _Memo(
             lambda layer: _Memo(functools.partial(core.wide_space, layer))
         )
-        # The least space between two layers' shapes, by pair, as
-        # spacing.layer_space finds it, kept as long as this Tech.
-        self.spaces: dict[tuple[str, str], int] = {}
         # The rows' figures that a block's `least_spaces` keeps at the
         # PDK's least, "poly" (poly to diffusion) and "diff" (a step's
         # wider gate), which `Layout.state` sets before the rows are drawn.
@@ -119,7 +116,7 @@ class Tech:
     def with_least_rows(self, rows: Collection[str]) -> Tech:
         """These rules with the rows' figures that `rows` names at the PDK's
         least (`least_rows`), a layout's own option, sharing what the PDK
-        alone decides and the caches of it (`spaces`, the rules in Rust):
+        alone decides and the caches of it (the rules in Rust):
         as a snapshot of a layout keeps the layout's options, which a later
         statement of the layout's doesn't change."""
         copied = copy.copy(self)

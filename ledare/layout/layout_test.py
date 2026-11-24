@@ -2689,7 +2689,6 @@ class NativeRowsTest(unittest.TestCase):
         self.assertEqual(self.layout.tech.least_rows, {"poly"})
         self.assertEqual(snapshot.tech.least_rows, set())
         self.assertIs(snapshot.again.tech, snapshot.tech)
-        self.assertIs(snapshot.tech.spaces, self.layout.tech.spaces)
         layout = Layout(nfet(NoParameters(), self.pdk), self.pdk)
         before = layout.snapshot()
         staged = before.state(statement)
