@@ -3655,24 +3655,22 @@ a gap of its own, which the proof lacks (below). Two shapes that the proof
 doesn't take as one aren't filled: it holds them the layer's space apart, so
 they stand no nearer, and a fill would join on the layer what the routing joins
 elsewhere, a connection that the construction doesn't state, as a fill beside an
-access's landing alone may (above). The fill between two pads side by side on
-one run, which came first, still runs before, for now: it also fills a gap that
-the wire covers, which `joined_gaps` alone wouldn't, and the layouts with one
-would draw a shape fewer, the same metal (proposals/framework_feedback.md, "The
-fill between pads side by side on one run draws metal that the wire already
-covers"). A fill, as every realization after the solve, is a function of the
-solved geometry alone, never of the order in which code makes shapes or of a
-name, so it takes no part in the tie-break ("The lowering's objective is
-lexicographic: ..."): `joined_gaps`, among pairs as near, the fills between pads
-side by side on one run, between two pads at one centre, and `native_ends`, of
-two nested candidates, each order their candidates by the fill's own rectangle,
-its lowest x0, then y0, x1 and y1, before they choose or leave out any, which is
-the same fill wherever it is the same rectangle, as they once took the earlier
-in a list of footprints, the owners' names, and the one taken first. The Python
-lowering's cache of the footprints as drawn held each footprint that it kept:
-keyed by identity alone, a fill or a cut made and dropped left its shape to the
-next made where it stood, and a Miller OTA size variant drew otherwise as the
-lowering's code was split into functions.
+access's landing alone may (above). Two via pads side by side on one straight
+run are such shapes, as the lowering joins the pads at a run's points to the run
+(graph_footprints.rs's `joins`): their gap is filled where the run's wire is
+less tall than they are, and a wire as tall covers it. A fill, as every
+realization after the solve, is a function of the solved geometry alone, never
+of the order in which code makes shapes or of a name, so it takes no part in the
+tie-break ("The lowering's objective is lexicographic: ..."): `joined_gaps`,
+among pairs as near, and `native_ends`, of two nested candidates, each order
+their candidates by the fill's own rectangle, its lowest x0, then y0, x1 and y1,
+before they choose or leave out any, which is the same fill wherever it is the
+same rectangle, as they once took the earlier in a list of footprints, the
+owners' names, and the one taken first. The Python lowering's cache of the
+footprints as drawn held each footprint that it kept: keyed by identity alone, a
+fill or a cut made and dropped left its shape to the next made where it stood,
+and a Miller OTA size variant drew otherwise as the lowering's code was split
+into functions.
 
 A gap that no fill closes, too narrow to fill or beside a fill, the proof lacks
 (`proofs::unfilled`): of two shapes that it takes as one conductor on a
@@ -3721,56 +3719,59 @@ pairs of the Miller OTA's, its run and its via's pad on the driver's gate metal,
 which the graph joins through `m2` and its completion now holds apart (its
 README, "The pictures"), where the weaker rules below leave such pairs in more
 of the 55. *Rejected:* every pair of pads on one run rather than neighbours only
-(two shapes that face each other needn't be on one run); filling shapes that the
-proof doesn't take as one (above); a routed shape and its net's metal drawn
-before filled where they face and never held apart, as before (the overlaps and
-corners nearer than the space stay, which no fill closes, and a fill joins on
-the layer what the routing joins elsewhere, a loop that the construction doesn't
-state); a choice of the solve's for each such pair, touching or a space apart (a
-binary for each of thousands of pairs, for joins that the IR doesn't state); a
-weaker rule of one conductor, on the same pairs, which leaves near pairs not
-one, each a lack, in more of the 55 block layouts: the shapes that hold a pin's
-terminal alone, 43 of them; with an access's landing as its pin, 27; the native
-piece in place of the shape, with the continued rails and the pads that a rail
-holds, 17; and with any footprint at an access's landing, 7, where one hop
-leaves 1, the Miller OTA's; an access's landing joined to the piece that holds
-its pin alone, which no fill then joins to another piece on the layer (on
-gf180mcuD the mirror bank stands 0.73 µm taller and fails its picture's check of
-symmetric gaps, the folded cascode stands 0.635 µm taller and its pictures
-relabelled or renamed no longer draw, and the fill between an access's pad and
-other native metal of its net that `native_access_test` draws is `Unproven`);
-pieces joined across layers by the cuts drawn before the routing (it takes as
-one what the graph joins on another layer only: a via at a capacitor's terminal
-b, on the metal above the plate, with the plate below it); raising where a fill
-would be too narrow, as a native notch's did (a dry pass, whose geometry no
-layout stands at, may stand the two so, and a raise there ends the lowering,
-where a lack ends only the pass that draws); the check in the lowering in place
-of `finish`'s (native metal and direct drawing, which it doesn't see, would
-escape it); leaving the notch to DRC (its author learns of it a DRC run later,
-and a block states single cuts for it, as the folded cascode did `f1`'s and
-`f2`'s); leaving a gap that no fill closes to `finish`, as before (the solve
-reached it with the proof's consent, and `finish` names the gap, not the objects
-that an order would part); holding two shapes that the proof takes as one a
-space apart or across each other by the least width at every point, a guarantee
-that reads no chosen point (the constraints can't hold it of some pairs in
-layouts that draw and pass DRC, the buck stage's and the low-offset OTA's on
-sky130A among them, measured in !491, so it would refuse them); a choice of the
-solve's between the two for each such pair (a binary for each, as above);
-widening a fill too narrow where it is clear (the widened part stands beyond
-both of its shapes, where nothing of the solve's keeps room, so that a lack of
-its proof names objects that no order between them may give it room); filling a
-fill's own gap in turn (where the width is at least the space, such a fill is
-narrower than the width itself, and only its union with the fills beside it is
-as wide, which the fills don't read); a fill of a corner gap or a neck (it would
-stand beyond the shapes, as a widened fill would); corner gaps and necks judged
-by pairs of shapes, each pair's corners or its junction, with what stands at
-them (a third shape over a concave corner of two left the merged metal's
-junction 80.6 nm wide on sky130A's `m1`, which both decks refuse and no pair
-showed, and two corners touching at a point were none: corner_cases' NECK_MOVED
-and CORNER_TOUCH); the merged metal's boundary and edge pairs in Ledare's own
-geometry, not KLayout's checks copied and held to its answers (the decks' engine
-decides where its edges face, at a point and at an angle, which an
-implementation of its own would follow only as far as its cases did).
+(two shapes that face each other needn't be on one run); a fill of its own
+between two pads side by side on one run, before `joined_gaps`, as the lowering
+drew one first (it filled their gap where the wire covers it too, a shape more
+of the same metal); filling shapes that the proof doesn't take as one (above); a
+routed shape and its net's metal drawn before filled where they face and never
+held apart, as before (the overlaps and corners nearer than the space stay,
+which no fill closes, and a fill joins on the layer what the routing joins
+elsewhere, a loop that the construction doesn't state); a choice of the solve's
+for each such pair, touching or a space apart (a binary for each of thousands of
+pairs, for joins that the IR doesn't state); a weaker rule of one conductor, on
+the same pairs, which leaves near pairs not one, each a lack, in more of the 55
+block layouts: the shapes that hold a pin's terminal alone, 43 of them; with an
+access's landing as its pin, 27; the native piece in place of the shape, with
+the continued rails and the pads that a rail holds, 17; and with any footprint
+at an access's landing, 7, where one hop leaves 1, the Miller OTA's; an access's
+landing joined to the piece that holds its pin alone, which no fill then joins
+to another piece on the layer (on gf180mcuD the mirror bank stands 0.73 µm
+taller and fails its picture's check of symmetric gaps, the folded cascode
+stands 0.635 µm taller and its pictures relabelled or renamed no longer draw,
+and the fill between an access's pad and other native metal of its net that
+`native_access_test` draws is `Unproven`); pieces joined across layers by the
+cuts drawn before the routing (it takes as one what the graph joins on another
+layer only: a via at a capacitor's terminal b, on the metal above the plate,
+with the plate below it); raising where a fill would be too narrow, as a native
+notch's did (a dry pass, whose geometry no layout stands at, may stand the two
+so, and a raise there ends the lowering, where a lack ends only the pass that
+draws); the check in the lowering in place of `finish`'s (native metal and
+direct drawing, which it doesn't see, would escape it); leaving the notch to DRC
+(its author learns of it a DRC run later, and a block states single cuts for it,
+as the folded cascode did `f1`'s and `f2`'s); leaving a gap that no fill closes
+to `finish`, as before (the solve reached it with the proof's consent, and
+`finish` names the gap, not the objects that an order would part); holding two
+shapes that the proof takes as one a space apart or across each other by the
+least width at every point, a guarantee that reads no chosen point (the
+constraints can't hold it of some pairs in layouts that draw and pass DRC, the
+buck stage's and the low-offset OTA's on sky130A among them, measured in !491,
+so it would refuse them); a choice of the solve's between the two for each such
+pair (a binary for each, as above); widening a fill too narrow where it is clear
+(the widened part stands beyond both of its shapes, where nothing of the solve's
+keeps room, so that a lack of its proof names objects that no order between them
+may give it room); filling a fill's own gap in turn (where the width is at least
+the space, such a fill is narrower than the width itself, and only its union
+with the fills beside it is as wide, which the fills don't read); a fill of a
+corner gap or a neck (it would stand beyond the shapes, as a widened fill
+would); corner gaps and necks judged by pairs of shapes, each pair's corners or
+its junction, with what stands at them (a third shape over a concave corner of
+two left the merged metal's junction 80.6 nm wide on sky130A's `m1`, which both
+decks refuse and no pair showed, and two corners touching at a point were none:
+corner_cases' NECK_MOVED and CORNER_TOUCH); the merged metal's boundary and edge
+pairs in Ledare's own geometry, not KLayout's checks copied and held to its
+answers (the decks' engine decides where its edges face, at a point and at an
+angle, which an implementation of its own would follow only as far as its cases
+did).
 
 **The lowering fills the notch between a pad and the native metal that its run
 leaves.** A run that leaves a native pin and lifts just past the end of the
@@ -3807,13 +3808,14 @@ a column's via beside the access that it lands on (a picture's `•━•`) stoo
 apart as the union of the wire and the pads at its ends needs, found on the grid
 and checked at every length up to the wire's own, at which the wire alone
 suffices; the pads of vias between the ends, and wires that leave them, are left
-out, which errs only long. Pads that stop within a spacing of each other get the
-fill between two pads on one run, as before. *Rejected:* one pad over both vias,
-sized to the area and centred between them, as the rows engine drew, or the
-run's metal extended past its ends where it is short (their edges would follow
-the run's length, which the solve chooses, and need orders of their own against
-what faces the pads); pads sized to the area at every run's ends (larger
-wherever the run is long).
+out, which errs only long. Pads that stop within a spacing of each other are
+filled between where the wire leaves their gap open ("The lowering fills the gap
+between two shapes of one net ..."). *Rejected:* one pad over both vias, sized
+to the area and centred between them, as the rows engine drew, or the run's
+metal extended past its ends where it is short (their edges would follow the
+run's length, which the solve chooses, and need orders of their own against what
+faces the pads); pads sized to the area at every run's ends (larger wherever the
+run is long).
 
 **An infeasible lowering reports a conflict: constraints that can't all hold,
 each of them needed.** Listing every row of the solve, as it did, is useless for

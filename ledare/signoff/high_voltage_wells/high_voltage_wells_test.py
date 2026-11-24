@@ -1,5 +1,6 @@
-"""Tests high_voltage_wells.py: a cell's wells and the nets that their taps
-tie them to, whether a marker covers them, each net's voltage from the
+"""Tests high_voltage_wells.py: a cell's wells and the nets that their
+shapes carry, which `Layout.finish` gives an n-well from the taps in it,
+whether a marker covers them, each net's voltage from the
 devices' terminals at a DC state and over an activity's period, each net
 against the rule, and the report of a target, with voltages made up for it
 and with an activity simulated in process; and the action's program
@@ -21,6 +22,8 @@ from ledare import units
 from ledare.circuit import circuit_pb2
 from ledare.layout.cell import Cell
 from ledare.layout.geometry import Rect
+from ledare.layout.inverter_case import draw_inverter
+from ledare.layout.layout import Layout
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2, signoff_pb2
@@ -36,6 +39,7 @@ from ledare.signoff.electromigration.simulation import (
 )
 from ledare.signoff.electromigration.testing import (
     LogicSpec,
+    inverter,
     inverter_layout,
     inverter_spec,
 )
@@ -75,23 +79,88 @@ class WellsTest(unittest.TestCase):
         self.assertEqual(well.net, "w")
 
     def test_a_well_without_a_tap_is_an_error(self) -> None:
-        cell = Cell("t")
-        cell.add("nwell", Rect(0, 0, 1000, 1000))
+        """A well whose shapes carry no net, which `finish` gives none that
+        no tap ties; the check reads the well's net, never the taps, so a
+        tap in a well that carries none ties nothing here."""
+        for tapped in (False, True):
+            with self.subTest(tapped=tapped):
+                cell = Cell("t")
+                cell.add("nwell", Rect(0, 0, 1000, 1000))
+                if tapped:
+                    cell.add("tap", Rect(100, 100, 200, 200), "a")
+                with self.assertRaisesRegex(
+                    high_voltage_wells.HighVoltageWellsError,
+                    r"t's nwell at \(0, 0\) um has no tap",
+                ):
+                    high_voltage_wells.wells(
+                        cell, circuit_pb2.Package(top="t"), "nwell"
+                    )
+
+    def test_a_finished_well_whose_drawing_named_a_net_has_no_tap(self) -> None:
+        """A well that no tap ties is the check's error though its drawing
+        named vdd's net for it: `finish` gives it none, so that no net
+        stands in for its missing tap."""
+        layout = Layout(inverter(units.um(2), SKY130), SKY130)
+        draw_inverter(layout)
+        layout.add("nwell", Rect(50_000, 0, 52_000, 2_000), "vdd")
+        cell = layout.finish()
         with self.assertRaisesRegex(
             high_voltage_wells.HighVoltageWellsError,
-            r"t's nwell at \(0, 0\) um has no tap",
+            r"nwell at \(50, 0\) um has no tap",
+        ):
+            high_voltage_wells.wells(cell, layout.schematic.package, RULE.well)
+
+    def test_touching_shapes_are_one_well(self) -> None:
+        """Each well on the net that its shapes carry, one of them at least,
+        as `finish` gives an n-well its taps' net."""
+        cell = Cell("t")
+        cell.add("nwell", Rect(0, 0, 1000, 1000), "a")
+        cell.add("nwell", Rect(1000, 0, 2000, 500))
+        cell.add("nwell", Rect(3000, 0, 4000, 500), "b")
+        found = high_voltage_wells.wells(cell, circuit_pb2.Package(top="t"), "nwell")
+        self.assertEqual([(len(w.rects), w.net) for w in found], [(2, "a"), (1, "b")])
+
+    def test_a_well_on_two_nets_is_an_error(self) -> None:
+        cell = Cell("t")
+        cell.add("nwell", Rect(0, 0, 1000, 1000), "a")
+        cell.add("nwell", Rect(1000, 0, 2000, 500), "b")
+        with self.assertRaisesRegex(
+            high_voltage_wells.HighVoltageWellsError,
+            r"t's nwell at \(0, 0\) um has taps of a, b",
         ):
             high_voltage_wells.wells(cell, circuit_pb2.Package(top="t"), "nwell")
 
-    def test_touching_shapes_are_one_well(self) -> None:
-        cell = Cell("t")
-        cell.add("nwell", Rect(0, 0, 1000, 1000))
-        cell.add("nwell", Rect(1000, 0, 2000, 500))
-        cell.add("nwell", Rect(3000, 0, 4000, 500))
-        cell.add("tap", Rect(100, 100, 200, 200), "a")
-        cell.add("tap", Rect(3100, 100, 3200, 200), "b")
-        found = high_voltage_wells.wells(cell, circuit_pb2.Package(top="t"), "nwell")
-        self.assertEqual([(len(w.rects), w.net) for w in found], [(2, "a"), (1, "b")])
+    def test_a_placed_blocks_well_as_the_cell_names_it(self) -> None:
+        """A placed block's well on its net as the cell names it (`Nets`):
+        a port by the net that its instance joins it to, another net by its
+        path; and a well of the cell's own that touches one of the block's,
+        one well, on the net that both carry."""
+        child = Cell("child")
+        child.add("nwell", Rect(0, 0, 1000, 1000), "vdd")
+        child.add("nwell", Rect(3000, 0, 4000, 1000), "body")
+        child.freeze()
+        top = Cell("t")
+        top.place("X1", child)
+        top.add("nwell", Rect(-1000, 0, 0, 1000), "vdda")
+        top.freeze()
+        joined = circuit_pb2.Instance(
+            name="X1",
+            module="child",
+            connections=[circuit_pb2.Connection(port="vdd", net="vdda")],
+        )
+        package = circuit_pb2.Package(
+            top="t",
+            modules=[
+                circuit_pb2.Module(
+                    name="t", netlist=circuit_pb2.Netlist(instances=[joined])
+                ),
+                circuit_pb2.Module(name="child", netlist=circuit_pb2.Netlist()),
+            ],
+        )
+        found = high_voltage_wells.wells(top, package, "nwell")
+        self.assertEqual(
+            [(len(w.rects), w.net) for w in found], [(2, "vdda"), (1, "X1/body")]
+        )
 
     def test_every_well_that_the_check_counts(self) -> None:
         """Each well, of touching shapes one, tied by a tap or not, so that

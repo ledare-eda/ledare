@@ -242,6 +242,18 @@ def _place_two(layout: Layout) -> None:
         layout.pin(net, "m4", Rect(box.x0, y - half, box.x1, y + half))
 
 
+# An n-well beside the inverter, far to the right of its rows, which no tap
+# of the inverter's ties.
+_UNTIED_WELL = Rect(50_000, 0, 52_000, 2_000)
+
+
+@layout(schematic=inverter)
+def untied_well_inverter_layout(p: units_pb2.Length, layout: Layout) -> None:
+    """The inverter's picture and `_UNTIED_WELL`, on no net."""
+    inverter_case.draw_inverter(layout)
+    layout.add("nwell", _UNTIED_WELL)
+
+
 def _two_layout() -> LayoutGenerator[units_pb2.Length]:
     """A layout generator of `two`, a new one, with a cache of its own."""
 
@@ -891,6 +903,59 @@ class FinishTest(unittest.TestCase):
         self.assertEqual([d.mosfet for d in cell.dummies], layout.dummies)
         inverter_case.draw_inverter(self.layout)
         self.assertFalse(self.layout.finish().dummies)
+
+    def test_each_n_well_carries_the_net_of_its_taps(self) -> None:
+        """`finish` gives each n-well the net of the taps in it, as its check
+        of shorts through a well ties them (`connectivity.well_nets`): the
+        inverter's PMOS's well, which vdd's tap ties, in the cell and its
+        library alike."""
+        inverter_case.draw_inverter(self.layout)
+        cell = self.layout.finish()
+        wells = [s for s in cell.shapes if s.layer == "nwell"]
+        self.assertTrue(wells)
+        self.assertEqual({s.net for s in wells}, {"vdd"})
+        (top,) = cell.library("gf180mcuD").cells
+        self.assertEqual(
+            {s.net for s in top.geometry.shapes if s.layer == "nwell"}, {"vdd"}
+        )
+
+    def test_a_well_that_no_tap_ties_carries_no_net(self) -> None:
+        """An n-well that no tap ties carries no net after `finish`, though
+        its drawing named vdd's, so that no net stands in for its missing
+        tap; the inverter's own well keeps vdd's, which its tap ties."""
+        inverter_case.draw_inverter(self.layout)
+        self.layout.add("nwell", _UNTIED_WELL, "vdd")
+        cell = self.layout.finish()
+        self.assertEqual(
+            {
+                (s.rect == _UNTIED_WELL, s.net)
+                for s in cell.shapes
+                if s.layer == "nwell"
+            },
+            {(False, "vdd"), (True, "")},
+        )
+
+    def test_a_placed_blocks_well_that_only_the_cell_ties_is_refused(self) -> None:
+        """A placed block's n-well carries the net of the taps that its own
+        layout draws, as its cell is data that no parent changes: `finish`
+        refuses a cell whose own n-tap alone ties one, here X2's well that
+        no tap of the inverter's ties, which would reach the checks on no
+        net."""
+        # X2 2 um wide, so that its cell is the only one of the inverter at
+        # its parameters.
+        layout = _two(units.um(2), self.pdk, second=untied_well_inverter_layout)
+        _place_two(layout)
+        (x2,) = [i for i in layout.cell.instances if i.name == "X2"]
+        well = x2.transform.rect(_UNTIED_WELL)
+        tap = Rect(well.x0 + 500, well.y0 + 500, well.x0 + 1000, well.y0 + 1000)
+        layout.add("tap", tap, "vdd")
+        layout.add("nplus", tap.grown(200))
+        with self.assertRaisesRegex(
+            LayoutError,
+            r"X2's n-well at .* is tied to vdd by taps outside its block alone: a "
+            r"placed block ties its n-wells with taps of its own",
+        ):
+            layout.finish()
 
     def test_the_abutting_edges_are_recorded_in_the_cell(self) -> None:
         """The edges where the block states that its cell abuts

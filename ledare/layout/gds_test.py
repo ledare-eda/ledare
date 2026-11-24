@@ -61,7 +61,8 @@ def _child() -> Cell:
     cell.add("m1", Rect(700, 400, 900, 600), "mid")
     cell.add("m1", Rect(0, 400, 600, 600), "mid")
     cell.add("poly", Rect(100, -300, 250, 500), "g")
-    cell.add("nwell", Rect(-505, -500, 1500, 705))
+    # On the net of its taps, as `Layout.finish` gives an n-well its net.
+    cell.add("nwell", Rect(-505, -500, 1500, 705), "w")
     cell.pin("a", "m1", Rect(0, 0, 145, 200))
     cell.freeze()
     return cell
@@ -164,9 +165,10 @@ class WriteTest(unittest.TestCase):
 
     def test_a_label_for_each_net(self) -> None:
         """On the net's lowest-left shape on its lowest metal, marked as a
-        net's, not a pin's; nets only on other layers (poly) have none, and
-        nor do the nets of pins, which their pins' labels name: two labels
-        on pieces of a net that aren't connected would join them in LVS."""
+        net's, not a pin's; nets only on other layers (poly, a well's) have
+        none, so a well's net reaches no label, and nor do the nets of pins,
+        which their pins' labels name: two labels on pieces of a net that
+        aren't connected would join them in LVS."""
         labels = {
             name: sorted(
                 (label.text, label.layer, label.texttype, *label.origin)

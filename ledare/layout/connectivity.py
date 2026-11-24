@@ -7,7 +7,8 @@ opens (a net in pieces) in milliseconds, with the nets' names and where they
 are, before DRC and LVS run. It knows nothing of devices: on diffusion, a
 shape without a net is a transistor's channel, and connects nothing. Taps
 tie the n-well they are in, or the substrate, to their net, so each n-well
-and the substrate must have taps of one net.
+and the substrate must have taps of one net; `well_nets` gives each n-well
+the net of its taps, which `Layout.finish` puts on it.
 
 `floating` finds the floating conductors of a cell: the pieces of a net
 that reach no device's terminal and no pin of the cell, which connect
@@ -41,9 +42,17 @@ from ledare.layout.tech import Tech
 # Layers whose shapes without a net are transistor channels.
 _CHANNEL_LAYERS = ("diff",)
 
+# Ledare's n-well, the same on every PDK, which the n-taps in it tie to
+# their net: the well that `finish` gives that net (`well_nets`), and that
+# the checks that read a well's net, as the high-voltage wells', count.
+NWELL = "nwell"
+
+# The layer of the taps that tie a well or the substrate to their net.
+_TAP = "tap"
+
 # The layers that say which well or substrate a tap ties: the n-well, and
 # the implants of n-taps and p-taps.
-_WELL_LAYERS = ("nwell", "nplus", "pplus")
+_WELL_LAYERS = (NWELL, "nplus", "pplus")
 
 
 @dataclass(frozen=True)
@@ -169,26 +178,37 @@ def check(
     return problems + _ties(conductors, wells)
 
 
-def _ties(conductors: list[Shape], wells: Mapping[str, list[Rect]]) -> list[Problem]:
-    """Shorts through n-wells and the substrate: an n-tap ties the n-well it
-    is in to its net, and a p-tap outside n-wells the substrate (Ledare
-    draws no isolated p-wells), so taps of two nets in one of them short
-    the nets. `wells` are the shapes of `_WELL_LAYERS`, by layer."""
-    nwells = wells.get("nwell", [])
-    # Each n-well's region, by its first n-well.
+def _tied(
+    conductors: Iterable[Shape], wells: Mapping[str, list[Rect]]
+) -> tuple[list[Rect], list[int], dict[int, dict[str, Shape]]]:
+    """What ties each n-well and the substrate to a net: an n-tap ties the
+    n-well it is in to its net, and a p-tap outside n-wells the substrate
+    (Ledare draws no isolated p-wells). Of `conductors`, the taps;
+    `wells` are the shapes of `_WELL_LAYERS`, by layer. Gives the n-wells,
+    the region of touching n-wells that each is in, by the region's first
+    n-well, and the first tap of each net in each region, by the region's
+    first n-well, -1 for the substrate."""
+    nwells = wells.get(NWELL, [])
     region = [0] * len(nwells)
     for group in regions(nwells):
         for i in group:
             region[i] = group[0]
-    # The first tap of each net, by n-well (-1 for the substrate).
     taps: dict[int, dict[str, Shape]] = defaultdict(dict)
     for tap in conductors:
-        if tap.layer != "tap":
+        if tap.layer != _TAP:
             continue
         inside = [i for i, well in enumerate(nwells) if well.overlaps(tap.rect)]
         implant = "nplus" if inside else "pplus"
         if any(rect.overlaps(tap.rect) for rect in wells.get(implant, [])):
             taps[region[inside[0]] if inside else -1].setdefault(tap.net, tap)
+    return nwells, region, taps
+
+
+def _ties(conductors: list[Shape], wells: Mapping[str, list[Rect]]) -> list[Problem]:
+    """Shorts through n-wells and the substrate: taps of two nets in one of
+    them short the nets (`_tied`). `wells` are the shapes of
+    `_WELL_LAYERS`, by layer."""
+    nwells, _, taps = _tied(conductors, wells)
     problems = []
     for well, first in sorted(taps.items()):
         if len(first) > 1:
@@ -203,6 +223,27 @@ def _ties(conductors: list[Shape], wells: Mapping[str, list[Rect]]) -> list[Prob
                 )
             )
     return problems
+
+
+def well_nets(shapes: Iterable[Shape]) -> dict[Rect, str]:
+    """The net of each n-well of `shapes`, by its rectangle, which `finish`
+    gives it: that of the n-taps in its region, the n-wells that touch it in
+    turn, as `check` ties them (`_tied`). None where no tap ties it, or
+    where taps of two nets do, which `check` finds a short."""
+    wells: dict[str, list[Rect]] = defaultdict(list)
+    taps: list[Shape] = []
+    for shape in shapes:
+        if shape.layer in _WELL_LAYERS:
+            wells[shape.layer].append(shape.rect)
+        elif shape.layer == _TAP and shape.net:
+            taps.append(shape)
+    nwells, region, tied = _tied(taps, wells)
+    found: dict[Rect, str] = {}
+    for i, rect in enumerate(nwells):
+        nets = tied.get(region[i], {})
+        if len(nets) == 1:
+            found[rect] = next(iter(nets))
+    return found
 
 
 @dataclass(frozen=True)

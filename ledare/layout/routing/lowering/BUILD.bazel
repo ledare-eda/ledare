@@ -2028,7 +2028,6 @@ rust_library(
     visibility = ["//visibility:private"],
     deps = [
         ":exact_rust",
-        ":graph_rows_rust",
         ":keep_off_rust",
         ":metric_rust",
         ":open_orders_rust",
@@ -2047,8 +2046,9 @@ rust_library(
     ],
 )
 
-# The fills of an access's joins and notches, of pads on a run and of the
-# native ends, at the layer's least width and a grid step narrower, and the
+# The fills of an access's joins and notches, of the native ends and of two
+# shapes of one conductor, two pads on a run where its wire leaves their gap
+# open among them, at the layer's least width and a grid step narrower, and the
 # refusals of a width past 64 bits and of an access's window that its bar no
 # longer covers. Built in OR-Tools' configuration alone, which
 # `realization_rust_test` runs there.

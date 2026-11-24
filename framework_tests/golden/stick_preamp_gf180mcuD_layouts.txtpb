@@ -15,14 +15,14 @@
 entries {
   name: "preamp gf180mcuD"
   drawn {
-    sha256: "6532f4d5687a4127350766d65fc861717e556bdb6f8e2ed0248b0e4c60771b20"
-    shapes: 1426
+    sha256: "e1ab121f639ec66e63d6d16bb56a58a43e814bd2d4ce4fc9f151f23f189f20c6"
+    shapes: 1420
     pins: 9
     cells: 1
     bbox { x0: -11.25 y0: -0.16 x1: 11.25 y1: 26.655 }
     description_sha256: "80bf6364839dc24043bc53a4d1217f8d322d48167ffce94ad3e7258d1f9931ce"
     pins_sha256: "72fa5b631baa6c22e157aba8bd6ec3b96ae694854dd232d5c80b36bd22b89e97"
-    shapes_sha256: "2f62a6418558a83e6990b097f7e5efa380c85a78857c2732c70c8680bf409ed1"
+    shapes_sha256: "8c084d4187f5ccb23c79920e25f63fe044af59b4a2103eeeb632c512eeec360c"
     other_sha256: "44f914d8c5fe07ad2bcd7d6a45709ee31e1fdcb3f80a08dd6e32fbedf44a9cf7"
   }
 }

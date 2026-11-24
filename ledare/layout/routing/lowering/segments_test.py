@@ -11,7 +11,7 @@ from typing import cast
 
 from ledare.layout.cell import Shape
 from ledare.layout.devices import primitives
-from ledare.layout.geometry import Rect, union_area
+from ledare.layout.geometry import Rect, covered, union_area
 from ledare.layout.layout import (
     Layout,
     LayoutError,
@@ -168,14 +168,25 @@ class SegmentsTest(unittest.TestCase):
                             ),
                         }
                         drawn = apply_lowering(layout, graph, pins)
-                        fills = [
-                            s
-                            for owner, s in drawn.shapes
-                            if owner.startswith("$pad_join:") and s.layer == "m2"
-                        ]
-                        self.assertEqual(len(fills), int(close))
+                        m2 = [(o, s.rect) for o, s in drawn.shapes if s.layer == "m2"]
+                        fills = [r for o, r in m2 if o.startswith("$pad_join:")]
+                        (a,) = (r for o, r in m2 if o == "va")
+                        (b,) = (r for o, r in m2 if o == "vb")
+                        (wire,) = (r for o, r in m2 if o == "bridge")
+                        # Within the spacing, the pads' gap is filled where
+                        # the wire, less tall than they are, leaves it open,
+                        # and not where the wire covers it (decisions/
+                        # routing.md, "The lowering fills the gap between
+                        # two shapes of one net ..."); either way the metal
+                        # closes it.
+                        strip = _facing(a, b, direction == "right")
+                        self.assertEqual(
+                            len(fills), int(close and not covered(strip, [wire]))
+                        )
+                        if close:
+                            self.assertTrue(covered(strip, [wire, *fills]))
                         if fills:
-                            rect = fills[0].rect
+                            rect = fills[0]
                             self.assertEqual(
                                 (rect.width, rect.height),
                                 (gap, upper.height)
@@ -222,10 +233,12 @@ class SegmentsTest(unittest.TestCase):
     def test_vias_that_a_run_joins_merge_without_a_notch_or_a_neck(self) -> None:
         # The run's vias held so that their m2 pads overlap, touch, nearly
         # touch or stand a spacing apart: within the spacing, the lowering
-        # fills the gap across the smaller pad, so that the metal is one
-        # conductor at least that wide all along, with no notch beside the
-        # wire, which is narrower than the pads on sky130A along a track
-        # and on both PDKs along a column.
+        # fills the gap across the smaller pad where the wire leaves it
+        # open, so that the metal is one conductor at least that wide all
+        # along, with no notch beside the wire, which is narrower than the
+        # pads on sky130A along a track and on both PDKs along a column; on
+        # gf180mcuD along a track, the wire is as tall as the pads and
+        # covers their gap, which takes no fill.
         for name, direction in product(("sky130A", "gf180mcuD"), ("right", "up")):
             tech = Tech(pdks.load(name))
             space = tech.space("m2")
@@ -238,7 +251,11 @@ class SegmentsTest(unittest.TestCase):
                     horizontal = direction == "right"
                     self.assertEqual(b.x0 - a.x1 if horizontal else b.y0 - a.y1, gap)
                     fills = [o for o, _ in m2 if o.startswith("$pad_join:")]
-                    self.assertEqual(len(fills), int(0 < gap < space))
+                    (wire,) = (r for o, r in m2 if o == "link")
+                    open_gap = 0 < gap < space and not covered(
+                        _facing(a, b, horizontal), [wire]
+                    )
+                    self.assertEqual(len(fills), int(open_gap))
                     rects = [r for _, r in m2]
                     self.assertGreaterEqual(union_area(rects), tech.area("m2"))
                     across = (
@@ -897,6 +914,14 @@ def _joined_vias(
         orders,
     )
     return tech, apply_lowering(layout, graph, pins, objects)
+
+
+def _facing(a: Rect, b: Rect, horizontal: bool) -> Rect:
+    """The gap between pads ``a`` and ``b``, ``b`` after ``a`` along x
+    (``horizontal``) or y, within their common extent across it."""
+    if horizontal:
+        return Rect(a.x1, max(a.y0, b.y0), b.x0, min(a.y1, b.y1))
+    return Rect(max(a.x0, b.x0), a.y1, min(a.x1, b.x1), b.y0)
 
 
 def _sections(

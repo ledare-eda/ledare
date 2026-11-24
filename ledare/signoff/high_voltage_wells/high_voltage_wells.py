@@ -8,9 +8,10 @@ in ledare/pdk/signoff.proto), which its sign-off file gives
 electromigration check's pool:
 
 - the cell's wells (`wells`): the touching shapes of the rule's layer, flat,
-  each a well, on the net of the taps in it (`connectivity`'s rule: an
-  n-tap ties the well that it is in to its net), as the cell names it
-  (`Nets`), and whether the marker's shapes cover it (`covered`);
+  each a well, on the net that its shapes carry, which `Layout.finish`
+  gives an n-well, the net of the taps in it (`connectivity.well_nets`),
+  as the cell names it (`Nets`), and whether the marker's shapes cover it
+  (`covered`);
 - each net's voltage at each DC state that the block's spec declares
   (`net_voltages`), and its highest over each activity's period
   (`net_peaks`), at the conditions of the supply that the rule states
@@ -50,6 +51,7 @@ from typing import Any
 import numpy as np
 
 from ledare.circuit import circuit_pb2, devices
+from ledare.layout import connectivity
 from ledare.layout.cell import Cell, Nets
 from ledare.layout.geometry import Rect, regions
 from ledare.layout.tech import Tech
@@ -72,15 +74,6 @@ from ledare.sim.tolerances import STATIC_RELTOL, TRANSIENT_RELTOL
 from ledare.spec.conditions import Condition
 from ledare.spec.spec import Spec, activities, dc_states
 
-# The layer of the taps that tie a well to their net, as connectivity.py
-# names it on every PDK.
-TAP = "tap"
-
-# Ledare's layer of wells, the same on every PDK (`Layer` in
-# ledare/pdk/pdk.proto), whose wells the check counts, whatever the PDK
-# answers: a cell without one has nothing at risk.
-WELL = "nwell"
-
 
 class HighVoltageWellsError(ValueError):
     """A cell or a use that the check can't hold to the rule."""
@@ -89,8 +82,8 @@ class HighVoltageWellsError(ValueError):
 @dataclass(frozen=True)
 class Well:
     """A well: the touching shapes of the rule's layer, flat, where they
-    are in the cell, and the net that the taps in it tie it to, as the cell
-    names it."""
+    are in the cell, and the net that the taps in it tie it to, which its
+    shapes carry, as the cell names it."""
 
     rects: tuple[Rect, ...]
     net: str
@@ -108,22 +101,19 @@ class Peak:
 def wells(cell: Cell, package: circuit_pb2.Package, layer: str) -> list[Well]:
     """The wells of `cell`, the layout of `package`'s top module, on
     `layer`: its touching shapes and its placed cells', flat, each on the
-    net of the taps in it, as the cell names it (`Nets`), in the order of
-    their first shape in `Cell.flat`. Raises HighVoltageWellsError for a
-    well that no tap ties, or that taps tie to two nets."""
+    net that its shapes carry, as the cell names it (`Nets`), which each
+    cell's `Layout.finish` gives its n-wells, the net of the taps in them
+    (`connectivity.well_nets`), in the order of their first shape in
+    `Cell.flat`. Raises HighVoltageWellsError for a well that no tap ties,
+    whose shapes carry no net, or that taps tie to two nets."""
     nets = Nets(cell, package)
-    flat = list(cell.flat())
-    rects = [shape.rect for _, shape in flat if shape.layer == layer]
-    taps = [
-        (shape.rect, nets.net(path, shape.net))
-        for path, shape in flat
-        if shape.layer == TAP and shape.net
-    ]
+    flat = [(path, shape) for path, shape in cell.flat() if shape.layer == layer]
+    rects = [shape.rect for _, shape in flat]
     found: list[Well] = []
     for group in regions(rects):
         shapes = tuple(rects[i] for i in group)
         tied = sorted(
-            {net for tap, net in taps if any(tap.overlaps(r) for r in shapes)}
+            {nets.net(flat[i][0], flat[i][1].net) for i in group if flat[i][1].net}
         )
         corner = Rect.bounding(shapes)
         where = f"({corner.x0 / 1000:g}, {corner.y0 / 1000:g}) um"
@@ -306,10 +296,20 @@ def at_scale(conditions: Sequence[Condition], scale: float) -> list[Condition]:
 
 
 def well_count(cell: Cell) -> int:
-    """How many n-wells `cell` has, flat: the touching shapes of `WELL`,
-    tied by a tap or not, so that a well that no tap ties is the check's to
-    find (`wells`), not a cell without a well."""
-    return len(regions([shape.rect for _, shape in cell.flat() if shape.layer == WELL]))
+    """How many n-wells `cell` has, flat: the touching shapes of Ledare's
+    n-well, the same on every PDK, whatever the PDK answers, which
+    `Layout.finish` gives the net of its taps (`connectivity.NWELL`), tied
+    by a tap or not, so that a well that no tap ties is the check's to find
+    (`wells`), not a cell without a well, which has nothing at risk."""
+    return len(
+        regions(
+            [
+                shape.rect
+                for _, shape in cell.flat()
+                if shape.layer == connectivity.NWELL
+            ]
+        )
+    )
 
 
 def measure_target(

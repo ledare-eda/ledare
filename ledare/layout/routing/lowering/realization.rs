@@ -15,7 +15,6 @@ use std::collections::BTreeSet;
 
 use exact::Ordered;
 use geometry::{Rect, covered};
-use graph_rows::Track;
 use graph_rust_proto::ledare::routing as graph;
 use graph_rust_proto::ledare::routing::__buffa::oneof::node::Kind;
 use graph_rust_proto::ledare::routing::boundary::Side;
@@ -91,9 +90,9 @@ impl One {
 
 /// What the fills read of a lowering (`filled`'s arguments): its request,
 /// rules and graph, each node by name and its alias, the pins' terminals,
-/// the pads at each node, the straight runs, the landings' tracks, the
-/// wires that continue a rail, the shapes drawn before the routing with the
-/// joints of each, and the solve's coordinates.
+/// the pads at each node, the straight runs, the wires that continue a
+/// rail, the shapes drawn before the routing with the joints of each, and
+/// the solve's coordinates.
 pub struct Given<'a> {
     pub request: &'a Request,
     pub tech: &'a Tech,
@@ -103,7 +102,6 @@ pub struct Given<'a> {
     pub terminals: &'a Ordered<String, Shape>,
     pub caps: &'a Ordered<String, Vec<Shape>>,
     pub runs: &'a [Vec<Segment>],
-    pub tracks: &'a Ordered<String, Track>,
     pub continued: &'a Ordered<String, String>,
     pub base_shapes: &'a [Shape],
     pub joints: &'a [BTreeSet<String>],
@@ -145,13 +143,14 @@ impl Given<'_> {
 /// `footprints`, as the solve placed them, with the fills of the small
 /// same-net notches that the drawing leaves appended (`filled`): between an
 /// access's pad and its native bar or other native metal of its net,
-/// between two via pads on one run, between a run's pad and the native
-/// metal that holds its pin, and between two shapes of one net that the
-/// proof takes as one conductor, a routed one and one drawn before the
-/// routing among them, each joining its joints, as the proof reads them. No
-/// fill is narrower across its gap than the layer's least width: where one
-/// would be, the gap stays open, which the proof lacks. Gives what the
-/// proof takes as one conductor, with the fills.
+/// between a run's pad and the native metal that holds its pin, and between
+/// two shapes of one net that the proof takes as one conductor, a routed
+/// one and one drawn before the routing among them, two via pads that one
+/// run joins too, each joining its joints, as the proof reads them, where
+/// the net's metal leaves their gap open. No fill is narrower across its
+/// gap than the layer's least width: where one would be, the gap stays
+/// open, which the proof lacks. Gives what the proof takes as one
+/// conductor, with the fills.
 pub fn filled(given: &Given<'_>, footprints: &mut Vec<Footprint>) -> Result<One, Error> {
     // A narrow escape can leave two sub-spacing notches between a wide
     // native bar and its via pad: close only that selected, connected
@@ -163,16 +162,16 @@ pub fn filled(given: &Given<'_>, footprints: &mut Vec<Footprint>) -> Result<One,
         let notches = native_notches(given, access, footprints)?;
         footprints.extend(notches);
     }
-    // The same notch between two via pads on one straight run: only their
-    // facing gap, within their common extent across.
-    pad_joins(given, footprints)?;
     // And between a via pad on a run that leaves a native pin and the native
     // metal of the pin's net that holds the pin, the run's start.
     let ends = native_ends(given, footprints)?;
     footprints.extend(ends);
     // And between any two shapes of one net that the proof takes as one
     // conductor, and so doesn't hold apart, where they face each other
-    // across a gap under the space that the net's metal leaves open.
+    // across a gap under the space that the net's metal leaves open: two
+    // via pads side by side on one straight run among them, which the run
+    // joins (graph_footprints.rs's `joins`), where its wire is less tall
+    // than they are.
     let mut sources: Ordered<String, String> = Ordered::new();
     for n in &given.graph.nodes {
         if let Some(Kind::Pin(pin)) = &n.kind {
@@ -420,104 +419,6 @@ fn held_pins(given: &Given<'_>, shape: &Shape) -> BTreeSet<String> {
         })
         .map(|(pin, _)| given.alias_of(pin).to_string())
         .collect()
-}
-
-/// `footprints` with the fill between two via pads side by side on one
-/// straight run appended, where they face each other across a gap under the
-/// space within a common extent across the run of the layer's least width.
-fn pad_joins(given: &Given<'_>, footprints: &mut Vec<Footprint>) -> Result<(), Error> {
-    let tech = given.tech;
-    for run in given.runs {
-        let first = &run[0];
-        let mut joints: BTreeSet<&str> = run
-            .iter()
-            .flat_map(|s| [s.start.as_str(), s.end.as_str()])
-            .map(|n| given.alias_of(n))
-            .collect();
-        for (n, track) in given.tracks.iter() {
-            if track.run.as_deref() == Some(run.as_slice()) {
-                joints.insert(given.alias_of(n));
-            }
-        }
-        let mut pads: Vec<(usize, Rect)> = footprints
-            .iter()
-            .enumerate()
-            .filter(|(_, f)| {
-                given.is_via(&f.owner)
-                    && f.layer == first.layer
-                    && joints.contains(given.alias_of(&f.owner))
-            })
-            .map(|(i, f)| Ok((i, given.at(f)?.rect)))
-            .collect::<Result<_, Error>>()?;
-        let along_x = horizontal(first);
-        // Along the run, two at one centre by their own rectangles, never
-        // their owners' names.
-        pads.sort_by_key(|(_, r)| {
-            (
-                if along_x { r.cx() } else { r.cy() },
-                r.x0,
-                r.y0,
-                r.x1,
-                r.y1,
-            )
-        });
-        let mut found: Vec<Footprint> = Vec::new();
-        for (i, pair) in pads.windows(2).enumerate() {
-            let [(a, ar), (b, br)] = [pair[0], pair[1]];
-            let gap = if along_x {
-                i128::from(br.x0) - i128::from(ar.x1)
-            } else {
-                i128::from(br.y0) - i128::from(ar.y1)
-            };
-            let what = |f: &Footprint, r: &Rect| {
-                format!(
-                    "the fills of run {}: {}'s {} pad {r}",
-                    first.name, f.owner, f.layer
-                )
-            };
-            let space = tech
-                .space(&first.layer, None)?
-                .max(placing::wide_space(
-                    tech,
-                    &first.layer,
-                    placing::narrowest(&ar),
-                    &what(&footprints[a], &ar),
-                )?)
-                .max(placing::wide_space(
-                    tech,
-                    &first.layer,
-                    placing::narrowest(&br),
-                    &what(&footprints[b], &br),
-                )?);
-            if !(1..i128::from(space)).contains(&gap) {
-                continue;
-            }
-            let (lo, hi) = if along_x {
-                (ar.y0.max(br.y0), ar.y1.min(br.y1))
-            } else {
-                (ar.x0.max(br.x0), ar.x1.min(br.x1))
-            };
-            if i128::from(hi) - i128::from(lo) < i128::from(tech.width(&first.layer)?) {
-                // A fill as narrow would be a width violation: the notch
-                // stays open, which the proof lacks.
-                continue;
-            }
-            let (mut fill, _) = between(
-                &footprints[a],
-                &footprints[b],
-                &ar,
-                &br,
-                if along_x { Axis::X } else { Axis::Y },
-            );
-            fill.owner = format!("$pad_join:{}:{i}", first.name);
-            found.push(fill);
-        }
-        // Appended once the run's pairs are read, which draws as appending
-        // each as it is made would: no later pair of this run reads them,
-        // as the fills are no via's.
-        footprints.extend(found);
-    }
-    Ok(())
 }
 
 /// The axis along which two shapes face each other across their gap.

@@ -51,8 +51,10 @@ class CellError(ValueError):
 
 @dataclass(frozen=True)
 class Shape:
-    """A rectangle on a layer, part of `net` ("" for wells, implants and
-    markers, and for diffusion under a gate); in a cell that flattened a
+    """A rectangle on a layer, part of `net` ("" for implants and markers,
+    for diffusion under a gate, and for a well until `Layout.finish` gives an
+    n-well the net of its taps, `connectivity.well_nets`, as the cell names
+    it, which joins nothing); in a cell that flattened a
     subcell of its block's stick diagram, the path of the subcell whose own
     drawing drew it (`scope`, cell.proto's `Shape.scope`), "" for the cell's
     own, which the readers of a statement or a record of a drawing take its

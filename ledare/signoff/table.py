@@ -701,8 +701,8 @@ def _opted_out(name: str, check: str, listed: Listed, unchecked: str) -> Line:
 
 
 # Ledare's layer of wells, the same on every PDK, which the high-voltage
-# wells' check counts (signoff/high_voltage_wells/high_voltage_wells.py's
-# `WELL`).
+# wells' check counts (layout/connectivity.py's `NWELL`), named here as the
+# table's line names it, without the cells' library that holds it.
 _WELL = "nwell"
 
 
