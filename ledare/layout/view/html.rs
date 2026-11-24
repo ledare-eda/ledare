@@ -107,7 +107,9 @@ pub fn fragment(json: &str, id: &str, options: &Options) -> String {
          #{id}>.layers label{{display:flex;gap:4px;align-items:center;\
          white-space:nowrap;cursor:pointer}}\
          #{id}>.layers .swatch{{display:inline-block;width:10px;height:10px;\
-         border:1px solid}}"
+         border:1px solid}}\
+         #{id}>.layers>.group{{font-weight:600;padding-top:4px}}\
+         #{id}>.layers>.member{{padding-left:12px}}"
     );
     format!(
         "<div id=\"{id}\" class=\"gds-view\">\

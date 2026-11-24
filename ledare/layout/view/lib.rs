@@ -5,18 +5,24 @@
 //! and loads nothing, so that it opens from `bazel-bin` in a browser and
 //! shows inline in a T3 Code reply.
 //!
-//! [`data`] decides what the page shows, [`json`] writes it as the script
+//! [`lyp`] reads KLayout's layer properties, the PDK's look, [`data`]
+//! decides what the page shows, [`json`] writes it as the script
 //! reads it, and [`html`] writes the fragment and the page; the script,
 //! gds_view.js, draws what the data says.
 
 pub mod data;
 pub mod html;
 pub mod json;
+pub mod lyp;
 
 #[cfg(test)]
 mod tests;
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
+
+use buffa::Message;
+use pdk_rust_proto::ledare::{GdsLayer, Pdk};
 
 /// What `gds_view` is asked: the GDS file to read, the file to write, and
 /// how.
@@ -24,6 +30,15 @@ use std::path::{Path, PathBuf};
 pub struct Arguments {
     pub input: PathBuf,
     pub output: PathBuf,
+    /// The `.lyp` file that gives the layers' look, where one is named.
+    pub layer_properties: Option<PathBuf>,
+    /// The PDK's descriptor, in binary, whose fill's marks start hidden and
+    /// pin layers shown, as the render shows them, where one is named.
+    pub pdk_descriptor: Option<PathBuf>,
+    /// The PDK's root, under which the descriptor names its `.lyp`
+    /// (`klayout_layer_properties`), which the view then shows its layers
+    /// by, as the render does, where no `--layer-properties` is given.
+    pub pdk_root: Option<PathBuf>,
     /// Whether to write the view alone, without a page around it.
     pub fragment: bool,
     pub options: html::Options,
@@ -31,7 +46,8 @@ pub struct Arguments {
 
 /// The usage that `gds_view` prints where its arguments don't read.
 pub const USAGE: &str = "usage: gds_view <file.gds> --output=<page.html> \
-     [--fragment] [--id=<id>] [--height=<px>] [--style=klayout]";
+     [--layer-properties=<file.lyp>] [--pdk-descriptor=<pdk.binpb> [--pdk-root=<dir>]] [--fragment] [--id=<id>] [--height=<px>] \
+     [--style=klayout]";
 
 /// The height of a view in CSS pixels where `--height` doesn't give one.
 pub const DEFAULT_HEIGHT: u32 = 600;
@@ -46,6 +62,9 @@ pub const DEFAULT_HEIGHT: u32 = 600;
 pub fn parse(arguments: impl IntoIterator<Item = String>) -> Result<Arguments, String> {
     let mut input = None;
     let mut output = None;
+    let mut layer_properties = None;
+    let mut pdk_descriptor = None;
+    let mut pdk_root = None;
     let mut fragment = false;
     let mut id = None;
     let mut height = DEFAULT_HEIGHT;
@@ -53,6 +72,12 @@ pub fn parse(arguments: impl IntoIterator<Item = String>) -> Result<Arguments, S
     for argument in arguments {
         if let Some(value) = argument.strip_prefix("--output=") {
             output = Some(PathBuf::from(value));
+        } else if let Some(value) = argument.strip_prefix("--layer-properties=") {
+            layer_properties = Some(PathBuf::from(value));
+        } else if let Some(value) = argument.strip_prefix("--pdk-descriptor=") {
+            pdk_descriptor = Some(PathBuf::from(value));
+        } else if let Some(value) = argument.strip_prefix("--pdk-root=") {
+            pdk_root = Some(PathBuf::from(value));
         } else if argument == "--fragment" {
             fragment = true;
         } else if let Some(value) = argument.strip_prefix("--id=") {
@@ -89,31 +114,93 @@ pub fn parse(arguments: impl IntoIterator<Item = String>) -> Result<Arguments, S
     Ok(Arguments {
         input,
         output,
+        layer_properties,
+        pdk_descriptor,
+        pdk_root,
         fragment,
         options: html::Options { id, height, style },
     })
 }
 
-/// The view of the GDS file that `bytes` hold, named `path`: a page, or with
+/// The PDK's look beyond its `.lyp`, as the render shows a block's layout:
+/// the layers of its pins, shown, and of its fill's marks, which cover a
+/// block's whole box, hidden.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct PdkLayers {
+    pub pins: BTreeSet<(i32, i32)>,
+    pub fill_marks: BTreeSet<(i32, i32)>,
+    /// The PDK's `.lyp`, under its root, as the descriptor names it.
+    pub layer_properties: String,
+}
+
+impl PdkLayers {
+    /// The layers that a PDK's descriptor, in binary, names.
+    ///
+    /// # Errors
+    ///
+    /// Where the bytes aren't a descriptor.
+    pub fn read(bytes: &[u8]) -> Result<Self, String> {
+        let pdk =
+            Pdk::decode_from_slice(bytes).map_err(|error| format!("PDK descriptor: {error:?}"))?;
+        let key = |gds: &GdsLayer| (gds.layer, gds.datatype);
+        Ok(Self {
+            pins: pdk
+                .layout
+                .layers
+                .iter()
+                .filter_map(|layer| layer.pin.as_option().map(key))
+                .collect(),
+            fill_marks: pdk
+                .verification
+                .fill
+                .marks
+                .iter()
+                .filter_map(|mark| mark.gds.as_option().map(key))
+                .collect(),
+            layer_properties: pdk.klayout_layer_properties.clone(),
+        })
+    }
+}
+
+/// The view of the GDS file that `bytes` hold, named `path`, its layers as
+/// the `.lyp` text `layer_properties` shows them where it is given, and as
+/// the render shows a PDK's where `pdk` is given: a page, or with
 /// `fragment` the view alone.
 ///
 /// # Errors
 ///
-/// Where the bytes aren't a GDS file, or its hierarchy can't be drawn
-/// through ([`data::data`]).
+/// Where the bytes aren't a GDS file, the text isn't KLayout's layer
+/// properties, or the hierarchy can't be drawn through ([`data::data`]).
 pub fn view(
     bytes: &[u8],
     path: &Path,
+    layer_properties: Option<&str>,
+    pdk: Option<&PdkLayers>,
     fragment: bool,
     options: &html::Options,
 ) -> Result<String, String> {
     let library = gds::read(bytes).map_err(|error| error.to_string())?;
-    let data = data::data(&library).map_err(|error| error.to_string())?;
+    let properties = layer_properties
+        .map(lyp::read)
+        .transpose()
+        .map_err(|error| format!("layer properties: {error}"))?;
+    let mut data = data::data(&library, properties.as_ref()).map_err(|error| error.to_string())?;
+    if let Some(pdk) = pdk {
+        data::show(&mut data, &pdk.pins, &pdk.fill_marks);
+    }
     let id = options.id.clone().unwrap_or_else(|| {
         let height = options.height.to_le_bytes();
+        // The look too: one file shown by two .lyp files is two views.
+        let look = format!("{pdk:?}");
         html::default_id(
             path,
-            &html::digest(&[bytes, &height, options.style.as_bytes()]),
+            &html::digest(&[
+                bytes,
+                &height,
+                options.style.as_bytes(),
+                layer_properties.unwrap_or("").as_bytes(),
+                look.as_bytes(),
+            ]),
         )
     });
     let view = html::fragment(&json::json(&data, &options.style), &id, options);

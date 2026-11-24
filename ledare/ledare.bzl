@@ -4220,13 +4220,28 @@ def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, u
     )
 
     # A page that shows the filled GDS, to pan and zoom in a browser or a
-    # T3 Code reply (ledare/layout/view). Built only on request, as the
-    # render is.
+    # T3 Code reply, in the look of the PDK's KLayout layer properties, the
+    # .lyp that its descriptor names under its root (the PDK_ROOT among its
+    # KLayout files), its pin layers shown and its fill's marks hidden, as
+    # the render shows it (ledare/layout/view). Built only on request, as
+    # the render is.
+    layer_files = "//ledare/pdk:%s_klayout_layer_files" % pdk
     native.genrule(
         name = name + "_gds_view",
-        srcs = [gds],
+        srcs = [
+            gds,
+            layer_files,
+            "//ledare/pdk:%s_descriptor_binpb" % pdk,
+        ],
         outs = [name + "_gds_view.html"],
-        cmd = "$(execpath //ledare/layout/view:gds_view) $< --output=$@",
+        cmd = " ".join([
+            "root=; for file in $(execpaths %s); do case $$file in */PDK_ROOT) root=$$(dirname $$file);; esac; done;" % layer_files,
+            "test -n \"$$root\" || { echo 'no PDK_ROOT among %s' >&2; exit 1; };" % layer_files,
+            "$(execpath //ledare/layout/view:gds_view) $(execpath %s)" % gds,
+            "--pdk-descriptor=$(execpath //ledare/pdk:%s_descriptor_binpb)" % pdk,
+            "--pdk-root=$$root",
+            "--output=$@",
+        ]),
         tools = ["//ledare/layout/view:gds_view"],
         tags = ["manual"],
         visibility = private,
