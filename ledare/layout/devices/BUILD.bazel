@@ -115,6 +115,34 @@ rust_test(
     deps = ["@crates//:buffa"],
 )
 
+# The strips of a PDK's resistors and the plates of its MIM capacitors
+# among a cell's shapes, of passive_shapes.py, which the fill's exclusion,
+# the electromigration check and the matching test read
+# (proposals/layout_in_rust.md, step 3): functions of the shapes and the
+# layout rules' layers.
+rust_library(
+    name = "passive_shapes_rust",
+    srcs = [
+        "passive_shapes.rs",
+        "passive_shapes_tests.rs",
+    ],
+    crate_name = "passive_shapes",
+    crate_root = "passive_shapes.rs",
+    deps = ["//ledare/layout:geometry_rust"],
+)
+
+# Each strip and plate, and each refusal in its words, of passive_shapes.py's
+# Python on gf180mcuD's layers; passive_shapes_test.py tests the calls from
+# Python.
+rust_test(
+    name = "passive_shapes_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":passive_shapes_rust",
+)
+
 # What the modules' tests and their callers' can't reach: Python's
 # divisions, words and orders, and the drawing's steps, on each PDK's
 # descriptor, the tap rows' cuts and the matched groups' contacts among

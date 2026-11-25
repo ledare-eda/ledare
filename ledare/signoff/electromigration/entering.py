@@ -722,7 +722,9 @@ def entering(
     return inlets(cell, package, tech).entering(measured)
 
 
-def _strips(shapes: Sequence[Shape], tech: Tech) -> list[tuple[int, int, int]]:
+def _strips(
+    shapes: list[Shape] | tuple[Shape, ...], tech: Tech
+) -> list[tuple[int, int, int]]:
     """Each resistor strip of `shapes`, the PDK's resistor cells' bodies,
     as ledare/layout/passive_shapes.py recognises them: the indices of a
     head at each of its ends, the lower first, and of its body. Raises

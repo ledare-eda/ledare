@@ -88,7 +88,9 @@ def written_problem(statement: FillExclusion) -> str:
     return ""
 
 
-def bottom_plates(shapes: Sequence[Shape], rules: pdk_pb2.LayoutRules) -> list[Rect]:
+def bottom_plates(
+    shapes: list[Shape] | tuple[Shape, ...], rules: pdk_pb2.LayoutRules
+) -> list[Rect]:
     """The bottom plate of each MIM capacitor among `shapes`, by the
     capacitor layouts of `rules`: each shape of a capacitor layout's bottom
     plate layer, of a net, that encloses a top plate (`passive_shapes`),

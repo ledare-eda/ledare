@@ -80,10 +80,12 @@ shapes' own objects, as a str's identity is no one's to keep, as
 circuit as drawn, its cells' dummies added and its turned capacitors swapped
 (`dummies`), which takes circuit_pb2's messages exactly, each only as protobuf's
 serializer writes it: one whose bytes don't decode and encode back to themselves
-is refused, and the devices turned a quarter (`turned`), whose swap `dummies`
-uses. Then the placed blocks' matched groups (the crate `placed_gates`), whose
-walk reads Python's cells and the schematic's blocks through a trait, each when
-the Python read it, as `Layout.state`'s check reads statements
+is refused, the devices turned a quarter (`turned`), whose swap `dummies` uses,
+and the passives' strips and plates (`passive_shapes`), which take exactly a
+list or a tuple of shapes, read whole, and the rules' message as `dummies` takes
+its own. Then the placed blocks' matched groups (the crate `placed_gates`),
+whose walk reads Python's cells and the schematic's blocks through a trait, each
+when the Python read it, as `Layout.state`'s check reads statements
 (`statements::Given`), until `Cell` moves to Rust. Then the fill's exclusion
 (the crate `fill_exclusion`, `unexcluded`, `over_reserved`, `open_over_blocks`,
 `bridges`, `crowded` and `reaching_fill`), given what it reads of the cell, its

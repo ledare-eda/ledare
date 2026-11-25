@@ -102,7 +102,9 @@ class Face:
     rect: Rect
 
 
-def plates(shapes: Sequence[Shape], tech: Tech) -> list[tuple[Face, Face]]:
+def plates(
+    shapes: list[Shape] | tuple[Shape, ...], tech: Tech
+) -> list[tuple[Face, Face]]:
     """Where the current of each MIM capacitor of `shapes` enters its
     plates (`Face`), a top plate's and its bottom plate's, as
     ledare/layout/passive_shapes.py recognises them: each top plate,
