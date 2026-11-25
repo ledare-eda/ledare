@@ -15473,7 +15473,7 @@ mod _core {
         // gdstk's limit, 199 vertices, the classic format's 200 points, its
         // first repeated.
         let most = if fractured.is_truthy()? { 199 } else { 0 };
-        let library = cell_rust_proto::ledare::Library::decode_from_slice(&library)
+        let library = ::cell_gds::read(&library)
             .map_err(|error| PyValueError::new_err(format!("the cells' Library: {error}")))?;
         let rules = cell_gds_reading::Layers {
             py,

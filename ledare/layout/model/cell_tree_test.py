@@ -1,0 +1,976 @@
+"""The crate `cell_tree`, through the test-only module `_cell_tree_testing`,
+against protobuf's parsing (`Library.FromString`), cell.py's `from_library`,
+`Cell.walk`, `Cell.flat` and geometry, and names.py's `flat_name`: on every
+cells file of testdata/, on seeded made libraries of every turn, mirror,
+name and record, at the ends of 64 bits and with every refusal, on the wire
+format's edges, and on seeded changes to the files' bytes. The tree's three
+differences, each of what no writer of protobuf writes
+(decisions/layout_library.md, the step-2 entry), are held to exactly the
+messages that hold one: buffa refuses a field of a known number in another
+wire type and a varint of ten bytes whose last holds bits past 64, which
+protobuf reads, and reads a tag of more than five bytes, which protobuf
+refuses."""
+
+from __future__ import annotations
+
+import random
+import sys
+import unittest
+from pathlib import Path
+from typing import Any
+
+from google.protobuf.descriptor import Descriptor, FieldDescriptor
+from google.protobuf.message import DecodeError, Message
+from python.runfiles import runfiles
+
+from ledare.circuit import circuit_pb2
+from ledare.layout import cell_pb2
+from ledare.layout.cell import Cell, CellError, from_library
+from ledare.layout.model import _cell_tree_testing
+from ledare.layout.names import flat_name
+
+Outcome = tuple[Any, ...]
+
+
+def _geometry(geometry: cell_pb2.Geometry) -> bytes:
+    """`geometry`, a cell's drawing and records as protobuf parsed them, as
+    protobuf writes it deterministically, its unknown fields left out,
+    which neither the tree nor cell.py reads: every field compared, where
+    cell.py's `_records` wrote back only what it kept (not a G13 line's
+    shape's source, among others)."""
+    copy = cell_pb2.Geometry()
+    copy.CopyFrom(geometry)
+    copy.DiscardUnknownFields()
+    return copy.SerializeToString(deterministic=True)
+
+
+def python(data: bytes, path: str) -> Outcome:
+    """What protobuf and cell.py make of `data`, the bytes of a `Library`,
+    as the module gives the tree's: `("refused", kind, words)` or `("made",
+    cells, walk, flat)`, each cell's geometry as protobuf parsed it
+    (`_geometry`, of the message of the cell's name, the last), and
+    each flat shape without its cell's place, which `Cell.flat` doesn't
+    give."""
+    try:
+        library = cell_pb2.Library.FromString(data)
+    except DecodeError as error:
+        return ("refused", "DecodeError", str(error))
+    try:
+        top = from_library(library)
+        # Each cell's message's geometry, of the last of its name, as
+        # `from_library` made each cell of the last; one drawn elsewhere's
+        # is empty.
+        messages = {message.name: message.geometry for message in library.cells}
+    except (CellError, ValueError, RecursionError) as error:
+        return ("refused", type(error).__name__, str(error))
+    places: dict[int, int] = {}
+    held: list[Cell] = []
+    walk = []
+    for at, cell in top.walk(path):
+        if id(cell) not in places:
+            places[id(cell)] = len(held)
+            held.append(cell)
+        walk.append((at, places[id(cell)]))
+    cells = []
+    for cell in held:
+        instances = [
+            (
+                instance.name,
+                places[id(instance.cell)],
+                (
+                    instance.transform.x,
+                    instance.transform.y,
+                    instance.transform.rotation,
+                    instance.transform.mirror,
+                ),
+            )
+            for instance in cell.instances
+        ]
+        shapes = [
+            (
+                shape.layer,
+                (shape.rect.x0, shape.rect.y0, shape.rect.x1, shape.rect.y1),
+                shape.net,
+                shape.source,
+                shape.relaxed_strip,
+                shape.scope,
+            )
+            for shape in cell.shapes
+        ]
+        pins = [
+            (
+                pin.net,
+                pin.layer,
+                (pin.rect.x0, pin.rect.y0, pin.rect.x1, pin.rect.y1),
+                pin.scope,
+            )
+            for pin in cell.pins
+        ]
+        cells.append(
+            (
+                cell.name,
+                instances,
+                shapes,
+                pins,
+                cell.external,
+                _geometry(messages[cell.name]),
+            )
+        )
+    flat: list[tuple[Any, ...]] = []
+    try:
+        for at, shape in top.flat():
+            rect = shape.rect
+            flat.append(
+                (
+                    at,
+                    shape.layer,
+                    (rect.x0, rect.y0, rect.x1, rect.y1),
+                    shape.net,
+                    shape.source,
+                    shape.relaxed_strip,
+                    shape.scope,
+                )
+            )
+    except OverflowError as error:
+        flat.append(("overflow", str(error)))
+    return ("made", cells, walk, flat)
+
+
+def tree(data: bytes, path: str) -> Outcome:
+    """The tree's of `data`, as `python` gives protobuf's and cell.py's."""
+    found = _cell_tree_testing.read(data, path)
+    if found[0] != "made":
+        return tuple(found)
+    _, cells, walk, flat = found
+    cells = [
+        (
+            name,
+            instances,
+            shapes,
+            pins,
+            external,
+            _geometry(cell_pb2.Geometry.FromString(geometry)),
+        )
+        for name, instances, shapes, pins, external, geometry in cells
+    ]
+    flat = [item if item[0] == "overflow" else (item[0], *item[2:]) for item in flat]
+    return ("made", cells, walk, flat)
+
+
+def _files() -> list[Path]:
+    """The cells files of testdata/, from the test's arguments."""
+    found = runfiles.Create()
+    assert found is not None
+    paths = [found.Rlocation(rlocation) for rlocation in sys.argv[1:]]
+    return [Path(path) for path in paths if path is not None]
+
+
+FILES: list[Path] = []
+
+
+class RealFilesTest(unittest.TestCase):
+    """Every cells file of testdata/, which layouts' actions wrote."""
+
+    def test_every_file_is_the_same_tree(self) -> None:
+        self.assertGreaterEqual(len(FILES), 18)
+        shapes = 0
+        for file in FILES:
+            data = file.read_bytes()
+            with self.subTest(file=file.name):
+                found = tree(data, "")
+                self.assertEqual(found[0], "made")
+                self.assertEqual(found, python(data, ""))
+                self.assertEqual(tree(data, "P/Q"), python(data, "P/Q"))
+                shapes += len(found[3])
+        # The comparison compares: the files hold shapes, placed ones too.
+        self.assertGreater(shapes, 5_000)
+
+    def test_a_placed_blocks_nets_are_named_as_the_flat_netlist_names_them(
+        self,
+    ) -> None:
+        named = 0
+        for file in FILES:
+            _, _, _, flat = _cell_tree_testing.read(file.read_bytes(), "")
+            for item in flat:
+                path, net = item[0], item[4]
+                self.assertEqual(
+                    _cell_tree_testing.flat_name(path, net), flat_name(path, net)
+                )
+                named += bool(path)
+        self.assertGreater(named, 1_000)
+        for path in ["", "X1", "X1/X3", "/", "a//b", "é/", "X1/"]:
+            for name in ["", "m", "M1.d"]:
+                self.assertEqual(
+                    _cell_tree_testing.flat_name(path, name), flat_name(path, name)
+                )
+
+
+# Names that cells and instances take: "" and one of a "/", which a path
+# holds as it is, and text past ASCII.
+_NAMES = ["", "a", "b", "c", "X1", "a/b", "é", "\U0001f600"]
+
+
+def _rect(rng: random.Random, edge: bool, empty: float) -> cell_pb2.Rect:
+    """A rectangle, empty with the chance `empty`, near the ends of 64 bits
+    where `edge`."""
+    if rng.random() < empty:
+        x = rng.randrange(-5, 5)
+        return cell_pb2.Rect(x0=x, y0=0, x1=x, y1=rng.randrange(0, 5))
+    if edge:
+        low = rng.choice([-(2**63), 2**63 - 2**20, -(2**62), 2**62])
+        x0 = low + rng.randrange(0, 2**10)
+        y0 = rng.choice([-(2**63), 0, 2**63 - 2**12]) + rng.randrange(0, 2**10)
+        return cell_pb2.Rect(
+            x0=x0,
+            y0=y0,
+            x1=x0 + rng.randrange(1, 2**10),
+            y1=y0 + rng.randrange(1, 2**10),
+        )
+    x0, y0 = rng.randrange(-100, 100), rng.randrange(-100, 100)
+    return cell_pb2.Rect(
+        x0=x0, y0=y0, x1=x0 + rng.randrange(1, 50), y1=y0 + rng.randrange(1, 50)
+    )
+
+
+def _fill(message: Message, rng: random.Random, depth: int, bad: float) -> None:
+    """`message`'s fields set at random, each of its own kind, to `depth`
+    levels: a rectangle empty with the chance `bad`, a rotation one of the
+    four but with that chance, an enum's value one that the schema doesn't
+    name with that chance."""
+    descriptor = message.DESCRIPTOR
+    assert descriptor is not None
+    if descriptor.full_name == "ledare.Rect":
+        message.CopyFrom(_rect(rng, rng.random() < 0.1, bad))
+        return
+    for field in descriptor.fields:
+        if rng.random() < 0.4:
+            continue
+        count = rng.randrange(0, 3) if field.is_repeated else 1
+        for _ in range(count):
+            _set(message, field, rng, depth, bad)
+
+
+def _set(
+    message: Message, field: FieldDescriptor, rng: random.Random, depth: int, bad: float
+) -> None:
+    holder: Any = getattr(message, field.name)
+    if field.type == FieldDescriptor.TYPE_MESSAGE:
+        if depth == 0:
+            return
+        inner = holder.add() if field.is_repeated else holder
+        _fill(inner, rng, depth - 1, bad)
+        if not field.is_repeated:
+            inner.SetInParent()
+        return
+    value: object
+    if field.type == FieldDescriptor.TYPE_ENUM:
+        values = [v.number for v in field.enum_type.values]
+        value = rng.randrange(5, 9) if rng.random() < bad else rng.choice(values)
+    elif field.type == FieldDescriptor.TYPE_BOOL:
+        value = rng.random() < 0.5
+    elif field.type == FieldDescriptor.TYPE_STRING:
+        value = rng.choice(_NAMES)
+    elif field.type == FieldDescriptor.TYPE_BYTES:
+        value = rng.randbytes(rng.randrange(0, 4))
+    elif field.name == "rotation":
+        value = (
+            rng.choice([0, 90, 180, 270])
+            if rng.random() >= bad
+            else rng.choice([45, -90, 360])
+        )
+    elif field.type in (FieldDescriptor.TYPE_DOUBLE, FieldDescriptor.TYPE_FLOAT):
+        value = rng.choice([0.0, 1.5, -2.25])
+    elif field.type in (
+        FieldDescriptor.TYPE_UINT32,
+        FieldDescriptor.TYPE_UINT64,
+        FieldDescriptor.TYPE_FIXED32,
+        FieldDescriptor.TYPE_FIXED64,
+    ):
+        value = rng.randrange(0, 1000)
+    else:
+        value = rng.randrange(-1000, 1000)
+    if field.is_repeated:
+        holder.append(value)
+    else:
+        setattr(message, field.name, value)
+
+
+def _descriptor(name: str) -> Descriptor:
+    """cell.proto's message `name`."""
+    return cell_pb2.DESCRIPTOR.message_types_by_name[name]
+
+
+_LIBRARY = _descriptor("Library")
+
+# Geometry's records: every field after its drawing.
+_RECORDS = [f for f in _descriptor("Geometry").fields if f.number > 3]
+
+
+def _library(rng: random.Random, bad: float) -> cell_pb2.Library:
+    """A library of a few cells, each placing others at random, of random
+    shapes, pins and records, with a chance `bad` of each kind of refusal:
+    a rectangle of no area, a turn of none of the four, an instance's name
+    twice, a cell that isn't there, records that cell.py refuses, cells that
+    place each other."""
+    names = rng.sample(_NAMES, rng.randrange(1, 5))
+    cells = []
+    for name in names + ([rng.choice(names)] if rng.random() < 0.2 else []):
+        cell = cell_pb2.Cell(name=name)
+        kind = rng.random()
+        if kind < 0.1:
+            cell.external_gds.gds = rng.randbytes(4)
+            cell.external_gds.cell = rng.choice(_NAMES)
+            for _ in range(rng.randrange(0, 2)):
+                cell.external_gds.pins.add(
+                    net="p", layer="m1", rect=_rect(rng, False, bad)
+                )
+        elif kind < 0.95:
+            geometry = cell.geometry
+            edge = rng.random() < 0.3
+            for _ in range(rng.randrange(0, 4)):
+                geometry.shapes.add(
+                    layer=rng.choice(["m1", "poly", ""]),
+                    rect=_rect(rng, edge, bad / 4),
+                    net=rng.choice(_NAMES),
+                    source=rng.choice([0, 1, 2, 7]),
+                    relaxed_strip=rng.random() < 0.2,
+                    scope=rng.choice(["", "X1", "X1/X2"]),
+                )
+            for _ in range(rng.randrange(0, 2)):
+                geometry.pins.add(
+                    net=rng.choice(_NAMES), layer="m1", rect=_rect(rng, False, bad / 4)
+                )
+            # Cells placed by name, earlier ones mostly, so that cells
+            # that place each other are rare.
+            placeable = names[names.index(name) + 1 :] if name in names else names
+            if rng.random() < bad / 2:
+                placeable = names
+            instance_names = rng.sample(_NAMES, 3)
+            for _ in range(rng.randrange(0, 4) if placeable else 0):
+                placed = rng.choice(placeable) if rng.random() >= bad / 4 else "nowhere"
+                if rng.random() < 0.3:
+                    x = rng.choice([2**62, -(2**62), 2**63 - 1, -(2**63)])
+                else:
+                    x = rng.randrange(-1000, 1000)
+                geometry.placements.add(
+                    name=rng.choice(instance_names),
+                    cell=placed,
+                    x=x,
+                    y=rng.randrange(-1000, 1000),
+                    rotation=rng.choice([0, 90, 180, 270])
+                    if rng.random() >= bad / 4
+                    else rng.choice([45, -90, 360]),
+                    mirror=rng.random() < 0.5,
+                )
+            for field in rng.sample(_RECORDS, rng.randrange(0, 6)):
+                for _ in range(rng.randrange(1, 3) if field.is_repeated else 1):
+                    _set(geometry, field, rng, 3, bad / 4)
+            if geometry.dummies and rng.random() >= bad:
+                for dummy in geometry.dummies:
+                    dummy.mosfet.SetInParent()
+        cells.append(cell)
+    rng.shuffle(cells)
+    return cell_pb2.Library(
+        cells=cells, top=rng.choice(names) if rng.random() >= bad / 4 else "nowhere"
+    )
+
+
+class MadeLibrariesTest(unittest.TestCase):
+    """Seeded libraries of every turn, mirror, name and record."""
+
+    def test_random_libraries_are_the_same_trees(self) -> None:
+        rng = random.Random(1234)
+        outcomes: dict[str, int] = {}
+        for _ in range(3000):
+            data = _library(rng, rng.choice([0.0, 0.05, 0.3])).SerializeToString()
+            path = rng.choice(["", "T"])
+            expected = python(data, path)
+            self.assertEqual(tree(data, path), expected, data.hex())
+            kind = expected[1] if expected[0] == "refused" else "made"
+            if (
+                expected[0] == "made"
+                and expected[3]
+                and expected[3][-1][0] == "overflow"
+            ):
+                kind = "overflow"
+            outcomes[kind] = outcomes.get(kind, 0) + 1
+        # Each kind of outcome is met, so that each is compared.
+        for kind in ["made", "overflow", "CellError", "ValueError", "RecursionError"]:
+            self.assertGreater(outcomes.get(kind, 0), 10, outcomes)
+
+    def test_every_refusal_is_met_in_the_pythons_words(self) -> None:
+        def cell(name: str, **fields: Any) -> cell_pb2.Cell:
+            return cell_pb2.Cell(name=name, geometry=cell_pb2.Geometry(**fields))
+
+        leaf = cell("leaf", shapes=[cell_pb2.Shape(layer="m1", rect=_unit())])
+        place = cell_pb2.Placement
+        cases = {
+            "the top missing": cell_pb2.Library(cells=[leaf], top="top"),
+            "a placed cell missing": cell_pb2.Library(
+                cells=[cell("top", placements=[place(name="X1", cell="none")])],
+                top="top",
+            ),
+            "an empty pin before an empty shape": cell_pb2.Library(
+                cells=[
+                    cell(
+                        "top",
+                        shapes=[
+                            cell_pb2.Shape(rect=cell_pb2.Rect(x0=1, y0=1, x1=1, y1=2))
+                        ],
+                        pins=[cell_pb2.Pin(rect=cell_pb2.Rect(x0=2, y0=2, x1=3, y1=2))],
+                    )
+                ],
+                top="top",
+            ),
+            "an unset rectangle": cell_pb2.Library(
+                cells=[cell("top", shapes=[cell_pb2.Shape(layer="m1")])], top="top"
+            ),
+            "a name twice": cell_pb2.Library(
+                cells=[
+                    leaf,
+                    cell(
+                        "top",
+                        placements=[
+                            place(name="X1", cell="leaf"),
+                            place(name="X1", cell="leaf", x=5),
+                        ],
+                    ),
+                ],
+                top="top",
+            ),
+            "a name twice before an unturned one": cell_pb2.Library(
+                cells=[
+                    leaf,
+                    cell(
+                        "top",
+                        placements=[
+                            place(name="X1", cell="leaf"),
+                            place(name="X1", cell="leaf", rotation=45),
+                        ],
+                    ),
+                ],
+                top="top",
+            ),
+            "an unturned placement": cell_pb2.Library(
+                cells=[
+                    leaf,
+                    cell(
+                        "top", placements=[place(name="X1", cell="leaf", rotation=-90)]
+                    ),
+                ],
+                top="top",
+            ),
+            "cells that place each other": cell_pb2.Library(
+                cells=[
+                    cell("top", placements=[place(name="X1", cell="mid")]),
+                    cell("mid", placements=[place(name="X1", cell="top")]),
+                ],
+                top="top",
+            ),
+            "a cell that places itself": cell_pb2.Library(
+                cells=[cell("top", placements=[place(name="X1", cell="top")])],
+                top="top",
+            ),
+            "a dummy that isn't a MOSFET, before a bad plate": cell_pb2.Library(
+                cells=[
+                    cell(
+                        "top",
+                        dummies=[
+                            circuit_pb2.Device(
+                                name="R1", pdk_resistor=circuit_pb2.PdkResistor()
+                            )
+                        ],
+                        turned=[cell_pb2.TurnedDevice(plates=[cell_pb2.Rect()])],
+                    )
+                ],
+                top="top",
+            ),
+            "an edge of no side": cell_pb2.Library(
+                cells=[cell("top", abutting=[1, 4, 0, 7])], top="top"
+            ),
+            "a child's records before its parent's name twice": cell_pb2.Library(
+                cells=[
+                    cell("leaf", abutting=[9]),
+                    cell(
+                        "top",
+                        placements=[
+                            place(name="X", cell="leaf"),
+                            place(name="X", cell="leaf"),
+                        ],
+                    ),
+                ],
+                top="top",
+            ),
+            "a subcell's turn before its box": cell_pb2.Library(
+                cells=[cell("top", subcells=[cell_pb2.SubcellScope(rotation=30)])],
+                top="top",
+            ),
+            "a subcell's box": cell_pb2.Library(
+                cells=[cell("top", subcells=[cell_pb2.SubcellScope(rotation=90)])],
+                top="top",
+            ),
+            "a ring's left side": cell_pb2.Library(
+                cells=[
+                    cell(
+                        "top",
+                        guard_rings=[
+                            cell_pb2.GuardRing(
+                                top=_unit(), bottom=_unit(), right=cell_pb2.Rect()
+                            )
+                        ],
+                    )
+                ],
+                top="top",
+            ),
+        }
+        for case, library in cases.items():
+            with self.subTest(case=case):
+                data = library.SerializeToString()
+                expected = python(data, "")
+                self.assertEqual(expected[0], "refused")
+                self.assertEqual(tree(data, ""), expected)
+
+    def test_a_shape_past_64_bits_at_a_level_between_is_refused_there(self) -> None:
+        # The leaf's shape fits the top once both moves are made, but not
+        # the middle cell, which the Python's move, level by level, passed.
+        leaf = cell_pb2.Cell(
+            name="leaf",
+            geometry=cell_pb2.Geometry(
+                shapes=[
+                    cell_pb2.Shape(rect=cell_pb2.Rect(x0=0, y0=0, x1=1, y1=1)),
+                    cell_pb2.Shape(
+                        rect=cell_pb2.Rect(x0=2**63 - 10, y0=0, x1=2**63 - 1, y1=1)
+                    ),
+                    cell_pb2.Shape(rect=cell_pb2.Rect(x0=5, y0=0, x1=6, y1=1)),
+                ]
+            ),
+        )
+        mid = cell_pb2.Cell(
+            name="mid",
+            geometry=cell_pb2.Geometry(
+                placements=[cell_pb2.Placement(name="X1", cell="leaf", x=100)]
+            ),
+        )
+        top = cell_pb2.Cell(
+            name="top",
+            geometry=cell_pb2.Geometry(
+                placements=[cell_pb2.Placement(name="X2", cell="mid", x=-1000)]
+            ),
+        )
+        data = cell_pb2.Library(cells=[leaf, mid, top], top="top").SerializeToString()
+        expected = python(data, "")
+        self.assertEqual(expected[3][-1][0], "overflow")
+        self.assertEqual(len(expected[3]), 2)
+        self.assertEqual(tree(data, ""), expected)
+
+
+def _unit() -> cell_pb2.Rect:
+    return cell_pb2.Rect(x0=0, y0=0, x1=1, y1=1)
+
+
+def _varint(value: int) -> bytes:
+    value &= 2**64 - 1
+    found = b""
+    while value >= 0x80:
+        found += bytes([value & 0x7F | 0x80])
+        value >>= 7
+    return found + bytes([value])
+
+
+def _tag(number: int, wire: int) -> bytes:
+    return _varint(number << 3 | wire)
+
+
+def _delimited(number: int, data: bytes) -> bytes:
+    return _tag(number, 2) + _varint(len(data)) + data
+
+
+def _groups(depth: int) -> bytes:
+    """Groups of no field's number, each in the one before, `depth` deep."""
+    found = b""
+    for _ in range(depth):
+        found = _tag(1001, 3) + found + _tag(1001, 4)
+    return found
+
+
+def _leaf_cell(geometry: bytes = b"") -> bytes:
+    """A cell "leaf" of one shape, then `geometry`'s fields."""
+    shape = _delimited(3, cell_pb2.Rect(x0=0, y0=0, x1=1, y1=1).SerializeToString())
+    return _delimited(1, b"leaf") + _delimited(2, _delimited(1, shape) + geometry)
+
+
+def _library_of(cell: bytes, rest: bytes = b"") -> bytes:
+    return _delimited(1, cell) + _delimited(2, b"leaf") + rest
+
+
+# The wire types of each kind of field, as protobuf's reading takes them.
+_WIRE: dict[int, set[int]] = {
+    FieldDescriptor.TYPE_DOUBLE: {1},
+    FieldDescriptor.TYPE_FIXED64: {1},
+    FieldDescriptor.TYPE_SFIXED64: {1},
+    FieldDescriptor.TYPE_FLOAT: {5},
+    FieldDescriptor.TYPE_FIXED32: {5},
+    FieldDescriptor.TYPE_SFIXED32: {5},
+    FieldDescriptor.TYPE_STRING: {2},
+    FieldDescriptor.TYPE_BYTES: {2},
+    FieldDescriptor.TYPE_MESSAGE: {2},
+    FieldDescriptor.TYPE_GROUP: {3},
+}
+
+
+class _Wire:
+    """A reading of a message's bytes, which protobuf or buffa parses, for
+    where the two read it apart: a field of a number that its message's
+    schema knows, in another wire type than the field's ("mistyped"), and
+    a varint of ten bytes whose last holds bits past 64, which protobuf
+    drops ("overlong varint"), each of which buffa refuses; and a tag of
+    more than five bytes ("overlong tag"), which protobuf refuses and buffa
+    reads. It writes the message again with each tag in its fewest bytes,
+    and each length that holds one, which protobuf reads as buffa read the
+    first."""
+
+    def __init__(self, data: bytes) -> None:
+        self.data = data
+        self.at = 0
+        self.found: set[str] = set()
+
+    def varint(self, tag: bool = False) -> int:
+        """The next varint, a tag's where `tag`, of its low 64 bits."""
+        value = shift = 0
+        for count in range(1, 11):
+            byte = self.data[self.at]
+            self.at += 1
+            value |= (byte & 0x7F) << shift
+            shift += 7
+            if byte < 0x80:
+                if count == 10 and byte >= 2:
+                    self.found.add("overlong varint")
+                if tag and count > 5:
+                    self.found.add("overlong tag")
+                return value & (2**64 - 1)
+        raise AssertionError("neither reads a varint of eleven bytes")
+
+    def read(self, descriptor: Descriptor | None, end: int, group: bool) -> bytes:
+        """The fields up to `end`, of `descriptor`'s message (None for an
+        unknown group's), or up to the group's end, which it ends with,
+        written again."""
+        written = bytearray()
+        while self.at < end:
+            key = self.varint(tag=True)
+            number, wire = key >> 3, key & 7
+            written += _varint(key)
+            if wire == 4 and group:
+                return bytes(written)
+            field = descriptor.fields_by_number.get(number) if descriptor else None
+            if field is not None and wire not in _wire(field):
+                self.found.add("mistyped")
+            start = self.at
+            if wire == 0:
+                self.varint()
+                written += self.data[start : self.at]
+            elif wire in (1, 5):
+                self.at += 8 if wire == 1 else 4
+                written += self.data[start : self.at]
+            elif wire == 3:
+                written += self.read(None, end, True)
+            elif wire == 2:
+                length = self.varint()
+                inner = self.at + length
+                if field is not None and field.type == FieldDescriptor.TYPE_MESSAGE:
+                    payload = self.read(field.message_type, inner, False)
+                else:
+                    payload = self.data[self.at : inner]
+                    if field is not None and _wire(field) == {0, 2}:
+                        while self.at < inner:
+                            self.varint()
+                self.at = inner
+                written += _varint(len(payload)) + payload
+        return bytes(written)
+
+
+def _wire(field: FieldDescriptor) -> set[int]:
+    """The wire types that protobuf reads `field` of, as its own: a varint
+    type's 0, and 2 where it repeats, packed."""
+    allowed = _WIRE.get(field.type, {0})
+    if field.is_repeated and field.type not in (
+        FieldDescriptor.TYPE_STRING,
+        FieldDescriptor.TYPE_BYTES,
+        FieldDescriptor.TYPE_MESSAGE,
+        FieldDescriptor.TYPE_GROUP,
+    ):
+        allowed = allowed | {2}
+    return allowed
+
+
+def _differences(data: bytes) -> tuple[set[str], bytes]:
+    """Where protobuf and buffa read `data`, a `Library` that one of them
+    parses, apart (`_Wire`), and it written again with its tags in their
+    fewest bytes."""
+    wire = _Wire(data)
+    written = wire.read(_LIBRARY, len(data), False)
+    return wire.found, written
+
+
+def _strict(data: bytes) -> bool:
+    """Whether `data`, a `Library` that protobuf parses, holds what buffa
+    refuses."""
+    return bool(_differences(data)[0] & {"mistyped", "overlong varint"})
+
+
+class WireTest(unittest.TestCase):
+    """The wire format's edges, which no writer of protobuf's writes."""
+
+    def assertSame(self, data: bytes) -> Outcome:  # noqa: N802
+        expected = python(data, "")
+        self.assertEqual(tree(data, ""), expected)
+        return expected
+
+    def test_groups_are_read_to_protobufs_depth(self) -> None:
+        # Unknown groups at the library's level, in a shape's rectangle,
+        # four messages down, and in a row group, six down, as
+        # cell_tree_tests.rs reads the deepest on a small stack: each
+        # refused where protobuf's depth refuses it, and read just short of
+        # it.
+        found_at: dict[str, dict[int, str]] = {
+            "library": {},
+            "rect": {},
+            "row group": {},
+        }
+        unit = cell_pb2.Rect(x0=0, y0=0, x1=1, y1=1).SerializeToString()
+
+        def kind(found: Outcome) -> str:
+            return found[0] if found[0] == "made" else found[1]
+
+        for depth in range(90, 104):
+            with self.subTest(depth=depth):
+                found = self.assertSame(_library_of(_leaf_cell(), _groups(depth)))
+                found_at["library"][depth] = kind(found)
+                rect = _delimited(3, unit + _groups(depth))
+                found = self.assertSame(
+                    _library_of(
+                        _delimited(1, b"leaf") + _delimited(2, _delimited(1, rect))
+                    )
+                )
+                found_at["rect"][depth] = kind(found)
+                row_group = _delimited(1, b"M1") + _groups(depth)
+                row = _delimited(1, unit) + _delimited(2, row_group)
+                scope = _delimited(6, unit) + _delimited(7, row)
+                found = self.assertSame(_library_of(_leaf_cell(_delimited(23, scope))))
+                found_at["row group"][depth] = kind(found)
+        # Each read short of protobuf's depth and refused past it.
+        for found in found_at.values():
+            self.assertEqual(set(found.values()), {"made", "DecodeError"}, found)
+        self.assertEqual(
+            (found_at["row group"][95], found_at["row group"][96]),
+            ("made", "DecodeError"),
+        )
+
+    def test_a_str_that_isnt_utf8_is_refused(self) -> None:
+        self.assertEqual(
+            self.assertSame(_library_of(_delimited(1, b"\xff") + _delimited(2, b"")))[
+                1
+            ],
+            "DecodeError",
+        )
+
+    def test_a_cell_drawn_elsewhere_then_here_is_drawn_here(self) -> None:
+        external = _delimited(3, _delimited(2, b"gds"))
+        drawn = _delimited(2, _delimited(1, _delimited(1, b"m1")))
+        for body in [external + drawn, drawn + external, drawn + external + drawn]:
+            self.assertSame(_library_of(_delimited(1, b"leaf") + body))
+
+    def test_a_message_twice_is_merged(self) -> None:
+        # A shape's rectangle given twice, its edges merged; a library's top
+        # given twice, the last.
+        first = _tag(1, 0) + _varint(3) + _tag(3, 0) + _varint(9)
+        second = _tag(2, 0) + _varint(4) + _tag(4, 0) + _varint(8)
+        shape = _delimited(3, first) + _delimited(3, second)
+        cell = _delimited(1, b"leaf") + _delimited(2, _delimited(1, shape))
+        found = self.assertSame(
+            _delimited(1, cell) + _delimited(2, b"x") + _delimited(2, b"leaf")
+        )
+        self.assertEqual(found[1][0][2][0][1], (3, 4, 9, 8))
+
+    def test_varints_are_read_as_protobuf_reads_them(self) -> None:
+        # A rotation of 2**32 + 90, an int32's low 32 bits; one of -90 in
+        # ten bytes; a mirror of 2; an abutting edge given packed and not.
+        for rotation in [2**32 + 90, -90, 2**31 + 90]:
+            placement = (
+                _delimited(1, b"X1")
+                + _delimited(2, b"leaf")
+                + _tag(5, 0)
+                + _varint(rotation)
+                + _tag(6, 0)
+                + _varint(2)
+            )
+            top = _delimited(1, b"top") + _delimited(2, _delimited(2, placement))
+            self.assertSame(
+                _delimited(1, _leaf_cell()) + _delimited(1, top) + _delimited(2, b"top")
+            )
+        packed = _delimited(21, _varint(1) + _varint(4)) + _tag(21, 0) + _varint(2)
+        self.assertEqual(self.assertSame(_library_of(_leaf_cell(packed)))[0], "made")
+
+    def test_unknown_fields_are_skipped_at_every_level(self) -> None:
+        unknown = (
+            _tag(900, 0)
+            + _varint(5)
+            + _tag(901, 1)
+            + bytes(8)
+            + _tag(902, 5)
+            + bytes(4)
+            + _delimited(903, b"xy")
+            + _groups(3)
+        )
+        shape = _delimited(
+            3, cell_pb2.Rect(x0=0, y0=0, x1=1, y1=1).SerializeToString() + unknown
+        )
+        cell = (
+            _delimited(1, b"leaf")
+            + _delimited(2, _delimited(1, shape + unknown) + unknown)
+            + unknown
+        )
+        self.assertEqual(self.assertSame(_library_of(cell, unknown))[0], "made")
+
+    def test_malformed_bytes_are_refused(self) -> None:
+        for data in [
+            _tag(1, 4),
+            _tag(1001, 3),
+            _tag(1, 2) + _varint(5) + b"ab",
+            b"\x80" * 11,
+            _tag(1, 6),
+            _tag(0, 0) + _varint(1),
+        ]:
+            with self.subTest(data=data.hex()):
+                self.assertEqual(self.assertSame(data)[1], "DecodeError")
+
+    def test_buffas_two_refusals_and_one_reading_are_the_trees_only_differences(
+        self,
+    ) -> None:
+        # A placement's x written as a fixed64, which protobuf keeps as an
+        # unknown field, reading the placement at 0; and its y as a varint
+        # of ten bytes whose last holds bits past 64, which protobuf drops,
+        # reading 5. buffa refuses each; the classifier that the mutation
+        # test uses finds each, and neither in what protobuf writes.
+        mistyped = _tag(3, 1) + bytes(8)
+        overlong = _tag(4, 0) + bytes([0x85] + [0x80] * 8 + [0x7E])
+        for extra in [mistyped, overlong]:
+            placement = _delimited(1, b"X1") + _delimited(2, b"leaf") + extra
+            top = _delimited(1, b"top") + _delimited(2, _delimited(2, placement))
+            data = (
+                _delimited(1, _leaf_cell()) + _delimited(1, top) + _delimited(2, b"top")
+            )
+            with self.subTest(extra=extra.hex()):
+                expected = python(data, "")
+                self.assertEqual(expected[0], "made")
+                self.assertEqual(
+                    expected[1][0][1][0][2][:2], (0, 0 if extra is mistyped else 5)
+                )
+                self.assertEqual(tree(data, "")[1], "DecodeError")
+                self.assertTrue(_strict(data))
+        self.assertFalse(_strict(_library_of(_leaf_cell())))
+        for file in FILES:
+            self.assertEqual(_differences(file.read_bytes())[0], set(), file.name)
+
+    def test_a_tag_of_more_than_five_bytes_is_read_where_protobuf_refuses_it(
+        self,
+    ) -> None:
+        # buffa reads a tag of six to ten bytes whose value holds 32 bits,
+        # where protobuf refuses one past five: the library's top's, a
+        # cell's name's, an edge's, an unknown field's, and a group's end's.
+        # The tree reads each as protobuf reads it written in its fewest
+        # bytes; a tag of five bytes both read.
+        def long(number: int, wire: int, size: int) -> bytes:
+            key = number << 3 | wire
+            found = b""
+            for _ in range(size - 1):
+                found += bytes([key & 0x7F | 0x80])
+                key >>= 7
+            return found + bytes([key])
+
+        def delimited(key: bytes, data: bytes) -> bytes:
+            return key + _varint(len(data)) + data
+
+        leaf = _leaf_cell()
+        edge = delimited(long(21, 2, 7), _varint(1))
+        cases = {
+            "the top's": _delimited(1, leaf) + delimited(long(2, 2, 6), b"leaf"),
+            "a cell's name's": _delimited(
+                1,
+                delimited(long(1, 2, 10), b"leaf")
+                + leaf[len(_delimited(1, b"leaf")) :],
+            )
+            + _delimited(2, b"leaf"),
+            "an edge's": _library_of(_leaf_cell(edge)),
+            "an unknown field's": _library_of(leaf, long(900, 0, 8) + _varint(1)),
+            "a group's end's": _library_of(
+                leaf, _tag(901, 3) + _tag(1, 0) + b"\x01" + long(901, 4, 6)
+            ),
+        }
+        for case, data in cases.items():
+            with self.subTest(case=case):
+                differences, written = _differences(data)
+                self.assertEqual(differences, {"overlong tag"})
+                self.assertEqual(python(data, "")[1], "DecodeError")
+                expected = python(written, "")
+                self.assertEqual(expected[0], "made")
+                self.assertEqual(tree(data, ""), expected)
+        five = _delimited(1, leaf) + delimited(long(2, 2, 5), b"leaf")
+        self.assertEqual(_differences(five)[0], set())
+        self.assertEqual(self.assertSame(five)[0], "made")
+
+
+class MutatedFilesTest(unittest.TestCase):
+    """Seeded changes to the cells files' bytes: each the same outcome, or
+    one of buffa's two refusals of what protobuf reads, or its reading of a
+    tag that protobuf refuses (`_Wire`)."""
+
+    def test_changed_bytes_are_read_as_protobuf_and_cell_py_read_them(self) -> None:
+        rng = random.Random(5678)
+        outcomes: dict[str, int] = {}
+        for file in FILES:
+            original = file.read_bytes()
+            for _ in range(500 if len(original) < 20_000 else 20):
+                data = bytearray(original)
+                for _ in range(rng.randrange(1, 4)):
+                    if not data:
+                        break
+                    at = rng.randrange(len(data))
+                    change = rng.random()
+                    if change < 0.6:
+                        data[at] = rng.randrange(256)
+                    elif change < 0.8:
+                        data.insert(at, rng.randrange(256))
+                    else:
+                        del data[at]
+                changed = bytes(data)
+                expected = python(changed, "")
+                found = tree(changed, "")
+                if found != expected:
+                    differences, written = _differences(changed)
+                    if expected[:2] == ("refused", "DecodeError"):
+                        # buffa read what protobuf refused: a tag of more
+                        # than five bytes, which, written in its fewest,
+                        # protobuf reads as the tree read it.
+                        self.assertIn("overlong tag", differences, changed.hex())
+                        self.assertEqual(found, python(written, ""), changed.hex())
+                        kind = "lenient"
+                    else:
+                        # Protobuf parsed it, where buffa refused it.
+                        self.assertEqual(
+                            found[:2], ("refused", "DecodeError"), expected[:3]
+                        )
+                        self.assertTrue(
+                            differences & {"mistyped", "overlong varint"}, changed.hex()
+                        )
+                        kind = "strict"
+                else:
+                    kind = expected[0] if expected[0] == "made" else expected[1]
+                outcomes[kind] = outcomes.get(kind, 0) + 1
+        # The changes reach each outcome, so that each is compared.
+        for kind in ["made", "DecodeError", "ValueError"]:
+            self.assertGreater(outcomes.get(kind, 0), 20, outcomes)
+
+
+if __name__ == "__main__":
+    FILES.extend(_files())
+    unittest.main(argv=sys.argv[:1])

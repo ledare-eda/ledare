@@ -1327,6 +1327,7 @@ rust_library(
         ":outlines_rust",
         ":python_format_rust",
         "//ledare/layout/gds",
+        "@crates//:buffa",
     ],
 )
 

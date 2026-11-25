@@ -618,3 +618,42 @@ fn a_hierarchy_of_any_depth_on_a_small_stack() {
     assert_eq!(names[0], format!("c{}", depth - 1));
     assert_eq!(names[depth - 1], "c0");
 }
+
+#[test]
+fn a_library_past_buffas_default_bounds_is_read_and_written() {
+    // A cell of more shapes than buffa's default 32 MiB of elements holds,
+    // and a library of more unknown fields than its default 1,000,000:
+    // each refused by buffa's defaults, as a block a few times
+    // buck_stage's size would be, and read by `read`; the cell written.
+    use buffa::Message;
+    let count = 32 * 1024 * 1024 / std::mem::size_of::<Shape>() + 1_000;
+    let shapes = (0..count as i64)
+        .map(|k| shape("m1", rect(10 * k, 0, 10 * k + 5, 5), "a", false))
+        .collect();
+    let big = library(
+        "top",
+        vec![geometry_cell(
+            "top",
+            Geometry {
+                shapes,
+                ..Default::default()
+            },
+        )],
+    );
+    let bytes = big.encode_to_vec();
+    assert!(Library::decode_from_slice(&bytes).is_err());
+    let found = read(&bytes).expect("read");
+    assert!(found == big);
+    let file = written(&found);
+    // Each shape's boundary, and the net's label.
+    assert_eq!(file.structures[0].elements.len(), count + 1);
+    // Field 500, unknown, a varint, 1,000,001 times after the library's own.
+    let mut bytes = library("top", vec![geometry_cell("top", Geometry::default())]).encode_to_vec();
+    for _ in 0..1_000_001 {
+        bytes.extend([0xa0, 0x1f, 0x01]);
+    }
+    assert!(Library::decode_from_slice(&bytes).is_err());
+    assert_eq!(read(&bytes).expect("read").top, "top");
+    // Bytes that aren't a library are refused still.
+    assert!(read(b"\xff").is_err());
+}
