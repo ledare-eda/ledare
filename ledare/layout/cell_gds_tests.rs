@@ -1,0 +1,572 @@
+//! The file's records and numbers as gdstk wrote them: the units' reals,
+//! the coordinates of Python's micrometres scaled, rounded and held in 32
+//! bits, a cell's elements in gdstk's order, the cells after those that
+//! they place, the unions where their first shapes stood, and the
+//! refusals in gds.py's order. ledare/layout/gds_test.py holds whole files
+//! to the bytes that gdstk writes.
+
+use super::*;
+use cell_rust_proto::ledare::{Geometry, Pin, Placement, Shape};
+
+struct Pdk;
+
+/// SKY130's GDS layers of a few layers, and an unknown layer refused in
+/// the caller's words.
+impl Rules for Pdk {
+    type Error = String;
+
+    fn name(&self) -> &str {
+        "sky130A"
+    }
+
+    fn layer(&self, name: &str) -> Result<Layer, String> {
+        let layer = |drawing, pin, label| Layer {
+            drawing,
+            pin,
+            label,
+        };
+        match name {
+            "m1" => Ok(layer((68, 20), Some((68, 16)), Some((68, 5)))),
+            "m2" => Ok(layer((69, 20), Some((69, 16)), Some((69, 5)))),
+            "poly" => Ok(layer((66, 20), None, None)),
+            "nwell" => Ok(layer((64, 20), None, None)),
+            other => Err(format!("sky130A has no layer {other:?}")),
+        }
+    }
+
+    fn metal(&self, name: &str) -> Option<usize> {
+        ["m1", "m2"].iter().position(|m| *m == name)
+    }
+
+    fn snap_down(&self, value: i64) -> Result<i64, String> {
+        Ok(value.div_euclid(5) * 5)
+    }
+}
+
+fn rect(x0: i64, y0: i64, x1: i64, y1: i64) -> Rect {
+    Rect {
+        x0,
+        y0,
+        x1,
+        y1,
+        ..Default::default()
+    }
+}
+
+fn shape(layer: &str, r: Rect, net: &str, relaxed_strip: bool) -> Shape {
+    Shape {
+        layer: layer.to_owned(),
+        net: net.to_owned(),
+        rect: r.into(),
+        relaxed_strip,
+        ..Default::default()
+    }
+}
+
+fn geometry_cell(name: &str, geometry: Geometry) -> Cell {
+    Cell {
+        name: name.to_owned(),
+        body: Some(cell::Body::Geometry(Box::new(geometry))),
+        ..Default::default()
+    }
+}
+
+fn placement(name: &str, cell: &str, x: i64, y: i64, rotation: i32, mirror: bool) -> Placement {
+    Placement {
+        name: name.to_owned(),
+        cell: cell.to_owned(),
+        x,
+        y,
+        rotation,
+        mirror,
+        ..Default::default()
+    }
+}
+
+fn library(top: &str, cells: Vec<Cell>) -> Library {
+    Library {
+        cells,
+        top: top.to_owned(),
+        pdk: "sky130A".to_owned(),
+        ..Default::default()
+    }
+}
+
+fn none() -> Result<Vec<u8>, String> {
+    panic!("not asked")
+}
+
+fn written(library: &Library) -> gds::Library {
+    let bytes = write(library, &Pdk, none, |_| none()).expect("written");
+    gds::read(&bytes).expect("a GDS")
+}
+
+#[test]
+fn the_units_are_gdstks() {
+    let units = units();
+    assert_eq!(
+        units.user_units_per_database_unit.bytes(),
+        [0x3e, 0x41, 0x89, 0x37, 0x4b, 0xc6, 0xa7, 0xf0]
+    );
+    assert_eq!(
+        units.metres_per_database_unit.bytes(),
+        [0x39, 0x44, 0xb8, 0x2f, 0xa0, 0x9b, 0x5a, 0x54]
+    );
+}
+
+#[test]
+fn coordinates_as_gdstk_scales_pythons_micrometres() {
+    assert_eq!(coordinate(0), Some(0));
+    assert_eq!(coordinate(-123_456_785), Some(-123_456_785));
+    assert_eq!(coordinate(987_654_320), Some(987_654_320));
+    // At either end of 32 bits, and past them none, where gdstk wrote the
+    // low 32 bits.
+    assert_eq!(coordinate(i64::from(i32::MAX)), Some(i32::MAX));
+    assert_eq!(coordinate(i64::from(i32::MIN)), Some(i32::MIN));
+    assert_eq!(coordinate(1 << 31), None);
+    assert_eq!(coordinate(-(1 << 31) - 1), None);
+    assert_eq!(coordinate(i64::MAX), None);
+    assert_eq!(coordinate(i64::MIN), None);
+}
+
+#[test]
+fn a_cells_polygons_labels_and_references_in_gdstks_order() {
+    let child = Geometry {
+        shapes: vec![shape("m1", rect(0, 0, 1000, 200), "a", false)],
+        ..Default::default()
+    };
+    let top = Geometry {
+        shapes: vec![
+            shape("m2", rect(-15, 1000, 1000, 1200), "y", false),
+            shape("poly", rect(0, 0, 150, 150), "", false),
+            shape("m1", rect(10, 20, 30, 41), "y", false),
+        ],
+        pins: vec![Pin {
+            net: "x".to_owned(),
+            layer: "m1".to_owned(),
+            rect: rect(0, 5, 145, 305).into(),
+            ..Default::default()
+        }],
+        placements: vec![
+            placement("X2", "child", -500, 300, 90, false),
+            placement("X1", "child", 1000, 2000, 0, true),
+            placement("X3", "child", 7, 9, 0, false),
+        ],
+        ..Default::default()
+    };
+    let file = written(&library(
+        "top",
+        vec![geometry_cell("child", child), geometry_cell("top", top)],
+    ));
+    assert_eq!(
+        (file.version, file.dates, file.name.as_str()),
+        (600, DATES, "library")
+    );
+    let names: Vec<&str> = file.structures.iter().map(|s| s.name.as_str()).collect();
+    assert_eq!(names, ["child", "top"]);
+    let top = &file.structures[1];
+    let kinds: Vec<&str> = top.elements.iter().map(|e| e.kind.record_name()).collect();
+    assert_eq!(
+        kinds,
+        [
+            "BOUNDARY", "BOUNDARY", "BOUNDARY", "BOUNDARY", "TEXT", "TEXT", "SREF", "SREF", "SREF"
+        ]
+    );
+    let ElementKind::Boundary(first) = &top.elements[0].kind else {
+        panic!()
+    };
+    let p = |x, y| Point { x, y };
+    assert_eq!(
+        first.points,
+        [
+            p(-15, 1000),
+            p(1000, 1000),
+            p(1000, 1200),
+            p(-15, 1200),
+            p(-15, 1000)
+        ]
+    );
+    // The pin's rectangle on its pin layer, its label at its centre,
+    // rounded down, then the net's label on its lowest metal's shape,
+    // snapped to the grid, marked as a net's.
+    let ElementKind::Boundary(pin) = &top.elements[3].kind else {
+        panic!()
+    };
+    assert_eq!((pin.layer, pin.datatype), (68, 16));
+    let ElementKind::Text(label) = &top.elements[4].kind else {
+        panic!()
+    };
+    assert_eq!(
+        (
+            label.layer,
+            label.text_type,
+            label.position,
+            label.string.as_str()
+        ),
+        (68, 5, p(72, 155), "x")
+    );
+    assert_eq!(label.presentation, Some(5));
+    assert!(top.elements[4].properties.is_empty());
+    let ElementKind::Text(net) = &top.elements[5].kind else {
+        panic!()
+    };
+    assert_eq!(
+        (net.layer, net.text_type, net.position, net.string.as_str()),
+        (68, 20, p(20, 30), "y")
+    );
+    assert_eq!(
+        top.elements[5].properties,
+        [Property {
+            attribute: 1,
+            value: "net".to_owned()
+        }]
+    );
+    let references: Vec<_> = top.elements[6..]
+        .iter()
+        .map(|e| {
+            let ElementKind::Reference(r) = &e.kind else {
+                panic!()
+            };
+            (
+                e.properties[0].value.as_str(),
+                r.origin,
+                r.transform.map(|t| (t.flags, t.angle.map(Real::to_f64))),
+            )
+        })
+        .collect();
+    assert_eq!(
+        references,
+        [
+            ("X2", p(-500, 300), Some((0, Some(90.0)))),
+            ("X1", p(1000, 2000), Some((Transform::REFLECTED, None))),
+            ("X3", p(7, 9), None),
+        ]
+    );
+}
+
+#[test]
+fn each_cell_after_those_that_it_places_once() {
+    let leaf = || geometry_cell("leaf", Geometry::default());
+    let middle = |name: &str| {
+        geometry_cell(
+            name,
+            Geometry {
+                placements: vec![placement("X1", "leaf", 0, 0, 0, false)],
+                ..Default::default()
+            },
+        )
+    };
+    let top = geometry_cell(
+        "top",
+        Geometry {
+            placements: vec![
+                placement("X1", "b", 0, 0, 0, false),
+                placement("X2", "a", 0, 0, 0, false),
+                placement("X3", "b", 0, 0, 0, false),
+            ],
+            ..Default::default()
+        },
+    );
+    let file = written(&library("top", vec![middle("a"), middle("b"), leaf(), top]));
+    let names: Vec<&str> = file.structures.iter().map(|s| s.name.as_str()).collect();
+    assert_eq!(names, ["leaf", "b", "a", "top"]);
+}
+
+#[test]
+fn a_nets_relaxed_strips_are_one_union_where_its_first_shape_stood() {
+    let cell = geometry_cell(
+        "relaxed",
+        Geometry {
+            shapes: vec![
+                shape("m2", rect(0, 0, 10, 10), "b", false),
+                shape("m1", rect(0, 0, 280, 2000), "a", false),
+                shape("m1", rect(280, 0, 310, 2000), "a", true),
+                shape("m1", rect(2000, 0, 2280, 2000), "b", false),
+                shape("m1", rect(-15, 500, 0, 1500), "a", true),
+                // Not a metal's, and on a layer that has no relaxed strip.
+                shape("nwell", rect(0, 0, 5, 5), "a", true),
+                shape("m2", rect(0, 20, 10, 30), "a", false),
+            ],
+            ..Default::default()
+        },
+    );
+    let mut asked = Vec::new();
+    let bytes = write(&library("relaxed", vec![cell]), &Pdk, none, |groups| {
+        asked.extend_from_slice(groups);
+        // Two polygons of the union, as gdstk might give a union.
+        let square = |x: i32| {
+            let p = |x, y| Point { x, y };
+            vec![p(x, 0), p(x + 1, 0), p(x + 1, 1), p(x, 1), p(x, 0)]
+        };
+        let union = gds::Library {
+            version: 600,
+            dates: DATES,
+            name: "library".to_owned(),
+            options: Vec::new(),
+            units: units(),
+            structures: vec![Structure {
+                name: "merged0".to_owned(),
+                dates: DATES,
+                class: None,
+                elements: [square(1), square(5)]
+                    .into_iter()
+                    .map(|points| {
+                        element(ElementKind::Boundary(Boundary {
+                            layer: 0,
+                            datatype: 0,
+                            points,
+                        }))
+                    })
+                    .collect(),
+            }],
+        };
+        Ok(union.write().expect("written"))
+    })
+    .expect("written");
+    assert_eq!(
+        asked,
+        [vec![
+            [0, 0, 280, 2000],
+            [280, 0, 310, 2000],
+            [-15, 500, 0, 1500]
+        ]]
+    );
+    let file = gds::read(&bytes).expect("a GDS");
+    let found: Vec<(u16, u16, i32)> = file.structures[0]
+        .elements
+        .iter()
+        .filter_map(|e| match &e.kind {
+            ElementKind::Boundary(b) => Some((b.layer, b.datatype, b.points[0].x)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        found,
+        [
+            (69, 20, 0),
+            (68, 20, 1),
+            (68, 20, 5),
+            (68, 20, 2000),
+            (64, 20, 0),
+            (69, 20, 0)
+        ]
+    );
+}
+
+#[test]
+fn the_cells_drawn_elsewhere_come_first_as_given() {
+    let external = Cell {
+        name: "ext".to_owned(),
+        body: Some(cell::Body::ExternalGds(Box::default())),
+        ..Default::default()
+    };
+    let top = geometry_cell(
+        "top",
+        Geometry {
+            placements: vec![placement("X0", "ext", 0, 0, 0, false)],
+            ..Default::default()
+        },
+    );
+    let given = gds::Library {
+        version: 600,
+        dates: DATES,
+        name: "library".to_owned(),
+        options: Vec::new(),
+        units: units(),
+        structures: ["ext_sub", "ext"]
+            .map(|name| Structure {
+                name: name.to_owned(),
+                dates: DATES,
+                class: None,
+                elements: Vec::new(),
+            })
+            .to_vec(),
+    };
+    let bytes = write(
+        &library("top", vec![external, top]),
+        &Pdk,
+        || Ok(given.write().expect("written")),
+        |_| none(),
+    )
+    .expect("written");
+    let file = gds::read(&bytes).expect("a GDS");
+    let names: Vec<&str> = file.structures.iter().map(|s| s.name.as_str()).collect();
+    assert_eq!(names, ["ext_sub", "ext", "top"]);
+}
+
+fn refused(library: &Library) -> String {
+    match write(
+        library,
+        &Pdk,
+        || Err("asked of the externals".to_owned()),
+        |_| none(),
+    ) {
+        Err(Refusal::Raised(words) | Refusal::Value(words) | Refusal::Overflow(words)) => words,
+        Ok(_) => panic!("written"),
+    }
+}
+
+#[test]
+fn refusals_in_gds_pys_order() {
+    let with = |shapes: Vec<Shape>, pins: Vec<Pin>, placements: Vec<Placement>| Geometry {
+        shapes,
+        pins,
+        placements,
+        ..Default::default()
+    };
+    let unknown = shape("m9", rect(0, 0, 1, 1), "", false);
+    let poly_pin = Pin {
+        net: "g".to_owned(),
+        layer: "poly".to_owned(),
+        ..Default::default()
+    };
+    // A subcell's cell first, before the cells drawn elsewhere are asked.
+    let mut subcell = with(vec![unknown.clone()], vec![], vec![]);
+    subcell.subcell = true;
+    let external = Cell {
+        name: "ext".to_owned(),
+        body: Some(cell::Body::ExternalGds(Box::default())),
+        ..Default::default()
+    };
+    assert_eq!(
+        refused(&library(
+            "top",
+            vec![
+                external.clone(),
+                geometry_cell("b", subcell.clone()),
+                geometry_cell("a", subcell),
+                geometry_cell("top", Geometry::default()),
+            ]
+        )),
+        "top: the subcell's cell a, b, a cut of its block, which no GDS holds: its placer \
+         flattens it"
+    );
+    // Then the caller's refusal of the cells drawn elsewhere.
+    assert_eq!(
+        refused(&library(
+            "top",
+            vec![
+                external,
+                geometry_cell("top", with(vec![unknown.clone()], vec![], vec![]))
+            ]
+        )),
+        "asked of the externals"
+    );
+    // Then each cell's shapes, then its pins, then the cells it places.
+    let top = |shapes, pins| {
+        geometry_cell(
+            "top",
+            with(shapes, pins, vec![placement("X1", "child", 0, 0, 0, false)]),
+        )
+    };
+    let child = geometry_cell(
+        "child",
+        with(
+            vec![shape("m8", rect(0, 0, 1, 1), "", false)],
+            vec![],
+            vec![],
+        ),
+    );
+    assert_eq!(
+        refused(&library(
+            "top",
+            vec![child.clone(), top(vec![unknown], vec![poly_pin.clone()])]
+        )),
+        "sky130A has no layer \"m9\""
+    );
+    assert_eq!(
+        refused(&library(
+            "top",
+            vec![child.clone(), top(vec![], vec![poly_pin])]
+        )),
+        "sky130A has no pin layers for poly"
+    );
+    assert_eq!(
+        refused(&library("top", vec![child, top(vec![], vec![])])),
+        "sky130A has no layer \"m8\""
+    );
+    // Of what gds.py's callers never give.
+    let turned = geometry_cell(
+        "top",
+        with(
+            vec![],
+            vec![],
+            vec![placement("X1", "leaf", 0, 0, 45, false)],
+        ),
+    );
+    assert_eq!(
+        refused(&library(
+            "top",
+            vec![geometry_cell("leaf", Geometry::default()), turned]
+        )),
+        "rotation must be a multiple of 90, not 45"
+    );
+    let missing = geometry_cell(
+        "top",
+        with(
+            vec![],
+            vec![],
+            vec![placement("X1", "gone", 0, 0, 0, false)],
+        ),
+    );
+    assert_eq!(
+        refused(&library("top", vec![missing])),
+        "the library holds no cell gone"
+    );
+}
+
+#[test]
+fn a_coordinate_past_32_bits_is_refused() {
+    let past = 1 << 31;
+    let shaped = |shapes, pins, placements| {
+        geometry_cell(
+            "top",
+            Geometry {
+                shapes,
+                pins,
+                placements,
+                ..Default::default()
+            },
+        )
+    };
+    let leaf = || geometry_cell("leaf", Geometry::default());
+    assert_eq!(
+        refused(&library(
+            "top",
+            vec![shaped(
+                vec![shape("m1", rect(0, 0, past, 10), "a", true)],
+                vec![],
+                vec![]
+            )]
+        )),
+        "top: a shape on m1 at 2147483648 nm, past the 32 bits that a GDS coordinate holds"
+    );
+    let pin = Pin {
+        net: "p".to_owned(),
+        layer: "m2".to_owned(),
+        rect: rect(-past - 1, 0, 0, 10).into(),
+        ..Default::default()
+    };
+    assert_eq!(
+        refused(&library("top", vec![shaped(vec![], vec![pin], vec![])])),
+        "top: pin p on m2 at -2147483649 nm, past the 32 bits that a GDS coordinate holds"
+    );
+    let placed = vec![placement("X1", "leaf", 0, past, 0, false)];
+    assert_eq!(
+        refused(&library(
+            "top",
+            vec![leaf(), shaped(vec![], vec![], placed)]
+        )),
+        "top: instance X1 of leaf at 2147483648 nm, past the 32 bits that a GDS coordinate holds"
+    );
+    // At the last coordinate that 32 bits hold, written.
+    let edge = i64::from(i32::MAX);
+    written(&library(
+        "top",
+        vec![shaped(
+            vec![shape("m1", rect(0, 0, edge, 10), "", false)],
+            vec![],
+            vec![],
+        )],
+    ));
+}

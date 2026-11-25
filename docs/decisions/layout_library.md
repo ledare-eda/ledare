@@ -86,73 +86,80 @@ holds Python's lists (exact, and cheap only because Rust owns none of the
 geometry, which the library, the flattening and the GDS would then read through
 Python); read-only tuples with explicit mutators (the cleanest end, but each of
 the ~270 sites that change a cell's lists moves first, against step 2's
-"Python's API as it is"). Then what `finish` runs (step 3), each check a crate
-of the package `finish/`, which only the directories below it in the proposal's
-order, the package's root and tests may depend on (its `users`), and which
-depends on none of them (`dependencies_test`), and its Python a call through the
-extension that takes exactly the types that the Python states, refusing any
-other with a TypeError that names its type, never a reading of it that the
-Python's would not have been, and that asks what the Python asked of a caller's
-own value, a collection's `in` or a callable's truth and call, by those
-operations, in the Python's order: first the pins' (`pinning`), then the
-connection checks (the crate `connectivity`, `check`, `well_nets` and
-`floating`), whose short names the first pair of its nets' shapes that it joins,
-the conductors before the cuts, each layer's candidates in the shapes' order,
-where the Python's index gave them in a set's, which stated none, so that the
-port changes which pair a short can name. Each check reads the rules of the
-descriptor that its `Tech` was made from, as `Tech` reads every rule in Rust,
-where the Python read `tech.rules` as it ran: nothing changes them after. Then
-its facing gaps and widths (`notch_sites`, `narrow`, `unspaced`, `notch_sites`
-asking `among` by `in` and `unspaced` asking `least` as the Python did, of
-exactly a list or a tuple of shapes, read whole before any question, which a
-generator's reading could interleave with, and giving a question and a result
-equal strs, not the shapes' own objects, as a str's identity is no one's to
-keep, as `Layout.state`'s check reads them). Then of devices/, a crate each
-there, the circuit as drawn, its cells' dummies added and its turned capacitors
-swapped (`dummies`), which takes circuit_pb2's messages exactly, each only as
-protobuf's serializer writes it: one whose bytes don't decode and encode back to
-themselves is refused, the devices turned a quarter (`turned`), whose swap
-`dummies` uses, and the passives' strips and plates (`passive_shapes`), which
-take exactly a list or a tuple of shapes, read whole, and the rules' message as
-`dummies` takes its own, and the fingers of a finished cell (the crate
-`fingers`' `recognised`), whose shapes and cells it reads by `Cell.flat` and
-`Cell.walk`, Ledare's own code, as the Python did, and whose n-wells' edges near
-a channel it orders and bounds by their squared distances in ints, as
-`math.hypot` ordered them at those distances. Then of finish/, the techniques'
-checks (the crate `techniques`), first the rows' dummies, butted taps and marks,
-which call a row's own `repr`, Ledare's code, only where a problem names the
-row, as the Python's f-string did, and only on a value already held to be
-exactly a `Transistors` whose fields that `repr` reads are their types, so that
-the declarations' port keeps its words. Then the placed blocks' matched groups
-(the crate `placed_gates`), whose walk reads Python's cells and the schematic's
-blocks through a trait, each when the Python read it, as `Layout.state`'s check
-reads statements (`statements::Given`), until `Cell` moves to Rust. Then the
-fill's exclusion (the crate `fill_exclusion`, `unexcluded`, `over_reserved`,
-`open_over_blocks`, `bridges`, `crowded` and `reaching_fill`), given what it
-reads of the cell, its blocks and the rules as plain data, and naming what the
-Python named, in its order: what reads a block's statement (`FillExclusion`,
-`written_problem`) or the cell (`bottom_plates`, through passive_shapes.py, and
-`stated_areas`, through `Cell.flat`) stays Python, until the port reaches what
-it reads. Then the forward-biased junctions' marks, guard rings and tap
-distances (the crate `latchup`), whose Python sorted sets of rectangles by their
-lower left corners, so that it orders the rectangles tied there as CPython's set
-iterated them, by the set's table copied (rows/text.rs's `set_order`, of any
-hash). Then the intervening rows (the crate `intervening_rows`), of the cell's
-flat shapes and the descriptor's figures, which the Python reads from its
-message as it did, its regions, boundaries, separations and words the Python's
-to the bit: a boundary's midpoints Python's floats, compared with ints exactly,
-a separation CPython's `math.hypot` (the crate `python_hypot`, which the
-gradients share), and `named`, the caller's callable, asked of each channel that
-a problem names, when the Python asked it, and held to give exactly a str. Then
-G13's finishing (step 4), the room first (the crate `relaxed_room`): what stops
-an addition, with its words (`blocker`), how far a shape can stop one (`reach`),
-the drawn space between two nets (`drawn_space`) and a MIM capacitor's bottom
-plate as its decks grow it (`near_plate`, `plate_breaks`), which the passes,
-Python until each moves, call through `_core`, on a `Room` read once and on
-`_Near`, the crate's index, which keeps the Python shapes that it is given and
-gives them back, so that a pass that keys them by identity reads the same; the
-small helpers that the passes share with the crate stay Python with them, until
-the last moves. Then the width pass (the crate `relaxed_widths`: `widen_lines`,
+"Python's API as it is"). Then a cell as GDS (step 2): the crate `cell_gds`,
+beside `gds/`, which knows nothing of Ledare's cells, writes the file of a
+cell's `Library` message (`Cell.library`), which gds.py gives it through
+`_core`, as gdstk wrote it, to the byte; gds.py keeps what gdstk alone does, and
+gives it to the crate as GDS that gdstk wrote: the cells drawn elsewhere, read
+and written again as gdstk holds them (no block has one), and the union of a
+net's shapes on a layer where G13 added a relaxed strip, gdstk's boolean, until
+Rust has one. Then what `finish` runs (step 3), each check a crate of the
+package `finish/`, which only the directories below it in the proposal's order,
+the package's root and tests may depend on (its `users`), and which depends on
+none of them (`dependencies_test`), and its Python a call through the extension
+that takes exactly the types that the Python states, refusing any other with a
+TypeError that names its type, never a reading of it that the Python's would not
+have been, and that asks what the Python asked of a caller's own value, a
+collection's `in` or a callable's truth and call, by those operations, in the
+Python's order: first the pins' (`pinning`), then the connection checks (the
+crate `connectivity`, `check`, `well_nets` and `floating`), whose short names
+the first pair of its nets' shapes that it joins, the conductors before the
+cuts, each layer's candidates in the shapes' order, where the Python's index
+gave them in a set's, which stated none, so that the port changes which pair a
+short can name. Each check reads the rules of the descriptor that its `Tech` was
+made from, as `Tech` reads every rule in Rust, where the Python read
+`tech.rules` as it ran: nothing changes them after. Then its facing gaps and
+widths (`notch_sites`, `narrow`, `unspaced`, `notch_sites` asking `among` by
+`in` and `unspaced` asking `least` as the Python did, of exactly a list or a
+tuple of shapes, read whole before any question, which a generator's reading
+could interleave with, and giving a question and a result equal strs, not the
+shapes' own objects, as a str's identity is no one's to keep, as
+`Layout.state`'s check reads them). Then of devices/, a crate each there, the
+circuit as drawn, its cells' dummies added and its turned capacitors swapped
+(`dummies`), which takes circuit_pb2's messages exactly, each only as protobuf's
+serializer writes it: one whose bytes don't decode and encode back to themselves
+is refused, the devices turned a quarter (`turned`), whose swap `dummies` uses,
+and the passives' strips and plates (`passive_shapes`), which take exactly a
+list or a tuple of shapes, read whole, and the rules' message as `dummies` takes
+its own, and the fingers of a finished cell (the crate `fingers`' `recognised`),
+whose shapes and cells it reads by `Cell.flat` and `Cell.walk`, Ledare's own
+code, as the Python did, and whose n-wells' edges near a channel it orders and
+bounds by their squared distances in ints, as `math.hypot` ordered them at those
+distances. Then of finish/, the techniques' checks (the crate `techniques`),
+first the rows' dummies, butted taps and marks, which call a row's own `repr`,
+Ledare's code, only where a problem names the row, as the Python's f-string did,
+and only on a value already held to be exactly a `Transistors` whose fields that
+`repr` reads are their types, so that the declarations' port keeps its words.
+Then the placed blocks' matched groups (the crate `placed_gates`), whose walk
+reads Python's cells and the schematic's blocks through a trait, each when the
+Python read it, as `Layout.state`'s check reads statements
+(`statements::Given`), until `Cell` moves to Rust. Then the fill's exclusion
+(the crate `fill_exclusion`, `unexcluded`, `over_reserved`, `open_over_blocks`,
+`bridges`, `crowded` and `reaching_fill`), given what it reads of the cell, its
+blocks and the rules as plain data, and naming what the Python named, in its
+order: what reads a block's statement (`FillExclusion`, `written_problem`) or
+the cell (`bottom_plates`, through passive_shapes.py, and `stated_areas`,
+through `Cell.flat`) stays Python, until the port reaches what it reads. Then
+the forward-biased junctions' marks, guard rings and tap distances (the crate
+`latchup`), whose Python sorted sets of rectangles by their lower left corners,
+so that it orders the rectangles tied there as CPython's set iterated them, by
+the set's table copied (rows/text.rs's `set_order`, of any hash). Then the
+intervening rows (the crate `intervening_rows`), of the cell's flat shapes and
+the descriptor's figures, which the Python reads from its message as it did, its
+regions, boundaries, separations and words the Python's to the bit: a boundary's
+midpoints Python's floats, compared with ints exactly, a separation CPython's
+`math.hypot` (the crate `python_hypot`, which the gradients share), and `named`,
+the caller's callable, asked of each channel that a problem names, when the
+Python asked it, and held to give exactly a str. Then G13's finishing (step 4),
+the room first (the crate `relaxed_room`): what stops an addition, with its
+words (`blocker`), how far a shape can stop one (`reach`), the drawn space
+between two nets (`drawn_space`) and a MIM capacitor's bottom plate as its decks
+grow it (`near_plate`, `plate_breaks`), which the passes, Python until each
+moves, call through `_core`, on a `Room` read once and on `_Near`, the crate's
+index, which keeps the Python shapes that it is given and gives them back, so
+that a pass that keys them by identity reads the same; the small helpers that
+the passes share with the crate stay Python with them, until the last moves.
+Then the width pass (the crate `relaxed_widths`: `widen_lines`,
 `full_width_room`, `room_findings`), whose lines are the crate `joined`'s
 `Shape`, which compares, hashes and orders as Python's `Shape` and `_shape_key`
 do, the copy that mirrored_test.py holds, so that the pass adds no copy of
@@ -188,17 +195,17 @@ other value types cross the extension as they are, their data is in both
 languages, and a method of theirs is in both only as "A value type's data may be
 in both languages, ..." allows; geometry's algorithms over many rectangles
 (`regions`, `union_area`, `encloses`, ...) move with the first piece that reads
-them. Python retains block APIs, GDS writing and external-tool orchestration;
-the extension includes type stubs for its public types. *Rejected:* porting only
-the rows' placement, with the rules and geometry it shares written again in Rust
-(two implementations of shared rules, which tests of a sample of inputs don't
-hold together); the core ported beside Python and switched whole at the end, the
-lowering aside (each piece would be in both languages for the whole port); the
-lowering in stages behind the extension (above); a subprocess for each geometry
-call (repeats setup on a fine-grained API); moving before the model stabilizes
-(requires porting it twice); staying in Python for good (enumeration and a
-solver need the speed, and Rust's types show what Python's don't, such as which
-stage changes data that other stages read).
+them. Python retains block APIs, gdstk's part of GDS writing (above) and
+external-tool orchestration; the extension includes type stubs for its public
+types. *Rejected:* porting only the rows' placement, with the rules and geometry
+it shares written again in Rust (two implementations of shared rules, which
+tests of a sample of inputs don't hold together); the core ported beside Python
+and switched whole at the end, the lowering aside (each piece would be in both
+languages for the whole port); the lowering in stages behind the extension
+(above); a subprocess for each geometry call (repeats setup on a fine-grained
+API); moving before the model stabilizes (requires porting it twice); staying in
+Python for good (enumeration and a solver need the speed, and Rust's types show
+what Python's don't, such as which stage changes data that other stages read).
 
 **A ported piece's Python holds its Rust value and keeps its API: the Rust value
 holds what the PDK's descriptor decides, a layout's own option goes with each
@@ -521,22 +528,22 @@ sharding (changes the inventory rather than partitioning it).
 **Ledare draws layouts itself, and layouts are data.** A layout is a cell of
 rectangles on named layers, each with the net it belongs to, in integer
 nanometers (`ledare/layout/cell.proto`); the drawing steps build cells with
-`ledare.layout.layout`, and the framework writes them to GDS with gdstk.
-Primitives (contacts, vias, transistor rows, taps) are drawn from rules in the
-PDK's descriptor. A parent is given the cells of the blocks that it places as
-data too, as their own layouts drew them ("A placed block's cell is the one that
-its own layout drew, ..."). Ledare used glayout (on gdsfactory 7.7) at first.
-Its transistors couldn't share diffusion, every device had its own tie ring and
-wires across its row, and its PDK rules disagree with the signoff decks
-(GF180MCU's top metal and MIM option); its routing joined ports named by
-strings, so mistakes only showed in DRC and LVS; and it pinned numpy 1.24 and
-KLayout 0.29, with 56 more packages. On the StrongARM on GF180MCU, the first
-layout drawn with rows decided in 0.75 ns post-layout where glayout's took 0.93
-ns (0.82 ns now that its outputs cross on four tracks, to have the same
-parasitics). *Rejected:* gdsfactory 9 or kfactory (global PDK state, a
-fast-moving API, and layouts that are objects, not data); BAG3 (YAML, per-PDK
-plugins, heavy); Layout21 and Substrate (Rust, without a Python API for block
-code); staying with glayout and working around it.
+`ledare.layout.layout`, and the framework writes them to GDS (the crate
+`cell_gds`, with gdstk's boolean). Primitives (contacts, vias, transistor rows,
+taps) are drawn from rules in the PDK's descriptor. A parent is given the cells
+of the blocks that it places as data too, as their own layouts drew them ("A
+placed block's cell is the one that its own layout drew, ..."). Ledare used
+glayout (on gdsfactory 7.7) at first. Its transistors couldn't share diffusion,
+every device had its own tie ring and wires across its row, and its PDK rules
+disagree with the signoff decks (GF180MCU's top metal and MIM option); its
+routing joined ports named by strings, so mistakes only showed in DRC and LVS;
+and it pinned numpy 1.24 and KLayout 0.29, with 56 more packages. On the
+StrongARM on GF180MCU, the first layout drawn with rows decided in 0.75 ns
+post-layout where glayout's took 0.93 ns (0.82 ns now that its outputs cross on
+four tracks, to have the same parasitics). *Rejected:* gdsfactory 9 or kfactory
+(global PDK state, a fast-moving API, and layouts that are objects, not data);
+BAG3 (YAML, per-PDK plugins, heavy); Layout21 and Substrate (Rust, without a
+Python API for block code); staying with glayout and working around it.
 
 **A step that draws many things draws them as one transaction, on a copy of the
 layout, which the layout takes in one commit once the step succeeds, so that a
@@ -2144,13 +2151,20 @@ is on a shape of its net, with the label at its centre, so it adds no metal that
 could violate rules: on GF180MCU, Magic reads the pin layer as metal and
 KLayout's deck doesn't.
 
-**GDS files are written in 1 nm units.** GF180MCU's KLayout DRC deck requires 1
-nm (rule `DBU`), though both PDKs' manufacturing grid is 5 nm. Shapes stay on
-the PDK's grid, which `finish` checks for the cell's shapes, pins and
-placements: the GF180MCU deck's off-grid rules check it too, but SKY130's Magic
-deck doesn't (Magic rounds what it reads to its grid). *Rejected:* leaving out
-the deck's `DBU` rule (it is a requirement of the PDK); rescaling the GDS for
-DRC (DRC would check a different file than the one that is used).
+**GDS files are written in 1 nm units, and a coordinate past the 32 bits that
+GDS holds is refused.** GF180MCU's KLayout DRC deck requires 1 nm (rule `DBU`),
+though both PDKs' manufacturing grid is 5 nm. Shapes stay on the PDK's grid,
+which `finish` checks for the cell's shapes, pins and placements: the GF180MCU
+deck's off-grid rules check it too, but SKY130's Magic deck doesn't (Magic
+rounds what it reads to its grid). At 1 nm a coordinate holds about ±2.1 mm, and
+a cell with one past that, a shape's, a pin's, a label's or a placement's, has
+no file: `cell_gds` raises an OverflowError that names the cell, what stands
+there and the coordinate, in `gds.write` and `gds.library` alike, which no block
+or fixture meets. *Rejected:* leaving out the deck's `DBU` rule (it is a
+requirement of the PDK); rescaling the GDS for DRC (DRC would check a different
+file than the one that is used); writing the coordinate's low 32 bits, as gdstk
+did (a file of wrong geometry, which the gds crate's check and the tools
+accept).
 
 **GDS's records are framed, and its reals converted, by the gdsii crate, from
 crates.io, which only ledare/layout/gds's module `stream` names, so that another

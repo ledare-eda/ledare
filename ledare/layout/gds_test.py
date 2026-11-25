@@ -1,18 +1,23 @@
-"""Tests writing cells to GDS, by reading the files back with gdstk."""
+"""Tests writing cells to GDS, by reading the files back with gdstk, and
+by the bytes that gdstk wrote of them, gds.py's writer before the crate
+`cell_gds` kept here as the oracle (`_gdstk_library`): of the cells below,
+of seeded random cells and of cells drawn elsewhere."""
 
 from __future__ import annotations
 
 import math
+import random
 import struct
 import tempfile
 import unittest
 from collections import Counter
 from collections.abc import Collection
 from pathlib import Path
+from typing import Any, cast
 
 import gdstk
 
-from ledare.layout import gds, names
+from ledare.layout import _core, gds, names
 from ledare.layout.cell import Cell, Pin, Shape
 from ledare.layout.geometry import Rect
 from ledare.layout.tech import Tech
@@ -81,6 +86,193 @@ def _top(child: Cell) -> Cell:
     top.place("X3", child).orient(270, mirror=True).move(-7005, -3)
     top.freeze()
     return top
+
+
+# gds.py's units, which the oracle's own `gds`, a layer's, hides.
+_UNIT, _PRECISION = gds.UNIT, gds.PRECISION
+
+
+def _gdstk_um(nm: int) -> float:
+    return nm / 1000
+
+
+def _gdstk_library(top: Cell, tech: Tech) -> gdstk.Library:
+    """`top` and the cells it places, as a gdstk library, as gds.py made it
+    before the crate `cell_gds`: the oracle that the crate's bytes are held
+    to."""
+    result = gdstk.Library(unit=_UNIT, precision=_PRECISION)
+    made: dict[str, gdstk.Cell] = {}
+    cells = top.cells()
+    # A subcell's cell is a cut of its placer's block, which its placer
+    # flattens; no GDS holds it, alone or placed (stick_format.md,
+    # "Subcells").
+    subcells = sorted(name for name, cell in cells.items() if cell.subcell)
+    if subcells:
+        raise ValueError(
+            f"{top.name}: the subcell's cell {', '.join(subcells)}, a cut of its "
+            "block, which no GDS holds: its placer flattens it"
+        )
+    # External cells first, with the cells they contain.
+    for name in sorted(cells):
+        cell = cells[name]
+        if cell.external is None:
+            continue
+        gds, cell_name = cell.external
+        if cell_name != name:
+            raise ValueError(f"external cell {cell_name} must be named {name}")
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "external.gds"
+            path.write_bytes(gds)
+            external = gdstk.read_gds(str(path), unit=_UNIT)
+        found = {c.name: c for c in external.cells if isinstance(c, gdstk.Cell)}
+        if name not in found:
+            raise ValueError(f"the GDS of external cell {name} has no cell {name}")
+        for dependency in [found[name], *found[name].dependencies(True)]:
+            if not isinstance(dependency, gdstk.Cell):
+                raise ValueError(f"external cell {name} refers to a missing cell")
+            # A subcell named like one of Ledare's cells would be written in
+            # its place.
+            if dependency.name in made or (
+                dependency.name != name and dependency.name in cells
+            ):
+                raise ValueError(f"two cells are named {dependency.name}")
+            made[dependency.name] = dependency
+            result.add(dependency)
+
+    def make(cell: Cell) -> gdstk.Cell:
+        known = made.get(cell.name)
+        if known is not None:
+            return known
+        out = gdstk.Cell(cell.name)
+        made[cell.name] = out
+        by_net: dict[tuple[str, str], list[Shape]] = {}
+        merged_keys = {
+            (shape.layer, shape.net)
+            for shape in cell.shapes
+            if shape.relaxed_strip and shape.layer in (*tech.metals, "poly")
+        }
+        for shape in cell.shapes:
+            key = (shape.layer, shape.net)
+            if key in merged_keys:
+                by_net.setdefault(key, []).append(shape)
+        emitted: set[tuple[str, str]] = set()
+        for shape in cell.shapes:
+            gds = tech.layer(shape.layer).gds
+            key = (shape.layer, shape.net)
+            if key in merged_keys:
+                if key in emitted:
+                    continue
+                emitted.add(key)
+                rectangles = [
+                    gdstk.rectangle(
+                        (_gdstk_um(part.rect.x0), _gdstk_um(part.rect.y0)),
+                        (_gdstk_um(part.rect.x1), _gdstk_um(part.rect.y1)),
+                    )
+                    for part in by_net[key]
+                ]
+                out.add(
+                    *gdstk.boolean(
+                        rectangles,
+                        [],
+                        "or",
+                        precision=0.001,
+                        layer=gds.layer,
+                        datatype=gds.datatype,
+                    )
+                )
+                continue
+            r = shape.rect
+            out.add(
+                gdstk.rectangle(
+                    (_gdstk_um(r.x0), _gdstk_um(r.y0)),
+                    (_gdstk_um(r.x1), _gdstk_um(r.y1)),
+                    layer=gds.layer,
+                    datatype=gds.datatype,
+                )
+            )
+        for pin in cell.pins:
+            layer = tech.layer(pin.layer)
+            if not layer.HasField("pin") or not layer.HasField("label"):
+                raise ValueError(f"{tech.name} has no pin layers for {pin.layer}")
+            r = pin.rect
+            out.add(
+                gdstk.rectangle(
+                    (_gdstk_um(r.x0), _gdstk_um(r.y0)),
+                    (_gdstk_um(r.x1), _gdstk_um(r.y1)),
+                    layer=layer.pin.layer,
+                    datatype=layer.pin.datatype,
+                )
+            )
+            out.add(
+                gdstk.Label(
+                    pin.net,
+                    (_gdstk_um(r.cx), _gdstk_um(r.cy)),
+                    layer=layer.label.layer,
+                    texttype=layer.label.datatype,
+                )
+            )
+        for net, shape in sorted(_gdstk_labelled(cell, tech).items()):
+            gds = tech.layer(shape.layer).gds
+            r = shape.rect
+            label = gdstk.Label(
+                net,
+                (_gdstk_um(tech.snap_down(r.cx)), _gdstk_um(tech.snap_down(r.cy))),
+                layer=gds.layer,
+                texttype=gds.datatype,
+            )
+            label.set_gds_property(names.NET_LABEL_PROPERTY, names.NET_LABEL)
+            out.add(label)
+        for instance in cell.instances:
+            t = instance.transform
+            reference = gdstk.Reference(
+                make(instance.cell),
+                (_gdstk_um(t.x), _gdstk_um(t.y)),
+                rotation=t.rotation * 3.141592653589793 / 180,
+                x_reflection=t.mirror,
+            )
+            reference.set_gds_property(names.INSTANCE_NAME_PROPERTY, instance.name)
+            out.add(reference)
+        if cell.external is None:
+            result.add(out)
+        return out
+
+    make(top)
+    return result
+
+
+def _gdstk_labelled(cell: Cell, tech: Tech) -> dict[str, Shape]:
+    """The shape of each of `cell`'s nets that its label goes on: one on the
+    lowest metal the net has a shape on, the lowest-left of them. Nets with
+    pins have none: their pins' labels name them, and Magic joins pieces
+    with the same label, so a second label would hide a break between them
+    from LVS."""
+    pins = {pin.net for pin in cell.pins}
+    chosen: dict[str, Shape] = {}
+
+    def key(shape: Shape) -> tuple[int, int, int, int, int]:
+        r = shape.rect
+        return (tech.metals.index(shape.layer), r.y0, r.x0, r.y1, r.x1)
+
+    for shape in cell.shapes:
+        if not shape.net or shape.net in pins or shape.layer not in tech.metals:
+            continue
+        known = chosen.get(shape.net)
+        if known is None or key(shape) < key(known):
+            chosen[shape.net] = shape
+    return chosen
+
+
+def _gdstk_bytes(top: Cell, tech: Tech) -> bytes:
+    """The file that gds.py wrote of `top` through gdstk."""
+    path = Path(tempfile.mkdtemp()) / "gdstk.gds"
+    _gdstk_library(top, tech).write_gds(str(path), timestamp=gds.TIMESTAMP)
+    return path.read_bytes()
+
+
+def _bytes(top: Cell, tech: Tech) -> bytes:
+    path = Path(tempfile.mkdtemp()) / "cell_gds.gds"
+    gds.write(top, tech, path)
+    return path.read_bytes()
 
 
 class WriteTest(unittest.TestCase):
@@ -255,8 +447,8 @@ class RelaxedStripTest(unittest.TestCase):
     line as one conductor; other nets' and layers' shapes stay
     rectangles."""
 
-    def test_a_nets_strips_and_lines_are_written_as_their_union(self) -> None:
-        tech = Tech(pdk_lib.load("gf180mcuD"))
+    @staticmethod
+    def relaxed() -> Cell:
         cell = Cell("relaxed")
         cell.add("m3", Rect(0, 0, 280, 2000), "a")
         cell.add("m3", Rect(280, 0, 310, 2000), "a", relaxed_strip=True)
@@ -267,6 +459,11 @@ class RelaxedStripTest(unittest.TestCase):
         cell.add("poly", Rect(0, 0, 180, 1000), "g")
         cell.add("poly", Rect(-40, 800, 220, 1100), "g", relaxed_strip=True)
         cell.freeze()
+        return cell
+
+    def test_a_nets_strips_and_lines_are_written_as_their_union(self) -> None:
+        tech = Tech(pdk_lib.load("gf180mcuD"))
+        cell = self.relaxed()
         path = Path(tempfile.mkdtemp()) / "relaxed.gds"
         gds.write(cell, tech, path)
         written = _cells(gdstk.read_gds(str(path), unit=1e-9))["relaxed"]
@@ -303,7 +500,8 @@ class ExternalTest(unittest.TestCase):
     def setUp(self) -> None:
         self.tech = Tech(pdk_lib.load("sky130A"))
 
-    def _top(self, *cells: Cell) -> Cell:
+    @staticmethod
+    def top(*cells: Cell) -> Cell:
         top = Cell("top")
         for index, cell in enumerate(cells):
             top.place(f"X{index}", cell).move(10_000 * index, 0)
@@ -313,7 +511,7 @@ class ExternalTest(unittest.TestCase):
     def test_external_cells_come_with_their_subcells(self) -> None:
         pin = Pin("p", "m1", Rect(0, 0, 500, 500))
         external = Cell.from_gds("ext", _external_gds("ext", "ext_sub"), [pin])
-        library = gds.library(self._top(external, _child()), self.tech)
+        library = gds.library(self.top(external, _child()), self.tech)
         cells = _cells(library)
         self.assertEqual(sorted(cells), ["child", "ext", "ext_sub", "top"])
         self.assertEqual([cell.name for cell in library.top_level()], ["top"])
@@ -332,7 +530,7 @@ class ExternalTest(unittest.TestCase):
     def test_the_gds_must_have_the_cell(self) -> None:
         external = Cell.from_gds("ext", _external_gds("other", "sub"), [])
         with self.assertRaisesRegex(ValueError, "external cell ext has no cell ext"):
-            gds.library(self._top(external), self.tech)
+            gds.library(self.top(external), self.tech)
 
     def test_the_cell_must_be_named_after_the_module(self) -> None:
         external = Cell.from_gds("ext", _external_gds("ext", "sub"), [])
@@ -340,18 +538,211 @@ class ExternalTest(unittest.TestCase):
         with self.assertRaisesRegex(
             ValueError, "external cell other must be named ext"
         ):
-            gds.library(self._top(external), self.tech)
+            gds.library(self.top(external), self.tech)
 
     def test_subcells_of_one_name_are_an_error(self) -> None:
         first = Cell.from_gds("first", _external_gds("first", "via"), [])
         second = Cell.from_gds("second", _external_gds("second", "via"), [])
         with self.assertRaisesRegex(ValueError, "two cells are named via"):
-            gds.library(self._top(first, second), self.tech)
+            gds.library(self.top(first, second), self.tech)
 
     def test_a_subcell_cant_have_the_name_of_a_cell(self) -> None:
         external = Cell.from_gds("ext", _external_gds("ext", "child"), [])
         with self.assertRaisesRegex(ValueError, "two cells are named child"):
-            gds.library(self._top(external, _child()), self.tech)
+            gds.library(self.top(external, _child()), self.tech)
+
+
+def _random_cells(rng: random.Random, tech: Tech) -> Cell:
+    """A top cell of shapes, pins and placements of random cells, two
+    levels deep, on the PDK's layers, some of their nets' metal and poly
+    with relaxed strips, far from the origin too."""
+    pinned = [
+        layer.name
+        for layer in tech.rules.layers
+        if layer.HasField("pin") and layer.HasField("label")
+    ]
+    layers = [*tech.metals, "poly", "nwell", *pinned]
+    nets = ["", "a", "b", "vdd", "sé", "net_with_a_longer_name"]
+
+    def drawn(name: str, children: list[Cell]) -> Cell:
+        cell = Cell(name)
+        span = rng.choice([1_000, 50_000, 2_000_000_000])
+        for _ in range(rng.randrange(0, 30)):
+            x, y = rng.randrange(-span, span), rng.randrange(-span, span)
+            rect = Rect(x, y, x + rng.randrange(1, 900), y + rng.randrange(1, 900))
+            cell.add(
+                rng.choice(layers),
+                rect,
+                rng.choice(nets),
+                relaxed_strip=rng.random() < 0.2,
+            )
+        # Touching strips of one net, so that unions are of several.
+        for _ in range(rng.randrange(0, 4)):
+            x, y = rng.randrange(-span, span), rng.randrange(-span, span)
+            layer, net = rng.choice([*tech.metals, "poly"]), rng.choice(nets)
+            for k in range(rng.randrange(1, 6)):
+                cell.add(
+                    layer,
+                    Rect(x + 100 * k, y, x + 100 * k + 150, y + 30 * (k + 1)),
+                    net,
+                    relaxed_strip=k % 2 == 1,
+                )
+        for _ in range(rng.randrange(0, 3)):
+            x, y = rng.randrange(-span, span), rng.randrange(-span, span)
+            rect = Rect(x, y, x + rng.randrange(1, 900), y + rng.randrange(1, 900))
+            cell.pin(rng.choice(nets[1:]), rng.choice(pinned), rect)
+        for index, child in enumerate(children):
+            cell.place(f"X{index}", child).orient(
+                rng.choice([0, 90, 180, 270]), rng.random() < 0.5
+            ).move(rng.randrange(-span, span), rng.randrange(-span, span))
+        cell.freeze()
+        return cell
+
+    leaves = [drawn(f"leaf{k}", []) for k in range(rng.randrange(1, 3))]
+    middle = drawn("middle", [rng.choice(leaves) for _ in range(rng.randrange(0, 3))])
+    return drawn("top", [middle, *rng.sample(leaves, len(leaves)), middle])
+
+
+def _read(data: bytes) -> dict[str, gdstk.Cell]:
+    path = Path(tempfile.mkdtemp()) / "read.gds"
+    path.write_bytes(data)
+    return _cells(gdstk.read_gds(str(path), unit=1e-9))
+
+
+class GdstkTest(unittest.TestCase):
+    """The crate's file is the bytes that gdstk wrote of the same cells."""
+
+    def test_the_cells_here(self) -> None:
+        sky = Tech(pdk_lib.load("sky130A"))
+        gf = Tech(pdk_lib.load("gf180mcuD"))
+        for name, top, tech in (
+            ("top", _top(_child()), sky),
+            ("relaxed", RelaxedStripTest.relaxed(), gf),
+        ):
+            with self.subTest(name):
+                self.assertEqual(_bytes(top, tech), _gdstk_bytes(top, tech))
+
+    def test_random_cells(self) -> None:
+        for pdk in ("sky130A", "gf180mcuD"):
+            tech = Tech(pdk_lib.load(pdk))
+            for seed in range(60):
+                with self.subTest(pdk=pdk, seed=seed):
+                    top = _random_cells(random.Random(seed), tech)
+                    self.assertEqual(_bytes(top, tech), _gdstk_bytes(top, tech))
+
+    def test_cells_drawn_elsewhere(self) -> None:
+        tech = Tech(pdk_lib.load("sky130A"))
+        pin = Pin("p", "m1", Rect(0, 0, 500, 500))
+        external = Cell.from_gds("ext", _external_gds("ext", "ext_sub"), [pin])
+        top = ExternalTest.top(external, _child())
+        self.assertEqual(_bytes(top, tech), _gdstk_bytes(top, tech))
+
+    def test_a_union_of_many_vertices_whole_in_the_library(self) -> None:
+        """A comb's union, of some 400 vertices: one polygon in `library`,
+        as gdstk held it, and in pieces of 199 vertices at most in the file,
+        as gdstk wrote it."""
+        tech = Tech(pdk_lib.load("gf180mcuD"))
+        comb = Cell("comb")
+        comb.add("m1", Rect(0, 0, 20_000, 280), "a")
+        for k in range(100):
+            comb.add(
+                "m1", Rect(200 * k, 280, 200 * k + 100, 1000), "a", relaxed_strip=True
+            )
+        comb.freeze()
+        m1 = tech.layer("m1").gds
+
+        def sizes(library: gdstk.Library) -> list[int]:
+            (cell,) = _cells(library).values()
+            return sorted(
+                p.size
+                for p in cell.polygons
+                if (p.layer, p.datatype) == (m1.layer, m1.datatype)
+            )
+
+        self.assertEqual(
+            sizes(gds.library(comb, tech)), sizes(_gdstk_library(comb, tech))
+        )
+        (size,) = sizes(gds.library(comb, tech))
+        self.assertGreater(size, 199)
+        self.assertEqual(_bytes(comb, tech), _gdstk_bytes(comb, tech))
+        written = _read(_bytes(comb, tech))["comb"]
+        self.assertGreater(len(written.polygons), 1)
+        self.assertLessEqual(max(p.size for p in written.polygons), 199)
+
+    def test_cells_drawn_elsewhere_as_gdstk_wrote_them(self) -> None:
+        """Each record as gdstk wrote it, though reading it into the gds
+        crate's values and writing them again would change it: a
+        property's value padded with two NULs, which its string ends
+        before, and one with a NUL inside, which no string holds."""
+        library = gdstk.Library(unit=1e-6, precision=1e-9)
+        cell = library.new_cell("ext")
+        for value in (b"AB\0\0", b"A\0B"):
+            box = gdstk.rectangle((0, 0), (1, 2), layer=68, datatype=20)
+            box.set_gds_property(2, cast(Any, value))
+            cell.add(box)
+        path = Path(tempfile.mkdtemp()) / "nuls.gds"
+        library.write_gds(str(path))
+        data = path.read_bytes()
+        self.assertIn(b"AB\0\0", data)
+        self.assertIn(b"A\0B", data)
+        tech = Tech(pdk_lib.load("sky130A"))
+        top = ExternalTest.top(Cell.from_gds("ext", data, []))
+        written = _bytes(top, tech)
+        self.assertEqual(written, _gdstk_bytes(top, tech))
+        self.assertIn(b"AB\0\0", written)
+
+    def test_a_coordinate_past_32_bits_is_refused(self) -> None:
+        """A GDS at 1 nm holds coordinates of 32 bits: past them, a cell
+        is refused, in `write` and in `library`, where gdstk wrote the low
+        32 bits, elsewhere, and its library held them."""
+        tech = Tech(pdk_lib.load("sky130A"))
+        words = (
+            "far: a shape on m1 at 2147483648 nm, past the 32 bits that a GDS "
+            "coordinate holds"
+        )
+        far = Cell("far")
+        far.add("m1", Rect(0, 0, 2**31, 10), "a")
+        far.freeze()
+        with self.assertRaisesRegex(OverflowError, f"^{words}$"):
+            gds.write(far, tech, Path(tempfile.mkdtemp()) / "far.gds")
+        with self.assertRaisesRegex(OverflowError, f"^{words}$"):
+            gds.library(far, tech)
+        # The last that 32 bits hold is written.
+        edge = Cell("edge")
+        edge.add("m1", Rect(-(2**31), 0, 2**31 - 1, 10), "a")
+        edge.freeze()
+        boxes = {_box(p) for p in _read(_bytes(edge, tech))["edge"].polygons}
+        self.assertIn((68, 20, -(2**31), 0, 2**31 - 1, 10), boxes)
+
+    def test_refusals(self) -> None:
+        """What `_core.gds_file` refuses before reading anything: values
+        of other types than gds.py gives it."""
+        tech = Tech(pdk_lib.load("sky130A"))
+        cells = _child().library("sky130A")
+
+        def unasked(*_: object) -> bytes:
+            raise AssertionError("asked")
+
+        bad = cast(Any, bytearray(cells.SerializeToString()))
+        with self.assertRaisesRegex(TypeError, "library must be bytes, not bytearray"):
+            _core.gds_file(bad, tech._core, unasked, unasked)
+        # The library first, then the rules.
+        with self.assertRaisesRegex(TypeError, "library must be bytes, not bytearray"):
+            _core.gds_file(bad, cast(Any, None), unasked, unasked)
+        with self.assertRaisesRegex(TypeError, "tech must be a _core.Tech, not Tech"):
+            _core.gds_file(cells.SerializeToString(), cast(Any, tech), unasked, unasked)
+        with self.assertRaisesRegex(ValueError, "the cells' Library"):
+            _core.gds_file(b"\xff", tech._core, unasked, unasked)
+        relaxed = RelaxedStripTest.relaxed().library("gf180mcuD")
+        gf = Tech(pdk_lib.load("gf180mcuD"))
+        with self.assertRaisesRegex(TypeError, "merged's GDS must be bytes, not str"):
+            _core.gds_file(
+                relaxed.SerializeToString(), gf._core, unasked, lambda _: "gds"
+            )
+        with self.assertRaisesRegex(ValueError, "the relaxed strips' unions' GDS"):
+            _core.gds_file(
+                relaxed.SerializeToString(), gf._core, unasked, lambda _: b""
+            )
 
 
 if __name__ == "__main__":

@@ -1,0 +1,593 @@
+//! A layout's cells as a GDS file, from the cells' `Library` message
+//! (cell.proto), as ledare/layout/gds.py wrote them through gdstk, to the
+//! byte: the same records in the same order, each number as gdstk made it.
+//! It reads of each cell its name, its shapes (layer, net, rectangle and
+//! whether a relaxed strip), its placements and its pins, whether it is a
+//! subcell's, and of the PDK each layer's GDS layers ([`Rules`]).
+//!
+//! What gdstk alone does is the caller's, as bytes of a GDS that gdstk
+//! wrote: the cells drawn elsewhere (`external_gds`), which gdstk read and
+//! wrote again as it holds them, and the union of a net's shapes on a
+//! layer where G13 added a relaxed strip, gdstk's boolean. The cells drawn
+//! elsewhere are spliced in as gdstk wrote them, each record's bytes as
+//! they were, which reading and writing them again needn't keep (a
+//! property's NULs); the unions' boundaries are read from theirs.
+//!
+//! The file, as gdstk wrote it:
+//! - the library's header: GDS version 600, written at
+//!   ledare/layout/gds.py's fixed time, 2000-01-01, named "library", in
+//!   units of 1 nm, as 0.001 µm and 1e-9 m;
+//! - the cells drawn elsewhere, with the cells that they place, first, as
+//!   the caller's bytes give them;
+//! - then each of Ledare's cells after the cells that it places, from the
+//!   top, depth first, in the order placed, each once;
+//! - in a cell, its polygons, then its labels, then its references, each
+//!   in the order made: each shape a rectangle, from its lower left corner
+//!   counterclockwise, closed, but that the shapes of a net on a layer
+//!   that has a relaxed strip are their union, where the first of them
+//!   stood; each pin its rectangle on the layer's pin layer and its
+//!   net's label at its centre, rounded down, on its label layer; each net
+//!   without a pin a label at its lowest-left shape on its lowest metal,
+//!   its centre snapped down to the grid, with GDS property 1, "net",
+//!   sorted by net; each placement a reference with property 61, its
+//!   instance's name.
+//!
+//! A coordinate is gdstk's of the micrometres that the Python gave it, a
+//! length in nm divided by 1000 as Python's `/` divides it, times 1000 as
+//! gdstk scales it, rounded half away from zero and held in 32 bits as C
+//! converts it; an angle is the radians that the Python gave gdstk turned
+//! back into degrees, as gdstk turned them.
+
+use cell_rust_proto::ledare::{Cell, Library, Rect, cell};
+use gds::{
+    Boundary, Element, ElementKind, Point, Property, Real, Reference, Structure, Text, Transform,
+    Units,
+};
+use python_format::true_divide;
+use std::collections::{HashMap, HashSet};
+
+/// gdstk's user unit, 1 µm, and its database unit, 1 nm, in metres, as
+/// ledare/layout/gds.py's `UNIT` and `PRECISION`.
+const UNIT: f64 = 1e-6;
+const PRECISION: f64 = 1e-9;
+
+/// ledare/layout/gds.py's `TIMESTAMP`, 2000-01-01, as GDS dates: the
+/// years since 1900, the month, the day, the hour, the minute and the
+/// second, of the modification and of the access.
+const DATES: [i16; 12] = [100, 1, 1, 0, 0, 0, 100, 1, 1, 0, 0, 0];
+
+/// The GDS property of a net's label, and its value, and the property of a
+/// reference that holds its instance's name, ledare/layout/names.py's
+/// `NET_LABEL_PROPERTY`, `NET_LABEL` and `INSTANCE_NAME_PROPERTY`.
+const NET_LABEL_PROPERTY: i16 = 1;
+const NET_LABEL: &str = "net";
+const INSTANCE_NAME_PROPERTY: i16 = 61;
+
+/// A label's anchor at its centre, gdstk's "o": PRESENTATION 5.
+const CENTRED: u16 = 5;
+
+/// A layer's GDS layers, each its layer and datatype: the drawing's, which
+/// is (0, 0) where the PDK gives none, as a message's unset field reads,
+/// and the pins' and the labels', where the PDK gives them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Layer {
+    pub drawing: (u16, u16),
+    pub pin: Option<(u16, u16)>,
+    pub label: Option<(u16, u16)>,
+}
+
+/// What the file needs of the PDK's layout rules, the caller's `Tech`, its
+/// refusals the caller's `Error`.
+pub trait Rules {
+    type Error;
+
+    /// The PDK's name, as a refusal names it.
+    fn name(&self) -> &str;
+
+    /// Layer `name`'s GDS layers; the caller's refusal of a layer that the
+    /// PDK doesn't have.
+    fn layer(&self, name: &str) -> Result<Layer, Self::Error>;
+
+    /// Where `name` is among the PDK's metals, from the lowest; none for a
+    /// layer that isn't one.
+    fn metal(&self, name: &str) -> Option<usize>;
+
+    /// `value` rounded down to the PDK's grid.
+    fn snap_down(&self, value: i64) -> Result<i64, Self::Error>;
+}
+
+/// Why the cells have no file: the caller's error, of its rules or of its
+/// gdstk; or a refusal in ledare/layout/gds.py's words, which it raised a
+/// ValueError of, or of cells or bytes that it was never given, which its
+/// own code makes none of.
+#[derive(Debug)]
+pub enum Refusal<E> {
+    Raised(E),
+    Value(String),
+    /// A coordinate past the 32 bits that a GDS coordinate holds, in nm,
+    /// in words that name the cell, what stands there and the coordinate:
+    /// gdstk wrote its low 32 bits, elsewhere (decisions/layout_library.md,
+    /// "GDS files are written in 1 nm units, ...").
+    Overflow(String),
+}
+
+/// The union of a net's shapes on a layer, which the caller's gdstk makes:
+/// its rectangles, each its x0, y0, x1 and y1 in nm, in the cell's order.
+pub type Group = Vec<[i64; 4]>;
+
+/// The GDS file of `library`'s cells, as ledare/layout/gds.py wrote it.
+/// `externals` gives the bytes of a GDS that gdstk wrote of the cells
+/// drawn elsewhere, with the cells that they place, in the order to write
+/// them; it is asked once, where the library has such a cell, after the
+/// library's subcells are refused and before any of Ledare's cells is
+/// read. `merged` gives the bytes of a GDS that gdstk wrote of the unions,
+/// a structure of each group, in order, named `merged` and its index,
+/// holding its polygons; it is asked once, of every group, where there is
+/// one, after every cell is read.
+///
+/// # Errors
+///
+/// As ledare/layout/gds.py raised them, in its order: a subcell's cell,
+/// which no GDS holds; the callers' own errors; a layer that the PDK
+/// doesn't have, a pin on a layer without pin layers, in the order that
+/// its `make` read the cells, depth first from the top. And of what its
+/// callers never give: a placement of a cell that the library doesn't
+/// hold, or of a turn that isn't a quarter's, a cell of no body, bytes of
+/// no GDS or of other structures than asked.
+pub fn write<R: Rules>(
+    library: &Library,
+    rules: &R,
+    externals: impl FnOnce() -> Result<Vec<u8>, R::Error>,
+    merged: impl FnOnce(&[Group]) -> Result<Vec<u8>, R::Error>,
+) -> Result<Vec<u8>, Refusal<R::Error>> {
+    let cells: HashMap<&str, &Cell> = library.cells.iter().map(|c| (c.name.as_str(), c)).collect();
+    // A subcell's cell is a cut of its placer's block, which its placer
+    // flattens; no GDS holds it, alone or placed (stick_format.md,
+    // "Subcells").
+    let mut subcells: Vec<&str> = library
+        .cells
+        .iter()
+        .filter(|c| matches!(&c.body, Some(cell::Body::Geometry(g)) if g.subcell))
+        .map(|c| c.name.as_str())
+        .collect();
+    if !subcells.is_empty() {
+        subcells.sort_unstable();
+        return Err(Refusal::Value(format!(
+            "{}: the subcell's cell {}, a cut of its block, which no GDS holds: its placer \
+             flattens it",
+            library.top,
+            subcells.join(", ")
+        )));
+    }
+    let mut structures: Vec<Structure> = Vec::new();
+    // The bytes of the cells drawn elsewhere, and their structures' span.
+    let mut elsewhere: Option<(Vec<u8>, std::ops::Range<usize>)> = None;
+    if library
+        .cells
+        .iter()
+        .any(|c| matches!(c.body, Some(cell::Body::ExternalGds(_))))
+    {
+        let bytes = externals().map_err(Refusal::Raised)?;
+        let span = gds::structures_span(&bytes)
+            .map_err(|error| Refusal::Value(format!("the cells drawn elsewhere' GDS: {error}")))?;
+        elsewhere = Some((bytes, span));
+    }
+    let mut writer = Writer {
+        cells: &cells,
+        rules,
+        made: HashSet::new(),
+        groups: Vec::new(),
+        structures: Vec::new(),
+    };
+    writer.make(&library.top)?;
+    let Writer {
+        groups,
+        structures: made,
+        ..
+    } = writer;
+    let mut unions: Vec<Vec<Point>> = Vec::new();
+    let mut union_of: Vec<std::ops::Range<usize>> = Vec::new();
+    if !groups.is_empty() {
+        let rects: Vec<Group> = groups.iter().map(|g| g.rects.clone()).collect();
+        let bytes = merged(&rects).map_err(Refusal::Raised)?;
+        let found = read(&bytes, "the relaxed strips' unions")?;
+        if found.structures.len() != groups.len() {
+            return Err(Refusal::Value(format!(
+                "the relaxed strips' unions are {} structures, not {}",
+                found.structures.len(),
+                groups.len()
+            )));
+        }
+        for (index, structure) in found.structures.into_iter().enumerate() {
+            if structure.name != format!("merged{index}") {
+                return Err(Refusal::Value(format!(
+                    "the relaxed strips' union {index} is structure {}, not merged{index}",
+                    structure.name
+                )));
+            }
+            let start = unions.len();
+            for element in structure.elements {
+                let ElementKind::Boundary(boundary) = element.kind else {
+                    return Err(Refusal::Value(format!(
+                        "the relaxed strips' union {index} holds a {}, not only boundaries",
+                        element.kind.record_name()
+                    )));
+                };
+                unions.push(boundary.points);
+            }
+            union_of.push(start..unions.len());
+        }
+    }
+    for cell in made {
+        let mut elements = Vec::with_capacity(cell.elements.len());
+        for out in cell.elements {
+            match out {
+                Out::Element(element) => elements.push(element),
+                Out::Union(index) => {
+                    let (layer, datatype) = groups[index].layer;
+                    for points in &unions[union_of[index].clone()] {
+                        elements.push(element(ElementKind::Boundary(Boundary {
+                            layer,
+                            datatype,
+                            points: points.clone(),
+                        })));
+                    }
+                }
+            }
+        }
+        structures.push(Structure {
+            name: cell.name,
+            dates: DATES,
+            class: None,
+            elements,
+        });
+    }
+    let file = gds::Library {
+        version: 600,
+        dates: DATES,
+        name: "library".to_owned(),
+        options: Vec::new(),
+        units: units(),
+        structures,
+    };
+    let written = file
+        .write()
+        .map_err(|error| Refusal::Value(error.to_string()))?;
+    let Some((bytes, span)) = elsewhere else {
+        return Ok(written);
+    };
+    // The cells drawn elsewhere first, before Ledare's.
+    let at = gds::structures_span(&written)
+        .map_err(|error| Refusal::Value(error.to_string()))?
+        .start;
+    let mut spliced = Vec::with_capacity(written.len() + span.len());
+    spliced.extend_from_slice(&written[..at]);
+    spliced.extend_from_slice(&bytes[span]);
+    spliced.extend_from_slice(&written[at..]);
+    Ok(spliced)
+}
+
+/// The library's units, as gdstk writes them: the database unit in user
+/// units, then in metres.
+fn units() -> Units {
+    let real = |value: f64| Real::from_f64(value).expect("a GDS real holds a unit");
+    Units {
+        user_units_per_database_unit: real(PRECISION / UNIT),
+        metres_per_database_unit: real(PRECISION),
+    }
+}
+
+/// `bytes` read as a GDS, which the caller's gdstk wrote of `what`.
+fn read<E>(bytes: &[u8], what: &str) -> Result<gds::Library, Refusal<E>> {
+    gds::read(bytes).map_err(|error| Refusal::Value(format!("{what}' GDS: {error}")))
+}
+
+/// An element without the records that gdstk writes of none of Ledare's.
+fn element(kind: ElementKind) -> Element {
+    Element {
+        kind,
+        flags: None,
+        plex: None,
+        properties: Vec::new(),
+    }
+}
+
+/// A length in nm as gdstk writes it: Python's micrometres of it, `nm /
+/// 1000`, times gdstk's scale, `unit / precision`, rounded half away from
+/// zero as C's `llround` rounds; none where that is past the 32 bits that
+/// a GDS coordinate holds, of which gdstk wrote the low 32. The scale is
+/// just short of 1000, so the product is within 64 bits for every length,
+/// and Rust's `as` is `llround`'s.
+fn coordinate(nm: i64) -> Option<i32> {
+    let scaled = (true_divide(nm, 1000) * (UNIT / PRECISION)).round();
+    i32::try_from(scaled as i64).ok()
+}
+
+/// The point (x, y) of `what`, in cell `cell`, refused where a coordinate
+/// is past 32 bits; `what` is asked only then.
+fn point<E>(cell: &str, what: impl Fn() -> String, x: i64, y: i64) -> Result<Point, Refusal<E>> {
+    let at = |nm: i64| {
+        coordinate(nm).ok_or_else(|| {
+            Refusal::Overflow(format!(
+                "{cell}: {} at {nm} nm, past the 32 bits that a GDS coordinate holds",
+                what()
+            ))
+        })
+    };
+    Ok(Point {
+        x: at(x)?,
+        y: at(y)?,
+    })
+}
+
+/// gdstk's rectangle from (x0, y0) to (x1, y1): its four corners from the
+/// first counterclockwise, as gdstk.rectangle makes them, closed; refused
+/// as `point` refuses a corner.
+fn rectangle<E>(cell: &str, what: impl Fn() -> String, r: &Rect) -> Result<Vec<Point>, Refusal<E>> {
+    let (low, high) = (
+        point(cell, &what, r.x0, r.y0)?,
+        point(cell, &what, r.x1, r.y1)?,
+    );
+    Ok(vec![
+        low,
+        Point {
+            x: high.x,
+            y: low.y,
+        },
+        high,
+        Point {
+            x: low.x,
+            y: high.y,
+        },
+        low,
+    ])
+}
+
+/// The centre's coordinate, rounded down, as `Rect`'s `cx` and `cy`
+/// give it, exactly at either end of 64 bits.
+fn middle(low: i64, high: i64) -> i64 {
+    // At most 2^63 from either, so within 64 bits.
+    (i128::from(low) + i128::from(high)).div_euclid(2) as i64
+}
+
+/// A union of relaxed strips, made by the caller: its rectangles, and the
+/// GDS layer that the union is written on.
+struct Union {
+    rects: Group,
+    layer: (u16, u16),
+}
+
+/// An element of a cell as written, or the place of a union, by its index.
+enum Out {
+    Element(Element),
+    Union(usize),
+}
+
+/// A cell made, its elements in the order written.
+struct Made {
+    name: String,
+    elements: Vec<Out>,
+}
+
+struct Writer<'a, R: Rules> {
+    cells: &'a HashMap<&'a str, &'a Cell>,
+    rules: &'a R,
+    /// The cells met, as gds.py's `made` held them before they were made.
+    made: HashSet<&'a str>,
+    groups: Vec<Union>,
+    structures: Vec<Made>,
+}
+
+impl<'a, R: Rules> Writer<'a, R> {
+    /// gds.py's `make`: `name`'s cell, after the cells that it places,
+    /// once; a cell drawn elsewhere is the caller's.
+    fn make(&mut self, name: &str) -> Result<(), Refusal<R::Error>> {
+        let Some(&cell) = self.cells.get(name) else {
+            return Err(Refusal::Value(format!("the library holds no cell {name}")));
+        };
+        if !self.made.insert(cell.name.as_str()) {
+            return Ok(());
+        }
+        let geometry = match &cell.body {
+            Some(cell::Body::Geometry(geometry)) => &**geometry,
+            Some(cell::Body::ExternalGds(_)) => return Ok(()),
+            None => {
+                return Err(Refusal::Value(format!(
+                    "cell {} has neither geometry nor a GDS",
+                    cell.name
+                )));
+            }
+        };
+        let rules = self.rules;
+        let raised = Refusal::Raised;
+        let mut polygons: Vec<Out> = Vec::new();
+        let mut labels: Vec<Element> = Vec::new();
+        // The nets on a layer, a metal or poly, that G13 added a relaxed
+        // strip to, each written as the union of its shapes there, where
+        // its first shape stood.
+        let mut united: HashMap<(&str, &str), Option<usize>> = HashMap::new();
+        for shape in &geometry.shapes {
+            if shape.relaxed_strip && (rules.metal(&shape.layer).is_some() || shape.layer == "poly")
+            {
+                united.insert((shape.layer.as_str(), shape.net.as_str()), None);
+            }
+        }
+        let name = cell.name.as_str();
+        for shape in &geometry.shapes {
+            let layer = rules.layer(&shape.layer).map_err(raised)?.drawing;
+            let rect = shape.rect.as_option().cloned().unwrap_or_default();
+            let what = || format!("a shape on {}", shape.layer);
+            let points = rectangle(name, what, &rect)?;
+            match united.get_mut(&(shape.layer.as_str(), shape.net.as_str())) {
+                Some(Some(index)) => self.groups[*index].rects.push(corners(&rect)),
+                Some(slot @ None) => {
+                    *slot = Some(self.groups.len());
+                    polygons.push(Out::Union(self.groups.len()));
+                    self.groups.push(Union {
+                        rects: vec![corners(&rect)],
+                        layer,
+                    });
+                }
+                None => polygons.push(Out::Element(element(ElementKind::Boundary(Boundary {
+                    layer: layer.0,
+                    datatype: layer.1,
+                    points,
+                })))),
+            }
+        }
+        for pin in &geometry.pins {
+            let layer = rules.layer(&pin.layer).map_err(raised)?;
+            let (Some(pins), Some(label)) = (layer.pin, layer.label) else {
+                return Err(Refusal::Value(format!(
+                    "{} has no pin layers for {}",
+                    rules.name(),
+                    pin.layer
+                )));
+            };
+            let rect = pin.rect.as_option().cloned().unwrap_or_default();
+            let what = || format!("pin {} on {}", pin.net, pin.layer);
+            polygons.push(Out::Element(element(ElementKind::Boundary(Boundary {
+                layer: pins.0,
+                datatype: pins.1,
+                points: rectangle(name, what, &rect)?,
+            }))));
+            let centre = point(
+                name,
+                what,
+                middle(rect.x0, rect.x1),
+                middle(rect.y0, rect.y1),
+            )?;
+            labels.push(element(ElementKind::Text(text(
+                label,
+                centre,
+                pin.net.clone(),
+            ))));
+        }
+        for (net, shape) in labelled(geometry, rules) {
+            let layer = rules.layer(&shape.layer).map_err(raised)?.drawing;
+            let rect = shape.rect.as_option().cloned().unwrap_or_default();
+            let x = rules.snap_down(middle(rect.x0, rect.x1)).map_err(raised)?;
+            let y = rules.snap_down(middle(rect.y0, rect.y1)).map_err(raised)?;
+            let what = || format!("net {net}'s label on {}", shape.layer);
+            let at = point(name, what, x, y)?;
+            let mut label = element(ElementKind::Text(text(layer, at, net.to_owned())));
+            label.properties.push(Property {
+                attribute: NET_LABEL_PROPERTY,
+                value: NET_LABEL.to_owned(),
+            });
+            labels.push(label);
+        }
+        let mut references: Vec<Element> = Vec::new();
+        for placement in &geometry.placements {
+            self.make(&placement.cell)?;
+            if !matches!(placement.rotation, 0 | 90 | 180 | 270) {
+                return Err(Refusal::Value(format!(
+                    "rotation must be a multiple of 90, not {}",
+                    placement.rotation
+                )));
+            }
+            let transform = (placement.rotation != 0 || placement.mirror).then(|| Transform {
+                flags: if placement.mirror {
+                    Transform::REFLECTED
+                } else {
+                    0
+                },
+                magnification: None,
+                angle: (placement.rotation != 0).then(|| angle(placement.rotation)),
+            });
+            let mut reference = element(ElementKind::Reference(Reference {
+                structure: placement.cell.clone(),
+                transform,
+                origin: point(
+                    name,
+                    || format!("instance {} of {}", placement.name, placement.cell),
+                    placement.x,
+                    placement.y,
+                )?,
+                array: None,
+            }));
+            reference.properties.push(Property {
+                attribute: INSTANCE_NAME_PROPERTY,
+                value: placement.name.clone(),
+            });
+            references.push(reference);
+        }
+        polygons.extend(labels.into_iter().map(Out::Element));
+        polygons.extend(references.into_iter().map(Out::Element));
+        self.structures.push(Made {
+            name: cell.name.clone(),
+            elements: polygons,
+        });
+        Ok(())
+    }
+}
+
+fn corners(r: &Rect) -> [i64; 4] {
+    [r.x0, r.y0, r.x1, r.y1]
+}
+
+/// A label of `string` at `position`, anchored at its centre, as gdstk's
+/// `Label` writes it.
+fn text(layer: (u16, u16), position: Point, string: String) -> Text {
+    Text {
+        layer: layer.0,
+        text_type: layer.1,
+        presentation: Some(CENTRED),
+        path_type: None,
+        width: None,
+        transform: None,
+        position,
+        string,
+    }
+}
+
+/// A quarter turn's ANGLE: the radians that gds.py gave gdstk, `rotation
+/// * 3.141592653589793 / 180`, in degrees as gdstk turns them back,
+/// `rotation * (180 / M_PI)`, a real exactly, as gdstk's is of 90, 180 and
+/// 270.
+fn angle(rotation: i32) -> Real {
+    let radians = f64::from(rotation) * std::f64::consts::PI / 180.0;
+    Real::from_f64(radians * (180.0 / std::f64::consts::PI)).expect("a GDS real holds an angle")
+}
+
+/// A shape's place among a net's for its label: its metal's, then its
+/// rectangle's y0, x0, y1 and x1, the least first.
+type Lowest = (usize, i64, i64, i64, i64);
+
+/// gds.py's `_labelled`: the shape of each net without a pin that its
+/// label goes on, the lowest-left of its shapes on the lowest metal that
+/// it has one on, the first of equals; sorted by net, as Python sorts
+/// strs, by code point, as UTF-8's bytes sort.
+fn labelled<'g, R: Rules>(
+    geometry: &'g cell_rust_proto::ledare::Geometry,
+    rules: &R,
+) -> Vec<(&'g str, &'g cell_rust_proto::ledare::Shape)> {
+    let pins: HashSet<&str> = geometry.pins.iter().map(|p| p.net.as_str()).collect();
+    let mut chosen: HashMap<&str, (Lowest, &cell_rust_proto::ledare::Shape)> = HashMap::new();
+    for shape in &geometry.shapes {
+        if shape.net.is_empty() || pins.contains(shape.net.as_str()) {
+            continue;
+        }
+        let Some(metal) = rules.metal(&shape.layer) else {
+            continue;
+        };
+        let r = shape.rect.as_option().cloned().unwrap_or_default();
+        let key = (metal, r.y0, r.x0, r.y1, r.x1);
+        match chosen.get(shape.net.as_str()) {
+            Some((known, _)) if *known <= key => {}
+            _ => {
+                chosen.insert(shape.net.as_str(), (key, shape));
+            }
+        }
+    }
+    let mut found: Vec<(&str, &cell_rust_proto::ledare::Shape)> = chosen
+        .into_iter()
+        .map(|(net, (_, shape))| (net, shape))
+        .collect();
+    found.sort_unstable_by(|a, b| a.0.cmp(b.0));
+    found
+}
+
+#[cfg(test)]
+#[path = "cell_gds_tests.rs"]
+mod tests;

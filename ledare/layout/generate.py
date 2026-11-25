@@ -52,8 +52,9 @@ def write(layout: Layout, outputs: Outputs) -> None:
             "its placer flattens, so no file of the block's holds it alone "
             '(stick_format.md, "Subcells")'
         )
-    gds.write(cell, Tech(pdk), outputs.gds)
-    library = write_cells(layout, outputs.cells, outputs.drawing)
+    library = cell.library(pdk.name)
+    gds.write_library(library, Tech(pdk), outputs.gds)
+    _write_cells(layout, library, outputs.cells, outputs.drawing)
     Path(outputs.spice).write_text(
         dummies.netlist(
             block.package,
@@ -75,7 +76,15 @@ def write_cells(layout: Layout, cells: str, drawing: str) -> cell_pb2.Library:
     places, and which no GDS, netlist or circuit holds apart. Gives the
     Library."""
     library = layout.cell.library(layout.pdk.name)
+    _write_cells(layout, library, cells, drawing)
+    return library
+
+
+def _write_cells(
+    layout: Layout, library: cell_pb2.Library, cells: str, drawing: str
+) -> None:
+    """Writes `library`, the finished `layout`'s cells, to `cells`, and the
+    golden test's Drawing of it to `drawing`."""
     Path(cells).write_bytes(library.SerializeToString(deterministic=True))
     drawn = golden.cell_drawing(layout.cell, layout.drawn, layout.describe())
     Path(drawing).write_bytes(drawn.SerializeToString(deterministic=True))
-    return library

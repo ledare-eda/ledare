@@ -8,9 +8,9 @@
 //! several.
 
 use crate::{
-    Array, Boundary, BoxElement, Element, ElementKind, ElementProblem, Horizontal, Library, Node,
-    Path, Point, Problem, Property, Real, Record, Reference, Units, Vertical, check, check_file,
-    read,
+    Array, Boundary, BoxElement, Element, ElementKind, ElementProblem, FileProblem, Horizontal,
+    Library, Node, Path, Point, Property, Real, Record, Reference, Units, Vertical, check,
+    check_file, read,
 };
 
 const CELLS: &[u8] = include_bytes!("testdata/cells.gds");
@@ -132,7 +132,7 @@ fn assert_round_trip(bytes: &[u8]) -> Library {
 /// `words`.
 fn assert_unreadable(bytes: &[u8], words: &str) {
     match check_file(bytes).as_slice() {
-        [Problem::Unreadable(message)] => {
+        [FileProblem::Unreadable(message)] => {
             assert!(message.starts_with("not a GDS file: "), "{message}");
             assert!(message.contains(words), "{message:?} doesn't say {words:?}");
         }
@@ -695,7 +695,7 @@ fn an_aref_of_two_points_is_refused() {
 
 /// The problems of cells.gds with `edit` made to its values, written and
 /// read again, as `gds_check` would find them in the file.
-fn problems(edit: impl FnOnce(&mut Library)) -> Vec<Problem> {
+fn problems(edit: impl FnOnce(&mut Library)) -> Vec<FileProblem> {
     let mut library = cells();
     edit(&mut library);
     let bytes = library.write().expect("the broken library writes");
@@ -713,8 +713,8 @@ fn element_problem(
     element: usize,
     record: &'static str,
     problem: ElementProblem,
-) -> Problem {
-    Problem::Element {
+) -> FileProblem {
+    FileProblem::Element {
         structure: structure.to_owned(),
         element,
         record,
@@ -986,7 +986,7 @@ fn a_structure_that_places_itself_is_refused() {
     let found = problems(|library| top_reference(library, 1).structure = "top".to_owned());
     assert_eq!(
         found,
-        [Problem::Recursive {
+        [FileProblem::Recursive {
             structures: vec!["top".to_owned()]
         }]
     );
@@ -1005,7 +1005,7 @@ fn structures_that_place_one_another_are_refused() {
     });
     assert_eq!(
         found,
-        [Problem::Recursive {
+        [FileProblem::Recursive {
             structures: vec!["leaf".to_owned(), "top".to_owned()]
         }]
     );
@@ -1018,7 +1018,7 @@ fn two_structures_of_one_name_are_refused() {
     // nothing: no cycle.
     assert_eq!(
         found,
-        [Problem::Duplicate {
+        [FileProblem::Duplicate {
             name: "leaf".to_owned(),
             count: 2
         }]
@@ -1032,7 +1032,7 @@ fn a_structure_without_a_name_is_refused() {
         unnamed.name = String::new();
         library.structures.push(unnamed);
     });
-    assert_eq!(found, [Problem::Unnamed { index: 2 }]);
+    assert_eq!(found, [FileProblem::Unnamed { index: 2 }]);
 }
 
 #[test]
@@ -1043,7 +1043,7 @@ fn units_that_are_not_positive_are_refused() {
         user_units_per_database_unit: Real::from_f64(1e-3).expect("finite"),
         metres_per_database_unit: zero,
     };
-    assert_eq!(found, [Problem::Units(units)]);
+    assert_eq!(found, [FileProblem::Units(units)]);
 }
 
 #[test]
@@ -1176,7 +1176,7 @@ fn header_records_that_values_hold_out_of_order_are_refused() {
     ];
     assert_eq!(
         check(&library),
-        [Problem::HeaderRecords(
+        [FileProblem::HeaderRecords(
             "REFLIBS follows GENERATIONS, out of the format's order".to_owned()
         )]
     );
@@ -1353,7 +1353,7 @@ fn writing_refuses_a_header_string_that_isnt_text() {
     let problem = "FONTS holds bytes that aren't text (ASCII or UTF-8)";
     assert_eq!(
         check(&library),
-        [Problem::HeaderRecords(problem.to_owned())]
+        [FileProblem::HeaderRecords(problem.to_owned())]
     );
     assert_eq!(
         library.write().expect_err("writing refuses it").to_string(),
@@ -1367,4 +1367,31 @@ fn a_real_outside_the_reals_range_is_refused() {
         assert!(Real::from_f64(value).is_err(), "{value}");
     }
     assert_eq!(Real::from_f64(0.0).expect("zero").bytes(), [0; 8]);
+}
+
+#[test]
+fn the_structures_span_from_the_first_bgnstr_to_the_endlib() {
+    let span = crate::structures_span(CELLS).expect("framed");
+    // A BGNSTR record, 28 bytes, opens the span; the ENDLIB closes it.
+    assert_eq!(&CELLS[span.start + 2..span.start + 4], &[0x05, 0x02]);
+    assert_eq!(&CELLS[span.end..span.end + 4], &[0x00, 0x04, 0x04, 0x00]);
+    // Written again, the same structures stand at the same span.
+    let written = cells().write().expect("written");
+    assert_eq!(crate::structures_span(&written).expect("framed"), span);
+    // A library of no structures: an empty span at its ENDLIB.
+    let mut empty = cells();
+    empty.structures.clear();
+    let bytes = empty.write().expect("written");
+    let span = crate::structures_span(&bytes).expect("framed");
+    assert!(span.is_empty());
+    assert_eq!(span.end, bytes.len() - 4);
+    // A record after the last ENDSTR, before the ENDLIB, isn't a
+    // structure's: the span ends at the ENDSTR.
+    let span = crate::structures_span(CELLS).expect("framed");
+    let mut trailing = CELLS[..span.end].to_vec();
+    trailing.extend(record(0x3e, 0x00, &[]));
+    trailing.extend_from_slice(&CELLS[span.end..]);
+    assert_eq!(crate::structures_span(&trailing).expect("framed"), span);
+    // Bytes that frame no records up to an ENDLIB.
+    assert!(crate::structures_span(&CELLS[..span.start + 2]).is_err());
 }

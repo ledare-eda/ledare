@@ -34,7 +34,7 @@ mod stream;
 #[cfg(test)]
 mod tests;
 
-pub use check::{ElementProblem, Problem, check, check_file};
+pub use check::{ElementProblem, FileProblem, check, check_file};
 
 use std::collections::HashMap;
 use std::fmt;
@@ -73,6 +73,38 @@ impl Error {
 /// before its ENDLIB. The error names the record and its offset.
 pub fn read(bytes: &[u8]) -> Result<Library, Error> {
     records::read(bytes)
+}
+
+/// Where a file's structures stand in `bytes`, as the file frames its
+/// records: from its first BGNSTR to the end of its last ENDSTR, or, where
+/// it has none, an empty span at its ENDLIB, so that a writer can copy
+/// another's structures byte for byte, each record as it was written,
+/// which reading and writing them again needn't keep (a string's padding),
+/// and nothing that stands after them. The records' contents aren't judged.
+///
+/// # Errors
+///
+/// Where the bytes can't be framed into records up to an ENDLIB.
+pub fn structures_span(bytes: &[u8]) -> Result<std::ops::Range<usize>, Error> {
+    let (records, _) = stream::frame(bytes)?;
+    let end = |record: &stream::Framed<'_>| record.offset + 4 + record.payload.len();
+    let first = records
+        .iter()
+        .find(|record| record.record_type == records::BGNSTR);
+    let last = records
+        .iter()
+        .rev()
+        .find(|record| record.record_type == records::ENDSTR);
+    Ok(match (first, last) {
+        (Some(first), Some(last)) if first.offset < end(last) => first.offset..end(last),
+        _ => {
+            let at = records
+                .iter()
+                .find(|record| record.record_type == records::ENDLIB)
+                .map_or(bytes.len(), |record| record.offset);
+            at..at
+        }
+    })
 }
 
 impl Library {

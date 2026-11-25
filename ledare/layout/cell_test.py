@@ -8,6 +8,7 @@ import inspect
 import pickle
 import sys
 import unittest
+import unittest.mock
 import weakref
 from collections.abc import Callable
 from typing import Any, cast
@@ -1270,6 +1271,30 @@ class FingerprintTest(unittest.TestCase):
                 cell for cell in top.library("test").cells if cell.name == "same"
             )
             self.assertEqual(leaf.geometry.shapes[0].source, cell_pb2.Shape.BLOCK)
+
+    def test_library_reads_each_cell_once_however_it_is_placed(self) -> None:
+        """Fifteen levels, each placing the one below twice: 16 cells and
+        65,535 paths, each cell's shapes read for their sources once, and
+        once encoded, not once a path."""
+        cell = _leaf()
+        for level in range(15):
+            parent = Cell(f"level{level}")
+            parent.place("X1", cell)
+            parent.place("X2", cell)
+            parent.freeze()
+            cell = parent
+        made = 0
+        proto = Cell.proto
+
+        def counted(self: Cell) -> cell_pb2.Cell:
+            nonlocal made
+            made += 1
+            return proto(self)
+
+        with unittest.mock.patch.object(Cell, "proto", counted):
+            library = cell.library("test")
+        self.assertEqual(len(library.cells), 16)
+        self.assertEqual(made, 2 * 16)
 
     def test_depends_on_the_cells_placed(self) -> None:
         """Cells of one name with different shapes: the parents differ too,

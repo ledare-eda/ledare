@@ -8,6 +8,13 @@ with its name on one of its shapes on a metal, on the metal's drawing layer
 `names.NET_LABEL_PROPERTY`, so that extracted netlists have the schematic's
 net names. (The pins' labels name their nets.) References carry their instance's name as property
 `names.INSTANCE_NAME_PROPERTY`, which Magic reads as the instance's name.
+
+The file is written in Rust, by the crate `cell_gds`, of the cells'
+`Library` message, through ledare.layout._core, as gdstk wrote it, to the
+byte (proposals/layout_in_rust.md). What gdstk alone does stays this
+module's, given to the crate as GDS that gdstk wrote: the cells drawn
+elsewhere, read and written again as gdstk holds them, and the union of a
+net's shapes on a layer where G13 added a relaxed strip, gdstk's boolean.
 """
 
 from __future__ import annotations
@@ -18,8 +25,8 @@ from pathlib import Path
 
 import gdstk
 
-from ledare.layout.cell import Cell, Shape
-from ledare.layout.names import INSTANCE_NAME_PROPERTY, NET_LABEL, NET_LABEL_PROPERTY
+from ledare.layout import _core, cell_pb2
+from ledare.layout.cell import Cell
 from ledare.layout.tech import Tech
 
 # The database unit of the GDS files Ledare writes, in meters, for every PDK.
@@ -30,34 +37,43 @@ UNIT = 1e-6
 # The modification time written into GDS files, rather than the time of
 # writing, so that a layout gives the same file every time: Bazel then
 # doesn't run DRC, LVS and extraction again for a layout that didn't change.
+# The crate `cell_gds` writes the same dates.
 TIMESTAMP = datetime.datetime(2000, 1, 1)
+# The most vertices that gdstk writes a polygon with, cutting one of more
+# into pieces, as `write_gds` does by default; 0 for none, whole, as gdstk
+# holds a polygon before writing it.
+FRACTURED = 199
+WHOLE = 0
 
 
 def _um(nm: int) -> float:
     return nm / 1000
 
 
-def library(top: Cell, tech: Tech) -> gdstk.Library:
-    """`top` and the cells it places, as a gdstk library: a ValueError where
-    one is a subcell's (`Cell.subcell`)."""
+def _written(library: gdstk.Library, max_points: int) -> bytes:
+    """The GDS file that gdstk writes of `library`, as this module wrote
+    every layout's before the crate `cell_gds`, its polygons of more than
+    `max_points` vertices cut into pieces (`FRACTURED`), or none (`WHOLE`)."""
+    with tempfile.TemporaryDirectory() as directory:
+        path = Path(directory) / "written.gds"
+        library.write_gds(str(path), max_points=max_points, timestamp=TIMESTAMP)
+        return path.read_bytes()
+
+
+def _externals(cells: cell_pb2.Library, max_points: int) -> bytes:
+    """gdstk's GDS of the cells of `cells` drawn elsewhere, with the cells
+    that they place, in the order that the file holds them: a ValueError
+    where one is named otherwise than its module, its GDS hasn't it or a
+    cell that it places, or one that it places is named like another
+    cell."""
     result = gdstk.Library(unit=UNIT, precision=PRECISION)
-    made: dict[str, gdstk.Cell] = {}
-    cells = top.cells()
-    # A subcell's cell is a cut of its placer's block, which its placer
-    # flattens; no GDS holds it, alone or placed (stick_format.md,
-    # "Subcells").
-    subcells = sorted(name for name, cell in cells.items() if cell.subcell)
-    if subcells:
-        raise ValueError(
-            f"{top.name}: the subcell's cell {', '.join(subcells)}, a cut of its "
-            "block, which no GDS holds: its placer flattens it"
-        )
-    # External cells first, with the cells they contain.
-    for name in sorted(cells):
-        cell = cells[name]
-        if cell.external is None:
+    made: set[str] = set()
+    names = {cell.name for cell in cells.cells}
+    for cell in sorted(cells.cells, key=lambda cell: cell.name):
+        if not cell.HasField("external_gds"):
             continue
-        gds, cell_name = cell.external
+        name = cell.name
+        gds, cell_name = cell.external_gds.gds, cell.external_gds.cell
         if cell_name != name:
             raise ValueError(f"external cell {cell_name} must be named {name}")
         with tempfile.TemporaryDirectory() as directory:
@@ -73,135 +89,57 @@ def library(top: Cell, tech: Tech) -> gdstk.Library:
             # A subcell named like one of Ledare's cells would be written in
             # its place.
             if dependency.name in made or (
-                dependency.name != name and dependency.name in cells
+                dependency.name != name and dependency.name in names
             ):
                 raise ValueError(f"two cells are named {dependency.name}")
-            made[dependency.name] = dependency
+            made.add(dependency.name)
             result.add(dependency)
-
-    def make(cell: Cell) -> gdstk.Cell:
-        known = made.get(cell.name)
-        if known is not None:
-            return known
-        out = gdstk.Cell(cell.name)
-        made[cell.name] = out
-        by_net: dict[tuple[str, str], list[Shape]] = {}
-        merged_keys = {
-            (shape.layer, shape.net)
-            for shape in cell.shapes
-            if shape.relaxed_strip and shape.layer in (*tech.metals, "poly")
-        }
-        for shape in cell.shapes:
-            key = (shape.layer, shape.net)
-            if key in merged_keys:
-                by_net.setdefault(key, []).append(shape)
-        emitted: set[tuple[str, str]] = set()
-        for shape in cell.shapes:
-            gds = tech.layer(shape.layer).gds
-            key = (shape.layer, shape.net)
-            if key in merged_keys:
-                if key in emitted:
-                    continue
-                emitted.add(key)
-                rectangles = [
-                    gdstk.rectangle(
-                        (_um(part.rect.x0), _um(part.rect.y0)),
-                        (_um(part.rect.x1), _um(part.rect.y1)),
-                    )
-                    for part in by_net[key]
-                ]
-                out.add(
-                    *gdstk.boolean(
-                        rectangles,
-                        [],
-                        "or",
-                        precision=0.001,
-                        layer=gds.layer,
-                        datatype=gds.datatype,
-                    )
-                )
-                continue
-            r = shape.rect
-            out.add(
-                gdstk.rectangle(
-                    (_um(r.x0), _um(r.y0)),
-                    (_um(r.x1), _um(r.y1)),
-                    layer=gds.layer,
-                    datatype=gds.datatype,
-                )
-            )
-        for pin in cell.pins:
-            layer = tech.layer(pin.layer)
-            if not layer.HasField("pin") or not layer.HasField("label"):
-                raise ValueError(f"{tech.name} has no pin layers for {pin.layer}")
-            r = pin.rect
-            out.add(
-                gdstk.rectangle(
-                    (_um(r.x0), _um(r.y0)),
-                    (_um(r.x1), _um(r.y1)),
-                    layer=layer.pin.layer,
-                    datatype=layer.pin.datatype,
-                )
-            )
-            out.add(
-                gdstk.Label(
-                    pin.net,
-                    (_um(r.cx), _um(r.cy)),
-                    layer=layer.label.layer,
-                    texttype=layer.label.datatype,
-                )
-            )
-        for net, shape in sorted(_labelled(cell, tech).items()):
-            gds = tech.layer(shape.layer).gds
-            r = shape.rect
-            label = gdstk.Label(
-                net,
-                (_um(tech.snap_down(r.cx)), _um(tech.snap_down(r.cy))),
-                layer=gds.layer,
-                texttype=gds.datatype,
-            )
-            label.set_gds_property(NET_LABEL_PROPERTY, NET_LABEL)
-            out.add(label)
-        for instance in cell.instances:
-            t = instance.transform
-            reference = gdstk.Reference(
-                make(instance.cell),
-                (_um(t.x), _um(t.y)),
-                rotation=t.rotation * 3.141592653589793 / 180,
-                x_reflection=t.mirror,
-            )
-            reference.set_gds_property(INSTANCE_NAME_PROPERTY, instance.name)
-            out.add(reference)
-        if cell.external is None:
-            result.add(out)
-        return out
-
-    make(top)
-    return result
+    return _written(result, max_points)
 
 
-def _labelled(cell: Cell, tech: Tech) -> dict[str, Shape]:
-    """The shape of each of `cell`'s nets that its label goes on: one on the
-    lowest metal the net has a shape on, the lowest-left of them. Nets with
-    pins have none: their pins' labels name them, and Magic joins pieces
-    with the same label, so a second label would hide a break between them
-    from LVS."""
-    pins = {pin.net for pin in cell.pins}
-    chosen: dict[str, Shape] = {}
+def _merged(groups: list[list[tuple[int, int, int, int]]], max_points: int) -> bytes:
+    """gdstk's GDS of the union of each of `groups`' rectangles, in nm: a
+    cell of each, named `merged` and its index, holding the polygons of
+    gdstk's boolean of them."""
+    result = gdstk.Library(unit=UNIT, precision=PRECISION)
+    for index, rects in enumerate(groups):
+        cell = result.new_cell(f"merged{index}")
+        rectangles = [
+            gdstk.rectangle((_um(x0), _um(y0)), (_um(x1), _um(y1)))
+            for x0, y0, x1, y1 in rects
+        ]
+        cell.add(*gdstk.boolean(rectangles, [], "or", precision=0.001))
+    return _written(result, max_points)
 
-    def key(shape: Shape) -> tuple[int, int, int, int, int]:
-        r = shape.rect
-        return (tech.metals.index(shape.layer), r.y0, r.x0, r.y1, r.x1)
 
-    for shape in cell.shapes:
-        if not shape.net or shape.net in pins or shape.layer not in tech.metals:
-            continue
-        known = chosen.get(shape.net)
-        if known is None or key(shape) < key(known):
-            chosen[shape.net] = shape
-    return chosen
+def _gds(cells: cell_pb2.Library, tech: Tech, max_points: int) -> bytes:
+    """The file of `cells`, gdstk's polygons in it of more than `max_points`
+    vertices cut into pieces, or none."""
+    return _core.gds_file(
+        cells.SerializeToString(deterministic=True),
+        tech._core,
+        lambda: _externals(cells, max_points),
+        lambda groups: _merged(groups, max_points),
+    )
+
+
+def library(top: Cell, tech: Tech) -> gdstk.Library:
+    """`top` and the cells it places, as a gdstk library: a ValueError where
+    one is a subcell's (`Cell.subcell`). Its polygons are whole, as gdstk
+    holds them until it writes them, which `write` cuts into pieces of 199
+    vertices at most."""
+    with tempfile.TemporaryDirectory() as directory:
+        path = Path(directory) / "library.gds"
+        path.write_bytes(_gds(top.library(tech.name), tech, WHOLE))
+        return gdstk.read_gds(str(path), unit=UNIT)
 
 
 def write(top: Cell, tech: Tech, path: Path | str) -> None:
     """Writes `top` and the cells it places to a GDS file."""
-    library(top, tech).write_gds(str(path), timestamp=TIMESTAMP)
+    write_library(top.library(tech.name), tech, path)
+
+
+def write_library(cells: cell_pb2.Library, tech: Tech, path: Path | str) -> None:
+    """Writes the cells of `cells`, a cell's `library`, to a GDS file, as
+    `write` writes the cell: a ValueError where one is a subcell's."""
+    Path(path).write_bytes(_gds(cells, tech, FRACTURED))

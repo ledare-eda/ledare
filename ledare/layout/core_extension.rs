@@ -11241,6 +11241,116 @@ mod _core {
             .map_err(|other| PyAssertionError::new_err(other.to_string()))
     }
 
+    // The GDS file of a layout's cells, of the crate `cell_gds`, which
+    // gds.py calls with its `Tech` and with gdstk's own work.
+
+    /// The cells' `Library`, its bytes, as the GDS file that gds.py writes
+    /// (`cell_gds::write`): `externals` and `merged`, gds.py's, give gdstk's
+    /// GDS of the cells drawn elsewhere and of the relaxed strips' unions,
+    /// `merged` asked of a list of groups, each a list of rectangles, each
+    /// a tuple of four ints in nm. `library` must be exactly bytes, then
+    /// `tech` a `Tech`, read in that order, and what the callables give
+    /// exactly bytes, any other a TypeError that names its type; the rules'
+    /// refusals are the `Tech`'s, gds.py's ValueErrors.
+    #[pyfunction]
+    fn gds_file<'py>(
+        py: Python<'py>,
+        library: &Bound<'py, PyAny>,
+        tech: &Bound<'py, PyAny>,
+        externals: &Bound<'py, PyAny>,
+        merged: &Bound<'py, PyAny>,
+    ) -> PyResult<Bound<'py, pyo3::types::PyBytes>> {
+        let library = cell_gds_reading::bytes(library, "library")?;
+        let Ok(tech) = tech.cast::<Tech>() else {
+            return Err(PyTypeError::new_err(format!(
+                "tech must be a _core.Tech, not {}",
+                type_name(tech)?
+            )));
+        };
+        let library = cell_rust_proto::ledare::Library::decode_from_slice(&library)
+            .map_err(|error| PyValueError::new_err(format!("the cells' Library: {error}")))?;
+        let rules = cell_gds_reading::Layers {
+            py,
+            tech: tech.get(),
+        };
+        let written = ::cell_gds::write(
+            &library,
+            &rules,
+            || cell_gds_reading::bytes(&externals.call0()?, "externals' GDS"),
+            |groups| {
+                let groups = groups.iter().map(|rects| {
+                    PyList::new(py, rects.iter().map(|&[x0, y0, x1, y1]| (x0, y0, x1, y1)))
+                });
+                let groups = PyList::new(py, groups.collect::<PyResult<Vec<_>>>()?)?;
+                cell_gds_reading::bytes(&merged.call1((groups,))?, "merged's GDS")
+            },
+        )
+        .map_err(|refusal| match refusal {
+            ::cell_gds::Refusal::Raised(error) => error,
+            ::cell_gds::Refusal::Value(words) => PyValueError::new_err(words),
+            ::cell_gds::Refusal::Overflow(words) => PyOverflowError::new_err(words),
+        })?;
+        Ok(pyo3::types::PyBytes::new(py, &written))
+    }
+
+    /// `gds_file`'s readers, its own.
+    mod cell_gds_reading {
+        use super::*;
+
+        /// `value`'s bytes, which must be exactly bytes.
+        pub(super) fn bytes(value: &Bound<'_, PyAny>, what: &str) -> PyResult<Vec<u8>> {
+            if !value.is_exact_instance_of::<pyo3::types::PyBytes>() {
+                return Err(PyTypeError::new_err(format!(
+                    "{what} must be bytes, not {}",
+                    type_name(value)?
+                )));
+            }
+            Ok(value.cast::<pyo3::types::PyBytes>()?.as_bytes().to_vec())
+        }
+
+        /// The PDK's GDS layers, metals and grid, as `cell_gds` asks them,
+        /// of the `Tech`'s rules, refused in its words.
+        pub(super) struct Layers<'py, 't> {
+            pub(super) py: Python<'py>,
+            pub(super) tech: &'t Tech,
+        }
+
+        impl ::cell_gds::Rules for Layers<'_, '_> {
+            type Error = PyErr;
+
+            fn name(&self) -> &str {
+                self.tech.tech.name()
+            }
+
+            fn layer(&self, name: &str) -> PyResult<::cell_gds::Layer> {
+                let layer = self.tech.check(self.py, self.tech.tech.layer(name))?;
+                // gdstk's 16 bits of the descriptor's int.
+                let pair = |gds: &pdk_rust_proto::ledare::GdsLayer| {
+                    (gds.layer as u16, gds.datatype as u16)
+                };
+                Ok(::cell_gds::Layer {
+                    drawing: layer.gds.as_option().map_or((0, 0), pair),
+                    pin: layer.pin.as_option().map(pair),
+                    label: layer.label.as_option().map(pair),
+                })
+            }
+
+            fn metal(&self, name: &str) -> Option<usize> {
+                self.tech
+                    .tech
+                    .pdk()
+                    .layout
+                    .metals
+                    .iter()
+                    .position(|metal| metal == name)
+            }
+
+            fn snap_down(&self, value: i64) -> PyResult<i64> {
+                self.tech.check(self.py, self.tech.tech.snap_down(value))
+            }
+        }
+    }
+
     /// What `tech`'s rules allow `diffusion`, of `device_class`, at its
     /// space to an n-well in `distances` (`taps::limit`): the distance, and
     /// the space and its reach where a rule steps by it. The rules' errors
