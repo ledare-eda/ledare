@@ -148,9 +148,12 @@ no_target_test(
     forbidden = [
         ":hazards_rust",
         ":report_rust",
+        "//ledare/signoff/butted_taps:butted_taps_rust",
         "//ledare/signoff/device_sizes:device_sizes_rust",
         "//ledare/signoff/mos_capacitors:mos_capacitors_rust",
         "//ledare/signoff/speed_critical_fanout:speed_critical_fanout_rust",
+        "//ledare/signoff/tap_contacts:tap_contacts_rust",
+        "//ledare/signoff/tap_distance:tap_distance_rust",
         "//ledare/signoff/well_bias:well_bias_rust",
     ],
     programs = [":voltages_program"],
@@ -173,9 +176,12 @@ no_target_test(
     size = "small",
     forbidden = [
         ":report_rust",
+        "//ledare/signoff/butted_taps:butted_taps_rust",
         "//ledare/signoff/device_sizes:device_sizes_rust",
         "//ledare/signoff/mos_capacitors:mos_capacitors_rust",
         "//ledare/signoff/speed_critical_fanout:speed_critical_fanout_rust",
+        "//ledare/signoff/tap_contacts:tap_contacts_rust",
+        "//ledare/signoff/tap_distance:tap_distance_rust",
         "//ledare/signoff/well_bias:well_bias_rust",
     ],
     programs = [
@@ -193,9 +199,12 @@ no_target_test(
     forbidden = [
         ":hazards_rust",
         ":report_rust",
+        "//ledare/signoff/butted_taps:butted_taps_rust",
         "//ledare/signoff/device_sizes:device_sizes_rust",
         "//ledare/signoff/mos_capacitors:mos_capacitors_rust",
         "//ledare/signoff/speed_critical_fanout:speed_critical_fanout_rust",
+        "//ledare/signoff/tap_contacts:tap_contacts_rust",
+        "//ledare/signoff/tap_distance:tap_distance_rust",
         "//ledare/signoff/well_bias:well_bias_rust",
     ],
     programs = [
@@ -529,11 +538,16 @@ pyo3_module(
         ":report_rust_proto",
         "//ledare/circuit:circuit_rust",
         "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:geometry_rust",
+        "//ledare/layout/taps:taps_rust",
         "//ledare/pdk:model_bins_rust_proto",
         "//ledare/pdk:signoff_rust_proto",
+        "//ledare/signoff/butted_taps:butted_taps_rust",
         "//ledare/signoff/device_sizes:device_sizes_rust",
         "//ledare/signoff/mos_capacitors:mos_capacitors_rust",
         "//ledare/signoff/speed_critical_fanout:speed_critical_fanout_rust",
+        "//ledare/signoff/tap_contacts:tap_contacts_rust",
+        "//ledare/signoff/tap_distance:tap_distance_rust",
         "//ledare/signoff/well_bias:well_bias_rust",
         "@crates//:buffa",
     ],
@@ -604,6 +618,35 @@ py_test(
         "//ledare/signoff/mos_capacitors",
         "//ledare/signoff/speed_critical_fanout",
         "//ledare/signoff/well_bias",
+    ],
+)
+
+# The taps' checks through the sign-off program's extension, of what the
+# Python before the crates raised that their own tests don't reach.
+py_test(
+    name = "tap_checks_test",
+    size = "small",
+    srcs = ["tap_checks_test.py"],
+    deps = [
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/layout/taps",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD",
+        "//ledare/pdk:signoff_py_pb2",
+        "//ledare/signoff/butted_taps",
+        "//ledare/signoff/tap_contacts",
+        "//ledare/signoff/tap_distance",
+    ],
+)
+
+# A finished cell's tree as the crates read it, each distinct cell once,
+# and a rectangle as they take it.
+py_library(
+    name = "cell_tree",
+    srcs = ["cell_tree.py"],
+    deps = [
+        "//ledare/layout:cells",
     ],
 )
 

@@ -26,19 +26,27 @@ The rule states no figure, so a finding has value, limit and ratio 0, and
 every one falls short; its `context` says which end and net. The
 descriptor's answer says whether it runs: by its rule (`limits`); a hazard
 that a deck answers is DRC's, and one that is unchecked the report lists
-without a finding."""
+without a finding.
+
+The check is the crate `butted_taps`' (butted_taps.rs), which this module
+calls through the sign-off report's extension, `ledare.signoff._report`,
+the fingers and the cell's own taps as plain data and the circuit and the
+answer as their bytes (proposals/layout_in_rust.md, step 15b)."""
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import cast
 
 from ledare.circuit import circuit_pb2
 from ledare.layout import fingers as fingers_lib
 from ledare.layout.cell import Cell
 from ledare.layout.geometry import Rect
 from ledare.pdk import signoff_pb2
-from ledare.signoff import report_pb2
+from ledare.signoff import _report, report_pb2
+from ledare.signoff.cell_tree import rect
+from ledare.signoff.messages import serialized
 
 HAZARD = "butted_taps"
 
@@ -57,6 +65,21 @@ class End:
     butted: bool
 
 
+_Finger = tuple[str, str, str, tuple[int, int, int, int], tuple[int, int, int, int]]
+
+
+def _fingers(found: Sequence[fingers_lib.Finger]) -> list[_Finger]:
+    return [
+        (f.path, f.device, f.direction, rect(f.channel), rect(f.diffusion))
+        for f in found
+    ]
+
+
+def _taps(cell: Cell) -> list[tuple[str, tuple[int, int, int, int]]]:
+    """The cell's own taps, by their nets."""
+    return [(s.net, rect(s.rect)) for s in cell.shapes if s.layer == "tap"]
+
+
 def ends(
     cell: Cell,
     package: circuit_pb2.Package,
@@ -72,28 +95,12 @@ def ends(
     a FingerError where its fingers can't be recognised."""
     if found is None:
         found = fingers_lib.fingers(cell, package)
-    modules = {m.name: m for m in package.modules}
-    devices = {
-        d.name: d.mosfet
-        for d in modules[package.top].netlist.devices
-        if d.WhichOneof("kind") == "mosfet"
-    }
-    taps = [s for s in cell.shapes if s.layer == "tap"]
-    out: list[End] = []
-    for along, row in rows([f for f in found if not f.path]):
-        sides = ("left", "right") if along == "y" else ("bottom", "top")
-        for side, order in zip(sides, (row, row[::-1]), strict=True):
-            end = next((f for f in order if f.device in devices), None)
-            if end is None:
-                continue
-            mosfet = devices[end.device]
-            body = mosfet.b
-            if body not in (mosfet.s, mosfet.d) or mosfet.s == mosfet.d:
-                continue
-            run = order[0].diffusion
-            butted = any(t.net == body and _abuts(t.rect, run, side) for t in taps)
-            out.append(End(end.device, body, run, side, butted))
-    return sorted(out, key=lambda e: (e.device, e.diffusion, e.side))
+    out = _report.butted_ends(
+        _fingers(found),
+        serialized(package, circuit_pb2.Package, "modules"),
+        _taps(cell),
+    )
+    return [End(d, net, Rect(*run), side, butted) for d, net, run, side, butted in out]
 
 
 def rows(
@@ -103,34 +110,10 @@ def rows(
     overlap across the row, ordered along it, with their direction; the
     source's distance to its taps reads them too
     (signoff/source_taps/source_taps.py)."""
-    rows: list[tuple[fingers_lib.Direction, list[fingers_lib.Finger]]] = []
-    for along in ("y", "x"):
-        across: Callable[[Rect], tuple[int, int]] = (
-            (lambda r: (r.y0, r.y1)) if along == "y" else (lambda r: (r.x0, r.x1))
-        )
-        lined = sorted(
-            (f for f in found if f.direction == along), key=lambda f: across(f.channel)
-        )
-        clusters: list[list[fingers_lib.Finger]] = []
-        for finger in lined:
-            low, _ = across(finger.channel)
-            if clusters and low < max(across(f.channel)[1] for f in clusters[-1]):
-                clusters[-1].append(finger)
-            else:
-                clusters.append([finger])
-        for cluster in clusters:
-            key = (lambda f: f.channel.x0) if along == "y" else (lambda f: f.channel.y0)
-            rows.append((along, sorted(cluster, key=key)))
-    return rows
-
-
-def _abuts(tap: Rect, run: Rect, side: str) -> bool:
-    """Whether `tap` abuts the run of diffusion `run` at its `side`."""
-    if side in ("left", "right"):
-        edge = tap.x1 == run.x0 if side == "left" else tap.x0 == run.x1
-        return edge and tap.y0 < run.y1 and run.y0 < tap.y1
-    edge = tap.y1 == run.y0 if side == "bottom" else tap.y0 == run.y1
-    return edge and tap.x0 < run.x1 and run.x0 < tap.x1
+    return [
+        (cast(fingers_lib.Direction, along), [found[i] for i in row])
+        for along, row in _report.butted_rows(_fingers(found))
+    ]
 
 
 def findings(
@@ -146,26 +129,15 @@ def findings(
     rule."""
     if hazard.WhichOneof("answer") != "limits":
         return []
-    short: dict[str, list[End]] = {}
-    for end in ends(cell, package, fingers):
-        if not end.butted:
-            short.setdefault(end.device, []).append(end)
-    return [
-        report_pb2.SignoffFinding(
-            hazard=HAZARD,
-            item=device,
-            source=hazard.source,
-            guideline=hazard.guideline,
-            context=(
-                f"its source on {found[0].net}, its body's net, stands at its "
-                f"row's {_and([e.side for e in found])} end"
-                f"{'' if len(found) == 1 else 's'}, where the rows can butt a "
-                f"tap, and none butts it there; {hazard.limits.rule} asks for "
-                "a butted tap wherever possible"
-            ),
-        )
-        for device, found in sorted(short.items())
-    ]
+    if fingers is None:
+        fingers = fingers_lib.fingers(cell, package)
+    out = _report.butted_findings(
+        _fingers(fingers),
+        serialized(package, circuit_pb2.Package, "modules"),
+        _taps(cell),
+        serialized(hazard, signoff_pb2.ButtedTaps, "limits"),
+    )
+    return [report_pb2.SignoffFinding.FromString(f) for f in out]
 
 
 def held(
@@ -174,9 +146,10 @@ def held(
     fingers: Sequence[fingers_lib.Finger] | None = None,
 ) -> int:
     """How many devices of the block the check holds (`ends`)."""
-    return len({e.device for e in ends(cell, package, fingers)})
-
-
-def _and(words: Sequence[str]) -> str:
-    unique = list(dict.fromkeys(words))
-    return unique[0] if len(unique) == 1 else " and ".join(unique)
+    if fingers is None:
+        fingers = fingers_lib.fingers(cell, package)
+    return _report.butted_held(
+        _fingers(fingers),
+        serialized(package, circuit_pb2.Package, "modules"),
+        _taps(cell),
+    )

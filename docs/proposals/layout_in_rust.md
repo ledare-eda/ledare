@@ -794,7 +794,13 @@ Each MR's hand-in bar, for its review's findings:
     - **15b. The taps:** the tap distance, the tap contacts and the butted taps,
       which share the fingers, the tap distances and a finger's item. The tie of
       device classes is broken by name, with the test that pins it, as !1217
-      breaks it once that lands.
+      broke it. Done: the crates `tap_distance`, `tap_contacts` and
+      `butted_taps`, each in its package, their modules' Python handing them the
+      fingers, the taps' drawing and a cell's own taps as plain data, and each
+      cell's dummies once a cell (cell_tree.py); the tap distance measures a run
+      through the measure that its caller gives, its Python's `taps.measure`, so
+      that !1217's subprocess test, unchanged, holds the tie in Rust, and a Rust
+      program will give the crate `taps`' own.
     - **15c. The U-shaped diffusion, the redundant cuts and the routing over
       resistors,** with passive_units.py, which matching reads too.
     - **15d. The contact coverage and the guard rings.**

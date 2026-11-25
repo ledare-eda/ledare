@@ -17,6 +17,14 @@
 //! its module passes, `error`, in the crate's words; where the Python raised
 //! a `KeyError`, a `ZeroDivisionError`, an `IndexError`, a `TypeError` or a
 //! `ValueError`, that, in its words.
+//!
+//! The checks of the taps (step 15b): a finger crosses as its path, its
+//! device, its direction and its rectangles, (x0, y0, x1, y1), a tap's
+//! drawing as its rectangles, a cell's own taps by their nets, and the tap
+//! distance's cells as what each records of its dummies, by the
+//! instances' cells' indices (cell_tree.py); the tap distance measures a
+//! run through the Python callable that it is given, with the run's own
+//! `Rect` and a device class, which gives back what it measured.
 
 #[pyo3::pymodule]
 mod _report {
@@ -33,7 +41,7 @@ mod _report {
     use report_rust_proto::ledare::SignoffFinding;
     use signoff_report::Answer;
     use signoff_rust_proto::ledare::{
-        DeviceSizes, MosCapacitorArea, SpeedCriticalFanout, WellBias,
+        ButtedTaps, DeviceSizes, MosCapacitorArea, SpeedCriticalFanout, TapContacts, WellBias,
     };
 
     /// A hazard's answer as hazards.py's `answered` gives it.
@@ -453,5 +461,239 @@ mod _report {
         let found = well_bias::ring_findings(&cells, &package, &hazard)
             .map_err(|e| bias_error(&error, e))?;
         Ok(findings(py, &found))
+    }
+
+    // The taps (tap_distance.py, tap_contacts.py, butted_taps.py).
+
+    /// A rectangle as the Python gives it, (x0, y0, x1, y1).
+    type Box4 = (i64, i64, i64, i64);
+
+    fn rect((x0, y0, x1, y1): Box4) -> geometry::Rect {
+        geometry::Rect { x0, y0, x1, y1 }
+    }
+
+    fn unrect(r: &geometry::Rect) -> Box4 {
+        (r.x0, r.y0, r.x1, r.y1)
+    }
+
+    /// What a measure gives back: the furthest point's distance, x and y,
+    /// the limit, and the space to an n-well and its reach, where a rule
+    /// steps by it.
+    type Measure = (f64, f64, f64, i64, Option<f64>, Option<i64>);
+
+    /// A cell as cell_tree.py gives it of the tap distance: its name, its
+    /// dummies by name with their classes, and its instances.
+    type DummiesCell = (String, Vec<(String, String)>, Vec<(String, usize)>);
+
+    fn index_checked<T>(cells: &[T], instances: impl Fn(&T) -> &[(String, usize)]) -> PyResult<()> {
+        let count = cells.len();
+        if cells.iter().flat_map(&instances).any(|(_, i)| *i >= count) {
+            return Err(PyValueError::new_err(
+                "an instance's cell isn't among the cells",
+            ));
+        }
+        Ok(())
+    }
+
+    /// The device class of each MOSFET of the cells `given` and of each
+    /// dummy that they report, of the circuit `package`, by its path and
+    /// its name.
+    #[pyfunction]
+    fn tap_distance_classes(
+        given: Vec<DummiesCell>,
+        package: &[u8],
+    ) -> PyResult<Vec<((String, String), String)>> {
+        let package: Package = decoded(package, "a circuit")?;
+        let cells: Vec<tap_distance::Cell> = given
+            .into_iter()
+            .map(|(name, dummies, instances)| tap_distance::Cell {
+                name,
+                dummies,
+                instances,
+            })
+            .collect();
+        index_checked(&cells, |c| &c.instances)?;
+        let found = tap_distance::classes(&cells, &package).map_err(|_| recursion())?;
+        Ok(found.into_iter().collect())
+    }
+
+    /// The tap distance's findings of `fingers`, each its path, its device
+    /// and its run's `Rect`, exactly one, of the devices' `classes`, each
+    /// run measured by `measure`.
+    #[pyfunction]
+    fn tap_distance_findings<'py>(
+        py: Python<'py>,
+        fingers: Vec<(String, String, Bound<'py, PyAny>)>,
+        classes: Vec<((String, String), String)>,
+        measure: Bound<'py, PyAny>,
+        source: &str,
+        guideline: bool,
+    ) -> PyResult<Vec<Bound<'py, PyBytes>>> {
+        use tap_distance::Error;
+        let classes: HashMap<(String, String), String> = classes.into_iter().collect();
+        let rect_type = py.import("ledare.layout.geometry")?.getattr("Rect")?;
+        // Each run's own `Rect`, the first finger's of it, which the
+        // measure is given.
+        let mut runs: HashMap<geometry::Rect, Bound<'py, PyAny>> = HashMap::new();
+        let mut read = Vec::with_capacity(fingers.len());
+        for (path, device, diffusion) in fingers {
+            if !diffusion.get_type().is(&rect_type) {
+                return Err(PyTypeError::new_err(format!(
+                    "a finger's diffusion must be a Rect, not {}",
+                    diffusion.get_type().name()?
+                )));
+            }
+            let at = |name: &str| -> PyResult<i64> { diffusion.getattr(name)?.extract() };
+            let run = geometry::Rect {
+                x0: at("x0")?,
+                y0: at("y0")?,
+                x1: at("x1")?,
+                y1: at("y1")?,
+            };
+            runs.entry(run).or_insert(diffusion);
+            read.push(tap_distance::Finger {
+                path,
+                device,
+                diffusion: run,
+            });
+        }
+        let measured = |run: &geometry::Rect, class: &str| -> PyResult<tap_distance::Measured> {
+            let (distance, x, y, limit, well_space, within): Measure =
+                measure.call1((runs[run].clone(), class))?.extract()?;
+            Ok(tap_distance::Measured {
+                distance,
+                x,
+                y,
+                limit,
+                well_space,
+                within,
+            })
+        };
+        let found =
+            tap_distance::findings(&read, &classes, measured, source, guideline).map_err(|e| {
+                match e {
+                    Error::Missing(path, device) => PyKeyError::new_err(((path, device),)),
+                    Error::ZeroDivision => PyZeroDivisionError::new_err("float division by zero"),
+                    Error::Measure(error) => error,
+                }
+            })?;
+        Ok(findings(py, &found))
+    }
+
+    /// The tap contacts' findings of `fingers`, each its path, its device,
+    /// its channel and its channel's region, and of the taps' `contacts`,
+    /// each with its region, by `hazard`, of every region with `every`.
+    #[pyfunction]
+    fn tap_contacts_findings<'py>(
+        py: Python<'py>,
+        fingers: Vec<(String, String, Box4, Option<usize>)>,
+        contacts: Vec<(Box4, Option<usize>)>,
+        hazard: &[u8],
+        every: bool,
+    ) -> PyResult<Vec<Bound<'py, PyBytes>>> {
+        let hazard: TapContacts = decoded(hazard, "an answer")?;
+        let read: Vec<tap_contacts::Finger> = fingers
+            .into_iter()
+            .map(|(path, device, channel, region)| tap_contacts::Finger {
+                path,
+                device,
+                channel: rect(channel),
+                region,
+            })
+            .collect();
+        let contacts: Vec<(geometry::Rect, Option<usize>)> = contacts
+            .into_iter()
+            .map(|(r, region)| (rect(r), region))
+            .collect();
+        let digits = PythonDigits::new(py);
+        let found = tap_contacts::findings(&read, &contacts, &hazard, every, &digits);
+        digits.raised()?;
+        let found = found.map_err(|signoff_items::NotAnInt(part)| not_an_int(py, part))?;
+        Ok(findings(py, &found))
+    }
+
+    /// A finger as butted_taps.py gives it: its path, its device, its
+    /// direction, its channel and its run.
+    type ButtedFinger = (String, String, String, Box4, Box4);
+
+    fn butted(fingers: Vec<ButtedFinger>) -> Vec<butted_taps::Finger> {
+        fingers
+            .into_iter()
+            .map(
+                |(path, device, direction, channel, diffusion)| butted_taps::Finger {
+                    path,
+                    device,
+                    direction,
+                    channel: rect(channel),
+                    diffusion: rect(diffusion),
+                },
+            )
+            .collect()
+    }
+
+    fn own_taps(taps: Vec<(String, Box4)>) -> Vec<(String, geometry::Rect)> {
+        taps.into_iter().map(|(net, r)| (net, rect(r))).collect()
+    }
+
+    fn butted_error(e: butted_taps::Error) -> PyErr {
+        match e {
+            butted_taps::Error::Missing(name) => missing(name),
+        }
+    }
+
+    /// An end as butted_taps.py reads it: its device, its net, its run, its
+    /// side and whether a tap butts it.
+    type ButtedEnd = (String, String, Box4, &'static str, bool);
+
+    /// Each outer end of a row of the block's own `fingers`, whose circuit
+    /// is `package` and whose cell's own taps are `taps`.
+    #[pyfunction]
+    fn butted_ends(
+        fingers: Vec<ButtedFinger>,
+        package: &[u8],
+        taps: Vec<(String, Box4)>,
+    ) -> PyResult<Vec<ButtedEnd>> {
+        let package: Package = decoded(package, "a circuit")?;
+        let found =
+            butted_taps::ends(&butted(fingers), &package, &own_taps(taps)).map_err(butted_error)?;
+        Ok(found
+            .into_iter()
+            .map(|e| (e.device, e.net, unrect(&e.diffusion), e.side, e.butted))
+            .collect())
+    }
+
+    /// The rows of `fingers`, each its direction and its fingers' indices.
+    #[pyfunction]
+    fn butted_rows(fingers: Vec<ButtedFinger>) -> Vec<(&'static str, Vec<usize>)> {
+        let read = butted(fingers);
+        let all: Vec<&butted_taps::Finger> = read.iter().collect();
+        butted_taps::rows(&all)
+    }
+
+    /// The butted taps' findings of `fingers` by `hazard`.
+    #[pyfunction]
+    fn butted_findings<'py>(
+        py: Python<'py>,
+        fingers: Vec<ButtedFinger>,
+        package: &[u8],
+        taps: Vec<(String, Box4)>,
+        hazard: &[u8],
+    ) -> PyResult<Vec<Bound<'py, PyBytes>>> {
+        let package: Package = decoded(package, "a circuit")?;
+        let hazard: ButtedTaps = decoded(hazard, "an answer")?;
+        let found = butted_taps::findings(&butted(fingers), &package, &own_taps(taps), &hazard)
+            .map_err(butted_error)?;
+        Ok(findings(py, &found))
+    }
+
+    /// How many devices of the block the butted taps hold.
+    #[pyfunction]
+    fn butted_held(
+        fingers: Vec<ButtedFinger>,
+        package: &[u8],
+        taps: Vec<(String, Box4)>,
+    ) -> PyResult<usize> {
+        let package: Package = decoded(package, "a circuit")?;
+        butted_taps::held(&butted(fingers), &package, &own_taps(taps)).map_err(butted_error)
     }
 }

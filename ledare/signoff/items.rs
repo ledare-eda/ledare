@@ -140,6 +140,17 @@ pub fn natural(name: &str, digits: &impl Digits) -> Result<Vec<NamePart>, NotAnI
     Ok(parts)
 }
 
+/// Device `name` of the module placed at `path`, the instances' names
+/// joined by "/" as `Cell.flat` joins them, "" for the block's own, as an
+/// item names it (tap_distance.py's `item`): "M3", "XC:M3", "X1/X3:M3".
+pub fn flat_device(path: &str, name: &str) -> String {
+    if path.is_empty() {
+        name.to_owned()
+    } else {
+        format!("{path}:{name}")
+    }
+}
+
 /// The placements of a walk of a block's hierarchy: the block's own module,
 /// `ROOT`, and each module that an instance places within another's
 /// placement, by that placement and the instance's name, so that a walk
@@ -350,6 +361,14 @@ mod tests {
         assert_eq!(natural(&long, &indic), Err(NotAnInt(long.clone())));
         assert!(natural(&"1".repeat(640), &indic).is_ok());
         assert_eq!(indic.0.get(), 2);
+    }
+
+    #[test]
+    fn a_device_by_its_flat_path() {
+        assert_eq!(flat_device("", "M3"), "M3");
+        assert_eq!(flat_device("X1/X3", "M3"), device(&["X1", "X3"], "M3"));
+        // A path of an empty name, as Python's `split` keeps it.
+        assert_eq!(flat_device("/", "M3"), device(&["", ""], "M3"));
     }
 
     #[test]
