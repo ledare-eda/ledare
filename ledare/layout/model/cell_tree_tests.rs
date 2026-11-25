@@ -1,8 +1,13 @@
 // Tests of the crate `cell_tree`: libraries made, walked and flattened as
-// cell.py's `from_library`, `Cell.walk` and `Cell.flat` did, of the values
-// that they gave (scratch/tree_oracle.py), every refusal in their words,
-// names.py's `flat_name`; the two readers of every cells file of testdata/;
-// and the count tests of a wide and a deep library.
+// cell.py's `from_library`, `Cell.walk` and `Cell.flat` did, every refusal
+// in their words, names.py's `flat_name`, the nets as cell.py's `Nets`
+// named them and the walk's placements as a caller composed them, each of
+// the values that cell.py gave, which cell_tree_test.py holds the tree to
+// on the same libraries (`test_every_turn_and_mirror_is_walked_flattened_
+// and_placed_as_cell_py_did`, `test_every_refusal_is_met_in_the_pythons_
+// words`, `test_paths_that_two_cells_share_name_the_last_visited`); the two
+// readers of every cells file of testdata/; and the count tests of a wide
+// and a deep library.
 
 use super::*;
 use buffa::{EnumValue, Message, MessageField};
@@ -10,7 +15,9 @@ use cell_library::BodyRead;
 use cell_rust_proto::ledare::{
     ExternalGds, G13Line, Pin, Placement, Rect as RectMessage, SubcellScope, TurnedDevice,
 };
-use circuit_rust_proto::ledare::Device;
+use circuit_rust_proto::ledare::{
+    Connection, Device, Instance as Joined, Module, Netlist, Package, module,
+};
 
 fn rect(x0: i64, y0: i64, x1: i64, y1: i64) -> RectMessage {
     RectMessage {
@@ -78,7 +85,7 @@ fn read(cells: Vec<CellMessage>, top: &str) -> Result<Tree, Refusal> {
 
 /// The tree's walk at `path`, each cell's path and name.
 fn walked(tree: &Tree, path: &str) -> Vec<(String, String)> {
-    tree.walk(path)
+    tree.walk(0, path)
         .map(|(path, at)| (path.to_string(), tree.name(at).to_string()))
         .collect()
 }
@@ -87,7 +94,7 @@ fn walked(tree: &Tree, path: &str) -> Vec<(String, String)> {
 /// overflow, where a shape had one.
 fn flattened(tree: &Tree) -> (Vec<(String, [i64; 4])>, bool) {
     let mut found = Vec::new();
-    for item in tree.flat() {
+    for item in tree.flat(0) {
         match item {
             Ok(flat) => {
                 let r = flat.rect;
@@ -228,7 +235,7 @@ fn a_hierarchy_of_every_turn_and_mirror_is_flattened_as_the_python_flattened_it(
     ];
     assert_eq!(flattened(&tree), (owned(expected), false));
     // Each shape's message is its cell's.
-    let first = tree.flat().nth(2).expect("a shape").expect("placed");
+    let first = tree.flat(0).nth(2).expect("a shape").expect("placed");
     assert_eq!(tree.name(first.cell), "leaf");
     assert_eq!(
         first.message(&tree).rect.as_option(),
@@ -865,8 +872,8 @@ fn a_wide_librarys_cells_and_names_are_found_by_their_hash() {
     // Each placement finds its cell made: the count counts.
     assert!(found >= 2 * N, "{found}");
     assert!(found < 8 * N, "{found}");
-    assert_eq!(tree.walk("").count(), 2 * N + 1);
-    assert_eq!(tree.flat().count(), 2 * N);
+    assert_eq!(tree.walk(0, "").count(), 2 * N + 1);
+    assert_eq!(tree.flat(0).count(), 2 * N);
 }
 
 #[test]
@@ -897,9 +904,9 @@ fn a_deep_library_is_made_walked_and_flattened_on_a_small_stack() {
             compared();
             let tree = Tree::read(&bytes).expect("made");
             let found = compared();
-            let walk: Vec<(Rc<str>, usize)> = tree.walk("").collect();
+            let walk: Vec<(Rc<str>, usize)> = tree.walk(0, "").collect();
             let flat: Vec<(String, Rect)> = tree
-                .flat()
+                .flat(0)
                 .map(|item| {
                     item.map(|flat| (flat.path.to_string(), flat.rect))
                         .expect("placed")
@@ -954,14 +961,17 @@ fn a_deep_chains_paths_of_empty_names_are_made_a_step_a_shape() {
     let tree = Tree::read(&chain(100_000, "")).expect("made");
     frames();
     let mut count = 0;
-    for item in tree.flat() {
+    for item in tree.flat(0) {
         let flat = item.expect("placed");
         assert!(flat.path.is_empty());
         count += 1;
     }
     assert_eq!((count, frames()), (100_000, 0));
     let tree = Tree::read(&chain(1_000, "X")).expect("made");
-    let paths: Vec<Rc<str>> = tree.flat().map(|item| item.expect("placed").path).collect();
+    let paths: Vec<Rc<str>> = tree
+        .flat(0)
+        .map(|item| item.expect("placed").path)
+        .collect();
     let read = frames();
     assert_eq!(&*paths[3], "X/X/X");
     assert_eq!(read, (0..1_000).sum::<usize>());
@@ -1036,4 +1046,441 @@ fn the_deepest_groups_that_buffa_reads_are_read_on_a_small_stack() {
         .join()
         .expect("no overflow");
     assert_eq!(read, (Ok(1), Some(Refusal::Decode)));
+}
+
+/// The shared paths' hierarchy of cell_tree_test.py: a leaf placed under
+/// "", whose path is the top's, an instance named "a/b" beside "a", which
+/// places "b", and a cell placed twice; each module's netlist joining each
+/// instance's port "n" to "<module>.<instance>" and its "m" to "n".
+fn shared() -> (Vec<CellMessage>, Package) {
+    let netted = |name: &str, placements: Vec<Placement>| {
+        let mut cell = drawn(name, vec![shape(0, 0, 1, 1)], placements);
+        if let Some(cell::Body::Geometry(geometry)) = &mut cell.body {
+            geometry.shapes[0].net = "n".to_string();
+        }
+        cell
+    };
+    let cells = vec![
+        netted("leaf", vec![]),
+        netted(
+            "mid",
+            vec![
+                place("b", "leaf", 0, 0, 0, false),
+                place("", "leaf", 0, 0, 0, false),
+            ],
+        ),
+        netted(
+            "top",
+            vec![
+                place("", "leaf", 0, 0, 0, false),
+                place("a", "mid", 0, 0, 0, false),
+                place("a/b", "leaf", 0, 0, 0, false),
+                place("c", "mid", 0, 0, 0, false),
+            ],
+        ),
+    ];
+    let modules = [
+        ("top", vec!["", "a", "a/b", "c"]),
+        ("mid", vec!["b", ""]),
+        ("leaf", vec![]),
+    ]
+    .into_iter()
+    .map(|(name, instances)| Module {
+        name: name.to_string(),
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            instances: instances
+                .into_iter()
+                .map(|instance| Joined {
+                    name: instance.to_string(),
+                    connections: vec![
+                        connection("n", &format!("{name}.{instance}")),
+                        connection("m", "n"),
+                    ],
+                    ..Default::default()
+                })
+                .collect(),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    })
+    .collect();
+    let package = Package {
+        modules,
+        top: "top".to_string(),
+        ..Default::default()
+    };
+    (cells, package)
+}
+
+fn connection(port: &str, net: &str) -> Connection {
+    Connection {
+        port: port.to_string(),
+        net: net.to_string(),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn nets_are_named_as_cell_pys_nets_named_them() {
+    // The last visited of a path names its nets: "" the leaf placed under
+    // "", whose port "n" the top's netlist joins to "top."; "a/b" the
+    // top's own "a/b", not "a"'s "b"; a path of no cell by itself.
+    let (cells, package) = shared();
+    let tree = read(cells, "top").expect("made");
+    let nets = Nets::new(&tree, 0, &package);
+    let expected: [(&str, [&str; 4]); 9] = [
+        ("", ["top.", "n", "", "/o"]),
+        ("a", ["top.a", "n", "", "a/o"]),
+        ("a/b", ["top.a/b", "n", "", "a/b/o"]),
+        ("a/", ["a/mid.", "top.a", "", "a//o"]),
+        ("c", ["top.c", "n", "", "c/o"]),
+        ("c/b", ["c/mid.b", "top.c", "", "c/b/o"]),
+        ("c/", ["c/mid.", "top.c", "", "c//o"]),
+        ("nowhere", ["nowhere/n", "nowhere/m", "", "nowhere/o"]),
+        ("a//b", ["a//b/n", "a//b/m", "", "a//b/o"]),
+    ];
+    for (path, names) in expected {
+        let at = nets.at(path);
+        for (net, name) in ["n", "m", "", "o"].into_iter().zip(names) {
+            assert_eq!(at.net(net), name, "{path:?} {net:?}");
+            assert_eq!(nets.net(path, net), name, "{path:?} {net:?}");
+        }
+    }
+    // A cell whose module the circuit hasn't, or whose module has no
+    // netlist, isn't visited below: its cells' nets are named by path.
+    let (cells, mut package) = shared();
+    package.modules.retain(|module| module.name != "mid");
+    let tree = read(cells, "top").expect("made");
+    let nets = Nets::new(&tree, 0, &package);
+    assert_eq!(nets.net("c/b", "n"), "c/b/n");
+    assert_eq!(nets.net("c", "n"), "top.c");
+    // The last module of a name, as the Python's dict kept it.
+    let (cells, mut package) = shared();
+    let mut empty = package.modules[0].clone();
+    empty.body = Some(module::Body::Netlist(Box::default()));
+    package.modules.push(empty);
+    let tree = read(cells, "top").expect("made");
+    assert_eq!(Nets::new(&tree, 0, &package).net("a", "n"), "a/n");
+}
+
+#[test]
+fn the_walk_places_each_cell_as_a_caller_composed_its_transforms() {
+    let tree = read(turns(), "top").expect("made");
+    let expected: &[(&str, i64, i64, i32, bool)] = &[
+        ("", 0, 0, 0, false),
+        ("X0", 0, 0, 0, false),
+        ("X0/", 5, 7, 90, true),
+        ("X0/a/b", -11, 13, 270, false),
+        ("X1", 100, -50, 90, false),
+        ("X1/", 93, -45, 180, true),
+        ("X1/a/b", 87, -61, 0, false),
+        ("X2", 200, -100, 180, false),
+        ("X2/", 195, -107, 270, true),
+        ("X2/a/b", 211, -113, 90, false),
+        ("X3", 300, -150, 270, false),
+        ("X3/", 307, -155, 0, true),
+        ("X3/a/b", 313, -139, 180, false),
+        ("X4", 400, -200, 0, true),
+        ("X4/", 405, -207, 270, false),
+        ("X4/a/b", 389, -213, 90, true),
+        ("X5", 500, -250, 90, true),
+        ("X5/", 507, -245, 0, false),
+        ("X5/a/b", 513, -261, 180, true),
+        ("X6", 600, -300, 180, true),
+        ("X6/", 595, -293, 90, false),
+        ("X6/a/b", 611, -287, 270, true),
+        ("X7", 700, -350, 270, true),
+        ("X7/", 693, -355, 180, false),
+        ("X7/a/b", 687, -339, 0, true),
+    ];
+    let found: Vec<(String, i64, i64, i32, bool)> = tree
+        .placed(0, "")
+        .map(|item| {
+            let (path, _, t) = item.expect("placed");
+            (path.to_string(), t.x, t.y, t.rotation, t.mirror)
+        })
+        .collect();
+    let expected: Vec<(String, i64, i64, i32, bool)> = expected
+        .iter()
+        .map(|(path, x, y, r, m)| (path.to_string(), *x, *y, *r, *m))
+        .collect();
+    assert_eq!(found, expected);
+    // The walk's cells and paths are `walk`'s.
+    let cells: Vec<(Rc<str>, usize)> = tree
+        .placed(0, "P")
+        .map(|item| {
+            let (path, at, _) = item.expect("placed");
+            (path, at)
+        })
+        .collect();
+    assert_eq!(cells, tree.walk(0, "P").collect::<Vec<_>>());
+    // A composition past 64 bits ends the walk there.
+    let past = read(
+        vec![
+            drawn("leaf", vec![shape(0, 0, 1, 1)], vec![]),
+            drawn(
+                "mid",
+                vec![],
+                vec![
+                    place("X1", "leaf", 5, 0, 0, false),
+                    place("X2", "leaf", 1 << 62, 0, 0, false),
+                ],
+            ),
+            drawn("top", vec![], vec![place("M", "mid", 1 << 62, 0, 0, true)]),
+        ],
+        "top",
+    )
+    .expect("made");
+    let found: Vec<Result<String, Overflow>> = past
+        .placed(0, "")
+        .map(|item| item.map(|(path, _, _)| path.to_string()))
+        .collect();
+    assert_eq!(
+        found,
+        [
+            Ok(String::new()),
+            Ok("M".to_string()),
+            Ok("M/X1".to_string()),
+            Err(Overflow)
+        ]
+    );
+}
+
+#[test]
+fn a_cell_drawn_elsewhere_and_a_records_rectangle_are_read_as_cell_py_read_them() {
+    let external = CellMessage {
+        name: "ext".to_string(),
+        body: Some(cell::Body::ExternalGds(Box::new(ExternalGds {
+            gds: b"gds".to_vec(),
+            cell: "inside".to_string(),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let tree = read(
+        vec![
+            drawn(
+                "top",
+                vec![shape(1, 2, 3, 4)],
+                vec![place("X1", "ext", 0, 0, 0, false)],
+            ),
+            external,
+        ],
+        "top",
+    )
+    .expect("made");
+    assert_eq!(tree.external(0), None);
+    assert_eq!(tree.external(1), Some((&b"gds"[..], "inside")));
+    let shape = &tree.geometry(0).shapes[0];
+    assert_eq!(crate::rect(shape.rect.as_option()), Rect::new(1, 2, 3, 4));
+    assert_eq!(crate::rect(None), Rect::new(0, 0, 0, 0));
+}
+
+/// The comparisons of names and the bytes of paths that `Nets` has made
+/// and read on this thread.
+fn counted() -> (usize, usize) {
+    (compared(), nets::READ.with(|read| read.replace(0)))
+}
+
+#[test]
+fn a_wide_librarys_nets_are_found_by_their_hash() {
+    // A top of 50,000 instances, each of whose two ports its netlist joins:
+    // each instance's netlist entry and each path found by its hash, a few
+    // comparisons and bytes each, where reading the netlist for each
+    // instance, or every path for each, would compare billions.
+    const N: usize = 50_000;
+    let placements = (0..N)
+        .map(|at| place(&format!("X{at}"), "leaf", 0, 0, 0, false))
+        .collect();
+    let cells = vec![
+        drawn("leaf", vec![shape(0, 0, 1, 1)], vec![]),
+        drawn("top", vec![], placements),
+    ];
+    let instances = (0..N)
+        .map(|at| Joined {
+            name: format!("X{at}"),
+            connections: vec![connection("a", &format!("n{at}")), connection("b", "vss")],
+            ..Default::default()
+        })
+        .collect();
+    let package = Package {
+        modules: vec![Module {
+            name: "top".to_string(),
+            body: Some(module::Body::Netlist(Box::new(Netlist {
+                instances,
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let tree = read(cells, "top").expect("made");
+    counted();
+    let nets = Nets::new(&tree, 0, &package);
+    for at in 0..N {
+        let path = format!("X{at}");
+        assert_eq!(nets.net(&path, "a"), format!("n{at}"));
+        assert_eq!(nets.net(&path, "b"), "vss");
+    }
+    let (names, bytes) = counted();
+    // Each instance's entry found, each path's bytes read: the counts count.
+    assert!(names >= N, "{names}");
+    assert!(names < 8 * N, "{names}");
+    assert!(bytes >= 4 * N, "{bytes}");
+    assert!(bytes < 40 * N, "{bytes}");
+}
+
+#[test]
+fn a_deep_librarys_nets_are_named_on_a_small_stack_with_no_paths_made() {
+    // A chain of 100,000 cells, each placing the next under "X", each
+    // netlist joining its instance's "p" to its own "p": made into nets on
+    // a thread of 256 KiB, past Python's recursion (RecursionError), each
+    // path hashed of its own name, where making each path's text would read
+    // 10,000,000,000 bytes; the deepest's "p" is the top's, and its other
+    // nets are named by its path of 200,000 bytes.
+    const N: usize = 100_000;
+    let mut cells: Vec<CellMessage> = (0..N - 1)
+        .map(|at| {
+            drawn(
+                &format!("c{at}"),
+                vec![],
+                vec![place("X", &format!("c{}", at + 1), 0, 0, 0, false)],
+            )
+        })
+        .collect();
+    cells.push(drawn(
+        &format!("c{}", N - 1),
+        vec![shape(0, 0, 1, 1)],
+        vec![],
+    ));
+    let modules = (0..N)
+        .map(|at| Module {
+            name: format!("c{at}"),
+            body: Some(module::Body::Netlist(Box::new(Netlist {
+                instances: vec![Joined {
+                    name: "X".to_string(),
+                    connections: vec![connection("p", "p")],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        })
+        .collect();
+    let package = Package {
+        modules,
+        ..Default::default()
+    };
+    let bytes = library(cells, "c0");
+    let found = std::thread::Builder::new()
+        .stack_size(256 * 1024)
+        .spawn(move || {
+            let tree = Tree::read(&bytes).expect("made");
+            counted();
+            let nets = Nets::new(&tree, 0, &package);
+            let made = counted();
+            let deepest = vec!["X"; N - 1].join("/");
+            let at = nets.at(&deepest);
+            let named = (at.net("p"), at.net("q").len());
+            (made, named, counted())
+        })
+        .expect("the thread")
+        .join()
+        .expect("no overflow");
+    let ((names, bytes), (p, q), (_, asked)) = found;
+    assert_eq!((p.as_str(), q), ("p", 2 * (N - 1) + 1));
+    assert!((N - 1..8 * N).contains(&names), "{names}");
+    assert!((N - 1..8 * N).contains(&bytes), "{bytes}");
+    // The deepest's path hashed and compared once, its prefix made once.
+    assert!(asked < 8 * N, "{asked}");
+}
+
+#[test]
+fn nets_and_walks_start_from_a_placed_cell_as_cell_pys_of_that_cell() {
+    // From the middle cell of `shared`, made third (the top, then the leaf
+    // that the top places first, then the middle cell), as matching's
+    // `Nets(child)` starts: its own ports by their own names, its "b"'s "n"
+    // the "mid.b" of its netlist, and its "" the leaf under "", whose port
+    // "n" is "mid."; its walk, its shapes and its placements its own.
+    // cell_tree_test.py holds these to cell.py's of each placed cell.
+    let (cells, package) = shared();
+    let tree = read(cells, "top").expect("made");
+    let names: Vec<&str> = (0..tree.cells().len()).map(|at| tree.name(at)).collect();
+    assert_eq!(names, ["top", "leaf", "mid"]);
+    let nets = Nets::new(&tree, 2, &package);
+    assert_eq!(nets.net("b", "n"), "mid.b");
+    assert_eq!(nets.net("b", "m"), "n");
+    assert_eq!(nets.net("", "n"), "mid.");
+    assert_eq!(nets.net("x", "q"), "x/q");
+    let walked: Vec<(String, usize)> = tree
+        .walk(2, "")
+        .map(|(path, at)| (path.to_string(), at))
+        .collect();
+    assert_eq!(
+        walked,
+        [(String::new(), 2), ("b".to_string(), 1), (String::new(), 1)]
+    );
+    let placed: Vec<String> = tree
+        .placed(2, "M")
+        .map(|item| item.expect("placed").0.to_string())
+        .collect();
+    assert_eq!(placed, ["M", "M/b", "M/"]);
+    assert_eq!(tree.flat(2).count(), 3);
+    // A leaf's nets, which places nothing, are its own by path.
+    assert_eq!(Nets::new(&tree, 1, &package).net("", "n"), "n");
+}
+
+#[test]
+fn a_cell_placed_many_times_reads_its_modules_netlist_once() {
+    // A top of 20,000 instances of "big", whose module's netlist has 20,000
+    // instances: where "big" places nothing, its netlist is never read;
+    // where it places one cell, it is read once, by its place among the
+    // cells made, where the Python read it at each of its 20,000 visits,
+    // 400,000,000 instances.
+    const N: usize = 20_000;
+    let netlist = |name: &str, instances: Vec<Joined>| Module {
+        name: name.to_string(),
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            instances,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let joined = |name: String| Joined {
+        name,
+        connections: vec![connection("p", "q")],
+        ..Default::default()
+    };
+    for places in [false, true] {
+        let inner = if places {
+            vec![place("Y", "leaf", 0, 0, 0, false)]
+        } else {
+            vec![]
+        };
+        let cells = vec![
+            drawn("leaf", vec![shape(0, 0, 1, 1)], vec![]),
+            drawn("big", vec![shape(0, 0, 1, 1)], inner),
+            drawn(
+                "top",
+                vec![],
+                (0..N)
+                    .map(|at| place(&format!("X{at}"), "big", 0, 0, 0, false))
+                    .collect(),
+            ),
+        ];
+        let package = Package {
+            modules: vec![
+                netlist("top", (0..N).map(|at| joined(format!("X{at}"))).collect()),
+                netlist("big", (0..N).map(|at| joined(format!("Z{at}"))).collect()),
+                netlist("leaf", vec![]),
+            ],
+            ..Default::default()
+        };
+        let tree = read(cells, "top").expect("made");
+        nets::MAPPED.with(|read| read.set(0));
+        let nets = Nets::new(&tree, 0, &package);
+        let mapped = nets::MAPPED.with(|read| read.replace(0));
+        assert_eq!(mapped, if places { 2 * N } else { N }, "{places}");
+        assert_eq!(nets.net("X7", "p"), "q");
+    }
 }

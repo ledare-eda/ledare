@@ -3,9 +3,11 @@
 //! (cell.proto's `Library`, which a layout's action writes) made into its top
 //! cell and the cells that it places, each once, as cell.py's `from_library`
 //! made them, with `walk` and `flat` as `Cell.walk` and `Cell.flat` give them,
-//! and a placed block's nets named as the flat netlist names them
-//! (`flat_name`). What reads a drawn cell without drawing, sign-off's checks
-//! and the drawing program's children, reads it so (decisions/
+//! each cell's place in the top (`placed`), a placed block's nets named as
+//! cell.py's `Nets` names them (`Nets`) and as the flat netlist names them
+//! (`flat_name`), a cell drawn elsewhere (`external`) and a record's
+//! rectangle (`rect`). What reads a drawn cell without drawing, sign-off's
+//! checks and the drawing program's children, reads it so (decisions/
 //! layout_library.md, the step-2 entry).
 //!
 //! The message is read by buffa's generated types (`cell_rust_proto`), as
@@ -35,6 +37,10 @@ use std::rc::Rc;
 #[cfg(test)]
 #[path = "cell_tree_tests.rs"]
 mod tests;
+
+#[path = "cell_tree_nets.rs"]
+mod nets;
+pub use nets::{At, Nets};
 
 /// How deep the message's messages and groups may nest: protobuf's own
 /// depth, past which it refuses where its oversize option isn't set, as
@@ -339,26 +345,61 @@ impl Tree {
         }
     }
 
-    /// The top cell and the cells placed in it, at every level, each with
-    /// its path, as `Cell.walk` gives them: depth first, in the order they
-    /// were placed, the top's path `path`.
-    pub fn walk(&self, path: &str) -> Cells<'_> {
-        Cells {
-            tree: self,
-            walk: Walk::new(0, Rc::from(path), 0),
+    /// Of the cell made at `at`, where it was drawn elsewhere, its GDS and
+    /// the cell in it, as `Cell.external` holds them; None for a cell
+    /// drawn here.
+    pub fn external(&self, at: usize) -> Option<(&[u8], &str)> {
+        match &self.message(at).body {
+            Some(cell::Body::ExternalGds(external)) => {
+                Some((external.gds.as_slice(), external.cell.as_str()))
+            }
+            _ => None,
         }
     }
 
-    /// Every shape in the top cell and the cells below it, where it is in
-    /// the top, with the path of instances that it is in, as `Cell.flat`
-    /// gives them: the top's own shapes as they are, each other placed once,
-    /// by its instances' transforms composed, and refused where the Python's
-    /// move of it, level by level, passed 64 bits, after which there are no
-    /// more.
-    pub fn flat(&self) -> Shapes<'_> {
+    /// The cell made at `at`, the top's 0, and the cells placed in it, at
+    /// every level, each with its path, as `Cell.walk` of that cell gives
+    /// them: depth first, in the order they were placed, its own path
+    /// `path`.
+    pub fn walk(&self, at: usize, path: &str) -> Cells<'_> {
+        Cells {
+            tree: self,
+            walk: Walk::new(at, Rc::from(path), at),
+        }
+    }
+
+    /// The cell made at `at` and the cells placed in it, at every level, as
+    /// `walk` gives them, each with where it stands in that cell: its
+    /// instances' transforms composed from its own up, each followed by the
+    /// one that placed it (`Transform.then`), the cell's own the identity,
+    /// as a caller of `Cell.walk` composed them (passive_units.py's
+    /// `_placements`); where a composition's offset passes 64 bits, as
+    /// `then` refused it, the overflow, after which there are no more.
+    ///
+    /// Each cell walked is given with its own transform, two of one path
+    /// among them, where `_placements` keeps them in a dict by their paths,
+    /// whose last of a path stands for both: a caller that looks a path up
+    /// keeps the last, as `Nets` names a path by the last visited. Each
+    /// path is made whole, as `walk`'s are, so that a chain of named
+    /// instances makes paths whose lengths add up as the square of its
+    /// depth, as the Python's did.
+    pub fn placed(&self, at: usize, path: &str) -> Placements<'_> {
+        Placements {
+            tree: self,
+            walk: Walk::new(at, (Rc::from(path), IDENTITY), at),
+        }
+    }
+
+    /// Every shape in the cell made at `at` and the cells below it, where it
+    /// is in that cell, with the path of instances that it is in, as
+    /// `Cell.flat` of that cell gives them: its own shapes as they are, each
+    /// other placed once, by its instances' transforms composed, and
+    /// refused where the Python's move of it, level by level, passed 64
+    /// bits, after which there are no more.
+    pub fn flat(&self, at: usize) -> Shapes<'_> {
         Shapes {
             tree: self,
-            walk: Walk::new(0, None, 0),
+            walk: Walk::new(at, None, at),
             held: None,
         }
     }
@@ -467,6 +508,15 @@ fn records(name: &str, geometry: &Geometry) -> Result<(), Refusal> {
     Ok(())
 }
 
+/// A record's rectangle as geometry's `Rect`, as `Rect.of` made it: the
+/// making refused every rectangle of a tree's messages that `Rect.of`
+/// refused, its shapes', pins' and records', so that of a made tree's this
+/// is `Rect.of`'s; an unset one is all zeros, as the message reads it.
+pub fn rect(rect: Option<&cell_rust_proto::ledare::Rect>) -> Rect {
+    let (x0, y0, x1, y1) = rect.map_or((0, 0, 0, 0), |r| (r.x0, r.y0, r.x1, r.y1));
+    Rect::new(x0, y0, x1, y1)
+}
+
 /// The name of net or device `name` of the cell placed at `path`, a path of
 /// instances as `flat` names it ("X1/X3", "" for the top's own), in a flat
 /// netlist: "X" and the instance's name over each instance, "XX1.XX3.m", as
@@ -484,6 +534,15 @@ pub fn flat_name(path: &str, name: &str) -> String {
     found.push_str(name);
     found
 }
+
+/// The transform that leaves a point where it is, the top's place in
+/// itself, as Python's `Transform()`.
+const IDENTITY: Transform = Transform {
+    x: 0,
+    y: 0,
+    rotation: 0,
+    mirror: false,
+};
 
 /// What a walk of the tree's cells holds: a made cell's place, and its
 /// path, as `Cell.walk` made it.
@@ -654,6 +713,96 @@ impl Iterator for Cells<'_> {
             .unwrap_or_else(|stop| unstopped(stop))?;
         let frame = &self.walk.frames()[at];
         Some((frame.path.clone(), frame.cell))
+    }
+}
+
+/// What a walk of the tree's cells with their placements holds: each
+/// frame's path, as `walk` names it, and where its cell stands in the top.
+enum PlacedKinds {}
+
+impl cell_flat::Tree for PlacedKinds {
+    type Cell = usize;
+    type Path = (Rc<str>, Transform);
+    type Shapes = usize;
+    type Instances = usize;
+}
+
+/// How a walk of the cells' placements reads the tree: as `Reading` does,
+/// each placement composed with the one that placed its cell.
+struct Composing<'t>(&'t Tree);
+
+impl Reader<PlacedKinds> for Composing<'_> {
+    type Shape = usize;
+    type Name = (usize, usize);
+    type Error = Overflow;
+
+    fn key(&self, cell: &usize) -> usize {
+        *cell
+    }
+
+    fn shapes(&mut self, cell: &usize) -> Result<usize, Overflow> {
+        Ok(*cell)
+    }
+
+    fn shape(&mut self, cell: &usize, at: usize) -> Option<usize> {
+        Reading(self.0).shape(*cell, at)
+    }
+
+    fn instances(&mut self, cell: &usize) -> Result<usize, Overflow> {
+        Ok(*cell)
+    }
+
+    fn instance(
+        &mut self,
+        cell: &usize,
+        at: usize,
+    ) -> InstanceRead<(usize, usize), usize, Overflow> {
+        Ok(Reading(self.0).instance(*cell, at))
+    }
+
+    /// The path as `Cell.walk` made it, and the instance's transform then
+    /// the one that placed its cell, `instance.transform.then(transform)`.
+    fn path(
+        &mut self,
+        (path, outer): &(Rc<str>, Transform),
+        (cell, at): (usize, usize),
+    ) -> Result<(Rc<str>, Transform), Overflow> {
+        let instance = &self.0.made[cell].instances[at];
+        let placed = instance.transform.checked_then(outer).ok_or(Overflow)?;
+        let path = if path.is_empty() {
+            Rc::from(instance.name.as_str())
+        } else {
+            Rc::from(format!("{path}/{}", instance.name))
+        };
+        Ok((path, placed))
+    }
+}
+
+/// The cells of a tree with their placements, as `Tree::placed` gives
+/// them.
+pub struct Placements<'t> {
+    tree: &'t Tree,
+    walk: Walk<PlacedKinds>,
+}
+
+impl Iterator for Placements<'_> {
+    /// A cell's path, its place among the cells made and where it stands in
+    /// the top; or the overflow of a composition, the last item.
+    type Item = Result<(Rc<str>, usize, Transform), Overflow>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        match self.walk.next_cell(&mut Composing(self.tree)) {
+            Ok(at) => {
+                let frame = &self.walk.frames()[at?];
+                Some(Ok((frame.path.0.clone(), frame.cell, frame.path.1)))
+            }
+            // The walk is ended: there are no more.
+            Err(Stop::Raised(overflow)) => Some(Err(overflow)),
+            Err(Stop::Cycle) => unreachable!("the making refused cells that place each other"),
+            Err(Stop::Unturned(Unturned(rotation))) => {
+                unreachable!("the making refused a rotation of {rotation}")
+            }
+        }
     }
 }
 

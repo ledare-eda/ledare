@@ -591,12 +591,13 @@ These depend on no other step, start at once, and run beside Part A.
    extension's iterators on the crate `cell_flat`; children's cells, done as the
    cell tree with no Python: the crate `cell_tree` in `model/`, a library's
    bytes made into its cells as `from_library` makes them, with `Cell.walk`,
-   `Cell.flat` and `flat_name`, which sign-off's checks (15) and step 6's
-   program read, while child_cells.py's lookup by a Python generator, its
-   arguments and its drawing in one process move with step 6; a cell as GDS, on
-   `gds/` (step 0b), done: the crate `cell_gds` writes the cells' message, its
-   relaxed strips' unions the crate `outlines`', and only the cells drawn
-   elsewhere still gdstk's, a follow-up on `gds/` that no block needs yet.
+   `Cell.flat`, cell.py's `Nets`, the walk's placements and `flat_name`, which
+   sign-off's checks (15) and step 6's program read, while child_cells.py's
+   lookup by a Python generator, its arguments and its drawing in one process
+   move with step 6; a cell as GDS, on `gds/` (step 0b), done: the crate
+   `cell_gds` writes the cells' message, its relaxed strips' unions the crate
+   `outlines`', and only the cells drawn elsewhere still gdstk's, a follow-up on
+   `gds/` that no block needs yet.
 
 3. **What `finish` runs,** in `finish/` and `devices/`, a crate each, each a
    function of plain data: connectivity; pinning; the rest of fingers, dummies,

@@ -178,7 +178,18 @@ reads (a schema-aware reading of the wire, the second decoder again, for what
 only a corrupted file holds); child_cells.py's lookup by a Python generator's
 identity, now (a key that no Rust program has: it moves with step 6's program,
 which takes the same `--child` arguments and finds a child's library by its
-module). Then what `finish` runs (step 3), each check a crate of the package
+module). Then the tree's nets (`Nets`), as cell.py's `Nets` names them: a placed
+block's port by the net that its instance joins it to, through its module's
+netlist, its other nets by their path, the last visited of a path naming it, as
+the Python's dict kept it, and a cell whose module the circuit hasn't, or has no
+netlist, not visited below; each path found by a hash of its instances' names,
+made as the visit goes, so that the visit makes no path's text, and of any
+depth, where the Python's recursion raised; the walk's placements (`placed`),
+each cell's transforms composed by `Transform.then`, as a caller composed them;
+a cell drawn elsewhere (`external`); and a record's rectangle as `Rect.of` made
+it (`rect`), as the making checked every one. *Rejected:* the paths' text as the
+keys, as the Python held them (their lengths add up as the square of a chain's
+depth). Then what `finish` runs (step 3), each check a crate of the package
 `finish/`, which only the directories below it in the proposal's order, the
 package's root and tests may depend on (its `users`), and which depends on none
 of them (`dependencies_test`), and its Python a call through the extension that

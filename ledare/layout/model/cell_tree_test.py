@@ -25,7 +25,8 @@ from python.runfiles import runfiles
 
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2
-from ledare.layout.cell import Cell, CellError, from_library
+from ledare.layout.cell import Cell, CellError, Nets, from_library
+from ledare.layout.geometry import Transform
 from ledare.layout.model import _cell_tree_testing
 from ledare.layout.names import flat_name
 
@@ -44,13 +45,26 @@ def _geometry(geometry: cell_pb2.Geometry) -> bytes:
     return copy.SerializeToString(deterministic=True)
 
 
-def python(data: bytes, path: str) -> Outcome:
+def _made(top: Cell) -> tuple[list[Cell], dict[int, int]]:
+    """The cells made of a library whose top is `top`, in the order that
+    the tree makes them, the order that `Cell.walk` first meets them, and
+    each one's place among them by its identity."""
+    places: dict[int, int] = {}
+    held: list[Cell] = []
+    for _, cell in top.walk():
+        if id(cell) not in places:
+            places[id(cell)] = len(held)
+            held.append(cell)
+    return held, places
+
+
+def python(data: bytes, path: str, at: int = 0) -> Outcome:
     """What protobuf and cell.py make of `data`, the bytes of a `Library`,
     as the module gives the tree's: `("refused", kind, words)` or `("made",
     cells, walk, flat)`, each cell's geometry as protobuf parsed it
-    (`_geometry`, of the message of the cell's name, the last), and
-    each flat shape without its cell's place, which `Cell.flat` doesn't
-    give."""
+    (`_geometry`, of the message of the cell's name, the last), the walk
+    and the flat shapes of the cell made at `at`, the top's 0, and each
+    flat shape without its cell's place, which `Cell.flat` doesn't give."""
     try:
         library = cell_pb2.Library.FromString(data)
     except DecodeError as error:
@@ -63,14 +77,9 @@ def python(data: bytes, path: str) -> Outcome:
         messages = {message.name: message.geometry for message in library.cells}
     except (CellError, ValueError, RecursionError) as error:
         return ("refused", type(error).__name__, str(error))
-    places: dict[int, int] = {}
-    held: list[Cell] = []
-    walk = []
-    for at, cell in top.walk(path):
-        if id(cell) not in places:
-            places[id(cell)] = len(held)
-            held.append(cell)
-        walk.append((at, places[id(cell)]))
+    held, places = _made(top)
+    root = held[at]
+    walk = [(found, places[id(cell)]) for found, cell in root.walk(path)]
     cells = []
     for cell in held:
         instances = [
@@ -118,11 +127,11 @@ def python(data: bytes, path: str) -> Outcome:
         )
     flat: list[tuple[Any, ...]] = []
     try:
-        for at, shape in top.flat():
+        for found, shape in root.flat():
             rect = shape.rect
             flat.append(
                 (
-                    at,
+                    found,
                     shape.layer,
                     (rect.x0, rect.y0, rect.x1, rect.y1),
                     shape.net,
@@ -136,9 +145,9 @@ def python(data: bytes, path: str) -> Outcome:
     return ("made", cells, walk, flat)
 
 
-def tree(data: bytes, path: str) -> Outcome:
+def tree(data: bytes, path: str, at: int = 0) -> Outcome:
     """The tree's of `data`, as `python` gives protobuf's and cell.py's."""
-    found = _cell_tree_testing.read(data, path)
+    found = _cell_tree_testing.read(data, path, at)
     if found[0] != "made":
         return tuple(found)
     _, cells, walk, flat = found
@@ -158,14 +167,23 @@ def tree(data: bytes, path: str) -> Outcome:
 
 
 def _files() -> list[Path]:
-    """The cells files of testdata/, from the test's arguments."""
+    """The files of testdata/, from the test's arguments."""
     found = runfiles.Create()
     assert found is not None
     paths = [found.Rlocation(rlocation) for rlocation in sys.argv[1:]]
     return [Path(path) for path in paths if path is not None]
 
 
+# The cells files of testdata/, and the circuit of each that has one, by the
+# cells file's name.
 FILES: list[Path] = []
+CIRCUITS: dict[str, Path] = {}
+
+
+def _circuit(cells: Path) -> Path | None:
+    """The circuit written beside the cells file `cells`, as a layout's
+    action writes `<name>_circuit.binpb` beside `<name>_cells.binpb`."""
+    return CIRCUITS.get(cells.name.removesuffix("_cells.binpb"))
 
 
 class RealFilesTest(unittest.TestCase):
@@ -173,7 +191,7 @@ class RealFilesTest(unittest.TestCase):
 
     def test_every_file_is_the_same_tree(self) -> None:
         self.assertGreaterEqual(len(FILES), 18)
-        shapes = 0
+        shapes = placed = 0
         for file in FILES:
             data = file.read_bytes()
             with self.subTest(file=file.name):
@@ -182,8 +200,13 @@ class RealFilesTest(unittest.TestCase):
                 self.assertEqual(found, python(data, ""))
                 self.assertEqual(tree(data, "P/Q"), python(data, "P/Q"))
                 shapes += len(found[3])
+                # From each placed cell too, as a check walks a child.
+                for at in range(1, len(found[1])):
+                    self.assertEqual(tree(data, "", at), python(data, "", at))
+                    placed += 1
         # The comparison compares: the files hold shapes, placed ones too.
         self.assertGreater(shapes, 5_000)
+        self.assertGreater(placed, 15)
 
     def test_a_placed_blocks_nets_are_named_as_the_flat_netlist_names_them(
         self,
@@ -618,6 +641,382 @@ _WIRE: dict[int, set[int]] = {
 }
 
 
+def python_nets(
+    data: bytes, circuit: bytes, asked: list[tuple[str, str]], at: int = 0
+) -> Any:
+    """The names that cell.py's `Nets` of the cell made at `at` of `data`,
+    the top's 0, and the circuit `circuit`, a `Package`'s bytes, gives the
+    nets `asked`, each a path and a net; or `("refused", kind, words)` of
+    the library, as `python` gives it."""
+    found = python(data, "")
+    if found[0] != "made":
+        return found
+    held, _ = _made(from_library(cell_pb2.Library.FromString(data)))
+    nets = Nets(held[at], _package(circuit))
+    return [nets.net(path, net) for path, net in asked]
+
+
+def _package(circuit: bytes) -> circuit_pb2.Package:
+    return circuit_pb2.Package.FromString(circuit)
+
+
+def tree_nets(
+    data: bytes, circuit: bytes, asked: list[tuple[str, str]], at: int = 0
+) -> Any:
+    found = _cell_tree_testing.nets(data, circuit, asked, at)
+    return tuple(found) if isinstance(found, tuple) else list(found)
+
+
+def python_placed(data: bytes, path: str, at: int = 0) -> Any:
+    """Each cell of the cell made at `at` of `data`, the top's 0, at every
+    level, as `Cell.walk` at `path` gives it, with its instances' transforms
+    composed, each then the one
+    that placed its cell, as passive_units.py's `_placements` composed
+    them: its path, its cell's place (as `python` numbers them) and its
+    transform; where a composition passes 64 bits, `("overflow", words)`
+    last."""
+    found = python(data, "")
+    if found[0] != "made":
+        return found
+    held, places = _made(from_library(cell_pb2.Library.FromString(data)))
+    top = held[at]
+    placed: list[tuple[Any, ...]] = [(path, at, (0, 0, 0, False))]
+
+    def visit(inside: Cell, at_path: str, transform: Transform) -> None:
+        for instance in inside.instances:
+            at = f"{at_path}/{instance.name}" if at_path else instance.name
+            composed = instance.transform.then(transform)
+            placed.append(
+                (
+                    at,
+                    places[id(instance.cell)],
+                    (composed.x, composed.y, composed.rotation, composed.mirror),
+                )
+            )
+            visit(instance.cell, at, composed)
+
+    try:
+        visit(top, path, Transform())
+    except OverflowError as error:
+        placed.append(("overflow", str(error)))
+    return placed
+
+
+def tree_placed(data: bytes, path: str, at: int = 0) -> Any:
+    found = _cell_tree_testing.placed(data, path, at)
+    return tuple(found) if isinstance(found, tuple) else list(found)
+
+
+def _asked(data: bytes) -> list[tuple[str, str]]:
+    """Nets to ask of `data`'s tree: each shape's of `Cell.flat`, at its
+    path; and at each path of `Cell.walk` and `Cell.flat`, and at paths of
+    no cell, each net of the shapes and the pins, "" and one of none."""
+    found = _cell_tree_testing.read(data, "")
+    if found[0] != "made":
+        return []
+    _, cells, walk, flat = found
+    placed = [item for item in flat if item[0] != "overflow"]
+    nets = {item[4] for item in placed} | {pin[0] for cell in cells for pin in cell[3]}
+    nets = sorted(nets | {"", "none", "a/b"})[:30]
+    paths = {path for path, _ in walk} | {item[0] for item in placed}
+    paths = sorted(paths | {"nowhere", "X1/nowhere", "/", "a/b/c"})
+    return [(item[0], item[4]) for item in placed] + [
+        (p, n) for p in paths for n in nets
+    ]
+
+
+def _circuit_of(rng: random.Random, library: cell_pb2.Library, bad: float) -> bytes:
+    """A circuit of `library`'s cells: a module of each cell's name, most of
+    them, of a netlist whose instances are named as the cell's instances,
+    most of them, joining ports to nets of names that the shapes have, with
+    the chance `bad` of a module twice, an instance twice, a port twice,
+    or a module of no netlist."""
+    names = sorted({cell.name for cell in library.cells} | {"stray"})
+    placed: dict[str, list[str]] = {}
+    for cell in library.cells:
+        for placement in cell.geometry.placements:
+            placed.setdefault(cell.name, []).append(placement.name)
+    modules = []
+    for name in names * (2 if rng.random() < bad else 1):
+        if rng.random() < 0.15:
+            continue
+        module = circuit_pb2.Module(name=name)
+        if rng.random() < 0.1:
+            module.external_spice.subckt = name
+        else:
+            module.netlist.SetInParent()
+            for instance in placed.get(name, []) + rng.sample(_NAMES, 1):
+                if rng.random() < 0.15:
+                    continue
+                for _ in range(2 if rng.random() < bad else 1):
+                    joined = module.netlist.instances.add(name=instance)
+                    for _ in range(rng.randrange(0, 4)):
+                        joined.connections.add(
+                            port=rng.choice(_NAMES), net=rng.choice(_NAMES)
+                        )
+        modules.append(module)
+    rng.shuffle(modules)
+    return circuit_pb2.Package(modules=modules, top=library.top).SerializeToString()
+
+
+class NetsTest(unittest.TestCase):
+    """The tree's nets (`cell_tree::Nets`) against cell.py's `Nets`, and its
+    walk's placements (`Tree::placed`) against a caller's composition of
+    `Cell.walk`'s transforms."""
+
+    def test_every_file_names_its_nets_as_cell_py_names_them(self) -> None:
+        self.assertGreaterEqual(len(CIRCUITS), 18)
+        asked = children = 0
+        for file in FILES:
+            circuit = _circuit(file)
+            if circuit is None:
+                continue
+            data = file.read_bytes()
+            with self.subTest(file=file.name):
+                questions = _asked(data)
+                found = tree_nets(data, circuit.read_bytes(), questions)
+                self.assertEqual(
+                    found, python_nets(data, circuit.read_bytes(), questions)
+                )
+                asked += len(questions)
+                # Ports named through their instances' nets, at least once.
+                self.assertTrue(
+                    any(
+                        name != _by_path(path, net)
+                        for (path, net), name in zip(questions, found)
+                    )
+                    or len(python(data, "")[2]) == 1,
+                    file.name,
+                )
+                self.assertEqual(tree_placed(data, ""), python_placed(data, ""))
+                self.assertEqual(tree_placed(data, "P"), python_placed(data, "P"))
+                # From each placed cell, as matching's `Nets(child)` and
+                # electromigration's `Nets(i.cell)` start, its ports named
+                # by their own names.
+                for at in range(1, len(python(data, "")[1])):
+                    rooted = tree_nets(data, circuit.read_bytes(), questions, at)
+                    self.assertEqual(
+                        rooted, python_nets(data, circuit.read_bytes(), questions, at)
+                    )
+                    self.assertEqual(
+                        tree_placed(data, "", at), python_placed(data, "", at)
+                    )
+                    children += 1
+        self.assertGreater(asked, 5_000)
+        self.assertGreater(children, 15)
+
+    def test_random_libraries_name_their_nets_as_cell_py_names_them(self) -> None:
+        rng = random.Random(4321)
+        met: dict[str, int] = {}
+        for _ in range(2000):
+            bad = rng.choice([0.0, 0.05, 0.3])
+            library = _library(rng, bad / 10)
+            data = library.SerializeToString()
+            circuit = _circuit_of(rng, library, bad)
+            questions = _asked(data)
+            made = python(data, "")
+            # The top, or a cell placed in it, as a check may start from.
+            at = rng.randrange(len(made[1])) if made[0] == "made" else 0
+            expected = python_nets(data, circuit, questions, at)
+            self.assertEqual(
+                tree_nets(data, circuit, questions, at), expected, data.hex()
+            )
+            path = rng.choice(["", "T"])
+            placed = python_placed(data, path, at)
+            self.assertEqual(tree_placed(data, path, at), placed, data.hex())
+            if made[0] == "made":
+                self.assertEqual(tree(data, path, at), python(data, path, at))
+                met["rooted"] = met.get("rooted", 0) + (at > 0)
+            if isinstance(expected, list):
+                ported = sum(
+                    name != _by_path(path, net)
+                    for (path, net), name in zip(questions, expected)
+                )
+                met["made"] = met.get("made", 0) + 1
+                met["ported"] = met.get("ported", 0) + bool(ported)
+                if placed and placed[-1][0] == "overflow":
+                    met["overflow"] = met.get("overflow", 0) + 1
+        # Each kind is met, so that each is compared; a composition past 64
+        # bits too, which `test_a_composition_past_64_bits_ends_the_walk`
+        # makes.
+        for kind in ["made", "ported", "rooted"]:
+            self.assertGreater(met.get(kind, 0), 10, met)
+        self.assertGreater(met.get("overflow", 0), 0, met)
+
+    def test_a_composition_past_64_bits_ends_the_walk(self) -> None:
+        # The leaf, at 2**62 in the middle cell, which stands at 2**62 in
+        # the top: past 64 bits, refused there, the leaf placed after it not
+        # given; the middle cell's own composition fits.
+        def cell(name: str, placements: list[cell_pb2.Placement]) -> cell_pb2.Cell:
+            return cell_pb2.Cell(
+                name=name,
+                geometry=cell_pb2.Geometry(
+                    shapes=[cell_pb2.Shape(layer="m1", rect=_unit())],
+                    placements=placements,
+                ),
+            )
+
+        place = cell_pb2.Placement
+        library = cell_pb2.Library(
+            cells=[
+                cell("leaf", []),
+                cell(
+                    "mid",
+                    [
+                        place(name="X1", cell="leaf", x=5, rotation=90),
+                        place(name="X2", cell="leaf", x=2**62),
+                        place(name="X3", cell="leaf"),
+                    ],
+                ),
+                cell("top", [place(name="M", cell="mid", x=2**62, mirror=True)]),
+            ],
+            top="top",
+        )
+        data = library.SerializeToString()
+        expected = python_placed(data, "")
+        self.assertEqual(expected[-1][0], "overflow")
+        self.assertEqual(len(expected), 4)
+        self.assertEqual(tree_placed(data, ""), expected)
+
+    def test_paths_that_two_cells_share_name_the_last_visited(self) -> None:
+        # A leaf placed under "", whose path is the top's, "", so that the
+        # top's own nets are named by the leaf's ports; an instance named
+        # "a/b" beside "a", which places "b"; and a flat path, which leaves
+        # out a name of "" that the walk's path keeps.
+        def cell(name: str, placements: list[tuple[str, str]]) -> cell_pb2.Cell:
+            return cell_pb2.Cell(
+                name=name,
+                geometry=cell_pb2.Geometry(
+                    shapes=[cell_pb2.Shape(layer="m1", rect=_unit(), net="n")],
+                    placements=[
+                        cell_pb2.Placement(name=n, cell=c) for n, c in placements
+                    ],
+                ),
+            )
+
+        library = cell_pb2.Library(
+            cells=[
+                cell("leaf", []),
+                cell("mid", [("b", "leaf"), ("", "leaf")]),
+                cell(
+                    "top", [("", "leaf"), ("a", "mid"), ("a/b", "leaf"), ("c", "mid")]
+                ),
+            ],
+            top="top",
+        )
+        modules = []
+        for name, instances in [
+            ("top", ["", "a", "a/b", "c"]),
+            ("mid", ["b", ""]),
+            ("leaf", []),
+        ]:
+            module = circuit_pb2.Module(name=name)
+            module.netlist.SetInParent()
+            for instance in instances:
+                module.netlist.instances.add(
+                    name=instance,
+                    connections=[
+                        circuit_pb2.Connection(port="n", net=f"{name}.{instance}"),
+                        circuit_pb2.Connection(port="m", net="n"),
+                    ],
+                )
+            modules.append(module)
+        circuit = circuit_pb2.Package(modules=modules, top="top").SerializeToString()
+        data = library.SerializeToString()
+        questions = [
+            (path, net)
+            for path in ["", "a", "a/b", "a/", "c", "c/b", "c/", "nowhere", "a//b"]
+            for net in ["n", "m", "", "o"]
+        ]
+        expected = python_nets(data, circuit, questions)
+        self.assertEqual(tree_nets(data, circuit, questions), expected)
+        # The top's "n" is the leaf's port, joined to the top's "top.".
+        self.assertEqual(expected[0], "top.")
+        self.assertEqual(tree_placed(data, ""), python_placed(data, ""))
+        # From the leaf and the middle cell, made in that order, whose own
+        # ports are named by their own names: the middle cell's "b"'s "n" is
+        # "mid.b".
+        for at in [1, 2]:
+            rooted = python_nets(data, circuit, questions, at)
+            self.assertEqual(tree_nets(data, circuit, questions, at), rooted)
+            self.assertEqual(tree_placed(data, "", at), python_placed(data, "", at))
+        made = [cell[0] for cell in python(data, "")[1]]
+        self.assertEqual(made, ["top", "leaf", "mid"])
+        self.assertEqual(python_nets(data, circuit, [("b", "n")], 2), ["mid.b"])
+
+    def test_every_turn_and_mirror_is_walked_flattened_and_placed_as_cell_py_did(
+        self,
+    ) -> None:
+        # The hierarchy of cell_tree_tests.rs's `turns`, whose values that
+        # test states: a middle cell placed under each of the eight turns
+        # and mirrors, placing a leaf under "" and under "a/b".
+        def cell(
+            name: str,
+            shapes: list[tuple[int, int, int, int]],
+            placed: list[cell_pb2.Placement],
+        ) -> cell_pb2.Cell:
+            return cell_pb2.Cell(
+                name=name,
+                geometry=cell_pb2.Geometry(
+                    shapes=[
+                        cell_pb2.Shape(
+                            layer="m1", rect=cell_pb2.Rect(x0=a, y0=b, x1=c, y1=d)
+                        )
+                        for a, b, c, d in shapes
+                    ],
+                    placements=placed,
+                ),
+            )
+
+        place = cell_pb2.Placement
+        library = cell_pb2.Library(
+            cells=[
+                cell("leaf", [(0, 0, 10, 20), (-3, -4, 5, 6)], []),
+                cell(
+                    "mid",
+                    [(1, 2, 3, 4)],
+                    [
+                        place(name="", cell="leaf", x=5, y=7, rotation=90, mirror=True),
+                        place(name="a/b", cell="leaf", x=-11, y=13, rotation=270),
+                    ],
+                ),
+                cell(
+                    "top",
+                    [(0, 0, 1, 1)],
+                    [
+                        place(
+                            name=f"X{i}",
+                            cell="mid",
+                            x=100 * i,
+                            y=-50 * i,
+                            rotation=90 * (i % 4),
+                            mirror=i >= 4,
+                        )
+                        for i in range(8)
+                    ],
+                ),
+            ],
+            top="top",
+        )
+        data = library.SerializeToString()
+        for at in [0, 1]:
+            for path in ["", "P"]:
+                self.assertEqual(tree(data, path, at), python(data, path, at))
+                self.assertEqual(
+                    tree_placed(data, path, at), python_placed(data, path, at)
+                )
+        self.assertEqual(len(python(data, "")[3]), 41)
+        self.assertEqual(len(python_placed(data, "")), 25)
+
+
+def _by_path(path: str, net: str) -> str:
+    """A net's name by its path alone, as `Nets` names one that no port
+    joins."""
+    if not net:
+        return ""
+    return f"{path}/{net}" if path else net
+
+
 class _Wire:
     """A reading of a message's bytes, which protobuf or buffa parses, for
     where the two read it apart: a field of a number that its message's
@@ -972,5 +1371,9 @@ class MutatedFilesTest(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    FILES.extend(_files())
+    for file in _files():
+        if file.name.endswith("_circuit.binpb"):
+            CIRCUITS[file.name.removesuffix("_circuit.binpb")] = file
+        else:
+            FILES.append(file)
     unittest.main(argv=sys.argv[:1])
