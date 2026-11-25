@@ -2326,12 +2326,18 @@ mod _core {
             let py = value.py();
             let list = value.cast::<PyShapes>().ok()?;
             let items = list.borrow().snapshot(py);
+            super::read_items(items.len());
             Some(
                 items
                     .into_iter()
                     .map(|item| item.into_bound(py).into_any())
                     .collect(),
             )
+        }
+
+        /// Whether `value` is a cell's `Shapes`, which reads none of it.
+        pub(super) fn is_shapes(value: &Bound<'_, PyAny>) -> bool {
+            value.cast::<PyShapes>().is_ok()
         }
 
         /// The pins of `value` where it is a cell's `Pins`, as they stand,
@@ -3398,7 +3404,31 @@ mod _core {
                 type_name(value)?
             )));
         }
-        value.try_iter()?.collect()
+        let items: Vec<_> = value.try_iter()?.collect::<PyResult<_>>()?;
+        read_items(items.len());
+        Ok(items)
+    }
+
+    thread_local! {
+        /// How many items the shared readers of a sequence (`listed`,
+        /// `exact_shapes`, a cell's `Shapes`' snapshot, the landings' walk)
+        /// have taken from a list, a tuple or a cell's list on this
+        /// thread, which tests count (`sequence_reads`).
+        static SEQUENCE_READS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    }
+
+    /// Counts `items` taken from a sequence (`SEQUENCE_READS`).
+    fn read_items(items: usize) {
+        SEQUENCE_READS.with(|reads| reads.set(reads.get() + items as u64));
+    }
+
+    /// How many items the shared readers of a sequence have taken from a
+    /// list, a tuple or a cell's list on this thread so far, which tests
+    /// count: a binding that reads none of a sequence that it is given
+    /// takes none, and one that walks it once takes each item once.
+    #[pyfunction]
+    fn sequence_reads() -> u64 {
+        SEQUENCE_READS.with(std::cell::Cell::get)
     }
 
     /// An exact str's text, which must be valid Unicode text.
@@ -4057,6 +4087,7 @@ mod _core {
             .try_iter()?
             .map(|shape| {
                 let shape = shape?;
+                read_items(1);
                 let Ok(shape) = shape.cast::<PyShape>() else {
                     return Err(PyTypeError::new_err(format!(
                         "{what} must be Shapes, not {}",
@@ -6207,11 +6238,18 @@ mod _core {
                 .collect()
         }
 
-        /// `cut`, exactly a `Shape`, and those of `shapes`, a list or a tuple
-        /// of `Shape`s, of its net on the conductors where `reading` reads
-        /// its landings, each read: the only shapes that the landings read.
-        /// The rest, each exactly a `Shape` too, stay unread, as a cell's
-        /// finishing reads its landings among each cut's net at each cut.
+        /// `cut`, exactly a `Shape`, and those of `shapes`, exactly a list
+        /// or a tuple of `Shape`s or a cell's own list of them, of its net
+        /// on the conductors where `reading` reads its landings, each read:
+        /// the only shapes that the landings read. A cell's finishing reads
+        /// its landings at each of its cuts among the cut's net, which can
+        /// hold a capacitor's thousands of cuts, so the shapes are walked
+        /// once, each read by its layer, and on those conductors by its net,
+        /// as the Python compared them: a name that isn't valid Unicode text
+        /// is a UnicodeEncodeError, as anywhere at the boundary. A reading
+        /// that reads no conductor at the cut, as the end pads at a
+        /// capacitor's cut, reads, and so refuses, none of them, as the
+        /// Python returned at once.
         pub(super) fn landing_shapes(
             py: Python<'_>,
             tech: &Tech,
@@ -6220,11 +6258,22 @@ mod _core {
             shapes: &Bound<'_, PyAny>,
         ) -> PyResult<(::relaxed_room::Kept, Vec<Read>)> {
             let read = relaxed_room_reading::shape(cut, "cut")?;
-            let net = cut.cast::<PyShape>()?.get().net.bind(py).clone();
             let layers = ::relaxed_fill::landing_layers(&tech.tech, reading, &read.layer)
                 .map_err(|failure| relaxed_failed(py, tech, failure))?;
+            let is_list = shapes.is_exact_instance_of::<PyList>();
+            let is_tuple = shapes.is_exact_instance_of::<PyTuple>();
+            if !is_list && !is_tuple && !cells::is_shapes(shapes) {
+                return Err(PyTypeError::new_err(format!(
+                    "shapes must be a list or a tuple, not {}",
+                    type_name(shapes)?
+                )));
+            }
             let mut found = Vec::new();
-            for item in listed(shapes, "shapes")? {
+            if layers.is_empty() {
+                return Ok((read, found));
+            }
+            let net = cut.cast::<PyShape>()?.get().net.as_ptr();
+            let mut look = |item: Bound<'_, PyAny>| -> PyResult<()> {
                 let Ok(shape) = item.cast::<PyShape>() else {
                     return Err(PyTypeError::new_err(format!(
                         "shapes must be Shapes, not {}",
@@ -6232,13 +6281,31 @@ mod _core {
                     )));
                 };
                 let held_shape = shape.get();
-                if !held_shape.net.bind(py).as_any().eq(&net)? {
-                    continue;
-                }
+                // Python's `==` of the exact strs that a `Shape` holds, as
+                // text: the cut's, which `read` holds, is.
                 if !layers.contains(&held_shape.layer.bind(py).to_str()?) {
-                    continue;
+                    return Ok(());
                 }
-                found.push(exact_shape(&item, "shapes")?);
+                let shape_net = held_shape.net.bind(py);
+                if shape_net.as_ptr() == net || shape_net.to_str()? == &*read.net {
+                    found.push(exact_shape(&item, "shapes")?);
+                }
+                Ok(())
+            };
+            if is_list {
+                for item in shapes.cast::<PyList>()?.iter() {
+                    read_items(1);
+                    look(item)?;
+                }
+            } else if is_tuple {
+                for item in shapes.cast::<PyTuple>()?.iter() {
+                    read_items(1);
+                    look(item)?;
+                }
+            } else {
+                for item in cells::shape_items(shapes).unwrap_or_default() {
+                    look(item)?;
+                }
             }
             Ok((read, found))
         }

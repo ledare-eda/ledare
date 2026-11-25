@@ -2506,6 +2506,125 @@ class PiecesTest(unittest.TestCase):
         self.assertIs(joined.piece(a), d)
 
 
+class LandingReadsTest(unittest.TestCase):
+    """A cell's finishing reads the landings at each of its cuts among the
+    cut's net, which holds a capacitor's thousands of cuts: a reading walks
+    the shapes given once, and none where it reads no conductor at the cut,
+    as the shared readers of a sequence count every item taken from it
+    (`_core.sequence_reads`)."""
+
+    def setUp(self) -> None:
+        # A MIM capacitor's array of cuts, 100 by 100, between its plates;
+        # the m5 plate encloses the corner cut by m5's least end enclosure
+        # of capm_via, 60 nm, on the left and below.
+        pitch = 760
+        far = 100 * pitch
+        self.cuts = [
+            Shape("capm_via", Rect(x, y, x + 260, y + 260), "top")
+            for x in range(0, far, pitch)
+            for y in range(0, far, pitch)
+        ]
+        self.plates = [
+            Shape("capm", Rect(-1000, -1000, far, far), "top"),
+            Shape("m5", Rect(-60, -60, far, far), "top"),
+        ]
+        self.shapes = [*self.cuts, *self.plates]
+        self.cut = self.cuts[0]
+        self.cell = Cell("array")
+        for shape in self.shapes:
+            self.cell.add(shape.layer, shape.rect, shape.net)
+
+    def given(self) -> list[tuple[str, Any]]:
+        """The shapes as a list, a tuple and the cell's own list."""
+        return [
+            ("list", self.shapes),
+            ("tuple", tuple(self.shapes)),
+            ("cell", self.cell.shapes),
+        ]
+
+    def read(self, read: Callable[[Any], object], shapes: Any, expected: object) -> int:
+        """How many items `read` takes from a sequence, given `shapes`,
+        which gives `expected`."""
+        before = _core.sequence_reads()
+        self.assertEqual(read(shapes), expected)
+        return _core.sequence_reads() - before
+
+    def test_the_end_pads_at_a_capacitors_cut_read_no_shape(self) -> None:
+        """gf180mcuD's end-pad guideline names no conductor at capm_via."""
+        self.assertEqual(GF.end_pad_layers("capm_via"), ())
+        landings = relaxed_rules.Landings("end_pads", {}, False)
+        reads: list[Callable[[Any], object]] = [
+            lambda given: relaxed_rules.end_pad_candidates_at_cut(GF, self.cut, given),
+            lambda given: landings(GF, self.cut, given),
+        ]
+        for kind, shapes in self.given():
+            for read in reads:
+                with self.subTest(kind=kind):
+                    self.assertEqual(self.read(read, shapes, []), 0)
+
+    def test_the_enclosures_at_a_capacitors_cut_read_each_shape_once(
+        self,
+    ) -> None:
+        """They read the cut's net on its conductors, the plates: the m5
+        plate encloses the corner cut by m5's least end enclosure, short of
+        the relaxed figure, so that it takes a pad, as the old Python
+        drew."""
+        expected = [
+            (
+                Shape("m5", Rect(-60, -60, 76000, 76000), "top"),
+                Shape("m5", Rect(-90, -85, 350, 355), "top"),
+            )
+        ]
+        landings = relaxed_rules.Landings("enclosures", {}, False)
+        reads: list[Callable[[Any], object]] = [
+            lambda given: relaxed_rules.enclosure_candidates_at_cut(
+                GF, self.cut, given
+            ),
+            lambda given: landings(GF, self.cut, given),
+        ]
+        for kind, shapes in self.given():
+            for read in reads:
+                with self.subTest(kind=kind):
+                    self.assertEqual(
+                        self.read(read, shapes, expected), len(self.shapes)
+                    )
+
+    def test_no_relaxed_enclosure_reads_no_shape(self) -> None:
+        """sky130A gives no relaxed enclosure: its enclosures' reading at a
+        via1 cut reads, and so refuses, none of the shapes given."""
+        sky = Tech(pdk_lib.load("sky130A"))
+        cut = Shape("via1", Rect(-75, -75, 75, 75), "a")
+        landings = relaxed_rules.Landings("enclosures", {}, False)
+        reads: list[Callable[[Any], object]] = [
+            lambda given: relaxed_rules.enclosure_candidates_at_cut(sky, cut, given),
+            lambda given: landings(sky, cut, given),
+        ]
+        for read in reads:
+            self.assertEqual(self.read(read, [object()], []), 0)
+
+    def test_the_names_read_are_text(self) -> None:
+        """A reading reads each shape's layer, and on a landing conductor
+        its net: a lone surrogate in either is a UnicodeEncodeError, before
+        a later shape is read; a net off the landing conductors is never
+        read."""
+        cut = Shape("via1", Rect(-130, -130, 130, 130), "a")
+        line = Rect(-140, -1000, 140, 190)
+        odd: Any = object()
+        for shapes in (
+            [Shape("m1\udc80", line, "a"), odd],
+            [Shape("m1", line, "a\udc80"), odd],
+        ):
+            with self.subTest(shape=shapes[0]):
+                with self.assertRaises(UnicodeEncodeError):
+                    relaxed_rules.end_pad_candidates_at_cut(GF, cut, shapes)
+        self.assertEqual(
+            relaxed_rules.end_pad_candidates_at_cut(
+                GF, cut, [Shape("m3", line, "a\udc80")]
+            ),
+            [],
+        )
+
+
 class WordsTest(unittest.TestCase):
     """The words that the crates `relaxed_room`, `relaxed_widths` and
     `relaxed_fill` give are this module's constants of the same names,

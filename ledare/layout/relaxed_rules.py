@@ -55,7 +55,15 @@ and `Landings`, which they read as data), what stops a pad (`_pad_blocker`,
 `Tech`, a cut, a pad and the shapes `Shape`s, `metal` a list or a tuple of
 `Rect`s, `near` a `_Near`, `joined` a `_Joined`, and `Landings`' `reading`
 "end_pads" or "enclosures", `drawn` a dict of tuples of two strs to lists
-or tuples of tuples of a str and a `Rect`, and `directed` a bool; a shape
+or tuples of tuples of a str and a `Rect`, and `directed` a bool. A
+reading of the landings takes the shapes as given where they are a list, a
+tuple or a cell's own list of them, else as a list, and walks them once,
+reading each shape's layer, and on the conductors where it reads landings
+its net: a lone surrogate in either is a UnicodeEncodeError. Where it reads
+no conductor at the cut, the end pads' where the PDK's guideline names none
+there, or the enclosures' where the rules give the cut no relaxed
+enclosure, it reads, and so refuses, none of them, as a cell reads them at
+each of its cuts among the cut's net. A shape
 of `near` comes back by its place there, which this maps to its own, and a
 fill is a relaxed strip, which a drawn shape that `_shape_key` ties comes
 before. The small helpers that the passes share
@@ -77,9 +85,11 @@ from collections.abc import (
     Sequence,
 )
 from dataclasses import dataclass, field
+from typing import cast
 
 from ledare.layout import _core, connectivity
 from ledare.layout.cell import Cell, G13Line, Pin, Shape
+from ledare.layout.cell import Shapes as CellShapes
 from ledare.layout.geometry import Rect
 from ledare.layout.rows.declarations import Edge
 from ledare.layout.spacing import DeckPlate, deck_plates
@@ -716,11 +726,12 @@ def _tech(tech: Tech) -> None:
 
 
 def _listed(shapes: Iterable[Shape]) -> Sequence[Shape]:
-    """`shapes` as given where it is a list or a tuple, which a binding
-    reads as it is, else as a list: a cell's finishing reads its shapes at
-    each of its cuts."""
-    if type(shapes) is list or type(shapes) is tuple:
-        return shapes
+    """`shapes` as given where it is a list, a tuple or a cell's own list
+    of them, which a binding reads as it is, and only as far as it reads
+    them, else as a list: a cell's finishing reads its shapes at each of
+    its cuts."""
+    if type(shapes) is list or type(shapes) is tuple or type(shapes) is CellShapes:
+        return cast(Sequence[Shape], shapes)
     return list(shapes)
 
 
