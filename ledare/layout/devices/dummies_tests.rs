@@ -8,7 +8,7 @@
 use super::*;
 use buffa::Message;
 use circuit_rust_proto::ledare::{
-    ExternalSpice, Instance, Mosfet, PdkCapacitor, PdkResistor, module::Body,
+    ExternalSpice, Instance, Mosfet, PdkCapacitor, PdkResistor, device, module::Body,
 };
 
 fn mosfet(name: &str) -> Device {

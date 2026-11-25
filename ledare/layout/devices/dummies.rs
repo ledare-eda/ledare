@@ -12,7 +12,7 @@
 //! text that gets dummies becomes a netlist of them alone, as setting a
 //! protobuf's oneof replaces its other member.
 
-use circuit_rust_proto::ledare::{Device, Module, Netlist, Package, device, module};
+use circuit_rust_proto::ledare::{Device, Module, Netlist, Package, module};
 use std::collections::HashSet;
 
 /// What `drawn` refuses, in its words: Python's ValueError.
@@ -23,8 +23,8 @@ pub struct Refusal(pub String);
 /// `dummies` (by module's name, in its order) added to its devices after
 /// them, and the MIM capacitors that `turned` names for its module (each
 /// module's devices that its cell turns a quarter) with their width and
-/// length swapped (`swap`). The modules keep their names, which name the
-/// cells, so that LVS pairs each cell with its subcircuit.
+/// length swapped (`turned::swap`). The modules keep their names, which
+/// name the cells, so that LVS pairs each cell with its subcircuit.
 ///
 /// Refused: dummies of a module that the circuit hasn't, by the names in
 /// code points' order, as Python's `sorted` of strs orders them; and a
@@ -51,7 +51,7 @@ pub fn drawn(
     let mut copy = package.clone();
     for module in &mut copy.modules {
         let own = turned.iter().find(|(name, _)| *name == module.name);
-        swap(module, own.map_or(&[][..], |(_, devices)| devices));
+        turned::swap(module, own.map_or(&[][..], |(_, devices)| devices));
         let added = dummies.iter().find(|(name, _)| *name == module.name);
         let Some((_, added)) = added.filter(|(_, added)| !added.is_empty()) else {
             continue;
@@ -71,38 +71,6 @@ pub fn drawn(
         }
     }
     Ok(copy)
-}
-
-/// The places among `module`'s devices of its MIM capacitors that `turned`
-/// names, whose width and length `swap` swaps (turned.py's `swap` too,
-/// which writes them through the Python message); a module whose body is
-/// no netlist has none.
-pub fn swapped(module: &Module, turned: &[&str]) -> Vec<usize> {
-    let Some(module::Body::Netlist(netlist)) = &module.body else {
-        return Vec::new();
-    };
-    (netlist.devices.iter().enumerate())
-        .filter(|(_, d)| {
-            matches!(d.kind, Some(device::Kind::PdkCapacitor(_)))
-                && turned.contains(&d.name.as_str())
-        })
-        .map(|(i, _)| i)
-        .collect()
-}
-
-/// `module`, in place, with the width and the length of each of its MIM
-/// capacitors that `turned` names swapped, as Magic reads one that its cell
-/// turns a quarter (`swapped`).
-pub fn swap(module: &mut Module, turned: &[&str]) {
-    let places = swapped(module, turned);
-    let Some(module::Body::Netlist(netlist)) = &mut module.body else {
-        return;
-    };
-    for i in places {
-        if let Some(device::Kind::PdkCapacitor(c)) = &mut netlist.devices[i].kind {
-            std::mem::swap(&mut c.width_nm, &mut c.length_nm);
-        }
-    }
 }
 
 /// `module`'s netlist, made its body where its body is none or SPICE text,
