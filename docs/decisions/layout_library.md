@@ -55,73 +55,86 @@ kinds, and on the circuit's symmetry, `circuit::symmetry::partial`'s.
 Then `geometry`'s values, `Rect` and `Transform`, and `cell`'s `Shape` and `Pin`
 (proposals/layout_in_rust.md, step 2): they are the extension's types, whose
 logic is the crate `geometry`'s alone ("A value type's data may be in both
-languages, ..."). Then what `finish` runs (step 3), each check a crate of the
-package `finish/`, which only the directories below it in the proposal's order,
-the package's root and tests may depend on (its `users`), and which depends on
-none of them (`dependencies_test`), and its Python a call through the extension
-that takes exactly the types that the Python states, refusing any other with a
-TypeError that names its type, never a reading of it that the Python's would not
-have been, and that asks what the Python asked of a caller's own value, a
-collection's `in` or a callable's truth and call, by those operations, in the
-Python's order: first the pins' (`pinning`), then the connection checks (the
-crate `connectivity`, `check`, `well_nets` and `floating`), whose short names
-the first pair of its nets' shapes that it joins, the conductors before the
-cuts, each layer's candidates in the shapes' order, where the Python's index
-gave them in a set's, which stated none, so that the port changes which pair a
-short can name. Each check reads the rules of the descriptor that its `Tech` was
-made from, as `Tech` reads every rule in Rust, where the Python read
-`tech.rules` as it ran: nothing changes them after. Then its facing gaps and
-widths (`notch_sites`, `narrow`, `unspaced`, `notch_sites` asking `among` by
-`in` and `unspaced` asking `least` as the Python did, of exactly a list or a
-tuple of shapes, read whole before any question, which a generator's reading
-could interleave with, and giving a question and a result equal strs, not the
-shapes' own objects, as a str's identity is no one's to keep, as
-`Layout.state`'s check reads them). Then of devices/, a crate each there, the
-circuit as drawn, its cells' dummies added and its turned capacitors swapped
-(`dummies`), which takes circuit_pb2's messages exactly, each only as protobuf's
-serializer writes it: one whose bytes don't decode and encode back to themselves
-is refused, the devices turned a quarter (`turned`), whose swap `dummies` uses,
-and the passives' strips and plates (`passive_shapes`), which take exactly a
-list or a tuple of shapes, read whole, and the rules' message as `dummies` takes
-its own, and the fingers of a finished cell (the crate `fingers`' `recognised`),
-whose shapes and cells it reads by `Cell.flat` and `Cell.walk`, Ledare's own
-code, as the Python did, and whose n-wells' edges near a channel it orders and
-bounds by their squared distances in ints, as `math.hypot` ordered them at those
-distances. Then of finish/, the techniques' checks (the crate `techniques`),
-first the rows' dummies, butted taps and marks, which call a row's own `repr`,
-Ledare's code, only where a problem names the row, as the Python's f-string did,
-and only on a value already held to be exactly a `Transistors` whose fields that
-`repr` reads are their types, so that the declarations' port keeps its words.
-Then the placed blocks' matched groups (the crate `placed_gates`), whose walk
-reads Python's cells and the schematic's blocks through a trait, each when the
-Python read it, as `Layout.state`'s check reads statements
-(`statements::Given`), until `Cell` moves to Rust. Then the fill's exclusion
-(the crate `fill_exclusion`, `unexcluded`, `over_reserved`, `open_over_blocks`,
-`bridges`, `crowded` and `reaching_fill`), given what it reads of the cell, its
-blocks and the rules as plain data, and naming what the Python named, in its
-order: what reads a block's statement (`FillExclusion`, `written_problem`) or
-the cell (`bottom_plates`, through passive_shapes.py, and `stated_areas`,
-through `Cell.flat`) stays Python, until the port reaches what it reads. Then
-the forward-biased junctions' marks, guard rings and tap distances (the crate
-`latchup`), whose Python sorted sets of rectangles by their lower left corners,
-so that it orders the rectangles tied there as CPython's set iterated them, by
-the set's table copied (rows/text.rs's `set_order`, of any hash). Then the
-intervening rows (the crate `intervening_rows`), of the cell's flat shapes and
-the descriptor's figures, which the Python reads from its message as it did, its
-regions, boundaries, separations and words the Python's to the bit: a boundary's
-midpoints Python's floats, compared with ints exactly, a separation CPython's
-`math.hypot` (the crate `python_hypot`, which the gradients share), and `named`,
-the caller's callable, asked of each channel that a problem names, when the
-Python asked it, and held to give exactly a str. Then G13's finishing (step 4),
-the room first (the crate `relaxed_room`): what stops an addition, with its
-words (`blocker`), how far a shape can stop one (`reach`), the drawn space
-between two nets (`drawn_space`) and a MIM capacitor's bottom plate as its decks
-grow it (`near_plate`, `plate_breaks`), which the passes, Python until each
-moves, call through `_core`, on a `Room` read once and on `_Near`, the crate's
-index, which keeps the Python shapes that it is given and gives them back, so
-that a pass that keys them by identity reads the same; the small helpers that
-the passes share with the crate stay Python with them, until the last moves.
-Then the width pass (the crate `relaxed_widths`: `widen_lines`,
+languages, ..."). Then `Instance`, a cell placed in another, the extension's
+object: its name, cell and transform its Rust's, each exactly of its type, a
+str, cell.py's `Cell` and a `Transform`, made and set so, each refused otherwise
+with a TypeError that names its type, so that the walk of placed blocks
+(`placed_gates`) reads them without a call of Python's; its moves calling its
+parent's `_check_open` and the transform's own `moved` and constructor, as the
+Python did, so that they refuse in the same order and words; an object of its
+own, compared and hashed by its identity, that can't be subclassed, pickled,
+copied shallowly or weakly referenced; deep-copied as `copy.deepcopy` copied its
+fields, the copy standing for it in the memo before they are copied, so that
+`Layout._fork`'s copy holds one copy of each instance whichever of its cell and
+a list of it the copy reaches first; found by the collector through its cells
+(`__traverse__`); and read by `layout_state` by its fields. Its cells are
+cell.py's until `Cell` is the extension's too. Then what `finish` runs (step 3),
+each check a crate of the package `finish/`, which only the directories below it
+in the proposal's order, the package's root and tests may depend on (its
+`users`), and which depends on none of them (`dependencies_test`), and its
+Python a call through the extension that takes exactly the types that the Python
+states, refusing any other with a TypeError that names its type, never a reading
+of it that the Python's would not have been, and that asks what the Python asked
+of a caller's own value, a collection's `in` or a callable's truth and call, by
+those operations, in the Python's order: first the pins' (`pinning`), then the
+connection checks (the crate `connectivity`, `check`, `well_nets` and
+`floating`), whose short names the first pair of its nets' shapes that it joins,
+the conductors before the cuts, each layer's candidates in the shapes' order,
+where the Python's index gave them in a set's, which stated none, so that the
+port changes which pair a short can name. Each check reads the rules of the
+descriptor that its `Tech` was made from, as `Tech` reads every rule in Rust,
+where the Python read `tech.rules` as it ran: nothing changes them after. Then
+its facing gaps and widths (`notch_sites`, `narrow`, `unspaced`, `notch_sites`
+asking `among` by `in` and `unspaced` asking `least` as the Python did, of
+exactly a list or a tuple of shapes, read whole before any question, which a
+generator's reading could interleave with, and giving a question and a result
+equal strs, not the shapes' own objects, as a str's identity is no one's to
+keep, as `Layout.state`'s check reads them). Then of devices/, a crate each
+there, the circuit as drawn, its cells' dummies added and its turned capacitors
+swapped (`dummies`), which takes circuit_pb2's messages exactly, each only as
+protobuf's serializer writes it: one whose bytes don't decode and encode back to
+themselves is refused, the devices turned a quarter (`turned`), whose swap
+`dummies` uses, and the passives' strips and plates (`passive_shapes`), which
+take exactly a list or a tuple of shapes, read whole, and the rules' message as
+`dummies` takes its own, and the fingers of a finished cell (the crate
+`fingers`' `recognised`), whose shapes and cells it reads by `Cell.flat` and
+`Cell.walk`, Ledare's own code, as the Python did, and whose n-wells' edges near
+a channel it orders and bounds by their squared distances in ints, as
+`math.hypot` ordered them at those distances. Then of finish/, the techniques'
+checks (the crate `techniques`), first the rows' dummies, butted taps and marks,
+which call a row's own `repr`, Ledare's code, only where a problem names the
+row, as the Python's f-string did, and only on a value already held to be
+exactly a `Transistors` whose fields that `repr` reads are their types, so that
+the declarations' port keeps its words. Then the placed blocks' matched groups
+(the crate `placed_gates`), whose walk reads Python's cells and the schematic's
+blocks through a trait, each when the Python read it, as `Layout.state`'s check
+reads statements (`statements::Given`), until `Cell` moves to Rust. Then the
+fill's exclusion (the crate `fill_exclusion`, `unexcluded`, `over_reserved`,
+`open_over_blocks`, `bridges`, `crowded` and `reaching_fill`), given what it
+reads of the cell, its blocks and the rules as plain data, and naming what the
+Python named, in its order: what reads a block's statement (`FillExclusion`,
+`written_problem`) or the cell (`bottom_plates`, through passive_shapes.py, and
+`stated_areas`, through `Cell.flat`) stays Python, until the port reaches what
+it reads. Then the forward-biased junctions' marks, guard rings and tap
+distances (the crate `latchup`), whose Python sorted sets of rectangles by their
+lower left corners, so that it orders the rectangles tied there as CPython's set
+iterated them, by the set's table copied (rows/text.rs's `set_order`, of any
+hash). Then the intervening rows (the crate `intervening_rows`), of the cell's
+flat shapes and the descriptor's figures, which the Python reads from its
+message as it did, its regions, boundaries, separations and words the Python's
+to the bit: a boundary's midpoints Python's floats, compared with ints exactly,
+a separation CPython's `math.hypot` (the crate `python_hypot`, which the
+gradients share), and `named`, the caller's callable, asked of each channel that
+a problem names, when the Python asked it, and held to give exactly a str. Then
+G13's finishing (step 4), the room first (the crate `relaxed_room`): what stops
+an addition, with its words (`blocker`), how far a shape can stop one (`reach`),
+the drawn space between two nets (`drawn_space`) and a MIM capacitor's bottom
+plate as its decks grow it (`near_plate`, `plate_breaks`), which the passes,
+Python until each moves, call through `_core`, on a `Room` read once and on
+`_Near`, the crate's index, which keeps the Python shapes that it is given and
+gives them back, so that a pass that keys them by identity reads the same; the
+small helpers that the passes share with the crate stay Python with them, until
+the last moves. Then the width pass (the crate `relaxed_widths`: `widen_lines`,
 `full_width_room`, `room_findings`), whose lines are the crate `joined`'s
 `Shape`, which compares, hashes and orders as Python's `Shape` and `_shape_key`
 do, the copy that mirrored_test.py holds, so that the pass adds no copy of

@@ -6,9 +6,10 @@ compared too, unnamed.
 
 A field's value is read whole: its lists, tuples, dicts and sets item by
 item, in their order; a dataclass, one of the extension's values (`Shape`,
-`Pin`, `Rect`, `Transform`), by the fields that it matches by, or any object
-with fields, field by field, each object once, a second visit read as a
-reference to the first; a message
+`Pin`, `Rect`, `Transform`), by the fields that it matches by, an
+`Instance`, the extension's, by its fields, as its object's were read, or
+any object with fields, field by field, each object once, a second visit
+read as a reference to the first; a message
 by its deterministic bytes; every cell whole. A value that has no fields to
 read, a function, an extension's object or an `object()`, is read by its
 identity. The inputs that hold caches, which reading them fills, are read by
@@ -27,7 +28,7 @@ import enum
 
 from google.protobuf.message import Message
 
-from ledare.layout.cell import Pin, Shape
+from ledare.layout.cell import Instance, Pin, Shape
 from ledare.layout.child_cells import ChildCells
 from ledare.layout.geometry import Rect, Transform
 from ledare.layout.layout import Layout
@@ -83,6 +84,15 @@ def _value(value: object, seen: dict[int, int]) -> object:
             type(value).__name__,
             tuple(_value(getattr(value, name), seen) for name in value.__match_args__),
         )
+    if isinstance(value, Instance):
+        # Its fields, read as they were while it was a Python object.
+        fields = {
+            "name": value.name,
+            "cell": value.cell,
+            "transform": value.transform,
+            "_parent": value._parent,
+        }
+        return ("Instance", _value(fields, seen))
     if dataclasses.is_dataclass(value) and not isinstance(value, type):
         return (
             type(value).__name__,

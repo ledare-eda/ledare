@@ -8,7 +8,7 @@ import inspect
 import pickle
 import unittest
 import weakref
-from typing import Any
+from typing import Any, cast
 
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2, turned
@@ -20,6 +20,7 @@ from ledare.layout.cell import (
     G13Line,
     G13Outcome,
     GapsAlikeStatement,
+    Instance,
     OpenLayersStatement,
     Pin,
     RelaxationStatement,
@@ -39,6 +40,26 @@ class _Layer(str):
     """A str of a subclass, which may hold a reference back."""
 
     back: object = None
+
+
+class _Unprintable:
+    """A value whose repr raises, as a refusal must not call it."""
+
+    def __repr__(self) -> str:
+        raise RuntimeError("no repr")
+
+
+class _SubCell(Cell):
+    """A subclass of `Cell`, which an instance's cell and parent aren't."""
+
+
+def _refusal(call: Any) -> BaseException:
+    """The error that `call` raises."""
+    try:
+        call()
+    except Exception as error:
+        return error
+    raise AssertionError("no error")
 
 
 class ShapeAndPinTest(unittest.TestCase):
@@ -339,6 +360,202 @@ class InstanceTest(unittest.TestCase):
         two.freeze()
         with self.assertRaisesRegex(CellError, r"X2 \(two\) has 2 pins of 'a'"):
             self.cell.place("X2", two).pin("a")
+
+    def test_its_fields_are_exactly_of_their_types(self) -> None:
+        leaf = _leaf()
+        instance = self.instance
+        refused: list[tuple[str, Any]] = [
+            (
+                "an Instance's name must be a str, not _Unprintable",
+                lambda: Instance(cast(Any, _Unprintable()), leaf, self.cell),
+            ),
+            (
+                "an Instance's cell must be a Cell, not _Unprintable",
+                lambda: Instance("X2", cast(Any, _Unprintable()), self.cell),
+            ),
+            (
+                "an Instance's cell must be a Cell, not _SubCell",
+                lambda: Instance("X2", _SubCell("sub"), self.cell),
+            ),
+            (
+                "an Instance's parent must be a Cell, not NoneType",
+                lambda: Instance("X2", leaf, cast(Any, None)),
+            ),
+            (
+                "an Instance's name must be a str, not _Unprintable",
+                lambda: setattr(instance, "name", _Unprintable()),
+            ),
+            (
+                "an Instance's cell must be a Cell, not _Unprintable",
+                lambda: setattr(instance, "cell", _Unprintable()),
+            ),
+            (
+                "an Instance's transform must be a Transform, not _Unprintable",
+                lambda: setattr(instance, "transform", _Unprintable()),
+            ),
+            (
+                "net must be a str or None, not int",
+                lambda: instance.pins(cast(Any, 1)),
+            ),
+            (
+                "net must be a str, not NoneType",
+                lambda: instance.pin(cast(Any, None)),
+            ),
+            (
+                "net must be a str, not _Layer",
+                lambda: instance.pin(_Layer("a")),
+            ),
+        ]
+        for words, call in refused:
+            with self.subTest(words=words):
+                with self.assertRaises(TypeError) as raised:
+                    call()
+                self.assertEqual(str(raised.exception), words)
+        # A str of a subclass is held as its exact str, as a `Shape`'s is.
+        instance.name = _Layer("X9")
+        self.assertIs(type(instance.name), str)
+        self.assertEqual(instance.name, "X9")
+        self.assertIs(instance.cell, self.instance.cell)
+        self.assertIs(instance.transform, instance.transform)
+        self.assertIs(instance._parent, self.cell)
+
+    def test_a_cells_pins_are_a_list_or_a_tuple_of_pins(self) -> None:
+        leaf = Cell("leaf")
+        leaf.freeze()
+        instance = self.cell.place("X2", leaf)
+        for pins, words in (
+            ((p for p in ()), "a Cell's pins must be a list or a tuple, not generator"),
+            (["a"], "a Cell's pins must be Pins, not str"),
+        ):
+            with self.subTest(words=words):
+                leaf.pins = cast(Any, pins)
+                with self.assertRaises(TypeError) as raised:
+                    instance.pins()
+                self.assertEqual(str(raised.exception), words)
+        leaf.pins = cast(Any, (Pin("a", "m1", Rect(0, 0, 5, 5)),))
+        self.assertEqual(instance.pins("a"), [Pin("a", "m1", Rect(0, 0, 5, 5))])
+
+    def test_moves_check_the_parent_before_their_arguments(self) -> None:
+        # As the Python's did: the cell that it is placed in first, then the
+        # transform's own refusal of an argument.
+        self.cell.freeze()
+        for move in (
+            lambda: self.instance.move(cast(Any, 1.5), 0),
+            lambda: self.instance.orient(cast(Any, None)),
+            lambda: self.instance.place(left=cast(Any, 1.5)),
+        ):
+            with self.assertRaisesRegex(CellError, "a is finished and can't change"):
+                move()
+
+    def test_moves_refuse_their_arguments_as_the_transform_does(self) -> None:
+        instance = self.instance
+        # The transform's own words, of the calls that the instance's moves
+        # make of it.
+        moved, turned, unturned = (
+            _refusal(lambda: Transform().moved(cast(Any, 1.5), 0)),
+            _refusal(lambda: Transform(0, 0, cast(Any, None))),
+            _refusal(lambda: Transform(0, 0, 45)),
+        )
+        refused: list[tuple[BaseException, Any]] = [
+            (moved, lambda: instance.move(cast(Any, 1.5), 0)),
+            (moved, lambda: instance.place(left=cast(Any, 0.5))),
+            (turned, lambda: instance.orient(cast(Any, None))),
+            (unturned, lambda: instance.orient(45)),
+        ]
+        for error, call in refused:
+            with self.subTest(words=str(error)):
+                with self.assertRaises(type(error)) as raised:
+                    call()
+                self.assertEqual(str(raised.exception), str(error))
+        self.assertEqual(instance.transform, Transform())
+        # A bool is an int, as the transform takes it.
+        instance.move(True, 0).place(bottom=5)
+        self.assertEqual(instance.transform, Transform(1, 15))
+
+    def test_it_is_its_own_object(self) -> None:
+        with self.assertRaises(TypeError):
+            type("SubInstance", (cast(Any, Instance),), {})
+        with self.assertRaises(AttributeError):
+            cast(Any, self.instance).other = 1
+        words = (
+            "an Instance can't be pickled or copied shallowly: copy it whole with "
+            "copy.deepcopy"
+        )
+        for refused in (
+            lambda: pickle.dumps(self.instance),
+            lambda: copy.copy(self.instance),
+        ):
+            with self.assertRaises(TypeError) as raised:
+                refused()
+            self.assertEqual(str(raised.exception), words)
+        with self.assertRaises(TypeError):
+            weakref.ref(self.instance)
+        same = self.cell.place("X2", self.instance.cell)
+        self.assertNotEqual(self.instance, same)
+        self.assertEqual(self.instance, self.instance)
+        self.assertEqual(hash(self.instance), object.__hash__(self.instance))
+        self.assertEqual(Instance.__module__, "ledare.layout.cell")
+        self.assertEqual(str(inspect.signature(Instance)), "(name, cell, parent)")
+
+    def test_a_deep_copy_holds_one_copy_of_each_instance(self) -> None:
+        cell, instance = self.cell, self.instance
+        # Through the cell that places it first, and through itself first.
+        for copied, (cell_copy, instance_copy) in (
+            ("cell first", copy.deepcopy((cell, instance))),
+            ("instance first", copy.deepcopy((instance, cell))[::-1]),
+        ):
+            with self.subTest(copied):
+                assert isinstance(cell_copy, Cell)
+                assert isinstance(instance_copy, Instance)
+                self.assertIsNot(instance_copy, instance)
+                self.assertIs(cell_copy.instances[0], instance_copy)
+                self.assertIs(instance_copy._parent, cell_copy)
+                self.assertIsNot(instance_copy.cell, instance.cell)
+                self.assertEqual(instance_copy.cell.shapes, instance.cell.shapes)
+                self.assertIsNot(instance_copy.transform, instance.transform)
+                self.assertEqual(instance_copy.transform, instance.transform)
+                self.assertEqual(instance_copy.name, "X1")
+        # A transform that two instances share is one copy's; a cell that the
+        # memo holds, as `Layout._fork` shares its children's, is kept.
+        other = cell.place("X2", instance.cell)
+        other.transform = instance.transform
+        memo: dict[int, object] = {id(instance.cell): instance.cell}
+        cell_copy = copy.deepcopy(cell, memo)
+        first, second = cell_copy.instances
+        self.assertIs(first.transform, second.transform)
+        self.assertIs(first.cell, instance.cell)
+        self.assertIs(second.cell, instance.cell)
+
+    def test_a_deep_copy_keeps_its_names_value(self) -> None:
+        # A str's identity is no one's to keep: the copy's name is the
+        # instance's value, not a memo's stand-in for that str.
+        name = self.instance.name
+        stand_in = "Y1"
+        copied, named = copy.deepcopy((self.instance, name), {id(name): stand_in})
+        self.assertIs(named, stand_in)
+        self.assertEqual(copied.name, "X1")
+
+    def test_what_a_setter_replaces_is_dropped_after(self) -> None:
+        # A cell that only the instance held, dropped by its setter, runs a
+        # weak reference's callback, which reads the instance.
+        read: list[str] = []
+        old = _leaf("old")
+        instance = self.cell.place("X2", old)
+        watched = weakref.ref(old, lambda _: read.append(instance.cell.name))
+        del old
+        instance.cell = _leaf("new")
+        self.assertIsNone(watched())
+        self.assertEqual(read, ["new"])
+
+    def test_a_cell_and_its_instances_are_collected(self) -> None:
+        # A cell that places an instance, which refers back to it, is a cycle
+        # that the collector finds through the instance.
+        cell = Cell("cycle")
+        cell.place("X1", _leaf())
+        collected = weakref.ref(cell)
+        del cell
+        gc.collect()
+        self.assertIsNone(collected())
 
 
 class FlatTest(unittest.TestCase):

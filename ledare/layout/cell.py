@@ -18,6 +18,15 @@ from google.protobuf.message import Message
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2
 
+# A cell placed in another, as instance `name` of the module's netlist: the
+# extension's, its name, cell and transform its Rust's, each exactly of its
+# type, a str, a `Cell` and a `Transform`; moved by `move`, `orient` and
+# `place` until the cell that it is placed in, its `_parent`, is finished.
+# It is an object of its own, compared by its identity, copied deeply as
+# its fields were (`copy.deepcopy`), its name as its value, and can't be
+# subclassed, pickled or copied shallowly.
+from ledare.layout._core import Instance as Instance
+
 # A rectangle on a layer, part of a net, and a port of the cell's module on
 # a conductor: the extension's types, as `Rect` and `Transform` are
 # (geometry.py), frozen values that compare by their layer, rectangle, net
@@ -308,78 +317,6 @@ class SubcellScope:
     named_cuts: tuple[NamedCut, ...] = ()
     allow_unrelated_conductors: tuple[AllowUnrelatedStatement, ...] = ()
     instances: tuple[str, ...] = ()
-
-
-class Instance:
-    """A cell placed in another, as instance `name` of the module's netlist.
-
-    Move it with `move` or `place` until the cell it is in is finished.
-    """
-
-    def __init__(self, name: str, cell: Cell, parent: Cell) -> None:
-        self.name = name
-        self.cell = cell
-        self.transform = Transform()
-        self._parent = parent
-
-    def move(self, dx: int, dy: int) -> Instance:
-        """Moves the instance by (dx, dy)."""
-        self._parent._check_open()
-        self.transform = self.transform.moved(dx, dy)
-        return self
-
-    def orient(self, rotation: int = 0, mirror: bool = False) -> Instance:
-        """Turns the instance about its cell's origin: mirrored about the x
-        axis if `mirror`, then rotated by `rotation` degrees, keeping its
-        position."""
-        self._parent._check_open()
-        t = self.transform
-        self.transform = Transform(t.x, t.y, rotation, mirror)
-        return self
-
-    def place(
-        self,
-        *,
-        left: int | None = None,
-        right: int | None = None,
-        bottom: int | None = None,
-        top: int | None = None,
-    ) -> Instance:
-        """Moves the instance so that its bounding box's edges are where
-        given."""
-        box = self.bbox
-        dx = dy = 0
-        if left is not None:
-            dx = left - box.x0
-        elif right is not None:
-            dx = right - box.x1
-        if bottom is not None:
-            dy = bottom - box.y0
-        elif top is not None:
-            dy = top - box.y1
-        return self.move(dx, dy)
-
-    @property
-    def bbox(self) -> Rect:
-        return self.transform.rect(self.cell.bbox)
-
-    def pins(self, net: str | None = None) -> list[Pin]:
-        """The placed cell's pins, of port `net` or all, where they are in the
-        cell the instance is in."""
-        return [
-            pin.transformed(self.transform)
-            for pin in self.cell.pins
-            if net is None or pin.net == net
-        ]
-
-    def pin(self, net: str) -> Pin:
-        """The placed cell's pin of port `net`; it must have exactly one."""
-        pins = self.pins(net)
-        if len(pins) != 1:
-            raise CellError(
-                f"{self.name} ({self.cell.name}) has {len(pins)} pins of {net!r}"
-            )
-        return pins[0]
 
 
 class Cell:

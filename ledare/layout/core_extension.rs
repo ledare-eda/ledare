@@ -12,7 +12,8 @@
 //! mos.py and passives.py call; then the tap distance, of the crate
 //! `taps`, which taps.py calls; then the layout's values themselves,
 //! `Rect`, `Transform`, `Shape` and `Pin` (`PyRect`, ...), which geometry.py
-//! and cell.py give (proposals/layout_in_rust.md, step 2).
+//! and cell.py give (proposals/layout_in_rust.md, step 2), and cell.py's
+//! model, a placed cell's `Instance` (`cells`).
 //!
 //! A rectangle crosses as the `Rect` that it is, whose Rust value this
 //! reads without a call of Python's, or, of any other object, by its four
@@ -1448,6 +1449,529 @@ mod _core {
         }
     }
 
+    #[pymodule_export]
+    use cells::PyInstance;
+
+    /// cell.py's model, as the extension's types (proposals/layout_in_rust.md,
+    /// step 2): `Instance`, a cell placed in another, whose fields its Rust
+    /// holds, the `Cell`s that it places and is placed in cell.py's, until
+    /// `Cell` is the extension's too.
+    mod cells {
+        use super::{Given, PyPin, PyRect, PyTransform, exact, exactly, listed, same, type_name};
+        use pyo3::exceptions::{PyTypeError, PyValueError};
+        use pyo3::inspect::PyStaticExpr;
+        use pyo3::prelude::*;
+        use pyo3::pyclass::{PyTraverseError, PyVisit};
+        use pyo3::sync::PyOnceLock;
+        use pyo3::types::{PyString, PyType};
+        use pyo3::{PyTypeInfo, intern};
+        use std::marker::PhantomData;
+
+        /// cell.py's `Cell`, of which an instance's cell and parent are, and
+        /// its `CellError`, which a misplaced instance raises.
+        pub(super) static CELL: PyOnceLock<Py<PyType>> = PyOnceLock::new();
+        static CELL_ERROR: PyOnceLock<Py<PyType>> = PyOnceLock::new();
+        static DEEPCOPY: PyOnceLock<Py<PyAny>> = PyOnceLock::new();
+
+        /// cell.py's `Cell`, as the stubs name it.
+        const CELL_HINT: PyStaticExpr = PyStaticExpr::Attribute {
+            value: &PyStaticExpr::Name {
+                id: "ledare.layout.cell",
+            },
+            attr: "Cell",
+        };
+
+        /// A cell of cell.py's, given or given back: any object, which the
+        /// stubs type as cell.py's `Cell` and the binding refuses otherwise,
+        /// in its own words (`a_cell`).
+        pub(super) struct CellObject(Py<PyAny>);
+
+        impl<'a, 'py> FromPyObject<'a, 'py> for CellObject {
+            type Error = PyErr;
+            const INPUT_TYPE: PyStaticExpr = CELL_HINT;
+
+            fn extract(value: Borrowed<'a, 'py, PyAny>) -> PyResult<Self> {
+                Ok(CellObject(value.to_owned().unbind()))
+            }
+        }
+
+        impl<'py> IntoPyObject<'py> for CellObject {
+            type Target = PyAny;
+            type Output = Bound<'py, PyAny>;
+            type Error = std::convert::Infallible;
+            const OUTPUT_TYPE: PyStaticExpr = CELL_HINT;
+
+            fn into_pyobject(
+                self,
+                py: Python<'py>,
+            ) -> Result<Bound<'py, PyAny>, std::convert::Infallible> {
+                Ok(self.0.into_bound(py))
+            }
+        }
+
+        /// Any object, which the stubs type as `T` and the binding refuses
+        /// otherwise, in its own words, rather than PyO3's.
+        struct Hinted<'py, T>(Bound<'py, PyAny>, PhantomData<T>);
+
+        impl<'a, 'py, T: PyTypeInfo> FromPyObject<'a, 'py> for Hinted<'py, T> {
+            type Error = PyErr;
+            const INPUT_TYPE: PyStaticExpr = T::TYPE_HINT;
+
+            fn extract(value: Borrowed<'a, 'py, PyAny>) -> PyResult<Self> {
+                Ok(Hinted(value.to_owned(), PhantomData))
+            }
+        }
+
+        /// `value`, exactly cell.py's `Cell`: any other a TypeError that
+        /// names its type and `what` it was given as.
+        fn a_cell(value: CellObject, py: Python<'_>, what: &str) -> PyResult<Py<PyAny>> {
+            let cells = CELL.import(py, "ledare.layout.cell", "Cell")?;
+            Ok(exactly(value.0.into_bound(py), cells, what, "a Cell")?.unbind())
+        }
+
+        /// An instance's name, a str, of a subclass held as its exact str
+        /// (`exact`), as a `Shape`'s are: any other a TypeError that names
+        /// its type.
+        fn a_name(value: Hinted<'_, PyString>) -> PyResult<Py<PyString>> {
+            match value.0.cast_into::<PyString>() {
+                Ok(name) => exact(name),
+                Err(other) => Err(PyTypeError::new_err(format!(
+                    "an Instance's name must be a str, not {}",
+                    type_name(&other.into_inner())?
+                ))),
+            }
+        }
+
+        /// An instance's transform, exactly a `Transform`, which can't be
+        /// subclassed: any other a TypeError that names its type.
+        fn a_transform(value: Hinted<'_, PyTransform>) -> PyResult<Py<PyTransform>> {
+            match value.0.cast_into::<PyTransform>() {
+                Ok(transform) => Ok(transform.unbind()),
+                Err(other) => Err(PyTypeError::new_err(format!(
+                    "an Instance's transform must be a Transform, not {}",
+                    type_name(&other.into_inner())?
+                ))),
+            }
+        }
+
+        /// The refusal of an instance's pickle or shallow copy, which names
+        /// what copies it.
+        fn refused_copy() -> PyErr {
+            PyTypeError::new_err(
+                "an Instance can't be pickled or copied shallowly: copy it whole with \
+                 copy.deepcopy",
+            )
+        }
+
+        /// A cell placed in another, as instance `name` of the module's
+        /// netlist. Move it with `move` or `place` until the cell it is in
+        /// is finished.
+        ///
+        /// Its name, cell and transform are its own, each exactly of its
+        /// type, a str, cell.py's `Cell` and a `Transform`, made and set so,
+        /// as they were read; and the cell that it is placed in, `_parent`,
+        /// whose `_check_open` its moves call. It is an object of its own,
+        /// compared and hashed by its identity, copied deeply as
+        /// `copy.deepcopy` copied its fields, the copy of it standing for it
+        /// in the memo before its fields are copied, so that the copies of
+        /// a cell that places it and of a list that holds it hold its one
+        /// copy, whichever the copy reaches first; its name is copied as its
+        /// value, a str's identity being no one's to keep, not as a memo's
+        /// stand-in for that str. It can't be subclassed, pickled, copied
+        /// shallowly or weakly referenced, nor take attributes of a
+        /// caller's.
+        #[pyclass(name = "Instance", module = "ledare.layout.cell")]
+        pub(super) struct PyInstance {
+            name: Py<PyString>,
+            transform: Py<PyTransform>,
+            /// The cell that it places, and the one that it is placed in,
+            /// None only once the collector has cleared it.
+            cell: Option<Py<PyAny>>,
+            parent: Option<Py<PyAny>>,
+        }
+
+        impl PyInstance {
+            /// `held`, a cell of the instance's, unless the collector
+            /// cleared it, as only a finalizer's code could find.
+            fn uncleared(held: &Option<Py<PyAny>>, py: Python<'_>) -> PyResult<Py<PyAny>> {
+                held.as_ref()
+                    .map(|cell| cell.clone_ref(py))
+                    .ok_or_else(|| PyValueError::new_err("the instance was cleared"))
+            }
+
+            /// Its name, transform and cell, as the walk of placed blocks
+            /// reads them (`placed_gates::Hierarchy::instances`).
+            pub(super) fn placement<'py>(
+                &self,
+                py: Python<'py>,
+            ) -> PyResult<(Bound<'py, PyString>, geometry::Transform, Bound<'py, PyAny>)>
+            {
+                Ok((
+                    self.name.bind(py).clone(),
+                    self.transform.get().transform,
+                    Self::uncleared(&self.cell, py)?.into_bound(py),
+                ))
+            }
+
+            /// The placed cell's pins of port `net`, or all, where they are
+            /// in the cell that the instance is in: its cell's `pins`
+            /// exactly a list or a tuple of `Pin`s, any other value a
+            /// TypeError that names its type.
+            fn placed_pins(
+                slf: &Bound<'_, Self>,
+                net: Option<&Bound<'_, PyString>>,
+            ) -> PyResult<Vec<PyPin>> {
+                let py = slf.py();
+                let (cell, transform) = {
+                    let instance = slf.borrow();
+                    (
+                        Self::uncleared(&instance.cell, py)?,
+                        instance.transform.clone_ref(py),
+                    )
+                };
+                let net = net.map(|net| net.clone().unbind());
+                let mut found = Vec::new();
+                for pin in listed(
+                    &cell.bind(py).getattr(intern!(py, "pins"))?,
+                    "a Cell's pins",
+                )? {
+                    let Ok(pin) = pin.cast::<PyPin>() else {
+                        return Err(PyTypeError::new_err(format!(
+                            "a Cell's pins must be Pins, not {}",
+                            type_name(&pin)?
+                        )));
+                    };
+                    let pin = pin.get();
+                    let wanted = match &net {
+                        Some(net) => same(&pin.net, net, py)?,
+                        None => true,
+                    };
+                    if !wanted {
+                        continue;
+                    }
+                    found.push(pin.transformed(py, transform.bind(py))?);
+                }
+                Ok(found)
+            }
+        }
+
+        /// `net`, exactly a str, as `pins` and `pin` compare it with their
+        /// pins' nets: any other a TypeError that names its type.
+        fn a_net<'py>(net: &Bound<'py, PyAny>, kind: &str) -> PyResult<Bound<'py, PyString>> {
+            if !net.is_exact_instance_of::<PyString>() {
+                return Err(PyTypeError::new_err(format!(
+                    "net must be {kind}, not {}",
+                    type_name(net)?
+                )));
+            }
+            Ok(net.cast::<PyString>()?.clone())
+        }
+
+        #[pymethods]
+        impl PyInstance {
+            #[new]
+            #[pyo3(signature = (name, cell, parent))]
+            fn new(
+                py: Python<'_>,
+                name: Hinted<'_, PyString>,
+                cell: CellObject,
+                parent: CellObject,
+            ) -> PyResult<Self> {
+                Ok(PyInstance {
+                    name: a_name(name)?,
+                    cell: Some(a_cell(cell, py, "an Instance's cell")?),
+                    parent: Some(a_cell(parent, py, "an Instance's parent")?),
+                    transform: Py::new(py, PyTransform::new(0, 0, 0, false)?)?,
+                })
+            }
+
+            #[getter]
+            fn name(&self, py: Python<'_>) -> Py<PyString> {
+                self.name.clone_ref(py)
+            }
+
+            #[setter]
+            fn set_name(slf: &Bound<'_, Self>, name: Hinted<'_, PyString>) -> PyResult<()> {
+                let name = a_name(name)?;
+                // The name replaced is dropped once the instance is no
+                // longer borrowed, as is every object that its setters and
+                // moves replace, so that code that its dropping runs, a weak
+                // reference's callback, reads the instance.
+                let _replaced = std::mem::replace(&mut slf.borrow_mut().name, name);
+                Ok(())
+            }
+
+            #[getter]
+            fn cell(&self, py: Python<'_>) -> PyResult<CellObject> {
+                Ok(CellObject(Self::uncleared(&self.cell, py)?))
+            }
+
+            #[setter]
+            fn set_cell(slf: &Bound<'_, Self>, cell: CellObject) -> PyResult<()> {
+                let cell = Some(a_cell(cell, slf.py(), "an Instance's cell")?);
+                let _replaced = std::mem::replace(&mut slf.borrow_mut().cell, cell);
+                Ok(())
+            }
+
+            #[getter]
+            fn transform(&self, py: Python<'_>) -> Py<PyTransform> {
+                self.transform.clone_ref(py)
+            }
+
+            #[setter]
+            fn set_transform(
+                slf: &Bound<'_, Self>,
+                transform: Hinted<'_, PyTransform>,
+            ) -> PyResult<()> {
+                let transform = a_transform(transform)?;
+                let _replaced = std::mem::replace(&mut slf.borrow_mut().transform, transform);
+                Ok(())
+            }
+
+            /// The cell that the instance is placed in.
+            #[getter]
+            fn _parent(&self, py: Python<'_>) -> PyResult<CellObject> {
+                Ok(CellObject(Self::uncleared(&self.parent, py)?))
+            }
+
+            /// Moves the instance by (dx, dy).
+            #[pyo3(name = "move", signature = (dx: "int", dy: "int"))]
+            fn moved<'py>(
+                slf: &Bound<'py, Self>,
+                dx: &Bound<'py, PyAny>,
+                dy: &Bound<'py, PyAny>,
+            ) -> PyResult<Bound<'py, Self>> {
+                let py = slf.py();
+                let parent = Self::uncleared(&slf.borrow().parent, py)?;
+                parent.bind(py).call_method0(intern!(py, "_check_open"))?;
+                // Its transform as it stands once its parent is checked,
+                // as the Python read it.
+                let transform = slf.borrow().transform.clone_ref(py);
+                // `Transform.moved`, called as the Python called it, so
+                // that its arguments are read and refused as they were.
+                let moved = transform
+                    .bind(py)
+                    .call_method1(intern!(py, "moved"), (dx, dy))?
+                    .cast_into::<PyTransform>()?;
+                let _replaced = std::mem::replace(&mut slf.borrow_mut().transform, moved.unbind());
+                Ok(slf.clone())
+            }
+
+            /// Turns the instance about its cell's origin: mirrored about
+            /// the x axis if `mirror`, then rotated by `rotation` degrees,
+            /// keeping its position.
+            #[pyo3(signature = (rotation: "int" = Given::ABSENT, mirror: "bool" = Given::ABSENT))]
+            fn orient<'py>(
+                slf: &Bound<'py, Self>,
+                rotation: Given<Bound<'py, PyAny>>,
+                mirror: Given<Bound<'py, PyAny>>,
+            ) -> PyResult<Bound<'py, Self>> {
+                let py = slf.py();
+                let parent = Self::uncleared(&slf.borrow().parent, py)?;
+                parent.bind(py).call_method0(intern!(py, "_check_open"))?;
+                // Its transform as it stands once its parent is checked,
+                // as the Python read it.
+                let transform = slf.borrow().transform.clone_ref(py);
+                let t = transform.get().transform;
+                let rotation = match rotation.0 {
+                    Some(rotation) => rotation,
+                    None => 0i64.into_pyobject(py)?.into_any(),
+                };
+                let mirror = match mirror.0 {
+                    Some(mirror) => mirror,
+                    None => false.into_pyobject(py)?.to_owned().into_any(),
+                };
+                // `Transform(t.x, t.y, rotation, mirror)`, made as the
+                // Python made it, so that its arguments are read and refused
+                // as they were.
+                let turned = PyTransform::type_object(py)
+                    .call1((t.x, t.y, rotation, mirror))?
+                    .cast_into::<PyTransform>()?;
+                let _replaced = std::mem::replace(&mut slf.borrow_mut().transform, turned.unbind());
+                Ok(slf.clone())
+            }
+
+            /// Moves the instance so that its bounding box's edges are where
+            /// given.
+            #[pyo3(signature = (
+                *,
+                left: "int | None" = None,
+                right: "int | None" = None,
+                bottom: "int | None" = None,
+                top: "int | None" = None,
+            ))]
+            fn place<'py>(
+                slf: &Bound<'py, Self>,
+                left: Option<Bound<'py, PyAny>>,
+                right: Option<Bound<'py, PyAny>>,
+                bottom: Option<Bound<'py, PyAny>>,
+                top: Option<Bound<'py, PyAny>>,
+            ) -> PyResult<Bound<'py, Self>> {
+                let py = slf.py();
+                let bbox = Self::bbox(slf)?;
+                let edges = bbox.get();
+                // The Python's arithmetic, by Python's own operations, of
+                // whatever the caller gave.
+                let offset = |low: Option<Bound<'py, PyAny>>,
+                              high: Option<Bound<'py, PyAny>>,
+                              from_low: &Py<pyo3::types::PyInt>,
+                              from_high: &Py<pyo3::types::PyInt>|
+                 -> PyResult<Bound<'py, PyAny>> {
+                    match (low, high) {
+                        (Some(low), _) => low.sub(from_low.bind(py)),
+                        (None, Some(high)) => high.sub(from_high.bind(py)),
+                        (None, None) => Ok(0i64.into_pyobject(py)?.into_any()),
+                    }
+                };
+                let dx = offset(left, right, &edges.x0, &edges.x1)?;
+                let dy = offset(bottom, top, &edges.y0, &edges.y1)?;
+                Self::moved(slf, &dx, &dy)
+            }
+
+            /// The placed cell's bounding box, where the instance puts it.
+            #[getter]
+            fn bbox<'py>(slf: &Bound<'py, Self>) -> PyResult<Bound<'py, PyRect>> {
+                let py = slf.py();
+                let (cell, transform) = {
+                    let instance = slf.borrow();
+                    (
+                        Self::uncleared(&instance.cell, py)?,
+                        instance.transform.clone_ref(py),
+                    )
+                };
+                let bbox = cell.bind(py).getattr(intern!(py, "bbox"))?;
+                match bbox.cast::<PyRect>() {
+                    Ok(rect) => Bound::new(py, transform.get().rect(py, rect)?),
+                    // `Transform.rect`'s own refusal, as the Python's call
+                    // of it gave.
+                    Err(_) => Ok(transform
+                        .bind(py)
+                        .call_method1(intern!(py, "rect"), (bbox,))?
+                        .cast_into::<PyRect>()?),
+                }
+            }
+
+            /// The placed cell's pins, of port `net` or all, where they are
+            /// in the cell the instance is in.
+            #[pyo3(signature = (net: "str | None" = None))]
+            fn pins(slf: &Bound<'_, Self>, net: Option<&Bound<'_, PyAny>>) -> PyResult<Vec<PyPin>> {
+                let net = net.map(|net| a_net(net, "a str or None")).transpose()?;
+                Self::placed_pins(slf, net.as_ref())
+            }
+
+            /// The placed cell's pin of port `net`; it must have exactly
+            /// one.
+            #[pyo3(signature = (net: "str"))]
+            fn pin(slf: &Bound<'_, Self>, net: &Bound<'_, PyAny>) -> PyResult<PyPin> {
+                let py = slf.py();
+                let net = a_net(net, "a str")?;
+                let mut pins = Self::placed_pins(slf, Some(&net))?;
+                if pins.len() == 1 {
+                    return Ok(pins.remove(0));
+                }
+                let (name, cell) = {
+                    let instance = slf.borrow();
+                    (
+                        instance.name.clone_ref(py),
+                        Self::uncleared(&instance.cell, py)?,
+                    )
+                };
+                // The Python's f-string, `format`'s words of the same
+                // values.
+                let words = intern!(py, "{} ({}) has {} pins of {!r}").call_method1(
+                    intern!(py, "format"),
+                    (
+                        name,
+                        cell.bind(py).getattr(intern!(py, "name"))?,
+                        pins.len(),
+                        &net,
+                    ),
+                )?;
+                let error = CELL_ERROR.import(py, "ledare.layout.cell", "CellError")?;
+                Err(PyErr::from_value(error.call1((words,))?))
+            }
+
+            /// A copy of the instance, its fields copied deeply in their
+            /// order, name, cell, transform and parent, as `copy.deepcopy`
+            /// copied the Python's, the copy standing for the instance in
+            /// `memo` before any is copied.
+            fn __deepcopy__<'py>(
+                slf: &Bound<'py, Self>,
+                memo: &Bound<'py, PyAny>,
+            ) -> PyResult<Bound<'py, Self>> {
+                let py = slf.py();
+                let deepcopy = DEEPCOPY.import(py, "copy", "deepcopy")?;
+                let (name, cell, transform, parent) = {
+                    let instance = slf.borrow();
+                    (
+                        instance.name.clone_ref(py),
+                        Self::uncleared(&instance.cell, py)?,
+                        instance.transform.clone_ref(py),
+                        Self::uncleared(&instance.parent, py)?,
+                    )
+                };
+                let copy = Bound::new(
+                    py,
+                    PyInstance {
+                        name: name.clone_ref(py),
+                        transform: transform.clone_ref(py),
+                        cell: Some(cell.clone_ref(py)),
+                        parent: Some(parent.clone_ref(py)),
+                    },
+                )?;
+                memo.set_item(slf.as_ptr() as usize, &copy)?;
+                let cell = deepcopy.call1((cell, memo))?;
+                let transform = deepcopy.call1((transform, memo))?;
+                let parent = deepcopy.call1((parent, memo))?;
+                let cell = a_cell(CellObject(cell.unbind()), py, "an Instance's cell")?;
+                let transform = a_transform(Hinted(transform, PhantomData))?;
+                let parent = a_cell(CellObject(parent.unbind()), py, "an Instance's parent")?;
+                // The originals that the copy held until now are dropped once
+                // it is no longer borrowed.
+                let _originals = {
+                    let mut copied = copy.borrow_mut();
+                    (
+                        copied.cell.replace(cell),
+                        std::mem::replace(&mut copied.transform, transform),
+                        copied.parent.replace(parent),
+                    )
+                };
+                Ok(copy)
+            }
+
+            /// An instance isn't pickled or copied shallowly, as nothing
+            /// does either: a TypeError that names what copies it.
+            fn __reduce_ex__(&self, _protocol: &Bound<'_, PyAny>) -> PyResult<()> {
+                Err(refused_copy())
+            }
+
+            fn __reduce__(&self) -> PyResult<()> {
+                Err(refused_copy())
+            }
+
+            fn __traverse__(&self, visit: PyVisit<'_>) -> Result<(), PyTraverseError> {
+                if let Some(cell) = &self.cell {
+                    visit.call(cell)?;
+                }
+                if let Some(parent) = &self.parent {
+                    visit.call(parent)?;
+                }
+                Ok(())
+            }
+
+            /// The collector's clearing of a cycle: its cells taken out under
+            /// a short borrow and dropped after it, so that code that their
+            /// dropping runs can read the instance; an instance borrowed at
+            /// that moment, as no code of the extension's leaves one while
+            /// Python runs, is left as it is, as clearing may.
+            fn __clear__(slf: &Bound<'_, Self>) {
+                let _cleared = slf
+                    .try_borrow_mut()
+                    .map(|mut instance| (instance.cell.take(), instance.parent.take()));
+            }
+        }
+    }
+
     /// How far apart `a` and `b` face each other along x or along y, under
     /// `space`, the strip between their facing edges within their common
     /// extent across them, and that extent, exact; None where they don't
@@ -1654,14 +2178,13 @@ mod _core {
     // the schematic's blocks, Python's objects until `Cell` moves to Rust
     // (proposals/layout_in_rust.md, step 2), through `PlacedHierarchy`,
     // each when the Python read it, by the Python's own operations where
-    // it asked a caller's value (`in`, a property, a method). It takes
-    // exactly the types that placed_gates.py states: `Cell`s and their
+    // it asked a caller's value (`in`, a property, a method), and the
+    // cells' `Instance`s, the extension's, by their Rust. It takes exactly
+    // the types that placed_gates.py states: `Cell`s and their
     // `Instance`s, `Block`s, their modules and the cells' dummies as the
     // circuit's messages, and the rows' `MatchedGroup`s, each refused
     // otherwise with a TypeError that names its type.
 
-    static PLACED_CELL: PyOnceLock<Py<PyType>> = PyOnceLock::new();
-    static PLACED_INSTANCE: PyOnceLock<Py<PyType>> = PyOnceLock::new();
     static PLACED_BLOCK: PyOnceLock<Py<PyType>> = PyOnceLock::new();
     static CIRCUIT_MODULE: PyOnceLock<Py<PyType>> = PyOnceLock::new();
     static CIRCUIT_DEVICE: PyOnceLock<Py<PyType>> = PyOnceLock::new();
@@ -1755,35 +2278,24 @@ mod _core {
             cell: &Bound<'py, PyAny>,
         ) -> PyResult<Vec<::placed_gates::Placement<Bound<'py, PyAny>>>> {
             let py = self.py;
-            let cells = self.class(&PLACED_CELL, "ledare.layout.cell", "Cell")?;
-            let instances = self.class(&PLACED_INSTANCE, "ledare.layout.cell", "Instance")?;
             listed(
                 &cell.getattr(intern!(py, "instances"))?,
                 "a Cell's instances",
             )?
             .into_iter()
             .map(|instance| {
-                let instance = exactly(instance, &instances, "a Cell's instances", "Instances")?;
-                let name = exact_text(
-                    &instance.getattr(intern!(py, "name"))?,
-                    "an Instance's name",
-                )?;
-                let transform = instance.getattr(intern!(py, "transform"))?;
-                let Ok(transform) = transform.cast::<PyTransform>() else {
+                // An instance's fields, which it holds exactly of their
+                // types, a str, cell.py's `Cell` and a `Transform`.
+                let Ok(instance) = instance.cast::<PyInstance>() else {
                     return Err(PyTypeError::new_err(format!(
-                        "an Instance's transform must be a Transform, not {}",
-                        type_name(&transform)?
+                        "a Cell's instances must be Instances, not {}",
+                        type_name(&instance)?
                     )));
                 };
-                let placed = exactly(
-                    instance.getattr(intern!(py, "cell"))?,
-                    &cells,
-                    "an Instance's cell",
-                    "a Cell",
-                )?;
+                let (name, transform, placed) = instance.borrow().placement(py)?;
                 Ok(::placed_gates::Placement {
-                    name,
-                    transform: transform.get().transform,
+                    name: unicode_text(&name)?,
+                    transform,
                     cell: placed,
                 })
             })
@@ -1990,7 +2502,7 @@ mod _core {
         by_rows: &Bound<'py, PyAny>,
     ) -> PyResult<(Bound<'py, PyTuple>, Bound<'py, PyDict>)> {
         let py = cell.py();
-        let cells = PLACED_CELL.import(py, "ledare.layout.cell", "Cell")?;
+        let cells = cells::CELL.import(py, "ledare.layout.cell", "Cell")?;
         let blocks = PLACED_BLOCK.import(py, "ledare.schematic.schematic", "Block")?;
         let groups = MATCHED_GROUP.import(py, "ledare.layout.rows.placed", "MatchedGroup")?;
         let members = MATCHED_MEMBER.import(py, "ledare.layout.rows.placed", "MatchedMember")?;
