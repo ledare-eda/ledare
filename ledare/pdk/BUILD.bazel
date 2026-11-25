@@ -458,6 +458,20 @@ proto_library(
     ],
 )
 
+# The PDK's sign-off answers in Rust, which sign-off's checks read as they
+# move (proposals/layout_in_rust.md, step 14a).
+buffa_rust_library(
+    name = "signoff_rust_proto",
+    proto = ":signoff_proto",
+    deps = [
+        ":high_voltage_well_rule_rust_proto",
+        ":pdk_rust_proto",
+        "//drc:rules_rust_proto",
+        "//ledare/quantity:quantity_rust_proto",
+        "//ledare/spec:holds_rust_proto",
+    ],
+)
+
 py_proto_library(
     name = "signoff_py_pb2",
     deps = [":signoff_proto"],
@@ -470,6 +484,12 @@ proto_library(
     name = "high_voltage_well_rule_proto",
     srcs = ["high_voltage_well_rule.proto"],
     deps = ["//ledare/quantity:quantity_proto"],
+)
+
+buffa_rust_library(
+    name = "high_voltage_well_rule_rust_proto",
+    proto = ":high_voltage_well_rule_proto",
+    deps = ["//ledare/quantity:quantity_rust_proto"],
 )
 
 py_proto_library(
@@ -608,6 +628,15 @@ proto_library(
     ],
 )
 
+buffa_rust_library(
+    name = "estimates_rust_proto",
+    proto = ":estimates_proto",
+    deps = [
+        ":estimate_part_rust_proto",
+        ":signoff_rust_proto",
+    ],
+)
+
 py_proto_library(
     name = "estimates_py_pb2",
     deps = [":estimates_proto"],
@@ -619,6 +648,15 @@ proto_library(
     deps = [
         ":pdk_proto",
         "//ledare/quantity:quantity_proto",
+    ],
+)
+
+buffa_rust_library(
+    name = "estimate_part_rust_proto",
+    proto = ":estimate_part_proto",
+    deps = [
+        ":pdk_rust_proto",
+        "//ledare/quantity:quantity_rust_proto",
     ],
 )
 
@@ -634,6 +672,11 @@ py_proto_library(
 proto_library(
     name = "estimated_figure_proto",
     srcs = ["estimated_figure.proto"],
+)
+
+buffa_rust_library(
+    name = "estimated_figure_rust_proto",
+    proto = ":estimated_figure_proto",
 )
 
 py_proto_library(
@@ -1369,6 +1412,11 @@ py_test(
 proto_library(
     name = "model_bins_proto",
     srcs = ["model_bins.proto"],
+)
+
+buffa_rust_library(
+    name = "model_bins_rust_proto",
+    proto = ":model_bins_proto",
 )
 
 py_proto_library(

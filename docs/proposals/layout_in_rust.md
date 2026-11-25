@@ -94,10 +94,15 @@ step 1's to measure.
     tests, which hold far more than any block's report, gate the crate. Each
     program's crates are bound by an extension of that program's own, not
     `_core` and not one for all of sign-off, so that a check's MR reruns its
-    program's actions and tests and no other's, and no drawing. A rule that a
-    measuring program and a test's judging both read, holding.py's tolerance, is
-    a crate with a binding of its own, so that no judge loads a measuring crate
-    (verification.md, "No action's program contains a test's judging code").
+    program's actions and tests and no other's, and no drawing. A rule that
+    programs with different readers share, a measuring program and a test's
+    judging or two measuring programs, is a crate with a binding of its own:
+    holding.py's tolerance, hazards.py's hazards, items.py's item. A binding is
+    shared by every program that needs its crate, and links no crate that one of
+    its readers mustn't load, so that no judge loads a measuring crate
+    (verification.md, "No action's program contains a test's judging code") and
+    no program the catalogue that it doesn't read; `no_target_test` holds what
+    each program links, through any extension.
 16. The pool's planning, its benches and the reading of its results stay Python,
     ledare/spec's and ledare/sim's, until their proposal: the lowering of a
     testbench to a deck, the raw plots, the plan's identity and the spec built
@@ -718,19 +723,39 @@ Each MR's hand-in bar, for its review's findings:
 14. **The shared code,** two MRs in one train, as each reruns every sign-off
     report once:
 
-    - **14a. The report's crate.** Rust protos of report.proto, the PDK's
-      signoff.proto, model_bins.proto and estimates.proto; the crate
-      `signoff_report`, a report begun with the hazards that the PDK answers as
-      unchecked, found from the catalogue's message by its descriptor, as
-      hazards.py finds them by reflection, so that a hazard added reaches Rust
-      without a list, and a device's item (items.py), bound by the sign-off
-      report's extension, `ledare.signoff._report`; and the crate
-      `signoff_holding`, the pool checks' tolerance (holding.py), with a binding
-      of its own, which the pool programs and their judges load (Decided 15).
+    - **14a. The report's crate.** Done. Rust protos of report.proto, the PDK's
+      signoff.proto, model_bins.proto and estimates.proto, with those that they
+      import; and four crates, each with a binding of its own, as each rule has
+      its own readers (Decided 15):
+
+      - `signoff_hazards`, the catalogue's hazards (hazards.py), found from the
+        catalogue's descriptor, which it compiles in, so that a hazard added
+        reaches Rust without a list, through `_hazards`; and those that a
+        catalogue answers as unchecked, of what the report reads of each hazard,
+        its answer's member and its reason, which alone cross from Python, not
+        the catalogue's bytes. The sign-off program and the catalogue's judge
+        (catalogue.py) both load it, and neither loads the other's crates.
+      - `signoff_report`, a report begun with the hazards that the PDK answers
+        as unchecked, bound by the sign-off report's extension,
+        `ledare.signoff._report`, to which step 15 adds the checks' crates. No
+        test's program may link it (`reading_measuring_crates_test`).
+      - `signoff_items`, a device's item (items.py), through `_items`, which the
+        sign-off program and the pool checks' programs load: the voltage check's
+        program, which shares it, links neither the catalogue's crates nor
+        `_report`'s (`voltages_signoff_crates_test`), so that a new hazard
+        reruns none of its actions.
+      - `signoff_holding`, the pool checks' tolerance (holding.py), through
+        `_holding`, which the pool programs and their judges load. It computes
+        over a quantity's own arithmetic, so that the binding holds numpy's
+        arrays with Python's operators, to the type and the bit, and Rust's
+        checks hold `f64`s.
+
       Gate: every block's and fixture's sign-off report the same bytes; the
       judging programs' import tests (`reading_measuring_imports_test` and the
-      judging libraries') pass, the tolerance's binding among their imports and
+      judging libraries') pass, and what each program links (`no_target_test`),
+      the tolerance's crate among them (`reading_holding_crates_found_test`) and
       no measuring crate.
+
     - **14b. The answers as files,** scoped to their readers (Decided 17): an
       action of ledare/pdk's for each set of readers writes the answers as their
       programs fill them, with the fill's record; each check reads its file in

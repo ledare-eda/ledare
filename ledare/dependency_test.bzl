@@ -5,7 +5,9 @@ the sign-off file's messages out of the programs that draw and plan, which
 (`name_signoff_imports_test`), and what keeps heavy libraries and the
 PDKs' files out of the programs that don't use them; and that no action's
 program contains a library tagged `judges`, a test's judging code
-(`name_judging_imports_test`)."""
+(`name_judging_imports_test`); and that they depend on no target of a list,
+through any attribute, as a crate that an extension links statically
+(`no_target_test`)."""
 
 load(":users.bzl", "USERS")
 
@@ -280,6 +282,76 @@ no_judging_test = rule(
         "actions": attr.label_list(mandatory = True, aspects = [_judging_aspect]),
         "expected": attr.bool(),
         "_judges": attr.label(default = Label("//ledare:judges"), providers = [JudgesInfo]),
+    },
+    test = True,
+)
+
+_TargetsInfo = provider(
+    doc = "The targets that a target depends on, through any attribute (`_targets_aspect`).",
+    fields = {
+        "labels": "A depset of the target's label and of every target's that it depends on.",
+    },
+)
+
+def _targets_aspect_impl(target, ctx):
+    reached = []
+    for attribute in dir(ctx.rule.attr):
+        for dependency in _attribute_targets(getattr(ctx.rule.attr, attribute)):
+            if _TargetsInfo in dependency:
+                reached.append(dependency[_TargetsInfo].labels)
+    return [_TargetsInfo(labels = depset([target.label], transitive = reached))]
+
+# Follows every attribute, the implicit ones too, as `_judging_aspect`
+# does, and through a generated file to the rule that generates it, and
+# collects every target that a target depends on: a crate that an
+# extension links statically among them, which no runfiles show.
+_targets_aspect = aspect(
+    implementation = _targets_aspect_impl,
+    attr_aspects = ["*"],
+    apply_to_generating_rules = True,
+)
+
+def _no_target_test_impl(ctx):
+    problems = []
+    seen = {}
+    for program in ctx.attr.programs:
+        reached = {str(label): True for label in program[_TargetsInfo].labels.to_list()}
+        found = [_name(target.label) for target in ctx.attr.forbidden if str(target.label) in reached]
+        for item in found:
+            seen[item] = True
+        if ctx.attr.expected and not found:
+            problems.append("%s depends on none of %s, so the test can't tell" % (_name(program.label), ", ".join([_name(t.label) for t in ctx.attr.forbidden])))
+        elif not ctx.attr.expected and found:
+            problems.append("%s depends on %s" % (_name(program.label), ", ".join(found)))
+    if ctx.attr.expected:
+        for target in ctx.attr.forbidden:
+            if _name(target.label) not in seen:
+                problems.append("none of the programs depends on %s, so the test can't tell" % _name(target.label))
+    script = ctx.actions.declare_file(ctx.label.name + ".sh")
+    lines = ["#!/bin/sh"]
+    for problem in problems:
+        lines.append("echo %s >&2" % _shell_quoted(problem))
+    if problems and not ctx.attr.expected:
+        lines.append("echo %s >&2" % _shell_quoted(ctx.attr.why))
+    lines.append("exit %d" % (1 if problems else 0))
+    ctx.actions.write(script, "\n".join(lines) + "\n", is_executable = True)
+    return [DefaultInfo(executable = script)]
+
+# Passes when none of `programs` depends, through any attribute, on any
+# target of `forbidden`: what a program links, as an extension's crates,
+# which `no_dependency_test`'s runfiles don't show, as well as what it
+# carries. With `expected`, when every program depends on one, and each of
+# them is depended on by one, so that a test of the test shows that the
+# aspect finds them. The verdict is taken at analysis, as
+# `no_dependency_test`'s: nothing of `programs` is built.
+no_target_test = rule(
+    implementation = _no_target_test_impl,
+    attrs = {
+        "expected": attr.bool(),
+        "forbidden": attr.label_list(mandatory = True),
+        "programs": attr.label_list(mandatory = True, aspects = [_targets_aspect]),
+        # Why none may depend on them, which a failure prints.
+        "why": attr.string(),
     },
     test = True,
 )
