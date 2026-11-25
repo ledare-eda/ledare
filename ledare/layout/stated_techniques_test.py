@@ -21,7 +21,7 @@ from __future__ import annotations
 import re
 import sys
 import unittest
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import replace
 from pathlib import Path
 from typing import cast
@@ -1056,12 +1056,12 @@ def _least_gap(shapes: Sequence[Shape], a: str, b: str, layer: str) -> int:
     )
 
 
-def _column(shapes: Sequence[Shape], net: str) -> Rect:
+def _column(shapes: Collection[Shape], net: str) -> Rect:
     """``net``'s m3 column: its shapes on m3, joined."""
     return Rect.bounding(s.rect for s in shapes if s.layer == "m3" and s.net == net)
 
 
-def _beside(shapes: Sequence[Shape], column: Rect, by: str) -> Rect:
+def _beside(shapes: Collection[Shape], column: Rect, by: str) -> Rect:
     """``by``'s nearest m3 right of ``column``."""
     return min(
         (

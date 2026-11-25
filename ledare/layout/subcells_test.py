@@ -1463,12 +1463,14 @@ def _dummy_fingers(cell: Cell, xs: Sequence[int], length: int = _L) -> None:
     """A dummy's finger on vss at each of `xs` in `cell`, its gate `length`
     long, and the one dummy that its rows report of them."""
     for x in xs:
-        cell.shapes += [
-            Shape("diff", Rect(x, 0, x + length, _W), ""),
-            Shape("diff", Rect(x - 300, 0, x, _W), "vss"),
-            Shape("diff", Rect(x + length, 0, x + length + 300, _W), "vss"),
-            Shape("poly", Rect(x, -200, x + length, _W + 200), "vss"),
-        ]
+        cell.shapes.extend(
+            [
+                Shape("diff", Rect(x, 0, x + length, _W), ""),
+                Shape("diff", Rect(x - 300, 0, x, _W), "vss"),
+                Shape("diff", Rect(x + length, 0, x + length + 300, _W), "vss"),
+                Shape("poly", Rect(x, -200, x + length, _W + 200), "vss"),
+            ]
+        )
     cell.dummy(_vss_dummy(len(xs), length))
 
 

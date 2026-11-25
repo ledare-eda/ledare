@@ -782,7 +782,7 @@ class ReservedTest(unittest.TestCase):
     def _over(self, child: Cell, *shapes: Shape) -> list[str]:
         parent = Cell("parent")
         parent.place("X1", child).move(10000, 0)
-        parent.shapes += shapes
+        parent.shapes.extend(shapes)
         return fill_exclusion.over_reserved(parent, RINGS)
 
     def test_over_a_filled_layer(self) -> None:

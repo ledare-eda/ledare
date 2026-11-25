@@ -29,7 +29,7 @@ unchecked the report lists without a finding."""
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 
 from ledare.layout import fingers as fingers_lib
@@ -62,7 +62,7 @@ class U:
         return abs(self.end[0] - self.start[0]) + abs(self.end[1] - self.start[1])
 
 
-def us(shapes: Sequence[Shape]) -> list[U]:
+def us(shapes: Collection[Shape]) -> list[U]:
     """Each U of the outline of the pieces of `shapes`' COMP (see the
     module's docstring), by its floor; none of a hole's outline."""
     rects = [s.rect for s in shapes if s.layer in _COMP]
@@ -179,7 +179,9 @@ def _length(a: _Point, b: _Point) -> int:
     return abs(b[0] - a[0]) + abs(b[1] - a[1])
 
 
-def on_floor(u: U, shapes: Sequence[Shape], found: Sequence[fingers_lib.Finger]) -> str:
+def on_floor(
+    u: U, shapes: Collection[Shape], found: Sequence[fingers_lib.Finger]
+) -> str:
     """The item of `u`: the devices whose gates' channels have an edge on
     its floor, of `found`, joined by "/" in order of their names; or, where
     none has, the nets of the COMP of `shapes` with an edge there."""

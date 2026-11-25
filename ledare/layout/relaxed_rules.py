@@ -246,7 +246,7 @@ class Room:
 
     tech: Tech
     box: Rect
-    pins: Sequence[Pin] = ()
+    pins: Collection[Pin] = ()
     abutting: Collection[Edge] = ()
     allowed: Mapping[Edge, Sequence[Shape]] = field(default_factory=dict)
     separations: Mapping[tuple[str, str, str], int] = field(default_factory=dict)

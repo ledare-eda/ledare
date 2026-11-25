@@ -6,8 +6,9 @@ compared too, unnamed.
 
 A field's value is read whole: its lists, tuples, dicts and sets item by
 item, in their order; a dataclass, one of the extension's values (`Shape`,
-`Pin`, `Rect`, `Transform`), by the fields that it matches by, an
-`Instance`, the extension's, by its fields, as its object's were read, or
+`Pin`, `Rect`, `Transform`), by the fields that it matches by, a `Cell` and
+an `Instance`, whose geometry is the extension's, by their fields, as their
+objects' were read, a cell's lists as lists, or
 any object with fields, field by field, each object once, a second visit
 read as a reference to the first; a message
 by its deterministic bytes; every cell whole. A value that has no fields to
@@ -28,7 +29,7 @@ import enum
 
 from google.protobuf.message import Message
 
-from ledare.layout.cell import Instance, Pin, Shape
+from ledare.layout.cell import Cell, Instance, Instances, Pin, Pins, Shape, Shapes
 from ledare.layout.child_cells import ChildCells
 from ledare.layout.geometry import Rect, Transform
 from ledare.layout.layout import Layout
@@ -67,7 +68,7 @@ def _value(value: object, seen: dict[int, int]) -> object:
         )
     if isinstance(value, Tech):
         return ("Tech", _bytes(value.rules), frozenset(value.least_rows))
-    if isinstance(value, (list, tuple)):
+    if isinstance(value, (list, tuple, Shapes, Instances, Pins)):
         return (type(value).__name__, tuple(_value(item, seen) for item in value))
     if isinstance(value, dict):
         return (
@@ -84,6 +85,18 @@ def _value(value: object, seen: dict[int, int]) -> object:
             type(value).__name__,
             tuple(_value(getattr(value, name), seen) for name in value.__match_args__),
         )
+    if isinstance(value, Cell):
+        # Its geometry, the extension's, and its records, its `__dict__`,
+        # read apart, so that a record named as a field of its geometry
+        # hides none of it.
+        geometry = {
+            "name": value.name,
+            "shapes": value.shapes,
+            "instances": value.instances,
+            "pins": value.pins,
+            "frozen": value.frozen,
+        }
+        return ("Cell", _value(geometry, seen), _value(vars(value), seen))
     if isinstance(value, Instance):
         # Its fields, read as they were while it was a Python object.
         fields = {

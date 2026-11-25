@@ -21,7 +21,7 @@ import itertools
 import re
 import sys
 import unittest
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import replace
 
 from ledare.layout import statements_messages
@@ -124,7 +124,7 @@ def runs(drawn: DrawnGraph) -> set[str]:
 
 
 def cuts(
-    shapes: Sequence[Shape], nets: Sequence[str], layers: Sequence[str]
+    shapes: Collection[Shape], nets: Sequence[str], layers: Sequence[str]
 ) -> dict[tuple[str, str], int]:
     """How many cuts of each of ``layers`` each of ``nets`` has."""
     return {

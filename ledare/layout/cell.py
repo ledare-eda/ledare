@@ -11,12 +11,27 @@ from __future__ import annotations
 import hashlib
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
-from typing import Literal
+from typing import TYPE_CHECKING, Literal, Self
 
 from google.protobuf.message import Message
 
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2
+
+# A cell's shapes, instances and pins, each a list of its kind, which the
+# cell holds as it held a list: given as it is, live, so that a name for it
+# sees what the cell's changes do, and set to a new one by assigning the
+# field a list or a tuple, which is read into a new one, or a list of the
+# kind, which is shared; each item exactly of the kind and the same object
+# whenever it is read. Of a list's operations they have those that the
+# layout's code uses: `len`, truth, `in`, `repr`, `==` with a list,
+# iteration, live by position, an item or a slice read, set or deleted,
+# `append`, `extend`, `+=` and `remove`. One compares as a built-in list
+# does, so that a list's subclass on its right is compared as a list, its
+# own `__eq__` unasked. A cell isn't pickled or copied shallowly, as nothing
+# does either: `copy.deepcopy` copies it whole, and its message (`proto`,
+# `library`) carries it.
+from ledare.layout._core import CellBase
 
 # A cell placed in another, as instance `name` of the module's netlist: the
 # extension's, its name, cell and transform its Rust's, each exactly of its
@@ -26,6 +41,7 @@ from ledare.layout import cell_pb2
 # its fields were (`copy.deepcopy`), its name as its value, and can't be
 # subclassed, pickled or copied shallowly.
 from ledare.layout._core import Instance as Instance
+from ledare.layout._core import Instances as Instances
 
 # A rectangle on a layer, part of a net, and a port of the cell's module on
 # a conductor: the extension's types, as `Rect` and `Transform` are
@@ -34,7 +50,9 @@ from ledare.layout._core import Instance as Instance
 # `source` and `scope`, which their `repr` leaves out too; `replace` makes
 # one with the fields given changed, as `dataclasses.replace` did.
 from ledare.layout._core import Pin as Pin
+from ledare.layout._core import Pins as Pins
 from ledare.layout._core import Shape as Shape
+from ledare.layout._core import Shapes as Shapes
 from ledare.layout.geometry import Rect, Transform
 
 # Where the schematic says that a parent joins a port, at an edge of the
@@ -319,14 +337,31 @@ class SubcellScope:
     instances: tuple[str, ...] = ()
 
 
-class Cell:
-    """A cell under construction, or finished (frozen)."""
+class Cell(CellBase):
+    """A cell under construction, or finished (frozen).
+
+    Its geometry is the extension's (`CellBase`): its name, a str; whether it
+    is finished (`frozen`, `freeze`), after which `add`, `place` and `pin`
+    refuse; its shapes, instances and pins (`Shapes`, `Instances`, `Pins`);
+    and its bounding box (`bbox`). Its records are its own fields, here.
+    """
+
+    if TYPE_CHECKING:
+        # `CellBase`'s `__new__`, which makes the cell of its class, as the
+        # extension's stubs can't say.
+        def __new__(cls, name: str) -> Self: ...
+
+    def __init_subclass__(cls, **kwargs: object) -> None:
+        # A subclass keeps its state in its `__dict__`, which a deep copy
+        # copies (`CellBase.__deepcopy__`); its slots the copy wouldn't.
+        if "__slots__" in vars(cls):
+            raise TypeError(
+                f"{cls.__name__} declares __slots__: a Cell's subclass keeps its "
+                "state in its __dict__, which copy.deepcopy copies"
+            )
+        super().__init_subclass__(**kwargs)
 
     def __init__(self, name: str) -> None:
-        self.name = name
-        self.shapes: list[Shape] = []
-        self.instances: list[Instance] = []
-        self.pins: list[Pin] = []
         # The dummy transistors that the shapes draw, which the module's
         # netlist doesn't have: MOSFETs of its nets (see cell.proto).
         self.dummies: list[circuit_pb2.Device] = []
@@ -380,10 +415,9 @@ class Cell:
         # The subcells that the cell's drawing flattened, each with its
         # records that hold in its own frame (see cell.proto).
         self.subcells: list[SubcellScope] = []
-        self._frozen = False
 
     @staticmethod
-    def from_gds(name: str, gds: bytes, pins: list[Pin]) -> Cell:
+    def from_gds(name: str, gds: bytes, pins: Iterable[Pin]) -> Cell:
         """A finished cell drawn elsewhere: cell `name` of a GDS file, with
         its ports' pins as given."""
         cell = Cell(name)
@@ -391,49 +425,6 @@ class Cell:
         cell.pins = list(pins)
         cell.freeze()
         return cell
-
-    @property
-    def frozen(self) -> bool:
-        return self._frozen
-
-    def freeze(self) -> None:
-        """Finishes the cell; it can't change afterwards."""
-        self._frozen = True
-
-    def _check_open(self) -> None:
-        if self._frozen:
-            raise CellError(f"{self.name} is finished and can't change")
-
-    def add(
-        self,
-        layer: str,
-        rect: Rect,
-        net: str = "",
-        source: int = cell_pb2.Shape.UNKNOWN,
-        relaxed_strip: bool = False,
-        scope: str = "",
-    ) -> Shape:
-        self._check_open()
-        shape = Shape(layer, rect, net, source, relaxed_strip, scope)
-        self.shapes.append(shape)
-        return shape
-
-    def place(self, name: str, cell: Cell) -> Instance:
-        """Places finished cell `cell` as instance `name`, at the origin."""
-        self._check_open()
-        if not cell.frozen:
-            raise CellError(f"{cell.name} must be finished before it is placed")
-        if any(instance.name == name for instance in self.instances):
-            raise CellError(f"{self.name} already has an instance {name}")
-        instance = Instance(name, cell, self)
-        self.instances.append(instance)
-        return instance
-
-    def pin(self, net: str, layer: str, rect: Rect, scope: str = "") -> Pin:
-        self._check_open()
-        pin = Pin(net, layer, rect, scope)
-        self.pins.append(pin)
-        return pin
 
     def dummy(self, device: circuit_pb2.Device) -> None:
         """Reports `device`, a MOSFET that the cell's shapes draw and its
@@ -448,16 +439,6 @@ class Cell:
     def opened(self) -> set[str]:
         """The layers that the block leaves open (`open_layers`)."""
         return {layer for stated in self.open_layers for layer in stated.layers}
-
-    @property
-    def bbox(self) -> Rect:
-        """The bounding box of the cell's shapes, pins and instances."""
-        rects = [shape.rect for shape in self.shapes]
-        rects += [pin.rect for pin in self.pins]
-        rects += [instance.bbox for instance in self.instances]
-        if not rects:
-            raise CellError(f"{self.name} is empty")
-        return Rect.bounding(rects)
 
     def flat(self) -> Iterator[tuple[str, Shape]]:
         """Every shape in the cell and the cells below it, where it is in

@@ -30,9 +30,9 @@ and `pins` `Pin`s, and `placed` this module's `PlacedPin`s, each of a str
 instance and port, a `Pin` and a bool, each of its class itself, not a
 subclass or another object with its attributes, and anything else is a
 TypeError that names its type; the facing gaps' `shapes` and `metal` are
-exactly a list or a tuple, read whole before any question of a caller's is
-asked, not a generator's, whose reading the questions could interleave
-with. Names are valid Unicode text, as every netlist's are: a lone
+exactly a list or a tuple, or a cell's `Shapes`, read whole before any
+question of a caller's is asked, not a generator's, whose reading the
+questions could interleave with. Names are valid Unicode text, as every netlist's are: a lone
 surrogate is a UnicodeEncodeError. What the Python asked of a caller's own
 value, the crate asks by the same operations, in the same order:
 `notch_sites`' `among` by `in`, `unspaced`'s `least` by its truth and its
@@ -49,7 +49,7 @@ from dataclasses import dataclass
 from typing import NamedTuple
 
 from ledare.layout import _core
-from ledare.layout.cell import Pin, Shape
+from ledare.layout.cell import Pin, Shape, Shapes
 from ledare.layout.geometry import Rect, Transform
 from ledare.layout.tech import Tech
 
@@ -70,7 +70,7 @@ class Problem:
 
 
 def check(
-    shapes: Iterable[Shape], tech: Tech, exports: Sequence[Pin] = ()
+    shapes: Iterable[Shape], tech: Tech, exports: Collection[Pin] = ()
 ) -> list[Problem]:
     """The shorts, opens and unconnected cuts among `shapes`. A net in
     pieces is no open where each piece overlaps a pin of the net among
@@ -149,7 +149,9 @@ def floating(
     ]
 
 
-def notches(shapes: list[Shape] | tuple[Shape, ...], tech: Tech) -> list[Problem]:
+def notches(
+    shapes: list[Shape] | tuple[Shape, ...] | Shapes, tech: Tech
+) -> list[Problem]:
     """What `notch_sites` finds of ``shapes``, each as a problem."""
     return [site.problem for site in notch_sites(shapes, tech)]
 
@@ -169,7 +171,7 @@ class NotchSite(NamedTuple):
 
 
 def notch_sites(
-    shapes: list[Shape] | tuple[Shape, ...],
+    shapes: list[Shape] | tuple[Shape, ...] | Shapes,
     tech: Tech,
     among: Collection[tuple[str, str]] | None = None,
 ) -> list[NotchSite]:
