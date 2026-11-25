@@ -92,6 +92,15 @@ mod _placement {
 
     /// A value that a check may find of the wrong type.
     fn value(obj: &Bound<'_, PyAny>) -> PyResult<Value> {
+        value_in(obj, &mut Vec::new())
+    }
+
+    /// `value`, read inside the tuples and lists `within`, by their
+    /// addresses: one that holds itself, at any depth, or that is nested
+    /// deeper than Python's default recursion, is a RecursionError, where
+    /// a read of its items without end, or that deep, would overflow the
+    /// thread's stack and end the process (!1202's review).
+    fn value_in(obj: &Bound<'_, PyAny>, within: &mut Vec<usize>) -> PyResult<Value> {
         if obj.is_none() {
             return Ok(Value::None);
         }
@@ -106,15 +115,38 @@ mod _placement {
         if let Ok(text) = obj.cast::<PyString>() {
             return Ok(Value::Str(text.to_str()?.to_string()));
         }
-        if let Ok(items) = obj.cast::<PyTuple>() {
-            return Ok(Value::Tuple(
-                items.iter().map(|i| value(&i)).collect::<PyResult<_>>()?,
-            ));
-        }
-        if let Ok(items) = obj.cast::<PyList>() {
-            return Ok(Value::List(
-                items.iter().map(|i| value(&i)).collect::<PyResult<_>>()?,
-            ));
+        let tuple = obj.cast::<PyTuple>().ok();
+        let list = obj.cast::<PyList>().ok();
+        if tuple.is_some() || list.is_some() {
+            let address = obj.as_ptr() as usize;
+            if within.contains(&address) {
+                return Err(pyo3::exceptions::PyRecursionError::new_err(
+                    "a declaration's value holds itself",
+                ));
+            }
+            // Nested deeper than Python's own recursion goes by default,
+            // which its `repr` of the value would refuse too.
+            if within.len() >= 1000 {
+                return Err(pyo3::exceptions::PyRecursionError::new_err(
+                    "a declaration's value is nested deeper than 1000 levels",
+                ));
+            }
+            within.push(address);
+            let items: Vec<Bound<'_, PyAny>> = match (&tuple, &list) {
+                (Some(items), _) => items.iter().collect(),
+                (_, Some(items)) => items.iter().collect(),
+                _ => unreachable!("a tuple or a list"),
+            };
+            let read = items
+                .iter()
+                .map(|i| value_in(i, within))
+                .collect::<PyResult<Vec<_>>>();
+            within.pop();
+            return Ok(if tuple.is_some() {
+                Value::Tuple(read?)
+            } else {
+                Value::List(read?)
+            });
         }
         // An int of a subclass of int's, as `isinstance(value, int)` takes
         // it, by its value where it holds in 64 bits; an int past them, of

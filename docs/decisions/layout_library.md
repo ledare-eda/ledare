@@ -87,9 +87,14 @@ its own, and the fingers of a finished cell (the crate `fingers`' `recognised`),
 whose shapes and cells it reads by `Cell.flat` and `Cell.walk`, Ledare's own
 code, as the Python did, and whose n-wells' edges near a channel it orders and
 bounds by their squared distances in ints, as `math.hypot` ordered them at those
-distances. Then the placed blocks' matched groups (the crate `placed_gates`),
-whose walk reads Python's cells and the schematic's blocks through a trait, each
-when the Python read it, as `Layout.state`'s check reads statements
+distances. Then of finish/, the techniques' checks (the crate `techniques`),
+first the rows' dummies, butted taps and marks, which call a row's own `repr`,
+Ledare's code, only where a problem names the row, as the Python's f-string did,
+and only on a value already held to be exactly a `Transistors` whose fields that
+`repr` reads are their types, so that the declarations' port keeps its words.
+Then the placed blocks' matched groups (the crate `placed_gates`), whose walk
+reads Python's cells and the schematic's blocks through a trait, each when the
+Python read it, as `Layout.state`'s check reads statements
 (`statements::Given`), until `Cell` moves to Rust. Then the fill's exclusion
 (the crate `fill_exclusion`, `unexcluded`, `over_reserved`, `open_over_blocks`,
 `bridges`, `crowded` and `reaching_fill`), given what it reads of the cell, its

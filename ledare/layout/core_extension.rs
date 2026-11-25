@@ -6304,6 +6304,515 @@ mod _core {
         Ok((found, problems))
     }
 
+    // The techniques' checks (`techniques`), which techniques.py calls: of
+    // exactly the types that techniques.py states, a list or a tuple of
+    // `Shape`s, a `Rect`, a list or a tuple of the rows' declarations,
+    // `Transistors` and `Taps`, a dict of str to the circuit's `Mosfet`s,
+    // each as protobuf's serializer writes it, and a `Tech`; refused
+    // otherwise with a TypeError that names its type, read whole before the
+    // checks. A row's words are its own `repr` (rows/declarations.py's, the
+    // rows' crate's `code`), which a check asks for only where it writes a
+    // problem of the row's, as the Python's f-string read it, and only of a
+    // value already held to be exactly a `Transistors` whose fields that
+    // `repr` reads are exactly their types, so that it runs Ledare's own
+    // code alone, on nothing that it could read without end (!1202's
+    // review); no Rust borrow of a Python value is held across the call.
+
+    /// What techniques.py's checks read of their arguments, in a module of
+    /// their own, so that their names stand apart from other bindings'.
+    mod techniques_reading {
+        use super::*;
+
+        /// A shape, read: its layer, rectangle and net, of those that a
+        /// check reads alone, and the identities of the shape and of its
+        /// rectangle, which Python's `is` reads. The layer of a shape of
+        /// none of the checks' layers is "". The net of a shape whose net
+        /// the check doesn't read is "", and of one whose net it reads only
+        /// as none or some, "" or "\u{1}"; each is left as Python held it,
+        /// unread, so that a name that the check doesn't read refuses
+        /// nothing.
+        pub(super) struct ShapeRead {
+            layer: &'static str,
+            rect: Rect,
+            net: String,
+            id: usize,
+            rect_id: usize,
+        }
+
+        /// How a check reads the nets of a layer's shapes.
+        #[derive(Clone, Copy, PartialEq, Eq)]
+        pub(super) enum Nets {
+            /// Not at all.
+            Unread,
+            /// Only whether it has one.
+            Present,
+            /// As its words, which must be valid Unicode.
+            Read,
+        }
+
+        /// How a check reads the nets of diffusion's, poly's and taps'
+        /// shapes, in that order; another layer's it never reads.
+        pub(super) type LayerNets = (Nets, Nets, Nets);
+
+        /// `value`, exactly a list or a tuple of exactly `Shape`s, read
+        /// whole, each net as `nets` says of its layer.
+        pub(super) fn shapes(
+            value: &Bound<'_, PyAny>,
+            nets: LayerNets,
+        ) -> PyResult<Vec<ShapeRead>> {
+            let py = value.py();
+            if !value.is_exact_instance_of::<PyList>() && !value.is_exact_instance_of::<PyTuple>() {
+                return Err(PyTypeError::new_err(format!(
+                    "shapes must be a list or a tuple of Shapes, not {}",
+                    type_name(value)?
+                )));
+            }
+            (value.try_iter()?)
+                .map(|shape| {
+                    let shape = shape?;
+                    let Ok(given) = shape.cast::<PyShape>() else {
+                        return Err(PyTypeError::new_err(format!(
+                            "shapes must be Shapes, not {}",
+                            type_name(&shape)?
+                        )));
+                    };
+                    let held = given.get();
+                    let layer = (held.layer.bind(py).to_str().ok())
+                        .and_then(|layer| ["diff", "poly", "tap"].into_iter().find(|l| *l == layer))
+                        .unwrap_or("");
+                    let read = match layer {
+                        "diff" => nets.0,
+                        "poly" => nets.1,
+                        "tap" => nets.2,
+                        _ => Nets::Unread,
+                    };
+                    let net = held.net.bind(py);
+                    let net = match read {
+                        Nets::Unread => String::new(),
+                        Nets::Present if net.len()? == 0 => String::new(),
+                        Nets::Present => "\u{1}".to_owned(),
+                        Nets::Read => unicode_text(net)?,
+                    };
+                    Ok(ShapeRead {
+                        layer,
+                        rect: held.rect.get().rect,
+                        net,
+                        id: shape.as_ptr() as usize,
+                        rect_id: held.rect.as_ptr() as usize,
+                    })
+                })
+                .collect()
+        }
+
+        pub(super) fn view(read: &[ShapeRead]) -> Vec<::techniques::Shape<'_>> {
+            (read.iter())
+                .map(|s| ::techniques::Shape {
+                    layer: s.layer,
+                    rect: s.rect,
+                    net: &s.net,
+                    id: s.id,
+                    rect_id: s.rect_id,
+                })
+                .collect()
+        }
+
+        /// A row of transistors' declaration, read.
+        pub(super) struct TransistorsRead {
+            left: Vec<String>,
+            right: Option<Vec<String>>,
+            dummies: i64,
+            marks: Vec<String>,
+            butted: bool,
+        }
+
+        /// `value`, exactly a tuple of exactly strs.
+        fn names(value: &Bound<'_, PyAny>, what: &str) -> PyResult<Vec<String>> {
+            if !value.is_exact_instance_of::<PyTuple>() {
+                return Err(PyTypeError::new_err(format!(
+                    "{what} must be a tuple of strs, not {}",
+                    type_name(value)?
+                )));
+            }
+            (value.try_iter()?)
+                .map(|name| exact_text(&name?, what))
+                .collect()
+        }
+
+        /// `value`, exactly a str, or None where `none` allows it; its text
+        /// left unread, which only the row's `repr` reads.
+        fn str_type(value: &Bound<'_, PyAny>, what: &str, none: bool) -> PyResult<()> {
+            if value.is_exact_instance_of::<PyString>() || (none && value.is_none()) {
+                return Ok(());
+            }
+            Err(PyTypeError::new_err(format!(
+                "{what} must be a str{}, not {}",
+                if none { " or None" } else { "" },
+                type_name(value)?
+            )))
+        }
+
+        /// `value`, exactly a list or a tuple of exactly the rows'
+        /// `Transistors` and `Taps`, each read, with the values themselves,
+        /// whose words a check asks for (`words`). Of a `Transistors`, each
+        /// field that its `repr` reads is held to its type first: `name` a
+        /// str, `sd` and `source` a str or None, `left` and `marks` tuples
+        /// of strs, `right` one or None, `dummies` an int and `butted` a
+        /// bool.
+        #[allow(clippy::type_complexity)]
+        pub(super) fn cells<'py>(
+            value: &Bound<'py, PyAny>,
+        ) -> PyResult<(Vec<Option<TransistorsRead>>, Vec<Bound<'py, PyAny>>)> {
+            let py = value.py();
+            if !value.is_exact_instance_of::<PyList>() && !value.is_exact_instance_of::<PyTuple>() {
+                return Err(PyTypeError::new_err(format!(
+                    "cells must be a list or a tuple of Transistors and Taps, not {}",
+                    type_name(value)?
+                )));
+            }
+            let transistors = class_of(py, "ledare.layout.rows.declarations", "Transistors")?;
+            let taps = class_of(py, "ledare.layout.rows.declarations", "Taps")?;
+            let (mut read, mut given) = (Vec::new(), Vec::new());
+            for cell in value.try_iter()? {
+                let cell = cell?;
+                if cell.is_exact_instance(&taps) {
+                    read.push(None);
+                    given.push(cell);
+                    continue;
+                }
+                if !cell.is_exact_instance(&transistors) {
+                    return Err(PyTypeError::new_err(format!(
+                        "cells must be Transistors and Taps, not {}",
+                        type_name(&cell)?
+                    )));
+                }
+                str_type(&cell.getattr(intern!(py, "name"))?, "a row's name", false)?;
+                str_type(&cell.getattr(intern!(py, "sd"))?, "a row's sd", true)?;
+                str_type(
+                    &cell.getattr(intern!(py, "source"))?,
+                    "a row's source",
+                    true,
+                )?;
+                let right = cell.getattr(intern!(py, "right"))?;
+                let butted = cell.getattr(intern!(py, "butted"))?;
+                if !butted.is_exact_instance_of::<pyo3::types::PyBool>() {
+                    return Err(PyTypeError::new_err(format!(
+                        "a row's butted must be a bool, not {}",
+                        type_name(&butted)?
+                    )));
+                }
+                read.push(Some(TransistorsRead {
+                    left: names(&cell.getattr(intern!(py, "left"))?, "a row's left")?,
+                    right: if right.is_none() {
+                        None
+                    } else {
+                        Some(names(&right, "a row's right")?)
+                    },
+                    dummies: exact_length(
+                        &cell.getattr(intern!(py, "dummies"))?,
+                        "a row's dummies",
+                        None,
+                    )?,
+                    marks: names(&cell.getattr(intern!(py, "marks"))?, "a row's marks")?,
+                    butted: butted.is_truthy()?,
+                }));
+                given.push(cell);
+            }
+            Ok((read, given))
+        }
+
+        pub(super) fn rows(read: &[Option<TransistorsRead>]) -> Vec<::techniques::Row<'_>> {
+            (read.iter())
+                .map(|r| ::techniques::Row {
+                    transistors: r.as_ref().map(|t| ::techniques::Transistors {
+                        left: t.left.iter().map(String::as_str).collect(),
+                        right: t
+                            .right
+                            .as_ref()
+                            .map(|r| r.iter().map(String::as_str).collect()),
+                        dummies: t.dummies,
+                        marks: t.marks.iter().map(String::as_str).collect(),
+                        butted: t.butted,
+                    }),
+                })
+                .collect()
+        }
+
+        /// Row `k`'s words, its own `repr`, of a value that `cells` held to
+        /// its types, which a check asks for where a problem names the row.
+        pub(super) fn words(given: &[Bound<'_, PyAny>], k: usize) -> PyResult<String> {
+            Ok(given[k].repr()?.to_str()?.to_owned())
+        }
+
+        /// `value`, exactly a dict of str to circuit_pb2 `Mosfet`s, each as
+        /// protobuf's serializer writes it.
+        pub(super) fn devices(
+            value: &Bound<'_, PyAny>,
+        ) -> PyResult<Vec<(String, circuit_rust_proto::ledare::Mosfet)>> {
+            const WHAT: &str = "devices must be a dict of str to Mosfet";
+            let class = circuit_class(value.py(), "Mosfet")?;
+            exact_items(value, WHAT, |key, mosfet| {
+                exact_message(mosfet, &class, &format!("devices[{key}]"))?.ok_or_else(|| {
+                    PyTypeError::new_err(format!(
+                        "{WHAT}, not one that maps {key} to a value of type {}",
+                        type_name(mosfet).unwrap_or_default()
+                    ))
+                })
+            })
+        }
+
+        /// How a check names its rows: `indices` None or exactly a list or a
+        /// tuple of ints, and `frame` None or an int, each of 64 bits, past
+        /// which it is an OverflowError.
+        pub(super) fn naming(
+            indices: Option<&Bound<'_, PyAny>>,
+            frame: Option<&Bound<'_, PyAny>>,
+        ) -> PyResult<(Option<Vec<i64>>, bool, Option<i64>)> {
+            let indices = indices.filter(|indices| !indices.is_none());
+            let tuple = indices.is_some_and(|indices| indices.is_exact_instance_of::<PyTuple>());
+            let indices = match indices {
+                None => None,
+                Some(indices) => {
+                    if !tuple && !indices.is_exact_instance_of::<PyList>() {
+                        return Err(PyTypeError::new_err(format!(
+                            "indices must be None or a list or a tuple of ints, not {}",
+                            type_name(indices)?
+                        )));
+                    }
+                    Some(
+                        (indices.try_iter()?)
+                            .map(|index| exact_length(&index?, "an index", None))
+                            .collect::<PyResult<Vec<i64>>>()?,
+                    )
+                }
+            };
+            let frame = match frame.filter(|frame| !frame.is_none()) {
+                None => None,
+                Some(frame) => Some(exact_length(frame, "frame", None)?),
+            };
+            Ok((indices, tuple, frame))
+        }
+
+        /// A check's refusal as Python raised it.
+        pub(super) fn refused(refusal: ::techniques::Refusal<PyErr>) -> PyErr {
+            match refusal {
+                ::techniques::Refusal::Empty(empty) => PyValueError::new_err(empty.to_string()),
+                ::techniques::Refusal::Index(words) => PyIndexError::new_err(words),
+                ::techniques::Refusal::Raised(error) => error,
+            }
+        }
+
+        /// The arguments that the rows' checks share, read in their order,
+        /// the shapes' nets as `nets` says.
+        pub(super) struct Given<'py> {
+            pub(super) shapes: Vec<ShapeRead>,
+            pub(super) rows: Rect,
+            pub(super) cells: Vec<Option<TransistorsRead>>,
+            pub(super) values: Vec<Bound<'py, PyAny>>,
+            pub(super) devices: Vec<(String, circuit_rust_proto::ledare::Mosfet)>,
+            pub(super) indices: Option<Vec<i64>>,
+            pub(super) tuple: bool,
+            pub(super) frame: Option<i64>,
+        }
+
+        #[allow(clippy::too_many_arguments)]
+        pub(super) fn given<'py>(
+            shapes: &Bound<'py, PyAny>,
+            nets: LayerNets,
+            rows: &Bound<'py, PyAny>,
+            cells: &Bound<'py, PyAny>,
+            devices: &Bound<'py, PyAny>,
+            indices: Option<&Bound<'py, PyAny>>,
+            frame: Option<&Bound<'py, PyAny>>,
+        ) -> PyResult<Given<'py>> {
+            let shapes = self::shapes(shapes, nets)?;
+            let rows = exact_rect(rows, "rows")?;
+            let (cells, values) = self::cells(cells)?;
+            let devices = self::devices(devices)?;
+            let (indices, tuple, frame) = naming(indices, frame)?;
+            Ok(Given {
+                shapes,
+                rows,
+                cells,
+                values,
+                devices,
+                indices,
+                tuple,
+                frame,
+            })
+        }
+
+        impl Given<'_> {
+            pub(super) fn naming(&self) -> ::techniques::Naming<'_> {
+                ::techniques::Naming {
+                    indices: self.indices.as_deref(),
+                    indices_tuple: self.tuple,
+                    frame: self.frame,
+                }
+            }
+        }
+    }
+
+    /// The y extents of the rows within `rows`, exactly a `Rect`, from the
+    /// top down, of `shapes`, exactly a list or a tuple of `Shape`s, read by
+    /// their layers and rectangles alone (`techniques::bands`).
+    #[pyfunction]
+    fn techniques_bands(
+        shapes: &Bound<'_, PyAny>,
+        rows: &Bound<'_, PyAny>,
+    ) -> PyResult<Vec<(i64, i64)>> {
+        use techniques_reading::Nets::Unread;
+        let shapes = techniques_reading::shapes(shapes, (Unread, Unread, Unread))?;
+        let rows = exact_rect(rows, "rows")?;
+        Ok(::techniques::bands(
+            &techniques_reading::view(&shapes),
+            &rows,
+        ))
+    }
+
+    /// How the dummy fingers that native rows `cells` drew differ from what
+    /// their declarations state (`techniques::undummied`), of diffusion's and
+    /// poly's nets, which it reads.
+    #[pyfunction]
+    #[pyo3(signature = (shapes, rows, cells, devices, indices = None, frame = None))]
+    fn techniques_undummied(
+        shapes: &Bound<'_, PyAny>,
+        rows: &Bound<'_, PyAny>,
+        cells: &Bound<'_, PyAny>,
+        devices: &Bound<'_, PyAny>,
+        indices: Option<&Bound<'_, PyAny>>,
+        frame: Option<&Bound<'_, PyAny>>,
+    ) -> PyResult<Vec<String>> {
+        use techniques_reading::Nets::{Read, Unread};
+        let given = techniques_reading::given(
+            shapes,
+            (Read, Read, Unread),
+            rows,
+            cells,
+            devices,
+            indices,
+            frame,
+        )?;
+        let mut words = |k: usize| techniques_reading::words(&given.values, k);
+        ::techniques::undummied(
+            &techniques_reading::view(&given.shapes),
+            &given.rows,
+            &techniques_reading::rows(&given.cells),
+            &given.devices,
+            given.naming(),
+            &mut words,
+        )
+        .map_err(techniques_reading::refused)
+    }
+
+    /// How the taps butted against native rows `cells` differ from what
+    /// their declarations state (`techniques::unbutted`), of diffusion's and
+    /// taps' nets, which it reads.
+    #[pyfunction]
+    #[pyo3(signature = (shapes, rows, cells, devices, indices = None, frame = None))]
+    fn techniques_unbutted(
+        shapes: &Bound<'_, PyAny>,
+        rows: &Bound<'_, PyAny>,
+        cells: &Bound<'_, PyAny>,
+        devices: &Bound<'_, PyAny>,
+        indices: Option<&Bound<'_, PyAny>>,
+        frame: Option<&Bound<'_, PyAny>>,
+    ) -> PyResult<Vec<String>> {
+        use techniques_reading::Nets::{Read, Unread};
+        let given = techniques_reading::given(
+            shapes,
+            (Read, Unread, Read),
+            rows,
+            cells,
+            devices,
+            indices,
+            frame,
+        )?;
+        let mut words = |k: usize| techniques_reading::words(&given.values, k);
+        ::techniques::unbutted(
+            &techniques_reading::view(&given.shapes),
+            &given.rows,
+            &techniques_reading::rows(&given.cells),
+            &given.devices,
+            given.naming(),
+            &mut words,
+        )
+        .map_err(techniques_reading::refused)
+    }
+
+    /// How the diffusion between neighbouring places of native rows `cells`
+    /// differs from what their marks state (`techniques::unmarked_sharing`),
+    /// of diffusion's nets, read only as none or some: `tech` exactly a
+    /// `Tech`, whose diffusion end past a gate, as mos.py's `dimensions`
+    /// gives it at poly's width, and poly's space to diffusion are read
+    /// where the Python read them, and refused as there.
+    #[pyfunction]
+    #[pyo3(signature = (tech, shapes, rows, cells, devices, indices = None, frame = None))]
+    #[allow(clippy::too_many_arguments)]
+    fn techniques_unmarked_sharing(
+        tech: &Bound<'_, PyAny>,
+        shapes: &Bound<'_, PyAny>,
+        rows: &Bound<'_, PyAny>,
+        cells: &Bound<'_, PyAny>,
+        devices: &Bound<'_, PyAny>,
+        indices: Option<&Bound<'_, PyAny>>,
+        frame: Option<&Bound<'_, PyAny>>,
+    ) -> PyResult<Vec<String>> {
+        use techniques_reading::Nets::{Present, Unread};
+        let py = tech.py();
+        let tech_class = class_of(py, "ledare.layout.tech", "Tech")?;
+        if !tech.is_exact_instance(&tech_class) {
+            return Err(PyTypeError::new_err(format!(
+                "tech must be a Tech, not {}",
+                type_name(tech)?
+            )));
+        }
+        let given = techniques_reading::given(
+            shapes,
+            (Present, Unread, Unread),
+            rows,
+            cells,
+            devices,
+            indices,
+            frame,
+        )?;
+        let figures = || -> PyResult<(i64, i64)> {
+            let core = tech.getattr(intern!(py, "_core"))?;
+            let core = core.cast::<Tech>()?;
+            let held = core.get();
+            let width = held.check(py, held.tech.width("poly"))?;
+            let least_rows = tech.getattr(intern!(py, "least_rows"))?;
+            if !least_rows.is_exact_instance_of::<pyo3::types::PySet>()
+                && !least_rows.is_exact_instance_of::<pyo3::types::PyFrozenSet>()
+            {
+                return Err(PyTypeError::new_err(format!(
+                    "tech.least_rows must be a set of strs, not {}",
+                    type_name(&least_rows)?
+                )));
+            }
+            for name in least_rows.try_iter()? {
+                exact_text(&name?, "a row of tech.least_rows")?;
+            }
+            let least_rows = least(&least_rows)?;
+            let mos_error = class_of(py, "ledare.layout.devices.mos", "MosError")?;
+            let end = devices::mos::dimensions(&held.tech, least_rows, width)
+                .map_err(|e| drawn(core, Some(&mos_error), None, e))?
+                .end;
+            let space = held.check(py, held.tech.space("poly", Some("diff")))?;
+            Ok((end, space))
+        };
+        let mut words = |k: usize| techniques_reading::words(&given.values, k);
+        ::techniques::unmarked_sharing(
+            &techniques_reading::view(&given.shapes),
+            &given.rows,
+            &techniques_reading::rows(&given.cells),
+            &given.devices,
+            given.naming(),
+            figures,
+            &mut words,
+        )
+        .map_err(techniques_reading::refused)
+    }
+
     // The helpers that the routing lowering shares with the checks,
     // `Layout` and the pictures (proposals/done/lowering_in_rust.md,
     // "Helpers outside the package"): the crates `cut_connections`, which

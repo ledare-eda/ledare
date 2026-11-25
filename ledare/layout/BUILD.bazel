@@ -1069,6 +1069,7 @@ pyo3_module(
         "//ledare/layout/finish:relaxed_fill_rust",
         "//ledare/layout/finish:relaxed_room_rust",
         "//ledare/layout/finish:relaxed_widths_rust",
+        "//ledare/layout/finish:techniques_rust",
         "//ledare/layout/rows:placed_rust",
         "//ledare/layout/taps:taps_rust",
         "//ledare/pdk:figures_rust",
