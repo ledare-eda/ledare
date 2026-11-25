@@ -2080,6 +2080,249 @@ mod _core {
         Ok((PyTuple::new(py, out)?, fingers))
     }
 
+    // The intervening rows' check (`intervening_rows`), which
+    // intervening_rows.py calls, takes exactly what it states, as finish/'s
+    // other checks do: the cell's name an exact str, its shapes exactly a
+    // list or a tuple of `Shape`s, read whole before the callable is asked
+    // anything, the descriptor's figures as the wrapper reads them from its
+    // message, exact strs and ints, rectangles exactly `Rect`s and a
+    // boundary's edges exactly tuples of a str and three ints; each refused
+    // otherwise with a TypeError that names its type, never read by its
+    // attributes nor its `__repr__`. Names are valid Unicode text, lengths
+    // ints of 64 bits. The callable that names a channel's place is asked
+    // by Python's call, of a `Rect`, where and when the Python asked it, and
+    // must give exactly a str.
+
+    /// The intervening rows' bindings' own readers, apart in a module of
+    /// their own, so that no other binding's helper of a like name meets
+    /// them in `_core`.
+    mod intervening_reading {
+        use super::*;
+
+        /// An exact int of 64 bits, a length in nm: another value a TypeError
+        /// that names its type, an int past 64 bits an OverflowError.
+        pub(super) fn exact_length(value: &Bound<'_, PyAny>, what: &str) -> PyResult<i64> {
+            if !value.is_exact_instance_of::<PyInt>() {
+                return Err(PyTypeError::new_err(format!(
+                    "{what} must be an int, not {}",
+                    type_name(value)?
+                )));
+            }
+            value.extract::<i64>().map_err(|_| {
+                PyOverflowError::new_err(format!(
+                    "{what} is {value}, past the 64 bits of a length in nm"
+                ))
+            })
+        }
+
+        /// Each of `rects`, exactly a list or a tuple of exactly `Rect`s, read
+        /// whole, with the values themselves.
+        #[allow(clippy::type_complexity)]
+        pub(super) fn exact_rects<'py>(
+            rects: &Bound<'py, PyAny>,
+            what: &str,
+        ) -> PyResult<(Vec<Rect>, Vec<Bound<'py, PyAny>>)> {
+            let values = listed(rects, what)?;
+            let read = values
+                .iter()
+                .map(|value| match value.cast::<PyRect>() {
+                    Ok(rect) => Ok(rect.get().rect),
+                    Err(_) => Err(PyTypeError::new_err(format!(
+                        "{what} must be Rects, not {}",
+                        type_name(value)?
+                    ))),
+                })
+                .collect::<PyResult<Vec<Rect>>>()?;
+            Ok((read, values))
+        }
+
+        /// A rectangle, exactly a `Rect`.
+        pub(super) fn exact_rect(rect: &Bound<'_, PyAny>, what: &str) -> PyResult<Rect> {
+            match rect.cast::<PyRect>() {
+                Ok(rect) => Ok(rect.get().rect),
+                Err(_) => Err(PyTypeError::new_err(format!(
+                    "{what} must be a Rect, not {}",
+                    type_name(rect)?
+                ))),
+            }
+        }
+
+        /// A boundary's edges, exactly a list or a tuple of exactly tuples of
+        /// four, a side's word, an exact str, and where it stands across and
+        /// runs from and to along, exact ints of 64 bits.
+        pub(super) fn exact_edges(
+            edges: &Bound<'_, PyAny>,
+            what: &str,
+        ) -> PyResult<Vec<(String, i64, i64, i64)>> {
+            listed(edges, what)?
+                .iter()
+                .map(|edge| {
+                    let refused = || -> PyResult<PyErr> {
+                        Ok(PyTypeError::new_err(format!(
+                            "{what} must be tuples of a str and three ints, not {}",
+                            type_name(edge)?
+                        )))
+                    };
+                    if !edge.is_exact_instance_of::<PyTuple>() {
+                        return Err(refused()?);
+                    }
+                    let items: Vec<Bound<'_, PyAny>> = edge.try_iter()?.collect::<PyResult<_>>()?;
+                    let [side, at, low, high] = items.as_slice() else {
+                        return Err(PyTypeError::new_err(format!(
+                            "{what} must be tuples of a str and three ints, not one of {} items",
+                            items.len()
+                        )));
+                    };
+                    let side = exact_text(side, &format!("{what}' sides"))?;
+                    let length = |value| exact_length(value, &format!("{what}' places"));
+                    Ok((side, length(at)?, length(low)?, length(high)?))
+                })
+                .collect()
+        }
+
+        /// Owned edges, borrowed.
+        pub(super) fn edges_of(
+            read: &[(String, i64, i64, i64)],
+        ) -> Vec<::intervening_rows::Edge<'_>> {
+            read.iter()
+                .map(|(side, at, low, high)| ::intervening_rows::Edge {
+                    side,
+                    at: *at,
+                    low: *low,
+                    high: *high,
+                })
+                .collect()
+        }
+    }
+
+    /// Whether `a` and `b`, exactly `Rect`s, share area, an edge or a
+    /// corner (`intervening_rows::joined`).
+    #[pyfunction]
+    fn intervening_rows_joined(a: &Bound<'_, PyAny>, b: &Bound<'_, PyAny>) -> PyResult<bool> {
+        Ok(::intervening_rows::joined(
+            &intervening_reading::exact_rect(a, "a")?,
+            &intervening_reading::exact_rect(b, "b")?,
+        ))
+    }
+
+    /// `rects`, exactly a list or a tuple of `Rect`s, grouped into the
+    /// regions that KLayout's merge makes of them, each the values given
+    /// (`intervening_rows::merged`).
+    #[pyfunction]
+    fn intervening_rows_merged<'py>(
+        rects: &Bound<'py, PyAny>,
+    ) -> PyResult<Vec<Vec<Bound<'py, PyAny>>>> {
+        let (read, values) = intervening_reading::exact_rects(rects, "rects")?;
+        Ok(::intervening_rows::groups(&read)
+            .into_iter()
+            .map(|group| group.into_iter().map(|i| values[i].clone()).collect())
+            .collect())
+    }
+
+    /// The edges of the union of `rects`, exactly a list or a tuple of
+    /// `Rect`s, each a tuple of its side's word, where it stands across and
+    /// where it runs from and to along (`intervening_rows::boundary`).
+    #[pyfunction]
+    fn intervening_rows_boundary(
+        rects: &Bound<'_, PyAny>,
+    ) -> PyResult<Vec<(&'static str, i64, i64, i64)>> {
+        let (read, _) = intervening_reading::exact_rects(rects, "rects")?;
+        Ok(::intervening_rows::boundary(&read)
+            .into_iter()
+            .map(|e| (e.side, e.at, e.low, e.high))
+            .collect())
+    }
+
+    /// The least distance between facing edges of `marker` and of `active`,
+    /// None where none face (`intervening_rows::separation`); a KeyError of
+    /// a marker's side of no word, as the Python's lookup raised.
+    #[pyfunction]
+    fn intervening_rows_separation(
+        marker: &Bound<'_, PyAny>,
+        active: &Bound<'_, PyAny>,
+    ) -> PyResult<Option<f64>> {
+        let (marker, active) = (
+            intervening_reading::exact_edges(marker, "marker")?,
+            intervening_reading::exact_edges(active, "active")?,
+        );
+        ::intervening_rows::separation(
+            &intervening_reading::edges_of(&marker),
+            &intervening_reading::edges_of(&active),
+        )
+        .map_err(PyKeyError::new_err)
+    }
+
+    /// What breaks a descriptor's intervening rows among `shapes`, the flat
+    /// shapes of the cell `cell`, of its markers, `(layer, rule)` pairs, and
+    /// its figures in nm, each problem in words, `named` asked of each
+    /// channel that a problem names, as the Python asked it
+    /// (`intervening_rows::unprotected`).
+    #[pyfunction]
+    #[allow(clippy::too_many_arguments)]
+    fn intervening_rows_unprotected(
+        py: Python<'_>,
+        cell: &Bound<'_, PyAny>,
+        shapes: &Bound<'_, PyAny>,
+        markers: &Bound<'_, PyAny>,
+        marker_side_nm: &Bound<'_, PyAny>,
+        reach_nm: &Bound<'_, PyAny>,
+        gap_nm: &Bound<'_, PyAny>,
+        named: &Bound<'_, PyAny>,
+    ) -> PyResult<Vec<String>> {
+        let cell = exact_text(cell, "cell")?;
+        let (read, _values) = exact_shape_values(shapes, "shapes")?;
+        let marker_pairs = listed(markers, "markers")?
+            .iter()
+            .map(|pair| {
+                if !pair.is_exact_instance_of::<PyTuple>() {
+                    return Err(PyTypeError::new_err(format!(
+                        "markers must be tuples of two strs, not {}",
+                        type_name(pair)?
+                    )));
+                }
+                let items: Vec<Bound<'_, PyAny>> = pair.try_iter()?.collect::<PyResult<_>>()?;
+                let [layer, rule] = items.as_slice() else {
+                    return Err(PyTypeError::new_err(format!(
+                        "markers must be tuples of two strs, not one of {} items",
+                        items.len()
+                    )));
+                };
+                Ok((
+                    exact_text(layer, "a marker's layer")?,
+                    exact_text(rule, "a marker's rule")?,
+                ))
+            })
+            .collect::<PyResult<Vec<(String, String)>>>()?;
+        let figures = ::intervening_rows::Figures {
+            markers: marker_pairs
+                .iter()
+                .map(|(layer, rule)| ::intervening_rows::MarkerLayer { layer, rule })
+                .collect(),
+            marker_side_nm: intervening_reading::exact_length(marker_side_nm, "marker_side_nm")?,
+            reach_nm: intervening_reading::exact_length(reach_nm, "reach_nm")?,
+            gap_nm: intervening_reading::exact_length(gap_nm, "gap_nm")?,
+        };
+        let shapes: Vec<::intervening_rows::Shape<'_>> = read
+            .iter()
+            .map(|r| ::intervening_rows::Shape {
+                layer: &r.layer,
+                rect: r.rect,
+                net: &r.net,
+            })
+            .collect();
+        let name = |rect: Rect| -> PyResult<String> {
+            let place = named.call1((Py::new(py, PyRect::value(py, rect)?)?,))?;
+            exact_text(&place, "a channel's place, as named names it,")
+        };
+        ::intervening_rows::unprotected(&cell, &shapes, &figures, name).map_err(|refusal| {
+            match refusal {
+                ::intervening_rows::Refusal::UnknownSide(side) => PyKeyError::new_err(side),
+                ::intervening_rows::Refusal::Edge(value) => edge_past_64_bits(value),
+                ::intervening_rows::Refusal::Named(error) => error,
+            }
+        })
+    }
+
     // connectivity's checks (`connectivity`), which connectivity.py calls,
     // take exactly what it states, as the pins' do: `Shape`s, `Pin`s and
     // its `PlacedPin`s, each refused otherwise with a TypeError that names

@@ -100,16 +100,23 @@ through `Cell.flat`) stays Python, until the port reaches what it reads. Then
 the forward-biased junctions' marks, guard rings and tap distances (the crate
 `latchup`), whose Python sorted sets of rectangles by their lower left corners,
 so that it orders the rectangles tied there as CPython's set iterated them, by
-the set's table copied (rows/text.rs's `set_order`, of any hash). Then G13's
-finishing (step 4), the room first (the crate `relaxed_room`): what stops an
-addition, with its words (`blocker`), how far a shape can stop one (`reach`),
-the drawn space between two nets (`drawn_space`) and a MIM capacitor's bottom
-plate as its decks grow it (`near_plate`, `plate_breaks`), which the passes,
-Python until each moves, call through `_core`, on a `Room` read once and on
-`_Near`, the crate's index, which keeps the Python shapes that it is given and
-gives them back, so that a pass that keys them by identity reads the same; the
-small helpers that the passes share with the crate stay Python with them, until
-the last moves. Then the width pass (the crate `relaxed_widths`: `widen_lines`,
+the set's table copied (rows/text.rs's `set_order`, of any hash). Then the
+intervening rows (the crate `intervening_rows`), of the cell's flat shapes and
+the descriptor's figures, which the Python reads from its message as it did, its
+regions, boundaries, separations and words the Python's to the bit: a boundary's
+midpoints Python's floats, compared with ints exactly, a separation CPython's
+`math.hypot` (the crate `python_hypot`, which the gradients share), and `named`,
+the caller's callable, asked of each channel that a problem names, when the
+Python asked it, and held to give exactly a str. Then G13's finishing (step 4),
+the room first (the crate `relaxed_room`): what stops an addition, with its
+words (`blocker`), how far a shape can stop one (`reach`), the drawn space
+between two nets (`drawn_space`) and a MIM capacitor's bottom plate as its decks
+grow it (`near_plate`, `plate_breaks`), which the passes, Python until each
+moves, call through `_core`, on a `Room` read once and on `_Near`, the crate's
+index, which keeps the Python shapes that it is given and gives them back, so
+that a pass that keys them by identity reads the same; the small helpers that
+the passes share with the crate stay Python with them, until the last moves.
+Then the width pass (the crate `relaxed_widths`: `widen_lines`,
 `full_width_room`, `room_findings`), whose lines are the crate `joined`'s
 `Shape`, which compares, hashes and orders as Python's `Shape` and `_shape_key`
 do, the copy that mirrored_test.py holds, so that the pass adds no copy of

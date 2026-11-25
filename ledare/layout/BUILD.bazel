@@ -527,6 +527,25 @@ rust_test(
     deps = ["@rules_rust//rust/runfiles"],
 )
 
+# A vector's length as CPython's `math.hypot` computes it (python_hypot.rs):
+# a crate of its own, so that only the checks that compute one link it, the
+# intervening rows' and the spec's gradients, and no program that doesn't
+# reruns when it changes.
+rust_library(
+    name = "python_hypot_rust",
+    srcs = ["python_hypot.rs"],
+    crate_name = "python_hypot",
+)
+
+rust_test(
+    name = "python_hypot_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":python_hypot_rust",
+)
+
 # Python's own formats and divisions, as Ledare's Rust writes the words
 # and computes the floats that its Python did, the layout's and the spec
 # framework's: the crate `python_format`, with Python's `repr` of a float
@@ -1043,6 +1062,7 @@ pyo3_module(
         "//ledare/layout/devices:turned_rust",
         "//ledare/layout/finish:connectivity_rust",
         "//ledare/layout/finish:fill_exclusion_rust",
+        "//ledare/layout/finish:intervening_rows_rust",
         "//ledare/layout/finish:latchup_rust",
         "//ledare/layout/finish:pinning_rust",
         "//ledare/layout/finish:placed_gates_rust",
@@ -2192,6 +2212,7 @@ py_library(
     srcs = ["intervening_rows.py"],
     deps = [
         ":cells",
+        ":core_extension",
         "//ledare/pdk:pdk_py_pb2",
     ],
 )
