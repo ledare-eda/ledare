@@ -11,7 +11,7 @@ from __future__ import annotations
 import itertools
 import unittest
 from collections.abc import Callable, Collection, Sequence
-from typing import Any
+from typing import Any, cast
 
 from ledare.layout import connectivity, relaxed_rules, spacing
 from ledare.layout.cell import Cell, G13Line, Pin, Shape
@@ -2525,6 +2525,234 @@ class PiecesTest(unittest.TestCase):
         self.assertIs(piece(d), b)
         self.assertIs(piece(a), b)
         self.assertIs(piece(alias), alias)
+
+
+class Unprintable:
+    """A value whose repr raises, as a refusal must not call it."""
+
+    def __repr__(self) -> str:
+        raise RuntimeError("no repr")
+
+
+class _Nameless(type):
+    """A metaclass that raises on its classes' `__name__`, which a refusal
+    must not read through it."""
+
+    @property
+    def __name__(cls) -> str:
+        raise RuntimeError("no name")
+
+
+class Odd(metaclass=_Nameless):
+    """A value whose class's metaclass raises on `__name__`."""
+
+
+class Indexed:
+    """An int-like value whose `__index__` a refusal must not call: it
+    counts its calls."""
+
+    def __init__(self) -> None:
+        self.calls = 0
+
+    def __index__(self) -> int:
+        self.calls += 1
+        return 7
+
+
+class ExactTypesTest(unittest.TestCase):
+    """The room takes exactly what `Room` states, and `drawn_space` and
+    `_Near` exactly what they state, each refused otherwise with a
+    TypeError that names its type and calls nothing of it, names that are
+    valid Unicode text and lengths of 64 bits (the crate `relaxed_room`,
+    through `_core`)."""
+
+    def test_each_value_of_another_type_is_refused(self) -> None:
+        box = Rect(0, 0, 1000, 1000)
+        odd: Any = Unprintable()
+
+        def room(**fields: Any) -> Room:
+            return Room(GF, box, **fields)
+
+        refused: list[tuple[type[Exception], str, Callable[[], object]]] = [
+            (TypeError, "tech must be a Tech, not Unprintable", lambda: Room(odd, box)),
+            (TypeError, "box must be a Rect, not Unprintable", lambda: Room(GF, odd)),
+            (
+                TypeError,
+                "pins must be a list or a tuple, not Unprintable",
+                lambda: room(pins=odd),
+            ),
+            (TypeError, "pins must be Pins, not Unprintable", lambda: room(pins=[odd])),
+            (
+                TypeError,
+                "abutting must be a frozenset, a set, a list or a tuple of strs, "
+                "not Unprintable",
+                lambda: room(abutting=odd),
+            ),
+            (
+                TypeError,
+                "an abutting side must be a str, not Unprintable",
+                lambda: room(abutting=(odd,)),
+            ),
+            (
+                TypeError,
+                "allowed must be a dict of str to Shapes, not Unprintable",
+                lambda: room(allowed=odd),
+            ),
+            (
+                TypeError,
+                "allowed's side must be a str, not Unprintable",
+                lambda: room(allowed={odd: []}),
+            ),
+            (
+                TypeError,
+                "allowed's shapes must be Shapes, not Unprintable",
+                lambda: room(allowed={"left": [odd]}),
+            ),
+            (
+                TypeError,
+                "separations must be a dict of tuples of strs to ints, not Unprintable",
+                lambda: room(separations=odd),
+            ),
+            (
+                TypeError,
+                "separations' keys must be tuples of two nets and a layer, not "
+                "Unprintable",
+                lambda: room(separations={odd: 1}),
+            ),
+            (
+                TypeError,
+                "a separation's layer must be a str, not Unprintable",
+                lambda: room(separations={("a", "b", odd): 1}),
+            ),
+            (
+                TypeError,
+                "a separation must be an int, not Unprintable",
+                lambda: room(separations={("a", "b", "m2"): odd}),
+            ),
+            (
+                TypeError,
+                "keep_off must be KeepOffs, not Unprintable",
+                lambda: room(keep_off=[odd]),
+            ),
+            (
+                TypeError,
+                "a KeepOff's rect must be a Rect, not Unprintable",
+                lambda: room(keep_off=[KeepOff(odd)]),
+            ),
+            (
+                TypeError,
+                "a KeepOff's nets must be a frozenset of strs, not Unprintable",
+                lambda: room(keep_off=[KeepOff(box, odd)]),
+            ),
+            (
+                TypeError,
+                "capacitor_bases' keys must be tuples of a layer and a Rect, not "
+                "Unprintable",
+                lambda: room(capacitor_bases={odd: 1}),
+            ),
+            (
+                TypeError,
+                "a capacitor base's rectangle must be a Rect, not Unprintable",
+                lambda: room(capacitor_bases={("m4", odd): 1}),
+            ),
+            (
+                TypeError,
+                "least_spaces must be LeastSpacess, not Unprintable",
+                lambda: room(least_spaces=[odd]),
+            ),
+            (
+                TypeError,
+                "a statement's nets must be a tuple of strs, not Unprintable",
+                lambda: room(least_spaces=[LeastSpaces(odd, (), "why")]),
+            ),
+            (
+                TypeError,
+                "deck_plates must be DeckPlates, not Unprintable",
+                lambda: room(deck_plates=[odd]),
+            ),
+            (
+                TypeError,
+                "a plate's space must be an int, not Unprintable",
+                lambda: room(deck_plates=[spacing.DeckPlate("m4", odd, ())]),
+            ),
+            (
+                TypeError,
+                "a DeckPlate's parts must be tuples of a part and its reach, not "
+                "Unprintable",
+                lambda: room(deck_plates=[spacing.DeckPlate("m4", 1200, (odd,))]),
+            ),
+            (
+                TypeError,
+                "plate_metal must be Shapes, not Unprintable",
+                lambda: room(plate_metal=[odd]),
+            ),
+            (
+                TypeError,
+                "layer must be a str, not Unprintable",
+                lambda: relaxed_rules.drawn_space(room(), odd, "a", "b"),
+            ),
+            (
+                TypeError,
+                "_Near's shapes must be Shapes, not Unprintable",
+                lambda: relaxed_rules._Near([odd]),
+            ),
+            (
+                UnicodeEncodeError,
+                "surrogates not allowed",
+                lambda: relaxed_rules.drawn_space(room(), "m2", "\ud800", "b"),
+            ),
+            (
+                OverflowError,
+                "a separation is 18446744073709551616, past the 64 bits of a length "
+                "in nm",
+                lambda: room(separations={("a", "b", "m2"): 2**64}),
+            ),
+        ]
+        for error, words, call in refused:
+            with self.subTest(words=words):
+                with self.assertRaises(error) as raised:
+                    call()
+                self.assertIn(words, str(raised.exception))
+
+    def test_a_refusal_names_a_type_by_its_own_name(self) -> None:
+        """The type's own name, which its metaclass doesn't answer for."""
+        with self.assertRaises(TypeError) as raised:
+            Room(cast(Any, Odd()), Rect(0, 0, 1000, 1000))
+        self.assertEqual(str(raised.exception), "tech must be a Tech, not Odd")
+
+    def test_an_int_is_an_int_whose_index_is_never_called(self) -> None:
+        """The reach and the clearances take exactly an int: one that
+        converts by `__index__` is refused before anything calls it."""
+        box = Rect(0, 0, 1000, 1000)
+        room = Room(GF, box)
+        line = Shape("m2", Rect(100, 100, 380, 900), "a")
+        index = Indexed()
+        odd: Any = index
+        for words, call in (
+            (
+                "clearance must be an int, not Indexed",
+                lambda: relaxed_rules._reach(room, "m2", odd),
+            ),
+            (
+                "reach must be an int, not Indexed",
+                lambda: relaxed_rules._Near().indices(("m2",), box, odd),
+            ),
+            (
+                "reach must be an int, not Indexed",
+                lambda: relaxed_rules._Near().near(("m2",), box, odd),
+            ),
+            (
+                "clearance must be an int, not Indexed",
+                lambda: relaxed_rules._blocker(
+                    room, line, (box,), relaxed_rules._Near(), odd
+                ),
+            ),
+        ):
+            with self.subTest(words=words):
+                with self.assertRaises(TypeError) as raised:
+                    call()
+                self.assertIn(words, str(raised.exception))
+        self.assertEqual(index.calls, 0)
 
 
 if __name__ == "__main__":

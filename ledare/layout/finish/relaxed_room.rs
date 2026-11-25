@@ -1,0 +1,922 @@
+//! The room that G13's finishing adds metal in (relaxed_rules.py's `Room`):
+//! what stops an addition beside a line or a cut (`blocker`), with its
+//! words, the shapes near it by a grid of squares (`Near`), how far one can
+//! stop it (`reach`), the space that the layout draws two nets apart at
+//! (`drawn_space`), and a MIM capacitor's bottom plate as its decks grow it,
+//! which every addition of its layer keeps its space from (`near_plate`,
+//! `plate_breaks`). relaxed_rules.py calls these through
+//! ledare.layout._core for its passes, which are Python still
+//! (proposals/layout_in_rust.md, step 4; decisions/layout_library.md, "A
+//! finished cell draws G13's wider metal lines ...").
+//!
+//! Each answer is relaxed_rules.py's on the same data, its words and its
+//! order: of several stops, the first by net, then layer, then the check
+//! that it fails, as Python's `min` of those tuples gives it. Lengths are
+//! Python's ints where they pass 64 bits: squares and spans are exact, and
+//! a rectangle or an argument past 64 bits is the error that Python's
+//! `Rect` or the rules raised there (`Failure`).
+
+use std::collections::{BTreeSet, HashMap};
+
+use geometry::{Empty, Rect, Side};
+use statements::Relaxation;
+use tech::{Error, LeastRows, Tech};
+
+/// Why G13 adds no metal within a MIM capacitor's space of the
+/// capacitor's bottom plate as its decks grow it (`near_plate`).
+pub const PLATE_SPACE: &str = "the MIM plate's space";
+
+/// The side of a grid square that `Near` files shapes by.
+const BIN: i64 = 2000;
+
+/// An answer that Python's would have raised instead.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Failure {
+    /// A rule's error, as tech.py raised it.
+    Tech(Error),
+    /// A rectangle that Python's `Rect` refused as empty.
+    Empty(Empty),
+    /// A rectangle with an edge past 64 bits, which Python's `Rect`
+    /// refused.
+    Past64Bits,
+    /// An int past 64 bits given to a rule that takes 64 bits, which the
+    /// extension refused as it converted it.
+    TooLarge,
+}
+
+impl From<Error> for Failure {
+    fn from(error: Error) -> Failure {
+        Failure::Tech(error)
+    }
+}
+
+impl From<Empty> for Failure {
+    fn from(empty: Empty) -> Failure {
+        Failure::Empty(empty)
+    }
+}
+
+/// A shape that the room reads: its layer, rectangle and net.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Metal<'a> {
+    pub layer: &'a str,
+    pub rect: Rect,
+    pub net: &'a str,
+}
+
+/// A shape that the room keeps: its layer, rectangle and net.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Kept {
+    pub layer: String,
+    pub rect: Rect,
+    pub net: String,
+}
+
+impl Kept {
+    pub fn metal(&self) -> Metal<'_> {
+        Metal {
+            layer: &self.layer,
+            rect: self.rect,
+            net: &self.net,
+        }
+    }
+}
+
+/// A gate that G13's added metal keeps off, but for the metal of `nets`
+/// (relaxed_rules.py's `KeepOff`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KeepOff {
+    pub rect: Rect,
+    pub nets: Vec<String>,
+}
+
+/// A MIM capacitor's bottom plate as its decks grow it (spacing.py's
+/// `DeckPlate`): its layer, the capacitor's space, and its parts, each a
+/// rectangle of the plate's metal within a reach, with that reach.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Plate {
+    pub layer: String,
+    pub space: i64,
+    pub parts: Vec<(Rect, Rect)>,
+}
+
+impl Plate {
+    /// Its reaches, each once, in the order of its parts, as Python's
+    /// `dict.fromkeys` gives them.
+    fn reaches(&self) -> Vec<Rect> {
+        let mut found: Vec<Rect> = Vec::new();
+        for (_, reach) in &self.parts {
+            if !found.contains(reach) {
+                found.push(*reach);
+            }
+        }
+        found
+    }
+}
+
+/// What G13's added metal keeps clear of besides the shapes near it
+/// (relaxed_rules.py's `Room`): the cell's box, the layout's own option of
+/// the rows' figures kept at the least (`least`, the rules' `least_rows`),
+/// its pins, the sides where it abuts its neighbours with the shapes that
+/// may meet them there, the distances that spacing statements keep between
+/// pairs of nets on a layer, the gates that it keeps off, the larger
+/// spaces that capacitors' bottom plates keep, the `least_spaces`
+/// statements (`Relaxation`s, the crate `statements`' copy, whose `covers`
+/// reads them), and the MIM capacitors' bottom plates as their decks grow
+/// them with the metal on and near them.
+#[derive(Clone, Debug)]
+pub struct Room {
+    pub bbox: Rect,
+    pub least: LeastRows,
+    pub pins: Vec<Kept>,
+    pub abutting: Vec<Side>,
+    pub allowed: Vec<(Side, Vec<Kept>)>,
+    pub separations: Vec<((String, String, String), i64)>,
+    pub keep_off: Vec<KeepOff>,
+    pub capacitor_bases: Vec<((String, Rect), i64)>,
+    pub least_spaces: Vec<Relaxation>,
+    pub deck_plates: Vec<Plate>,
+    pub plate_metal: Vec<Kept>,
+}
+
+impl Room {
+    /// A capacitor's bottom plate's space for the shape of `layer` at
+    /// `rect`, 0 where it isn't one (Python's `dict.get` with 0).
+    fn base(&self, layer: &str, rect: &Rect) -> i64 {
+        self.capacitor_bases
+            .iter()
+            .find(|((l, r), _)| l == layer && r == rect)
+            .map_or(0, |(_, space)| *space)
+    }
+
+    /// The distance that a spacing statement keeps between nets `a` and
+    /// `b`, sorted, on `layer`, 0 where none does.
+    fn separation(&self, a: &str, b: &str, layer: &str) -> i64 {
+        self.separations
+            .iter()
+            .find(|((x, y, l), _)| x == a && y == b && l == layer)
+            .map_or(0, |(_, nm)| *nm)
+    }
+}
+
+/// Shapes by layer and by the squares of a grid that they overlap, so that
+/// a query reads only the shapes near a rectangle, in the order in which
+/// they were added (relaxed_rules.py's `_Near`).
+#[derive(Clone, Debug, Default)]
+pub struct Near {
+    shapes: Vec<Kept>,
+    layers: HashMap<String, usize>,
+    bins: HashMap<(usize, i64, i64), Vec<usize>>,
+}
+
+/// The square of the grid that `value` falls in, rounded down, as Python's
+/// `//` rounds.
+fn square(value: i128) -> i64 {
+    // Within 64 bits: a coordinate's square, by a side of 2000, is far
+    // within them, and a reach past them is no layout's.
+    value.div_euclid(i128::from(BIN)) as i64
+}
+
+impl Near {
+    pub fn new() -> Near {
+        Near::default()
+    }
+
+    /// The shapes, in the order of adding.
+    pub fn shapes(&self) -> &[Kept] {
+        &self.shapes
+    }
+
+    pub fn add(&mut self, shape: Kept) {
+        let index = self.shapes.len();
+        let count = self.layers.len();
+        let layer = *self.layers.entry(shape.layer.clone()).or_insert(count);
+        let r = shape.rect;
+        for i in square(i128::from(r.x0))..=square(i128::from(r.x1)) {
+            for j in square(i128::from(r.y0))..=square(i128::from(r.y1)) {
+                self.bins.entry((layer, i, j)).or_default().push(index);
+            }
+        }
+        self.shapes.push(shape);
+    }
+
+    /// The indices of the shapes on `layers` that may stand within `reach`
+    /// of `rect`, in the order of adding.
+    pub fn indices(&self, layers: &[&str], rect: &Rect, reach: i64) -> Vec<usize> {
+        let mut found: Vec<usize> = Vec::new();
+        let reach = i128::from(reach);
+        for layer in layers {
+            let Some(&layer) = self.layers.get(*layer) else {
+                continue;
+            };
+            for i in square(i128::from(rect.x0) - reach)..=square(i128::from(rect.x1) + reach) {
+                for j in square(i128::from(rect.y0) - reach)..=square(i128::from(rect.y1) + reach) {
+                    if let Some(indices) = self.bins.get(&(layer, i, j)) {
+                        found.extend(indices);
+                    }
+                }
+            }
+        }
+        found.sort_unstable();
+        found.dedup();
+        found
+    }
+
+    /// The shapes on `layers` that may stand within `reach` of `rect`.
+    pub fn near(&self, layers: &[&str], rect: &Rect, reach: i64) -> Vec<&Kept> {
+        self.indices(layers, rect, reach)
+            .into_iter()
+            .map(|i| &self.shapes[i])
+            .collect()
+    }
+}
+
+/// How far apart `a` and `b` stand along x and along y, 0 along an axis
+/// where they overlap or touch.
+fn offsets(a: &Rect, b: &Rect) -> (u128, u128) {
+    let gap = |low: i64, high: i64| -> u128 {
+        let found = i128::from(high) - i128::from(low);
+        if found > 0 { found.unsigned_abs() } else { 0 }
+    };
+    (
+        gap(a.x1, b.x0).max(gap(b.x1, a.x0)),
+        gap(a.y1, b.y0).max(gap(b.y1, a.y0)),
+    )
+}
+
+/// Whether the square of the distance (`dx`, `dy`) is less than that of
+/// `distance`, exactly, as Python's ints compare them.
+fn nearer(dx: u128, dy: u128, distance: i64) -> bool {
+    let limit = u128::from(distance.unsigned_abs()).pow(2);
+    match dx
+        .checked_mul(dx)
+        .and_then(|x| dy.checked_mul(dy).and_then(|y| x.checked_add(y)))
+    {
+        Some(square) => square < limit,
+        // Past 128 bits, past any square of 64 bits.
+        None => false,
+    }
+}
+
+/// Whether `a` and `b` stand nearer than `distance`, measured from edge to
+/// edge and from corner to corner (Euclidean), as DRC measures a space
+/// (relaxed_rules.py's `_closer`).
+fn closer(a: &Rect, b: &Rect, distance: i64) -> bool {
+    let (dx, dy) = offsets(a, b);
+    nearer(dx, dy, distance)
+}
+
+/// How far apart `a` and `b` stand along x or along y, whichever is more,
+/// as a spacing statement's check measures it (`_apart`).
+fn apart(a: &Rect, b: &Rect) -> u128 {
+    let (dx, dy) = offsets(a, b);
+    dx.max(dy)
+}
+
+/// Whether `a` and `b` stand apart, neither overlapping nor touching
+/// (`_apart_at_all`).
+fn apart_at_all(a: &Rect, b: &Rect) -> bool {
+    offsets(a, b) != (0, 0)
+}
+
+/// An added overlap whose diagonal is narrower than both metals
+/// (`_narrow_corner`).
+fn narrow_corner(a: &Rect, b: &Rect) -> bool {
+    let width = i128::from(a.x1.min(b.x1)) - i128::from(a.x0.max(b.x0));
+    let height = i128::from(a.y1.min(b.y1)) - i128::from(a.y0.max(b.y0));
+    if width <= 0 || height <= 0 {
+        return false;
+    }
+    let (aw, ah) = a.spans();
+    let (bw, bh) = b.spans();
+    if width >= aw.min(bw) || height >= ah.min(bh) {
+        return false;
+    }
+    let least = aw.min(ah).min(bw).min(bh).unsigned_abs();
+    let (width, height) = (width.unsigned_abs(), height.unsigned_abs());
+    // Each below the least, at most 2^64 - 1, so each square is within 128
+    // bits; their sum past them is past the least's square.
+    (width * width)
+        .checked_add(height * height)
+        .is_some_and(|sum| sum < least * least)
+}
+
+/// The rectangle `(x0, y0, x1, y1)`, as Python's `Rect` makes it.
+fn rect(x0: i128, y0: i128, x1: i128, y1: i128) -> Result<Rect, Failure> {
+    let edge = |value: i128| i64::try_from(value).map_err(|_| Failure::Past64Bits);
+    Ok(Rect::checked(edge(x0)?, edge(y0)?, edge(x1)?, edge(y1)?)?)
+}
+
+/// `rect` grown by `by` on every side, as Python's `Rect.grown` grows it.
+fn grown(rect: &Rect, by: i64) -> Result<Rect, Failure> {
+    Ok(rect.checked_grown(by, by).ok_or(Failure::Past64Bits)??)
+}
+
+/// An int, past 64 bits where it is, as an argument that the rules take
+/// in 64 bits.
+fn argument(value: i128) -> Result<i64, Failure> {
+    i64::try_from(value).map_err(|_| Failure::TooLarge)
+}
+
+/// How far from an addition on `layer` a shape can stop it
+/// (relaxed_rules.py's `_reach`).
+pub fn reach(tech: &Tech, room: &Room, layer: &str, clearance: i64) -> Result<i64, Failure> {
+    let space = tech.space(layer, None)?;
+    let relaxed = tech.relaxed_space(layer, None, room.least)?.unwrap_or(0);
+    let wide = tech.layer(layer)?.wide_space_nm;
+    let separation = room
+        .separations
+        .iter()
+        .map(|(_, nm)| *nm)
+        .max()
+        .unwrap_or(0);
+    let base = room
+        .capacitor_bases
+        .iter()
+        .map(|(_, nm)| *nm)
+        .max()
+        .unwrap_or(0);
+    Ok(clearance
+        .max(space)
+        .max(relaxed)
+        .max(wide)
+        .max(separation)
+        .max(base))
+}
+
+/// The space at which the layout draws nets `a`'s and `b`'s metal apart on
+/// `layer`: the rules' relaxed space between two nets, but the least where
+/// a `least_spaces` statement covers the pair, on a PDK without the figure,
+/// or for one net (relaxed_rules.py's `drawn_space`).
+pub fn drawn_space(
+    tech: &Tech,
+    room: &Room,
+    layer: &str,
+    a: &str,
+    b: &str,
+) -> Result<i64, Failure> {
+    let relaxed = tech.relaxed_space(layer, None, room.least)?;
+    match relaxed {
+        Some(relaxed)
+            if a != b
+                && !a.is_empty()
+                && !b.is_empty()
+                && !room.least_spaces.iter().any(|s| s.covers(a, b, layer)) =>
+        {
+            Ok(relaxed)
+        }
+        _ => Ok(tech.space(layer, None)?),
+    }
+}
+
+/// The cuts that land on `layer` or stand on it (relaxed_rules.py's
+/// `_cut_layers`), in the rules' order.
+fn cut_layers<'t>(tech: &'t Tech, layer: &str) -> Vec<&'t str> {
+    tech.pdk()
+        .layout
+        .cuts
+        .iter()
+        .filter(|cut| cut.below.iter().any(|b| b == layer) || cut.above == layer)
+        .map(|cut| cut.name.as_str())
+        .collect()
+}
+
+/// `rect`'s extent along an edge on `side` (abutment.py's `_along`).
+fn along(rect: &Rect, side: Side) -> (i64, i64) {
+    match side {
+        Side::Top | Side::Bottom => (rect.x0, rect.x1),
+        Side::Left | Side::Right => (rect.y0, rect.y1),
+    }
+}
+
+/// Whether `shape` comes closer to a side where the cell abuts its
+/// neighbours than its margin, but for a shape that an allowed shape of
+/// its layer and net that reaches that side lets reach it: abutment.py's
+/// `crowded` of the one shape, whose answer G13 reads as true or false.
+fn crowded(tech: &Tech, room: &Room, shape: Metal<'_>) -> Result<bool, Failure> {
+    let kept = margins::margins(
+        tech,
+        &[spacing::Shape {
+            layer: shape.layer,
+            rect: shape.rect,
+            net: shape.net,
+        }],
+        room.least,
+    )?;
+    let keep = kept[0];
+    for side in [Side::Top, Side::Bottom, Side::Left, Side::Right] {
+        if !room.abutting.contains(&side) {
+            continue;
+        }
+        let edge = room.bbox.reach(side);
+        if keep == 0 {
+            continue;
+        }
+        let distance = (i128::from(edge) - i128::from(shape.rect.reach(side))).abs();
+        if distance >= i128::from(keep) {
+            continue;
+        }
+        let (lo, hi) = along(&shape.rect, side);
+        let lets = room
+            .allowed
+            .iter()
+            .filter(|(s, _)| *s == side)
+            .flat_map(|(_, shapes)| shapes)
+            .filter(|s| s.rect.reach(side) == edge)
+            .any(|s| {
+                let (low, high) = along(&s.rect, side);
+                s.layer == shape.layer && s.net == shape.net && low <= lo && hi <= high
+            });
+        if !lets {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// What stops `strips` beside `line`, "" if nothing does (relaxed_rules.py's
+/// `_blocker`): a gate that the metal keeps off; the room's bounds; a pin
+/// of another net, the first by net; a shape near it, the first by net,
+/// then layer, then the check that it fails (`stops`); else, where the
+/// strips stand within a MIM capacitor's space of its bottom plate as its
+/// decks grow it, that (`PLATE_SPACE`), last, so that what else stops them
+/// keeps its words. A same-net shape that the addition would leave a notch
+/// or a narrow corner beside stops it unless `same_net` is false.
+pub fn blocker(
+    tech: &Tech,
+    room: &Room,
+    line: Metal<'_>,
+    strips: &[Rect],
+    near: &Near,
+    clearance: i64,
+    same_net: bool,
+) -> Result<String, Failure> {
+    if strips.is_empty() {
+        return Ok("no addition".into());
+    }
+    for gate in &room.keep_off {
+        if !gate.nets.iter().any(|n| n == line.net) && strips.iter().any(|s| s.overlaps(&gate.rect))
+        {
+            return Ok("a matched gate that this metal keeps off".into());
+        }
+    }
+    let enlarged = Rect::bounding(std::iter::once(line.rect).chain(strips.iter().copied()))
+        .expect("the line and its strips");
+    if !room.bbox.contains(&enlarged) {
+        return Ok("the cell's box".into());
+    }
+    if !room.abutting.is_empty()
+        && crowded(
+            tech,
+            room,
+            Metal {
+                layer: line.layer,
+                rect: enlarged,
+                net: line.net,
+            },
+        )?
+    {
+        return Ok("the margin at an abutting edge".into());
+    }
+    let pin = room
+        .pins
+        .iter()
+        .filter(|pin| {
+            pin.layer == line.layer
+                && pin.net != line.net
+                && strips.iter().any(|s| s.overlaps(&pin.rect))
+        })
+        .map(|pin| pin.net.as_str())
+        .min();
+    if let Some(net) = pin {
+        return Ok(format!("{net}'s pin"));
+    }
+    let (width, height) = enlarged.spans();
+    let required = clearance.max(tech.wide_space(line.layer, argument(width.min(height))?)?);
+    let mut layers = vec![line.layer];
+    layers.extend(cut_layers(tech, line.layer));
+    let distance = reach(tech, room, line.layer, clearance)?;
+    let mut found: Option<(String, String, u8, String)> = None;
+    for other in near.near(&layers, &enlarged, distance) {
+        if let Some((check, why)) = stops(
+            tech,
+            room,
+            line,
+            strips,
+            &enlarged,
+            required,
+            other.metal(),
+            same_net,
+        )? {
+            let candidate = (other.net.clone(), other.layer.clone(), check, why);
+            if found.as_ref().is_none_or(|f| candidate < *f) {
+                found = Some(candidate);
+            }
+        }
+    }
+    if let Some((_, _, _, why)) = found {
+        return Ok(why);
+    }
+    if near_plate(tech, room, line.layer, strips, near)? {
+        return Ok(PLATE_SPACE.into());
+    }
+    Ok(String::new())
+}
+
+/// Whether `other` stops `strips` beside `line` (`blocker`), with the
+/// number of the check that it fails, of those that a shape of its net and
+/// layer may fail, and its reason; None if it doesn't (relaxed_rules.py's
+/// `_stops`).
+#[allow(clippy::too_many_arguments)]
+fn stops(
+    tech: &Tech,
+    room: &Room,
+    line: Metal<'_>,
+    strips: &[Rect],
+    enlarged: &Rect,
+    required: i64,
+    other: Metal<'_>,
+    same_net: bool,
+) -> Result<Option<(u8, String)>, Failure> {
+    if other.layer != line.layer {
+        if other.net != line.net && strips.iter().any(|s| s.overlaps(&other.rect)) {
+            return Ok(Some((0, format!("{}'s {}", other.net, other.layer))));
+        }
+        return Ok(None);
+    }
+    if other.net == line.net {
+        if !same_net {
+            return Ok(None);
+        }
+        if narrow_corner(enlarged, &other.rect) && !narrow_corner(&line.rect, &other.rect) {
+            return Ok(Some((
+                0,
+                format!("a narrow corner with more of {}", line.net),
+            )));
+        }
+        // Two pieces of one net that stand apart still keep the layer's
+        // space, a notch where they join elsewhere, until the gap between
+        // them is filled.
+        let same_space = tech
+            .space(line.layer, None)?
+            .max(room.base(line.layer, &line.rect))
+            .max(room.base(other.layer, &other.rect));
+        if apart_at_all(&line.rect, &other.rect) && closer(enlarged, &other.rect, same_space) {
+            return Ok(Some((1, format!("a notch in {}", line.net))));
+        }
+        return Ok(None);
+    }
+    let drawn = drawn_space(tech, room, line.layer, line.net, other.net)?;
+    let (width, height) = other.rect.spans();
+    let wide = tech.wide_space(other.layer, argument(width.min(height))?)?;
+    let needed = required
+        .max(drawn)
+        .max(wide)
+        .max(room.base(line.layer, &line.rect))
+        .max(room.base(other.layer, &other.rect));
+    if closer(enlarged, &other.rect, needed) {
+        return Ok(Some((0, format!("{}'s {}", other.net, other.layer))));
+    }
+    let (a, b) = if line.net <= other.net {
+        (line.net, other.net)
+    } else {
+        (other.net, line.net)
+    };
+    // A separation below 0, which no statement gives, no distance is under,
+    // as Python compares them.
+    let separation = room.separation(a, b, line.layer);
+    if separation > 0 && apart(enlarged, &other.rect) < u128::from(separation.unsigned_abs()) {
+        return Ok(Some((1, format!("the spacing stated between {a} and {b}"))));
+    }
+    Ok(None)
+}
+
+/// The part of `rect` within `reach`, which it overlaps (`_within`).
+fn within(rect: &Rect, reach: &Rect) -> Rect {
+    Rect::new(
+        rect.x0.max(reach.x0),
+        rect.y0.max(reach.y0),
+        rect.x1.min(reach.x1),
+        rect.y1.min(reach.y1),
+    )
+}
+
+/// The parts of `rect` outside `reach`, as rectangles: `rect` itself where
+/// it doesn't overlap the reach (`_outside`).
+fn outside(rect: &Rect, reach: &Rect) -> Vec<Rect> {
+    if !rect.overlaps(reach) {
+        return vec![*rect];
+    }
+    let mut found = Vec::new();
+    if rect.x0 < reach.x0 {
+        found.push(Rect::new(rect.x0, rect.y0, reach.x0, rect.y1));
+    }
+    if reach.x1 < rect.x1 {
+        found.push(Rect::new(reach.x1, rect.y0, rect.x1, rect.y1));
+    }
+    let (x0, x1) = (rect.x0.max(reach.x0), rect.x1.min(reach.x1));
+    if rect.y0 < reach.y0 {
+        found.push(Rect::new(x0, rect.y0, x1, reach.y0));
+    }
+    if reach.y1 < rect.y1 {
+        found.push(Rect::new(x0, reach.y1, x1, rect.y1));
+    }
+    found
+}
+
+/// Whether the gap between `piece`, metal out of a bottom plate as its
+/// decks grow it, and `region`, a region of the plate, which stand apart,
+/// is all metal (`metal`), so that the two are of one piece of it
+/// (relaxed_rules.py's `_gap_filled`): the gap spans the two's distance
+/// along each axis where they stand apart and their common span along it
+/// where they don't, a grid step either side of a line where they only
+/// meet on one.
+fn gap_filled(piece: &Rect, region: &Rect, metal: &[Rect], grid: i64) -> Result<bool, Failure> {
+    let span = |a0: i64, a1: i64, b0: i64, b1: i64| -> (i128, i128) {
+        let (low, high) = if a1 <= b0 {
+            (a1, b0)
+        } else if b1 <= a0 {
+            (b1, a0)
+        } else {
+            (a0.max(b0), a1.min(b1))
+        };
+        let (low, high) = (i128::from(low), i128::from(high));
+        if low == high {
+            (low - i128::from(grid), high + i128::from(grid))
+        } else {
+            (low, high)
+        }
+    };
+    let x = span(piece.x0, piece.x1, region.x0, region.x1);
+    let y = span(piece.y0, piece.y1, region.y0, region.y1);
+    let gap = rect(x.0, y.0, x.1, y.1)?;
+    geometry::covered(&gap, metal.iter().map(|r| Ok::<Rect, Failure>(*r)))
+}
+
+/// A region of a bottom plate as its decks grow it, with the additions
+/// that it owes its place in the plate to (relaxed_rules.py's `_Region`).
+type Region = (Rect, BTreeSet<usize>);
+
+/// The plate within `reach` as `pool` grows it from `parts`, the parts of
+/// a bottom plate there (relaxed_rules.py's `_grow`): each item is metal of
+/// the plate's layer and the addition that it is, None for metal drawn
+/// before, and `place` gives an addition's layer and rectangle. Each item
+/// within the reach that touches the plate, transitively, is a region of
+/// it, owing the fewest additions on any path from the plate to it, the
+/// item's own among them where it is one: the least fixed point, in which a
+/// set shrinks while any path gives a smaller one. Two sets as small are
+/// told apart by their additions' layers and rectangles, never by their
+/// places in `pool`, and of two that tie the first found stays, as
+/// Python's `min` keeps the first.
+fn grow<'p>(
+    reach: &Rect,
+    parts: &[Rect],
+    pool: &[(Rect, Option<usize>)],
+    place: impl Fn(usize) -> (&'p str, Rect),
+) -> (Vec<Region>, Vec<bool>) {
+    type Rank<'p> = (usize, Vec<(&'p str, i64, i64, i64, i64)>);
+    let rank = |owed: &BTreeSet<usize>| -> Rank<'p> {
+        let mut places: Vec<(&str, i64, i64, i64, i64)> = owed
+            .iter()
+            .map(|&i| {
+                let (layer, r) = place(i);
+                (layer, r.x0, r.y0, r.x1, r.y1)
+            })
+            .collect();
+        places.sort();
+        (owed.len(), places)
+    };
+    let inside: Vec<Option<Rect>> = pool
+        .iter()
+        .map(|(r, _)| r.overlaps(reach).then(|| within(r, reach)))
+        .collect();
+    let on_plate: Vec<bool> = inside
+        .iter()
+        .map(|cell| {
+            cell.as_ref()
+                .is_some_and(|c| parts.iter().any(|part| c.touches(part)))
+        })
+        .collect();
+    let mut beside: Vec<Vec<usize>> = vec![Vec::new(); pool.len()];
+    for (i, cell) in inside.iter().enumerate() {
+        let Some(cell) = cell else {
+            continue;
+        };
+        for (j, other) in inside.iter().enumerate().skip(i + 1) {
+            if other.as_ref().is_some_and(|o| cell.touches(o)) {
+                beside[i].push(j);
+                beside[j].push(i);
+            }
+        }
+    }
+    let mut owed: Vec<Option<BTreeSet<usize>>> = vec![None; pool.len()];
+    let mut changed = true;
+    while changed {
+        changed = false;
+        for (i, (_, owner)) in pool.iter().enumerate() {
+            if inside[i].is_none() {
+                continue;
+            }
+            let mut paths: Vec<BTreeSet<usize>> = Vec::new();
+            if on_plate[i] {
+                paths.push(BTreeSet::new());
+            }
+            paths.extend(beside[i].iter().filter_map(|&j| owed[j].clone()));
+            let mut best: Option<(Rank<'p>, BTreeSet<usize>)> = None;
+            for path in paths {
+                let ranked = rank(&path);
+                if best.as_ref().is_none_or(|(b, _)| ranked < *b) {
+                    best = Some((ranked, path));
+                }
+            }
+            let Some((_, mut best)) = best else {
+                continue;
+            };
+            if let Some(owner) = owner {
+                best.insert(*owner);
+            }
+            let better = match &owed[i] {
+                None => true,
+                Some(known) => rank(&best) < rank(known),
+            };
+            if better {
+                owed[i] = Some(best);
+                changed = true;
+            }
+        }
+    }
+    let mut regions: Vec<Region> = parts.iter().map(|part| (*part, BTreeSet::new())).collect();
+    for (cell, o) in inside.iter().zip(&owed) {
+        if let (Some(cell), Some(o)) = (cell, o) {
+            regions.push((*cell, o.clone()));
+        }
+    }
+    let grows = owed.iter().map(Option::is_some).collect();
+    (regions, grows)
+}
+
+/// The additions that each pair of a piece of other metal and a region of
+/// the plate within `reach` (`grow`) that breaks the capacitor's `space`
+/// owes itself to, given to `visit` in Python's order until it returns
+/// true (relaxed_rules.py's `_plate_pairs`): the piece's addition, the rest
+/// of an item out of the plate, the whole item where none of it is plate,
+/// and what the region owes. A pair that owes nothing is the geometry's
+/// before G13; a piece that touches the region, or whose gap to it is all
+/// metal (`gap_filled`), breaks nothing. Whether `visit` stopped it.
+fn plate_pairs(
+    reach: &Rect,
+    space: i64,
+    grid: i64,
+    pool: &[(Rect, Option<usize>)],
+    regions: &[Region],
+    grown: &[bool],
+    mut visit: impl FnMut(BTreeSet<usize>) -> bool,
+) -> Result<bool, Failure> {
+    let metal: Vec<Rect> = pool.iter().map(|(r, _)| *r).collect();
+    for ((r, owner), plate) in pool.iter().zip(grown) {
+        let pieces = if *plate { outside(r, reach) } else { vec![*r] };
+        for piece in pieces {
+            for (region, owed) in regions {
+                let mut involved = owed.clone();
+                if let Some(owner) = owner {
+                    involved.insert(*owner);
+                }
+                if involved.is_empty() {
+                    continue;
+                }
+                let (dx, dy) = offsets(&piece, region);
+                if (dx, dy) == (0, 0) || !nearer(dx, dy, space) {
+                    continue;
+                }
+                if !gap_filled(&piece, region, &metal, grid)? && visit(involved) {
+                    return Ok(true);
+                }
+            }
+        }
+    }
+    Ok(false)
+}
+
+/// Whether `rects`, metal that G13 would add on `layer`, would stand nearer
+/// a MIM capacitor's bottom plate as its decks grow it than the capacitor's
+/// space, or would grow the plate nearer metal already drawn (`near`),
+/// whatever its net (relaxed_rules.py's `_near_plate`): within each reach,
+/// the plate is its parts and the metal within the reach that touches
+/// them, transitively, of `rects` and of `near` and of the metal drawn
+/// before (`Room::plate_metal`).
+pub fn near_plate(
+    tech: &Tech,
+    room: &Room,
+    layer: &str,
+    rects: &[Rect],
+    near: &Near,
+) -> Result<bool, Failure> {
+    for plate in &room.deck_plates {
+        if plate.layer != layer {
+            continue;
+        }
+        let space = plate.space;
+        for reach in plate.reaches() {
+            let regions: Vec<Rect> = plate
+                .parts
+                .iter()
+                .filter(|(_, r)| *r == reach)
+                .map(|(part, _)| *part)
+                .collect();
+            // The reach grown by the space where a shape of the layer asks
+            // for it, as Python grew it for each such shape.
+            let mut existing: Vec<Rect> = Vec::new();
+            for s in room.plate_metal.iter().filter(|s| s.layer == layer) {
+                if s.rect.overlaps(&grown(&reach, space)?) && !existing.contains(&s.rect) {
+                    existing.push(s.rect);
+                }
+            }
+            for s in near.near(&[layer], &reach, space) {
+                if !existing.contains(&s.rect) {
+                    existing.push(s.rect);
+                }
+            }
+            let pool: Vec<(Rect, Option<usize>)> = rects
+                .iter()
+                .enumerate()
+                .map(|(i, r)| (*r, Some(i)))
+                .chain(existing.iter().map(|r| (*r, None)))
+                .collect();
+            let (grown_regions, grows) = grow(&reach, &regions, &pool, |i| (layer, rects[i]));
+            if plate_pairs(
+                &reach,
+                space,
+                tech.grid(),
+                &pool,
+                &grown_regions,
+                &grows,
+                |_| true,
+            )? {
+                return Ok(true);
+            }
+        }
+    }
+    Ok(false)
+}
+
+/// The additions, by their place in `added`, that stand in a violation of a
+/// MIM capacitor's space between its bottom plate as its decks grow it and
+/// the other metal of its layer, read on the geometry that G13 leaves, the
+/// metal drawn before (`Room::plate_metal`) and every addition alike
+/// (relaxed_rules.py's `_plate_breaks`), in ascending order: every addition
+/// that such a pair owes itself to, the piece's and those that grew the
+/// region, with every addition of the same layer and rectangle as one of
+/// them, as those are one metal.
+pub fn plate_breaks(tech: &Tech, room: &Room, added: &[Metal<'_>]) -> Result<Vec<usize>, Failure> {
+    let mut broken: BTreeSet<usize> = BTreeSet::new();
+    let grid = tech.grid();
+    for plate in &room.deck_plates {
+        let (layer, space) = (plate.layer.as_str(), plate.space);
+        for reach in plate.reaches() {
+            let window = grown(&reach, space)?;
+            let mut pool: Vec<(Rect, Option<usize>)> = room
+                .plate_metal
+                .iter()
+                .filter(|s| s.layer == layer && s.rect.overlaps(&window))
+                .map(|s| (s.rect, None))
+                .collect();
+            pool.extend(
+                added
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, s)| s.layer == layer && s.rect.overlaps(&window))
+                    .map(|(i, s)| (s.rect, Some(i))),
+            );
+            if pool.iter().all(|(_, owner)| owner.is_none()) {
+                continue;
+            }
+            let parts: Vec<Rect> = plate
+                .parts
+                .iter()
+                .filter(|(_, r)| *r == reach)
+                .map(|(part, _)| *part)
+                .collect();
+            let (regions, grows) = grow(&reach, &parts, &pool, |i| (added[i].layer, added[i].rect));
+            plate_pairs(&reach, space, grid, &pool, &regions, &grows, |involved| {
+                broken.extend(involved);
+                false
+            })?;
+        }
+    }
+    let mut result: BTreeSet<usize> = BTreeSet::new();
+    for &i in &broken {
+        let (layer, r) = (added[i].layer, added[i].rect);
+        result.extend(
+            added
+                .iter()
+                .enumerate()
+                .filter(|(_, s)| s.layer == layer && s.rect == r)
+                .map(|(j, _)| j),
+        );
+    }
+    Ok(result.into_iter().collect())
+}
+
+#[cfg(test)]
+#[path = "relaxed_room_tests.rs"]
+mod tests;

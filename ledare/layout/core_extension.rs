@@ -3001,6 +3001,631 @@ mod _core {
         ))
     }
 
+    // relaxed_rules.py's room (`relaxed_room`), which G13's passes, Python
+    // still, call: a `Room` read once into a `RelaxedRoom`, which
+    // `Room.__post_init__` makes, taking exactly the types that the
+    // dataclass states, each refused otherwise with a TypeError that names
+    // its type, calling nothing of it; and `_Near`'s index (`RelaxedNear`),
+    // which keeps the Python shapes that it is given, so that what it gives
+    // back are those, as `_Near` gave them. Their readers are in
+    // `relaxed_room_reading`.
+
+    /// relaxed_rules.py's `Room`, read once: its rules and what it holds.
+    #[pyclass(frozen)]
+    struct RelaxedRoom {
+        tech: Py<Tech>,
+        room: ::relaxed_room::Room,
+    }
+
+    impl RelaxedRoom {
+        /// Python's error for `failure`, as relaxed_rules.py raised it.
+        fn failed(&self, py: Python<'_>, failure: ::relaxed_room::Failure) -> PyErr {
+            match failure {
+                ::relaxed_room::Failure::Tech(error) => self.tech.get().fail(py, error),
+                ::relaxed_room::Failure::Empty(empty) => emptied(empty),
+                ::relaxed_room::Failure::Past64Bits => past_64_bits(),
+                ::relaxed_room::Failure::TooLarge => {
+                    PyOverflowError::new_err("Python int too large to convert to C long")
+                }
+            }
+        }
+
+        fn check<T>(
+            &self,
+            py: Python<'_>,
+            found: Result<T, ::relaxed_room::Failure>,
+        ) -> PyResult<T> {
+            found.map_err(|failure| self.failed(py, failure))
+        }
+    }
+
+    #[pymethods]
+    impl RelaxedRoom {
+        /// `tech` the room's rules, exactly a tech.py `Tech`, whose extension
+        /// (`_core`) and `least_rows` it reads; the rest the `Room`'s
+        /// fields: `bbox` a `Rect`;
+        /// `pins` a list or a tuple of `Pin`s; `abutting` a frozenset, a set,
+        /// a list or a tuple of strs, the sides' names; `allowed` a dict of
+        /// str to a list or a tuple of `Shape`s; `separations` a dict of a
+        /// tuple of three strs to an int; `keep_off` a list or a tuple of
+        /// `KeepOff`s; `capacitor_bases` a dict of a tuple of a str and a
+        /// `Rect` to an int; `least_spaces` a list or a tuple of
+        /// `LeastSpaces`; `deck_plates` a list or a tuple of `DeckPlate`s;
+        /// and `plate_metal` a list or a tuple of `Shape`s; each exactly its
+        /// type.
+        #[new]
+        #[allow(clippy::too_many_arguments)]
+        fn new(
+            tech: &Bound<'_, PyAny>,
+            bbox: &Bound<'_, PyAny>,
+            pins: &Bound<'_, PyAny>,
+            abutting: &Bound<'_, PyAny>,
+            allowed: &Bound<'_, PyAny>,
+            separations: &Bound<'_, PyAny>,
+            keep_off: &Bound<'_, PyAny>,
+            capacitor_bases: &Bound<'_, PyAny>,
+            least_spaces: &Bound<'_, PyAny>,
+            deck_plates: &Bound<'_, PyAny>,
+            plate_metal: &Bound<'_, PyAny>,
+        ) -> PyResult<Self> {
+            use relaxed_room_reading as read;
+            let (tech, least_rows) = read::tech(tech)?;
+            let room = ::relaxed_room::Room {
+                bbox: exact_rect(bbox, "box")?,
+                least: least(&least_rows)?,
+                pins: read::pins(pins)?,
+                abutting: read::sides(abutting)?,
+                allowed: read::allowed(allowed)?,
+                separations: read::separations(separations)?,
+                keep_off: read::keep_off(keep_off)?,
+                capacitor_bases: read::bases(capacitor_bases)?,
+                least_spaces: read::least_spaces(least_spaces)?,
+                deck_plates: read::plates(deck_plates)?,
+                plate_metal: read::shapes(plate_metal, "plate_metal")?,
+            };
+            Ok(RelaxedRoom { tech, room })
+        }
+    }
+
+    /// relaxed_rules.py's `_Near`: its index (`relaxed_room::Near`) and the
+    /// shapes that it was given, each exactly a `Shape`, which it gives back.
+    #[pyclass]
+    struct RelaxedNear {
+        near: ::relaxed_room::Near,
+        objects: Py<PyList>,
+    }
+
+    #[pymethods]
+    impl RelaxedNear {
+        /// The index of `shapes`, any iterable of `Shape`s, in their order.
+        #[new]
+        #[pyo3(signature = (shapes = None))]
+        fn new(py: Python<'_>, shapes: Option<&Bound<'_, PyAny>>) -> PyResult<Self> {
+            let mut near = RelaxedNear {
+                near: ::relaxed_room::Near::new(),
+                objects: PyList::empty(py).unbind(),
+            };
+            if let Some(shapes) = shapes {
+                for shape in shapes.try_iter()? {
+                    near.add(&shape?)?;
+                }
+            }
+            Ok(near)
+        }
+
+        /// Adds `shape`, exactly a `Shape`.
+        fn add(&mut self, shape: &Bound<'_, PyAny>) -> PyResult<()> {
+            let read = exact_shape(shape, "_Near's shapes")?;
+            self.near.add(relaxed_room_reading::owned(&read));
+            self.objects.bind(shape.py()).append(shape)
+        }
+
+        /// The indices of the shapes on `layers`, a list or a tuple of strs,
+        /// that may stand within `reach`, an int, of `rect`, in the order of
+        /// adding.
+        fn indices(
+            &self,
+            layers: &Bound<'_, PyAny>,
+            rect: &Bound<'_, PyAny>,
+            reach: &Bound<'_, PyAny>,
+        ) -> PyResult<Vec<usize>> {
+            let layers = relaxed_room_reading::layers(layers)?;
+            let reach = exact_length(reach, "reach", None)?;
+            let layers: Vec<&str> = layers.iter().map(String::as_str).collect();
+            Ok(self
+                .near
+                .indices(&layers, &exact_rect(rect, "rect")?, reach))
+        }
+
+        /// The shapes, as given, on `layers` that may stand within `reach`
+        /// of `rect` (`indices`).
+        fn near(
+            &self,
+            py: Python<'_>,
+            layers: &Bound<'_, PyAny>,
+            rect: &Bound<'_, PyAny>,
+            reach: &Bound<'_, PyAny>,
+        ) -> PyResult<Vec<Py<PyAny>>> {
+            let objects = self.objects.bind(py);
+            self.indices(layers, rect, reach)?
+                .into_iter()
+                .map(|i| Ok(objects.get_item(i)?.unbind()))
+                .collect()
+        }
+
+        /// The shapes as given, in the order of adding: the index's own
+        /// list, which adding appends to.
+        #[getter]
+        fn shapes(&self, py: Python<'_>) -> Py<PyList> {
+            self.objects.clone_ref(py)
+        }
+    }
+
+    /// How far from an addition on `layer`, a str, a shape can stop it,
+    /// past `clearance`, an int (`relaxed_room::reach`).
+    #[pyfunction]
+    fn relaxed_reach(
+        py: Python<'_>,
+        room: &Bound<'_, RelaxedRoom>,
+        layer: &Bound<'_, PyAny>,
+        clearance: &Bound<'_, PyAny>,
+    ) -> PyResult<i64> {
+        let layer = exact_text(layer, "layer")?;
+        let clearance = exact_length(clearance, "clearance", None)?;
+        let room = room.get();
+        let tech = &room.tech.get().tech;
+        room.check(
+            py,
+            ::relaxed_room::reach(tech, &room.room, &layer, clearance),
+        )
+    }
+
+    /// The space at which the layout draws nets `a`'s and `b`'s metal apart
+    /// on `layer`, each exactly a str (`relaxed_room::drawn_space`).
+    #[pyfunction]
+    fn relaxed_drawn_space(
+        py: Python<'_>,
+        room: &Bound<'_, RelaxedRoom>,
+        layer: &Bound<'_, PyAny>,
+        a: &Bound<'_, PyAny>,
+        b: &Bound<'_, PyAny>,
+    ) -> PyResult<i64> {
+        let layer = exact_text(layer, "layer")?;
+        let a = exact_text(a, "a")?;
+        let b = exact_text(b, "b")?;
+        let room = room.get();
+        let tech = &room.tech.get().tech;
+        room.check(
+            py,
+            ::relaxed_room::drawn_space(tech, &room.room, &layer, &a, &b),
+        )
+    }
+
+    /// What stops `strips`, a list or a tuple of `Rect`s, beside `line`, a
+    /// `Shape`, among `near`, past `clearance`, an int, "" if nothing does
+    /// (`relaxed_room::blocker`).
+    #[pyfunction]
+    fn relaxed_blocker(
+        py: Python<'_>,
+        room: &Bound<'_, RelaxedRoom>,
+        line: &Bound<'_, PyAny>,
+        strips: &Bound<'_, PyAny>,
+        near: PyRef<'_, RelaxedNear>,
+        clearance: &Bound<'_, PyAny>,
+        same_net: bool,
+    ) -> PyResult<String> {
+        let line = exact_shape(line, "line")?;
+        let clearance = exact_length(clearance, "clearance", None)?;
+        let strips = relaxed_room_reading::rects(strips, "strips")?;
+        let room = room.get();
+        let tech = &room.tech.get().tech;
+        let metal = ::relaxed_room::Metal {
+            layer: &line.layer,
+            rect: line.rect,
+            net: &line.net,
+        };
+        room.check(
+            py,
+            ::relaxed_room::blocker(
+                tech, &room.room, metal, &strips, &near.near, clearance, same_net,
+            ),
+        )
+    }
+
+    /// Whether `rects`, a list or a tuple of `Rect`s that G13 would add on
+    /// `layer`, a str, stand within a MIM capacitor's space of its bottom
+    /// plate as its decks grow it (`relaxed_room::near_plate`).
+    #[pyfunction]
+    fn relaxed_near_plate(
+        py: Python<'_>,
+        room: &Bound<'_, RelaxedRoom>,
+        layer: &Bound<'_, PyAny>,
+        rects: &Bound<'_, PyAny>,
+        near: PyRef<'_, RelaxedNear>,
+    ) -> PyResult<bool> {
+        let layer = exact_text(layer, "layer")?;
+        let rects = relaxed_room_reading::rects(rects, "rects")?;
+        let room = room.get();
+        let tech = &room.tech.get().tech;
+        room.check(
+            py,
+            ::relaxed_room::near_plate(tech, &room.room, &layer, &rects, &near.near),
+        )
+    }
+
+    /// The additions of `added`, a list or a tuple of `Shape`s, by their
+    /// places, that break a MIM capacitor's space on the geometry that G13
+    /// leaves (`relaxed_room::plate_breaks`).
+    #[pyfunction]
+    fn relaxed_plate_breaks(
+        py: Python<'_>,
+        room: &Bound<'_, RelaxedRoom>,
+        added: &Bound<'_, PyAny>,
+    ) -> PyResult<Vec<usize>> {
+        let read: Vec<Read> = listed(added, "added")?
+            .iter()
+            .map(|shape| exact_shape(shape, "added"))
+            .collect::<PyResult<_>>()?;
+        let metal: Vec<::relaxed_room::Metal<'_>> = read
+            .iter()
+            .map(|s| ::relaxed_room::Metal {
+                layer: &s.layer,
+                rect: s.rect,
+                net: &s.net,
+            })
+            .collect();
+        let room = room.get();
+        let tech = &room.tech.get().tech;
+        room.check(py, ::relaxed_room::plate_breaks(tech, &room.room, &metal))
+    }
+
+    /// The readers of the room's bindings, each of a value that the
+    /// dataclass states exactly, a TypeError that names its type otherwise.
+    mod relaxed_room_reading {
+        use super::*;
+        use pyo3::types::{PyFrozenSet, PySet};
+
+        /// tech.py's `Tech`, relaxed_rules.py's `KeepOff`, statements.py's
+        /// `LeastSpaces` and spacing.py's `DeckPlate`, which the room takes
+        /// exactly.
+        static TECH: PyOnceLock<Py<PyType>> = PyOnceLock::new();
+        static KEEP_OFF: PyOnceLock<Py<PyType>> = PyOnceLock::new();
+        static LEAST_SPACES: PyOnceLock<Py<PyType>> = PyOnceLock::new();
+        static DECK_PLATE: PyOnceLock<Py<PyType>> = PyOnceLock::new();
+
+        /// `value`, exactly a tech.py `Tech`: its extension's rules and its
+        /// `least_rows`, else a TypeError that names its type by the type's
+        /// own name, which no metaclass answers for.
+        pub(super) fn tech<'py>(
+            value: &Bound<'py, PyAny>,
+        ) -> PyResult<(Py<super::Tech>, Bound<'py, PyAny>)> {
+            let py = value.py();
+            if !value
+                .get_type()
+                .is(TECH.import(py, "ledare.layout.tech", "Tech")?)
+            {
+                return Err(PyTypeError::new_err(format!(
+                    "tech must be a Tech, not {}",
+                    type_name(value)?
+                )));
+            }
+            let core = value
+                .getattr(intern!(py, "_core"))?
+                .cast_into::<super::Tech>()?
+                .unbind();
+            Ok((core, value.getattr(intern!(py, "least_rows"))?))
+        }
+
+        /// A shape read, the room's own.
+        pub(super) fn owned(read: &Read) -> ::relaxed_room::Kept {
+            ::relaxed_room::Kept {
+                layer: read.layer.to_string(),
+                rect: read.rect,
+                net: read.net.to_string(),
+            }
+        }
+
+        /// `value`, a list or a tuple of `Shape`s.
+        pub(super) fn shapes(
+            value: &Bound<'_, PyAny>,
+            what: &str,
+        ) -> PyResult<Vec<::relaxed_room::Kept>> {
+            listed(value, what)?
+                .iter()
+                .map(|shape| Ok(owned(&exact_shape(shape, what)?)))
+                .collect()
+        }
+
+        /// `value`, a list or a tuple of `Pin`s.
+        pub(super) fn pins(value: &Bound<'_, PyAny>) -> PyResult<Vec<::relaxed_room::Kept>> {
+            listed(value, "pins")?
+                .iter()
+                .map(|pin| Ok(owned(&exact_pin(pin, "pins")?)))
+                .collect()
+        }
+
+        /// `value`, a list or a tuple of `Rect`s.
+        pub(super) fn rects(value: &Bound<'_, PyAny>, what: &str) -> PyResult<Vec<Rect>> {
+            listed(value, what)?
+                .iter()
+                .map(|rect| exact_rect(rect, what))
+                .collect()
+        }
+
+        /// `value`, a list or a tuple of strs, a query's layers.
+        pub(super) fn layers(value: &Bound<'_, PyAny>) -> PyResult<Vec<String>> {
+            listed(value, "layers")?
+                .iter()
+                .map(|layer| exact_text(layer, "a layer"))
+                .collect()
+        }
+
+        /// The side that `name` names, None for any other str, which no
+        /// side is (abutment.py's `SIDES`).
+        fn side(name: &str) -> Option<geometry::Side> {
+            match name {
+                "top" => Some(geometry::Side::Top),
+                "bottom" => Some(geometry::Side::Bottom),
+                "left" => Some(geometry::Side::Left),
+                "right" => Some(geometry::Side::Right),
+                _ => None,
+            }
+        }
+
+        /// `value`, a frozenset, a set, a list or a tuple of strs: the sides
+        /// that they name, each once.
+        pub(super) fn sides(value: &Bound<'_, PyAny>) -> PyResult<Vec<geometry::Side>> {
+            let collection = value.is_exact_instance_of::<PyFrozenSet>()
+                || value.is_exact_instance_of::<PySet>()
+                || value.is_exact_instance_of::<PyList>()
+                || value.is_exact_instance_of::<PyTuple>();
+            if !collection {
+                return Err(PyTypeError::new_err(format!(
+                    "abutting must be a frozenset, a set, a list or a tuple of strs, not {}",
+                    type_name(value)?
+                )));
+            }
+            let mut found = Vec::new();
+            for name in value.try_iter()? {
+                let name = exact_text(&name?, "an abutting side")?;
+                if let Some(side) = side(&name)
+                    && !found.contains(&side)
+                {
+                    found.push(side);
+                }
+            }
+            Ok(found)
+        }
+
+        /// `value`, a dict: its items, each key and value as given.
+        fn items<'py>(
+            value: &Bound<'py, PyAny>,
+            what: &str,
+        ) -> PyResult<Vec<(Bound<'py, PyAny>, Bound<'py, PyAny>)>> {
+            if !value.is_exact_instance_of::<PyDict>() {
+                return Err(PyTypeError::new_err(format!(
+                    "{what}, not {}",
+                    type_name(value)?
+                )));
+            }
+            Ok(value.cast::<PyDict>()?.iter().collect())
+        }
+
+        /// `value`, a dict of str to a list or a tuple of `Shape`s: each
+        /// side's shapes, a str that names no side left out.
+        pub(super) fn allowed(
+            value: &Bound<'_, PyAny>,
+        ) -> PyResult<Vec<(geometry::Side, Vec<::relaxed_room::Kept>)>> {
+            let mut found = Vec::new();
+            for (key, shapes) in items(value, "allowed must be a dict of str to Shapes")? {
+                let name = exact_text(&key, "allowed's side")?;
+                let read = self::shapes(&shapes, "allowed's shapes")?;
+                if let Some(side) = side(&name) {
+                    found.push((side, read));
+                }
+            }
+            Ok(found)
+        }
+
+        /// A separation that a spacing statement keeps: its two nets, sorted,
+        /// its layer, and the distance.
+        type Separation = ((String, String, String), i64);
+
+        /// `value`, a dict of a tuple of three strs to an int.
+        pub(super) fn separations(value: &Bound<'_, PyAny>) -> PyResult<Vec<Separation>> {
+            const WHAT: &str = "separations' keys must be tuples of two nets and a layer";
+            items(
+                value,
+                "separations must be a dict of tuples of strs to ints",
+            )?
+            .iter()
+            .map(|(key, nm)| {
+                let fields = exact_tuple(key, 3, WHAT)?;
+                Ok((
+                    (
+                        exact_text(&fields[0], "a separation's net")?,
+                        exact_text(&fields[1], "a separation's net")?,
+                        exact_text(&fields[2], "a separation's layer")?,
+                    ),
+                    exact_length(nm, "a separation", None)?,
+                ))
+            })
+            .collect()
+        }
+
+        /// `value`, a dict of a tuple of a str and a `Rect` to an int.
+        pub(super) fn bases(value: &Bound<'_, PyAny>) -> PyResult<Vec<((String, Rect), i64)>> {
+            const WHAT: &str = "capacitor_bases' keys must be tuples of a layer and a Rect";
+            items(
+                value,
+                "capacitor_bases must be a dict of tuples of a str and a Rect to ints",
+            )?
+            .iter()
+            .map(|(key, nm)| {
+                let fields = exact_tuple(key, 2, WHAT)?;
+                Ok((
+                    (
+                        exact_text(&fields[0], "a capacitor base's layer")?,
+                        exact_rect(&fields[1], "a capacitor base's rectangle")?,
+                    ),
+                    exact_length(nm, "a capacitor base's space", None)?,
+                ))
+            })
+            .collect()
+        }
+
+        /// `value` exactly an instance of the class `name` of `module`, else
+        /// a TypeError that names its type.
+        fn instance<'py>(
+            value: &Bound<'py, PyAny>,
+            class: &'static PyOnceLock<Py<PyType>>,
+            module: &str,
+            name: &str,
+            what: &str,
+        ) -> PyResult<()> {
+            let py = value.py();
+            let class = class.import(py, module, name)?;
+            if !value.get_type().is(class) {
+                return Err(PyTypeError::new_err(format!(
+                    "{what} must be {name}s, not {}",
+                    type_name(value)?
+                )));
+            }
+            Ok(())
+        }
+
+        /// A tuple of strs, exactly.
+        fn strs(value: &Bound<'_, PyAny>, what: &str) -> PyResult<Vec<String>> {
+            if !value.is_exact_instance_of::<PyTuple>() {
+                return Err(PyTypeError::new_err(format!(
+                    "{what} must be a tuple of strs, not {}",
+                    type_name(value)?
+                )));
+            }
+            value
+                .try_iter()?
+                .map(|item| exact_text(&item?, what))
+                .collect()
+        }
+
+        /// `value`, a list or a tuple of `KeepOff`s: each its gate, a `Rect`,
+        /// and its nets, a frozenset of strs.
+        pub(super) fn keep_off(value: &Bound<'_, PyAny>) -> PyResult<Vec<::relaxed_room::KeepOff>> {
+            let py = value.py();
+            listed(value, "keep_off")?
+                .iter()
+                .map(|gate| {
+                    instance(
+                        gate,
+                        &KEEP_OFF,
+                        "ledare.layout.relaxed_rules",
+                        "KeepOff",
+                        "keep_off",
+                    )?;
+                    let rect = exact_rect(&gate.getattr(intern!(py, "rect"))?, "a KeepOff's rect")?;
+                    let nets = gate.getattr(intern!(py, "nets"))?;
+                    if !nets.is_exact_instance_of::<PyFrozenSet>() {
+                        return Err(PyTypeError::new_err(format!(
+                            "a KeepOff's nets must be a frozenset of strs, not {}",
+                            type_name(&nets)?
+                        )));
+                    }
+                    let nets = nets
+                        .try_iter()?
+                        .map(|net| exact_text(&net?, "a KeepOff's net"))
+                        .collect::<PyResult<_>>()?;
+                    Ok(::relaxed_room::KeepOff { rect, nets })
+                })
+                .collect()
+        }
+
+        /// `value`, a list or a tuple of `LeastSpaces`: each its nets and its
+        /// layers, tuples of strs, and its reason, a str, as the crate
+        /// `statements`' `Relaxation` holds one.
+        pub(super) fn least_spaces(
+            value: &Bound<'_, PyAny>,
+        ) -> PyResult<Vec<statements::Relaxation>> {
+            let py = value.py();
+            listed(value, "least_spaces")?
+                .iter()
+                .map(|statement| {
+                    instance(
+                        statement,
+                        &LEAST_SPACES,
+                        "ledare.layout.statements",
+                        "LeastSpaces",
+                        "least_spaces",
+                    )?;
+                    Ok(statements::Relaxation {
+                        kind: statements::Relaxed::LeastSpaces,
+                        nets: strs(
+                            &statement.getattr(intern!(py, "nets"))?,
+                            "a statement's nets",
+                        )?,
+                        layers: strs(
+                            &statement.getattr(intern!(py, "layers"))?,
+                            "a statement's layers",
+                        )?,
+                        why: exact_text(
+                            &statement.getattr(intern!(py, "why"))?,
+                            "a statement's why",
+                        )?,
+                        at: Vec::new(),
+                    })
+                })
+                .collect()
+        }
+
+        /// `value`, a list or a tuple of `DeckPlate`s: each its layer, a
+        /// str, its space, an int, and its parts, a tuple of tuples of two
+        /// `Rect`s, a part and its reach.
+        pub(super) fn plates(value: &Bound<'_, PyAny>) -> PyResult<Vec<::relaxed_room::Plate>> {
+            const WHAT: &str = "a DeckPlate's parts must be tuples of a part and its reach";
+            let py = value.py();
+            listed(value, "deck_plates")?
+                .iter()
+                .map(|plate| {
+                    instance(
+                        plate,
+                        &DECK_PLATE,
+                        "ledare.layout.spacing",
+                        "DeckPlate",
+                        "deck_plates",
+                    )?;
+                    let layer =
+                        exact_text(&plate.getattr(intern!(py, "layer"))?, "a plate's layer")?;
+                    let space = exact_length(
+                        &plate.getattr(intern!(py, "space"))?,
+                        "a plate's space",
+                        None,
+                    )?;
+                    let parts = plate.getattr(intern!(py, "parts"))?;
+                    if !parts.is_exact_instance_of::<PyTuple>() {
+                        return Err(PyTypeError::new_err(format!(
+                            "a DeckPlate's parts must be a tuple, not {}",
+                            type_name(&parts)?
+                        )));
+                    }
+                    let parts = parts
+                        .try_iter()?
+                        .map(|part| {
+                            let fields = exact_tuple(&part?, 2, WHAT)?;
+                            Ok((
+                                exact_rect(&fields[0], "a plate's part")?,
+                                exact_rect(&fields[1], "a plate's reach")?,
+                            ))
+                        })
+                        .collect::<PyResult<_>>()?;
+                    Ok(::relaxed_room::Plate {
+                        layer,
+                        space,
+                        parts,
+                    })
+                })
+                .collect()
+        }
+    }
+
     /// What the spacing reads of a `Shape`, its strs where Python holds
     /// them.
     struct Read {

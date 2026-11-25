@@ -17,6 +17,28 @@ the cell's final checks and freeze. Each decision is the same whatever
 order the shapes were drawn in, and mirrors with the cell: a mirrored
 pair of lines, or of cuts, takes the same addition, or neither does, and
 so does a matched group, of lines, or of filled pads.
+
+The room that the passes add metal in is the crate `relaxed_room`
+(finish/relaxed_room.rs), which this module calls through
+ledare.layout._core (proposals/layout_in_rust.md, step 4): what stops an
+addition (`_blocker`), how far a shape can (`_reach`), the drawn space
+(`drawn_space`) and a MIM plate's reading (`_near_plate`, `_plate_breaks`).
+`Room` reads itself into it once, and `_Near` is its index, which gives
+back the shapes that it was given. They take exactly what they state:
+`Room`'s `tech` a `Tech`, `box` a `Rect`, `pins` a list or a tuple of
+`Pin`s, `abutting` a frozenset, a set, a list or a tuple of strs,
+`allowed` a dict of str to a list or a tuple of `Shape`s, `separations` a
+dict of tuples of three strs to ints, `keep_off` a list or a tuple of
+`KeepOff`s, `capacitor_bases` a dict of tuples of a str and a `Rect` to
+ints, `least_spaces` a list or a tuple of `LeastSpaces`, `deck_plates` a
+list or a tuple of `DeckPlate`s and `plate_metal` a list or a tuple of
+`Shape`s, each exactly its class; `drawn_space`'s layer and nets strs;
+and `_Near`'s shapes `Shape`s. Anything else is a TypeError that names its
+type, calling nothing of it. Names are valid Unicode text: a lone
+surrogate is a UnicodeEncodeError. A length is an int of 64 bits: past
+them, an OverflowError. The small helpers that the passes share with the
+crate (`_offsets`, `_closer`, `_narrow_corner`, ...) stay here with them
+until the last pass moves.
 """
 
 from __future__ import annotations
@@ -29,13 +51,12 @@ from collections.abc import (
     Collection,
     Hashable,
     Iterable,
-    Iterator,
     Mapping,
     Sequence,
 )
 from dataclasses import dataclass, field
 
-from ledare.layout import _core, abutment, connectivity
+from ledare.layout import _core, connectivity
 from ledare.layout.cell import Cell, G13Line, Pin, Shape
 from ledare.layout.geometry import Rect, covered
 from ledare.layout.rows.declarations import Edge
@@ -211,24 +232,33 @@ class Room:
     # of a reach (`grown_plates`), which every reading of the plates holds,
     # a round's conflict check's too, which reads its proposals alone.
     plate_metal: Sequence[Shape] = ()
+    # The room read by the crate `relaxed_room`, once (`__post_init__`).
+    _reading: _core.RelaxedRoom = field(init=False, repr=False, compare=False)
+
+    def __post_init__(self) -> None:
+        reading = _core.RelaxedRoom(
+            self.tech,
+            self.box,
+            self.pins,
+            self.abutting,
+            self.allowed,
+            self.separations,
+            self.keep_off,
+            self.capacitor_bases,
+            self.least_spaces,
+            self.deck_plates,
+            self.plate_metal,
+        )
+        object.__setattr__(self, "_reading", reading)
 
 
 def drawn_space(room: Room, layer: str, a: str, b: str) -> int:
     """The space at which the layout draws nets `a`'s and `b`'s metal apart
     on `layer`: Ledare's relaxed space (`Tech.relaxed_space`) between two
     nets, but the least where a `least_spaces` statement covers the pair,
-    on a PDK without the figure, or for one net."""
-    tech = room.tech
-    relaxed = tech.relaxed_space(layer)
-    if (
-        relaxed is None
-        or a == b
-        or not a
-        or not b
-        or any(s.covers(a, b, layer) for s in room.least_spaces)
-    ):
-        return tech.space(layer)
-    return relaxed
+    on a PDK without the figure, or for one net (the crate
+    `relaxed_room`'s `drawn_space`)."""
+    return _core.relaxed_drawn_space(room._reading, layer, a, b)
 
 
 def capacitor_spacing(
@@ -247,43 +277,11 @@ def capacitor_spacing(
     return result
 
 
-_BIN = 2000
-
-
-class _Near:
-    """Shapes by layer and by the squares of a grid that they overlap, so
-    that a query reads only the shapes near a rectangle, in the order in
-    which they were added."""
-
-    def __init__(self, shapes: Iterable[Shape] = ()) -> None:
-        self.shapes: list[Shape] = []
-        self._bins: dict[tuple[str, int, int], list[int]] = defaultdict(list)
-        for shape in shapes:
-            self.add(shape)
-
-    def add(self, shape: Shape) -> None:
-        index = len(self.shapes)
-        self.shapes.append(shape)
-        r = shape.rect
-        for i in range(r.x0 // _BIN, r.x1 // _BIN + 1):
-            for j in range(r.y0 // _BIN, r.y1 // _BIN + 1):
-                self._bins[(shape.layer, i, j)].append(index)
-
-    def indices(self, layers: Iterable[str], rect: Rect, reach: int) -> list[int]:
-        """The indices of the shapes on `layers` that may stand within
-        `reach` of `rect`, in the order of adding."""
-        found: set[int] = set()
-        for layer in layers:
-            for i in range((rect.x0 - reach) // _BIN, (rect.x1 + reach) // _BIN + 1):
-                for j in range(
-                    (rect.y0 - reach) // _BIN, (rect.y1 + reach) // _BIN + 1
-                ):
-                    found.update(self._bins.get((layer, i, j), ()))
-        return sorted(found)
-
-    def near(self, layers: Iterable[str], rect: Rect, reach: int) -> list[Shape]:
-        """The shapes on `layers` that may stand within `reach` of `rect`."""
-        return [self.shapes[i] for i in self.indices(layers, rect, reach)]
+# Shapes by layer and by the squares of a grid that they overlap, so that a
+# query reads only the shapes near a rectangle, in the order in which they
+# were added: `add`, `indices`, `near` and `shapes`, the shapes as given
+# (the crate `relaxed_room`'s `Near`).
+_Near = _core.RelaxedNear
 
 
 class _Joined:
@@ -401,21 +399,9 @@ def _in_order(shapes: Iterable[Shape]) -> list[Shape]:
 
 
 def _reach(room: Room, layer: str, clearance: int) -> int:
-    """How far from an addition on `layer` a shape can stop it."""
-    return max(
-        clearance,
-        room.tech.space(layer),
-        room.tech.relaxed_space(layer) or 0,
-        room.tech.layer(layer).wide_space_nm,
-        max(room.separations.values(), default=0),
-        max(room.capacitor_bases.values(), default=0),
-    )
-
-
-def _cut_layers(tech: Tech, layer: str) -> tuple[str, ...]:
-    return tuple(
-        cut.name for cut in tech.rules.cuts if layer in cut.below or layer == cut.above
-    )
+    """How far from an addition on `layer` a shape can stop it (the crate
+    `relaxed_room`'s `reach`)."""
+    return _core.relaxed_reach(room._reading, layer, clearance)
 
 
 def grown_plates(
@@ -439,164 +425,6 @@ def grown_plates(
     return plates, metal
 
 
-def _within(rect: Rect, reach: Rect) -> Rect:
-    """The part of `rect` within `reach`, which it overlaps."""
-    return Rect(
-        max(rect.x0, reach.x0),
-        max(rect.y0, reach.y0),
-        min(rect.x1, reach.x1),
-        min(rect.y1, reach.y1),
-    )
-
-
-def _outside(rect: Rect, reach: Rect) -> list[Rect]:
-    """The parts of `rect` outside `reach`, as rectangles: `rect` itself
-    where it doesn't overlap the reach."""
-    if not rect.overlaps(reach):
-        return [rect]
-    found: list[Rect] = []
-    if rect.x0 < reach.x0:
-        found.append(Rect(rect.x0, rect.y0, reach.x0, rect.y1))
-    if reach.x1 < rect.x1:
-        found.append(Rect(reach.x1, rect.y0, rect.x1, rect.y1))
-    x0, x1 = max(rect.x0, reach.x0), min(rect.x1, reach.x1)
-    if rect.y0 < reach.y0:
-        found.append(Rect(x0, rect.y0, x1, reach.y0))
-    if reach.y1 < rect.y1:
-        found.append(Rect(x0, reach.y1, x1, rect.y1))
-    return found
-
-
-def _gap_filled(piece: Rect, region: Rect, metal: Sequence[Rect], grid: int) -> bool:
-    """Whether the gap between `piece`, metal out of a bottom plate as its
-    decks grow it, and `region`, a region of the plate, which stand apart,
-    is all metal (`metal`), so that the two are of one piece of it and the
-    deck's space between the plate and other metal, which it reads between
-    edges that face each other across no metal, finds nothing there: a run
-    from a long leg's foot, below the reach, meets the plate that the leg
-    hangs from through the leg, and a strip on one side of the leg meets
-    the strip on its other side through it. The gap spans the two's
-    distance along each axis where they stand apart and their common span
-    along it where they don't, a grid step either side of a line where
-    they only meet on one."""
-
-    def span(a0: int, a1: int, b0: int, b1: int) -> tuple[int, int]:
-        if a1 <= b0:
-            low, high = a1, b0
-        elif b1 <= a0:
-            low, high = b1, a0
-        else:
-            low, high = max(a0, b0), min(a1, b1)
-        if low == high:
-            return low - grid, high + grid
-        return low, high
-
-    x = span(piece.x0, piece.x1, region.x0, region.x1)
-    y = span(piece.y0, piece.y1, region.y0, region.y1)
-    return covered(Rect(x[0], y[0], x[1], y[1]), metal)
-
-
-# A region of a bottom plate as its decks grow it, with the additions that
-# it owes its place in the plate to (`_grow`).
-_Region = tuple[Rect, frozenset[int]]
-
-
-def _grow(
-    reach: Rect,
-    parts: Sequence[Rect],
-    pool: Sequence[tuple[Rect, int | None]],
-    where: Callable[[int], tuple[str, int, int, int, int]],
-) -> tuple[list[_Region], list[bool]]:
-    """The plate within `reach` as `pool` grows it from `parts`, the parts
-    of a bottom plate there: each item is metal of the plate's layer and
-    the addition that it is, None for metal drawn before, and `where`
-    gives an addition's layer and rectangle. Each item within the reach
-    that touches the plate, transitively, is a region of it, owing the
-    fewest additions on any path from the plate to it, the item's own
-    among them where it is one, so that metal drawn before, which costs
-    none, owes nothing where it reaches the plate whatever G13 draws: the
-    least fixed point, in which a set shrinks while any path gives a
-    smaller one. Two sets as small are told apart by their additions'
-    layers and rectangles, never by their places in `pool`, so that the
-    regions owe the same whatever the additions' order. Each region is the
-    part of an item within the reach, with what it owes, and each item
-    whether it grows the plate; a region owed to an addition, withheld,
-    may be reached through another, which a reading again finds."""
-
-    def rank(owed: frozenset[int]) -> tuple[int, list[tuple[str, int, int, int, int]]]:
-        return len(owed), sorted(where(i) for i in owed)
-
-    inside = [
-        _within(rect, reach) if rect.overlaps(reach) else None for rect, _ in pool
-    ]
-    on_plate = [
-        cell is not None and any(cell.touches(part) for part in parts)
-        for cell in inside
-    ]
-    beside: list[list[int]] = [[] for _ in pool]
-    for i, cell in enumerate(inside):
-        if cell is None:
-            continue
-        for j in range(i + 1, len(pool)):
-            other = inside[j]
-            if other is not None and cell.touches(other):
-                beside[i].append(j)
-                beside[j].append(i)
-    owed: list[frozenset[int] | None] = [None] * len(pool)
-    changed = True
-    while changed:
-        changed = False
-        for i, (_, owner) in enumerate(pool):
-            if inside[i] is None:
-                continue
-            paths = [frozenset[int]()] if on_plate[i] else []
-            paths += [o for j in beside[i] if (o := owed[j]) is not None]
-            if not paths:
-                continue
-            best = min(paths, key=rank)
-            if owner is not None:
-                best = best | {owner}
-            known = owed[i]
-            if known is None or rank(best) < rank(known):
-                owed[i] = best
-                changed = True
-    regions: list[_Region] = [(part, frozenset()) for part in parts]
-    for cell, o in zip(inside, owed, strict=True):
-        if cell is not None and o is not None:
-            regions.append((cell, o))
-    return regions, [o is not None for o in owed]
-
-
-def _plate_pairs(
-    reach: Rect,
-    space: int,
-    grid: int,
-    pool: Sequence[tuple[Rect, int | None]],
-    regions: Sequence[_Region],
-    grown: Sequence[bool],
-) -> Iterator[frozenset[int]]:
-    """The additions that each pair of a piece of other metal and a region
-    of the plate within `reach` (`_grow`) that breaks the capacitor's
-    `space` owes itself to: the piece's addition, the rest of an item out
-    of the plate, the whole item where none of it is plate, and what the
-    region owes. A pair that owes nothing is the geometry's before G13,
-    which the deck finds whatever G13 draws, and none of G13's to answer;
-    a piece that touches the region, or whose gap to it is all metal
-    (`_gap_filled`), breaks nothing."""
-    metal = [rect for rect, _ in pool]
-    for (rect, owner), plate in zip(pool, grown, strict=True):
-        for piece in _outside(rect, reach) if plate else [rect]:
-            for region, owed in regions:
-                involved = owed | {owner} if owner is not None else owed
-                if not involved:
-                    continue
-                dx, dy = _offsets(piece, region)
-                if (dx, dy) == (0, 0) or dx * dx + dy * dy >= space * space:
-                    continue
-                if not _gap_filled(piece, region, metal, grid):
-                    yield involved
-
-
 def _near_plate(room: Room, layer: str, rects: Iterable[Rect], near: _Near) -> bool:
     """Whether `rects`, metal that G13 would add on `layer`, would stand
     nearer a MIM capacitor's bottom plate as its decks grow it than the
@@ -605,58 +433,13 @@ def _near_plate(room: Room, layer: str, rects: Iterable[Rect], near: _Near) -> b
     um from the plate grown 1.06 um from its top plate within the metal
     that touches the top plate, the plate's own net's too
     (decisions/layout_library.md, "A finished cell draws G13's wider metal
-    lines ...").
-
-    Within each reach the plate is its parts (`Room.deck_plates`) and the
-    metal within the reach that touches them, transitively: of `rects`,
-    and of `near`, which holds what G13 added in an earlier round, and
-    another proposal's strips where a round's conflict check reads them, so
-    that the plate is read as grown by all of them (`_grow`). The metal out
-    of the plate, the rest of each shape, keeps the capacitor's space from
-    the plate, corner to corner: that of `rects` from the whole plate, that
-    of `near` from what `rects` grow it by, through `near`'s metal too
-    (`_plate_pairs`). A piece that touches a region of
-    the plate is of its metal there, and one whose gap to a region is all
-    metal is of one piece with it, as a run from a long leg's foot meets
-    the plate that the leg hangs from through the leg (`_gap_filled`), as
-    the deck reads them; but a piece that faces a region across open space
-    keeps the space from it: a strip that widens one long leg toward
-    another would stand within the space of the other's run below the
-    reach, and a via's pad wider than the stub that it ends faces the leg
-    above beside the stub."""
-    rects = tuple(rects)
-    for plate in room.deck_plates:
-        if plate.layer != layer:
-            continue
-        space = plate.space
-        for reach in dict.fromkeys(reach for _, reach in plate.parts):
-            regions = [part for part, r in plate.parts if r == reach]
-            # What `near` holds, what G13 added so far or another proposal's
-            # strips, and the metal drawn before, which a round's conflict
-            # check doesn't give it.
-            drawn = [
-                s.rect
-                for s in room.plate_metal
-                if s.layer == layer and s.rect.overlaps(reach.grown(space))
-            ]
-            existing = list(
-                dict.fromkeys(
-                    [*drawn, *(s.rect for s in near.near((layer,), reach, space))]
-                )
-            )
-            pool: list[tuple[Rect, int | None]] = [
-                *((rect, i) for i, rect in enumerate(rects)),
-                *((rect, None) for rect in existing),
-            ]
-            grown, grows = _grow(
-                reach,
-                regions,
-                pool,
-                lambda i: (layer, rects[i].x0, rects[i].y0, rects[i].x1, rects[i].y1),
-            )
-            for _ in _plate_pairs(reach, space, room.tech.grid, pool, grown, grows):
-                return True
-    return False
+    lines ..."). Within each reach the plate is its parts and the metal
+    within the reach that touches them, transitively, of `rects`, of
+    `near` and of the metal drawn before (`Room.plate_metal`); the metal
+    out of the plate keeps the capacitor's space from it, corner to
+    corner, but where it touches the plate or its gap to it is all metal
+    (the crate `relaxed_room`'s `near_plate`)."""
+    return _core.relaxed_near_plate(room._reading, layer, tuple(rects), near)
 
 
 def _plate_breaks(room: Room, added: Sequence[Shape]) -> set[int]:
@@ -667,62 +450,15 @@ def _plate_breaks(room: Room, added: Sequence[Shape]) -> set[int]:
     alike: the guarantee, where `_near_plate`, which judges each addition
     as it is proposed, among what it reads then, is a filter
     (decisions/layout_library.md, "A finished cell draws G13's wider metal
-    lines ..."). Within each reach the plate is its parts and the metal
-    within the reach that touches them, transitively, whatever drew it,
-    so that an addition grows it through another or through metal drawn
-    before, each region owing the additions that it grows through
-    (`_grow`); the rest of each shape is other metal, and a piece of it
-    that stands nearer a region of the plate than the space, apart from
-    it, across a gap that isn't all metal, breaks the rule
-    (`_plate_pairs`). Every addition that such a pair owes itself to is
-    returned, the piece's and those that grew the region, as two pads
-    that want the same room both go without; a pair that owes none is the
-    geometry's before G13, which the deck finds whatever G13 draws, and
-    none of G13's to answer, nor is metal drawn before ever withheld.
-    Withholding an addition that bridged metal to the plate can leave that
-    metal out of it, near it, and a region reached through two additions
-    owes one of them: the caller reads again until none breaks it. Two
-    additions of one layer and rectangle are returned together."""
-    broken: set[int] = set()
-    grid = room.tech.grid
-    for plate in room.deck_plates:
-        layer, space = plate.layer, plate.space
-        for reach in dict.fromkeys(reach for _, reach in plate.parts):
-            window = reach.grown(space)
-            pool: list[tuple[Rect, int | None]] = [
-                (s.rect, None)
-                for s in room.plate_metal
-                if s.layer == layer and s.rect.overlaps(window)
-            ]
-            pool += [
-                (s.rect, i)
-                for i, s in enumerate(added)
-                if s.layer == layer and s.rect.overlaps(window)
-            ]
-            if all(owner is None for _, owner in pool):
-                continue
-            parts = [part for part, r in plate.parts if r == reach]
-            regions, grown = _grow(
-                reach,
-                parts,
-                pool,
-                lambda i: (
-                    added[i].layer,
-                    added[i].rect.x0,
-                    added[i].rect.y0,
-                    added[i].rect.x1,
-                    added[i].rect.y1,
-                ),
-            )
-            for involved in _plate_pairs(reach, space, grid, pool, regions, grown):
-                broken |= involved
-    # Additions of one layer and rectangle are one metal, which withholding
-    # one of them leaves standing: they go without together, so that which
-    # of them a tie of their geometry named changes nothing.
-    alike: dict[tuple[str, Rect], list[int]] = defaultdict(list)
-    for i, shape in enumerate(added):
-        alike[(shape.layer, shape.rect)].append(i)
-    return {j for i in broken for j in alike[(added[i].layer, added[i].rect)]}
+    lines ..."). Every addition that such a pair owes itself to is
+    returned, the piece's and those that grew the region, with every
+    addition of the same layer and rectangle as one of them; a pair that
+    owes none is the geometry's before G13, which the deck finds whatever
+    G13 draws. Withholding an addition that bridged metal to the plate can
+    leave that metal out of it, near it, and a region reached through two
+    additions owes one of them: the caller reads again until none breaks
+    it (the crate `relaxed_room`'s `plate_breaks`)."""
+    return set(_core.relaxed_plate_breaks(room._reading, list(added)))
 
 
 def _blocker(
@@ -743,110 +479,13 @@ def _blocker(
     the strips stand within a MIM capacitor's space of its bottom plate as
     its decks grow it, of whatever net, that (`PLATE_SPACE`,
     `_near_plate`), last, so that what else stops them keeps its words. Of
-    several
-    pins, the first by net; of several shapes, the first by net, then
-    layer, then the check that it fails (`_stops`), so that neither the
-    order of drawing nor a mirror of the cell changes what this names."""
-    tech = room.tech
-    if not strips:
-        return "no addition"
-    for gate in room.keep_off:
-        if line.net not in gate.nets and any(s.overlaps(gate.rect) for s in strips):
-            return "a matched gate that this metal keeps off"
-    enlarged = _outer(line.rect, strips)
-    if not room.box.contains(enlarged):
-        return "the cell's box"
-    if room.abutting and abutment.crowded(
-        tech,
-        [Shape(line.layer, enlarged, line.net)],
-        room.box,
-        room.abutting,
-        room.allowed,
-    ):
-        return "the margin at an abutting edge"
-    pins = sorted(
-        pin.net
-        for pin in room.pins
-        if pin.layer == line.layer
-        and pin.net != line.net
-        and any(strip.overlaps(pin.rect) for strip in strips)
+    several pins, the first by net; of several shapes, the first by net,
+    then layer, then the check that it fails, so that neither the order of
+    drawing nor a mirror of the cell changes what this names (the crate
+    `relaxed_room`'s `blocker`)."""
+    return _core.relaxed_blocker(
+        room._reading, line, tuple(strips), near, clearance, same_net
     )
-    if pins:
-        return f"{pins[0]}'s pin"
-    required = max(
-        clearance,
-        tech.wide_space(line.layer, min(enlarged.width, enlarged.height)),
-    )
-    found: list[tuple[str, str, int, str]] = []
-    for other in near.near(
-        (line.layer, *_cut_layers(tech, line.layer)),
-        enlarged,
-        _reach(room, line.layer, clearance),
-    ):
-        why = _stops(room, line, strips, enlarged, required, other, same_net=same_net)
-        if why is not None:
-            found.append((other.net, other.layer, *why))
-    if found:
-        return min(found)[3]
-    if _near_plate(room, line.layer, strips, near):
-        return PLATE_SPACE
-    return ""
-
-
-def _stops(
-    room: Room,
-    line: Shape,
-    strips: Sequence[Rect],
-    enlarged: Rect,
-    required: int,
-    other: Shape,
-    *,
-    same_net: bool,
-) -> tuple[int, str] | None:
-    """Whether `other` stops `strips` beside `line` (`_blocker`), with the
-    number of the check that it fails, of those that a shape of its net
-    and layer may fail, and its reason; None if it doesn't."""
-    tech = room.tech
-    if other.layer != line.layer:
-        if other.net != line.net and any(
-            strip.overlaps(other.rect) for strip in strips
-        ):
-            return 0, f"{other.net}'s {other.layer}"
-        return None
-    if other.net == line.net:
-        if not same_net:
-            return None
-        if _narrow_corner(enlarged, other.rect) and not _narrow_corner(
-            line.rect, other.rect
-        ):
-            return 0, f"a narrow corner with more of {line.net}"
-        # Two pieces of one net that stand apart still keep the layer's
-        # space, a notch where they join elsewhere, until the gap between
-        # them is filled.
-        same_space = max(
-            tech.space(line.layer),
-            room.capacitor_bases.get((line.layer, line.rect), 0),
-            room.capacitor_bases.get((other.layer, other.rect), 0),
-        )
-        if _apart_at_all(line.rect, other.rect) and _closer(
-            enlarged, other.rect, same_space
-        ):
-            return 1, f"a notch in {line.net}"
-        return None
-    needed = max(
-        required,
-        drawn_space(room, line.layer, line.net, other.net),
-        tech.wide_space(other.layer, min(other.rect.width, other.rect.height)),
-        room.capacitor_bases.get((line.layer, line.rect), 0),
-        room.capacitor_bases.get((other.layer, other.rect), 0),
-    )
-    if _closer(enlarged, other.rect, needed):
-        return 0, f"{other.net}'s {other.layer}"
-    pair = sorted((line.net, other.net))
-    separation = room.separations.get((pair[0], pair[1], line.layer), 0)
-    if separation and _apart(enlarged, other.rect) < separation:
-        return 1, f"the spacing stated between {pair[0]} and {pair[1]}"
-    return None
 
 
 def _options(
