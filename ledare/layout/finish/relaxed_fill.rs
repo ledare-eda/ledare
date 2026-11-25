@@ -1,0 +1,708 @@
+//! G13's pads at cuts, but for their rounds (relaxed_rules.py's `end_pads`,
+//! Python still): the landings that the end-pad guideline and the relaxed
+//! enclosures read at a cut (`end_pad_candidates`, `enclosure_candidates`),
+//! where another drawing's metal draws a landing (`landings`), what stops a
+//! pad (`pad_blocker`), and the same-net fill that closes the notches that a
+//! pad would leave beside more of its net (`notch_fill`), with the readings
+//! that it shares with the end caps and the pads' rounds (`notched`,
+//! `same_near`, `poly_blocked`, `over_gate`, `on_pin`). relaxed_rules.py
+//! calls these through ledare.layout._core (proposals/layout_in_rust.md,
+//! step 4; decisions/layout_library.md, "A finished cell draws G13's wider
+//! metal lines ...").
+//!
+//! Each answer is relaxed_rules.py's on the same shapes, its words and its
+//! order. A shape that the room keeps is the crate `relaxed_room`'s `Kept`,
+//! which compares as Python's `Shape` does, its source aside; of shapes that
+//! `_shape_key` orders alike, a drawn one comes before a relaxed strip,
+//! where Python's set gave them in its hash's order, which changes from one
+//! process to the next (`same_near`).
+
+use std::cmp::Ordering;
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+
+use geometry::{Rect, Side};
+use joined::{Joined, Pieces, Token};
+use relaxed_room::{
+    Failure, Kept, Metal, Near, PLATE_SPACE, Room, argument, blocker, edge, offsets, reach, rect,
+    squared, strip,
+};
+use tech::Tech;
+
+/// Why a pad goes without, beside the measured blockers.
+pub const COVERED: &str = "already covered";
+pub const POLY_TO_COMP: &str = "poly-to-diffusion spacing";
+/// Why the same-net fill doesn't close a pad's notch, each a clause that
+/// follows relaxed_rules.py's `NOTCH`.
+pub const CORNER_NOTCH: &str = ", at a corner, which no fill of the gap closes";
+pub const NARROW_NOTCH: &str = ", over a run narrower than a line, too short to fill";
+pub const FILL_NOTCH: &str = ", whose fill would leave notches of its own";
+pub const FILL_NECK: &str = ", whose fill would make a narrow corner";
+pub const FILL_ROOM: &str = ", whose fill has no room beside other nets";
+pub const FILL_COMP: &str = ", whose fill would stand too near diffusion";
+pub const FILL_PLATE: &str = ", beside a capacitor's bottom plate, which a fill would join";
+pub const FILL_PLATE_SPACE: &str = ", whose fill would stand within the MIM plate's space";
+pub const FILL_GATE: &str = ", whose fill would stand over a transistor's gate";
+pub const FILL_APART: &str = ", beside more of its net that its layer doesn't join it to, which \
+                              a fill would join there";
+
+/// A shape as the joined pieces read it.
+fn joined_shape(k: &Kept) -> joined::Shape {
+    joined::Shape {
+        layer: k.layer.clone(),
+        rect: k.rect,
+        net: k.net.clone(),
+        relaxed_strip: k.relaxed_strip,
+    }
+}
+
+/// `_shape_key`'s order of two kept shapes, a drawn one before a relaxed
+/// strip where it ties.
+fn key_order(a: &Kept, b: &Kept) -> Ordering {
+    joined_shape(a)
+        .key_order(&joined_shape(b))
+        .then(a.relaxed_strip.cmp(&b.relaxed_strip))
+}
+
+/// The landings of `cut` that the end-pad guideline reads, on the
+/// conductors that it names for the cut, each with the pad that it asks
+/// for there (relaxed_rules.py's `end_pad_candidates_at_cut`, the crate
+/// `end_pads`' reading): each its layer, the line's end and the pad.
+pub fn end_pad_candidates(
+    tech: &Tech,
+    cut: Metal<'_>,
+    shapes: &[Metal<'_>],
+) -> Result<Vec<(String, Rect, Rect)>, Failure> {
+    let mut result = Vec::new();
+    for layer in tech.end_pad_layers(cut.layer)? {
+        let connected: Vec<Rect> = shapes
+            .iter()
+            .filter(|s| s.layer == *layer && s.net == cut.net)
+            .map(|s| s.rect)
+            .collect();
+        for found in end_pads::candidates_at_cut(tech, cut.layer, &cut.rect, layer, &connected)? {
+            result.push((layer.clone(), found.line, found.pad));
+        }
+    }
+    Ok(result)
+}
+
+/// Whether `metal` is of the metal from which the end-pad reading takes
+/// `line`, the end of a narrow line at `cut` (relaxed_rules.py's
+/// `draws_end`): it stands at the line's far station, past the cut along
+/// the line, across the line's span there.
+pub fn draws_end(metal: &Rect, line: &Rect, cut: &Rect) -> bool {
+    if line.spans().1 > line.spans().0 {
+        let station = if line.y0 < cut.y0 { line.y0 } else { line.y1 };
+        return metal.y0 <= station
+            && station < metal.y1
+            && metal.x0 < line.x1
+            && line.x0 < metal.x1;
+    }
+    let station = if line.x0 < cut.x0 { line.x0 } else { line.x1 };
+    metal.x0 <= station && station < metal.x1 && metal.y0 < line.y1 && line.y0 < metal.y1
+}
+
+const SIDES: [Side; 4] = [Side::Left, Side::Right, Side::Bottom, Side::Top];
+
+/// How far `rects` cover the strip beyond `cut`'s `side`, along the whole
+/// side: the furthest of their edges beyond it to which the strip is
+/// covered (relaxed_rules.py's `_cover_past`).
+fn cover_past(cut: &Rect, rects: &[Rect], side: Side) -> Result<i128, Failure> {
+    let mut ends: Vec<i128> = rects
+        .iter()
+        .map(|r| match side {
+            Side::Left => i128::from(cut.x0) - i128::from(r.x0),
+            Side::Right => i128::from(r.x1) - i128::from(cut.x1),
+            Side::Bottom => i128::from(cut.y0) - i128::from(r.y0),
+            Side::Top => i128::from(r.y1) - i128::from(cut.y1),
+        })
+        .filter(|e| *e > 0)
+        .collect();
+    ends.sort_unstable();
+    ends.dedup();
+    let mut found = 0;
+    for d in ends {
+        let s = strip(cut, side, d)?;
+        if !geometry::covered(&s, rects.iter().map(|r| Ok::<Rect, Failure>(*r)))? {
+            break;
+        }
+        found = d;
+    }
+    Ok(found)
+}
+
+/// The landings of `cut` on the metals that enclose it whose enclosure
+/// falls short of the relaxed figure on a side, or at both of each pair of
+/// opposite sides, the ends, each with the pad that relaxes it there
+/// (relaxed_rules.py's `enclosure_candidates_at_cut`): each the landing,
+/// the metal of the cut's net about it, how far it covers past each side,
+/// and the pad, the cut grown by the relaxed ends' figure on the pair that
+/// needs the less and by the sides' elsewhere, spanning what the landing
+/// covers within the ends' figure, at least the layer's width, outward onto
+/// the grid.
+pub fn enclosure_candidates(
+    tech: &Tech,
+    cut: Metal<'_>,
+    shapes: &[Metal<'_>],
+) -> Result<Vec<(String, Rect, Rect)>, Failure> {
+    let mut result = Vec::new();
+    let c = cut.rect;
+    for layer in tech.connects(cut.layer)? {
+        let Some(relaxed) = tech.relaxed_enclosure(layer, cut.layer)? else {
+            continue;
+        };
+        // Python's sum, which may pass 64 bits, and its `Rect.grown`, which
+        // refused such a reach, and a rectangle past them, each where a
+        // shape of the landing's layer and net asked for it.
+        let reach = i128::from(relaxed.ends) + i128::from(tech.space(layer, None)?);
+        let grown = || -> Result<Rect, Failure> {
+            let by = argument(reach)?;
+            Ok(c.checked_grown(by, by).ok_or(Failure::Past64Bits)??)
+        };
+        let mut rects: Vec<Rect> = Vec::new();
+        for s in shapes {
+            if s.layer == layer && s.net == cut.net && s.rect.overlaps(&grown()?) {
+                rects.push(s.rect);
+            }
+        }
+        if !geometry::covered(&c, rects.iter().map(|r| Ok::<Rect, Failure>(*r)))? {
+            continue;
+        }
+        let mut past = [0i128; 4];
+        for (i, side) in SIDES.into_iter().enumerate() {
+            past[i] = cover_past(&c, &rects, side)?;
+        }
+        let [left, right, bottom, top] = past;
+        let ends = i128::from(relaxed.ends);
+        let sides = i128::from(relaxed.sides);
+        let across = (ends - left).max(0) + (ends - right).max(0);
+        let along = (ends - bottom).max(0) + (ends - top).max(0);
+        let ends_across = across <= along;
+        let figure = |i: usize| -> i128 {
+            let is_end = if ends_across { i < 2 } else { i >= 2 };
+            if is_end { ends } else { sides }
+        };
+        if (0..4).all(|i| past[i] >= figure(i)) {
+            continue;
+        }
+        let landing = rect(
+            i128::from(c.x0) - left,
+            i128::from(c.y0) - bottom,
+            i128::from(c.x1) + right,
+            i128::from(c.y1) + top,
+        )?;
+        // As wide as the landing within the ends' figure of the cut, so that
+        // it leaves no stub narrower than the metal that it grows, but copies
+        // no more of a wide landing than that.
+        let bound = c
+            .checked_grown(relaxed.ends, relaxed.ends)
+            .ok_or(Failure::Past64Bits)??;
+        let mut pad = rect(
+            (i128::from(c.x0) - figure(0)).min(i128::from(landing.x0.max(bound.x0))),
+            (i128::from(c.y0) - figure(2)).min(i128::from(landing.y0.max(bound.y0))),
+            (i128::from(c.x1) + figure(1)).max(i128::from(landing.x1.min(bound.x1))),
+            (i128::from(c.y1) + figure(3)).max(i128::from(landing.y1.min(bound.y1))),
+        )?;
+        let least = tech.width(layer)?;
+        let (w, h) = pad.spans();
+        if w < i128::from(least) {
+            pad = Rect::checked_centered(pad.cx(), pad.cy(), least, edge(h)?)
+                .ok_or(Failure::Past64Bits)??;
+        }
+        let (w, h) = pad.spans();
+        if h < i128::from(least) {
+            pad = Rect::checked_centered(pad.cx(), pad.cy(), edge(w)?, least)
+                .ok_or(Failure::Past64Bits)??;
+        }
+        // Outward onto the grid, as a cut may stand off it.
+        let pad = rect(
+            i128::from(tech.snap_down(pad.x0)?),
+            i128::from(tech.snap_down(pad.y0)?),
+            i128::from(tech.snap_up(pad.x1)?),
+            i128::from(tech.snap_up(pad.y1)?),
+        )?;
+        result.push((layer.to_string(), landing, pad));
+    }
+    Ok(result)
+}
+
+/// The landings that a cell reads at a cut: the end-pad guideline's or the
+/// relaxed enclosures'.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Reading {
+    EndPads,
+    Enclosures,
+}
+
+/// The conductors on which `reading` reads `cut`'s landings, the only
+/// shapes of the cut's net that it reads.
+pub fn landing_layers<'t>(
+    tech: &'t Tech,
+    reading: Reading,
+    cut: &str,
+) -> Result<Vec<&'t str>, Failure> {
+    Ok(match reading {
+        Reading::EndPads => tech
+            .end_pad_layers(cut)?
+            .iter()
+            .map(String::as_str)
+            .collect(),
+        Reading::Enclosures => tech.connects(cut)?,
+    })
+}
+
+/// The metal of the cell and of what it places, by layer and net, each
+/// piece with the path of the drawing that drew it, "" for the cell's own.
+pub type Drawn = HashMap<(String, String), Vec<(String, Rect)>>;
+
+/// `reading`'s landings at `cut` among `shapes`, each its layer, its line,
+/// its pad and the path of the drawing that draws it, "" where the cell's
+/// own metal draws it alone (relaxed_rules.py's `Landings`): a drawing
+/// draws a landing where, if `directed`, its metal stands at the line's far
+/// station (`draws_end`), else where its metal meets the cut; of several
+/// other drawings, the first path by its order.
+pub fn landings(
+    tech: &Tech,
+    reading: Reading,
+    drawn: &Drawn,
+    directed: bool,
+    cut: Metal<'_>,
+    shapes: &[Metal<'_>],
+) -> Result<Vec<(String, Rect, Rect, String)>, Failure> {
+    let read = match reading {
+        Reading::EndPads => end_pad_candidates(tech, cut, shapes)?,
+        Reading::Enclosures => enclosure_candidates(tech, cut, shapes)?,
+    };
+    Ok(read
+        .into_iter()
+        .map(|(layer, line, pad)| {
+            let key = (layer.clone(), cut.net.to_string());
+            let others = drawn
+                .get(&key)
+                .into_iter()
+                .flatten()
+                .filter(|(path, metal)| {
+                    !path.is_empty()
+                        && if directed {
+                            draws_end(metal, &line, &cut.rect)
+                        } else {
+                            metal.overlaps(&cut.rect)
+                        }
+                })
+                .map(|(path, _)| path.as_str())
+                .min()
+                .unwrap_or("")
+                .to_string();
+            (layer, line, pad, others)
+        })
+        .collect())
+}
+
+/// The room between two rectangles that stand apart: across their gap over
+/// the run along which they face each other, or the box between their
+/// nearest corners; None where it has no area (relaxed_rules.py's
+/// `_between`).
+fn between(a: &Rect, b: &Rect) -> Option<Rect> {
+    let (dx, dy) = offsets(a, b);
+    let (x0, x1) = if dx != 0 {
+        (a.x1.min(b.x1), a.x0.max(b.x0))
+    } else {
+        (a.x0.max(b.x0), a.x1.min(b.x1))
+    };
+    let (y0, y1) = if dy != 0 {
+        (a.y1.min(b.y1), a.y0.max(b.y0))
+    } else {
+        (a.y0.max(b.y0), a.y1.min(b.y1))
+    };
+    (x0 < x1 && y0 < y1).then(|| Rect::new(x0, y0, x1, y1))
+}
+
+/// The space that two shapes of one net keep where they stand apart: their
+/// layer's, or its wide metal's, or a capacitor's bottom plate's
+/// (relaxed_rules.py's `_same_space`).
+fn same_space(tech: &Tech, room: &Room, a: Metal<'_>, b: Metal<'_>) -> Result<i64, Failure> {
+    let space = tech.space(a.layer, None)?;
+    let (aw, ah) = a.rect.spans();
+    let wide_a = tech.wide_space(a.layer, argument(aw.min(ah))?)?;
+    let (bw, bh) = b.rect.spans();
+    let wide_b = tech.wide_space(b.layer, argument(bw.min(bh))?)?;
+    Ok(space
+        .max(wide_a)
+        .max(wide_b)
+        .max(room.base(a.layer, &a.rect))
+        .max(room.base(b.layer, &b.rect)))
+}
+
+/// Whether two shapes of one net on a layer leave a notch between them, as
+/// the PDK's space rule reads one: apart, nearer than the layer's space,
+/// and the room between them not wholly covered by `metal`, the net's metal
+/// there (relaxed_rules.py's `_notched`).
+pub fn notched(
+    tech: &Tech,
+    room: &Room,
+    a: Metal<'_>,
+    b: Metal<'_>,
+    metal: &[Rect],
+) -> Result<bool, Failure> {
+    let (dx, dy) = offsets(&a.rect, &b.rect);
+    if (dx, dy) == (0, 0) || !relaxed_room::nearer(dx, dy, same_space(tech, room, a, b)?.into()) {
+        return Ok(false);
+    }
+    match between(&a.rect, &b.rect) {
+        None => Ok(true),
+        Some(gap) => Ok(!geometry::covered(
+            &gap,
+            metal.iter().map(|r| Ok::<Rect, Failure>(*r)),
+        )?),
+    }
+}
+
+/// The shapes of `near`, by their places there, of the net of `shapes` and
+/// on their layer, within the reach of a notch of theirs, each shape once,
+/// in `_shape_key`'s order, a drawn one before a relaxed strip where it
+/// ties, the first place of two equal ones (relaxed_rules.py's
+/// `_same_near`).
+pub fn same_near(
+    tech: &Tech,
+    room: &Room,
+    shapes: &[Metal<'_>],
+    near: &Near,
+) -> Result<Vec<usize>, Failure> {
+    let mut found: Vec<usize> = Vec::new();
+    for shape in shapes {
+        let distance = reach(
+            tech,
+            room,
+            shape.layer,
+            tech.space(shape.layer, None)?.into(),
+        )?;
+        for i in near.indices(&[shape.layer], &shape.rect, distance) {
+            if near.shapes()[i].net == shape.net {
+                found.push(i);
+            }
+        }
+    }
+    let all = near.shapes();
+    found.sort_by(|&a, &b| key_order(&all[a], &all[b]).then(a.cmp(&b)));
+    found.dedup_by(|a, b| all[*a] == all[*b]);
+    Ok(found)
+}
+
+/// Whether `shape` stands over a transistor's gate, poly over diffusion,
+/// of its cell or a child's (relaxed_rules.py's `_over_gate`).
+pub fn over_gate(shape: &Rect, near: &Near) -> bool {
+    for poly in near.near(&["poly"], shape, 0) {
+        if !poly.rect.overlaps(shape) {
+            continue;
+        }
+        for diff in near.near(&["diff"], shape, 0) {
+            let r = &diff.rect;
+            if r.overlaps(shape) && r.overlaps(&poly.rect) {
+                let x0 = r.x0.max(poly.rect.x0).max(shape.x0);
+                let x1 = r.x1.min(poly.rect.x1).min(shape.x1);
+                let y0 = r.y0.max(poly.rect.y0).max(shape.y0);
+                let y1 = r.y1.min(poly.rect.y1).min(shape.y1);
+                if x0 < x1 && y0 < y1 {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
+/// Whether a poly shape stands nearer to diffusion or a tap than the space
+/// at which the layout draws poly from them, or covers either, which would
+/// make a gate (relaxed_rules.py's `_poly_blocked`).
+pub fn poly_blocked(
+    tech: &Tech,
+    room: &Room,
+    shape: Metal<'_>,
+    near: &Near,
+) -> Result<bool, Failure> {
+    if shape.layer != "poly" {
+        return Ok(false);
+    }
+    for layer in ["diff", "tap"] {
+        if !tech.has(layer) {
+            continue;
+        }
+        let space = tech.drawn_space("poly", Some(layer), room.least)?;
+        let blocked = near
+            .near(&[layer], &shape.rect, space)
+            .into_iter()
+            .any(|other| relaxed_room::closer(&shape.rect, &other.rect, space));
+        if blocked {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// Whether one of `shapes` overlaps a pin of its net on its layer
+/// (relaxed_rules.py's `_on_pin`).
+pub fn on_pin(room: &Room, shapes: &[Metal<'_>]) -> bool {
+    shapes.iter().any(|shape| {
+        room.pins.iter().any(|pin| {
+            pin.net == shape.net && pin.layer == shape.layer && pin.rect.overlaps(&shape.rect)
+        })
+    })
+}
+
+/// What stops `pad` among the shapes `near` it, "" if nothing does, but
+/// the notches that it leaves beside more of its net, which a fill closes
+/// (`notch_fill`), and a MIM plate's space, which its callers judge after
+/// the rest (relaxed_rules.py's `_pad_blocker`).
+pub fn pad_blocker(
+    tech: &Tech,
+    room: &Room,
+    pad: Metal<'_>,
+    near: &Near,
+) -> Result<String, Failure> {
+    let space = tech.space(pad.layer, None)?;
+    let same: Vec<&Kept> = near
+        .near(&[pad.layer], &pad.rect, space)
+        .into_iter()
+        .filter(|s| s.net == pad.net)
+        .collect();
+    if geometry::covered(&pad.rect, same.iter().map(|s| Ok::<Rect, Failure>(s.rect)))? {
+        return Ok(COVERED.into());
+    }
+    if !room.bbox.contains(&pad.rect) {
+        return Ok("cell boundary".into());
+    }
+    if same
+        .iter()
+        .any(|other| relaxed_room::narrow_corner(&pad.rect, &other.rect))
+    {
+        return Ok("same-net corner neck".into());
+    }
+    // A MIM plate's space is judged last, with the pad's fill, so that what
+    // else stops the pad keeps its words.
+    let why = blocker(
+        tech,
+        room,
+        pad,
+        &[pad.rect],
+        near,
+        tech.space(pad.layer, None)?.into(),
+        false,
+    )?;
+    if !why.is_empty() && why != PLATE_SPACE {
+        return Ok("metal or cut spacing, or abutment".into());
+    }
+    // A poly pad keeps the PDK's poly-to-diffusion space from diffusion and
+    // taps alike, and never covers either, which would make a gate.
+    if poly_blocked(tech, room, pad, near)? {
+        return Ok(POLY_TO_COMP.into());
+    }
+    Ok(String::new())
+}
+
+/// A kept shape's reading.
+fn metal(k: &Kept) -> Metal<'_> {
+    k.metal()
+}
+
+/// The fill of each net's metal that closes the notches that `new`, shapes
+/// to be drawn, would leave beside their net's metal on their layer `near`
+/// them and between one another, with "", or no fill and why none closes
+/// them, a clause that follows relaxed_rules.py's `NOTCH`
+/// (relaxed_rules.py's `_notch_fill`). Each notch is filled with the room
+/// between its two shapes where they face each other across the gap, over a
+/// run at least as wide as the layer's least width; a notch at a corner, or
+/// over a shorter run, isn't, nor is one between pieces of the net that the
+/// layer doesn't join (`joined`). The nearest notches are filled first, all
+/// those as near at once. A fill that leaves a notch of its own is filled
+/// once more. The fill keeps every other net's space, pins, cuts and gates,
+/// as a pad does, and the space from the other nets' shapes of `new` and
+/// their fills, makes no narrow corner with its net's metal, joins no
+/// capacitor's bottom plate and stands over no transistor's gate. Each fill
+/// is a relaxed strip.
+pub fn notch_fill(
+    tech: &Tech,
+    room: &Room,
+    new: &[Kept],
+    near: &Near,
+    joined: &mut Joined,
+) -> Result<(Vec<Kept>, String), Failure> {
+    if new.is_empty() {
+        return Ok((Vec::new(), String::new()));
+    }
+    let mut nets: BTreeMap<(String, String), Vec<Kept>> = BTreeMap::new();
+    for shape in new {
+        nets.entry((shape.layer.clone(), shape.net.clone()))
+            .or_default()
+            .push(shape.clone());
+    }
+    if nets.len() > 1 {
+        let mut each: Vec<Kept> = Vec::new();
+        for shapes in nets.values() {
+            let (fills, why) = notch_fill(tech, room, shapes, near, joined)?;
+            if !why.is_empty() {
+                return Ok((Vec::new(), why));
+            }
+            each.extend(fills);
+        }
+        for fill in &each {
+            let mut others = Near::new();
+            for s in new.iter().chain(&each) {
+                if s.net != fill.net {
+                    others.add(s.clone());
+                }
+            }
+            let why = blocker(
+                tech,
+                room,
+                fill.metal(),
+                &[fill.rect],
+                &others,
+                tech.space(&fill.layer, None)?.into(),
+                false,
+            )?;
+            if !why.is_empty() {
+                let clause = if why == PLATE_SPACE {
+                    FILL_PLATE_SPACE
+                } else {
+                    FILL_ROOM
+                };
+                return Ok((Vec::new(), clause.into()));
+            }
+        }
+        return Ok((each, String::new()));
+    }
+    let (layer, net) = (new[0].layer.clone(), new[0].net.clone());
+    let mut fills: Vec<Kept> = Vec::new();
+    for attempt in 0..3 {
+        let drawn: Vec<Kept> = new.iter().chain(&fills).cloned().collect();
+        let metals: Vec<Metal<'_>> = drawn.iter().map(metal).collect();
+        let own: HashSet<&Kept> = drawn.iter().collect();
+        let existing: Vec<Kept> = same_near(tech, room, &metals, near)?
+            .into_iter()
+            .map(|i| near.shapes()[i].clone())
+            .filter(|s| !own.contains(s))
+            .collect();
+        let pieces_drawn: Vec<joined::Shape> = drawn.iter().map(joined_shape).collect();
+        let pieces_existing: Vec<joined::Shape> = existing.iter().map(joined_shape).collect();
+        let pieces = Pieces::new(joined, &pieces_drawn, &pieces_existing);
+        // The pairs of shapes that may leave a notch, by how near they
+        // stand: the square of the distance between them.
+        let mut found: BTreeMap<(u128, u128), Vec<(Kept, Kept)>> = BTreeMap::new();
+        for (i, shape) in drawn.iter().enumerate() {
+            for other in drawn[i + 1..].iter().chain(&existing) {
+                let (dx, dy) = offsets(&shape.rect, &other.rect);
+                found
+                    .entry(squared(dx, dy))
+                    .or_default()
+                    .push((shape.clone(), other.clone()));
+            }
+        }
+        let mut added = false;
+        // The net's metal there, which the fills join as they are added:
+        // Python's list of it, read afresh for each distance, as a set.
+        let mut rects: Vec<Rect> = existing
+            .iter()
+            .chain(&drawn)
+            .chain(&fills)
+            .map(|s| s.rect)
+            .collect();
+        for pairs in found.values() {
+            // Each gap once, in the order of its edges, as Python's dict of
+            // them sorted.
+            let mut gaps: BTreeSet<(i64, i64, i64, i64)> = BTreeSet::new();
+            for (shape, other) in pairs {
+                if !notched(tech, room, shape.metal(), other.metal(), &rects)? {
+                    continue;
+                }
+                let gap = between(&shape.rect, &other.rect);
+                let (dx, dy) = offsets(&shape.rect, &other.rect);
+                let mut piece = |s: &Kept| pieces.find(joined, &joined_shape(s), Token::Asked).0;
+                if piece(shape) != piece(other) {
+                    return Ok((Vec::new(), FILL_APART.into()));
+                }
+                let Some(gap) = gap.filter(|_| dx == 0 || dy == 0) else {
+                    return Ok((Vec::new(), CORNER_NOTCH.into()));
+                };
+                let run = if dx != 0 {
+                    gap.spans().1
+                } else {
+                    gap.spans().0
+                };
+                if run < i128::from(tech.width(&layer)?) {
+                    return Ok((Vec::new(), NARROW_NOTCH.into()));
+                }
+                gaps.insert((gap.x0, gap.y0, gap.x1, gap.y1));
+            }
+            for (x0, y0, x1, y1) in gaps {
+                let gap = Rect::new(x0, y0, x1, y1);
+                rects.push(gap);
+                fills.push(Kept {
+                    layer: layer.clone(),
+                    rect: gap,
+                    net: net.clone(),
+                    relaxed_strip: true,
+                });
+                added = true;
+            }
+        }
+        if !added {
+            break;
+        }
+        if attempt == 2 {
+            return Ok((Vec::new(), FILL_NOTCH.into()));
+        }
+    }
+    let metals: Vec<Metal<'_>> = fills.iter().map(metal).collect();
+    let existing: Vec<Kept> = same_near(tech, room, &metals, near)?
+        .into_iter()
+        .map(|i| near.shapes()[i].clone())
+        .collect();
+    // A MIM plate's space is the fill's last reason, after every other, as
+    // it is a line's and a pad's.
+    let mut plate = false;
+    for fill in &fills {
+        // A capacitor's bottom plate, by its layer and rectangle, as
+        // Python's dict of them is keyed.
+        if existing.iter().any(|other| {
+            room.capacitor_bases
+                .get(&other.layer, &other.rect)
+                .is_some()
+                && other.rect.touches(&fill.rect)
+        }) {
+            return Ok((Vec::new(), FILL_PLATE.into()));
+        }
+        if existing
+            .iter()
+            .any(|other| relaxed_room::narrow_corner(&fill.rect, &other.rect))
+        {
+            return Ok((Vec::new(), FILL_NECK.into()));
+        }
+        let why = blocker(
+            tech,
+            room,
+            fill.metal(),
+            &[fill.rect],
+            near,
+            tech.space(&layer, None)?.into(),
+            false,
+        )?;
+        if !why.is_empty() && why != PLATE_SPACE {
+            return Ok((Vec::new(), FILL_ROOM.into()));
+        }
+        plate |= why == PLATE_SPACE;
+        if poly_blocked(tech, room, fill.metal(), near)? {
+            return Ok((Vec::new(), FILL_COMP.into()));
+        }
+        if over_gate(&fill.rect, near) {
+            return Ok((Vec::new(), FILL_GATE.into()));
+        }
+    }
+    if plate {
+        return Ok((Vec::new(), FILL_PLATE_SPACE.into()));
+    }
+    Ok((fills, String::new()))
+}
+
+#[cfg(test)]
+#[path = "relaxed_fill_tests.rs"]
+mod tests;

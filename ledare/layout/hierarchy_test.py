@@ -359,12 +359,11 @@ class DrawnLandingsTest(unittest.TestCase):
         cut = Shape("via1", Rect(-130, -130, 130, 130), "p")
         theirs = Shape("m1", Rect(-140, -1000, 140, 190), "p")
         ours = Shape("m1", Rect(-130, -140, 1000, 140), "p")
-        read = relaxed_rules.end_pad_candidates_at_cut
 
         def scopes(
             drawn: dict[tuple[str, str], list[tuple[str, Rect]]], directed: bool
         ) -> list[tuple[str, str]]:
-            landings = layout_library._drawn_landings(read, drawn, directed)
+            landings = relaxed_rules.Landings("end_pads", drawn, directed)
             return sorted(
                 ("y" if line.rect.height > line.rect.width else "x", line.scope)
                 for line, _ in landings(tech, cut, [cut, theirs, ours])

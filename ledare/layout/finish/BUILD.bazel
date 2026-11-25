@@ -376,6 +376,55 @@ rust_test(
     crate = ":intervening_rows_rust",
 )
 
+# relaxed_rules.py's pads at cuts, but for their rounds: the landings that
+# the end-pad guideline and the relaxed enclosures read, where another
+# drawing draws one, what stops a pad, and the same-net fill that closes the
+# notches that a pad leaves, in the room (`relaxed_room`); the passes call it
+# through `_core`.
+rust_library(
+    name = "relaxed_fill_rust",
+    srcs = [
+        "relaxed_fill.rs",
+        "relaxed_fill_tests.rs",
+    ],
+    crate_name = "relaxed_fill",
+    # Overflow checks, as Python's ints don't wrap: a length past 64 bits
+    # panics rather than wraps.
+    rustc_flags = ["-Coverflow-checks=on"],
+    deps = [
+        ":relaxed_room_rust",
+        "//ledare/layout:end_pads_rust",
+        "//ledare/layout:geometry_rust",
+        "//ledare/layout:joined_rust",
+        "//ledare/layout:tech_rust",
+    ],
+)
+
+# The fill's and the pads' readings on gf180mcuD's rules, each the old
+# Python's on the same shapes; relaxed_rules_test.py tests the passes that
+# read them through `_core`.
+rust_test(
+    name = "relaxed_fill_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":relaxed_fill_rust",
+    data = [
+        "//ledare/pdk:gf180mcuD_descriptor_binpb",
+        "//ledare/pdk:sky130A_descriptor_binpb",
+    ],
+    env = {
+        "GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
+        "SKY130A": "$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
+    },
+    deps = [
+        "//ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
 # Every dependency of finish/'s crates, each a crate of this package
 # (`existing_rules`, so that a crate added is queried too), which
 # `dependencies_test` holds to the proposal's order. `existing_rules` sees

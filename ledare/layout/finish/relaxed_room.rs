@@ -64,12 +64,14 @@ pub struct Metal<'a> {
     pub net: &'a str,
 }
 
-/// A shape that the room keeps: its layer, rectangle and net.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// A shape that the room keeps: its layer, rectangle and net, and whether
+/// it is a relaxed strip, which Python's `Shape` compares by too.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Kept {
     pub layer: String,
     pub rect: Rect,
     pub net: String,
+    pub relaxed_strip: bool,
 }
 
 impl Kept {
@@ -116,7 +118,8 @@ impl Plate {
 
 /// What G13's added metal keeps clear of besides the shapes near it
 /// (relaxed_rules.py's `Room`): the cell's box, the layout's own option of
-/// the rows' figures kept at the least (`least`, the rules' `least_rows`),
+/// the rows' figures kept at the least (`least`, the rules' `least_rows` as
+/// they stood when the room was made, which a later change doesn't reach),
 /// its pins, the sides where it abuts its neighbours with the shapes that
 /// may meet them there, the distances that spacing statements keep between
 /// pairs of nets on a layer, the gates that it keeps off, the larger
@@ -133,20 +136,67 @@ pub struct Room {
     pub allowed: Vec<(Side, Vec<Kept>)>,
     pub separations: Vec<((String, String, String), i64)>,
     pub keep_off: Vec<KeepOff>,
-    pub capacitor_bases: Vec<((String, Rect), i64)>,
+    pub capacitor_bases: Bases,
     pub least_spaces: Vec<Relaxation>,
     pub deck_plates: Vec<Plate>,
     pub plate_metal: Vec<Kept>,
 }
 
+thread_local! {
+    /// The lookups of `Bases::get` on this thread, which tests read
+    /// (`base_lookups`).
+    static LOOKUPS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// The lookups of capacitors' bottom plates (`Bases::get`) made on this
+/// thread so far, which tests count to hold a check to a lookup a shape,
+/// however many plates the cell holds (!1200's review).
+pub fn base_lookups() -> usize {
+    LOOKUPS.with(std::cell::Cell::get)
+}
+
+/// The spaces that capacitors' bottom plates keep, by their layer and
+/// rectangle (relaxed_rules.py's `capacitor_bases`, a dict), indexed by
+/// layer, then rectangle, so that a check finds a shape's by one lookup,
+/// with no copy of its layer, however many plates the cell holds; and the
+/// largest of them.
+#[derive(Clone, Debug, Default)]
+pub struct Bases {
+    by_layer: HashMap<String, HashMap<Rect, i64>>,
+    most: Option<i64>,
+}
+
+impl Bases {
+    /// `bases`, of which a later key's space replaces an earlier's, as a
+    /// dict's does.
+    pub fn new(bases: impl IntoIterator<Item = ((String, Rect), i64)>) -> Bases {
+        let mut by_layer: HashMap<String, HashMap<Rect, i64>> = HashMap::new();
+        for ((layer, rect), space) in bases {
+            by_layer.entry(layer).or_default().insert(rect, space);
+        }
+        let most = by_layer.values().flat_map(HashMap::values).copied().max();
+        Bases { by_layer, most }
+    }
+
+    /// The space that the bottom plate of `layer` at `rect` keeps, None
+    /// where no plate is there.
+    pub fn get(&self, layer: &str, rect: &Rect) -> Option<i64> {
+        LOOKUPS.with(|lookups| lookups.set(lookups.get() + 1));
+        self.by_layer.get(layer)?.get(rect).copied()
+    }
+
+    /// The largest space of them, None where there are none (Python's
+    /// `max` of the dict's values, which its callers default).
+    pub fn most(&self) -> Option<i64> {
+        self.most
+    }
+}
+
 impl Room {
     /// A capacitor's bottom plate's space for the shape of `layer` at
     /// `rect`, 0 where it isn't one (Python's `dict.get` with 0).
-    fn base(&self, layer: &str, rect: &Rect) -> i64 {
-        self.capacitor_bases
-            .iter()
-            .find(|((l, r), _)| l == layer && r == rect)
-            .map_or(0, |(_, space)| *space)
+    pub fn base(&self, layer: &str, rect: &Rect) -> i64 {
+        self.capacitor_bases.get(layer, rect).unwrap_or(0)
     }
 
     /// The distance that a spacing statement keeps between nets `a` and
@@ -266,8 +316,8 @@ impl Near {
 }
 
 /// How far apart `a` and `b` stand along x and along y, 0 along an axis
-/// where they overlap or touch.
-fn offsets(a: &Rect, b: &Rect) -> (u128, u128) {
+/// where they overlap or touch (relaxed_rules.py's `_offsets`).
+pub fn offsets(a: &Rect, b: &Rect) -> (u128, u128) {
     let gap = |low: i64, high: i64| -> u128 {
         let found = i128::from(high) - i128::from(low);
         if found > 0 { found.unsigned_abs() } else { 0 }
@@ -332,7 +382,7 @@ fn apart_at_all(a: &Rect, b: &Rect) -> bool {
 
 /// An added overlap whose diagonal is narrower than both metals
 /// (`_narrow_corner`).
-fn narrow_corner(a: &Rect, b: &Rect) -> bool {
+pub fn narrow_corner(a: &Rect, b: &Rect) -> bool {
     let width = i128::from(a.x1.min(b.x1)) - i128::from(a.x0.max(b.x0));
     let height = i128::from(a.y1.min(b.y1)) - i128::from(a.y0.max(b.y0));
     if width <= 0 || height <= 0 {
@@ -352,10 +402,33 @@ fn narrow_corner(a: &Rect, b: &Rect) -> bool {
         .is_some_and(|sum| sum < least * least)
 }
 
+/// An int as a rectangle's edge, past 64 bits the OverflowError that
+/// Python's `Rect` raised.
+pub fn edge(value: i128) -> Result<i64, Failure> {
+    i64::try_from(value).map_err(|_| Failure::Past64Bits)
+}
+
 /// The rectangle `(x0, y0, x1, y1)`, as Python's `Rect` makes it.
 pub fn rect(x0: i128, y0: i128, x1: i128, y1: i128) -> Result<Rect, Failure> {
-    let edge = |value: i128| i64::try_from(value).map_err(|_| Failure::Past64Bits);
     Ok(Rect::checked(edge(x0)?, edge(y0)?, edge(x1)?, edge(y1)?)?)
+}
+
+/// The strip `nm` wide outside `r`'s `side` (relaxed_rules.py's `_strip`),
+/// of a width that may pass 64 bits, as an extreme grid's split may.
+pub fn strip(r: &Rect, side: Side, nm: impl Into<i128>) -> Result<Rect, Failure> {
+    let (x0, y0, x1, y1) = (
+        i128::from(r.x0),
+        i128::from(r.y0),
+        i128::from(r.x1),
+        i128::from(r.y1),
+    );
+    let nm: i128 = nm.into();
+    match side {
+        Side::Left => rect(x0 - nm, y0, x0, y1),
+        Side::Right => rect(x1, y0, x1 + nm, y1),
+        Side::Bottom => rect(x0, y0 - nm, x1, y0),
+        Side::Top => rect(x0, y1, x1, y1 + nm),
+    }
 }
 
 /// `rect` grown by `by` on every side, as Python's `Rect.grown` grows it.
@@ -365,7 +438,7 @@ fn grown(rect: &Rect, by: i64) -> Result<Rect, Failure> {
 
 /// An int, past 64 bits where it is, as an argument that the rules take
 /// in 64 bits.
-fn argument(value: i128) -> Result<i64, Failure> {
+pub fn argument(value: i128) -> Result<i64, Failure> {
     i64::try_from(value).map_err(|_| Failure::TooLarge)
 }
 
@@ -382,12 +455,7 @@ pub fn reach(tech: &Tech, room: &Room, layer: &str, clearance: i128) -> Result<i
         .map(|(_, nm)| *nm)
         .max()
         .unwrap_or(0);
-    let base = room
-        .capacitor_bases
-        .iter()
-        .map(|(_, nm)| *nm)
-        .max()
-        .unwrap_or(0);
+    let base = room.capacitor_bases.most().unwrap_or(0);
     Ok(clearance
         .max(space.into())
         .max(relaxed.into())

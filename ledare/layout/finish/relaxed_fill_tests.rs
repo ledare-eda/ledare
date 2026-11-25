@@ -1,0 +1,485 @@
+//! The fill's and the pads' readings on gf180mcuD's rules, each the old
+//! relaxed_rules.py's on the same shapes before its port (and main's
+//! layout.py `_drawn_landings`'s for `landings`); relaxed_rules_test.py
+//! tests them through `_core` and `end_pads`.
+
+use buffa::Message;
+use pdk_rust_proto::ledare::Pdk;
+
+use relaxed_room::Bases;
+
+use super::*;
+
+fn gf() -> Tech {
+    let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
+    let path = std::env::var("GF180MCUD").expect("the descriptor's rlocation path");
+    let file = runfiles
+        .rlocation(&path)
+        .unwrap_or_else(|| panic!("{path} is not in the runfiles"));
+    let pdk = Pdk::decode_from_slice(&std::fs::read(file).expect("the descriptor's bytes"))
+        .expect("the descriptor decodes");
+    Tech::new(pdk).expect("it has layout rules")
+}
+
+fn r(x0: i64, y0: i64, x1: i64, y1: i64) -> Rect {
+    Rect::new(x0, y0, x1, y1)
+}
+
+fn s(layer: &str, x0: i64, y0: i64, x1: i64, y1: i64, net: &str) -> Kept {
+    Kept {
+        layer: layer.into(),
+        rect: r(x0, y0, x1, y1),
+        net: net.into(),
+        relaxed_strip: false,
+    }
+}
+
+const BOX: Rect = Rect {
+    x0: -5000,
+    y0: -5000,
+    x1: 5000,
+    y1: 5000,
+};
+
+fn room(bbox: Rect) -> Room {
+    Room {
+        bbox,
+        least: tech::LeastRows::default(),
+        pins: vec![],
+        abutting: vec![],
+        allowed: vec![],
+        separations: vec![],
+        keep_off: vec![],
+        capacitor_bases: Bases::default(),
+        least_spaces: vec![],
+        deck_plates: vec![],
+        plate_metal: vec![],
+    }
+}
+
+fn near(shapes: &[Kept]) -> Near {
+    let mut near = Near::new();
+    for shape in shapes {
+        near.add(shape.clone());
+    }
+    near
+}
+
+/// The pieces of `shapes`' conductors, as relaxed_rules.py's `_Joined`
+/// adds them.
+fn joined(tech: &Tech, shapes: &[Kept]) -> Joined {
+    let mut joined = Joined::default();
+    for shape in shapes {
+        joined.add(joined_shape(shape), tech.is_conductor(&shape.layer));
+    }
+    joined
+}
+
+/// An m3 line of net a, 280 nm wide, a line beside it 280 nm away, a bar
+/// that joins them below, and a pad on the line that comes within 220 nm
+/// of the line beside it, the m3 space being 280.
+fn line() -> Kept {
+    s("m3", -140, -2000, 140, 2000, "a")
+}
+
+fn beside() -> Kept {
+    s("m3", 420, -2000, 700, 2000, "a")
+}
+
+fn bar() -> Kept {
+    s("m3", -140, -2300, 700, -2000, "a")
+}
+
+fn pad() -> Kept {
+    s("m3", -200, -200, 200, 200, "a")
+}
+
+fn fill_of(room: &Room, new: &[Kept], shapes: &[Kept]) -> (Vec<Kept>, String) {
+    let gf = gf();
+    let mut pieces = joined(&gf, shapes);
+    notch_fill(&gf, room, new, &near(shapes), &mut pieces).expect("an answer")
+}
+
+fn strip(layer: &str, rect: Rect, net: &str) -> Kept {
+    Kept {
+        layer: layer.into(),
+        rect,
+        net: net.into(),
+        relaxed_strip: true,
+    }
+}
+
+/// A scene of the fill: its name, its room, the pads drawn, the shapes
+/// near, and the old Python's fill and why none.
+type FillCase = (
+    &'static str,
+    Room,
+    Vec<Kept>,
+    Vec<Kept>,
+    (Vec<Kept>, &'static str),
+);
+
+/// Each scene's fill, or why none, as the old Python gave it.
+#[test]
+fn the_fill_closes_each_notch_or_says_why_not_as_the_old_python_did() {
+    let plain = room(BOX);
+    let filled = vec![strip("m3", r(200, -200, 420, 200), "a")];
+    let cases: Vec<FillCase> = vec![
+        (
+            "a notch beside a joined line",
+            plain.clone(),
+            vec![pad()],
+            vec![line(), beside(), bar()],
+            (filled.clone(), ""),
+        ),
+        (
+            "a notch beside a line that the layer doesn't join",
+            plain.clone(),
+            vec![pad()],
+            vec![line(), beside()],
+            (vec![], FILL_APART),
+        ),
+        (
+            "a notch at a corner",
+            plain.clone(),
+            vec![pad()],
+            vec![
+                line(),
+                s("m3", 300, 300, 580, 2000, "a"),
+                s("m3", -140, 2000, 580, 2300, "a"),
+            ],
+            (vec![], CORNER_NOTCH),
+        ),
+        (
+            "a notch over a short run",
+            plain.clone(),
+            vec![pad()],
+            vec![
+                line(),
+                s("m3", 420, 100, 700, 2000, "a"),
+                s("m3", -140, 2000, 700, 2300, "a"),
+            ],
+            (vec![], NARROW_NOTCH),
+        ),
+        (
+            "another net beside the fill",
+            plain.clone(),
+            vec![pad()],
+            vec![line(), beside(), bar(), s("m3", 240, 300, 380, 2000, "b")],
+            (vec![], FILL_ROOM),
+        ),
+        (
+            "no notch",
+            plain.clone(),
+            vec![pad()],
+            vec![line()],
+            (vec![], ""),
+        ),
+        (
+            "a fill that joins a capacitor's bottom plate",
+            Room {
+                capacitor_bases: Bases::new(vec![(("m3".into(), beside().rect), 600)]),
+                ..plain.clone()
+            },
+            vec![pad()],
+            vec![line(), beside(), bar()],
+            (vec![], FILL_PLATE),
+        ),
+    ];
+    for (name, room, new, shapes, (fills, why)) in cases {
+        assert_eq!(
+            fill_of(&room, &new, &shapes),
+            (fills, why.to_string()),
+            "{name}"
+        );
+    }
+}
+
+/// Two nets' pads: each net's fill, by layer and net, each kept clear of
+/// the other's.
+#[test]
+fn two_nets_are_filled_each_alone_then_kept_apart() {
+    let moved = |k: Kept, net: &str| Kept {
+        rect: r(k.rect.x0 + 3000, k.rect.y0, k.rect.x1 + 3000, k.rect.y1),
+        net: net.into(),
+        ..k
+    };
+    let shapes = vec![
+        line(),
+        beside(),
+        bar(),
+        moved(line(), "b"),
+        moved(beside(), "b"),
+        moved(bar(), "b"),
+    ];
+    let new = vec![pad(), moved(pad(), "b")];
+    assert_eq!(
+        fill_of(&room(BOX), &new, &shapes),
+        (
+            vec![
+                strip("m3", r(200, -200, 420, 200), "a"),
+                strip("m3", r(3200, -200, 3420, 200), "b"),
+            ],
+            String::new()
+        )
+    );
+}
+
+/// gf180mcuD's MIM unit, its bottom plate on m4, a leg of it and a pad
+/// that leaves a notch beside the leg: the fill stands over a gate, or,
+/// with no gate there, within the plate's space, each judged last.
+#[test]
+fn a_gate_and_the_plates_space_stop_the_fill_last() {
+    let plate_room = Room {
+        deck_plates: vec![relaxed_room::Plate {
+            layer: "m4".into(),
+            space: 1200,
+            parts: vec![(r(-600, -1600, 5600, 4600), r(-1060, -2060, 6060, 5060))],
+        }],
+        ..room(r(-5000, -5000, 12000, 10000))
+    };
+    let shapes = vec![
+        s("capm", 0, -1000, 5000, 4000, "top"),
+        s("m4", -600, -1600, 5600, 4600, "a"),
+        s("m4", -140, -3300, 140, -2110, "a"),
+        s("m4", 380, -3300, 660, -2110, "a"),
+        s("m4", -140, -3300, 660, -3000, "a"),
+    ];
+    let gate = [
+        s("poly", 260, -2450, 320, -2150, "g"),
+        s("diff", 220, -2360, 360, -2240, ""),
+    ];
+    let new = [s("m4", -200, -2490, 200, -2110, "a")];
+    let with_gate: Vec<Kept> = shapes.iter().chain(&gate).cloned().collect();
+    assert_eq!(
+        fill_of(&plate_room, &new, &with_gate),
+        (vec![], FILL_GATE.to_string())
+    );
+    assert_eq!(
+        fill_of(&plate_room, &new, &shapes),
+        (vec![], FILL_PLATE_SPACE.to_string())
+    );
+}
+
+/// What stops each pad, in the old Python's words.
+#[test]
+fn a_pad_is_stopped_as_the_old_python_said() {
+    let gf = gf();
+    let poly = s("poly", -210, -180, 210, 180, "a");
+    let poly_line = s("poly", -140, -1000, 140, 170, "a");
+    let cases: Vec<(&str, Kept, Vec<Kept>, &str)> = vec![
+        (
+            "covered",
+            s("m3", -100, -100, 100, 100, "a"),
+            vec![line()],
+            COVERED,
+        ),
+        (
+            "past the box",
+            s("m3", 4900, -200, 5300, 200, "a"),
+            vec![line()],
+            "cell boundary",
+        ),
+        (
+            "a narrow corner",
+            s("m3", 100, 1900, 500, 2300, "a"),
+            vec![line(), s("m3", 450, 2250, 900, 2600, "a")],
+            "same-net corner neck",
+        ),
+        (
+            "another net",
+            pad(),
+            vec![line(), s("m3", 300, -1000, 580, 1000, "b")],
+            "metal or cut spacing, or abutment",
+        ),
+        ("clear", pad(), vec![line()], ""),
+        (
+            "a poly pad, diff at 320",
+            poly.clone(),
+            vec![poly_line.clone(), s("diff", 320, -200, 600, 200, "")],
+            "",
+        ),
+        (
+            "a poly pad, diff at 310",
+            poly.clone(),
+            vec![poly_line.clone(), s("diff", 310, -200, 600, 200, "")],
+            POLY_TO_COMP,
+        ),
+        (
+            "a poly pad over diff",
+            poly.clone(),
+            vec![poly_line.clone(), s("diff", 200, -200, 600, 200, "")],
+            POLY_TO_COMP,
+        ),
+    ];
+    for (name, pad, shapes, why) in cases {
+        let found = pad_blocker(&gf, &room(BOX), pad.metal(), &near(&shapes));
+        assert_eq!(found, Ok(why.to_string()), "{name}");
+    }
+}
+
+#[test]
+fn a_pin_of_the_net_on_the_layer_holds_a_shape() {
+    let pinned = Room {
+        pins: vec![s("m3", -50, -50, 50, 50, "a")],
+        ..room(BOX)
+    };
+    assert!(on_pin(&pinned, &[pad().metal()]));
+    assert!(!on_pin(&room(BOX), &[pad().metal()]));
+    let other = s("m3", -200, -200, 200, 200, "b");
+    assert!(!on_pin(&pinned, &[other.metal()]));
+}
+
+/// A pad 220 nm from more of its net leaves a notch, which its fill's
+/// metal covers; one that touches its line leaves none.
+#[test]
+fn a_notch_is_apart_nearer_than_the_space_and_uncovered() {
+    let gf = gf();
+    let metal: Vec<Rect> = [line(), beside(), bar(), pad()]
+        .iter()
+        .map(|k| k.rect)
+        .collect();
+    let room = room(BOX);
+    let notched_by = |a: &Kept, b: &Kept, metal: &[Rect]| {
+        notched(&gf, &room, a.metal(), b.metal(), metal).expect("an answer")
+    };
+    assert!(notched_by(&pad(), &beside(), &metal));
+    let mut filled = metal.clone();
+    filled.push(r(200, -200, 420, 200));
+    assert!(!notched_by(&pad(), &beside(), &filled));
+    assert!(!notched_by(&pad(), &line(), &metal));
+}
+
+/// The end-pad guideline's landing at a via1 at a narrow m1 line's end,
+/// and the relaxed enclosure of a via2 in a 280 nm m2 line.
+#[test]
+fn the_landings_at_a_cut_are_the_old_pythons() {
+    let gf = gf();
+    let cut = s("via1", -130, -130, 130, 130, "a");
+    let narrow = s("m1", -140, -1000, 140, 190, "a");
+    assert_eq!(
+        end_pad_candidates(&gf, cut.metal(), &[narrow.metal()]),
+        Ok(vec![(
+            "m1".to_string(),
+            r(-140, -630, 140, 130),
+            r(-200, -190, 200, 190)
+        )])
+    );
+    let via2 = s("via2", -130, -130, 130, 130, "a");
+    let m2 = s("m2", -140, -2000, 140, 2000, "a");
+    assert_eq!(
+        enclosure_candidates(&gf, via2.metal(), &[m2.metal()]),
+        Ok(vec![(
+            "m2".to_string(),
+            r(-140, -2000, 140, 2000),
+            r(-145, -200, 145, 200)
+        )])
+    );
+}
+
+/// At a cell's via1, X1's m1 along y and the cell's own along x: the line
+/// that another drawing's metal draws carries the first of their paths,
+/// at its far station where `directed`, else where its metal meets the
+/// cut, as main's layout.py `_drawn_landings` gave them.
+#[test]
+fn a_landing_carries_the_drawing_that_draws_it() {
+    let gf = gf();
+    let cut = s("via1", -130, -130, 130, 130, "p");
+    let theirs = s("m1", -140, -1000, 140, 190, "p");
+    let ours = s("m1", -130, -140, 1000, 140, "p");
+    let shapes = [cut.metal(), theirs.metal(), ours.metal()];
+    let drawn = |pieces: Vec<(&str, &str, Rect)>| -> Drawn {
+        let mut found = Drawn::new();
+        for (layer, path, rect) in pieces {
+            found
+                .entry((layer.to_string(), "p".to_string()))
+                .or_default()
+                .push((path.to_string(), rect));
+        }
+        found
+    };
+    let scopes = |drawn: &Drawn, directed: bool| -> Vec<String> {
+        landings(&gf, Reading::EndPads, drawn, directed, cut.metal(), &shapes)
+            .expect("an answer")
+            .into_iter()
+            .map(|(layer, line, pad, scope)| {
+                assert_eq!(layer, "m1");
+                let (y_line, x_line) = (r(-140, -630, 140, 130), r(-130, -140, 630, 140));
+                let (y_pad, x_pad) = (r(-200, -190, 200, 190), r(-190, -200, 190, 200));
+                assert!(
+                    (line, pad) == (y_line, y_pad) || (line, pad) == (x_line, x_pad),
+                    "{line:?} {pad:?}"
+                );
+                scope
+            })
+            .collect()
+    };
+    let both = drawn(vec![("m1", "X1", theirs.rect), ("m1", "", ours.rect)]);
+    assert_eq!(scopes(&both, true), ["X1", ""]);
+    assert_eq!(scopes(&both, false), ["X1", "X1"]);
+    let three = drawn(vec![
+        ("m1", "X2", theirs.rect),
+        ("m1", "X1", theirs.rect),
+        ("m1", "", ours.rect),
+    ]);
+    assert_eq!(scopes(&three, true), ["X1", ""]);
+    let elsewhere = drawn(vec![("m2", "", ours.rect)]);
+    assert_eq!(scopes(&elsewhere, true), ["", ""]);
+    assert_eq!(scopes(&Drawn::new(), true), ["", ""]);
+}
+
+/// Of a drawn shape and a relaxed strip on one rectangle, which
+/// `_shape_key` ties, the drawn one comes first, and of two equal shapes,
+/// one stands: the old Python's set gave the tie in its hash's order.
+#[test]
+fn of_shapes_that_tie_a_drawn_one_comes_before_a_strip() {
+    let gf = gf();
+    let shapes = [
+        strip("m3", beside().rect, "a"),
+        line(),
+        beside(),
+        beside(),
+        s("m3", 300, 0, 400, 100, "b"),
+    ];
+    let index = near(&shapes);
+    let found = same_near(&gf, &room(BOX), &[pad().metal()], &index).expect("an answer");
+    assert_eq!(found, [1, 2, 0]);
+}
+
+/// The notch checks find a capacitor's bottom plate by one lookup a shape,
+/// however many plates the cell holds, where scans of them made 1,000
+/// checks among 30,000 distant plates 50 times slower (!1200's review):
+/// each check of a pad against its net's line beside it looks two up, the
+/// two shapes' (`same_space`), and the pad's fill looks up as few, whatever
+/// the plates.
+#[test]
+fn the_notch_checks_look_each_shape_up_once_among_any_plates() {
+    let gf = gf();
+    let far = (0..30_000).map(|i| {
+        let x = 100_000 + 10 * i;
+        // A space under m3's, so that the plates widen no reach.
+        (("m3".to_string(), r(x, 100_000, x + 5, 100_005)), 1)
+    });
+    let crowded = Room {
+        capacitor_bases: Bases::new(far),
+        ..room(BOX)
+    };
+    let metal: Vec<Rect> = [line(), beside(), bar(), pad()]
+        .iter()
+        .map(|k| k.rect)
+        .collect();
+    let before = relaxed_room::base_lookups();
+    for _ in 0..1000 {
+        let found = notched(&gf, &crowded, pad().metal(), beside().metal(), &metal);
+        assert_eq!(found, Ok(true));
+    }
+    assert_eq!(relaxed_room::base_lookups() - before, 2000);
+    let shapes = [line(), beside(), bar()];
+    let fill = |room: &Room| {
+        let before = relaxed_room::base_lookups();
+        let found = fill_of(room, &[pad()], &shapes);
+        (found, relaxed_room::base_lookups() - before)
+    };
+    let (alone, lookups) = fill(&room(BOX));
+    assert_eq!(fill(&crowded), (alone, lookups));
+}

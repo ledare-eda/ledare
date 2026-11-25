@@ -19,10 +19,11 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
-use geometry::Rect;
+use geometry::{Rect, Side};
 use joined::Shape;
 use relaxed_room::{
-    Failure, Kept, Metal, Near, PLATE_SPACE, Room, apart, blocker, plate_breaks, reach, rect,
+    Failure, Kept, Metal, Near, PLATE_SPACE, Room, apart, blocker, edge, plate_breaks, reach, rect,
+    strip,
 };
 use statements::Relaxation;
 use tech::{Error, Tech};
@@ -69,15 +70,6 @@ enum Axis {
     Y,
 }
 
-/// A side of a rectangle.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Side {
-    Left,
-    Right,
-    Bottom,
-    Top,
-}
-
 /// The axis along which `rect`, `width` wide one way, runs the other, if
 /// it does (relaxed_rules.py's `_axis`): "x" for a vertical line, as the
 /// Python names it, whose width is along x.
@@ -90,30 +82,6 @@ fn axis(rect: &Rect, width: i64) -> Option<Axis> {
         Some(Axis::Y)
     } else {
         None
-    }
-}
-
-/// An int past 64 bits as a rectangle's edge, which Python's `Rect`
-/// refused.
-fn edge(value: i128) -> Result<i64, Failure> {
-    i64::try_from(value).map_err(|_| Failure::Past64Bits)
-}
-
-/// The strip `nm` wide outside `rect`'s `side` (`_strip`), of a width
-/// that may pass 64 bits, as an extreme grid's split may.
-fn strip(r: &Rect, side: Side, nm: impl Into<i128>) -> Result<Rect, Failure> {
-    let (x0, y0, x1, y1) = (
-        i128::from(r.x0),
-        i128::from(r.y0),
-        i128::from(r.x1),
-        i128::from(r.y1),
-    );
-    let nm: i128 = nm.into();
-    match side {
-        Side::Left => rect(x0 - nm, y0, x0, y1),
-        Side::Right => rect(x1, y0, x1 + nm, y1),
-        Side::Bottom => rect(x0, y0 - nm, x1, y0),
-        Side::Top => rect(x0, y1, x1, y1 + nm),
     }
 }
 
@@ -837,6 +805,7 @@ fn index_of(
                 layer: shape.layer.clone(),
                 rect: *s,
                 net: shape.net.clone(),
+                relaxed_strip: false,
             });
         }
     }
@@ -969,6 +938,7 @@ fn contested(
                     layer: shape.layer.clone(),
                     rect: *s,
                     net: shape.net.clone(),
+                    relaxed_strip: false,
                 });
                 owners.push(number);
             }
@@ -1309,10 +1279,12 @@ pub fn widen_lines(
             for (&line, strips) in units[u].lines.iter().zip(&choice.strips) {
                 let shape = &originals[line].shape;
                 for s in strips {
+                    // A relaxed strip, as the Python added it.
                     near.add(Kept {
                         layer: shape.layer.clone(),
                         rect: *s,
                         net: shape.net.clone(),
+                        relaxed_strip: true,
                     });
                 }
             }
