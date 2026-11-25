@@ -6,7 +6,7 @@
 //! a rail window's middle past them; and the length along a pin piece at
 //! which it holds a parent's pad.
 
-#[path = "request_testing.rs"]
+#[path = "testing/request_testing.rs"]
 mod request_testing;
 
 use super::*;

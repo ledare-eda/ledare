@@ -7,7 +7,7 @@ mod coverage;
 #[path = "keep_off_placed_tests.rs"]
 mod placed_tests;
 
-#[path = "request_testing.rs"]
+#[path = "testing/request_testing.rs"]
 mod request_testing;
 
 use cell_rust_proto::ledare::AllowUnrelatedConductors;
