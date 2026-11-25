@@ -22,7 +22,8 @@ spans a block's boundary.
 `placed_groups` is the crate `placed_gates` (finish/placed_gates.rs), which
 this module calls through ledare.layout._core (proposals/layout_in_rust.md,
 step 3). It takes exactly the types that it states: `Cell`s and their
-`Instance`s, each of a str name, a `Transform` and a `Cell`; a cell's
+`Instance`s, the extension's, which hold their str name, `Transform` and
+`Cell` exactly so (cell.py); a cell's
 `instances`, `shapes` and `dummies` a list or a tuple of `Instance`s,
 `Shape`s and the circuit's `Device`s, and its `subcell` a bool; a `Block`,
 its own blocks exactly a dict of strs and its package the circuit's

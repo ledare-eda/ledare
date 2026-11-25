@@ -2395,6 +2395,19 @@ class TransactionTest(unittest.TestCase):
             metals.append(last)
         self.assertEqual(layout_state.state(self.layout), before)
 
+    def test_the_layouts_state_reads_its_instances(self) -> None:
+        # An instance's transform, a field of the extension's object, that a
+        # step moved is a change of the layout's state.
+        before = layout_state.state(self.layout)
+        instance = self.layout.cell.instances[0]
+        placed = instance.transform
+        instance.transform = placed.moved(10, 0)
+        try:
+            self.assertNotEqual(layout_state.state(self.layout), before)
+        finally:
+            instance.transform = placed
+        self.assertEqual(layout_state.state(self.layout), before)
+
 
 class NativeRowsTest(unittest.TestCase):
     def setUp(self) -> None:

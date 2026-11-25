@@ -389,10 +389,6 @@ class SubCell(Cell):
     """A subclass of `Cell`, which the walk refuses."""
 
 
-class SubInstance(Instance):
-    """A subclass of `Instance`, which the walk refuses."""
-
-
 class SubBlock(Block):
     """A subclass of `Block`, which the walk refuses."""
 
@@ -445,12 +441,6 @@ class BoundaryTest(unittest.TestCase):
                 _placing(changed, lambda *_: None), top, (), ()
             )
 
-        def instance(name: str, value: object) -> Callable[[], object]:
-            parent = _placing(pair_cell, lambda _, i: setattr(i, name, value))
-            return lambda: placed_gates.placed_groups(parent, top, (), ())
-
-        sub_instance = Cell("top")
-        sub_instance.instances.append(SubInstance("XC", pair_cell, sub_instance))
         held = MatchedGroup("g", (), True, False, cast(Any, Unprintable()))
         unnamed = MatchedGroup(cast(Any, 1), (), True, False, ())
         refused: list[tuple[str, Callable[[], object]]] = [
@@ -577,22 +567,6 @@ class BoundaryTest(unittest.TestCase):
                     (),
                     (),
                 ),
-            ),
-            (
-                "a Cell's instances must be Instances, not SubInstance",
-                lambda: placed_gates.placed_groups(sub_instance, top, (), ()),
-            ),
-            (
-                "an Instance's name must be a str, not Unprintable",
-                instance("name", Unprintable()),
-            ),
-            (
-                "an Instance's transform must be a Transform, not Unprintable",
-                instance("transform", Unprintable()),
-            ),
-            (
-                "an Instance's cell must be a Cell, not Unprintable",
-                instance("cell", Unprintable()),
             ),
             (
                 "a Cell's subcell must be a bool, not int",
