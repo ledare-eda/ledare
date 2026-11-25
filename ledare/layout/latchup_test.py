@@ -11,11 +11,17 @@ from __future__ import annotations
 
 import sys
 import unittest
+from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
+from types import MappingProxyType
+from typing import Any, cast
 
 from ledare import units, units_pb2
 from ledare.circuit import circuit_pb2
 from ledare.layout import child_cells, latchup
+from ledare.layout.cell import Pin
+from ledare.layout.geometry import Rect
 from ledare.layout.layout import Layout, LayoutError, ring, row, tap
 from ledare.layout.ring_case import nmos
 from ledare.layout.routing import graph_texts
@@ -298,6 +304,192 @@ class SplitTest(unittest.TestCase):
         )
         (unringed,) = latchup.unringed(alone, {"M1"})
         self.assertIn("its row 'row2' stands in no guard ring", unringed)
+
+
+class Unprintable:
+    """A value whose repr raises, as a refusal must not call it."""
+
+    def __repr__(self) -> str:
+        raise RuntimeError("no repr")
+
+
+class BoundaryTest(unittest.TestCase):
+    """The checks take exactly the types that they state, read whole before
+    they run, each refused otherwise with a TypeError that names its type,
+    never its repr; a ring's tap row that no row names is the Python's
+    KeyError of it."""
+
+    def test_each_value_of_another_type_is_refused(self) -> None:
+        tech = testing.tech("gf180mcuD")
+        devices = _beside(tech.pdk)
+        placed = testing.place(tech, _double(), devices)
+        shapes = list(placed.shapes)
+        ring_ = placed.rings[0]
+        row_ = placed.rows[0]
+        pin = Pin("a", "m1", Rect(0, 0, 10, 10))
+        refused: list[tuple[str, Callable[[], object]]] = [
+            (
+                "shapes must be a list or a tuple of Shapes, not generator",
+                lambda: latchup.marks(
+                    cast(Any, (s for s in shapes)), devices, {"M1"}, "mk"
+                ),
+            ),
+            (
+                "shapes must be Shapes, not Pin",
+                lambda: latchup.marks(cast(Any, [pin]), devices, {"M1"}, "mk"),
+            ),
+            (
+                "mosfets must be a dict of str to Mosfets, not mappingproxy",
+                lambda: latchup.marks(
+                    shapes, cast(Any, MappingProxyType(devices)), {"M1"}, "mk"
+                ),
+            ),
+            (
+                "a name of mosfets must be a str, not int",
+                lambda: latchup.marks(
+                    shapes, cast(Any, {1: devices["M1"]}), {"M1"}, "mk"
+                ),
+            ),
+            (
+                "mosfets' values must be Mosfets, not Unprintable",
+                lambda: latchup.marks(
+                    shapes, cast(Any, {"M1": Unprintable()}), {"M1"}, "mk"
+                ),
+            ),
+            (
+                "stated must be a set, a frozenset, a dict, a list or a tuple of strs, "
+                "not generator",
+                lambda: latchup.marks(
+                    shapes, devices, cast(Any, (d for d in ["M1"])), "mk"
+                ),
+            ),
+            (
+                "a name of stated must be a str, not Unprintable",
+                lambda: latchup.marks(
+                    shapes, devices, cast(Any, [Unprintable()]), "mk"
+                ),
+            ),
+            (
+                "layer must be a str, not int",
+                lambda: latchup.marks(shapes, devices, {"M1"}, cast(Any, 1)),
+            ),
+            (
+                "native must be None or a NativeRows, not str",
+                lambda: latchup.unringed(cast(Any, "rows"), {"M1"}),
+            ),
+            (
+                "a NativeRows' rows must be a list or a tuple, not Unprintable",
+                lambda: latchup.unringed(
+                    replace(placed, rows=cast(Any, Unprintable())), {"M1"}
+                ),
+            ),
+            (
+                "a NativeRow's declaration must be a row's declaration, not str",
+                lambda: latchup.unringed(
+                    replace(placed, rows=(replace(row_, declaration=cast(Any, "x")),)),
+                    {"M1"},
+                ),
+            ),
+            (
+                "a NativeRow's active must be a Rect, not tuple",
+                lambda: latchup.unringed(
+                    replace(
+                        placed, rows=(replace(row_, active=cast(Any, (0, 0, 1, 1))),)
+                    ),
+                    {"M1"},
+                ),
+            ),
+            (
+                "a NativeRing's name must be a str, not int",
+                lambda: latchup.unringed(
+                    replace(placed, rings=(replace(ring_, name=cast(Any, 1)),)), {"M1"}
+                ),
+            ),
+            (
+                "a NativeRing's columns must be Rects, not Unprintable",
+                lambda: latchup.unringed(
+                    replace(
+                        placed,
+                        rings=(replace(ring_, columns=cast(Any, (Unprintable(),))),),
+                    ),
+                    {"M1"},
+                ),
+            ),
+            (
+                "figures must be a SecondRing, not LayoutRules",
+                lambda: latchup.second_rings(
+                    shapes, placed, devices, {"M1"}, cast(Any, tech.rules)
+                ),
+            ),
+            (
+                "figures must be a SecondRing, not Unprintable",
+                lambda: latchup.near_taps(shapes, "mk", cast(Any, Unprintable())),
+            ),
+        ]
+        for words, call in refused:
+            with self.subTest(words=words):
+                with self.assertRaises(TypeError) as raised:
+                    call()
+                self.assertEqual(str(raised.exception), words)
+
+    def test_a_list_s_names_count_as_often_as_they_stand(self) -> None:
+        """A list or a tuple of stated names, as the Python's sorted loops
+        read it: a name there twice is met twice, its diagnostics given
+        twice; a set's once."""
+        unringed = latchup.unringed(None, ["M1", "M1"])
+        self.assertEqual(len(unringed), 2)
+        self.assertEqual(unringed[0], unringed[1])
+        self.assertEqual(len(latchup.unringed(None, {"M1"})), 1)
+        tech = testing.tech("gf180mcuD")
+        devices = _beside(tech.pdk)
+        placed = testing.place(tech, _double(), devices)
+        short = pdk_pb2.SecondRing()
+        short.CopyFrom(tech.rules.second_ring)
+        short.width_nm = 2500
+        short.contact_ratio = 0.9
+        short.space_nm = 500
+        once = latchup.second_rings(placed.shapes, placed, devices, {"M1"}, short)
+        twice = latchup.second_rings(
+            placed.shapes, placed, devices, ("M1", "M1"), short
+        )
+        # The ring's width and contacts once, the run's space for each.
+        self.assertEqual(twice, [*once, once[-1]])
+
+    def test_a_second_ring_of_nothing_is_a_value_error(self) -> None:
+        """A second ring of neither columns nor tap rows, whose bound is of
+        nothing: `Rect.bounding`'s ValueError, as the Python raised it."""
+        tech = testing.tech("gf180mcuD")
+        devices = _beside(tech.pdk)
+        placed = testing.place(tech, _double(), devices)
+        second = next(r for r in placed.rings if r.name == "second")
+        rings = tuple(
+            replace(r, columns=(), taps=()) if r is second else r for r in placed.rings
+        )
+        with self.assertRaisesRegex(ValueError, "^no rectangles to bound$"):
+            latchup.second_rings(
+                placed.shapes,
+                replace(placed, rings=cast(Any, rings)),
+                devices,
+                {"M1"},
+                tech.rules.second_ring,
+            )
+
+    def test_a_ring_s_tap_row_that_no_row_names_is_a_key_error(self) -> None:
+        tech = testing.tech("gf180mcuD")
+        devices = _beside(tech.pdk)
+        placed = testing.place(tech, _double(), devices)
+        second = next(r for r in placed.rings if r.name == "second")
+        renamed = replace(second, taps=("nowhere", second.taps[1]))
+        rings = tuple(renamed if r is second else r for r in placed.rings)
+        with self.assertRaises(KeyError) as raised:
+            latchup.second_rings(
+                placed.shapes,
+                replace(placed, rings=rings),
+                devices,
+                {"M1"},
+                tech.rules.second_ring,
+            )
+        self.assertEqual(raised.exception.args, ("nowhere",))
 
 
 _RINGED = [supply("vdd"), inout("g"), ground("vss")]

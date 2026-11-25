@@ -207,6 +207,45 @@ rust_test(
     ],
 )
 
+# latchup.py's checks of the junctions that a block states forward-biased,
+# which `Layout.finish` runs on every cell that states one: the marker over
+# their runs of diffusion, the guard ring and the second ring around their
+# rows, and the tap distance near a marked run.
+rust_library(
+    name = "latchup_rust",
+    srcs = [
+        "latchup.rs",
+        "latchup_tests.rs",
+    ],
+    crate_name = "latchup",
+    # Overflow checks, as Python's ints don't wrap: a length past 64 bits
+    # panics rather than wraps.
+    rustc_flags = ["-Coverflow-checks=on"],
+    deps = [
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:fingers_rust",
+        "//ledare/layout:geometry_rust",
+        "//ledare/layout:python_format_rust",
+        "//ledare/layout:python_hash_rust",
+        "//ledare/layout:spacing_rust",
+        "//ledare/layout/taps:taps_rust",
+        "//ledare/pdk:pdk_rust_proto",
+    ],
+)
+
+# The marks, rings and tap distances of latchup_test.py's placements and a
+# few more, as the Python gave them, each MOSFET and figure the Python's
+# own message; the set's order of tied runs, and a missing tap row.
+rust_test(
+    name = "latchup_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":latchup_rust",
+    deps = ["@crates//:buffa"],
+)
+
 # Every dependency of finish/'s crates, each a crate of this package
 # (`existing_rules`, so that a crate added is queried too), which
 # `dependencies_test` holds to the proposal's order. `existing_rules` sees
