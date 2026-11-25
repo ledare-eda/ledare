@@ -1,0 +1,88 @@
+load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+
+# The cell model's crates (proposals/layout_in_rust.md, step 2, and "The
+# directory structure"): each a function of plain data, which cell.py calls
+# through ledare.layout._core until the model is Rust whole.
+#
+# model/ comes after gds/ alone in the proposal's order (gds, model,
+# devices, statements, rows, subcells, stick, procedural, routing, finish,
+# then draw, fill, extraction, golden, view): every directory below it may
+# depend on it, and gds/, above it, may not, which its visibility says
+# (`users`, gds/ negated); and it depends on none of the directories below
+# it, nor on the package root's `Layout` or extension, which
+# `dependencies_test` holds, on a query of its crates' dependencies. So
+# model/ may depend on gds/, and gds/ never on model/.
+package(default_visibility = [":users"])
+
+package_group(
+    name = "users",
+    packages = [
+        "-//ledare/layout/gds/...",
+        "//framework_tests/...",
+        "//ledare/layout/...",
+        "//scratch/...",
+    ],
+)
+
+# cell.py's library, its encoding: a cell as cell.proto's message, its
+# drawing written here and its records' bytes, which its Python writes,
+# appended after them; its fingerprint; and a library of cells, the sources
+# of the shapes of cells of one name merged (decisions/layout_library.md,
+# the step-2 entry).
+rust_library(
+    name = "cell_library_rust",
+    srcs = [
+        "cell_library.rs",
+        "cell_library_tests.rs",
+    ],
+    crate_name = "cell_library",
+    deps = ["@crates//:sha2"],
+)
+
+# The old cell.py's messages, fingerprints and a library's bytes, as it gave
+# them (scratch/library_oracle.py), and the wire format's edges.
+rust_test(
+    name = "cell_library_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":cell_library_rust",
+)
+
+# Every dependency of model/'s crates, each a crate of this package
+# (`existing_rules`, so that a crate added is queried too), which
+# `dependencies_test` holds to the proposal's order. `existing_rules` sees
+# only the rules above it, so the test also reads this file and fails on a
+# crate declared below, which the query would leave out.
+_CRATES = sorted([
+    "//%s:%s" % (
+        package_name(),
+        rule["name"],
+    )
+    for rule in existing_rules().values()
+    if rule["kind"] == "rust_library"
+])
+
+genquery(
+    name = "dependencies",
+    testonly = True,
+    expression = "deps(set(%s))" % " ".join(_CRATES),
+    scope = _CRATES,
+)
+
+py_test(
+    name = "dependencies_test",
+    size = "small",
+    srcs = ["dependencies_test.py"],
+    args = [
+        "$(rlocationpath :dependencies)",
+        "$(rlocationpath BUILD.bazel)",
+    ],
+    data = [
+        "BUILD.bazel",
+        ":dependencies",
+    ],
+    deps = ["@rules_python//python/runfiles"],
+)

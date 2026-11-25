@@ -4,14 +4,19 @@ from __future__ import annotations
 
 import copy
 import gc
+import hashlib
 import inspect
 import pickle
+import random
 import sys
+import threading
 import unittest
-import unittest.mock
 import weakref
 from collections.abc import Callable
 from typing import Any, cast
+from unittest import mock
+
+from google.protobuf import descriptor, descriptor_pb2, descriptor_pool, message_factory
 
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2, turned
@@ -1214,6 +1219,609 @@ class ProtoTest(unittest.TestCase):
             from_library(library)
 
 
+def _reference_proto(cell: Cell) -> bytes:
+    """The cell's message as protobuf writes it whole, deterministically:
+    its drawing by protobuf's own API, as cell.py wrote it before the
+    extension did, and its records (`_records`) merged in."""
+    message = cell_pb2.Cell(name=cell.name)
+    pins = [
+        cell_pb2.Pin(net=p.net, layer=p.layer, rect=p.rect.proto(), scope=p.scope)
+        for p in cell.pins
+    ]
+    if cell.external is not None:
+        gds, name = cell.external
+        message.external_gds.CopyFrom(
+            cell_pb2.ExternalGds(gds=gds, cell=name, pins=pins)
+        )
+        return message.SerializeToString(deterministic=True)
+    geometry = message.geometry
+    geometry.SetInParent()
+    for shape in cell.shapes:
+        geometry.shapes.add(
+            layer=shape.layer,
+            net=shape.net,
+            rect=shape.rect.proto(),
+            source=cast(Any, shape.source),
+            relaxed_strip=shape.relaxed_strip,
+            scope=shape.scope,
+        )
+    for instance in cell.instances:
+        t = instance.transform
+        geometry.placements.add(
+            name=instance.name,
+            cell=instance.cell.name,
+            x=t.x,
+            y=t.y,
+            rotation=t.rotation,
+            mirror=t.mirror,
+        )
+    geometry.pins.extend(pins)
+    geometry.MergeFromString(cell._records())
+    return message.SerializeToString(deterministic=True)
+
+
+def _reference_fingerprint(cell: Cell) -> str:
+    """cell.py's fingerprint, as its Python computed it."""
+    message = cell_pb2.Cell.FromString(_reference_proto(cell))
+    if message.HasField("geometry"):
+        geometry = message.geometry
+        for shape in geometry.shapes:
+            shape.ClearField("source")
+
+        def key(found: Any) -> bytes:
+            return found.SerializeToString(deterministic=True)
+
+        shapes = sorted(geometry.shapes, key=key)
+        placements = sorted(geometry.placements, key=key)
+        pins = sorted(geometry.pins, key=key)
+        dummies = sorted(geometry.dummies, key=key)
+        turned = sorted(geometry.turned, key=key)
+        abutting = list(geometry.abutting)
+        open_layers = sorted(
+            {layer for s in geometry.open_layers for layer in s.layers}
+        )
+        top_to_bottom = geometry.top_to_bottom
+        geometry.Clear()
+        geometry.shapes.extend(shapes)
+        geometry.placements.extend(placements)
+        geometry.pins.extend(pins)
+        geometry.dummies.extend(dummies)
+        geometry.turned.extend(turned)
+        geometry.abutting.extend(abutting)
+        if open_layers:
+            geometry.open_layers.add(layers=open_layers)
+        geometry.top_to_bottom = top_to_bottom
+    digest = hashlib.sha256(message.SerializeToString(deterministic=True))
+    for instance in sorted(cell.instances, key=lambda i: i.name):
+        digest.update(_reference_fingerprint(instance.cell).encode())
+    return digest.hexdigest()
+
+
+def _reference_cells(top: Cell) -> dict[str, Cell]:
+    """cell.py's `cells`, as its Python found them."""
+    found: dict[str, Cell] = {}
+
+    def visit(cell: Cell) -> None:
+        known = found.get(cell.name)
+        if known is not None:
+            if known is not cell and _reference_fingerprint(
+                cell
+            ) != _reference_fingerprint(known):
+                raise CellError(f"two different cells are named {cell.name}")
+            return
+        found[cell.name] = cell
+        for instance in cell.instances:
+            visit(instance.cell)
+
+    visit(top)
+    return found
+
+
+def _reference_library(top: Cell, pdk: str) -> bytes:
+    """cell.py's `library`, as its Python made it."""
+    cells = _reference_cells(top)
+    encoded = {
+        name: cell_pb2.Cell.FromString(_reference_proto(cell))
+        for name, cell in cells.items()
+    }
+    sources: dict[str, dict[bytes, int]] = {}
+    priority = {
+        cell_pb2.Shape.GENERATED: 0,
+        cell_pb2.Shape.UNKNOWN: 1,
+        cell_pb2.Shape.BLOCK: 2,
+    }
+
+    def key(shape: cell_pb2.Shape) -> bytes:
+        copy = cell_pb2.Shape()
+        copy.CopyFrom(shape)
+        copy.ClearField("source")
+        return copy.SerializeToString(deterministic=True)
+
+    def visit(cell: Cell) -> None:
+        by_shape = sources.setdefault(cell.name, {})
+        for shape in cell_pb2.Cell.FromString(_reference_proto(cell)).geometry.shapes:
+            identity = key(shape)
+            previous = by_shape.get(identity, cell_pb2.Shape.GENERATED)
+            if priority[cast(Any, shape.source)] > priority[cast(Any, previous)]:
+                by_shape[identity] = shape.source
+            else:
+                by_shape.setdefault(identity, previous)
+        for instance in cell.instances:
+            visit(instance.cell)
+
+    visit(top)
+    for name, message in encoded.items():
+        for shape in message.geometry.shapes:
+            shape.source = cast(Any, sources[name][key(shape)])
+    library = cell_pb2.Library(
+        cells=[encoded[name] for name in sorted(encoded)], top=top.name, pdk=pdk
+    )
+    return library.SerializeToString(deterministic=True)
+
+
+def _random_cell(rng: random.Random, name: str, children: list[Cell]) -> Cell:
+    """A cell of `rng`'s shapes, pins, records and placements of `children`,
+    of every source, negative edges, empty and non-ASCII strs."""
+    texts = ["", "m1", "met2", "net·ü", "XA/XB", "a"]
+    cell = Cell(name)
+    for _ in range(rng.randrange(6)):
+        x, y = rng.randrange(-(2**40), 2**40), rng.randrange(-50, 50)
+        cell.add(
+            rng.choice(texts[1:]),
+            Rect(x, y, x + rng.randrange(1, 10**6), y + rng.randrange(1, 100)),
+            rng.choice(texts),
+            rng.choice([0, 1, 2]),
+            rng.random() < 0.3,
+            rng.choice(texts),
+        )
+    for _ in range(rng.randrange(3)):
+        cell.pin(
+            rng.choice(texts), rng.choice(texts), Rect(-5, -5, 5, 5), rng.choice(texts)
+        )
+    for at, child in enumerate(children):
+        cell.place(f"X{rng.randrange(100)}_{at}", child).orient(
+            rng.choice([0, 90, 180, 270]), rng.random() < 0.5
+        ).move(rng.randrange(-(10**9), 10**9), rng.randrange(-(10**9), 10**9))
+    if rng.random() < 0.5:
+        cell.open_layers = [
+            OpenLayersStatement(tuple(rng.sample(texts[1:], 2)), rng.choice(texts))
+            for _ in range(rng.randrange(1, 3))
+        ]
+        cell.abutting = frozenset(rng.sample(["top", "bottom", "left", "right"], 2))
+        cell.top_to_bottom = rng.random() < 0.5
+        cell.turned = [
+            TurnedDeviceRecord(f"C{i}", rng.choice([90, 270]), rng.random() < 0.5)
+            for i in range(rng.randrange(3))
+        ]
+    cell.freeze()
+    return cell
+
+
+_F = descriptor.FieldDescriptor
+
+# descriptor.proto's file message, from its descriptor, as descriptor_pb2 has
+# no stubs: what it makes is Any.
+_FILE = message_factory.GetMessageClass(
+    descriptor_pb2.DESCRIPTOR.message_types_by_name["FileDescriptorProto"]
+)
+
+# What the extension writes and reads of cell.proto (`cell_library`), by each
+# message's full name: its fields, all of them, by name, with their numbers,
+# types, whether they repeat, and the message or enum that one of either kind
+# is, by its full name. A field added to one fails, as the extension would
+# leave it out, and so does a field that is another message or enum.
+_Fields = dict[str, tuple[int, int, bool, str | None]]
+_WRITTEN: dict[str, _Fields] = {
+    "ledare.Library": {
+        "cells": (1, _F.TYPE_MESSAGE, True, "ledare.Cell"),
+        "top": (2, _F.TYPE_STRING, False, None),
+        "pdk": (3, _F.TYPE_STRING, False, None),
+    },
+    "ledare.Cell": {
+        "name": (1, _F.TYPE_STRING, False, None),
+        "geometry": (2, _F.TYPE_MESSAGE, False, "ledare.Geometry"),
+        "external_gds": (3, _F.TYPE_MESSAGE, False, "ledare.ExternalGds"),
+    },
+    "ledare.ExternalGds": {
+        "gds": (1, _F.TYPE_BYTES, False, None),
+        "cell": (2, _F.TYPE_STRING, False, None),
+        "pins": (3, _F.TYPE_MESSAGE, True, "ledare.Pin"),
+    },
+    "ledare.Shape": {
+        "layer": (1, _F.TYPE_STRING, False, None),
+        "net": (2, _F.TYPE_STRING, False, None),
+        "rect": (3, _F.TYPE_MESSAGE, False, "ledare.Rect"),
+        "source": (4, _F.TYPE_ENUM, False, "ledare.Shape.Source"),
+        "relaxed_strip": (5, _F.TYPE_BOOL, False, None),
+        "scope": (6, _F.TYPE_STRING, False, None),
+    },
+    "ledare.Placement": {
+        "name": (1, _F.TYPE_STRING, False, None),
+        "cell": (2, _F.TYPE_STRING, False, None),
+        "x": (3, _F.TYPE_INT64, False, None),
+        "y": (4, _F.TYPE_INT64, False, None),
+        "rotation": (5, _F.TYPE_INT32, False, None),
+        "mirror": (6, _F.TYPE_BOOL, False, None),
+    },
+    "ledare.Pin": {
+        "net": (1, _F.TYPE_STRING, False, None),
+        "layer": (2, _F.TYPE_STRING, False, None),
+        "rect": (3, _F.TYPE_MESSAGE, False, "ledare.Rect"),
+        "scope": (4, _F.TYPE_STRING, False, None),
+    },
+    "ledare.Rect": {
+        "x0": (1, _F.TYPE_INT64, False, None),
+        "y0": (2, _F.TYPE_INT64, False, None),
+        "x1": (3, _F.TYPE_INT64, False, None),
+        "y1": (4, _F.TYPE_INT64, False, None),
+    },
+    # Of a cell's open layers, the fingerprint reads the layers.
+    "ledare.OpenLayers": {
+        "layers": (1, _F.TYPE_STRING, True, None),
+        "why": (2, _F.TYPE_STRING, False, None),
+    },
+}
+
+# `Geometry`'s drawing, which the extension writes, and the records that the
+# fingerprint reads of the bytes that Python wrote; every other field a
+# record, numbered after the drawing.
+_DRAWN: _Fields = {
+    "shapes": (1, _F.TYPE_MESSAGE, True, "ledare.Shape"),
+    "placements": (2, _F.TYPE_MESSAGE, True, "ledare.Placement"),
+    "pins": (3, _F.TYPE_MESSAGE, True, "ledare.Pin"),
+}
+_READ: _Fields = {
+    "dummies": (4, _F.TYPE_MESSAGE, True, "ledare.Device"),
+    "open_layers": (15, _F.TYPE_MESSAGE, True, "ledare.OpenLayers"),
+    "top_to_bottom": (16, _F.TYPE_BOOL, False, None),
+    "abutting": (21, _F.TYPE_ENUM, True, "ledare.Port.Edge"),
+    "turned": (22, _F.TYPE_MESSAGE, True, "ledare.TurnedDevice"),
+}
+
+# The messages whose bytes the fingerprint sorts as they are, never reading
+# into them, as the Python sorted their serialized bytes.
+_OPAQUE = {"ledare.Device", "ledare.TurnedDevice"}
+
+# The enums whose values the extension gives a meaning, all of them: a
+# shape's source, which the library's merge ranks. `Port.Edge`'s values it
+# keeps as they are.
+_ENUMS = {"ledare.Shape.Source": {"UNKNOWN": 0, "GENERATED": 1, "BLOCK": 2}}
+
+# The fields that are a oneof's members: a cell's body.
+_ONEOFS = {
+    ("ledare.Cell", "geometry"): "body",
+    ("ledare.Cell", "external_gds"): "body",
+}
+
+
+def _schema_problems(find: Callable[[str], Any]) -> list[str]:
+    """How cell.proto, as `find` gives its messages, differs from the schema
+    that the extension writes and reads, from `Library` down through every
+    message that a field of one it writes or reads is: each message's whole
+    set of fields; each field's number, type, cardinality, and the message
+    or enum that it is, by its full name; no `optional` scalar, which
+    protobuf writes even at its default; a repeated scalar packed; the
+    oneofs' members; the enums' values that the extension interprets; the
+    drawing numbered before every record."""
+    problems: list[str] = []
+    expected_of = {**_WRITTEN, "ledare.Geometry": {**_DRAWN, **_READ}}
+    root = find("ledare.Library")
+    stack = [root]
+    seen = {root.full_name}
+    while stack:
+        message = stack.pop()
+        name = message.name
+        expected = expected_of[message.full_name]
+        fields = {f.name: f for f in message.fields}
+        if message.full_name != "ledare.Geometry" and set(fields) != set(expected):
+            problems.append(
+                f"{name}'s fields are {sorted(fields)}, not {sorted(expected)}"
+            )
+        for field_name, (number, kind, repeated, target) in expected.items():
+            field = fields.get(field_name)
+            if field is None:
+                problems.append(f"{name} has no {field_name}")
+                continue
+            if field.number != number:
+                problems.append(
+                    f"{name}.{field_name} is numbered {field.number}, not {number}"
+                )
+            if field.type != kind:
+                problems.append(
+                    f"{name}.{field_name} is of type {field.type}, not {kind}"
+                )
+                continue
+            if field.is_repeated != repeated:
+                problems.append(f"{name}.{field_name} repeats: {field.is_repeated}")
+            if not repeated and kind != _F.TYPE_MESSAGE and field.has_presence:
+                problems.append(
+                    f"{name}.{field_name} has presence, which the encoder never writes"
+                )
+            oneof = field.containing_oneof
+            if (oneof.name if oneof else None) != _ONEOFS.get(
+                (message.full_name, field_name)
+            ):
+                problems.append(
+                    f"{name}.{field_name} is in the oneof {oneof.name if oneof else None}"
+                )
+            if (
+                repeated
+                and kind not in (_F.TYPE_MESSAGE, _F.TYPE_STRING)
+                and not field.is_packed
+            ):
+                problems.append(f"{name}.{field_name} isn't packed")
+            of = {
+                _F.TYPE_MESSAGE: field.message_type,
+                _F.TYPE_ENUM: field.enum_type,
+            }.get(kind)
+            found = of.full_name if of else None
+            if found != target:
+                problems.append(f"{name}.{field_name} is a {found}, not a {target}")
+                continue
+            if of is None:
+                continue
+            if kind == _F.TYPE_ENUM and target in _ENUMS:
+                values = {value.name: value.number for value in of.values}
+                if values != _ENUMS[target]:
+                    problems.append(
+                        f"{target}'s values are {sorted(values.items())}, "
+                        f"not {sorted(_ENUMS[target].items())}"
+                    )
+            if kind == _F.TYPE_MESSAGE and target not in _OPAQUE and target not in seen:
+                seen.add(target)
+                stack.append(of)
+    geometry = find("ledare.Geometry")
+    last_drawn = max(number for number, _, _, _ in _DRAWN.values())
+    for field in geometry.fields:
+        if field.name not in _DRAWN and field.number <= last_drawn:
+            problems.append(
+                f"Geometry.{field.name}, a record, is numbered {field.number}, "
+                "among the drawing"
+            )
+    return problems
+
+
+def _pool_with(change: Callable[[Any], None]) -> Any:
+    """A pool of cell.proto, changed by `change`, and the files it imports."""
+    pool = cast(Any, descriptor_pool).DescriptorPool()
+    added: set[str] = set()
+
+    def add(file: Any, changed: bool) -> None:
+        for dependency in file.dependencies:
+            add(dependency, False)
+        if file.name in added:
+            return
+        added.add(file.name)
+        proto = _FILE()
+        file.CopyToProto(proto)
+        if changed:
+            change(proto)
+        pool.Add(proto)
+
+    add(cell_pb2.DESCRIPTOR, True)
+    return pool
+
+
+class LibraryTest(unittest.TestCase):
+    """The cell's message, written by the extension, against protobuf's own
+    writing of it whole, and its fingerprint, cells and library against the
+    Python's, on random hierarchies."""
+
+    def test_the_drawing_is_numbered_before_the_records(self) -> None:
+        # The extension writes `Geometry`'s drawing, and the messages that
+        # hold it, and appends the records' bytes after it: the message that
+        # protobuf writes of the whole, so long as cell.proto is the schema
+        # that the guard states.
+        self.assertEqual(
+            _schema_problems(cell_pb2.DESCRIPTOR.pool.FindMessageTypeByName), []
+        )
+
+    def test_a_schema_that_the_encoder_doesnt_write_fails_the_guard(self) -> None:
+        # The reviews': a shape's scope made `optional`, which protobuf then
+        # writes empty and the encoder leaves out; the dummies, which the
+        # fingerprint reads, moved after the other records; the drawing
+        # numbered after them; a shape's rectangle another message, alike
+        # but for an `x0` that protobuf writes as a zigzag; a field added to
+        # the open layers; a source that the merge doesn't rank.
+        def optional_scope(file: Any) -> None:
+            (shape,) = [m for m in file.message_type if m.name == "Shape"]
+            (scope,) = [f for f in shape.field if f.name == "scope"]
+            shape.oneof_decl.add(name="_scope")
+            scope.oneof_index = len(shape.oneof_decl) - 1
+            scope.proto3_optional = True
+
+        def moved_dummies(file: Any) -> None:
+            (geometry,) = [m for m in file.message_type if m.name == "Geometry"]
+            (dummies,) = [f for f in geometry.field if f.name == "dummies"]
+            dummies.number = 26
+
+        def drawn_after(file: Any) -> None:
+            (geometry,) = [m for m in file.message_type if m.name == "Geometry"]
+            (pins,) = [f for f in geometry.field if f.name == "pins"]
+            pins.number = 27
+
+        def zigzag_rect(file: Any) -> None:
+            (rect,) = [m for m in file.message_type if m.name == "Rect"]
+            zigzag = file.message_type.add()
+            zigzag.CopyFrom(rect)
+            zigzag.name = "ZigzagRect"
+            (x0,) = [f for f in zigzag.field if f.name == "x0"]
+            x0.type = _F.TYPE_SINT64
+            (shape,) = [m for m in file.message_type if m.name == "Shape"]
+            (field,) = [f for f in shape.field if f.name == "rect"]
+            field.type_name = ".ledare.ZigzagRect"
+
+        def grown_open_layers(file: Any) -> None:
+            (open_layers,) = [m for m in file.message_type if m.name == "OpenLayers"]
+            open_layers.field.add(
+                name="by", number=3, type=_F.TYPE_STRING, label=_F.LABEL_OPTIONAL
+            )
+
+        def grown_source(file: Any) -> None:
+            (shape,) = [m for m in file.message_type if m.name == "Shape"]
+            (source,) = [e for e in shape.enum_type if e.name == "Source"]
+            source.value.add(name="FILL", number=3)
+
+        for change, words in (
+            (
+                optional_scope,
+                "Shape.scope has presence, which the encoder never writes",
+            ),
+            (moved_dummies, "Geometry.dummies is numbered 26, not 4"),
+            (drawn_after, "Geometry.pins is numbered 27, not 3"),
+            (zigzag_rect, "Shape.rect is a ledare.ZigzagRect, not a ledare.Rect"),
+            (
+                grown_open_layers,
+                "OpenLayers's fields are ['by', 'layers', 'why'], not ['layers', 'why']",
+            ),
+            (
+                grown_source,
+                "ledare.Shape.Source's values are [('BLOCK', 2), ('FILL', 3), "
+                "('GENERATED', 1), ('UNKNOWN', 0)], not [('BLOCK', 2), "
+                "('GENERATED', 1), ('UNKNOWN', 0)]",
+            ),
+        ):
+            with self.subTest(words):
+                pool = _pool_with(change)
+                self.assertIn(words, _schema_problems(pool.FindMessageTypeByName))
+
+    def test_random_hierarchies_are_written_as_the_python_wrote_them(self) -> None:
+        rng = random.Random(1197)
+        for case in range(60):
+            with self.subTest(case=case):
+                leaves = [_random_cell(rng, f"leaf{i}", []) for i in range(3)]
+                # A cell of one name drawn along two paths, its shapes' sources
+                # apart, which the library merges.
+                twin = Cell("leaf0")
+                twin.shapes = [
+                    s.replace(source=rng.choice([0, 1, 2])) for s in leaves[0].shapes
+                ]
+                twin.pins = list(leaves[0].pins)
+                twin.open_layers = list(leaves[0].open_layers)
+                twin.abutting = leaves[0].abutting
+                twin.top_to_bottom = leaves[0].top_to_bottom
+                twin.turned = list(leaves[0].turned)
+                twin.freeze()
+                middle = _random_cell(rng, "middle", [leaves[1], twin, leaves[1]])
+                top = _random_cell(rng, "top", [leaves[0], middle, leaves[2]])
+                for cell in (*leaves, middle, top):
+                    self.assertEqual(cell._proto_bytes(), _reference_proto(cell))
+                    self.assertEqual(cell.fingerprint(), _reference_fingerprint(cell))
+                self.assertEqual(
+                    [(n, id(c)) for n, c in top.cells().items()],
+                    [(n, id(c)) for n, c in _reference_cells(top).items()],
+                )
+                self.assertEqual(
+                    top._library_bytes("gf180mcuD"),
+                    _reference_library(top, "gf180mcuD"),
+                )
+                self.assertEqual(
+                    top.library("gf180mcuD").SerializeToString(deterministic=True),
+                    _reference_library(top, "gf180mcuD"),
+                )
+
+    def test_a_deep_hierarchy_is_walked_within_a_small_stack(self) -> None:
+        # 550 cells, each placing the one below it, walked by a thread of a
+        # 128 KiB stack, as the review's: the walks keep stacks of their own.
+        cell = Cell("c0")
+        cell.add("m1", Rect(0, 0, 1, 1), "n")
+        cell.freeze()
+        for level in range(1, 550):
+            parent = Cell(f"c{level}")
+            parent.place("X", cell).move(1, 0)
+            parent.freeze()
+            cell = parent
+        expected = (cell.fingerprint(), len(cell.cells()), cell.bbox)
+        found: list[object] = []
+
+        def walk() -> None:
+            try:
+                found.append(
+                    (
+                        cell.fingerprint(),
+                        len(cell.cells()),
+                        cell.bbox,
+                        len(cell.library("x").cells),
+                    )
+                )
+            except BaseException as error:  # noqa: BLE001
+                found.append(error)
+
+        size = threading.stack_size(128 * 1024)
+        try:
+            thread = threading.Thread(target=walk)
+            thread.start()
+            thread.join()
+        finally:
+            threading.stack_size(size)
+        self.assertEqual(found, [(*expected, 550)])
+
+    def test_a_library_raises_in_its_placements_order(self) -> None:
+        # A cell placing first a cell of a source outside the three, then
+        # itself: the KeyError of the first, before the second's
+        # RecursionError, as the Python's walk met them.
+        bad = Cell("bad")
+        bad.add("m1", Rect(0, 0, 1, 1), "", cast(Any, 9))
+        bad.freeze()
+        top = Cell("top")
+        top.place("X1", bad)
+        top.instances.append(Instance("X2", top, top))
+        top.freeze()
+        with self.assertRaises(KeyError) as raised:
+            top.library("x")
+        self.assertEqual(raised.exception.args, (9,))
+
+    def test_cells_are_found_by_names_of_any_text(self) -> None:
+        # A name that UTF-8 holds none of, a lone surrogate's, names a cell
+        # as a dict's key does: `cells` reads no text, as the Python's
+        # didn't; only a message does.
+        leaf = Cell("leaf\ud800")
+        leaf.freeze()
+        top = Cell("top\udfff")
+        top.place("X1", leaf)
+        top.freeze()
+        found = top.cells()
+        self.assertEqual(list(found), ["top\udfff", "leaf\ud800"])
+        self.assertIs(found["leaf\ud800"], leaf)
+        with self.assertRaises(UnicodeEncodeError):
+            top.proto()
+
+    def test_an_external_cell_is_its_gds(self) -> None:
+        external = Cell.from_gds("ext", b"\x00GDS", [Pin("p", "m1", Rect(0, 0, 1, 1))])
+        self.assertEqual(external._proto_bytes(), _reference_proto(external))
+        self.assertEqual(external.fingerprint(), _reference_fingerprint(external))
+        external.external = cast(Any, ("not bytes", "ext"))
+        with self.assertRaises(TypeError) as raised:
+            external.proto()
+        self.assertEqual(
+            str(raised.exception),
+            "a Cell's external must be None or a tuple of bytes and a str, not tuple",
+        )
+
+    def test_the_librarys_refusals_are_the_pythons(self) -> None:
+        unknown = Cell("unknown")
+        unknown.add("m1", Rect(0, 0, 1, 1), "", cast(Any, 9))
+        unknown.freeze()
+        with self.assertRaises(KeyError) as raised:
+            unknown.library("x")
+        self.assertEqual(raised.exception.args, (9,))
+        with self.assertRaises(TypeError) as refused:
+            unknown.library(cast(Any, None))
+        self.assertEqual(str(refused.exception), "pdk must be a str, not NoneType")
+        # Cells that place each other, which the Python's recursion never
+        # left: a RecursionError, of the fingerprint and of the library.
+        a, b = Cell("a"), Cell("b")
+        a.freeze()
+        b.freeze()
+        a.instances.append(Instance("X", b, a))
+        b.instances.append(Instance("X", a, b))
+        self.assertEqual(list(a.cells()), ["a", "b"])
+        with self.assertRaises(RecursionError):
+            a.fingerprint()
+        with self.assertRaises(RecursionError):
+            a.library("x")
+
+
 class FingerprintTest(unittest.TestCase):
     def _cell(self, shapes: list[tuple[str, Rect, str]], child: Cell) -> Cell:
         cell = Cell("parent")
@@ -1274,8 +1882,9 @@ class FingerprintTest(unittest.TestCase):
 
     def test_library_reads_each_cell_once_however_it_is_placed(self) -> None:
         """Fifteen levels, each placing the one below twice: 16 cells and
-        65,535 paths, each cell's shapes read for their sources once, and
-        once encoded, not once a path."""
+        65,535 paths, each cell encoded once, its shapes' sources merged
+        once and its records read once (`Cell._records`), not once a path,
+        by the library and by the fingerprint alike."""
         cell = _leaf()
         for level in range(15):
             parent = Cell(f"level{level}")
@@ -1283,18 +1892,21 @@ class FingerprintTest(unittest.TestCase):
             parent.place("X2", cell)
             parent.freeze()
             cell = parent
-        made = 0
-        proto = Cell.proto
+        read: list[str] = []
+        records = Cell._records
 
-        def counted(self: Cell) -> cell_pb2.Cell:
-            nonlocal made
-            made += 1
-            return proto(self)
+        def counted(self: Cell) -> bytes:
+            read.append(self.name)
+            return records(self)
 
-        with unittest.mock.patch.object(Cell, "proto", counted):
+        names = sorted(["leaf", *(f"level{level}" for level in range(15))])
+        with mock.patch.object(Cell, "_records", counted):
             library = cell.library("test")
+            self.assertEqual(sorted(read), names)
+            read.clear()
+            cell.fingerprint()
+            self.assertEqual(sorted(read), names)
         self.assertEqual(len(library.cells), 16)
-        self.assertEqual(made, 2 * 16)
 
     def test_depends_on_the_cells_placed(self) -> None:
         """Cells of one name with different shapes: the parents differ too,
