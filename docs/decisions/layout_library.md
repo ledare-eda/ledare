@@ -187,11 +187,15 @@ and only on a value already held to be exactly a `Transistors` whose fields that
 then the stated metal, rows kept clear, nets kept apart and wires drawn wide,
 which call a statement's own `str` so, call the statements' crate, the rows'
 crate's own nets and the devices' crate's vias rather than copying them, and
-read only the shapes near each where the Python compared every pair. Then the
-placed blocks' matched groups (the crate `placed_gates`), whose walk reads
-Python's cells and the schematic's blocks through a trait, each when the Python
-read it, as `Layout.state`'s check reads statements (`statements::Given`), until
-`Cell` moves to Rust. Then the fill's exclusion (the crate `fill_exclusion`,
+read only the shapes near each where the Python compared every pair; then the
+same metal over matched gates, the dummy switches and the guard rings, which
+read them so too, by the crate `meeting`'s sweep through the crate's
+`index::near` wrapper, compare names as Python's strs, valid Unicode or not, and
+give back the very objects that the Python gave. Then the placed blocks' matched
+groups (the crate `placed_gates`), whose walk reads Python's cells and the
+schematic's blocks through a trait, each when the Python read it, as
+`Layout.state`'s check reads statements (`statements::Given`), until `Cell`
+moves to Rust. Then the fill's exclusion (the crate `fill_exclusion`,
 `unexcluded`, `over_reserved`, `open_over_blocks`, `bridges`, `crowded` and
 `reaching_fill`), given what it reads of the cell, its blocks and the rules as
 plain data, and naming what the Python named, in its order: what reads a block's

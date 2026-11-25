@@ -456,11 +456,21 @@ rust_test(
 # the metal that a cell's statements state, rows kept clear, nets kept apart
 # and wires drawn wide (stated_metal.rs), which read the statements' crate,
 # the rows' own nets (the crate `rows`) and a via's pads (the crate
-# `devices`) (proposals/layout_in_rust.md, step 3).
+# `devices`); the same metal over matched gates (matched_gates.rs), the
+# dummy switches (dummy_switches.rs) and the guard rings (rings.rs), which
+# read the fingers' and the statements' crates; each that reads shapes near
+# shapes by the crate `meeting` (proposals/layout_in_rust.md, step 3).
 rust_library(
     name = "techniques_rust",
     srcs = [
+        "dummy_switches.rs",
+        "dummy_switches_tests.rs",
         "index.rs",
+        "index_tests.rs",
+        "matched_gates.rs",
+        "matched_gates_tests.rs",
+        "rings.rs",
+        "rings_tests.rs",
         "stated_metal.rs",
         "stated_metal_tests.rs",
         "techniques.rs",
@@ -471,12 +481,15 @@ rust_library(
     deps = [
         ":meeting_rust",
         "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:fingers_rust",
         "//ledare/layout:geometry_rust",
         "//ledare/layout:python_format_rust",
+        "//ledare/layout:spacing_rust",
         "//ledare/layout:statements_rust",
         "//ledare/layout:tech_rust",
         "//ledare/layout/devices:devices_rust",
         "//ledare/layout/rows:rows_rust",
+        "@crates//:num-bigint",
     ],
 )
 

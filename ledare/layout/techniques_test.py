@@ -40,6 +40,7 @@ from ledare.layout.layout import (
 )
 from ledare.layout.rows import testing
 from ledare.layout.rows.declarations import CellRow, Taps, Transistors
+from ledare.layout.rows.native import NativeRing, NativeRow
 from ledare.layout.stick.cases import case_drawing, fixture_goldens
 from ledare.layout.stick.cases.cases_pb2 import CaseParameters
 from ledare.layout.taps.tap_distance_testing import fixture_pdk
@@ -1991,6 +1992,424 @@ class StatedMetalBoundaryTest(unittest.TestCase):
         ):
             with self.subTest(kind):
                 self.assertEqual(techniques.row_kind(declared), kind)
+
+
+def _ringed() -> tuple[list[Shape], NativeRows]:
+    """A row of transistors and a row of taps, rows r0 and r1, and a guard
+    ring of vss around them whose bottom tap is in place and whose right
+    column of tap lacks its p+ implant."""
+    rows = (
+        NativeRow(
+            row("M1", sd="up", name="r0"),
+            Rect(0, 0, 3000, 1000),
+            Rect(0, 0, 3000, 1000),
+            (),
+            None,
+        ),
+        NativeRow(
+            tap("vss", name="r1"),
+            Rect(0, 2000, 3000, 2500),
+            Rect(0, 2000, 3000, 2500),
+            (),
+            None,
+        ),
+    )
+    left, right = Rect(-1500, -1500, -1000, 3000), Rect(4000, -1500, 4500, 3000)
+    columns = (Shape("tap", left, "vss"), Shape("tap", right, "vss"))
+    ring = NativeRing("g", "vss", "ptap", ("r0", "r1"), ("r0",), (left, right), columns)
+    shapes = [
+        *columns,
+        Shape("pplus", left.grown(50)),
+        Shape("tap", Rect(-1500, -1500, 4500, -1000), "vss"),
+        Shape("pplus", Rect(-1550, -1550, 4550, -950)),
+        Shape("m1", left, "vss"),
+        Shape("diff", rows[0].active),
+    ]
+    native = NativeRows(rows, (), {}, (), {}, {}, "", {}, rings=(ring,))
+    return shapes, native
+
+
+class GatesBoundaryTest(unittest.TestCase):
+    """The same metal's, the dummy switches' and the guard rings' checks
+    take exactly the types that they state, refusing any other with the
+    error that names it; ask a statement's words only where a problem names
+    it; read a shape's names as text only where the Python did; and give
+    back the very objects that they were given (the crate `techniques`'
+    `matched_gates`, `dummy_switches` and `rings`)."""
+
+    def setUp(self) -> None:
+        tech = _tech("sky130A")
+        self.quad = _quad(tech, 0)
+        self.devices = testing.pictures(tech.pdk)["quad"][1]
+        self.shapes = list(self.quad.shapes)
+        self.none = statements.SameMetal(("M1", "M2"), "none")
+        self.strap = [Shape("m1", Rect.bounding(s.rect for s in self.shapes), "x")]
+        self.switch = circuit_pb2.DummySwitch(dummy="M1", switch="M2", node="t")
+
+    def _covered(self, metal: Any, stated: Any = None) -> list[str]:
+        return techniques.covered_gates(
+            [self.shapes], metal, [stated or self.none], self.devices
+        )
+
+    def test_each_refusal(self) -> None:
+        anything = cast(Any, Unprintable())
+        shapes, devices = self.shapes, self.devices
+        refused: list[tuple[type[Exception], str, Callable[[], object]]] = [
+            (
+                TypeError,
+                "drawings must be a list or a tuple, not Unprintable",
+                lambda: techniques.covered_gates(
+                    anything, shapes, [self.none], devices
+                ),
+            ),
+            (
+                TypeError,
+                "drawings' shapes must be Shapes, not Unprintable",
+                lambda: techniques.covered_gates(
+                    [[anything]], shapes, [self.none], devices
+                ),
+            ),
+            (
+                TypeError,
+                "metal must be a list or a tuple of Shapes, not generator",
+                lambda: self._covered(s for s in shapes),
+            ),
+            (
+                TypeError,
+                "statements must be SameMetals, not Unprintable",
+                lambda: techniques.covered_gates([shapes], shapes, [anything], devices),
+            ),
+            (
+                TypeError,
+                "a same metal's members must be a tuple of strs, not list",
+                lambda: self._covered(
+                    shapes, statements.SameMetal(cast(Any, ["M1"]), "none")
+                ),
+            ),
+            (
+                TypeError,
+                "a same metal's coverage must be a str, not Unprintable",
+                lambda: self._covered(shapes, statements.SameMetal(("M1",), anything)),
+            ),
+            (
+                TypeError,
+                "placed must be None or a dict of str to a tuple of Rects and an int, not Unprintable",
+                lambda: techniques.covered_gates(
+                    [shapes], shapes, [self.none], devices, anything
+                ),
+            ),
+            (
+                OverflowError,
+                "placed['X1/M1']'s fingers is 1208925819614629174706176",
+                lambda: techniques.covered_gates(
+                    [shapes], shapes, [self.none], devices, {"X1/M1": ((), 2**80)}
+                ),
+            ),
+            (
+                TypeError,
+                "statement must be a SameMetal, not Unprintable",
+                lambda: techniques.drawn_gates([shapes], anything, devices),
+            ),
+            (
+                TypeError,
+                "statements must be DummySwitches, not Unprintable",
+                lambda: techniques.stray_dummy_switches(shapes, [anything], devices),
+            ),
+            (
+                TypeError,
+                "native must be a NativeRows, not Unprintable",
+                lambda: techniques.unringed(shapes, anything),
+            ),
+            (
+                TypeError,
+                "native must be a NativeRows, not Unprintable",
+                lambda: techniques.without_columns(shapes, anything),
+            ),
+            (
+                TypeError,
+                "shapes must be a list or a tuple of Shapes, not generator",
+                lambda: techniques.without_columns(
+                    cast(Any, (s for s in shapes)), _ringed()[1]
+                ),
+            ),
+            (
+                TypeError,
+                "found must be a dict of str to Rects, not Unprintable",
+                lambda: techniques.unequal_metal(self.none, anything, shapes),
+            ),
+        ]
+        for error, words, call in refused:
+            with self.subTest(words=words):
+                with self.assertRaises(error) as raised:
+                    call()
+                self.assertIn(words, str(raised.exception))
+
+    def test_a_member_that_the_devices_lack_is_pythons_key_error(self) -> None:
+        with self.assertRaisesRegex(KeyError, "'MX'"):
+            self._covered(self.shapes, statements.SameMetal(("M1", "MX"), "none"))
+
+    def test_the_very_objects_given_are_given_back(self) -> None:
+        """`drawn_gates` gives the very `Rect`s of the drawings' shapes, and
+        `without_columns` the very shapes given, as the Python did."""
+        found = techniques.drawn_gates([self.shapes], self.none, self.devices)
+        rects = {id(s.rect) for s in self.shapes}
+        self.assertTrue(found["M1"])
+        self.assertTrue(all(id(r) in rects for gates in found.values() for r in gates))
+        shapes, native = _ringed()
+        kept = techniques.without_columns(shapes, native)
+        self.assertEqual(len(kept), len(shapes) - 2)
+        self.assertTrue(all(any(k is s for s in shapes) for k in kept))
+
+    def test_a_cells_shapes_are_read_as_they_stand(self) -> None:
+        """`finish` passes a cell's own `Shapes` (`Cell.shapes`), which each
+        check reads as the list of the shapes that it holds."""
+        cell = Cell("gates")
+        for s in (*self.shapes, *self.strap):
+            cell.add(s.layer, s.rect, s.net)
+        listed = list(cell.shapes)
+        ring_shapes, native = _ringed()
+        ringed = Cell("ringed")
+        for s in ring_shapes:
+            ringed.add(s.layer, s.rect, s.net)
+        checks: list[tuple[str, Callable[[Any], object], Any, Any]] = [
+            ("covered_gates", lambda s: self._covered(s), cell.shapes, listed),
+            (
+                "stray_dummy_switches",
+                lambda s: techniques.stray_dummy_switches(
+                    s, [self.switch], self.devices
+                ),
+                cell.shapes,
+                listed,
+            ),
+            (
+                "unringed",
+                lambda s: techniques.unringed(s, native),
+                ringed.shapes,
+                list(ringed.shapes),
+            ),
+            (
+                "without_columns",
+                lambda s: len(techniques.without_columns(s, native)),
+                ringed.shapes,
+                list(ringed.shapes),
+            ),
+        ]
+        for name, check, view, as_list in checks:
+            with self.subTest(name):
+                found = check(view)
+                self.assertEqual(found, check(as_list))
+                self.assertTrue(found, "the cell's shapes are read")
+
+    def test_a_statements_str_is_read_only_where_a_problem_names_it(self) -> None:
+        def unreadable(statement: object) -> str:
+            raise RuntimeError("no words")
+
+        with mock.patch.object(statements.SameMetal, "__str__", unreadable):
+            self.assertEqual(self._covered([]), [])
+            with self.assertRaisesRegex(RuntimeError, "no words"):
+                self._covered(self.strap)
+
+    def test_a_statements_own_check_is_asked_for_each_drawing(self) -> None:
+        """A coverage that the statement's own check refuses raised where
+        the Python's `gates` read the statement, once a drawing was read:
+        with no drawing, no gates and no refusal."""
+        bad = statements.SameMetal(("M1",), "most")
+        found = techniques.covered_gates([], [], [bad], self.devices)
+        self.assertIn("M1 has 0 of its", found[0])
+        with self.assertRaises(ValueError):
+            techniques.covered_gates([self.shapes], [], [bad], self.devices)
+
+    def test_a_name_that_isnt_unicode_is_refused_only_where_python_read_it(
+        self,
+    ) -> None:
+        surrogate = "x\ud800"
+        odd = Shape("m1", Rect(0, 0, 10, 10), surrogate)
+        # A drawing's shapes, which the Python's `gates` read as text.
+        with self.assertRaises(UnicodeEncodeError):
+            techniques.covered_gates(
+                [[*self.shapes, odd]], [], [self.none], self.devices
+            )
+        # The metal's, read as text where a statement first reads which of
+        # it covers gates: not where a statement stops before.
+        short = statements.SameMetal(("M1", "M2", "M0"), "none")
+        found = techniques.covered_gates([[]], [odd], [short], self.devices)
+        self.assertIn("in the cell", found[0])
+        with self.assertRaises(UnicodeEncodeError):
+            self._covered([odd])
+        # Every shape of the dummy switches', which the fingers' recognition
+        # read as text.
+        with self.assertRaises(UnicodeEncodeError):
+            techniques.stray_dummy_switches(
+                [*self.shapes, odd], [self.switch], self.devices
+            )
+        # The rings', compared alone.
+        shapes, native = _ringed()
+        self.assertEqual(
+            techniques.unringed(
+                [*shapes, Shape("tap", Rect(0, 0, 1, 1), surrogate)], native
+            ),
+            techniques.unringed(shapes, native),
+        )
+
+    def test_a_name_compared_alone_is_any_str(self) -> None:
+        """A statement's member, a placed member's path, and a ring's and a
+        row's names and a ring's net, which the Python compared and wrote
+        as strs alone, are any str, valid Unicode or not: given back, and
+        written, compared and sorted as the Python did; and a name that the
+        native rows lack is the KeyError of the very str."""
+        odd = "M\ud800"
+        self.assertEqual(
+            techniques.drawn_gates(
+                [], statements.SameMetal((odd,), "none"), self.devices
+            ),
+            {odd: []},
+        )
+        with self.assertRaises(KeyError) as raised:
+            techniques.covered_gates(
+                [], [], [statements.SameMetal(("M1", odd), "none")], self.devices
+            )
+        self.assertEqual(raised.exception.args, (odd,))
+        # A device's name too, compared by the Python's dict alone where no
+        # drawing is read, and read as text by `gates` where one is.
+        stated = statements.SameMetal((odd,), "none")
+        devices = {odd: circuit_pb2.Mosfet()}
+        self.assertEqual(techniques.covered_gates([], [], [stated], devices), [])
+        self.assertEqual(techniques.drawn_gates([], stated, devices), {odd: []})
+        # With a drawing, the statement's own check first, as `gates` read
+        # it before the devices, and then the devices' names.
+        with self.assertRaisesRegex(ValueError, "name each member"):
+            techniques.covered_gates([[]], [], [stated], devices)
+        plain = statements.SameMetal(("M1",), "none")
+        devices = {"M1": circuit_pb2.Mosfet(), odd: circuit_pb2.Mosfet()}
+        self.assertEqual(techniques.covered_gates([], [], [plain], devices), [])
+        with self.assertRaises(UnicodeEncodeError):
+            techniques.covered_gates([[]], [], [plain], devices)
+        with self.assertRaises(UnicodeEncodeError):
+            techniques.drawn_gates([[]], plain, devices)
+        gate = Rect(0, 0, 10, 10)
+        strap = [Shape("m1", Rect(0, 0, 10, 5), "a퟿")]
+        for path in ("X1/M\ud800", "X1/M퟿", "X1/M퟿\x00"):
+            with self.subTest(path=path):
+                stated = statements.SameMetal((path,), "none")
+                found = techniques.covered_gates(
+                    [], strap, [stated], self.devices, {path: ((gate,), 1)}
+                )
+                self.assertEqual(
+                    found,
+                    [f"{stated}: m1 of a퟿ over 50 % of {path}'s gate area"],
+                )
+        # Equal shares sorted by name, by code point: a surrogate before
+        # U+E000.
+        stated = statements.SameMetal(("X", "", "\ud800"), "equal")
+        found_gates = {
+            "X": [Rect(0, 0, 10, 10)],
+            "": [Rect(100, 0, 110, 10)],
+            "\ud800": [Rect(200, 0, 210, 10)],
+        }
+        (line,) = techniques.unequal_metal(
+            stated, found_gates, [Shape("m1", Rect(0, 0, 10, 10), "a")]
+        )
+        self.assertTrue(
+            line.startswith(
+                f"{stated}: m1 over 100 % of X's, 0 % of \ud800's, 0 % of 's"
+            ),
+            ascii(line),
+        )
+        shapes, native = _ringed()
+        plain = techniques.unringed(shapes, native)
+        (ring,) = native.rings
+        renamed = dataclasses.replace(
+            native, rings=(dataclasses.replace(ring, name=odd),)
+        )
+        self.assertEqual(
+            techniques.unringed(shapes, renamed),
+            [p.replace("'g'", repr(odd)) for p in plain],
+        )
+        net = "v\ud800"
+        moved = dataclasses.replace(native, rings=(dataclasses.replace(ring, net=net),))
+        on_net = [Shape(s.layer, s.rect, net) if s.net == "vss" else s for s in shapes]
+        self.assertEqual(
+            techniques.unringed(on_net, moved),
+            [p.replace(" on vss:", f" on {net}:") for p in plain],
+        )
+        # The first ring's missing row before the second's name.
+        missing = dataclasses.replace(ring, taps=("r0", "nope"))
+        both = dataclasses.replace(
+            native, rings=(missing, dataclasses.replace(ring, name=odd))
+        )
+        with self.assertRaises(KeyError) as raised:
+            techniques.unringed(shapes, both)
+        self.assertEqual(raised.exception.args, ("nope",))
+        lacking = dataclasses.replace(ring, rows=(odd,))
+        with self.assertRaises(KeyError) as raised:
+            techniques.unringed(shapes, dataclasses.replace(native, rings=(lacking,)))
+        self.assertEqual(raised.exception.args, (odd,))
+
+    def test_a_gate_area_is_summed_exactly(self) -> None:
+        """A placed gate over the whole range of coordinates, whose area
+        passes 128 bits: no metal over it no problem, and a strap its share,
+        as Python's ints divide."""
+        low, high = -(2**63), 2**63 - 1
+        gate = Rect(low, low, high, high)
+        stated = statements.SameMetal(("X1/M1",), "none")
+        placed = {"X1/M1": ((gate,), 1)}
+        self.assertEqual(
+            techniques.covered_gates([], [], [stated], self.devices, placed), []
+        )
+        strap = [Shape("m1", Rect(0, 0, 10, 10), "a")]
+        share = 100 / ((high - low) ** 2) * 100
+        self.assertEqual(
+            techniques.covered_gates([], strap, [stated], self.devices, placed),
+            [f"{stated}: m1 of a over {share:.3g} % of X1/M1's gate area"],
+        )
+
+    def test_no_rings_read_nothing(self) -> None:
+        shapes, native = _ringed()
+        bare = dataclasses.replace(native, rings=())
+        self.assertEqual(techniques.unringed(cast(Any, Unprintable()), bare), [])
+
+    def test_a_deep_input_is_refused_on_a_small_stack(self) -> None:
+        deep: object = ()
+        for _ in range(100_000):
+            deep = (deep,)
+        anything = cast(Any, deep)
+        calls: list[tuple[str, Callable[[], object]]] = [
+            (
+                "a same metal's members must be a str, not tuple",
+                lambda: self._covered([], statements.SameMetal(anything, "none")),
+            ),
+            (
+                "drawings' shapes must be Shapes, not tuple",
+                lambda: techniques.covered_gates(
+                    anything, [], [self.none], self.devices
+                ),
+            ),
+            (
+                "shapes must be Shapes, not tuple",
+                lambda: techniques.stray_dummy_switches(
+                    anything, [self.switch], self.devices
+                ),
+            ),
+        ]
+        outcomes: list[str] = []
+
+        def run() -> None:
+            for _, call in calls:
+                try:
+                    call()
+                    outcomes.append("no error")
+                except TypeError as error:
+                    outcomes.append(str(error))
+
+        size = threading.stack_size(128 * 1024)
+        try:
+            worker = threading.Thread(target=run)
+            worker.start()
+            worker.join()
+        finally:
+            threading.stack_size(size)
+        for (words, _), found in zip(calls, outcomes, strict=True):
+            self.assertIn(words, found)
 
 
 if __name__ == "__main__":

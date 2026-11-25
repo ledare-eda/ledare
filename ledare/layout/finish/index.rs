@@ -107,3 +107,94 @@ impl Corners {
         found
     }
 }
+
+/// Counts `steps` of a check's work done outside the sweep, each candidate
+/// compared where it is compared, for the crate's tests.
+pub(crate) fn count(steps: usize) {
+    #[cfg(test)]
+    READ.with(|read| read.set(read.get() + steps));
+    let _ = steps;
+}
+
+/// The area that `rects` cover together, each point once, exactly, None
+/// past 128 bits (`geometry::union_area`'s answer): by a sweep in x with
+/// the covered length in y held in a segment tree of cover counts over the
+/// compressed ys, updated bottom up, O(n log n) of n rectangles, where a
+/// scan of every rectangle for each stretch in x read n² of them.
+pub(crate) fn union_area(rects: &[Rect]) -> Option<i128> {
+    let mut ys: Vec<i64> = rects.iter().flat_map(|r| [r.y0, r.y1]).collect();
+    ys.sort_unstable();
+    ys.dedup();
+    let stretches = ys.len().saturating_sub(1);
+    let size = stretches.next_power_of_two().max(1);
+    let mut full = vec![0_i128; 2 * size];
+    for (j, pair) in ys.windows(2).enumerate() {
+        full[size + j] = i128::from(pair[1]) - i128::from(pair[0]);
+    }
+    for node in (1..size).rev() {
+        full[node] = full[2 * node] + full[2 * node + 1];
+    }
+    let (mut counts, mut covered) = (vec![0_i64; 2 * size], vec![0_i128; 2 * size]);
+    let pull = |node: usize, counts: &[i64], covered: &mut [i128]| {
+        covered[node] = if counts[node] > 0 {
+            full[node]
+        } else if node >= size {
+            0
+        } else {
+            covered[2 * node] + covered[2 * node + 1]
+        };
+    };
+    let mut events: Vec<(i64, i64, usize, usize)> = Vec::with_capacity(2 * rects.len());
+    for r in rects {
+        let (low, high) = (
+            ys.partition_point(|y| *y < r.y0),
+            ys.partition_point(|y| *y < r.y1),
+        );
+        events.push((r.x0, 1, low, high));
+        events.push((r.x1, -1, low, high));
+    }
+    events.sort_unstable();
+    let mut steps: usize = 0;
+    let mut area: i128 = 0;
+    let mut last: Option<i64> = None;
+    for (x, change, low, high) in events {
+        if let Some(from) = last {
+            let width = i128::from(x) - i128::from(from);
+            area = area.checked_add(covered[1].checked_mul(width)?)?;
+        }
+        last = Some(x);
+        // The stretches from `low` to `high`, of their canonical nodes, then
+        // each node above the two ends recomputed.
+        let (mut a, mut b) = (low + size, high + size);
+        let ends = (a, b.saturating_sub(1).max(a));
+        while a < b {
+            steps += 1;
+            if a & 1 == 1 {
+                counts[a] += change;
+                pull(a, &counts, &mut covered);
+                a += 1;
+            }
+            if b & 1 == 1 {
+                b -= 1;
+                counts[b] += change;
+                pull(b, &counts, &mut covered);
+            }
+            a >>= 1;
+            b >>= 1;
+        }
+        for end in [ends.0, ends.1] {
+            let mut node = end >> 1;
+            while node >= 1 {
+                steps += 1;
+                pull(node, &counts, &mut covered);
+                node >>= 1;
+            }
+        }
+    }
+    count(steps);
+    Some(area)
+}
+
+#[cfg(test)]
+#[path = "index_tests.rs"]
+mod tests;
