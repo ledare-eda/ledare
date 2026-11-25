@@ -36,20 +36,34 @@ dummies none of which is the channel's size (decisions/layout_library.md,
 the cell has other than its fingers times its multiplier. The shapes of
 cells drawn elsewhere (external GDS) aren't known, so neither are their
 fingers.
+
+`fingers` is the crate `fingers` (fingers.rs, `recognised`), which this
+module calls through ledare.layout._core (proposals/layout_in_rust.md,
+step 3), as `channels` and the recognition of each channel already were.
+It takes exactly what it states: `cell` a `Cell`, whose shapes and cells
+it reads by `Cell.flat` and `Cell.walk`, Ledare's own code, as the Python
+read them, each of them a `Shape` and a `Cell` and each dummy a circuit_pb2
+`Device`; and `package` a circuit_pb2 `Package`. Each message is taken as
+protobuf's serializer writes it: one whose bytes don't decode and encode
+back to themselves is a ValueError. Anything else is a TypeError that names
+its type. Names are valid Unicode text: a lone surrogate is a
+UnicodeEncodeError. The n-wells' edges near a channel are ordered and
+bounded by their squared distances in ints, which order them as
+`Edge.distance`, Python's `math.hypot`, did, exactly, at these distances.
+`Finger`'s and `Edge`'s own accessors stay here, as the values' own.
 """
 
 from __future__ import annotations
 
 import math
-from collections import defaultdict
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import Literal, cast
+from typing import Literal
 
 from ledare.circuit import circuit_pb2
 from ledare.layout import _core
 from ledare.layout.cell import Cell, Shape
-from ledare.layout.geometry import Rect, Region, Within
+from ledare.layout.geometry import Rect, Within
 
 # Which way a gate runs over its channel: "y" for a gate along y (as rows
 # draw every gate), with the source and drain left and right of it; "x" for
@@ -59,12 +73,9 @@ Direction = Literal["x", "y"]
 Side = Literal["left", "right", "bottom", "top"]
 
 # How far from a channel the n-wells' edges are given (`Finger.wells`): as
-# far as the matching checks look for the well-proximity effect.
+# far as the matching checks look for the well-proximity effect
+# (fingers.rs, `WELL_REACH_NM`).
 WELL_REACH_NM = 20000
-
-# The implants, as every descriptor names them, which tell a channel's
-# polarity where its candidates are of two (fingers.rs, `polarity`).
-_IMPLANTS = ("nplus", "pplus")
 
 
 class FingerError(ValueError):
@@ -181,104 +192,7 @@ def fingers(cell: Cell, package: circuit_pb2.Package) -> list[Finger]:
     channel that isn't a finger of exactly one device or dummy, and every
     device and dummy of a cell whose fingers there are other than its
     fingers times its multiplier."""
-    modules = {module.name: module for module in package.modules}
-    flat = list(cell.flat())
-    diffusion = [(path, s.scope, s.rect) for path, s in flat if s.layer == "diff"]
-    outline = edges(s.rect for _, s in flat if s.layer == "nwell")
-    wells = Region(s.rect for _, s in flat if s.layer == "nwell")
-    # Each cell's shapes, by their indices among `flat`.
-    by_path: dict[str, list[int]] = defaultdict(list)
-    for k, (path, _) in enumerate(flat):
-        by_path[path].append(k)
-    found: list[Finger] = []
-    problems: list[str] = []
-    for path, placed in cell.walk():
-        if placed.external is not None:
-            continue
-        module = modules.get(placed.name)
-        where = f"{path} ({placed.name})" if path else placed.name
-        if module is None:
-            problems.append(f"{where}: the circuit has no module {placed.name}")
-            continue
-        mosfets = {
-            d.name: d.mosfet
-            for d in module.netlist.devices
-            if d.WhichOneof("kind") == "mosfet"
-        }
-        dummies = {d.name: d.mosfet for d in placed.dummies}
-        shapes = [flat[k][1] for k in by_path[path]]
-        polys = [s for s in shapes if s.layer == "poly" and s.net]
-        regions_at = [
-            k for k in by_path[path] if flat[k][1].layer == "diff" and flat[k][1].net
-        ]
-        regions = [flat[k][1] for k in regions_at]
-        implants = [s for s in shapes if s.layer in _IMPLANTS]
-        own: list[Finger] = []
-        recognition = _core.Fingers(
-            polys, regions, implants, mosfets | dummies, dummies
-        )
-        for drawn in (s for s in shapes if s.layer == "diff" and not s.net):
-            channel = drawn.rect
-            recognised, wrong = recognition.finger(channel)
-            if recognised is None:
-                problems.append(f"{where}: channel at {channel}{wrong}")
-                continue
-            device, gate, end, (source_at, drain_at) = recognised
-            direction, source = cast(Direction, gate), cast(Side | None, end)
-            # Its run in its own cell is its own drawing's, the cell's or a
-            # flattened subcell's (`Shape.scope`): another drawing's
-            # diffusion that touches it there is no part of its source,
-            # as the source taps hold each drawing's rows to its own
-            # shapes. Another cell's joins it as drawn.
-            run = _run(
-                channel,
-                direction,
-                [r for p, scope, r in diffusion if p != path or scope == drawn.scope],
-            )
-            well, region = wells.lying(channel)
-            nearby = [e for e in outline if e.distance(channel) <= WELL_REACH_NM]
-            nearby.sort(key=lambda e: (e.distance(channel), e.x0, e.y0, e.x1, e.y1))
-            own.append(
-                Finger(
-                    path=path,
-                    module=placed.name,
-                    device=device,
-                    channel=channel,
-                    direction=direction,
-                    source=source,
-                    diffusion=run,
-                    source_diffusion=regions_at[source_at],
-                    drain_diffusion=regions_at[drain_at],
-                    well=well,
-                    region=region,
-                    wells=tuple(nearby),
-                    dummy=device in dummies,
-                )
-            )
-        counts: dict[str, int] = defaultdict(int)
-        for finger in own:
-            counts[finger.device] += 1
-        for name, m in sorted(mosfets.items()):
-            expected = m.fingers * m.multiplier
-            if counts[name] != expected:
-                what = "finger" if expected == 1 else "fingers"
-                problems.append(
-                    f"{where}: {name} has {expected} {what} in the schematic but "
-                    f"{counts[name]} in the cell"
-                )
-        for name, m in sorted(dummies.items()):
-            expected = m.fingers * m.multiplier
-            if counts[name] != expected:
-                what = "finger" if expected == 1 else "fingers"
-                problems.append(
-                    f"{where}: dummy {name} has {expected} {what} as the cell "
-                    f"reports it but {counts[name]} drawn"
-                )
-        found += own
-    if problems:
-        raise FingerError(cell.name, problems)
-    found.sort(key=lambda f: (f.path, f.channel.y0, f.channel.x0))
-    return found
+    return _core.fingers_of(cell, package)
 
 
 def channels(
@@ -296,88 +210,12 @@ def channels(
     return _core.finger_channels(shapes, mosfets)
 
 
-def _run(channel: Rect, direction: Direction, diffusion: Sequence[Rect]) -> Rect:
-    """The run of diffusion that `channel` is in: the diffusion as wide as
-    the channel (across its length), joined along its length."""
-    if direction == "y":
-        spans = [
-            (r.x0, r.x1) for r in diffusion if r.y0 <= channel.y0 and r.y1 >= channel.y1
-        ]
-        low, high = _joined(spans, channel.x0, channel.x1)
-        return Rect(low, channel.y0, high, channel.y1)
-    spans = [
-        (r.y0, r.y1) for r in diffusion if r.x0 <= channel.x0 and r.x1 >= channel.x1
-    ]
-    low, high = _joined(spans, channel.y0, channel.y1)
-    return Rect(channel.x0, low, channel.x1, high)
-
-
-def _joined(spans: Iterable[tuple[int, int]], low: int, high: int) -> tuple[int, int]:
-    """The union of `spans` that touch, about the span from `low` to
-    `high`, which is among them."""
-    for start, end in _union(spans):
-        if start <= low and high <= end:
-            return start, end
-    return low, high
-
-
-def _union(spans: Iterable[tuple[int, int]]) -> list[tuple[int, int]]:
-    """`spans` joined where they overlap or touch, in order."""
-    out: list[tuple[int, int]] = []
-    for start, end in sorted(spans):
-        if out and start <= out[-1][1]:
-            out[-1] = (out[-1][0], max(out[-1][1], end))
-        else:
-            out.append((start, end))
-    return out
-
-
-def _minus(
-    a: Sequence[tuple[int, int]], b: Sequence[tuple[int, int]]
-) -> list[tuple[int, int]]:
-    """The parts of the joined spans `a` outside the joined spans `b`."""
-    out: list[tuple[int, int]] = []
-    for start, end in a:
-        pieces = [(start, end)]
-        for cut_start, cut_end in b:
-            kept: list[tuple[int, int]] = []
-            for p_start, p_end in pieces:
-                if cut_end <= p_start or cut_start >= p_end:
-                    kept.append((p_start, p_end))
-                    continue
-                if cut_start > p_start:
-                    kept.append((p_start, cut_start))
-                if cut_end < p_end:
-                    kept.append((cut_end, p_end))
-            pieces = kept
-        out += pieces
-    return out
-
-
-def edges(rects: Iterable[Rect]) -> list[Edge]:
+def edges(rects: list[Rect] | tuple[Rect, ...]) -> list[Edge]:
     """The outline of the union of `rects`, as straight pieces: where the
     union is on one side of a line and not on the other. Pieces along one
-    line are joined; edges inside the union are left out."""
-    rects = list(rects)
-    out: list[Edge] = []
-    for vertical in (True, False):
-        lines = sorted(
-            {r.x0 for r in rects} | {r.x1 for r in rects}
-            if vertical
-            else {r.y0 for r in rects} | {r.y1 for r in rects}
-        )
-        for at in lines:
-            # The union's spans along the line just before it and just
-            # after it.
-            if vertical:
-                before = _union((r.y0, r.y1) for r in rects if r.x0 < at <= r.x1)
-                after = _union((r.y0, r.y1) for r in rects if r.x0 <= at < r.x1)
-            else:
-                before = _union((r.x0, r.x1) for r in rects if r.y0 < at <= r.y1)
-                after = _union((r.x0, r.x1) for r in rects if r.y0 <= at < r.y1)
-            for start, end in _union(_minus(before, after) + _minus(after, before)):
-                if vertical:
-                    out.append(Edge(at, start, at, end))
-                else:
-                    out.append(Edge(start, at, end, at))
-    return out
+    line are joined; edges inside the union are left out. The crate
+    `fingers` draws it (fingers.rs, `edges`), as `fingers` reads the
+    n-wells' outline, through ledare.layout._core: `rects` exactly a list
+    or a tuple of `Rect`s, anything else a TypeError that names its
+    type."""
+    return _core.finger_edges(rects)

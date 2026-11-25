@@ -9,6 +9,14 @@
 
 use super::*;
 
+thread_local! {
+    /// How many shapes `recognised` has found as a cell's own, through
+    /// `own_of`, which a test counts so that each cell's shapes are found
+    /// by the index of the paths, each shape once, whatever the machine's
+    /// load.
+    pub(super) static VISITED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 fn rect(x0: i64, y0: i64, x1: i64, y1: i64) -> Rect {
     Rect::new(x0, y0, x1, y1)
 }
@@ -638,4 +646,188 @@ fn an_implant_tells_the_polarity_where_it_covers_the_channel_alone() {
         Some(Polarity::NMOS)
     );
     assert_eq!(polarity_of(&[]), None);
+}
+
+/// A MOSFET of `fingers` fingers, d, g and s its nets, 1 um wide and 150
+/// nm long, as the scenario's module has it.
+fn counted(d: &str, g: &str, s: &str, fingers: i32) -> Mosfet {
+    Mosfet {
+        fingers,
+        multiplier: 1,
+        ..mosfet(g, s, d, 1000, 150)
+    }
+}
+
+fn flat<'a>(path: &'a str, layer: &'a str, r: Rect, net: &'a str) -> Flat<'a> {
+    Flat {
+        path,
+        layer,
+        rect: r,
+        net,
+        scope: "",
+    }
+}
+
+/// The leaf's shapes, as `Cell.flat` gives them at `path`, moved by `dx`:
+/// a channel, its gate, its source's and drain's diffusion, and an n-well
+/// around it.
+fn leaf_shapes(path: &str, dx: i64) -> Vec<Flat<'_>> {
+    vec![
+        flat(path, "diff", rect(dx, 0, dx + 150, 1000), ""),
+        flat(path, "poly", rect(dx, -200, dx + 150, 1200), "g"),
+        flat(path, "diff", rect(dx - 500, 0, dx, 1000), "s"),
+        flat(path, "diff", rect(dx + 150, 0, dx + 650, 1000), "d"),
+        flat(path, "nwell", rect(dx - 2000, -2000, dx + 2000, 3000), ""),
+    ]
+}
+
+fn modules() -> Vec<(&'static str, Vec<(String, Mosfet)>)> {
+    vec![
+        (
+            "top",
+            vec![
+                ("M1".to_owned(), counted("d", "g", "s", 2)),
+                ("M2".to_owned(), counted("y", "x", "z", 1)),
+            ],
+        ),
+        ("leaf", vec![("M3".to_owned(), counted("d", "g", "s", 1))]),
+    ]
+}
+
+fn placed<'a>(path: &'a str, name: &'a str) -> Placed<'a> {
+    Placed {
+        path,
+        name,
+        external: false,
+        dummies: vec![],
+    }
+}
+
+#[test]
+fn every_problem_of_every_cell_in_the_pythons_words_and_order() {
+    // The top's own finger of M1, a channel of no gate, an n-well of no
+    // finger's; the leaf placed as X1, 20 um right; and a cell of no
+    // module placed as X2.
+    let mut shapes = vec![
+        flat("", "diff", rect(0, 0, 150, 1000), ""),
+        flat("", "poly", rect(0, -200, 150, 1200), "g"),
+        flat("", "diff", rect(-500, 0, 0, 1000), "s"),
+        flat("", "diff", rect(150, 0, 650, 1000), "d"),
+        flat("", "diff", rect(5000, 0, 5150, 1000), ""),
+        flat("", "nwell", rect(10000, 0, 12000, 2000), ""),
+    ];
+    shapes.extend(leaf_shapes("X1", 20000));
+    let walk = [
+        placed("", "top"),
+        placed("X1", "leaf"),
+        placed("X2", "orphan"),
+    ];
+    assert_eq!(
+        recognised(&shapes, &walk, &modules()),
+        Err(vec![
+            "top: channel at (5, 0)-(5.15, 1) um has no gate over it".to_owned(),
+            "top: M1 has 2 fingers in the schematic but 1 in the cell".to_owned(),
+            "top: M2 has 1 finger in the schematic but 0 in the cell".to_owned(),
+            "X2 (orphan): the circuit has no module orphan".to_owned(),
+        ])
+    );
+}
+
+#[test]
+fn a_finger_with_its_run_its_diffusions_and_its_wells_edges() {
+    let found = recognised(&leaf_shapes("", 0), &[placed("", "leaf")], &modules());
+    let edge = |x0, y0, x1, y1| Edge { x0, y0, x1, y1 };
+    assert_eq!(
+        found,
+        Ok(vec![Found {
+            path: String::new(),
+            module: "leaf".to_owned(),
+            device: "M3".to_owned(),
+            channel: rect(0, 0, 150, 1000),
+            direction: Direction::Y,
+            source: Some(Side::Left),
+            diffusion: rect(-500, 0, 650, 1000),
+            source_diffusion: 2,
+            drain_diffusion: 3,
+            well: Within::In,
+            region: Some(0),
+            wells: vec![
+                edge(2000, -2000, 2000, 3000),
+                edge(-2000, -2000, -2000, 3000),
+                edge(-2000, -2000, 2000, -2000),
+                edge(-2000, 3000, 2000, 3000),
+            ],
+            dummy: false,
+        }])
+    );
+}
+
+#[test]
+fn the_outline_of_overlapping_and_abutting_wells() {
+    let edge = |x0, y0, x1, y1| Edge { x0, y0, x1, y1 };
+    assert_eq!(
+        edges(&[
+            rect(0, 0, 10, 10),
+            rect(5, 5, 15, 15),
+            rect(30, 0, 40, 10),
+            rect(40, 0, 50, 10),
+        ]),
+        [
+            edge(0, 0, 0, 10),
+            edge(5, 10, 5, 15),
+            edge(10, 0, 10, 5),
+            edge(15, 5, 15, 15),
+            edge(30, 0, 30, 10),
+            edge(50, 0, 50, 10),
+            edge(0, 0, 10, 0),
+            edge(30, 0, 50, 0),
+            edge(10, 5, 15, 5),
+            edge(0, 10, 5, 10),
+            edge(30, 10, 50, 10),
+            edge(5, 15, 15, 15),
+        ]
+    );
+}
+
+#[test]
+fn an_edge_is_near_to_its_reach_and_no_farther() {
+    let channel = rect(0, 0, 100, 100);
+    let at = |x: i64| Edge {
+        x0: x,
+        y0: 0,
+        x1: x,
+        y1: 100,
+    };
+    assert_eq!(at(100 + WELL_REACH_NM).near(&channel), Some(400_000_000));
+    assert_eq!(at(101 + WELL_REACH_NM).near(&channel), None);
+    // A corner's distance, squared: 3² + 4² for 5 nm.
+    let corner = Edge {
+        x0: 103,
+        y0: 104,
+        x1: 200,
+        y1: 104,
+    };
+    assert_eq!(corner.near(&channel), Some(25));
+    assert_eq!(at(i64::MAX).near(&channel), None);
+}
+
+#[test]
+fn each_cells_shapes_are_read_once_however_many_cells_are_placed() {
+    // 4,000 placed cells of 20 shapes each: each cell's own are found by
+    // one index of the paths, so the shapes read as a cell's own are the
+    // shapes, not the placements times the shapes.
+    let paths: Vec<String> = (0..4000).map(|k| format!("X{k}")).collect();
+    let mut shapes = Vec::new();
+    for (k, path) in paths.iter().enumerate() {
+        for j in 0..20 {
+            let x = (k as i64) * 100_000 + j * 1000;
+            shapes.push(flat(path, "m1", rect(x, 0, x + 500, 500), "a"));
+        }
+    }
+    let mut walk = vec![placed("", "top")];
+    walk.extend(paths.iter().map(|p| placed(p, "empty")));
+    let modules = vec![("top", vec![]), ("empty", vec![])];
+    VISITED.with(|visited| visited.set(0));
+    assert_eq!(recognised(&shapes, &walk, &modules), Ok(vec![]));
+    assert_eq!(VISITED.with(std::cell::Cell::get), shapes.len());
 }

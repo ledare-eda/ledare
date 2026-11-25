@@ -547,7 +547,9 @@ These depend on no other step, start at once, and run beside Part A.
    in fill_exclusion.py, as they read what a block states or the cell; the
    forward-biased junctions' checks, the crate `latchup`; turned passives, the
    crate `turned` in `devices/`, all of turned.py; the passives' shapes, the
-   crate `passive_shapes` in `devices/`.
+   crate `passive_shapes` in `devices/`; the rest of fingers, `fingers` itself
+   and the n-wells' outline, in the crate `fingers`, still at the package's
+   root, where its recognition already was.
 
 4. **The relaxed rules,** in `finish/`: G13's widths and end pads, the largest
    single algorithm, which already calls Rust for its joins, end pads and

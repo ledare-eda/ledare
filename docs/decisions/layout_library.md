@@ -83,7 +83,11 @@ serializer writes it: one whose bytes don't decode and encode back to themselves
 is refused, the devices turned a quarter (`turned`), whose swap `dummies` uses,
 and the passives' strips and plates (`passive_shapes`), which take exactly a
 list or a tuple of shapes, read whole, and the rules' message as `dummies` takes
-its own. Then the placed blocks' matched groups (the crate `placed_gates`),
+its own, and the fingers of a finished cell (the crate `fingers`' `recognised`),
+whose shapes and cells it reads by `Cell.flat` and `Cell.walk`, Ledare's own
+code, as the Python did, and whose n-wells' edges near a channel it orders and
+bounds by their squared distances in ints, as `math.hypot` ordered them at those
+distances. Then the placed blocks' matched groups (the crate `placed_gates`),
 whose walk reads Python's cells and the schematic's blocks through a trait, each
 when the Python read it, as `Layout.state`'s check reads statements
 (`statements::Given`), until `Cell` moves to Rust. Then the fill's exclusion

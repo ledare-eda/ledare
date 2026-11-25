@@ -383,6 +383,420 @@ fn beside_at(channel: &Rect, side: Side, regions: &[Shape<'_>]) -> Vec<usize> {
         .collect()
 }
 
+/// How far from a channel the n-wells' edges are given (`Finger.wells`):
+/// as far as the matching checks look for the well-proximity effect
+/// (`WELL_REACH_NM`).
+pub const WELL_REACH_NM: i64 = 20000;
+
+/// A shape of a cell or of a cell placed in it, as `Cell.flat` gives it:
+/// the path of instances that places it, its layer, rectangle and net
+/// where it is in the cell, and its scope, the drawing of the cell's that
+/// drew it (`Shape.scope`).
+#[derive(Clone, Copy, Debug)]
+pub struct Flat<'a> {
+    pub path: &'a str,
+    pub layer: &'a str,
+    pub rect: Rect,
+    pub net: &'a str,
+    pub scope: &'a str,
+}
+
+/// A cell placed, as `Cell.walk` gives it: its path, its name, which names
+/// its module, whether it is drawn elsewhere (external GDS), and the
+/// dummies that it reports, by name, in its order.
+#[derive(Clone, Debug)]
+pub struct Placed<'a> {
+    pub path: &'a str,
+    pub name: &'a str,
+    pub external: bool,
+    pub dummies: Vec<(String, Mosfet)>,
+}
+
+/// A straight piece of the n-wells' outline, from (x0, y0) to (x1, y1):
+/// along x (y0 == y1) or along y (x0 == x1), in nm (`Edge`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Edge {
+    pub x0: i64,
+    pub y0: i64,
+    pub x1: i64,
+    pub y1: i64,
+}
+
+impl Edge {
+    /// The square of the edge's distance to `rect`, in nm², where it is
+    /// within `WELL_REACH_NM` of it, else None: `Edge.distance` squared,
+    /// which orders and bounds the edges as Python's `math.hypot` of the
+    /// same ints did, exactly, as no two squares of ints this near give one
+    /// float's distance.
+    fn near(&self, rect: &Rect) -> Option<i128> {
+        let dx = i128::from(self.x0) - i128::from(rect.x1);
+        let dx = dx.max(i128::from(rect.x0) - i128::from(self.x1)).max(0);
+        let dy = i128::from(self.y0) - i128::from(rect.y1);
+        let dy = dy.max(i128::from(rect.y0) - i128::from(self.y1)).max(0);
+        let reach = i128::from(WELL_REACH_NM);
+        if dx > reach || dy > reach {
+            return None;
+        }
+        let squared = dx * dx + dy * dy;
+        (squared <= reach * reach).then_some(squared)
+    }
+}
+
+/// A finger of a MOSFET, where it is in the cell (`Finger`): see fingers.py
+/// for each field.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Found {
+    pub path: String,
+    pub module: String,
+    pub device: String,
+    pub channel: Rect,
+    pub direction: Direction,
+    pub source: Option<Side>,
+    pub diffusion: Rect,
+    pub source_diffusion: usize,
+    pub drain_diffusion: usize,
+    pub well: Within,
+    pub region: Option<usize>,
+    pub wells: Vec<Edge>,
+    pub dummy: bool,
+}
+
+/// A flat shape as the recognition reads it.
+fn view<'a>(s: &Flat<'a>) -> Shape<'a> {
+    Shape {
+        layer: s.layer,
+        rect: s.rect,
+        net: s.net,
+    }
+}
+
+/// The indices among the flat shapes of a cell's own, the cell at `path`,
+/// by the index of the paths that `recognised` makes in one pass: every
+/// cell's shapes are found through here, which the tests count, so that a
+/// scan of every shape for each cell, quadratic in the placements (!1198's
+/// review), shows there.
+fn own_of<'b>(by_path: &'b std::collections::HashMap<&str, Vec<usize>>, path: &str) -> &'b [usize] {
+    let own = by_path.get(path).map_or(&[][..], Vec::as_slice);
+    #[cfg(test)]
+    tests::VISITED.with(|visited| visited.set(visited.get() + own.len()));
+    own
+}
+
+/// `pairs` as Python's dict of them holds them: each name at its first's
+/// place, with its last's value.
+fn dict_of<T: Clone>(pairs: impl IntoIterator<Item = (String, T)>) -> Vec<(String, T)> {
+    let mut found: Vec<(String, T)> = Vec::new();
+    for (name, value) in pairs {
+        match found.iter_mut().find(|(known, _)| *known == name) {
+            Some((_, held)) => *held = value,
+            None => found.push((name, value)),
+        }
+    }
+    found
+}
+
+/// Every MOSFET finger of a finished cell and of the cells placed in it,
+/// flat (`fingers.fingers`): `flat` the cell's shapes as `Cell.flat` gives
+/// them, `walk` its cells as `Cell.walk` gives them, and `modules` the
+/// circuit's modules, each its name and its MOSFETs, by name, in its
+/// devices' order. The fingers by path and then from the bottom left, the
+/// dummies that the cells report among them; or, where any is wrong, every
+/// problem, in the Python's words and order: each cell's module missing,
+/// each channel that isn't a finger of exactly one device or dummy, and
+/// each device and dummy whose fingers there are other than its fingers
+/// times its multiplier.
+pub fn recognised(
+    flat: &[Flat<'_>],
+    walk: &[Placed<'_>],
+    modules: &[(&str, Vec<(String, Mosfet)>)],
+) -> Result<Vec<Found>, Vec<String>> {
+    let mut by_name: std::collections::HashMap<&str, &Vec<(String, Mosfet)>> =
+        std::collections::HashMap::new();
+    for (name, mosfets) in modules {
+        by_name.insert(name, mosfets);
+    }
+    let diffusion: Vec<&Flat<'_>> = flat.iter().filter(|s| s.layer == "diff").collect();
+    let wells: Vec<Rect> = (flat.iter())
+        .filter(|s| s.layer == "nwell")
+        .map(|s| s.rect)
+        .collect();
+    let outline = edges(&wells);
+    let region = geometry::Region::new(wells);
+    // Each cell's shapes, by their indices among `flat`, in one pass, as the
+    // Python's `by_path` held them.
+    let mut by_path: std::collections::HashMap<&str, Vec<usize>> = std::collections::HashMap::new();
+    for (k, s) in flat.iter().enumerate() {
+        by_path.entry(s.path).or_default().push(k);
+    }
+    let mut found: Vec<Found> = Vec::new();
+    let mut problems: Vec<String> = Vec::new();
+    for placed in walk {
+        if placed.external {
+            continue;
+        }
+        let where_ = if placed.path.is_empty() {
+            placed.name.to_owned()
+        } else {
+            format!("{} ({})", placed.path, placed.name)
+        };
+        let Some(module) = by_name.get(placed.name) else {
+            problems.push(format!(
+                "{where_}: the circuit has no module {}",
+                placed.name
+            ));
+            continue;
+        };
+        let mosfets = dict_of(module.iter().cloned());
+        let dummies = dict_of(placed.dummies.iter().cloned());
+        let candidates = dict_of(mosfets.iter().chain(dummies.iter()).cloned());
+        let dummy_names: Vec<&str> = dummies.iter().map(|(name, _)| name.as_str()).collect();
+        let own: Vec<(usize, &Flat<'_>)> = (own_of(&by_path, placed.path).iter())
+            .map(|&k| (k, &flat[k]))
+            .collect();
+        let polys: Vec<Shape<'_>> = (own.iter())
+            .filter(|(_, s)| s.layer == "poly" && !s.net.is_empty())
+            .map(|(_, s)| view(s))
+            .collect();
+        let regions_at: Vec<usize> = (own.iter())
+            .filter(|(_, s)| s.layer == "diff" && !s.net.is_empty())
+            .map(|(k, _)| *k)
+            .collect();
+        let regions: Vec<Shape<'_>> = regions_at.iter().map(|&k| view(&flat[k])).collect();
+        let implants: Vec<Shape<'_>> = (own.iter())
+            .filter(|(_, s)| is_implant(s.layer))
+            .map(|(_, s)| view(s))
+            .collect();
+        let mut fingers: Vec<Found> = Vec::new();
+        for (_, drawn) in own
+            .iter()
+            .filter(|(_, s)| s.layer == "diff" && s.net.is_empty())
+        {
+            let channel = drawn.rect;
+            let recognised = finger(
+                &channel,
+                &polys,
+                &regions,
+                &implants,
+                &candidates,
+                &dummy_names,
+            );
+            let (device, direction, source) = match recognised {
+                Ok(found) => found,
+                Err(wrong) => {
+                    problems.push(format!("{where_}: channel at {channel}{wrong}"));
+                    continue;
+                }
+            };
+            let (source_at, drain_at) = diffusions(&channel, direction, source, &regions)
+                .expect("a finger has diffusion on both its ends");
+            // Its run in its own cell is its own drawing's, the cell's or a
+            // flattened subcell's: another drawing's diffusion that touches
+            // it there is no part of its source. Another cell's joins it as
+            // drawn.
+            let runs: Vec<Rect> = (diffusion.iter())
+                .filter(|s| s.path != placed.path || s.scope == drawn.scope)
+                .map(|s| s.rect)
+                .collect();
+            let (well, region_at) = region.lying(&channel);
+            let mut nearby: Vec<(i128, Edge)> = (outline.iter())
+                .filter_map(|e| e.near(&channel).map(|d| (d, *e)))
+                .collect();
+            nearby.sort();
+            let dummy = dummy_names.contains(&device.as_str());
+            fingers.push(Found {
+                path: placed.path.to_owned(),
+                module: placed.name.to_owned(),
+                device,
+                channel,
+                direction,
+                source,
+                diffusion: run(&channel, direction, &runs),
+                source_diffusion: regions_at[source_at],
+                drain_diffusion: regions_at[drain_at],
+                well,
+                region: region_at,
+                wells: nearby.into_iter().map(|(_, e)| e).collect(),
+                dummy,
+            });
+        }
+        let count = |name: &str| fingers.iter().filter(|f| f.device == name).count();
+        let mut sorted = mosfets.clone();
+        sorted.sort_by(|a, b| a.0.cmp(&b.0));
+        for (name, m) in &sorted {
+            let expected = i64::from(m.fingers) * i64::from(m.multiplier);
+            let drawn = count(name);
+            if i64::try_from(drawn).ok() != Some(expected) {
+                let what = if expected == 1 { "finger" } else { "fingers" };
+                problems.push(format!(
+                    "{where_}: {name} has {expected} {what} in the schematic but {drawn} in the cell"
+                ));
+            }
+        }
+        let mut sorted = dummies.clone();
+        sorted.sort_by(|a, b| a.0.cmp(&b.0));
+        for (name, m) in &sorted {
+            let expected = i64::from(m.fingers) * i64::from(m.multiplier);
+            let drawn = count(name);
+            if i64::try_from(drawn).ok() != Some(expected) {
+                let what = if expected == 1 { "finger" } else { "fingers" };
+                problems.push(format!(
+                    "{where_}: dummy {name} has {expected} {what} as the cell reports it but {drawn} drawn"
+                ));
+            }
+        }
+        found.extend(fingers);
+    }
+    if !problems.is_empty() {
+        return Err(problems);
+    }
+    found.sort_by(|a, b| {
+        (a.path.as_str(), a.channel.y0, a.channel.x0).cmp(&(
+            b.path.as_str(),
+            b.channel.y0,
+            b.channel.x0,
+        ))
+    });
+    Ok(found)
+}
+
+/// The run of diffusion that `channel` is in: the diffusion as wide as the
+/// channel (across its length), joined along its length (`_run`).
+pub fn run(channel: &Rect, direction: Direction, diffusion: &[Rect]) -> Rect {
+    match direction {
+        Direction::Y => {
+            let spans = (diffusion.iter())
+                .filter(|r| r.y0 <= channel.y0 && r.y1 >= channel.y1)
+                .map(|r| (r.x0, r.x1));
+            let (low, high) = joined(spans, channel.x0, channel.x1);
+            Rect::new(low, channel.y0, high, channel.y1)
+        }
+        Direction::X => {
+            let spans = (diffusion.iter())
+                .filter(|r| r.x0 <= channel.x0 && r.x1 >= channel.x1)
+                .map(|r| (r.y0, r.y1));
+            let (low, high) = joined(spans, channel.y0, channel.y1);
+            Rect::new(channel.x0, low, channel.x1, high)
+        }
+    }
+}
+
+/// The union of `spans` that touch, about the span from `low` to `high`,
+/// which is among them (`_joined`).
+fn joined(spans: impl IntoIterator<Item = (i64, i64)>, low: i64, high: i64) -> (i64, i64) {
+    (union(spans).into_iter())
+        .find(|&(start, end)| start <= low && high <= end)
+        .unwrap_or((low, high))
+}
+
+/// `spans` joined where they overlap or touch, in order (`_union`).
+fn union(spans: impl IntoIterator<Item = (i64, i64)>) -> Vec<(i64, i64)> {
+    let mut sorted: Vec<(i64, i64)> = spans.into_iter().collect();
+    sorted.sort_unstable();
+    let mut out: Vec<(i64, i64)> = Vec::new();
+    for (start, end) in sorted {
+        match out.last_mut() {
+            Some(last) if start <= last.1 => last.1 = last.1.max(end),
+            _ => out.push((start, end)),
+        }
+    }
+    out
+}
+
+/// The parts of the joined spans `a` outside the joined spans `b`
+/// (`_minus`).
+fn minus(a: &[(i64, i64)], b: &[(i64, i64)]) -> Vec<(i64, i64)> {
+    let mut out = Vec::new();
+    for &(start, end) in a {
+        let mut pieces = vec![(start, end)];
+        for &(cut_start, cut_end) in b {
+            let mut kept = Vec::new();
+            for (p_start, p_end) in pieces {
+                if cut_end <= p_start || cut_start >= p_end {
+                    kept.push((p_start, p_end));
+                    continue;
+                }
+                if cut_start > p_start {
+                    kept.push((p_start, cut_start));
+                }
+                if cut_end < p_end {
+                    kept.push((cut_end, p_end));
+                }
+            }
+            pieces = kept;
+        }
+        out.extend(pieces);
+    }
+    out
+}
+
+/// The outline of the union of `rects`, as straight pieces: where the
+/// union is on one side of a line and not on the other, the vertical ones
+/// first, each line's in order. Pieces along one line are joined; edges
+/// inside the union are left out (`edges`).
+pub fn edges(rects: &[Rect]) -> Vec<Edge> {
+    let mut out = Vec::new();
+    for vertical in [true, false] {
+        let lines: BTreeSet<i64> = (rects.iter())
+            .flat_map(|r| if vertical { [r.x0, r.x1] } else { [r.y0, r.y1] })
+            .collect();
+        for at in lines {
+            // The union's spans along the line just before it and just
+            // after it.
+            let (before, after) = if vertical {
+                (
+                    union(
+                        rects
+                            .iter()
+                            .filter(|r| r.x0 < at && at <= r.x1)
+                            .map(|r| (r.y0, r.y1)),
+                    ),
+                    union(
+                        rects
+                            .iter()
+                            .filter(|r| r.x0 <= at && at < r.x1)
+                            .map(|r| (r.y0, r.y1)),
+                    ),
+                )
+            } else {
+                (
+                    union(
+                        rects
+                            .iter()
+                            .filter(|r| r.y0 < at && at <= r.y1)
+                            .map(|r| (r.x0, r.x1)),
+                    ),
+                    union(
+                        rects
+                            .iter()
+                            .filter(|r| r.y0 <= at && at < r.y1)
+                            .map(|r| (r.x0, r.x1)),
+                    ),
+                )
+            };
+            let mut changed = minus(&before, &after);
+            changed.extend(minus(&after, &before));
+            for (start, end) in union(changed) {
+                out.push(if vertical {
+                    Edge {
+                        x0: at,
+                        y0: start,
+                        x1: at,
+                        y1: end,
+                    }
+                } else {
+                    Edge {
+                        x0: start,
+                        y0: at,
+                        x1: end,
+                        y1: at,
+                    }
+                });
+            }
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 #[path = "fingers_tests.rs"]
 mod tests;
