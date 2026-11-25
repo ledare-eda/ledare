@@ -1,5 +1,6 @@
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("//tools/pyo3:defs.bzl", "pyo3_module")
 
 # The cell model's crates (proposals/layout_in_rust.md, step 2, and "The
 # directory structure"): each a function of plain data, which cell.py calls
@@ -74,6 +75,92 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":cell_flat_rust",
+)
+
+# The cells' message read as a tree of cells, with no Python: a library's
+# bytes made into its cells as `from_library` made them, `Cell.walk`,
+# `Cell.flat` and names.py's `flat_name` of them (decisions/
+# layout_library.md, the step-2 entry). What reads a drawn cell without
+# drawing it reads it so; nothing links it yet but its tests.
+rust_library(
+    name = "cell_tree_rust",
+    srcs = [
+        "cell_tree.rs",
+        "cell_tree_tests.rs",
+    ],
+    crate_name = "cell_tree",
+    deps = [
+        ":cell_flat_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout:geometry_rust",
+        "@crates//:buffa",
+    ],
+)
+
+# Cells files that layouts' actions wrote, frozen here, as model/ may read
+# no package's outputs below it: each holds a hierarchy or records of a
+# kind that the others don't. The tests compare readers to each other and
+# to the Python, not to these files' contents, so a file need not be
+# written again when its layout changes; a file is added where a kind of
+# record or hierarchy that none holds appears.
+filegroup(
+    name = "cells_files",
+    testonly = True,
+    srcs = glob(["testdata/*_cells.binpb"]),
+)
+
+# The old Python's walks, shapes and refusals of made libraries
+# (scratch/tree_oracle.py), the two readers of every cells file, and the
+# count tests of a wide and a deep library.
+rust_test(
+    name = "cell_tree_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":cell_tree_rust",
+    data = [":cells_files"],
+    env = {"CELLS": "$(rlocationpaths :cells_files)"},
+    deps = [
+        ":cell_library_rust",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# The tree reached from Python, for its comparison with cell.py alone: no
+# library but the test's links it, and `_core` doesn't.
+pyo3_module(
+    name = "cell_tree_testing_extension",
+    testonly = True,
+    srcs = ["cell_tree_testing.rs"],
+    module = "_cell_tree_testing",
+    visibility = ["//visibility:private"],
+    deps = [
+        ":cell_tree_rust",
+        "//ledare/layout:cell_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+# The tree against `Library.FromString` and `from_library`, its walk, its
+# shapes and its records, on every cells file, on made libraries and on
+# seeded changes to the files' bytes.
+py_test(
+    name = "cell_tree_test",
+    size = "small",
+    srcs = ["cell_tree_test.py"],
+    args = ["$(rlocationpaths :cells_files)"],
+    data = [":cells_files"],
+    deps = [
+        ":cell_tree_testing_extension",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/layout:names",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
 )
 
 # Every dependency of model/'s crates, each a crate of this package

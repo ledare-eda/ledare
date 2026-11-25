@@ -114,6 +114,29 @@ pub enum Refusal<E> {
     Overflow(String),
 }
 
+/// How deep a library's messages and groups may nest: protobuf's own depth,
+/// past which `Library.FromString` refuses where its oversize option isn't
+/// set, as the crate `cell_tree` reads a library.
+const DEPTH: u32 = 100;
+
+/// The cells' `Library` of `library`, its bytes, as the crate `cell_tree`
+/// reads one: to protobuf's depth (`DEPTH`), with no bound of buffa's own
+/// on unknown fields or on the elements that it makes, which protobuf
+/// hasn't, so that a library of any size that a layout writes is read,
+/// where buffa's defaults refuse one of more than 32 MiB of elements, some
+/// 200,000 shapes, or of more than 1,000,000 unknown fields.
+///
+/// # Errors
+///
+/// buffa's, of bytes that aren't a `Library` that it reads.
+pub fn read(library: &[u8]) -> Result<Library, buffa::DecodeError> {
+    buffa::DecodeOptions::new()
+        .with_recursion_limit(DEPTH)
+        .with_unknown_field_limit(usize::MAX)
+        .with_element_memory_limit(usize::MAX)
+        .decode_from_slice(library)
+}
+
 /// The GDS file of `library`'s cells, as ledare/layout/gds.py wrote it.
 /// `externals` gives the bytes of a GDS that gdstk wrote of the cells
 /// drawn elsewhere, with the cells that they place, in the order to write

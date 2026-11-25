@@ -147,7 +147,38 @@ on a layer where G13 added a relaxed strip, which the crate `outlines` makes ("A
 union of rectangles is written as a polygon of each region, ..."); gds.py keeps
 what gdstk alone does, and gives it to the crate as GDS that gdstk wrote: the
 cells drawn elsewhere, read and written again as gdstk holds them (no block has
-one). Then what `finish` runs (step 3), each check a crate of the package
+one). Then the cells' message read with no Python (step 2's children's cells):
+the crate `cell_tree` of `model/` makes a library's bytes into its cells as
+`from_library` makes them, in its order and words, its records' refusals
+`Cell._read_records`', and gives `Cell.walk`'s and `Cell.flat`'s items of them,
+on `cell_flat`'s walk, and names.py's `flat_name`; what reads a drawn cell
+without drawing it reads it so, sign-off's checks and step 6's program, and
+until then only its tests link it, its comparison with cell.py through a
+test-only extension that links it alone. Its message is buffa's generated
+`Library`, each record typed, as Ledare's Rust reads protobuf, while
+`from_library` keeps the library's own reader, `cell_library::read_library`:
+that reader leaves the records as protobuf's bytes for `_read_records`, as a
+Python `Cell` holds them while Python draws (the drawing's children, golden
+tests, sign-off's Python), and the tree, which no Python reads, needs them
+typed. A test reads every cells file of model/testdata/ through both and gets
+the same cells, names, shapes, placements and pins. buffa reads the tree's
+library, and `cell_gds::read` the one that `cell_gds` writes, to protobuf's
+depth, with no bound of its own on unknown fields or elements, which protobuf
+has none of, and differs in three things that no writer of protobuf writes: it
+refuses a field of a number that the schema knows in another wire type, which
+protobuf keeps as unknown, and a varint of ten bytes whose last holds bits past
+64, which protobuf drops, and it reads a tag of more than five bytes, which
+protobuf refuses; the comparison holds every other outcome to protobuf's and
+cell.py's, on seeded changes to the files' bytes, and those three to exactly the
+messages that hold one. *Rejected:* the library's own reader extended to the
+records (a second hand decoder of every record, which buffa's generated code
+is); the tree as the extension's `Cell`s (Python objects, which a program with
+no Python can't hold); a filter that drops the two that buffa refuses before it
+reads (a schema-aware reading of the wire, the second decoder again, for what
+only a corrupted file holds); child_cells.py's lookup by a Python generator's
+identity, now (a key that no Rust program has: it moves with step 6's program,
+which takes the same `--child` arguments and finds a child's library by its
+module). Then what `finish` runs (step 3), each check a crate of the package
 `finish/`, which only the directories below it in the proposal's order, the
 package's root and tests may depend on (its `users`), and which depends on none
 of them (`dependencies_test`), and its Python a call through the extension that
