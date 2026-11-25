@@ -1,0 +1,99 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+
+# `Layout` and the drawing program, for diagrams and scripts
+# (proposals/layout_in_rust.md, steps 5 and 6, and "The directory
+# structure"): first `Layout`'s own state, a Rust value that Python's
+# `Layout` holds through ledare.layout._core until the drawing program is
+# Rust, its binding a scaffold that gives Python no more than its tests call
+# (Decided 6).
+#
+# A directory of ledare/layout depends only on those above it in the
+# proposal's order, which visibility enforces: draw/'s targets are visible to
+# the directories below it alone (fill, extraction, golden, view), to the
+# package root, which holds `Layout` and the extension (`_core`) until draw/
+# takes them, and to tests and scratch code, never to a directory above it,
+# which the negations state.
+package(default_visibility = [":users"])
+
+package_group(
+    name = "users",
+    packages = [
+        "-//ledare/layout/devices/...",
+        "-//ledare/layout/finish/...",
+        "-//ledare/layout/model/...",
+        "-//ledare/layout/procedural/...",
+        "-//ledare/layout/routing/...",
+        "-//ledare/layout/rows/...",
+        "-//ledare/layout/statements/...",
+        "-//ledare/layout/stick/...",
+        "-//ledare/layout/subcells/...",
+        "//framework_tests/...",
+        "//ledare/layout",
+        "//ledare/layout/draw/...",
+        "//ledare/layout/extraction/...",
+        "//ledare/layout/fill/...",
+        "//ledare/layout/golden/...",
+        "//ledare/layout/view/...",
+        "//scratch/...",
+    ],
+)
+
+# `Layout`'s own state (`DrawState` in the extension): the statements
+# stated, in their order, each once by Python's `==`, found by their keys.
+rust_library(
+    name = "draw_state_rust",
+    srcs = [
+        "draw_state.rs",
+        "draw_state_tests.rs",
+    ],
+    crate_name = "draw_state",
+    # Overflow checks, as Python's ints don't wrap.
+    rustc_flags = ["-Coverflow-checks=on"],
+    deps = ["//ledare/layout:statements_rust"],
+)
+
+# Each statement stated once, in its order, a tuple apart from a list, and
+# the count of comparisons by key. draw_state_test.py tests the state
+# through `Layout`.
+rust_test(
+    name = "draw_state_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":draw_state_rust",
+)
+
+# What the 59 blocks' layouts and Ledare's fixtures stated, by drawing and
+# call, which draw_state_test.py replays (testdata/harvested.txtpb).
+proto_library(
+    name = "harvested_proto",
+    testonly = True,
+    srcs = ["harvested.proto"],
+    deps = ["//ledare/layout:statements_proto"],
+)
+
+py_proto_library(
+    name = "harvested_py_pb2",
+    testonly = True,
+    deps = [":harvested_proto"],
+)
+
+# The statements as `DrawState` holds them, through `Layout`: each that the
+# layouts stated, and of every kind, back equal by Python's `==` and in the
+# order and the count that layout.py's list and its `in` kept.
+py_test(
+    name = "draw_state_test",
+    size = "small",
+    srcs = ["draw_state_test.py"],
+    data = ["testdata/harvested.txtpb"],
+    deps = [
+        ":harvested_py_pb2",
+        "//ledare/layout",
+        "//ledare/layout:statements",
+        "@rules_python//python/runfiles",
+    ],
+)

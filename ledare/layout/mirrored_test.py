@@ -88,6 +88,8 @@ DATA = {
     "devices::Shape::new",
     "devices::passives::Terminal::new",
     "rows::checking::Problem::new",
+    "statements::Written::kind",
+    "statements::Written::values",
 }
 
 # The traits that a type derives whose methods are logic of Python's, and

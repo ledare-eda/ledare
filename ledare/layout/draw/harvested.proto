@@ -1,0 +1,22 @@
+// The statements that the layouts stated as they drew, by drawing and by
+// call of `Layout.state` or `Snapshot.state`, each call's in its order: the
+// 59 blocks' layouts and Ledare's fixtures that a drawing step draws, as a
+// scratch probe harvested them (draw_state_test.py's data). Every one holds
+// its tuples as tuples, so its message holds it whole.
+
+syntax = "proto3";
+
+package ledare;
+
+import "ledare/layout/statements.proto";
+
+message Harvested {
+  repeated HarvestedDrawing drawings = 1;
+}
+
+message HarvestedDrawing {
+  // The drawing's target.
+  string label = 1;
+  // Each call's statements, in the order called.
+  repeated Statements calls = 2;
+}

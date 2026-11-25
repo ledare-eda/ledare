@@ -9,6 +9,7 @@ item, in their order; a dataclass, one of the extension's values (`Shape`,
 `Pin`, `Rect`, `Transform`), by the fields that it matches by, a `Cell` and
 an `Instance`, whose geometry is the extension's, by their fields, as their
 objects' were read, a cell's lists as lists, or
+the layout's own state, the extension's (`DrawState`), by its fields, or
 any object with fields, field by field, each object once, a second visit
 read as a reference to the first; a message
 by its deterministic bytes; every cell whole. A value that has no fields to
@@ -29,6 +30,7 @@ import enum
 
 from google.protobuf.message import Message
 
+from ledare.layout import _core
 from ledare.layout.cell import Cell, Instance, Instances, Pin, Pins, Shape, Shapes
 from ledare.layout.child_cells import ChildCells
 from ledare.layout.geometry import Rect, Transform
@@ -97,6 +99,10 @@ def _value(value: object, seen: dict[int, int]) -> object:
             "frozen": value.frozen,
         }
         return ("Cell", _value(geometry, seen), _value(vars(value), seen))
+    if isinstance(value, _core.DrawState):
+        # The layout's own state, the extension's, by its fields
+        # (`DrawState.fields`): the statements stated.
+        return ("DrawState", _value(value.fields(), seen))
     if isinstance(value, Instance):
         # Its fields, read as they were while it was a Python object.
         fields = {
