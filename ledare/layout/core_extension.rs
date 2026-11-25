@@ -2519,11 +2519,23 @@ mod _core {
     static FILL_EXCLUSION: PyOnceLock<Py<PyType>> = PyOnceLock::new();
 
     /// `value`, exactly an int of 64 bits: any other value a TypeError that
-    /// names its type, and one past 64 bits an OverflowError.
-    fn exact_length(value: &Bound<'_, PyAny>, what: &str) -> PyResult<i64> {
+    /// names its type, in the words of `type_error` before it where given
+    /// and else "{what} must be an int, not", and one past 64 bits an
+    /// OverflowError that `what` names. The one such helper of the
+    /// extension's, which the fill's exclusion and the devices' pieces
+    /// share.
+    fn exact_length(
+        value: &Bound<'_, PyAny>,
+        what: &str,
+        type_error: Option<&str>,
+    ) -> PyResult<i64> {
         if !value.is_exact_instance_of::<PyInt>() {
+            let words = match type_error {
+                Some(words) => words.to_owned(),
+                None => format!("{what} must be an int, not"),
+            };
             return Err(PyTypeError::new_err(format!(
-                "{what} must be an int, not {}",
+                "{words} {}",
                 type_name(value)?
             )));
         }
@@ -2878,7 +2890,7 @@ mod _core {
         space: &Bound<'_, PyAny>,
     ) -> PyResult<Vec<Py<PyRect>>> {
         let areas = exact_list(areas, "areas", |a| exact_rect(a, "an area"))?;
-        let space = exact_length(space, "space")?;
+        let space = exact_length(space, "space", None)?;
         ::fill_exclusion::bridges(&areas, space)
             .into_iter()
             .map(|rect| Py::new(py, PyRect::value(py, rect)?))
@@ -2909,7 +2921,7 @@ mod _core {
         }
         let areas = read_areas(areas)?;
         let layer = exact_text(layer, "layer")?;
-        let measured = exact_length(space, "space")?;
+        let measured = exact_length(space, "space", None)?;
         if layer.is_empty() || measured == 0 {
             return Ok(Vec::new());
         }
@@ -4427,27 +4439,6 @@ mod _core {
         })
     }
 
-    /// `value`, exactly an int of 64 bits: any other a TypeError in the
-    /// words of `type_error`, and one past them an OverflowError, `what`
-    /// naming the value (fill exclusion's `exact_length` words its own).
-    fn exact_length_worded(
-        value: &Bound<'_, PyAny>,
-        what: &str,
-        type_error: &str,
-    ) -> PyResult<i64> {
-        if !value.is_exact_instance_of::<PyInt>() {
-            return Err(PyTypeError::new_err(format!(
-                "{type_error} {}",
-                type_name(value)?
-            )));
-        }
-        value.extract::<i64>().map_err(|_| {
-            PyOverflowError::new_err(format!(
-                "{what} is {value}, past the 64 bits of a length in nm"
-            ))
-        })
-    }
-
     /// `value`, exactly a tuple of `n` ints of 64 bits.
     fn exact_ints(
         value: &Bound<'_, PyAny>,
@@ -4469,7 +4460,7 @@ mod _core {
             )));
         }
         (tuple.iter().enumerate())
-            .map(|(i, item)| exact_length_worded(&item, &format!("{what}[{i}]"), type_error))
+            .map(|(i, item)| exact_length(&item, &format!("{what}[{i}]"), Some(type_error)))
             .collect()
     }
 
