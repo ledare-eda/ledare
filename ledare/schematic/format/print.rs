@@ -59,6 +59,14 @@ pub fn print(document: &Document) -> String {
     text
 }
 
+/// The canonical text of `entry`, one intent of a file's `intents`, as
+/// [`print`] writes it in its list but from the first column and without
+/// the comma after it: what an interactive view shows of a declaration as
+/// its file states it (ledare/view/schematic).
+pub fn print_intent(entry: &Intent) -> String {
+    fmt(&intent(entry), "", "", "", false).join("\n")
+}
+
 /// Canonical single-line formula text for a device's sizing (used for
 /// `ScenePart.size_formula`).
 pub(crate) fn sizing_formula(sizing: &Sizing) -> String {

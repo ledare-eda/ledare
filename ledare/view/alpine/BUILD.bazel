@@ -1,0 +1,31 @@
+load("@rules_rust//rust:defs.bzl", "rust_library")
+
+# Alpine, which a viewer's page under ledare/view holds for its interaction
+# (decisions/schematics.md, "The schematic view is a fragment that its host
+# supplies Alpine to, ..."): a primitive that the views share, as
+# decisions/layout_library.md places them together, "A GDS file is shown by
+# Ledare's unified layout viewer, ...". The schematic view's page is the
+# first to hold it.
+package(default_visibility = ["//ledare/view:__subpackages__"])
+
+# Alpine's build for a page, `dist/cdn.min.js`, at the version that
+# package.json pins and pnpm-lock.yaml checks by its integrity.
+genrule(
+    name = "alpine_min_js",
+    srcs = ["//:node_modules/alpinejs/dir"],
+    outs = ["alpine.min.js"],
+    cmd = "cp $(execpath //:node_modules/alpinejs/dir)/dist/cdn.min.js $@",
+    visibility = ["//visibility:private"],
+)
+
+# The crate `alpine_js`: that file's text, which a whole page holds once and
+# a fragment never. A crate of its own, as rules_rust links a crate's
+# sources into bazel-bin where its compile data is a build's, where a view's
+# script, which ESLint's library copies there, would clash.
+rust_library(
+    name = "alpine_js_library",
+    srcs = ["alpine.rs"],
+    compile_data = [":alpine_min_js"],
+    crate_name = "alpine_js",
+    rustc_env = {"ALPINE": "$(execpath :alpine_min_js)"},
+)

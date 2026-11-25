@@ -674,7 +674,8 @@ errors. `bazel run //tools/format:schi -- <files>` formats only those.
 ## Rendering and geometry tools
 
 For any `.schi` block or variant, the manual render target writes both the
-schematic and the block's symbol as deterministic SVGs and PNGs:
+schematic and the block's symbol as deterministic SVGs and PNGs (and
+[the view target](#the-interactive-view) an interactive page of the schematic):
 
 ```text
 bazel build //blocks/<block>:<block>_<pdk>_schematic_render
@@ -718,6 +719,68 @@ paths):
       --file=blocks/<block>/<block>.schi \
       [--name=blocks/<block>/<block>.schi]
   ```
+
+## The interactive view
+
+For any `.schi` block or variant, the manual view target writes an interactive
+page of its schematic: the drawing, to point at, select in, pan and zoom, beside
+its intents, each with its declaration and its reason as the file states them.
+It is what an agent shows when asked for a block's schematic, as HTML in a T3
+Code reply or a browser:
+
+```text
+bazel build //blocks/<block>:<block>_<pdk>_schematic_view
+```
+
+This writes `<name>_<pdk>_schematic_view.html` under `bazel-bin/`, a whole page
+that holds everything that it shows, Alpine included, and loads nothing. With
+`--output_groups=fragment` it writes the view alone,
+`<name>_<pdk>_schematic_view_fragment.html`, for a page that holds several.
+
+- **Pointing** at a wire, a pin, a label or a port flag marks its net; at a
+  part, the part. The panel below the drawing, or beside it where the view is
+  860 pixels wide or more, shows what is pointed at.
+- **Clicking** a part or a net selects it, which the drawing colours as it does
+  what is pointed at, in its own colour; nothing else of the drawing changes.
+  The inspector gives a part's kind, class, size (and the file's formula for
+  it), doc, pins and their nets, the intents that name it, and its line in the
+  file; a net's role (a port, a supply, a ground or an internal net), the pins
+  that it connects and the intents that name it. Its names are links, which
+  select what they name. A second click, a click on nothing or `Esc` clears the
+  selection.
+- **The intents** are listed by kind, each kind in the order of its first in the
+  file; a `preset_match` stands with the preset that the variant's level chose.
+  Pointing at one, or clicking it to pin it, marks its parts and nets, a dashed
+  box around each part and a pair's axis, and shows its declaration as the file
+  writes it, without its `doc`, and its reason, the `doc` (and a
+  `forward_biased`'s `why`). An intent whose `when` fails in the variant is
+  listed last, under "Not in this variant", and marks nothing.
+- **Zoom** as in the layout view: pinch on a trackpad or a touch screen, a wheel
+  with `Ctrl` or `⌘`, the `−`, `Fit` and `+` buttons, or the keys `+`, `-` and
+  `0`. Scroll or drag to pan. At its fit the drawing doesn't scroll, so a wheel
+  scrolls the page around it.
+- A child block is drawn as its symbol, a box where it states none; selecting it
+  names its module.
+
+A view takes its container's width and 560 pixels of height. Its program,
+`//ledare/view/schematic:schematic_view`, takes the target's inputs
+(`bazel aquery 'mnemonic(LedareSchematicView, //blocks/<block>:<block>_<pdk>_schematic_view)'`
+prints them), and `--height=<px>`, `--id=<id>` and `--fragment`.
+
+A fragment is one element, its style under its root's id and its colours the
+host page's theme, its CSS variables (`--foreground`, `--background`,
+`--muted-foreground`, `--primary`, `--warning`, `--border`, `--card`,
+`--font-sans` and others) with fallbacks of the system's colours, so it follows
+a light or dark host. It holds no Alpine: the page that holds it includes Alpine
+once, as `window.Alpine`, before or after the fragment, which mounts its panel
+when Alpine is there. Without Alpine the drawing still pans and zooms. When a
+part or a net is selected, the view dispatches `ledare:select` on `window`, with
+`{kind, name, source}` (`source` the view's id), and follows one that another
+view dispatches, where its drawing has what it names.
+
+A script, `.schi.star`, states no drawing, so its block has no view: its
+`<block>_<pdk>_schematic_view` fails analysis, saying so, and its
+`<block>_<pdk>_schematic_render` draws its symbol.
 
 ## The Python that imports its generator
 

@@ -323,9 +323,11 @@ _block_cells = rule(
 _SchematicCircuitInfo = provider(
     doc = """A block's circuit on a process from its schematic alone, which
 `name_<pdk>_schematic_circuit` writes, for its `name_schematic_circuits`
-(`_block_circuits`) and `name_<pdk>_schematic_render` (`_schematic_render`).""",
+(`_block_circuits`), `name_<pdk>_schematic_render` (`_schematic_render`) and
+`name_<pdk>_schematic_view` (`_schematic_view`).""",
     fields = {
         "circuit": "The File of the circuit, a binary Package.",
+        "declarations": "The File of the declarations (`name_<pdk>_declarations.binpb`) for a schematic file (`.schi` or `.schi.star`), or None.",
         "pdk": "The process.",
         "scene": "The File of the resolved Scene (`name_<pdk>_scene.binpb`) for a `.schi` block, or None.",
         "symbol": "The File of the block's Symbol (`name_<pdk>_symbol.binpb`) for a schematic file (`.schi` or `.schi.star`), or None.",
@@ -714,6 +716,7 @@ def _schematic_circuit_impl(ctx):
             _SchematicCircuitInfo(
                 pdk = pdk,
                 circuit = ctx.outputs.circuit,
+                declarations = out.declarations,
                 scene = out.scene,
                 symbol = out.symbol,
             ),
@@ -741,6 +744,7 @@ def _schematic_circuit_impl(ctx):
         _SchematicCircuitInfo(
             pdk = pdk,
             circuit = ctx.outputs.circuit,
+            declarations = None,
             scene = None,
             symbol = None,
         ),
@@ -891,6 +895,64 @@ _schematic_render = rule(
         ),
         "_schematic_svg": attr.label(
             default = "//ledare/schematic/render:schematic_svg",
+            executable = True,
+            cfg = "exec",
+        ),
+    },
+)
+
+def _schematic_view_impl(ctx):
+    circ = ctx.attr.circuit[_SchematicCircuitInfo]
+    info = ctx.attr.block[LedareBlockInfo]
+    if not circ.scene:
+        script = info.script.file.basename if info.script else None
+        if script and script.endswith(".schi.star"):
+            why = "its schematic is a script, %s, which states no drawing: the view shows a drawn schematic, a `.schi` file. `%s` draws its symbol." % (script, ctx.label.name.removesuffix("_schematic_view") + "_schematic_render")
+        else:
+            why = "it has no drawn schematic, a `.schi` file, which the view shows"
+        fail("%s: no schematic view of %s: %s (docs/schematic_format.md, \"The interactive view\")" % (ctx.label, info.block, why))
+    stem = ctx.label.name
+    page = ctx.actions.declare_file(stem + ".html")
+    fragment = ctx.actions.declare_file(stem + "_fragment.html")
+    title = info.block.rpartition(":")[2] or info.block
+    args = [
+        "--scene=" + circ.scene.path,
+        "--declarations=" + circ.declarations.path,
+        "--schematic=" + info.script.file.path,
+        "--title=" + title,
+        "--pdk=" + circ.pdk,
+    ]
+    inputs = [circ.scene, circ.declarations, info.script.file]
+    for out, extra in [(page, []), (fragment, ["--fragment"])]:
+        ctx.actions.run(
+            executable = ctx.executable._schematic_view,
+            arguments = args + extra + ["--output=" + out.path],
+            inputs = inputs,
+            outputs = [out],
+            mnemonic = "LedareSchematicView",
+            progress_message = "Writing the schematic view of %{label}" + (" as a fragment" if extra else ""),
+        )
+    return [
+        DefaultInfo(files = depset([page]), data_runfiles = ctx.runfiles(files = [page])),
+        OutputGroupInfo(fragment = depset([fragment])),
+    ]
+
+# Manual view target (`name_<pdk>_schematic_view`) for a drawn schematic's
+# (`.schi`) block or variant: an interactive page of its schematic,
+# `name_<pdk>_schematic_view.html`, to point at, select in, pan and zoom,
+# beside its intents, and in its `fragment` output group the view alone,
+# `name_<pdk>_schematic_view_fragment.html`, for a page that holds several
+# (ledare/view/schematic; docs/schematic_format.md, "The interactive view").
+# It reads the variant's scene and declarations and the `.schi` file itself,
+# whose intents' docs are no part of the circuit. A script's block, or a
+# variant of one, fails analysis, naming why: a script states no drawing.
+_schematic_view = rule(
+    implementation = _schematic_view_impl,
+    attrs = {
+        "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
+        "circuit": attr.label(mandatory = True, providers = [_SchematicCircuitInfo]),
+        "_schematic_view": attr.label(
+            default = "//ledare/view/schematic:schematic_view",
             executable = True,
             cfg = "exec",
         ),
@@ -2511,6 +2573,14 @@ def ledare_block(
       output group), and the finish's, which writes the circuit and the
       images from them and the PDK's descriptor
       (ledare/schematic/procedural/script.bzl).
+    * `name_<pdk>_schematic_render` and `name_<pdk>_schematic_view`: for
+      a block whose schematic is a file, its drawing and its symbol as
+      SVG and PNG files, and an interactive page of its drawing and its
+      intents, `name_<pdk>_schematic_view.html` (the view alone, for a
+      page that holds several, in its `fragment` output group). Tagged
+      "manual". A script states no drawing, so a `.schi.star` block's
+      view fails analysis, saying so. See "Rendering and geometry tools"
+      and "The interactive view" in docs/schematic_format.md.
     * `name_schematic_circuits`: the circuits of
       `name_<pdk>_schematic_circuit` on each of its PDKs, which the `name`
       of a block whose schematic file names it as a child depends on, as
@@ -6003,8 +6073,10 @@ def _block_checks(
       estimate_overrides: The block's own figures in place of Ledare's
         estimates, by process, with why, as `declined_estimates`.
       schematic_render: Whether to declare the manual
-        `<name>_<pdk>_schematic_render` target on each process (true for
-        schematic file blocks, `.schi` and `.schi.star`, and variants).
+        `<name>_<pdk>_schematic_render` and `<name>_<pdk>_schematic_view`
+        targets on each process (true for schematic file blocks, `.schi`
+        and `.schi.star`, and variants; the view fails analysis for a
+        script's).
     """
 
     _package_check_suites()
@@ -6096,6 +6168,13 @@ def _block_checks(
         if schematic_render:
             _schematic_render(
                 name = name + "_" + pdk + "_schematic_render",
+                block = block,
+                circuit = ":" + name + "_" + pdk + "_schematic_circuit",
+                tags = ["manual"],
+                visibility = visibility,
+            )
+            _schematic_view(
+                name = name + "_" + pdk + "_schematic_view",
                 block = block,
                 circuit = ":" + name + "_" + pdk + "_schematic_circuit",
                 tags = ["manual"],
@@ -6312,9 +6391,10 @@ def _block_checks(
     # source, so that an edit of how a test judges reruns its tests alone
     # (decisions/verification.md, "No action's program contains a test's
     # judging code"). The targets' every attribute is followed, so a check's
-    # new tool is held with no edit here. Not its schematic's render, which
-    # fails analysis for a variant of a block without a schematic file: its
-    # programs are its rule's own, the same for every block, and
+    # new tool is held with no edit here. Not its schematic's render and
+    # view, which fail analysis for a variant of a block without a schematic
+    # file, and the view for a script's: their programs are their rules' own,
+    # the same for every block, and
     # //ledare/tests/schi_block_test:schematic_render_judging_imports_test
     # holds them.
     no_judging_test(

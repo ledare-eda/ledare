@@ -1,0 +1,90 @@
+load("@aspect_rules_js//js:defs.bzl", "js_library", "js_test")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+
+package(default_visibility = ["//ledare:users"])
+
+# The crate `schematic_view`: a variant's drawn schematic as an interactive
+# HTML page or fragment, from its scene, its declarations and its `.schi`
+# file (lib.rs; docs/schematic_format.md, "The interactive view").
+rust_library(
+    name = "schematic_view_library",
+    srcs = [
+        "html.rs",
+        "lib.rs",
+        "model.rs",
+        "tests.rs",
+    ],
+    compile_data = ["schematic_view.js"],
+    crate_name = "schematic_view",
+    deps = [
+        "//ledare/schematic/format",
+        "//ledare/schematic/geometry:scene_rust_proto",
+        "//ledare/schematic/geometry:symbol_rust_proto",
+        "//ledare/schematic/procedural:declarations_rust_proto",
+        "//ledare/schematic/render:svg",
+        "//ledare/schematic/words:schematic_words",
+        "//ledare/view/alpine:alpine_js_library",
+        "@crates//:buffa",
+        "@crates//:sha2",
+        "@maud_crates//:maud",
+    ],
+)
+
+# Writes a variant's view: `--scene`, `--declarations` and `--schematic` in,
+# a whole page out, or with `--fragment` the view alone (lib.rs, `USAGE`).
+# Each block's and variant's `name_<pdk>_schematic_view` runs it.
+rust_binary(
+    name = "schematic_view",
+    srcs = ["schematic_view.rs"],
+    deps = [":schematic_view_library"],
+)
+
+rust_test(
+    name = "schematic_view_library_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":schematic_view_library",
+)
+
+# The script, which the view puts inline in its fragment, as a library so
+# that ESLint checks it.
+js_library(
+    name = "schematic_view_script",
+    srcs = ["schematic_view.js"],
+)
+
+js_library(
+    name = "schematic_view_test_source",
+    testonly = True,
+    srcs = ["schematic_view_test.mjs"],
+    deps = [
+        "//:node_modules/alpinejs",
+        "//:node_modules/jsdom",
+    ],
+)
+
+# The script and Alpine in jsdom, on the views that the fixture's targets
+# write (ledare/tests/schematic_view_test): the panel mounts once, whether
+# Alpine starts before or after the fragment's script; pointing, selecting,
+# pinning an intent and following another view's selection; the zoom's
+# arithmetic, which a trackpad's feel rests on.
+js_test(
+    name = "schematic_view_test",
+    size = "small",
+    data = [
+        ":schematic_view_test_source",
+        "//:node_modules/alpinejs",
+        "//:node_modules/jsdom",
+        "//ledare/tests/schematic_view_test:latch_short_sky130A_schematic_view_fragment",
+        "//ledare/tests/schematic_view_test:latch_sky130A_schematic_view_fragment",
+        "//ledare/tests/schematic_view_test:latch_sky130A_schematic_view_page",
+    ],
+    entry_point = "schematic_view_test.mjs",
+    node_options = [
+        "--test",
+        "--test-concurrency=1",
+        "--test-isolation=none",
+    ],
+)

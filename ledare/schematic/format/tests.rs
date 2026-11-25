@@ -576,3 +576,41 @@ fn the_formatter_reads_a_shape_without_binding_or_typing() {
     assert!(read(&text, &schema()).is_err());
     assert_eq!(format(&text).unwrap(), text);
 }
+
+#[test]
+fn print_intent_prints_an_intent_as_its_file_does() {
+    let intents = "        sensitive(\"a\", doc = \"Its input, which a comparator reads.\"),\n        \
+                   precise_match(\n            [\"M1\"],\n            when = spare,\n            \
+                   doc = \"\"\"\n                The input pair precise, as a comparator's is; a \
+                   reason long enough that the printer breaks the call over lines.\n            \
+                   \"\"\",\n        ),\n";
+    let text = file(
+        "spare = p().spare != None\n",
+        "nmos(\"core\", size = p().input, at = (10, 10))",
+        intents,
+        "",
+    );
+    let document = read(&text, &schema()).unwrap();
+    let printed: Vec<String> = document
+        .schematic
+        .intents
+        .iter()
+        .map(print_intent)
+        .collect();
+    assert_eq!(
+        printed[0],
+        "sensitive(\"a\", doc = \"Its input, which a comparator reads.\")"
+    );
+    assert!(print(&document).contains(&format!("        {},\n", printed[0])));
+    // A long one is broken as `print` breaks it, from the first column, its
+    // prose wrapped to the width from there.
+    assert!(
+        printed[1]
+            .starts_with("precise_match(\n    [\"M1\"],\n    when = spare,\n    doc = \"\"\"\n")
+    );
+    assert!(printed[1].ends_with("    \"\"\",\n)"));
+    // Without its doc, as an interactive view shows it beside its reason.
+    let mut bare = document.schematic.intents[1].clone();
+    bare.doc = None;
+    assert_eq!(print_intent(&bare), "precise_match([\"M1\"], when = spare)");
+}

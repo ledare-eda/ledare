@@ -4,6 +4,7 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:block_info_test.bzl", "block_info_test")
 load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "simulation_schedule", "spec_of_data")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
+load("//ledare/tests/schematic_view_test:schematic_view_analysis_test.bzl", "schematic_view_actions_test")
 
 package(default_testonly = True)
 
@@ -100,6 +101,30 @@ block_info_test(
     spec = "ledare.spec.data_spec:_main/ledare/tests/schi_geometry_test/chain_hooks_spec.binpb",
     symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
     target_under_test = ":chain",
+)
+
+# A variant's schematic view reads its own scene and declarations and its
+# block's file (ledare/view/schematic).
+schematic_view_actions_test(
+    name = "stage_long_schematic_view_test",
+    arguments = [
+        "--title=stage_long",
+        "--pdk=sky130A",
+    ],
+    inputs = [
+        "stage.schi",
+        "stage_long_sky130A_declarations.binpb",
+        "stage_long_sky130A_scene.binpb",
+    ],
+    target_under_test = ":stage_long_sky130A_schematic_view",
+)
+
+# The chain's schematic view, whose parts are child blocks, for the view's
+# fixture's test (ledare/tests/schematic_view_test).
+alias(
+    name = "chain_sky130A_schematic_view_for_view_test",
+    actual = ":chain_sky130A_schematic_view",
+    visibility = ["//ledare/tests/schematic_view_test:__pkg__"],
 )
 
 filegroup(

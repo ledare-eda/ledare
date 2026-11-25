@@ -1833,21 +1833,24 @@ script may run here anyway. A test uses one CPU: one process, one test at a time
 (`--test-concurrency=1`, `--test-isolation=none`). rules_js fetches the Node
 that MODULE.bazel pins and never runs the host's; the npm packages that
 package.json names exactly, with their dependencies, are pinned by integrity in
-pnpm-lock.yaml, which the pnpm that rules_js pins writes. Bazel installs the
-lockfile's versions alone and checks each one's integrity. pnpm-workspace.yaml
-lets no package run an install script, and has pnpm resolve no version younger
-than two weeks; that guards a fresh resolution only, as a relock keeps a younger
-version that the lockfile already holds, so a relock's versions are checked for
-their age too. package.json, pnpm-lock.yaml and pnpm-workspace.yaml are npm's
-and pnpm's own files, not formats of Ledare's (AGENTS.md, "Conventions").
-`//:format` gives JavaScript and the JSON that rules_lint counts with it,
-package.json among them, to Prettier, in its default style, reading no
-configuration file or .editorconfig, so that none outside the repository changes
-it. `--config=lint` runs ESLint's recommended rules on each `js_library`'s
-sources (//:eslint.config.mjs), every warning an error: a `.js` file as a
-browser script, a `.mjs` file as a module. rules_lint 2.9.0's ESLint report
-needs chalk, which ESLint 10 no longer brings, so
-tools/lint/rules_lint_eslint_10.patch backports rules_lint's own fix until a
+pnpm-lock.yaml, which the pnpm that rules_js pins writes. Alpine is the first
+that a build output holds: a view's whole page embeds its build for a page,
+which ledare/view/alpine copies out of the package, so that the page loads
+nothing (schematics.md, "The schematic view is a fragment that its host supplies
+Alpine to, ..."). Bazel installs the lockfile's versions alone and checks each
+one's integrity. pnpm-workspace.yaml lets no package run an install script, and
+has pnpm resolve no version younger than two weeks; that guards a fresh
+resolution only, as a relock keeps a younger version that the lockfile already
+holds, so a relock's versions are checked for their age too. package.json,
+pnpm-lock.yaml and pnpm-workspace.yaml are npm's and pnpm's own files, not
+formats of Ledare's (AGENTS.md, "Conventions"). `//:format` gives JavaScript and
+the JSON that rules_lint counts with it, package.json among them, to Prettier,
+in its default style, reading no configuration file or .editorconfig, so that
+none outside the repository changes it. `--config=lint` runs ESLint's
+recommended rules on each `js_library`'s sources (//:eslint.config.mjs), every
+warning an error: a `.js` file as a browser script, a `.mjs` file as a module.
+rules_lint 2.9.0's ESLint report needs chalk, which ESLint 10 no longer brings,
+so tools/lint/rules_lint_eslint_10.patch backports rules_lint's own fix until a
 release has it. *Rejected:* Biome (formats and lints as one binary without Node,
 but needs Starlark of Ledare's own and runs no test); Oxlint through a newer
 rules_lint (one binary too, whose aspect loads rules_js's Starlark all the same,

@@ -1,0 +1,159 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:ledare.bzl", "ledare_block")
+load(":schematic_view_analysis_test.bzl", "schematic_view_analysis_tests")
+
+package(default_testonly = True)
+
+# The schematic view's fixture (ledare/view/schematic): latch.schi, whose
+# intents are of several kinds, each with its reason in the file, one of
+# them under a `when` that latch_short's parameters fail. No spec: the
+# view reads its schematic alone.
+
+_PDKS = [
+    "gf180mcuD",
+    "sky130A",
+]
+
+# The width of the loads, which differs between the PDKs: gf180mcuD's
+# poly_high is 1 µm wide at least, and sky130A's is 0.35 µm wide alone.
+_LOAD_WIDTH_NM = {
+    "gf180mcuD": 1000,
+    "sky130A": 350,
+}
+
+proto_library(
+    name = "latch_proto",
+    srcs = ["latch.proto"],
+    deps = [
+        "//ledare:parameters_proto",
+        "//ledare:units_proto",
+        "//ledare/circuit:circuit_proto",
+    ],
+)
+
+py_proto_library(
+    name = "latch_py_pb2",
+    deps = [":latch_proto"],
+)
+
+# The latch at its sizes on each PDK, for a use of `long_life` or not: a
+# long one, whose tail's aging is an intent, its pair precise; and a short
+# one, `latch_short`, which shares its file, whose aging intent's `when`
+# fails, its pair moderate.
+_LATCH_PARAMETERS = {
+    pdk: {
+        "bias": {
+            "l": {"nm": 500},
+            "w": {"nm": 1000},
+        },
+        "capacitor_side": {"nm": 5000},
+        "diode_length": {"nm": 500},
+        "diode_width": {"nm": 1000},
+        "input": {
+            "fingers": 2,
+            "l": {"nm": 500},
+            "w": {"nm": 2000},
+        },
+        "load_length": {"nm": 2000},
+        "load_width": {"nm": _LOAD_WIDTH_NM[pdk]},
+        "switch": {
+            "fingers": 2,
+            "l": {"nm": 500},
+            "w": {"nm": 2000},
+        },
+        "tail_ratio": 2,
+    }
+    for pdk in _PDKS
+}
+
+ledare_block(
+    name = "latch",
+    parameters = {
+        pdk: dict(
+            values,
+            input_matching = "PRECISE",
+            long_life = True,
+        )
+        for pdk, values in _LATCH_PARAMETERS.items()
+    },
+    parameters_type = "ledare.tests.schematic_view_test.LatchParameters",
+    schematic = "latch.schi",
+    deps = [":latch_py_pb2"],
+)
+
+ledare_block(
+    name = "latch_short",
+    parameters = {
+        pdk: dict(
+            values,
+            input_matching = "MODERATE",
+            long_life = False,
+        )
+        for pdk, values in _LATCH_PARAMETERS.items()
+    },
+    parameters_type = "ledare.tests.schematic_view_test.LatchParameters",
+    schematic = "latch.schi",
+    deps = [":latch_py_pb2"],
+)
+
+# The view alone, each target's `fragment` output group, and the page,
+# which the view's script's test reads (ledare/view/schematic).
+[
+    filegroup(
+        name = "%s_%s_schematic_view_fragment" % (block, pdk),
+        srcs = [":%s_%s_schematic_view" % (block, pdk)],
+        output_group = "fragment",
+        visibility = ["//ledare/view/schematic:__pkg__"],
+    )
+    for block in [
+        "latch",
+        "latch_short",
+    ]
+    for pdk in _PDKS
+]
+
+[
+    alias(
+        name = "%s_%s_schematic_view_page" % (block, pdk),
+        actual = ":%s_%s_schematic_view" % (block, pdk),
+        visibility = ["//ledare/view/schematic:__pkg__"],
+    )
+    for block in [
+        "latch",
+        "latch_short",
+    ]
+    for pdk in _PDKS
+]
+
+# That each view lists the file's intents, in their groups, with their
+# reasons, marks a present intent's parts and nets and no absent one's,
+# names each place in the file, and holds no Alpine as a fragment and
+# Alpine once as a page (schematic_view_test.py).
+py_test(
+    name = "schematic_view_test",
+    size = "small",
+    srcs = ["schematic_view_test.py"],
+    args = [
+        "--latch-page=$(rlocationpath :latch_sky130A_schematic_view)",
+        "--latch-fragment=$(rlocationpath :latch_sky130A_schematic_view_fragment)",
+        "--short-fragment=$(rlocationpath :latch_short_sky130A_schematic_view_fragment)",
+        "--gf180-fragment=$(rlocationpath :latch_gf180mcuD_schematic_view_fragment)",
+        "--chain-page=$(rlocationpath //ledare/tests/schi_geometry_test:chain_sky130A_schematic_view_for_view_test)",
+    ],
+    data = [
+        ":latch_gf180mcuD_schematic_view_fragment",
+        ":latch_short_sky130A_schematic_view_fragment",
+        ":latch_sky130A_schematic_view",
+        ":latch_sky130A_schematic_view_fragment",
+        "//ledare/tests/schi_geometry_test:chain_sky130A_schematic_view_for_view_test",
+    ],
+    deps = ["@rules_python//python/runfiles"],
+)
+
+# What `name_<pdk>_schematic_view` is: of a drawn schematic's block and
+# variant, two actions of the view's program that read the scene, the
+# declarations and the `.schi` file; of a script's, a failure of analysis
+# that says why (schematic_view_analysis_test.bzl).
+schematic_view_analysis_tests(name = "schematic_view_analysis_tests")
