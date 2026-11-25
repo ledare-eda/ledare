@@ -827,33 +827,6 @@ rust_test(
     deps = ["//ledare/layout:python_format_rust"],
 )
 
-# CPython's random numbers, for the tests of the lowering's crates that
-# draw their cases from seeds, each seed's cases as CPython's `random`
-# draws them (proposals/done/lowering_in_rust.md, "Exactness"): its
-# Mersenne Twister and its `getrandbits`, `randrange`, `randint` and
-# `random`, the crate `py_random`, which no lowering reads.
-rust_library(
-    name = "py_random_rust",
-    testonly = True,
-    srcs = [
-        "py_random.rs",
-        "py_random_tests.rs",
-    ],
-    crate_name = "py_random",
-    # Overflow checks (rust.bzl): an overflow panics rather than wraps.
-    visibility = ["//visibility:private"],
-)
-
-# The numbers that CPython 3.12 draws from four seeds.
-rust_test(
-    name = "py_random_rust_test",
-    size = "small",
-    # One thread, as every test uses one CPU unless it declares more
-    # (decisions/netlists_and_simulation.md).
-    args = ["--test-threads=1"],
-    crate = ":py_random_rust",
-)
-
 # The lowering's differences, `after - before >= distance` between its
 # variables: their longest paths, the paths between the classes of
 # variables that equalities tie, the paths kept as differences are added,
@@ -926,7 +899,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":cut_room_rust",
-    deps = [":py_random_rust"],
+    deps = ["//ledare/layout/routing/lowering/testing:py_random_rust"],
 )
 
 # The metric's exact algebra: a conflict's certificate, the factors by
@@ -1369,9 +1342,9 @@ rust_test(
 rust_library(
     name = "spacings_rust",
     srcs = [
-        "graph_testing.rs",
         "spacings.rs",
         "spacings_tests.rs",
+        "//ledare/layout/routing/lowering/testing:graph_testing.rs",
     ],
     crate_name = "spacings",
     crate_root = "spacings.rs",
@@ -1420,9 +1393,9 @@ rust_test(
 rust_library(
     name = "widths_rust",
     srcs = [
-        "graph_testing.rs",
         "widths.rs",
         "widths_tests.rs",
+        "//ledare/layout/routing/lowering/testing:graph_testing.rs",
     ],
     crate_name = "widths",
     crate_root = "widths.rs",
@@ -1537,7 +1510,7 @@ rust_library(
         "graph_rows.rs",
         "graph_rows_relations_tests.rs",
         "graph_rows_tests.rs",
-        "request_testing.rs",
+        "//ledare/layout/routing/lowering/testing:request_testing.rs",
     ],
     crate_name = "graph_rows",
     crate_root = "graph_rows.rs",
@@ -1613,7 +1586,7 @@ rust_library(
     srcs = [
         "proofs.rs",
         "proofs_tests.rs",
-        "request_testing.rs",
+        "//ledare/layout/routing/lowering/testing:request_testing.rs",
     ],
     crate_name = "proofs",
     crate_root = "proofs.rs",
@@ -1683,9 +1656,9 @@ native_clippy(
 rust_library(
     name = "row_places_rust",
     srcs = [
-        "request_testing.rs",
         "row_places.rs",
         "row_places_tests.rs",
+        "//ledare/layout/routing/lowering/testing:request_testing.rs",
     ],
     crate_name = "row_places",
     crate_root = "row_places.rs",
@@ -1754,7 +1727,7 @@ rust_library(
     srcs = [
         "open_orders.rs",
         "open_orders_tests.rs",
-        "request_testing.rs",
+        "//ledare/layout/routing/lowering/testing:request_testing.rs",
     ],
     crate_name = "open_orders",
     crate_root = "open_orders.rs",
@@ -1827,7 +1800,7 @@ rust_library(
     srcs = [
         "least_gaps.rs",
         "least_gaps_tests.rs",
-        "request_testing.rs",
+        "//ledare/layout/routing/lowering/testing:request_testing.rs",
     ],
     crate_name = "least_gaps",
     crate_root = "least_gaps.rs",
@@ -1894,7 +1867,7 @@ rust_library(
     srcs = [
         "reading.rs",
         "reading_tests.rs",
-        "request_testing.rs",
+        "//ledare/layout/routing/lowering/testing:request_testing.rs",
     ],
     crate_name = "reading",
     crate_root = "reading.rs",
@@ -1961,7 +1934,7 @@ rust_library(
         "keep_off_coverage_tests.rs",
         "keep_off_placed_tests.rs",
         "keep_off_tests.rs",
-        "request_testing.rs",
+        "//ledare/layout/routing/lowering/testing:request_testing.rs",
     ],
     crate_name = "keep_off",
     crate_root = "keep_off.rs",
@@ -2034,7 +2007,7 @@ rust_library(
     srcs = [
         "realization.rs",
         "realization_tests.rs",
-        "request_testing.rs",
+        "//ledare/layout/routing/lowering/testing:request_testing.rs",
     ],
     crate_name = "realization",
     crate_root = "realization.rs",
@@ -2100,7 +2073,7 @@ rust_library(
     srcs = [
         "assembly.rs",
         "assembly_tests.rs",
-        "request_testing.rs",
+        "//ledare/layout/routing/lowering/testing:request_testing.rs",
     ],
     crate_name = "assembly",
     crate_root = "assembly.rs",
@@ -2186,7 +2159,7 @@ rust_library(
     srcs = [
         "passes.rs",
         "passes_tests.rs",
-        "request_testing.rs",
+        "//ledare/layout/routing/lowering/testing:request_testing.rs",
     ],
     crate_name = "passes",
     crate_root = "passes.rs",
@@ -2292,9 +2265,9 @@ rust_test(
 rust_library(
     name = "via_choices_rust",
     srcs = [
-        "request_testing.rs",
         "via_choices.rs",
         "via_choices_tests.rs",
+        "//ledare/layout/routing/lowering/testing:request_testing.rs",
     ],
     crate_name = "via_choices",
     crate_root = "via_choices.rs",
@@ -2343,7 +2316,7 @@ rust_library(
     srcs = [
         "array_rule.rs",
         "array_rule_tests.rs",
-        "request_testing.rs",
+        "//ledare/layout/routing/lowering/testing:request_testing.rs",
     ],
     crate_name = "array_rule",
     crate_root = "array_rule.rs",
@@ -2408,9 +2381,9 @@ native_clippy(
 rust_library(
     name = "sides_rust",
     srcs = [
-        "request_testing.rs",
         "sides.rs",
         "sides_tests.rs",
+        "//ledare/layout/routing/lowering/testing:request_testing.rs",
     ],
     crate_name = "sides",
     crate_root = "sides.rs",
@@ -2548,7 +2521,7 @@ rust_library(
         "cuts.rs",
         "cuts_contact_tests.rs",
         "cuts_tests.rs",
-        "request_testing.rs",
+        "//ledare/layout/routing/lowering/testing:request_testing.rs",
     ],
     crate_name = "cuts",
     crate_root = "cuts.rs",
@@ -2618,7 +2591,7 @@ rust_library(
     srcs = [
         "graph_footprints.rs",
         "graph_footprints_tests.rs",
-        "request_testing.rs",
+        "//ledare/layout/routing/lowering/testing:request_testing.rs",
     ],
     crate_name = "graph_footprints",
     crate_root = "graph_footprints.rs",
@@ -2771,7 +2744,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":raster_rust",
-    deps = [":py_random_rust"],
+    deps = ["//ledare/layout/routing/lowering/testing:py_random_rust"],
 )
 
 # The program's refusal of a first request whose spacing's distance passes

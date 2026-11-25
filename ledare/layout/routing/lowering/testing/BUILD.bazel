@@ -1,0 +1,47 @@
+load("//ledare/layout/routing/lowering:directories.bzl", "lowering_directory")
+load("//ledare/layout/routing/lowering:rust.bzl", "rust_library", "rust_test")
+
+# The lowering's tests' helpers, first of its directories
+# (directories.bzl; proposals/layout_in_rust.md, step 9, and "The directory
+# structure", rule 4): the requests and rules that the crates' tests build
+# (request_testing.rs) and the graphs that the spacings' and widths' tests
+# build (graph_testing.rs), each compiled into the tests of the crates that
+# name it (`#[path]`), and CPython's random numbers (`py_random`); and the
+# directories' check of their dependencies (dependencies_test.py).
+package(default_visibility = [":users"])
+
+exports_files(
+    [
+        "dependencies_test.py",
+        "graph_testing.rs",
+        "request_testing.rs",
+    ],
+    visibility = [":users"],
+)
+
+# CPython's random numbers, for the tests of the lowering's crates that
+# draw their cases from seeds, each seed's cases as CPython's `random`
+# draws them (proposals/done/lowering_in_rust.md, "Exactness"): its
+# Mersenne Twister and its `getrandbits`, `randrange`, `randint` and
+# `random`, the crate `py_random`, which no lowering reads.
+rust_library(
+    name = "py_random_rust",
+    testonly = True,
+    srcs = [
+        "py_random.rs",
+        "py_random_tests.rs",
+    ],
+    crate_name = "py_random",
+)
+
+# The numbers that CPython 3.12 draws from four seeds.
+rust_test(
+    name = "py_random_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":py_random_rust",
+)
+
+lowering_directory()

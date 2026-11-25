@@ -10,7 +10,7 @@
 //! relation the differences rule out, each relation with the path that
 //! rules it out, derived from the differences given.
 
-#[path = "request_testing.rs"]
+#[path = "testing/request_testing.rs"]
 mod request_testing;
 
 use request_testing::graph::pin::NativeArea;

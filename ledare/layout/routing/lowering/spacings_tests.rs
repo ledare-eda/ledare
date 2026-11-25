@@ -7,7 +7,7 @@
 use graph_rust_proto::ledare::routing::Spacing;
 use statements::Relaxed;
 
-#[path = "graph_testing.rs"]
+#[path = "testing/graph_testing.rs"]
 mod graph_testing;
 
 use graph_testing::{graph, nets, pins_and_drawn, tech};

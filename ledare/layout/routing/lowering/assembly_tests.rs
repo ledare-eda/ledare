@@ -3,7 +3,7 @@
 //! The small inputs derive their optima from cut enclosures, metal area,
 //! connected components, and independently stated model-size limits.
 
-#[path = "request_testing.rs"]
+#[path = "testing/request_testing.rs"]
 mod request_testing;
 
 use request_testing::graph::segment::Direction::{RIGHT, UP};
