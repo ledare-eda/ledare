@@ -6,9 +6,14 @@ from __future__ import annotations
 
 import argparse
 import dataclasses
+import tempfile
 import unittest
+from pathlib import Path
+
+from python.runfiles import runfiles
 
 from ledare.layout.tech import Tech, TechError
+from ledare.pdk import answers
 from ledare.pdk import pdk as pdk_lib
 from ledare.signoff.pool import Given, planned_limits
 
@@ -16,6 +21,14 @@ from ledare.signoff.pool import Given, planned_limits
 # reads, and its m1's figure there, 0.374 of the 90 °C one, 2.8 mA per um.
 _COLUMN = "estimated_electromigration_at_125c"
 _M1_AT_90 = 2.8
+
+
+def _runfile(path: str) -> str:
+    files = runfiles.Create()
+    assert files is not None
+    found = files.Rlocation(f"_main/ledare/pdk/{path}")
+    assert found is not None
+    return found
 
 
 class GivenTest(unittest.TestCase):
@@ -30,22 +43,39 @@ class GivenTest(unittest.TestCase):
 
 
 class PlannedLimitsTest(unittest.TestCase):
-    """sky130A's limits as a check's `report` command takes them, by its
+    """sky130A's limits as a check's `report` command reads them, from the
+    pool's answers file that the answers action wrote of the block's
     arguments, as the pool's planning does: Ledare's column at 125 °C, the
     block's own derating in its place, or none, where the block declines
     it."""
 
+    def _limits(self, taken: list[str], directory: str) -> argparse.Namespace:
+        out = Path(directory) / f"answers{len(list(Path(directory).iterdir()))}"
+        answers.main(
+            [
+                f"--descriptor={_runfile('sky130A.binpb')}",
+                f"--planned={_runfile(f'sky130A_{_COLUMN}_read.binpb')}",
+                *taken,
+                f"--out={out}",
+            ]
+        )
+        return argparse.Namespace(pool_answers=str(out))
+
     def test_the_column_as_the_arguments_give_it(self) -> None:
         pdk = pdk_lib.load("sky130A")
-        for overridden, share in (([], 0.374), ([f"{_COLUMN}|0.5"], 0.5)):
-            with self.subTest(overridden=overridden):
-                args = argparse.Namespace(
-                    declined_estimate=[], estimate_override=overridden
-                )
-                tech = Tech(planned_limits(args, pdk).pdk)
-                self.assertAlmostEqual(tech.current_limit("m1", 125), share * _M1_AT_90)
-        args = argparse.Namespace(declined_estimate=[_COLUMN], estimate_override=[])
-        covered = planned_limits(args, pdk)
+        with tempfile.TemporaryDirectory() as directory:
+            for overridden, share in (
+                ([], 0.374),
+                ([f"--estimate-override={_COLUMN}|0.5"], 0.5),
+            ):
+                with self.subTest(overridden=overridden):
+                    args = self._limits(overridden, directory)
+                    tech = Tech(planned_limits(args, pdk).pdk)
+                    self.assertAlmostEqual(
+                        tech.current_limit("m1", 125), share * _M1_AT_90
+                    )
+            args = self._limits([f"--declined-estimate={_COLUMN}"], directory)
+            covered = planned_limits(args, pdk)
         self.assertEqual(covered.declined, {_COLUMN: (125.0,)})
         with self.assertRaisesRegex(TechError, "no source covers sky130A at 125 °C"):
             Tech(covered.pdk).limit_column(125)

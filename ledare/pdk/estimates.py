@@ -137,25 +137,31 @@ def load(
             f"no estimate is named {', '.join(unknown)} here: ESTIMATES in "
             "ledare/listing.bzl names each, with what it fills"
         )
-    found = []
-    for name in names:
-        if pdk.name in listing[name].pdks:
-            estimate = message()
-            estimate.ParseFromString(_file(pdk.name, name, whole))
-            known = message()
-            known.CopyFrom(estimate)
-            known.DiscardUnknownFields()
-            if known.ByteSize() != estimate.ByteSize():
-                # A field that `message` doesn't carry, as a hazard of the
-                # sign-off file's in an `EstimatePart`, which would be
-                # dropped without a word.
-                raise ValueError(
-                    f"{pdk.name}'s estimate {name} has fields that a "
-                    f"{type(estimate).__name__} doesn't carry: read it as a "
-                    "PdkEstimate, in a program that loads the sign-off file"
-                )
-            found.append(estimate)
-    return found
+    return [
+        parsed(pdk.name, name, _file(pdk.name, name, whole), message)
+        for name in names
+        if pdk.name in listing[name].pdks
+    ]
+
+
+def parsed(pdk: str, name: str, data: bytes, message: type[_Estimate]) -> _Estimate:
+    """`pdk`'s estimate `name`, `data` read as a `message`, as `load` reads
+    it, and the answers action reads each that it names by its path
+    (answers.py). Raises ValueError for an estimate with a field that
+    `message` doesn't carry, as a hazard of the sign-off file's in an
+    `EstimatePart`, which would be dropped without a word."""
+    estimate = message()
+    estimate.ParseFromString(data)
+    known = message()
+    known.CopyFrom(estimate)
+    known.DiscardUnknownFields()
+    if known.ByteSize() != estimate.ByteSize():
+        raise ValueError(
+            f"{pdk}'s estimate {name} has fields that a "
+            f"{type(estimate).__name__} doesn't carry: read it as a "
+            "PdkEstimate, in a program that loads the sign-off file"
+        )
+    return estimate
 
 
 def taken(

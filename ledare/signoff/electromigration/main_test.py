@@ -16,9 +16,11 @@ from pathlib import Path
 from unittest import mock
 
 from google.protobuf import text_format
+from python.runfiles import runfiles
 
 from ledare import exceptions_pb2, units
 from ledare.layout.tech import Tech, TechError
+from ledare.pdk import answers, answers_files
 from ledare.pdk import pdk as pdk_lib
 from ledare.signoff import reading, verification_pb2
 from ledare.signoff.electromigration.main import limits, main
@@ -46,8 +48,12 @@ class _Files:
             text_format.MessageToString(Use(lifetime=lifetime()))
         )
 
-    def arguments(self, spec: str) -> list[str]:
+    def arguments(self, spec: str, answers: str = "pool") -> list[str]:
+        """The command's arguments of the inverter whose spec is `spec`,
+        with gf180mcuD's answers file of `answers`' set, the pool's
+        programs' of the planner, the check's own of the report."""
         return [
+            f"--answers={answers_files.path('gf180mcuD', answers)}",
             "--pdk=gf180mcuD",
             f"--circuit={self.circuit}",
             "--block=//t:inverter",
@@ -73,7 +79,7 @@ class CommandTest(unittest.TestCase):
             [
                 "report",
                 f"--cells={self.files.cells}",
-                *self.files.arguments("IdleSpec"),
+                *self.files.arguments("IdleSpec", "electromigration"),
                 f"--report={report}",
             ]
         )
@@ -215,25 +221,57 @@ _COLUMN = "estimated_electromigration_at_125c"
 _M1_AT_90 = 2.8
 
 
+def _runfile(path: str) -> str:
+    files = runfiles.Create()
+    assert files is not None
+    found = files.Rlocation(f"_main/ledare/pdk/{path}")
+    assert found is not None
+    return found
+
+
 class PlannedLimitsTest(unittest.TestCase):
-    """sky130A's limits as the planning and the report take them, by the
-    command's arguments: Ledare's column at 125 °C, the block's own
-    derating in its place, or none, where the block declines it."""
+    """sky130A's limits as the planning and the report take them, from the
+    answers files that the answers action writes of the block's arguments,
+    the planner's of the column alone and the report's with licon's too:
+    Ledare's column at 125 °C, the block's own derating in its place, or
+    none, where the block declines it."""
+
+    def _answers(self, taken: list[str], checked: bool, out: Path) -> Path:
+        licon = "estimated_licon_electromigration"
+        answers.main(
+            [
+                f"--descriptor={_runfile('sky130A.binpb')}",
+                f"--planned={_runfile(f'sky130A_{_COLUMN}_read.binpb')}",
+                *(
+                    [f"--estimate={_runfile(f'sky130A_{licon}_read.binpb')}"]
+                    if checked
+                    else []
+                ),
+                *taken,
+                f"--out={out}",
+            ]
+        )
+        return out
 
     def test_the_column_as_the_arguments_give_it(self) -> None:
         pdk = pdk_lib.load("sky130A")
-        for overridden, share in (([], 0.374), ([f"{_COLUMN}|0.5"], 0.5)):
-            args = argparse.Namespace(
-                declined_estimate=[], estimate_override=overridden
-            )
+        directory = Path(tempfile.mkdtemp())
+        for overridden, share in (
+            ([], 0.374),
+            ([f"--estimate-override={_COLUMN}|0.5"], 0.5),
+        ):
             for checked in (False, True):
                 with self.subTest(overridden=overridden, checked=checked):
-                    tech = Tech(limits(args, pdk, checked).pdk)
+                    out = self._answers(overridden, checked, directory / "a.binpb")
+                    args = argparse.Namespace(answers=str(out))
+                    tech = Tech(limits(args, pdk).pdk)
                     self.assertAlmostEqual(
                         tech.current_limit("m1", 125), share * _M1_AT_90
                     )
-        args = argparse.Namespace(declined_estimate=[_COLUMN], estimate_override=[])
-        tech = Tech(limits(args, pdk, checked=False).pdk)
+        out = self._answers(
+            [f"--declined-estimate={_COLUMN}"], False, directory / "d.binpb"
+        )
+        tech = Tech(limits(argparse.Namespace(answers=str(out)), pdk).pdk)
         with self.assertRaisesRegex(TechError, "no source covers sky130A at 125 °C"):
             tech.limit_column(125)
 

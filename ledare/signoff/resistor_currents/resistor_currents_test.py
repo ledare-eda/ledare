@@ -18,8 +18,8 @@ import numpy as np
 from google.protobuf import text_format
 
 from ledare.circuit import circuit_pb2
+from ledare.pdk import answers_files, pdk_pb2, signoff_pb2
 from ledare.pdk import pdk as pdk_lib
-from ledare.pdk import pdk_pb2, signoff_pb2
 from ledare.pdk import signoff as signoff_lib
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.signoff import items
@@ -406,6 +406,7 @@ def _run(
                 f"--spec=ledare.signoff.testing:{LoadedSpec.__name__}",
                 f"--parameters-file={parameters}",
                 f"--requirements-file={requirements}",
+                f"--pool-answers={answers_files.path('gf180mcuD', 'pool')}",
                 f"--report={out}",
             ]
         )

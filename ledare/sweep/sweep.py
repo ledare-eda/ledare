@@ -941,6 +941,11 @@ def pool_reports(
             cell=cell if pooled.cells else None,
             spec=instance,
             simulations=variant_pool.simulations,
+            # A sweep fills the answers in process, through the same fill
+            # as the answers actions (decisions/pdks_and_tools.md, "A
+            # check's figure that the PDK leaves out is filled from
+            # Ledare's estimate ...").
+            answers=None,
         )
         try:
             found.CopyFrom(pooled.measure(given))

@@ -623,8 +623,9 @@ def unsimulated_words(unsimulated):
 # - `plans`: whether the pool's planning reads it, a column of the
 #   electromigration limits above the PDK's hottest, by which the planning
 #   finds that a use's temperature is covered (`conditions_of`), so that
-#   every program that plans or reads the pool loads it, and a block's
-#   decline or override of it reaches them (`planned_estimate_arguments`),
+#   the answers files of every program that plans or reads the pool hold
+#   it (ledare/pdk/answers.bzl), and a block's decline or override of it
+#   reaches them, through the block's own (`planned_estimate_arguments`),
 #   as a mismatch's reaches the spec checks' planning. Its one figure, the
 #   share of the hottest column that it takes, a block's own of which
 #   replaces Ledare's, is at most 1: a block may loosen Ledare's estimate,
@@ -634,7 +635,9 @@ def unsimulated_words(unsimulated):
 # them, and the loaders read them through listings that a build step
 # extracts, of every estimate, of each kind and of each reader of a check's
 # figures (ledare/pdk/estimates.bzl), so that a program carries the
-# listing of what it reads alone.
+# listing of what it reads alone; the checks' actions read a check's
+# figures from the answers files that ledare/pdk/answers.bzl writes of
+# them.
 ESTIMATES = {
     # GF180MCU's contact coverage, which its DMF.4 ranks and its DFM.10
     # warns of without a figure: each source or drain's widest stretch along
@@ -845,7 +848,8 @@ ESTIMATES = {
 
 # The programs that read a check's figures, each by the fields of the
 # catalogue (`Signoff`) whose answers it reads, of which an estimate that
-# answers one reaches it, and its test and the sign-off table: the sign-off
+# answers one reaches its answers file (ledare/pdk/answers.bzl), and its
+# test and the sign-off table: the sign-off
 # checks' action (ledare/signoff/main.py), the voltage check's,
 # the matching check's, the poly checks', the hot carrier check's and the
 # electromigration check's, which holds a layout's wires and cuts to the electromigration
@@ -1097,11 +1101,14 @@ def planned_estimate_arguments(declined_estimates, estimate_overrides, pdk, esti
     Of the estimates that the pool's planning reads (`plans`), as
     `estimate_arguments` writes those of a kind: `--declined-estimate` for
     each that the block declines and `--estimate-override` for each that it
-    gives its own figure for, without their reasons, which the planning and
-    the actions of the checks that read the pool take, as they change which
-    temperatures the limits cover and what the electromigration check holds
-    a layout to; and only where the block takes one, so that no other
-    block's command line changes.
+    gives its own figure for, without their reasons, which the actions of the
+    block's own answers files of the pool's programs and of the
+    electromigration check's report take (`_planned_answers` in
+    ledare/ledare.bzl), whose files the planning and the actions of the
+    checks that read the pool read, as they change which temperatures the
+    limits cover and what the electromigration check holds a layout to; and
+    only where the block takes one, so that every other block's actions read
+    the PDK's own files.
 
     Args:
       declined_estimates: A LedareBlockInfo's `declined_estimates`.

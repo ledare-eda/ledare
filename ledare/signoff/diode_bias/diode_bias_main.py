@@ -5,7 +5,7 @@
         --generator=module:function [--spec=module:Class
         --parameters-file=<path> --requirements-file=<path>]
         [--simulation-manifest=<path> --simulation-results=<path> ...]
-        --report=<path>
+        --pool-answers=<path> --answers=<path> --report=<path>
 
 `report` reads the circuit that the block's layout action drew, the PDK's
 answer to the hazard, from its sign-off file (`signoff.load`), and the
@@ -29,7 +29,6 @@ from __future__ import annotations
 import sys
 from collections.abc import Sequence
 
-from ledare.pdk import check_estimates, estimate_part_pb2
 from ledare.pdk import signoff as signoff_lib
 from ledare.pdk.diode_bias_estimates_listing import ESTIMATES
 from ledare.signoff import pool
@@ -45,17 +44,19 @@ def measure(given: pool.Given) -> diode_bias_report_pb2.DiodeBiasReport:
     (signoff/voltages/voltages_main.py)."""
     answer = signoff_lib.load(given.pdk).diode_bias
     read = pool.reader(given.simulations, voltages, simulated_voltages)
-    estimated = check_estimates.load(
-        given.pdk, ESTIMATES, estimate_part_pb2.EstimatePart
-    )
-    filled = check_estimates.filled(given.pdk.descriptor.signoff, estimated)
+    filled = pool.filled_descriptor(given, ESTIMATES)
     return measure_target(
         given.package, given.pdk, answer, given.spec, given.target, read, filled
     )
 
 
 def main(argv: Sequence[str]) -> int:
-    return pool.main(argv, "Checks that a block's diodes are reverse-biased.", measure)
+    return pool.main(
+        argv,
+        "Checks that a block's diodes are reverse-biased.",
+        measure,
+        reads_answers=True,
+    )
 
 
 if __name__ == "__main__":

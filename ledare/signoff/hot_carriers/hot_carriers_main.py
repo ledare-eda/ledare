@@ -7,16 +7,17 @@ channels, `:<block>_<pdk>_hot_carriers_simulations` (ledare/ledare.bzl):
         --parameters-file=<path> --requirements-file=<path>]
         [--simulation-manifest=<path> --simulation-results=<path> ...]
         [--channel-manifest=<path> --channel-results=<path> ...]
-        --report=<path>
+        --pool-answers=<path> --answers=<path> --report=<path>
     hot_carriers plan --circuit=<path> --pdk=gf180mcuD --block=<label>
         --generator=module:function [--spec=module:Class
         --requirements-file=<path>] --parameters-file=<path>
+        --pool-answers=<path>
         --simulation-plan-out=<path> --simulation-requests-out=<path> ...
 
 `report` reads the circuit that the block's layout action drew, the PDK's
-answer to the hazard, `hot_carriers`, from its sign-off file
-(`signoff.load`), filled from Ledare's estimates of its figures that the
-PDK leaves out, each from its library (`check_estimates.load`), each
+answer to the hazard, `hot_carriers`, filled from Ledare's estimates of
+its figures that the PDK leaves out, as the PDK's answers file of the
+check gives the catalogue (`--answers`, ledare/pdk/signoff_answers.py), each
 terminal's current and voltage at the block's DC states from the
 electromigration check's pool, `:<block>_<pdk>_electromigration_simulations`,
 and each MOSFET's channel current over its activities' periods from the
@@ -47,7 +48,7 @@ from typing import Any
 from ledare import arguments, block_spec
 from ledare.circuit import circuit_pb2
 from ledare.layout.tech import Tech
-from ledare.pdk import check_estimates, estimates_pb2
+from ledare.pdk import check_estimates, estimates_pb2, signoff_answers
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
 from ledare.pdk.hot_carriers_estimates_listing import ESTIMATES
@@ -125,12 +126,19 @@ def measuring(
 ) -> Callable[[pool.Given], hot_carriers_report_pb2.HotCarriersReport]:
     """The check's function of what it measures from, given its pool of
     channels, `own`: the report of the block's MOSFETs at their least
-    lengths, against the PDK's answer filled from Ledare's estimates
+    lengths, against the PDK's answer filled from Ledare's estimates: as
+    the PDK's answers file of the check keeps the catalogue
+    (`given.answers`, ledare/pdk/signoff_answers.py), as its action reads
+    it, or, where a sweep or a test gives none, filled here
     (`check_estimates.filled`)."""
 
     def measure(given: pool.Given) -> hot_carriers_report_pb2.HotCarriersReport:
-        filled = check_estimates.filled(
-            signoff_lib.load(given.pdk), estimated(given.pdk)
+        filled = (
+            signoff_answers.read(given.answers)
+            if given.answers is not None
+            else check_estimates.filled(
+                signoff_lib.load(given.pdk), estimated(given.pdk)
+            )
         )
         states = pool.reader(given.simulations, _states, _simulated_states)
         of_channels = channel_reader(own)
@@ -183,8 +191,9 @@ def plan(argv: Sequence[str]) -> int:
         parser.add_argument(flag, required=True)
     for flag in ("--spec", "--requirements-file", "--simulation-previous"):
         parser.add_argument(flag)
-    parser.add_argument("--declined-estimate", action="append", default=[])
-    parser.add_argument("--estimate-override", action="append", default=[])
+    # The PDK's answers file of the pool's programs (pool.py's
+    # `planned_limits`).
+    parser.add_argument("--pool-answers", required=True)
     parser.add_argument("--simulation-plan-out", required=True)
     parser.add_argument("--simulation-requests-out", required=True)
     parser.add_argument("--simulation-stages", type=int, default=1)
@@ -242,6 +251,7 @@ def main(argv: Sequence[str]) -> int:
         rest,
         "Checks a block's MOSFETs at their least lengths for hot carriers.",
         measuring(own),
+        reads_answers=True,
     )
 
 

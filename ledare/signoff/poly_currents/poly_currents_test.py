@@ -24,7 +24,7 @@ from ledare.circuit import circuit_pb2
 from ledare.layout.cell import Cell
 from ledare.layout.devices import passives
 from ledare.layout.tech import Tech
-from ledare.pdk import check_estimates, pdk_pb2, signoff_pb2
+from ledare.pdk import answers_files, check_estimates, pdk_pb2, signoff_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
 from ledare.quantity.quantity import value_in
@@ -463,11 +463,11 @@ class MeasureTargetTest(unittest.TestCase):
 
 
 def _run(
-    main: Callable[[Sequence[str]], int],
+    main: Callable[[Sequence[str]], int], answers: str
 ) -> poly_currents_report_pb2.PolyCurrentsReport:
     """The report that the action's program `main` writes of the
     electromigration check's inverter on gf180mcuD, given no pool, at its
-    nominal supply."""
+    nominal supply, by gf180mcuD's answers file of `answers`' set."""
     spec = inverter_spec(celsius=90, pdk=GF180, scales=(1.0,))
     drawn = inverter_layout.draw(units.um(2), GF180)
     with tempfile.TemporaryDirectory() as directory:
@@ -492,6 +492,8 @@ def _run(
                 "--spec=ledare.signoff.electromigration.testing:BiasedSpec",
                 f"--parameters-file={parameters}",
                 f"--requirements-file={requirements}",
+                f"--pool-answers={answers_files.path('gf180mcuD', 'pool')}",
+                f"--answers={answers_files.path('gf180mcuD', answers)}",
                 f"--report={out}",
             ]
         )
@@ -504,7 +506,7 @@ class MainTest(unittest.TestCase):
         """The action's program, given no pool, simulates the DC state in
         process and writes the report: the inverter's gate draws nothing at
         it, so no run of poly carries a DC current."""
-        report = _run(poly_currents_main.main)
+        report = _run(poly_currents_main.main, "poly_currents")
         self.assertEqual(report.error, "")
         self.assertEqual(list(report.states), ["midway"])
         self.assertEqual(list(report.nets), [])
@@ -512,7 +514,7 @@ class MainTest(unittest.TestCase):
     def test_the_guidelines_action_reads_its_estimates(self) -> None:
         """The guideline's program fills its answer from Ledare's estimates,
         the width and the drop, which hold nothing here."""
-        report = _run(narrow_poly_main.main)
+        report = _run(narrow_poly_main.main, "narrow_poly")
         self.assertEqual(report.error, "")
         self.assertTrue(report.guideline)
         self.assertEqual(

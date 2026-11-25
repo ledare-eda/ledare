@@ -9,7 +9,7 @@ runner's pool is the Python pool's rounds, ...").
 """
 
 load("//ledare:block_info.bzl", "LedareBlockInfo", "check_process", "spec_arguments")
-load("//ledare:listing.bzl", "estimate_arguments", "planned_estimate_arguments")
+load("//ledare:listing.bzl", "estimate_arguments")
 load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV", "single_cpu_action")
 load("//ledare:users.bzl", "USERS")
 load("//ledare/layout:layout.bzl", "LedareExtractionInfo", "LedareLayoutInfo", "extracted_netlist", "layout_process")
@@ -680,15 +680,17 @@ symmetry_simulations = rule(
 _ELECTROMIGRATION_SCHEDULE = simulation_schedule(stages = 2)
 
 def _electromigration_simulations_impl(ctx):
-    return _layout_pool(ctx, _ELECTROMIGRATION_SCHEDULE)
+    return _layout_pool(ctx, _ELECTROMIGRATION_SCHEDULE, "--answers")
 
-def _layout_pool(ctx, schedule):
+def _layout_pool(ctx, schedule, answers_flag):
     """A pool that a check of a layout plans, from its circuit.
 
     Args:
-      ctx: The rule's context: `block`, `layout` and the planner, `runner`,
-        whose `plan` command plans the pool.
+      ctx: The rule's context: `block`, `layout`, the PDK's answers file of
+        the pool's programs, `answers`, and the planner, `runner`, whose
+        `plan` command plans the pool.
       schedule: A `simulation_schedule(...)` struct.
+      answers_flag: The planner's flag of `answers`.
 
     Returns:
       The pool's providers.
@@ -705,18 +707,18 @@ def _layout_pool(ctx, schedule):
         ctx,
         runner = ctx.attr.runner[DefaultInfo].files_to_run,
         args = [
-                   "plan",
-                   "--pdk=" + pdk,
-                   "--block=" + info.block,
-                   "--generator=" + info.generator,
-               ] + spec.args +
-               # What the block takes of Ledare's estimates that the planning
-               # reads, a column of the limits above the PDK's hottest, which
-               # changes which temperatures they cover, without why.
-               planned_estimate_arguments(info.declined_estimates, info.estimate_overrides, pdk),
+            "plan",
+            "--pdk=" + pdk,
+            "--block=" + info.block,
+            "--generator=" + info.generator,
+        ] + spec.args,
         parameters_file = info.parameters_files[pdk],
         requirements_file = info.requirements_files[pdk] if info.spec else None,
-        files = [("--circuit", layout.circuit)],
+        # The PDK's electromigration limits filled from Ledare's estimates,
+        # as the block takes those that the planning reads, a column of
+        # the limits above the PDK's hottest, which changes which
+        # temperatures they cover (ledare/pdk/answers.bzl).
+        files = [("--circuit", layout.circuit), (answers_flag, ctx.file.answers)],
         schedule = schedule,
         inputs = spec.files,
     )
@@ -737,6 +739,10 @@ def _layout_pool(ctx, schedule):
 electromigration_simulations = rule(
     implementation = _electromigration_simulations_impl,
     attrs = dict(POOL_ATTRS, **{
+        # The PDK's answers file of the pool's programs, as the block takes
+        # the estimates that the planning reads (`_planned_answers` in
+        # ledare/ledare.bzl).
+        "answers": attr.label(mandatory = True, allow_single_file = [".binpb"]),
         # The block's `name` (`name_library` for an unfinished
         # block, or for one without a spec), whose LedareBlockInfo
         # says what to plan.
@@ -756,7 +762,7 @@ electromigration_simulations = rule(
 _CHANNEL_SCHEDULE = simulation_schedule(stages = 1)
 
 def _channel_simulations_impl(ctx):
-    return _layout_pool(ctx, _CHANNEL_SCHEDULE)
+    return _layout_pool(ctx, _CHANNEL_SCHEDULE, "--pool-answers")
 
 # The simulations of the hot carrier test of `block`'s `layout`: each
 # MOSFET's channel current over each activity's period, at every condition
@@ -766,6 +772,9 @@ def _channel_simulations_impl(ctx):
 channel_simulations = rule(
     implementation = _channel_simulations_impl,
     attrs = dict(POOL_ATTRS, **{
+        # The PDK's answers file of the pool's programs, as
+        # `electromigration_simulations`'.
+        "answers": attr.label(mandatory = True, allow_single_file = [".binpb"]),
         # The block's `name`, as `electromigration_simulations`'.
         "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
         # The block's `name_<pdk>_layout`.

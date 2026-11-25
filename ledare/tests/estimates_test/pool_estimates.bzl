@@ -1,6 +1,8 @@
 """What reaches a block's pool's actions of what it takes of Ledare's
-estimates that the pool's planning reads: its planning's and each of the
-checks' report actions' arguments, which analysis tests read."""
+estimates that the pool's planning reads: the actions of its answers
+files, of the pool's programs and of the electromigration check's report,
+which take it, and its planning's and each of the checks' report actions,
+which read those files, as analysis tests read their arguments."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//ledare:ledare.bzl", "rules_for_tests")
@@ -17,36 +19,49 @@ def _pool_actions_test_impl(ctx):
     for action in actions:
         for argument in ctx.attr.arguments:
             asserts.true(env, argument in action.argv, "%s's %s takes %s" % (target.label, action.mnemonic, argument))
+        for words in ctx.attr.containing:
+            found = [argument for argument in action.argv if words in argument]
+            asserts.true(env, len(found) > 0, "%s's %s has an argument with %r" % (target.label, action.mnemonic, words))
         for words in ctx.attr.absent:
             found = [argument for argument in action.argv if words in argument]
             asserts.equals(env, [], found, "%s's %s has no argument with %r" % (target.label, action.mnemonic, words))
+        for words in ctx.attr.absent_inputs:
+            found = [f.short_path for f in action.inputs.to_list() if words in f.short_path]
+            asserts.equals(env, [], found, "%s's %s has no input with %r" % (target.label, action.mnemonic, words))
     return analysistest.end(env)
 
 # Tests that each of `target_under_test`'s actions of `mnemonic` has every
-# argument of `arguments` and none that holds any of `absent`.
+# argument of `arguments`, an argument with each of `containing`, none that
+# holds any of `absent`, and no input, its program's runfiles among them,
+# whose path holds any of `absent_inputs`.
 pool_actions_test = analysistest.make(
     _pool_actions_test_impl,
     attrs = {
         "absent": attr.string_list(),
-        "arguments": attr.string_list(mandatory = True),
+        "absent_inputs": attr.string_list(),
+        "arguments": attr.string_list(),
+        "containing": attr.string_list(),
         "mnemonic": attr.string(mandatory = True),
     },
 )
 
 # Each check that reads the pool, by its key in ledare.bzl's _POOL_CHECKS:
-# the suffix of its program's binary beside the block's own, and its
-# report action's mnemonic. The electromigration check's program plans
-# the pool too.
+# the suffix of its program's binary beside the block's own, its report
+# action's mnemonic, and the answers file that it reads that holds what the
+# block takes, the pool's programs' but of the electromigration check,
+# whose own holds it. The electromigration check's program plans the pool
+# too. Each report reads the answers that the block's own report reads
+# (`pool_check_answers`), so that it builds as the block's does.
 _CHECKS = {
-    "diode_bias": ("diode_bias_tool", "LedareDiodeBiasReport"),
-    "electromigration": ("electromigration_plan_tool", "LedareElectromigrationReport"),
-    "high_voltage_wells": ("high_voltage_wells_tool", "LedareHighVoltageWellsReport"),
-    "hot_carriers": ("hot_carriers_tool", "LedareHotCarriersReport"),
-    "narrow_poly": ("narrow_poly_tool", "LedareNarrowPolyReport"),
-    "poly_currents": ("poly_currents_tool", "LedarePolyCurrentsReport"),
-    "preferred_resistor_currents": ("preferred_resistor_currents_tool", "LedarePreferredResistorCurrentsReport"),
-    "resistor_currents": ("resistor_currents_tool", "LedareResistorCurrentsReport"),
-    "voltages": ("voltages_tool", "LedareVoltagesReport"),
+    "diode_bias": ("diode_bias_tool", "LedareDiodeBiasReport", "pool"),
+    "electromigration": ("electromigration_plan_tool", "LedareElectromigrationReport", "electromigration"),
+    "high_voltage_wells": ("high_voltage_wells_tool", "LedareHighVoltageWellsReport", "pool"),
+    "hot_carriers": ("hot_carriers_tool", "LedareHotCarriersReport", "pool"),
+    "narrow_poly": ("narrow_poly_tool", "LedareNarrowPolyReport", "pool"),
+    "poly_currents": ("poly_currents_tool", "LedarePolyCurrentsReport", "pool"),
+    "preferred_resistor_currents": ("preferred_resistor_currents_tool", "LedarePreferredResistorCurrentsReport", "pool"),
+    "resistor_currents": ("resistor_currents_tool", "LedareResistorCurrentsReport", "pool"),
+    "voltages": ("voltages_tool", "LedareVoltagesReport", "pool"),
 }
 
 def pool_estimates_tests(name, of, pdk, arguments, absent, declined_estimates = {}, estimate_overrides = {}):
@@ -57,17 +72,21 @@ def pool_estimates_tests(name, of, pdk, arguments, absent, declined_estimates = 
     block, `name`, is made by the rule that `ledare_block` makes a
     block's `name` by, without its tests, as its electromigration test would
     refuse what it takes where nothing in it rests on it; under `of`'s
-    label, so that `of`'s layout on `pdk` is its own. Its pool's planning,
-    `name_pool`, and each check's report, `name_<check>_report`, by `of`'s
-    programs, then test that each of their actions has `arguments`, the
-    names and values of what it takes, and no argument with any of
-    `absent`, its reasons, `name_pool_test` and `name_<check>_report_test`.
+    label, so that `of`'s layout on `pdk` is its own. Its answers files of
+    the pool's programs and of the electromigration check's report,
+    `name_pool_answers` and `name_electromigration_answers`, its pool's
+    planning, `name_pool`, and each check's report, `name_<check>_report`,
+    by `of`'s programs, then test that each answers action has `arguments`,
+    the names and values of what it takes, that the planning and the
+    reports read the block's own file, and that no action has an argument
+    with any of `absent`, its reasons: `name_<answers>_answers_test`,
+    `name_pool_test` and `name_<check>_report_test`.
 
     Args:
       name: The block, and the prefix of its pool's targets and tests.
       of: A block of this package, by its name.
       pdk: The process of `of`'s layout.
-      arguments: The arguments that every action has.
+      arguments: The arguments that every answers action has.
       absent: Words that no argument of any action has.
       declined_estimates: The block's `declined_estimates`.
       estimate_overrides: The block's `estimate_overrides`, a dict from a
@@ -85,12 +104,23 @@ def pool_estimates_tests(name, of, pdk, arguments, absent, declined_estimates = 
         tags = ["manual"],
         deps = [":" + of],
     )
+    for answers in ("pool", "electromigration"):
+        target = "%s_%s_answers" % (name, answers)
+        rules_for_tests.block_answers(target, ":" + name, pdk, answers)
+        pool_actions_test(
+            name = target + "_test",
+            absent = absent,
+            arguments = arguments,
+            mnemonic = "LedareAnswers",
+            target_under_test = ":" + target,
+        )
     layout = ":%s_%s_layout" % (of, pdk)
     tools = ":%s_%s_" % (of, pdk)
     pool = name + "_pool"
     electromigration_simulations(
         name = pool,
         testonly = True,
+        answers = ":%s_pool_answers" % name,
         block = ":" + name,
         layout = layout,
         runner = tools + _CHECKS["electromigration"][0],
@@ -101,18 +131,26 @@ def pool_estimates_tests(name, of, pdk, arguments, absent, declined_estimates = 
     pool_actions_test(
         name = pool + "_test",
         absent = absent,
-        arguments = arguments,
+        # The planning reads the pool's programs' answers, filled from the
+        # column alone, and no estimate of a figure that only the
+        # electromigration check holds, as licon's, whose edit then reruns
+        # no planning.
+        absent_inputs = ["estimated_licon_electromigration"],
+        containing = ["%s_pool_answers.binpb" % name],
         mnemonic = "LedarePlan",
         target_under_test = ":" + pool,
     )
-    for check, (tool, mnemonic) in _CHECKS.items():
+    for check, (tool, mnemonic, answers) in _CHECKS.items():
         report = "%s_%s_report" % (name, check)
+        chosen = rules_for_tests.pool_check_answers(name, pdk, check)
         rules_for_tests.pool_report(
             name = report,
             testonly = True,
+            answers = chosen.answers,
             block = ":" + name,
             check = check,
             layout = layout,
+            pool_answers = chosen.pool_answers,
             runner = tools + tool,
             simulations = ":" + pool,
             tags = ["manual"],
@@ -120,7 +158,7 @@ def pool_estimates_tests(name, of, pdk, arguments, absent, declined_estimates = 
         pool_actions_test(
             name = report + "_test",
             absent = absent,
-            arguments = arguments,
+            containing = ["%s_%s_answers.binpb" % (name, answers)],
             mnemonic = mnemonic,
             target_under_test = ":" + report,
         )

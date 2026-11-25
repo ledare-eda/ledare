@@ -5,13 +5,12 @@ planner (ledare/ledare.bzl):
     electromigration report --cells=<path> --circuit=<path>
         --pdk=gf180mcuD --block=<label> --generator=module:function
         [--spec=module:Class --parameters-file=<path>
-        --requirements-file=<path>]
-        [--declined-estimate=<estimate> ...]
-        [--estimate-override=<estimate>|<value> ...]
+        --requirements-file=<path>] --answers=<path>
         [--child=<field>|<target>|<module:function>|<path> ...]
         [--simulation-manifest=<path> --simulation-results=<path> ...]
         --report=<path>
-    electromigration plan --circuit=<path> ... --simulation-plan-out=<path> ...
+    electromigration plan --circuit=<path> ... --answers=<path>
+        --simulation-plan-out=<path> ...
 
 `report` is the check's action, which reads the cells and the circuit that
 the block's layout action drew, and its DC states' and activities'
@@ -19,11 +18,13 @@ currents from its pool of simulations, which `plan` plans from the circuit
 alone (given no pool, as tests and scratch code run it, it simulates them
 itself), and writes its ElectromigrationReport, binary, whether or not the
 layout passes, without what the target lists. Both hold the PDK's limits
-filled from Ledare's estimates (`limits_of`), each loaded by name, and both
-take what the block takes of those that the pool's planning reads, a
-column above the PDK's hottest, as they change which temperatures the
-limits cover (`--declined-estimate`, `--estimate-override`), never their
-reasons, which its test reads with the rest of what the block takes. Its
+filled from Ledare's estimates as the PDK's answers file that the action
+names gives them (`--answers`, ledare/pdk/answers.bzl): the planner's,
+the pool's programs', of those that the pool's planning reads, a column
+above the PDK's hottest, and the report's, of every one of the limits;
+each as the block takes those that the planning reads, as they change
+which temperatures the limits cover, never their reasons, which its test
+reads with the rest of what the block takes. Its
 test,
 `:<block>_<pdk>_electromigration`, is ledare/signoff/reading.py's
 `electromigration`, with report.py's verdict, which this program doesn't
@@ -46,10 +47,8 @@ from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2
 from ledare.layout.cell import from_library
 from ledare.layout.tech import Tech
-from ledare.pdk import check_estimates, estimate_part_pb2
+from ledare.pdk import descriptor_answers
 from ledare.pdk import pdk as pdk_lib
-from ledare.pdk.electromigration_estimates_listing import ESTIMATES
-from ledare.pdk.pool_estimates_listing import ESTIMATES as PLANNED
 from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.check import measure_target
 from ledare.signoff.electromigration.entering import Measured
@@ -57,8 +56,7 @@ from ledare.signoff.electromigration.simulation import (
     Limits,
     catalog,
     conditions_of,
-    estimate_overrides,
-    limits_of,
+    limited,
     prepared,
     simulated,
 )
@@ -67,28 +65,20 @@ from ledare.spec.conditions import Condition
 from ledare.spec.spec import Spec
 
 
-def limits(args: argparse.Namespace, pdk: pdk_lib.Pdk, checked: bool) -> Limits:
+def limits(args: argparse.Namespace, pdk: pdk_lib.Pdk) -> Limits:
     """`pdk`'s electromigration limits filled from Ledare's estimates of
-    them, each from its library (`check_estimates.load`): those that the
-    pool's planning reads (`PLANNED`), as the block takes them, and, where
-    `checked`, the check's figures alone, as the action measures against
-    every one of them, whatever the block takes, which its test reads."""
-    estimated = check_estimates.load(pdk, ESTIMATES, estimate_part_pb2.EstimatePart)
-    return limits_of(
-        pdk,
-        [estimate for estimate in estimated if estimate.name in PLANNED],
-        [estimate for estimate in estimated if estimate.name not in PLANNED]
-        if checked
-        else [],
-        args.declined_estimate,
-        estimate_overrides(args.estimate_override),
-    )
+    them, as the answers file that the command names keeps them
+    (ledare/pdk/descriptor_answers.py): of the planner, those that the
+    pool's planning reads, as the block takes them, and of the report,
+    the check's figures alone too, as the action measures against every
+    one of them, whatever the block takes, which its test reads."""
+    return limited(pdk, descriptor_answers.read(Path(args.answers)))
 
 
 def run_report(args: argparse.Namespace) -> bool:
     """The check's action: measures the layout and writes its report."""
     pdk = pdk_lib.load(args.pdk)
-    filled = limits(args, pdk, checked=True)
+    filled = limits(args, pdk)
     tech = Tech(filled.pdk)
     package = circuit_pb2.Package.FromString(Path(args.circuit).read_bytes())
     library = cell_pb2.Library.FromString(Path(args.cells).read_bytes())
@@ -139,7 +129,7 @@ def run_plan(args: argparse.Namespace) -> bool:
     if os.environ.get("LEDARE_WORKERS", "1") != "1":
         raise ValueError("electromigration planning must use one CPU")
     pdk = pdk_lib.load(args.pdk)
-    tech = Tech(limits(args, pdk, checked=False).pdk)
+    tech = Tech(limits(args, pdk).pdk)
     package = circuit_pb2.Package.FromString(Path(args.circuit).read_bytes())
     spec = block_spec.from_arguments(args, pdk, package)
     conditions: list[Condition] = []
@@ -204,15 +194,11 @@ def main(argv: Sequence[str]) -> int:
         command.add_argument(
             "--simulation-mismatch-results", action="append", default=[]
         )
-        # What the block takes of Ledare's estimates that the pool's
-        # planning reads, without why.
-        command.add_argument("--declined-estimate", action="append", default=[])
-        command.add_argument(
-            "--estimate-override",
-            action="append",
-            default=[],
-            help="<estimate>|<value>",
-        )
+        # The PDK's electromigration limits filled from Ledare's
+        # estimates, as the block takes those that the pool's planning
+        # reads: the pool's programs' answers file of the planner, the
+        # check's own of the report (ledare/pdk/answers.bzl).
+        command.add_argument("--answers", required=True)
     measuring.add_argument(
         "--child",
         action="append",

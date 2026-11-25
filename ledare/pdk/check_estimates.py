@@ -72,16 +72,31 @@ class Fill:
     """A figure that an estimate filled: the field of the catalogue whose
     answer it is (`hazard`), the figure by its key in that field's message,
     "core: pmos", or "" where it is the whole answer, and the figure's
-    field, "gate_body", "sizes", or "" likewise; and the estimate."""
+    field, "gate_body", "sizes", or "" likewise; and the estimate, of a
+    fill that `filled` made, or the fill's record as an answers file keeps
+    it (`recorded`, ledare/pdk/answers.py), of one read from a file, which
+    holds the estimate's words alone (`Fill.of`). Two fills made in one
+    process are the same by their estimates; one read from a file is the
+    same as another read so by its words, never as one made, whose words
+    are the same but whose estimate's figures it doesn't hold."""
 
     hazard: str
     figure: str
     field: str
-    estimate: Message
+    estimate: Message | None
+    recorded: estimated_figure_pb2.EstimatedFigure | None = None
+
+    @classmethod
+    def of(cls, record: estimated_figure_pb2.EstimatedFigure) -> Fill:
+        """The fill that `record`, as an answers file keeps it, says."""
+        return cls(record.hazard, record.figure, record.field, None, record)
 
     @property
     def name(self) -> str:
         """The estimate's name, "estimated_well_bias"."""
+        if self.estimate is None:
+            assert self.recorded is not None
+            return self.recorded.estimate
         return getattr(self.estimate, "name")
 
     @property
@@ -91,9 +106,16 @@ class Fill:
         answer."""
         return _place(self.figure, self.field)
 
-    def words(self, held: int) -> estimated_figure_pb2.EstimatedFigure:
-        """The fill as a report keeps it, with how many items the check held
-        to it."""
+    @property
+    def record(self) -> estimated_figure_pb2.EstimatedFigure:
+        """The fill in the words that a report keeps, holding nothing yet
+        (`held` 0), as an answers file keeps it: of a fill made, its
+        estimate's words, put in words only here, once `filled` has held
+        every estimate's figures, so that an estimate that it refuses is
+        refused for its figures before its words are read."""
+        if self.estimate is None:
+            assert self.recorded is not None
+            return self.recorded
         estimate = self.estimate
         firmness = getattr(estimate, "firmness")
         return estimated_figure_pb2.EstimatedFigure(
@@ -107,8 +129,18 @@ class Fill:
             basis=estimates.BASIS[getattr(estimate, "basis")],
             source=getattr(estimate, "source"),
             missing=getattr(estimate, "missing"),
-            held=held,
         )
+
+    def words(self, held: int) -> estimated_figure_pb2.EstimatedFigure:
+        """The fill as a report keeps it, with how many items the check held
+        to it."""
+        found = self.record
+        if found is self.recorded:
+            copy = estimated_figure_pb2.EstimatedFigure()
+            copy.CopyFrom(found)
+            found = copy
+        found.held = held
+        return found
 
 
 @dataclass(frozen=True)

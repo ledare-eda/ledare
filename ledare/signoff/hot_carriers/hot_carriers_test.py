@@ -23,7 +23,7 @@ from google.protobuf import text_format
 from ledare import units
 from ledare.circuit import circuit_pb2
 from ledare.layout.tech import Tech
-from ledare.pdk import check_estimates, pdk_pb2, signoff_pb2
+from ledare.pdk import answers_files, check_estimates, pdk_pb2, signoff_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
 from ledare.quantity.quantity import value_in
@@ -822,6 +822,8 @@ class MainTest(unittest.TestCase):
                     "--spec=ledare.signoff.electromigration.testing:LogicSpec",
                     f"--parameters-file={parameters}",
                     f"--requirements-file={requirements}",
+                    f"--pool-answers={answers_files.path('gf180mcuD', 'pool')}",
+                    f"--answers={answers_files.path('gf180mcuD', 'hot_carriers')}",
                     f"--report={out}",
                 ]
             )
