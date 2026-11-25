@@ -89,15 +89,16 @@ the ~270 sites that change a cell's lists moves first, against step 2's
 "Python's API as it is"). Then a cell as GDS (step 2): the crate `cell_gds`,
 beside `gds/`, which knows nothing of Ledare's cells, writes the file of a
 cell's `Library` message (`Cell.library`), which gds.py gives it through
-`_core`, as gdstk wrote it, to the byte; gds.py keeps what gdstk alone does, and
-gives it to the crate as GDS that gdstk wrote: the cells drawn elsewhere, read
-and written again as gdstk holds them (no block has one), and the union of a
-net's shapes on a layer where G13 added a relaxed strip, gdstk's boolean, until
-Rust has one. Then what `finish` runs (step 3), each check a crate of the
-package `finish/`, which only the directories below it in the proposal's order,
-the package's root and tests may depend on (its `users`), and which depends on
-none of them (`dependencies_test`), and its Python a call through the extension
-that takes exactly the types that the Python states, refusing any other with a
+`_core`, as gdstk wrote it, to the byte, but the union of a net's shapes on a
+layer where G13 added a relaxed strip, which the crate `outlines` makes ("A
+union of rectangles is written as a polygon of each region, ..."); gds.py keeps
+what gdstk alone does, and gives it to the crate as GDS that gdstk wrote: the
+cells drawn elsewhere, read and written again as gdstk holds them (no block has
+one). Then what `finish` runs (step 3), each check a crate of the package
+`finish/`, which only the directories below it in the proposal's order, the
+package's root and tests may depend on (its `users`), and which depends on none
+of them (`dependencies_test`), and its Python a call through the extension that
+takes exactly the types that the Python states, refusing any other with a
 TypeError that names its type, never a reading of it that the Python's would not
 have been, and that asks what the Python asked of a caller's own value, a
 collection's `in` or a callable's truth and call, by those operations, in the
@@ -531,21 +532,21 @@ sharding (changes the inventory rather than partitioning it).
 rectangles on named layers, each with the net it belongs to, in integer
 nanometers (`ledare/layout/cell.proto`); the drawing steps build cells with
 `ledare.layout.layout`, and the framework writes them to GDS (the crate
-`cell_gds`, with gdstk's boolean). Primitives (contacts, vias, transistor rows,
-taps) are drawn from rules in the PDK's descriptor. A parent is given the cells
-of the blocks that it places as data too, as their own layouts drew them ("A
-placed block's cell is the one that its own layout drew, ..."). Ledare used
-glayout (on gdsfactory 7.7) at first. Its transistors couldn't share diffusion,
-every device had its own tie ring and wires across its row, and its PDK rules
-disagree with the signoff decks (GF180MCU's top metal and MIM option); its
-routing joined ports named by strings, so mistakes only showed in DRC and LVS;
-and it pinned numpy 1.24 and KLayout 0.29, with 56 more packages. On the
-StrongARM on GF180MCU, the first layout drawn with rows decided in 0.75 ns
-post-layout where glayout's took 0.93 ns (0.82 ns now that its outputs cross on
-four tracks, to have the same parasitics). *Rejected:* gdsfactory 9 or kfactory
-(global PDK state, a fast-moving API, and layouts that are objects, not data);
-BAG3 (YAML, per-PDK plugins, heavy); Layout21 and Substrate (Rust, without a
-Python API for block code); staying with glayout and working around it.
+`cell_gds`). Primitives (contacts, vias, transistor rows, taps) are drawn from
+rules in the PDK's descriptor. A parent is given the cells of the blocks that it
+places as data too, as their own layouts drew them ("A placed block's cell is
+the one that its own layout drew, ..."). Ledare used glayout (on gdsfactory 7.7)
+at first. Its transistors couldn't share diffusion, every device had its own tie
+ring and wires across its row, and its PDK rules disagree with the signoff decks
+(GF180MCU's top metal and MIM option); its routing joined ports named by
+strings, so mistakes only showed in DRC and LVS; and it pinned numpy 1.24 and
+KLayout 0.29, with 56 more packages. On the StrongARM on GF180MCU, the first
+layout drawn with rows decided in 0.75 ns post-layout where glayout's took 0.93
+ns (0.82 ns now that its outputs cross on four tracks, to have the same
+parasitics). *Rejected:* gdsfactory 9 or kfactory (global PDK state, a
+fast-moving API, and layouts that are objects, not data); BAG3 (YAML, per-PDK
+plugins, heavy); Layout21 and Substrate (Rust, without a Python API for block
+code); staying with glayout and working around it.
 
 **A step that draws many things draws them as one transaction, on a copy of the
 layout, which the layout takes in one commit once the step succeeds, so that a
@@ -2167,6 +2168,41 @@ requirement of the PDK); rescaling the GDS for DRC (DRC would check a different
 file than the one that is used); writing the coordinate's low 32 bits, as gdstk
 did (a file of wrong geometry, which the gds crate's check and the tools
 accept).
+
+**A union of rectangles is written as a polygon of each region, in a canonical
+form of Ledare's, cut into pieces of 199 vertices at most, as gdstk cut one.**
+The shapes of a net on a layer where G13 added a relaxed strip are written as
+their union, so that a polygon deck sees the wider line as one conductor; the
+crate `outlines` makes it, which `cell_gds` alone links:
+
+- a region is what some rectangle of area covers; two rectangles that meet only
+  at a corner are two regions;
+- its polygon runs counterclockwise from its lowest vertex, the leftmost of
+  those, each corner once; a hole runs clockwise from its leftmost vertex, the
+  lowest of those, joined to what is left by a slit to the left, along that
+  vertex's line, to the nearest edge, holes taken from the left, and one that
+  touches the outline at that vertex joined there without a slit;
+- a polygon of more than 199 vertices is cut at the vertical line through the
+  middle of its vertices' distinct x's, the n/2-th of n from 0, or where they
+  are two, the horizontal line through its y's' middle; each side is the union
+  of its rectangles cut there, and each piece of more is cut again so. `write`'s
+  file has the pieces, as a GDS of the classic format holds a boundary of 200
+  points at most, which some foundries' tools still hold to; `gds.library` gives
+  each polygon whole, as gdstk held it;
+- a group's polygons in the order of their first points, by y, then x, where its
+  first shape stood.
+
+Its sweep in x and in y over a tree of the other axis's intervals costs a
+rectangle its own pieces of the outline, so a group of thousands writes in a
+moment; no walk of it recurses with its input's depth, as no walk of the cell
+hierarchy does. The bytes of gf180mcuD's layouts changed once, with this form;
+SKY130's have no relaxed strips. *Rejected:* gdstk's boolean (Clipper), whose
+polygons start at a vertex that its algorithm happens on, kept for
+byte-identical files (the Python and a C++ library in every layout's draw step,
+for a start vertex that no tool reads); writing a polygon of any size whole (a
+boundary past the classic format's 200 points, which a foundry's tool may refuse
+at tape-out); cutting a region into rectangles alone (many polygons where one
+conductor was the point).
 
 **GDS's records are framed, and its reals converted, by the gdsii crate, from
 crates.io, which only ledare/layout/gds's module `stream` names, so that another

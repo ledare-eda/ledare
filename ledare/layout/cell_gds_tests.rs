@@ -97,7 +97,7 @@ fn none() -> Result<Vec<u8>, String> {
 }
 
 fn written(library: &Library) -> gds::Library {
-    let bytes = write(library, &Pdk, none, |_| none()).expect("written");
+    let bytes = write(library, &Pdk, none, 199).expect("written");
     gds::read(&bytes).expect("a GDS")
 }
 
@@ -290,65 +290,41 @@ fn a_nets_relaxed_strips_are_one_union_where_its_first_shape_stood() {
             ..Default::default()
         },
     );
-    let mut asked = Vec::new();
-    let bytes = write(&library("relaxed", vec![cell]), &Pdk, none, |groups| {
-        asked.extend_from_slice(groups);
-        // Two polygons of the union, as gdstk might give a union.
-        let square = |x: i32| {
-            let p = |x, y| Point { x, y };
-            vec![p(x, 0), p(x + 1, 0), p(x + 1, 1), p(x, 1), p(x, 0)]
-        };
-        let union = gds::Library {
-            version: 600,
-            dates: DATES,
-            name: "library".to_owned(),
-            options: Vec::new(),
-            units: units(),
-            structures: vec![Structure {
-                name: "merged0".to_owned(),
-                dates: DATES,
-                class: None,
-                elements: [square(1), square(5)]
-                    .into_iter()
-                    .map(|points| {
-                        element(ElementKind::Boundary(Boundary {
-                            layer: 0,
-                            datatype: 0,
-                            points,
-                        }))
-                    })
-                    .collect(),
-            }],
-        };
-        Ok(union.write().expect("written"))
-    })
-    .expect("written");
-    assert_eq!(
-        asked,
-        [vec![
-            [0, 0, 280, 2000],
-            [280, 0, 310, 2000],
-            [-15, 500, 0, 1500]
-        ]]
-    );
-    let file = gds::read(&bytes).expect("a GDS");
-    let found: Vec<(u16, u16, i32)> = file.structures[0]
+    let file = written(&library("relaxed", vec![cell]));
+    let found: Vec<(u16, u16, Vec<Point>)> = file.structures[0]
         .elements
         .iter()
         .filter_map(|e| match &e.kind {
-            ElementKind::Boundary(b) => Some((b.layer, b.datatype, b.points[0].x)),
+            ElementKind::Boundary(b) => Some((b.layer, b.datatype, b.points.clone())),
             _ => None,
         })
         .collect();
+    let p = |x, y| Point { x, y };
+    let rectangle = |x0, y0, x1, y1| vec![p(x0, y0), p(x1, y0), p(x1, y1), p(x0, y1), p(x0, y0)];
     assert_eq!(
         found,
         [
-            (69, 20, 0),
-            (68, 20, 1),
-            (68, 20, 5),
-            (68, 20, 2000),
-            (64, 20, 0),
-            (69, 20, 0)
+            (69, 20, rectangle(0, 0, 10, 10)),
+            // a's m1, one polygon from its lowest vertex, the leftmost of
+            // those, counterclockwise, closed.
+            (
+                68,
+                20,
+                vec![
+                    p(0, 0),
+                    p(310, 0),
+                    p(310, 2000),
+                    p(0, 2000),
+                    p(0, 1500),
+                    p(-15, 1500),
+                    p(-15, 500),
+                    p(0, 500),
+                    p(0, 0)
+                ]
+            ),
+            (68, 20, rectangle(2000, 0, 2280, 2000)),
+            (64, 20, rectangle(0, 0, 5, 5)),
+            (69, 20, rectangle(0, 20, 10, 30)),
         ]
     );
 }
@@ -386,7 +362,7 @@ fn the_cells_drawn_elsewhere_come_first_as_given() {
         &library("top", vec![external, top]),
         &Pdk,
         || Ok(given.write().expect("written")),
-        |_| none(),
+        199,
     )
     .expect("written");
     let file = gds::read(&bytes).expect("a GDS");
@@ -399,7 +375,7 @@ fn refused(library: &Library) -> String {
         library,
         &Pdk,
         || Err("asked of the externals".to_owned()),
-        |_| none(),
+        199,
     ) {
         Err(Refusal::Raised(words) | Refusal::Value(words) | Refusal::Overflow(words)) => words,
         Ok(_) => panic!("written"),
@@ -569,4 +545,76 @@ fn a_coordinate_past_32_bits_is_refused() {
             vec![],
         )],
     ));
+}
+
+#[test]
+fn a_union_of_more_than_199_vertices_is_cut() {
+    // A comb of 60 teeth on a spine, of relaxed strips: 242 vertices.
+    let mut shapes = vec![shape("m1", rect(0, 0, 12_000, 280), "a", false)];
+    shapes.extend((0..60).map(|k| shape("m1", rect(200 * k, 280, 200 * k + 100, 1000), "a", true)));
+    let comb = || {
+        library(
+            "comb",
+            vec![geometry_cell(
+                "comb",
+                Geometry {
+                    shapes: shapes.clone(),
+                    ..Default::default()
+                },
+            )],
+        )
+    };
+    let sizes = |most: usize| -> Vec<usize> {
+        let bytes = write(&comb(), &Pdk, none, most).expect("written");
+        let file = gds::read(&bytes).expect("a GDS");
+        file.structures[0]
+            .elements
+            .iter()
+            .filter_map(|e| match &e.kind {
+                // Its points, the first not repeated.
+                ElementKind::Boundary(b) => Some(b.points.len() - 1),
+                _ => None,
+            })
+            .collect()
+    };
+    assert_eq!(sizes(0), [242]);
+    let cut = sizes(199);
+    assert!(cut.len() > 1 && cut.iter().all(|&n| n <= 199), "{cut:?}");
+}
+
+#[test]
+fn a_hierarchy_of_any_depth_on_a_small_stack() {
+    // 100,000 cells, each placing the next, written on a thread of a
+    // 128 KiB stack: each after the cells that it places.
+    let depth = 100_000;
+    let cells: Vec<Cell> = (0..depth)
+        .map(|k| {
+            let placements = if k + 1 < depth {
+                vec![placement("X1", &format!("c{}", k + 1), 0, 0, 0, false)]
+            } else {
+                Vec::new()
+            };
+            geometry_cell(
+                &format!("c{k}"),
+                Geometry {
+                    placements,
+                    ..Default::default()
+                },
+            )
+        })
+        .collect();
+    let library = library("c0", cells);
+    let names = std::thread::Builder::new()
+        .stack_size(128 * 1024)
+        .spawn(move || {
+            let file = written(&library);
+            let names: Vec<String> = file.structures.iter().map(|s| s.name.clone()).collect();
+            names
+        })
+        .expect("a thread")
+        .join()
+        .expect("no overflow");
+    assert_eq!(names.len(), depth);
+    assert_eq!(names[0], format!("c{}", depth - 1));
+    assert_eq!(names[depth - 1], "c0");
 }

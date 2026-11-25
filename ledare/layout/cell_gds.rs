@@ -1,17 +1,17 @@
 //! A layout's cells as a GDS file, from the cells' `Library` message
-//! (cell.proto), as ledare/layout/gds.py wrote them through gdstk, to the
-//! byte: the same records in the same order, each number as gdstk made it.
-//! It reads of each cell its name, its shapes (layer, net, rectangle and
-//! whether a relaxed strip), its placements and its pins, whether it is a
-//! subcell's, and of the PDK each layer's GDS layers ([`Rules`]).
+//! (cell.proto), as ledare/layout/gds.py wrote them through gdstk, the same
+//! records in the same order, each number as gdstk made it, but the unions
+//! of relaxed strips, whose polygons are the crate `outlines`', which
+//! cover what gdstk's covered, in a form of their own. It reads of each
+//! cell its name, its shapes (layer, net, rectangle and whether a relaxed
+//! strip), its placements and its pins, whether it is a subcell's, and of
+//! the PDK each layer's GDS layers ([`Rules`]).
 //!
-//! What gdstk alone does is the caller's, as bytes of a GDS that gdstk
-//! wrote: the cells drawn elsewhere (`external_gds`), which gdstk read and
-//! wrote again as it holds them, and the union of a net's shapes on a
-//! layer where G13 added a relaxed strip, gdstk's boolean. The cells drawn
-//! elsewhere are spliced in as gdstk wrote them, each record's bytes as
-//! they were, which reading and writing them again needn't keep (a
-//! property's NULs); the unions' boundaries are read from theirs.
+//! The cells drawn elsewhere (`external_gds`) are the caller's, as bytes of
+//! a GDS that gdstk wrote: gdstk read them and wrote them again as it
+//! holds them. They are spliced in as gdstk wrote them, each record's bytes
+//! as they were, which reading and writing them again needn't keep (a
+//! property's NULs).
 //!
 //! The file, as gdstk wrote it:
 //! - the library's header: GDS version 600, written at
@@ -25,7 +25,10 @@
 //!   in the order made: each shape a rectangle, from its lower left corner
 //!   counterclockwise, closed, but that the shapes of a net on a layer
 //!   that has a relaxed strip are their union, where the first of them
-//!   stood; each pin its rectangle on the layer's pin layer and its
+//!   stood, a polygon of each region that they cover (`outlines::union`),
+//!   one of more than the caller's most points cut into pieces
+//!   (`outlines::fractured`), as gdstk cut one of more than 199;
+//!   each pin its rectangle on the layer's pin layer and its
 //!   net's label at its centre, rounded down, on its label layer; each net
 //!   without a pin a label at its lowest-left shape on its lowest metal,
 //!   its centre snapped down to the grid, with GDS property 1, "net",
@@ -111,19 +114,14 @@ pub enum Refusal<E> {
     Overflow(String),
 }
 
-/// The union of a net's shapes on a layer, which the caller's gdstk makes:
-/// its rectangles, each its x0, y0, x1 and y1 in nm, in the cell's order.
-pub type Group = Vec<[i64; 4]>;
-
 /// The GDS file of `library`'s cells, as ledare/layout/gds.py wrote it.
 /// `externals` gives the bytes of a GDS that gdstk wrote of the cells
 /// drawn elsewhere, with the cells that they place, in the order to write
 /// them; it is asked once, where the library has such a cell, after the
 /// library's subcells are refused and before any of Ledare's cells is
-/// read. `merged` gives the bytes of a GDS that gdstk wrote of the unions,
-/// a structure of each group, in order, named `merged` and its index,
-/// holding its polygons; it is asked once, of every group, where there is
-/// one, after every cell is read.
+/// read. A union of more than `most` vertices is cut into pieces of at most
+/// `most` (`outlines::fractured`), as a GDS of the classic format holds;
+/// `most` 0 for none cut.
 ///
 /// # Errors
 ///
@@ -133,12 +131,12 @@ pub type Group = Vec<[i64; 4]>;
 /// its `make` read the cells, depth first from the top. And of what its
 /// callers never give: a placement of a cell that the library doesn't
 /// hold, or of a turn that isn't a quarter's, a cell of no body, bytes of
-/// no GDS or of other structures than asked.
+/// no GDS.
 pub fn write<R: Rules>(
     library: &Library,
     rules: &R,
     externals: impl FnOnce() -> Result<Vec<u8>, R::Error>,
-    merged: impl FnOnce(&[Group]) -> Result<Vec<u8>, R::Error>,
+    most: usize,
 ) -> Result<Vec<u8>, Refusal<R::Error>> {
     let cells: HashMap<&str, &Cell> = library.cells.iter().map(|c| (c.name.as_str(), c)).collect();
     // A subcell's cell is a cut of its placer's block, which its placer
@@ -185,39 +183,6 @@ pub fn write<R: Rules>(
         structures: made,
         ..
     } = writer;
-    let mut unions: Vec<Vec<Point>> = Vec::new();
-    let mut union_of: Vec<std::ops::Range<usize>> = Vec::new();
-    if !groups.is_empty() {
-        let rects: Vec<Group> = groups.iter().map(|g| g.rects.clone()).collect();
-        let bytes = merged(&rects).map_err(Refusal::Raised)?;
-        let found = read(&bytes, "the relaxed strips' unions")?;
-        if found.structures.len() != groups.len() {
-            return Err(Refusal::Value(format!(
-                "the relaxed strips' unions are {} structures, not {}",
-                found.structures.len(),
-                groups.len()
-            )));
-        }
-        for (index, structure) in found.structures.into_iter().enumerate() {
-            if structure.name != format!("merged{index}") {
-                return Err(Refusal::Value(format!(
-                    "the relaxed strips' union {index} is structure {}, not merged{index}",
-                    structure.name
-                )));
-            }
-            let start = unions.len();
-            for element in structure.elements {
-                let ElementKind::Boundary(boundary) = element.kind else {
-                    return Err(Refusal::Value(format!(
-                        "the relaxed strips' union {index} holds a {}, not only boundaries",
-                        element.kind.record_name()
-                    )));
-                };
-                unions.push(boundary.points);
-            }
-            union_of.push(start..unions.len());
-        }
-    }
     for cell in made {
         let mut elements = Vec::with_capacity(cell.elements.len());
         for out in cell.elements {
@@ -225,11 +190,23 @@ pub fn write<R: Rules>(
                 Out::Element(element) => elements.push(element),
                 Out::Union(index) => {
                     let (layer, datatype) = groups[index].layer;
-                    for points in &unions[union_of[index].clone()] {
+                    for outline in outlines::fractured(&groups[index].rects, most) {
+                        let first = outline[0];
+                        // Each coordinate a corner's of the union's
+                        // rectangles, each checked with its shape.
+                        let held = |nm: i64| coordinate(nm).expect("a shape's coordinate, checked");
+                        let points = outline
+                            .into_iter()
+                            .chain([first])
+                            .map(|(x, y)| Point {
+                                x: held(x),
+                                y: held(y),
+                            })
+                            .collect();
                         elements.push(element(ElementKind::Boundary(Boundary {
                             layer,
                             datatype,
-                            points: points.clone(),
+                            points,
                         })));
                     }
                 }
@@ -275,11 +252,6 @@ fn units() -> Units {
         user_units_per_database_unit: real(PRECISION / UNIT),
         metres_per_database_unit: real(PRECISION),
     }
-}
-
-/// `bytes` read as a GDS, which the caller's gdstk wrote of `what`.
-fn read<E>(bytes: &[u8], what: &str) -> Result<gds::Library, Refusal<E>> {
-    gds::read(bytes).map_err(|error| Refusal::Value(format!("{what}' GDS: {error}")))
 }
 
 /// An element without the records that gdstk writes of none of Ledare's.
@@ -350,10 +322,10 @@ fn middle(low: i64, high: i64) -> i64 {
     (i128::from(low) + i128::from(high)).div_euclid(2) as i64
 }
 
-/// A union of relaxed strips, made by the caller: its rectangles, and the
-/// GDS layer that the union is written on.
+/// A union of relaxed strips: its rectangles, each its x0, y0, x1 and y1
+/// in nm, in the cell's order, and the GDS layer that it is written on.
 struct Union {
-    rects: Group,
+    rects: Vec<[i64; 4]>,
     layer: (u16, u16),
 }
 
@@ -378,19 +350,102 @@ struct Writer<'a, R: Rules> {
     structures: Vec<Made>,
 }
 
+/// A cell being made, as gds.py's `make` held it while it made the cells
+/// that it places: its elements so far, and the placement that it is at,
+/// whose cell is being made where `entered`.
+struct Frame<'a> {
+    name: &'a str,
+    geometry: &'a cell_rust_proto::ledare::Geometry,
+    polygons: Vec<Out>,
+    labels: Vec<Element>,
+    references: Vec<Element>,
+    next: usize,
+    entered: bool,
+}
+
 impl<'a, R: Rules> Writer<'a, R> {
-    /// gds.py's `make`: `name`'s cell, after the cells that it places,
-    /// once; a cell drawn elsewhere is the caller's.
-    fn make(&mut self, name: &str) -> Result<(), Refusal<R::Error>> {
+    /// gds.py's `make`, of `top`: each cell after the cells that it places,
+    /// once, from the top, depth first, in the order placed; a cell drawn
+    /// elsewhere is the caller's. A stack of the cells being made, not a
+    /// call for each, so that a hierarchy of any depth is made, which
+    /// gds.py's recursion refused past Python's limit.
+    fn make(&mut self, top: &str) -> Result<(), Refusal<R::Error>> {
+        let mut stack: Vec<Frame<'a>> = Vec::new();
+        stack.extend(self.open(top)?);
+        while let Some(frame) = stack.last_mut() {
+            let geometry = frame.geometry;
+            let Some(placement) = geometry.placements.get(frame.next) else {
+                let Frame {
+                    name,
+                    mut polygons,
+                    labels,
+                    references,
+                    ..
+                } = stack.pop().expect("a cell being made");
+                polygons.extend(labels.into_iter().map(Out::Element));
+                polygons.extend(references.into_iter().map(Out::Element));
+                self.structures.push(Made {
+                    name: name.to_owned(),
+                    elements: polygons,
+                });
+                continue;
+            };
+            if !frame.entered {
+                frame.entered = true;
+                stack.extend(self.open(&placement.cell)?);
+                continue;
+            }
+            frame.entered = false;
+            frame.next += 1;
+            let name = frame.name;
+            if !matches!(placement.rotation, 0 | 90 | 180 | 270) {
+                return Err(Refusal::Value(format!(
+                    "rotation must be a multiple of 90, not {}",
+                    placement.rotation
+                )));
+            }
+            let transform = (placement.rotation != 0 || placement.mirror).then(|| Transform {
+                flags: if placement.mirror {
+                    Transform::REFLECTED
+                } else {
+                    0
+                },
+                magnification: None,
+                angle: (placement.rotation != 0).then(|| angle(placement.rotation)),
+            });
+            let mut reference = element(ElementKind::Reference(Reference {
+                structure: placement.cell.clone(),
+                transform,
+                origin: point(
+                    name,
+                    || format!("instance {} of {}", placement.name, placement.cell),
+                    placement.x,
+                    placement.y,
+                )?,
+                array: None,
+            }));
+            reference.properties.push(Property {
+                attribute: INSTANCE_NAME_PROPERTY,
+                value: placement.name.clone(),
+            });
+            frame.references.push(reference);
+        }
+        Ok(())
+    }
+
+    /// `name`'s cell begun: its shapes, pins and labels, as gds.py's `make`
+    /// wrote them before the cells that it places; none for a cell met
+    /// before, or drawn elsewhere.
+    fn open(&mut self, name: &str) -> Result<Option<Frame<'a>>, Refusal<R::Error>> {
         let Some(&cell) = self.cells.get(name) else {
             return Err(Refusal::Value(format!("the library holds no cell {name}")));
         };
         if !self.made.insert(cell.name.as_str()) {
-            return Ok(());
+            return Ok(None);
         }
         let geometry = match &cell.body {
             Some(cell::Body::Geometry(geometry)) => &**geometry,
-            Some(cell::Body::ExternalGds(_)) => return Ok(()),
+            Some(cell::Body::ExternalGds(_)) => return Ok(None),
             None => {
                 return Err(Refusal::Value(format!(
                     "cell {} has neither geometry nor a GDS",
@@ -477,48 +532,15 @@ impl<'a, R: Rules> Writer<'a, R> {
             });
             labels.push(label);
         }
-        let mut references: Vec<Element> = Vec::new();
-        for placement in &geometry.placements {
-            self.make(&placement.cell)?;
-            if !matches!(placement.rotation, 0 | 90 | 180 | 270) {
-                return Err(Refusal::Value(format!(
-                    "rotation must be a multiple of 90, not {}",
-                    placement.rotation
-                )));
-            }
-            let transform = (placement.rotation != 0 || placement.mirror).then(|| Transform {
-                flags: if placement.mirror {
-                    Transform::REFLECTED
-                } else {
-                    0
-                },
-                magnification: None,
-                angle: (placement.rotation != 0).then(|| angle(placement.rotation)),
-            });
-            let mut reference = element(ElementKind::Reference(Reference {
-                structure: placement.cell.clone(),
-                transform,
-                origin: point(
-                    name,
-                    || format!("instance {} of {}", placement.name, placement.cell),
-                    placement.x,
-                    placement.y,
-                )?,
-                array: None,
-            }));
-            reference.properties.push(Property {
-                attribute: INSTANCE_NAME_PROPERTY,
-                value: placement.name.clone(),
-            });
-            references.push(reference);
-        }
-        polygons.extend(labels.into_iter().map(Out::Element));
-        polygons.extend(references.into_iter().map(Out::Element));
-        self.structures.push(Made {
-            name: cell.name.clone(),
-            elements: polygons,
-        });
-        Ok(())
+        Ok(Some(Frame {
+            name,
+            geometry,
+            polygons,
+            labels,
+            references: Vec::new(),
+            next: 0,
+            entered: false,
+        }))
     }
 }
 
