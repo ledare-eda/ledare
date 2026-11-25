@@ -921,43 +921,42 @@ lengths are one, as are the end regions'.
 The resistors (passives.py) enclose a matched resistor's head contacts likewise,
 which costs the voltage divider no area, and widen a cut's pad to hold one at
 the figure where it is narrower, as sky130A's li over a 0.19 um licon slot is,
-which held its mcons 10 nm inside; and a row of resistors, or
-`Layout.resistors`, draws a matched resistor's terminal's Metal1 as wide as two
-first vias side by side, each within it by the figure, 1.02 um on gf180mcuD,
-wider than the 1 um strip (native.rs, `resistor_row`; passives.py,
-`matched_heads`), as the divider leaves each head by two vias for its
-electromigration limits, which 0.93 um held only at Metal1's own enclosure; at
-no area. What the rows' change cost each gf180mcuD layout, and the placements
-that two blocks state for it, are proposals/done/signoff.md's step 8c and
-blocks.md's entries of the preamplifier and the StrongARM. *Rejected:* every cut
-by the descriptor's own enclosures (decision 15: 8 of 25 layouts needed a
-picture edit, for every device's cuts, where only matched ones' resistance
-varying is mismatch); on sky130A, a matched strap's mcons on a pad past the
-diffusion's end, where its li could be wide, the strap narrow over the diffusion
-(a new drawing, whose pads would meet their neighbours' as the straps do, and
-which moves the mcons from the contacts that they serve); every region of a
-matched row at the matched length (above: the double tail's 26.9 %, for regions
-whose straps are unmatched); on sky130A, each matched region at least as long as
-its strap, which keeps the li off the gates (measured: the current mirror's
-layouts 10.1 % to 13.2 % larger than on main, the fast OTA's 14.5 % and the
-StrongARM's 18.0 %, 209.4 um², over its 193.75 um² ceiling, where letting the li
-reach over them cost those 2.6 % at most, and the four tracks' threshold scan,
-which the li over its gates was suspected of, failed so too); a matched strap
-drawn as wide as its first via's pad (more Metal1 along every strap, where the
-room is needed beside the via alone, and the pad encloses a via past the strap's
-ends, which a wider strap doesn't); one via per matched resistor's head (its
-electromigration limits need two) and wider strips (another resistance, which
-the divider's sweep chose); a rail as tall only where a via that the routing
-joins to a matched device lands on it (the rows don't know where the routing
-lands, and the rails that a matched net's routing doesn't land on cost a grid
-step or two of height, which a tap's `rail_width` can't lower past the pad);
-sources and drains alone, sparing the heads (cheaper, but CO.6iii holds every
-contact; verification.md's entry gives its figures); the gate terminal's strap
-as wide as a matched head's pad (tried for the StrongARM's notch: the notch was
-another pad's); each head at a height of its own (heads of one row stand on one
-line, which the row's routing and its neighbours' heads read); the head's
-contacts inset so that its pad stays over the poly (fewer contacts for nothing
-that the spacing check doesn't keep).
+which held its mcons 10 nm inside; and a row of resistors draws a matched
+resistor's terminal's Metal1 as wide as two first vias side by side, each within
+it by the figure, 1.02 um on gf180mcuD, wider than the 1 um strip (native.rs,
+`resistor_row`; passives.py, `matched_heads`), as the divider leaves each head
+by two vias for its electromigration limits, which 0.93 um held only at Metal1's
+own enclosure; at no area. What the rows' change cost each gf180mcuD layout, and
+the placements that two blocks state for it, are proposals/done/signoff.md's
+step 8c and blocks.md's entries of the preamplifier and the StrongARM.
+*Rejected:* every cut by the descriptor's own enclosures (decision 15: 8 of 25
+layouts needed a picture edit, for every device's cuts, where only matched ones'
+resistance varying is mismatch); on sky130A, a matched strap's mcons on a pad
+past the diffusion's end, where its li could be wide, the strap narrow over the
+diffusion (a new drawing, whose pads would meet their neighbours' as the straps
+do, and which moves the mcons from the contacts that they serve); every region
+of a matched row at the matched length (above: the double tail's 26.9 %, for
+regions whose straps are unmatched); on sky130A, each matched region at least as
+long as its strap, which keeps the li off the gates (measured: the current
+mirror's layouts 10.1 % to 13.2 % larger than on main, the fast OTA's 14.5 % and
+the StrongARM's 18.0 %, 209.4 um², over its 193.75 um² ceiling, where letting
+the li reach over them cost those 2.6 % at most, and the four tracks' threshold
+scan, which the li over its gates was suspected of, failed so too); a matched
+strap drawn as wide as its first via's pad (more Metal1 along every strap, where
+the room is needed beside the via alone, and the pad encloses a via past the
+strap's ends, which a wider strap doesn't); one via per matched resistor's head
+(its electromigration limits need two) and wider strips (another resistance,
+which the divider's sweep chose); a rail as tall only where a via that the
+routing joins to a matched device lands on it (the rows don't know where the
+routing lands, and the rails that a matched net's routing doesn't land on cost a
+grid step or two of height, which a tap's `rail_width` can't lower past the
+pad); sources and drains alone, sparing the heads (cheaper, but CO.6iii holds
+every contact; verification.md's entry gives its figures); the gate terminal's
+strap as wide as a matched head's pad (tried for the StrongARM's notch: the
+notch was another pad's); each head at a height of its own (heads of one row
+stand on one line, which the row's routing and its neighbours' heads read); the
+head's contacts inset so that its pad stays over the poly (fewer contacts for
+nothing that the spacing check doesn't keep).
 
 **A row's taps hold it within its devices' tap distance by the module that the
 sign-off check holds a finished cell to: each point of its diffusion to the
@@ -1213,9 +1212,9 @@ What stays Python's:
 - `NativeRows`, Python's values read from `Placed`, which the lowering, the
   checks and the tests read and replace;
 - inputs.py's wrappers of `rows_inputs`: `place` and `check_pairs`, and
-  `least_rows`, `with_least_rows` and `matched`, which `Layout.state`,
-  `Snapshot.state` and `Layout._matched` call for the rules that the statements
-  keep and the resistors that `Layout.resistors` draws directly.
+  `least_rows`, `with_least_rows` and `matched`, which `Layout.state` and
+  `Snapshot.state` call for the rules that the statements keep, and sign-off's
+  tests for the devices enclosed as matched.
 
 These were the rows engine's stages, whose routing was a library beside them, so
 deleting it left placement, and what it draws, as it was: every block's golden

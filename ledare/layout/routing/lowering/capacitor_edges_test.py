@@ -3,9 +3,9 @@
 `finish`'s and the lowering's checks are held on a capacitor placed as a row
 of its own, its declaration given as data (`_placed`, the drawing step's
 `Layout.place_declarations`), each case's shapes at offsets from the placed
-top plate's lower left corner, as they stood from the origin where the
-capacitor was drawn by `Layout.capacitor`, and each plate checked whatever
-the turn that the row gives it."""
+top plate's lower left corner, as they stood from the origin where
+`Layout`'s own `capacitor`, since deleted, drew it, and each plate checked
+whatever the turn that the row gives it."""
 
 from __future__ import annotations
 
@@ -61,7 +61,7 @@ def _placed(
     bottom plate reaching past its top plates on the right, turned
     `turned`, its terminals pinned; and its first top plate's lower left
     corner, from which each case's shapes stand as they stood from the
-    origin where `Layout.capacitor` drew it."""
+    origin where `Layout`'s own `capacitor`, since deleted, drew it."""
     process = pdks.load(pdk)
     block = _block(process, multiplier).build(
         "capacitor_edges", [inout(n) for n in ("top", "bottom", "wire")]

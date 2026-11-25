@@ -10,7 +10,8 @@ which the lowering fills (realization.rs's `joined_gaps`) and `Layout.finish`
 finds where nothing fills them (`connectivity.notches`). The resistor is a
 row of the rows' own placement, its declaration given as data
 (`Layout.place_declarations`), and what the specimen draws stands about its
-head as it stood about the head that `Layout.resistors` drew."""
+head as it stood about the head that `Layout`'s own `resistors`, since
+deleted, drew."""
 
 from __future__ import annotations
 

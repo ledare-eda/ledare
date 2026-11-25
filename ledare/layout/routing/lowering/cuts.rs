@@ -60,8 +60,8 @@ pub fn matched_vias(
 ) -> Result<Matched, Error> {
     let native = request.placed.native_rows.as_ref();
     // The pins of a matched device's metal: the native rows' that they mark
-    // so, and the heads of the matched resistors that `Layout.resistors`
-    // drew.
+    // so, and those of the request's matched terminals, which only
+    // `Layout`'s own `resistors`, since deleted, gave.
     let heads = &request.placed.matched_terminals;
     let drawn: BTreeSet<&str> = pins
         .iter()

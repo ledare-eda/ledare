@@ -1217,7 +1217,7 @@ fn check_mirrored(
     Ok(())
 }
 
-/// A row's capacitor as `Layout.capacitor` draws one, turned where the row
+/// A row's capacitor as `passives.capacitor` draws one, turned where the row
 /// turns it, counterclockwise about its origin, the side of its bottom
 /// plate's cuts with it, its top plates' bottom then at y = 0 as they are
 /// unturned, centred on the axis by its top plates, and its bottom plate's

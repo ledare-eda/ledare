@@ -3439,22 +3439,23 @@ dropping `voltage_divider_units2_2` (no target would take the even side of the
 turning); keeping the authored construction the default ("A block's default
 layout is a routing picture wherever pictures can draw it, ..."); replacing it
 with the picture (no block would show a procedural layout's routing on passive
-terminals); its units drawn by `Layout.resistors`, at the origin, as it first
-drew them (a passive drawn directly, which a procedural layout can't draw; on
-the row the cells keep their areas, centred on the axis, and on SKY130 the
-terminals are the row's, as large as a via's pad, a drawing change that the user
-accepted, decision 11 of proposals/done/procedural_layouts.md); a path around
-the row for even chains, which would need an order and a detour where turning
-the units differently needs neither; the research program's restriction to odd
-chains; a notation that names no unit, labels by net (`vin.t`) and an annotation
-that straps neighbouring resistors' terminals on one net (`↔`), as !215 built
-(it worked unlike the rest of the notation, the picture showing neither the
-units nor which joints were strapped, which the schematic's nets decided; here
-the `m3` pins still took four pictures, one for each pair of the legs' parities,
-as `out`'s column rises from its joint, whose line the bottom leg's parity
-decides); layout cases with DRC and LVS checks of the block's own, which a
-declared variant with the spec replaces ("A block is its schematic, bench and
-spec, and its layout once drawn").
+terminals); its units drawn by `Layout`'s own `resistors`, since deleted, at the
+origin, as it first drew them (a passive drawn directly, which a procedural
+layout can't draw; on the row the cells keep their areas, centred on the axis,
+and on SKY130 the terminals are the row's, as large as a via's pad, a drawing
+change that the user accepted, decision 11 of
+proposals/done/procedural_layouts.md); a path around the row for even chains,
+which would need an order and a detour where turning the units differently needs
+neither; the research program's restriction to odd chains; a notation that names
+no unit, labels by net (`vin.t`) and an annotation that straps neighbouring
+resistors' terminals on one net (`↔`), as !215 built (it worked unlike the rest
+of the notation, the picture showing neither the units nor which joints were
+strapped, which the schematic's nets decided; here the `m3` pins still took four
+pictures, one for each pair of the legs' parities, as `out`'s column rises from
+its joint, whose line the bottom leg's parity decides); layout cases with DRC
+and LVS checks of the block's own, which a declared variant with the spec
+replaces ("A block is its schematic, bench and spec, and its layout once
+drawn").
 
 **The divider's pins are m3, at the cell's edges, which a parent reaches from
 outside the cell; its procedural layout draws the same.** A parent must be able

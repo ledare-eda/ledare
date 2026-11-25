@@ -1,8 +1,8 @@
 # Proposal: the layout and its checks in Rust
 
-Status: proposed on 2026-11-24; step 0b and the first MRs of steps 2 and 3
-built. It plans four things together: the port to Rust of the Python that draws
-a block's layout, the port of the rest of `ledare/layout` and of
+Status: proposed on 2026-11-24; steps 0b and 1 built, and the first MRs of steps
+2 and 3. It plans four things together: the port to Rust of the Python that
+draws a block's layout, the port of the rest of `ledare/layout` and of
 `ledare/signoff`, a directory structure for `ledare/layout`, which each piece
 moves into as it is ported, and a view of a GDS file, which is wanted soon and
 goes first. The GDS library, the view and Part A, the drawing, are planned step
@@ -501,23 +501,23 @@ These depend on no other step, start at once, and run beside Part A.
      One MR per package of fixtures.
    - **The deletion.** `LayoutGenerator`, `layout_py_srcs` and the build's path
      for a layout in Python, then `Layout`'s own drawing API (`route`, `wire`,
-     `via`, `capacitor`, `resistors`, `abut`, `substrate_tap`) with the tests of
-     it, and the decisions that say a layout may be Python
+     `via`, `capacitor`, `resistors`, `substrate_tap`) with the tests of it, and
+     the decisions that say a layout may be Python
      ([Decisions to revise](#decisions-to-revise)). Its first part is done:
      `LayoutGenerator`, the `@layout` decorator, `layout_py`, `layout_py_srcs`
      and `layout_deps` and the build's path for a layout in Python are deleted,
      with the tests of that path, and the decisions revised. Its second part is
      done too: `via`, `route`, `wire`, `column`, `substrate_tap`,
      `capacitor_unit` and `diode` are deleted with the tests of them, the
-     properties that those held of what stays tested on what stays. What remains
-     draws for tests alone: `resistors`, `capacitor` and `Devices`' `orient`,
-     `move` and `terminal` for fill_exclusion_test's mirrored capacitor, until
-     step 3's crate; and `add` and `pin`, which only layout_test and one
-     subcells_test case still draw with, for an MR that writes those tests'
-     shapes into their cells. `abut` stays, which the drawing step calls.
+     properties that those held of what stays tested on what stays. Its third
+     part closes it: `resistors`, `capacitor` and `Devices` are deleted,
+     fill_exclusion_test's mirrored capacitor now the crate `fill_exclusion`'s
+     Rust tests, on the shapes that `capacitor` drew. `abut` stays, which the
+     drawing step calls, and `add` and `pin`, which only layout_test's tests of
+     them call, as !1187 left them.
 
    Done when no layout is a Python generator and the port's size is a measured
-   list of files and functions.
+   list of files and functions. Done.
 
 2. **The cell model,** in `model/`: `Cell`, `Shape`, `Pin`, the library's
    reading and flattening, children's cells, and GDS writing, behind the

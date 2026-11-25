@@ -14844,7 +14844,7 @@ rules {
   parts {
     intent { answer: "Has: groups" }
     technique {
-      answer: "Has: unit strips of one width, in rows of resistors in the order that a block states (`Layout.resistors`, native `resistors(...)`)"
+      answer: "Has: unit strips of one width, in rows of resistors in the order that a block states (native `resistors(...)`)"
     }
     check {
       answer: "Has: the matching test, which measures a group of resistors by its strips"

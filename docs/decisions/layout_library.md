@@ -1043,19 +1043,19 @@ on its flattened shapes).
 reference swaps a turned MIM capacitor's width and length, as Magic reads them,
 LVS compares the MIM capacitors' sizes itself, and the extraction that
 post-layout simulation reads gives each its own back.** Magic extracts a MIM
-capacitor's width as its extent along x, so a capacitor turned a quarter, by
-`Devices.orient` or a row's `turned`, extracts with its width and its length
-swapped; its area and perimeter, and so its capacitance, are the same, but a
-model may read the two apart, as sky130A's MIM model's series resistance reads
-its length over its width. Magic reads a resistor's width and length along its
-strip, whatever its turn: every class of both PDKs, turned a quarter and a half,
-extracts at its own and matches LVS's properties (turned_passives_test.py). The
-layout records the devices that it turns a quarter in its own frame, each by its
-name, its angle and its mirror, and of a capacitor the top plates of its units
-that it turns, in the cell (`Cell.turned`, cell.proto's `Geometry.turned`),
-which its fingerprint holds, resistors too, for the subcells that compose the
-record (proposals/done/stick_hierarchy.md): a subcell's own drawing records each
-MIM capacitor and resistor that it draws, whatever its turn, which the flatten
+capacitor's width as its extent along x, so a capacitor turned a quarter, by a
+row's `turned`, extracts with its width and its length swapped; its area and
+perimeter, and so its capacitance, are the same, but a model may read the two
+apart, as sky130A's MIM model's series resistance reads its length over its
+width. Magic reads a resistor's width and length along its strip, whatever its
+turn: every class of both PDKs, turned a quarter and a half, extracts at its own
+and matches LVS's properties (turned_passives_test.py). The layout records the
+devices that it turns a quarter in its own frame, each by its name, its angle
+and its mirror, and of a capacitor the top plates of its units that it turns, in
+the cell (`Cell.turned`, cell.proto's `Geometry.turned`), which its fingerprint
+holds, resistors too, for the subcells that compose the record
+(proposals/done/stick_hierarchy.md): a subcell's own drawing records each MIM
+capacitor and resistor that it draws, whatever its turn, which the flatten
 composes with the subcell's placement, so that the block's cell records those
 that stand turned a quarter in it ("A layout flattens each subcell of its stick
 diagram as `finish`'s last step, ..."). A capacitor that isn't square whose
@@ -1113,23 +1113,24 @@ Python's floor division and modulo of a turn's degrees, so a turn of -90 is 270,
 and a turn of 45 is none.
 
 *Rejected:* refusing a quarter turn of a capacitor that isn't square, as
-`Devices.orient` did (a row of capacitors turned a quarter, and a cell holding
-one turned, are drawings that blocks ask for); trusting netgen's verdict (it
-compares no MIM capacitor's size: it matched `capped`, in
-ledare/tests/stick_block_test, whose child's capacitor the flat extraction read
-8 by 5 against the schematic's 5 by 8); swapping the schematic's capacitor for
-simulation too (pre-layout simulation would then simulate another capacitor than
-the schematic states); keeping the swap in the flat extraction (sky130A's series
-resistance would read another capacitor); recording only `Layout`'s own turns (a
-cell read back from its library, as the sweep and the checks read it, would lose
-them); finding a turned capacitor in the flat extraction by its nets and the
-size that Magic read (a turned 5 by 8 capacitor and an upright 8 by 5 one on the
-same nets both read 8 by 5, and both would be swapped); pairing the cards on the
-same nodes with their devices by their order (Magic orders neither by the other,
-so a turned 5 by 8 capacitor and an upright 6 by 9 one could take each other's
-plates); comparing a subcircuit's sizes as a whole (two capacitors on other nets
-that exchange their sizes would match); refusing a square capacitor's units
-turned unalike (they extract alike, and a square array may turn some).
+`Layout`'s own `Devices.orient`, since deleted, did (a row of capacitors turned
+a quarter, and a cell holding one turned, are drawings that blocks ask for);
+trusting netgen's verdict (it compares no MIM capacitor's size: it matched
+`capped`, in ledare/tests/stick_block_test, whose child's capacitor the flat
+extraction read 8 by 5 against the schematic's 5 by 8); swapping the schematic's
+capacitor for simulation too (pre-layout simulation would then simulate another
+capacitor than the schematic states); keeping the swap in the flat extraction
+(sky130A's series resistance would read another capacitor); recording only
+`Layout`'s own turns (a cell read back from its library, as the sweep and the
+checks read it, would lose them); finding a turned capacitor in the flat
+extraction by its nets and the size that Magic read (a turned 5 by 8 capacitor
+and an upright 8 by 5 one on the same nets both read 8 by 5, and both would be
+swapped); pairing the cards on the same nodes with their devices by their order
+(Magic orders neither by the other, so a turned 5 by 8 capacitor and an upright
+6 by 9 one could take each other's plates); comparing a subcircuit's sizes as a
+whole (two capacitors on other nets that exchange their sizes would match);
+refusing a square capacitor's units turned unalike (they extract alike, and a
+square array may turn some).
 
 MIM capacitors are drawn with their width along x. The bottom plate's cuts are
 beside the top plate, on the left or right, and both terminals are on the metal
@@ -1208,17 +1209,6 @@ block, a smaller one can be part of an empty 20 µm square); splitting the NDMY
 of a capacitor larger than DE.3 allows (more code for capacitors of 30 pF and
 more, which no block has).
 
-**Layout places resistors and capacitors like blocks.** `Layout.resistors` and
-`Layout.capacitor` return the devices drawn at the origin, as `Devices` that a
-test moves and turns, as it does instances of blocks, and their shapes join the
-cell when it is finished. Each counts as drawn as many times as its multiplier,
-which `finish` checks. No block draws so: a block draws its passives in its
-diagram's or its script's rows, and these are kept for fill_exclusion_test's
-mirrored capacitor alone, a turn and a mirror that no row states, until step 3
-of proposals/layout_in_rust.md ports the fill's exclusion to Rust. *Rejected:* a
-position as an argument (the generator couldn't place a device by its size,
-which it only knows once drawn).
-
 **Blocks with passives put their pins on columns over the cell's height.** A
 diagram's pin column reaches from the cell's bottom edge to its top,
 `column(net, to = ["top", "bottom"], pin = True)`, as the passives fixture's
@@ -1261,15 +1251,15 @@ capacitors whose area is fill-sensitive, with why; `finish` draws the PDK's fill
 exclusions over their bounding box as drawn, and holds them, with the diffusion
 fill's over every MIM's bottom plate, to those places alone (G16).**
 `layout.exclude_fill(*members, why=...)` names devices of the schematic, each
-with every device that the same `resistors` call or passive row draws; the area
-is the members' bounding box, one a statement, so that members near each other,
-whose exclusions GF180MCU's DE.4 would merge, are stated together. A block that
-a parent places is filled on its own and states its own areas ("A block carries
-its own fill, ..."); a parent names blocks only to merge their areas where the
-PDK asks areas nearer each other than its exclusion's space to merge (DE.4's 20
-µm), as the DAC comparator's arrays on gf180mcuD: the statement draws the
-bounding box of each cluster of their areas, an area or a cluster joining
-another where its box stands nearer the other's than the space, transitively
+with every device that the same passive row draws; the area is the members'
+bounding box, one a statement, so that members near each other, whose exclusions
+GF180MCU's DE.4 would merge, are stated together. A block that a parent places
+is filled on its own and states its own areas ("A block carries its own fill,
+..."); a parent names blocks only to merge their areas where the PDK asks areas
+nearer each other than its exclusion's space to merge (DE.4's 20 µm), as the DAC
+comparator's arrays on gf180mcuD: the statement draws the bounding box of each
+cluster of their areas, an area or a cluster joining another where its box
+stands nearer the other's than the space, transitively
 (`fill_exclusion.bridges`), as two boxes, or a box and an area, so near would
 break the rule between them, over the gaps between them and the strips between
 their areas and their edges, no wider than their fill's least ring, where their

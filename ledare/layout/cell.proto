@@ -147,8 +147,8 @@ message Geometry {
   // Edges are the cell's own, before a parent turns it.
   repeated Port.Edge abutting = 21;
   // The devices of the cell's module whose drawing the cell turns a
-  // quarter, each once, in the cell's own frame (`Devices.orient`, a
-  // passive row's `turned`): a MIM capacitor or a resistor, by its name,
+  // quarter, each once, in the cell's own frame (a passive row's
+  // `turned`): a MIM capacitor or a resistor, by its name,
   // with its drawing's turn and mirror. A subcell's own drawing's cell
   // records each that it draws, whatever its turn, which the flatten
   // composes with its placement (layout/subcells.py). Magic reads a MIM capacitor's

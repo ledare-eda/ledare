@@ -410,7 +410,11 @@ def request_of(
             extent=snapshot.extent,
             abutting=frozenset(snapshot.abutting),
             pin_positions=MappingProxyType(dict(snapshot.pin_positions)),
-            matched_terminals=frozenset(snapshot.matched_terminals),
+            # Only `Layout.resistors`, since deleted, drew matched terminals
+            # of its own; the native rows carry theirs (`native_rows`), and
+            # the request's field is left for the lowering's change that
+            # removes it.
+            matched_terminals=frozenset(),
             frozen=snapshot.frozen,
             native_rows=None
             if snapshot.native_rows is None

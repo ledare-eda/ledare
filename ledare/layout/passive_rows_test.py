@@ -1,6 +1,5 @@
 """What the layout makes of rows of passives (`Layout.place_rows`), with no
-routing: a resistor's or a capacitor's row draws its device once, the
-schematic's pairs of them are mirrored, a mirrored pair of resistors is
+routing: the schematic's pairs of them are mirrored, a mirrored pair of resistors is
 turned by the nets at its ends, a capacitor's row moves with the rows
 placed again, and `clear` keeps rows of transistors clear, not of passives.
 On blocks of the test's own, as the pictures' terminals_test and
@@ -9,9 +8,10 @@ capacitor_terminals_test held them (stick_blocks.md, 7e5).
 The rows are stick diagrams of rows alone (testdata/passive_rows_*.stk),
 placed as the drawing step places them (`case_drawing.rows`), whose
 refusals are the rows' placement's, at the diagram's lines. A resistor
-turned over (`flipped`) and a passive drawn by `Layout.resistors` or
-`Layout.capacitor` beside a row of it are `Layout`'s own Python API, which a
-diagram can't write, and their tests go with that API."""
+turned over (`flipped`) is `Layout`'s own Python API, which a diagram can't
+write, and its tests go with that API. That a passive is drawn in one row
+is the rows' placement's rule (rows/resistor_rows_test.py,
+rows/capacitor_rows_test.py)."""
 
 from __future__ import annotations
 
@@ -24,7 +24,6 @@ from ledare.layout.layout import (
     Layout,
     LayoutError,
     NativeRows,
-    capacitors,
     clear,
     resistors,
 )
@@ -76,16 +75,6 @@ def _pair(pdk: pdks.Pdk, *, paired: bool = True) -> Block:
 
 def _pair_rows(layout: Layout) -> NativeRows:
     return case_drawing.rows(layout, "passive_rows_pair.stk")
-
-
-def _chain(pdk: pdks.Pdk) -> Block:
-    """Four unit resistors 2 um long in a chain from vin to vss."""
-    unit = pdk.resistor_class("poly_high").resistor(l=units.um(2))
-    nets = ["vin", "top1", "out", "bottom1", "vss"]
-    netlist = Netlist()
-    for k, (a, b) in enumerate(zip(nets, nets[1:], strict=False)):
-        netlist.add(f"R{k}", unit, a=a, b=b, body="vss")
-    return netlist.build("resistor_chain", [inp("vin"), out("out"), ground("vss")])
 
 
 def _written_round(pdk: pdks.Pdk) -> Block:
@@ -172,17 +161,6 @@ class ResistorRowsTest(unittest.TestCase):
         ):
             layout.place_rows(resistors("R1 | R2", name="loads", flipped=("R2",)))
 
-    def test_a_resistor_is_drawn_once(self) -> None:
-        pdk = pdks.load("gf180mcuD")
-        layout = Layout(_chain(pdk), pdk)
-        layout.resistors("R1")
-        with self.assertRaisesRegex(LayoutError, "R1 is drawn more than once"):
-            layout.place_rows(resistors("R0 R1 R2 R3", name="chain"))
-        layout = Layout(_chain(pdk), pdk)
-        layout.place_rows(resistors("R0 R1 R2 R3", name="chain"))
-        with self.assertRaisesRegex(LayoutError, "R1 is drawn more than once"):
-            layout.resistors("R1")
-
     def test_the_schematics_pairs_are_mirrored(self) -> None:
         # Whether or not another row has an axis: a row of resistors names
         # each once, so one without an axis mirrors no pair.
@@ -224,18 +202,6 @@ class ResistorRowsTest(unittest.TestCase):
 
 
 class CapacitorRowsTest(unittest.TestCase):
-    def test_a_capacitor_is_drawn_once(self) -> None:
-        pdk = pdks.load("gf180mcuD")
-        layout = Layout(capacitor_case.over(pdk), pdk)
-        layout.capacitor("CC")
-        with self.assertRaisesRegex(LayoutError, "CC is drawn more than once"):
-            layout.place_rows(capacitors("CC", name="cc", contacts="left"))
-        layout = Layout(capacitor_case.over(pdk), pdk)
-        layout.place_rows(capacitors("CC", name="cc", contacts="left"))
-        self.assertEqual(layout.drawn, {"CC": 1})
-        with self.assertRaisesRegex(LayoutError, "CC is drawn more than once"):
-            layout.capacitor("CC")
-
     def test_a_capacitor_row_moves_with_the_rows_placed_again(self) -> None:
         # Where a lowering widens a gap, the rows are placed again, the
         # capacitor's row with them: its shapes, terminals and bound move
