@@ -41,10 +41,12 @@ step 1's to measure.
 07. The drawing program runs the lowering's program as a process, as Python
     does. Which of the two it does matters little; running it is the smaller
     change, as the lowering stays the program that its decision says it is.
-08. Sign-off's figures are not held to the Python's last bits. A Rust solver
-    doesn't reproduce SciPy's, and reproducing it isn't feasible; a difference
-    of floating-point rounding is accepted, though it leaves the port of those
-    checks less than proven exact ([The method](#the-method), "The gates").
+08. Sign-off's figures are not held to the Python's last bits. The sparse solver
+    is a crate's, not one that Ledare writes (the repo owner's choice of
+    2026-11-25), and doesn't reproduce SciPy's, which isn't feasible; a
+    difference of floating-point rounding is accepted, though it leaves the port
+    of those checks less than proven exact ([The method](#the-method), "The
+    gates").
 09. The render stays as it is: KLayout's view, driven by its Python module,
     which writes the PNG that agents read. It is a tool run by hand, not
     production code (1), its drawing is all KLayout's, and it gives KLayout's
@@ -625,9 +627,9 @@ program that reads the cells and writes the report that its Python wrote.
 16. **The checks that read simulations**: the electromigration test and those
     that follow it, symmetry, the voltages, and matching's wiring. They wait for
     a way to declare and read simulations from Rust, which is the runner's crate
-    in `ledare/spec`, and for a sparse solver in Rust, whose figures are held
-    within a tolerance (Decided 8; [Open questions](#open-questions), 2). Which
-    checks are in 15 and which in 16 is settled when Part C is detailed.
+    in `ledare/spec`, and for a sparse solver from a crate, whose figures are
+    held within a tolerance (Decided 8; [Open questions](#open-questions), 2).
+    Which checks are in 15 and which in 16 is settled when Part C is detailed.
 
 ### Part D: closing
 
@@ -699,14 +701,15 @@ render stays (Decided 9).
    its MR, !1150.
 
 2. **Sign-off's tolerance and its solver** (Decided 8). Which sparse solver from
-   crates.io, and how near its figures must be to the Python's for the port of a
-   check to be accepted. The repo owner sets no figure: the agent that ports a
-   check chooses the tolerance that makes sense for it, from the differences
-   that it measures between the two on every block, and its MR states the
-   tolerance, the largest difference found and why that is rounding and no
-   change of the method. A finding that changes, a wire that passes where it
-   failed or the reverse, is never within tolerance, however small the figure's
-   move.
+   crates.io, chosen by trial as the GDS crate was (Open question 1), on the
+   electromigration mesh's matrices; Ledare writes none of its own. And how near
+   its figures must be to the Python's for the port of a check to be accepted.
+   The repo owner sets no figure: the agent that ports a check chooses the
+   tolerance that makes sense for it, from the differences that it measures
+   between the two on every block, and its MR states the tolerance, the largest
+   difference found and why that is rounding and no change of the method. A
+   finding that changes, a wire that passes where it failed or the reverse, is
+   never within tolerance, however small the figure's move.
 
 ## Not chosen
 
