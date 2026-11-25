@@ -44,11 +44,11 @@ anything is measured, as connectivity.py's `cornered` does.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 
 from ledare.layout import _core, passive_shapes
-from ledare.layout.cell import Cell, Instance, Shape
+from ledare.layout.cell import Cell, Instance, Shape, Shapes
 from ledare.layout.geometry import Rect
 from ledare.pdk import pdk_pb2
 
@@ -89,7 +89,7 @@ def written_problem(statement: FillExclusion) -> str:
 
 
 def bottom_plates(
-    shapes: list[Shape] | tuple[Shape, ...], rules: pdk_pb2.LayoutRules
+    shapes: list[Shape] | tuple[Shape, ...] | Shapes, rules: pdk_pb2.LayoutRules
 ) -> list[Rect]:
     """The bottom plate of each MIM capacitor among `shapes`, by the
     capacitor layouts of `rules`: each shape of a capacitor layout's bottom
@@ -106,7 +106,7 @@ def bottom_plates(
 
 
 def unexcluded(
-    shapes: Sequence[Shape],
+    shapes: Collection[Shape],
     rules: pdk_pb2.LayoutRules,
     areas: Sequence[tuple[FillExclusion, Rect]],
 ) -> list[str]:
@@ -236,7 +236,7 @@ def crowded(
 
 def reaching_fill(
     areas: Sequence[tuple[FillExclusion, Rect]],
-    instances: Sequence[Instance],
+    instances: Collection[Instance],
     rules: pdk_pb2.LayoutRules,
     rings: dict[str, int],
 ) -> list[str]:

@@ -811,7 +811,7 @@ def generated_problem(
 
 
 def gates(
-    shapes: Sequence[Shape],
+    shapes: Collection[Shape],
     statement: SameMetal,
     mosfets: Mapping[str, circuit_pb2.Mosfet],
 ) -> dict[str, list[Rect]]:
@@ -855,8 +855,8 @@ def clipped(rect: Rect, to: Rect) -> Rect | None:
 
 def unshielded_columns(
     tech: Tech,
-    shapes: Sequence[Shape],
-    pins: Sequence[Pin],
+    shapes: Collection[Shape],
+    pins: Collection[Pin],
     statements: Sequence[Shielded],
 ) -> list[str]:
     """How the cell's `shapes` and `pins` break `statements`, read from the

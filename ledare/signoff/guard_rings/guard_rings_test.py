@@ -206,7 +206,7 @@ def _taken(cell: Cell, tech: Tech, package_net: str = "y") -> Cell:
                         Rect(band.x1, band.y0, band.x1 + width, band.y1),
                         Rect(band.x0 - width, band.y0, band.x0, band.y1),
                     )
-                taken.shapes += [Shape("m1", strip, package_net) for strip in strips]
+                taken.shapes.extend(Shape("m1", strip, package_net) for strip in strips)
     taken.guard_rings = list(cell.guard_rings)
     taken.freeze()
     return taken

@@ -22,7 +22,7 @@ statement to the simulations (ledare/signoff/voltages/voltages.py).
 The checks are the crate `latchup` (finish/latchup.rs), which this module
 calls through ledare.layout._core (proposals/layout_in_rust.md, step 3).
 They take exactly the types that they state, read whole before they run:
-`shapes` a list or a tuple of `Shape`s, `mosfets` a dict of strs to the
+`shapes` a list or a tuple of `Shape`s or a cell's `Shapes`, `mosfets` a dict of strs to the
 circuit's `Mosfet`s, `stated` a set, a frozenset, a dict, a list or a tuple
 of strs, `layer` a str, `native` None or the rows' `NativeRows`, its rows'
 and rings' records of the rows' own classes, and `figures` the PDK's
@@ -42,13 +42,14 @@ from __future__ import annotations
 from ledare.circuit import circuit_pb2
 from ledare.layout import _core
 from ledare.layout.cell import Shape
+from ledare.layout.cell import Shapes as CellShapes
 from ledare.layout.rows.native import NativeRows
 from ledare.pdk import pdk_pb2
 
 # The shapes that the checks take, exactly a list or a tuple of them, and
 # the stated devices' names, exactly a set, a frozenset, a dict, a list or
 # a tuple of them.
-Shapes = list[Shape] | tuple[Shape, ...]
+Shapes = list[Shape] | tuple[Shape, ...] | CellShapes
 Names = set[str] | frozenset[str] | dict[str, object] | list[str] | tuple[str, ...]
 
 

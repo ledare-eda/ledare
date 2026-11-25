@@ -38,7 +38,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from ledare.layout import _core
-from ledare.layout.cell import Shape
+from ledare.layout.cell import Shape, Shapes
 from ledare.pdk import pdk_pb2
 
 # Which way a strip's current runs: along x, from a head on its left to one
@@ -91,7 +91,7 @@ def strips(
 
 
 def plates(
-    shapes: list[Shape] | tuple[Shape, ...], rules: pdk_pb2.LayoutRules
+    shapes: list[Shape] | tuple[Shape, ...] | Shapes, rules: pdk_pb2.LayoutRules
 ) -> tuple[list[Plate], list[tuple[int, str]]]:
     """Each MIM capacitor's top plate of `shapes`, by the capacitor layouts
     of `rules`, over its bottom plate, and each other top plate, by its

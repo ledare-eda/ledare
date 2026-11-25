@@ -530,8 +530,10 @@ These depend on no other step, start at once, and run beside Part A.
    which geometry.py and cell.py give, and their mirrored copies are gone
    (layout_library.md, "A value type's data may be in both languages, ...");
    `Instance`, done: the extension's object, which cell.py gives, its fields its
-   Rust's, each exactly of its type; `Cell` and the library; children's cells; a
-   cell as GDS, on `gds/` (step 0b).
+   Rust's, each exactly of its type; `Cell`'s geometry, done: the extension's
+   `CellBase`, its shapes, instances and pins each a list of its own kind, live
+   as the lists were (layout_library.md, step 2); the library; children's cells;
+   a cell as GDS, on `gds/` (step 0b).
 
 3. **What `finish` runs,** in `finish/` and `devices/`, a crate each, each a
    function of plain data: connectivity; pinning; the rest of fingers, dummies,

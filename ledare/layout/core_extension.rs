@@ -1450,20 +1450,28 @@ mod _core {
     }
 
     #[pymodule_export]
-    use cells::PyInstance;
+    use cells::{
+        PyCellBase, PyInstance, PyInstances, PyInstancesIterator, PyPins, PyPinsIterator, PyShapes,
+        PyShapesIterator,
+    };
 
     /// cell.py's model, as the extension's types (proposals/layout_in_rust.md,
-    /// step 2): `Instance`, a cell placed in another, whose fields its Rust
-    /// holds, the `Cell`s that it places and is placed in cell.py's, until
-    /// `Cell` is the extension's too.
+    /// step 2): a cell's geometry, `CellBase`, of which cell.py's `Cell` is
+    /// made, its name, whether it is finished and its shapes, instances and
+    /// pins, each a list of its own kind (`Shapes`, `Instances`, `Pins`),
+    /// which the cell holds and gives as it held and gave a list; and
+    /// `Instance`, a cell placed in another. The cell's records are its
+    /// Python's, in its `__dict__`.
     mod cells {
-        use super::{Given, PyPin, PyRect, PyTransform, exact, exactly, listed, same, type_name};
-        use pyo3::exceptions::{PyTypeError, PyValueError};
-        use pyo3::inspect::PyStaticExpr;
+        use super::{
+            Given, PyPin, PyRect, PyShape, PyTransform, exact, exactly, past_64_bits, type_name,
+        };
+        use pyo3::exceptions::{PyIndexError, PyTypeError, PyValueError};
+        use pyo3::inspect::{PyStaticConstant, PyStaticExpr, PyStaticOperator};
         use pyo3::prelude::*;
         use pyo3::pyclass::{PyTraverseError, PyVisit};
         use pyo3::sync::PyOnceLock;
-        use pyo3::types::{PyString, PyType};
+        use pyo3::types::{PyBool, PyList, PySlice, PyString, PyTuple, PyType};
         use pyo3::{PyTypeInfo, intern};
         use std::marker::PhantomData;
 
@@ -1472,6 +1480,7 @@ mod _core {
         pub(super) static CELL: PyOnceLock<Py<PyType>> = PyOnceLock::new();
         static CELL_ERROR: PyOnceLock<Py<PyType>> = PyOnceLock::new();
         static DEEPCOPY: PyOnceLock<Py<PyAny>> = PyOnceLock::new();
+        static LENGTH_HINT: PyOnceLock<Py<PyAny>> = PyOnceLock::new();
 
         /// cell.py's `Cell`, as the stubs name it.
         const CELL_HINT: PyStaticExpr = PyStaticExpr::Attribute {
@@ -1529,14 +1538,14 @@ mod _core {
             Ok(exactly(value.0.into_bound(py), cells, what, "a Cell")?.unbind())
         }
 
-        /// An instance's name, a str, of a subclass held as its exact str
-        /// (`exact`), as a `Shape`'s are: any other a TypeError that names
-        /// its type.
-        fn a_name(value: Hinted<'_, PyString>) -> PyResult<Py<PyString>> {
+        /// A name of the model's, `what`, a str, of a subclass held as its
+        /// exact str (`exact`), as a `Shape`'s are: any other a TypeError
+        /// that names its type.
+        fn a_str(value: Hinted<'_, PyString>, what: &str) -> PyResult<Py<PyString>> {
             match value.0.cast_into::<PyString>() {
                 Ok(name) => exact(name),
                 Err(other) => Err(PyTypeError::new_err(format!(
-                    "an Instance's name must be a str, not {}",
+                    "{what} must be a str, not {}",
                     type_name(&other.into_inner())?
                 ))),
             }
@@ -1554,9 +1563,1191 @@ mod _core {
             }
         }
 
+        /// cell.py's `CellError` of `template` formatted with `values` by
+        /// `str.format`, as the Python's f-string wrote the same values.
+        fn cell_error<'py>(
+            py: Python<'py>,
+            template: &Bound<'py, PyString>,
+            values: impl pyo3::call::PyCallArgs<'py>,
+        ) -> PyErr {
+            let made = || -> PyResult<PyErr> {
+                let words = template.call_method1(intern!(py, "format"), values)?;
+                let error = CELL_ERROR.import(py, "ledare.layout.cell", "CellError")?;
+                Ok(PyErr::from_value(error.call1((words,))?))
+            };
+            made().unwrap_or_else(|error| error)
+        }
+
+        /// Whether `a` is `b` or equal to it, as a list compares its items
+        /// (`PyObject_RichCompareBool`).
+        fn same_or_equal(a: &Bound<'_, PyAny>, b: &Bound<'_, PyAny>) -> PyResult<bool> {
+            Ok(a.is(b) || a.eq(b)?)
+        }
+
+        /// A list's index: an int, by its `__index__`, or a slice; any other
+        /// a TypeError in a list's words.
+        enum Key<'py> {
+            At(isize),
+            Slice(Bound<'py, PySlice>),
+        }
+
+        fn key<'py>(index: &Bound<'py, PyAny>) -> PyResult<Key<'py>> {
+            let py = index.py();
+            // SAFETY: `index` is a live object, whose type `PyIndex_Check`
+            // reads, and of which `PyNumber_AsSsize_t` reads an int, or
+            // fails with Python's error set, an IndexError past `isize`.
+            if unsafe { pyo3::ffi::PyIndex_Check(index.as_ptr()) } != 0 {
+                let at = unsafe {
+                    pyo3::ffi::PyNumber_AsSsize_t(index.as_ptr(), pyo3::ffi::PyExc_IndexError)
+                };
+                if at == -1
+                    && let Some(error) = PyErr::take(py)
+                {
+                    return Err(error);
+                }
+                return Ok(Key::At(at));
+            }
+            if let Ok(slice) = index.cast::<PySlice>() {
+                return Ok(Key::Slice(slice.clone()));
+            }
+            // A list's own refusal of the index, in its words, which name the
+            // index's type as CPython does (`tp_name`).
+            match PyList::empty(py).as_any().get_item(index) {
+                Err(refused) => Err(refused),
+                Ok(_) => Err(PyTypeError::new_err(format!(
+                    "list indices must be integers or slices, not {}",
+                    type_name(index)?
+                ))),
+            }
+        }
+
+        /// `at` of a list of `len` items, counted from its end where
+        /// negative; None past either end.
+        fn position(at: isize, len: usize) -> Option<usize> {
+            let at = if at < 0 {
+                at.checked_add(isize::try_from(len).ok()?)?
+            } else {
+                at
+            };
+            usize::try_from(at).ok().filter(|&at| at < len)
+        }
+
+        /// A slice's start, stop and step, their `__index__`s read
+        /// (`PySlice_Unpack`).
+        fn unpacked(slice: &Bound<'_, PySlice>) -> PyResult<(isize, isize, isize)> {
+            let (mut start, mut stop, mut step) = (0, 0, 0);
+            // SAFETY: `slice` is a live slice, whose bounds
+            // `PySlice_Unpack` reads into the three, or fails with Python's
+            // error set.
+            if unsafe {
+                pyo3::ffi::PySlice_Unpack(slice.as_ptr(), &mut start, &mut stop, &mut step)
+            } < 0
+            {
+                return Err(PyErr::fetch(slice.py()));
+            }
+            Ok((start, stop, step))
+        }
+
+        /// The positions of a slice, as `unpacked` read it, in a list of
+        /// `len` items (`PySlice_AdjustIndices`): its start and stop
+        /// clamped to the list, its step, and how many it picks.
+        fn adjusted(
+            (start, stop, step): (isize, isize, isize),
+            len: usize,
+        ) -> (isize, isize, isize, usize) {
+            let (mut start, mut stop) = (start, stop);
+            // SAFETY: `PySlice_AdjustIndices` only computes on the three.
+            let count = unsafe {
+                pyo3::ffi::PySlice_AdjustIndices(len as isize, &mut start, &mut stop, step)
+            };
+            (start, stop, step, count as usize)
+        }
+
+        /// The items' positions that an adjusted slice picks, in its order.
+        fn picked(
+            (start, _, step, count): (isize, isize, isize, usize),
+        ) -> impl Iterator<Item = usize> {
+            (0..count).map(move |k| (start + k as isize * step) as usize)
+        }
+
+        /// The range of a slice of step 1, `start` to `stop`, clamped to a
+        /// list of `len` items, as a list's slice assignment clamps it
+        /// (`list_ass_slice`).
+        fn clamped(start: isize, stop: isize, len: usize) -> std::ops::Range<usize> {
+            let len = len as isize;
+            let low = start.clamp(0, len);
+            let high = stop.clamp(low, len);
+            low as usize..high as usize
+        }
+
+        /// A list of the model's, of one kind of item, as the stubs type
+        /// what a cell's field of it may be set to and what extends it.
+        trait Kind {
+            const ASSIGNED: PyStaticExpr;
+            const ITERABLE: PyStaticExpr;
+        }
+
+        /// Any object, which the stubs type as what a cell's field of the
+        /// list `L` may be set to, and which `assigned` reads.
+        struct Assigned<'py, L>(Bound<'py, PyAny>, PhantomData<L>);
+
+        impl<'a, 'py, L: Kind> FromPyObject<'a, 'py> for Assigned<'py, L> {
+            type Error = PyErr;
+            const INPUT_TYPE: PyStaticExpr = L::ASSIGNED;
+
+            fn extract(value: Borrowed<'a, 'py, PyAny>) -> PyResult<Self> {
+                Ok(Assigned(value.to_owned(), PhantomData))
+            }
+        }
+
+        /// Any object, which the stubs type as an iterable of the list
+        /// `L`'s items, and which `read` reads.
+        struct Many<'py, L>(Bound<'py, PyAny>, PhantomData<L>);
+
+        impl<'a, 'py, L: Kind> FromPyObject<'a, 'py> for Many<'py, L> {
+            type Error = PyErr;
+            const INPUT_TYPE: PyStaticExpr = L::ITERABLE;
+
+            fn extract(value: Borrowed<'a, 'py, PyAny>) -> PyResult<Self> {
+                Ok(Many(value.to_owned(), PhantomData))
+            }
+        }
+
+        /// A list of the model's items of one kind, `$item`, which a cell
+        /// holds as its field `$field`, as it held a list: given as it is,
+        /// so that a name for it sees what the cell's changes do, and set
+        /// to a new one, so that a name for the old one keeps it. It is a
+        /// list's own subset, of the operations that the layout's code
+        /// uses: its length and truth, `in`, its `repr`, `==` and `!=` with
+        /// a list or a list of its kind, an item by an int, negative from
+        /// its end, or a slice, which gives a new list; an item or a slice
+        /// set, a slice by any number of items, an extended slice by as
+        /// many as it has; `del` of either; `append`, `extend` and `+=` of
+        /// any iterable, read whole and checked before any is added, so
+        /// that a refusal adds none; and `remove`, by identity, then
+        /// equality. Each item is exactly of the kind, any other a
+        /// TypeError that names its type, and is held as it is given, so
+        /// that it is the same object whenever it is read. It is iterated
+        /// as a list is, live, by its position, so that an item appended
+        /// while it is iterated is met. It compares as a built-in list
+        /// does: a list's subclass on its right is compared as a list, its
+        /// own `__eq__` unasked. What it is given to extend it by or assign
+        /// is read as a list's `extend` and slice assignment read it, its
+        /// length hint and errors too, then checked, then added, so that a
+        /// refusal leaves it as it was. What a list has beyond these
+        /// (`insert`, `pop`, `sort`, `+`, ordering, ...) it lacks, as no
+        /// code used it, and it can't be hashed, as a list can't. It isn't
+        /// checked against its cell's being finished, as a list never was.
+        macro_rules! cell_list {
+            (
+                $list:ident, $iterator:ident, $item:ty,
+                name: $name:literal, iterator: $iterator_name:literal,
+                field: $field:literal, kind: $kind:literal
+            ) => {
+                #[doc = concat!(
+                    "A cell's ", $kind, ", the list that it holds as its field (`cell_list`)."
+                )]
+                #[pyclass(name = $name, module = "ledare.layout.cell")]
+                pub(super) struct $list {
+                    items: Vec<Py<$item>>,
+                }
+
+                impl Kind for $list {
+                    const ASSIGNED: PyStaticExpr = PyStaticExpr::BinOp {
+                        left: &PyStaticExpr::BinOp {
+                            left: &PyStaticExpr::Subscript {
+                                value: &PyList::TYPE_HINT,
+                                slice: &<$item as PyTypeInfo>::TYPE_HINT,
+                            },
+                            op: PyStaticOperator::BitOr,
+                            right: &PyStaticExpr::Subscript {
+                                value: &PyTuple::TYPE_HINT,
+                                slice: &PyStaticExpr::Tuple {
+                                    elts: &[
+                                        <$item as PyTypeInfo>::TYPE_HINT,
+                                        PyStaticExpr::Constant {
+                                            value: PyStaticConstant::Ellipsis,
+                                        },
+                                    ],
+                                },
+                            },
+                        },
+                        op: PyStaticOperator::BitOr,
+                        right: &<$list as PyTypeInfo>::TYPE_HINT,
+                    };
+                    const ITERABLE: PyStaticExpr = PyStaticExpr::Subscript {
+                        value: &PyStaticExpr::Attribute {
+                            value: &PyStaticExpr::Name {
+                                id: "collections.abc",
+                            },
+                            attr: "Iterable",
+                        },
+                        slice: &<$item as PyTypeInfo>::TYPE_HINT,
+                    };
+                }
+
+                impl $list {
+                    /// `value`, exactly an item of the kind: any other a
+                    /// TypeError that names its type.
+                    fn item(value: &Bound<'_, PyAny>) -> PyResult<Py<$item>> {
+                        match value.cast::<$item>() {
+                            Ok(item) => Ok(item.clone().unbind()),
+                            Err(_) => Err(PyTypeError::new_err(format!(
+                                concat!($field, " must be ", $kind, ", not {}"),
+                                type_name(value)?
+                            ))),
+                        }
+                    }
+
+                    /// Each item of `values`, read whole before any is
+                    /// checked, each exactly of the kind: a list of the kind
+                    /// as it stands, any other value made a list by Python's
+                    /// `list`, as a list's `extend` reads it, its length hint
+                    /// and its errors too. Where `refused` is given, as a
+                    /// list's slice assignment words it, a value that can't
+                    /// be iterated is that TypeError, and its iterator is
+                    /// made a list (`PySequence_Fast`).
+                    fn read(
+                        values: &Bound<'_, PyAny>,
+                        refused: Option<&'static str>,
+                    ) -> PyResult<Vec<Py<$item>>> {
+                        let py = values.py();
+                        if let Ok(list) = values.cast::<$list>() {
+                            return Ok(list.borrow().snapshot(py));
+                        }
+                        let listed = match refused {
+                            None => PyList::type_object(py).call1((values,))?,
+                            Some(words) => match values.try_iter() {
+                                Ok(iterator) => PyList::type_object(py).call1((iterator,))?,
+                                Err(error) if error.is_instance_of::<PyTypeError>(py) => {
+                                    return Err(PyTypeError::new_err(words));
+                                }
+                                Err(error) => return Err(error),
+                            },
+                        };
+                        let listed = listed.cast_into::<PyList>()?;
+                        listed.iter().map(|item| Self::item(&item)).collect()
+                    }
+
+                    /// The items as they stand.
+                    pub(super) fn snapshot(&self, py: Python<'_>) -> Vec<Py<$item>> {
+                        self.items.iter().map(|item| item.clone_ref(py)).collect()
+                    }
+
+                    /// The item at `at`, of the list as it stands, if any.
+                    fn at(slf: &Bound<'_, Self>, at: usize) -> Option<Py<$item>> {
+                        let py = slf.py();
+                        slf.borrow().items.get(at).map(|item| item.clone_ref(py))
+                    }
+
+                    /// Each item of `values`, read as a list's `extend` reads
+                    /// it (`list_extend`), before any is checked, each exactly
+                    /// of the kind: a list of the kind as it stands, a list's
+                    /// or a tuple's items, or any other value's by its
+                    /// iterator, after its length hint (`operator.length_hint`,
+                    /// its errors raised), for which room is made as a list
+                    /// makes it, a MemoryError where it can't be, unless the
+                    /// list's length and the hint overflow together, which a
+                    /// list ignores.
+                    fn extending(
+                        slf: &Bound<'_, Self>,
+                        values: &Bound<'_, PyAny>,
+                    ) -> PyResult<Vec<Py<$item>>> {
+                        let py = values.py();
+                        if let Ok(list) = values.cast::<$list>() {
+                            return Ok(list.borrow().snapshot(py));
+                        }
+                        let mut read = Vec::new();
+                        if values.is_exact_instance_of::<PyList>()
+                            || values.is_exact_instance_of::<PyTuple>()
+                        {
+                            for item in values.try_iter()? {
+                                read.push(item?);
+                            }
+                            return read.iter().map(Self::item).collect();
+                        }
+                        let mut iterator = values.try_iter()?;
+                        let hint: isize = LENGTH_HINT
+                            .import(py, "operator", "length_hint")?
+                            .call1((values, 8))?
+                            .extract()?;
+                        let length = isize::try_from(slf.borrow().items.len())
+                            .map_err(|_| pyo3::exceptions::PyMemoryError::new_err(()))?;
+                        if length <= isize::MAX - hint {
+                            let room = length + hint;
+                            let fits = usize::try_from(room).is_ok_and(|room| {
+                                room <= isize::MAX as usize / std::mem::size_of::<usize>()
+                            });
+                            if !fits || read.try_reserve(hint as usize).is_err() {
+                                return Err(pyo3::exceptions::PyMemoryError::new_err(()));
+                            }
+                        }
+                        // Item by item, so that nothing asks the iterator
+                        // for a length hint of its own, as a collection
+                        // would.
+                        while let Some(item) = iterator.next() {
+                            read.push(item?);
+                        }
+                        read.iter().map(Self::item).collect()
+                    }
+
+                    /// "[" and the items' `repr`s, joined by ", ", and "]",
+                    /// as Python's text.
+                    fn written<'py>(slf: &Bound<'py, Self>) -> PyResult<Bound<'py, PyString>> {
+                        let py = slf.py();
+                        let reprs = PyList::empty(py);
+                        let mut at = 0;
+                        while let Some(item) = Self::at(slf, at) {
+                            reprs.append(item.bind(py).repr()?)?;
+                            at += 1;
+                        }
+                        let joined = intern!(py, ", ").call_method1(intern!(py, "join"), (reprs,))?;
+                        Ok(intern!(py, "[{}]")
+                            .call_method1(intern!(py, "format"), (joined,))?
+                            .cast_into::<PyString>()?)
+                    }
+
+                    /// A cell's field set to `value`: a list of the kind
+                    /// itself, shared, as a list assigned was, or exactly a
+                    /// list or a tuple of the kind's items, read into a new
+                    /// one, so that a later change to `value` isn't the
+                    /// cell's; any other a TypeError that names its type.
+                    pub(super) fn assigned(value: &Bound<'_, PyAny>) -> PyResult<Py<$list>> {
+                        let py = value.py();
+                        if let Ok(list) = value.cast::<$list>() {
+                            return Ok(list.clone().unbind());
+                        }
+                        if !value.is_exact_instance_of::<PyList>()
+                            && !value.is_exact_instance_of::<PyTuple>()
+                        {
+                            return Err(PyTypeError::new_err(format!(
+                                concat!($field, " must be a list or a tuple, not {}"),
+                                type_name(value)?
+                            )));
+                        }
+                        Py::new(py, $list { items: Self::read(value, None)? })
+                    }
+
+                    /// A new, empty list of the kind.
+                    pub(super) fn empty(py: Python<'_>) -> PyResult<Py<$list>> {
+                        Py::new(py, $list { items: Vec::new() })
+                    }
+
+                    /// Whether the list equals `other`, a list or a list of
+                    /// the kind, as a list compares: their lengths, then
+                    /// each pair of items as they stand, by `same_or_equal`;
+                    /// None of any other value.
+                    fn equal(slf: &Bound<'_, Self>, other: &Bound<'_, PyAny>) -> PyResult<Option<bool>> {
+                        let py = slf.py();
+                        let Some(theirs) = Self::length_of(other) else {
+                            return Ok(None);
+                        };
+                        if slf.borrow().items.len() != theirs {
+                            return Ok(Some(false));
+                        }
+                        let mut at = 0;
+                        while let (Some(mine), Some(other)) = (Self::at(slf, at), Self::item_of(other, at)) {
+                            if !same_or_equal(mine.bind(py).as_any(), &other)? {
+                                return Ok(Some(false));
+                            }
+                            at += 1;
+                        }
+                        Ok(Some(Some(slf.borrow().items.len()) == Self::length_of(other)))
+                    }
+
+                    /// The length of `other`, a list or a list of the kind,
+                    /// as it stands; None of any other value.
+                    fn length_of(other: &Bound<'_, PyAny>) -> Option<usize> {
+                        if let Ok(list) = other.cast::<$list>() {
+                            return Some(list.borrow().items.len());
+                        }
+                        other.cast::<PyList>().ok().map(|list| list.len())
+                    }
+
+                    /// The item of `other`, a list or a list of the kind, at
+                    /// `at`, as it stands, if any.
+                    fn item_of<'py>(other: &Bound<'py, PyAny>, at: usize) -> Option<Bound<'py, PyAny>> {
+                        if let Ok(list) = other.cast::<$list>() {
+                            return Self::at(list, at).map(|item| item.into_bound(other.py()).into_any());
+                        }
+                        other.cast::<PyList>().ok()?.get_item(at).ok()
+                    }
+                }
+
+                #[pymethods]
+                impl $list {
+                    fn __len__(&self) -> usize {
+                        self.items.len()
+                    }
+
+                    fn __iter__(slf: &Bound<'_, Self>) -> $iterator {
+                        $iterator {
+                            list: Some(slf.clone().unbind()),
+                            at: 0,
+                        }
+                    }
+
+                    fn __getitem__<'py>(
+                        slf: &Bound<'py, Self>,
+                        index: &Bound<'py, PyAny>,
+                    ) -> PyResult<Bound<'py, PyAny>> {
+                        let py = slf.py();
+                        match key(index)? {
+                            Key::At(at) => {
+                                let list = slf.borrow();
+                                let at = position(at, list.items.len())
+                                    .ok_or_else(|| PyIndexError::new_err("list index out of range"))?;
+                                Ok(list.items[at].bind(py).clone().into_any())
+                            }
+                            Key::Slice(slice) => {
+                                let unpacked = unpacked(&slice)?;
+                                // The items, read under a short borrow; the
+                                // new list, which Python allocates, made
+                                // after it.
+                                let items = {
+                                    let list = slf.borrow();
+                                    picked(adjusted(unpacked, list.items.len()))
+                                        .map(|at| list.items[at].clone_ref(py))
+                                        .collect::<Vec<_>>()
+                                };
+                                Ok(PyList::new(py, items)?.into_any())
+                            }
+                        }
+                    }
+
+                    fn __setitem__(
+                        slf: &Bound<'_, Self>,
+                        index: &Bound<'_, PyAny>,
+                        value: &Bound<'_, PyAny>,
+                    ) -> PyResult<()> {
+                        match key(index)? {
+                            Key::At(at) => {
+                                let length = slf.borrow().items.len();
+                                let at = position(at, length).ok_or_else(|| {
+                                    PyIndexError::new_err("list assignment index out of range")
+                                })?;
+                                let item = Self::item(value)?;
+                                // The item replaced is dropped once the list
+                                // is no longer borrowed.
+                                let _replaced = std::mem::replace(&mut slf.borrow_mut().items[at], item);
+                                Ok(())
+                            }
+                            Key::Slice(slice) => {
+                                let unpacked = unpacked(&slice)?;
+                                let items =
+                                    Self::read(value, Some("must assign iterable to extended slice"))?;
+                                let mut list = slf.borrow_mut();
+                                let (start, stop, step, count) = adjusted(unpacked, list.items.len());
+                                if step == 1 {
+                                    let range = clamped(start, stop, list.items.len());
+                                    let replaced = list.items.splice(range, items).collect::<Vec<_>>();
+                                    drop(list);
+                                    drop(replaced);
+                                    return Ok(());
+                                }
+                                if items.len() != count {
+                                    return Err(PyValueError::new_err(format!(
+                                        "attempt to assign sequence of size {} to extended slice of size {count}",
+                                        items.len()
+                                    )));
+                                }
+                                let mut replaced = Vec::with_capacity(count);
+                                for (at, item) in picked((start, stop, step, count)).zip(items) {
+                                    replaced.push(std::mem::replace(&mut list.items[at], item));
+                                }
+                                drop(list);
+                                drop(replaced);
+                                Ok(())
+                            }
+                        }
+                    }
+
+                    fn __delitem__(slf: &Bound<'_, Self>, index: &Bound<'_, PyAny>) -> PyResult<()> {
+                        let key = key(index)?;
+                        let unpacked = match &key {
+                            Key::Slice(slice) => Some(unpacked(slice)?),
+                            Key::At(_) => None,
+                        };
+                        let mut list = slf.borrow_mut();
+                        let removed: Vec<Py<$item>> = match (key, unpacked) {
+                            (Key::At(at), _) => {
+                                let at = position(at, list.items.len()).ok_or_else(|| {
+                                    PyIndexError::new_err("list assignment index out of range")
+                                })?;
+                                vec![list.items.remove(at)]
+                            }
+                            (Key::Slice(_), Some(unpacked)) => {
+                                let adjusted = adjusted(unpacked, list.items.len());
+                                if adjusted.2 == 1 {
+                                    let range = clamped(adjusted.0, adjusted.1, list.items.len());
+                                    list.items.drain(range).collect()
+                                } else {
+                                    let mut doomed = vec![false; list.items.len()];
+                                    for at in picked(adjusted) {
+                                        doomed[at] = true;
+                                    }
+                                    let (gone, kept): (Vec<_>, Vec<_>) = std::mem::take(&mut list.items)
+                                        .into_iter()
+                                        .zip(doomed)
+                                        .partition(|(_, doomed)| *doomed);
+                                    list.items = kept.into_iter().map(|(item, _)| item).collect();
+                                    gone.into_iter().map(|(item, _)| item).collect()
+                                }
+                            }
+                            (Key::Slice(_), None) => unreachable!("a slice is unpacked"),
+                        };
+                        drop(list);
+                        drop(removed);
+                        Ok(())
+                    }
+
+                    fn __contains__(slf: &Bound<'_, Self>, value: &Bound<'_, PyAny>) -> PyResult<bool> {
+                        let py = slf.py();
+                        let mut at = 0;
+                        while let Some(item) = Self::at(slf, at) {
+                            if same_or_equal(item.bind(py).as_any(), value)? {
+                                return Ok(true);
+                            }
+                            at += 1;
+                        }
+                        Ok(false)
+                    }
+
+                    fn __eq__<'py>(
+                        slf: &Bound<'py, Self>,
+                        other: &Bound<'py, PyAny>,
+                    ) -> PyResult<Bound<'py, PyAny>> {
+                        let py = slf.py();
+                        Ok(match Self::equal(slf, other)? {
+                            Some(equal) => PyBool::new(py, equal).to_owned().into_any(),
+                            None => py.NotImplemented().into_bound(py),
+                        })
+                    }
+
+                    fn __ne__<'py>(
+                        slf: &Bound<'py, Self>,
+                        other: &Bound<'py, PyAny>,
+                    ) -> PyResult<Bound<'py, PyAny>> {
+                        let py = slf.py();
+                        Ok(match Self::equal(slf, other)? {
+                            Some(equal) => PyBool::new(py, !equal).to_owned().into_any(),
+                            None => py.NotImplemented().into_bound(py),
+                        })
+                    }
+
+                    fn __hash__(&self) -> PyResult<isize> {
+                        Err(PyTypeError::new_err(concat!("unhashable type: '", $name, "'")))
+                    }
+
+                    /// A list's `repr`, as Python's text: each item read as
+                    /// the list stands, its own `repr` called with the list
+                    /// unborrowed, and a list met again within its own
+                    /// `repr` "[...]" (`Py_ReprEnter`), as a list's is.
+                    fn __repr__<'py>(slf: &Bound<'py, Self>) -> PyResult<Bound<'py, PyString>> {
+                        let py = slf.py();
+                        if slf.borrow().items.is_empty() {
+                            return Ok(intern!(py, "[]").clone());
+                        }
+                        // SAFETY: `slf` is a live object, which
+                        // `Py_ReprEnter` marks as within its `repr`, and
+                        // which is left on every path below.
+                        let entered = unsafe { pyo3::ffi::Py_ReprEnter(slf.as_ptr()) };
+                        if entered > 0 {
+                            return Ok(intern!(py, "[...]").clone());
+                        }
+                        if entered < 0 {
+                            return Err(PyErr::fetch(py));
+                        }
+                        let written = Self::written(slf);
+                        // SAFETY: as entered above.
+                        unsafe { pyo3::ffi::Py_ReprLeave(slf.as_ptr()) };
+                        written
+                    }
+
+                    /// Appends `item`.
+                    fn append(slf: &Bound<'_, Self>, item: Hinted<'_, $item>) -> PyResult<()> {
+                        // Checked before the list is borrowed, as its refusal
+                        // reads the item's type.
+                        let item = Self::item(&item.0)?;
+                        slf.borrow_mut().items.push(item);
+                        Ok(())
+                    }
+
+                    /// Appends each of `items`, read whole and checked first.
+                    fn extend(slf: &Bound<'_, Self>, items: Many<'_, $list>) -> PyResult<()> {
+                        let items = Self::extending(slf, &items.0)?;
+                        slf.borrow_mut().items.extend(items);
+                        Ok(())
+                    }
+
+                    /// `+=`, as `extend`, in place, as a list's is: PyO3
+                    /// gives the list back, which its stub can't say, so
+                    /// that ty refuses `+=` of a cell's list, and its callers
+                    /// call `extend`.
+                    fn __iadd__(slf: &Bound<'_, Self>, items: Many<'_, $list>) -> PyResult<()> {
+                        let items = Self::extending(slf, &items.0)?;
+                        slf.borrow_mut().items.extend(items);
+                        Ok(())
+                    }
+
+                    /// Removes the first item that is `value` or equals it.
+                    fn remove(slf: &Bound<'_, Self>, value: &Bound<'_, PyAny>) -> PyResult<()> {
+                        let py = slf.py();
+                        let mut at = 0;
+                        while let Some(item) = Self::at(slf, at) {
+                            if same_or_equal(item.bind(py).as_any(), value)? {
+                                let removed = {
+                                    let mut list = slf.borrow_mut();
+                                    (at < list.items.len()).then(|| list.items.remove(at))
+                                };
+                                drop(removed);
+                                return Ok(());
+                            }
+                            at += 1;
+                        }
+                        Err(PyValueError::new_err("list.remove(x): x not in list"))
+                    }
+
+                    /// A copy of the list, each item copied deeply in its
+                    /// order, as `copy.deepcopy` copied a list, the copy
+                    /// standing for the list in `memo` before any is copied.
+                    fn __deepcopy__<'py>(
+                        slf: &Bound<'py, Self>,
+                        memo: &Bound<'py, PyAny>,
+                    ) -> PyResult<Bound<'py, Self>> {
+                        let py = slf.py();
+                        let deepcopy = DEEPCOPY.import(py, "copy", "deepcopy")?;
+                        let copy = Bound::new(py, $list { items: Vec::new() })?;
+                        memo.set_item(slf.as_ptr() as usize, &copy)?;
+                        let mut at = 0;
+                        while let Some(item) = Self::at(slf, at) {
+                            let copied = Self::item(&deepcopy.call1((item, memo))?)?;
+                            copy.borrow_mut().items.push(copied);
+                            at += 1;
+                        }
+                        Ok(copy)
+                    }
+
+                    fn __traverse__(&self, visit: PyVisit<'_>) -> Result<(), PyTraverseError> {
+                        for item in &self.items {
+                            visit.call(item)?;
+                        }
+                        Ok(())
+                    }
+
+                    /// The collector's clearing of a cycle: the items taken
+                    /// out under a short borrow and dropped after it; a list
+                    /// borrowed at that moment left as it is, as clearing
+                    /// may.
+                    fn __clear__(slf: &Bound<'_, Self>) {
+                        let _cleared = slf
+                            .try_borrow_mut()
+                            .map(|mut list| std::mem::take(&mut list.items));
+                    }
+                }
+
+                #[doc = concat!("An iterator of a cell's ", $kind, ", live, as a list's.")]
+                #[pyclass(name = $iterator_name, module = "ledare.layout.cell")]
+                pub(super) struct $iterator {
+                    /// The list, None once it is exhausted, as a list's
+                    /// iterator meets nothing appended after.
+                    list: Option<Py<$list>>,
+                    at: usize,
+                }
+
+                #[pymethods]
+                impl $iterator {
+                    fn __iter__(slf: PyRef<'_, Self>) -> PyRef<'_, Self> {
+                        slf
+                    }
+
+                    /// The next item, StopIteration once there is none, so
+                    /// that the stubs type the items as the kind's.
+                    fn __next__(slf: &Bound<'_, Self>) -> PyResult<Py<$item>> {
+                        let py = slf.py();
+                        let (list, at) = {
+                            let iterator = slf.borrow();
+                            (iterator.list.as_ref().map(|list| list.clone_ref(py)), iterator.at)
+                        };
+                        let found = list.and_then(|list| $list::at(list.bind(py), at));
+                        match found {
+                            Some(item) => {
+                                slf.borrow_mut().at += 1;
+                                Ok(item)
+                            }
+                            None => {
+                                // The list let go of once the iterator is
+                                // no longer borrowed.
+                                let _exhausted = slf.borrow_mut().list.take();
+                                Err(pyo3::exceptions::PyStopIteration::new_err(()))
+                            }
+                        }
+                    }
+
+                    fn __traverse__(&self, visit: PyVisit<'_>) -> Result<(), PyTraverseError> {
+                        if let Some(list) = &self.list {
+                            visit.call(list)?;
+                        }
+                        Ok(())
+                    }
+
+                    /// The collector's clearing of a cycle, as the list's.
+                    fn __clear__(slf: &Bound<'_, Self>) {
+                        let _cleared = slf
+                            .try_borrow_mut()
+                            .map(|mut iterator| iterator.list.take());
+                    }
+                }
+            };
+        }
+
+        cell_list!(
+            PyShapes, PyShapesIterator, PyShape,
+            name: "Shapes", iterator: "ShapesIterator",
+            field: "a Cell's shapes", kind: "Shapes"
+        );
+        cell_list!(
+            PyInstances, PyInstancesIterator, PyInstance,
+            name: "Instances", iterator: "InstancesIterator",
+            field: "a Cell's instances", kind: "Instances"
+        );
+        cell_list!(
+            PyPins, PyPinsIterator, PyPin,
+            name: "Pins", iterator: "PinsIterator",
+            field: "a Cell's pins", kind: "Pins"
+        );
+
+        /// The shapes of `value` where it is a cell's `Shapes`, as they
+        /// stand, for the bindings that take a list or a tuple of shapes:
+        /// a cell's list of another kind isn't one.
+        pub(super) fn shape_items<'py>(
+            value: &Bound<'py, PyAny>,
+        ) -> Option<Vec<Bound<'py, PyAny>>> {
+            let py = value.py();
+            let list = value.cast::<PyShapes>().ok()?;
+            let items = list.borrow().snapshot(py);
+            Some(
+                items
+                    .into_iter()
+                    .map(|item| item.into_bound(py).into_any())
+                    .collect(),
+            )
+        }
+
+        /// The pins of `value` where it is a cell's `Pins`, as they stand,
+        /// for the bindings that take a list or a tuple of pins: a cell's
+        /// list of another kind isn't one.
+        pub(super) fn pin_items<'py>(value: &Bound<'py, PyAny>) -> Option<Vec<Bound<'py, PyAny>>> {
+            let py = value.py();
+            let list = value.cast::<PyPins>().ok()?;
+            let items = list.borrow().snapshot(py);
+            Some(
+                items
+                    .into_iter()
+                    .map(|item| item.into_bound(py).into_any())
+                    .collect(),
+            )
+        }
+
+        /// The refusal of a cell's pickle or shallow copy, which names what
+        /// copies it instead.
+        fn refused_copy() -> PyErr {
+            PyTypeError::new_err(
+                "a Cell can't be pickled or copied shallowly: copy it whole with copy.deepcopy, \
+                 or carry it as its message (Cell.proto, Cell.library)",
+            )
+        }
+
+        /// A cell's geometry, of which cell.py's `Cell` is made: its name, a
+        /// str; whether it is finished, after which `add`, `place` and `pin`
+        /// refuse; and its shapes, instances and pins, each a list of its
+        /// kind (`cell_list`), which the cell holds as it held a list. Its
+        /// records are its Python's, in its `__dict__`. It is copied deeply
+        /// as `copy.deepcopy` copied the Python's object, made by its class's
+        /// `__new__`, the copy standing for it in the memo before its fields
+        /// are copied, in their order: shapes, instances, pins, then its
+        /// records, then whether it is finished.
+        #[pyclass(subclass, name = "CellBase", module = "ledare.layout._core")]
+        pub(super) struct PyCellBase {
+            name: Py<PyString>,
+            shapes: Py<PyShapes>,
+            instances: Py<PyInstances>,
+            pins: Py<PyPins>,
+            frozen: bool,
+        }
+
+        impl PyCellBase {
+            /// The cell's `CellError` where it is finished.
+            pub(super) fn check_open(slf: &Bound<'_, Self>) -> PyResult<()> {
+                let py = slf.py();
+                let (frozen, name) = {
+                    let cell = slf.borrow();
+                    (cell.frozen, cell.name.clone_ref(py))
+                };
+                if frozen {
+                    return Err(cell_error(
+                        py,
+                        intern!(py, "{} is finished and can't change"),
+                        (name,),
+                    ));
+                }
+                Ok(())
+            }
+
+            /// The bounding box of the cell's shapes, pins and instances,
+            /// each instance's as it places its cell's; a `CellError` where
+            /// it has none, and a RecursionError where its cells place
+            /// themselves, as the Python's recursion raised.
+            pub(super) fn bounds(slf: &Bound<'_, Self>) -> PyResult<geometry::Rect> {
+                let py = slf.py();
+                // SAFETY: the interpreter's depth of calls, which a
+                // successful entry is left on every path below.
+                if unsafe { pyo3::ffi::Py_EnterRecursiveCall(c"".as_ptr()) } != 0 {
+                    return Err(PyErr::fetch(py));
+                }
+                let found = Self::bounded(slf);
+                // SAFETY: as entered above.
+                unsafe { pyo3::ffi::Py_LeaveRecursiveCall() };
+                found
+            }
+
+            fn bounded(slf: &Bound<'_, Self>) -> PyResult<geometry::Rect> {
+                let py = slf.py();
+                let (name, shapes, pins, instances) = {
+                    let cell = slf.borrow();
+                    (
+                        cell.name.clone_ref(py),
+                        cell.shapes.clone_ref(py),
+                        cell.pins.clone_ref(py),
+                        cell.instances.clone_ref(py),
+                    )
+                };
+                let mut rects: Vec<geometry::Rect> = shapes
+                    .bind(py)
+                    .borrow()
+                    .items
+                    .iter()
+                    .map(|shape| shape.get().rect.get().rect)
+                    .collect();
+                rects.extend(
+                    pins.bind(py)
+                        .borrow()
+                        .items
+                        .iter()
+                        .map(|pin| pin.get().rect.get().rect),
+                );
+                let placed = instances.bind(py).borrow().snapshot(py);
+                for instance in placed {
+                    rects.push(PyInstance::placed_bounds(instance.bind(py))?);
+                }
+                geometry::Rect::bounding(rects)
+                    .ok_or_else(|| cell_error(py, intern!(py, "{} is empty"), (name,)))
+            }
+
+            /// The cell's name.
+            pub(super) fn named(&self, py: Python<'_>) -> Py<PyString> {
+                self.name.clone_ref(py)
+            }
+
+            /// The cell's shapes, as they stand.
+            pub(super) fn drawn(&self, py: Python<'_>) -> Vec<Py<PyShape>> {
+                self.shapes.bind(py).borrow().snapshot(py)
+            }
+
+            /// The cell's instances, as they stand.
+            pub(super) fn placed(&self, py: Python<'_>) -> Vec<Py<PyInstance>> {
+                self.instances.bind(py).borrow().snapshot(py)
+            }
+
+            /// The cell's pins, as they stand.
+            fn pinned(&self, py: Python<'_>) -> Vec<Py<PyPin>> {
+                self.pins.bind(py).borrow().snapshot(py)
+            }
+        }
+
+        #[pymethods]
+        impl PyCellBase {
+            #[new]
+            #[pyo3(signature = (name))]
+            fn new(py: Python<'_>, name: Hinted<'_, PyString>) -> PyResult<Self> {
+                Ok(PyCellBase {
+                    name: a_str(name, "a Cell's name")?,
+                    shapes: PyShapes::empty(py)?,
+                    instances: PyInstances::empty(py)?,
+                    pins: PyPins::empty(py)?,
+                    frozen: false,
+                })
+            }
+
+            #[getter]
+            fn name(&self, py: Python<'_>) -> Py<PyString> {
+                self.name.clone_ref(py)
+            }
+
+            #[setter]
+            fn set_name(slf: &Bound<'_, Self>, name: Hinted<'_, PyString>) -> PyResult<()> {
+                let name = a_str(name, "a Cell's name")?;
+                // The name replaced is dropped once the cell is no longer
+                // borrowed, as every object that a cell or its lists
+                // replace or remove is.
+                let _replaced = std::mem::replace(&mut slf.borrow_mut().name, name);
+                Ok(())
+            }
+
+            #[getter]
+            fn shapes(&self, py: Python<'_>) -> Py<PyShapes> {
+                self.shapes.clone_ref(py)
+            }
+
+            #[setter]
+            fn set_shapes(slf: &Bound<'_, Self>, shapes: Assigned<'_, PyShapes>) -> PyResult<()> {
+                let shapes = PyShapes::assigned(&shapes.0)?;
+                // The list replaced is dropped once the cell is no longer
+                // borrowed.
+                let _replaced = std::mem::replace(&mut slf.borrow_mut().shapes, shapes);
+                Ok(())
+            }
+
+            #[getter]
+            fn instances(&self, py: Python<'_>) -> Py<PyInstances> {
+                self.instances.clone_ref(py)
+            }
+
+            #[setter]
+            fn set_instances(
+                slf: &Bound<'_, Self>,
+                instances: Assigned<'_, PyInstances>,
+            ) -> PyResult<()> {
+                let instances = PyInstances::assigned(&instances.0)?;
+                let _replaced = std::mem::replace(&mut slf.borrow_mut().instances, instances);
+                Ok(())
+            }
+
+            #[getter]
+            fn pins(&self, py: Python<'_>) -> Py<PyPins> {
+                self.pins.clone_ref(py)
+            }
+
+            #[setter]
+            fn set_pins(slf: &Bound<'_, Self>, pins: Assigned<'_, PyPins>) -> PyResult<()> {
+                let pins = PyPins::assigned(&pins.0)?;
+                let _replaced = std::mem::replace(&mut slf.borrow_mut().pins, pins);
+                Ok(())
+            }
+
+            #[getter]
+            fn frozen(&self) -> bool {
+                self.frozen
+            }
+
+            /// Finishes the cell; it can't change afterwards.
+            fn freeze(&mut self) {
+                self.frozen = true;
+            }
+
+            fn _check_open(slf: &Bound<'_, Self>) -> PyResult<()> {
+                Self::check_open(slf)
+            }
+
+            /// Adds a shape of `layer` over `rect`, of `net`, and gives it:
+            /// `Shape`'s own, of the values given, so that they are read and
+            /// refused as they were.
+            #[pyo3(signature = (
+                layer: "str",
+                rect: "Rect",
+                net: "str" = Given::ABSENT,
+                source: "int" = Given::ABSENT,
+                relaxed_strip: "bool" = Given::ABSENT,
+                scope: "str" = Given::ABSENT,
+            ))]
+            fn add<'py>(
+                slf: &Bound<'py, Self>,
+                layer: &Bound<'py, PyAny>,
+                rect: &Bound<'py, PyAny>,
+                net: Given<Bound<'py, PyAny>>,
+                source: Given<Bound<'py, PyAny>>,
+                relaxed_strip: Given<Bound<'py, PyAny>>,
+                scope: Given<Bound<'py, PyAny>>,
+            ) -> PyResult<Bound<'py, PyShape>> {
+                let py = slf.py();
+                Self::check_open(slf)?;
+                let empty = || intern!(py, "").clone().into_any();
+                let shape = PyShape::type_object(py)
+                    .call1((
+                        layer,
+                        rect,
+                        net.0.unwrap_or_else(empty),
+                        match source.0 {
+                            Some(source) => source,
+                            None => 0i64.into_pyobject(py)?.into_any(),
+                        },
+                        match relaxed_strip.0 {
+                            Some(strip) => strip,
+                            None => PyBool::new(py, false).to_owned().into_any(),
+                        },
+                        scope.0.unwrap_or_else(empty),
+                    ))?
+                    .cast_into::<PyShape>()?;
+                let shapes = slf.borrow().shapes.clone_ref(py);
+                shapes
+                    .bind(py)
+                    .borrow_mut()
+                    .items
+                    .push(shape.clone().unbind());
+                Ok(shape)
+            }
+
+            /// Places finished cell `cell` as instance `name`, at the
+            /// origin. The cell placing it and `cell` are exactly cell.py's
+            /// `Cell`, as an `Instance`'s parent and cell are, and `name` is
+            /// read as its exact str before it is compared, so that no
+            /// caller's code runs while the cell is read.
+            #[pyo3(signature = (name: "str", cell))]
+            fn place<'py>(
+                slf: &Bound<'py, Self>,
+                name: Hinted<'py, PyString>,
+                cell: CellObject,
+            ) -> PyResult<Bound<'py, PyInstance>> {
+                let py = slf.py();
+                Self::check_open(slf)?;
+                let parent = a_cell(
+                    CellObject(slf.clone().into_any().unbind()),
+                    py,
+                    "an Instance's parent",
+                )?;
+                let cell = a_cell(cell, py, "cell")?;
+                let (frozen, placed) = {
+                    let placed = cell.bind(py).cast::<PyCellBase>()?.borrow();
+                    (placed.frozen, placed.name.clone_ref(py))
+                };
+                if !frozen {
+                    return Err(cell_error(
+                        py,
+                        intern!(py, "{} must be finished before it is placed"),
+                        (placed,),
+                    ));
+                }
+                let name = a_str(name, "an Instance's name")?;
+                // `any(instance.name == name for instance in self.instances)`,
+                // of exact strs.
+                let named = slf.borrow().placed(py);
+                for instance in named {
+                    if super::same(&instance.bind(py).borrow().name, &name, py)? {
+                        let own = slf.borrow().name.clone_ref(py);
+                        return Err(cell_error(
+                            py,
+                            intern!(py, "{} already has an instance {}"),
+                            (own, name),
+                        ));
+                    }
+                }
+                let instance = Bound::new(
+                    py,
+                    PyInstance {
+                        name,
+                        transform: Py::new(py, PyTransform::new(0, 0, 0, false)?)?,
+                        cell: Some(cell),
+                        parent: Some(parent),
+                    },
+                )?;
+                let instances = slf.borrow().instances.clone_ref(py);
+                instances
+                    .bind(py)
+                    .borrow_mut()
+                    .items
+                    .push(instance.clone().unbind());
+                Ok(instance)
+            }
+
+            /// A cell isn't pickled or copied shallowly, as nothing does
+            /// either: a TypeError that names what does instead.
+            fn __reduce_ex__(&self, _protocol: &Bound<'_, PyAny>) -> PyResult<()> {
+                Err(refused_copy())
+            }
+
+            fn __reduce__(&self) -> PyResult<()> {
+                Err(refused_copy())
+            }
+
+            /// Adds a pin of port `net` on `layer` over `rect`, and gives
+            /// it: `Pin`'s own, of the values given.
+            #[pyo3(signature = (net: "str", layer: "str", rect: "Rect", scope: "str" = Given::ABSENT))]
+            fn pin<'py>(
+                slf: &Bound<'py, Self>,
+                net: &Bound<'py, PyAny>,
+                layer: &Bound<'py, PyAny>,
+                rect: &Bound<'py, PyAny>,
+                scope: Given<Bound<'py, PyAny>>,
+            ) -> PyResult<Bound<'py, PyPin>> {
+                let py = slf.py();
+                Self::check_open(slf)?;
+                let scope = scope
+                    .0
+                    .unwrap_or_else(|| intern!(py, "").clone().into_any());
+                let pin = PyPin::type_object(py)
+                    .call1((net, layer, rect, scope))?
+                    .cast_into::<PyPin>()?;
+                let pins = slf.borrow().pins.clone_ref(py);
+                pins.bind(py).borrow_mut().items.push(pin.clone().unbind());
+                Ok(pin)
+            }
+
+            /// The bounding box of the cell's shapes, pins and instances.
+            #[getter]
+            fn bbox(slf: &Bound<'_, Self>) -> PyResult<PyRect> {
+                PyRect::value(slf.py(), Self::bounds(slf)?)
+            }
+
+            fn __deepcopy__<'py>(
+                slf: &Bound<'py, Self>,
+                memo: &Bound<'py, PyAny>,
+            ) -> PyResult<Bound<'py, PyAny>> {
+                let py = slf.py();
+                let deepcopy = DEEPCOPY.import(py, "copy", "deepcopy")?;
+                let (name, shapes, instances, pins, frozen) = {
+                    let cell = slf.borrow();
+                    (
+                        cell.name.clone_ref(py),
+                        cell.shapes.clone_ref(py),
+                        cell.instances.clone_ref(py),
+                        cell.pins.clone_ref(py),
+                        cell.frozen,
+                    )
+                };
+                // Made as `copy.deepcopy` made the Python's object, by its
+                // class's `__new__`, without its `__init__`.
+                let class = slf.get_type();
+                let copy = class.call_method1(intern!(py, "__new__"), (&class, name))?;
+                memo.set_item(slf.as_ptr() as usize, &copy)?;
+                let copied = copy.cast::<PyCellBase>()?;
+                let shapes = PyShapes::assigned(&deepcopy.call1((shapes, memo))?)?;
+                let _empty = std::mem::replace(&mut copied.borrow_mut().shapes, shapes);
+                let instances = PyInstances::assigned(&deepcopy.call1((instances, memo))?)?;
+                let _empty = std::mem::replace(&mut copied.borrow_mut().instances, instances);
+                let pins = PyPins::assigned(&deepcopy.call1((pins, memo))?)?;
+                let _empty = std::mem::replace(&mut copied.borrow_mut().pins, pins);
+                // Its records, as `copy.deepcopy` copied the object's
+                // `__dict__`, where it has one, as a subclass's has.
+                if let Ok(records) = slf.getattr(intern!(py, "__dict__")) {
+                    let records = deepcopy.call1((records, memo))?;
+                    copy.getattr(intern!(py, "__dict__"))?
+                        .call_method1(intern!(py, "update"), (records,))?;
+                }
+                copied.borrow_mut().frozen = frozen;
+                Ok(copy)
+            }
+
+            fn __traverse__(&self, visit: PyVisit<'_>) -> Result<(), PyTraverseError> {
+                visit.call(&self.shapes)?;
+                visit.call(&self.instances)?;
+                visit.call(&self.pins)?;
+                Ok(())
+            }
+        }
+
         /// The refusal of an instance's pickle or shallow copy, which names
         /// what copies it.
-        fn refused_copy() -> PyErr {
+        fn refused_instance_copy() -> PyErr {
             PyTypeError::new_err(
                 "an Instance can't be pickled or copied shallowly: copy it whole with \
                  copy.deepcopy",
@@ -1613,10 +2804,28 @@ mod _core {
                 ))
             }
 
+            /// Its cell's bounding box, where it places it: refused where an
+            /// edge passes 64 bits (OverflowError), as `Transform.rect`
+            /// refused it.
+            fn placed_bounds(slf: &Bound<'_, Self>) -> PyResult<geometry::Rect> {
+                let py = slf.py();
+                let (cell, transform) = {
+                    let instance = slf.borrow();
+                    (
+                        Self::uncleared(&instance.cell, py)?,
+                        instance.transform.clone_ref(py),
+                    )
+                };
+                let bounds = PyCellBase::bounds(cell.bind(py).cast::<PyCellBase>()?)?;
+                transform
+                    .get()
+                    .transform
+                    .checked_rect(&bounds)
+                    .ok_or_else(past_64_bits)
+            }
+
             /// The placed cell's pins of port `net`, or all, where they are
-            /// in the cell that the instance is in: its cell's `pins`
-            /// exactly a list or a tuple of `Pin`s, any other value a
-            /// TypeError that names its type.
+            /// in the cell that the instance is in.
             fn placed_pins(
                 slf: &Bound<'_, Self>,
                 net: Option<&Bound<'_, PyString>>,
@@ -1629,29 +2838,28 @@ mod _core {
                         instance.transform.clone_ref(py),
                     )
                 };
+                let pins = cell.bind(py).cast::<PyCellBase>()?.borrow().pinned(py);
                 let net = net.map(|net| net.clone().unbind());
                 let mut found = Vec::new();
-                for pin in listed(
-                    &cell.bind(py).getattr(intern!(py, "pins"))?,
-                    "a Cell's pins",
-                )? {
-                    let Ok(pin) = pin.cast::<PyPin>() else {
-                        return Err(PyTypeError::new_err(format!(
-                            "a Cell's pins must be Pins, not {}",
-                            type_name(&pin)?
-                        )));
-                    };
+                for pin in pins {
                     let pin = pin.get();
                     let wanted = match &net {
-                        Some(net) => same(&pin.net, net, py)?,
+                        Some(net) => super::same(&pin.net, net, py)?,
                         None => true,
                     };
-                    if !wanted {
-                        continue;
+                    if wanted {
+                        found.push(pin.transformed(py, transform.bind(py))?);
                     }
-                    found.push(pin.transformed(py, transform.bind(py))?);
                 }
                 Ok(found)
+            }
+
+            /// The cell that it is placed in, its `CellError` where that is
+            /// finished.
+            fn check_parent(slf: &Bound<'_, Self>) -> PyResult<()> {
+                let py = slf.py();
+                let parent = Self::uncleared(&slf.borrow().parent, py)?;
+                PyCellBase::check_open(parent.bind(py).cast::<PyCellBase>()?)
             }
         }
 
@@ -1678,7 +2886,7 @@ mod _core {
                 parent: CellObject,
             ) -> PyResult<Self> {
                 Ok(PyInstance {
-                    name: a_name(name)?,
+                    name: a_str(name, "an Instance's name")?,
                     cell: Some(a_cell(cell, py, "an Instance's cell")?),
                     parent: Some(a_cell(parent, py, "an Instance's parent")?),
                     transform: Py::new(py, PyTransform::new(0, 0, 0, false)?)?,
@@ -1692,7 +2900,7 @@ mod _core {
 
             #[setter]
             fn set_name(slf: &Bound<'_, Self>, name: Hinted<'_, PyString>) -> PyResult<()> {
-                let name = a_name(name)?;
+                let name = a_str(name, "an Instance's name")?;
                 // The name replaced is dropped once the instance is no
                 // longer borrowed, as is every object that its setters and
                 // moves replace, so that code that its dropping runs, a weak
@@ -1742,8 +2950,7 @@ mod _core {
                 dy: &Bound<'py, PyAny>,
             ) -> PyResult<Bound<'py, Self>> {
                 let py = slf.py();
-                let parent = Self::uncleared(&slf.borrow().parent, py)?;
-                parent.bind(py).call_method0(intern!(py, "_check_open"))?;
+                Self::check_parent(slf)?;
                 // Its transform as it stands once its parent is checked,
                 // as the Python read it.
                 let transform = slf.borrow().transform.clone_ref(py);
@@ -1767,10 +2974,7 @@ mod _core {
                 mirror: Given<Bound<'py, PyAny>>,
             ) -> PyResult<Bound<'py, Self>> {
                 let py = slf.py();
-                let parent = Self::uncleared(&slf.borrow().parent, py)?;
-                parent.bind(py).call_method0(intern!(py, "_check_open"))?;
-                // Its transform as it stands once its parent is checked,
-                // as the Python read it.
+                Self::check_parent(slf)?;
                 let transform = slf.borrow().transform.clone_ref(py);
                 let t = transform.get().transform;
                 let rotation = match rotation.0 {
@@ -1779,7 +2983,7 @@ mod _core {
                 };
                 let mirror = match mirror.0 {
                     Some(mirror) => mirror,
-                    None => false.into_pyobject(py)?.to_owned().into_any(),
+                    None => PyBool::new(py, false).to_owned().into_any(),
                 };
                 // `Transform(t.x, t.y, rotation, mirror)`, made as the
                 // Python made it, so that its arguments are read and refused
@@ -1808,7 +3012,7 @@ mod _core {
                 top: Option<Bound<'py, PyAny>>,
             ) -> PyResult<Bound<'py, Self>> {
                 let py = slf.py();
-                let bbox = Self::bbox(slf)?;
+                let bbox = Bound::new(py, PyRect::value(py, Self::placed_bounds(slf)?)?)?;
                 let edges = bbox.get();
                 // The Python's arithmetic, by Python's own operations, of
                 // whatever the caller gave.
@@ -1830,25 +3034,8 @@ mod _core {
 
             /// The placed cell's bounding box, where the instance puts it.
             #[getter]
-            fn bbox<'py>(slf: &Bound<'py, Self>) -> PyResult<Bound<'py, PyRect>> {
-                let py = slf.py();
-                let (cell, transform) = {
-                    let instance = slf.borrow();
-                    (
-                        Self::uncleared(&instance.cell, py)?,
-                        instance.transform.clone_ref(py),
-                    )
-                };
-                let bbox = cell.bind(py).getattr(intern!(py, "bbox"))?;
-                match bbox.cast::<PyRect>() {
-                    Ok(rect) => Bound::new(py, transform.get().rect(py, rect)?),
-                    // `Transform.rect`'s own refusal, as the Python's call
-                    // of it gave.
-                    Err(_) => Ok(transform
-                        .bind(py)
-                        .call_method1(intern!(py, "rect"), (bbox,))?
-                        .cast_into::<PyRect>()?),
-                }
+            fn bbox(slf: &Bound<'_, Self>) -> PyResult<PyRect> {
+                PyRect::value(slf.py(), Self::placed_bounds(slf)?)
             }
 
             /// The placed cell's pins, of port `net` or all, where they are
@@ -1876,19 +3063,12 @@ mod _core {
                         Self::uncleared(&instance.cell, py)?,
                     )
                 };
-                // The Python's f-string, `format`'s words of the same
-                // values.
-                let words = intern!(py, "{} ({}) has {} pins of {!r}").call_method1(
-                    intern!(py, "format"),
-                    (
-                        name,
-                        cell.bind(py).getattr(intern!(py, "name"))?,
-                        pins.len(),
-                        &net,
-                    ),
-                )?;
-                let error = CELL_ERROR.import(py, "ledare.layout.cell", "CellError")?;
-                Err(PyErr::from_value(error.call1((words,))?))
+                let placed = cell.bind(py).cast::<PyCellBase>()?.borrow().named(py);
+                Err(cell_error(
+                    py,
+                    intern!(py, "{} ({}) has {} pins of {!r}"),
+                    (name, placed, pins.len(), net),
+                ))
             }
 
             /// A copy of the instance, its fields copied deeply in their
@@ -1942,11 +3122,11 @@ mod _core {
             /// An instance isn't pickled or copied shallowly, as nothing
             /// does either: a TypeError that names what copies it.
             fn __reduce_ex__(&self, _protocol: &Bound<'_, PyAny>) -> PyResult<()> {
-                Err(refused_copy())
+                Err(refused_instance_copy())
             }
 
             fn __reduce__(&self) -> PyResult<()> {
-                Err(refused_copy())
+                Err(refused_instance_copy())
             }
 
             fn __traverse__(&self, visit: PyVisit<'_>) -> Result<(), PyTraverseError> {
@@ -2278,28 +3458,21 @@ mod _core {
             cell: &Bound<'py, PyAny>,
         ) -> PyResult<Vec<::placed_gates::Placement<Bound<'py, PyAny>>>> {
             let py = self.py;
-            listed(
-                &cell.getattr(intern!(py, "instances"))?,
-                "a Cell's instances",
-            )?
-            .into_iter()
-            .map(|instance| {
-                // An instance's fields, which it holds exactly of their
-                // types, a str, cell.py's `Cell` and a `Transform`.
-                let Ok(instance) = instance.cast::<PyInstance>() else {
-                    return Err(PyTypeError::new_err(format!(
-                        "a Cell's instances must be Instances, not {}",
-                        type_name(&instance)?
-                    )));
-                };
-                let (name, transform, placed) = instance.borrow().placement(py)?;
-                Ok(::placed_gates::Placement {
-                    name: unicode_text(&name)?,
-                    transform,
-                    cell: placed,
+            // A cell's instances, the extension's, each holding its fields
+            // exactly of their types, a str, cell.py's `Cell` and a
+            // `Transform`.
+            let instances = cell.cast::<cells::PyCellBase>()?.borrow().placed(py);
+            instances
+                .into_iter()
+                .map(|instance| {
+                    let (name, transform, placed) = instance.bind(py).borrow().placement(py)?;
+                    Ok(::placed_gates::Placement {
+                        name: unicode_text(&name)?,
+                        transform,
+                        cell: placed,
+                    })
                 })
-            })
-            .collect()
+                .collect()
         }
 
         fn subcell(&mut self, cell: &Bound<'py, PyAny>) -> PyResult<bool> {
@@ -2320,16 +3493,11 @@ mod _core {
 
         fn shapes(&mut self, cell: &Bound<'py, PyAny>) -> PyResult<Vec<::placed_gates::Drawn>> {
             let py = self.py;
-            listed(&cell.getattr(intern!(py, "shapes"))?, "a Cell's shapes")?
+            let shapes = cell.cast::<cells::PyCellBase>()?.borrow().drawn(py);
+            shapes
                 .into_iter()
                 .map(|shape| {
-                    let Ok(given) = shape.cast::<PyShape>() else {
-                        return Err(PyTypeError::new_err(format!(
-                            "a Cell's shapes must be Shapes, not {}",
-                            type_name(&shape)?
-                        )));
-                    };
-                    let given = given.get();
+                    let given = shape.get();
                     Ok(::placed_gates::Drawn {
                         layer: unicode_text(given.layer.bind(py))?,
                         rect: given.rect.get().rect,
@@ -3072,15 +4240,22 @@ mod _core {
         what: &str,
     ) -> PyResult<(Vec<Read>, Vec<Bound<'py, PyAny>>)> {
         let py = shapes.py();
-        if !shapes.is_exact_instance_of::<PyList>() && !shapes.is_exact_instance_of::<PyTuple>() {
-            return Err(PyTypeError::new_err(format!(
-                "{what} must be a list or a tuple of Shapes, not {}",
-                type_name(shapes)?
-            )));
-        }
+        let given = match cells::shape_items(shapes) {
+            Some(items) => items,
+            None if shapes.is_exact_instance_of::<PyList>()
+                || shapes.is_exact_instance_of::<PyTuple>() =>
+            {
+                shapes.try_iter()?.collect::<PyResult<Vec<_>>>()?
+            }
+            None => {
+                return Err(PyTypeError::new_err(format!(
+                    "{what} must be a list or a tuple of Shapes, not {}",
+                    type_name(shapes)?
+                )));
+            }
+        };
         let (mut read, mut values) = (Vec::new(), Vec::new());
-        for shape in shapes.try_iter()? {
-            let shape = shape?;
+        for shape in given {
             let Ok(given) = shape.cast::<PyShape>() else {
                 return Err(PyTypeError::new_err(format!(
                     "{what} must be Shapes, not {}",
@@ -4090,20 +5265,25 @@ mod _core {
             Ok(owned(&read, shape.cast::<PyShape>()?.get().relaxed_strip))
         }
 
-        /// `value`, a list or a tuple of `Shape`s.
+        /// `value`, a list or a tuple of `Shape`s, or a cell's `Shapes`.
         pub(super) fn shapes(
             value: &Bound<'_, PyAny>,
             what: &str,
         ) -> PyResult<Vec<::relaxed_room::Kept>> {
-            listed(value, what)?
-                .iter()
-                .map(|item| shape(item, what))
-                .collect()
+            let items = match cells::shape_items(value) {
+                Some(items) => items,
+                None => listed(value, what)?,
+            };
+            items.iter().map(|item| shape(item, what)).collect()
         }
 
-        /// `value`, a list or a tuple of `Pin`s.
+        /// `value`, a list or a tuple of `Pin`s, or a cell's `Pins`.
         pub(super) fn pins(value: &Bound<'_, PyAny>) -> PyResult<Vec<::relaxed_room::Kept>> {
-            listed(value, "pins")?
+            let items = match cells::pin_items(value) {
+                Some(items) => items,
+                None => listed(value, "pins")?,
+            };
+            items
                 .iter()
                 .map(|pin| Ok(owned(&exact_pin(pin, "pins")?, false)))
                 .collect()
@@ -6736,7 +7916,9 @@ mod _core {
         /// `shapes`, exactly a list or a tuple of exactly `Shape`s, read whole,
         /// as the passives' shapes read them.
         pub(super) fn shapes(shapes: &Bound<'_, PyAny>) -> PyResult<Vec<Read>> {
-            if !shapes.is_exact_instance_of::<PyList>() && !shapes.is_exact_instance_of::<PyTuple>()
+            if !shapes.is_exact_instance_of::<PyList>()
+                && !shapes.is_exact_instance_of::<PyTuple>()
+                && shapes.cast::<cells::PyShapes>().is_err()
             {
                 return Err(PyTypeError::new_err(format!(
                     "shapes must be a list or a tuple of Shapes, not {}",

@@ -2395,6 +2395,16 @@ class TransactionTest(unittest.TestCase):
             metals.append(last)
         self.assertEqual(layout_state.state(self.layout), before)
 
+    def test_the_layouts_state_reads_a_cells_geometry_apart_from_its_records(
+        self,
+    ) -> None:
+        # A record that its `__dict__` names as a field of its geometry
+        # hides none of it.
+        vars(self.layout.cell)["shapes"] = []
+        before = layout_state.state(self.layout)
+        self.layout.cell.add("m2", Rect(0, 0, 500, 500), "a")
+        self.assertNotEqual(layout_state.state(self.layout), before)
+
     def test_the_layouts_state_reads_its_instances(self) -> None:
         # An instance's transform, a field of the extension's object, that a
         # step moved is a change of the layout's state.

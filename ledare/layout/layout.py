@@ -2767,9 +2767,9 @@ class Layout:
             if not instance.cell.subcell:
                 view.instances.append(instance)
                 continue
-            view.shapes += [
+            view.shapes.extend(
                 shape.transformed(instance.transform) for shape in instance.cell.shapes
-            ]
+            )
             for child in instance.cell.instances:
                 placed = Instance(child.name, child.cell, view)
                 placed.transform = child.transform.then(instance.transform)

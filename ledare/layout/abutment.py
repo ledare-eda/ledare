@@ -31,7 +31,7 @@ from ledare.layout.tech import Tech
 SIDES: tuple[Edge, ...] = ("top", "bottom", "left", "right")
 
 
-def margins(tech: Tech, shapes: Sequence[Shape]) -> list[int]:
+def margins(tech: Tech, shapes: Collection[Shape]) -> list[int]:
     """How far each of `shapes` keeps from an edge where the cell abuts a
     neighbour, in order, on the grid: far enough that a neighbour's shape
     across the edge, keeping its own margin, is as far from it as the
@@ -55,7 +55,7 @@ def reach(rect: Rect, side: Edge) -> int:
 
 def edge_shapes(
     meeting: Iterable[tuple[Edge, Shape]],
-    pins: Sequence[Pin],
+    pins: Collection[Pin],
     edges: Mapping[str, Edge],
 ) -> dict[Edge, list[Shape]]:
     """The shapes that may reach each edge: the wires that the routing

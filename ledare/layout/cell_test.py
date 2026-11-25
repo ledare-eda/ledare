@@ -6,8 +6,10 @@ import copy
 import gc
 import inspect
 import pickle
+import sys
 import unittest
 import weakref
+from collections.abc import Callable
 from typing import Any, cast
 
 from ledare.circuit import circuit_pb2
@@ -25,6 +27,7 @@ from ledare.layout.cell import (
     Pin,
     RelaxationStatement,
     Shape,
+    Shapes,
     TurnedDeviceRecord,
     from_library,
 )
@@ -419,20 +422,11 @@ class InstanceTest(unittest.TestCase):
         self.assertIs(instance.transform, instance.transform)
         self.assertIs(instance._parent, self.cell)
 
-    def test_a_cells_pins_are_a_list_or_a_tuple_of_pins(self) -> None:
+    def test_a_tuple_of_pins_is_read_into_the_cells_pins(self) -> None:
         leaf = Cell("leaf")
+        leaf.pins = (Pin("a", "m1", Rect(0, 0, 5, 5)),)
         leaf.freeze()
         instance = self.cell.place("X2", leaf)
-        for pins, words in (
-            ((p for p in ()), "a Cell's pins must be a list or a tuple, not generator"),
-            (["a"], "a Cell's pins must be Pins, not str"),
-        ):
-            with self.subTest(words=words):
-                leaf.pins = cast(Any, pins)
-                with self.assertRaises(TypeError) as raised:
-                    instance.pins()
-                self.assertEqual(str(raised.exception), words)
-        leaf.pins = cast(Any, (Pin("a", "m1", Rect(0, 0, 5, 5)),))
         self.assertEqual(instance.pins("a"), [Pin("a", "m1", Rect(0, 0, 5, 5))])
 
     def test_moves_check_the_parent_before_their_arguments(self) -> None:
@@ -556,6 +550,451 @@ class InstanceTest(unittest.TestCase):
         del cell
         gc.collect()
         self.assertIsNone(collected())
+
+
+def _outcome(call: Callable[[], object]) -> tuple[str, object, object]:
+    """What `call` gives, or the type and words of what it raises."""
+    try:
+        return ("value", call(), None)
+    except Exception as error:
+        return ("error", type(error), str(error))
+
+
+class ListTest(unittest.TestCase):
+    """A cell's lists, each operation that they have done on one and on a
+    list of the same items: the same answer or error, in the same words,
+    and the same items after, the same objects."""
+
+    def setUp(self) -> None:
+        self.items = [Shape("m1", Rect(i, 0, i + 1, 1), f"n{i}") for i in range(5)]
+
+    def _ids(self, value: object) -> object:
+        """`value` with each item named by its position among the items, by
+        identity, so that a copy of one is told from it."""
+        if isinstance(value, (list, Shapes)):
+            return ("items", [self._ids(item) for item in value])
+        for at, item in enumerate(self.items):
+            if value is item:
+                return ("item", at)
+        if isinstance(value, Shape):
+            return ("other", repr(value))
+        return value
+
+    def _alike(self, operate: Callable[[Any], object]) -> None:
+        cell = Cell("a")
+        cell.shapes = list(self.items)
+        mine = _outcome(lambda: operate(cell.shapes))
+        listed = list(self.items)
+        theirs = _outcome(lambda: operate(listed))
+        if type(theirs[1]) is list:
+            # A new built-in list, as a list's slice and copies are.
+            self.assertIs(type(mine[1]), list)
+            self.assertIsNot(mine[1], cell.shapes)
+        self.assertEqual(
+            (mine[0], self._ids(mine[1]), mine[2]),
+            (theirs[0], self._ids(theirs[1]), theirs[2]),
+        )
+        self.assertEqual(self._ids(cell.shapes), self._ids(listed))
+
+    def test_each_operation_is_a_lists(self) -> None:
+        items = self.items
+        other = Shape("m9", Rect(0, 0, 1, 1))
+
+        def setting(index: object, value: object) -> Callable[[Any], object]:
+            return lambda s: s.__setitem__(index, value)
+
+        def deleting(index: object) -> Callable[[Any], object]:
+            return lambda s: s.__delitem__(index)
+
+        def appending_while_iterating(s: Any) -> object:
+            met = []
+            for item in s:
+                met.append(item)
+                if len(met) == 1:
+                    s.append(items[4])
+            return met
+
+        def exhausted(s: Any) -> object:
+            iterated = iter(s)
+            list(iterated)
+            s.append(items[0])
+            return list(iterated)
+
+        def added(s: Any) -> object:
+            s += [items[0], items[1]]
+            return None
+
+        def unpacked(s: Any) -> object:
+            first, *rest = s
+            return [first, *rest[1:]]
+
+        class _Index:
+            def __index__(self) -> int:
+                return 3
+
+        class _Hinted:
+            """Items whose length hint is `hint`, or raises it."""
+
+            def __init__(self, hint: object) -> None:
+                self.hint = hint
+
+            def __iter__(self) -> Any:
+                return iter(items[:2])
+
+            def __length_hint__(self) -> int:
+                if isinstance(self.hint, Exception):
+                    raise self.hint
+                return cast(int, self.hint)
+
+        operations: dict[str, Callable[[Any], object]] = {
+            "len": len,
+            "bool": bool,
+            "in": lambda s: items[2] in s,
+            "in, equal": lambda s: Shape("m1", Rect(2, 0, 3, 1), "n2") in s,
+            "not in": lambda s: other in s,
+            "== a list": lambda s: s == list(items),
+            "== shorter": lambda s: s == items[:4],
+            "== another item": lambda s: s == [*items[:4], other],
+            "== a tuple": lambda s: s == tuple(items),
+            "a list ==": lambda s: list(items) == s,
+            "!=": lambda s: s != list(items),
+            "repr": repr,
+            "[0]": lambda s: s[0],
+            "[-1]": lambda s: s[-1],
+            "[4]": lambda s: s[4],
+            "[5]": lambda s: s[5],
+            "[-6]": lambda s: s[-6],
+            "[True]": lambda s: s[True],
+            "[__index__]": lambda s: s[_Index()],
+            "[1.5]": lambda s: s[1.5],
+            "[2**70]": lambda s: s[2**70],
+            "['a']": lambda s: s["a"],
+            "[1:3]": lambda s: s[1:3],
+            "[::-1]": lambda s: s[::-1],
+            "[::2]": lambda s: s[::2],
+            "[3:1]": lambda s: s[3:1],
+            "[-2:]": lambda s: s[-2:],
+            "[:100]": lambda s: s[:100],
+            "[2**70:]": lambda s: s[2**70 :],
+            "[::0]": lambda s: s[::0],
+            "set [0]": setting(0, items[4]),
+            "set [-1]": setting(-1, items[0]),
+            "set [5]": setting(5, items[0]),
+            "set [1:3], more": setting(slice(1, 3), [items[0]] * 3),
+            "set [1:3], fewer": setting(slice(1, 3), [items[0]]),
+            "set [1:3], none": setting(slice(1, 3), []),
+            "set [5:2], inserted": setting(slice(5, 2), [items[0]]),
+            "set [-100:1]": setting(slice(-100, 1), (items[3],)),
+            "set [::2]": setting(slice(None, None, 2), [items[4]] * 3),
+            "set [::2], too few": setting(slice(None, None, 2), [items[4]]),
+            "set [1:2], not iterable": setting(slice(1, 2), 5),
+            "set [::2], not iterable": setting(slice(None, None, 2), 5),
+            "set [:], itself": lambda s: s.__setitem__(slice(None), s),
+            "set [1:2], a generator": lambda s: s.__setitem__(
+                slice(1, 2), (i for i in items[3:])
+            ),
+            "del [0]": deleting(0),
+            "del [-1]": deleting(-1),
+            "del [5]": deleting(5),
+            "del [1:3]": deleting(slice(1, 3)),
+            "del [::2]": deleting(slice(None, None, 2)),
+            "del [::-2]": deleting(slice(None, None, -2)),
+            "del [3:1]": deleting(slice(3, 1)),
+            "append": lambda s: s.append(items[1]),
+            "extend, a list": lambda s: s.extend([items[0], items[2]]),
+            "extend, a generator": lambda s: s.extend(i for i in items[:2]),
+            "extend, itself": lambda s: s.extend(s),
+            "extend, not iterable": lambda s: s.extend(5),
+            "extend, a raising length hint": lambda s: s.extend(
+                _Hinted(ValueError("no hint"))
+            ),
+            "extend, a huge length hint": lambda s: s.extend(_Hinted(sys.maxsize)),
+            "+=, a raising length hint": lambda s: s.__iadd__(
+                _Hinted(ValueError("no hint"))
+            ),
+            "set [1:2], a raising length hint": setting(
+                slice(1, 2), _Hinted(ValueError("no hint"))
+            ),
+            "[a Shape]": lambda s: s[other],
+            "set [a Shape]": setting(other, items[0]),
+            "del [a Shape]": deleting(other),
+            "+=": added,
+            "remove": lambda s: s.remove(items[3]),
+            "remove, equal": lambda s: s.remove(Shape("m1", Rect(3, 0, 4, 1), "n3")),
+            "remove, absent": lambda s: s.remove(other),
+            "appended while iterated": appending_while_iterating,
+            "exhausted": exhausted,
+            "sorted": lambda s: sorted(s, key=lambda shape: -shape.rect.x0),
+            "unpacked": unpacked,
+            "list": list,
+            "enumerate": lambda s: [item for _, item in enumerate(s)],
+        }
+        for name, operate in operations.items():
+            with self.subTest(name):
+                self._alike(operate)
+
+    def test_each_item_is_exactly_of_its_kind(self) -> None:
+        cell = Cell("a")
+        cell.shapes = list(self.items)
+        shapes = cell.shapes
+        refused: list[tuple[str, Callable[[], object]]] = [
+            (
+                "a Cell's shapes must be Shapes, not str",
+                lambda: shapes.append(cast(Any, "x")),
+            ),
+            (
+                "a Cell's shapes must be Shapes, not _Unprintable",
+                lambda: shapes.extend([self.items[0], cast(Any, _Unprintable())]),
+            ),
+            (
+                "a Cell's shapes must be Shapes, not int",
+                lambda: shapes.__setitem__(0, 1),
+            ),
+            (
+                "a Cell's shapes must be Shapes, not str",
+                lambda: shapes.__setitem__(slice(0, 1), ["x"]),
+            ),
+            (
+                "a Cell's pins must be Pins, not Shape",
+                lambda: cell.pins.append(cast(Any, self.items[0])),
+            ),
+            (
+                "a Cell's instances must be Instances, not str",
+                lambda: cell.instances.append(cast(Any, "X1")),
+            ),
+            (
+                "a Cell's shapes must be a list or a tuple, not _Unprintable",
+                lambda: setattr(cell, "shapes", _Unprintable()),
+            ),
+            (
+                "a Cell's shapes must be Shapes, not _Unprintable",
+                lambda: setattr(cell, "shapes", [_Unprintable()]),
+            ),
+            (
+                "a Cell's shapes must be a list or a tuple, not generator",
+                lambda: setattr(cell, "shapes", (s for s in self.items)),
+            ),
+            (
+                "a Cell's shapes must be a list or a tuple, not Pins",
+                lambda: setattr(cell, "shapes", cell.pins),
+            ),
+            (
+                "a Cell's instances must be a list or a tuple, not _Unprintable",
+                lambda: setattr(cell, "instances", _Unprintable()),
+            ),
+            (
+                "a Cell's instances must be Instances, not str",
+                lambda: setattr(cell, "instances", ["XC"]),
+            ),
+            (
+                "a Cell's pins must be a list or a tuple, not generator",
+                lambda: setattr(cell, "pins", (p for p in ())),
+            ),
+            (
+                "a Cell's pins must be Pins, not str",
+                lambda: setattr(cell, "pins", ["a"]),
+            ),
+        ]
+        for words, call in refused:
+            with self.subTest(words=words):
+                with self.assertRaises(TypeError) as raised:
+                    call()
+                self.assertEqual(str(raised.exception), words)
+        # A refusal changes nothing.
+        self.assertIs(cell.shapes, shapes)
+        self.assertEqual(self._ids(shapes), self._ids(self.items))
+
+    def test_a_list_is_held_as_the_cells_field_was(self) -> None:
+        cell = Cell("a")
+        named = cell.shapes
+        self.assertIs(cell.shapes, named)
+        cell.add("m1", Rect(0, 0, 1, 1))
+        named.append(self.items[0])
+        self.assertEqual(len(cell.shapes), 2)
+        self.assertIs(cell.shapes[1], self.items[0])
+        self.assertIs(cell.shapes[1], cell.shapes[1])
+        # A list assigned is read into a new one: a later change to it isn't
+        # the cell's, and a name for the old one keeps the old one.
+        given = list(self.items)
+        cell.shapes = given
+        given.append(self.items[0])
+        self.assertEqual(len(cell.shapes), 5)
+        self.assertEqual(len(named), 2)
+        # A list of the kind is shared, as a list assigned was.
+        other = Cell("b")
+        other.shapes = cell.shapes
+        self.assertIs(other.shapes, cell.shapes)
+        # `+=` extends it in place, as a list's did (which ty refuses of a
+        # cell's list, as its stub can't give the list back).
+        before = cell.shapes
+        cast(Any, cell).shapes += [self.items[1]]
+        self.assertIs(cell.shapes, before)
+        self.assertEqual(len(other.shapes), 6)
+        # A finished cell's lists change, as its lists did.
+        cell.freeze()
+        cell.shapes.append(self.items[2])
+        self.assertEqual(len(cell.shapes), 7)
+
+    def test_a_list_has_a_lists_operations_alone(self) -> None:
+        shapes = Cell("a").shapes
+        for name in (
+            "insert",
+            "pop",
+            "clear",
+            "index",
+            "count",
+            "sort",
+            "reverse",
+            "copy",
+        ):
+            with self.subTest(name):
+                self.assertFalse(hasattr(shapes, name))
+        for refused in (
+            lambda: cast(Any, shapes) + [],
+            lambda: cast(Any, shapes) * 2,
+            lambda: cast(Any, shapes) < [],
+        ):
+            with self.assertRaises(TypeError):
+                refused()
+        with self.assertRaisesRegex(TypeError, "^unhashable type: 'Shapes'$"):
+            hash(shapes)
+        self.assertNotIsInstance(shapes, list)
+        self.assertEqual(type(shapes).__module__, "ledare.layout.cell")
+        with self.assertRaises(TypeError):
+            type("SubShapes", (cast(Any, Shapes),), {})
+
+    def test_a_deep_copy_copies_the_cell_whole(self) -> None:
+        leaf = _leaf()
+        top = Cell("top")
+        top.add("m1", Rect(0, 0, 10, 10), "a")
+        instance = top.place("X1", leaf)
+        top.pin("a", "m1", Rect(0, 0, 5, 5))
+        top.turned = [TurnedDeviceRecord("C1", 90)]
+        sharing = Cell("sharing")
+        sharing.shapes = top.shapes
+        top.freeze()
+        copied, sharing_copy = copy.deepcopy((top, sharing))
+        assert isinstance(copied, Cell)
+        self.assertIs(type(copied), Cell)
+        self.assertTrue(copied.frozen)
+        self.assertEqual(copied.name, "top")
+        self.assertIsNot(copied.shapes, top.shapes)
+        self.assertEqual(copied.shapes, top.shapes)
+        self.assertIsNot(copied.shapes[0], top.shapes[0])
+        self.assertIs(sharing_copy.shapes, copied.shapes)
+        self.assertEqual(copied.pins, top.pins)
+        self.assertIs(copied.instances[0]._parent, copied)
+        self.assertIsNot(copied.instances[0], instance)
+        self.assertIsNot(copied.instances[0].cell, leaf)
+        self.assertEqual(copied.turned, top.turned)
+        self.assertIsNot(copied.turned, top.turned)
+        self.assertEqual(copied.fingerprint(), top.fingerprint())
+
+    def test_its_name_is_a_str(self) -> None:
+        with self.assertRaises(TypeError) as raised:
+            Cell(cast(Any, 1))
+        self.assertEqual(str(raised.exception), "a Cell's name must be a str, not int")
+        cell = Cell(_Layer("a"))
+        self.assertIs(type(cell.name), str)
+        with self.assertRaises(TypeError) as raised:
+            cell.name = cast(Any, None)
+        self.assertEqual(
+            str(raised.exception), "a Cell's name must be a str, not NoneType"
+        )
+        with self.assertRaises(TypeError) as raised:
+            cell.place("X1", cast(Any, _Unprintable()))
+        self.assertEqual(str(raised.exception), "cell must be a Cell, not _Unprintable")
+
+    def test_an_empty_list_makes_room_as_a_list_does(self) -> None:
+        # A list makes room for what a length hint says, a MemoryError where
+        # it can't, unless the hint and its length overflow together.
+        class _Huge:
+            def __iter__(self) -> Any:
+                return iter(())
+
+            def __length_hint__(self) -> int:
+                return sys.maxsize
+
+        with self.assertRaises(MemoryError):
+            [].extend(_Huge())
+        shapes = Cell("a").shapes
+        with self.assertRaises(MemoryError):
+            shapes.extend(cast(Any, _Huge()))
+        self.assertEqual(len(shapes), 0)
+
+    def test_a_lists_repr_is_python_text(self) -> None:
+        # A lone surrogate, which UTF-8 holds none of, stays as a list's
+        # `repr` writes it.
+        odd = [Shape("\udcff", Rect(0, 0, 1, 1)), Pin("\udcff", "m1", Rect(0, 0, 1, 1))]
+        cell = Cell("a")
+        cell.shapes = [cast(Shape, odd[0])]
+        cell.pins = [cast(Pin, odd[1])]
+        self.assertEqual(repr(cell.shapes), repr([odd[0]]))
+        self.assertEqual(repr(cell.pins), repr([odd[1]]))
+        self.assertEqual(repr(Cell("b").instances), "[]")
+
+    def test_place_reads_its_name_before_comparing_it(self) -> None:
+        class _Comparing(str):
+            """A name whose `==` no comparison may call."""
+
+            def __eq__(self, other: object) -> bool:
+                raise AssertionError("compared")
+
+            __hash__ = str.__hash__
+
+        cell = Cell("a")
+        cell.place("X1", _leaf())
+        placed = cell.place(_Comparing("X2"), _leaf())
+        self.assertIs(type(placed.name), str)
+        with self.assertRaisesRegex(CellError, "^a already has an instance X2$"):
+            cell.place(_Comparing("X2"), _leaf())
+        with self.assertRaises(TypeError) as raised:
+            cell.place(cast(Any, 2), _leaf())
+        self.assertEqual(
+            str(raised.exception), "an Instance's name must be a str, not int"
+        )
+
+    def test_a_subclass_keeps_its_state_in_its_dict(self) -> None:
+        with self.assertRaises(TypeError) as raised:
+            type("Slotted", (Cell,), {"__slots__": ("extra",)})
+        self.assertEqual(
+            str(raised.exception),
+            "Slotted declares __slots__: a Cell's subclass keeps its state in its "
+            "__dict__, which copy.deepcopy copies",
+        )
+        sub = _SubCell("sub")
+        cast(Any, sub).extra = [1]
+        copied = copy.deepcopy(sub)
+        self.assertIs(type(copied), _SubCell)
+        self.assertEqual(cast(Any, copied).extra, [1])
+        self.assertIsNot(cast(Any, copied).extra, cast(Any, sub).extra)
+        # A subclass's cell places nothing, as an `Instance`'s parent is
+        # exactly a `Cell`.
+        with self.assertRaises(TypeError) as raised:
+            sub.place("X1", _leaf())
+        self.assertEqual(
+            str(raised.exception), "an Instance's parent must be a Cell, not _SubCell"
+        )
+
+    def test_a_cell_is_neither_pickled_nor_copied_shallowly(self) -> None:
+        words = (
+            "a Cell can't be pickled or copied shallowly: copy it whole with "
+            "copy.deepcopy, or carry it as its message (Cell.proto, Cell.library)"
+        )
+        for refused in (lambda: copy.copy(_leaf()), lambda: pickle.dumps(_leaf())):
+            with self.assertRaises(TypeError) as raised:
+                refused()
+            self.assertEqual(str(raised.exception), words)
+
+    def test_cells_that_place_each_other_have_no_bbox(self) -> None:
+        # As the Python's recursion raised.
+        a, b = Cell("a"), Cell("b")
+        a.freeze()
+        b.freeze()
+        a.instances.append(Instance("X", b, a))
+        b.instances.append(Instance("X", a, b))
+        with self.assertRaises(RecursionError):
+            _ = a.bbox
 
 
 class FlatTest(unittest.TestCase):

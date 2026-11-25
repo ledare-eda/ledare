@@ -56,7 +56,7 @@ bounded by their squared distances in ints, which order them as
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from typing import Literal
 
@@ -196,7 +196,7 @@ def fingers(cell: Cell, package: circuit_pb2.Package) -> list[Finger]:
 
 
 def channels(
-    shapes: Sequence[Shape], mosfets: Mapping[str, circuit_pb2.Mosfet]
+    shapes: Collection[Shape], mosfets: Mapping[str, circuit_pb2.Mosfet]
 ) -> list[tuple[str, Rect]]:
     """The channels among a cell's own `shapes` that are each a finger of
     one of `mosfets`, a module's, as `fingers` recognises them, with the

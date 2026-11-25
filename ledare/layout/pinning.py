@@ -28,7 +28,7 @@ looked for at its edge (`misplaced`).
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Collection
 
 from ledare.layout import _core
 from ledare.layout.cell import Pin
@@ -36,7 +36,7 @@ from ledare.layout.geometry import Rect
 from ledare.layout.rows.declarations import Edge
 
 
-def unreached(pins: Sequence[Pin], bbox: Rect, edges: dict[str, Edge]) -> list[str]:
+def unreached(pins: Collection[Pin], bbox: Rect, edges: dict[str, Edge]) -> list[str]:
     """The ports in `edges` none of whose `pins` reaches its edge of a cell
     that spans `bbox`: where the schematic says that a parent joins them,
     by their names. A port without pins is left out, as a missing pin is a
@@ -45,7 +45,7 @@ def unreached(pins: Sequence[Pin], bbox: Rect, edges: dict[str, Edge]) -> list[s
 
 
 def misplaced(
-    pins: Sequence[Pin],
+    pins: Collection[Pin],
     bbox: Rect,
     edges: dict[str, Edge],
     positions: dict[str, int],

@@ -7,6 +7,7 @@ import struct
 import tempfile
 import unittest
 from collections import Counter
+from collections.abc import Collection
 from pathlib import Path
 
 import gdstk
@@ -93,7 +94,9 @@ class WriteTest(unittest.TestCase):
         self.library = gdstk.read_gds(str(self.path), unit=1e-9)
         self.cells = _cells(self.library)
 
-    def _expected(self, shapes: list[Shape], pins: list[Pin]) -> Counter[_Box]:
+    def _expected(
+        self, shapes: Collection[Shape], pins: Collection[Pin]
+    ) -> Counter[_Box]:
         boxes: Counter[_Box] = Counter()
         for shape in shapes:
             layer = self.tech.layer(shape.layer).gds

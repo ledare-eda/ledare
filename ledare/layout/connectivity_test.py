@@ -10,7 +10,7 @@ from collections.abc import Callable
 from typing import Any, cast
 
 from ledare.layout import corner_cases
-from ledare.layout.cell import Pin, Shape
+from ledare.layout.cell import Cell, Pin, Shape
 from ledare.layout.connectivity import (
     PlacedPin,
     Problem,
@@ -540,6 +540,12 @@ class ExactTypesTest(unittest.TestCase):
                 TypeError,
                 "shapes must be a list or a tuple of Shapes, not set",
                 lambda: unspaced(cast(Any, {wire}), [wire], sky),
+            ),
+            (
+                # A cell's list of another kind than shapes isn't one.
+                TypeError,
+                "shapes must be a list or a tuple of Shapes, not Pins",
+                lambda: notch_sites(cast(Any, Cell("pinned").pins), sky),
             ),
             (
                 TypeError,

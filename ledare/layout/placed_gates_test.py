@@ -434,7 +434,6 @@ class BoundaryTest(unittest.TestCase):
     def test_each_value_of_another_type_is_refused(self) -> None:
         top, pair_cell, cell = _parent(fixture_pdk("sky130A"))
         recorded = MatchedGroup("XC:M1/M2", ("XC/M1", "XC/M2"), True, False, ())
-        member = MatchedMember("XC/M1", ("p",), "XC", "upper", ())
 
         def placed(changed: Cell) -> Callable[[], object]:
             return lambda: placed_gates.placed_groups(
@@ -464,6 +463,13 @@ class BoundaryTest(unittest.TestCase):
                 "recorded must be a list or a tuple, not generator",
                 lambda: placed_gates.placed_groups(
                     cell, top, cast(Any, (g for g in [recorded])), ()
+                ),
+            ),
+            (
+                # A cell's list isn't a list or a tuple of groups.
+                "recorded must be a list or a tuple, not Shapes",
+                lambda: placed_gates.placed_groups(
+                    cell, top, cast(Any, cell.shapes), ()
                 ),
             ),
             (
@@ -549,36 +555,8 @@ class BoundaryTest(unittest.TestCase):
                 ),
             ),
             (
-                "a Cell's instances must be a list or a tuple, not Unprintable",
-                lambda: placed_gates.placed_groups(
-                    _placing(
-                        pair_cell, lambda c, _: setattr(c, "instances", Unprintable())
-                    ),
-                    top,
-                    (),
-                    (),
-                ),
-            ),
-            (
-                "a Cell's instances must be Instances, not str",
-                lambda: placed_gates.placed_groups(
-                    _placing(pair_cell, lambda c, _: setattr(c, "instances", ["XC"])),
-                    top,
-                    (),
-                    (),
-                ),
-            ),
-            (
                 "a Cell's subcell must be a bool, not int",
                 placed(_drawn_as(pair_cell, _set("subcell", 1))),
-            ),
-            (
-                "a Cell's shapes must be a list or a tuple, not Unprintable",
-                placed(_drawn_as(pair_cell, _set("shapes", Unprintable()))),
-            ),
-            (
-                "a Cell's shapes must be Shapes, not MatchedMember",
-                placed(_drawn_as(pair_cell, _set("shapes", [member]))),
             ),
             (
                 "a Cell's dummies must be a list or a tuple, not Unprintable",

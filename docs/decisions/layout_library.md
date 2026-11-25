@@ -67,16 +67,34 @@ copied shallowly or weakly referenced; deep-copied as `copy.deepcopy` copied its
 fields, the copy standing for it in the memo before they are copied, so that
 `Layout._fork`'s copy holds one copy of each instance whichever of its cell and
 a list of it the copy reaches first; found by the collector through its cells
-(`__traverse__`); and read by `layout_state` by its fields. Its cells are
-cell.py's until `Cell` is the extension's too. Then what `finish` runs (step 3),
-each check a crate of the package `finish/`, which only the directories below it
-in the proposal's order, the package's root and tests may depend on (its
-`users`), and which depends on none of them (`dependencies_test`), and its
-Python a call through the extension that takes exactly the types that the Python
-states, refusing any other with a TypeError that names its type, never a reading
-of it that the Python's would not have been, and that asks what the Python asked
-of a caller's own value, a collection's `in` or a callable's truth and call, by
-those operations, in the Python's order: first the pins' (`pinning`), then the
+(`__traverse__`); and read by `layout_state` by its fields. Then `Cell`, whose
+geometry is the extension's, `CellBase`, of which cell.py's `Cell` is made: its
+name, whether it is finished, and its shapes, instances and pins, each a list of
+its own kind (`Shapes`, `Instances`, `Pins`) that holds the extension's objects
+themselves, so that an item is the same object whenever it is read and through
+`Layout._fork`'s copy; the cell holds each list as it held a list, given as it
+is, live, so that a name for it sees the cell's changes, and set anew by
+assigning a list or a tuple, read into a new one, or a list of the kind, shared;
+each list has of a list's operations those that the layout's code uses, refusing
+in a list's words, lacks the rest, and is iterated as a list is, live, by
+position; the cell's records stay its Python's, in its `__dict__`, while `add`,
+`place`, `pin`, `freeze` and `bbox` are the Rust's. The stubs type the lists as
+what they are, so that a parameter that takes one is a `Collection` where it
+iterates and a `Sequence` or the list's kind where it indexes, and `+=` of one,
+which PyO3's stub can't give back, is `extend`. *Rejected:* a Rust `Cell` that
+holds Python's lists (exact, and cheap only because Rust owns none of the
+geometry, which the library, the flattening and the GDS would then read through
+Python); read-only tuples with explicit mutators (the cleanest end, but each of
+the ~270 sites that change a cell's lists moves first, against step 2's
+"Python's API as it is"). Then what `finish` runs (step 3), each check a crate
+of the package `finish/`, which only the directories below it in the proposal's
+order, the package's root and tests may depend on (its `users`), and which
+depends on none of them (`dependencies_test`), and its Python a call through the
+extension that takes exactly the types that the Python states, refusing any
+other with a TypeError that names its type, never a reading of it that the
+Python's would not have been, and that asks what the Python asked of a caller's
+own value, a collection's `in` or a callable's truth and call, by those
+operations, in the Python's order: first the pins' (`pinning`), then the
 connection checks (the crate `connectivity`, `check`, `well_nets` and
 `floating`), whose short names the first pair of its nets' shapes that it joins,
 the conductors before the cuts, each layer's candidates in the shapes' order,
