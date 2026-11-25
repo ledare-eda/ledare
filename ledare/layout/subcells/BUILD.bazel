@@ -1,0 +1,91 @@
+load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+
+# A subcell's crates (proposals/layout_in_rust.md, "The directory
+# structure"): the flatten of a stick diagram's subcells, each a function of
+# plain data, which subcells.py calls through ledare.layout._core.
+#
+# subcells/ comes after gds, model, devices, statements and rows in the
+# proposal's order (gds, model, devices, statements, rows, subcells, stick,
+# procedural, routing, finish, then draw, fill, extraction, golden, view):
+# every directory below it may depend on it, and those above it may not,
+# which its visibility says (`users`, those above negated); and it depends on
+# none of the directories below it, nor on the package root's `Layout` or
+# extension, which `dependencies_test` holds, on a query of its crates'
+# dependencies.
+package(default_visibility = [":users"])
+
+package_group(
+    name = "users",
+    packages = [
+        "-//ledare/layout/devices/...",
+        "-//ledare/layout/gds/...",
+        "-//ledare/layout/model/...",
+        "-//ledare/layout/rows/...",
+        "-//ledare/layout/statements/...",
+        "//framework_tests/...",
+        "//ledare/layout/...",
+        "//scratch/...",
+    ],
+)
+
+# subcells.py's flatten, its parts of plain data: the subcells' order and
+# their instances' places, the names of the cell's instances as their
+# instances are placed again, and the plan of the dummies, of their keys,
+# which subcells.py makes with protobuf (decisions/layout_library.md, the
+# step-3 paragraph).
+rust_library(
+    name = "flatten_rust",
+    srcs = [
+        "flatten.rs",
+        "flatten_tests.rs",
+    ],
+    crate_name = "flatten",
+)
+
+# The order, the instances' places, a scope's head, the names, the dummies'
+# plan, and the count tests of a wide cell and of many siblings.
+rust_test(
+    name = "flatten_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":flatten_rust",
+)
+
+# Every dependency of subcells/'s crates, each a crate of this package
+# (`existing_rules`, so that a crate added is queried too), which
+# `dependencies_test` holds to the proposal's order. `existing_rules` sees
+# only the rules above it, so the test also reads this file and fails on a
+# crate declared below, which the query would leave out.
+_CRATES = sorted([
+    "//%s:%s" % (
+        package_name(),
+        rule["name"],
+    )
+    for rule in existing_rules().values()
+    if rule["kind"] == "rust_library"
+])
+
+genquery(
+    name = "dependencies",
+    testonly = True,
+    expression = "deps(set(%s))" % " ".join(_CRATES),
+    scope = _CRATES,
+)
+
+py_test(
+    name = "dependencies_test",
+    size = "small",
+    srcs = ["dependencies_test.py"],
+    args = [
+        "$(rlocationpath :dependencies)",
+        "$(rlocationpath BUILD.bazel)",
+    ],
+    data = [
+        "BUILD.bazel",
+        ":dependencies",
+    ],
+    deps = ["@rules_python//python/runfiles"],
+)

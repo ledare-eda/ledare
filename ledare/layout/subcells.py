@@ -54,20 +54,23 @@ The placer's own statements cover its own shapes alone, of the scope "".
 from __future__ import annotations
 
 import dataclasses
-import itertools
-from collections.abc import Iterable
+from dataclasses import dataclass
 
 from ledare.circuit import circuit_pb2
+from ledare.layout import _core
 from ledare.layout.cell import (
     Cell,
     EndPadOutcome,
+    G13Line,
     G13Outcome,
     Instance,
+    NoMatchedEnclosuresStatement,
+    PartialSameMetalStatement,
     Shape,
     SubcellScope,
     TurnedDeviceRecord,
 )
-from ledare.layout.geometry import Transform
+from ledare.layout.geometry import Rect, Transform
 
 
 def flatten(cell: Cell, module: circuit_pb2.Module) -> list[str]:
@@ -77,16 +80,32 @@ def flatten(cell: Cell, module: circuit_pb2.Module) -> list[str]:
     none, which leaves the cell as it was. A subcell mirrored or turned,
     a quarter among it, stands so: its shapes, its records' places, its
     passives' turns and its scope's frame composed with its placement, as a
-    child block's cell does."""
-    placed = sorted((i for i in cell.instances if i.cell.subcell), key=_name)
+    child block's cell does.
+
+    The extension moves what is its own (`_core.SubcellsFlattening`, the
+    crate `flatten`): the subcells' order, their shapes, the instances that
+    they place, placed again, and the plan of their dummies. The records,
+    which are cell.py's, this module moves, each subcell's added to the
+    cell's records as they stood, each read once."""
+    flattening = _core.SubcellsFlattening(cell)
+    placed = flattening.placed
     if not placed:
         return []
     taken = {d.name for d in module.netlist.devices}
     taken |= {i.name for i in module.netlist.instances}
     taken |= {d.name for d in cell.dummies}
-    numbers = (k for k in itertools.count(1) if f"dummy{k}" not in taken)
-    for instance in placed:
-        _moved(cell, instance, numbers)
+    flattening.plan_dummies(taken, [_key(d) for d in cell.dummies])
+    records = _Records.of(cell)
+    records.store(cell)
+    try:
+        for instance in placed:
+            flattening.move(instance)
+            _join_dummies(cell, instance.cell, flattening)
+            records.add(cell, instance)
+    finally:
+        # The subcells' instances that the flatten took, removed however it
+        # ends, as the Python removed each as it took it.
+        flattening.done()
     return [i.name for i in placed]
 
 
@@ -96,138 +115,180 @@ def within(path: str, scope: str) -> str:
     return f"{path}/{scope}" if scope else path
 
 
-def _name(instance: Instance) -> str:
-    return instance.name
-
-
-def _dummy_key(mosfet: circuit_pb2.Mosfet) -> bytes:
+def _key(device: circuit_pb2.Device) -> bytes:
     """What makes two dummies one: their MOSFETs but their fingers, their
     nets, cell, class, polarity and size, as the rows gather them
-    (rows/native.rs, `gathered`)."""
+    (rows/native.rs, `gathered`), as protobuf writes a copy of the MOSFET
+    with its fingers cleared, which keeps what protobuf keeps of the rest,
+    an unknown field among it, as it reads it: made once a dummy, which the
+    extension's plan compares by its hash (`flatten::Dummies`)."""
     key = circuit_pb2.Mosfet()
-    key.CopyFrom(mosfet)
+    key.CopyFrom(device.mosfet)
     key.ClearField("fingers")
     return key.SerializeToString(deterministic=True)
 
 
-def _moved(cell: Cell, instance: Instance, numbers: Iterable[int]) -> None:
-    """The subcell placed as `instance` in `cell` moved into it, as
-    `flatten` says: each of its dummies joined to `cell`'s of the same key
-    (`_dummy_key`), its fingers added, or, of a key that `cell` has none
-    of, numbered by `numbers`."""
-    sub = instance.cell
-    t = instance.transform
-    path = instance.name
-    cell.instances.remove(instance)
-    # A shape's scope is the path of the drawing that drew it, in the cell:
-    # the subcell's own and those of the subcells that it flattened compose
-    # with its path, but a block that it places stands at its own path in
-    # the cell, as it is placed again there, and so does a shape of its
-    # that the subcell's `pass_through` copied (`Layout.pass_pin`).
-    blocks = {child.name for child in sub.instances}
-
-    def moved(shape: Shape) -> Shape:
-        return shape.transformed(t).replace(
-            scope=shape.scope
-            if shape.scope.split("/")[0] in blocks
-            else within(path, shape.scope),
-        )
-
-    cell.shapes.extend(moved(s) for s in sub.shapes)
-    for child in sub.instances:
-        cell.place(child.name, child.cell).transform = child.transform.then(t)
-    counter = iter(numbers)
-    for device in sub.dummies:
-        same = next(
-            (
-                d
-                for d in cell.dummies
-                if _dummy_key(d.mosfet) == _dummy_key(device.mosfet)
-            ),
-            None,
-        )
-        if same is not None:
-            same.mosfet.fingers += device.mosfet.fingers
+def _join_dummies(cell: Cell, sub: Cell, flattening: _core.SubcellsFlattening) -> None:
+    """Each of `sub`'s dummies joined to `cell`'s first of its key, its
+    fingers added, or, of a key that `cell` has none of, a copy added under
+    the next free name, as the extension's plan says (`place_dummies`),
+    each dummy keyed once."""
+    planned = flattening.place_dummies([_key(d) for d in sub.dummies])
+    for device, (joined, number) in zip(sub.dummies, planned, strict=True):
+        if joined is not None:
+            cell.dummies[joined].mosfet.fingers += device.mosfet.fingers
             continue
         renamed = circuit_pb2.Device()
         renamed.CopyFrom(device)
-        renamed.name = f"dummy{next(counter)}"
+        renamed.name = f"dummy{number}"
         cell.dummy(renamed)
-    cell.turned = [
-        *cell.turned,
-        *(
-            turned
-            for turned in (_turned(r, t) for r in sub.turned)
-            if cell.subcell or turned.rotation % 180
-        ),
-    ]
-    # A G13 finding's line keeps the drawing that drew it, as a shape
-    # does, so that two drawings' findings at one line stay two.
-    cell.g13_lines = [
-        *cell.g13_lines,
-        *(dataclasses.replace(f, line=moved(f.line)) for f in sub.g13_lines),
-    ]
-    cell.g13_outcomes = [
-        *cell.g13_outcomes,
-        *(G13Outcome(o.line.transformed(t), o.reason) for o in sub.g13_outcomes),
-    ]
-    # One outcome an end, a cut's on a metal along a direction: the cell's,
-    # where its metal lands on the subcell's cut, as its finishing judged
-    # the end among the assembled geometry, after the subcell's own drawing
-    # judged it.
-    ends = {(o.cut.layer, o.cut.rect, o.metal, o.along) for o in cell.end_pad_outcomes}
-    cell.end_pad_outcomes = [
-        *cell.end_pad_outcomes,
-        *(
+
+
+@dataclass
+class _Records:
+    """The records of a cell that its subcells' are added to, each list
+    read once and stored in the cell before any subcell's are added, which
+    then extend it: each subcell's additions to a list made whole before
+    they are added, so that a flatten that raises leaves the lists as the
+    Python's, which assigned each list anew, left them; and what an addition
+    is checked against kept as a set, which grows with the additions, so
+    that the flatten reads each record once, however many subcells add to
+    them."""
+
+    turned: list[TurnedDeviceRecord]
+    g13_lines: list[G13Line]
+    g13_outcomes: list[G13Outcome]
+    end_pad_outcomes: list[EndPadOutcome]
+    ends: set[tuple[str, Rect, str, str]]
+    no_matched_enclosures: list[NoMatchedEnclosuresStatement]
+    enclosures: set[NoMatchedEnclosuresStatement]
+    partial_same_metal: list[PartialSameMetalStatement]
+    subcells: list[SubcellScope]
+
+    @staticmethod
+    def of(cell: Cell) -> _Records:
+        end_pad_outcomes = list(cell.end_pad_outcomes)
+        no_matched_enclosures = list(cell.no_matched_enclosures)
+        return _Records(
+            turned=list(cell.turned),
+            g13_lines=list(cell.g13_lines),
+            g13_outcomes=list(cell.g13_outcomes),
+            end_pad_outcomes=end_pad_outcomes,
+            ends={_end(o) for o in end_pad_outcomes},
+            no_matched_enclosures=no_matched_enclosures,
+            enclosures=set(no_matched_enclosures),
+            partial_same_metal=list(cell.partial_same_metal),
+            subcells=list(cell.subcells),
+        )
+
+    def add(self, cell: Cell, instance: Instance) -> None:
+        """The records of the subcell placed as `instance` in `cell` added,
+        where it stood, as `flatten` says."""
+        sub = instance.cell
+        t = instance.transform
+        path = instance.name
+        # A shape's scope is the path of the drawing that drew it, in the
+        # cell: the subcell's own and those of the subcells that it
+        # flattened compose with its path, but a block that it places stands
+        # at its own path in the cell, as it is placed again there, and so
+        # does a shape of its that the subcell's `pass_through` copied
+        # (`Layout.pass_pin`), as the extension moved its shapes.
+        blocks = {child.name for child in sub.instances}
+
+        def moved(shape: Shape) -> Shape:
+            return shape.transformed(t).replace(
+                scope=shape.scope
+                if shape.scope.split("/")[0] in blocks
+                else within(path, shape.scope),
+            )
+
+        self.turned.extend(
+            [
+                turned
+                for turned in (_turned(r, t) for r in sub.turned)
+                if cell.subcell or turned.rotation % 180
+            ]
+        )
+        # A G13 finding's line keeps the drawing that drew it, as a shape
+        # does, so that two drawings' findings at one line stay two.
+        self.g13_lines.extend(
+            [dataclasses.replace(f, line=moved(f.line)) for f in sub.g13_lines]
+        )
+        self.g13_outcomes.extend(
+            [G13Outcome(o.line.transformed(t), o.reason) for o in sub.g13_outcomes]
+        )
+        # One outcome an end, a cut's on a metal along a direction: the
+        # cell's, where its metal lands on the subcell's cut, as its
+        # finishing judged the end among the assembled geometry, after the
+        # subcell's own drawing judged it. The ends are those that stood
+        # before this subcell's were added.
+        added = [
             moved
             for moved in (_end_pad_outcome(o, t, path) for o in sub.end_pad_outcomes)
-            if (moved.cut.layer, moved.cut.rect, moved.metal, moved.along) not in ends
-        ),
-    ]
-    # A statement of matched enclosures names the block's devices, the
-    # parameters' that each drawing states: once in the cell.
-    cell.no_matched_enclosures = [
-        *cell.no_matched_enclosures,
-        *(s for s in sub.no_matched_enclosures if s not in cell.no_matched_enclosures),
-    ]
-    # A statement of the same metal over part of a group, by the drawing
-    # that stated it.
-    cell.partial_same_metal = [
-        *cell.partial_same_metal,
-        *(
-            dataclasses.replace(s, scope=within(path, s.scope))
-            for s in sub.partial_same_metal
-        ),
-    ]
-    cell.subcells = [
-        *cell.subcells,
-        SubcellScope(
-            path,
-            t,
-            sub.bbox,
-            tuple(sub.transistor_rows),
-            tuple(sub.tap_rows),
-            tuple(sub.guard_rings),
-            tuple(sub.least_rows),
-            tuple(sub.gaps_alike),
-            tuple(sub.single_cuts),
-            tuple(sub.no_end_pads),
-            tuple(sub.least_widths),
-            tuple(sub.named_cuts),
-            tuple(sub.allow_unrelated_conductors),
-            # The blocks that the subcell placed, its own subcells' among
-            # them, which the cell now places under their names.
-            tuple(sorted(child.name for child in sub.instances)),
-        ),
-        *(
-            dataclasses.replace(
-                scope,
-                path=within(path, scope.path),
-                transform=scope.transform.then(t),
-            )
-            for scope in sub.subcells
-        ),
-    ]
+            if _end(moved) not in self.ends
+        ]
+        self.end_pad_outcomes.extend(added)
+        self.ends.update(_end(o) for o in added)
+        # A statement of matched enclosures names the block's devices, the
+        # parameters' that each drawing states: once in the cell, checked
+        # against the statements that stood before this subcell's.
+        stated = [s for s in sub.no_matched_enclosures if s not in self.enclosures]
+        self.no_matched_enclosures.extend(stated)
+        self.enclosures.update(stated)
+        # A statement of the same metal over part of a group, by the drawing
+        # that stated it.
+        self.partial_same_metal.extend(
+            [
+                dataclasses.replace(s, scope=within(path, s.scope))
+                for s in sub.partial_same_metal
+            ]
+        )
+        scopes = [
+            SubcellScope(
+                path,
+                t,
+                sub.bbox,
+                tuple(sub.transistor_rows),
+                tuple(sub.tap_rows),
+                tuple(sub.guard_rings),
+                tuple(sub.least_rows),
+                tuple(sub.gaps_alike),
+                tuple(sub.single_cuts),
+                tuple(sub.no_end_pads),
+                tuple(sub.least_widths),
+                tuple(sub.named_cuts),
+                tuple(sub.allow_unrelated_conductors),
+                # The blocks that the subcell placed, its own subcells'
+                # among them, which the cell now places under their names.
+                tuple(sorted(child.name for child in sub.instances)),
+            ),
+            *(
+                dataclasses.replace(
+                    scope,
+                    path=within(path, scope.path),
+                    transform=scope.transform.then(t),
+                )
+                for scope in sub.subcells
+            ),
+        ]
+        self.subcells.extend(scopes)
+
+    def store(self, cell: Cell) -> None:
+        """The records stored in `cell`, each its list, which the
+        additions then extend."""
+        cell.turned = self.turned
+        cell.g13_lines = self.g13_lines
+        cell.g13_outcomes = self.g13_outcomes
+        cell.end_pad_outcomes = self.end_pad_outcomes
+        cell.no_matched_enclosures = self.no_matched_enclosures
+        cell.partial_same_metal = self.partial_same_metal
+        cell.subcells = self.subcells
+
+
+def _end(outcome: EndPadOutcome) -> tuple[str, Rect, str, str]:
+    """What tells one end's outcome from another's: its cut's layer and
+    rectangle, its metal and its direction."""
+    return (outcome.cut.layer, outcome.cut.rect, outcome.metal, outcome.along)
 
 
 def _turned(record: TurnedDeviceRecord, t: Transform) -> TurnedDeviceRecord:

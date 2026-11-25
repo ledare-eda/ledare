@@ -19,18 +19,23 @@ pins on X2's pin."""
 
 from __future__ import annotations
 
+import copy
 import dataclasses
+import itertools
+import random
 import re
 import sys
 import tempfile
 import unittest
-from collections.abc import Sequence
+from collections.abc import Callable, Iterable, Sequence
 from pathlib import Path
+from typing import cast
 from unittest import mock
 
 from ledare import units, units_pb2
 from ledare.circuit import circuit_pb2
 from ledare.layout import (
+    _core,
     abutment,
     cell_pb2,
     child_cells,
@@ -54,6 +59,8 @@ from ledare.layout.cell import (
     NamedCut,
     NoMatchedEnclosuresStatement,
     OpenLayersStatement,
+    PartialSameMetalStatement,
+    Pin,
     RelaxationStatement,
     RowGroupRecord,
     Shape,
@@ -1678,6 +1685,674 @@ class DummySwitchAcrossACutTest(unittest.TestCase):
         self.assertNotIn("MD1 has", text)
         for words in ("dummies", "at its left end", "at its right end", "butt"):
             self.assertNotIn(words, text)
+
+
+# subcells.py's flatten as main's Python had it, verbatim but for its
+# helpers' names, its own here: the reference that the flatten, the
+# extension's plan and the records that subcells.py still moves, is held to.
+def _reference_flatten(cell: Cell, module: circuit_pb2.Module) -> list[str]:
+    """Flattens each subcell that `cell`, a placer's unfinished cell, whose
+    module is `module`, places (`Cell.subcell`), in the order of their
+    paths, as this module says; the subcells' paths, none where it places
+    none, which leaves the cell as it was. A subcell mirrored or turned,
+    a quarter among it, stands so: its shapes, its records' places, its
+    passives' turns and its scope's frame composed with its placement, as a
+    child block's cell does."""
+    placed = sorted((i for i in cell.instances if i.cell.subcell), key=_old_name)
+    if not placed:
+        return []
+    taken = {d.name for d in module.netlist.devices}
+    taken |= {i.name for i in module.netlist.instances}
+    taken |= {d.name for d in cell.dummies}
+    numbers = (k for k in itertools.count(1) if f"dummy{k}" not in taken)
+    for instance in placed:
+        _old_moved(cell, instance, numbers)
+    return [i.name for i in placed]
+
+
+def _old_name(instance: Instance) -> str:
+    return instance.name
+
+
+def _old_dummy_key(mosfet: circuit_pb2.Mosfet) -> bytes:
+    """What makes two dummies one: their MOSFETs but their fingers, their
+    nets, cell, class, polarity and size, as the rows gather them
+    (rows/native.rs, `gathered`)."""
+    key = circuit_pb2.Mosfet()
+    key.CopyFrom(mosfet)
+    key.ClearField("fingers")
+    return key.SerializeToString(deterministic=True)
+
+
+def _old_moved(cell: Cell, instance: Instance, numbers: Iterable[int]) -> None:
+    """The subcell placed as `instance` in `cell` moved into it, as
+    `_old_flatten` says: each of its dummies joined to `cell`'s of the same key
+    (`_old_dummy_key`), its fingers added, or, of a key that `cell` has none
+    of, numbered by `numbers`."""
+    sub = instance.cell
+    t = instance.transform
+    path = instance.name
+    cell.instances.remove(instance)
+    # A shape's scope is the path of the drawing that drew it, in the cell:
+    # the subcell's own and those of the subcells that it flattened compose
+    # with its path, but a block that it places stands at its own path in
+    # the cell, as it is placed again there, and so does a shape of its
+    # that the subcell's `pass_through` copied (`Layout.pass_pin`).
+    blocks = {child.name for child in sub.instances}
+
+    def moved(shape: Shape) -> Shape:
+        return shape.transformed(t).replace(
+            scope=shape.scope
+            if shape.scope.split("/")[0] in blocks
+            else subcells_lib.within(path, shape.scope),
+        )
+
+    cell.shapes.extend(moved(s) for s in sub.shapes)
+    for child in sub.instances:
+        cell.place(child.name, child.cell).transform = child.transform.then(t)
+    counter = iter(numbers)
+    for device in sub.dummies:
+        same = next(
+            (
+                d
+                for d in cell.dummies
+                if _old_dummy_key(d.mosfet) == _old_dummy_key(device.mosfet)
+            ),
+            None,
+        )
+        if same is not None:
+            same.mosfet.fingers += device.mosfet.fingers
+            continue
+        renamed = circuit_pb2.Device()
+        renamed.CopyFrom(device)
+        renamed.name = f"dummy{next(counter)}"
+        cell.dummy(renamed)
+    cell.turned = [
+        *cell.turned,
+        *(
+            turned
+            for turned in (_old_turned(r, t) for r in sub.turned)
+            if cell.subcell or turned.rotation % 180
+        ),
+    ]
+    # A G13 finding's line keeps the drawing that drew it, as a shape
+    # does, so that two drawings' findings at one line stay two.
+    cell.g13_lines = [
+        *cell.g13_lines,
+        *(dataclasses.replace(f, line=moved(f.line)) for f in sub.g13_lines),
+    ]
+    cell.g13_outcomes = [
+        *cell.g13_outcomes,
+        *(G13Outcome(o.line.transformed(t), o.reason) for o in sub.g13_outcomes),
+    ]
+    # One outcome an end, a cut's on a metal along a direction: the cell's,
+    # where its metal lands on the subcell's cut, as its finishing judged
+    # the end among the assembled geometry, after the subcell's own drawing
+    # judged it.
+    ends = {(o.cut.layer, o.cut.rect, o.metal, o.along) for o in cell.end_pad_outcomes}
+    cell.end_pad_outcomes = [
+        *cell.end_pad_outcomes,
+        *(
+            moved
+            for moved in (
+                _old_end_pad_outcome(o, t, path) for o in sub.end_pad_outcomes
+            )
+            if (moved.cut.layer, moved.cut.rect, moved.metal, moved.along) not in ends
+        ),
+    ]
+    # A statement of matched enclosures names the block's devices, the
+    # parameters' that each drawing states: once in the cell.
+    cell.no_matched_enclosures = [
+        *cell.no_matched_enclosures,
+        *(s for s in sub.no_matched_enclosures if s not in cell.no_matched_enclosures),
+    ]
+    # A statement of the same metal over part of a group, by the drawing
+    # that stated it.
+    cell.partial_same_metal = [
+        *cell.partial_same_metal,
+        *(
+            dataclasses.replace(s, scope=subcells_lib.within(path, s.scope))
+            for s in sub.partial_same_metal
+        ),
+    ]
+    cell.subcells = [
+        *cell.subcells,
+        SubcellScope(
+            path,
+            t,
+            sub.bbox,
+            tuple(sub.transistor_rows),
+            tuple(sub.tap_rows),
+            tuple(sub.guard_rings),
+            tuple(sub.least_rows),
+            tuple(sub.gaps_alike),
+            tuple(sub.single_cuts),
+            tuple(sub.no_end_pads),
+            tuple(sub.least_widths),
+            tuple(sub.named_cuts),
+            tuple(sub.allow_unrelated_conductors),
+            # The blocks that the subcell placed, its own subcells' among
+            # them, which the cell now places under their names.
+            tuple(sorted(child.name for child in sub.instances)),
+        ),
+        *(
+            dataclasses.replace(
+                scope,
+                path=subcells_lib.within(path, scope.path),
+                transform=scope.transform.then(t),
+            )
+            for scope in sub.subcells
+        ),
+    ]
+
+
+def _old_turned(record: TurnedDeviceRecord, t: Transform) -> TurnedDeviceRecord:
+    """`record`, a subcell's of a passive's turn, where the subcell placed
+    by `t` stands it: its drawing's turn followed by `t`'s, a device turned
+    90 in a subcell turned 90 standing turned 180, and its plates where `t`
+    puts them, sorted."""
+    turn = Transform(0, 0, record.rotation, record.mirror).then(
+        Transform(0, 0, t.rotation, t.mirror)
+    )
+    return TurnedDeviceRecord(
+        record.device,
+        turn.rotation,
+        turn.mirror,
+        tuple(
+            sorted(
+                (t.rect(p) for p in record.plates),
+                key=lambda p: (p.x0, p.y0, p.x1, p.y1),
+            )
+        ),
+    )
+
+
+def _old_end_pad_outcome(
+    outcome: EndPadOutcome, t: Transform, path: str
+) -> EndPadOutcome:
+    """`outcome` of the subcell at `path`, placed by `t`, where it stands in
+    its placer, its scope and its cut's its placer's names of them, as the
+    placer's finishing marks a cut of the subcell's that it judged too, and
+    its line's direction as its placer reads it."""
+    along = outcome.along
+    if along and t.rotation % 180:
+        along = "x" if along == "y" else "y"
+    cut = outcome.cut.transformed(t)
+    return dataclasses.replace(
+        outcome,
+        cut=cut.replace(scope=subcells_lib.within(path, cut.scope)),
+        along=along,
+        scope=subcells_lib.within(path, outcome.scope),
+    )
+
+
+# The records that the flatten moves, which the comparisons read.
+_MOVED_RECORDS = (
+    "turned",
+    "g13_lines",
+    "g13_outcomes",
+    "end_pad_outcomes",
+    "no_matched_enclosures",
+    "partial_same_metal",
+    "subcells",
+)
+
+
+def _kind(rng: random.Random) -> circuit_pb2.Device:
+    """A dummy of `rng`'s, of a few kinds (its gate's length), its
+    fingers 1 to 3."""
+    dummy = _dummy(length_nm=rng.choice([0, 150, 500]))
+    dummy.mosfet.fingers = rng.randrange(1, 4)
+    return dummy
+
+
+def _placer(
+    rng: random.Random, names: Sequence[str], tag: str = ""
+) -> tuple[Cell, circuit_pb2.Module]:
+    """A placer's unfinished cell of `rng`'s, placing a subcell under each
+    of `names`, by a transform of every turn and mirror: its own shapes, a
+    block, dummies and records; each subcell's shapes of every scope (its
+    own, a block's that it places and the subcell's below that, a subcell's
+    that it flattened), the blocks that it places, its dummies, every record
+    and a subcell of its own, flattened; the instances' names tagged by
+    `tag`."""
+    unit = Cell("unit")
+    unit.add("m2", Rect(0, 0, 500, 500), "q")
+    unit.freeze()
+    other = Cell("other")
+    other.add("m1", Rect(0, 0, 100, 100), "a")
+    other.freeze()
+    top = Cell("top")
+    top.add("via1", Rect(-900, 100, -640, 360), "n")
+    top.place(f"B{tag}0", unit).move(-5000, 0)
+    for k in range(rng.randrange(3)):
+        dummy = _kind(rng)
+        dummy.name = f"dummy{k + 1}"
+        top.dummy(dummy)
+    _records(
+        top,
+        Shape("via1", Rect(-900, 100, -640, 360), "n"),
+        Shape("via1", Rect(-1900, 100, -1640, 360), "n"),
+    )
+    module = circuit_pb2.Module()
+    module.netlist.devices.add(name="M1")
+    module.netlist.devices.add(name="dummy4")
+    module.netlist.instances.add(name="X1")
+    for k, name in enumerate(names):
+        sub = Cell(f"top/{name}")
+        cut = Shape("via1", Rect(100, 100, 360, 360), "n")
+        via = Shape("via1", Rect(1100, 100, 1360, 360), "n")
+        sub.shapes = [
+            cut,
+            via,
+            Shape("m1", Rect(0, 0, 2000, 460), "n"),
+            Shape("m1", Rect(4000, 0, 4230, 2000), "n", scope="inner"),
+            Shape("m2", Rect(0, 0, 500, 500), "q", scope=f"X{tag}{k}"),
+            Shape("m2", Rect(0, 0, 50, 50), "q", scope=f"X{tag}{k}/below"),
+            Shape("m3", Rect(0, 0, 50, 50), "q", scope="elsewhere/X"),
+        ]
+        sub.place(f"X{tag}{k}", unit).orient(
+            rng.choice([0, 90, 180, 270]), rng.random() < 0.5
+        ).move(rng.randrange(-3000, 3000), rng.randrange(-3000, 3000))
+        sub.place(f"Y{tag}{k}", other)
+        for _ in range(rng.randrange(4)):
+            sub.dummy(_kind(rng))
+        _records(sub, cut, via)
+        sub.turned = [
+            TurnedDeviceRecord(
+                "C1",
+                rng.choice([0, 90, 180, 270]),
+                rng.random() < 0.5,
+                (Rect(0, 0, 10, 20), Rect(-5, 0, 0, 7)),
+            )
+        ]
+        sub.partial_same_metal = [
+            PartialSameMetalStatement(("M1", "M2"), rng.choice(["", "inner"]))
+        ]
+        sub.end_pad_outcomes = [
+            *sub.end_pad_outcomes,
+            EndPadOutcome(cut, "m1", True, "", along=rng.choice(["", "x", "y"])),
+        ]
+        sub.subcells = [
+            SubcellScope(
+                "inner",
+                Transform(10, 20, 90),
+                Rect(0, 0, 50, 50),
+                single_cuts=(SingleCutsStatement(("n",), "the inner's"),),
+            )
+        ]
+        sub.subcell = True
+        sub.freeze()
+        top.place(name, sub).transform = Transform(
+            rng.randrange(-5000, 5000),
+            rng.randrange(-5000, 5000),
+            rng.choice([0, 90, 180, 270]),
+            rng.random() < 0.5,
+        )
+    return top, module
+
+
+def _full(value: object) -> object:
+    """`value` with every field of each shape and pin in it, at any depth of
+    a record, a tuple or a list, spelled out, as `Shape`'s equality reads
+    neither its scope nor its source."""
+    if isinstance(value, Shape):
+        return (
+            "Shape",
+            value.layer,
+            value.rect,
+            value.net,
+            value.source,
+            value.relaxed_strip,
+            value.scope,
+        )
+    if isinstance(value, Pin):
+        return ("Pin", value.net, value.layer, value.rect, value.scope)
+    if dataclasses.is_dataclass(value) and not isinstance(value, type):
+        return (
+            type(value).__name__,
+            tuple(_full(getattr(value, f.name)) for f in dataclasses.fields(value)),
+        )
+    if isinstance(value, list | tuple):
+        return (type(value).__name__, tuple(_full(item) for item in value))
+    return value
+
+
+def _state(cell: Cell) -> tuple[object, ...]:
+    """What the flatten leaves of `cell`: its instances, by name, transform
+    and cell's name, and each instance's identity's place among them; its
+    shapes and its moved records, every field of each shape in them; its
+    dummies."""
+    places: dict[int, int] = {}
+    return (
+        [
+            (i.name, i.transform, i.cell.name, places.setdefault(id(i), len(places)))
+            for i in cell.instances
+        ],
+        _full(list(cell.shapes)),
+        list(cell.dummies),
+        {name: _full(getattr(cell, name)) for name in _MOVED_RECORDS},
+        cell.subcell,
+    )
+
+
+def _counting_reads(cell: Cell, counted: list[int]) -> Callable[[object, str], object]:
+    """`Cell.__getattribute__` that counts in `counted` each read of `cell`'s
+    records that the flatten moves, which the Python's flatten read again
+    for each subcell, as it rebuilt each list."""
+    read = object.__getattribute__
+
+    def getattribute(self: object, name: str) -> object:
+        if self is cell and name in _MOVED_RECORDS:
+            counted[0] += 1
+        return read(self, name)
+
+    return getattribute
+
+
+class ComparedFlattenTest(unittest.TestCase):
+    """The flatten, the extension's plan and the records that subcells.py
+    moves, against main's Python, kept verbatim (`_reference_flatten`), and
+    the count tests of a wide subcell, many subcells and subcells nested
+    several levels."""
+
+    maxDiff = None
+
+    def _compared(
+        self, top: Cell, module: circuit_pb2.Module
+    ) -> tuple[list[str], Cell]:
+        """`top` flattened, and the same of a deep copy by the reference,
+        alike; the paths and the cell."""
+        reference = copy.deepcopy(top)
+        found = _outcome(lambda: subcells_lib.flatten(top, module))
+        expected = _outcome(lambda: _reference_flatten(reference, module))
+        self.assertEqual(found, expected)
+        self.assertEqual(_state(top), _state(reference))
+        return cast(list[str], found), top
+
+    def test_random_placers_are_flattened_as_the_python_flattened_them(self) -> None:
+        rng = random.Random(1214)
+        names = ["s0", "a1", "Z", "é", "s0x", "b"]
+        for case in range(40):
+            with self.subTest(case=case):
+                placed = rng.sample(names, rng.randrange(1, 4))
+                paths, top = self._compared(*_placer(rng, placed))
+                self.assertEqual(paths, sorted(placed))
+                self.assertEqual([i.name for i in top.instances][:1], ["B0"])
+
+    def test_a_placer_of_no_subcell_is_left_as_it_was(self) -> None:
+        top, module = _placer(random.Random(1), [])
+        before = _state(top)
+        self.assertEqual(self._compared(top, module)[0], [])
+        self.assertEqual(_state(top), before)
+
+    def test_a_subcells_block_named_as_the_placers_is_refused_as_it_was(self) -> None:
+        # The second subcell's block X1 under a name that the placer's own
+        # block has: `Cell.place`'s CellError, in its words, and the cell
+        # left as the Python left it, the first subcell flattened, the
+        # second's instance removed, its shapes moved and its records not;
+        # and a second subcell placing a block named as the first subcell,
+        # which the first's removal left free.
+        top, module = _placer(random.Random(2), ["s0", "s1"])
+        top.instances[0].name = "X1"
+        self.assertEqual(
+            self._compared(top, module)[0],
+            ("CellError", "top already has an instance X1"),
+        )
+        unit = Cell("unit")
+        unit.add("m2", Rect(0, 0, 500, 500), "q")
+        unit.freeze()
+        first = Cell("top/a")
+        first.add("m1", Rect(0, 0, 1, 1), "n")
+        first.subcell = True
+        first.freeze()
+        second = Cell("top/b")
+        second.place("a", unit)
+        second.subcell = True
+        second.freeze()
+        top = Cell("top")
+        top.place("a", first)
+        top.place("b", second)
+        paths, top = self._compared(top, circuit_pb2.Module())
+        self.assertEqual(([i.name for i in top.instances], paths), (["a"], ["a", "b"]))
+
+    def test_a_subcell_past_64_bits_is_refused_as_it_was(self) -> None:
+        # The error, and the cell left as the Python left it: the subcell's
+        # instance removed, its shapes, which raised, not added.
+        top, module = _placer(random.Random(3), ["s0"])
+        top.instances[1].transform = Transform(2**63 - 100, 0)
+        self.assertEqual(self._compared(top, module)[0][0], "OverflowError")
+
+    def test_a_shapes_scope_and_source_are_compared(self) -> None:
+        # The comparison reads every field of a shape, a record's too: a
+        # scope or a source changed, which `Shape`'s equality doesn't read,
+        # tells.
+        top, _ = _placer(random.Random(4), ["s0"])
+        changed = copy.deepcopy(top)
+        shape = changed.shapes[0]
+        changed.shapes[0] = shape.replace(scope="elsewhere")
+        self.assertEqual(changed.shapes[0], shape)
+        self.assertNotEqual(_state(changed), _state(top))
+        changed = copy.deepcopy(top)
+        line = changed.g13_lines[0]
+        changed.g13_lines = [
+            dataclasses.replace(line, line=line.line.replace(source=2))
+        ]
+        self.assertEqual(changed.g13_lines, top.g13_lines)
+        self.assertNotEqual(_state(changed), _state(top))
+
+    def test_an_instance_placed_twice_is_flattened_twice_as_it_was(self) -> None:
+        # One Instance in the cell's list twice: each occurrence a subcell to
+        # flatten, as the Python's sorted list held both, each removed in
+        # turn; the subcell places no block, so that its second move places
+        # none again.
+        sub = Cell("top/s")
+        sub.add("m1", Rect(0, 0, 10, 10), "n")
+        sub.subcell = True
+        sub.freeze()
+        top = Cell("top")
+        top.place("s", sub).move(100, 0)
+        top.instances.append(top.instances[0])
+        paths, top = self._compared(top, circuit_pb2.Module())
+        self.assertEqual(
+            (paths, len(top.instances), len(top.shapes)), (["s", "s"], 0, 2)
+        )
+
+    def test_a_subcell_that_holds_the_cells_own_instances_is_as_it_was(self) -> None:
+        # The subcell's instances the cell's own list: the Python removed the
+        # subcell's instance before it read the list, and so placed again
+        # only what the cell placed beside it, which the cell has: its
+        # CellError, and the cell as it left it.
+        unit = Cell("unit")
+        unit.add("m2", Rect(0, 0, 5, 5), "q")
+        unit.freeze()
+        sub = Cell("top/s")
+        sub.add("m1", Rect(0, 0, 10, 10), "n")
+        sub.subcell = True
+        sub.freeze()
+        top = Cell("top")
+        top.place("s", sub)
+        top.place("B", unit)
+        sub.instances = top.instances
+        found = self._compared(top, circuit_pb2.Module())[0]
+        self.assertEqual(found, ("CellError", "top already has an instance B"))
+
+    def test_a_later_subcell_that_holds_the_cells_list_reads_it_as_it_was(
+        self,
+    ) -> None:
+        # An ordinary subcell `a`, then `b`, which holds the cell's own list
+        # of instances: the Python removed `a`'s instance as it took it, and
+        # `b`'s before it read the list, so that `b` placed nothing again;
+        # the flatten removes every instance that it took before `b` reads,
+        # and the cell's list is empty, as the Python left it.
+        subcells = []
+        for name in ("a", "b"):
+            sub = Cell(f"top/{name}")
+            sub.add("m1", Rect(0, 0, 10, 10), "n")
+            sub.subcell = True
+            sub.freeze()
+            subcells.append(sub)
+        top = Cell("top")
+        top.place("a", subcells[0])
+        top.place("b", subcells[1])
+        subcells[1].instances = top.instances
+        paths, top = self._compared(top, circuit_pb2.Module())
+        self.assertEqual((paths, list(top.instances)), (["a", "b"], []))
+
+    def test_moving_many_siblings_reads_each_instance_once(self) -> None:
+        # Through the extension's own `move`: 3,000 sibling subcells, each
+        # instance read once by `placed` and once by its `move`, which finds
+        # it by its place, where a reading of the instances before it read
+        # 4,501,500 more.
+        unit = Cell("unit")
+        unit.add("m2", Rect(0, 0, 5, 5), "q")
+        unit.freeze()
+        top = Cell("top")
+        for k in range(3_000):
+            sub = Cell(f"top/s{k:04d}")
+            sub.add("m1", Rect(0, 0, 10, 10), "n")
+            sub.subcell = True
+            sub.freeze()
+            top.place(f"s{k:04d}", sub).move(k * 20, 0)
+        flattening = _core.SubcellsFlattening(top)
+        for instance in flattening.placed:
+            flattening.move(instance)
+        flattening.done()
+        self.assertEqual(flattening.instances_read, 2 * 3_000)
+        self.assertEqual((len(top.instances), len(top.shapes)), (0, 3_000))
+
+    def test_many_sibling_subcells_are_flattened_as_they_were(self) -> None:
+        # 3,000 sibling subcells, each moved in turn, found by its place, the
+        # crate's count test's (`Slots`), against the reference.
+        names = [f"s{k:04d}" for k in range(3_000)]
+        unit = Cell("unit")
+        unit.add("m2", Rect(0, 0, 5, 5), "q")
+        unit.freeze()
+        top = Cell("top")
+        for k, name in enumerate(names):
+            sub = Cell(f"top/{name}")
+            sub.add("m1", Rect(0, 0, 10, 10), "n")
+            sub.subcell = True
+            sub.freeze()
+            top.place(name, sub).move(k * 20, 0)
+        top.place("B", unit)
+        paths, top = self._compared(top, circuit_pb2.Module())
+        self.assertEqual((paths, [i.name for i in top.instances]), (names, ["B"]))
+
+    def test_a_wide_subcell_reads_each_dummy_once(self) -> None:
+        # A subcell of 3,000 blocks and 3,000 dummies of 30 kinds, into a
+        # cell of 3,000 dummies of 3,000 others: each dummy's MOSFET
+        # serialized once, where the Python serialized the cell's again for
+        # each of the subcell's, nine million times; the names found by
+        # their hash (the crate's count test).
+        unit = Cell("unit")
+        unit.add("m2", Rect(0, 0, 500, 500), "q")
+        unit.freeze()
+        sub = Cell("top/wide")
+        for k in range(3_000):
+            sub.place(f"X{k}", unit).move(k * 600, 0)
+            dummy = _dummy(length_nm=100 + k % 30)
+            dummy.mosfet.fingers = 1
+            sub.dummy(dummy)
+        sub.subcell = True
+        sub.freeze()
+        top = Cell("top")
+        for k in range(3_000):
+            dummy = _dummy(length_nm=1_000 + k)
+            dummy.name = f"own{k}"
+            top.dummy(dummy)
+        top.place("wide", sub)
+        serialized = 0
+        key = subcells_lib._key
+
+        def counted(device: circuit_pb2.Device) -> bytes:
+            nonlocal serialized
+            serialized += 1
+            return key(device)
+
+        with mock.patch.object(subcells_lib, "_key", counted):
+            self.assertEqual(subcells_lib.flatten(top, circuit_pb2.Module()), ["wide"])
+        self.assertEqual(serialized, 6_000)
+        self.assertEqual(
+            [i.name for i in top.instances], [f"X{k}" for k in range(3_000)]
+        )
+        self.assertEqual(
+            [(d.name, d.mosfet.fingers) for d in top.dummies[3_000:]],
+            [(f"dummy{k + 1}", 100) for k in range(30)],
+        )
+
+    def test_many_subcells_read_the_cells_records_once(self) -> None:
+        # 200 subcells, each of every record: the cell's seven records that
+        # the flatten moves read once each, where the Python read each again
+        # for each subcell, as it made each list anew of the one before, 1,400
+        # reads. And 20 of them against the reference.
+        for count, compared in ((20, True), (200, False)):
+            with self.subTest(count=count):
+                names = [f"s{k:03d}" for k in range(count)]
+                top, module = _placer(random.Random(count), names)
+                if compared:
+                    self._compared(top, module)
+                    continue
+                counted = [0]
+                with mock.patch.object(
+                    Cell, "__getattribute__", _counting_reads(top, counted)
+                ):
+                    subcells_lib.flatten(top, module)
+                self.assertEqual(counted[0], len(_MOVED_RECORDS))
+                self.assertEqual(len(top.subcells), 2 * count)
+
+    def test_subcells_nested_several_levels_flatten_level_by_level(self) -> None:
+        # Six levels, each a subcell of its own drawing placing the level
+        # below it, flattened by its placer as each level's `finish` does:
+        # each level against the reference, each dummy serialized once a
+        # level, and the scopes composed once each.
+        rng = random.Random(6)
+        below: Cell | None = None
+        for level in range(6):
+            name = f"s{level}"
+            top, module = _placer(rng, [name], tag=f"L{level}_")
+            # Dummies enough that a scan, a key a comparison, would read more
+            # than one each: three of the cell's own, and three a subcell's.
+            for k in range(3):
+                dummy = _kind(rng)
+                dummy.name = f"own{level}_{k}"
+                top.dummy(dummy)
+            if below is not None:
+                below_copy = copy.deepcopy(below)
+                below_copy.subcell = True
+                below_copy.freeze()
+                top.place(f"n{level}", below_copy).move(level * 10, 0)
+            serialized = 0
+            key = subcells_lib._key
+
+            def counted(device: circuit_pb2.Device) -> bytes:
+                nonlocal serialized
+                serialized += 1
+                return key(device)
+
+            dummies = len(top.dummies) + sum(
+                len(i.cell.dummies) for i in top.instances if i.cell.subcell
+            )
+            with mock.patch.object(subcells_lib, "_key", counted):
+                paths, top = self._compared(top, module)
+            self.assertGreater(dummies, 0)
+            self.assertEqual(serialized, dummies)
+            self.assertEqual(paths, sorted([name, *([f"n{level}"] if below else [])]))
+            below = Cell(f"level{level}")
+            below.shapes = list(top.shapes)
+            below.dummies = list(top.dummies)
+            for record in _MOVED_RECORDS:
+                setattr(below, record, list(getattr(top, record)))
+            for instance in top.instances:
+                below.place(instance.name, instance.cell).transform = instance.transform
+
+
+def _outcome(call: Callable[[], object]) -> object:
+    """What `call` gives, or the type and words of what it raises."""
+    try:
+        return call()
+    except Exception as error:  # noqa: BLE001
+        return (type(error).__name__, str(error))
 
 
 if __name__ == "__main__":

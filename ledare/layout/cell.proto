@@ -61,7 +61,7 @@ message Geometry {
   // (`dummy1`, ...; no device of the module has the name), one a key, the
   // subcells' that the cell flattened among them (`subcells`): a MOSFET but
   // its fingers, its four nets, cell, class, polarity, finger's width and
-  // length and multiplier (layout/subcells.py, `_dummy_key`), so that the
+  // length and multiplier (layout/subcells.py, `_key`), so that the
   // fingers' recognition tells them apart by their nets and size, and an
   // NMOS from a PMOS of one size on the same nets by the implant over each
   // channel (decisions/layout_library.md). LVS compares
