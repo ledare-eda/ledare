@@ -4198,13 +4198,15 @@ mod _core {
     // The devices' pieces that the layout's action and its checks run, each
     // a crate of devices/ (proposals/layout_in_rust.md, step 3): the circuit
     // as drawn, its cells' dummies added and its turned capacitors swapped
-    // (`dummies`), which dummies.py calls, and the swap of the capacitors
-    // that a cell turns, which turned.py's `swap` calls. As the pins' checks
-    // above, each takes exactly the types that its Python states,
-    // circuit_pb2's messages among them, each only as protobuf's serializer
-    // writes it, and refuses any other with a TypeError that names its type,
-    // calling nothing of the value that it refuses; names are valid Unicode
-    // text.
+    // (`dummies`), which dummies.py calls, and the devices that a cell turns
+    // a quarter (`turned`), which turned.py calls. As the pins' checks above,
+    // each takes exactly the types that its Python states, the cells',
+    // circuit's and PDK's messages among them, each only as protobuf's
+    // serializer writes it, but for `turned_by_module`, which reads a
+    // library's names and turned records directly, for the drawing's speed,
+    // as turned.py says; and refuses any other with a TypeError that names
+    // its type, calling nothing of the value that it refuses; names are
+    // valid Unicode text, and lengths ints of 64 bits.
 
     /// circuit_pb2's message class `name`.
     fn circuit_class<'py>(py: Python<'py>, name: &str) -> PyResult<Bound<'py, PyType>> {
@@ -4277,7 +4279,7 @@ mod _core {
 
     /// `turned`, None or exactly a dict of str to frozenset of str: each
     /// module's name and the devices that its cell turns a quarter.
-    fn turned_by_module(turned: &Bound<'_, PyAny>) -> PyResult<Vec<(String, Vec<String>)>> {
+    fn turned_argument(turned: &Bound<'_, PyAny>) -> PyResult<Vec<(String, Vec<String>)>> {
         const WHAT: &str = "turned must be None or a dict of str to frozenset of str";
         if turned.is_none() {
             return Ok(Vec::new());
@@ -4327,7 +4329,7 @@ mod _core {
                 type_name(package)?
             )));
         };
-        let (dummies, turned) = (dummies_by_module(dummies)?, turned_by_module(turned)?);
+        let (dummies, turned) = (dummies_by_module(dummies)?, turned_argument(turned)?);
         let dummies: Vec<(&str, &[circuit_rust_proto::ledare::Device])> = (dummies.iter())
             .map(|(name, devices)| (name.as_str(), &devices[..]))
             .collect();
@@ -4347,7 +4349,7 @@ mod _core {
 
     /// `module`, exactly a circuit_pb2 `Module`, in place, with the width
     /// and the length of each of its MIM capacitors that `turned`, exactly a
-    /// set or frozenset of str, names swapped (`dummies::swapped`): those
+    /// set or frozenset of str, names swapped (`turned::swapped`): those
     /// fields alone written, through the message, as turned.py's Python
     /// wrote them, so that what a caller holds of the module stays its.
     #[pyfunction]
@@ -4385,7 +4387,7 @@ mod _core {
             })
             .collect::<PyResult<Vec<String>>>()?;
         let names: Vec<&str> = names.iter().map(String::as_str).collect();
-        let places = ::dummies::swapped(&given, &names);
+        let places = ::turned::swapped(&given, &names);
         if places.is_empty() {
             return Ok(());
         }
@@ -4400,6 +4402,261 @@ mod _core {
             capacitor.setattr(intern!(py, "length_nm"), width)?;
         }
         Ok(())
+    }
+
+    /// The class `name` of the module `module`, which the devices' pieces
+    /// take exactly.
+    fn class_of<'py>(py: Python<'py>, module: &str, name: &str) -> PyResult<Bound<'py, PyType>> {
+        Ok(py.import(module)?.getattr(name)?.cast_into::<PyType>()?)
+    }
+
+    /// `value`, exactly a message of the class `name` of `module`, decoded;
+    /// any other a TypeError that `what` names.
+    fn message_argument<M: Message>(
+        value: &Bound<'_, PyAny>,
+        module: &str,
+        name: &str,
+        what: &str,
+    ) -> PyResult<M> {
+        let class = class_of(value.py(), module, name)?;
+        exact_message(value, &class, what)?.ok_or_else(|| {
+            PyTypeError::new_err(format!(
+                "{what} must be a {name}, not {}",
+                type_name(value).unwrap_or_default()
+            ))
+        })
+    }
+
+    /// `value`, exactly an int of 64 bits: any other a TypeError in the
+    /// words of `type_error`, and one past them an OverflowError, `what`
+    /// naming the value (fill exclusion's `exact_length` words its own).
+    fn exact_length_worded(
+        value: &Bound<'_, PyAny>,
+        what: &str,
+        type_error: &str,
+    ) -> PyResult<i64> {
+        if !value.is_exact_instance_of::<PyInt>() {
+            return Err(PyTypeError::new_err(format!(
+                "{type_error} {}",
+                type_name(value)?
+            )));
+        }
+        value.extract::<i64>().map_err(|_| {
+            PyOverflowError::new_err(format!(
+                "{what} is {value}, past the 64 bits of a length in nm"
+            ))
+        })
+    }
+
+    /// `value`, exactly a tuple of `n` ints of 64 bits.
+    fn exact_ints(
+        value: &Bound<'_, PyAny>,
+        n: usize,
+        what: &str,
+        type_error: &str,
+    ) -> PyResult<Vec<i64>> {
+        let Ok(tuple) = value.cast::<PyTuple>() else {
+            return Err(PyTypeError::new_err(format!(
+                "{type_error} {}",
+                type_name(value)?
+            )));
+        };
+        if !tuple.is_exact_instance_of::<PyTuple>() || tuple.len() != n {
+            return Err(PyTypeError::new_err(format!(
+                "{type_error} {} of {} items",
+                type_name(value)?,
+                tuple.len()
+            )));
+        }
+        (tuple.iter().enumerate())
+            .map(|(i, item)| exact_length_worded(&item, &format!("{what}[{i}]"), type_error))
+            .collect()
+    }
+
+    /// The devices that each cell of `library`, exactly a cell_pb2
+    /// `Library`, turns a quarter in its own frame, by the module that the
+    /// cell lays out, each a frozenset (`turned::by_module`): each cell's
+    /// name and turned records read as the Python read them, not the
+    /// library's shapes.
+    #[pyfunction]
+    fn turned_by_module<'py>(library: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyDict>> {
+        let py = library.py();
+        let class = class_of(py, "ledare.layout.cell_pb2", "Library")?;
+        if !library.is_exact_instance(&class) {
+            return Err(PyTypeError::new_err(format!(
+                "library must be a Library, not {}",
+                type_name(library)?
+            )));
+        }
+        let mut cells: Vec<(String, Option<Vec<String>>)> = Vec::new();
+        for cell in library.getattr(intern!(py, "cells"))?.try_iter()? {
+            let cell = cell?;
+            let name: String = cell.getattr(intern!(py, "name"))?.extract()?;
+            let devices = if cell
+                .call_method1(intern!(py, "HasField"), ("geometry",))?
+                .is_truthy()?
+            {
+                let geometry = cell.getattr(intern!(py, "geometry"))?;
+                let turned = geometry.getattr(intern!(py, "turned"))?;
+                Some(
+                    turned
+                        .try_iter()?
+                        .map(|t| t?.getattr(intern!(py, "device"))?.extract::<String>())
+                        .collect::<PyResult<Vec<_>>>()?,
+                )
+            } else {
+                None
+            };
+            cells.push((name, devices));
+        }
+        let read: Vec<(&str, Option<Vec<&str>>)> = (cells.iter())
+            .map(|(name, devices)| {
+                let devices = devices
+                    .as_ref()
+                    .map(|d| d.iter().map(String::as_str).collect());
+                (name.as_str(), devices)
+            })
+            .collect();
+        let found = PyDict::new(py);
+        for (name, devices) in ::turned::by_module(&read) {
+            found.set_item(name, pyo3::types::PyFrozenSet::new(py, &devices)?)?;
+        }
+        Ok(found)
+    }
+
+    /// The top plates of `library`'s MIM capacitors' units that stand turned
+    /// a quarter in its top cell's frame, sorted (`turned::standing`):
+    /// `library` exactly a cell_pb2 `Library` and `pdk` a pdk_pb2 `Pdk`; an
+    /// OverflowError of a plate placed past 64 bits, and a RecursionError
+    /// of a cell that places itself.
+    #[pyfunction]
+    fn turned_standing(
+        library: &Bound<'_, PyAny>,
+        pdk: &Bound<'_, PyAny>,
+    ) -> PyResult<Vec<(i64, i64, i64, i64)>> {
+        let library: cell_rust_proto::ledare::Library =
+            message_argument(library, "ledare.layout.cell_pb2", "Library", "library")?;
+        let pdk: Pdk = message_argument(pdk, "ledare.pdk.pdk_pb2", "Pdk", "pdk")?;
+        ::turned::standing(&library, &pdk).map_err(|refusal| match refusal {
+            ::turned::Refusal::Overflow(corners) => PyOverflowError::new_err(format!(
+                "a plate stands at {corners}, past the 64 bits of a length in nm"
+            )),
+            ::turned::Refusal::Cycle(name) => {
+                pyo3::exceptions::PyRecursionError::new_err(format!("cell {name} places itself"))
+            }
+        })
+    }
+
+    /// `spice`, exactly an external_spice `Spice`, with the width and the
+    /// length of each MIM capacitor whose unit stands turned a quarter
+    /// swapped back to its schematic's (`turned::intended`), `spice` itself
+    /// where none is: `pdk` exactly a pdk_pb2 `Pdk`, `points` a dict of str
+    /// to a tuple of two ints, and `plates` a list or tuple of tuples of four
+    /// ints, each an int of 64 bits. Its cards are read by their own
+    /// properties, `name` and `cell`, as the Python read them, and those it
+    /// swaps made anew by `dataclasses.replace`; a KeyError of a key that
+    /// the Python's lookup would have missed.
+    #[pyfunction]
+    fn turned_intended<'py>(
+        spice: &Bound<'py, PyAny>,
+        pdk: &Bound<'py, PyAny>,
+        points: &Bound<'py, PyAny>,
+        plates: &Bound<'py, PyAny>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let py = spice.py();
+        let spice_class = class_of(py, "ledare.circuit.external_spice", "Spice")?;
+        let card_class = class_of(py, "ledare.circuit.external_spice", "Card")?;
+        if !spice.is_exact_instance(&spice_class) {
+            return Err(PyTypeError::new_err(format!(
+                "spice must be a Spice, not {}",
+                type_name(spice)?
+            )));
+        }
+        let pdk: Pdk = message_argument(pdk, "ledare.pdk.pdk_pb2", "Pdk", "pdk")?;
+        const POINTS: &str = "points must be a dict of str to a tuple of two ints";
+        let points = exact_items(points, POINTS, |key, point| {
+            let at = exact_ints(
+                point,
+                2,
+                &format!("points[{key}]"),
+                &format!("{POINTS}, not one that maps {key} to a value of type"),
+            )?;
+            Ok((at[0], at[1]))
+        })?;
+        const PLATES: &str = "plates must be a list or tuple of tuples of four ints";
+        if !plates.is_exact_instance_of::<PyList>() && !plates.is_exact_instance_of::<PyTuple>() {
+            return Err(PyTypeError::new_err(format!(
+                "{PLATES}, not {}",
+                type_name(plates)?
+            )));
+        }
+        let plates = (plates.try_iter()?.enumerate())
+            .map(|(i, plate)| {
+                let corners = exact_ints(
+                    &plate?,
+                    4,
+                    &format!("plates[{i}]"),
+                    &format!("{PLATES}, not one holding a value of type"),
+                )?;
+                Ok((corners[0], corners[1], corners[2], corners[3]))
+            })
+            .collect::<PyResult<Vec<_>>>()?;
+        let body = spice.getattr(intern!(py, "body"))?;
+        let items: Vec<Bound<'py, PyAny>> = body.try_iter()?.collect::<PyResult<_>>()?;
+        // Each card's place among the items, name, cell and words.
+        let mut read: Vec<(usize, String, String, Vec<String>)> = Vec::new();
+        for (i, item) in items.iter().enumerate() {
+            if item.is_exact_instance_of::<PyString>() {
+                continue;
+            }
+            if !item.is_exact_instance(&card_class) {
+                return Err(PyTypeError::new_err(format!(
+                    "spice's body must hold Cards and strs, not {}",
+                    type_name(item)?
+                )));
+            }
+            let cell = unicode_text(item.getattr(intern!(py, "cell"))?.cast::<PyString>()?)?;
+            let name = unicode_text(item.getattr(intern!(py, "name"))?.cast::<PyString>()?)?;
+            let words = (item.getattr(intern!(py, "words"))?.try_iter()?)
+                .map(|word| unicode_text(word?.cast::<PyString>()?))
+                .collect::<PyResult<Vec<_>>>()?;
+            read.push((i, name, cell, words));
+        }
+        let words: Vec<Vec<&str>> = (read.iter())
+            .map(|(_, _, _, words)| words.iter().map(String::as_str).collect())
+            .collect();
+        let cards: Vec<::turned::Card<'_>> = (read.iter().zip(&words))
+            .map(|((_, name, cell, _), words)| ::turned::Card { name, cell, words })
+            .collect();
+        let points: Vec<(&str, (i64, i64))> = points
+            .iter()
+            .map(|(name, at)| (name.as_str(), *at))
+            .collect();
+        let found = ::turned::intended(&cards, &pdk, &points, &plates)
+            .map_err(|::turned::MissingKey(key)| PyKeyError::new_err(key))?;
+        let Some(found) = found else {
+            return Ok(spice.clone());
+        };
+        let replace = py
+            .import(intern!(py, "dataclasses"))?
+            .getattr(intern!(py, "replace"))?;
+        let mut swapped: Vec<Option<Vec<String>>> = vec![None; items.len()];
+        for ((i, _, _, _), words) in read.iter().zip(found) {
+            swapped[*i] = words;
+        }
+        let body = (items.iter().zip(swapped))
+            .map(|(item, words)| match words {
+                Some(words) => {
+                    let kwargs = PyDict::new(py);
+                    kwargs.set_item("words", PyTuple::new(py, words)?)?;
+                    replace.call((item,), Some(&kwargs))
+                }
+                None => Ok(item.clone()),
+            })
+            .collect::<PyResult<Vec<_>>>()?;
+        let kwargs = PyDict::new(py);
+        kwargs.set_item("body", PyTuple::new(py, body)?)?;
+        replace.call((spice,), Some(&kwargs))
     }
 
     // The helpers that the routing lowering shares with the checks,

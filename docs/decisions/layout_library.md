@@ -80,9 +80,10 @@ shapes' own objects, as a str's identity is no one's to keep, as
 circuit as drawn, its cells' dummies added and its turned capacitors swapped
 (`dummies`), which takes circuit_pb2's messages exactly, each only as protobuf's
 serializer writes it: one whose bytes don't decode and encode back to themselves
-is refused. Then the placed blocks' matched groups (the crate `placed_gates`),
-whose walk reads Python's cells and the schematic's blocks through a trait, each
-when the Python read it, as `Layout.state`'s check reads statements
+is refused, and the devices turned a quarter (`turned`), whose swap `dummies`
+uses. Then the placed blocks' matched groups (the crate `placed_gates`), whose
+walk reads Python's cells and the schematic's blocks through a trait, each when
+the Python read it, as `Layout.state`'s check reads statements
 (`statements::Given`), until `Cell` moves to Rust. Then the fill's exclusion
 (the crate `fill_exclusion`, `unexcluded`, `over_reserved`, `open_over_blocks`,
 `bridges`, `crowded` and `reaching_fill`), given what it reads of the cell, its
@@ -1094,6 +1095,22 @@ whatever their turn. So:
   turned back to the schematic's (`intended`), so that the model reads each
   capacitor as its schematic states it, and refuses a capacitor that it finds no
   plate of where one stands turned, as it then can't tell which.
+
+turned.py's functions are the crate `turned` (devices/turned.rs), which
+turned.py calls through `_core`, and the crate `dummies` swaps by its `swap`.
+They take exactly the types that turned.py's docstring states: the cells',
+circuit's and PDK's messages, a set or frozenset of names, the extraction's
+`Spice` of `Card`s and strs, and exact dicts, lists and tuples of ints of 64
+bits; `standing`, `swap` and `intended` each message only as protobuf's
+serializer writes it, as `dummies` takes its own, and `by_module`, which every
+drawing calls, reads each cell's name and turned records through the message, as
+its Python did, so that it never serializes the shapes, and so reads a library
+that the others refuse as the Python did. Where Python's ints would grow past 64
+bits, a plate placed there is an OverflowError, and a cell that places itself,
+where Python's recursion ended, is a RecursionError at once; a hierarchy of any
+depth else is walked, on a stack of the walk's own. A quarter's count is
+Python's floor division and modulo of a turn's degrees, so a turn of -90 is 270,
+and a turn of 45 is none.
 
 *Rejected:* refusing a quarter turn of a capacitor that isn't square, as
 `Devices.orient` did (a row of capacitors turned a quarter, and a cell holding

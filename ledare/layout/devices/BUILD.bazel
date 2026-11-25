@@ -64,7 +64,42 @@ rust_library(
     ],
     crate_name = "dummies",
     crate_root = "dummies.rs",
-    deps = ["//ledare/circuit:circuit_rust_proto"],
+    deps = [
+        ":turned_rust",
+        "//ledare/circuit:circuit_rust_proto",
+    ],
+)
+
+# The devices that a layout turns a quarter and what LVS and the extraction
+# make of them, of turned.py, which the layout's action, the extraction and
+# the checks that run LVS call (proposals/layout_in_rust.md, step 3):
+# functions of the cells', the circuit's and the PDK's messages.
+rust_library(
+    name = "turned_rust",
+    srcs = [
+        "turned.rs",
+        "turned_tests.rs",
+    ],
+    crate_name = "turned",
+    crate_root = "turned.rs",
+    deps = [
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/pdk:pdk_rust_proto",
+    ],
+)
+
+# Each corner of turned.py's Python, in its answers, on a library of a
+# leaf, a cell that places it, a top and a cell of GDS, and on a flat
+# extraction; turned_test.py tests the calls from Python.
+rust_test(
+    name = "turned_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":turned_rust",
+    deps = ["@crates//:buffa"],
 )
 
 # Each refusal and corner of dummies.py's Python, in its words, on a

@@ -25,35 +25,55 @@ A resistor turned a quarter is recorded too, for the subcells that compose
 the record (proposals/done/stick_hierarchy.md, Phase 2), but Magic reads its
 width and length along its strip, whatever its turn, so neither LVS nor the
 extraction changes it.
+
+The functions are the crate `turned` (devices/turned.rs), which this module
+calls through ledare.layout._core (proposals/layout_in_rust.md, step 3).
+They take exactly what they state: `library` a cell_pb2 `Library`, `pdk` a
+pdk_pb2 `Pdk`, `module` a circuit_pb2 `Module`, `turned` a set or frozenset
+of str, `spice` an external_spice `Spice` of `Card`s and strs, `points` a
+dict of str to a tuple of two ints and `plates` a list or tuple of tuples of
+four ints, each a dict, set, frozenset, list or tuple itself, not a
+subclass or another collection; anything else is a TypeError that names its
+type. `standing`, `swap` and `intended` take each message as protobuf's
+serializer writes it, as every message of Ledare's is: one whose bytes
+don't decode and encode back to themselves, as a field of another wire
+type or a non-canonical encoding doesn't, is a ValueError, so that no field
+is dropped or read otherwise than Python held it. `by_module`, which every
+drawing calls, reads each cell's name and turned records through the
+message instead, as its Python did, so that it never serializes the
+library's shapes: it reads a library that the others would refuse as the
+Python read it. Names are valid Unicode text: a lone surrogate is a
+UnicodeEncodeError. A length is an int of 64 bits: past them, an
+OverflowError, and a plate that `standing` would place past them too. A
+cell that places itself, at any depth, is a RecursionError of `standing`,
+as Python's recursion was, and a hierarchy of any depth else is walked,
+where Python's recursion ended past its limit. `intended` reads each card's `name`, `cell` and
+`words`, raises the KeyError of a swapped card's missing width or length,
+or of a card that shares a swapped card's name and is of no capacitor
+class's cell, and makes the cards it swaps and the netlist anew with
+`dataclasses.replace`.
 """
 
 from __future__ import annotations
 
-from collections.abc import Collection, Iterator, Mapping, Sequence
-from dataclasses import replace
-
 from ledare.circuit import circuit_pb2
-from ledare.circuit.external_spice import Card, Spice
+from ledare.circuit.external_spice import Spice
 from ledare.layout import _core, cell_pb2
 from ledare.pdk import pdk_pb2
 
 # Each module's devices that its cell turns a quarter, in its own frame, by
 # the module's name.
-ByModule = Mapping[str, Collection[str]]
+ByModule = dict[str, frozenset[str]]
 
 # A rectangle in nm, (x0, y0, x1, y1).
 Box = tuple[int, int, int, int]
 
 
-def by_module(library: cell_pb2.Library) -> dict[str, frozenset[str]]:
+def by_module(library: cell_pb2.Library) -> ByModule:
     """The devices that each cell of `library` turns a quarter in its own
     frame, by the module that the cell lays out (its name); the cells that
     turn none are left out."""
-    return {
-        cell.name: frozenset(t.device for t in cell.geometry.turned)
-        for cell in library.cells
-        if cell.HasField("geometry") and cell.geometry.turned
-    }
+    return _core.turned_by_module(library)
 
 
 def standing(library: cell_pb2.Library, pdk: pdk_pb2.Pdk) -> list[Box]:
@@ -64,74 +84,21 @@ def standing(library: cell_pb2.Library, pdk: pdk_pb2.Pdk) -> list[Box]:
     record's `plates`) or not, and that the placements from the top down to
     that cell turn a quarter more, an odd number of quarter turns in all; a
     mirror swaps no width for a length."""
-    cells = {cell.name: cell for cell in library.cells}
-    layers = {c.plate for c in pdk.layout.capacitors}
-
-    def walk(
-        name: str, placements: tuple[cell_pb2.Placement, ...], quarter: bool
-    ) -> Iterator[Box]:
-        cell = cells.get(name)
-        if cell is None or not cell.HasField("geometry"):
-            return
-        own = {_box(p) for t in cell.geometry.turned for p in t.plates}
-        for shape in cell.geometry.shapes:
-            if shape.layer in layers and (_box(shape.rect) in own) != quarter:
-                yield _placed(_box(shape.rect), placements)
-        for placement in cell.geometry.placements:
-            yield from walk(
-                placement.cell,
-                (placement, *placements),
-                quarter != (placement.rotation % 180 == 90),
-            )
-
-    return sorted(set(walk(library.top, (), False)))
-
-
-def _box(rect: cell_pb2.Rect) -> Box:
-    return (rect.x0, rect.y0, rect.x1, rect.y1)
-
-
-def _placed(box: Box, placements: Sequence[cell_pb2.Placement]) -> Box:
-    """`box` in the frame of the cell above the outermost of `placements`,
-    the innermost first: each mirrored about x where it mirrors, turned
-    counterclockwise and moved, as a GDS reference places a cell."""
-    corners = [(box[0], box[1]), (box[2], box[3])]
-    for p in placements:
-        moved = []
-        for x, y in corners:
-            if p.mirror:
-                y = -y
-            for _ in range(p.rotation // 90 % 4):
-                x, y = -y, x
-            moved.append((x + p.x, y + p.y))
-        corners = moved
-    (ax, ay), (bx, by) = corners
-    return (min(ax, bx), min(ay, by), max(ax, bx), max(ay, by))
+    return _core.turned_standing(library, pdk)
 
 
 def swap(module: circuit_pb2.Module, turned: set[str] | frozenset[str]) -> None:
     """`module`, in place, with the width and the length of each of its MIM
     capacitors that `turned` names swapped, as Magic reads one that its
-    cell turns a quarter.
-
-    The swap is the crate `dummies`' (devices/dummies.rs), which this calls
-    through ledare.layout._core, as dummies.py's `drawn` swaps by it
-    (proposals/layout_in_rust.md, step 3): it chooses the capacitors, whose
-    two fields alone it writes through `module`. It takes exactly what it
-    states: `module` a circuit_pb2 `Module`, as protobuf's serializer writes
-    it (one whose bytes don't decode and encode back to themselves is a
-    ValueError), and `turned` a set or frozenset of str, each itself, not a
-    subclass or another collection; anything else is a TypeError that names
-    its type. A name is valid Unicode text: a lone surrogate is a
-    UnicodeEncodeError."""
+    cell turns a quarter."""
     _core.turned_swap(module, turned)
 
 
 def intended(
     spice: Spice,
     pdk: pdk_pb2.Pdk,
-    points: Mapping[str, tuple[int, int]],
-    plates: Collection[Box],
+    points: dict[str, tuple[int, int]],
+    plates: list[Box] | tuple[Box, ...],
 ) -> Spice:
     """`spice`, a flat extracted netlist, with the width and the length of
     each MIM capacitor whose unit stands turned a quarter swapped back to
@@ -139,43 +106,4 @@ def intended(
     that Magic extracts it as, whose point (`points`, by the card's name, in
     nm, a corner of its top plate, as Magic's .res.ext file gives it) is on
     one of `plates`, those that stand turned (`standing`)."""
-    classes: dict[str, pdk_pb2.SpiceGeometry] = {}
-    for c in pdk.capacitor_classes:
-        classes[c.cell] = c.spice
-        if c.extracted_cell:
-            classes[c.extracted_cell] = c.spice
-
-    def on(name: str) -> bool:
-        point = points.get(name)
-        return point is not None and any(
-            x0 <= point[0] <= x1 and y0 <= point[1] <= y1 for x0, y0, x1, y1 in plates
-        )
-
-    swapped = {
-        card.name for card in spice.cards if card.cell in classes and on(card.name)
-    }
-    if not swapped:
-        return spice
-
-    def back(card: Card) -> Card:
-        geometry = classes[card.cell]
-        given = card.parameters
-        width, length = given[geometry.width], given[geometry.length]
-        words = []
-        for word in card.words:
-            name, equals, _ = word.partition("=")
-            if equals and name == geometry.width:
-                words.append(f"{name}={length}")
-            elif equals and name == geometry.length:
-                words.append(f"{name}={width}")
-            else:
-                words.append(word)
-        return replace(card, words=tuple(words))
-
-    return replace(
-        spice,
-        body=tuple(
-            back(item) if isinstance(item, Card) and item.name in swapped else item
-            for item in spice.body
-        ),
-    )
+    return _core.turned_intended(spice, pdk, points, plates)

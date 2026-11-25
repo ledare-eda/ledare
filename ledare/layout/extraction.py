@@ -830,7 +830,7 @@ def _plate_points(
 def _check_plates(
     spice: Spice,
     points: Mapping[str, tuple[int, int]],
-    turned: Collection[turned_lib.Box],
+    turned: list[turned_lib.Box] | tuple[turned_lib.Box, ...],
     pdk: Pdk,
 ) -> None:
     """Refuses, where a capacitor's plate stands turned (`turned`), a MIM
@@ -897,7 +897,7 @@ def extract_parasitics(
     workdir: Path,
     schematic: circuit_pb2.Package | None = None,
     dummies: Mapping[str, Sequence[circuit_pb2.Device]] | None = None,
-    turned: Collection[turned_lib.Box] = (),
+    turned: list[turned_lib.Box] | tuple[turned_lib.Box, ...] = (),
 ) -> Path:
     """Extracts the top cell of `gds` with its parasitic capacitances, for
     simulation. Returns the netlist: one subcircuit, named after the cell,
