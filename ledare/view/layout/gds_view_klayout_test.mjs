@@ -105,16 +105,24 @@ const [LABEL_X, LABEL_Y] = device([14, 17]);
 const LABEL = [LABEL_X - 24, LABEL_Y - 14, LABEL_X + 24, LABEL_Y + 14];
 
 // The page `name`, its data changed by `change`, its script run, every
-// canvas of it backed by one that draws pixels, and the view panned left
-// by `pan` pixels: the view's canvas, and the text that the script drew,
-// each with its anchor and its colour.
-async function draw(name, change = () => {}, pan = 0) {
+// canvas of it backed by one that draws pixels, the view panned left by
+// `pan` pixels, and layer `hover` hovered in the layer list: the view's
+// canvas, and the text that the script drew, each with its anchor and its
+// colour.
+async function draw(name, change = () => {}, pan = 0, hover = null) {
   const page = readFileSync(new URL(name, import.meta.url), "utf8");
   const open = '<script type="application/json">';
   const start = page.indexOf(open) + open.length;
   const end = page.indexOf("</script>", start);
   const data = JSON.parse(page.slice(start, end));
-  change(data);
+  change(data.mask);
+  if (pan) {
+    // Double the extent so zooming in 2x at the fitted bottom-left corner
+    // lands on the same 20 px/µm scale and (16, 384) origin with room to pan
+    // left within the design's bounds.
+    const [x0, y0, x1, y1] = data.mask.extent;
+    data.mask.extent = [x0, y0, x0 + 2 * (x1 - x0), y0 + 2 * (y1 - y0)];
+  }
   const html = page.slice(0, start) + JSON.stringify(data) + page.slice(end);
   const backing = new Map();
   let texts = [];
@@ -174,9 +182,19 @@ async function draw(name, change = () => {}, pan = 0) {
     },
   });
   const { window } = dom;
-  const element = window.document.querySelector(".gds-view canvas");
+  const element = window.document.querySelector(".layout-view canvas");
   if (pan) {
-    // A drag, as the view's reader pans it, and the next frame's draw.
+    // Zoom in 2x at the fitted bottom-left corner (10, 390) to restore 20
+    // px/µm, then drag left by `pan` pixels and draw on the next frame.
+    element.dispatchEvent(
+      new window.WheelEvent("wheel", {
+        clientX: 10,
+        clientY: 390,
+        deltaY: -Math.log(2) / 0.005,
+        ctrlKey: true,
+        cancelable: true,
+      }),
+    );
     const mouse = (type, x, target) =>
       target.dispatchEvent(
         new window.MouseEvent(type, {
@@ -189,6 +207,13 @@ async function draw(name, change = () => {}, pan = 0) {
     mouse("mousedown", 200, element);
     mouse("mousemove", 200 - pan, window);
     mouse("mouseup", 200 - pan, window);
+    await new Promise((resolve) => window.requestAnimationFrame(resolve));
+  }
+  if (hover !== null) {
+    const labels = window.document.querySelectorAll(
+      ".layout-view .panel label",
+    );
+    labels[hover].dispatchEvent(new window.MouseEvent("mouseenter"));
     await new Promise((resolve) => window.requestAnimationFrame(resolve));
   }
   const canvas = backed(element);
@@ -514,3 +539,86 @@ for (const [regression, change] of Object.entries(LOOK_REGRESSIONS)) {
     assert.ok(!within(result), summary(result));
   });
 }
+
+test("hovering a transparent layer dims layers under it and ORs its full colour over them", async () => {
+  // In klayout_look.gds (compare.lyp), layer 0 ("base", #c08040) and layer 1
+  // ("over", transparent, #8040c0) overlap on (6, 4)..(8, 6) µm -> device
+  // x in [136, 175], y in [264, 303]. Unhovered, full-coverage overlap pixels
+  // OR to #c0c0c0. When hovering "over", "base" is first dimmed by HOVER_DIM
+  // (0.48) over #000000 and then "over" is ORed at full brightness onto the
+  // dimmed pixels.
+  const baseRender = await draw("klayout_look.html");
+  const hoverRender = await draw("klayout_look.html", () => {}, 0, 1);
+  const a = pixels(baseRender.canvas);
+  const b = pixels(hoverRender.canvas);
+  const rgbAt = (data, x, y) => {
+    const i = 4 * (y * SIZE + x);
+    return [data[i], data[i + 1], data[i + 2]];
+  };
+
+  // Pin dimmed non-overlapping "base" pixels inside first (1, 1)..(8, 6) away
+  // from "over": #c08040 dimmed by 0.48 over black -> [100, 67, 33].
+  let dimmedBaseCount = 0;
+  for (let y = 270; y < 350; y++) {
+    for (let x = 40; x < 100; x++) {
+      const unhovered = rgbAt(a, x, y);
+      if (
+        unhovered[0] === 0xc0 &&
+        unhovered[1] === 0x80 &&
+        unhovered[2] === 0x40
+      ) {
+        assert.deepEqual(
+          rgbAt(b, x, y),
+          [100, 67, 33],
+          `dimmed base at (${x}, ${y})`,
+        );
+        dimmedBaseCount++;
+      }
+    }
+  }
+  assert.ok(dimmedBaseCount > 50, `dimmedBaseCount=${dimmedBaseCount}`);
+
+  // Pin overlap pixels in (6, 4)..(8, 6): dimmed base [100, 67, 33] ORed with
+  // full #8040c0 [128, 64, 192] -> [228, 67, 225].
+  let overlapCount = 0;
+  for (let y = 264; y <= 303; y++) {
+    for (let x = 136; x <= 175; x++) {
+      const unhovered = rgbAt(a, x, y);
+      if (
+        unhovered[0] === 0xc0 &&
+        unhovered[1] === 0xc0 &&
+        unhovered[2] === 0xc0
+      ) {
+        assert.deepEqual(
+          rgbAt(b, x, y),
+          [228, 67, 225],
+          `hovered transparent overlap at (${x}, ${y})`,
+        );
+        overlapCount++;
+      }
+    }
+  }
+  assert.ok(overlapCount > 50, `overlapCount=${overlapCount}`);
+
+  // Pin non-overlapping "over" pixels over black background in (6.5, 7)..(8.5, 9.5):
+  // stays at full un-dimmed #8040c0.
+  let overOnlyCount = 0;
+  for (let y = 194; y <= 244; y++) {
+    for (let x = 146; x <= 186; x++) {
+      const unhovered = rgbAt(a, x, y);
+      if (
+        unhovered[0] === 0x80 &&
+        unhovered[1] === 0x40 &&
+        unhovered[2] === 0xc0
+      ) {
+        assert.deepEqual(
+          rgbAt(b, x, y),
+          [0x80, 0x40, 0xc0],
+          `hovered over-only at (${x}, ${y})`,
+        );
+        overOnlyCount++;
+      }
+    }
+  }
+  assert.ok(overOnlyCount > 50, `overOnlyCount=${overOnlyCount}`);
+});

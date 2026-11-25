@@ -1,7 +1,7 @@
-//! The view as HTML: a fragment, one element with its style, its data and
-//! its script, for another page to embed, and a whole page, which is the
-//! fragment in a page's skeleton, so that there is one view
-//! (docs/proposals/layout_in_rust.md, "A page or a fragment").
+//! Shared HTML helpers for Ledare's layout viewer: id generation, content
+//! digesting, inline script composition, and the standalone HTML5 page
+//! wrapper around a self-contained fragment (rendered by
+//! `ledare/view/layout`).
 //!
 //! A fragment names nothing globally: its style applies under its root
 //! element alone, whose id is the program's to give, its script finds that
@@ -12,9 +12,21 @@
 
 use std::path::Path;
 
-/// The script that draws the view, a file of its own beside the program,
-/// which the page holds inline.
-pub const SCRIPT: &str = include_str!("gds_view.js");
+use maud::{DOCTYPE, PreEscaped, html};
+
+/// Shared KLayout-accurate GDS Canvas 2D renderer and SVG swatch builder,
+/// composed inline with the unified viewer script (`layout_view.js`) without
+/// defining any global names.
+pub const RENDER_SCRIPT: &str = include_str!("gds_render.js");
+
+/// Composes a viewer script factory `(function (gdsRenderFactory) { ... })` with
+/// [`RENDER_SCRIPT`] into one zero-global self-executing script string.
+#[must_use]
+pub fn compose_script(viewer_script: &str) -> String {
+    let viewer = viewer_script.trim().trim_end_matches(';').trim_end();
+    let render = RENDER_SCRIPT.trim().trim_end_matches(';').trim_end();
+    format!("({viewer})({render});")
+}
 
 /// The styles that the script draws in, the first the default: how an edge,
 /// a line, a fill and a label are drawn is the style's alone, which the
@@ -88,64 +100,21 @@ pub fn valid_id(id: &str) -> bool {
         })
 }
 
-/// The view alone: its root element, whose id is `id`, holding its style, its controls, its
-/// canvas, its layers' list, its data, `json`, and its script.
-#[must_use]
-pub fn fragment(json: &str, id: &str, options: &Options) -> String {
-    let height = options.height;
-    let style = format!(
-        "#{id}{{display:grid;grid-template-columns:minmax(0,1fr) auto;\
-         grid-template-rows:auto minmax(0,1fr);height:{height}px;\
-         font:12px/1.4 system-ui,sans-serif;color:inherit}}\
-         #{id}>.bar{{grid-column:1/3;display:flex;gap:8px;align-items:center;\
-         padding:0 0 4px}}\
-         #{id}>.bar>.readout{{font-variant-numeric:tabular-nums}}\
-         #{id}>.frame{{position:relative;min-width:0;min-height:0}}\
-         #{id}>.frame>canvas{{position:absolute;inset:0;width:100%;height:100%;\
-         display:block;cursor:grab}}\
-         #{id}>.layers{{overflow:auto;margin:0;padding:0 0 0 8px;list-style:none}}\
-         #{id}>.layers label{{display:flex;gap:4px;align-items:center;\
-         white-space:nowrap;cursor:pointer}}\
-         #{id}>.layers .swatch{{display:inline-block;width:10px;height:10px;\
-         border:1px solid}}\
-         #{id}>.layers>.group{{font-weight:600;padding-top:4px}}\
-         #{id}>.layers>.member{{padding-left:12px}}"
-    );
-    format!(
-        "<div id=\"{id}\" class=\"gds-view\">\
-         <style>{style}</style>\
-         <div class=\"bar\"><button type=\"button\" class=\"fit\">Fit</button>\
-         <span class=\"readout\"></span></div>\
-         <div class=\"frame\"><canvas></canvas></div>\
-         <ul class=\"layers\"></ul>\
-         <script type=\"application/json\">{json}</script>\
-         <script>{SCRIPT}</script>\
-         </div>"
-    )
-}
-
 /// A whole page, titled `title`, that holds `fragment`.
 #[must_use]
 pub fn page(title: &str, fragment: &str) -> String {
-    let title = escape(title);
-    format!(
-        "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n\
-         <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n\
-         <title>{title}</title>\n</head>\n<body>\n{fragment}\n</body>\n</html>\n"
-    )
-}
-
-/// Text as HTML writes it in an element or an attribute.
-fn escape(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    for character in text.chars() {
-        match character {
-            '&' => out.push_str("&amp;"),
-            '<' => out.push_str("&lt;"),
-            '>' => out.push_str("&gt;"),
-            '"' => out.push_str("&quot;"),
-            other => out.push(other),
+    html! {
+        (DOCTYPE)
+        html lang="en" {
+            head {
+                meta charset="utf-8";
+                meta name="viewport" content="width=device-width, initial-scale=1";
+                title { (title) }
+            }
+            body {
+                (PreEscaped(fragment))
+            }
         }
     }
-    out
+    .into_string()
 }

@@ -1,0 +1,411 @@
+//! The interactive routing / stick viewer (`docs/proposals/routing_view.md`):
+//! reads a block's expansion (`Expanded`), placed rows (`Rows`, initial and
+//! optionally lowered), optional lowering result (`Drawn`), declarations,
+//! statements, schematic circuit, finished cells, source text, PDK descriptor
+//! and `.lyp`, and writes one self-contained HTML page or fragment.
+
+pub mod html;
+pub mod json;
+pub mod layers;
+pub mod logical;
+pub mod scene;
+pub mod summary;
+pub mod svg;
+pub mod union;
+
+#[cfg(test)]
+mod tests;
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use buffa::Message;
+use cell_rust_proto::ledare::Library;
+use circuit_rust_proto::ledare::Package;
+use expansion_rust_proto::ledare::stick::Expanded;
+use gds_view::PdkLayers;
+use gds_view::lyp;
+use lowering_rust_proto::ledare::lowering::Drawn;
+use placed_rust_proto::ledare::rows::Rows;
+use placement_rust_proto::ledare::rows::Declarations;
+use statements_rust_proto::ledare::Statements;
+
+/// Default height of the view in CSS pixels.
+pub const DEFAULT_HEIGHT: u32 = 640;
+
+/// CLI arguments for `layout_view`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Arguments {
+    pub expanded: Option<PathBuf>,
+    pub rows: Option<PathBuf>,
+    pub lowered_rows: Option<PathBuf>,
+    pub drawn: Option<PathBuf>,
+    pub declarations: Option<PathBuf>,
+    pub rows_statements: Option<PathBuf>,
+    pub circuit: Option<PathBuf>,
+    pub cells: Option<PathBuf>,
+    pub gds: Option<PathBuf>,
+    pub source: Option<PathBuf>,
+    pub pdk_descriptor: Option<PathBuf>,
+    pub pdk_root: Option<PathBuf>,
+    pub layer_properties: Option<PathBuf>,
+    pub title: Option<String>,
+    pub pdk_name: Option<String>,
+    pub output: Option<PathBuf>,
+    pub summary: Option<PathBuf>,
+    pub svg: Option<PathBuf>,
+    pub svg_proportional: bool,
+    pub mask_only: bool,
+    pub fragment: bool,
+    pub options: html::Options,
+}
+
+/// Usage string shown on CLI errors.
+pub const USAGE: &str = "usage: layout_view [--expanded=<expanded.binpb> --rows=<rows.binpb>] \
+    [--mask-only] [--output=<page.html>] [--summary=<summary.txt>] [--svg=<diagram.svg>] \
+    [--svg-mode=logical|prop] [--lowered-rows=<rows.binpb>] [--drawn=<drawn.binpb>] \
+    [--declarations=<declarations.binpb>] [--rows-statements=<statements.binpb>] \
+    [--circuit=<circuit.binpb>] [--cells=<cells.binpb>] [--gds=<filled.gds>] \
+    [--source=<diagram.stk>] [--pdk-descriptor=<pdk.binpb> [--pdk-root=<dir>]] \
+    [--layer-properties=<file.lyp>] [--title=<name>] [--pdk=<name>] \
+    [--fragment] [--id=<id>] [--height=<px>]";
+
+/// Parses CLI arguments (excluding argv[0]).
+///
+/// # Errors
+///
+/// Returns a descriptive error string when required flags are missing or a
+/// flag value is invalid.
+pub fn parse(arguments: impl IntoIterator<Item = String>) -> Result<Arguments, String> {
+    let mut expanded = None;
+    let mut rows = None;
+    let mut lowered_rows = None;
+    let mut drawn = None;
+    let mut declarations = None;
+    let mut rows_statements = None;
+    let mut circuit = None;
+    let mut cells = None;
+    let mut gds = None;
+    let mut source = None;
+    let mut pdk_descriptor = None;
+    let mut pdk_root = None;
+    let mut layer_properties = None;
+    let mut title = None;
+    let mut pdk_name = None;
+    let mut output = None;
+    let mut summary = None;
+    let mut svg = None;
+    let mut svg_proportional = false;
+    let mut mask_only = false;
+    let mut fragment = false;
+    let mut id = None;
+    let mut height = DEFAULT_HEIGHT;
+
+    for arg in arguments {
+        if let Some(v) = arg.strip_prefix("--expanded=") {
+            expanded = Some(PathBuf::from(v));
+        } else if let Some(v) = arg.strip_prefix("--rows=") {
+            rows = Some(PathBuf::from(v));
+        } else if let Some(v) = arg.strip_prefix("--lowered-rows=") {
+            lowered_rows = Some(PathBuf::from(v));
+        } else if let Some(v) = arg.strip_prefix("--drawn=") {
+            drawn = Some(PathBuf::from(v));
+        } else if let Some(v) = arg.strip_prefix("--declarations=") {
+            declarations = Some(PathBuf::from(v));
+        } else if let Some(v) = arg.strip_prefix("--rows-statements=") {
+            rows_statements = Some(PathBuf::from(v));
+        } else if let Some(v) = arg.strip_prefix("--circuit=") {
+            circuit = Some(PathBuf::from(v));
+        } else if let Some(v) = arg.strip_prefix("--cells=") {
+            cells = Some(PathBuf::from(v));
+        } else if let Some(v) = arg.strip_prefix("--gds=") {
+            gds = Some(PathBuf::from(v));
+        } else if let Some(v) = arg.strip_prefix("--source=") {
+            source = Some(PathBuf::from(v));
+        } else if let Some(v) = arg.strip_prefix("--pdk-descriptor=") {
+            pdk_descriptor = Some(PathBuf::from(v));
+        } else if let Some(v) = arg.strip_prefix("--pdk-root=") {
+            pdk_root = Some(PathBuf::from(v));
+        } else if let Some(v) = arg.strip_prefix("--layer-properties=") {
+            layer_properties = Some(PathBuf::from(v));
+        } else if let Some(v) = arg.strip_prefix("--title=") {
+            title = Some(v.to_owned());
+        } else if let Some(v) = arg.strip_prefix("--pdk=") {
+            pdk_name = Some(v.to_owned());
+        } else if let Some(v) = arg.strip_prefix("--output=") {
+            output = Some(PathBuf::from(v));
+        } else if let Some(v) = arg.strip_prefix("--summary=") {
+            summary = Some(PathBuf::from(v));
+        } else if let Some(v) = arg.strip_prefix("--svg=") {
+            svg = Some(PathBuf::from(v));
+        } else if let Some(v) = arg.strip_prefix("--svg-mode=") {
+            match v {
+                "logical" => svg_proportional = false,
+                "prop" | "proportional" => svg_proportional = true,
+                _ => return Err(format!("--svg-mode={v}: expected logical or prop")),
+            }
+        } else if arg == "--mask-only" {
+            mask_only = true;
+        } else if arg == "--fragment" {
+            fragment = true;
+        } else if let Some(v) = arg.strip_prefix("--id=") {
+            if !html::valid_id(v) {
+                return Err(format!(
+                    "--id={v}: an id is a letter, then letters, digits, - and _"
+                ));
+            }
+            id = Some(v.to_owned());
+        } else if let Some(v) = arg.strip_prefix("--height=") {
+            height = v
+                .parse()
+                .ok()
+                .filter(|&h| h > 0)
+                .ok_or_else(|| format!("--height={v}: height must be a positive integer"))?;
+        } else {
+            return Err(format!("{arg}: unknown argument"));
+        }
+    }
+
+    if output.is_none() && summary.is_none() && svg.is_none() {
+        return Err("missing --output, --summary, or --svg".to_owned());
+    }
+    if mask_only {
+        if gds.is_none() {
+            return Err("--mask-only requires --gds".to_owned());
+        }
+    } else if expanded.is_some() != rows.is_some() {
+        return Err("--expanded and --rows must be given together".to_owned());
+    } else if expanded.is_none() && gds.is_none() {
+        return Err("missing --expanded/--rows or --gds".to_owned());
+    }
+
+    Ok(Arguments {
+        expanded,
+        rows,
+        lowered_rows,
+        drawn,
+        declarations,
+        rows_statements,
+        circuit,
+        cells,
+        gds,
+        source,
+        pdk_descriptor,
+        pdk_root,
+        layer_properties,
+        title,
+        pdk_name,
+        output,
+        summary,
+        svg,
+        svg_proportional,
+        mask_only,
+        fragment,
+        options: html::Options { id, height },
+    })
+}
+
+/// Raw byte inputs for [`render_all`] / [`render`], allowing unit tests to
+/// invoke the full pipeline without filesystem I/O.
+#[derive(Default)]
+pub struct RawInputs<'a> {
+    pub title: &'a str,
+    pub pdk_name: &'a str,
+    pub expanded: Option<&'a [u8]>,
+    pub rows_initial: Option<&'a [u8]>,
+    pub rows_lowered: Option<&'a [u8]>,
+    pub drawn: Option<&'a [u8]>,
+    pub declarations: Option<&'a [u8]>,
+    pub rows_statements: Option<&'a [u8]>,
+    pub circuit: Option<&'a [u8]>,
+    pub cells: Option<&'a [u8]>,
+    pub gds: Option<&'a [u8]>,
+    /// GDS rendering style (`"klayout"` when empty).
+    pub gds_style: &'a str,
+    pub mask_only: bool,
+    pub source_name: &'a str,
+    pub source_text: Option<&'a str>,
+    pub pdk_descriptor: Option<&'a [u8]>,
+    pub layer_properties: Option<&'a str>,
+}
+
+/// All rendered artifacts produced from one [`RawInputs`] invocation.
+pub struct Rendered {
+    pub scene: scene::Scene,
+    pub html: String,
+    pub summary: String,
+}
+
+/// Decodes all binary protobufs (and optional filled GDS) in `raw`, builds the
+/// [`scene::Scene`], and renders the HTML fragment/page and plain-text summary.
+///
+/// # Errors
+///
+/// Returns an error if any protobuf, GDS, or `.lyp` fails to decode.
+pub fn render_all(
+    raw: &RawInputs<'_>,
+    path_hint: &Path,
+    fragment: bool,
+    options: &html::Options,
+) -> Result<Rendered, String> {
+    let circuit = raw
+        .circuit
+        .map(|b| Package::decode_from_slice(b).map_err(|e| format!("circuit proto: {e:?}")))
+        .transpose()?;
+    let cells = raw
+        .cells
+        .map(|b| Library::decode_from_slice(b).map_err(|e| format!("cells proto: {e:?}")))
+        .transpose()?;
+    let pdk_layers = raw.pdk_descriptor.map(PdkLayers::read).transpose()?;
+    let properties = raw
+        .layer_properties
+        .map(lyp::read)
+        .transpose()
+        .map_err(|e| format!("layer properties: {e}"))?;
+
+    // Optional filled GDS for Mask mode (or required for Mask-only mode),
+    // reusing `gds_view`'s exact data and JSON representation.
+    let (mask_extent_nm, mask_json, mask_key_layers) = match raw.gds {
+        Some(bytes) => {
+            let library = gds::read(bytes).map_err(|e| format!("gds: {e}"))?;
+            let mut mask = gds_view::data::data(&library, properties.as_ref())
+                .map_err(|e| format!("gds view data: {e}"))?;
+            if let Some(pdk) = &pdk_layers {
+                gds_view::data::show_layers(&mut mask.layers, &pdk.pins, &pdk.fill_marks);
+            }
+            let mut key_layers: BTreeMap<(i32, i32), Vec<usize>> = BTreeMap::new();
+            for (ml_idx, ml) in mask.layers.iter().enumerate() {
+                for &src_idx in &ml.sources {
+                    if let Some(&key) = mask.sources.get(src_idx) {
+                        key_layers.entry(key).or_default().push(ml_idx);
+                    }
+                }
+            }
+            let nm_per_dbu = mask.unit * 1e3;
+            let ext = mask.extent.map_or([0.0, 0.0, 1000.0, 1000.0], |b| {
+                [
+                    b.x0 * nm_per_dbu,
+                    b.y0 * nm_per_dbu,
+                    b.x1 * nm_per_dbu,
+                    b.y1 * nm_per_dbu,
+                ]
+            });
+            let style = if raw.gds_style.is_empty() {
+                "klayout"
+            } else {
+                raw.gds_style
+            };
+            (
+                Some(ext),
+                Some(gds_view::json::json(&mask, style)),
+                Some(key_layers),
+            )
+        }
+        None => (None, None, None),
+    };
+
+    let built = if !raw.mask_only
+        && let (Some(exp_bytes), Some(rows_bytes)) = (raw.expanded, raw.rows_initial)
+    {
+        let expanded =
+            Expanded::decode_from_slice(exp_bytes).map_err(|e| format!("expanded proto: {e:?}"))?;
+        let rows_initial =
+            Rows::decode_from_slice(rows_bytes).map_err(|e| format!("rows proto: {e:?}"))?;
+        let rows_lowered = raw
+            .rows_lowered
+            .map(|b| Rows::decode_from_slice(b).map_err(|e| format!("lowered rows proto: {e:?}")))
+            .transpose()?;
+        let drawn = raw
+            .drawn
+            .map(|b| Drawn::decode_from_slice(b).map_err(|e| format!("drawn proto: {e:?}")))
+            .transpose()?;
+        let declarations = raw
+            .declarations
+            .map(|b| {
+                Declarations::decode_from_slice(b).map_err(|e| format!("declarations proto: {e:?}"))
+            })
+            .transpose()?;
+        let rows_statements = raw
+            .rows_statements
+            .map(|b| {
+                Statements::decode_from_slice(b)
+                    .map_err(|e| format!("rows statements proto: {e:?}"))
+            })
+            .transpose()?;
+        scene::build(&scene::Inputs {
+            title: raw.title,
+            pdk_name: raw.pdk_name,
+            expanded: &expanded,
+            rows_initial: &rows_initial,
+            rows_lowered: rows_lowered.as_ref(),
+            drawn: drawn.as_ref(),
+            declarations: declarations.as_ref(),
+            rows_statements: rows_statements.as_ref(),
+            circuit: circuit.as_ref(),
+            cells: cells.as_ref(),
+            source_name: raw.source_name,
+            source_text: raw.source_text,
+            pdk_layers: pdk_layers.as_ref(),
+            layer_properties: properties.as_ref(),
+        })?
+    } else {
+        let gds_extent_nm =
+            mask_extent_nm.ok_or_else(|| "missing --gds for mask-only view".to_owned())?;
+        scene::build_mask_scene(&scene::MaskInputs {
+            title: raw.title,
+            pdk_name: raw.pdk_name,
+            gds_extent_nm,
+            circuit: circuit.as_ref(),
+            cells: cells.as_ref(),
+            pdk_layers: pdk_layers.as_ref(),
+            layer_properties: properties.as_ref(),
+        })?
+    };
+
+    let data_json = json::json(&built, mask_json.as_deref(), mask_key_layers.as_ref());
+    let id = options.id.clone().unwrap_or_else(|| {
+        let height_bytes = options.height.to_le_bytes();
+        let digest = gds_view::html::digest(&[data_json.as_bytes(), &height_bytes]);
+        if built.has_logical {
+            html::default_id(path_hint, &digest)
+        } else {
+            gds_view::html::default_id(path_hint, &digest)
+        }
+    });
+    let frag = html::fragment(&data_json, &id, options);
+    let html_out = if fragment {
+        frag
+    } else {
+        let page_title = if raw.title.is_empty() {
+            if built.has_logical {
+                "Layout view"
+            } else {
+                "GDS view"
+            }
+        } else {
+            raw.title
+        };
+        html::page(page_title, &frag)
+    };
+    let summary_text = summary::render(&built, mask_json.is_some());
+    Ok(Rendered {
+        scene: built,
+        html: html_out,
+        summary: summary_text,
+    })
+}
+
+/// Decodes all binary protobufs in `raw`, builds the [`scene::Scene`], and
+/// renders an HTML fragment or full page.
+///
+/// # Errors
+///
+/// Returns an error if any protobuf, GDS, or `.lyp` fails to decode.
+pub fn render(
+    raw: &RawInputs<'_>,
+    path_hint: &Path,
+    fragment: bool,
+    options: &html::Options,
+) -> Result<String, String> {
+    Ok(render_all(raw, path_hint, fragment, options)?.html)
+}

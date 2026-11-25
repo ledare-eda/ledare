@@ -1,101 +1,152 @@
-load("@aspect_rules_js//js:defs.bzl", "js_library", "js_test")
-load("@rules_python//python:py_binary.bzl", "py_binary")
+load("@aspect_rules_js//js:defs.bzl", "js_binary", "js_library", "js_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 
 package(default_visibility = ["//ledare:users"])
 
-# The GDS view (docs/proposals/layout_in_rust.md, "The GDS view";
-# decisions/layout_library.md, "A GDS file is shown by gds_view, ..."): the
-# page's data from a GDS read through ledare/layout/gds alone, and the page
-# or fragment that holds it with its style and its script inline.
+# Ledare's unified interactive layout viewer (docs/proposals/routing_view.md):
+# reads a block's expansion (`Expanded`), placed rows (`Rows`, initial and
+# optionally lowered), optional lowering result (`Drawn`), declarations,
+# statements, schematic circuit, finished cells, optional filled GDS (for Mask
+# mode), PDK descriptor and `.lyp`, and writes one self-contained HTML page or
+# fragment (plus optional plain-text summary and static SVG) that draws
+# Logical, Proportional, and Mask views on Canvas 2D using KLayout's stipples
+# and strokes.
 rust_library(
-    name = "gds_view_library",
+    name = "layout_view_library",
     srcs = [
-        "data.rs",
         "html.rs",
         "json.rs",
+        "layers.rs",
         "lib.rs",
-        "lyp.rs",
+        "logical.rs",
+        "scene.rs",
+        "summary.rs",
+        "svg.rs",
         "tests.rs",
+        "union.rs",
     ],
-    compile_data = ["gds_view.js"],
-    crate_name = "gds_view",
+    compile_data = ["layout_view.js"],
+    crate_name = "layout_view",
     deps = [
+        "//ledare:units_rust_proto",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout:statements_rust_proto",
         "//ledare/layout/gds",
+        "//ledare/layout/routing:graph_rust_proto",
+        "//ledare/layout/routing/lowering:lowering_rust_proto",
+        "//ledare/layout/rows:placed_rust_proto",
+        "//ledare/layout/rows:placement_rust_proto",
+        "//ledare/layout/stick/expansion:expansion_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
+        "//ledare/view/layout/gds:gds_view_library",
         "@crates//:buffa",
-        "@crates//:roxmltree",
-        "@crates//:sha2",
+        "@maud_crates//:maud",
     ],
 )
 
-# Writes a GDS file's view, a page or with --fragment the view alone:
-#   bazel run //ledare/layout/view:gds_view -- <file.gds> --output=<page.html>
+rust_binary(
+    name = "layout_view",
+    srcs = ["layout_view.rs"],
+    deps = [
+        ":layout_view_library",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/view/layout/gds:gds_view_library",
+        "@crates//:buffa",
+    ],
+)
+
+# Writes a GDS file's view using the unified layout viewer in Mask-only mode,
+# a page or with --fragment the view alone:
+#   bazel run //ledare/view/layout:gds_view -- <file.gds> --output=<page.html>
 # and per block and PDK, `bazel build` of `name_<pdk>_gds_view`, of the
-# block's filled GDS.
+# block's filled GDS with Devices and Nets metadata.
 rust_binary(
     name = "gds_view",
     srcs = ["gds_view.rs"],
-    deps = [":gds_view_library"],
+    deps = [
+        ":layout_view_library",
+        "//ledare/view/layout/gds:gds_view_library",
+    ],
 )
 
-# The page's data, its JSON and its HTML, on testdata/'s files: two
-# fragments in one page share no id, among the rest.
 rust_test(
-    name = "gds_view_library_test",
+    name = "layout_view_library_test",
     size = "small",
     # One thread, as every test uses one CPU unless it declares more
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
-    # The test's alone, so that a new test file compiles only the test.
     compile_data = [
-        "testdata/hierarchy.gds",
-        "testdata/square.gds",
-        "testdata/square.lyp",
+        "//ledare/view/layout/gds:testdata/hierarchy.gds",
+        "//ledare/view/layout/gds:testdata/square.gds",
     ],
-    crate = ":gds_view_library",
+    crate = ":layout_view_library",
 )
 
-# Both PDKs' .lyp files read, and every pattern that an entry names found;
-# and the layers that their descriptors show and hide.
-rust_test(
-    name = "lyp_pdk_test",
-    size = "small",
-    srcs = ["lyp_pdk_test.rs"],
-    args = ["--test-threads=1"],
-    data = [
-        "//ledare/pdk:gf180mcuD_descriptor_binpb",
-        "//ledare/pdk:gf180mcuD_klayout_layer_files",
-        "//ledare/pdk:sky130A_descriptor_binpb",
-        "//ledare/pdk:sky130A_klayout_layer_files",
-    ],
-    env = {
-        "GF180MCUD_DESCRIPTOR": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
-        "GF180MCUD_LYP": "$(rlocationpaths //ledare/pdk:gf180mcuD_klayout_layer_files)",
-        "SKY130A_DESCRIPTOR": "$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
-        "SKY130A_LYP": "$(rlocationpaths //ledare/pdk:sky130A_klayout_layer_files)",
-    },
-    deps = [
-        ":gds_view_library",
-        "@rules_rust//rust/runfiles",
-    ],
-)
-
-# The script, which gds_view puts inline in its page, as a library so that
-# the lint reads it.
+# The script, which layout_view puts inline in its page, as a library so that
+# ESLint checks it.
 js_library(
-    name = "gds_view_script",
-    srcs = ["gds_view.js"],
+    name = "layout_view_script",
+    srcs = ["layout_view.js"],
 )
 
-# The pages that the script's tests load: square.gds's page, without and
+js_library(
+    name = "render_png_source",
+    srcs = ["render_png.mjs"],
+    deps = [
+        "//:node_modules/@napi-rs/canvas",
+        "//:node_modules/jsdom",
+    ],
+)
+
+# Renders a layout_view HTML page headlessly to PNG via @napi-rs/canvas.
+js_binary(
+    name = "layout_view_png",
+    data = [
+        ":render_png_source",
+        "//:node_modules/@napi-rs/canvas",
+        "//:node_modules/jsdom",
+    ],
+    entry_point = "render_png.mjs",
+)
+
+js_library(
+    name = "layout_view_test_source",
+    testonly = True,
+    srcs = ["layout_view_test.mjs"],
+    deps = [
+        "//:node_modules/@napi-rs/canvas",
+        "//:node_modules/jsdom",
+    ],
+)
+
+js_test(
+    name = "layout_view_test",
+    size = "small",
+    data = [
+        ":layout_view_script",
+        ":layout_view_test_source",
+        ":render_png_source",
+        "//:node_modules/@napi-rs/canvas",
+        "//:node_modules/jsdom",
+        "//ledare/view/layout/gds:gds_render_script",
+    ],
+    entry_point = "layout_view_test.mjs",
+    node_options = [
+        "--test",
+        "--test-concurrency=1",
+        "--test-isolation=none",
+    ],
+)
+
+# The pages that the GDS script tests load: square.gds's page, without and
 # with testdata/square.lyp's look, transforms.gds's, a deep chain's, and a
 # page of two fragments, hierarchy.gds's and square.gds's, as a host page
 # would hold them.
 genrule(
     name = "square_page",
     testonly = True,
-    srcs = ["testdata/square.gds"],
+    srcs = ["//ledare/view/layout/gds:testdata/square.gds"],
     outs = ["square.html"],
     cmd = "$(execpath :gds_view) $< --output=$@",
     tools = [":gds_view"],
@@ -104,7 +155,7 @@ genrule(
 genrule(
     name = "array_page",
     testonly = True,
-    srcs = ["testdata/array.gds"],
+    srcs = ["//ledare/view/layout/gds:testdata/array.gds"],
     outs = ["array.html"],
     cmd = "$(execpath :gds_view) $< --output=$@",
     tools = [":gds_view"],
@@ -113,7 +164,7 @@ genrule(
 genrule(
     name = "labels_page",
     testonly = True,
-    srcs = ["testdata/labels.gds"],
+    srcs = ["//ledare/view/layout/gds:testdata/labels.gds"],
     outs = ["labels.html"],
     cmd = "$(execpath :gds_view) $< --output=$@",
     tools = [":gds_view"],
@@ -122,7 +173,7 @@ genrule(
 genrule(
     name = "transforms_page",
     testonly = True,
-    srcs = ["testdata/transforms.gds"],
+    srcs = ["//ledare/view/layout/gds:testdata/transforms.gds"],
     outs = ["transforms.html"],
     cmd = "$(execpath :gds_view) $< --output=$@",
     tools = [":gds_view"],
@@ -135,12 +186,12 @@ genrule(
     testonly = True,
     outs = ["deep.html"],
     cmd = " && ".join([
-        "$(execpath :write_testdata) --deep $(RULEDIR)/deep.gds 6500",
+        "$(execpath //ledare/view/layout/gds:write_testdata) --deep $(RULEDIR)/deep.gds 6500",
         "$(execpath :gds_view) $(RULEDIR)/deep.gds --output=$@",
     ]),
     tools = [
         ":gds_view",
-        ":write_testdata",
+        "//ledare/view/layout/gds:write_testdata",
     ],
 )
 
@@ -148,11 +199,11 @@ genrule(
     name = "square_lyp_page",
     testonly = True,
     srcs = [
-        "testdata/square.gds",
-        "testdata/square.lyp",
+        "//ledare/view/layout/gds:testdata/square.gds",
+        "//ledare/view/layout/gds:testdata/square.lyp",
     ],
     outs = ["square_lyp.html"],
-    cmd = "$(execpath :gds_view) $(execpath testdata/square.gds) --layer-properties=$(execpath testdata/square.lyp) --output=$@",
+    cmd = "$(execpath :gds_view) $(execpath //ledare/view/layout/gds:testdata/square.gds) --layer-properties=$(execpath //ledare/view/layout/gds:testdata/square.lyp) --output=$@",
     tools = [":gds_view"],
 )
 
@@ -160,11 +211,11 @@ genrule(
     name = "turned_lyp_page",
     testonly = True,
     srcs = [
-        "testdata/square.lyp",
-        "testdata/turned.gds",
+        "//ledare/view/layout/gds:testdata/square.lyp",
+        "//ledare/view/layout/gds:testdata/turned.gds",
     ],
     outs = ["turned_lyp.html"],
-    cmd = "$(execpath :gds_view) $(execpath testdata/turned.gds) --layer-properties=$(execpath testdata/square.lyp) --output=$@",
+    cmd = "$(execpath :gds_view) $(execpath //ledare/view/layout/gds:testdata/turned.gds) --layer-properties=$(execpath //ledare/view/layout/gds:testdata/square.lyp) --output=$@",
     tools = [":gds_view"],
 )
 
@@ -172,13 +223,13 @@ genrule(
     name = "two_views_page",
     testonly = True,
     srcs = [
-        "testdata/hierarchy.gds",
-        "testdata/square.gds",
+        "//ledare/view/layout/gds:testdata/hierarchy.gds",
+        "//ledare/view/layout/gds:testdata/square.gds",
     ],
     outs = ["two_views.html"],
     cmd = " && ".join([
-        "$(execpath :gds_view) $(execpath testdata/hierarchy.gds) --fragment --id=first --height=300 --output=$(RULEDIR)/first.fragment",
-        "$(execpath :gds_view) $(execpath testdata/square.gds) --fragment --id=second --height=200 --output=$(RULEDIR)/second.fragment",
+        "$(execpath :gds_view) $(execpath //ledare/view/layout/gds:testdata/hierarchy.gds) --fragment --id=first --height=300 --output=$(RULEDIR)/first.fragment",
+        "$(execpath :gds_view) $(execpath //ledare/view/layout/gds:testdata/square.gds) --fragment --id=second --height=200 --output=$(RULEDIR)/second.fragment",
         "(echo '<!doctype html><html><head><meta charset=\"utf-8\"></head><body><p>Host</p>' && cat $(RULEDIR)/first.fragment $(RULEDIR)/second.fragment && echo '</body></html>') > $@",
     ]),
     tools = [":gds_view"],
@@ -227,10 +278,10 @@ js_test(
 # Each case's PDK, whose descriptor both read, and its own .lyp, where it
 # has one, in place of the PDK's.
 _COMPARED = {
-    "frames": ("sky130A", "testdata/frames.lyp"),
+    "frames": ("sky130A", "//ledare/view/layout/gds:testdata/frames.lyp"),
     "gf180mcuD": ("gf180mcuD", None),
-    "look": ("sky130A", "testdata/compare.lyp"),
-    "pan": ("sky130A", "testdata/frames.lyp"),
+    "look": ("sky130A", "//ledare/view/layout/gds:testdata/compare.lyp"),
+    "pan": ("sky130A", "//ledare/view/layout/gds:testdata/frames.lyp"),
     "sky130A": ("sky130A", None),
 }
 
@@ -249,13 +300,13 @@ _RENDERS = {
     genrule(
         name = "klayout_%s_render" % name,
         testonly = True,
-        srcs = ["testdata/klayout_%s.gds" % case] + (
+        srcs = ["//ledare/view/layout/gds:testdata/klayout_%s.gds" % case] + (
             [_COMPARED[case][1]] if _COMPARED[case][1] else []
         ),
         outs = ["klayout_%s.png" % name],
         cmd = " ".join([
             "$(execpath //ledare/layout:render)",
-            "--gds=$(execpath testdata/klayout_%s.gds)" % case,
+            "--gds=$(execpath //ledare/view/layout/gds:testdata/klayout_%s.gds)" % case,
             "--pdk=" + _COMPARED[case][0],
             "--out=$@",
             "--window=" + window,
@@ -274,14 +325,14 @@ _RENDERS = {
         name = "klayout_%s_page" % case,
         testonly = True,
         srcs = [
-            "testdata/klayout_%s.gds" % case,
+            "//ledare/view/layout/gds:testdata/klayout_%s.gds" % case,
             "//ledare/pdk:%s_descriptor_binpb" % pdk,
             "//ledare/pdk:%s_klayout_layer_files" % pdk,
         ] + ([lyp] if lyp else []),
         outs = ["klayout_%s.html" % case],
         cmd = " ".join([
             "root=; for file in $(execpaths //ledare/pdk:%s_klayout_layer_files); do case $$file in */PDK_ROOT) root=$$(dirname $$file);; esac; done;" % pdk,
-            "$(execpath :gds_view) $(execpath testdata/klayout_%s.gds)" % case,
+            "$(execpath :gds_view) $(execpath //ledare/view/layout/gds:testdata/klayout_%s.gds)" % case,
             "--pdk-descriptor=$(execpath //ledare/pdk:%s_descriptor_binpb)" % pdk,
             "--pdk-root=$$root",
             "--output=$@",
@@ -319,19 +370,4 @@ js_test(
         "--test-concurrency=1",
         "--test-isolation=none",
     ],
-)
-
-# Writes testdata/'s GDS files, the tests', with gdstk, as Ledare's layouts
-# are written: run it by hand after changing what they hold, and deep_page's
-# chain, which the build writes,
-#   bazel run //ledare/layout/view:write_testdata -- $PWD/ledare/layout/view/testdata
-py_binary(
-    name = "write_testdata",
-    # The tests' data alone, which may name the PDKs whose looks it holds
-    # the view to (decisions/pdks_and_tools.md, "Ledare's Python names no
-    # PDK, ...").
-    testonly = True,
-    srcs = ["write_testdata.py"],
-    visibility = ["//visibility:private"],
-    deps = ["@pypi//gdstk"],
 )

@@ -1,16 +1,28 @@
-// The GDS view's script (docs/proposals/layout_in_rust.md, "The GDS view"): a
-// plain browser script, with no build step, that gds_view puts inline in its
-// page or fragment, as the last child of the view's root element, after its
-// controls, its canvas, its layers' list and its data.
+// Shared KLayout-accurate GDS Canvas 2D renderer, decoder, and SVG layer
+// swatch builder composed inline with Ledare's unified layout viewer
+// (`layout_view.js`).
 //
-// It draws what the data says, every decision made in Rust (ledare/layout/
-// view/data.rs): the GDS's hierarchy, each structure once with its
-// placements, which it draws through, on a canvas at the screen's pixel
-// density, again at each pan and zoom. It defines no global name, so that it
-// stands beside a host page's own script, and finds its root element from
-// where it stands, so that two views in one page each answer to their own.
+// Defines no global name: `html.rs` passes this factory expression directly
+// into the viewer's own IIFE so every page stays strictly self-contained.
 (function () {
   "use strict";
+
+  // An array's members each less than this many device pixels across are
+  // drawn as one box, the array's, in place of each; its labels, where they
+  // are less than this far apart, not at all.
+  const TINY = 2;
+
+  // A label's size on the screen, in CSS pixels.
+  const LABEL_SIZE = 12;
+
+  // Dimensions of a layer swatch's SVG icon in CSS pixels.
+  const SVG_NS = "http://www.w3.org/2000/svg";
+  const SWATCH_W = 22;
+  const SWATCH_H = 14;
+
+  // Opacity of the background veil drawn under a hovered layer so it stands
+  // out gently without hiding the surrounding layout.
+  const HOVER_DIM = 0.48;
 
   // How a view looks: how an edge, a line, a fill and a label are drawn, by
   // the style's name, which the data names (gds_view's --style). Nothing
@@ -19,12 +31,12 @@
   const STYLES = {
     // KLayout's: edges on whole pixels; a layer's fill its stipple in its
     // fill colour, a bit to a CSS pixel at any pixel density, so that it
-    // keeps its size at every zoom, and anchored to the layout's origin on
-    // the screen, so that it moves with the shapes as the view pans and
-    // zooms; its frame of its width in CSS pixels, in its line style, each
-    // of the style's pixels as wide as the frame, at every zoom. (A
-    // transparent layer's colours are ORed with those under it, in draw.) A
-    // layer that no .lyp lists fills in its colour, translucent.
+    // keeps its size at every zoom, moving with the shapes as the view pans
+    // and holding still as it zooms; its frame of its width in CSS pixels,
+    // in its line style, each of the style's pixels as wide as the frame,
+    // at every zoom. (A transparent layer's colours are ORed with those
+    // under it, in draw.) A layer that no .lyp lists fills in its colour,
+    // translucent.
     klayout: {
       // KLayout's own background, which the render keeps.
       background: "#000000",
@@ -49,9 +61,9 @@
         }
         const pattern = stipplePattern(view, layer.stipple, layer.fill);
         // A bit to a CSS pixel, the device pixels that the screen's density
-        // gives, which may be a fraction, each bit drawn whole; its phase at
-        // the origin's whole device pixel, a period at most from the
-        // canvas's corner.
+        // gives, which may be a fraction, each bit drawn whole; its phase
+        // starts at the fitted origin and tracks pans without jumping on
+        // zoom.
         const ratio = view.ratio;
         const [width, height] = pattern.period;
         pattern.canvasPattern.setTransform({
@@ -59,11 +71,14 @@
           b: 0,
           c: 0,
           d: ratio,
-          e: modulo(Math.round(view.x), width * ratio),
+          e: modulo(Math.round(view.stippleX), width * ratio),
           // KLayout's offset of each layer's stipple, a pixel down for its
           // entry's place, so that layers of one stipple that overlap
           // don't hide each other.
-          f: modulo(Math.round(view.y) + layer.offset * ratio, height * ratio),
+          f: modulo(
+            Math.round(view.stippleY) + layer.offset * ratio,
+            height * ratio,
+          ),
         });
         context.imageSmoothingEnabled = false;
         context.fillStyle = pattern.canvasPattern;
@@ -187,22 +202,22 @@
   // width, as KLayout draws a wide frame's style; none for a solid line.
   function dashes(pattern, pixel) {
     if (!pattern) return [];
-    const runs = [];
+    const out = [];
     let drawn = true;
     let length = 0;
     for (const character of pattern) {
       if ((character === "*") === drawn) {
         length += 1;
       } else {
-        runs.push(length * pixel);
+        out.push(length * pixel);
         drawn = !drawn;
         length = 1;
       }
     }
     // A pattern that starts with a gap starts with a run of no length, the
     // first that the loop pushes.
-    runs.push(length * pixel);
-    return runs.length % 2 === 1 ? [...runs, 0] : runs;
+    out.push(length * pixel);
+    return out.length % 2 === 1 ? [...out, 0] : out;
   }
 
   // The drawn runs of a line `length` long in the dashes `pattern`, whose
@@ -292,22 +307,11 @@
     return pattern;
   }
 
-  // The space that a fit leaves around the layout on each side, in CSS
-  // pixels.
-  const MARGIN = 10;
-
-  // An array's members each less than this many device pixels across are
-  // drawn as one box, the array's, in place of each; its labels, where they
-  // are less than this far apart, not at all.
-  const TINY = 2;
-
-  // A label's size on the screen, in CSS pixels.
-  const LABEL_SIZE = 12;
-
   // The data as the script draws it: each structure's shapes by layer, and
   // which layers it or a structure that it places draws on, each held
   // sparsely, by what the structure has.
   function decode(data) {
+    if (!data) return null;
     const layers = data.layers.map(
       ([
         layer,
@@ -398,14 +402,14 @@
       layers,
       entriesOf,
       stipples: data.stipples,
-      groups: data.groups,
+      groups: data.groups || [],
       structures,
       tops: data.tops,
     };
   }
 
   // Rectangles as the data writes them, each its least corner less the one
-  // before it, then its width and height (ledare/layout/view/json.rs), as
+  // before it, then its width and height (ledare/view/layout/gds/json.rs), as
   // their least and greatest x and y.
   function corners(values) {
     const result = new Float64Array(values.length);
@@ -422,7 +426,7 @@
     return result;
   }
 
-  // A placement as the data writes it (ledare/layout/view/json.rs).
+  // A placement as the data writes it (ledare/view/layout/gds/json.rs).
   function placement(values) {
     const [structure, e, f] = values;
     const [a, b, c, d] = values.length > 3 ? values.slice(3, 7) : [1, 0, 0, 1];
@@ -633,16 +637,7 @@
   }
 
   // Adds a structure's shapes on one layer to the canvas's path, in device
-  // pixels, their corners snapped as the style says, as `record` says: with
-  // its `middle`, where a solid frame's line runs past its edge, each moved
-  // by it onto that line, which the frame strokes, and with `crossed` each
-  // rectangle's diagonals; without, as filled (addPolygon). With its
-  // `extent`, `[left, top, right, bottom]` in device pixels, grows it by
-  // each corner added; with its `edges`, adds to them each edge that a
-  // frame in a line style draws, x0, y0, x1, y1, the diagonals too; with
-  // its `outlines`, a frame a pixel wide's, adds to them each box, `boxes`,
-  // as rect() takes it, and each outline, `straight` or `turned` as its
-  // edges are, the diagonals turned, each its points and whether closed.
+  // pixels, their corners snapped as the style says, as `record` says.
   function addShapes(view, context, shapes, matrix, crossed, record) {
     const snapX = (value) => view.data.style.snap(value, 0);
     const snapY = (value) => view.data.style.snap(value, 1);
@@ -665,8 +660,6 @@
         const bottom = Math.max(v0, v1);
         addBox(context, left, top, right, bottom, record);
         if (crossed) {
-          // Corner to corner, lines that the fill leaves and the frame
-          // draws.
           addLine(context, left, top, right, bottom, record);
           addLine(context, right, top, left, bottom, record);
         }
@@ -679,7 +672,6 @@
           record,
         );
         if (crossed) {
-          // Corner to corner, through the turned rectangle's own corners.
           const corner = (x, y) => [
             snapX(a * x + c * y + e),
             snapY(b * x + d * y + f),
@@ -693,8 +685,6 @@
       addPolygon(context, polygon, matrix, [snapX, snapY], record);
     }
     if (shapes.absolute.length > 0) {
-      // The placement's magnification, which a path of absolute width
-      // undoes.
       const magnification = Math.sqrt(Math.abs(a * d - b * c)) / view.scale;
       for (const path of shapes.absolute) {
         addPolygon(
@@ -709,9 +699,7 @@
   }
 
   // A path of absolute width's outline, in its structure's coordinates, at
-  // `magnification`: its spine's points moved by its offsets times its half
-  // width, and its ends past its first and last points, each undone by the
-  // magnification (ledare/layout/view/json.rs).
+  // `magnification`.
   function absoluteOutline(path, magnification) {
     const half = path[0] / magnification;
     const begin = path[1] / magnification;
@@ -733,15 +721,11 @@
       if (k === count - 1) [x, y] = [x + last[0] * end, y + last[1] * end];
       const [u, v] = offset(k);
       left.push(x + u * half, y + v * half);
-      // The other side's points back from the last, each pair in order.
       right.unshift(x - u * half, y - v * half);
     }
     return left.concat(right);
   }
 
-  // A box, its snapped edges from (left, top) to (right, bottom), added to
-  // the path and to `record` as addShapes says: on its frame's line's
-  // middle, or a pixel wider and taller, as filled (see addPolygon).
   function addBox(context, left, top, right, bottom, record) {
     const middle = record.middle;
     if (middle === null) {
@@ -769,9 +753,6 @@
     }
   }
 
-  // A line, from (x0, y0) to (x1, y1) as snapped, a crossed rectangle's
-  // diagonal: on a solid frame's line's middle in the path, which the fill
-  // leaves, or in `record`'s edges.
   function addLine(context, x0, y0, x1, y1, record) {
     const middle = record.middle;
     if (middle !== null) {
@@ -787,7 +768,6 @@
     if (record.edges) record.edges.push(x0, y0, x1, y1);
   }
 
-  // `extent`, `[left, top, right, bottom]`, grown to hold (x, y).
   function grow(extent, x, y) {
     extent[0] = Math.min(extent[0], x);
     extent[1] = Math.min(extent[1], y);
@@ -795,17 +775,6 @@
     extent[3] = Math.max(extent[3], y);
   }
 
-  // Adds a polygon, its points under `matrix`, snapped, to `record`'s edges,
-  // and to the path, wound as rect() winds, positive in device coordinates,
-  // so that under the nonzero rule where two shapes of a layer overlap
-  // neither cancels the other: with `record.half`, each point moved by it
-  // onto a solid frame's line's middle; without, as filled. Filled, it holds
-  // each pixel whose top left corner its snapped edges hold, a row up of
-  // the pixels whose bottom left corner the shape holds on the screen, as
-  // KLayout fills (measured from its render), the pixels of a frame's line
-  // a pixel wide on each edge among them: each corner moves a pixel right
-  // where its edges face right, and a pixel down where they face down,
-  // which for a polygon of straight edges is exact.
   function addPolygon(context, points, matrix, [snapX, snapY], record) {
     const [a, b, c, d, e, f] = matrix;
     const count = points.length / 2;
@@ -823,8 +792,6 @@
       const next = (k + 1) % count;
       area += us[k] * vs[next] - us[next] * vs[k];
     }
-    // The k-th point in the winding, and the outward normal, of no length
-    // past a point repeated, of the edge from it to the next.
     const at = (n) => (area < 0 ? count - 1 - n : n);
     const normal = (n) => {
       const k = at(n);
@@ -872,29 +839,68 @@
     }
   }
 
-  // Draws the view: its background, each shown layer's shapes in the
-  // layers' order, filled and outlined, then each shown layer's labels.
+  // A canvas of the view's size, cleared, for a transparent layer to draw
+  // on apart, its 2D context.
+  function scratch(view) {
+    const { canvas } = view;
+    if (!view.scratch) {
+      view.scratch = canvas.ownerDocument.createElement("canvas");
+    }
+    const scratchCanvas = view.scratch;
+    if (scratchCanvas.width !== canvas.width)
+      scratchCanvas.width = canvas.width;
+    if (scratchCanvas.height !== canvas.height)
+      scratchCanvas.height = canvas.height;
+    return scratchCanvas.getContext("2d", { willReadFrequently: true });
+  }
+
+  // The whole device pixels `[x, y, width, height]` of a device extent
+  // widened by `reach` and clipped to the canvas; none where that is empty.
+  function region(view, extent, reach) {
+    const left = Math.max(0, Math.floor(extent[0] - reach));
+    const top = Math.max(0, Math.floor(extent[1] - reach));
+    const right = Math.min(view.canvas.width, Math.ceil(extent[2] + reach));
+    const bottom = Math.min(view.canvas.height, Math.ceil(extent[3] + reach));
+    if (right <= left || bottom <= top) return null;
+    return [left, top, right - left, bottom - top];
+  }
+
+  // Combines what a transparent layer drew apart with the view: where it
+  // drew, each channel of the colour under it ORed with its own, as KLayout
+  // draws a transparent layer.
+  function combine(view, layerContext, box) {
+    const [x, y, width, height] = box;
+    const under = view.context.getImageData(x, y, width, height);
+    const over = layerContext.getImageData(x, y, width, height);
+    for (let k = 0; k < under.data.length; k += 4) {
+      const coverage = over.data[k + 3] / 255;
+      if (coverage === 0) continue;
+      for (let channel = k; channel < k + 3; channel++) {
+        const below = under.data[channel];
+        under.data[channel] =
+          below + ((below | over.data[channel]) - below) * coverage;
+      }
+    }
+    view.context.putImageData(under, x, y);
+  }
+
+  // Draws the GDS view: its background, each shown layer's shapes in the
+  // layers' order, filled and outlined, then each shown layer's labels. When
+  // `view.highlighted` names a visible layer, the rest of the view is gently
+  // dimmed and the highlighted layer and its labels are drawn on top.
   function draw(view) {
     const { context, canvas, data } = view;
     const style = data.style;
-    // Labels snap as a frame a CSS pixel wide does.
     const lineWidth = style.lineWidth(view.ratio, 1);
+    const character = LABEL_SIZE * view.ratio;
     context.fillStyle = style.background;
     context.fillRect(0, 0, canvas.width, canvas.height);
-    data.layers.forEach((layer) => {
-      if (!layer.visible) return;
+    const drawLayer = (layer) => {
       const frame = style.lineWidth(view.ratio, layer.width);
-      // A transparent layer draws apart, then its colours are ORed with
-      // those under it.
       const target = layer.transparent ? scratch(view) : context;
-      // What a transparent layer draws, in device pixels, which alone it
-      // reads back and combines.
       const extent = layer.transparent
         ? [Infinity, Infinity, -Infinity, -Infinity]
         : null;
-      // A solid frame strokes the path, on its lines' middles, which the
-      // fill fills; a frame in a line style draws each edge alone, which
-      // it records, and the fill's path is as KLayout fills.
       const record = {
         extent,
         middle: frame && !layer.dash ? style.middle(frame) : null,
@@ -918,10 +924,7 @@
             drawn = true;
           }
         },
-        // A shape's frame reaches its width past its edge, which the snap
-        // moves by up to a pixel.
         frame + 1,
-        // An array too small to tell its members apart, as one box.
         ([left, top, right, bottom]) => {
           const snapX = (value) => style.snap(value, 0);
           const snapY = (value) => style.snap(value, 1);
@@ -936,339 +939,206 @@
           drawn = true;
         },
       );
-      // A layer of labels alone, or of nothing on the canvas, has no path.
       if (!drawn) return;
-      // The pixels that it may paint: its shapes' box, widened by the
-      // frame's reach, on the canvas.
       const box = extent && region(view, extent, frame + 1);
       if (extent && !box) return;
       if (box) target.clearRect(...box);
       style.fill(view, target, layer);
       style.stroke(view, target, layer, frame, record);
       if (box) combine(view, target, box);
-    });
-    // A label's text, at a fixed size on the screen whatever the zoom, may
-    // reach a character's width for each of its characters from its anchor,
-    // and a line's height.
-    const character = LABEL_SIZE * view.ratio;
-    walk(
-      view,
-      (structure) => structure.labelled,
-      (structure, matrix) => {
-        for (const label of structure.labels) {
-          const entries = (data.entriesOf.get(label.layer) || [])
-            .map((entry) => data.layers[entry])
-            .filter((entry) => entry.visible);
-          if (entries.length === 0) continue;
-          const [a, b, c, d, e, f] = matrix;
-          const x = a * label.x + c * label.y + e;
-          const y = b * label.x + d * label.y + f;
-          const across = label.text.length * character;
-          if (
-            x + across < 0 ||
-            y + character < 0 ||
-            x - across > canvas.width ||
-            y - character > canvas.height
-          ) {
-            continue;
+    };
+    const drawLabels = (keep) => {
+      walk(
+        view,
+        (structure) => structure.labelled,
+        (structure, matrix) => {
+          for (const label of structure.labels) {
+            const entries = (data.entriesOf.get(label.layer) || [])
+              .filter((entry) => keep(entry) && data.layers[entry].visible)
+              .map((entry) => data.layers[entry]);
+            if (entries.length === 0) continue;
+            const [a, b, c, d, e, f] = matrix;
+            const x = a * label.x + c * label.y + e;
+            const y = b * label.x + d * label.y + f;
+            const across = label.text.length * character;
+            if (
+              x + across < 0 ||
+              y + character < 0 ||
+              x - across > canvas.width ||
+              y - character > canvas.height
+            ) {
+              continue;
+            }
+            for (const layer of entries) {
+              style.label(
+                context,
+                layer,
+                label,
+                style.snap(x, 0) + lineWidth / 2,
+                style.snap(y, 1) + lineWidth / 2,
+                view.ratio,
+              );
+            }
           }
-          // In each entry's colour that draws its layer, as KLayout does.
-          for (const layer of entries) {
-            style.label(
-              context,
-              layer,
-              label,
-              style.snap(x, 0) + lineWidth / 2,
-              style.snap(y, 1) + lineWidth / 2,
-              view.ratio,
-            );
+        },
+        data.labelLength * character,
+      );
+    };
+    const highlight =
+      view.highlighted !== null && data.layers[view.highlighted]?.visible
+        ? view.highlighted
+        : null;
+    if (highlight === null) {
+      data.layers.forEach((layer) => {
+        if (layer.visible) drawLayer(layer);
+      });
+      drawLabels(() => true);
+      return;
+    }
+    data.layers.forEach((layer, index) => {
+      if (layer.visible && index !== highlight) drawLayer(layer);
+    });
+    drawLabels((index) => index !== highlight);
+    context.save();
+    context.globalAlpha = HOVER_DIM;
+    context.fillStyle = style.background;
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.restore();
+    drawLayer(data.layers[highlight]);
+    drawLabels((index) => index === highlight);
+  }
+
+  // Patterned KLayout layer swatch SVG (22x14) with stipple, frame width/dash,
+  // X-fill diagonals, and hidden diagonal slash.
+  function swatchSvg(doc, layer, stipples, background) {
+    const el = (tag, attrs) => {
+      const node = doc.createElementNS(SVG_NS, tag);
+      for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+      return node;
+    };
+    const svg = el("svg", {
+      viewBox: `0 0 ${SWATCH_W} ${SWATCH_H}`,
+      width: String(SWATCH_W),
+      height: String(SWATCH_H),
+      "aria-hidden": "true",
+      "shape-rendering": "crispEdges",
+    });
+    svg.append(
+      el("rect", {
+        width: String(SWATCH_W),
+        height: String(SWATCH_H),
+        fill: background,
+      }),
+    );
+    const pattern = el("g", { class: "pattern" });
+    const strokeWidth = layer.width > 0 ? Math.min(layer.width, 3) : 0;
+    const inset = strokeWidth > 0 ? 1 : 0;
+    const innerW = SWATCH_W - 2 * inset;
+    const innerH = SWATCH_H - 2 * inset;
+    if (layer.stipple === null) {
+      pattern.append(
+        el("rect", {
+          x: String(inset),
+          y: String(inset),
+          width: String(innerW),
+          height: String(innerH),
+          fill: layer.fill,
+          "fill-opacity": "0.35",
+        }),
+      );
+    } else if (layer.stipple >= 0) {
+      const rows = stipples[layer.stipple];
+      if (rows && rows.length > 0) {
+        const periodY = rows.length;
+        const periodX = rows[0].length;
+        let d = "";
+        for (let y = 0; y < innerH; y++) {
+          const row = rows[y % periodY];
+          let x = 0;
+          while (x < innerW) {
+            if (row[x % periodX] !== "*") {
+              x++;
+              continue;
+            }
+            const start = x;
+            while (x < innerW && row[x % periodX] === "*") x++;
+            d += `M${inset + start} ${inset + y}h${x - start}v1h${start - x}z`;
           }
         }
-      },
-      data.labelLength * character,
-    );
-  }
-
-  // A canvas of the view's size, cleared, for a transparent layer to draw
-  // on apart, its 2D context.
-  function scratch(view) {
-    const { canvas } = view;
-    if (!view.scratch) {
-      view.scratch = canvas.ownerDocument.createElement("canvas");
-    }
-    const scratchCanvas = view.scratch;
-    if (scratchCanvas.width !== canvas.width)
-      scratchCanvas.width = canvas.width;
-    if (scratchCanvas.height !== canvas.height) {
-      scratchCanvas.height = canvas.height;
-    }
-    // Read back at each draw, which a canvas so marked keeps faster. Each
-    // layer clears what it draws on, alone.
-    return scratchCanvas.getContext("2d", { willReadFrequently: true });
-  }
-
-  // The whole device pixels `[x, y, width, height]` of a device extent
-  // widened by `reach` and clipped to the canvas; none where that is empty.
-  function region(view, extent, reach) {
-    const left = Math.max(0, Math.floor(extent[0] - reach));
-    const top = Math.max(0, Math.floor(extent[1] - reach));
-    const right = Math.min(view.canvas.width, Math.ceil(extent[2] + reach));
-    const bottom = Math.min(view.canvas.height, Math.ceil(extent[3] + reach));
-    if (right <= left || bottom <= top) return null;
-    return [left, top, right - left, bottom - top];
-  }
-
-  // Combines what a transparent layer drew apart with the view: where it
-  // drew, each channel of the colour under it ORed with its own, as KLayout
-  // draws a transparent layer (#8040c0 over #c08040 drew #c0c0c0 in its
-  // LayoutView), which no compositing mode of a canvas does.
-  // Within the device pixels `box`, alone. A pixel that the layer covers in
-  // part, as an edge of a turned shape, takes the OR in that part:
-  // under + ((under | over) - under) * coverage.
-  function combine(view, layerContext, box) {
-    const [x, y, width, height] = box;
-    const under = view.context.getImageData(x, y, width, height);
-    const over = layerContext.getImageData(x, y, width, height);
-    for (let k = 0; k < under.data.length; k += 4) {
-      const coverage = over.data[k + 3] / 255;
-      if (coverage === 0) continue;
-      for (let channel = k; channel < k + 3; channel++) {
-        const below = under.data[channel];
-        under.data[channel] =
-          below + ((below | over.data[channel]) - below) * coverage;
+        if (d) pattern.append(el("path", { d, fill: layer.fill }));
       }
     }
-    view.context.putImageData(under, x, y);
-  }
-
-  // Scales and centres the view so that the whole layout shows, with a
-  // margin.
-  function fit(view) {
-    const { canvas, data } = view;
-    const margin = MARGIN * view.ratio;
-    const [x0, y0, x1, y1] = data.extent || [0, 0, 0, 0];
-    const width = Math.max(x1 - x0, 1);
-    const height = Math.max(y1 - y0, 1);
-    view.scale = Math.max(
-      Math.min(
-        (canvas.width - 2 * margin) / width,
-        (canvas.height - 2 * margin) / height,
-      ),
-      Number.MIN_VALUE,
-    );
-    view.x = canvas.width / 2 - ((x0 + x1) / 2) * view.scale;
-    view.y = canvas.height / 2 + ((y0 + y1) / 2) * view.scale;
-  }
-
-  // Scales the view by `factor` about the device point (px, py), which
-  // stays where it is.
-  function zoom(view, factor, px, py) {
-    view.x = px - (px - view.x) * factor;
-    view.y = py - (py - view.y) * factor;
-    view.scale *= factor;
-  }
-
-  // The layout's point, in µm, under the device point (px, py).
-  function micrometres(view, px, py) {
-    const unit = view.data.unit;
-    return [
-      ((px - view.x) / view.scale) * unit,
-      ((view.y - py) / view.scale) * unit,
-    ];
-  }
-
-  // Sizes the canvas to its box at the screen's pixel density, keeping the
-  // layout's point at its centre where it was.
-  function resize(view) {
-    const { canvas } = view;
-    const ratio = view.window.devicePixelRatio || 1;
-    const width = Math.max(1, Math.round(canvas.clientWidth * ratio));
-    const height = Math.max(1, Math.round(canvas.clientHeight * ratio));
-    if (
-      canvas.width === width &&
-      canvas.height === height &&
-      view.ratio === ratio
-    ) {
-      return;
-    }
-    const centre = [
-      (canvas.width / 2 - view.x) / view.scale,
-      (canvas.height / 2 - view.y) / view.scale,
-    ];
-    const scale = view.scale * (ratio / view.ratio);
-    canvas.width = width;
-    canvas.height = height;
-    view.ratio = ratio;
-    if (view.fitted) {
-      fit(view);
-    } else {
-      view.scale = scale;
-      view.x = width / 2 - centre[0] * scale;
-      view.y = height / 2 - centre[1] * scale;
-    }
-  }
-
-  // Draws the view at the next frame, once however often it is asked.
-  function request(view) {
-    const frame = view.window.requestAnimationFrame;
-    if (!frame) {
-      draw(view);
-      return;
-    }
-    if (view.pending) return;
-    view.pending = true;
-    frame.call(view.window, () => {
-      view.pending = false;
-      draw(view);
-    });
-  }
-
-  // The device point of a mouse event on the canvas.
-  function devicePoint(view, event) {
-    const box = view.canvas.getBoundingClientRect();
-    return [
-      (event.clientX - box.left) * view.ratio,
-      (event.clientY - box.top) * view.ratio,
-    ];
-  }
-
-  // The layers' list: a checkbox for each layer, with its colours and its
-  // name, which shows and hides it, under its group's name where it has one.
-  function listLayers(view, list) {
-    const document = list.ownerDocument;
-    let group = null;
-    view.data.layers.forEach((layer) => {
-      if (layer.group !== null && layer.group !== group) {
-        const heading = document.createElement("li");
-        heading.className = "group";
-        heading.textContent = view.data.groups[layer.group];
-        list.append(heading);
+    if (strokeWidth > 0) {
+      const half = strokeWidth / 2;
+      const dashRuns = layer.dash ? dashes(layer.dash, strokeWidth) : [];
+      const dashArray = dashRuns.length > 0 ? dashRuns.join(" ") : null;
+      if (layer.xfill) {
+        for (const [x1, y1, x2, y2] of [
+          [half, half, SWATCH_W - half, SWATCH_H - half],
+          [SWATCH_W - half, half, half, SWATCH_H - half],
+        ]) {
+          const lineAttrs = {
+            x1: String(x1),
+            y1: String(y1),
+            x2: String(x2),
+            y2: String(y2),
+            stroke: layer.frame,
+            "stroke-width": String(strokeWidth),
+            "shape-rendering": "auto",
+          };
+          if (dashArray) lineAttrs["stroke-dasharray"] = dashArray;
+          pattern.append(el("line", lineAttrs));
+        }
       }
-      group = layer.group;
-      const item = document.createElement("li");
-      if (layer.group !== null) item.className = "member";
-      const label = document.createElement("label");
-      const box = document.createElement("input");
-      box.type = "checkbox";
-      box.checked = layer.visible;
-      box.addEventListener("change", () => {
-        layer.visible = box.checked;
-        request(view);
-      });
-      const swatch = document.createElement("span");
-      swatch.className = "swatch";
-      swatch.style.background = layer.fill;
-      swatch.style.borderColor = layer.frame;
-      label.append(box, swatch, document.createTextNode(layer.name));
-      item.append(label);
-      list.append(item);
-    });
-  }
-
-  // Starts the view whose root element holds the script element given.
-  function start(script) {
-    const root = script.parentElement;
-    const own = (selector) => root.querySelector(`:scope > ${selector}`);
-    const canvas = own(".frame > canvas");
-    const readout = own(".bar > .readout");
-    const document = root.ownerDocument;
-    const view = {
-      window: document.defaultView,
-      canvas,
-      context: canvas.getContext("2d"),
-      data: decode(
-        JSON.parse(own('script[type="application/json"]').textContent),
-      ),
-      ratio: 1,
-      scale: 1,
-      x: 0,
-      y: 0,
-      fitted: true,
-      pending: false,
-      // Each stipple's canvas pattern, by its colour and pixel size.
-      patterns: new Map(),
-    };
-    listLayers(view, own(".layers"));
-
-    own(".bar > .fit").addEventListener("click", () => {
-      view.fitted = true;
-      fit(view);
-      request(view);
-    });
-    canvas.addEventListener(
-      "wheel",
-      (event) => {
-        event.preventDefault();
-        const lines = event.deltaMode === 1 ? 16 : 1;
-        const [px, py] = devicePoint(view, event);
-        view.fitted = false;
-        zoom(view, Math.exp(-event.deltaY * lines * 0.002), px, py);
-        request(view);
-      },
-      { passive: false },
-    );
-    let drag = null;
-    canvas.addEventListener("mousedown", (event) => {
-      drag = [event.clientX, event.clientY];
-      canvas.style.cursor = "grabbing";
-      event.preventDefault();
-    });
-    // Pans by a move of the pointer while it drags, once for each event,
-    // which the canvas sees before the window.
-    let panned = null;
-    const pan = (event) => {
-      if (!drag || event === panned) return;
-      panned = event;
-      view.x += (event.clientX - drag[0]) * view.ratio;
-      view.y += (event.clientY - drag[1]) * view.ratio;
-      drag = [event.clientX, event.clientY];
-      view.fitted = false;
-      request(view);
-    };
-    view.window.addEventListener("mousemove", pan);
-    view.window.addEventListener("mouseup", () => {
-      drag = null;
-      canvas.style.cursor = "";
-    });
-    canvas.addEventListener("mousemove", (event) => {
-      // The pan first, so that the readout is of where the layout now is.
-      pan(event);
-      const [x, y] = micrometres(view, ...devicePoint(view, event));
-      readout.textContent = `x ${x.toFixed(3)} µm, y ${y.toFixed(3)} µm`;
-    });
-    canvas.addEventListener("mouseleave", () => {
-      readout.textContent = "";
-    });
-
-    resize(view);
-    fit(view);
-    draw(view);
-    const again = () => {
-      resize(view);
-      request(view);
-    };
-    if (view.window.ResizeObserver) {
-      new view.window.ResizeObserver(again).observe(canvas);
-    } else {
-      view.window.addEventListener("resize", again);
-    }
-    // A change of the screen's pixel density, as when the window moves to
-    // another screen or the page zooms, which no box's size need show.
-    const watchDensity = () => {
-      if (!view.window.matchMedia) return;
-      const ratio = view.window.devicePixelRatio || 1;
-      const query = view.window.matchMedia(`(resolution: ${ratio}dppx)`);
-      const changed = () => {
-        query.removeEventListener("change", changed);
-        again();
-        watchDensity();
+      const attrs = {
+        x: String(half),
+        y: String(half),
+        width: String(SWATCH_W - strokeWidth),
+        height: String(SWATCH_H - strokeWidth),
+        fill: "none",
+        stroke: layer.frame,
+        "stroke-width": String(strokeWidth),
       };
-      query.addEventListener("change", changed);
-    };
-    watchDensity();
+      if (dashArray) attrs["stroke-dasharray"] = dashArray;
+      pattern.append(el("rect", attrs));
+    }
+    svg.append(pattern);
+    const slash = el("g", { class: "slash", "shape-rendering": "auto" });
+    slash.append(
+      el("line", {
+        x1: "3",
+        y1: "2",
+        x2: String(SWATCH_W - 3),
+        y2: String(SWATCH_H - 2),
+        stroke: "#000000",
+        "stroke-opacity": "0.85",
+        "stroke-width": "3.2",
+        "stroke-linecap": "round",
+      }),
+      el("line", {
+        x1: "3",
+        y1: "2",
+        x2: String(SWATCH_W - 3),
+        y2: String(SWATCH_H - 2),
+        stroke: "#ffffff",
+        "stroke-opacity": "0.9",
+        "stroke-width": "1.4",
+        "stroke-linecap": "round",
+      }),
+    );
+    svg.append(slash);
+    return svg;
   }
 
-  if (typeof document !== "undefined" && document.currentScript) {
-    start(document.currentScript);
-  }
-})();
+  return {
+    HOVER_DIM,
+    STYLES,
+    dashes,
+    modulo,
+    decode,
+    draw,
+    scratch,
+    combine,
+    swatchSvg,
+  };
+});

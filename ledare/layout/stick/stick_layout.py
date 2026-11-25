@@ -106,6 +106,7 @@ from ledare.layout.child_cells import ChildCell, ChildCells
 from ledare.layout.errors import LayoutError
 from ledare.layout.layout import Layout
 from ledare.layout.procedural import script_layout
+from ledare.layout.routing.lowering import messages as lowering_messages
 from ledare.layout.routing.lowering.metric import ConstraintError
 from ledare.layout.rows import placement_pb2
 from ledare.layout.rows.declarations_pb2 import Declarations
@@ -156,6 +157,8 @@ def _parser() -> argparse.ArgumentParser:
         "--spice",
         "--circuit",
         "--choices",
+        "--drawn",
+        "--lowered-rows",
     ):
         parser.add_argument(flag)
     # A child's cells, "<target>|<path>", for each child of a parent: what
@@ -340,7 +343,7 @@ def _script(args: argparse.Namespace) -> None:
     )
     # The block's own files, which no subcell's drawing writes.
     files = _required(args, "gds", "spice", "circuit") if part is None else []
-    layout = script_layout.drawn_from(
+    drawn = script_layout.drawn_all_from(
         diagram.Diagram(
             Path(args.script),
             Path(args.descriptors),
@@ -360,10 +363,11 @@ def _script(args: argparse.Namespace) -> None:
         part,
     )
     if part is not None:
-        generate.write_cells(layout, cells, drawing)
+        generate.write_cells(drawn.layout, cells, drawing)
         return
     gds, spice, circuit = files
-    generate.write(layout, generate.Outputs(gds, cells, drawing, spice, circuit))
+    generate.write(drawn.layout, generate.Outputs(gds, cells, drawing, spice, circuit))
+    _lowering_snapshot(args, drawn.lowered)
 
 
 def _subcells(args: argparse.Namespace) -> diagram.Subcells | None:
@@ -470,7 +474,7 @@ def run(args: argparse.Namespace) -> None:
         layout, parameters, native = _placed(args, diagram_, variant, None)
         _same_rows(args, native, rows)
         drawn_from = expansion_pb2.Expanded.FromString(Path(expanded).read_bytes())
-        diagram.draw(
+        lowered = diagram.draw(
             layout,
             parameters,
             native,
@@ -480,6 +484,7 @@ def run(args: argparse.Namespace) -> None:
         )
         generate.write(layout, generate.Outputs(gds, cells, drawing, spice, circuit))
         _choices(args, layout, drawn_from, diagram_)
+        _lowering_snapshot(args, lowered)
 
 
 def _same_rows(args: argparse.Namespace, native: NativeRows, rows: str) -> None:
@@ -537,6 +542,20 @@ def _choices(
         Path(args.choices).write_text(
             diagram_choices.text_of(diagram.chosen(layout, expanded, diagram_))
         )
+
+
+def _lowering_snapshot(args: argparse.Namespace, lowered: diagram.DrawnGraph) -> None:
+    """Writes the lowering's `Drawn` message (`--drawn`) and its lowered
+    `Rows` (`--lowered-rows`), where either is given, for viewers such as
+    `layout_view` without rerunning the lowering."""
+    if args.drawn is not None and lowered.drawn is not None:
+        Path(args.drawn).write_bytes(
+            lowering_messages.message_of(lowered.drawn).SerializeToString(
+                deterministic=True
+            )
+        )
+    if args.lowered_rows is not None and lowered.native is not None:
+        Path(args.lowered_rows).write_bytes(diagram.rows_of(lowered.native))
 
 
 def main(argv: Sequence[str]) -> int:

@@ -1,0 +1,2746 @@
+// Node unit tests for `layout_view.js` under jsdom + @napi-rs/canvas:
+// verifies Canvas 2D KLayout rendering, Logical <-> Proportional morphing,
+// screen-space label collision repulsion, zoom/pinch/scroll/readout, responsive
+// compact mode, and 4-tab hover/pin interactions.
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import process from "node:process";
+import test from "node:test";
+import { createCanvas, DOMMatrix } from "@napi-rs/canvas";
+import { JSDOM } from "jsdom";
+
+const renderPath = path.join(import.meta.dirname, "gds", "gds_render.js");
+const renderSource = fs.readFileSync(renderPath, "utf8");
+const scriptPath = path.join(import.meta.dirname, "layout_view.js");
+const scriptSource = `(${fs.readFileSync(scriptPath, "utf8").trim().replace(/;$/, "")})(${renderSource.trim().replace(/;$/, "")});`;
+
+function sampleSceneData() {
+  return {
+    title: "ota",
+    pdk: "demo",
+    hasProp: true,
+    unit: 0.001,
+    lExtent: [-120, -20, 120, 120],
+    pExtent: [-4000, -1000, 4000, 4000],
+    cellL: [-100, 0, 100, 100],
+    cellP: [-3000, 0, 3000, 3000],
+    layers: [
+      [65, 20, "diff", "#3ea853", "#6de084", 1, 0, 1, "", 0, 0, null, [0], 0],
+      [68, 20, "m1", "#3b82f6", "#7cb2ff", 1, 0, 1, "", 1, 0, null, [1], 1],
+      [
+        69,
+        20,
+        "m2",
+        "#ec4899",
+        "#f9a8d4",
+        1,
+        null,
+        2,
+        "*.*",
+        0,
+        1,
+        null,
+        [2],
+        2,
+      ],
+    ],
+    stipples: [["*.", ".*"]],
+    groups: [],
+    frames: [
+      {
+        name: "core",
+        l: [-100, 0, 100, 100],
+        p: [-3000, 0, 3000, 3000],
+        lAxis: 0,
+        pAxis: 0,
+      },
+    ],
+    rowGroups: [
+      {
+        label: "pair + own tracks",
+        l: [-90, 5, 90, 95],
+        p: [-2800, 200, 2800, 2900],
+      },
+    ],
+    axes: [{ l: [0, -5, 0, 105], p: [0, -100, 0, 3100] }],
+    colHeaders: [
+      {
+        entity: 2,
+        name: "x_col",
+        pin: true,
+        freedom: "free",
+        lx: -55,
+        px: -1350,
+        ly0: 50,
+        ly1: 90,
+        py0: 1500,
+        py1: 2600,
+        net: 0,
+        layer: 1,
+      },
+    ],
+    trackHeaders: [
+      {
+        entity: 1,
+        name: "t_x",
+        pin: false,
+        margin: true,
+        lx: -60,
+        ly: 90,
+        px: -1500,
+        py: 2650,
+        frameLx: -100,
+        framePx: -3000,
+        net: 0,
+      },
+    ],
+    rowHeaders: [
+      {
+        entity: 0,
+        name: "pair",
+        pin: false,
+        badge: "N",
+        badgeKind: "nmos",
+        margin: true,
+        lx: 100,
+        ly: 30,
+        px: 3000,
+        py: 900,
+        lTop: 50,
+        pTop: 1500,
+      },
+    ],
+    gapLabels: [],
+    vias: [
+      {
+        entity: 2,
+        kind: "via",
+        freeX: true,
+        colVia: true,
+        way: "x",
+        noEndPad: false,
+        lx: -55,
+        ly: 90,
+        px: -1350,
+        py: 2650,
+        net: 0,
+      },
+    ],
+    morph: [
+      [0, -80, 10, 80, 50, -2500, 300, 2500, 1500, null, 0, 0],
+      [1, -60, 50, -50, 90, -1500, 1500, -1200, 2600, 0, null, 1],
+      [2, -60, 85, 60, 95, -1500, 2500, 1500, 2800, 0, null, 1],
+    ],
+    lPolys: [
+      [0, [[-80, 10, 80, 10, 80, 50, -80, 50]], null, 0, 0],
+      [1, [[-60, 50, -50, 50, -50, 90, -60, 90]], 0, null, 1],
+      [2, [[-60, 85, 60, 85, 60, 95, -60, 95]], 0, null, 1],
+    ],
+    pPolys: [
+      [0, [[-2500, 300, 2500, 300, 2500, 1500, -2500, 1500]], null, 0, 0],
+      [1, [[-1500, 1500, -1200, 1500, -1200, 2600, -1500, 2600]], 0, null, 1],
+      [2, [[-1500, 2500, 1500, 2500, 1500, 2800, -1500, 2800]], 0, null, 1],
+    ],
+    devices: [
+      {
+        name: "M1",
+        kind: "NMOS",
+        summary: "W=2.00 L=0.50 nf=2",
+        row: "pair",
+        nets: ["x", "inp", "tail", "vss"],
+        mate: "M2",
+        matched: true,
+        lBox: [-80, 10, 80, 50],
+        pBox: [-2500, 300, 2500, 1500],
+        detail: "NMOS M1 in pair.",
+      },
+    ],
+    nets: [
+      {
+        name: "x",
+        role: "INT",
+        dir: "",
+        edge: "",
+        color: "#f59e0b",
+        mate: "out",
+        rules: ["single_cuts"],
+        devices: ["M1"],
+      },
+    ],
+    statements: [
+      {
+        id: "sym-0",
+        kind: "symmetry",
+        badge: "SYM",
+        title: "mirror_x",
+        source: "ota.stk:69",
+        why: "",
+        detail: "mirror_x correspondence.",
+        nets: [0],
+        devices: [],
+        entities: [1],
+        overlays: [
+          {
+            k: "axis",
+            l: [0, 0, 0, 100],
+            p: [0, 0, 0, 3000],
+            label: "mirror_x axis",
+          },
+        ],
+      },
+    ],
+    entities: [
+      {
+        name: "pair",
+        kind: "transistor row",
+        title: "transistor row `pair`",
+        source: "ota.stk:23",
+        net: null,
+        device: null,
+        layer: 0,
+        anchored: true,
+        lBox: [-80, 10, 80, 50],
+        pBox: [-2500, 300, 2500, 1500],
+        detail: "Input pair row.",
+        statements: [],
+        overlays: [],
+      },
+      {
+        name: "t_x",
+        kind: "track",
+        title: "Track `t_x` (x)",
+        source: "ota.stk:26",
+        net: 0,
+        device: null,
+        layer: 2,
+        anchored: false,
+        freedom: "free",
+        lBox: [-60, 85, 60, 95],
+        pBox: [-1500, 2500, 1500, 2800],
+        detail: "Horizontal wire on m2.",
+        heldBy: ["Row-owned above `pair`."],
+        leftOpen: ["Y chosen by lowering."],
+        propNote: "Lowered Y = 2.650 µm.",
+        mates: [],
+        nbrs: [],
+        unord: [],
+        statements: [0],
+        overlays: [],
+      },
+      {
+        name: "x_col",
+        kind: "column",
+        title: "Column `x_col` (x on m1)",
+        source: "ota.stk:31",
+        net: 0,
+        device: null,
+        layer: 1,
+        anchored: false,
+        freedom: "free",
+        lBox: [-60, 50, -50, 90],
+        pBox: [-1500, 1500, -1200, 2600],
+        detail: "Free column x_col.",
+        heldBy: ["Within `pair` ends."],
+        leftOpen: [
+          "X chosen by lowering: hard anchor on left (`pair left end`).",
+        ],
+        propNote: "Lowered X = -1.350 µm.",
+        mates: [],
+        nbrs: [],
+        unord: [],
+        statements: [],
+        overlays: [
+          {
+            k: "range",
+            l: [-100, 45, 0, 95],
+            p: [-3000, 1400, 0, 2700],
+          },
+          {
+            k: "wall",
+            l: [-100, 45, -100, 95],
+            p: [-3000, 1400, -3000, 2700],
+            label: "anchor: pair left end",
+            horiz: false,
+            side: -1,
+          },
+        ],
+      },
+    ],
+    labels: [
+      ["M1", "device", 0, 30, 0, 900, "#ffffff", 0, null, 0, 0, 7],
+      ["t_x", "track", -68, 90, -1700, 2650, "#94a3b8", 2, 0, null, 1, 5],
+    ],
+    mask: {
+      style: "klayout",
+      tops: [0],
+      unit: 0.001,
+      extent: [-4000, -1000, 4000, 4000],
+      layers: [
+        [
+          68,
+          20,
+          "met1.drawing",
+          "#3b82f6",
+          "#7cb2ff",
+          1,
+          0,
+          1,
+          "",
+          1,
+          0,
+          null,
+          [0],
+          0,
+        ],
+      ],
+      stipples: [["*.", ".*"]],
+      groups: [],
+      structures: [
+        [
+          "ota",
+          [-2500, 300, 2500, 1500, 0],
+          [0],
+          0,
+          [[0, [-2500, 300, 5000, 1200], [], []]],
+          [],
+          [],
+        ],
+      ],
+    },
+  };
+}
+
+function viewerMarkup(id, data) {
+  return `<div id="${id}" class="layout-view">
+      <div class="bar">
+        <div class="seg mode">
+          <button class="mode-logical active" type="button" data-mode="logical">Logical</button>
+          <button class="mode-prop" type="button" data-mode="prop">Proportional</button>
+          <button class="mode-mask" type="button" data-mode="mask">Mask</button>
+        </div>
+        <div class="seg zoom">
+          <button class="zoom-out" type="button">−</button>
+          <button class="fit" type="button">Fit</button>
+          <button class="zoom-in" type="button">+</button>
+        </div>
+        <div class="meta">
+          <span class="badge title-badge"></span>
+          <span class="readout"></span>
+        </div>
+      </div>
+      <div class="body">
+        <div class="stage-col">
+          <div class="frame">
+            <canvas></canvas>
+            <div class="scroller"><div class="spacer"></div></div>
+          </div>
+          <div class="legend"></div>
+          <div class="inspector"></div>
+        </div>
+        <div class="sidebar">
+          <div class="tabs">
+            <button class="tab active" type="button" data-tab="layers">Layers</button>
+            <button class="tab" type="button" data-tab="devices">Devices</button>
+            <button class="tab" type="button" data-tab="nets">Nets</button>
+            <button class="tab" type="button" data-tab="statements">Stmts</button>
+          </div>
+          <ul class="panel"></ul>
+        </div>
+      </div>
+      <script type="application/json">${JSON.stringify(data)}</script>
+    </div>`;
+}
+
+function attachCanvas(el, w, h, clientW = w, clientH = h) {
+  const backing = createCanvas(w, h);
+  el._backing = backing;
+  Object.defineProperty(el, "width", {
+    get: () => backing.width,
+    set: (v) => {
+      backing.width = v;
+    },
+  });
+  Object.defineProperty(el, "height", {
+    get: () => backing.height,
+    set: (v) => {
+      backing.height = v;
+    },
+  });
+  el.getContext = (kind, opts) => {
+    const ctx = backing.getContext(kind, opts);
+    if (!ctx._wrappedCreatePattern) {
+      const rawCreatePattern = ctx.createPattern.bind(ctx);
+      ctx.createPattern = (img, repetition) =>
+        rawCreatePattern(img && img._backing ? img._backing : img, repetition);
+      ctx._wrappedCreatePattern = true;
+    }
+    return ctx;
+  };
+  Object.defineProperty(el, "clientWidth", {
+    value: clientW,
+    configurable: true,
+  });
+  Object.defineProperty(el, "clientHeight", {
+    value: clientH,
+    configurable: true,
+  });
+  el.getBoundingClientRect = () => ({
+    left: 0,
+    top: 0,
+    width: clientW,
+    height: clientH,
+    right: clientW,
+    bottom: clientH,
+  });
+}
+
+function mountFixture(width = 1000, height = 600, customData = null) {
+  const data = customData || sampleSceneData();
+  const html = `<!doctype html><html><body>
+    ${viewerMarkup("rv-test", data)}
+  </body></html>`;
+  const dom = new JSDOM(html, { runScripts: "outside-only" });
+  const { window } = dom;
+  const { document } = window;
+  window.DOMMatrix = DOMMatrix;
+
+  // Back every HTMLCanvasElement with @napi-rs/canvas so real pixels draw.
+  const origCreate = document.createElement.bind(document);
+  document.createElement = (tag) => {
+    const el = origCreate(tag);
+    if (String(tag).toLowerCase() === "canvas") {
+      attachCanvas(el, width, height, width - 280, height - 130);
+    }
+    return el;
+  };
+  const root = document.getElementById("rv-test");
+  Object.defineProperty(root, "clientWidth", {
+    value: width,
+    configurable: true,
+  });
+  attachCanvas(
+    root.querySelector("canvas"),
+    width,
+    height,
+    width - 280,
+    height - 130,
+  );
+
+  // Run the inline script as last child of root.
+  const script = document.createElement("script");
+  script.textContent = scriptSource;
+  root.appendChild(script);
+  window.eval(
+    `(function(){ Object.defineProperty(document, "currentScript", { value: document.querySelector("#rv-test > script:last-of-type"), configurable: true }); ${scriptSource} })()`,
+  );
+  return { dom, window, document, root };
+}
+
+test("mounts cleanly, renders pixels, and switches across all 4 tabs and Logical/Proportional", () => {
+  const { root } = mountFixture(1000, 600);
+  const api = root._layoutView;
+  assert.ok(api, "routing view mounted");
+
+  const canvas = root.querySelector("canvas");
+  const ctx = canvas.getContext("2d");
+  const logicalPixels = ctx.getImageData(
+    0,
+    0,
+    canvas.width,
+    canvas.height,
+  ).data;
+  const nonBlack = logicalPixels.some((v, idx) => idx % 4 !== 3 && v > 0);
+  assert.ok(nonBlack, "logical canvas drew non-black geometry");
+
+  // Layers tab has 3 patterned SVG swatches.
+  assert.equal(root.querySelectorAll(".panel .swatch svg").length, 3);
+  assert.ok(!root.classList.contains("compact"), "wide view is not compact");
+
+  // Switch tabs: Devices, Nets, Statements.
+  for (const [tab, expectedCount] of [
+    ["devices", 1],
+    ["nets", 1],
+    ["statements", 1],
+  ]) {
+    root.querySelector(`.tabs button[data-tab="${tab}"]`).click();
+    assert.equal(
+      root.querySelectorAll(".panel .row-btn").length,
+      expectedCount,
+      `tab ${tab} rendered items`,
+    );
+  }
+
+  // Toggle to Proportional mode (instant) and verify state updates.
+  api.setMode("prop", true);
+  assert.equal(api.view.modeT, 1);
+  assert.ok(root.querySelector(".mode-prop").classList.contains("active"));
+  assert.match(root.querySelector(".readout").textContent, /Proportional/);
+});
+
+test("compact mode engages below 860px and zoom controls cap cleanly", () => {
+  const { root } = mountFixture(700, 560);
+  assert.ok(root.classList.contains("compact"), "narrow view toggles .compact");
+
+  const zoomOut = root.querySelector(".zoom-out");
+  const zoomIn = root.querySelector(".zoom-in");
+  const fitBtn = root.querySelector(".fit");
+  assert.equal(zoomOut.disabled, true, "zoom-out disabled at Fit");
+  assert.equal(fitBtn.disabled, true, "Fit disabled at Fit");
+
+  // Zoom all the way to the finite cap.
+  for (let i = 0; i < 40; i++) {
+    if (zoomIn.disabled) break;
+    zoomIn.click();
+  }
+  assert.equal(zoomIn.disabled, true, "zoom-in disables at finite max cap");
+  assert.ok(Number.isFinite(root._layoutView.view.scale));
+
+  // Fit restores cleanly.
+  fitBtn.click();
+  assert.equal(zoomOut.disabled, true);
+  assert.equal(zoomIn.disabled, false);
+});
+
+test("screen-space label repulsion eliminates overlaps on clustered via badges", () => {
+  const { root } = mountFixture(1000, 600);
+  const { repelLabels } = root._layoutView;
+  // Five labels stacked on the exact same pixel!
+  const clustered = Array.from({ length: 5 }, (_, i) => ({
+    text: `via_${i}`,
+    ax: 200,
+    ay: 200,
+    w: 50,
+    h: 16,
+    priority: 5,
+  }));
+  const placed = repelLabels(clustered, 700, 460, 1);
+  for (let i = 0; i < placed.length; i++) {
+    for (let j = i + 1; j < placed.length; j++) {
+      const a = placed[i];
+      const b = placed[j];
+      const overlapX = (a.w + b.w) * 0.5 - Math.abs(a.x - b.x);
+      const overlapY = (a.h + b.h) * 0.5 - Math.abs(a.y - b.y);
+      assert.ok(
+        overlapX <= 0.5 || overlapY <= 0.5,
+        `labels ${i} and ${j} still overlap: overlapX=${overlapX}, overlapY=${overlapY}`,
+      );
+    }
+  }
+});
+
+test("Mask mode renders GDS layers, preserves Proportional camera, and supports keyboard shortcuts", () => {
+  const { window, root } = mountFixture(1000, 600);
+  const api = root._layoutView;
+  const canvas = root.querySelector("canvas");
+  const ctx = canvas.getContext("2d");
+
+  // Switch to Proportional, zoom in twice, record camera.
+  api.setMode("prop", true);
+  root.querySelector(".zoom-in").click();
+  root.querySelector(".zoom-in").click();
+  const propScale = api.view.scale;
+  const propX = api.view.x;
+  const propY = api.view.y;
+  assert.equal(api.view.fitted, false);
+
+  // Toggle to Mask mode: exact camera preserved, mask layer list shown, pixels drawn.
+  api.setMode("mask", true);
+  assert.equal(api.view.mode, "mask");
+  assert.ok(root.querySelector(".mode-mask").classList.contains("active"));
+  assert.equal(api.view.scale, propScale);
+  assert.equal(api.view.x, propX);
+  assert.equal(api.view.y, propY);
+  assert.equal(root.querySelectorAll(".panel .swatch svg").length, 1);
+  assert.match(root.querySelector(".readout").textContent, /Mask/);
+
+  const maskPixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+  const hasMaskColor = maskPixels.some((v, idx) => idx % 4 !== 3 && v > 0);
+  assert.ok(hasMaskColor, "mask mode drew non-black GDS polygons");
+
+  // Toggle Mask layer visibility off -> canvas clears to pure black.
+  const cb = root.querySelector(".panel input[type=checkbox]");
+  cb.checked = false;
+  cb.dispatchEvent(new window.Event("change"));
+  const clearedPixels = ctx.getImageData(
+    0,
+    0,
+    canvas.width,
+    canvas.height,
+  ).data;
+  const anyLit = clearedPixels.some((v, idx) => idx % 4 !== 3 && v > 0);
+  assert.equal(anyLit, false, "hiding sole mask layer clears canvas");
+
+  // Toggle back to Proportional via keyboard shortcut '2' -> camera still preserved!
+  window.dispatchEvent(new window.KeyboardEvent("keydown", { key: "2" }));
+  assert.equal(api.view.mode, "prop");
+  assert.equal(api.view.scale, propScale);
+
+  // Fit via keyboard '0' and Logical via '1'.
+  window.dispatchEvent(new window.KeyboardEvent("keydown", { key: "0" }));
+  assert.equal(api.view.fitted, true);
+  window.dispatchEvent(new window.KeyboardEvent("keydown", { key: "1" }));
+  assert.equal(api.view.mode, "logical");
+});
+
+test("pinning a free column renders constraint overlays and 2-column Held by / Left open inspector", () => {
+  const { root } = mountFixture(1000, 600);
+  const api = root._layoutView;
+  assert.ok(
+    api.view.hitTargets.length >= 3,
+    "rails and vias register hit targets",
+  );
+
+  // Pin free column entity #2.
+  api.pin({ kind: "entity", index: 2 });
+  const inspector = root.querySelector(".inspector");
+  const headings = [...inspector.querySelectorAll(".col-k")].map(
+    (n) => n.textContent,
+  );
+  assert.deepEqual(headings, ["Held by", "Left open"]);
+  assert.match(inspector.textContent, /Within pair ends/);
+  assert.match(inspector.textContent, /Unpin/);
+
+  // Switching to Proportional appends lowered silicon coordinates to Left open.
+  api.setMode("prop", true);
+  assert.match(inspector.textContent, /Lowered X = -1\.350/);
+});
+
+test("in-diagram row/column/track bodies are not hover targets; only headers, docked icons, and vias hit", () => {
+  const { root } = mountFixture(1000, 600);
+  const api = root._layoutView;
+  const v = api.view;
+
+  // World point (0, 30) lies squarely inside transistor row `pair` (lBox [-80, 10, 80, 50])
+  // and far from any via or margin header -> must NOT hit the row body!
+  const rowBodyX = 0 * v.scale + v.x;
+  const rowBodyY = v.y - 30 * v.scale;
+  assert.equal(
+    api.hitTest(rowBodyX, rowBodyY),
+    null,
+    "row body inside diagram is not hoverable",
+  );
+
+  // World point (-55, 65) lies squarely on column `x_col` wire, well below the via at (-55, 90)
+  // and well below the top header -> must NOT hit the column body!
+  const colBodyX = -55 * v.scale + v.x;
+  const colBodyY = v.y - 65 * v.scale;
+  assert.equal(
+    api.hitTest(colBodyX, colBodyY),
+    null,
+    "column body inside diagram is not hoverable",
+  );
+
+  // The via at (-55, 90) IS hoverable inside the diagram.
+  const viaX = -55 * v.scale + v.x;
+  const viaY = v.y - 90 * v.scale;
+  assert.deepEqual(
+    { ...api.hitTest(viaX, viaY) },
+    { kind: "entity", index: 2 },
+  );
+
+  // Margin headers (row/track/column) remain hoverable.
+  const rowTarget = v.hitTargets.find((ht) => ht.index === 0);
+  assert.ok(rowTarget, "row margin header registered");
+  assert.deepEqual(
+    {
+      ...api.hitTest(
+        (rowTarget.x0 + rowTarget.x1) * 0.5,
+        (rowTarget.y0 + rowTarget.y1) * 0.5,
+      ),
+    },
+    { kind: "entity", index: 0 },
+  );
+});
+
+test("zooming in lets off-screen columns overflow and docks only compact edge icons; narrow viewport enables horizontal scroll", () => {
+  // Build a dense 20-column scene like StrongARM.
+  const dense = sampleSceneData();
+  dense.colHeaders = Array.from({ length: 20 }, (_, i) => ({
+    entity: 2,
+    name: `col_${String(i).padStart(2, "0")}`,
+    pin: i % 5 === 0,
+    freedom: i % 3 === 0 ? "anchored" : i % 3 === 1 ? "slot" : "free",
+    lx: -95 + i * 10,
+    px: -2850 + i * 300,
+    ly0: 0,
+    ly1: 95,
+    py0: 0,
+    py1: 2850,
+    net: 0,
+    layer: 1,
+  }));
+
+  // Narrow viewport (600px total -> 320px canvas).
+  const { root } = mountFixture(600, 520, dense);
+  const api = root._layoutView;
+  const bFit = api.panBounds();
+  assert.ok(
+    bFit.rangeX > 0,
+    `20 angled columns on 320px canvas must overflow into horizontal pan/scroll (got rangeX=${bFit.rangeX})`,
+  );
+
+  // Zoom in 6x around the cell center so cell top/left/right margins scroll
+  // past canvas edges: off-screen columns overflow out of view and visible
+  // columns/rows/tracks dock as compact edge icons (`priority === 11`).
+  const canvas = root.querySelector("canvas");
+  const cellCenterX = 0 * api.view.scale + api.view.x;
+  const cellCenterY = api.view.y - 50 * api.view.scale;
+  api.zoom(6, cellCenterX, cellCenterY);
+  const dockedCols = api.view.hitTargets.filter(
+    (ht) => ht.priority === 11 && ht.y0 === 0 && ht.y1 <= 24,
+  );
+  assert.ok(dockedCols.length > 0, "visible columns dock along top edge");
+  assert.ok(
+    dockedCols.length < 20,
+    `off-screen columns overflow out of viewport instead of clamping (docked=${dockedCols.length})`,
+  );
+  const dockedRows = api.view.hitTargets.filter(
+    (ht) => ht.priority === 11 && ht.x1 === canvas.width,
+  );
+  assert.ok(dockedRows.length > 0, "visible rows dock as right-edge badges");
+  const dockedTracks = api.view.hitTargets.filter(
+    (ht) => ht.priority === 11 && ht.x0 === 0 && ht.x1 <= 20,
+  );
+  assert.ok(dockedTracks.length > 0, "visible tracks dock as left-edge ticks");
+});
+
+test("no default device/contact text labels draw over the diagram; device focus draws only one label", () => {
+  const { root } = mountFixture(1000, 600);
+  const canvas = root.querySelector("canvas");
+  const ctx = canvas.getContext("2d");
+  const drawn = [];
+  const origFillText = ctx.fillText.bind(ctx);
+  ctx.fillText = (text, ...rest) => {
+    drawn.push(String(text));
+    return origFillText(text, ...rest);
+  };
+
+  // Redraw idle state via Fit/mode switch: must NOT draw `M1` device label.
+  root._layoutView.setMode("prop", true);
+  assert.equal(
+    drawn.includes("M1"),
+    false,
+    `idle diagram must not draw device labels (saw: ${drawn.join(", ")})`,
+  );
+
+  // Pin device `M1`: must draw `M1` exactly once (never duplicated!).
+  drawn.length = 0;
+  root._layoutView.pin({ kind: "device", index: 0 });
+  const m1Count = drawn.filter((t) => t === "M1").length;
+  assert.equal(
+    m1Count,
+    1,
+    `focused device must draw exactly one label (got ${m1Count})`,
+  );
+
+  // Pin net `x`: must NOT draw bare net label `x` over the diagram.
+  drawn.length = 0;
+  root._layoutView.pin({ kind: "net", index: 0 });
+  assert.equal(
+    drawn.includes("x"),
+    false,
+    `focused net must not draw net label over diagram (saw: ${drawn.join(", ")})`,
+  );
+});
+
+test("column headers hide consistently when below or above viewport; docked icons preserve white/yellow focus lines", () => {
+  const scene = sampleSceneData();
+  // Add one top-only column and one bottom-only column, plus a coupled-free track neighbor.
+  scene.colHeaders = [
+    {
+      entity: 2,
+      name: "top_only",
+      pin: false,
+      freedom: "free",
+      lx: -30,
+      px: -900,
+      ly0: 82,
+      ly1: 96,
+      py0: 2400,
+      py1: 2900,
+      net: 0,
+      layer: 1,
+    },
+    {
+      entity: 2,
+      name: "bot_only",
+      pin: false,
+      freedom: "anchored",
+      lx: 30,
+      px: 900,
+      ly0: 2,
+      ly1: 16,
+      py0: 60,
+      py1: 480,
+      net: 0,
+      layer: 1,
+    },
+  ];
+  scene.trackHeaders = [
+    {
+      entity: 1,
+      name: "t_mid",
+      pin: false,
+      margin: true,
+      lx: 20,
+      ly: 50,
+      px: 600,
+      py: 1500,
+      frameLx: -100,
+      framePx: -3000,
+      net: 0,
+    },
+    {
+      entity: 2,
+      name: "t_nbr",
+      pin: false,
+      margin: true,
+      lx: 20,
+      ly: 62,
+      px: 600,
+      py: 1860,
+      frameLx: -100,
+      framePx: -3000,
+      net: 0,
+    },
+  ];
+  scene.entities[1].nbrs = [2];
+  scene.entities[1].lBox = [20, 48, 80, 52];
+  scene.entities[1].pBox = [600, 1440, 2400, 1560];
+
+  const { root } = mountFixture(1000, 600, scene);
+  const api = root._layoutView;
+  const canvas = root.querySelector("canvas");
+
+  // Zoom into the TOP half (`y ≈ 90`): `top_only` is visible, `bot_only` is
+  // completely below the viewport -> `bot_only` must be hidden even if not docked!
+  const topAnchorX = 0 * api.view.scale + api.view.x;
+  const topAnchorY = api.view.y - 90 * api.view.scale;
+  api.zoom(5, topAnchorX, topAnchorY);
+  const topCols = api.view.hitTargets.filter(
+    (ht) => ht.priority === 9 || (ht.priority === 11 && ht.y0 === 0),
+  );
+  assert.equal(
+    topCols.length,
+    1,
+    `only top_only should appear when bot_only is below viewport (got ${topCols.length})`,
+  );
+
+  // Reset to Fit, then zoom into the BOTTOM half (`y ≈ 10`): `bot_only` is
+  // visible, `top_only` is completely above the viewport -> `top_only` hidden!
+  root.querySelector(".fit").click();
+  const botAnchorX = 0 * api.view.scale + api.view.x;
+  const botAnchorY = api.view.y - 10 * api.view.scale;
+  api.zoom(5, botAnchorX, botAnchorY);
+  const botCols = api.view.hitTargets.filter(
+    (ht) => ht.priority === 9 || (ht.priority === 11 && ht.y0 === 0),
+  );
+  assert.equal(
+    botCols.length,
+    1,
+    `only bot_only should appear when top_only is above viewport (got ${botCols.length})`,
+  );
+
+  // Zoom into center-right so `t_mid` docks on the left while its wire starts
+  // well to the right of the docked tick; pinning `t_mid` must stroke both a
+  // solid white (`#ffffff`) and amber neighbor (`#fde68a`) leader line!
+  root.querySelector(".fit").click();
+  const midX = 10 * api.view.scale + api.view.x;
+  const midY = api.view.y - 55 * api.view.scale;
+  api.zoom(4, midX, midY);
+  const ctx = canvas.getContext("2d");
+  const strokes = [];
+  const origStroke = ctx.stroke.bind(ctx);
+  ctx.stroke = () => {
+    strokes.push(String(ctx.strokeStyle).toLowerCase());
+    return origStroke();
+  };
+  api.pin({ kind: "entity", index: 1 });
+  assert.ok(
+    strokes.includes("#ffffff"),
+    `docked focused track must draw white leader line (saw: ${strokes.join(", ")})`,
+  );
+  assert.ok(
+    strokes.includes("#fde68a"),
+    `docked coupled-free neighbor track must draw yellow leader line (saw: ${strokes.join(", ")})`,
+  );
+});
+
+test("overlay tags never overlap on opposing vertical arrows or dense open-order statements", () => {
+  const scene = sampleSceneData();
+  // Opposing vertical arrows like `t_outp_outn_pmos`.
+  scene.entities[1].overlays = [
+    { k: "range", l: [-60, 40, 60, 70], p: [-1800, 1200, 1800, 2100] },
+    {
+      k: "arrow",
+      l: [-10, 55, -10, 68],
+      p: [-300, 1650, -300, 2040],
+      label: "↑ t_upper (free)",
+    },
+    {
+      k: "arrow",
+      l: [10, 55, 10, 42],
+      p: [300, 1650, 300, 1260],
+      label: "↓ t_lower (free)",
+    },
+  ];
+  // Dense 40-arrow statement like `Solver-chosen open orders`.
+  scene.statements.push({
+    id: "ord-dense",
+    kind: "order_taken",
+    badge: "ORD",
+    title: "Solver-chosen open orders (40)",
+    source: "",
+    why: "",
+    detail: "Dense open orders.",
+    nets: [],
+    devices: [],
+    entities: [],
+    overlays: Array.from({ length: 40 }, (_, i) => ({
+      k: "arrow",
+      l: [
+        -80 + (i % 8) * 14,
+        15 + Math.floor(i / 8) * 14,
+        -66 + (i % 8) * 14,
+        28 + Math.floor(i / 8) * 14,
+      ],
+      p: [
+        -2400 + (i % 8) * 420,
+        450 + Math.floor(i / 8) * 420,
+        -1980 + (i % 8) * 420,
+        840 + Math.floor(i / 8) * 420,
+      ],
+      label: i % 2 === 0 ? "below" : "left_of",
+    })),
+  });
+
+  const { root } = mountFixture(1000, 600, scene);
+  const api = root._layoutView;
+  const assertNoOverlaps = (tags, label) => {
+    for (let i = 0; i < tags.length; i++) {
+      for (let j = i + 1; j < tags.length; j++) {
+        const a = tags[i];
+        const b = tags[j];
+        const ox = (a.w + b.w) * 0.5 - Math.abs(a.x - b.x);
+        const oy = (a.h + b.h) * 0.5 - Math.abs(a.y - b.y);
+        assert.ok(
+          ox <= 0.5 || oy <= 0.5,
+          `${label}: tags "${a.text}" and "${b.text}" overlap (ox=${ox.toFixed(1)}, oy=${oy.toFixed(1)})`,
+        );
+      }
+    }
+  };
+
+  // 1. Track with opposing vertical arrows: both labels placed, zero overlap.
+  api.pin({ kind: "entity", index: 1 });
+  assert.equal(api.view.lastOverlayTags.length, 2);
+  assertNoOverlaps(api.view.lastOverlayTags, "opposing arrows");
+
+  // 2. Dense 40-arrow statement: renders compact visual icon pills with zero
+  // overlaps and an icon key in the inspector below.
+  api.pin({ kind: "statement", index: 1 });
+  assert.ok(
+    api.view.lastOverlayTags.length > 0,
+    `dense statement places compact icon pills (got ${api.view.lastOverlayTags.length})`,
+  );
+  assert.ok(
+    api.view.lastOverlayTags.every((t) => Array.isArray(t.icons) && t.w <= 16),
+    "dense open-order overlays use compact icon pills instead of wide text",
+  );
+  assertNoOverlaps(api.view.lastOverlayTags, "dense open orders");
+  const keyItems = [
+    ...root.querySelectorAll(".inspector .icon-key > span"),
+  ].map((s) => s.textContent);
+  assert.deepEqual(keyItems, ["left_of", "below"]);
+});
+
+test("Mask -> Logical jumps without animation, compact statement buttons use pill-only class, and 1-finger touches leave vertical scroll native", () => {
+  const { window, root } = mountFixture(700, 560);
+  const api = root._layoutView;
+
+  // Compact mode statement chips get `.stmt-btn` so CSS hides the long title.
+  root.querySelector('.tabs button[data-tab="statements"]').click();
+  const stmtBtns = root.querySelectorAll(".panel .row-btn.stmt-btn");
+  assert.equal(stmtBtns.length, 1, "statement chip carries .stmt-btn class");
+
+  // Install a rAF spy: Mask -> Logical must NOT animate (0 frames scheduled),
+  // while Logical -> Proportional DOES animate.
+  let rafCount = 0;
+  window.requestAnimationFrame = () => {
+    rafCount += 1;
+    return rafCount;
+  };
+  api.setMode("mask", false);
+  assert.equal(api.view.mode, "mask");
+  rafCount = 0;
+  api.setMode("logical", false);
+  assert.equal(api.view.mode, "logical");
+  assert.equal(api.view.modeT, 0, "Mask -> Logical sets modeT=0 immediately");
+  assert.equal(rafCount, 0, "Mask -> Logical must not animate");
+
+  // Logical -> Proportional schedules animation when rAF is present.
+  api.setMode("prop", false);
+  assert.ok(rafCount > 0, "Logical -> Proportional animates cleanly");
+
+  // 1-finger touch events are left untouched for native scrolling (no minor jump),
+  // while 2-finger pinch/drag zooms and pans both axes.
+  api.setMode("logical", true);
+  const scroller = root.querySelector(".scroller");
+  const dispatchTouches = (type, touches) => {
+    const ev = new window.Event(type, { bubbles: true, cancelable: true });
+    ev.touches = touches;
+    scroller.dispatchEvent(ev);
+    return ev.defaultPrevented;
+  };
+  const cx = 0 * api.view.scale + api.view.x;
+  const cy = api.view.y - 50 * api.view.scale;
+  api.zoom(4, cx, cy);
+  const yBefore = api.view.y;
+  assert.equal(
+    dispatchTouches("touchstart", [{ clientX: 100, clientY: 100 }]),
+    false,
+    "1-finger touchstart is not prevented",
+  );
+  assert.equal(
+    dispatchTouches("touchmove", [{ clientX: 100, clientY: 140 }]),
+    false,
+    "1-finger touchmove is not prevented (no JS jump)",
+  );
+  dispatchTouches("touchend", []);
+  assert.equal(
+    api.view.y,
+    yBefore,
+    "1-finger vertical touch does not jump view.y in JS",
+  );
+
+  // 2-finger vertical drag pans view.y smoothly.
+  dispatchTouches("touchstart", [
+    { clientX: 100, clientY: 100 },
+    { clientX: 200, clientY: 100 },
+  ]);
+  assert.equal(
+    dispatchTouches("touchmove", [
+      { clientX: 100, clientY: 150 },
+      { clientX: 200, clientY: 150 },
+    ]),
+    true,
+  );
+  dispatchTouches("touchend", []);
+  assert.ok(
+    api.view.y > yBefore + 10,
+    `2-finger vertical drag panned view.y (before=${yBefore}, after=${api.view.y})`,
+  );
+});
+
+test("empty layers are hidden, disabled, and tagged 'empty' in Logical/Prop and Mask modes", () => {
+  const scene = sampleSceneData();
+  // Add an unused layer (index 3) with zero geometry in Logical/Prop.
+  scene.layers.push([
+    94,
+    20,
+    "pplus (psdm.drawing)",
+    "#9900e6",
+    "#9900e6",
+    1,
+    0,
+    1,
+    "",
+    0,
+    0,
+    null,
+    [3],
+    3,
+  ]);
+  // Add an unused text-only layer in Mask mode.
+  scene.mask.layers.push([
+    68,
+    5,
+    "met1.label",
+    "#ffffff",
+    "#ffffff",
+    1,
+    0,
+    1,
+    "",
+    0,
+    0,
+    null,
+    [99],
+    1,
+  ]);
+
+  const { window, root } = mountFixture(1000, 600, scene);
+  const api = root._layoutView;
+  const rows = [...root.querySelectorAll(".panel .layer-row")];
+  assert.equal(rows.length, 4);
+
+  const emptyRow = rows[3];
+  assert.ok(emptyRow.classList.contains("empty"), "unused layer gets .empty");
+  assert.ok(
+    emptyRow.classList.contains("hidden"),
+    "unused layer hidden by default",
+  );
+  assert.equal(emptyRow.querySelector(".empty-tag").textContent, "empty");
+  const cb = emptyRow.querySelector("input[type=checkbox]");
+  assert.equal(cb.disabled, true, "empty layer checkbox is disabled");
+  assert.equal(cb.checked, false, "empty layer checkbox is unchecked");
+
+  // Attempting to change an empty layer cannot make it visible.
+  cb.checked = true;
+  cb.dispatchEvent(new window.Event("change"));
+  assert.equal(api.view.data.layers[3].visible, false);
+
+  // Hovering the empty layer explains why in the inspector.
+  emptyRow.dispatchEvent(new window.Event("mouseenter"));
+  assert.match(root.querySelector(".inspector").textContent, /empty/i);
+  assert.match(
+    root.querySelector(".inspector").textContent,
+    /No geometry on this layer/,
+  );
+
+  // Switching to Mask mode marks the unused mask label layer as empty too.
+  api.setMode("mask", true);
+  const maskRows = [...root.querySelectorAll(".panel .layer-row")];
+  assert.equal(maskRows.length, 2);
+  assert.equal(maskRows[0].classList.contains("empty"), false);
+  assert.equal(maskRows[1].classList.contains("empty"), true);
+  assert.equal(maskRows[1].querySelector("input").disabled, true);
+});
+
+test("Mask mode highlights full net polygons (including shared-track wires) and net-only statements like single_cuts and pins_at", () => {
+  const scene = sampleSceneData();
+  // Shared multi-net track (`ent.net = null`, matching StrongARM's `t_outp_outn`):
+  // `t_x` carries net 0 on the left half and symmetry mate net 1 (`out`) on the right.
+  scene.entities[1].net = null;
+  scene.nets.push({
+    name: "out",
+    role: "OUT",
+    dir: "out",
+    edge: "top",
+    color: "#38bdf8",
+    mate: "x",
+    rules: [],
+    devices: [],
+  });
+  scene.pPolys = [
+    [0, [[-2500, 300, 2500, 300, 2500, 1500, -2500, 1500]], null, 0, 0],
+    // Net 0 (`x`) lowered M2 track spanning x = -1500..200, y = 2400..2800:
+    [2, [[-1500, 2400, 200, 2400, 200, 2800, -1500, 2800]], 0, null, 1],
+    // Net 1 (`out`, symmetry mate) lowered M2 track spanning x = 800..2200, y = 2400..2800:
+    [2, [[800, 2400, 2200, 2400, 2200, 2800, 800, 2800]], 1, null, 1],
+  ];
+  scene.pMerged = [
+    [0, [[-2500, 300, 2500, 300, 2500, 1500, -2500, 1500]], null, 0, null],
+    [2, [[-1500, 2400, 200, 2400, 200, 2800, -1500, 2800]], 0, null, null],
+    [2, [[800, 2400, 2200, 2400, 2200, 2800, 800, 2800]], 1, null, null],
+  ];
+  scene.statements.push(
+    {
+      id: "single-cuts-0",
+      kind: "single_cuts",
+      badge: "1×",
+      title: "single_cuts([x])",
+      source: "",
+      why: "",
+      detail: "Allows single-cut vias on [x].",
+      nets: [0],
+      devices: [],
+      entities: [],
+      overlays: [],
+    },
+    {
+      id: "pins-at",
+      kind: "pins_at",
+      badge: "PIN",
+      title: "pins_at(x=-0.65 µm)",
+      source: "",
+      why: "",
+      detail: "Fixes boundary port pin coordinate(s): x=-0.65 µm.",
+      nets: [0],
+      devices: [],
+      entities: [],
+      overlays: [
+        {
+          k: "badge",
+          l: [-55, 90],
+          p: [-650, 2600],
+          label: "x=-0.65 µm",
+          tone: "info",
+        },
+      ],
+    },
+  );
+
+  const { root } = mountFixture(1000, 600, scene);
+  const api = root._layoutView;
+  api.setMode("mask", true);
+
+  const canvas = root.querySelector("canvas");
+  const ctx = canvas.getContext("2d");
+  const hasColorNear = (wx, wy, pred) => {
+    const sx = Math.round(wx * api.view.scale + api.view.x);
+    const sy = Math.round(api.view.y - wy * api.view.scale);
+    const img = ctx.getImageData(
+      Math.max(0, sx - 12),
+      Math.max(0, sy - 12),
+      25,
+      25,
+    ).data;
+    for (let k = 0; k < img.length; k += 4) {
+      if (pred(img[k], img[k + 1], img[k + 2])) return true;
+    }
+    return false;
+  };
+  // Bright gold outline (`#facc15` = 250, 204, 21) and sky-blue mate (`#93c5fd` = 147, 197, 253).
+  const isGold = (r, g, b) => r > 200 && g > 160 && b < 80;
+  const isMateBlue = (r, g, b) => r > 100 && r < 190 && g > 155 && b > 210;
+
+  // 1. Net focus in Mask mode highlights the shared-track M2 wire at x=-400
+  //    (outside column `x_col`'s box!) AND highlights symmetry mate `out` at x=1500.
+  api.pin({ kind: "net", index: 0 });
+  assert.equal(
+    hasColorNear(-400, 2800, isGold),
+    true,
+    "Mask net focus traces lowered shared-track wire edge in gold, not just vias",
+  );
+  assert.equal(
+    hasColorNear(1500, 2800, isMateBlue),
+    true,
+    "Mask net focus traces symmetry mate net edge in sky blue",
+  );
+
+  // 2. `single_cuts` (net-only statement, no overlays/entities) highlights net 0 in Mask mode.
+  api.pin({ kind: "statement", index: 1 });
+  assert.equal(
+    hasColorNear(-400, 2800, isGold),
+    true,
+    "Mask single_cuts statement highlights its target nets' lowered polygons",
+  );
+
+  // 3. `pins_at` statement highlights net 0 AND places its coordinate badge in Mask mode.
+  //    Sample the wire edge at x=150 (away from the `x=-0.65 µm` badge at x=-650).
+  api.pin({ kind: "statement", index: 2 });
+  assert.equal(
+    hasColorNear(150, 2800, isGold),
+    true,
+    "Mask pins_at statement highlights its pinned net's lowered polygons",
+  );
+  assert.equal(api.view.lastOverlayTags.length, 1);
+  assert.equal(api.view.lastOverlayTags[0].text, "x=-0.65 µm");
+});
+
+test("Proportional <-> Mask preserves exact camera without vertical shift and via hover keeps nearby traces seamless", () => {
+  const scene = sampleSceneData();
+  // Add a nearby trace on net 1 split across two abutting entities in `pPolys`
+  // (seam at x = 500) that is seamlessly merged in `pMerged`.
+  scene.nets.push({
+    name: "y",
+    role: "INT",
+    dir: "",
+    edge: "",
+    color: "#38bdf8",
+    mate: "",
+    rules: [],
+    devices: [],
+  });
+  scene.entities.push(
+    {
+      name: "t_y_a",
+      kind: "track",
+      title: "Track `t_y_a` (y)",
+      source: "",
+      net: 1,
+      device: null,
+      layer: 2,
+      anchored: true,
+      freedom: "anchored",
+      lBox: [-40, 60, 10, 70],
+      pBox: [-1000, 1800, 500, 2100],
+      detail: "",
+      mates: [],
+      nbrs: [],
+      unord: [],
+      statements: [],
+      overlays: [],
+    },
+    {
+      name: "t_y_b",
+      kind: "via",
+      title: "Via `t_y_b`",
+      source: "",
+      net: 1,
+      device: null,
+      layer: 2,
+      anchored: true,
+      freedom: "anchored",
+      lBox: [10, 60, 40, 70],
+      pBox: [500, 1800, 1500, 2100],
+      detail: "",
+      mates: [],
+      nbrs: [],
+      unord: [],
+      statements: [],
+      overlays: [],
+    },
+  );
+  scene.pPolys.push(
+    [2, [[-1000, 1800, 500, 1800, 500, 2100, -1000, 2100]], 1, null, 3],
+    [2, [[500, 1800, 1500, 1800, 1500, 2100, 500, 2100]], 1, null, 4],
+  );
+  scene.pMerged = [
+    ...scene.pPolys.slice(0, 3),
+    [2, [[-1000, 1800, 1500, 1800, 1500, 2100, -1000, 2100]], 1, null, null],
+  ];
+
+  const { root } = mountFixture(1000, 600, scene);
+  const api = root._layoutView;
+  const legend = root.querySelector(".legend");
+
+  // 1. Zoomed Proportional <-> Mask preserves exact (x, y, scale) and keeps
+  //    legend layout height stable (`visibility: hidden`, not `display: none`).
+  api.setMode("prop", true);
+  api.zoom(2.5, 400, 120);
+  // Pan right up against Proportional's top margin (worst case for margin jump).
+  api.translate(0, 1000);
+  const propX = api.view.x;
+  const propY = api.view.y;
+  const propS = api.view.scale;
+  api.setMode("mask", true);
+  assert.notEqual(
+    legend.style.display,
+    "none",
+    "Mask mode keeps legend in flow so canvas height never jumps",
+  );
+  assert.equal(legend.style.visibility, "hidden");
+  assert.ok(
+    Math.abs(api.view.x - propX) < 1e-6 &&
+      Math.abs(api.view.y - propY) < 1e-6 &&
+      Math.abs(api.view.scale - propS) < 1e-9,
+    `Prop -> Mask must not shift camera (before=${propX},${propY} after=${api.view.x},${api.view.y})`,
+  );
+  api.setMode("prop", true);
+  assert.equal(legend.style.visibility, "");
+  assert.ok(
+    Math.abs(api.view.x - propX) < 1e-6 && Math.abs(api.view.y - propY) < 1e-6,
+    `Mask -> Prop must not shift camera (before=${propX},${propY} after=${api.view.x},${api.view.y})`,
+  );
+
+  // 2. Hovering/pinning a via on net 0 keeps nearby net 1's dimmed M2 trace
+  //    drawn from `pMerged` with zero interior stroke seam at x = 500.
+  api.setMode("prop", true);
+  root.querySelector(".fit").click();
+  const canvas = root.querySelector("canvas");
+  const ctx = canvas.getContext("2d");
+  // Sample the interior of net 1's merged M2 rect along x = 500 (seam in pPolys)
+  // vs x = 0 (far from seam): both must match because `pMerged` is drawn.
+  api.pin({ kind: "entity", index: 2 });
+  const seamX = Math.round(500 * api.view.scale + api.view.x);
+  const midX = Math.round(0 * api.view.scale + api.view.x);
+  const midY = Math.round(api.view.y - 1950 * api.view.scale);
+  const seamPx = ctx.getImageData(seamX, midY, 1, 1).data;
+  const midPx = ctx.getImageData(midX, midY, 1, 1).data;
+  // Layer 2 frame stroke is bright `#f9a8d4` (dimmed ~130, 87, 110); interior
+  // fill is stipple/translucent `#ec4899` (dimmed ~43, 13, 28). A seam at x=500
+  // would produce bright pink stroke pixels (`g > 60 && b > 80`) where midX has none.
+  assert.ok(
+    seamPx[1] <= midPx[1] + 20 && seamPx[2] <= midPx[2] + 20,
+    `nearby trace must stay seamless when hovering a via (seam=${[...seamPx]} vs mid=${[...midPx]})`,
+  );
+});
+
+test("Mask Fit matches Proportional Fit 1:1 and switching Logical <-> Proportional <-> Mask preserves zoom and position", () => {
+  const scene = sampleSceneData();
+  // Mirror real blocks where mask.extent sits tightly inside padded pExtent.
+  scene.mask.extent = [-3000, 0, 3000, 3000];
+  const { window, root } = mountFixture(1000, 600, scene);
+  const api = root._layoutView;
+
+  // 1. At Fit, Proportional and Mask share exact scale, x, y, and fitScale.
+  api.setMode("prop", true);
+  assert.equal(api.view.fitted, true);
+  const propFit = {
+    scale: api.view.scale,
+    fitScale: api.view.fitScale,
+    x: api.view.x,
+    y: api.view.y,
+  };
+  api.setMode("mask", true);
+  assert.equal(api.view.fitted, true);
+  assert.equal(api.view.scale, propFit.scale);
+  assert.equal(api.view.fitScale, propFit.fitScale);
+  assert.equal(api.view.x, propFit.x);
+  assert.equal(api.view.y, propFit.y);
+
+  // Even a small 1.1x zoom (previously below Mask's tighter Fit scale) stays
+  // untouched across Proportional <-> Mask.
+  api.setMode("prop", true);
+  const canvas = root.querySelector("canvas");
+  api.zoom(1.1, canvas.width / 2, canvas.height / 2);
+  const slight = {
+    scale: api.view.scale,
+    x: api.view.x,
+    y: api.view.y,
+  };
+  api.setMode("mask", true);
+  assert.equal(api.view.fitted, false);
+  assert.equal(api.view.scale, slight.scale);
+  assert.equal(api.view.x, slight.x);
+  assert.equal(api.view.y, slight.y);
+  api.setMode("prop", true);
+  assert.equal(api.view.scale, slight.scale);
+  assert.equal(api.view.x, slight.x);
+  assert.equal(api.view.y, slight.y);
+
+  // 2. Zoom + pan in Logical, then animate Logical -> Proportional -> Logical
+  //    using a manual rAF pump: zoom ratio and relative position stay intact on
+  //    every frame and at arrival.
+  root.querySelector(".fit").click();
+  api.setMode("logical", true);
+  const anchorX = 40 * api.view.scale + api.view.x;
+  const anchorY = api.view.y - 75 * api.view.scale;
+  api.zoom(3.5, anchorX, anchorY);
+  api.translate(-40, 35);
+  const logRatio = api.view.scale / api.view.fitScale;
+  const logBefore = {
+    scale: api.view.scale,
+    x: api.view.x,
+    y: api.view.y,
+  };
+
+  // Re-clicking already-active Logical must not reset zoom/position.
+  api.setMode("logical", false);
+  assert.equal(api.view.fitted, false);
+  assert.equal(api.view.scale, logBefore.scale);
+  assert.equal(api.view.x, logBefore.x);
+  assert.equal(api.view.y, logBefore.y);
+
+  const rafQueue = [];
+  window.requestAnimationFrame = (cb) => {
+    rafQueue.push(cb);
+    return rafQueue.length;
+  };
+  api.setMode("prop", false);
+  assert.equal(rafQueue.length, 1, "Logical -> Prop schedules animation");
+  // Pump start, midpoint, and end frames (`ANIM_MS = 450`).
+  rafQueue.shift()(0);
+  rafQueue.shift()(225);
+  assert.equal(api.view.fitted, false, "mid-morph stays zoomed");
+  assert.ok(
+    Math.abs(api.view.scale / api.view.fitScale - logRatio) < 1e-6,
+    "mid-morph keeps exact zoom ratio",
+  );
+  rafQueue.shift()(500);
+  assert.equal(api.view.mode, "prop");
+  assert.equal(api.view.modeT, 1);
+  assert.equal(api.view.fitted, false, "arrival in Proportional stays zoomed");
+  assert.ok(
+    Math.abs(api.view.scale / api.view.fitScale - logRatio) < 1e-6,
+    `Proportional keeps zoom ratio (expected ${logRatio}, got ${api.view.scale / api.view.fitScale})`,
+  );
+  // Panned away from Fit center, so Proportional view.x/y must also be off-center.
+  assert.ok(
+    Math.hypot(api.view.x - propFit.x, api.view.y - propFit.y) > 20,
+    "Proportional preserves off-center pan position",
+  );
+
+  // 3. Switching Proportional -> Logical animates back while keeping zoom & pan.
+  api.setMode("logical", false);
+  rafQueue.shift()(1000);
+  rafQueue.shift()(1500);
+  assert.equal(api.view.mode, "logical");
+  assert.equal(api.view.fitted, false);
+  assert.ok(
+    Math.abs(api.view.scale - logBefore.scale) < 1e-6 &&
+      Math.abs(api.view.x - logBefore.x) < 1e-4 &&
+      Math.abs(api.view.y - logBefore.y) < 1e-4,
+    `round-trip Logical -> Prop -> Logical preserves camera (before=${JSON.stringify(logBefore)}, after=${api.view.scale},${api.view.x},${api.view.y})`,
+  );
+
+  // 4. Direct Logical -> Mask and Mask -> Logical preserve zoom & position
+  //    with zero animation frames.
+  assert.equal(rafQueue.length, 0);
+  api.setMode("mask", false);
+  assert.equal(rafQueue.length, 0, "Logical -> Mask jumps without animation");
+  assert.equal(api.view.fitted, false);
+  assert.ok(
+    Math.abs(api.view.scale / api.view.fitScale - logRatio) < 1e-6,
+    "Logical -> Mask preserves zoom ratio",
+  );
+  api.setMode("logical", false);
+  assert.equal(rafQueue.length, 0, "Mask -> Logical jumps without animation");
+  assert.equal(api.view.fitted, false);
+  assert.ok(
+    Math.abs(api.view.scale - logBefore.scale) < 1e-6 &&
+      Math.abs(api.view.x - logBefore.x) < 1e-4 &&
+      Math.abs(api.view.y - logBefore.y) < 1e-4,
+    "round-trip Logical -> Mask -> Logical preserves camera",
+  );
+});
+
+test("horizontal compact layer swatches show instant hover labels with empty/hidden state and stay hidden in vertical mode", () => {
+  const scene = sampleSceneData();
+  // Add an unused layer so empty-layer hover tag is exercised too.
+  scene.layers.push([
+    94,
+    20,
+    "pplus (psdm.drawing)",
+    "#9900e6",
+    "#9900e6",
+    1,
+    0,
+    1,
+    "",
+    0,
+    0,
+    null,
+    [3],
+    3,
+  ]);
+
+  // Compact (horizontal strip) viewport: 700px < 860px.
+  const { window, root } = mountFixture(700, 560, scene);
+  assert.ok(root.classList.contains("compact"));
+  const tip = root.querySelector(".swatch-tip");
+  assert.ok(tip, "floating swatch tooltip exists");
+  assert.equal(tip.classList.contains("visible"), false);
+
+  const rows = [...root.querySelectorAll(".panel .layer-row")];
+  assert.equal(rows.length, 4);
+
+  // Hover visible layer swatch -> instant visible label with layer name, no native title.
+  rows[1].dispatchEvent(new window.MouseEvent("mouseenter"));
+  assert.equal(tip.classList.contains("visible"), true);
+  assert.equal(tip.getAttribute("aria-hidden"), "false");
+  assert.equal(tip.querySelector(".tip-name").textContent, "m1");
+  assert.equal(tip.querySelector(".tip-tag"), null);
+  assert.equal(rows[1].getAttribute("title"), null);
+
+  // Toggling layer off while hovering updates the hover label with `hidden`.
+  const box = rows[1].querySelector("input");
+  box.checked = false;
+  box.dispatchEvent(new window.Event("change"));
+  assert.equal(tip.classList.contains("hidden"), true);
+  assert.equal(tip.querySelector(".tip-tag").textContent, "hidden");
+
+  // Leaving hides the tooltip.
+  rows[1].dispatchEvent(new window.MouseEvent("mouseleave"));
+  assert.equal(tip.classList.contains("visible"), false);
+  assert.equal(tip.getAttribute("aria-hidden"), "true");
+
+  // Hovering an empty layer swatch shows its name + `empty` tag.
+  rows[3].dispatchEvent(new window.MouseEvent("mouseenter"));
+  assert.equal(tip.classList.contains("visible"), true);
+  assert.equal(
+    tip.querySelector(".tip-name").textContent,
+    "pplus (psdm.drawing)",
+  );
+  assert.equal(tip.querySelector(".tip-tag").textContent, "empty");
+
+  // Switching tabs hides the tooltip.
+  root.querySelector('.tabs button[data-tab="devices"]').click();
+  assert.equal(tip.classList.contains("visible"), false);
+
+  // Wide (vertical list) viewport: hovering a layer row does NOT activate the
+  // horizontal hover tooltip because names are already visible inline.
+  const wide = mountFixture(1000, 600, scene);
+  assert.equal(wide.root.classList.contains("compact"), false);
+  const wideRow = wide.root.querySelector(".panel .layer-row");
+  wideRow.dispatchEvent(new wide.window.MouseEvent("mouseenter"));
+  assert.equal(
+    wide.root.querySelector(".swatch-tip").classList.contains("visible"),
+    false,
+  );
+});
+
+test("mid-morph Logical <-> Proportional animation unions abutting same-net metal segments with zero interior seams", () => {
+  const scene = sampleSceneData();
+  // Replace morph rects with a two-piece abutting horizontal M2 trace (seam at
+  // x=0 in Logical and x=0 in Proportional) on net 0, group 10000, so mid-morph
+  // at t=0.5 must union them seamlessly with zero bright pink stroke at x=0.
+  scene.morph = [
+    [2, -80, 60, 0, 80, -2400, 1800, 0, 2600, 0, null, 1, 10000],
+    [2, 0, 60, 80, 80, 0, 1800, 2400, 2600, 0, null, 2, 10000],
+  ];
+  // Clear overlays/labels/vias/axes so nothing draws on x=0 except the M2 trace.
+  scene.axes = [];
+  scene.vias = [];
+  scene.labels = [];
+  scene.rowGroups = [];
+  scene.frames = [];
+  scene.colHeaders = [];
+  scene.trackHeaders = [];
+  scene.rowHeaders = [];
+
+  const { window, root } = mountFixture(1000, 600, scene);
+  const api = root._layoutView;
+  const rafQueue = [];
+  window.requestAnimationFrame = (cb) => {
+    rafQueue.push(cb);
+    return rafQueue.length;
+  };
+  api.setMode("prop", false);
+  // Advance to visual midpoint (`u = 0.5`), where scale-compensated `modeT`
+  // lies strictly inside `(0, 1)`.
+  rafQueue.shift()(0);
+  rafQueue.shift()(225);
+  assert.ok(
+    api.view.modeT > 1e-6 && api.view.modeT < 1 - 1e-6,
+    `expected mid-morph 0 < modeT < 1, got ${api.view.modeT}`,
+  );
+
+  const canvas = root.querySelector("canvas");
+  const ctx = canvas.getContext("2d");
+  const midWorldY = 70 + (2200 - 70) * api.view.modeT;
+  const interiorWorldX = -40 + (-1200 - -40) * api.view.modeT;
+  const seamX = Math.round(0 * api.view.scale + api.view.x);
+  const interiorX = Math.round(interiorWorldX * api.view.scale + api.view.x);
+  const midY = Math.round(api.view.y - midWorldY * api.view.scale);
+  const seamPx = ctx.getImageData(seamX, midY, 1, 1).data;
+  const interiorPx = ctx.getImageData(interiorX, midY, 1, 1).data;
+  // Layer 2 frame stroke is bright `#f9a8d4` (`g ≈ 168, b ≈ 212`). Without
+  // mid-morph union, `seamX` has bright pink stroke pixels while `interiorX`
+  // only has the stippled interior fill.
+  assert.ok(
+    seamPx[1] <= interiorPx[1] + 20 && seamPx[2] <= interiorPx[2] + 20,
+    `mid-morph trace must have zero interior seam at x=0 (seam=${[...seamPx]} vs interior=${[...interiorPx]})`,
+  );
+});
+
+test("dense rail labels stay below column headers, right-rail row badges spread without overlap, and morph easing is screen-space symmetric", () => {
+  const scene = sampleSceneData();
+  // Create 45 dense left-rail tracks + 2 nearly overlapping right-rail tap rows.
+  scene.trackHeaders = [];
+  for (let i = 0; i < 45; i++) {
+    const entIdx = scene.entities.length;
+    scene.entities.push({
+      name: `tr_${i}`,
+      kind: "track",
+      title: `Track tr_${i}`,
+      source: "",
+      net: 0,
+      device: null,
+      layer: 2,
+      anchored: false,
+      freedom: "free",
+      lBox: [-80, 2 + i * 2, 80, 4 + i * 2],
+      pBox: [-2000, 60 + i * 60, 2000, 120 + i * 60],
+      detail: "",
+      heldBy: [],
+      leftOpen: [],
+      propNote: "",
+      mates: [],
+      nbrs: [],
+      unord: [],
+      statements: [],
+      overlays: [],
+    });
+    scene.trackHeaders.push({
+      entity: entIdx,
+      name: `tr_${i}`,
+      pin: false,
+      margin: true,
+      lx: -80,
+      ly: 3 + i * 2,
+      px: -2000,
+      py: 90 + i * 60,
+      frameLx: -100,
+      framePx: -3000,
+      net: 0,
+    });
+  }
+  const tap2Ent = scene.entities.length;
+  scene.entities.push({
+    name: "vss_tap",
+    kind: "tap row",
+    title: "tap row vss_tap",
+    source: "",
+    net: null,
+    device: null,
+    layer: 0,
+    anchored: true,
+    lBox: [-80, 28, 80, 32],
+    pBox: [-2500, 880, 2500, 920],
+    detail: "",
+    statements: [],
+    overlays: [],
+  });
+  scene.rowHeaders.push({
+    entity: tap2Ent,
+    name: "vss_tap",
+    pin: false,
+    badge: "T",
+    badgeKind: "tap",
+    margin: true,
+    lx: 100,
+    ly: 31,
+    px: 3000,
+    py: 910,
+    lTop: 32,
+    pTop: 920,
+  });
+
+  const { window, root } = mountFixture(700, 560, scene);
+  const api = root._layoutView;
+  const cellTopPx = api.view.y - scene.cellL[3] * api.view.scale;
+  const trackTargets = api.view.hitTargets.filter(
+    (ht) => ht.kind === "entity" && ht.priority === 8 && ht.x1 < 200,
+  );
+  assert.ok(trackTargets.length > 0, "visible left-rail tracks registered");
+  const minTrackCenterY = Math.min(
+    ...trackTargets.map((ht) => (ht.y0 + ht.y1) * 0.5),
+  );
+  assert.ok(
+    minTrackCenterY >= cellTopPx - 0.5,
+    `dense track labels must not climb above cellTopPx=${cellTopPx} into column headers (got minY=${minTrackCenterY})`,
+  );
+
+  // Two closely spaced right-rail row headers (`pair` at ly=30, `vss_tap` at ly=31)
+  // must spread apart by at least 13.5px so badges never overlap.
+  const rowTargets = api.view.hitTargets
+    .filter((ht) => ht.kind === "entity" && ht.priority === 8 && ht.x0 > 200)
+    .sort((a, b) => a.y0 - b.y0);
+  assert.equal(rowTargets.length, 2);
+  const rowGap =
+    (rowTargets[1].y0 + rowTargets[1].y1) * 0.5 -
+    (rowTargets[0].y0 + rowTargets[0].y1) * 0.5;
+  assert.ok(
+    rowGap >= 13.5,
+    `adjacent right-rail row badges must not overlap (gap=${rowGap})`,
+  );
+
+  // Screen-space animation symmetry: track a wire's screen X from Logical -> Prop
+  // at u=0.25, 0.50, 0.75 vs Prop -> Logical at u=0.75, 0.50, 0.25.
+  // Pick an asymmetric coordinate: lx = -60, px = 1500.
+  const screenX = () => {
+    const wx = -60 + (1500 - -60) * api.view.modeT;
+    return wx * api.view.scale + api.view.x;
+  };
+  const xAtL = screenX();
+  api.setMode("prop", true);
+  const xAtP = screenX();
+  api.setMode("logical", true);
+
+  const rafQueue = [];
+  window.requestAnimationFrame = (cb) => {
+    rafQueue.push(cb);
+    return rafQueue.length;
+  };
+  const sampleTrip = (targetMode, times) => {
+    api.setMode(targetMode, false);
+    const out = [];
+    rafQueue.shift()(0);
+    for (const ms of times) {
+      rafQueue.shift()(ms);
+      out.push(screenX());
+    }
+    rafQueue.shift()(500);
+    return out;
+  };
+  const fwd = sampleTrip("prop", [112.5, 225, 337.5]); // u = 0.25, 0.50, 0.75
+  const rev = sampleTrip("logical", [112.5, 225, 337.5]); // u = 0.25, 0.50, 0.75
+  const midExpected = (xAtL + xAtP) * 0.5;
+  assert.ok(
+    Math.abs(fwd[1] - midExpected) < 2,
+    `Logical->Prop hits 50% visual midpoint at u=0.5 (expected ${midExpected}, got ${fwd[1]})`,
+  );
+  assert.ok(
+    Math.abs(rev[1] - midExpected) < 2,
+    `Prop->Logical hits 50% visual midpoint at u=0.5 (expected ${midExpected}, got ${rev[1]})`,
+  );
+  assert.ok(
+    Math.abs(fwd[0] - rev[2]) < 2 && Math.abs(fwd[2] - rev[0]) < 2,
+    `morph easing must be time-reversal symmetric (fwd=${fwd}, rev=${rev})`,
+  );
+
+  // When a top row scrolls above topSafeY and hides, a gap label above it (or
+  // crowded beside it) must NOT pop back into view.
+  const gapScene = sampleSceneData();
+  const topRowEnt = gapScene.entities.length;
+  gapScene.entities.push({
+    name: "vdd_top",
+    kind: "tap row",
+    title: "tap row vdd_top",
+    source: "",
+    net: null,
+    device: null,
+    layer: 0,
+    anchored: true,
+    lBox: [-80, 92, 80, 96],
+    pBox: [-2500, 2800, 2500, 2900],
+    detail: "",
+    statements: [],
+    overlays: [],
+  });
+  gapScene.rowHeaders.push({
+    entity: topRowEnt,
+    name: "vdd_top",
+    pin: false,
+    badge: "T",
+    badgeKind: "tap",
+    margin: true,
+    lx: 100,
+    ly: 94,
+    px: 3000,
+    py: 2850,
+    lTop: 96,
+    pTop: 2900,
+  });
+  gapScene.gapLabels.push({
+    vert: true,
+    exact: false,
+    lx: 100,
+    ly: 96,
+    px: 3000,
+    py: 2900,
+    lText: "↕ auto",
+    pText: "↕ auto",
+  });
+  const gapMount = mountFixture(1000, 600, gapScene);
+  const gApi = gapMount.root._layoutView;
+  const gCtx = gapMount.root.querySelector("canvas").getContext("2d");
+  // Zoom in 2x and pan down so column headers dock (`topSafeY = 24`) and
+  // `vdd_top` (ly=94) sits just above `topSafeY` (at ~20px, hidden) while
+  // the gap label above it (ly=96) sits at ~16px (`> 8px`, previously visible!).
+  gApi.zoom(2, 0, gApi.view.y - 30 * gApi.view.scale);
+  const vddY = gApi.view.y - 94 * gApi.view.scale;
+  gApi.translate(0, 20 - vddY);
+  const drawnTexts = [];
+  const origFillText = gCtx.fillText.bind(gCtx);
+  gCtx.fillText = (text, x, y, ...rest) => {
+    drawnTexts.push(String(text));
+    return origFillText(text, x, y, ...rest);
+  };
+  gApi.pin(null);
+  assert.equal(
+    drawnTexts.includes("vdd_top"),
+    false,
+    "vdd_top is hidden once above topSafeY",
+  );
+  assert.equal(
+    drawnTexts.includes("↕ auto"),
+    false,
+    "gap label above hidden top row must stay hidden and never pop back in",
+  );
+});
+
+test("mask-only bare GDS mode hides mode bar, legend, tabs, and inspector and renders .lyp groups via shared gds_render", () => {
+  const bareMask = {
+    title: "bare_gds",
+    pdk: "",
+    hasLogical: false,
+    hasProp: false,
+    initialMode: "mask",
+    unit: 0.001,
+    lExtent: [0, 0, 10000, 10000],
+    pExtent: [0, 0, 10000, 10000],
+    cellL: [0, 0, 10000, 10000],
+    cellP: [0, 0, 10000, 10000],
+    layers: [],
+    stipples: [],
+    groups: [],
+    frames: [],
+    rowGroups: [],
+    axes: [],
+    colHeaders: [],
+    trackHeaders: [],
+    rowHeaders: [],
+    gapLabels: [],
+    vias: [],
+    morph: [],
+    lPolys: [],
+    pPolys: [],
+    lMerged: [],
+    pMerged: [],
+    devices: [],
+    nets: [],
+    statements: [],
+    entities: [],
+    labels: [],
+    mask: {
+      style: "klayout",
+      tops: [0],
+      unit: 0.001,
+      extent: [0, 0, 10000, 10000],
+      layers: [
+        [
+          68,
+          20,
+          "met1.drawing",
+          "#3b82f6",
+          "#7cb2ff",
+          1,
+          0,
+          1,
+          "",
+          0,
+          0,
+          0,
+          [0],
+          0,
+        ],
+        [
+          68,
+          16,
+          "met1.pin",
+          "#ef4444",
+          "#fca5a5",
+          1,
+          -1,
+          1,
+          "",
+          0,
+          0,
+          0,
+          [1],
+          1,
+        ],
+      ],
+      stipples: [["*.", ".*"]],
+      groups: ["Metals"],
+      structures: [
+        [
+          "top",
+          [0, 0, 10000, 10000, 0],
+          [0, 1],
+          1,
+          [[0, [1000, 1000, 8000, 8000], [], []]],
+          [],
+          [[1, 5000, 5000, "vdd", 1, 1]],
+        ],
+      ],
+    },
+  };
+
+  const { window, root } = mountFixture(1000, 600, bareMask);
+  const api = root._layoutView;
+  assert.equal(api.view.mode, "mask");
+  assert.equal(root.classList.contains("mask-only"), true);
+  assert.equal(root.classList.contains("no-tabs"), true);
+  assert.equal(root.classList.contains("no-inspector"), true);
+
+  // Empty tabs are hidden; group heading and member layers render in Layers panel.
+  assert.equal(
+    root
+      .querySelector('.tabs button[data-tab="devices"]')
+      .classList.contains("hidden"),
+    true,
+  );
+  assert.equal(
+    root
+      .querySelector('.tabs button[data-tab="nets"]')
+      .classList.contains("hidden"),
+    true,
+  );
+  assert.equal(
+    root
+      .querySelector('.tabs button[data-tab="statements"]')
+      .classList.contains("hidden"),
+    true,
+  );
+  const groupHeadings = [
+    ...root.querySelectorAll(".panel > li.layer-group"),
+  ].map((li) => li.textContent);
+  assert.deepEqual(groupHeadings, ["Metals"]);
+  // Label-only pin layer is NOT falsely marked empty!
+  const layerRows = root.querySelectorAll(".panel .layer-row");
+  assert.equal(layerRows.length, 2);
+  assert.equal(layerRows[1].classList.contains("empty"), false);
+
+  // Idle readout shows physical dimensions.
+  assert.equal(root.querySelector(".readout").textContent, "10.00 × 10.00 µm");
+
+  // Canvas drew non-black pixels via shared gds_render.js.
+  const canvas = root.querySelector("canvas");
+  const data = canvas
+    .getContext("2d")
+    .getImageData(0, 0, canvas.width, canvas.height).data;
+  assert.ok(data.some((v, idx) => idx % 4 !== 3 && v > 0));
+
+  // Keyboard shortcuts 1/2 cannot leave Mask-only mode.
+  window.dispatchEvent(new window.KeyboardEvent("keydown", { key: "1" }));
+  window.dispatchEvent(new window.KeyboardEvent("keydown", { key: "2" }));
+  assert.equal(api.view.mode, "mask");
+});
+
+test("mask-only mode with devices and nets shows Layers/Devices/Nets tabs and highlights shapes", () => {
+  const richMask = {
+    title: "inv",
+    pdk: "sky130A",
+    hasLogical: false,
+    hasProp: false,
+    initialMode: "mask",
+    unit: 0.001,
+    lExtent: [0, 0, 4000, 4000],
+    pExtent: [0, 0, 4000, 4000],
+    cellL: [0, 0, 4000, 4000],
+    cellP: [0, 0, 4000, 4000],
+    layers: [
+      [68, 20, "m1", "#3b82f6", "#7cb2ff", 1, 0, 1, "", 0, 0, null, [0], 0],
+    ],
+    stipples: [["*.", ".*"]],
+    groups: [],
+    frames: [],
+    rowGroups: [],
+    axes: [],
+    colHeaders: [],
+    trackHeaders: [],
+    rowHeaders: [],
+    gapLabels: [],
+    vias: [],
+    morph: [],
+    lPolys: [],
+    pPolys: [],
+    lMerged: [],
+    pMerged: [
+      [0, [[500, 500, 3500, 500, 3500, 1200, 500, 1200]], 0, null, null],
+    ],
+    devices: [
+      {
+        name: "M1",
+        kind: "NMOS",
+        summary: "W=1.00 L=0.15 nf=1",
+        row: "",
+        nets: ["out"],
+        mate: "",
+        matched: false,
+        lBox: [500, 500, 3500, 1500],
+        pBox: [500, 500, 3500, 1500],
+        detail: "NMOS M1.",
+      },
+    ],
+    nets: [
+      {
+        name: "out",
+        role: "SIG",
+        dir: "OUT",
+        edge: "right",
+        color: "#f59e0b",
+        mate: "",
+        rules: [],
+        devices: ["M1"],
+      },
+    ],
+    statements: [],
+    entities: [],
+    labels: [],
+    mask: {
+      style: "klayout",
+      tops: [0],
+      unit: 0.001,
+      extent: [0, 0, 4000, 4000],
+      layers: [
+        [
+          68,
+          20,
+          "met1.drawing",
+          "#3b82f6",
+          "#7cb2ff",
+          1,
+          0,
+          1,
+          "",
+          0,
+          0,
+          null,
+          [0],
+          0,
+        ],
+      ],
+      stipples: [["*.", ".*"]],
+      groups: [],
+      structures: [
+        [
+          "inv",
+          [0, 0, 4000, 4000, 0],
+          [0],
+          0,
+          [[0, [500, 500, 3000, 700], [], []]],
+          [],
+          [],
+        ],
+      ],
+    },
+  };
+
+  const { root } = mountFixture(1000, 600, richMask);
+  const api = root._layoutView;
+  assert.equal(api.view.mode, "mask");
+  assert.equal(root.classList.contains("mask-only"), true);
+  assert.equal(root.classList.contains("no-tabs"), false);
+  assert.equal(root.classList.contains("no-inspector"), false);
+  assert.equal(
+    root
+      .querySelector('.tabs button[data-tab="devices"]')
+      .classList.contains("hidden"),
+    false,
+  );
+  assert.equal(
+    root
+      .querySelector('.tabs button[data-tab="nets"]')
+      .classList.contains("hidden"),
+    false,
+  );
+  assert.equal(
+    root
+      .querySelector('.tabs button[data-tab="statements"]')
+      .classList.contains("hidden"),
+    true,
+  );
+
+  // Pin device M1, verify inspector has net jump chip, click it to jump to net `out`.
+  api.pin({ kind: "device", index: 0 });
+  const jumpBtn = root.querySelector(".inspector .net-jump");
+  assert.ok(jumpBtn, "device inspector exposes clickable net jump chip");
+  assert.equal(jumpBtn.textContent, "out");
+  jumpBtn.click();
+  assert.equal(api.view.pinned.kind, "net");
+  assert.equal(api.view.pinned.index, 0);
+  assert.equal(api.view.activeTab, "nets");
+  assert.ok(root.querySelector(".inspector").textContent.includes("Net out"));
+});
+
+test("mask highlights suppress hidden geometry under wildcard .lyp entries without fallback box", () => {
+  // Mask `.lyp` entry 0 uses representative `68/5` (wildcard `68/*`) while
+  // `maskKeyLayers` maps `"68/20"` to `[0]`. Hiding entry 0 must suppress
+  // highlighting net `out` on `68/20` (and NOT draw a yellow fallback box).
+  const wildcardMask = {
+    title: "wc",
+    pdk: "sky130A",
+    hasLogical: false,
+    hasProp: false,
+    initialMode: "mask",
+    unit: 0.001,
+    lExtent: [0, 0, 4000, 4000],
+    pExtent: [0, 0, 4000, 4000],
+    cellL: [0, 0, 4000, 4000],
+    cellP: [0, 0, 4000, 4000],
+    layers: [
+      [68, 20, "m1", "#3b82f6", "#7cb2ff", 1, 0, 1, "", 0, 0, null, [0], 0],
+    ],
+    stipples: [["*.", ".*"]],
+    groups: [],
+    frames: [],
+    rowGroups: [],
+    axes: [],
+    colHeaders: [],
+    trackHeaders: [],
+    rowHeaders: [],
+    gapLabels: [],
+    vias: [],
+    morph: [],
+    lPolys: [],
+    pPolys: [],
+    lMerged: [],
+    pMerged: [],
+    maskPolys: [
+      [
+        0,
+        [[500, 500, 3500, 500, 3500, 1200, 500, 1200]],
+        0,
+        null,
+        null,
+        "68/20",
+      ],
+    ],
+    maskKeyLayers: { "68/5": [0], "68/20": [0] },
+    devices: [
+      {
+        name: "C_ambig",
+        kind: "CAP",
+        summary: "ambiguous",
+        row: "",
+        nets: ["out"],
+        mate: "",
+        matched: false,
+        lBox: [0, 0, 0, 0],
+        pBox: [0, 0, 0, 0],
+        detail: "Ambiguous cap.",
+      },
+    ],
+    nets: [
+      {
+        name: "out",
+        role: "SIG",
+        dir: "OUT",
+        edge: "",
+        color: "#f59e0b",
+        mate: "",
+        rules: [],
+        devices: ["C_ambig"],
+      },
+    ],
+    statements: [],
+    entities: [],
+    labels: [],
+    mask: {
+      style: "klayout",
+      tops: [0],
+      unit: 0.001,
+      extent: [0, 0, 4000, 4000],
+      layers: [
+        [
+          68,
+          5,
+          "met1.all",
+          "#3b82f6",
+          "#7cb2ff",
+          1,
+          0,
+          1,
+          "",
+          0,
+          0,
+          null,
+          [0, 1],
+          0,
+        ],
+      ],
+      stipples: [["*.", ".*"]],
+      groups: [],
+      structures: [
+        [
+          "wc",
+          [0, 0, 4000, 4000, 0],
+          [1],
+          0,
+          [[1, [500, 500, 3000, 700], [], []]],
+          [],
+          [],
+        ],
+      ],
+    },
+  };
+
+  const { window, root } = mountFixture(800, 500, wildcardMask);
+  const api = root._layoutView;
+  const canvas = root.querySelector("canvas");
+  const hasLitPixels = () =>
+    canvas
+      .getContext("2d")
+      .getImageData(0, 0, canvas.width, canvas.height)
+      .data.some((v, idx) => idx % 4 !== 3 && v > 0);
+
+  // Visible wildcard layer draws net `out` highlight.
+  api.pin({ kind: "net", index: 0 });
+  assert.equal(hasLitPixels(), true);
+
+  // Hiding the wildcard entry suppresses both the base layer AND the lifted
+  // highlight (even though its representative `68/5` != `"68/20"`).
+  const cb = root.querySelector(".panel input[type=checkbox]");
+  cb.checked = false;
+  cb.dispatchEvent(new window.Event("change"));
+  assert.equal(
+    hasLitPixels(),
+    false,
+    "hidden wildcard layer must not redraw or draw fallback box",
+  );
+
+  // Pinning a device with ambiguous/empty geometry shows clear inspector notice
+  // and draws no degenerate origin fallback box.
+  api.pin({ kind: "device", index: 0 });
+  assert.match(
+    root.querySelector(".inspector").textContent,
+    /geometry unavailable/i,
+  );
+  assert.equal(hasLitPixels(), false);
+});
+
+test("sidebar click keeps DOM stable and clears stale hover before net-chip jump", () => {
+  const { window, root } = mountFixture(1000, 600);
+  const api = root._layoutView;
+  const devTab = root.querySelector('.tabs button[data-tab="devices"]');
+  devTab.click();
+
+  const btn = root.querySelector(".panel .row-btn");
+  assert.ok(btn, "device button rendered");
+  // Simulate hovering the device button, clicking it, leaving the panel, then
+  // clicking its net-jump chip in the inspector.
+  btn.dispatchEvent(new window.MouseEvent("mouseenter"));
+  assert.equal(api.view.hover.kind, "device");
+  btn.click();
+  // Button DOM node stays stable (not torn down by click) and marked pinned.
+  assert.equal(root.querySelector(".panel .row-btn"), btn);
+  assert.equal(btn.classList.contains("pinned"), true);
+
+  root
+    .querySelector(".panel")
+    .dispatchEvent(new window.MouseEvent("mouseleave"));
+  assert.equal(
+    api.view.hover,
+    null,
+    "panel mouseleave clears device hover as well as layer hover",
+  );
+
+  const jump = root.querySelector(".inspector .net-jump");
+  assert.ok(jump, "device inspector has net chip");
+  const netName = jump.textContent;
+  jump.click();
+  assert.equal(api.view.hover, null);
+  assert.equal(api.view.pinned.kind, "net");
+  assert.match(
+    root.querySelector(".inspector").textContent,
+    new RegExp(`Net ${netName}`),
+  );
+
+  // Keyboard tab switch while a device is hovered (without mouseleave) must
+  // clear hover AND refresh the inspector so the old device does not linger.
+  api.pin(null);
+  devTab.click();
+  const devBtn2 = root.querySelector(".panel .row-btn");
+  devBtn2.dispatchEvent(new window.MouseEvent("mouseenter"));
+  assert.equal(api.view.hover.kind, "device");
+  assert.match(root.querySelector(".inspector").textContent, /M1/);
+  const netsTab = root.querySelector('.tabs button[data-tab="nets"]');
+  netsTab.click();
+  assert.equal(api.view.hover, null);
+  assert.doesNotMatch(
+    root.querySelector(".inspector").textContent,
+    /NMOS M1 in pair/,
+    "inspector refreshes away from cleared device hover on tab switch",
+  );
+});
+
+test("multi-fragment keyboard shortcuts are scoped to focused viewer and destroy tears down cleanly", () => {
+  const scene1 = sampleSceneData();
+  const scene2 = sampleSceneData();
+  const dom = new JSDOM(
+    `<!DOCTYPE html><html><body>
+      ${viewerMarkup("rv-one", scene1)}
+      ${viewerMarkup("rv-two", scene2)}
+    </body></html>`,
+    { runScripts: "outside-only" },
+  );
+  const { window } = dom;
+  const { document } = window;
+  window.DOMMatrix = DOMMatrix;
+  window.devicePixelRatio = 1;
+  const origCreate = document.createElement.bind(document);
+  document.createElement = (tag) => {
+    const el = origCreate(tag);
+    if (String(tag).toLowerCase() === "canvas") attachCanvas(el, 16, 16);
+    return el;
+  };
+  let roDisconnected = 0;
+  window.ResizeObserver = class {
+    observe() {}
+    disconnect() {
+      roDisconnected += 1;
+    }
+  };
+  let mediaRemoved = 0;
+  window.matchMedia = () => ({
+    addEventListener() {},
+    removeEventListener() {
+      mediaRemoved += 1;
+    },
+  });
+
+  const mountOne = (id) => {
+    const root = document.getElementById(id);
+    Object.defineProperty(root, "clientWidth", {
+      value: 1000,
+      configurable: true,
+    });
+    attachCanvas(root.querySelector("canvas"), 720, 520);
+    const scriptEl = document.createElement("script");
+    root.append(scriptEl);
+    Object.defineProperty(document, "currentScript", {
+      value: scriptEl,
+      configurable: true,
+    });
+    window.eval(scriptSource);
+    return root;
+  };
+
+  const root1 = mountOne("rv-one");
+  const root2 = mountOne("rv-two");
+  const api1 = root1._layoutView;
+  const api2 = root2._layoutView;
+
+  api1.zoom(2, 360, 260);
+  api2.zoom(2, 360, 260);
+  assert.equal(api1.view.fitted, false);
+  assert.equal(api2.view.fitted, false);
+
+  // Dispatching '0' from a control inside viewer 1 resets ONLY viewer 1.
+  const btn1 = root1.querySelector(".zoom-in");
+  btn1.focus();
+  btn1.dispatchEvent(
+    new window.KeyboardEvent("keydown", { key: "0", bubbles: true }),
+  );
+  assert.equal(api1.view.fitted, true, "focused viewer 1 resets to fit");
+  assert.equal(api2.view.fitted, false, "unfocused viewer 2 stays zoomed");
+
+  // Explicit destroy() tears down observers, matchMedia, _layoutView handle,
+  // AND all local toolbar/tab/panel/surface DOM listeners on a still-mounted root.
+  const view1 = api1.view;
+  const scaleBefore = view1.scale;
+  const xBefore = view1.x;
+  const yBefore = view1.y;
+  const modeBefore = view1.mode;
+  const tabBefore = view1.activeTab;
+  api1.destroy();
+  assert.equal(root1._layoutView, undefined);
+  assert.equal(roDisconnected, 1);
+  assert.equal(mediaRemoved, 1);
+
+  root1.querySelector(".zoom-in").click();
+  root1.querySelector(".zoom-out").click();
+  root1.querySelector(".fit").click();
+  root1.querySelector(".mode-mask").click();
+  root1.querySelector('.tabs button[data-tab="nets"]').click();
+  root1
+    .querySelector("canvas")
+    .dispatchEvent(
+      new window.WheelEvent("wheel", { ctrlKey: true, deltaY: -120 }),
+    );
+  assert.equal(view1.scale, scaleBefore, "zoom-in/wheel inert after destroy");
+  assert.equal(view1.x, xBefore, "camera x unchanged after destroy");
+  assert.equal(view1.y, yBefore, "camera y unchanged after destroy");
+  assert.equal(view1.mode, modeBefore, "mode buttons inert after destroy");
+  assert.equal(view1.activeTab, tabBefore, "tab buttons inert after destroy");
+
+  // Detaching viewer 2 from DOM auto-tears down on next window event.
+  root2.remove();
+  window.dispatchEvent(new window.KeyboardEvent("keydown", { key: "0" }));
+  assert.equal(root2._layoutView, undefined);
+  assert.equal(roDisconnected, 2);
+  assert.equal(mediaRemoved, 2);
+});
+
+test("render_png rejects unavailable modes instead of substituting another mode", () => {
+  const maskOnly = {
+    title: "bare",
+    pdk: "",
+    hasLogical: false,
+    hasProp: false,
+    initialMode: "mask",
+    unit: 0.001,
+    lExtent: [0, 0, 1000, 1000],
+    pExtent: [0, 0, 1000, 1000],
+    cellL: [0, 0, 1000, 1000],
+    cellP: [0, 0, 1000, 1000],
+    layers: [],
+    stipples: [],
+    groups: [],
+    frames: [],
+    rowGroups: [],
+    axes: [],
+    colHeaders: [],
+    trackHeaders: [],
+    rowHeaders: [],
+    gapLabels: [],
+    vias: [],
+    morph: [],
+    lPolys: [],
+    pPolys: [],
+    lMerged: [],
+    pMerged: [],
+    maskPolys: [],
+    maskKeyLayers: {},
+    devices: [],
+    nets: [],
+    statements: [],
+    entities: [],
+    labels: [],
+    mask: {
+      style: "klayout",
+      tops: [0],
+      unit: 0.001,
+      extent: [0, 0, 1000, 1000],
+      layers: [
+        [1, 0, "1/0", "#ff0000", "#ff0000", 1, null, 1, "", 0, 0, null, [0], 0],
+      ],
+      stipples: [],
+      groups: [],
+      structures: [
+        [
+          "top",
+          [0, 0, 1000, 1000, 0],
+          [0],
+          0,
+          [[0, [0, 0, 1000, 1000], [], []]],
+          [],
+          [],
+        ],
+      ],
+    },
+  };
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "rv-png-test-"));
+  const htmlPath = path.join(tmpDir, "mask_only.html");
+  const outPath = path.join(tmpDir, "out.png");
+  // Place inline script inside root so `document.currentScript.parentElement` is `.layout-view`.
+  const fixedHtml = `<!DOCTYPE html><html><body>${viewerMarkup(
+    "rv-png",
+    maskOnly,
+  ).replace(
+    /<\/div>\s*$/,
+    `<script>${scriptSource}</script></div>`,
+  )}</body></html>`;
+  fs.writeFileSync(htmlPath, fixedHtml);
+
+  const renderPngPath = path.join(import.meta.dirname, "render_png.mjs");
+  const badProp = spawnSync(
+    process.execPath,
+    [renderPngPath, `--html=${htmlPath}`, `--output=${outPath}`, "--mode=prop"],
+    { encoding: "utf8" },
+  );
+  assert.notEqual(badProp.status, 0, "prop mode on mask-only HTML must fail");
+  assert.match(badProp.stderr, /proportional mode is not available/);
+  assert.equal(fs.existsSync(outPath), false);
+
+  const badLogical = spawnSync(
+    process.execPath,
+    [
+      renderPngPath,
+      `--html=${htmlPath}`,
+      `--output=${outPath}`,
+      "--mode=logical",
+    ],
+    { encoding: "utf8" },
+  );
+  assert.notEqual(
+    badLogical.status,
+    0,
+    "logical mode on mask-only HTML must fail",
+  );
+  assert.match(badLogical.stderr, /logical mode is not available/);
+
+  // Omitting `--mode` defaults to `initialMode` ("mask") and succeeds.
+  const okDefault = spawnSync(
+    process.execPath,
+    [renderPngPath, `--html=${htmlPath}`, `--output=${outPath}`],
+    { encoding: "utf8" },
+  );
+  assert.equal(okDefault.status, 0, okDefault.stderr);
+  assert.equal(fs.existsSync(outPath), true);
+  fs.rmSync(tmpDir, { recursive: true, force: true });
+});
+
+test("Mask mode derives device band from maskPolys and never draws stale pBox bands or device-only statement fallbacks", () => {
+  const scene = sampleSceneData();
+  scene.pExtent = [0, 0, 10000, 50000];
+  scene.cellP = [0, 0, 10000, 50000];
+  scene.mask.extent = [0, 0, 10000, 50000];
+  scene.mask.structures = [
+    [
+      "ota",
+      [0, 0, 10000, 50000, 0],
+      [0],
+      0,
+      [[0, [1000, 36570, 5000, 5000], [], []]],
+      [],
+      [],
+    ],
+  ];
+  scene.maskKeyLayers = { "68/20": [0] };
+  // Device 0 (`C0`) has stale pre-lowering `pBox` at y = 28330..34990, while
+  // its finished `maskPolys` sit at y = 36570..41570.
+  // Device 1 (`C_unavail`) has a stale non-zero `pBox` at y = 5000..10000
+  // but ZERO `maskPolys` (ambiguous/unavailable geometry).
+  scene.devices = [
+    {
+      name: "C0",
+      kind: "CAP",
+      summary: "5u x 5u",
+      row: "bank",
+      nets: ["x"],
+      mate: "",
+      matched: false,
+      lBox: [-50, 10, 50, 40],
+      pBox: [1000, 28330, 6000, 34990],
+      detail: "C0",
+    },
+    {
+      name: "C_unavail",
+      kind: "CAP",
+      summary: "ambig",
+      row: "bank",
+      nets: ["x"],
+      mate: "",
+      matched: false,
+      lBox: [-50, 50, 50, 80],
+      pBox: [1000, 5000, 6000, 10000],
+      detail: "Unavailable in mask",
+    },
+  ];
+  scene.maskPolys = [
+    [
+      1,
+      [[1000, 36570, 6000, 36570, 6000, 41570, 1000, 41570]],
+      null,
+      0,
+      null,
+      "68/20",
+    ],
+  ];
+  scene.hasMaskGeometry = true;
+  scene.statements = [
+    {
+      id: "dev-only-unavail",
+      kind: "matching",
+      badge: "MAT",
+      title: "matched(C_unavail)",
+      source: "",
+      why: "",
+      detail: "Device-only statement on unavailable device.",
+      nets: [],
+      devices: [1],
+      entities: [],
+      overlays: [],
+    },
+    {
+      id: "fill-excl-0",
+      kind: "exclude_fill",
+      badge: "FILL",
+      title: "exclude_fill(C0)",
+      source: "",
+      why: "",
+      detail: "Keeps fill off C0.",
+      nets: [],
+      devices: [0],
+      entities: [],
+      overlays: [
+        {
+          k: "band",
+          l: [-50, 10, 50, 40],
+          p: [1000, 28330, 6000, 34990],
+          label: "exclude_fill",
+          tone: "warn",
+        },
+      ],
+    },
+  ];
+
+  const { root } = mountFixture(1000, 600, scene);
+  const api = root._layoutView;
+  api.setMode("mask", true);
+  const canvas = root.querySelector("canvas");
+  const ctx = canvas.getContext("2d");
+
+  const hasNonBlackInWorldRect = (wx0, wy0, wx1, wy1) => {
+    const sx0 = Math.max(0, Math.floor(wx0 * api.view.scale + api.view.x));
+    const sx1 = Math.min(
+      canvas.width,
+      Math.ceil(wx1 * api.view.scale + api.view.x),
+    );
+    const sy0 = Math.max(0, Math.floor(api.view.y - wy1 * api.view.scale));
+    const sy1 = Math.min(
+      canvas.height,
+      Math.ceil(api.view.y - wy0 * api.view.scale),
+    );
+    if (sx1 <= sx0 || sy1 <= sy0) return false;
+    const data = ctx.getImageData(sx0, sy0, sx1 - sx0, sy1 - sy0).data;
+    for (let k = 0; k < data.length; k += 4) {
+      if (data[k] > 5 || data[k + 1] > 5 || data[k + 2] > 5) return true;
+    }
+    return false;
+  };
+
+  // 1. Pinning C0 draws its highlight & band at finished y=36570..41570 and
+  //    draws NOTHING at the stale pre-lowering pBox y=28330..34990.
+  api.pin({ kind: "device", index: 0 });
+  assert.equal(
+    hasNonBlackInWorldRect(1000, 36570, 6000, 41570),
+    true,
+    "C0 finished Mask geometry is highlighted",
+  );
+  assert.equal(
+    hasNonBlackInWorldRect(1000, 28330, 6000, 34990),
+    false,
+    "stale pre-lowering pBox must NOT draw a device band in Mask mode",
+  );
+  assert.equal(api.view.lastOverlayTags.length, 1);
+  // The C0 band tag must sit near y=41570, NOT near y=34990.
+  const c0TagWorldY =
+    (api.view.y - api.view.lastOverlayTags[0].y) / api.view.scale;
+  assert.ok(
+    c0TagWorldY > 36000,
+    `C0 overlay tag should anchor to maskPolys (got world y=${c0TagWorldY})`,
+  );
+
+  // 2. Pinning C_unavail reports geometry unavailable and draws NO band at its
+  //    stale pBox y=5000..10000.
+  api.pin({ kind: "device", index: 1 });
+  assert.match(
+    root.querySelector(".inspector").textContent,
+    /geometry unavailable/i,
+  );
+  assert.equal(api.view.lastOverlayTags.length, 0);
+  assert.equal(
+    hasNonBlackInWorldRect(1000, 5000, 6000, 10000),
+    false,
+    "unavailable device must draw NO band at stale pBox",
+  );
+
+  // 3. Pinning a device-only statement referencing C_unavail also draws NO
+  //    stale fallback box at y=5000..10000.
+  api.pin({ kind: "statement", index: 0 });
+  assert.equal(
+    hasNonBlackInWorldRect(1000, 5000, 6000, 10000),
+    false,
+    "device-only statement must draw NO stale pBox fallback in Mask mode",
+  );
+
+  // 4. Pinning `exclude_fill(C0)` derives its band from visible `maskPolys`
+  //    (NOT its stored stale `p` box at y=28330..34990), and hides it when
+  //    every Mask layer is hidden.
+  api.pin({ kind: "statement", index: 1 });
+  assert.equal(
+    hasNonBlackInWorldRect(1000, 28330, 6000, 34990),
+    false,
+    "exclude_fill must NOT draw stored stale pBox band in Mask mode",
+  );
+  assert.equal(api.view.lastOverlayTags.length, 1);
+  const fillTagY =
+    (api.view.y - api.view.lastOverlayTags[0].y) / api.view.scale;
+  assert.ok(
+    fillTagY > 36000,
+    `exclude_fill overlay tag should anchor to finished maskPolys (got ${fillTagY})`,
+  );
+  // Hide every Mask layer: both `exclude_fill` AND unmapped (no-PDK `gdsKey: null`)
+  // device highlights/bands must disappear completely.
+  api.view.data.mask.layers.forEach((ml) => {
+    ml.visible = false;
+  });
+  api.pin({ kind: "statement", index: 1 });
+  assert.equal(
+    api.view.lastOverlayTags.length,
+    0,
+    "exclude_fill band hides when all Mask layers are hidden",
+  );
+  api.view.data.maskPolys[0].gdsKey = null;
+  api.pin({ kind: "device", index: 0 });
+  assert.equal(
+    api.view.lastOverlayTags.length,
+    0,
+    "no-PDK device band (gdsKey=null) hides when all Mask layers are hidden",
+  );
+  assert.equal(
+    hasNonBlackInWorldRect(1000, 36570, 6000, 41570),
+    false,
+    "no-PDK device highlight hides when all Mask layers are hidden",
+  );
+
+  // 5. CLI without `--cells` (`hasMaskGeometry: false`, `maskPolys: []`) never
+  //    falls back to pre-lowering `dev.pBox` in Mask mode.
+  const noCellsScene = JSON.parse(JSON.stringify(scene));
+  noCellsScene.hasMaskGeometry = false;
+  noCellsScene.maskPolys = [];
+  const { root: noCellsRoot } = mountFixture(1000, 600, noCellsScene);
+  const noCellsApi = noCellsRoot._layoutView;
+  noCellsApi.setMode("mask", true);
+  noCellsApi.pin({ kind: "device", index: 0 });
+  assert.match(
+    noCellsRoot.querySelector(".inspector").textContent,
+    /geometry unavailable/i,
+  );
+  assert.equal(
+    noCellsApi.view.lastOverlayTags.length,
+    0,
+    "no-cells Mask mode must draw NO stale pBox device band",
+  );
+});

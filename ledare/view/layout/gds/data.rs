@@ -426,10 +426,11 @@ pub fn data(library: &Library, properties: Option<&LayerProperties>) -> Result<D
 
 /// The layers' look: the layers, in the order that they are drawn, with
 /// their stipples and groups.
-struct Look {
-    layers: Vec<Layer>,
-    stipples: Vec<Stipple>,
-    groups: Vec<String>,
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Look {
+    pub layers: Vec<Layer>,
+    pub stipples: Vec<Stipple>,
+    pub groups: Vec<String>,
 }
 
 /// The look of the layers `sources`, which the file draws on, in order:
@@ -440,7 +441,12 @@ struct Look {
 /// that no entry selects, by its number, after them and hidden at first, as
 /// KLayout draws none of them once it has loaded a `.lyp` (the render's
 /// view).
-fn look(sources: &[(i32, i32)], properties: Option<&LayerProperties>) -> Result<Look, Error> {
+///
+/// # Errors
+///
+/// Where a layer's entry in `properties` names a stipple or line style that
+/// `properties` doesn't hold.
+pub fn look(sources: &[(i32, i32)], properties: Option<&LayerProperties>) -> Result<Look, Error> {
     let mut look = Look {
         layers: Vec::with_capacity(sources.len()),
         stipples: Vec::new(),
@@ -1000,7 +1006,17 @@ fn colour(layer: i32, datatype: i32) -> String {
 /// which win where a layer is both. A layer that no `.lyp` lists stays as it
 /// is, as the render changes only the entries that the `.lyp` has.
 pub fn show(data: &mut Data, shown: &BTreeSet<(i32, i32)>, hidden: &BTreeSet<(i32, i32)>) {
-    for layer in &mut data.layers {
+    show_layers(&mut data.layers, shown, hidden);
+}
+
+/// Applies the pin/fill-mark visibility overrides of [`show`] directly to a
+/// slice of [`Layer`]s (such as [`Look::layers`]).
+pub fn show_layers(
+    layers: &mut [Layer],
+    shown: &BTreeSet<(i32, i32)>,
+    hidden: &BTreeSet<(i32, i32)>,
+) {
+    for layer in layers {
         let Some(key) = layer.listed else {
             continue;
         };

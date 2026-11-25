@@ -1,5 +1,6 @@
-//! Writes a view of a GDS file, one HTML page, or with `--fragment` the
-//! view alone, for another page to embed (ledare/layout/view).
+//! Writes a Mask-only view of any GDS file using Ledare's unified layout
+//! viewer, one HTML page or with `--fragment` the view alone, for another page
+//! to embed (`ledare/view/layout`).
 //!
 //! Usage: gds_view <file.gds> --output=<page.html>
 //! [--layer-properties=<file.lyp>] [--pdk-descriptor=<pdk.binpb>
@@ -37,15 +38,22 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    let pdk = match arguments.pdk_descriptor.as_deref().map(resolve) {
+    let pdk_bytes = match arguments.pdk_descriptor.as_deref().map(resolve) {
         None => None,
-        Some(path) => match std::fs::read(&path)
-            .map_err(|error| error.to_string())
-            .and_then(|bytes| gds_view::PdkLayers::read(&bytes))
-        {
-            Ok(pdk) => Some(pdk),
+        Some(path) => match std::fs::read(&path) {
+            Ok(bytes) => Some(bytes),
             Err(error) => {
                 eprintln!("gds_view: {}: {error}", path.display());
+                return ExitCode::FAILURE;
+            }
+        },
+    };
+    let pdk = match pdk_bytes.as_deref() {
+        None => None,
+        Some(bytes) => match gds_view::PdkLayers::read(bytes) {
+            Ok(pdk) => Some(pdk),
+            Err(error) => {
+                eprintln!("gds_view: {error}");
                 return ExitCode::FAILURE;
             }
         },
@@ -71,13 +79,26 @@ fn main() -> ExitCode {
             }
         },
     };
-    let view = match gds_view::view(
-        &bytes,
+    let title = input
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let view = match layout_view::render(
+        &layout_view::RawInputs {
+            title: &title,
+            gds: Some(&bytes),
+            gds_style: &arguments.options.style,
+            mask_only: true,
+            pdk_descriptor: pdk_bytes.as_deref(),
+            layer_properties: layer_properties.as_deref(),
+            ..Default::default()
+        },
         &input,
-        layer_properties.as_deref(),
-        pdk.as_ref(),
         arguments.fragment,
-        &arguments.options,
+        &layout_view::html::Options {
+            id: arguments.options.id.clone(),
+            height: arguments.options.height,
+        },
     ) {
         Ok(view) => view,
         Err(error) => {

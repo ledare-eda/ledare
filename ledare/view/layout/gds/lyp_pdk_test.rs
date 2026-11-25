@@ -127,4 +127,13 @@ fn the_descriptors_pin_layers_and_fill_marks() {
         gf180.layer_properties,
         "gf180mcuD/libs.tech/klayout/tech/gf180mcu.lyp"
     );
+    // Logical Ledare layer names resolve to GDS numbers on both PDKs and feed
+    // cleanly into `data::look` with the PDK's `.lyp`.
+    assert_eq!(sky130.named.get("m1"), Some(&(68, 20)));
+    assert_eq!(sky130.pin_by_name.get("m1"), Some(&(68, 16)));
+    assert_eq!(gf180.named.get("m1"), Some(&(34, 0)));
+    assert_eq!(gf180.pin_by_name.get("m1"), Some(&(34, 10)));
+    let sky_lyp = layer_properties("SKY130A_LYP");
+    let look = gds_view::data::look(&[(68, 20), (66, 20)], Some(&sky_lyp)).unwrap();
+    assert!(!look.layers.is_empty());
 }

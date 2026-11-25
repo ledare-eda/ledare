@@ -34,8 +34,8 @@ for the script's tests.
 
 Usage:
 
-    bazel run //ledare/layout/view:write_testdata -- \
-        $PWD/ledare/layout/view/testdata
+    bazel run //ledare/view/layout/gds:write_testdata -- \
+        $PWD/ledare/view/layout/gds/testdata
     write_testdata --deep <file.gds> <depth>
 """
 

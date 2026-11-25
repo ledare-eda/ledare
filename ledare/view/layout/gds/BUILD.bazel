@@ -1,0 +1,117 @@
+load("@aspect_rules_js//js:defs.bzl", "js_library")
+load("@rules_python//python:py_binary.bzl", "py_binary")
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+
+package(default_visibility = ["//ledare:users"])
+
+exports_files(
+    [
+        "gds_render.js",
+        "testdata/array.gds",
+        "testdata/compare.lyp",
+        "testdata/frames.lyp",
+        "testdata/hierarchy.gds",
+        "testdata/klayout_frames.gds",
+        "testdata/klayout_gf180mcuD.gds",
+        "testdata/klayout_look.gds",
+        "testdata/klayout_pan.gds",
+        "testdata/klayout_sky130A.gds",
+        "testdata/labels.gds",
+        "testdata/square.gds",
+        "testdata/square.lyp",
+        "testdata/transforms.gds",
+        "testdata/turned.gds",
+    ],
+    visibility = ["//ledare/view/layout:__pkg__"],
+)
+
+# The GDS view's data, KLayout `.lyp` reader, compact JSON writer and shared
+# Canvas 2D renderer (decisions/layout_library.md, "A GDS file is shown by
+# Ledare's unified layout viewer, ..."): read through ledare/layout/gds alone.
+rust_library(
+    name = "gds_view_library",
+    srcs = [
+        "data.rs",
+        "html.rs",
+        "json.rs",
+        "lib.rs",
+        "lyp.rs",
+        "tests.rs",
+    ],
+    compile_data = [
+        "gds_render.js",
+    ],
+    crate_name = "gds_view",
+    deps = [
+        "//ledare/layout/gds",
+        "//ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
+        "@crates//:roxmltree",
+        "@crates//:sha2",
+        "@maud_crates//:maud",
+    ],
+)
+
+# The GDS data, JSON and HTML helpers on testdata/'s files: two fragments in
+# one page share no id, among the rest.
+rust_test(
+    name = "gds_view_library_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    # The test's alone, so that a new test file compiles only the test.
+    compile_data = [
+        "testdata/hierarchy.gds",
+        "testdata/square.gds",
+        "testdata/square.lyp",
+    ],
+    crate = ":gds_view_library",
+)
+
+# Both PDKs' .lyp files read, and every pattern that an entry names found;
+# and the layers that their descriptors show and hide.
+rust_test(
+    name = "lyp_pdk_test",
+    size = "small",
+    srcs = ["lyp_pdk_test.rs"],
+    args = ["--test-threads=1"],
+    data = [
+        "//ledare/pdk:gf180mcuD_descriptor_binpb",
+        "//ledare/pdk:gf180mcuD_klayout_layer_files",
+        "//ledare/pdk:sky130A_descriptor_binpb",
+        "//ledare/pdk:sky130A_klayout_layer_files",
+    ],
+    env = {
+        "GF180MCUD_DESCRIPTOR": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
+        "GF180MCUD_LYP": "$(rlocationpaths //ledare/pdk:gf180mcuD_klayout_layer_files)",
+        "SKY130A_DESCRIPTOR": "$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
+        "SKY130A_LYP": "$(rlocationpaths //ledare/pdk:sky130A_klayout_layer_files)",
+    },
+    deps = [
+        ":gds_view_library",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# The shared GDS Canvas 2D renderer script, as a library so that ESLint checks
+# it and `layout_view_test` can load it directly.
+js_library(
+    name = "gds_render_script",
+    srcs = ["gds_render.js"],
+)
+
+# Writes testdata/'s GDS files, the tests', with gdstk, as Ledare's layouts
+# are written: run it by hand after changing what they hold, and deep_page's
+# chain, which the build writes,
+#   bazel run //ledare/view/layout/gds:write_testdata -- $PWD/ledare/view/layout/gds/testdata
+py_binary(
+    name = "write_testdata",
+    # The tests' data alone, which may name the PDKs whose looks it holds
+    # the view to (decisions/pdks_and_tools.md, "Ledare's Python names no
+    # PDK, ...").
+    testonly = True,
+    srcs = ["write_testdata.py"],
+    visibility = ["//ledare/view/layout:__pkg__"],
+    deps = ["@pypi//gdstk"],
+)

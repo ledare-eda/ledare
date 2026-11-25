@@ -50,6 +50,26 @@ reads it (layout/turned.py). No simulation reads it.""",
     },
 )
 
+LedareLayoutViewInfo = provider(
+    doc = """The routing/stick artifacts of a block's layout, for `layout_view`
+(`name_<pdk>_view` and `name_<pdk>_gds_view`). Present on every
+`block_layout`.""",
+    fields = {
+        "block": "The block's label, as LedareLayoutInfo's `block`.",
+        "cells": "The File of the layout's cells (`cells.binpb`).",
+        "circuit": "The File of the schematic's circuit (`circuit.binpb`).",
+        "declarations": "The File of the rows' Declarations, or None.",
+        "drawn": "The File of the lowering's Drawn message, or None.",
+        "expanded": "The File of the stick/script Expanded message, or None.",
+        "gds": "The File of the filled GDS.",
+        "lowered_rows": "The File of the lowered Rows message, or None.",
+        "pdk": "The process.",
+        "rows": "The File of the initial placed Rows message, or None.",
+        "rows_statements": "The File of the rows' Statements, or None.",
+        "source": "The derived `.stk` source directory or `.stk.star` File, or None.",
+    },
+)
+
 LedareCellsInfo = provider(
     doc = """A block's cells on a process, as its layout action drew them,
 which `name_<pdk>_gds` gives the blocks that place it: a parent's layout
@@ -565,10 +585,11 @@ def _stick_actions(ctx, info, pdk, made):
     step reads.
 
     Returns:
-      A tuple: the Files of what the steps before the drawing wrote, the
+      A 3-tuple: the Files of what the steps before the drawing wrote, the
       subcells' directories among them, which the layout's `stick` output
-      group gives; and those of what the drawings chose, the block's file
-      and each level's directory, which its `choices` output group gives.
+      group gives; those of what the drawings chose, the block's file and
+      each level's directory, which its `choices` output group gives; and
+      a struct of the routing IR Files passed to `layout_view`.
     """
     diagram = info.diagram
     prefix = ctx.label.name.removesuffix("_layout") + "_stick_"
@@ -577,6 +598,8 @@ def _stick_actions(ctx, info, pdk, made):
     rows = ctx.actions.declare_file(prefix + "rows.binpb")
     expanded = ctx.actions.declare_file(prefix + "expanded.binpb")
     text = ctx.actions.declare_file(prefix + "expanded.txt")
+    lowered_drawn = ctx.actions.declare_file(prefix + "drawn.binpb")
+    lowered_rows = ctx.actions.declare_file(prefix + "lowered_rows.binpb")
     choices = ctx.actions.declare_file(ctx.label.name.removesuffix("_layout") + "_choices.txtpb")
 
     # The directory of the block's own layout's derived source, whose one
@@ -711,12 +734,14 @@ def _stick_actions(ctx, info, pdk, made):
             "--spice=" + ctx.outputs.spice.path,
             "--circuit=" + ctx.outputs.circuit.path,
             "--choices=" + choices.path,
+            "--drawn=" + lowered_drawn.path,
+            "--lowered-rows=" + lowered_rows.path,
         ] + child_cells,
         # Every subcell's cells, so that every subcell's chain runs, as an
         # expanded action runs only where an output that is asked for needs
         # it.
         inputs = [source, declarations, statements, rows, expanded, parts, levels[0].cells] + variant + cells,
-        outputs = [made.gds, made.cells, made.drawing, ctx.outputs.spice, ctx.outputs.circuit, choices],
+        outputs = [made.gds, made.cells, made.drawing, ctx.outputs.spice, ctx.outputs.circuit, choices, lowered_drawn, lowered_rows],
         # With the PATH that genrules have, in which the tools' wrappers
         # find bash.
         use_default_shell_env = True,
@@ -728,7 +753,16 @@ def _stick_actions(ctx, info, pdk, made):
         for made in levels
         for directory in (made.work, made.cells, made.drawings)
     ]
-    return stick, [choices] + [made.choices for made in levels]
+    view_inputs = struct(
+        declarations = declarations,
+        drawn = lowered_drawn,
+        expanded = expanded,
+        lowered_rows = lowered_rows,
+        rows = rows,
+        source = source,
+        statements = statements,
+    )
+    return stick, [choices] + [made.choices for made in levels], view_inputs
 
 def _script_actions(ctx, info, pdk, made):
     """The actions that draw a block's layout from its procedural layout.
@@ -777,9 +811,10 @@ def _script_actions(ctx, info, pdk, made):
         (`_edit_action`); `cells`; and `drawing`, the golden's Drawing.
 
     Returns:
-      The Files of what the host's actions wrote, the plan's and the
+      A pair: the Files of what the host's actions wrote, the plan's and the
       subcells' directories among them, which the layout's `layout_script`
-      output group gives.
+      output group gives; and a struct of the routing IR Files passed to
+      `layout_view`.
     """
     script = info.layout_script
     prefix = ctx.label.name.removesuffix("_layout") + "_layout_script_"
@@ -788,6 +823,8 @@ def _script_actions(ctx, info, pdk, made):
     rows = ctx.actions.declare_file(prefix + "rows.binpb")
     expanded = ctx.actions.declare_file(prefix + "expanded.binpb")
     text = ctx.actions.declare_file(prefix + "outputs.txt")
+    lowered_drawn = ctx.actions.declare_file(prefix + "drawn.binpb")
+    lowered_rows = ctx.actions.declare_file(prefix + "lowered_rows.binpb")
     subcells = ctx.actions.declare_directory(prefix + "subcells")
     parts = ctx.actions.declare_directory(prefix + "parts")
     parameters_text = info.parameters_files[pdk]
@@ -876,23 +913,35 @@ def _script_actions(ctx, info, pdk, made):
             "--drawing=" + made.drawing.path,
             "--spice=" + ctx.outputs.spice.path,
             "--circuit=" + ctx.outputs.circuit.path,
+            "--drawn=" + lowered_drawn.path,
+            "--lowered-rows=" + lowered_rows.path,
         ] + child_cells,
         # The script too, which it reads to place a conflict of the
         # lowering's at its lines, as a diagram's drawing reads the diagram;
         # and every subcell's cells, so that every subcell's chain runs.
         inputs = [declarations, statements, rows, expanded, parts, levels[0].cells] + variant + cells,
-        outputs = [made.gds, made.cells, made.drawing, ctx.outputs.spice, ctx.outputs.circuit],
+        outputs = [made.gds, made.cells, made.drawing, ctx.outputs.spice, ctx.outputs.circuit, lowered_drawn, lowered_rows],
         # With the PATH that genrules have, in which the tools' wrappers
         # find bash.
         use_default_shell_env = True,
         mnemonic = "LedareLayout",
         progress_message = "Drawing the layout of %{label} from its procedural layout",
     )
-    return [declarations, statements, rows, expanded, text, subcells, parts] + [
+    files = [declarations, statements, rows, expanded, text, subcells, parts] + [
         directory
         for made in levels
         for directory in (made.work, made.cells, made.drawings)
     ]
+    view_inputs = struct(
+        declarations = declarations,
+        drawn = lowered_drawn,
+        expanded = expanded,
+        lowered_rows = lowered_rows,
+        rows = rows,
+        source = script.file,
+        statements = statements,
+    )
+    return files, view_inputs
 
 def _block_layout_impl(ctx):
     info = ctx.attr.block[LedareBlockInfo]
@@ -917,8 +966,9 @@ def _block_layout_impl(ctx):
             cells = ctx.actions.declare_file(stem + "_cells.binpb"),
             drawing = ctx.actions.declare_file(stem + "_drawing.binpb"),
         )
-    stick, choices = _stick_actions(ctx, info, pdk, made) if info.diagram else ([], [])
-    script = _script_actions(ctx, info, pdk, made) if info.layout_script else []
+    stick, choices, stick_view = _stick_actions(ctx, info, pdk, made) if info.diagram else ([], [], None)
+    script, script_view = _script_actions(ctx, info, pdk, made) if info.layout_script else ([], None)
+    view = stick_view or script_view
     if info.layout_edit:
         _edit_action(ctx, info, pdk, parameters_file, made, edited)
     _fill(ctx, pdk, drawn)
@@ -945,6 +995,20 @@ def _block_layout_impl(ctx):
             gds = ctx.outputs.gds,
             pdk = pdk,
             spice = ctx.outputs.spice,
+        ),
+        LedareLayoutViewInfo(
+            block = info.block,
+            cells = ctx.outputs.cells,
+            circuit = ctx.outputs.circuit,
+            declarations = view.declarations if view else None,
+            drawn = view.drawn if view else None,
+            expanded = view.expanded if view else None,
+            gds = ctx.outputs.gds,
+            lowered_rows = view.lowered_rows if view else None,
+            pdk = pdk,
+            rows = view.rows if view else None,
+            rows_statements = view.statements if view else None,
+            source = view.source if view else None,
         ),
     ]
 
@@ -1286,5 +1350,104 @@ layout_gds = rule(
         # must pass whenever this GDS is built.
         "validations": attr.label_list(),
         "without_spec": attr.bool(),
+    },
+)
+
+def _layout_view_impl(ctx):
+    view = ctx.attr.layout[LedareLayoutViewInfo]
+    html = ctx.outputs.html
+    summary = ctx.outputs.summary
+    pdk_root = None
+    for f in ctx.files.layer_files:
+        if f.basename == "PDK_ROOT":
+            pdk_root = f.dirname
+            break
+    if pdk_root == None:
+        fail("no PDK_ROOT among %s" % ctx.attr.layer_files.label)
+    title = view.block.rpartition(":")[2] or view.block
+    mask_only = ctx.attr.mask_only or view.expanded == None
+    args = [
+        "--circuit=" + view.circuit.path,
+        "--cells=" + view.cells.path,
+        "--gds=" + view.gds.path,
+        "--pdk-descriptor=" + ctx.file.pdk_descriptor.path,
+        "--pdk-root=" + pdk_root,
+        "--title=" + title,
+        "--pdk=" + view.pdk,
+        "--output=" + html.path,
+    ]
+    inputs = [
+        view.circuit,
+        view.cells,
+        view.gds,
+        ctx.file.pdk_descriptor,
+    ] + ctx.files.layer_files
+    outputs = [html]
+    if summary != None:
+        args.append("--summary=" + summary.path)
+        outputs.append(summary)
+    if mask_only:
+        args.append("--mask-only")
+        mnemonic = "LedareGdsView"
+        progress = "Rendering the Mask GDS view of %{label}"
+    else:
+        args += [
+            "--expanded=" + view.expanded.path,
+            "--rows=" + view.rows.path,
+            "--lowered-rows=" + view.lowered_rows.path,
+            "--drawn=" + view.drawn.path,
+            "--declarations=" + view.declarations.path,
+            "--rows-statements=" + view.rows_statements.path,
+            "--source=" + view.source.path,
+        ]
+        inputs += [
+            view.expanded,
+            view.rows,
+            view.lowered_rows,
+            view.drawn,
+            view.declarations,
+            view.rows_statements,
+            view.source,
+        ]
+        mnemonic = "LedareLayoutView"
+        progress = "Rendering the interactive layout view of %{label}"
+    ctx.actions.run(
+        executable = ctx.attr._layout_view[DefaultInfo].files_to_run,
+        arguments = args,
+        inputs = inputs,
+        outputs = outputs,
+        mnemonic = mnemonic,
+        progress_message = progress,
+    )
+    providers = [
+        DefaultInfo(files = depset([html]), data_runfiles = ctx.runfiles(files = [html])),
+    ]
+    if summary != None:
+        providers.append(OutputGroupInfo(summary = depset([summary])))
+    return providers
+
+# Interactive layout view (`name_<pdk>_view` and `name_<pdk>_gds_view`,
+# docs/proposals/routing_view.md): one self-contained HTML page drawn on
+# Canvas 2D with KLayout layer styles. In full mode (`mask_only = False` on a
+# stick diagram or procedural layout), shows Logical, Proportional, and Mask
+# modes together with statements, devices, nets, and lowering choices (plus an
+# optional plain-text summary in the `summary` output group). With
+# `mask_only = True` (or on a block without routing IR), renders the Mask-only
+# GDS view with KLayout `.lyp` groups, Devices, and Nets. Tagged "manual" by
+# `_layout_targets`.
+layout_view = rule(
+    implementation = _layout_view_impl,
+    attrs = {
+        "html": attr.output(mandatory = True),
+        "layer_files": attr.label(allow_files = True, mandatory = True),
+        "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo, LedareLayoutViewInfo]),
+        "mask_only": attr.bool(default = False),
+        "pdk_descriptor": attr.label(allow_single_file = [".binpb"], mandatory = True),
+        "summary": attr.output(),
+        "_layout_view": attr.label(
+            default = "//ledare/view/layout:layout_view",
+            executable = True,
+            cfg = "exec",
+        ),
     },
 )

@@ -6,7 +6,7 @@ load("@rules_python//python:py_cc_link_params_info.bzl", "PyCcLinkParamsInfo")
 load("@rules_python//python:py_info.bzl", "PyInfo")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//ledare/layout:layout.bzl", "LedareCellsInfo", "LedareDrcInfo", "LedareExtractionInfo", "LedareLayoutInfo", "LedareLvsInfo", "block_layout", "extracted_netlist", "layout_drc", "layout_extraction", "layout_gds", "layout_lvs", "layout_process", "layout_signoff")
+load("//ledare/layout:layout.bzl", "LedareCellsInfo", "LedareDrcInfo", "LedareExtractionInfo", "LedareLayoutInfo", "LedareLvsInfo", "block_layout", "extracted_netlist", "layout_drc", "layout_extraction", "layout_gds", "layout_lvs", "layout_process", "layout_signoff", "layout_view")
 load("//ledare/lint:pdk_names.bzl", "BLOCK_CODE")
 load("//ledare/pdk:answers.bzl", "ANSWERS", "ANSWERS_ATTRS", "answers_action", "answers_inputs")
 load("//ledare/pdk:pdks.bzl", "PDKS", "REPOSITORIES")
@@ -2887,9 +2887,16 @@ def ledare_block(
     * `name_<pdk>_render`: the layout rendered as an image, `name_<pdk>.png`,
       to look at. Tagged "manual": `bazel build` it by name. See "Looking at
       a layout" in docs/writing_a_block.md.
-    * `name_<pdk>_gds_view`: a page that shows the filled GDS,
-      `name_<pdk>_gds_view.html`, to pan and zoom in a browser. Tagged
-      "manual", as the render is.
+    * `name_<pdk>_gds_view`: a Mask-only page that shows the filled GDS,
+      `name_<pdk>_gds_view.html`, with KLayout `.lyp` layer groups plus Devices
+      and Nets highlighting from the block's cells and circuit, to pan and zoom
+      in a browser. Tagged "manual", as the render is.
+    * `name_<pdk>_view`: an interactive layout viewer page,
+      `name_<pdk>_view.html` (with a plain-text summary in its `summary`
+      output group), showing Logical, Proportional, and Mask modes together
+      with statements, nets, devices, and lowering choices on stick-diagram and
+      procedural-layout blocks (falling back to Mask-only with Devices and Nets
+      on blocks without routing IR). Tagged "manual".
     * `name_<pdk>_profile`: a fresh drawing at the built parameters under
       cProfile, including finish checks, a parent's placing the cells that
       its children's layout actions drew, as its own action does. Manual; run it
@@ -4272,30 +4279,28 @@ def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, u
         visibility = private,
     )
 
-    # A page that shows the filled GDS, to pan and zoom in a browser or a
-    # T3 Code reply, in the look of the PDK's KLayout layer properties, the
-    # .lyp that its descriptor names under its root (the PDK_ROOT among its
-    # KLayout files), its pin layers shown and its fill's marks hidden, as
-    # the render shows it (ledare/layout/view). Built only on request, as
+    # A Mask-only page that shows the filled GDS with KLayout layer properties
+    # plus Devices and Nets highlighting from the block's cells and circuit, to
+    # pan and zoom in a browser or a T3 Code reply. Built only on request, as
     # the render is.
     layer_files = "//ledare/pdk:%s_klayout_layer_files" % pdk
-    native.genrule(
+    layout_view(
         name = name + "_gds_view",
-        srcs = [
-            gds,
-            layer_files,
-            "//ledare/pdk:%s_descriptor_binpb" % pdk,
-        ],
-        outs = [name + "_gds_view.html"],
-        cmd = " ".join([
-            "root=; for file in $(execpaths %s); do case $$file in */PDK_ROOT) root=$$(dirname $$file);; esac; done;" % layer_files,
-            "test -n \"$$root\" || { echo 'no PDK_ROOT among %s' >&2; exit 1; };" % layer_files,
-            "$(execpath //ledare/layout/view:gds_view) $(execpath %s)" % gds,
-            "--pdk-descriptor=$(execpath //ledare/pdk:%s_descriptor_binpb)" % pdk,
-            "--pdk-root=$$root",
-            "--output=$@",
-        ]),
-        tools = ["//ledare/layout/view:gds_view"],
+        html = name + "_gds_view.html",
+        layer_files = layer_files,
+        layout = layout,
+        mask_only = True,
+        pdk_descriptor = "//ledare/pdk:%s_descriptor_binpb" % pdk,
+        tags = ["manual"],
+        visibility = private,
+    )
+    layout_view(
+        name = name + "_view",
+        html = name + "_view.html",
+        layer_files = layer_files,
+        layout = layout,
+        pdk_descriptor = "//ledare/pdk:%s_descriptor_binpb" % pdk,
+        summary = name + "_view_summary.txt",
         tags = ["manual"],
         visibility = private,
     )
@@ -6319,7 +6324,7 @@ def _block_checks(
         actions = sorted(signoff_reports.values()) + [
             ":%s_%s_%s" % (name, pdk, target)
             for pdk in processes
-            for target in ["schematic_circuit", "parameters_binary"] + (["render", "gds_view"] if layout else []) + (["bench_render"] if spec else [])
+            for target in ["schematic_circuit", "parameters_binary"] + (["render", "gds_view", "view"] if layout else []) + (["bench_render"] if spec else [])
         ],
     )
 

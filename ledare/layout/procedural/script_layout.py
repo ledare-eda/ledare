@@ -340,6 +340,31 @@ def drawn_on(
     return Drawn(layout, expanded, lowered)
 
 
+def drawn_all_from(
+    script: diagram.Diagram,
+    parameters_text: Path,
+    parameters: Path,
+    circuit: Path,
+    pdk_descriptor: Path,
+    outputs: Outputs,
+    children: ChildCells | None = None,
+    subcells: Sequence[placement_pb2.Subcell] = (),
+    part: part_pb2.Part | None = None,
+) -> Drawn:
+    """As `drawn_from`, returning `Drawn` (the layout, `Expanded`, and
+    `DrawnGraph`) so callers such as `stick_layout draw` can snapshot the
+    lowering's `Drawn` and lowered `Rows` without rerunning the lowering."""
+    message = diagram.message_of(parameters_text.read_text(), str(parameters_text))
+    decoded = diagram.parameters_of(
+        script.descriptors, message, parameters.read_bytes()
+    )
+    pdk = Pdk(pdk_pb2.Pdk.FromString(pdk_descriptor.read_bytes()))
+    package = circuit_pb2.Package.FromString(circuit.read_bytes())
+    layout = Layout(Block.of_package(package), pdk, children, subcells, part=part)
+    subcell = part.name if part is not None else ""
+    return drawn_on(layout, decoded, script, outputs, subcell)
+
+
 def drawn_from(
     script: diagram.Diagram,
     parameters_text: Path,
@@ -365,15 +390,17 @@ def drawn_from(
     subcell's own drawing given its part, `part`, a cut of the block's whole
     circuit (`Layout.part`), and the subcells that it places, `subcells`,
     its things named by its function's name."""
-    message = diagram.message_of(parameters_text.read_text(), str(parameters_text))
-    decoded = diagram.parameters_of(
-        script.descriptors, message, parameters.read_bytes()
-    )
-    pdk = Pdk(pdk_pb2.Pdk.FromString(pdk_descriptor.read_bytes()))
-    package = circuit_pb2.Package.FromString(circuit.read_bytes())
-    layout = Layout(Block.of_package(package), pdk, children, subcells, part=part)
-    subcell = part.name if part is not None else ""
-    return drawn_on(layout, decoded, script, outputs, subcell).layout
+    return drawn_all_from(
+        script,
+        parameters_text,
+        parameters,
+        circuit,
+        pdk_descriptor,
+        outputs,
+        children,
+        subcells,
+        part,
+    ).layout
 
 
 def drawn_with_subcells(

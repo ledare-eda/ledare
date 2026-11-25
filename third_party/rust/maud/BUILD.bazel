@@ -1,0 +1,8 @@
+# The lockfiles of @maud_crates, the crate repository of maud, used by
+# ledare/view (MODULE.bazel), which
+# `CARGO_BAZEL_REPIN=1 CARGO_BAZEL_REPIN_ONLY=maud_crates bazel query @maud_crates//:all`
+# writes.
+exports_files([
+    "Cargo.Bazel.lock",
+    "Cargo.lock",
+])

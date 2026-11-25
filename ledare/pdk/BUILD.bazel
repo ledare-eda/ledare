@@ -326,8 +326,8 @@ py_library(
     ]
 ]
 
-# The same files for a program that isn't Python's, such as the GDS view
-# (ledare/layout/view): the PDK's .lyp, which the descriptor names
+# The same files for a program that isn't Python's, such as the layout view
+# (ledare/view/layout): the PDK's .lyp, which the descriptor names
 # (`klayout_layer_properties`), with the PDK's root's marker.
 [
     filegroup(
