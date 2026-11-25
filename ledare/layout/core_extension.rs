@@ -4198,14 +4198,15 @@ mod _core {
     // The devices' pieces that the layout's action and its checks run, each
     // a crate of devices/ (proposals/layout_in_rust.md, step 3): the circuit
     // as drawn, its cells' dummies added and its turned capacitors swapped
-    // (`dummies`), which dummies.py calls, and the devices that a cell turns
-    // a quarter (`turned`), which turned.py calls. As the pins' checks above,
-    // each takes exactly the types that its Python states, the cells',
-    // circuit's and PDK's messages among them, each only as protobuf's
-    // serializer writes it, but for `turned_by_module`, which reads a
-    // library's names and turned records directly, for the drawing's speed,
-    // as turned.py says; and refuses any other with a TypeError that names
-    // its type, calling nothing of the value that it refuses; names are
+    // (`dummies`), which dummies.py calls, the devices that a cell turns a
+    // quarter (`turned`), which turned.py calls, and the passives' strips and
+    // plates (`passive_shapes`), which passive_shapes.py calls. As the pins'
+    // checks above, each takes exactly the types that its Python states, the
+    // cells', circuit's and PDK's messages among them, each only as
+    // protobuf's serializer writes it, but for `turned_by_module`, which reads
+    // a library's names and turned records directly, for the drawing's
+    // speed, as turned.py says; and refuses any other with a TypeError that
+    // names its type, calling nothing of the value that it refuses; names are
     // valid Unicode text, and lengths ints of 64 bits.
 
     /// circuit_pb2's message class `name`.
@@ -4657,6 +4658,113 @@ mod _core {
         let kwargs = PyDict::new(py);
         kwargs.set_item("body", PyTuple::new(py, body)?)?;
         replace.call((spice,), Some(&kwargs))
+    }
+
+    /// What passive_shapes.py's bindings read of their arguments, in a module
+    /// of their own, so that their names stand apart from other bindings'.
+    mod passive_reading {
+        use super::*;
+
+        /// Pairs of layers' names: a resistor layout's body and head, or a
+        /// capacitor layout's plate and bottom.
+        pub(super) type LayerPairs = Vec<(String, String)>;
+
+        /// The resistor layouts' body and head layers and the capacitor
+        /// layouts' plate and bottom layers of `rules`, exactly a pdk_pb2
+        /// `LayoutRules`, as protobuf's serializer writes it.
+        pub(super) fn layers(rules: &Bound<'_, PyAny>) -> PyResult<(LayerPairs, LayerPairs)> {
+            let rules: pdk_rust_proto::ledare::LayoutRules =
+                message_argument(rules, "ledare.pdk.pdk_pb2", "LayoutRules", "rules")?;
+            let resistors = (rules.resistors.iter())
+                .map(|r| (r.body.clone(), r.head.clone()))
+                .collect();
+            let capacitors = (rules.capacitors.iter())
+                .map(|c| (c.plate.clone(), c.bottom.clone()))
+                .collect();
+            Ok((resistors, capacitors))
+        }
+
+        /// `shapes`, exactly a list or a tuple of exactly `Shape`s, read whole,
+        /// as the passives' shapes read them.
+        pub(super) fn shapes(shapes: &Bound<'_, PyAny>) -> PyResult<Vec<Read>> {
+            if !shapes.is_exact_instance_of::<PyList>() && !shapes.is_exact_instance_of::<PyTuple>()
+            {
+                return Err(PyTypeError::new_err(format!(
+                    "shapes must be a list or a tuple of Shapes, not {}",
+                    type_name(shapes)?
+                )));
+            }
+            exact_shapes(shapes, "shapes")
+        }
+
+        pub(super) fn view(read: &[Read]) -> Vec<::passive_shapes::Shape<'_>> {
+            (read.iter())
+                .map(|r| ::passive_shapes::Shape {
+                    layer: &r.layer,
+                    rect: r.rect,
+                    net: &r.net,
+                })
+                .collect()
+        }
+
+        pub(super) fn borrowed(pairs: &[(String, String)]) -> Vec<(&str, &str)> {
+            (pairs.iter())
+                .map(|(a, b)| (a.as_str(), b.as_str()))
+                .collect()
+        }
+    }
+
+    /// Each strip of `shapes` by the resistor layouts of `rules`, a
+    /// passive_shapes `Strip` each, and each other body, by its index, with
+    /// what is wrong with it (`passive_shapes::strips`).
+    #[pyfunction]
+    #[allow(clippy::type_complexity)]
+    fn passive_strips<'py>(
+        shapes: &Bound<'py, PyAny>,
+        rules: &Bound<'py, PyAny>,
+    ) -> PyResult<(Vec<Bound<'py, PyAny>>, Vec<(usize, String)>)> {
+        let py = shapes.py();
+        let read = passive_reading::shapes(shapes)?;
+        let (resistors, _) = passive_reading::layers(rules)?;
+        let (found, problems) = ::passive_shapes::strips(
+            &passive_reading::view(&read),
+            &passive_reading::borrowed(&resistors),
+        );
+        let class = class_of(py, "ledare.layout.passive_shapes", "Strip")?;
+        let found = (found.into_iter())
+            .map(|s| {
+                class.call1((
+                    s.body,
+                    s.direction.word(),
+                    PyTuple::new(py, s.start)?,
+                    PyTuple::new(py, s.end)?,
+                ))
+            })
+            .collect::<PyResult<Vec<_>>>()?;
+        Ok((found, problems))
+    }
+
+    /// Each MIM capacitor's top plate of `shapes` by the capacitor layouts
+    /// of `rules`, a passive_shapes `Plate` each, and each other top plate,
+    /// by its index, with what is wrong with it (`passive_shapes::plates`).
+    #[pyfunction]
+    #[allow(clippy::type_complexity)]
+    fn passive_plates<'py>(
+        shapes: &Bound<'py, PyAny>,
+        rules: &Bound<'py, PyAny>,
+    ) -> PyResult<(Vec<Bound<'py, PyAny>>, Vec<(usize, String)>)> {
+        let py = shapes.py();
+        let read = passive_reading::shapes(shapes)?;
+        let (_, capacitors) = passive_reading::layers(rules)?;
+        let (found, problems) = ::passive_shapes::plates(
+            &passive_reading::view(&read),
+            &passive_reading::borrowed(&capacitors),
+        );
+        let class = class_of(py, "ledare.layout.passive_shapes", "Plate")?;
+        let found = (found.into_iter())
+            .map(|p| class.call1((p.top, PyTuple::new(py, p.bottoms)?)))
+            .collect::<PyResult<Vec<_>>>()?;
+        Ok((found, problems))
     }
 
     // The helpers that the routing lowering shares with the checks,

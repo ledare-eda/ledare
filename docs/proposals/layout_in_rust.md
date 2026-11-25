@@ -546,7 +546,8 @@ These depend on no other step, start at once, and run beside Part A.
    `FillExclusion`, `written_problem`, `bottom_plates` and `stated_areas` stay
    in fill_exclusion.py, as they read what a block states or the cell; the
    forward-biased junctions' checks, the crate `latchup`; turned passives, the
-   crate `turned` in `devices/`, all of turned.py.
+   crate `turned` in `devices/`, all of turned.py; the passives' shapes, the
+   crate `passive_shapes` in `devices/`.
 
 4. **The relaxed rules,** in `finish/`: G13's widths and end pads, the largest
    single algorithm, which already calls Rust for its joins, end pads and
