@@ -612,7 +612,10 @@ These depend on no other step, start at once, and run beside Part A.
    `intervening_rows`; the techniques' checks, all of techniques.py's: the rows'
    dummies, butted taps and marks, the stated metal (rows kept clear, nets kept
    apart, wires drawn wide), and the same metal, the dummy switches and the
-   guard rings, the crate `techniques` in `finish/`.
+   guard rings, the crate `techniques` in `finish/`; the subcells' flatten, its
+   parts of plain data, the crate `flatten` in the new package `subcells/` (the
+   order, the instances placed again and the dummies' plan), the records' moves
+   staying in subcells.py until the records, step 2's, are Rust's.
 
 4. **The relaxed rules,** in `finish/`: G13's widths and end pads, the largest
    single algorithm, which already calls Rust for its joins, end pads and

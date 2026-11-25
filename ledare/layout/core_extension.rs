@@ -1452,7 +1452,7 @@ mod _core {
     #[pymodule_export]
     use cells::{
         PyCellBase, PyFlat, PyInstance, PyInstances, PyInstancesIterator, PyPins, PyPinsIterator,
-        PyShapes, PyShapesIterator, PyWalk, cells_from_library,
+        PyShapes, PyShapesIterator, PySubcellsFlattening, PyWalk, cells_from_library,
     };
 
     /// cell.py's model, as the extension's types (proposals/layout_in_rust.md,
@@ -3665,6 +3665,428 @@ mod _core {
                     .try_borrow_mut()
                     .map(|mut walk| std::mem::take(&mut walk.walk));
             }
+        }
+
+        /// A str's text as bytes: its UTF-8, a lone surrogate as Python's
+        /// "surrogatepass" writes it, so that two strs are equal where
+        /// their bytes are and order by code point as their bytes do.
+        fn text_bytes(text: &Bound<'_, PyString>) -> PyResult<Vec<u8>> {
+            if let Ok(found) = text.to_str() {
+                return Ok(found.as_bytes().to_vec());
+            }
+            let py = text.py();
+            let encoded = text.call_method1(intern!(py, "encode"), ("utf-8", "surrogatepass"))?;
+            Ok(encoded.cast::<pyo3::types::PyBytes>()?.as_bytes().to_vec())
+        }
+
+        /// The flatten of a cell's subcells (subcells.py's `flatten`), its
+        /// parts on the extension's lists, the crate `flatten`'s: the
+        /// subcells that the cell places, in their names' order, each
+        /// occurrence its place (`slots`, by the instance's identity); each
+        /// moved into the cell, its shapes and the instances that it places;
+        /// the plan of its dummies; and the subcells' instances removed, an
+        /// occurrence each move, once all are moved (`pending`, by the
+        /// instance's identity, how many). The records, cell.py's
+        /// dataclasses, subcells.py moves itself, until they are Rust's.
+        #[pyclass(name = "SubcellsFlattening", module = "ledare.layout.cell")]
+        pub(super) struct PySubcellsFlattening {
+            cell: Py<PyCellBase>,
+            placed: Placed,
+            slots: ::flatten::Slots<usize>,
+            names: ::flatten::Names<Vec<u8>>,
+            dummies: Option<::flatten::Dummies<Vec<u8>>>,
+            pending: std::collections::HashMap<usize, usize>,
+        }
+
+        #[pymethods]
+        impl PySubcellsFlattening {
+            /// The flatten of `cell`, exactly a `Cell`: its instances read,
+            /// each's name and whether its cell is a subcell (`Cell.subcell`,
+            /// exactly a bool), as the Python's `sorted` read them.
+            #[new]
+            fn new(cell: CellObject, py: Python<'_>) -> PyResult<Self> {
+                let cell = a_cell(cell, py, "cell")?
+                    .into_bound(py)
+                    .cast_into::<PyCellBase>()?;
+                let held = cell.borrow().placed(py);
+                let mut names = Vec::with_capacity(held.len());
+                let mut subcells = Vec::new();
+                for instance in held {
+                    let (name, placed) = {
+                        let read = instance.bind(py).borrow();
+                        (
+                            read.name.clone_ref(py),
+                            PyInstance::uncleared(&read.cell, py)?,
+                        )
+                    };
+                    let name = text_bytes(name.bind(py))?;
+                    let flag = placed.bind(py).getattr(intern!(py, "subcell"))?;
+                    let Ok(flag) = flag.cast_exact::<PyBool>() else {
+                        return Err(PyTypeError::new_err(format!(
+                            "a Cell's subcell must be a bool, not {}",
+                            type_name(&flag)?
+                        )));
+                    };
+                    if flag.is_true() {
+                        subcells.push((name.clone(), instance));
+                    }
+                    names.push(name);
+                }
+                let keys: Vec<&[u8]> = subcells.iter().map(|(name, _)| name.as_slice()).collect();
+                let order = ::flatten::order(&keys);
+                let mut subcells: Vec<Option<Py<PyInstance>>> = subcells
+                    .into_iter()
+                    .map(|(_, instance)| Some(instance))
+                    .collect();
+                let placed: Vec<Py<PyInstance>> = order
+                    .into_iter()
+                    .filter_map(|at| subcells[at].take())
+                    .collect();
+                let slots = ::flatten::Slots::new(placed.iter().map(|p| p.as_ptr() as usize));
+                Ok(PySubcellsFlattening {
+                    cell: cell.unbind(),
+                    placed: Placed {
+                        items: placed,
+                        read: std::sync::atomic::AtomicUsize::new(0),
+                    },
+                    slots,
+                    names: ::flatten::Names::new(names),
+                    dummies: None,
+                    pending: std::collections::HashMap::new(),
+                })
+            }
+
+            /// The subcells' instances, in the order of their names.
+            #[getter]
+            fn placed(&self, py: Python<'_>) -> Vec<Py<PyInstance>> {
+                self.placed
+                    .iter()
+                    .map(|instance| instance.clone_ref(py))
+                    .collect()
+            }
+
+            /// How many reads of the subcells' instances `placed` and
+            /// `move` have made: each instance once by `placed`, and once by
+            /// its `move`, which finds it by its place, which a test holds,
+            /// where a reading of the instances before it read them all.
+            #[getter]
+            fn instances_read(&self) -> usize {
+                self.placed.read.load(std::sync::atomic::Ordering::Relaxed)
+            }
+
+            /// The plan of the dummies begun: `taken`, exactly a set of
+            /// strs, the names that a new dummy may not take, and `keys`,
+            /// exactly a list of bytes, the cell's dummies' keys
+            /// (subcells.py's `_key`), in their order.
+            fn plan_dummies(
+                slf: &Bound<'_, Self>,
+                taken: &Bound<'_, PyAny>,
+                keys: &Bound<'_, PyAny>,
+            ) -> PyResult<()> {
+                let taken = names_taken(taken)?;
+                let keys = dummy_keys(keys)?;
+                slf.borrow_mut().dummies = Some(::flatten::Dummies::new(keys, taken));
+                Ok(())
+            }
+
+            /// Where each of a subcell's dummies goes, of `keys`, exactly a
+            /// list of bytes, their keys (subcells.py's `_key`), in their
+            /// order: the place among the cell's dummies of the one that it
+            /// joins, or the number of the new one that it is, "dummy" and
+            /// the number.
+            fn place_dummies(
+                slf: &Bound<'_, Self>,
+                keys: &Bound<'_, PyAny>,
+            ) -> PyResult<Vec<(Option<usize>, Option<u64>)>> {
+                let keys = dummy_keys(keys)?;
+                let mut flattening = slf.borrow_mut();
+                let Some(dummies) = flattening.dummies.as_mut() else {
+                    return Err(PyValueError::new_err("the dummies' plan isn't begun"));
+                };
+                Ok(keys
+                    .into_iter()
+                    .map(|key| match dummies.place(key) {
+                        ::flatten::Dummy::Joined(at) => (Some(at), None),
+                        ::flatten::Dummy::New(number) => (None, Some(number)),
+                    })
+                    .collect())
+            }
+
+            /// The subcell placed as `instance`, an occurrence of `placed`
+            /// that isn't moved yet, the first, found by its place, moved
+            /// into the cell, as subcells.py's `_moved` moved it, in its
+            /// order and words: its instance removed, an occurrence, by
+            /// `done`, or at once where the subcell holds the cell's own
+            /// list of instances, which it then reads without it, as the
+            /// Python's `list.remove` left it; its name freed;
+            /// each of its shapes where its placement puts it, of the scope
+            /// of its drawing's path (`within`) but where the drawing is a
+            /// block that the subcell places, which stands at its own path
+            /// in the cell; then each instance that it places placed again,
+            /// as `Cell.place` places one, its name refused where the cell
+            /// has one (by its hash, not by reading the instances), its
+            /// transform composed with the subcell's first, as the Python's
+            /// assignment made it before it placed.
+            #[pyo3(name = "move")]
+            fn moved(slf: &Bound<'_, Self>, instance: &Bound<'_, PyAny>) -> PyResult<()> {
+                let py = slf.py();
+                let at = instance.as_ptr() as usize;
+                let (cell, known) = {
+                    let mut flattening = slf.borrow_mut();
+                    let slot = flattening.slots.take(&at);
+                    let known = slot
+                        .and_then(|slot| flattening.placed.get(slot))
+                        .is_some_and(|placed| placed.as_ptr() as usize == at);
+                    (flattening.cell.clone_ref(py), known)
+                };
+                if !known {
+                    return Err(PyValueError::new_err(
+                        "instance must be a subcell's of placed that isn't moved",
+                    ));
+                }
+                let cell = cell.into_bound(py);
+                let instance = instance.cast::<PyInstance>()?;
+                let (path, t, sub) = {
+                    let read = instance.borrow();
+                    (
+                        read.name.clone_ref(py),
+                        read.transform.get().transform,
+                        PyInstance::uncleared(&read.cell, py)?,
+                    )
+                };
+                let sub = sub.into_bound(py).cast_into::<PyCellBase>()?;
+                let instances = cell.borrow().instances.clone_ref(py);
+                *slf.borrow_mut().pending.entry(at).or_insert(0) += 1;
+                if sub.borrow().instances.as_ptr() == instances.as_ptr() {
+                    // The subcell reads the cell's own list: every instance
+                    // that the flatten has taken removed first, this one
+                    // among them, as each subcell's `list.remove` had.
+                    let mut pending = std::mem::take(&mut slf.borrow_mut().pending);
+                    remove_pending(instances.bind(py), &mut pending);
+                }
+                let path_bytes = text_bytes(path.bind(py))?;
+                slf.borrow_mut().names.remove(&path_bytes);
+                let (shapes, children) = {
+                    let read = sub.borrow();
+                    (read.drawn(py), read.placed(py))
+                };
+                let mut blocks = std::collections::HashSet::new();
+                let mut placing = Vec::with_capacity(children.len());
+                for child in children {
+                    let (name, placed, transform) = {
+                        let read = child.bind(py).borrow();
+                        (
+                            read.name.clone_ref(py),
+                            PyInstance::uncleared(&read.cell, py)?,
+                            read.transform.get().transform,
+                        )
+                    };
+                    blocks.insert(text_bytes(name.bind(py))?);
+                    placing.push((name, placed, transform));
+                }
+                let mut moved = Vec::with_capacity(shapes.len());
+                for shape in shapes {
+                    let own = shape.get();
+                    let rect = t
+                        .checked_rect(&own.rect.get().rect)
+                        .ok_or_else(past_64_bits)?;
+                    let scope_bytes = text_bytes(own.scope.bind(py))?;
+                    let scope = if blocks.contains(::flatten::head(&scope_bytes)) {
+                        own.scope.clone_ref(py)
+                    } else if scope_bytes.is_empty() {
+                        path.clone_ref(py)
+                    } else {
+                        path.bind(py)
+                            .add("/")?
+                            .add(own.scope.bind(py))?
+                            .cast_into::<PyString>()?
+                            .unbind()
+                    };
+                    moved.push(Py::new(
+                        py,
+                        PyShape {
+                            layer: own.layer.clone_ref(py),
+                            rect: Py::new(py, PyRect::value(py, rect)?)?,
+                            net: own.net.clone_ref(py),
+                            source: own.source,
+                            relaxed_strip: own.relaxed_strip,
+                            scope,
+                        },
+                    )?);
+                }
+                let held = cell.borrow().shapes.clone_ref(py);
+                held.bind(py).borrow_mut().items.extend(moved);
+                for (name, placed, transform) in placing {
+                    // `cell.place(...).transform = child.transform.then(t)`:
+                    // the transform first, then the placing.
+                    let composed = transform.checked_then(&t).ok_or_else(past_64_bits)?;
+                    PyCellBase::check_open(&cell)?;
+                    let placed = a_cell(CellObject(placed), py, "cell")?;
+                    let (frozen, placed_name) = {
+                        let read = placed.bind(py).cast::<PyCellBase>()?.borrow();
+                        (read.frozen, read.name.clone_ref(py))
+                    };
+                    if !frozen {
+                        return Err(cell_error(
+                            py,
+                            intern!(py, "{} must be finished before it is placed"),
+                            (placed_name,),
+                        ));
+                    }
+                    let name_bytes = text_bytes(name.bind(py))?;
+                    if !slf.borrow_mut().names.place(name_bytes) {
+                        let own = cell.borrow().name.clone_ref(py);
+                        return Err(cell_error(
+                            py,
+                            intern!(py, "{} already has an instance {}"),
+                            (own, name),
+                        ));
+                    }
+                    let instance = Py::new(
+                        py,
+                        PyInstance {
+                            name,
+                            transform: Py::new(py, PyTransform::from(composed))?,
+                            cell: Some(placed),
+                            parent: Some(cell.clone().into_any().unbind()),
+                        },
+                    )?;
+                    let instances = cell.borrow().instances.clone_ref(py);
+                    instances.bind(py).borrow_mut().items.push(instance);
+                }
+                Ok(())
+            }
+
+            /// The moved subcells' instances that aren't removed yet removed
+            /// from the cell (`remove_pending`).
+            fn done(slf: &Bound<'_, Self>) -> PyResult<()> {
+                let py = slf.py();
+                let (cell, mut pending) = {
+                    let mut flattening = slf.borrow_mut();
+                    (
+                        flattening.cell.clone_ref(py),
+                        std::mem::take(&mut flattening.pending),
+                    )
+                };
+                let instances = cell.bind(py).borrow().instances.clone_ref(py);
+                remove_pending(instances.bind(py), &mut pending);
+                Ok(())
+            }
+
+            fn __traverse__(&self, visit: PyVisit<'_>) -> Result<(), PyTraverseError> {
+                visit.call(&self.cell)?;
+                for instance in &self.placed.items {
+                    visit.call(instance)?;
+                }
+                Ok(())
+            }
+
+            /// The collector's clearing of a cycle: the cell and the
+            /// instances let go of once the flattening is no longer
+            /// borrowed.
+            fn __clear__(slf: &Bound<'_, Self>) {
+                let _cleared = slf
+                    .try_borrow_mut()
+                    .map(|mut flattening| std::mem::take(&mut flattening.placed.items));
+            }
+        }
+
+        /// The names that a new dummy may not take, exactly a set or a
+        /// frozenset of strs, each as its text's bytes (`text_bytes`).
+        fn names_taken(taken: &Bound<'_, PyAny>) -> PyResult<std::collections::HashSet<Vec<u8>>> {
+            const TAKEN: &str = "taken must be a set of strs";
+            if !taken.is_exact_instance_of::<pyo3::types::PySet>()
+                && !taken.is_exact_instance_of::<pyo3::types::PyFrozenSet>()
+            {
+                return Err(PyTypeError::new_err(format!(
+                    "{TAKEN}, not {}",
+                    type_name(taken)?
+                )));
+            }
+            let mut found = std::collections::HashSet::new();
+            for name in taken.try_iter()? {
+                let name = name?;
+                let Ok(name) = name.cast_exact::<PyString>() else {
+                    return Err(PyTypeError::new_err(format!(
+                        "{TAKEN}, not one holding a {}",
+                        type_name(&name)?
+                    )));
+                };
+                found.insert(text_bytes(name)?);
+            }
+            Ok(found)
+        }
+
+        /// The dummies' keys, `keys`, exactly a list of bytes, each as it is.
+        fn dummy_keys(keys: &Bound<'_, PyAny>) -> PyResult<Vec<Vec<u8>>> {
+            let Ok(keys) = keys.cast_exact::<PyList>() else {
+                return Err(PyTypeError::new_err(format!(
+                    "keys must be a list of bytes, not {}",
+                    type_name(keys)?
+                )));
+            };
+            let mut found = Vec::with_capacity(keys.len());
+            for key in keys.iter() {
+                let Ok(key) = key.cast_exact::<pyo3::types::PyBytes>() else {
+                    return Err(PyTypeError::new_err(format!(
+                        "keys must be a list of bytes, not one holding a {}",
+                        type_name(&key)?
+                    )));
+                };
+                found.push(key.as_bytes().to_vec());
+            }
+            Ok(found)
+        }
+
+        /// The subcells' instances in the order of their moving, which
+        /// `move` reads by its place, each read counted (`read`), so that a
+        /// test sees that finding one reads no other.
+        struct Placed {
+            items: Vec<Py<PyInstance>>,
+            read: std::sync::atomic::AtomicUsize,
+        }
+
+        impl Placed {
+            /// The instance at `at`, read.
+            fn get(&self, at: usize) -> Option<&Py<PyInstance>> {
+                self.read.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                self.items.get(at)
+            }
+
+            /// The instances, each read as it is given.
+            fn iter(&self) -> impl Iterator<Item = &Py<PyInstance>> {
+                self.items.iter().inspect(|_| {
+                    self.read.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                })
+            }
+        }
+
+        /// Of each instance that `pending` counts, by its identity, as many
+        /// occurrences removed from `instances` as it counts, the first, in
+        /// one reading of the list, the rest in their order, as each
+        /// subcell's `list.remove` left them; the instances let go of once
+        /// the list is no longer borrowed.
+        fn remove_pending(
+            instances: &Bound<'_, PyInstances>,
+            pending: &mut std::collections::HashMap<usize, usize>,
+        ) {
+            if pending.values().all(|&count| count == 0) {
+                return;
+            }
+            let held = std::mem::take(&mut instances.borrow_mut().items);
+            let mut kept = Vec::with_capacity(held.len());
+            let mut removed = Vec::new();
+            for instance in held {
+                match pending.get_mut(&(instance.as_ptr() as usize)) {
+                    Some(count) if *count > 0 => {
+                        *count -= 1;
+                        removed.push(instance);
+                    }
+                    _ => kept.push(instance),
+                }
+            }
+            let _stood_in = std::mem::replace(&mut instances.borrow_mut().items, kept);
+            drop(removed);
         }
 
         #[pymethods]

@@ -1076,6 +1076,7 @@ pyo3_module(
         "//ledare/layout/model:cell_flat_rust",
         "//ledare/layout/model:cell_library_rust",
         "//ledare/layout/rows:placed_rust",
+        "//ledare/layout/subcells:flatten_rust",
         "//ledare/layout/taps:taps_rust",
         "//ledare/pdk:figures_rust",
         "//ledare/pdk:pdk_rust_proto",
