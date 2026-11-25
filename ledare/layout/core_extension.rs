@@ -1451,8 +1451,8 @@ mod _core {
 
     #[pymodule_export]
     use cells::{
-        PyCellBase, PyInstance, PyInstances, PyInstancesIterator, PyPins, PyPinsIterator, PyShapes,
-        PyShapesIterator, cells_from_library,
+        PyCellBase, PyFlat, PyInstance, PyInstances, PyInstancesIterator, PyPins, PyPinsIterator,
+        PyShapes, PyShapesIterator, PyWalk, cells_from_library,
     };
 
     /// cell.py's model, as the extension's types (proposals/layout_in_rust.md,
@@ -3241,6 +3241,387 @@ mod _core {
             }
         }
 
+        /// A cell's object's address, which tells it apart while it is held.
+        fn at(cell: &Bound<'_, PyCellBase>) -> usize {
+            cell.as_ptr() as usize
+        }
+
+        /// A walk of Python's cells (`cell_flat::Tree`), of a kind of
+        /// path: how its path is made of the path of the cell placing it
+        /// and the instance's name, of Python's strs, each as the Python
+        /// made it.
+        trait Joining:
+            cell_flat::Tree<
+                Cell = Py<PyCellBase>,
+                Shapes = Py<PyShapes>,
+                Instances = Py<PyInstances>,
+            >
+        {
+            fn joined(
+                py: Python<'_>,
+                path: &Self::Path,
+                name: Py<PyString>,
+            ) -> PyResult<Self::Path>;
+            fn traverse(path: &Self::Path, visit: &PyVisit<'_>) -> Result<(), PyTraverseError>;
+        }
+
+        /// A walk of shapes (`Cell.flat`), whose frames each hold the name
+        /// of the instance that placed its cell, None at the top: a shape's
+        /// path, which the Python made from the bottom up, `f"{name}/{path}"
+        /// if path else name` at each level, is made of them when its frame
+        /// gives its first shape (`PyFlat::path_of`), so that a frame that
+        /// gives none makes none.
+        enum ShapePaths {}
+
+        impl cell_flat::Tree for ShapePaths {
+            type Cell = Py<PyCellBase>;
+            type Path = Option<Py<PyString>>;
+            type Shapes = Py<PyShapes>;
+            type Instances = Py<PyInstances>;
+        }
+
+        impl Joining for ShapePaths {
+            fn joined(
+                _py: Python<'_>,
+                _path: &Option<Py<PyString>>,
+                name: Py<PyString>,
+            ) -> PyResult<Option<Py<PyString>>> {
+                Ok(Some(name))
+            }
+
+            fn traverse(
+                path: &Option<Py<PyString>>,
+                visit: &PyVisit<'_>,
+            ) -> Result<(), PyTraverseError> {
+                if let Some(name) = path {
+                    visit.call(name)?;
+                }
+                Ok(())
+            }
+        }
+
+        /// A walk of cells (`Cell.walk`), whose cell's path the Python made
+        /// from the top down, `f"{path}/{name}" if path else name`.
+        enum CellPaths {}
+
+        impl cell_flat::Tree for CellPaths {
+            type Cell = Py<PyCellBase>;
+            type Path = Py<PyString>;
+            type Shapes = Py<PyShapes>;
+            type Instances = Py<PyInstances>;
+        }
+
+        impl Joining for CellPaths {
+            fn joined(
+                py: Python<'_>,
+                path: &Py<PyString>,
+                name: Py<PyString>,
+            ) -> PyResult<Py<PyString>> {
+                if path.bind(py).is_empty()? {
+                    return Ok(name);
+                }
+                Ok(path
+                    .bind(py)
+                    .add("/")?
+                    .add(name.bind(py))?
+                    .cast_into::<PyString>()?
+                    .unbind())
+            }
+
+            fn traverse(path: &Py<PyString>, visit: &PyVisit<'_>) -> Result<(), PyTraverseError> {
+                visit.call(path)
+            }
+        }
+
+        /// How a walk reads Python's cells (`cell_flat::Reader`): each list
+        /// as the cell holds it when the walk takes it, each item as the
+        /// list stands, under short borrows, and the paths made after.
+        struct Reading<'py>(Python<'py>);
+
+        impl<J: Joining> cell_flat::Reader<J> for Reading<'_> {
+            type Shape = Py<PyShape>;
+            type Name = Py<PyString>;
+            type Error = PyErr;
+
+            fn key(&self, cell: &Py<PyCellBase>) -> usize {
+                cell.as_ptr() as usize
+            }
+
+            fn shapes(&mut self, cell: &Py<PyCellBase>) -> PyResult<Py<PyShapes>> {
+                Ok(cell.bind(self.0).borrow().shapes.clone_ref(self.0))
+            }
+
+            fn shape(&mut self, shapes: &Py<PyShapes>, at: usize) -> Option<Py<PyShape>> {
+                PyShapes::at(shapes.bind(self.0), at)
+            }
+
+            fn instances(&mut self, cell: &Py<PyCellBase>) -> PyResult<Py<PyInstances>> {
+                Ok(cell.bind(self.0).borrow().instances.clone_ref(self.0))
+            }
+
+            fn instance(
+                &mut self,
+                instances: &Py<PyInstances>,
+                at: usize,
+            ) -> PyResult<Option<(Py<PyString>, Py<PyCellBase>, geometry::Transform)>> {
+                let py = self.0;
+                let Some(instance) = PyInstances::at(instances.bind(py), at) else {
+                    return Ok(None);
+                };
+                let (name, cell, transform) = {
+                    let instance = instance.bind(py).borrow();
+                    (
+                        instance.name.clone_ref(py),
+                        PyInstance::uncleared(&instance.cell, py)?,
+                        instance.transform.get().transform,
+                    )
+                };
+                let cell = cell.into_bound(py).cast_into::<PyCellBase>()?.unbind();
+                Ok(Some((name, cell, transform)))
+            }
+
+            fn path(&mut self, path: &J::Path, name: Py<PyString>) -> PyResult<J::Path> {
+                J::joined(self.0, path, name)
+            }
+        }
+
+        /// A walk's stop as Python's error: cells that place each other
+        /// the RecursionError that the Python's recursion raised.
+        fn stopped(stop: cell_flat::Stop<PyErr>) -> PyErr {
+            match stop {
+                cell_flat::Stop::Raised(error) => error,
+                cell_flat::Stop::Cycle => {
+                    pyo3::exceptions::PyRecursionError::new_err("maximum recursion depth exceeded")
+                }
+                cell_flat::Stop::Unturned(unturned) => PyValueError::new_err(unturned.to_string()),
+            }
+        }
+
+        /// The objects that a walk holds, for the collector.
+        fn traverse_walk<J: Joining>(
+            walk: &cell_flat::Walk<J>,
+            visit: &PyVisit<'_>,
+        ) -> Result<(), PyTraverseError> {
+            for frame in walk.held() {
+                visit.call(&frame.cell)?;
+                J::traverse(&frame.path, visit)?;
+                if let Some(shapes) = &frame.shapes {
+                    visit.call(shapes)?;
+                }
+                if let Some(instances) = &frame.instances {
+                    visit.call(instances)?;
+                }
+            }
+            Ok(())
+        }
+
+        /// A walk of a cell's shapes (`CellBase.flat`): an iterator, as the
+        /// Python's generator was, each shape given as it is reached.
+        #[pyclass(name = "Flat", module = "ledare.layout.cell")]
+        pub(super) struct PyFlat {
+            walk: cell_flat::Walk<ShapePaths>,
+            /// The path of the frame that gave the last shape, by the
+            /// frame's serial: a frame gives its shapes one after another,
+            /// so that the walk holds one path, however deep.
+            held: Option<(u64, Py<PyString>)>,
+            /// Whether a step is running, which a call of `next` from
+            /// within it, a finalizer's or another thread's, finds, as it
+            /// found a generator's.
+            running: bool,
+        }
+
+        #[pymethods]
+        impl PyFlat {
+            fn __iter__(slf: PyRef<'_, Self>) -> PyRef<'_, Self> {
+                slf
+            }
+
+            /// The next shape and its path, StopIteration once there is
+            /// none, and after the walk has raised, as after a generator's.
+            /// The walk is taken out of the iterator while it reads, so
+            /// that no borrow of it is held while Python allocates.
+            fn __next__(slf: &Bound<'_, Self>) -> PyResult<(Py<PyString>, Py<PyShape>)> {
+                let py = slf.py();
+                let (mut walk, mut held) = {
+                    let mut flat = slf.borrow_mut();
+                    if flat.running {
+                        return Err(already_executing());
+                    }
+                    flat.running = true;
+                    (std::mem::take(&mut flat.walk), flat.held.take())
+                };
+                let found = match walk.next_shape(&mut Reading(py)) {
+                    Ok(Some((shape, at))) => Self::placed(py, &mut walk, &mut held, shape, at),
+                    Ok(None) => Err(pyo3::exceptions::PyStopIteration::new_err(())),
+                    Err(stop) => Err(stopped(stop)),
+                };
+                if found.is_err() {
+                    held = None;
+                }
+                // The empty walk that stood in, dropped once the iterator
+                // is no longer borrowed.
+                let _stood_in = {
+                    let mut flat = slf.borrow_mut();
+                    flat.running = false;
+                    (
+                        std::mem::replace(&mut flat.walk, walk),
+                        std::mem::replace(&mut flat.held, held),
+                    )
+                };
+                found
+            }
+
+            fn __traverse__(&self, visit: PyVisit<'_>) -> Result<(), PyTraverseError> {
+                traverse_walk(&self.walk, &visit)?;
+                if let Some((_, path)) = &self.held {
+                    visit.call(path)?;
+                }
+                Ok(())
+            }
+
+            /// The collector's clearing of a cycle: the walk ended, its
+            /// objects dropped once the iterator is no longer borrowed.
+            fn __clear__(slf: &Bound<'_, Self>) {
+                let _cleared = slf
+                    .try_borrow_mut()
+                    .map(|mut flat| (std::mem::take(&mut flat.walk), flat.held.take()));
+            }
+        }
+
+        impl PyFlat {
+            /// `shape`, of the cell of the walk's frame `at`, with its
+            /// path: the top cell's own as it is, any other placed once;
+            /// one that passes 64 bits ends the walk (OverflowError).
+            fn placed(
+                py: Python<'_>,
+                walk: &mut cell_flat::Walk<ShapePaths>,
+                held: &mut Option<(u64, Py<PyString>)>,
+                shape: Py<PyShape>,
+                at: usize,
+            ) -> PyResult<(Py<PyString>, Py<PyShape>)> {
+                if at == 0 {
+                    return Ok((intern!(py, "").clone().unbind(), shape));
+                }
+                let serial = walk.frames()[at].serial();
+                let path = match held {
+                    Some((of, path)) if *of == serial => path.clone_ref(py),
+                    _ => {
+                        let path = Self::path_of(py, &walk.frames()[1..=at])?;
+                        // The path held before, dropped after the walk is
+                        // put back.
+                        let _before = held.replace((serial, path.clone_ref(py)));
+                        path
+                    }
+                };
+                let frame = &walk.frames()[at];
+                let own = shape.get();
+                let Some(rect) = frame.placed.rect(&own.rect.get().rect) else {
+                    let _ended = walk.end();
+                    return Err(past_64_bits());
+                };
+                let placed = PyShape {
+                    layer: own.layer.clone_ref(py),
+                    rect: Py::new(py, PyRect::value(py, rect)?)?,
+                    net: own.net.clone_ref(py),
+                    source: own.source,
+                    relaxed_strip: own.relaxed_strip,
+                    scope: own.scope.clone_ref(py),
+                };
+                Ok((path, Py::new(py, placed)?))
+            }
+
+            /// The path of the shapes of the last of `frames`, the frames
+            /// below the top down to it, each its instance's name: those
+            /// names, up to the last that isn't "", joined by "/", as the
+            /// Python's join from the bottom up left out the names of ""
+            /// below every other.
+            fn path_of(
+                py: Python<'_>,
+                frames: &[cell_flat::Entered<ShapePaths>],
+            ) -> PyResult<Py<PyString>> {
+                let mut names = Vec::with_capacity(frames.len());
+                for frame in frames {
+                    if let Some(name) = &frame.path {
+                        names.push(name.bind(py).clone());
+                    }
+                }
+                let mut last = names.len();
+                while last > 0 && names[last - 1].is_empty()? {
+                    last -= 1;
+                }
+                if last == 0 {
+                    return Ok(intern!(py, "").clone().unbind());
+                }
+                let joined = intern!(py, "/")
+                    .call_method1(intern!(py, "join"), (PyList::new(py, &names[..last])?,))?;
+                Ok(joined.cast_into::<PyString>()?.unbind())
+            }
+        }
+
+        /// The error of a step of a walk asked for from within a step of
+        /// its own, as a generator's.
+        fn already_executing() -> PyErr {
+            PyValueError::new_err("generator already executing")
+        }
+
+        /// A walk of a cell's cells (`CellBase.walk`): an iterator, as the
+        /// Python's generator was, each cell given as it is reached.
+        #[pyclass(name = "Walk", module = "ledare.layout.cell")]
+        pub(super) struct PyWalk {
+            walk: cell_flat::Walk<CellPaths>,
+            /// Whether a step is running, as `Flat`'s.
+            running: bool,
+        }
+
+        #[pymethods]
+        impl PyWalk {
+            fn __iter__(slf: PyRef<'_, Self>) -> PyRef<'_, Self> {
+                slf
+            }
+
+            /// The next cell and its path, StopIteration once there is
+            /// none, and after the walk has raised, as after a generator's.
+            fn __next__(slf: &Bound<'_, Self>) -> PyResult<(Py<PyString>, CellObject)> {
+                let py = slf.py();
+                let mut walk = {
+                    let mut walking = slf.borrow_mut();
+                    if walking.running {
+                        return Err(already_executing());
+                    }
+                    walking.running = true;
+                    std::mem::take(&mut walking.walk)
+                };
+                let found = match walk.next_cell(&mut Reading(py)) {
+                    Ok(Some(at)) => {
+                        let frame = &walk.frames()[at];
+                        Ok((
+                            frame.path.clone_ref(py),
+                            CellObject(frame.cell.clone_ref(py).into_any()),
+                        ))
+                    }
+                    Ok(None) => Err(pyo3::exceptions::PyStopIteration::new_err(())),
+                    Err(stop) => Err(stopped(stop)),
+                };
+                let _stood_in = {
+                    let mut walking = slf.borrow_mut();
+                    walking.running = false;
+                    std::mem::replace(&mut walking.walk, walk)
+                };
+                found
+            }
+
+            fn __traverse__(&self, visit: PyVisit<'_>) -> Result<(), PyTraverseError> {
+                traverse_walk(&self.walk, &visit)
+            }
+
+            /// The collector's clearing of a cycle, as `Flat`'s.
+            fn __clear__(slf: &Bound<'_, Self>) {
+                let _cleared = slf
+                    .try_borrow_mut()
+                    .map(|mut walk| std::mem::take(&mut walk.walk));
+            }
+        }
+
         #[pymethods]
         impl PyCellBase {
             #[new]
@@ -3472,6 +3853,36 @@ mod _core {
             #[getter]
             fn bbox(slf: &Bound<'_, Self>) -> PyResult<PyRect> {
                 PyRect::value(slf.py(), Self::bounds(slf)?)
+            }
+
+            /// Every shape in the cell and the cells below it, where it is
+            /// in this cell, with the path of instances it is in ("" for
+            /// the cell's own shapes, "X1/X3" for a shape two levels down),
+            /// depth first, in the order they were drawn and placed.
+            /// External cells' shapes aren't known. The cell's own shapes
+            /// are themselves; each below is placed once, by its
+            /// instances' transforms composed (`cell_flat::Placed`), and
+            /// refused where the Python's move of it, level by level,
+            /// passed 64 bits (OverflowError).
+            fn flat(slf: &Bound<'_, Self>) -> PyFlat {
+                PyFlat {
+                    walk: cell_flat::Walk::new(slf.clone().unbind(), None, at(slf)),
+                    held: None,
+                    running: false,
+                }
+            }
+
+            /// This cell, at `path`, and the cells placed in it, at every
+            /// level, each with its path, as `flat` names it ("X1/X3" two
+            /// levels down), depth first, in the order they were placed.
+            /// `path` is exactly a str, or of a subclass its characters.
+            #[pyo3(signature = (path: "str" = Given::ABSENT))]
+            fn walk(slf: &Bound<'_, Self>, path: Given<Bound<'_, PyString>>) -> PyResult<PyWalk> {
+                let path = super::or_empty(slf.py(), path)?;
+                Ok(PyWalk {
+                    walk: cell_flat::Walk::new(slf.clone().unbind(), path, at(slf)),
+                    running: false,
+                })
             }
 
             fn __deepcopy__<'py>(

@@ -120,22 +120,40 @@ protobuf skips would have to be held to protobuf's); refusing a message that
 doesn't encode back to its bytes, as `exact_message` refuses the dummies' and
 the turned devices' (the Python never refused one, and a library parsed from a
 newer schema's bytes keeps unknown fields); the records parsed again from their
-bytes (a second parse refuses or recurses where the caller's had not). Then a
-cell as GDS (step 2): the crate `cell_gds`, beside `gds/`, which knows nothing
-of Ledare's cells, writes the file of a cell's `Library` message
-(`Cell.library`), which gds.py gives it through `_core`, as gdstk wrote it, to
-the byte, but the union of a net's shapes on a layer where G13 added a relaxed
-strip, which the crate `outlines` makes ("A union of rectangles is written as a
-polygon of each region, ..."); gds.py keeps what gdstk alone does, and gives it
-to the crate as GDS that gdstk wrote: the cells drawn elsewhere, read and
-written again as gdstk holds them (no block has one). Then what `finish` runs
-(step 3), each check a crate of the package `finish/`, which only the
-directories below it in the proposal's order, the package's root and tests may
-depend on (its `users`), and which depends on none of them
-(`dependencies_test`), and its Python a call through the extension that takes
-exactly the types that the Python states, refusing any other with a TypeError
-that names its type, never a reading of it that the Python's would not have
-been, and that asks what the Python asked of a caller's own value, a
+bytes (a second parse refuses or recurses where the caller's had not). Then its
+flattening: `Cell.flat` and `Cell.walk` are the extension's iterators, on the
+crate `cell_flat`'s walk, which keeps a stack of its own and reads each list
+when the Python's loop read it; a level's transform is composed once, in 128
+bits, from geometry's linear part of a transform, with the box of its cell's
+coordinates that hold 64 bits at every level up its path, so that a shape is
+placed once, however deep, and refused exactly where the Python's move of it,
+level by level, passed 64 bits. A frame holds its instance's name alone, and a
+shape's path is made when its frame gives its first shape, one path held at a
+time, so that a walk's paths are its output's, however deep; the frame that the
+walk left last is held until the frame below reads its next instance, as the
+Python's loop held the instance that it had walked; and a step asked for from
+within a step is the ValueError of a generator already executing. An instance's
+name and transform are read as the walk enters it, where the Python read them
+again for each shape below it; cells that place each other raise when the walk
+meets one again, where the Python's recursion went on to the interpreter's
+depth. *Rejected:* the Python's generators over the Rust's lists (each shape
+passed up through a generator for each level and moved at each); a list made
+whole at the call (the generator's laziness lost: the items before an error, and
+a list's changes as the walk goes). Then a cell as GDS (step 2): the crate
+`cell_gds`, beside `gds/`, which knows nothing of Ledare's cells, writes the
+file of a cell's `Library` message (`Cell.library`), which gds.py gives it
+through `_core`, as gdstk wrote it, to the byte, but the union of a net's shapes
+on a layer where G13 added a relaxed strip, which the crate `outlines` makes ("A
+union of rectangles is written as a polygon of each region, ..."); gds.py keeps
+what gdstk alone does, and gives it to the crate as GDS that gdstk wrote: the
+cells drawn elsewhere, read and written again as gdstk holds them (no block has
+one). Then what `finish` runs (step 3), each check a crate of the package
+`finish/`, which only the directories below it in the proposal's order, the
+package's root and tests may depend on (its `users`), and which depends on none
+of them (`dependencies_test`), and its Python a call through the extension that
+takes exactly the types that the Python states, refusing any other with a
+TypeError that names its type, never a reading of it that the Python's would not
+have been, and that asks what the Python asked of a caller's own value, a
 collection's `in` or a callable's truth and call, by those operations, in the
 Python's order: first the pins' (`pinning`), then the connection checks (the
 crate `connectivity`, `check`, `well_nets` and `floating`), whose short names

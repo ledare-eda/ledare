@@ -11,9 +11,10 @@ import pickle
 import random
 import sys
 import threading
+import tracemalloc
 import unittest
 import weakref
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from typing import Any, cast
 from unittest import mock
 
@@ -1005,6 +1006,70 @@ class ListTest(unittest.TestCase):
             _ = a.bbox
 
 
+def _reference_flat(cell: Cell) -> Iterator[tuple[str, Shape]]:
+    """cell.py's `flat`, as its Python walked: a generator for each level,
+    each shape moved at each level by `Shape.transformed`."""
+    for shape in cell.shapes:
+        yield "", shape
+    for instance in cell.instances:
+        for path, shape in _reference_flat(instance.cell):
+            yield (
+                f"{instance.name}/{path}" if path else instance.name,
+                shape.transformed(instance.transform),
+            )
+
+
+def _reference_walk(cell: Cell, path: str = "") -> Iterator[tuple[str, Cell]]:
+    """cell.py's `walk`, as its Python walked."""
+    yield path, cell
+    for instance in cell.instances:
+        yield from _reference_walk(
+            instance.cell, f"{path}/{instance.name}" if path else instance.name
+        )
+
+
+def _outcomes(items: Iterator[object], limit: int = 10_000) -> list[object]:
+    """What an iterator gives, item by item, up to `limit` items: each item,
+    or the type and words of what it raised, after which it is asked once
+    more, as a generator then gives nothing."""
+    found: list[object] = []
+    for _ in range(limit):
+        try:
+            found.append(next(items))
+        except StopIteration:
+            found.append("stop")
+            return found
+        except Exception as error:  # noqa: BLE001
+            found.append((type(error).__name__, str(error)))
+            found.append(_outcome_of(lambda: next(items)))
+            return found
+    return found
+
+
+def _chain(
+    depth: int,
+    transform: Callable[[int], Transform] | None = None,
+    name: str = "X",
+    shapes: bool = True,
+) -> Cell:
+    """`depth` cells, each placing the one below it as `name`, moved by
+    `transform` of its level, if given; each of one shape, or, unless
+    `shapes`, the bottom alone."""
+    cell = Cell("c0")
+    cell.add("m1", Rect(0, 0, 1, 1), "n")
+    cell.freeze()
+    for level in range(1, depth):
+        parent = Cell(f"c{level}")
+        if shapes:
+            parent.add("m1", Rect(0, 0, 1, 1), "n")
+        instance = parent.place(name, cell)
+        if transform is not None:
+            instance.transform = transform(level)
+        parent.freeze()
+        cell = parent
+    return cell
+
+
 class FlatTest(unittest.TestCase):
     def test_shapes_with_their_paths_two_levels_down(self) -> None:
         top, mid, leaf = _hierarchy()
@@ -1053,6 +1118,283 @@ class FlatTest(unittest.TestCase):
             "X1", Cell.from_gds("ext", b"gds", [Pin("p", "m1", Rect(0, 0, 1, 1))])
         )
         self.assertEqual([path for path, _ in top.flat()], [""])
+
+    def test_random_hierarchies_are_flat_as_the_python_walked_them(self) -> None:
+        rng = random.Random(1210)
+        for case in range(60):
+            with self.subTest(case=case):
+                leaves = [_random_cell(rng, f"leaf{i}", []) for i in range(3)]
+                middle = _random_cell(rng, "middle", [leaves[1], leaves[0], leaves[1]])
+                top = _random_cell(rng, "top", [leaves[0], middle, leaves[2], middle])
+                found = list(top.flat())
+                self.assertEqual(found, list(_reference_flat(top)))
+                # The top's own shapes are themselves, as the Python gave them.
+                own = len(top.shapes)
+                for (_, shape), drawn in zip(found[:own], top.shapes, strict=True):
+                    self.assertIs(shape, drawn)
+                self.assertEqual(
+                    [(path, id(cell)) for path, cell in top.walk()],
+                    [(path, id(cell)) for path, cell in _reference_walk(top)],
+                )
+                self.assertEqual(
+                    [(path, id(cell)) for path, cell in top.walk("P")],
+                    [(path, id(cell)) for path, cell in _reference_walk(top, "P")],
+                )
+
+    def test_names_of_nothing_are_left_out_as_the_python_left_them_out(self) -> None:
+        # Empty instances' names at the bottom, in the middle and at the top:
+        # the Python's flat joined from the bottom up and its walk from the
+        # top down, and so leave different ones out.
+        for names in (["", "b"], ["a", ""], ["a", "", "b"], ["", ""], ["", "", "c"]):
+            with self.subTest(names=names):
+                cell = Cell("c0")
+                cell.add("m1", Rect(0, 0, 1, 1), "n")
+                cell.freeze()
+                for level, name in enumerate(reversed(names), start=1):
+                    parent = Cell(f"c{level}")
+                    parent.add("m1", Rect(0, 0, 1, 1), "n")
+                    parent.place(name, cell)
+                    parent.freeze()
+                    cell = parent
+                self.assertEqual(list(cell.flat()), list(_reference_flat(cell)))
+                self.assertEqual(
+                    [path for path, _ in cell.walk()],
+                    [path for path, _ in _reference_walk(cell)],
+                )
+
+    def test_a_shape_past_64_bits_on_its_way_up_is_refused_where_it_was(self) -> None:
+        # The bottom cell's first shape fits at every level; its second
+        # passes 64 bits in the cell between, though the top would hold it:
+        # the walk gives the first, then raises the Python's OverflowError,
+        # then gives nothing, its third shape never met.
+        bottom = Cell("bottom")
+        bottom.add("m1", Rect(0, 0, 1, 1), "n")
+        bottom.add("m1", Rect(0, 0, 20, 1), "n")
+        bottom.add("m1", Rect(-20, 0, 1, 1), "n")
+        bottom.freeze()
+        middle = Cell("middle")
+        middle.place("X", bottom).transform = Transform(2**63 - 11, 0)
+        middle.freeze()
+        top = Cell("top")
+        top.place("Y", middle).transform = Transform(-(2**63 - 11), 0)
+        top.freeze()
+        found = _outcomes(top.flat())
+        self.assertEqual(found, _outcomes(_reference_flat(top)))
+        self.assertEqual(cast(tuple[str, str], found[1])[0], "OverflowError")
+
+    def test_cells_that_place_each_other_are_a_recursion_error(self) -> None:
+        a, b = Cell("a"), Cell("b")
+        a.add("m1", Rect(0, 0, 1, 1), "n")
+        a.freeze()
+        b.freeze()
+        a.instances.append(Instance("X", b, a))
+        b.instances.append(Instance("Y", a, b))
+        # The walk meets `a` again on its own path where the Python's
+        # recursion went on to the interpreter's depth: the items before it
+        # are the Python's first ones.
+        for walked, reference in (
+            (a.flat(), _reference_flat(a)),
+            (a.walk(), _reference_walk(a)),
+        ):
+            found = _outcomes(walked)
+            self.assertEqual(
+                found[-2:],
+                [
+                    ("RecursionError", "maximum recursion depth exceeded"),
+                    ("StopIteration", ""),
+                ],
+            )
+            given = found[:-2]
+            self.assertTrue(given)
+            self.assertEqual(given, [next(reference) for _ in given])
+
+    def test_a_list_is_read_as_it_stands_when_the_walk_reaches_it(self) -> None:
+        # A shape added to the list that the walk reads is met, as the
+        # Python's loop over it met it; one added to a list that it is done
+        # with isn't.
+        leaf = Cell("leaf")
+        leaf.add("m1", Rect(0, 0, 1, 1), "n")
+        leaf.freeze()
+        top = Cell("top")
+        top.add("m1", Rect(5, 0, 6, 1), "n")
+        top.place("X", leaf)
+        walks = [top.flat(), _reference_flat(top)]
+        firsts = [next(walk) for walk in walks]
+        top.add("m1", Rect(7, 0, 8, 1), "n")
+        seconds = [next(walk) for walk in walks]
+        thirds = [next(walk) for walk in walks]
+        top.add("m1", Rect(9, 0, 10, 1), "n")
+        self.assertEqual(firsts[0], firsts[1])
+        self.assertEqual(seconds[0], seconds[1])
+        self.assertEqual(seconds[0][1].rect, Rect(7, 0, 8, 1))
+        self.assertEqual(thirds[0], thirds[1])
+        self.assertEqual([list(walk) for walk in walks], [[], []])
+
+    def test_a_wide_and_a_deep_hierarchy_are_walked_within_a_small_stack(self) -> None:
+        # 20,000 instances of one cell, and a chain 3,000 deep, past the
+        # Python's own depth, walked by a thread of a 128 KiB stack. The
+        # count test of their reads is the crate's (`cell_flat`).
+        leaf = Cell("leaf")
+        leaf.add("m1", Rect(0, 0, 1, 1), "n")
+        leaf.freeze()
+        wide = Cell("wide")
+        for at in range(20_000):
+            wide.place(f"X{at}", leaf).move(at, 0)
+        wide.freeze()
+        deep = _chain(3_000, lambda level: Transform(1, 0, 90, level % 2 == 0))
+        found: list[object] = []
+
+        def walk() -> None:
+            try:
+                found.append(
+                    (list(wide.flat()), len(list(deep.flat())), len(list(deep.walk())))
+                )
+            except BaseException as error:  # noqa: BLE001
+                found.append(error)
+
+        size = threading.stack_size(128 * 1024)
+        try:
+            thread = threading.Thread(target=walk)
+            thread.start()
+            thread.join()
+        finally:
+            threading.stack_size(size)
+        ((flat, deep_shapes, deep_cells),) = cast(list[tuple[Any, int, int]], found)
+        self.assertEqual(flat, list(_reference_flat(wide)))
+        self.assertEqual((deep_shapes, deep_cells), (3_000, 3_000))
+        # The chain's first 300 levels, within the Python's own depth.
+        shallow = _chain(300, lambda level: Transform(1, 0, 90, level % 2 == 0))
+        self.assertEqual(list(shallow.flat()), list(_reference_flat(shallow)))
+
+    def test_a_walks_path_is_a_str(self) -> None:
+        top, _, _ = _hierarchy()
+        with self.assertRaises(TypeError):
+            top.walk(cast(Any, None))
+
+        class Text(str):
+            pass
+
+        ((path, cell), *_) = top.walk(Text("P"))
+        self.assertIs(type(path), str)
+        self.assertEqual((path, cell), ("P", top))
+
+    def test_a_deep_chain_holds_one_path_at_a_time(self) -> None:
+        # Chains 10,000 deep, one shape at the bottom, of names "" and of
+        # "X": the walk makes the bottom's path alone, when it gives its
+        # shape, where it made and kept every level's whole path, 50 MB of
+        # them at this depth; the paths' strs are Python's, which
+        # tracemalloc counts.
+        for name, path in (("", ""), ("X", "/".join(["X"] * 9_999))):
+            with self.subTest(name=name):
+                deep = _chain(10_000, name=name, shapes=False)
+                tracemalloc.start()
+                try:
+                    found = list(deep.flat())
+                    peak = tracemalloc.get_traced_memory()[1]
+                finally:
+                    tracemalloc.stop()
+                self.assertEqual([p for p, _ in found], [path])
+                self.assertLess(peak, 1_000_000)
+
+    def test_a_walk_holds_the_cell_that_it_left_until_it_reads_the_next(self) -> None:
+        # A's instance removed while the walk is within A, and A's cell let
+        # go of by all but the walk, its finalizer adding C to the top's
+        # instances: as the Python's loop held A until it read the next
+        # instance, which the list no longer had, C isn't walked; and the
+        # finalizer, run within a step, finds the walk running, as it found
+        # a generator.
+        for walking in ("flat", "walk", "reference flat", "reference walk"):
+            with self.subTest(walking=walking):
+                top = Cell("top")
+                top.add("m1", Rect(0, 0, 1, 1), "n")
+                a, b, c = Cell("a"), Cell("b"), Cell("c")
+                for cell in (a, b, c):
+                    cell.add("m1", Rect(0, 0, 1, 1), "n")
+                    cell.freeze()
+                top.place("A", a)
+                top.place("B", b)
+                walk = {
+                    "flat": lambda: top.flat(),
+                    "walk": lambda: top.walk(),
+                    "reference flat": lambda: _reference_flat(top),
+                    "reference walk": lambda: _reference_walk(top),
+                }[walking]()
+                seen: list[object] = []
+
+                def finalized() -> None:
+                    top.instances.append(Instance("C", c, top))
+                    seen.append(_outcome_of(lambda: next(walk)))
+
+                weakref.finalize(a, finalized)
+                names = [next(walk)[0], next(walk)[0]]
+                self.assertEqual(names, ["", "A"])
+                del top.instances[0]
+                del a
+                names += [path for path, _ in walk]
+                self.assertEqual(names, ["", "A"])
+                # The Python's generator, its frame let go of as it
+                # returned, is the reference for the walk's order alone.
+                self.assertEqual(len(seen), 1)
+                if not walking.startswith("reference"):
+                    self.assertEqual(
+                        seen, [("ValueError", "generator already executing")]
+                    )
+
+    def test_seeded_hierarchies_of_odd_names_and_far_offsets_are_the_pythons(
+        self,
+    ) -> None:
+        # 300 seeded hierarchies of three levels, instances named "", "a/b"
+        # and alike, of every turn and mirror, moved by offsets at the ends
+        # of 64 bits: `flat` and `walk` give the old generators' items, in
+        # their order, and raise where they raised.
+        edges = [0, 1, -7, 2**40, -(2**40), 2**62, -(2**62), 2**63 - 1, -(2**63)]
+        rng = random.Random(1215)
+        overflows = 0
+        for case in range(300):
+            with self.subTest(case=case):
+                cells: list[Cell] = []
+                for level in range(3):
+                    cell = Cell(f"c{level}")
+                    for _ in range(rng.randrange(3)):
+                        x0, y0 = rng.choice(edges[:7]), rng.choice(edges[:7])
+                        cell.add("m1", Rect(x0, y0, x0 + 5, y0 + 5), "n")
+                    names = rng.sample(
+                        ["", "a/b", "X", "é", "a", "/"], rng.randrange(3)
+                    )
+                    for name in names if cells else []:
+                        cell.place(name, rng.choice(cells)).transform = Transform(
+                            rng.choice(edges),
+                            rng.choice(edges),
+                            rng.choice([0, 90, 180, 270]),
+                            rng.random() < 0.5,
+                        )
+                    cell.freeze()
+                    cells.append(cell)
+                top = cells[-1]
+                found = _outcomes(top.flat())
+                self.assertEqual(found, _outcomes(_reference_flat(top)))
+                overflows += any(
+                    isinstance(item, tuple) and item[0] == "OverflowError"
+                    for item in found
+                )
+                self.assertEqual(
+                    [(p, id(c)) for p, c in top.walk()],
+                    [(p, id(c)) for p, c in _reference_walk(top)],
+                )
+        self.assertGreater(overflows, 30)
+
+    def test_an_iterator_in_a_cycle_is_collected(self) -> None:
+        _, mid, _ = _hierarchy()
+        top = Cell("top")
+        top.add("m1", Rect(0, 0, 1, 1), "n")
+        top.place("X", mid)
+        cast(Any, top).walking = (top.flat(), top.walk())
+        next(cast(Any, top).walking[0])
+        next(cast(Any, top).walking[1])
+        held = weakref.ref(top)
+        del top
+        gc.collect()
+        self.assertIsNone(held())
 
 
 class ProtoTest(unittest.TestCase):

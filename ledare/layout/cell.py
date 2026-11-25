@@ -8,7 +8,7 @@ and the dummy transistors that its shapes draw beyond its module's devices
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal, Self
 
@@ -436,30 +436,6 @@ class Cell(CellBase):
     def opened(self) -> set[str]:
         """The layers that the block leaves open (`open_layers`)."""
         return {layer for stated in self.open_layers for layer in stated.layers}
-
-    def flat(self) -> Iterator[tuple[str, Shape]]:
-        """Every shape in the cell and the cells below it, where it is in
-        this cell, with the path of instances it is in ("" for the cell's
-        own shapes, "X1/X3" for a shape two levels down). External cells'
-        shapes aren't known."""
-        for shape in self.shapes:
-            yield "", shape
-        for instance in self.instances:
-            for path, shape in instance.cell.flat():
-                yield (
-                    f"{instance.name}/{path}" if path else instance.name,
-                    shape.transformed(instance.transform),
-                )
-
-    def walk(self, path: str = "") -> Iterator[tuple[str, Cell]]:
-        """This cell, at `path`, and the cells placed in it, at every level,
-        each with its path, as `flat` names it ("X1/X3" two levels down),
-        depth first, in the order they were placed."""
-        yield path, self
-        for instance in self.instances:
-            yield from instance.cell.walk(
-                f"{path}/{instance.name}" if path else instance.name
-            )
 
     def proto(self) -> cell_pb2.Cell:
         """The cell as data, without the cells it places: its drawing written

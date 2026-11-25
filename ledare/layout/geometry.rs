@@ -150,6 +150,17 @@ impl Transform {
         })
     }
 
+    /// Where the transform's linear part, its mirror then its turn, puts
+    /// the unit vectors (1, 0) and (0, 1), as `wide_point` turns a point:
+    /// what composes transforms exactly in 128 bits; `Unturned` of a
+    /// rotation of none of the four, which `checked` refuses.
+    pub fn unit_images(&self) -> Result<[(i128, i128); 2], Unturned> {
+        if !matches!(self.rotation, 0 | 90 | 180 | 270) {
+            return Err(Unturned(i64::from(self.rotation)));
+        }
+        Ok([self.linear(1, 0), self.linear(0, 1)])
+    }
+
     /// The linear part of a point of 64 bits, or of a unit vector, which
     /// 128 bits always hold (`checked_linear`).
     fn linear(&self, x: i128, y: i128) -> (i128, i128) {
