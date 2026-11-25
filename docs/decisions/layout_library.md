@@ -264,40 +264,52 @@ crate `relaxed_caps`), on the rounds' mirror groups, whose spaces' check reads a
 placed shape by its place and the object that it is, which Python's `id` named;
 with that, the relaxed rules are Rust, and relaxed_rules.py's Python keeps its
 API, its records and words, the canonical order of what is drawn (`_shape_key`,
-`_in_order`) and the wrappers. Then, as the model holds: `Layout`'s spacing (the
-clearances), which calls the core through the extension until it moves. The
-routing's lowering moved otherwise, once proposals/done/lowering.md's step 11
-had made it a pure function of a request message
-(proposals/done/lowering_in_rust.md): whole, as a program that reads a request
-and writes its result, which is the way that Ledare lowers; its Rust was written
-beside the Python, held to it by a comparison of every model and result over
-every request that the blocks and Ledare's tests make, and switched to once they
-agreed, in three MRs (proposals/done/lowering_in_rust.md, Decided 02): the
-helpers that it shares with Python's other callers first, the statements'
-checks, `fingers`, `cut_connections`, `margins`, `cornered` and `straight_runs`,
-each a crate of its own, which those callers call through `_core` and the
-program links; then the callers to the program; then the Python's deletion. Its
-entry is one function of a few coarse requests, with one caller, and its modules
-pass internal values (constraints, footprints) among themselves, which a
-boundary between ported and unported stages would have converted across the
-extension, each stage a change to `_core` and a run of the suite; beside the
-Python, its duplication lasted the port alone, and the comparison held the whole
-function on every request, not a sample of a shared piece's inputs. Python's
-other value types cross the extension as they are, their data is in both
-languages, and a method of theirs is in both only as "A value type's data may be
-in both languages, ..." allows; geometry's algorithms over many rectangles
-(`regions`, `union_area`, `encloses`, ...) move with the first piece that reads
-them. Python retains block APIs, GDS writing and external-tool orchestration;
-the extension includes type stubs for its public types. *Rejected:* porting only
-the rows' placement, with the rules and geometry it shares written again in Rust
-(two implementations of shared rules, which tests of a sample of inputs don't
-hold together); the core ported beside Python and switched whole at the end, the
-lowering aside (each piece would be in both languages for the whole port); the
-lowering in stages behind the extension (above); a subprocess for each geometry
-call (repeats setup on a fine-grained API); moving before the model stabilizes
-(requires porting it twice); staying in Python for good (enumeration and a
-solver need the speed, and Rust's types show what Python's don't, such as which
-stage changes data that other stages read).
+`_in_order`) and the wrappers. Then `Layout`'s own state, in `draw/` (the crate
+`draw_state`, `_core.DrawState`), which `Layout` holds, first the statements
+stated, in their order, each once, as layout.py's list and its `in` kept them.
+Each is the object that Python stated, which reading it back gives, as the
+state's check reads statements by identity too, filed under a key of its values
+where each is an exact str, int or bool or a tuple of them. A statement is
+compared, by `is` then `==`, with the stated that Python's `in` compared, short
+of those of another key, which no `==` could find equal; a keyed one's search
+ends at the first of its key. No Python code runs under the state's lock, and a
+transaction's copy copies the statements deeply, as `deepcopy` copied the list.
+A statement that Rust made is made anew of the crate `statements`' `Written`, an
+object of its class whose fields are set without running its code.
+`Layout._stated` reads them, and its assignment, a list kept whole, sets them.
+Then, as the model holds: `Layout`'s spacing (the clearances), which calls the
+core through the extension until it moves. The routing's lowering moved
+otherwise, once proposals/done/lowering.md's step 11 had made it a pure function
+of a request message (proposals/done/lowering_in_rust.md): whole, as a program
+that reads a request and writes its result, which is the way that Ledare lowers;
+its Rust was written beside the Python, held to it by a comparison of every
+model and result over every request that the blocks and Ledare's tests make, and
+switched to once they agreed, in three MRs (proposals/done/lowering_in_rust.md,
+Decided 02): the helpers that it shares with Python's other callers first, the
+statements' checks, `fingers`, `cut_connections`, `margins`, `cornered` and
+`straight_runs`, each a crate of its own, which those callers call through
+`_core` and the program links; then the callers to the program; then the
+Python's deletion. Its entry is one function of a few coarse requests, with one
+caller, and its modules pass internal values (constraints, footprints) among
+themselves, which a boundary between ported and unported stages would have
+converted across the extension, each stage a change to `_core` and a run of the
+suite; beside the Python, its duplication lasted the port alone, and the
+comparison held the whole function on every request, not a sample of a shared
+piece's inputs. Python's other value types cross the extension as they are,
+their data is in both languages, and a method of theirs is in both only as "A
+value type's data may be in both languages, ..." allows; geometry's algorithms
+over many rectangles (`regions`, `union_area`, `encloses`, ...) move with the
+first piece that reads them. Python retains block APIs, GDS writing and
+external-tool orchestration; the extension includes type stubs for its public
+types. *Rejected:* porting only the rows' placement, with the rules and geometry
+it shares written again in Rust (two implementations of shared rules, which
+tests of a sample of inputs don't hold together); the core ported beside Python
+and switched whole at the end, the lowering aside (each piece would be in both
+languages for the whole port); the lowering in stages behind the extension
+(above); a subprocess for each geometry call (repeats setup on a fine-grained
+API); moving before the model stabilizes (requires porting it twice); staying in
+Python for good (enumeration and a solver need the speed, and Rust's types show
+what Python's don't, such as which stage changes data that other stages read).
 
 **A ported piece's Python holds its Rust value and keeps its API: the Rust value
 holds what the PDK's descriptor decides, a layout's own option goes with each

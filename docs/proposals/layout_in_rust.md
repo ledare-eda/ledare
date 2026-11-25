@@ -636,8 +636,13 @@ These depend on no other step, start at once, and run beside Part A.
    the transaction and the snapshot, `apply`, and `finish`'s order of checks, as
    a Rust value that Python's `Layout` holds. Python's tests then test it. The
    binding is a scaffold (Decided 6), so it gives Python no more than the tests
-   call. MRs: the state and `state`; the snapshot, `apply` and the transaction;
-   `finish`.
+   call. MRs: the state and `state`, in two, the statements (1a) and the rest of
+   the state (1b); the snapshot, `apply` and the transaction; `finish`. 1a is
+   done: the crate `draw_state` in `draw/`, whose `Statements` holds the
+   statements stated, in their order, each once, as the objects that Python
+   stated with keys of their values, and gives each search what Python's `in`
+   compared; `_core.DrawState`, which `Layout` holds, and `Layout._stated` a
+   property over it.
 
 6. **The drawing program,** in `draw/`: a Rust binary that does what
    `stick_layout draw` does, for a diagram and for a script, a block and a

@@ -14481,6 +14481,356 @@ mod _core {
         }
     }
 
+    /// `Layout`'s own state (the crate `draw_state`;
+    /// proposals/layout_in_rust.md, step 5), which Python's `Layout` holds:
+    /// the statements stated, in their order, each once as Python's list
+    /// and its `in` kept them, each the object stated with its key. Its
+    /// state is behind a lock that no Python code runs under: a statement's
+    /// `==`, a finalizer and a copy run with it let go of, so that they may
+    /// read or change the state, and it is sendable, as `Layout` is. A
+    /// scaffold (Decided 6): it gives Python no more than `Layout` and its
+    /// tests call. Each statement given is exactly of one of statements.py's
+    /// classes, which are final, the whole of a call's checked before any is
+    /// read further, a TypeError otherwise.
+    #[pyclass(frozen, name = "DrawState", module = "ledare.layout._core")]
+    struct DrawState {
+        statements: std::sync::Mutex<::draw_state::Statements<Py<PyAny>>>,
+    }
+
+    impl DrawState {
+        /// The state, locked for what calls no Python code.
+        fn locked(&self) -> std::sync::MutexGuard<'_, ::draw_state::Statements<Py<PyAny>>> {
+            self.statements
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+        }
+    }
+
+    #[pymethods]
+    impl DrawState {
+        #[new]
+        fn new() -> Self {
+            DrawState {
+                statements: std::sync::Mutex::new(::draw_state::Statements::default()),
+            }
+        }
+
+        /// The statements stated, in their order, each the object stated.
+        fn stated<'py>(&self, py: Python<'py>) -> Vec<Bound<'py, PyAny>> {
+            let state = self.locked();
+            state
+                .records()
+                .iter()
+                .map(|record| record.object.bind(py).clone())
+                .collect()
+        }
+
+        /// States each of `statements`, a list or a tuple, in its order,
+        /// where no statement stated is it or equals it, as `if statement
+        /// not in stated: stated.append(statement)` did: each compared by
+        /// `is`, then `==`, with the stated that Python's `in` compared, one
+        /// at a time, the state read again before each, as `in` read the
+        /// list as it stood (`draw_state::Statements::next`), and of a key,
+        /// ending at the first stated of it, which is equal. What a
+        /// comparison states is read by the steps after it, and a statement
+        /// is appended under the lock that found the end, so that it is
+        /// appended where Python's list would have taken it. What a
+        /// comparison raises raises, leaving those stated before.
+        fn add(&self, statements: &Bound<'_, PyAny>) -> PyResult<()> {
+            let py = statements.py();
+            let given = listed(statements, "statements")?;
+            let records = draw_state_reading::records(&given)?;
+            for record in records {
+                let statement = record.object.clone_ref(py).into_bound(py);
+                let mut from = 0;
+                let mut record = Some(record);
+                loop {
+                    let stated = {
+                        let mut state = self.locked();
+                        match state.next(record.as_ref().and_then(|r| r.key.as_ref()), from) {
+                            ::draw_state::Next::Compare(place) => {
+                                from = place + 1;
+                                state.records()[place].object.clone_ref(py)
+                            }
+                            ::draw_state::Next::Equal(_) => break,
+                            ::draw_state::Next::End => {
+                                if let Some(record) = record.take() {
+                                    state.push(record);
+                                }
+                                break;
+                            }
+                        }
+                    };
+                    let stated = stated.into_bound(py);
+                    if stated.is(&statement) || stated.eq(&statement)? {
+                        break;
+                    }
+                }
+            }
+            Ok(())
+        }
+
+        /// `statements`, a list or a tuple, as those stated, in its order,
+        /// each as given, as a list assigned whole keeps them, once or more;
+        /// those stated before dropped with the state let go of.
+        fn set(&self, statements: &Bound<'_, PyAny>) -> PyResult<()> {
+            let given = listed(statements, "statements")?;
+            let records = draw_state_reading::records(&given)?;
+            let removed = {
+                let mut state = self.locked();
+                let removed = state.clear();
+                for record in records {
+                    state.push(record);
+                }
+                removed
+            };
+            drop(removed);
+            Ok(())
+        }
+
+        /// How many statements are stated.
+        fn count(&self) -> usize {
+            self.locked().len()
+        }
+
+        /// The statements stated before the `count`th, as a call whose
+        /// statements failed leaves them (`Layout.state`), those after it
+        /// dropped with the state let go of.
+        fn truncate(&self, count: usize) {
+            let removed = self.locked().truncate(count);
+            drop(removed);
+        }
+
+        /// Every field, as `layout_state.state` reads a layout's: the
+        /// statements stated.
+        fn fields<'py>(&self, py: Python<'py>) -> Vec<Bound<'py, PyAny>> {
+            self.stated(py)
+        }
+
+        /// A copy, as `Layout._fork` copies the layout: each statement
+        /// copied deeply with `memo`, as Python's `deepcopy` copied the
+        /// list's, in its order. The copy is in `memo` before any statement
+        /// is copied, as `deepcopy` holds a list before its items, so that a
+        /// statement that reaches the state again reaches the copy; and each
+        /// copy keeps its statement's key, as a copy of an exact str, int,
+        /// bool or tuple of them is the value itself, so that no copy's
+        /// field is read while a cycle may leave it half made.
+        fn __deepcopy__<'py>(
+            slf: &Bound<'py, Self>,
+            memo: &Bound<'py, PyAny>,
+        ) -> PyResult<Bound<'py, DrawState>> {
+            let py = slf.py();
+            let copy = Bound::new(py, DrawState::new())?;
+            memo.set_item(slf.as_ptr() as usize, &copy)?;
+            let deepcopy = py.import("copy")?.getattr("deepcopy")?;
+            let held: Vec<(Py<PyAny>, Option<::draw_state::StatementKey>)> = slf
+                .get()
+                .locked()
+                .records()
+                .iter()
+                .map(|record| (record.object.clone_ref(py), record.key.clone()))
+                .collect();
+            let mut copies = Vec::with_capacity(held.len());
+            for (object, key) in held {
+                let object = deepcopy.call1((object, memo))?;
+                draw_state_reading::exact(&object)?;
+                copies.push(::draw_state::Record {
+                    object: object.unbind(),
+                    key,
+                });
+            }
+            let mut state = copy.get().locked();
+            for record in copies {
+                state.push(record);
+            }
+            drop(state);
+            Ok(copy)
+        }
+
+        /// The statements' objects, for the collector to find cycles
+        /// through them; none where the state is locked, which the
+        /// collector must not wait for.
+        fn __traverse__(&self, visit: pyo3::PyVisit<'_>) -> Result<(), pyo3::PyTraverseError> {
+            let state = match self.statements.try_lock() {
+                Ok(state) => state,
+                Err(std::sync::TryLockError::Poisoned(poisoned)) => poisoned.into_inner(),
+                Err(std::sync::TryLockError::WouldBlock) => return Ok(()),
+            };
+            for record in state.records() {
+                visit.call(&record.object)?;
+            }
+            Ok(())
+        }
+
+        /// Every statement dropped, as the collector breaks a cycle, with
+        /// the state let go of.
+        fn __clear__(&self) {
+            let removed = self.locked().clear();
+            drop(removed);
+        }
+
+        /// `statement` made anew of its typed record (`statements::Stated`,
+        /// its own check's), as a statement that Rust made is read back:
+        /// each field of the crate's values, a tuple where it holds many.
+        /// For the tests of the conversion.
+        #[staticmethod]
+        fn remade<'py>(statement: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+            draw_state_reading::exact(statement)?;
+            draw_state_reading::made(statement.py(), &typed(statement)?)
+        }
+    }
+
+    /// The readers of `DrawState`: a statement as the state holds it, and a
+    /// typed record made a statement.
+    mod draw_state_reading {
+        use super::*;
+        use ::draw_state::{Key, Record, StatementKey};
+
+        /// How deep in tuples a value has a key: deeper, it has none, so that
+        /// a value of any depth is read in no deeper a recursion, and
+        /// compared, as Python's `in` compared it, by its `==`.
+        /// `Layout.state` takes values two deep (`held_plain`).
+        const KEYED_DEPTH: usize = 4;
+
+        /// The kind of `statement`, exactly of one of statements.py's
+        /// classes, a TypeError naming its type otherwise.
+        pub(super) fn exact(statement: &Bound<'_, PyAny>) -> PyResult<statements::Kind> {
+            exact_kind(statement)?.ok_or_else(|| match type_name(statement) {
+                Ok(name) => PyTypeError::new_err(format!(
+                    "statements must be statements of statements.py's classes, not {name}"
+                )),
+                Err(error) => error,
+            })
+        }
+
+        /// Each of `statements` as the state holds it, each checked to be a
+        /// statement before any is read further.
+        pub(super) fn records(statements: &[Bound<'_, PyAny>]) -> PyResult<Vec<Record<Py<PyAny>>>> {
+            let kinds = statements.iter().map(exact).collect::<PyResult<Vec<_>>>()?;
+            statements
+                .iter()
+                .zip(kinds)
+                .map(|(statement, kind)| record(statement, kind))
+                .collect()
+        }
+
+        /// `statement`, of `kind`, with its key, where each of its values
+        /// has one.
+        fn record(
+            statement: &Bound<'_, PyAny>,
+            kind: statements::Kind,
+        ) -> PyResult<Record<Py<PyAny>>> {
+            let mut values = Vec::new();
+            let mut keyed = true;
+            for name in names(kind) {
+                let value = statement.getattr(name)?;
+                if value.is_none() {
+                    values.push(None);
+                    continue;
+                }
+                match key(&value, 0)? {
+                    Some(found) => values.push(Some(found)),
+                    None => keyed = false,
+                }
+            }
+            Ok(Record {
+                object: statement.clone().unbind(),
+                key: keyed.then_some(StatementKey { kind, values }),
+            })
+        }
+
+        /// The fields of a statement of `kind`, in its class's order, a
+        /// NoEndPads's vias last, as `Written::values` gives them.
+        fn names(kind: statements::Kind) -> Vec<&'static str> {
+            let mut found = fields_of(kind).to_vec();
+            if kind == statements::Kind::Relaxation(statements::Relaxed::NoEndPads) {
+                found.push("at");
+            }
+            found
+        }
+
+        /// `value`'s key, as Python's `==` tells values apart: an exact str
+        /// by its text, an exact int within 64 bits and a bool by their
+        /// number, an exact tuple, `depth` deep within the field, by its
+        /// items'; None for any other, which is compared by its `==`.
+        fn key(value: &Bound<'_, PyAny>, depth: usize) -> PyResult<Option<Key>> {
+            use pyo3::types::{PyBool, PyInt, PyString};
+            if let Ok(b) = value.cast::<PyBool>() {
+                return Ok(Some(Key::Int(i64::from(b.is_true()))));
+            }
+            if value.is_exact_instance_of::<PyInt>() {
+                return Ok(value.extract::<i64>().ok().map(Key::Int));
+            }
+            if value.is_exact_instance_of::<PyString>() {
+                return Ok(value
+                    .cast::<PyString>()?
+                    .to_str()
+                    .ok()
+                    .map(|text| Key::Str(text.to_string())));
+            }
+            if value.is_exact_instance_of::<PyTuple>() && depth < KEYED_DEPTH {
+                let mut items = Vec::new();
+                for item in value.cast::<PyTuple>()?.iter() {
+                    match key(&item, depth + 1)? {
+                        Some(found) => items.push(found),
+                        None => return Ok(None),
+                    }
+                }
+                return Ok(Some(Key::Tuple(items)));
+            }
+            Ok(None)
+        }
+
+        /// The statement of the typed record `stated`, as Rust made it: its
+        /// class's object, each field set to its value as the crate writes
+        /// it (`statements::written`), without running the class's own code.
+        pub(super) fn made<'py>(
+            py: Python<'py>,
+            stated: &statements::Stated,
+        ) -> PyResult<Bound<'py, PyAny>> {
+            let written = statements::written(stated);
+            let kind = written.kind();
+            let class = class_named(py, class_name(kind))?;
+            let object = py.get_type::<pyo3::types::PyAny>();
+            let statement = object.call_method1(intern!(py, "__new__"), (&class,))?;
+            let set = object.getattr(intern!(py, "__setattr__"))?;
+            for (field, value) in names(kind).into_iter().zip(written.values()) {
+                let value = match value {
+                    Some(value) => python_of(py, value)?,
+                    None => py.None().into_bound(py),
+                };
+                set.call1((&statement, field, value))?;
+            }
+            Ok(statement)
+        }
+
+        /// The name of statements.py's class of `kind`.
+        fn class_name(kind: statements::Kind) -> &'static str {
+            use statements::{Kind, Relaxed};
+            match kind {
+                Kind::Shielded => "Shielded",
+                Kind::Cleared => "Cleared",
+                Kind::Alike => "Alike",
+                Kind::Spaced => "Spaced",
+                Kind::Widened => "Widened",
+                Kind::SameMetal => "SameMetal",
+                Kind::SingleCuts => "SingleCuts",
+                Kind::Relaxation(Relaxed::LeastWidths) => "LeastWidths",
+                Kind::Relaxation(Relaxed::NoEndPads) => "NoEndPads",
+                Kind::Relaxation(Relaxed::NoNotchFill) => "NoNotchFill",
+                Kind::Relaxation(Relaxed::LeastEndCaps) => "LeastEndCaps",
+                Kind::Relaxation(Relaxed::LeastEnclosures) => "LeastEnclosures",
+                Kind::Relaxation(Relaxed::LeastSpaces) => "LeastSpaces",
+                Kind::NoMatchedEnclosures => "NoMatchedEnclosures",
+                Kind::AllowUnrelatedConductors => "AllowUnrelatedConductors",
+                Kind::Ordered => "Ordered",
+                Kind::TwoCuts => "TwoCuts",
+                Kind::CutChoices => "CutChoices",
+                Kind::Sided => "Sided",
+            }
+        }
+    }
+
     /// The first and last of `rows`, each a row's name and kind
     /// (techniques.py's `row_kind`), from the top down, that `statement`
     /// keeps clear, or why it can't, after the statement's text

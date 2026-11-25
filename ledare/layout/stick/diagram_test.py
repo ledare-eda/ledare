@@ -501,7 +501,9 @@ class DrawTest(unittest.TestCase):
             finish(drawing)
             drawing.__dict__["_written_later"] = ["a field of a later change"]
             drawing.tech.least_rows.add("nmos")
-            drawing._stated.clear()
+            # The statements, the layout's own state's: their list is a copy,
+            # so the state changes as a list assigned whole changes it.
+            drawing._stated = []
             raise LayoutError("refused after finishing")
 
         with (

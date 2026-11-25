@@ -1336,9 +1336,11 @@ class Layout:
         # Those of them that may meet a neighbour's where the cell abuts it
         # (exported, or a rail taken to the edge): (side, shape).
         self._meeting: list[tuple[Edge, Shape]] = []
-        # The techniques that authored routing on the native rows states
-        # (`state`), which `finish` checks from the drawn cell.
-        self._stated: list[Stated] = []
+        # The layout's own state, in Rust (draw/, proposals/layout_in_rust.md,
+        # step 5): the techniques that authored routing on the native rows
+        # states (`state`, `_stated`), which `finish` checks from the drawn
+        # cell.
+        self._draw = _core.DrawState()
         # Why the routing lowerings that drew kept vias at one cut, by group
         # of mirror images (routing/lowering/passes.rs's `choices_of`). Nothing
         # in Ledare reads it: it is for tests and probes that look for which
@@ -2081,9 +2083,7 @@ class Layout:
                 "that the lowering drew on: lower again on a snapshot of the layout "
                 "as it stands (Layout.snapshot)"
             )
-        for statement in snapshot.staged:
-            if statement not in self._stated:
-                self._stated.append(statement)
+        self._draw.add(snapshot.staged)
         self.tech.least_rows |= snapshot.tech.least_rows
         rows = snapshot.native_rows
         if rows is not self._native_rows:
@@ -2157,18 +2157,31 @@ class Layout:
             raise LayoutError(wrong)
         native = self._native_rows
         single = self._single_nets()
-        before = list(self._stated)
-        for statement in statements:
-            if statement not in self._stated:
-                self._stated.append(statement)
+        before = self._draw.count()
+        self._draw.add(statements)
         self.tech.least_rows |= rows_inputs.least_rows(statements)
         if native is not None and self._single_nets() != single:
             # The rows' heads on the stated nets keep one cut.
             try:
                 self._replaced()
             except LayoutError:
-                self._stated = before
+                self._draw.truncate(before)
                 raise
+
+    @property
+    def _stated(self) -> list[Stated]:
+        """The statements stated, in their order, each once by `==`, as the
+        layout's own state holds them (`_core.DrawState`): each the object
+        stated, a list of the state's, so that a change to it is no change
+        to the state."""
+        return self._draw.stated()
+
+    @_stated.setter
+    def _stated(self, statements: Sequence[Stated]) -> None:
+        """`statements` as those stated, in their order, each as given, a
+        statement twice where the list holds it twice, as a list assigned
+        kept them (`routing.renaming`)."""
+        self._draw.set(list(statements))
 
     def _single_nets(self) -> frozenset[str]:
         """The nets whose connections keep single cuts, as the block states
@@ -2215,9 +2228,7 @@ class Layout:
         gates that the routing lowering kept (the graph's `Spacing`,
         `Width` and `SameMetal`), for `finish` to check in the drawn cell as
         it checks those that `state` takes."""
-        for statement in statements:
-            if statement not in self._stated:
-                self._stated.append(statement)
+        self._draw.add(statements)
 
     def _mosfets(self) -> dict[str, circuit_pb2.Mosfet]:
         """The schematic's MOSFETs, by name."""

@@ -1139,6 +1139,77 @@ fn extent(r: &Rect) -> (i128, i128) {
 }
 
 impl Written {
+    /// Its kind, statements.py's class.
+    pub fn kind(&self) -> Kind {
+        match self {
+            Written::Shielded { .. } => Kind::Shielded,
+            Written::Cleared { .. } => Kind::Cleared,
+            Written::Alike { .. } => Kind::Alike,
+            Written::Spaced { .. } => Kind::Spaced,
+            Written::Widened { .. } => Kind::Widened,
+            Written::SameMetal { .. } => Kind::SameMetal,
+            Written::SingleCuts { .. } => Kind::SingleCuts,
+            Written::Relaxation { kind, .. } => Kind::Relaxation(*kind),
+            Written::NoMatchedEnclosures { .. } => Kind::NoMatchedEnclosures,
+            Written::AllowUnrelatedConductors { .. } => Kind::AllowUnrelatedConductors,
+            Written::Ordered { .. } => Kind::Ordered,
+            Written::TwoCuts { .. } => Kind::TwoCuts,
+            Written::CutChoices { .. } => Kind::CutChoices,
+            Written::Sided { .. } => Kind::Sided,
+        }
+    }
+
+    /// Its values, in its class's fields' order, as the dataclass compares
+    /// them: a NoEndPads's vias (`at`) last, the other relaxations having
+    /// none; and a Sided's shape, None where Python holds None.
+    pub fn values(&self) -> Vec<Option<&Value>> {
+        match self {
+            Written::Shielded { net, by } => vec![Some(net), Some(by)],
+            Written::Cleared { rows } => vec![Some(rows)],
+            Written::Alike { gaps, why } => vec![Some(gaps), Some(why)],
+            Written::Spaced { a, b, times } => vec![Some(a), Some(b), Some(times)],
+            Written::Widened { nets, nm, layers } => vec![Some(nets), Some(nm), Some(layers)],
+            Written::SameMetal { members, coverage } => vec![Some(members), Some(coverage)],
+            Written::SingleCuts { nets, why, at } => vec![Some(nets), Some(why), Some(at)],
+            Written::Relaxation {
+                kind,
+                nets,
+                layers,
+                why,
+                at,
+            } => {
+                let mut found = vec![Some(nets), Some(layers), Some(why)];
+                if *kind == Relaxed::NoEndPads {
+                    found.push(Some(at));
+                }
+                found
+            }
+            Written::NoMatchedEnclosures { devices, why } => vec![Some(devices), Some(why)],
+            Written::AllowUnrelatedConductors { members, why } => vec![Some(members), Some(why)],
+            Written::Ordered {
+                first,
+                second,
+                relation,
+                layers,
+            } => vec![Some(first), Some(second), Some(relation), Some(layers)],
+            Written::TwoCuts { at, along } => vec![Some(at), Some(along)],
+            Written::CutChoices { mode } => vec![Some(mode)],
+            Written::Sided {
+                via,
+                other,
+                relation,
+                layer,
+                shape,
+            } => vec![
+                Some(via),
+                Some(other),
+                Some(relation),
+                Some(layer),
+                shape.as_ref(),
+            ],
+        }
+    }
+
     /// The statement's text, as its class's `__str__` writes it, of any
     /// values; what Python raises where it reads one, a TypeError where it
     /// iterates one that isn't iterable.

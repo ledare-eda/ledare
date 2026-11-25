@@ -1061,6 +1061,7 @@ pyo3_module(
         "//ledare/layout/devices:dummies_rust",
         "//ledare/layout/devices:passive_shapes_rust",
         "//ledare/layout/devices:turned_rust",
+        "//ledare/layout/draw:draw_state_rust",
         "//ledare/layout/finish:connectivity_rust",
         "//ledare/layout/finish:fill_exclusion_rust",
         "//ledare/layout/finish:intervening_rows_rust",
