@@ -19,6 +19,7 @@ from __future__ import annotations
 import random
 import sys
 import unittest
+from typing import Any, cast
 
 from ledare import units
 from ledare.layout import intervening_rows
@@ -139,6 +140,27 @@ class UnprotectedTest(unittest.TestCase):
         column = _tie(SIDE + 2 * UM, 30 * UM, SIDE + 2600, 50 * UM)
         self.assertEqual(_problems(_marker(), *beside, *column), [])
 
+    def test_a_corridor_past_64_bits_names_its_edge(self) -> None:
+        """A channel beside the marker, near its top, the marker's top the
+        largest length that a Rect holds: the corridor between them, 3 um
+        past the channel's top and so 1 um past the marker's, is refused
+        with the edge that passes, as Rect refuses it."""
+        top = 2**63 - 1
+        lift = top - SIDE
+
+        def lifted(shape: Shape) -> Shape:
+            r = shape.rect
+            return Shape(
+                shape.layer, Rect(r.x0, r.y0 + lift, r.x1, r.y1 + lift), shape.net
+            )
+
+        beside = [lifted(s) for s in (_marker(), *_channel(SIDE + 6 * UM, 82 * UM))]
+        with self.assertRaisesRegex(
+            OverflowError,
+            f"^{top + UM}: an edge past the 64 bits that a Rect holds$",
+        ):
+            _problems(*beside)
+
     def test_a_tie_in_an_n_well_or_without_a_contact_isnt_a_row(self) -> None:
         well = Shape("nwell", Rect(-UM, SIDE + UM, SIDE + UM, SIDE + 3600), "vdd")
         self.assertEqual(len(_problems(_marker(), *ABOVE, *TIE, well)), 1)
@@ -212,6 +234,123 @@ def _pairwise_groups(rects: list[Rect]) -> list[list[Rect]]:
     for i, rect in enumerate(rects):
         groups.setdefault(find(i), []).append(rect)
     return list(groups.values())
+
+
+class Unprintable:
+    """A value whose repr raises, as a refusal must not call it."""
+
+    def __repr__(self) -> str:
+        raise RuntimeError("no repr")
+
+
+class RefusalTest(unittest.TestCase):
+    """The check takes exactly the types that it states and refuses any
+    other with a TypeError that names its type, never calling the value's
+    `__repr__`: the cell's name a str, its shapes exactly a list or a
+    tuple of `Shape`s, rectangles exactly `Rect`s, a boundary's edges
+    exactly tuples of a str and three ints of 64 bits, and the place that
+    `named` gives exactly a str; a marker's side of no word a KeyError, as
+    the Python's lookup of the facing side raised."""
+
+    def test_the_cell_and_its_shapes(self) -> None:
+        bad: Any = Unprintable()
+        shapes = [_marker(), *ABOVE]
+        with self.assertRaisesRegex(TypeError, "cell must be a str, not Unprintable"):
+            intervening_rows.unprotected(bad, shapes, GF)
+        with self.assertRaisesRegex(
+            TypeError, "shapes must be a list or a tuple of Shapes, not Unprintable"
+        ):
+            intervening_rows.unprotected("cell", bad, GF)
+        with self.assertRaisesRegex(
+            TypeError, "shapes must be a list or a tuple of Shapes, not generator"
+        ):
+            intervening_rows.unprotected("cell", cast(Any, (s for s in shapes)), GF)
+        with self.assertRaisesRegex(
+            TypeError, "shapes must be Shapes, not Unprintable"
+        ):
+            intervening_rows.unprotected("cell", [*shapes, bad], GF)
+
+    def test_a_lone_surrogate_in_a_name(self) -> None:
+        with self.assertRaises(UnicodeEncodeError):
+            intervening_rows.unprotected("cell\udc80", [_marker(), *ABOVE], GF)
+
+    def test_the_place_that_named_gives(self) -> None:
+        shapes = [_marker(), *ABOVE]
+        with self.assertRaisesRegex(
+            TypeError,
+            "a channel's place, as named names it, must be a str, not Unprintable",
+        ):
+            intervening_rows.unprotected(
+                "cell",
+                shapes,
+                GF,
+                lambda _: cast(Any, Unprintable()),
+            )
+
+        def failing(_: Rect) -> str:
+            raise LookupError("no row")
+
+        with self.assertRaisesRegex(LookupError, "no row"):
+            intervening_rows.unprotected("cell", shapes, GF, failing)
+        # Asked of a channel that a problem names, and of none else.
+        asked: list[Rect] = []
+
+        def counted(box: Rect) -> str:
+            asked.append(box)
+            return ""
+
+        intervening_rows.unprotected("cell", [*shapes, *TIE], GF, counted)
+        self.assertEqual(asked, [])
+        intervening_rows.unprotected("cell", shapes, GF, counted)
+        self.assertEqual(asked, [Rect(41750, 90000, 42250, 91000)])
+
+    def test_rectangles(self) -> None:
+        bad: Any = Unprintable()
+        rect = Rect(0, 0, 10, 10)
+        with self.assertRaisesRegex(TypeError, "b must be a Rect, not Unprintable"):
+            intervening_rows._joined(rect, bad)
+        for check in (intervening_rows._merged, intervening_rows.boundary):
+            with self.subTest(check=check.__name__):
+                with self.assertRaisesRegex(
+                    TypeError, "rects must be a list or a tuple, not Unprintable"
+                ):
+                    check(bad)
+                with self.assertRaisesRegex(
+                    TypeError, "rects must be Rects, not Unprintable"
+                ):
+                    check([rect, bad])
+        # The regions are the rectangles given, themselves.
+        (group,) = intervening_rows._merged([rect])
+        self.assertIs(group[0], rect)
+
+    def test_edges(self) -> None:
+        bad: Any = Unprintable()
+        edges = intervening_rows.boundary([Rect(0, 0, 10, 10)])
+        with self.assertRaisesRegex(
+            TypeError, "marker must be a list or a tuple, not Unprintable"
+        ):
+            intervening_rows.separation(bad, edges)
+        with self.assertRaisesRegex(
+            TypeError, "active must be tuples of a str and three ints, not Unprintable"
+        ):
+            intervening_rows.separation(edges, [bad])
+        with self.assertRaisesRegex(
+            TypeError, "marker' sides must be a str, not Unprintable"
+        ):
+            intervening_rows.separation([(bad, 0, 0, 1)], edges)
+        with self.assertRaisesRegex(
+            TypeError, "marker' places must be an int, not Unprintable"
+        ):
+            intervening_rows.separation([("top", bad, 0, 1)], edges)
+        with self.assertRaisesRegex(TypeError, "not one of 3 items"):
+            intervening_rows.separation(cast(Any, [("top", 0, 0)]), edges)
+        with self.assertRaisesRegex(
+            OverflowError, "past the 64 bits of a length in nm"
+        ):
+            intervening_rows.separation([("top", 2**63, 0, 1)], edges)
+        with self.assertRaises(KeyError) as raised:
+            intervening_rows.separation([("top", 10, 0, 10), ("up", 0, 0, 1)], edges)
+        self.assertEqual(raised.exception.args, ("up",))
 
 
 class MergeTest(unittest.TestCase):

@@ -560,6 +560,7 @@ rust_library(
         ":measurement_rust_proto",
         ":quantiles_rust_proto",
         "//ledare/layout:python_format_rust",
+        "//ledare/layout:python_hypot_rust",
         "//ledare/quantity:quantity_rust",
         "//ledare/quantity:quantity_rust_proto",
         "@crates//:buffa",

@@ -58,22 +58,6 @@ fn hypot_is_cpythons() {
 }
 
 #[test]
-fn a_power_of_two_and_an_exponent_are_cs() {
-    assert_eq!(power_of_two(0), 1.0);
-    assert_eq!(power_of_two(1023).to_bits(), 0x7fe0_0000_0000_0000);
-    assert_eq!(power_of_two(-1022), f64::MIN_POSITIVE);
-    assert_eq!(power_of_two(-1023), f64::MIN_POSITIVE / 2.0);
-    assert_eq!(power_of_two(-1024), f64::MIN_POSITIVE / 4.0);
-    assert_eq!(frexp_exponent(1.0), 1);
-    assert_eq!(frexp_exponent(0.75), 0);
-    assert_eq!(frexp_exponent(f64::MAX), 1024);
-    assert_eq!(frexp_exponent(f64::MIN_POSITIVE), -1021);
-    assert_eq!(frexp_exponent(f64::MIN_POSITIVE / 2.0), -1022);
-    assert_eq!(frexp_exponent(f64::from_bits(1)), -1073);
-    assert_eq!(frexp_exponent(f64::from_bits(3)), -1072);
-}
-
-#[test]
 fn every_case_is_written_once_in_the_bzls_order() {
     assert_eq!(COUNT, 16);
     for parameter in [Parameter::Threshold, Parameter::CurrentFactor] {
