@@ -16,7 +16,7 @@
 //! a rectangle or an argument past 64 bits is the error that Python's
 //! `Rect` or the rules raised there (`Failure`).
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use geometry::{Empty, Rect, Side};
 use statements::Relaxation;
@@ -36,9 +36,12 @@ pub enum Failure {
     Tech(Error),
     /// A rectangle that Python's `Rect` refused as empty.
     Empty(Empty),
-    /// A rectangle with an edge past 64 bits, which Python's `Rect`
+    /// A rectangle grown past 64 bits, which Python's `Rect.grown`
     /// refused.
     Past64Bits,
+    /// A rectangle made with an edge past 64 bits, the first in Python's
+    /// order of `Rect`'s arguments, which its `Rect` refused, naming it.
+    Edge(i128),
     /// An int past 64 bits given to a rule that takes 64 bits, which the
     /// extension refused as it converted it.
     TooLarge,
@@ -217,10 +220,40 @@ pub struct Near {
     shapes: Vec<Kept>,
     layers: HashMap<String, usize>,
     bins: HashMap<(usize, i64, i64), Vec<usize>>,
+    /// Each layer's squares that hold shapes, by the layer's number, by
+    /// their rows and by their columns, of which a wide query reads the
+    /// range that it spans instead of its own squares.
+    occupied: Vec<Occupied>,
     /// The least and the most squares that a shape overlaps, along x and
     /// along y, beyond which no query need look.
     extent: Option<(i64, i64, i64, i64)>,
 }
+
+#[cfg(test)]
+thread_local! {
+    /// The squares, and the rows or columns of occupied squares, that
+    /// queries looked up on this thread, which the tests count to hold a
+    /// wide query to the squares that hold shapes.
+    pub(crate) static VISITS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// Counts a square's lookup (`VISITS`).
+fn visit() {
+    #[cfg(test)]
+    VISITS.with(|visits| visits.set(visits.get() + 1));
+}
+
+/// A layer's squares that hold shapes (`Near::occupied`): the columns of
+/// each row and the rows of each column that hold one.
+#[derive(Clone, Debug, Default)]
+struct Occupied {
+    rows: BTreeMap<i64, BTreeSet<i64>>,
+    columns: BTreeMap<i64, BTreeSet<i64>>,
+}
+
+/// The squares up to which a query looks each up, past which it reads the
+/// occupied squares of its span by range (`Near::indices`).
+const FEW: u128 = 64;
 
 /// The square of the grid that `value` falls in, rounded down, as Python's
 /// `//` rounds.
@@ -256,6 +289,9 @@ impl Near {
         let index = self.shapes.len();
         let count = self.layers.len();
         let layer = *self.layers.entry(shape.layer.clone()).or_insert(count);
+        if layer == self.occupied.len() {
+            self.occupied.push(Occupied::default());
+        }
         let r = shape.rect;
         // A coordinate's square, by a side of 2000, is within 64 bits.
         let (x0, x1) = (
@@ -268,7 +304,13 @@ impl Near {
         );
         for i in x0..=x1 {
             for j in y0..=y1 {
-                self.bins.entry((layer, i, j)).or_default().push(index);
+                let bin = self.bins.entry((layer, i, j)).or_default();
+                if bin.is_empty() {
+                    let occupied = &mut self.occupied[layer];
+                    occupied.rows.entry(j).or_default().insert(i);
+                    occupied.columns.entry(i).or_default().insert(j);
+                }
+                bin.push(index);
             }
         }
         self.extent = Some(match self.extent {
@@ -280,7 +322,11 @@ impl Near {
 
     /// The indices of the shapes on `layers` that may stand within `reach`
     /// of `rect`, in the order of adding: a reach of 64 bits, or of the sum
-    /// of two such, as a clearance may be.
+    /// of two such, as a clearance may be. A query of a few squares looks
+    /// each up; a wider one reads the layer's occupied squares in its span
+    /// by a range of the rows or the columns that it spans, whichever are
+    /// the fewer, so that a wide reach over far-apart shapes, or over rows
+    /// that hold none, looks up no empty square (!1210's review).
     pub fn indices(&self, layers: &[&str], rect: &Rect, reach: impl Into<i128>) -> Vec<usize> {
         let mut found: Vec<usize> = Vec::new();
         let Some((least_x, most_x, least_y, most_y)) = self.extent else {
@@ -293,8 +339,34 @@ impl Near {
             let Some(&layer) = self.layers.get(*layer) else {
                 continue;
             };
-            for i in squares(low(rect.x0), high(rect.x1), least_x, most_x) {
-                for j in squares(low(rect.y0), high(rect.y1), least_y, most_y) {
+            let xs = squares(low(rect.x0), high(rect.x1), least_x, most_x);
+            let ys = squares(low(rect.y0), high(rect.y1), least_y, most_y);
+            let covered = (xs.end - xs.start) as u128 * (ys.end - ys.start) as u128;
+            let occupied = &self.occupied[layer];
+            if covered > FEW {
+                let by_rows = ys.end - ys.start <= xs.end - xs.start;
+                let (lines, across, along) = if by_rows {
+                    (&occupied.rows, ys.clone(), xs.clone())
+                } else {
+                    (&occupied.columns, xs.clone(), ys.clone())
+                };
+                for (&line, squares) in lines.range(across) {
+                    visit();
+                    for &other in squares.range(along.clone()) {
+                        visit();
+                        let (i, j) = if by_rows {
+                            (other, line)
+                        } else {
+                            (line, other)
+                        };
+                        found.extend(&self.bins[&(layer, i, j)]);
+                    }
+                }
+                continue;
+            }
+            for i in xs {
+                for j in ys.clone() {
+                    visit();
                     if let Some(indices) = self.bins.get(&(layer, i, j)) {
                         found.extend(indices);
                     }
@@ -405,7 +477,7 @@ pub fn narrow_corner(a: &Rect, b: &Rect) -> bool {
 /// An int as a rectangle's edge, past 64 bits the OverflowError that
 /// Python's `Rect` raised.
 pub fn edge(value: i128) -> Result<i64, Failure> {
-    i64::try_from(value).map_err(|_| Failure::Past64Bits)
+    i64::try_from(value).map_err(|_| Failure::Edge(value))
 }
 
 /// The rectangle `(x0, y0, x1, y1)`, as Python's `Rect` makes it.

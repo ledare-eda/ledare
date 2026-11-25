@@ -571,7 +571,10 @@ These depend on no other step, start at once, and run beside Part A.
    and the enclosures' findings. Done: the room, the crate `relaxed_room`; the
    width pass, the crate `relaxed_widths`; the same-net fill, what stops a pad
    and the landings at a cut, the crate `relaxed_fill`; the end pads' rounds,
-   their finishing and the enclosures' findings, the crate `relaxed_pads`.
+   their finishing and the enclosures' findings, the crate `relaxed_pads`; the
+   end caps and the spaces' findings, the crate `relaxed_caps`. With that, step
+   4 is done: relaxed_rules.py keeps the passes' API, its records and words,
+   `_shape_key` and `_in_order`, and wrappers of the crates.
 
 5. **`Layout`'s own state,** in `draw/`: the statements stated, the rows placed,
    the transaction and the snapshot, `apply`, and `finish`'s order of checks, as

@@ -30,14 +30,23 @@ impl Shape {
     /// relaxed_rules.py's `_shape_key`, a canonical order of shapes:
     /// layer, rectangle, net. Python's strs compare by code point, as
     /// Rust's compare by their UTF-8 bytes. A copy, which mirrored_test.py
-    /// holds to Python's.
+    /// holds to Python's, of which `key_order` is the body.
     pub fn key_order(&self, other: &Shape) -> Ordering {
-        let key = |s: &Shape| (s.rect.x0, s.rect.y0, s.rect.x1, s.rect.y1);
-        self.layer
-            .cmp(&other.layer)
-            .then_with(|| key(self).cmp(&key(other)))
-            .then_with(|| self.net.cmp(&other.net))
+        key_order(
+            (&self.layer, &self.rect, &self.net),
+            (&other.layer, &other.rect, &other.net),
+        )
     }
+}
+
+/// `Shape::key_order` of two shapes that a caller holds otherwise, each its
+/// layer, its rectangle and its net, so that every crate orders shapes by
+/// the one copy of `_shape_key`.
+pub fn key_order(a: (&str, &Rect, &str), b: (&str, &Rect, &str)) -> Ordering {
+    let key = |r: &Rect| (r.x0, r.y0, r.x1, r.y1);
+    a.0.cmp(b.0)
+        .then_with(|| key(a.1).cmp(&key(b.1)))
+        .then_with(|| a.2.cmp(b.2))
 }
 
 /// The side of a square of the grid by which `Joined` finds the shapes

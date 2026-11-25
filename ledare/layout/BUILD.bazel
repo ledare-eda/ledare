@@ -1067,6 +1067,7 @@ pyo3_module(
         "//ledare/layout/finish:latchup_rust",
         "//ledare/layout/finish:pinning_rust",
         "//ledare/layout/finish:placed_gates_rust",
+        "//ledare/layout/finish:relaxed_caps_rust",
         "//ledare/layout/finish:relaxed_fill_rust",
         "//ledare/layout/finish:relaxed_pads_rust",
         "//ledare/layout/finish:relaxed_room_rust",
