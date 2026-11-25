@@ -1,0 +1,98 @@
+
+Ø
+strongarm_286b4af3739e
+inp 
+inn 
+clk *clkb
+clkb *clk
+outp 
+outn 	
+vdd	
+vss"É
+M1.d
+M10.d
+clk
+clkb
+inn
+inp
+outn
+outp
+tail
+vdd
+vssF
+M0R@
+tailclkvss"vss*sky130_fd_pr__nfet_01v82core8@ÐH PXG
+M1RA
+M1.dinptail"vss*sky130_fd_pr__nfet_01v82core8@ÐH¬PXH
+M10RA
+M10.dclkvdd"vdd*sky130_fd_pr__pfet_01v82core8@èH–PXH
+M2RB
+M10.dinntail"vss*sky130_fd_pr__nfet_01v82core8@ÐH¬PXH
+M3RB
+outnoutpM1.d"vss*sky130_fd_pr__nfet_01v82core8@ø
+H–PXI
+M4RC
+outpoutnM10.d"vss*sky130_fd_pr__nfet_01v82core8@ø
+H–PXG
+M5RA
+outnoutpvdd"vdd*sky130_fd_pr__pfet_01v82core8@èH–PXG
+M6RA
+outpoutnvdd"vdd*sky130_fd_pr__pfet_01v82core8@èH–PXF
+M7R@
+outnclkvdd"vdd*sky130_fd_pr__pfet_01v82core8@èH–PXF
+M8R@
+outpclkvdd"vdd*sky130_fd_pr__pfet_01v82core8@èH–PXF
+M9R@
+M1.dclkvdd"vdd*sky130_fd_pr__pfet_01v82core8@èH–PXL
+MD10RD
+M10.dclkbM10.d"vdd*sky130_fd_pr__pfet_01v82core8@èH–PXI
+MD7RB
+outnclkboutn"vdd*sky130_fd_pr__pfet_01v82core8@ôH–PXI
+MD8RB
+outpclkboutp"vdd*sky130_fd_pr__pfet_01v82core8@ôH–PXI
+MD9RB
+M1.dclkbM1.d"vdd*sky130_fd_pr__pfet_01v82core8@èH–PX"
+
+M7
+M8"
+
+M10
+M9"
+
+MD7
+MD8"
+
+MD10
+MD9"
+
+M3
+M4""
+
+M5
+M6"""
+ 
+M1
+M2	
+""
+
+M1M2"
+
+M3M4"
+
+M5M6"
+
+M7M8"	
+M10M9"
+
+MD7MD8"
+MD10MD9"""""
+outnvdd"
+outnvss"*
+outn"*
+outp":
+MD7M7outn (":
+MD8M8outp (":
+MD9M9M1.d (":
+MD10M10M10.d ("B
+clk"B
+clkbstrongarm_286b4af3739e

@@ -1,0 +1,55 @@
+
+å
+buffer_b82395cc8f73
+a
+y	
+vdd	
+vss"£
+a
+mid
+vdd
+vss
+yE
+X1inverter_f6005fb69efb
+aa
+
+vddvdd
+
+vssvss
+ymidE
+X2inverter_d46d8e1fde92
+amid
+
+vddvdd
+
+vssvss
+yy
+Þ
+inverter_d46d8e1fde92	
+a 	
+y 	
+vdd	
+vss"–
+a
+vdd
+vss
+yA
+MNR;
+yavss"vss*sky130_fd_pr__nfet_01v82core8@ØH–PXA
+MPR;
+yavdd"vdd*sky130_fd_pr__pfet_01v82core8@œ1H–PX
+Þ
+inverter_f6005fb69efb	
+a 	
+y 	
+vdd	
+vss"–
+a
+vdd
+vss
+yA
+MNR;
+yavss"vss*sky130_fd_pr__nfet_01v82core8@”
+H–PXA
+MPR;
+yavdd"vdd*sky130_fd_pr__pfet_01v82core8@´H–PXbuffer_b82395cc8f73

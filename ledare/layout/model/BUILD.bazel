@@ -79,13 +79,15 @@ rust_test(
 
 # The cells' message read as a tree of cells, with no Python: a library's
 # bytes made into its cells as `from_library` made them, `Cell.walk`,
-# `Cell.flat` and names.py's `flat_name` of them (decisions/
-# layout_library.md, the step-2 entry). What reads a drawn cell without
-# drawing it reads it so; nothing links it yet but its tests.
+# `Cell.flat`, cell.py's `Nets` and names.py's `flat_name` of them, and the
+# walk's placements (decisions/layout_library.md, the step-2 entry). What
+# reads a drawn cell without drawing it reads it so; nothing links it yet
+# but its tests.
 rust_library(
     name = "cell_tree_rust",
     srcs = [
         "cell_tree.rs",
+        "cell_tree_nets.rs",
         "cell_tree_tests.rs",
     ],
     crate_name = "cell_tree",
@@ -110,9 +112,18 @@ filegroup(
     srcs = glob(["testdata/*_cells.binpb"]),
 )
 
-# The old Python's walks, shapes and refusals of made libraries
-# (scratch/tree_oracle.py), the two readers of every cells file, and the
-# count tests of a wide and a deep library.
+# The circuit of each cells file of testdata/, written beside it by the same
+# action, `<name>_circuit.binpb`, for the tree's nets.
+filegroup(
+    name = "circuit_files",
+    testonly = True,
+    srcs = glob(["testdata/*_circuit.binpb"]),
+)
+
+# The old Python's walks, shapes, refusals, nets and a caller's placements
+# of made libraries, which cell_tree_test holds the tree to on the same
+# libraries, the two readers of every cells file, and the count tests of a
+# wide and a deep library and of their nets.
 rust_test(
     name = "cell_tree_rust_test",
     size = "small",
@@ -138,20 +149,28 @@ pyo3_module(
     visibility = ["//visibility:private"],
     deps = [
         ":cell_tree_rust",
+        "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout:cell_rust_proto",
         "@crates//:buffa",
     ],
 )
 
 # The tree against `Library.FromString` and `from_library`, its walk, its
-# shapes and its records, on every cells file, on made libraries and on
-# seeded changes to the files' bytes.
+# shapes, its records, its nets (cell.py's `Nets`, of each file's circuit)
+# and its placements, on every cells file, on made libraries and circuits
+# and on seeded changes to the files' bytes.
 py_test(
     name = "cell_tree_test",
     size = "small",
     srcs = ["cell_tree_test.py"],
-    args = ["$(rlocationpaths :cells_files)"],
-    data = [":cells_files"],
+    args = [
+        "$(rlocationpaths :cells_files)",
+        "$(rlocationpaths :circuit_files)",
+    ],
+    data = [
+        ":cells_files",
+        ":circuit_files",
+    ],
     deps = [
         ":cell_tree_testing_extension",
         "//ledare/circuit:circuit_py_pb2",
