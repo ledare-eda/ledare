@@ -20,6 +20,8 @@ import re
 import sys
 import unittest
 from collections.abc import Callable
+from typing import Any, cast
+from unittest import mock
 
 from ledare.circuit import circuit_pb2
 from ledare.layout import fingers, statements, switch_case, techniques
@@ -41,6 +43,7 @@ from ledare.layout.stick.cases import case_drawing, fixture_goldens
 from ledare.layout.stick.cases.cases_pb2 import CaseParameters
 from ledare.layout.taps.tap_distance_testing import fixture_pdk
 from ledare.layout.tech import Tech
+from ledare.pdk import pdk as pdk_lib
 from ledare.pdk.pdk import Pdk
 from ledare.schematic.intents import ParasiticSymmetry, Symmetric
 from ledare.schematic.parts import Part
@@ -1293,6 +1296,267 @@ class ClearedRowsTest(unittest.TestCase):
         with self.assertRaises(IndexError) as raised:
             techniques.cleared_rows(statements.Cleared(()), self.ROWS)
         self.assertEqual(str(raised.exception), "list index out of range")
+
+
+class Unprintable:
+    """A value whose repr raises, as a refusal must not call it."""
+
+    def __repr__(self) -> str:
+        raise RuntimeError("no repr")
+
+
+class RowsBoundaryTest(unittest.TestCase):
+    """The rows' checks take exactly the types that they state, refusing
+    any other with the error that names it, never read another way, nor
+    printed, as its `__repr__` could raise in the TypeError's place."""
+
+    def setUp(self) -> None:
+        self.tech = Tech(pdk_lib.load("gf180mcuD"))
+        self.row = row("M1 ~ M2", sd="up")
+        self.cells: list[CellRow] = [self.row]
+        one = circuit_pb2.Mosfet(fingers=1, multiplier=1)
+        self.devices = {"M1": one, "M2": one}
+        self.box = Rect(-10, -10, 500, 1010)
+        self.shapes = [
+            Shape("diff", Rect(0, 0, 150, 1000)),
+            Shape("diff", Rect(100, 0, 250, 1000)),
+        ]
+
+    def test_each_refusal(self) -> None:
+        shapes, box, cells, devices = self.shapes, self.box, self.cells, self.devices
+        refused: list[tuple[type[Exception], str, Callable[[], object]]] = []
+        for check in (techniques.undummied, techniques.unbutted):
+            refused += [
+                (
+                    TypeError,
+                    "shapes must be a list or a tuple of Shapes, not generator",
+                    lambda check=check: check(
+                        cast(Any, (s for s in shapes)), box, cells, devices
+                    ),
+                ),
+                (
+                    TypeError,
+                    "shapes must be Shapes, not Unprintable",
+                    lambda check=check: check(
+                        cast(Any, [Unprintable()]), box, cells, devices
+                    ),
+                ),
+                (
+                    TypeError,
+                    "rows must be a Rect, not Unprintable",
+                    lambda check=check: check(
+                        shapes, cast(Any, Unprintable()), cells, devices
+                    ),
+                ),
+                (
+                    TypeError,
+                    "cells must be Transistors and Taps, not Unprintable",
+                    lambda check=check: check(
+                        shapes, box, cast(Any, [Unprintable()]), devices
+                    ),
+                ),
+                (
+                    TypeError,
+                    "devices must be a dict of str to Mosfet, not Unprintable",
+                    lambda check=check: check(
+                        shapes, box, cells, cast(Any, Unprintable())
+                    ),
+                ),
+                (
+                    ValueError,
+                    "devices['M1']'s bytes don't decode and encode back to themselves",
+                    lambda check=check: check(
+                        shapes,
+                        box,
+                        cells,
+                        {
+                            "M1": circuit_pb2.Mosfet.FromString(
+                                bytes.fromhex("a0068100")
+                            )
+                        },
+                    ),
+                ),
+                (
+                    TypeError,
+                    "indices must be None or a list or a tuple of ints, not Unprintable",
+                    lambda check=check: check(
+                        shapes, box, cells, devices, indices=cast(Any, Unprintable())
+                    ),
+                ),
+                (
+                    TypeError,
+                    "frame must be an int, not bool",
+                    lambda check=check: check(
+                        shapes, box, cells, devices, frame=cast(Any, True)
+                    ),
+                ),
+            ]
+        refused.append(
+            (
+                TypeError,
+                "tech must be a Tech, not Unprintable",
+                lambda: techniques.unmarked_sharing(
+                    cast(Any, Unprintable()), shapes, box, cells, devices
+                ),
+            )
+        )
+        for error, words, call in refused:
+            with self.subTest(words=words):
+                with self.assertRaises(error) as raised:
+                    call()
+                self.assertIn(words, str(raised.exception))
+
+    def test_overlapping_neighbours_are_pythons_empty_rectangle(self) -> None:
+        """M1's channel and M2's overlap, so the region between them is the
+        rectangle that `Rect` refuses as empty, a ValueError in its words."""
+        with self.assertRaisesRegex(
+            ValueError, re.escape("empty rectangle (0.15, 0)-(0.1, 1) um")
+        ):
+            techniques.unmarked_sharing(
+                self.tech, self.shapes, self.box, self.cells, self.devices
+            )
+
+    def test_a_name_that_no_check_reads_refuses_nothing(self) -> None:
+        """A net on a layer that no check reads may hold what UTF-8 doesn't,
+        as Python's str may: the checks answer as the Python did."""
+        shapes = [*self.shapes[:1], Shape("m1", Rect(0, 0, 10, 10), "x\ud800")]
+        self.assertEqual(
+            techniques.unbutted(shapes, self.box, self.cells, self.devices), []
+        )
+
+    def test_indices_and_frames_past_64_bits_are_an_overflow(self) -> None:
+        """The indices and the frame are ints of 64 bits, as the contract
+        says: past them an OverflowError, never a wider int."""
+        shapes, box, cells, devices = self.shapes, self.box, self.cells, self.devices
+        for check in (techniques.undummied, techniques.unbutted):
+            for words, given in (
+                ("frame is 1208925819614629174706176", {"frame": 2**80}),
+                ("an index is -1208925819614629174706176", {"indices": [-(2**80)]}),
+            ):
+                with self.subTest(check=check.__name__, words=words):
+                    with self.assertRaisesRegex(OverflowError, re.escape(words)):
+                        check(shapes, box, cells, devices, **cast(Any, given))
+
+
+def _with_net(
+    shapes: list[Shape] | tuple[Shape, ...], layer: str, net: str
+) -> list[Shape]:
+    """`shapes` with each of `layer`'s that has a net on `net` instead."""
+    return [s.replace(net=net) if s.layer == layer and s.net else s for s in shapes]
+
+
+class RowsReadingTest(unittest.TestCase):
+    """What the rows' checks read of their arguments, and when: a row's
+    words, its own `repr`, only where a problem names the row, and only of a
+    row whose fields that `repr` reads are their types; and a shape's net
+    only on the layers that a check reads (!1202's review)."""
+
+    def setUp(self) -> None:
+        self.tech = _tech("sky130A")
+        self.devices = testing.pictures(self.tech.pdk)["quad"][1]
+        self.plain = _quad(self.tech, 0)
+        self.one = _quad(self.tech, 1)
+
+    def _checks(
+        self, shapes: list[Shape] | tuple[Shape, ...], cells: list[CellRow]
+    ) -> dict[str, Callable[[], list[str]]]:
+        box, devices = self.plain.bbox, self.devices
+        return {
+            "undummied": lambda: techniques.undummied(shapes, box, cells, devices),
+            "unbutted": lambda: techniques.unbutted(shapes, box, cells, devices),
+            "unmarked_sharing": lambda: techniques.unmarked_sharing(
+                self.tech, shapes, box, cells, devices
+            ),
+        }
+
+    def test_a_rows_repr_is_read_only_where_a_problem_names_it(self) -> None:
+        """On clean rows no check reads a row's `repr`; where one names a
+        row it reads it once for each problem, and what it raises is the
+        check's error."""
+        original = Transistors.__repr__
+        asked: list[CellRow] = []
+
+        def counted(row: Transistors) -> str:
+            asked.append(row)
+            return original(row)
+
+        def unreadable(row: Transistors) -> str:
+            raise RuntimeError("no words")
+
+        plain = _cells(self.plain)
+        with mock.patch.object(Transistors, "__repr__", unreadable):
+            for name, check in self._checks(self.plain.shapes, plain).items():
+                with self.subTest(name):
+                    self.assertEqual(check(), [])
+            with self.assertRaisesRegex(RuntimeError, "no words"):
+                techniques.undummied(
+                    self.one.shapes, self.one.bbox, plain, self.devices
+                )
+        with mock.patch.object(Transistors, "__repr__", counted):
+            found = techniques.undummied(
+                self.one.shapes, self.one.bbox, plain, self.devices
+            )
+        self.assertEqual(len(found), 8)
+        self.assertEqual(len(asked), len(found))
+
+    def test_a_row_that_holds_itself_is_refused_before_its_repr(self) -> None:
+        """A row whose `sd` holds itself, which its `repr` would read
+        without end: `repr` raises a RecursionError, where it once overflowed
+        the stack and ended the process, and the checks refuse the row by
+        its type before they could call it. So for a `name` that isn't a
+        str."""
+        cells = _cells(self.plain)
+        k, held = next(
+            (k, c) for k, c in enumerate(cells) if isinstance(c, Transistors)
+        )
+        sd: list[object] = []
+        sd.append(sd)
+        holding = dataclasses.replace(held)
+        object.__setattr__(holding, "sd", sd)
+        with self.assertRaises(RecursionError):
+            repr(holding)
+        unnamed = dataclasses.replace(held)
+        object.__setattr__(unnamed, "name", Unprintable())
+        for given_row, words in (
+            (holding, "a row's sd must be a str or None, not list"),
+            (unnamed, "a row's name must be a str, not Unprintable"),
+        ):
+            given = [*cells[:k], given_row, *cells[k + 1 :]]
+            for name, check in self._checks(self.plain.shapes, given).items():
+                with self.subTest(name, words=words):
+                    with self.assertRaisesRegex(TypeError, re.escape(words)):
+                        check()
+
+    def test_each_check_reads_the_nets_of_its_layers_alone(self) -> None:
+        """A net that holds what UTF-8 doesn't, as Python's str may, on a
+        layer whose nets a check doesn't read, or reads only as none or
+        some, refuses nothing; on one that it reads, it is a
+        UnicodeEncodeError."""
+        shapes, cells = self.plain.shapes, _cells(self.plain)
+        surrogate = "x\ud800"
+        bands = techniques.bands(shapes, self.plain.bbox)
+        for layer in ("diff", "poly", "tap"):
+            with self.subTest("bands", layer=layer):
+                self.assertEqual(
+                    techniques.bands(
+                        _with_net(shapes, layer, surrogate), self.plain.bbox
+                    ),
+                    bands,
+                )
+        read = {
+            "undummied": ("diff", "poly"),
+            "unbutted": ("diff", "tap"),
+            "unmarked_sharing": (),
+        }
+        for layer in ("diff", "poly", "tap"):
+            given = _with_net(shapes, layer, surrogate)
+            for name, check in self._checks(given, cells).items():
+                with self.subTest(name, layer=layer):
+                    if layer in read[name]:
+                        with self.assertRaises(UnicodeEncodeError):
+                            check()
+                    else:
+                        self.assertEqual(check(), [])
 
 
 if __name__ == "__main__":

@@ -425,6 +425,35 @@ rust_test(
     ],
 )
 
+# The checks of the techniques that a cell's rows state, of techniques.py,
+# which `Layout.finish` runs on every cell with rows: the rows' dummies,
+# butted taps and marks, found by their bands of diffusion and taps
+# (proposals/layout_in_rust.md, step 3).
+rust_library(
+    name = "techniques_rust",
+    srcs = [
+        "techniques.rs",
+        "techniques_tests.rs",
+    ],
+    crate_name = "techniques",
+    deps = [
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:geometry_rust",
+        "//ledare/layout:python_format_rust",
+    ],
+)
+
+# Each refusal and corner of techniques.py's Python on the same rows, in its
+# words; techniques_test.py and `finish` test the calls from Python.
+rust_test(
+    name = "techniques_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":techniques_rust",
+)
+
 # Every dependency of finish/'s crates, each a crate of this package
 # (`existing_rules`, so that a crate added is queried too), which
 # `dependencies_test` holds to the proposal's order. `existing_rules` sees

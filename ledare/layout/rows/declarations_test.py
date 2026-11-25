@@ -263,6 +263,27 @@ class ItemsTest(unittest.TestCase):
             with self.subTest(code):
                 self.assertEqual(repr(made), code)
 
+    def test_a_value_that_holds_itself_is_a_recursion_error(self) -> None:
+        """A row's field that holds itself, or is nested deeper than
+        Python's recursion goes, is a RecursionError of its `repr`, where the
+        extension's read of it once overflowed the stack and ended the
+        process (!1202's review)."""
+        holding: list[object] = []
+        holding.append(holding)
+        deep: list[object] = []
+        for _ in range(2000):
+            deep = [deep]
+        for sd, words in (
+            (holding, "holds itself"),
+            ((holding,), "holds itself"),
+            (deep, "nested deeper than 1000 levels"),
+        ):
+            made = row("M1", sd="up")
+            object.__setattr__(made, "sd", sd)
+            with self.subTest(words):
+                with self.assertRaisesRegex(RecursionError, words):
+                    repr(made)
+
 
 class SourceTest(unittest.TestCase):
     def test_a_declaration_gets_the_line_that_makes_it(self) -> None:

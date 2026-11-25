@@ -29,6 +29,37 @@ net, its channel (cell.proto), whose gate is the net of the "poly" over
 it, and whose source and drain are the nets of the "diff" shapes beside
 it: a device's fingers are the channels with its gate, and its source and
 drain beside them, as fingers.py recognises them.
+
+The rows' checks, `bands`, `undummied`, `unbutted` and `unmarked_sharing`,
+are the crate `techniques` (finish/techniques.rs), which this module calls
+through ledare.layout._core (proposals/layout_in_rust.md, step 3). They
+take exactly what they state: `shapes` a list or a tuple of `Shape`s,
+`rows` a `Rect`, `cells` a list or a tuple of the rows' `Transistors` and
+`Taps`, `devices` a dict of str to circuit_pb2 `Mosfet`s, each as
+protobuf's serializer writes it (one whose bytes don't decode and encode
+back to themselves is a ValueError), `indices` None or a list or a tuple of
+ints, `frame` None or an int, and `tech` a `Tech`, each that type itself;
+anything else is a TypeError that names its type. The indices, the frame
+and a row's dummies are ints of 64 bits, and past them an OverflowError.
+
+A row's words are its own `repr`, `Transistors.__repr__` (the rows'
+crate's `code`), so that the port of the declarations must keep its words.
+A check calls it only where it writes a problem of the row's, as the
+Python's f-string did, and only on a value already held to be exactly a
+`Transistors` whose fields it reads are exactly their types: `name` a str,
+`sd` and `source` a str or None, `left` and `marks` tuples of strs,
+`right` one or None, `dummies` an int and `butted` a bool. The binding
+also reads `Tech.least_rows`, a set of strs, and `Tech._core`, only once
+the rows' bands are found, as the Python did.
+
+A shape's net is read only where a check reads it: by `undummied` of
+diffusion and poly, by `unbutted` of diffusion and taps, and by
+`unmarked_sharing` of diffusion only as none or some; `bands` reads no
+net. A name that a check doesn't read may hold what UTF-8 doesn't, as
+Python's str may; one that it reads is valid Unicode text, or a
+UnicodeEncodeError. Lengths are exact, as Python's ints; a rectangle that
+`Rect` refuses as empty is its ValueError, and an index past a list's end
+its IndexError, in Python's words.
 """
 
 from __future__ import annotations
@@ -39,7 +70,7 @@ from types import MappingProxyType
 from ledare.circuit import circuit_pb2
 from ledare.layout import _core, fingers
 from ledare.layout.cell import Shape
-from ledare.layout.devices import mos, primitives
+from ledare.layout.devices import primitives
 from ledare.layout.geometry import Rect, covered, encloses, union_area
 from ledare.layout.rows.declarations import CellRow, Transistors
 from ledare.layout.rows.native import (
@@ -165,9 +196,6 @@ __all__ = [
     "width_problem",
 ]
 
-# The rows' active layers, whose bands are the rows.
-_ACTIVE = ("diff", "tap")
-
 
 def cleared_rows(statement: Cleared, rows: Sequence[Native]) -> tuple[int, int] | str:
     """The first and last of `rows` (from the top down) that `statement`
@@ -195,31 +223,20 @@ def row_kind(row: Native) -> str:
     return "taps"
 
 
-def bands(shapes: Collection[Shape], rows: Rect) -> list[tuple[int, int]]:
+def bands(shapes: list[Shape] | tuple[Shape, ...], rows: Rect) -> list[tuple[int, int]]:
     """The y extents of the rows within `rows`, from the top down: the
     `shapes` of diffusion and taps inside it, joined where their extents
     in y overlap or touch."""
-    spans = sorted(
-        (s.rect.y0, s.rect.y1)
-        for s in shapes
-        if s.layer in _ACTIVE and _inside(s.rect, rows)
-    )
-    joined: list[tuple[int, int]] = []
-    for y0, y1 in spans:
-        if joined and y0 <= joined[-1][1]:
-            joined[-1] = (joined[-1][0], max(joined[-1][1], y1))
-        else:
-            joined.append((y0, y1))
-    return joined[::-1]
+    return _core.techniques_bands(shapes, rows)
 
 
 def undummied(
-    shapes: Collection[Shape],
+    shapes: list[Shape] | tuple[Shape, ...],
     rows: Rect,
-    cells: Sequence[CellRow],
-    devices: Mapping[str, circuit_pb2.Mosfet],
+    cells: list[CellRow] | tuple[CellRow, ...],
+    devices: dict[str, circuit_pb2.Mosfet],
     *,
-    indices: Sequence[int] | None = None,
+    indices: list[int] | tuple[int, ...] | None = None,
     frame: int | None = None,
 ) -> list[str]:
     """How the dummy fingers that native rows `cells` (from the top down)
@@ -239,59 +256,16 @@ def undummied(
     MD is, is the row's end device here.) `indices` keeps the original row
     numbers where passive rows have been filtered out, and `frame` names
     the frame's place in `place_frames`. Neither changes band matching."""
-    stated = [(k, row) for k, row in enumerate(cells) if isinstance(row, Transistors)]
-    if not stated:
-        return []
-    found = bands(shapes, rows)
-    if len(found) != len(cells):
-        return [
-            f"the rows' diffusion and taps are in {len(found)} bands from y = "
-            f"{_um(rows.y0)} to {_um(rows.y1)} um, but {len(cells)} rows are "
-            "placed, so the rows' dummies can't be found"
-        ]
-    problems: list[str] = []
-    polys = [s for s in shapes if s.layer == "poly" and s.net]
-    for k, row in stated:
-        y0, y1 = found[k]
-        band = Rect(rows.x0, y0, rows.x1, y1)
-        channels = sorted(
-            (
-                s.rect
-                for s in shapes
-                if s.layer == "diff" and not s.net and _inside(s.rect, band)
-            ),
-            key=lambda r: r.x0,
-        )
-        regions = [
-            s for s in shapes if s.layer == "diff" and s.net and _inside(s.rect, band)
-        ]
-        bulk = devices[row.left[0]].b if row.left[0] in devices else ""
-        right = row.left[-1] if row.right is None else row.right[-1]
-        for side, order, name in (
-            ("left", channels, row.left[0]),
-            ("right", channels[::-1], right),
-        ):
-            wrong = _end(order, row.dummies, bulk, regions, polys)
-            if not wrong and name in devices:
-                wrong = _end_finger(
-                    order[row.dummies], row.dummies, name, devices[name], regions, polys
-                )
-            if wrong:
-                index = k if indices is None else indices[k]
-                where = f"rows[{index}]"
-                if frame is not None:
-                    where = f"frames[{frame}].{where}"
-                problems.append(f"{where}, {row!r}: at its {side} end, {wrong}")
-    return problems
+    return _core.techniques_undummied(shapes, rows, cells, devices, indices, frame)
 
 
 def unbutted(
-    shapes: Collection[Shape],
+    shapes: list[Shape] | tuple[Shape, ...],
     rows: Rect,
-    cells: Sequence[CellRow],
-    devices: Mapping[str, circuit_pb2.Mosfet],
+    cells: list[CellRow] | tuple[CellRow, ...],
+    devices: dict[str, circuit_pb2.Mosfet],
     *,
-    indices: Sequence[int] | None = None,
+    indices: list[int] | tuple[int, ...] | None = None,
     frame: int | None = None,
 ) -> list[str]:
     """How the taps butted against the diffusion of native rows `cells`
@@ -302,99 +276,17 @@ def unbutted(
     outside the region's outer edge, on that net, and none elsewhere; a tap
     touches no region on another net; and a row that doesn't state it has
     no tap touching its diffusion. `indices` and `frame` are as `undummied`'s."""
-    stated = [(k, row) for k, row in enumerate(cells) if isinstance(row, Transistors)]
-    if not stated:
-        return []
-    found = bands(shapes, rows)
-    if len(found) != len(cells):
-        return [
-            f"the rows' diffusion and taps are in {len(found)} bands from y = "
-            f"{_um(rows.y0)} to {_um(rows.y1)} um, but {len(cells)} rows are "
-            "placed, so the rows' butted taps can't be found"
-        ]
-    problems: list[str] = []
-    for k, row in stated:
-        y0, y1 = found[k]
-        band = Rect(rows.x0, y0, rows.x1, y1)
-        regions = sorted(
-            (
-                s
-                for s in shapes
-                if s.layer == "diff" and s.net and _inside(s.rect, band)
-            ),
-            key=lambda s: s.rect.x0,
-        )
-        taps = [s for s in shapes if s.layer == "tap" and _inside(s.rect, band)]
-        bulk = devices[row.left[0]].b if row.left[0] in devices else ""
-        index = k if indices is None else indices[k]
-        where = f"rows[{index}]"
-        if frame is not None:
-            where = f"frames[{frame}].{where}"
-
-        def butting(region: Shape, side: str | None = None) -> list[Shape]:
-            """The taps abutting `region` outside its left or right edge, or
-            either where `side` is None."""
-            r = region.rect
-            return [
-                t
-                for t in taps
-                if (
-                    (side != "right" and t.rect.x1 == r.x0)
-                    or (side != "left" and t.rect.x0 == r.x1)
-                )
-                and t.rect.y0 < r.y1
-                and r.y0 < t.rect.y1
-            ]
-
-        for region in regions:
-            for tap in butting(region):
-                if tap.net != region.net or region.net != bulk:
-                    problems.append(
-                        f"{where}, {row!r}: a tap on {tap.net} butts its diffusion "
-                        f"on {region.net} at x = {_um(region.rect.x0)} to "
-                        f"{_um(region.rect.x1)} um, where a butted tap butts a "
-                        f"source on its body's net, {bulk}"
-                    )
-        if not regions:
-            continue
-        ends = {"left": regions[0], "right": regions[-1]}
-        for side, region in ends.items():
-            if row.butted and region.net == bulk and not butting(region, side):
-                problems.append(
-                    f"{where}, {row!r}: at its {side} end, no tap butts its "
-                    f"source on {region.net}, its bulk, outside it, which the "
-                    "row states butted"
-                )
-        if not row.butted:
-            inner = [t for r in regions for t in butting(r)]
-            if inner:
-                problems.append(
-                    f"{where}, {row!r}: a tap on {inner[0].net} butts its "
-                    "diffusion, which the row doesn't state butted"
-                )
-            continue
-        # A butted row's taps stand outside its outer ends alone.
-        for region in regions:
-            for side in ("left", "right"):
-                outer = region is ends[side]
-                if not outer and butting(region, side):
-                    problems.append(
-                        f"{where}, {row!r}: a tap butts its diffusion on "
-                        f"{region.net} at its {side} edge, x = "
-                        f"{_um(region.rect.x0 if side == 'left' else region.rect.x1)} "
-                        "um, where the rows butt none, only outside its outer ends"
-                    )
-    return problems
+    return _core.techniques_unbutted(shapes, rows, cells, devices, indices, frame)
 
 
 def unmarked_sharing(
     tech: Tech,
-    shapes: Collection[Shape],
+    shapes: list[Shape] | tuple[Shape, ...],
     rows: Rect,
-    cells: Sequence[CellRow],
-    devices: Mapping[str, circuit_pb2.Mosfet],
+    cells: list[CellRow] | tuple[CellRow, ...],
+    devices: dict[str, circuit_pb2.Mosfet],
     *,
-    indices: Sequence[int] | None = None,
+    indices: list[int] | tuple[int, ...] | None = None,
     frame: int | None = None,
 ) -> list[str]:
     """How the diffusion between neighbouring places of native rows `cells`
@@ -415,140 +307,13 @@ def unmarked_sharing(
     A row whose band, within its dummies, has other than its places'
     fingers is a problem too, as its marks can't be checked there.
     `indices` and `frame` name the rows as `undummied` names them."""
-    stated = [(k, row) for k, row in enumerate(cells) if isinstance(row, Transistors)]
-    if not stated:
-        return []
-    found = bands(shapes, rows)
-    if len(found) != len(cells):
-        return []
-    places: dict[str, int] = {}
-    for _, row in stated:
-        for name in row.left + (row.right or ()):
-            places[name] = places.get(name, 0) + 1
-    end = mos.dimensions(tech, tech.width("poly")).end
-    space = tech.space("poly", "diff")
-    problems: list[str] = []
-    for k, row in stated:
-        y0, y1 = found[k]
-        band = Rect(rows.x0, y0, rows.x1, y1)
-        channels = sorted(
-            (
-                s.rect
-                for s in shapes
-                if s.layer == "diff" and not s.net and _inside(s.rect, band)
-            ),
-            key=lambda r: r.x0,
-        )
-        regions = [
-            s.rect
-            for s in shapes
-            if s.layer == "diff" and s.net and _inside(s.rect, band)
-        ]
-        names = list(row.left + (row.right or ()))
-        if any(n not in devices for n in names):
-            continue
-        counts = [
-            devices[n].fingers * devices[n].multiplier // places[n] for n in names
-        ]
-        index = k if indices is None else indices[k]
-        where = f"rows[{index}]"
-        if frame is not None:
-            where = f"frames[{frame}].{where}"
-        if row.dummies:
-            channels = channels[row.dummies : len(channels) - row.dummies]
-        if len(channels) != sum(counts):
-            problems.append(
-                f"{where}, {row!r}: its band has {len(channels)} fingers within "
-                f"its dummies, where its devices' places have {sum(counts)}, so "
-                "the diffusion between them can't be checked against its marks"
-            )
-            continue
-        marks = list(row.marks) or [""] * (len(row.left) - 1)
-        # Each boundary between neighbouring places of a half: the places'
-        # index and its mark, a mirrored row's right half's the left's at
-        # the mirrored places.
-        boundaries = list(enumerate(marks))
-        if row.right is not None:
-            first = len(row.left)
-            boundaries += [(first + j, mark) for j, mark in enumerate(marks[::-1])]
-        starts = [sum(counts[:p]) for p in range(len(names) + 1)]
-        for p, mark in boundaries:
-            a, b = channels[starts[p + 1] - 1], channels[starts[p + 1]]
-            wrong = _sharing(a, b, mark, regions, end, space)
-            if wrong:
-                problems.append(
-                    f"{where}, {row!r}: between {names[p]} and {names[p + 1]}, {wrong}"
-                )
-    return problems
-
-
-def _sharing(
-    a: Rect, b: Rect, mark: str, regions: Collection[Rect], end: int, space: int
-) -> str:
-    """What is wrong with the diffusion between neighbouring channels `a`
-    and `b`, left to right, as the mark between them (mos.rs's `MARKS`) states
-    it; "" if nothing is: see `unmarked_sharing`."""
-    y0, y1 = max(a.y0, b.y0), min(a.y1, b.y1)
-    shared = y0 < y1 and covered(Rect(a.x1, y0, b.x0, y1), regions)
-    stepped = (a.y0, a.y1) != (b.y0, b.y1)
-    if mark == mos.BREAK:
-        return 'marked "/" not to, they share their diffusion' if shared else ""
-    if not shared:
-        return 'marked "~" to share their diffusion, they don\'t' if mark else ""
-    if not stepped:
-        return ""
-    if mark != mos.SHARE:
-        return (
-            'where no "~" marks it, their diffusion steps between their widths, '
-            f"{_um(a.height)} and {_um(b.height)} um"
-        )
-    wide, narrow = (a, b) if a.height > b.height else (b, a)
-    # The wider channel's height beyond the narrower one's: the step's.
-    beyond = (
-        Rect(a.x1, wide.y0, b.x0, narrow.y0)
-        if wide.y0 < narrow.y0
-        else Rect(a.x1, narrow.y1, b.x0, wide.y1)
+    return _core.techniques_unmarked_sharing(
+        tech, shapes, rows, cells, devices, indices, frame
     )
-    reach = _reach(beyond, regions, from_left=wide is a)
-    if reach < end:
-        return (
-            f"the wider finger's diffusion reaches {_um(reach)} um past its gate "
-            f"where the narrower's doesn't, less than a diffusion end's "
-            f"{_um(end)} um"
-        )
-    if beyond.width - reach < space:
-        return (
-            f"the step stands {_um(beyond.width - reach)} um from the narrower "
-            f"finger's gate, less than poly's space to diffusion, {_um(space)} um"
-        )
-    return ""
-
-
-def _reach(strip: Rect, regions: Collection[Rect], *, from_left: bool) -> int:
-    """How far from its left end (or its right, if not `from_left`)
-    `regions` cover `strip` across its whole height without a gap."""
-    edges = sorted(
-        {strip.x0, strip.x1}
-        | {
-            min(strip.x1, max(strip.x0, x))
-            for r in regions
-            if r.overlaps(strip)
-            for x in (r.x0, r.x1)
-        }
-    )
-    if not from_left:
-        edges = edges[::-1]
-    reached = edges[0]
-    for x in edges[1:]:
-        piece = Rect(min(reached, x), strip.y0, max(reached, x), strip.y1)
-        if not covered(piece, regions):
-            break
-        reached = x
-    return abs(reached - edges[0])
 
 
 def uncleared_rows(
-    shapes: Collection[Shape],
+    shapes: list[Shape] | tuple[Shape, ...],
     rows: Rect,
     cells: Sequence[CellRow],
     statements: Sequence[Cleared],
@@ -1116,81 +881,6 @@ def _apart(r: Rect, s: Rect) -> int:
 
 def _box(r: Rect) -> str:
     return f"({_um(r.x0)}, {_um(r.y0)})-({_um(r.x1)}, {_um(r.y1)})"
-
-
-def _gates(channel: Rect, polys: Collection[Shape]) -> list[str]:
-    """The nets of the poly over `channel`."""
-    return sorted({p.net for p in polys if p.rect.overlaps(channel)})
-
-
-def _beside(channel: Rect, regions: Collection[Shape]) -> list[str]:
-    """The nets of the diffusion beside `channel`."""
-    return sorted({r.net for r in regions if r.rect.touches(channel)})
-
-
-def _end(
-    order: list[Rect],
-    count: int,
-    bulk: str,
-    regions: Collection[Shape],
-    polys: Collection[Shape],
-) -> str:
-    """What is wrong with the `count` dummies at one end of a row whose
-    channels are `order`, from that end inwards; "" if nothing is."""
-    if len(order) <= count:
-        return (
-            f"it has {len(order)} {'finger' if len(order) == 1 else 'fingers'}, "
-            f"too few for {count} {'dummy' if count == 1 else 'dummies'} and an end "
-            "finger"
-        )
-    for j in range(count):
-        channel = order[j]
-        gates = _gates(channel, polys)
-        beside = _beside(channel, regions)
-        where = f"the finger at x = {_um(channel.x0)} um"
-        if gates != [bulk]:
-            on = " and ".join(gates) or "nothing"
-            return f"{where} has its gate on {on}, not the bulk, {bulk}"
-        if len(beside) != 1:
-            nets = " and ".join(beside) or "none"
-            return f"{where} has diffusion of {nets} beside it, not of one net"
-    if not count:
-        return ""
-    inner, end = order[count - 1], order[count]
-    if not any(r.rect.touches(inner) and r.rect.touches(end) for r in regions):
-        return (
-            f"the dummy at x = {_um(inner.x0)} um shares no diffusion with the end "
-            f"finger at x = {_um(end.x0)} um"
-        )
-    return ""
-
-
-def _end_finger(
-    channel: Rect,
-    count: int,
-    name: str,
-    device: circuit_pb2.Mosfet,
-    regions: Collection[Shape],
-    polys: Collection[Shape],
-) -> str:
-    """What is wrong with `channel`, the finger next in from a row's
-    `count` dummies at one end, which is the row's end finger, of `device`,
-    named `name`; "" if nothing is."""
-    gates = _gates(channel, polys)
-    beside = _beside(channel, regions)
-    terminals = sorted({device.d, device.s})
-    if gates == [device.g] and beside == terminals:
-        return ""
-    dummies = f"{count} {'dummy' if count == 1 else 'dummies'}"
-    where = f"the finger next in from its {dummies}" if count else "its outer finger"
-    on = " and ".join(gates) or "nothing"
-    nets = " and ".join(beside) or "none"
-    return (
-        f"{where}, at x = {_um(channel.x0)} um, has its gate on {on} and diffusion "
-        f"of {nets} beside it, so it isn't the end finger, {name}'s, with its gate "
-        f"on {device.g} and diffusion of {' and '.join(terminals)} beside it: the "
-        f"row has other than {dummies} at that end"
-    )
 
 
 def without_columns(shapes: Iterable[Shape], native: NativeRows) -> list[Shape]:
