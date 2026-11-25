@@ -24,7 +24,7 @@ and an open source toolchain.
 ## Commands
 
 Everything is fetched and built by Bazel; no host-installed EDA tools are used.
-Linux x86-64 only.
+Works on Linux x86-64 and Mac ARM.
 
 ```sh
 bazel test //...                  # build, type check and test everything
