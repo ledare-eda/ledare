@@ -60,7 +60,7 @@ capacitors_turned.stk.star:4:5: capacitors('C0', name='cap', contacts='left', tu
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == capacitors_two.stk.star
-capacitors_two.stk.star:4:5: capacitors('C0 C1', name='cap', contacts='left'): it names 2 capacitors; a row draws one capacitor, as Layout.capacitor does: put each in a row of its own
+capacitors_two.stk.star:4:5: capacitors('C0 C1', name='cap', contacts='left'): it names 2 capacitors; a row draws one capacitor: put each in a row of its own
     capacitors("cap", "C0 C1", contacts = "left")
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 

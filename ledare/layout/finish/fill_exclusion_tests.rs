@@ -77,6 +77,78 @@ fn a_pdk_without_the_plates_layer_checks_each_stated_layer() {
     assert_eq!(unexcluded(&shapes, "", &layers, &[], &areas), expected);
 }
 
+/// C2's bottom plate in `mirrored_capacitors`' cells, upright 30 um right of
+/// C1, and its NDMY.
+const C2_PLATE: Rect = Rect {
+    x0: 29400,
+    y0: -600,
+    x1: 37060,
+    y1: 6600,
+};
+
+/// The cells of fill_exclusion_test.py's mirrored capacitors on gf180mcuD,
+/// as `Layout`'s own `capacitor`, since deleted, drew them: C1, a MIM
+/// capacitor 6 um square, at the origin, mirrored about x, which no row
+/// states, and turned by each quarter, and C2 upright; at each turn, C1's
+/// bottom plate, as `bottom_plates` found it, the NDMY that it drew over the
+/// plate, the same rectangle, and where a drawing that mirrored the plate
+/// but not its NDMY would have drawn that, the regression that the Python
+/// test's mirrored case guarded: (rotation, plate, NDMY unmirrored). Each
+/// cell's only shapes on the layers that `unexcluded` reads are the two
+/// capacitors' NDMY; it states no area.
+fn mirrored_capacitors() -> [(i32, Rect, Rect); 4] {
+    [
+        (0, r(-600, -6600, 7060, 600), r(-600, -600, 7060, 6600)),
+        (90, r(-600, -600, 6600, 7060), r(-6600, -600, 600, 7060)),
+        (180, r(-7060, -600, 600, 6600), r(-7060, -6600, 600, 600)),
+        (270, r(-6600, -7060, 600, 600), r(-600, -7060, 6600, 600)),
+    ]
+}
+
+#[test]
+fn a_mirrored_capacitors_plate_under_its_own_ndmy_is_covered_at_each_turn() {
+    for (rotation, plate, _) in mirrored_capacitors() {
+        let shapes = [("ndmy", plate), ("ndmy", C2_PLATE)];
+        assert_eq!(
+            unexcluded(&shapes, "ndmy", &["pmndmy"], &[plate, C2_PLATE], &[]),
+            Vec::<String>::new(),
+            "turned {rotation}"
+        );
+    }
+}
+
+#[test]
+fn a_mirrored_capacitors_ndmy_left_unmirrored_is_found_at_each_turn() {
+    // The old Python's words on each cell as `Layout.finish` read it, its
+    // capacitor's NDMY drawn without the mirror that turned its plates.
+    let expected = [
+        [
+            r#"ndmy doesn't cover the bottom plate at (-0.6, -6.6)-(7.06, 0.6) um"#,
+            r#"ndmy at (-0.6, -0.6)-(7.06, 6.6) um reaches beyond MIM capacitors' bottom plates and the areas that the block states, the only places where the fill is kept out (state an area with Layout.exclude_fill)"#,
+        ],
+        [
+            r#"ndmy doesn't cover the bottom plate at (-0.6, -0.6)-(6.6, 7.06) um"#,
+            r#"ndmy at (-6.6, -0.6)-(0.6, 7.06) um reaches beyond MIM capacitors' bottom plates and the areas that the block states, the only places where the fill is kept out (state an area with Layout.exclude_fill)"#,
+        ],
+        [
+            r#"ndmy doesn't cover the bottom plate at (-7.06, -0.6)-(0.6, 6.6) um"#,
+            r#"ndmy at (-7.06, -6.6)-(0.6, 0.6) um reaches beyond MIM capacitors' bottom plates and the areas that the block states, the only places where the fill is kept out (state an area with Layout.exclude_fill)"#,
+        ],
+        [
+            r#"ndmy doesn't cover the bottom plate at (-6.6, -7.06)-(0.6, 0.6) um"#,
+            r#"ndmy at (-0.6, -7.06)-(6.6, 0.6) um reaches beyond MIM capacitors' bottom plates and the areas that the block states, the only places where the fill is kept out (state an area with Layout.exclude_fill)"#,
+        ],
+    ];
+    for ((rotation, plate, unmirrored), words) in mirrored_capacitors().into_iter().zip(expected) {
+        let shapes = [("ndmy", unmirrored), ("ndmy", C2_PLATE)];
+        assert_eq!(
+            unexcluded(&shapes, "ndmy", &["pmndmy"], &[plate, C2_PLATE], &[]),
+            words,
+            "turned {rotation}"
+        );
+    }
+}
+
 /// A block of `over_reserved`'s cases: the block, its box, its transform,
 /// its cell's shapes and its pins.
 type Placing = (

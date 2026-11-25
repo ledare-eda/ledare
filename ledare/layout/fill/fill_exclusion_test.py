@@ -10,9 +10,8 @@ rows alone, as the drawing step's script mode places them
 (`script_rows.rows`), their pins and the shapes that they add written into
 the cell, and their blocks placed by the cell (`Cell.place`), whose cells
 they draw first. A capacitor mirrored about the x axis, which no row
-states, is drawn by `Layout`'s own `capacitor` and `orient` still
-(`_drawn_mirrored`): those cases move to Rust tests with step 3's port of
-the fill's exclusion, which build one directly."""
+states, is the crate's Rust tests' (finish/fill_exclusion_tests.rs), on
+the shapes that `Layout`'s own `capacitor` drew before rows replaced it."""
 
 from __future__ import annotations
 
@@ -29,7 +28,7 @@ from ledare.layout.devices import passives
 from ledare.layout.fill import fill_exclusion
 from ledare.layout.fill.fill_exclusion import FillExclusion
 from ledare.layout.geometry import Rect
-from ledare.layout.layout import Devices, Layout, LayoutError, NativeRows
+from ledare.layout.layout import Layout, LayoutError, NativeRows
 from ledare.layout.routing import graph_texts
 from ledare.layout.stick.cases import script_rows
 from ledare.layout.tech import Tech
@@ -67,14 +66,6 @@ def _parts(pdk: Pdk, *, transistor: bool = False) -> Block:
         )
     nets = ["c1a", "c1b", "c2a", "c2b", "r1a", "r1b", "r2a", "r2b"]
     return netlist.build("parts", [*(inout(n) for n in nets), ground("vss")])
-
-
-def _pinned(layout: Layout, devices: Devices, names: tuple[str, ...]) -> None:
-    """Pins on every terminal of `names` in `devices` (`_drawn_mirrored`)."""
-    for name in names:
-        for terminal in ("a", "b"):
-            shape = devices.terminal(name, terminal)
-            layout.cell.pin(shape.net, shape.layer, shape.rect)
 
 
 def _rows(layout: Layout, *rows: str, gaps: str = "") -> NativeRows:
@@ -119,25 +110,6 @@ def _drawn(
         gaps='least_gap("rs", "c1", 30000), least_gap("c1", "c2", 22340)',
     )
     return layout, [_area(native, "c1"), _area(native, "c2"), _area(native, "rs")]
-
-
-def _drawn_mirrored(pdk: Pdk, rotation: int) -> Layout:
-    """`_parts` laid out as `Layout`'s own `capacitor` draws them: C1 at the
-    origin, turned `rotation` and mirrored about the x axis, which no row
-    states, C2 30 um right of it, and R1 and R2 side by side 30 um above
-    them, each pinned; R1 and R2's tap rail is vss's pin. Left on Python
-    until step 3 ports the fill's exclusion to Rust, whose tests build a
-    mirrored capacitor directly."""
-    layout = Layout(_parts(pdk), pdk)
-    c1 = layout.capacitor("C1").orient(rotation=rotation, mirror=True)
-    c2 = layout.capacitor("C2").move(30000, 0)
-    row = layout.resistors("R1", "R2").move(0, 30000)
-    _pinned(layout, c1, ("C1",))
-    _pinned(layout, c2, ("C2",))
-    _pinned(layout, row, ("R1", "R2"))
-    rail = row.terminal("R1", "body")
-    layout.cell.pin("vss", rail.layer, rail.rect)
-    return layout
 
 
 def _gap(a: Rect, b: Rect) -> int:
@@ -372,19 +344,18 @@ class DrawnTest(unittest.TestCase):
         self.assertEqual(shape.rect, bottom.rect)
 
     def test_turned_and_mirrored(self) -> None:
-        """A capacitor turned and mirrored keeps its bottom plate covered;
-        blocks placed turned and mirrored, stated together, get the
-        exclusions over the bounding box of the areas that they state, and
-        their own over their bottom plates where they land."""
+        """A capacitor turned keeps its bottom plate covered (mirrored too,
+        which no row states, in finish/fill_exclusion_tests.rs); blocks
+        placed turned and mirrored, stated together, get the exclusions over
+        the bounding box of the areas that they state, and their own over
+        their bottom plates where they land."""
         for rotation in (0, 90, 180, 270):
+            with self.subTest(rotation=rotation):
+                layout, _ = _drawn(GF, rotation=rotation)
+                cell = layout.finish()
+                self.assertEqual(_rects(cell, NDMY), sorted(_bottoms(cell)))
             for mirror in (False, True):
                 with self.subTest(rotation=rotation, mirror=mirror):
-                    if mirror:
-                        layout = _drawn_mirrored(GF, rotation)
-                    else:
-                        layout, _ = _drawn(GF, rotation=rotation)
-                    cell = layout.finish()
-                    self.assertEqual(_rects(cell, NDMY), sorted(_bottoms(cell)))
                     parent = _placed(rotation, mirror)
                     cell = parent.finish()
                     x1, x2 = cell.instances

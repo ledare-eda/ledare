@@ -356,8 +356,7 @@ fn resistors_and_capacitors() {
     );
     assert_eq!(
         one_capacitor(&strs(&["C1", "C2"])).unwrap_err().0,
-        "it names 2 capacitors; a row draws one capacitor, as Layout.capacitor does: put each in \
-         a row of its own"
+        "it names 2 capacitors; a row draws one capacitor: put each in a row of its own"
     );
 }
 

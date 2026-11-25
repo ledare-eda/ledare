@@ -22,10 +22,6 @@ draws at the level that suits the block:
   parameters, which the layout is given as data (`Layout.children`; see
   child_cells.py), placed as near as the rules between their shapes allow;
   a test's fixture may place one by the cell's own `Cell.place`.
-* `resistors` and `capacitor`: the schematic's PDK resistors and MIM
-  capacitors drawn directly (see ledare/layout/devices/passives.py), placed
-  with the result's `move` or `orient`, kept for one test's
-  mirrored capacitor until the fill's exclusion is ported (below).
 * `add` and `pin`: shapes on the PDK's layers, by Ledare's layer names, and
   ports' pins, for what a test draws itself.
 * `exclude_fill`: that the area of some of the schematic's resistors,
@@ -128,7 +124,7 @@ from ledare.layout.cell import (
 from ledare.layout.child_cells import ChildCell, ChildCells
 from ledare.layout.choices import Choices
 from ledare.layout.connectivity import PlacedPin
-from ledare.layout.devices import mos, passives, primitives
+from ledare.layout.devices import mos, primitives
 from ledare.layout.errors import LayoutError
 from ledare.layout.fill import fill_exclusion
 from ledare.layout.geometry import Rect, Transform
@@ -235,7 +231,6 @@ __all__ = [
     "Cell",
     "CellRow",
     "DeclarationError",
-    "Devices",
     "Instance",
     "Layout",
     "LayoutError",
@@ -1043,7 +1038,6 @@ class Snapshot:
     abutting: frozenset[Edge]
     pin_positions: Mapping[str, int]
     stated: tuple[Stated, ...]
-    matched_terminals: frozenset[Shape]
     frozen: bool
     bare: bool
     lowerings: int
@@ -1332,9 +1326,6 @@ class Layout:
         # The dummy transistors that the rows drew (`Transistors.dummies`),
         # which `finish` names and reports in the cell.
         self._dummies: list[circuit_pb2.Mosfet] = []
-        # Resistors and capacitors, added to the cell where they are when
-        # it is finished.
-        self._devices: list[Devices] = []
         # The areas that the block states fill-sensitive (`exclude_fill`),
         # over which `finish` draws the PDK's fill exclusions.
         self._fill_exclusions: list[fill_exclusion.FillExclusion] = []
@@ -1499,7 +1490,7 @@ class Layout:
         mirror images, each pair turned so that its terminals at mirrored
         places are on nets that are mirror images, its terminals' "m1" at
         least a via's pad either way. A capacitor row draws the schematic's
-        MIM capacitor that it names as `capacitor` does, its top plates
+        MIM capacitor that it names as `passives.capacitor` draws one, its top plates
         centred on the axis, and a row of capacitor units a unit of the
         capacitor named at each place of its pattern, as
         `passives.capacitor_unit` draws one, with a leg of its bottom plate's metal, whose foot is its
@@ -1715,10 +1706,10 @@ class Layout:
             self._candidate_gap_sources = ((), ())
 
     def _check_unplaced(self, rows: Sequence[Native]) -> None:
-        """That no rows are drawn yet in this cell, none of the passive
-        devices that ``rows`` draw, and none of the instances that their
-        rows of cells place, as place_rows and place_frames draw one set of
-        rows, and each device and instance once."""
+        """That no rows are drawn yet in this cell, and none of the
+        instances that ``rows``' rows of cells place, as place_rows and
+        place_frames draw one set of rows, and each instance once; the rows'
+        placement holds each passive device to one row."""
         if self._descriptions:
             raise LayoutError(
                 f"{self.schematic.name}: place_rows and place_frames draw one set "
@@ -1738,18 +1729,6 @@ class Layout:
                             "than once",
                         )
                     )
-        drawn_before = sorted(
-            n
-            for r in rows
-            if isinstance(r, PassiveRow)
-            for n in r.names
-            if n in self._drawn
-        )
-        if drawn_before:
-            raise LayoutError(
-                f"{', '.join(drawn_before)} "
-                f"{'is' if len(drawn_before) == 1 else 'are'} drawn more than once"
-            )
 
     def _row_children(self, rows: Sequence[Native]) -> dict[str, ChildCell]:
         """The cells given of each instance that the rows of cells among
@@ -1888,7 +1867,6 @@ class Layout:
             len(cell.shapes),
             len(cell.pins),
             len(cell.instances),
-            len(self._devices),
         )
 
     def _widened(self, gaps: Sequence[int], apart: Sequence[int] = ()) -> NativeRows:
@@ -2060,7 +2038,6 @@ class Layout:
             abutting=self._abutting,
             pin_positions=dict(self._positions),
             stated=tuple(self._stated),
-            matched_terminals=self._matched_terminals(),
             frozen=self.cell.frozen,
             bare=not (self.cell.shapes or self.cell.instances),
             lowerings=self._lowerings,
@@ -2246,15 +2223,6 @@ class Layout:
         """The schematic's MOSFETs, by name."""
         return _mosfets(self.schematic.module)
 
-    def _matched(self) -> frozenset[str]:
-        """The schematic's devices, by name, whose cuts the rows and the
-        resistors enclose as the PDK asks for a matched device's: those in
-        any of its matched groups and those that carry a net that it states
-        resistance-critical (`intents.enclosed_as_matched`), but those that
-        the block states keep their layers' own least enclosures
-        (`no_matched_enclosures`)."""
-        return rows_inputs.matched(self.schematic.module, self._stated)
-
     def no_matched_enclosures(self) -> tuple[NoMatchedEnclosures, ...]:
         """The statements of matched devices whose cuts keep their layers'
         own least enclosures (`no_matched_enclosures`), in the order stated."""
@@ -2265,17 +2233,6 @@ class Layout:
         allows other nets' conductors (`allow_unrelated_conductors`), in the
         order stated."""
         return tuple(s for s in self._stated if isinstance(s, AllowUnrelatedConductors))
-
-    def _matched_terminals(self) -> frozenset[Shape]:
-        """The terminals of the matched resistors that `resistors` drew,
-        where they are: their heads, whose first via above the lowering
-        encloses by the PDK's figure (`passives.Terminal.matched`)."""
-        return frozenset(
-            t.shape.transformed(placed.transform)
-            for placed in self._devices
-            for t in placed.drawing.terminals
-            if t.matched
-        )
 
     def describe(self) -> str:
         """What has been drawn, for people: the native rows, from the top
@@ -2314,125 +2271,31 @@ class Layout:
             copies.append(copy)
         return copies
 
-    # --- Resistors and capacitors -----------------------------------------
-
-    # `resistors`, `capacitor` and `Devices` draw passives directly, which no
-    # block does, as a block draws them in its diagram's or its script's rows.
-    # They are kept for fill_exclusion_test's mirrored capacitor alone
-    # (`_drawn_mirrored`), a turn and a mirror that no row states, until step
-    # 3 of proposals/layout_in_rust.md ports the fill's exclusion to Rust,
-    # whose tests build that capacitor themselves.
-
-    def resistors(self, *names: str, flipped: Collection[str] = ()) -> Devices:
-        """Draws schematic resistors `names` side by side, left to right,
-        upright, each multiplier a strip of its own, with their terminals a
-        at the top and b at the bottom (the other way round for those in
-        `flipped`), on "m1", and a substrate tap below them, whose "m1" rail
-        is their body terminal. They must be of one size, as matched
-        resistors are, and share their body net, which the tap makes the
-        substrate's. Returns them at the origin; move them with the
-        result's `move` or `orient`.
-        """
-        repeated = sorted({name for name in names if names.count(name) > 1})
-        if repeated:
-            raise LayoutError(
-                f"{', '.join(repeated)} named more than once; resistors draws each "
-                "multiplier as a strip of its own already"
-            )
-        found = [(name, self._device(name, "pdk_resistor")) for name in names]
-        try:
-            drawing = passives.matched_heads(
-                self.tech,
-                passives.resistors(
-                    self.tech,
-                    [(name, device.pdk_resistor) for name, device in found],
-                    flipped,
-                    self._matched(),
-                ),
-            )
-        except passives.PassivesError as error:
-            raise LayoutError(f"{self.schematic.name}: {error}") from error
-        return self._add_devices(drawing, [device for _, device in found])
-
-    def capacitor(self, name: str, contacts: str = "right") -> Devices:
-        """Draws schematic MIM capacitor `name`: each multiplier a top plate,
-        side by side, on one bottom plate, which reaches past them on the
-        `contacts` side ("left" or "right"). Terminal a is over the top
-        plates and b over the bottom plate's cuts, on the metal above the
-        bottom plate. Its width is along x, as Magic extracts it; turned a
-        quarter (`orient`), the cell records it so (`Cell.turned`), and LVS
-        compares it with its width and length swapped. Returns it at the
-        origin; move it with the result's `move` or `orient`.
-        """
-        device = self._device(name, "pdk_capacitor")
-        try:
-            drawing = passives.capacitor(
-                self.tech, name, device.pdk_capacitor, contacts
-            )
-        except passives.PassivesError as error:
-            raise LayoutError(f"{self.schematic.name}: {error}") from error
-        return self._add_devices(drawing, [device])
-
-    def _device(self, name: str, kind: str) -> circuit_pb2.Device:
-        for device in self.schematic.module.netlist.devices:
-            if device.name == name:
-                if device.WhichOneof("kind") != kind:
-                    raise LayoutError(f"{name} is not a {kind.replace('_', ' ')}")
-                if name in self._drawn:
-                    raise LayoutError(f"{name} is drawn more than once")
-                return device
-        raise LayoutError(f"{self.schematic.name} has no device {name}")
-
     def _turned_devices(self) -> list[TurnedDeviceRecord]:
         """The MIM capacitors and resistors whose drawing the layout turns a
-        quarter (`Devices.orient`, a passive row's `turned`), each once, in
-        the order drawn, the rows' after, with the top plates of a
-        capacitor's units that are turned: the cell's record of them
-        (`Cell.turned`). A subcell's drawing (`part`) records every MIM
-        capacitor and resistor that it draws, whatever its turn, upright or
-        a half turn among them, with all of a capacitor's top plates: its
-        placer composes each record with the subcell's placement, which may
-        turn any of them a quarter (layout/subcells.py). A capacitor that
-        isn't square whose units are turned unalike, some a quarter and some
-        not, is a LayoutError, as LVS compares one width and length for all
-        of them; a square one's units extract alike, whatever their turn,
-        and a resistor's along its strip."""
+        quarter (a passive row's `turned`), each once, in the order drawn,
+        with the top plates of a capacitor's units that are turned: the
+        cell's record of them (`Cell.turned`). A subcell's drawing (`part`)
+        records every MIM capacitor and resistor that it draws, whatever its
+        turn, upright or a half turn among them, with all of a capacitor's
+        top plates: its placer composes each record with the subcell's
+        placement, which may turn any of them a quarter (layout/subcells.py).
+        A capacitor that isn't square has its units turned a quarter in
+        every row of units or in none, which the rows' placement checks, as
+        LVS compares one width and length for all of them; a square one's
+        units extract alike, whatever their turn, and a resistor's along its
+        strip."""
         devices_by_name = {d.name: d for d in self.schematic.module.netlist.devices}
         plate_layers = {c.plate for c in self.tech.rules.capacitors}
         # A subcell's drawing records them whatever their turn.
         every = self.part is not None
         turns: dict[str, tuple[int, bool]] = {}
         plates: dict[str, list[Rect]] = {}
-        upright: set[str] = set()
-        quarter: set[str] = set()
 
         def turn(name: str, rotation: int, mirror: bool, own: Iterable[Rect]) -> None:
             turns.setdefault(name, (rotation, mirror))
             plates.setdefault(name, []).extend(own)
-            if rotation % 180:
-                quarter.add(name)
 
-        for devices in self._devices:
-            t = devices.transform
-            names = dict.fromkeys(
-                term.device
-                for term in devices.drawing.terminals
-                if term.device in devices_by_name
-                and devices_by_name[term.device].WhichOneof("kind")
-                in ("pdk_capacitor", "pdk_resistor")
-            )
-            own = [
-                t.rect(s.rect)
-                for s in devices.drawing.shapes
-                if s.layer in plate_layers
-            ]
-            for name in names:
-                if t.rotation % 180:
-                    turn(name, t.rotation, t.mirror, own)
-                else:
-                    upright.add(name)
-                    if every:
-                        turn(name, t.rotation, t.mirror, own)
         rows = self._native_rows
         for placed in rows.rows if rows else ():
             declaration = placed.declaration
@@ -2490,35 +2353,10 @@ class Layout:
                             if isinstance(declaration, native_rows.Capacitors)
                             else (),
                         )
-        unalike = sorted(
-            name
-            for name in quarter & upright
-            if devices_by_name[name].WhichOneof("kind") == "pdk_capacitor"
-            and devices_by_name[name].pdk_capacitor.width_nm
-            != devices_by_name[name].pdk_capacitor.length_nm
-        )
-        if unalike:
-            raise LayoutError(
-                f"{self.schematic.name}: {', '.join(unalike)} has units turned a "
-                "quarter and units that aren't, but LVS compares one width and "
-                "length for all of a device's units, which Magic reads swapped "
-                "in a unit turned a quarter where the capacitor isn't square"
-            )
         return [
             TurnedDeviceRecord(name, rotation, mirror, tuple(sorted(set(plates[name]))))
             for name, (rotation, mirror) in turns.items()
         ]
-
-    def _add_devices(
-        self, drawing: passives.Drawing, devices: list[circuit_pb2.Device]
-    ) -> Devices:
-        for device in devices:
-            self._drawn[device.name] = self._drawn.get(device.name, 0) + _fingers(
-                device
-            )
-        placed = Devices(drawing, self.cell)
-        self._devices.append(placed)
-        return placed
 
     def _drawing(self) -> tuple[object, ...]:
         """What is drawn, and the cell's pins, as they stand, which a
@@ -2529,7 +2367,6 @@ class Layout:
             tuple(cell.shapes),
             tuple(cell.pins),
             tuple((i.name, i.transform) for i in cell.instances),
-            tuple((d, d.transform) for d in self._devices),
         )
 
     def _drawn_shapes(self) -> list[Shape]:
@@ -2539,10 +2376,7 @@ class Layout:
         holds what this and `_extent` read, so that `apply` finds a
         snapshot's state changed: read anything more here, and add it
         there."""
-        shapes = list(_flat(self.cell, self.schematic, "", {}))
-        for devices in self._devices:
-            shapes += devices.shapes
-        return shapes
+        return list(_flat(self.cell, self.schematic, "", {}))
 
     def _held(self, box: Rect) -> Rect:
         """`box` with the pads of the rooms that the lowerings kept for G13's
@@ -2552,11 +2386,9 @@ class Layout:
     def _extent(self) -> Rect:
         """The bounding box of everything drawn so far."""
         cell = self.cell
-        rects = [cell.bbox] if cell.shapes or cell.instances or cell.pins else []
-        rects += [devices.bbox for devices in self._devices]
-        if not rects:
+        if not (cell.shapes or cell.instances or cell.pins):
             raise LayoutError(f"{self.schematic.name} has nothing drawn yet")
-        return Rect.bounding(rects)
+        return cell.bbox
 
     # --- Shapes ------------------------------------------------------------
 
@@ -2622,8 +2454,8 @@ class Layout:
         array whose parasitics or matching fill would change, or a large
         area without diffusion that would otherwise break a rule that fill
         meets. A member is a resistor or capacitor of the schematic, drawn
-        by a passive row (or by `resistors` or `capacitor`, for one test), with
-        every device that the same call or row draws, or a block that a row
+        by a passive row, with every device that the same row draws, or a
+        block that a row
         of cells places, whose own layout states its areas: a block is filled on
         its own (decisions/layout_library.md, "A block carries its own fill,
         ..."), so a block's member is the areas that it states, which the
@@ -2730,10 +2562,7 @@ class Layout:
         other than the fill exclusion's space (`fill_exclusion.bridges`),
         none where none is; and what is wrong with a statement whose members
         aren't drawn so."""
-        drawn: list[tuple[frozenset[str], Rect]] = [
-            (frozenset(t.device for t in d.drawing.terminals), d.bbox)
-            for d in self._devices
-        ]
+        drawn: list[tuple[frozenset[str], Rect]] = []
         native = self._native_rows
         if native is not None:
             for r in native.rows:
@@ -2992,11 +2821,6 @@ class Layout:
         # frozen cells in layouts' caches.
         for instance in self.cell.instances:
             instance.cell = cells[instance.cell.name]
-        for devices in self._devices:
-            for shape in devices.shapes:
-                self.cell.add(
-                    shape.layer, shape.rect, shape.net, cell_pb2.Shape.GENERATED
-                )
         # The fill exclusions over the stated areas, where every member is
         # placed, before G13, which reads none of them.
         areas, problems = self._excluded_areas()
@@ -4234,66 +4058,6 @@ def _matched_nets(device: circuit_pb2.Device) -> tuple[str, ...]:
             return ()
         case _:
             assert_never(kind)
-
-
-class Devices:
-    """Resistors or capacitors of the schematic as drawn, where they are
-    (`Layout.resistors`, `Layout.capacitor`), kept for fill_exclusion_test's
-    mirrored capacitor alone, as those are.
-
-    Move them with `move` or `orient` until the layout is finished, which
-    adds their shapes to the cell; `terminal` gives the shape of a terminal
-    where it is.
-    """
-
-    def __init__(self, drawing: passives.Drawing, cell: Cell) -> None:
-        self.drawing = drawing
-        self.transform = Transform()
-        self._cell = cell
-
-    def _check_open(self) -> None:
-        if self._cell.frozen:
-            raise LayoutError(f"{self._cell.name} is finished and can't change")
-
-    def move(self, dx: int, dy: int) -> Devices:
-        """Moves the devices by (dx, dy)."""
-        self._check_open()
-        t = self.transform
-        self.transform = Transform(t.x + dx, t.y + dy, t.rotation, t.mirror)
-        return self
-
-    def orient(self, rotation: int = 0, mirror: bool = False) -> Devices:
-        """Turns the devices about their drawing's origin: mirrored about the
-        x axis if `mirror`, then rotated by `rotation` degrees, keeping their
-        position. A MIM capacitor or a resistor turned a quarter is recorded
-        so in the finished cell (`Cell.turned`), as Magic reads a MIM
-        capacitor's width along x, which LVS's reference then swaps."""
-        self._check_open()
-        t = self.transform
-        self.transform = Transform(t.x, t.y, rotation, mirror)
-        return self
-
-    @property
-    def bbox(self) -> Rect:
-        return self.transform.rect(self.drawing.bbox)
-
-    @property
-    def shapes(self) -> list[Shape]:
-        return [s.transformed(self.transform) for s in self.drawing.shapes]
-
-    def terminal(self, device: str, terminal: str) -> Shape:
-        """The shape of `terminal` ("a", "b" or "body") of `device`, where it
-        is. A device's strips or plates share it."""
-        found = {
-            t.shape.transformed(self.transform)
-            for t in self.drawing.terminals
-            if t.device == device and t.name == terminal
-        }
-        if len(found) != 1:
-            raise LayoutError(
-                f"{device} has {len(found)} shapes of terminal {terminal!r} here"
-            )
-        return found.pop()
 
 
 def _draws(cell: Cell, layer: str, seen: dict[int, bool] | None = None) -> bool:

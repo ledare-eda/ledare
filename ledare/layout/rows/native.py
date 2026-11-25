@@ -183,8 +183,7 @@ class Capacitors(_Statement):
     terminal b, as drawn before it is turned; and ``turned``, the
     capacitor's turn, by name, 90, 180 or 270, counterclockwise, its
     drawing turned, the side of its cuts with it. It is drawn as
-    `Layout.capacitor` draws one
-    (`passives.capacitor`): each multiplier a top plate, side by side, on
+    `passives.capacitor` draws one: each multiplier a top plate, side by side, on
     one bottom plate, both terminals on the metal above the bottom plate,
     a over the top plates and b over the cuts. A row that isn't one is a RowsError."""
 

@@ -24,7 +24,6 @@ of which Ledare's tests also use `Layout`'s own words directly:
 | `layout.place_rows` or `place_frames`, then the routing's `lower` (`ledare.layout.routing`) | Not a block's: the framework's build actions, which draw a diagram or a script so, and Ledare's tests. Block code may not import `ledare.layout.routing` ([blocks.md, Strict scope](decisions/blocks.md#all-blocks)); a block draws its transistors' rows, and resistors and capacitors among them or alone, from a stick diagram, or from a procedural layout where a diagram can't state its routing (the rows above and below) | Rows placed from named declarations ([Rows](#rows)), with explicit orientations, and gaps normally `auto`, which the lowering widens to the room that the routing needs ([Gaps between rows](#gaps-between-rows)); rows of resistors and of a capacitor among them (`resistors("R1 \| R2", name="loads")`, `capacitors("CC", name="cc", contacts="left")`); frames of such rows side by side, aligned at their top or bottom rows or at named rows' rails, the gaps between them `auto` too unless stated (`frame`, [Frames side by side](#frames-side-by-side)); the layout states the routing as the routing IR on the placed rows, which the lowering sizes and places ([lowering.md](lowering.md)) |
 | A procedural layout, which the block's BUILD names, `layout = "<block>.stk.star"` | The rows and routing of a block that a diagram can't state, as routes that the sizes choose between, its children placed as cells in rows among them, with no Python of the block's | A Starlark script ([procedural_layouts.md](procedural_layouts.md)) declares the rows with Stick's words, places them, reads them and the PDK's rules, and states the routing IR; the framework's build actions evaluate it and draw it as they draw a diagram's. Ledare's fixtures (`//ledare/tests/script_layout_test:drawn`, and `paired`, which places it twice) draw so |
 | `layout.cell.place`, given a child's cell (`layout.children.cell`) | A child's drawn cell placed in Python, as Ledare's tests place one; a block made of blocks places them in its diagram's or its script's rows of cells (above) | Places the cell at the origin, to be moved with `move`, `place` and `orient`; the parent's own wires, vias and pins join it ([Blocks of blocks](#blocks-of-blocks)) |
-| `layout.resistors`, `layout.capacitor` | PDK resistors and MIM capacitors that no row draws, kept for one test's mirrored capacitor alone ([Resistors and capacitors](#resistors-and-capacitors)) | Drawn at their sizes; placed by the test |
 | `layout.add`, `pin` | Anything else, in Ledare's tests | Rectangles on named layers, in nm, and ports' pins |
 
 [layout_coverage.md](layout_coverage.md) sets the analog layout techniques that
@@ -744,7 +743,7 @@ native = layout.place_rows(
 A row of resistors, `resistors("R1 | R2", name="loads")` (from
 `ledare.layout.layout`), stands among the rows that `place_rows` places, as a
 row and a tap do. It draws the schematic's resistors that it names, left to
-right, each once, as `Layout.resistors` draws matched resistors (one size, side
+right, each once, as the device library draws matched resistors (one size, side
 by side at the descriptor's strip space, merging each marker where its gap is
 narrower than its layer's minimum space, each multiplier a strip, a substrate
 tap below them whose `m1` rail is their body terminal), with those that
@@ -795,12 +794,12 @@ across = resistors("R1 | R2", name="across", turned={"R1": 90, "R2": 270})
   needs a well tap row on its own side, in its well, within the latch-up
   distance.
 - It moves with the rows when a lowering places them again, wider
-  (`native_rows`), as a passive placed with `Layout.resistors` can't.
-  `NativeRows.strips` gives each resistor's strips, which `finish` counts.
+  (`native_rows`). `NativeRows.strips` gives each resistor's strips, which
+  `finish` counts.
 
 A row of a capacitor, `capacitors("CC", name="cc", contacts="left")`, stands
 among them likewise. It draws the schematic's MIM capacitor that it names, one,
-as `Layout.capacitor` draws it, each multiplier a top plate on one bottom plate,
+as the device library draws it, each multiplier a top plate on one bottom plate,
 whose cuts stand on the `contacts` side of the top plates, which the row states,
 "left" or "right", as a row of transistors states `sd`, and which `turned`
 turns, 90, 180 or 270, counterclockwise:
@@ -1466,12 +1465,6 @@ A block draws its resistors and capacitors in rows of its diagram or its script
 ([Rows of resistors and of a capacitor](#rows-of-resistors-and-of-a-capacitor);
 [stick_format.md, Passive rows](stick_format.md#passive-rows)), each drawn as
 the device library draws it (ledare/layout/devices/passives.py).
-`Layout.resistors` and `Layout.capacitor` draw them directly, returning
-`Devices` at the origin, placed like instances (`move`, `orient`), with their
-terminals (`terminal(name, "a")`). They are kept for fill_exclusion_test's
-mirrored capacitor alone, a turn and a mirror that no row states, until step 3
-of [proposals/layout_in_rust.md](proposals/layout_in_rust.md) ports the fill's
-exclusion to Rust.
 
 - A row of resistors draws matched resistors of one size side by side, each
   multiplier a strip, with a substrate tap for their body terminal: the body net
@@ -1481,7 +1474,7 @@ exclusion to Rust.
   records it (`Cell.turned`), and LVS and the extraction take it at its own
   width and length (see [Checks](#checks)). A capacitor that isn't square can't
   have some units turned a quarter and others not (a row of capacitor units),
-  which `finish` refuses, as LVS compares one size for all its units.
+  which the rows' placement refuses, as LVS compares one size for all its units.
 - A capacitor's plates are on the metals a parent's wires use (`m3`/`m4` on
   SKY130, `m4`/`m5` on GF180MCU): a parent's route over such a block keeps the
   space its bottom plate needs (1.2 um) and that of wide metal, so it needs pins
@@ -1521,22 +1514,22 @@ resistors on a row of them by a script instead (see
 
 Resistors that stand among a block's rows, or that a diagram routes, as the
 voltage divider's units and the resistor-load preamplifier's loads are, are a
-row of `place_rows` instead, `resistors("R1 | R2", name="loads")`, drawn as
-`resistors` draws them, centred on the axis and stacked among the other rows by
-the rules between their shapes and the drawing's clearance, which a lowering
+row of `place_rows` instead, `resistors("R1 | R2", name="loads")`, drawn as the
+device library draws them, centred on the axis and stacked among the other rows
+by the rules between their shapes and the drawing's clearance, which a lowering
 places again with them; a stick diagram names their terminals by net
 (`contacts(chain, "out")`, see [stick_format.md](stick_format.md#passive-rows),
 and
 [Rows of resistors and of a capacitor](#rows-of-resistors-and-of-a-capacitor)
 for the row). So is such a capacitor, a row of its own,
-`capacitors("CC", name="cc", contacts="left")`, drawn as `capacitor` draws it,
-its top plates centred on the axis; the lowering keeps other metal of its bottom
-plate's layer the plate's space (1.2 µm) from unrelated metal, and keeps its top
-plates from straddling the restricted layers. A diagram lands on its terminals,
-by net, from the metal above the plate. Passive rows that stand beside the rows
-rather than among them, as a Miller compensation does beside its stages, are a
-frame of their own, which `place_frames` places beside the rows' frames
-([Frames side by side](#frames-side-by-side)).
+`capacitors("CC", name="cc", contacts="left")`, drawn as the device library
+draws it, its top plates centred on the axis; the lowering keeps other metal of
+its bottom plate's layer the plate's space (1.2 µm) from unrelated metal, and
+keeps its top plates from straddling the restricted layers. A diagram lands on
+its terminals, by net, from the metal above the plate. Passive rows that stand
+beside the rows rather than among them, as a Miller compensation does beside its
+stages, are a frame of their own, which `place_frames` places beside the rows'
+frames ([Frames side by side](#frames-side-by-side)).
 
 ## Diodes
 
@@ -1598,7 +1591,7 @@ on every PDK, mapped to GDS layers by the PDK's descriptor (`layout` in
 | `m1` to `m5` | Metals |
 | `contact`, `mcon`, `via1` to `via4` | Cuts: diffusion and poly to the first conductor, `li` to `m1`, `m1` to `m2`, ... |
 | `nplus`, `pplus`, `nwell`, `npc` | Implants, wells, SKY130's nitride poly cut |
-| `resistor`, `capm`, `capm_via`, and markers | Resistor bodies, MIM capacitors' top plates and their cuts, and the PDK's markers around them, which `resistors` and `capacitor` draw |
+| `resistor`, `capm`, `capm_via`, and markers | Resistor bodies, MIM capacitors' top plates and their cuts, and the PDK's markers around them, which the passive rows draw |
 
 A test draws a shape of its own on a `Layout`, and a port's pin on it:
 
@@ -1693,16 +1686,15 @@ layout.exclude_fill(
 ```
 
 A member is a resistor or capacitor of the schematic, with every device that the
-same `resistors` call or passive row draws; members near each other go in one
-statement, an area. `finish` draws the PDK's fill exclusions over the bounding
-box of the members as drawn: on GF180MCU NDMY, the diffusion fill's, and PMNDMY,
-the poly and metal fill's; on SKY130 its seven waffle drops, which no rule of
-SkyWater's asks for, so that drawing them is Ledare's reading, which the
-sign-off names. The block's own fill keeps out of them. `finish` then checks the
-cell: NDMY covers every MIM capacitor's bottom plate and each stated area, the
-others each stated area, and none anything else, so a marker drawn with `add`
-fails. Nothing is stated by default: GF180MCU asks for the exclusions "only if
-necessary" (DE.1).
+same passive row draws; members near each other go in one statement, an area.
+`finish` draws the PDK's fill exclusions over the bounding box of the members as
+drawn: on GF180MCU NDMY, the diffusion fill's, and PMNDMY, the poly and metal
+fill's; on SKY130 its seven waffle drops, which no rule of SkyWater's asks for,
+so that drawing them is Ledare's reading, which the sign-off names. The block's
+own fill keeps out of them. `finish` then checks the cell: NDMY covers every MIM
+capacitor's bottom plate and each stated area, the others each stated area, and
+none anything else, so a marker drawn with `add` fails. Nothing is stated by
+default: GF180MCU asks for the exclusions "only if necessary" (DE.1).
 
 A block that a parent places states its own areas. A parent names blocks in a
 statement where the PDK asks areas nearer each other than its exclusion's space
@@ -2246,16 +2238,16 @@ of the regions they share. Each block's golden test recognises the fingers of
 every layout it reads or draws (see
 [Changing what layout code draws](#changing-what-layout-code-draws)).
 
-The cells record the MIM capacitors and resistors that they turn a quarter, by
-`Devices.orient` or a row's `turned` (`Cell.turned`). Magic reads a MIM
-capacitor's width along x, so it reads one turned a quarter with its width and
-its length swapped; a resistor it reads along its strip, whatever its turn. So
-the netlist that LVS compares a cell with states each MIM capacitor that the
-cell turns a quarter with the two swapped, and the extraction that post-layout
-simulation reads, flat, swaps back each capacitor whose top plate stands turned
-a quarter in the top cell's frame, as its own cell's turn and the placements
-above it compose, found by its plate, so that a model that reads the two apart,
-as sky130A's series resistance does, reads the schematic's capacitor
+The cells record the MIM capacitors and resistors that they turn a quarter, by a
+row's `turned` (`Cell.turned`). Magic reads a MIM capacitor's width along x, so
+it reads one turned a quarter with its width and its length swapped; a resistor
+it reads along its strip, whatever its turn. So the netlist that LVS compares a
+cell with states each MIM capacitor that the cell turns a quarter with the two
+swapped, and the extraction that post-layout simulation reads, flat, swaps back
+each capacitor whose top plate stands turned a quarter in the top cell's frame,
+as its own cell's turn and the placements above it compose, found by its plate,
+so that a model that reads the two apart, as sky130A's series resistance does,
+reads the schematic's capacitor
 ([layout_library.md, "A cell records each MIM capacitor and resistor that it turns a quarter, ..."](decisions/layout_library.md#resistors-capacitors-and-diodes)).
 netgen's setups take the MIM cells for black boxes and compare no size of
 theirs, so the LVS check compares the MIM capacitors' sizes itself, in each

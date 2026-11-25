@@ -1690,20 +1690,21 @@ completed a routing plan. Public results resolve the original declaration
 objects and expose real terminal windows, supporting metal, active regions,
 envelopes and named bindings. Layout owns finger/dummy registration and
 preserves schematic pair checks, tap reach, dummy placement and normal finish
-checks. A row of resistors is a passive row, the drawing that `Layout.resistors`
-makes of matched resistors, placed among the rows, as a row of a capacitor is
-the drawing that `Layout.capacitor` makes ("A row of a capacitor is drawn as
-`Layout.capacitor` draws one, ..."): the passives must move with the rows when a
-lowering's caller places them again ("A gap between native rows is pinned, or at
-least a value, ..."), which placing them again refuses once anything else is
-drawn before the routing (`Snapshot.widened`, `Layout._widened`), and their
-place would otherwise be coordinates in block code; as the rows', it is
-placement's rule. It is `resistors("R1 | R2", name="loads", flipped=(...))`, a
-row string of the schematic's resistors, each named once, `|` a mirrored row's
-axis, and the resistors turned over by name, as `Layout.resistors` takes them:
-one form, which the voltage divider's alternate turns need. Its terminals are
-the rows' contacts of a kind of their own (`"terminal"`), their windows the
-terminals' metal, and its tap's rail its `rail`; its resistors' strips are
+checks. A row of resistors is a passive row, the drawing that the device library
+makes of matched resistors (`passives.resistors`), placed among the rows, as a
+row of a capacitor is the drawing that it makes of a capacitor ("A row of a
+capacitor is drawn as `passives.capacitor` draws one, ..."): the passives must
+move with the rows when a lowering's caller places them again ("A gap between
+native rows is pinned, or at least a value, ..."), which placing them again
+refuses once anything else is drawn before the routing (`Snapshot.widened`,
+`Layout._widened`), and their place would otherwise be coordinates in block
+code; as the rows', it is placement's rule. It is
+`resistors("R1 | R2", name="loads", flipped=(...))`, a row string of the
+schematic's resistors, each named once, `|` a mirrored row's axis, and the
+resistors turned over by name, as `passives.resistors` takes them: one form,
+which the voltage divider's alternate turns need. Its terminals are the rows'
+contacts of a kind of their own (`"terminal"`), their windows the terminals'
+metal, and its tap's rail its `rail`; its resistors' strips are
 `NativeRows.strips`. The rows engine took none, and its proto held none. Rows so
 placed are one frame, about one axis; frames of them stand side by side through
 `Layout.place_frames` ("Frames of rows stand side by side, ..."). *Rejected:*
@@ -1732,22 +1733,21 @@ each pair by its nets"). It stacks by the rules between its shapes and the other
 row's, every layer that has one, the other row's implant and well among them, as
 far as they reach past its diffusion; and the other row's shapes, those
 included, keep the drawing's clearance from its bounding box
-(`passives.Drawing.clearance`, its markers' largest space), as
-`Devices.clearance` asks of other devices: the descriptors give no rules between
-the markers and other layers, which the clearance stands for. Two rows of
-resistors keep the larger clearance between their boxes, as the rows engine's
-passive stacks did. It draws its own implants and markers, so the rows' runs of
-one implant and of one well end at it, their implants and wells reaching past
-their diffusion by their own enclosures there, which the clearance keeps from
-it; wells either side of it keep the space of wells. Its bound (`row.<name>`) is
-the box of its conductors and cuts, with their layers, as a row's is its
-diffusion with its own layers, and what a picture draws outside it is ordered
-against the bound, above it and below it alike, its terminals' `m1` near its
-top, where a tap row's rail stands for the whole row. *Rejected:* the rows'
-implants across it, meeting its implant halfway (its implant is the resistors'
-own: GF180MCU's heads' `pplus` and sky130A's strips', which another row's
-implant can't overlap or meet); spaces between its markers and other layers
-stated in the descriptors (rules that no other drawing needs, where the
+(`passives.Drawing.clearance`, its markers' largest space): the descriptors give
+no rules between the markers and other layers, which the clearance stands for.
+Two rows of resistors keep the larger clearance between their boxes, as the rows
+engine's passive stacks did. It draws its own implants and markers, so the rows'
+runs of one implant and of one well end at it, their implants and wells reaching
+past their diffusion by their own enclosures there, which the clearance keeps
+from it; wells either side of it keep the space of wells. Its bound
+(`row.<name>`) is the box of its conductors and cuts, with their layers, as a
+row's is its diffusion with its own layers, and what a picture draws outside it
+is ordered against the bound, above it and below it alike, its terminals' `m1`
+near its top, where a tap row's rail stands for the whole row. *Rejected:* the
+rows' implants across it, meeting its implant halfway (its implant is the
+resistors' own: GF180MCU's heads' `pplus` and sky130A's strips', which another
+row's implant can't overlap or meet); spaces between its markers and other
+layers stated in the descriptors (rules that no other drawing needs, where the
 clearance holds: `resistor_cases.py`'s fixtures pass DRC on both PDKs with a row
 of resistors above an NMOS row, between a PMOS row in its well and an NMOS row,
 two strips to a resistor, turned over, and alone); placing a pair's halves apart
@@ -1808,8 +1808,8 @@ overhang apart from what faces it); a via that a short `m1` escape joins to the
 head, as the rows engine's side accesses had (a picture's via that touches a
 terminal lands on it).
 
-**A row of a capacitor is drawn as `Layout.capacitor` draws one, the side of its
-bottom plate's cuts stated, turned as its `turned` states, its top plates
+**A row of a capacitor is drawn as `passives.capacitor` draws one, the side of
+its bottom plate's cuts stated, turned as its `turned` states, its top plates
 centred on the axis.** It is `capacitors("CC", name="cc", contacts="left")`: a
 row string that names one of the schematic's MIM capacitors, which
 `passives.capacitor` draws, each multiplier a top plate on one bottom plate, the
@@ -1850,20 +1850,20 @@ proposals/done/composition.md's sketch, which `layout.py` exported as the rows
 engine's passive (`passive_stack`) until step 9 deleted it, where `capacitors`,
 the devices that the row draws, reads as `resistors` does; several capacitors in
 a row (no drawing of capacitors side by side is a matched one:
-`Layout.capacitor` draws one, and arrays place their units one by one,
+`passives.capacitor` draws one, and arrays place their units one by one,
 layout_library.md, "Capacitor arrays place their units one at a time"); a
-default side, as `Layout.capacitor` has; centring its box (its capacitance would
-stand off the axis by half the cuts' reach); `flipped` (a half turn drawn as a
-flip would say one thing and draw another); `contacts` stating the side as
-turned (a row's `sd` states its side as drawn too, and a turn would then change
-what `contacts` means); and Stick's `turned` read and dropped before the
-placement, as its expansion dropped it (a written option whose effect disappears
-is worse than a refusal); growing terminal b's metal to hold any via's pad, as a
-row of resistors' heads are (it would reach towards the top plate's, which the
-cuts' space keeps apart, and a via lands on a capacitor's terminal from above
-only, "A passive row's terminals are landed on from their own metal up, ..."; so
-no via lands on terminal b, which `expand` refuses, and a picture runs from it
-on its metal).
+default side, as `Layout`'s own `capacitor`, since deleted, had; centring its
+box (its capacitance would stand off the axis by half the cuts' reach);
+`flipped` (a half turn drawn as a flip would say one thing and draw another);
+`contacts` stating the side as turned (a row's `sd` states its side as drawn
+too, and a turn would then change what `contacts` means); and Stick's `turned`
+read and dropped before the placement, as its expansion dropped it (a written
+option whose effect disappears is worse than a refusal); growing terminal b's
+metal to hold any via's pad, as a row of resistors' heads are (it would reach
+towards the top plate's, which the cuts' space keeps apart, and a via lands on a
+capacitor's terminal from above only, "A passive row's terminals are landed on
+from their own metal up, ..."; so no via lands on terminal b, which `expand`
+refuses, and a picture runs from it on its metal).
 
 **A row of a capacitor, or of its units, keeps its plate's space from the rows
 above and below it and from the frames beside it on its bottom plate's layer
@@ -1887,13 +1887,13 @@ moved, stacked or beside another frame, passes DRC and LVS. A resistor's
 clearance, its markers' largest space, stands for rules that the descriptors
 don't give between the markers and other layers, so every shape keeps it, above,
 below and beside, as before. *Rejected:* the clearance kept from its box on
-every layer, as `Devices.clearance` asks of other devices and as stacking and
-the frames first kept it (rows stood 1.2 to 1.4 um from a capacitor where no
-rule asks it); the plate's space kept from the drawn bottom plate alone, as
-`spacing.obstacles_of` keeps it (a unit's leg is of the plate as gf180mcuD's
-decks grow it, which the box holds); the capacitor's layer carried with each row
-through facing.py's frames and the lowering's messages (the shapes that the row
-owns name it already, as stacking reads them).
+every layer, as `Layout`'s own `Devices.clearance`, since deleted, asked of
+other devices and as stacking and the frames first kept it (rows stood 1.2 to
+1.4 um from a capacitor where no rule asks it); the plate's space kept from the
+drawn bottom plate alone, as `spacing.obstacles_of` keeps it (a unit's leg is of
+the plate as gf180mcuD's decks grow it, which the box holds); the capacitor's
+layer carried with each row through facing.py's frames and the lowering's
+messages (the shapes that the row owns name it already, as stacking reads them).
 
 **A row of a capacitor's bound keeps other metal of its bottom plate's layer the
 plate's space, and the proof keeps unrelated metal that far from the plate.**
@@ -6219,10 +6219,9 @@ pins that the rows mark as a matched device's metal (`NativeRows.matched`):
   cuts, as none comes first, and again until it adds none;
 - a via at a matched resistor's terminal stands within the terminal's metal by
   the figure, which encloses it there, so its pad below stays one cut's, and the
-  orders between two such vias stay as they were: the rows, and
-  `Layout.resistors`, draw the terminal wide enough for two, and the lowering
-  finds the terminals that `Layout.resistors` drew by their shapes
-  (`Layout._matched_terminals`).
+  orders between two such vias stay as they were: the rows draw the terminal
+  wide enough for two, and mark it matched, which the lowering reads
+  (`NativeContact.matched`).
 
 Held so, every gf180mcuD layout draws, none of its first via1s short; what it
 cost each is proposals/done/signoff.md's step 8c. *Rejected:* the narrow
@@ -6847,7 +6846,7 @@ row's pair is both turned a quarter or neither, and the nets' check of a pair
 compares a turned pair's left end with its image's right end (rows/inputs.rs). A
 row of a capacitor's `turned`,
 `capacitors("CC", contacts = "left", turned = {"CC": 90})`, turns its capacitor
-("A row of a capacitor is drawn as `Layout.capacitor` draws one, ..."). A
+("A row of a capacitor is drawn as `passives.capacitor` draws one, ..."). A
 diagram's and a script's turns reach the rows' declaration as Python's do, the
 expansion writing a row of resistors' half turns as its `flipped` and its
 quarter turns as its `turned`, and a strap or a wire lands on a turned unit's
@@ -10313,20 +10312,20 @@ routes that the sizes choose between, its children's rows of cells and its
 subcells among them too (proposals/done/stick_hierarchy.md, Phase 3: the escape
 hatch has a diagram's reach). What neither states no block draws: Python's
 direct drawing on `Layout`, children placed by `Cell.place` and joined by the
-parent's own wires and vias, and passives drawn by `Layout.resistors` and
-`Layout.capacitor`, was a block's layout of Python's until step 1 of
-proposals/layout_in_rust.md deleted those, and stays only for Ledare's tests
-until its later steps; no Starlark dialect is planned for it
-(proposals/done/procedural_layouts.md, the user's decisions 1 and 6). A diagram
-leaves a layer open by `leave_open`, and a script by the same word, Stick's, its
-arguments, its reason required and its refusals (a call that names no layer, a
-layer that the PDK doesn't draw, one left open twice by one call or two, a
-reason left out or blank), an `Expanded.open_layers` entry for each call, which
-the drawing states as a diagram's; the host checks it at the call, in code of
-its own, as the front end's checks are the front end's (below), and
-`procedural_comparisons_test` holds the two formats' entries to the same bytes.
-Stick is to say most blocks and not grow without bound to say the rest, some
-layouts can be said only by a program, and the user's direction is to keep
+parent's own wires and vias, and passives drawn by `Layout`'s own `resistors`
+and `capacitor`, was a block's layout of Python's until step 1 of
+proposals/layout_in_rust.md deleted it, and only `Cell.place` and the shapes and
+pins that `add` and `pin` write stay, for Ledare's tests; no Starlark dialect is
+planned for it (proposals/done/procedural_layouts.md, the user's decisions 1 and
+6). A diagram leaves a layer open by `leave_open`, and a script by the same
+word, Stick's, its arguments, its reason required and its refusals (a call that
+names no layer, a layer that the PDK doesn't draw, one left open twice by one
+call or two, a reason left out or blank), an `Expanded.open_layers` entry for
+each call, which the drawing states as a diagram's; the host checks it at the
+call, in code of its own, as the front end's checks are the front end's (below),
+and `procedural_comparisons_test` holds the two formats' entries to the same
+bytes. Stick is to say most blocks and not grow without bound to say the rest,
+some layouts can be said only by a program, and the user's direction is to keep
 Python only as a block API surface where it is needed. A construction needs of a
 language its loops, conditionals, functions and integer arithmetic on the PDK's
 figures and the placed windows, which Starlark has; the host gives a script no

@@ -1345,8 +1345,7 @@ pub fn one_capacitor(names: &[String]) -> Result<(), Wrong> {
     }
     if names.len() > 1 {
         return wrong(format!(
-            "it names {} capacitors; a row draws one capacitor, as Layout.capacitor does: put \
-             each in a row of its own",
+            "it names {} capacitors; a row draws one capacitor: put each in a row of its own",
             names.len()
         ));
     }

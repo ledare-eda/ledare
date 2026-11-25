@@ -15,10 +15,10 @@ Rows of cells are placed of the children's cells and modules, which
 `place` adds to the request as given (`PlaceRequest.cells`), and
 `modules` derives from the schematic's package, as the crate does for
 `place_rows`, so that the two placements are of one request.
-`least_rows` and `matched` give two of those to `Layout`'s other callers:
-the rules that `Layout.state` and `Snapshot.state` keep (`least_rows`,
-which `with_least_rows` puts in the rules), and the resistors that
-`Layout.resistors` draws directly (`matched`).
+`least_rows` and `matched` give two of those to other callers: the rules
+that `Layout.state` and `Snapshot.state` keep (`least_rows`, which
+`with_least_rows` puts in the rules), and the devices whose cuts are
+enclosed as a matched device's (`matched`), which sign-off's tests read.
 
 `check_pairs` compares the rows' mirror images with the schematic's
 symmetric and mirrored pairs (`_placement.Pairs`), in the crate's words,
