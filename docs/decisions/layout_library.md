@@ -172,7 +172,9 @@ which a drawn shape that `_shape_key` ties comes before, where Python's set gave
 the tie in its hash's order; a cell's reading of its landings (`Landings`) is a
 callable dataclass, which the crate reads as data, once, and which reads only
 the shapes of the cut's net on the layers that it names, as a cell reads its
-landings at each cut. Then, as the model holds: `Layout`'s spacing (the
+landings at each cut: the one exception to a binding's validating each element
+that it is given, a reading that names no landing layer at a cut reads, and so
+refuses, no shape. Then, as the model holds: `Layout`'s spacing (the
 clearances), which calls the core through the extension until it moves. The
 routing's lowering moved otherwise, once proposals/done/lowering.md's step 11
 had made it a pure function of a request message

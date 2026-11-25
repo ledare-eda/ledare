@@ -235,7 +235,11 @@ pub enum Reading {
 }
 
 /// The conductors on which `reading` reads `cut`'s landings, the only
-/// shapes of the cut's net that it reads.
+/// shapes of the cut's net that it reads: the end-pad guideline's
+/// (`Tech::end_pad_layers`), or the cut's conductors that the rules give a
+/// relaxed enclosure of it, none on a PDK without one. Where they fail to
+/// give one, all the cut's conductors, so that the reading meets the
+/// failure where it did.
 pub fn landing_layers<'t>(
     tech: &'t Tech,
     reading: Reading,
@@ -247,7 +251,18 @@ pub fn landing_layers<'t>(
             .iter()
             .map(String::as_str)
             .collect(),
-        Reading::Enclosures => tech.connects(cut)?,
+        Reading::Enclosures => {
+            let connects = tech.connects(cut)?;
+            let mut relaxed = Vec::new();
+            for &layer in &connects {
+                match tech.relaxed_enclosure(layer, cut) {
+                    Ok(Some(_)) => relaxed.push(layer),
+                    Ok(None) => {}
+                    Err(_) => return Ok(connects),
+                }
+            }
+            relaxed
+        }
     })
 }
 
