@@ -29,6 +29,8 @@
 
 #[pyo3::pymodule]
 mod _placement {
+    use std::collections::HashSet;
+
     use buffa::Message;
     use circuit_rust_proto::ledare::{Module, Mosfet, Package};
     use devices::Rect;
@@ -90,17 +92,89 @@ mod _placement {
         rows::text::set_order(values)
     }
 
-    /// A value that a check may find of the wrong type.
+    /// A value that a check may find of the wrong type, read by a stack of
+    /// its own, not by recursion, so that reading a value of any depth costs
+    /// the heap alone: one that holds itself, at any depth, or that is
+    /// nested more than 1,000 levels deep, is a RecursionError, the refusal
+    /// that !1202's review chose, so that no other reading of a value past
+    /// it need meet it. The stack is this reading's and the writer's
+    /// (`Value::written`) alone: `Value`'s derived clone, drop, comparison
+    /// and debug, and the messages' and the declarations' walks of a value,
+    /// recurse, which the 1,000 levels keep within a thread's default
+    /// stack.
     fn value(obj: &Bound<'_, PyAny>) -> PyResult<Value> {
-        value_in(obj, &mut Vec::new())
+        /// A tuple or a list being read: its items, the next to read, those
+        /// read, whether it is a tuple, and its address.
+        struct Open<'py> {
+            items: Vec<Bound<'py, PyAny>>,
+            next: usize,
+            read: Vec<Value>,
+            tuple: bool,
+            address: usize,
+        }
+        let mut open: Vec<Open<'_>> = Vec::new();
+        let mut on_path: HashSet<usize> = HashSet::new();
+        let mut next = obj.clone();
+        loop {
+            let tuple = next.cast::<PyTuple>().ok();
+            let list = next.cast::<PyList>().ok();
+            let mut done = if tuple.is_some() || list.is_some() {
+                let address = next.as_ptr() as usize;
+                if on_path.contains(&address) {
+                    return Err(pyo3::exceptions::PyRecursionError::new_err(
+                        "a declaration's value holds itself",
+                    ));
+                }
+                if open.len() >= 1000 {
+                    return Err(pyo3::exceptions::PyRecursionError::new_err(
+                        "a declaration's value is nested deeper than 1000 levels",
+                    ));
+                }
+                on_path.insert(address);
+                let items: Vec<Bound<'_, PyAny>> = match (&tuple, &list) {
+                    (Some(items), _) => items.iter().collect(),
+                    (_, Some(items)) => items.iter().collect(),
+                    _ => unreachable!("a tuple or a list"),
+                };
+                open.push(Open {
+                    items,
+                    next: 0,
+                    read: Vec::new(),
+                    tuple: tuple.is_some(),
+                    address,
+                });
+                None
+            } else {
+                Some(leaf(&next)?)
+            };
+            // The value read to the innermost open, and the next item, or,
+            // of an open read whole, its value to the one around it.
+            loop {
+                let Some(top) = open.last_mut() else {
+                    return Ok(done.expect("a value read"));
+                };
+                if let Some(value) = done.take() {
+                    top.read.push(value);
+                }
+                if top.next < top.items.len() {
+                    next = top.items[top.next].clone();
+                    top.next += 1;
+                    break;
+                }
+                let closed = open.pop().expect("an open tuple or list");
+                on_path.remove(&closed.address);
+                done = Some(if closed.tuple {
+                    Value::Tuple(closed.read)
+                } else {
+                    Value::List(closed.read)
+                });
+            }
+        }
     }
 
-    /// `value`, read inside the tuples and lists `within`, by their
-    /// addresses: one that holds itself, at any depth, or that is nested
-    /// deeper than Python's default recursion, is a RecursionError, where
-    /// a read of its items without end, or that deep, would overflow the
-    /// thread's stack and end the process (!1202's review).
-    fn value_in(obj: &Bound<'_, PyAny>, within: &mut Vec<usize>) -> PyResult<Value> {
+    /// A value that holds no other: None, a bool, an int of 64 bits, a str,
+    /// or any other by its repr and what the checks ask of it.
+    fn leaf(obj: &Bound<'_, PyAny>) -> PyResult<Value> {
         if obj.is_none() {
             return Ok(Value::None);
         }
@@ -114,39 +188,6 @@ mod _placement {
         }
         if let Ok(text) = obj.cast::<PyString>() {
             return Ok(Value::Str(text.to_str()?.to_string()));
-        }
-        let tuple = obj.cast::<PyTuple>().ok();
-        let list = obj.cast::<PyList>().ok();
-        if tuple.is_some() || list.is_some() {
-            let address = obj.as_ptr() as usize;
-            if within.contains(&address) {
-                return Err(pyo3::exceptions::PyRecursionError::new_err(
-                    "a declaration's value holds itself",
-                ));
-            }
-            // Nested deeper than Python's own recursion goes by default,
-            // which its `repr` of the value would refuse too.
-            if within.len() >= 1000 {
-                return Err(pyo3::exceptions::PyRecursionError::new_err(
-                    "a declaration's value is nested deeper than 1000 levels",
-                ));
-            }
-            within.push(address);
-            let items: Vec<Bound<'_, PyAny>> = match (&tuple, &list) {
-                (Some(items), _) => items.iter().collect(),
-                (_, Some(items)) => items.iter().collect(),
-                _ => unreachable!("a tuple or a list"),
-            };
-            let read = items
-                .iter()
-                .map(|i| value_in(i, within))
-                .collect::<PyResult<Vec<_>>>();
-            within.pop();
-            return Ok(if tuple.is_some() {
-                Value::Tuple(read?)
-            } else {
-                Value::List(read?)
-            });
         }
         // An int of a subclass of int's, as `isinstance(value, int)` takes
         // it, by its value where it holds in 64 bits; an int past them, of

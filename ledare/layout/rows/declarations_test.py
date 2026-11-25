@@ -7,6 +7,7 @@ from __future__ import annotations
 import dataclasses
 import inspect
 import pickle
+import threading
 import unittest
 from typing import Any, cast
 
@@ -283,6 +284,49 @@ class ItemsTest(unittest.TestCase):
             with self.subTest(words):
                 with self.assertRaisesRegex(RecursionError, words):
                     repr(made)
+
+    def test_a_deep_value_is_read_on_a_small_stack(self) -> None:
+        """The extension reads a row's field, and writes it, by stacks of
+        its own, not by recursion: on a thread of a 128 KiB stack, a field
+        nested 1,001 or 100,000 deep is the RecursionError of its depth, and
+        one 1,000 deep, the deepest that it takes, is written whole, where a
+        walk once per level would end the process."""
+        deepest: object = "up"
+        for _ in range(1000):
+            deepest = [deepest]
+        past: object = [deepest]
+        deeper: object = "up"
+        for _ in range(100_000):
+            deeper = [deeper]
+        outcomes: list[str] = []
+
+        def run() -> None:
+            for sd in (deepest, past, deeper):
+                made = row("M1", sd="up")
+                object.__setattr__(made, "sd", sd)
+                try:
+                    outcomes.append(repr(made))
+                except RecursionError as error:
+                    outcomes.append(f"RecursionError: {error}")
+
+        size = threading.stack_size(128 * 1024)
+        try:
+            worker = threading.Thread(target=run)
+            worker.start()
+            worker.join()
+        finally:
+            threading.stack_size(size)
+        too_deep = (
+            "RecursionError: a declaration's value is nested deeper than 1000 levels"
+        )
+        self.assertEqual(
+            outcomes,
+            [
+                'Transistors(("M1",), sd=' + "[" * 1000 + "'up'" + "]" * 1000 + ")",
+                too_deep,
+                too_deep,
+            ],
+        )
 
 
 class SourceTest(unittest.TestCase):

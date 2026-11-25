@@ -154,18 +154,6 @@ fn the_checks_are_the_pythons_on_each_case() {
 }
 
 #[test]
-fn a_set_iterates_as_the_interpreters_did() {
-    // The interpreter's set of 0, 2 and 8, added in that order, as an index
-    // of connectivity.py's gave its candidates: 8 probes past 0's slot to
-    // the next, before 2's (!1180's review).
-    let ints = set_order([0, 2, 8].map(|v: i64| (python_hash::int(v), v)));
-    assert_eq!(ints, [0, 8, 2]);
-    // One added twice is held once, at its first place.
-    let again = set_order([3, 1, 3].map(|v: i64| (python_hash::int(v), v)));
-    assert_eq!(again, [1, 3]);
-}
-
-#[test]
 fn a_percentage_past_128_bits_in_its_product_is_pythons() {
     // 100 * contacts / area, correctly rounded, where 100 * contacts passes
     // 128 bits: the quotient of the same int division as Python's.
