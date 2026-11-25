@@ -2108,6 +2108,24 @@ mod _core {
         })
     }
 
+    /// `shape`, which must be exactly a `Shape`, any other value a TypeError
+    /// that names its type and `what` it was given as.
+    fn exact_shape(shape: &Bound<'_, PyAny>, what: &str) -> PyResult<Read> {
+        let Ok(shape) = shape.cast::<PyShape>() else {
+            return Err(PyTypeError::new_err(format!(
+                "{what} must be Shapes, not {}",
+                type_name(shape)?
+            )));
+        };
+        let held_shape = shape.get();
+        held(
+            shape.py(),
+            &held_shape.layer,
+            &held_shape.rect,
+            &held_shape.net,
+        )
+    }
+
     /// Each of `shapes`, which must be exactly a `Shape`, any other value a
     /// TypeError that names its type and `what` it was given as.
     fn exact_shapes(shapes: &Bound<'_, PyAny>, what: &str) -> PyResult<Vec<Read>> {
@@ -2486,6 +2504,489 @@ mod _core {
         )
         .map_err(|refusal| gap_refusal(py, tech, refusal))?;
         Ok(problems_out(found))
+    }
+
+    // fill_exclusion's checks (`fill_exclusion`), which
+    // fill/fill_exclusion.py calls, take exactly what it states, as the pins'
+    // and connectivity's do: `Shape`s, `Pin`s, `Rect`s and `Transform`s,
+    // exact strs and ints, lists and tuples, dicts of str to int, and its
+    // `FillExclusion`s of a tuple of strs and a str, each refused otherwise
+    // with a TypeError that names its type, calling nothing of it; their
+    // names valid Unicode text, their lengths ints of 64 bits. A statement's
+    // words are its own `str`, which no other code writes.
+
+    /// fill_exclusion.py's `FillExclusion`, which the checks take exactly.
+    static FILL_EXCLUSION: PyOnceLock<Py<PyType>> = PyOnceLock::new();
+
+    /// `value`, exactly an int of 64 bits: any other value a TypeError that
+    /// names its type, and one past 64 bits an OverflowError.
+    fn exact_length(value: &Bound<'_, PyAny>, what: &str) -> PyResult<i64> {
+        if !value.is_exact_instance_of::<PyInt>() {
+            return Err(PyTypeError::new_err(format!(
+                "{what} must be an int, not {}",
+                type_name(value)?
+            )));
+        }
+        value.extract::<i64>().map_err(|_| {
+            PyOverflowError::new_err(format!(
+                "{what} is {value}, past the 64 bits of a length in nm"
+            ))
+        })
+    }
+
+    /// `value`, exactly a `Rect`: any other value a TypeError that names its
+    /// type and `what` it must be.
+    fn exact_rect(value: &Bound<'_, PyAny>, what: &str) -> PyResult<Rect> {
+        if !value.is_exact_instance_of::<PyRect>() {
+            return Err(PyTypeError::new_err(format!(
+                "{what} must be a Rect, not {}",
+                type_name(value)?
+            )));
+        }
+        Ok(value.cast::<PyRect>()?.get().rect)
+    }
+
+    /// The items of `value`, exactly a list, each read by `item`: any other
+    /// value a TypeError that names its type and `what` it must be.
+    fn exact_list<T>(
+        value: &Bound<'_, PyAny>,
+        what: &str,
+        mut item: impl FnMut(&Bound<'_, PyAny>) -> PyResult<T>,
+    ) -> PyResult<Vec<T>> {
+        if !value.is_exact_instance_of::<PyList>() {
+            return Err(PyTypeError::new_err(format!(
+                "{what} must be a list, not {}",
+                type_name(value)?
+            )));
+        }
+        value.try_iter()?.map(|found| item(&found?)).collect()
+    }
+
+    /// The fields of `value`, exactly a tuple of `fields` items: any other
+    /// value a TypeError that names its type, or its length, and `what` it
+    /// must be.
+    fn exact_tuple<'py>(
+        value: &Bound<'py, PyAny>,
+        fields: usize,
+        what: &str,
+    ) -> PyResult<Vec<Bound<'py, PyAny>>> {
+        if !value.is_exact_instance_of::<PyTuple>() {
+            return Err(PyTypeError::new_err(format!(
+                "{what}, not {}",
+                type_name(value)?
+            )));
+        }
+        let tuple = value.cast::<PyTuple>()?;
+        if tuple.len() != fields {
+            return Err(PyTypeError::new_err(format!(
+                "{what}, not a tuple of {} items",
+                tuple.len()
+            )));
+        }
+        Ok(tuple.iter().collect())
+    }
+
+    /// `mapping`'s items, exactly a dict of str to int, `name` naming it: a
+    /// layer's name and its length in nm, in the dict's order.
+    fn int_items(mapping: &Bound<'_, PyAny>, name: &str) -> PyResult<Vec<(String, i64)>> {
+        let what = format!("{name} must be a dict of str to int");
+        exact_items(mapping, &what, |key, nm| {
+            if !nm.is_exact_instance_of::<PyInt>() {
+                return Err(PyTypeError::new_err(format!(
+                    "{what}, not one that maps {key} to a value of type {}",
+                    type_name(nm)?
+                )));
+            }
+            nm.extract::<i64>().map_err(|_| {
+                PyOverflowError::new_err(format!(
+                    "{name}[{key}] is {nm}, past the 64 bits of a length in nm"
+                ))
+            })
+        })
+    }
+
+    /// A stated area as the checks read it: its statement's words and its
+    /// rectangle.
+    struct ReadArea {
+        statement: String,
+        rect: Rect,
+    }
+
+    /// Each of `areas`, which must be exactly a tuple of a `FillExclusion`,
+    /// of an exact tuple of exact strs and an exact str, and a `Rect`: its
+    /// statement's words, its own `str`, and its rectangle; any other value
+    /// a TypeError that names its type.
+    fn read_areas(areas: &Bound<'_, PyAny>) -> PyResult<Vec<ReadArea>> {
+        const WHAT: &str = "areas must be pairs of a FillExclusion and a Rect";
+        let py = areas.py();
+        let class =
+            FILL_EXCLUSION.import(py, "ledare.layout.fill.fill_exclusion", "FillExclusion")?;
+        areas
+            .try_iter()?
+            .map(|area| {
+                let area = area?;
+                let fields = exact_tuple(&area, 2, WHAT)?;
+                let statement = &fields[0];
+                if !statement.get_type().is(class) {
+                    return Err(PyTypeError::new_err(format!(
+                        "{WHAT}, not one of a {}",
+                        type_name(statement)?
+                    )));
+                }
+                let members = statement.getattr(intern!(py, "members"))?;
+                if !members.is_exact_instance_of::<PyTuple>() {
+                    return Err(PyTypeError::new_err(format!(
+                        "a FillExclusion's members must be a tuple of strs, not {}",
+                        type_name(&members)?
+                    )));
+                }
+                for member in members.try_iter()? {
+                    exact_text(&member?, "a FillExclusion's member")?;
+                }
+                exact_text(
+                    &statement.getattr(intern!(py, "why"))?,
+                    "a FillExclusion's why",
+                )?;
+                Ok(ReadArea {
+                    statement: unicode_text(&statement.str()?)?,
+                    rect: exact_rect(&fields[1], "an area's rectangle")?,
+                })
+            })
+            .collect()
+    }
+
+    /// The areas, borrowed as the crate's.
+    fn borrowed_areas(areas: &[ReadArea]) -> Vec<::fill_exclusion::Area<'_>> {
+        areas
+            .iter()
+            .map(|a| ::fill_exclusion::Area {
+                statement: &a.statement,
+                rect: a.rect,
+            })
+            .collect()
+    }
+
+    /// Strs, borrowed.
+    fn borrowed_texts(texts: &[String]) -> Vec<&str> {
+        texts.iter().map(String::as_str).collect()
+    }
+
+    /// What is wrong with the fill exclusions of a cell's own `shapes`,
+    /// exactly `Shape`s, of its layer `fill_exclusion` and its layers
+    /// `stated`, a list of strs, given its MIM capacitors' bottom `plates`,
+    /// a list of `Rect`s, and the `areas` that its block states
+    /// (`fill_exclusion::unexcluded`).
+    #[pyfunction]
+    fn fill_unexcluded(
+        shapes: &Bound<'_, PyAny>,
+        fill_exclusion: &Bound<'_, PyAny>,
+        stated: &Bound<'_, PyAny>,
+        plates: &Bound<'_, PyAny>,
+        areas: &Bound<'_, PyAny>,
+    ) -> PyResult<Vec<String>> {
+        let read = exact_shapes(shapes, "shapes")?;
+        let layer = exact_text(fill_exclusion, "fill_exclusion")?;
+        let stated = exact_list(stated, "stated", |l| exact_text(l, "a stated layer"))?;
+        let plates = exact_list(plates, "plates", |p| exact_rect(p, "a plate"))?;
+        let areas = read_areas(areas)?;
+        let shapes: Vec<(&str, Rect)> = read.iter().map(|s| (&*s.layer, s.rect)).collect();
+        Ok(::fill_exclusion::unexcluded(
+            &shapes,
+            &layer,
+            &borrowed_texts(&stated),
+            &plates,
+            &borrowed_areas(&areas),
+        ))
+    }
+
+    /// A placed block as the checks read it, each its own.
+    struct ReadBlock {
+        name: String,
+        cell: String,
+        opened: Vec<String>,
+    }
+
+    impl ReadBlock {
+        /// `fields`' first three: the instance's name, its cell's and the
+        /// layers that it leaves open, a list of strs.
+        fn of(fields: &[Bound<'_, PyAny>]) -> PyResult<ReadBlock> {
+            Ok(ReadBlock {
+                name: exact_text(&fields[0], "a block's name")?,
+                cell: exact_text(&fields[1], "a block's cell's name")?,
+                opened: open_layers(&fields[2])?,
+            })
+        }
+
+        /// `fields`' first four: the instance's name, its cell's, its box
+        /// and the layers that it leaves open, a list of strs; and the box.
+        fn boxed(fields: &[Bound<'_, PyAny>]) -> PyResult<(ReadBlock, Rect)> {
+            let name = exact_text(&fields[0], "a block's name")?;
+            let cell = exact_text(&fields[1], "a block's cell's name")?;
+            let bbox = exact_rect(&fields[2], "a block's box")?;
+            let opened = open_layers(&fields[3])?;
+            Ok((ReadBlock { name, cell, opened }, bbox))
+        }
+    }
+
+    /// A block's open layers, exactly a list of strs.
+    fn open_layers(value: &Bound<'_, PyAny>) -> PyResult<Vec<String>> {
+        exact_list(value, "a block's open layers", |l| {
+            exact_text(l, "an open layer")
+        })
+    }
+
+    /// The layers, borrowed, of each block.
+    fn opened_of(blocks: &[ReadBlock]) -> Vec<Vec<&str>> {
+        blocks.iter().map(|b| borrowed_texts(&b.opened)).collect()
+    }
+
+    /// A block, borrowed as the crate's, with its layers.
+    fn borrowed_block<'a>(
+        block: &'a ReadBlock,
+        opened: &'a [&'a str],
+    ) -> ::fill_exclusion::Block<'a> {
+        ::fill_exclusion::Block {
+            name: &block.name,
+            cell: &block.cell,
+            opened,
+        }
+    }
+
+    /// What of a cell's own `shapes`, exactly `Shape`s, stands over a block
+    /// of `placed` where its own fill may be, and each two blocks that
+    /// overlap, either with fill of its own (`fill_exclusion::over_reserved`):
+    /// each of `placed` exactly a tuple of its name, its cell's name, its box,
+    /// the layers that it leaves open, a list of strs, its `Transform`, its
+    /// cell's shapes, flat, a list of `Shape`s in its cell, and its pins
+    /// where they are, a list of `Pin`s; `edges` exactly a dict of str to int.
+    #[pyfunction]
+    fn fill_over_reserved(
+        shapes: &Bound<'_, PyAny>,
+        placed: &Bound<'_, PyAny>,
+        edges: &Bound<'_, PyAny>,
+    ) -> PyResult<Vec<String>> {
+        const WHAT: &str = "placed must be tuples of a block's name, its cell's name, its \
+                            box, its open layers, its transform, its shapes and its pins";
+        let mut read = Vec::new();
+        let mut strips = Vec::new();
+        for shape in shapes.try_iter()? {
+            let shape = shape?;
+            read.push(exact_shape(&shape, "shapes")?);
+            strips.push(shape.cast::<PyShape>()?.get().relaxed_strip);
+        }
+        let mut blocks = Vec::new();
+        let mut boxes = Vec::new();
+        let mut transforms = Vec::new();
+        let mut flats = Vec::new();
+        let mut pinned = Vec::new();
+        exact_list(placed, "placed", |item| {
+            let fields = exact_tuple(item, 7, WHAT)?;
+            let (block, bbox) = ReadBlock::boxed(&fields)?;
+            blocks.push(block);
+            boxes.push(bbox);
+            if !fields[4].is_exact_instance_of::<PyTransform>() {
+                return Err(PyTypeError::new_err(format!(
+                    "a block's transform must be a Transform, not {}",
+                    type_name(&fields[4])?
+                )));
+            }
+            transforms.push(fields[4].cast::<PyTransform>()?.get().transform);
+            flats.push(exact_list(&fields[5], "a block's shapes", |s| {
+                exact_shape(s, "a block's shapes")
+            })?);
+            pinned.push(exact_list(&fields[6], "a block's pins", |p| {
+                exact_pin(p, "a block's pins")
+            })?);
+            Ok(())
+        })?;
+        let edges = int_items(edges, "edges")?;
+        let opened = opened_of(&blocks);
+        let flat: Vec<Vec<(&str, Rect)>> = flats
+            .iter()
+            .map(|f| f.iter().map(|s| (&*s.layer, s.rect)).collect())
+            .collect();
+        let pins: Vec<Vec<(&str, Rect)>> = pinned
+            .iter()
+            .map(|f| f.iter().map(|p| (&*p.layer, p.rect)).collect())
+            .collect();
+        let reserving: Vec<::fill_exclusion::Reserving<'_>> = (0..blocks.len())
+            .map(|k| ::fill_exclusion::Reserving {
+                block: borrowed_block(&blocks[k], &opened[k]),
+                bbox: boxes[k],
+                transform: transforms[k],
+                shapes: &flat[k],
+                pins: &pins[k],
+            })
+            .collect();
+        let cell: Vec<::fill_exclusion::Shape<'_>> = read
+            .iter()
+            .zip(&strips)
+            .map(|(held, strip)| ::fill_exclusion::Shape {
+                layer: &held.layer,
+                rect: held.rect,
+                relaxed_strip: *strip,
+            })
+            .collect();
+        ::fill_exclusion::over_reserved(&cell, &reserving, &borrowed_pairs(&edges)).map_err(
+            |overflow| match overflow {
+                // As PyO3 refused `Rect.grown`'s argument, CPython's words.
+                ::fill_exclusion::Overflow::Negated => {
+                    PyOverflowError::new_err("Python int too large to convert to C long")
+                }
+                ::fill_exclusion::Overflow::Grown => past_64_bits(),
+            },
+        )
+    }
+
+    /// Each layer of `edges`, exactly a dict of str to int, that a cell
+    /// leaves open, of `opened`, a list of strs, while a block of `placed`
+    /// fills it (`fill_exclusion::open_over_blocks`): each of `placed`
+    /// exactly a tuple of its name, its cell's name and the layers that it
+    /// leaves open, a list of strs, not its box, which an empty block hasn't.
+    #[pyfunction]
+    fn fill_open_over_blocks(
+        opened: &Bound<'_, PyAny>,
+        placed: &Bound<'_, PyAny>,
+        edges: &Bound<'_, PyAny>,
+    ) -> PyResult<Vec<String>> {
+        const WHAT: &str =
+            "placed must be tuples of a block's name, its cell's name and its open layers";
+        let opened = exact_list(opened, "opened", |l| exact_text(l, "an open layer"))?;
+        let blocks = exact_list(placed, "placed", |item| {
+            ReadBlock::of(&exact_tuple(item, 3, WHAT)?)
+        })?;
+        let edges = int_items(edges, "edges")?;
+        let layers = opened_of(&blocks);
+        let borrowed: Vec<::fill_exclusion::Block<'_>> = (0..blocks.len())
+            .map(|k| borrowed_block(&blocks[k], &layers[k]))
+            .collect();
+        let filled: Vec<&str> = edges.iter().map(|(layer, _)| layer.as_str()).collect();
+        Ok(::fill_exclusion::open_over_blocks(
+            &borrowed_texts(&opened),
+            &borrowed,
+            &filled,
+        ))
+    }
+
+    /// The boxes over which a statement of blocks alone draws the fill
+    /// exclusions over `areas`, exactly a list of `Rect`s, under `space`, an
+    /// int (`fill_exclusion::bridges`).
+    #[pyfunction]
+    fn fill_bridges(
+        py: Python<'_>,
+        areas: &Bound<'_, PyAny>,
+        space: &Bound<'_, PyAny>,
+    ) -> PyResult<Vec<Py<PyRect>>> {
+        let areas = exact_list(areas, "areas", |a| exact_rect(a, "an area"))?;
+        let space = exact_length(space, "space")?;
+        ::fill_exclusion::bridges(&areas, space)
+            .into_iter()
+            .map(|rect| Py::new(py, PyRect::value(py, rect)?))
+            .collect()
+    }
+
+    /// What breaks the fill exclusion's space in a finished cell's `shapes`,
+    /// each exactly a tuple of its instance's path, a str, and a `Shape`, its
+    /// statements' `areas` among them, on `layer`, a str, `space` apart, an
+    /// int (`fill_exclusion::crowded`). The layer's shapes are KLayout's
+    /// corners' to read, as `cornered` reads its rectangles: a side past 32
+    /// bits refused in KLayout's words, before anything is measured, and
+    /// `space` read as KLayout's `space_check` reads its argument.
+    #[pyfunction]
+    fn fill_crowded(
+        shapes: &Bound<'_, PyAny>,
+        areas: &Bound<'_, PyAny>,
+        layer: &Bound<'_, PyAny>,
+        space: &Bound<'_, PyAny>,
+    ) -> PyResult<Vec<String>> {
+        const WHAT: &str = "shapes must be pairs of a path and a Shape";
+        let mut paths = Vec::new();
+        let mut held = Vec::new();
+        for item in shapes.try_iter()? {
+            let fields = exact_tuple(&item?, 2, WHAT)?;
+            paths.push(exact_text(&fields[0], "a shape's path")?);
+            held.push(exact_shape(&fields[1], "shapes")?);
+        }
+        let areas = read_areas(areas)?;
+        let layer = exact_text(layer, "layer")?;
+        let measured = exact_length(space, "space")?;
+        if layer.is_empty() || measured == 0 {
+            return Ok(Vec::new());
+        }
+        for shape in held.iter().filter(|s| *s.layer == *layer) {
+            let r = shape.rect;
+            for (k, (side, name)) in [
+                (r.x0, "left"),
+                (r.y0, "bottom"),
+                (r.x1, "right"),
+                (r.y1, "top"),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                klayout_range(side, k + 1, name)?;
+            }
+        }
+        let corner_space = klayout_distance(space, "space_check")?;
+        let flat: Vec<::fill_exclusion::Flat<'_>> = paths
+            .iter()
+            .zip(&held)
+            .map(|(path, s)| ::fill_exclusion::Flat {
+                path,
+                layer: &s.layer,
+                rect: s.rect,
+            })
+            .collect();
+        Ok(::fill_exclusion::crowded(
+            &flat,
+            &borrowed_areas(&areas),
+            &layer,
+            measured,
+            corner_space,
+        ))
+    }
+
+    /// Each stated area of `areas` that reaches where a block of `placed`
+    /// may stand its own fill (`fill_exclusion::reaching_fill`): each of
+    /// `placed` exactly a tuple of its name, its cell's name, its box, the
+    /// layers that it leaves open, a list of strs, and the areas that it
+    /// states, a list of `Rect`s; `rings` exactly a dict of str to int.
+    #[pyfunction]
+    fn fill_reaching(
+        areas: &Bound<'_, PyAny>,
+        placed: &Bound<'_, PyAny>,
+        rings: &Bound<'_, PyAny>,
+    ) -> PyResult<Vec<String>> {
+        const WHAT: &str = "placed must be tuples of a block's name, its cell's name, its \
+                            box, its open layers and its stated areas";
+        let areas = read_areas(areas)?;
+        let mut blocks = Vec::new();
+        let mut boxes = Vec::new();
+        let mut stated = Vec::new();
+        exact_list(placed, "placed", |item| {
+            let fields = exact_tuple(item, 5, WHAT)?;
+            let (block, bbox) = ReadBlock::boxed(&fields)?;
+            blocks.push(block);
+            boxes.push(bbox);
+            stated.push(exact_list(&fields[4], "a block's stated areas", |a| {
+                exact_rect(a, "a stated area")
+            })?);
+            Ok(())
+        })?;
+        let rings = int_items(rings, "rings")?;
+        let layers = opened_of(&blocks);
+        let reaching: Vec<::fill_exclusion::Reaching<'_>> = (0..blocks.len())
+            .map(|k| ::fill_exclusion::Reaching {
+                block: borrowed_block(&blocks[k], &layers[k]),
+                bbox: boxes[k],
+                stated: &stated[k],
+            })
+            .collect();
+        Ok(::fill_exclusion::reaching_fill(
+            &borrowed_areas(&areas),
+            &reaching,
+            &borrowed_pairs(&rings),
+        ))
     }
 
     /// What the spacing reads of a `Shape`, its strs where Python holds
@@ -4106,7 +4607,15 @@ mod _core {
                 "Value cannot be converted to an integer {argument}"
             )));
         };
+        klayout_range(read, number, name)
+    }
+
+    /// A coordinate `read` as KLayout's `Box(left, bottom, right, top)`
+    /// takes its argument `#number` (`name`) once read: a signed 32-bit int,
+    /// or a TypeError in KLayout's words past it.
+    fn klayout_range(read: i64, number: usize, name: &str) -> PyResult<i64> {
         if i32::try_from(read).is_err() {
+            let argument = format!("for argument #{number} ('{name}') in Box.__init__");
             let (bound, limit) = if read < 0 {
                 ("min", i32::MIN)
             } else {

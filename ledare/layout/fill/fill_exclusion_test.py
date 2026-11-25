@@ -16,12 +16,15 @@ the fill's exclusion, which build one directly."""
 
 from __future__ import annotations
 
+import re
 import unittest
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any, cast
 
 from ledare import units, units_pb2
 from ledare.layout import capacitor_case, cell_pb2
-from ledare.layout.cell import Cell, Instance, OpenLayersStatement, Shape
+from ledare.layout.cell import Cell, CellError, Instance, OpenLayersStatement, Shape
 from ledare.layout.devices import passives
 from ledare.layout.fill import fill_exclusion
 from ledare.layout.fill.fill_exclusion import FillExclusion
@@ -889,6 +892,247 @@ class ReservedTest(unittest.TestCase):
         layout.leave_open("m4", "m5", why=WHY)
         cell = layout.finish()
         self.assertEqual(cell.opened(), {"m4", "m5"})
+
+    def test_a_ring_less_than_0_and_a_box_past_64_bits(self) -> None:
+        """A ring less than 0, which no PDK gives, grows the block's box, as
+        `Rect.grown` did, which refused its negation or an edge past 64 bits
+        in its own words; a box past 64 bits wide is narrower than twice
+        the ring by its height, as Python's ints measured it."""
+        low, high = -(2**63), 2**63 - 1
+        child = Cell("small")
+        child.add("m4", Rect(0, 0, 10, 10), "n")
+        child.freeze()
+        parent = Cell("parent")
+        parent.place("X1", child).move(high - 10, 0)
+        parent.add("m1", Rect(high - 8, 2, high - 2, 8), "n")
+        for ring, words in (
+            (-5, "a coordinate past the 64 bits that a Rect or a Transform holds"),
+            (low, "Python int too large to convert to C long"),
+        ):
+            with (
+                self.subTest(ring=ring),
+                self.assertRaisesRegex(OverflowError, f"^{re.escape(words)}$"),
+            ):
+                fill_exclusion.over_reserved(parent, {"m1": ring})
+        wide = Cell("wide")
+        wide.add("m1", Rect(low, 0, high, 1), "n")
+        wide.freeze()
+        parent = Cell("parent")
+        parent.place("X1", wide)
+        parent.add("m1", Rect(0, 0, 10, 1), "n")
+        self.assertEqual(fill_exclusion.over_reserved(parent, {"m1": 1}), [])
+
+
+class EmptyBlockTest(unittest.TestCase):
+    """A block that draws nothing, which `Cell.place` places, has no box,
+    which a check reads only where the Python read it."""
+
+    def _parent(self) -> Cell:
+        """An empty block placed as X1, its parent leaving m1 open."""
+        child = Cell("empty")
+        child.freeze()
+        parent = Cell("parent")
+        parent.place("X1", child)
+        parent.open_layers.append(OpenLayersStatement(("m1",), WHY))
+        return parent
+
+    def test_open_over_blocks(self) -> None:
+        (problem,) = fill_exclusion.open_over_blocks(
+            self._parent(), {"m1": 1000, "m2": 1000}
+        )
+        self.assertEqual(
+            problem,
+            "it leaves m1 open, but X1 (empty) has its own fill on m1, which "
+            "what places this cell could route over: leave it open in X1 too "
+            "(Layout.leave_open), or not here",
+        )
+
+    def test_reaching_fill(self) -> None:
+        """Without a statement, nothing is read of the block; with one, its
+        box is, which an empty block hasn't."""
+        instances = self._parent().instances
+        rules = GF.descriptor.layout
+        rings = {"m1": 1000}
+        self.assertEqual(fill_exclusion.reaching_fill([], instances, rules, rings), [])
+        area = (FillExclusion(("X1",), WHY), Rect(0, 0, 10, 10))
+        with self.assertRaisesRegex(CellError, "^empty is empty$"):
+            fill_exclusion.reaching_fill([area], instances, rules, rings)
+
+
+class Unprintable:
+    """A value whose repr raises, as a refusal must not call it."""
+
+    def __repr__(self) -> str:
+        raise RuntimeError("no repr")
+
+
+class ExactTypesTest(unittest.TestCase):
+    """The checks take exactly what fill_exclusion.py states, each refused
+    otherwise with a TypeError that names its type and calls nothing of it,
+    names that are valid Unicode text and lengths of 64 bits."""
+
+    def test_each_value_of_another_type_is_refused(self) -> None:
+        rules = GF.descriptor.layout
+        box = Rect(0, 0, 1000, 1000)
+        statement = FillExclusion(("X1",), WHY)
+        top = Cell("top")
+        child = Cell("child")
+        child.add("m1", box, "n")
+        child.freeze()
+        instance = top.place("X1", child)
+        odd: Any = Unprintable()
+        refused: list[tuple[type[Exception], str, Callable[[], object]]] = [
+            (
+                TypeError,
+                "shapes must be Shapes, not Unprintable",
+                lambda: fill_exclusion.unexcluded([odd], rules, []),
+            ),
+            (
+                TypeError,
+                "areas must be pairs of a FillExclusion and a Rect, not Unprintable",
+                lambda: fill_exclusion.unexcluded([], rules, [odd]),
+            ),
+            (
+                TypeError,
+                "areas must be pairs of a FillExclusion and a Rect, not a tuple of 3 items",
+                lambda: fill_exclusion.unexcluded(
+                    [], rules, cast(Any, [(statement, box, box)])
+                ),
+            ),
+            (
+                TypeError,
+                "areas must be pairs of a FillExclusion and a Rect, not one of a Unprintable",
+                lambda: fill_exclusion.unexcluded([], rules, [(odd, box)]),
+            ),
+            (
+                TypeError,
+                "a FillExclusion's member must be a str, not Unprintable",
+                lambda: fill_exclusion.unexcluded(
+                    [], rules, [(FillExclusion((odd,), WHY), box)]
+                ),
+            ),
+            (
+                TypeError,
+                "a FillExclusion's members must be a tuple of strs, not list",
+                lambda: fill_exclusion.unexcluded(
+                    [], rules, [(FillExclusion(cast(Any, ["X1"]), WHY), box)]
+                ),
+            ),
+            (
+                TypeError,
+                "a FillExclusion's why must be a str, not Unprintable",
+                lambda: fill_exclusion.unexcluded(
+                    [], rules, [(FillExclusion(("X1",), odd), box)]
+                ),
+            ),
+            (
+                TypeError,
+                "an area's rectangle must be a Rect, not Unprintable",
+                lambda: fill_exclusion.unexcluded([], rules, [(statement, odd)]),
+            ),
+            (
+                TypeError,
+                "rules must be a LayoutRules, not Unprintable",
+                lambda: fill_exclusion.unexcluded([], odd, []),
+            ),
+            (
+                TypeError,
+                "cell must be a Cell, not Unprintable",
+                lambda: fill_exclusion.over_reserved(odd, {}),
+            ),
+            (
+                TypeError,
+                "edges must be a dict of str to int, not Unprintable",
+                lambda: fill_exclusion.over_reserved(top, odd),
+            ),
+            (
+                TypeError,
+                "edges must be a dict of str to int, not one with a key of type "
+                "Unprintable",
+                lambda: fill_exclusion.over_reserved(top, {odd: 1}),
+            ),
+            (
+                TypeError,
+                "edges must be a dict of str to int, not one that maps 'm1' to a "
+                "value of type Unprintable",
+                lambda: fill_exclusion.open_over_blocks(top, {"m1": odd}),
+            ),
+            (
+                OverflowError,
+                "edges['m1'] is 18446744073709551616, past the 64 bits of a length in nm",
+                lambda: fill_exclusion.over_reserved(top, {"m1": 2**64}),
+            ),
+            (
+                TypeError,
+                "areas must be a list, not tuple",
+                lambda: fill_exclusion.bridges(cast(Any, (box,)), 1),
+            ),
+            (
+                TypeError,
+                "an area must be a Rect, not Unprintable",
+                lambda: fill_exclusion.bridges([odd], 1),
+            ),
+            (
+                TypeError,
+                "space must be an int, not Unprintable",
+                lambda: fill_exclusion.bridges([box], odd),
+            ),
+            (
+                OverflowError,
+                "space is -9223372036854775809, past the 64 bits of a length in nm",
+                lambda: fill_exclusion.bridges([box], -(2**63) - 1),
+            ),
+            (
+                TypeError,
+                "shapes must be pairs of a path and a Shape, not Unprintable",
+                lambda: fill_exclusion.crowded([odd], [], rules),
+            ),
+            (
+                TypeError,
+                "a shape's path must be a str, not Unprintable",
+                lambda: fill_exclusion.crowded([(odd, Shape("ndmy", box))], [], rules),
+            ),
+            (
+                TypeError,
+                "shapes must be Shapes, not Unprintable",
+                lambda: fill_exclusion.crowded([("", odd)], [], rules),
+            ),
+            (
+                TypeError,
+                "Value out of range: 2147483648, max value is 2147483647 for "
+                "argument #3 ('right') in Box.__init__",
+                lambda: fill_exclusion.crowded(
+                    [("", Shape("ndmy", Rect(0, 0, 2**31, 1)))], [], rules
+                ),
+            ),
+            (
+                TypeError,
+                "instances must be Instances, not Unprintable",
+                lambda: fill_exclusion.reaching_fill([], [odd], rules, {}),
+            ),
+            (
+                TypeError,
+                "rings must be a dict of str to int, not Unprintable",
+                lambda: fill_exclusion.reaching_fill([], [instance], rules, odd),
+            ),
+            (
+                UnicodeEncodeError,
+                "surrogates not allowed",
+                lambda: fill_exclusion.unexcluded(
+                    [], rules, [(FillExclusion(("X\ud800",), WHY), box)]
+                ),
+            ),
+            (
+                UnicodeEncodeError,
+                "surrogates not allowed",
+                lambda: fill_exclusion.over_reserved(top, {"m\ud800": 1}),
+            ),
+        ]
+        for error, words, call in refused:
+            with self.subTest(words=words):
+                with self.assertRaises(error) as raised:
+                    call()
+                self.assertIn(words, str(raised.exception))
 
 
 if __name__ == "__main__":
