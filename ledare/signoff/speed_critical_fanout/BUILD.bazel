@@ -1,5 +1,6 @@
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 
 package(default_visibility = ["//ledare:users"])
 
@@ -7,10 +8,10 @@ py_library(
     name = "speed_critical_fanout",
     srcs = ["speed_critical_fanout.py"],
     deps = [
-        "//ledare/circuit",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk:signoff_py_pb2",
-        "//ledare/signoff:items",
+        "//ledare/signoff:messages",
+        "//ledare/signoff:report_extension",
         "//ledare/signoff:report_py_pb2",
     ],
 )
@@ -39,4 +40,33 @@ py_test(
         "//ledare/signoff:main",
         "//ledare/signoff:report_py_pb2",
     ],
+)
+
+# The speed-critical fanout's check in Rust (speed_critical_fanout.rs), which
+# speed_critical_fanout.py calls through the sign-off report's extension.
+rust_library(
+    name = "speed_critical_fanout_rust",
+    srcs = [
+        "speed_critical_fanout.rs",
+        "speed_critical_fanout_tests.rs",
+    ],
+    crate_name = "speed_critical_fanout",
+    crate_root = "speed_critical_fanout.rs",
+    deps = [
+        "//ledare/circuit:circuit_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:python_format_rust",
+        "//ledare/pdk:signoff_rust_proto",
+        "//ledare/signoff:items_rust",
+        "//ledare/signoff:report_rust_proto",
+    ],
+)
+
+rust_test(
+    name = "speed_critical_fanout_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":speed_critical_fanout_rust",
 )

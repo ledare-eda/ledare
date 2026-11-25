@@ -778,7 +778,14 @@ Each MR's hand-in bar, for its review's findings:
       capacitors, the device sizes and the well bias, which read the circuit,
       the PDK's model bins and what a cell records (its dummies, its guard
       rings), not its shapes; the crate `circuit` gains the intents'
-      `speed_critical`.
+      `speed_critical`. Done: the crates `speed_critical_fanout`,
+      `mos_capacitors`, `device_sizes` and `well_bias`, each in its package,
+      their modules' Python handing them data, as main.py is Python until 15g:
+      the circuit, the answer, the bins and a cell's dummies as their messages'
+      bytes, and each cell's guard rings, once a cell, as plain data
+      (`well_bias::Cells`), which 15g's program builds from the cells' message;
+      the walks name a placement by its parent (`signoff_items::Placements`),
+      and the natural order of names is `circuit::names::natural`.
     - **15b. The taps:** the tap distance, the tap contacts and the butted taps,
       which share the fingers, the tap distances and a finger's item. The tie of
       device classes is broken by name, with the test that pins it, as !1217

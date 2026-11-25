@@ -139,8 +139,8 @@ no_dependency_test(
 # held as the files are above: the catalogue's crates (`hazards_rust`,
 # which compiles in its descriptors, and `report_rust`, the sign-off
 # program's) in neither the voltage check's program nor the tests' that
-# don't read the answers, and the sign-off program's crate, to which its
-# checks' crates join it, in no test's program; and found where they
+# don't read the answers, and the sign-off program's crates, its own and
+# its checks', in no test's program; and found where they
 # belong, the tolerance's crate in the tests' program among them.
 no_target_test(
     name = "voltages_signoff_crates_test",
@@ -148,6 +148,10 @@ no_target_test(
     forbidden = [
         ":hazards_rust",
         ":report_rust",
+        "//ledare/signoff/device_sizes:device_sizes_rust",
+        "//ledare/signoff/mos_capacitors:mos_capacitors_rust",
+        "//ledare/signoff/speed_critical_fanout:speed_critical_fanout_rust",
+        "//ledare/signoff/well_bias:well_bias_rust",
     ],
     programs = [":voltages_program"],
     why = "The voltage check's program may not link the catalogue's crates, through any extension: what it shares with the sign-off checks is a crate whose binding links no crate that a reader mustn't load (proposals/layout_in_rust.md, Decided 15)",
@@ -167,7 +171,13 @@ no_target_test(
 no_target_test(
     name = "reading_measuring_crates_test",
     size = "small",
-    forbidden = [":report_rust"],
+    forbidden = [
+        ":report_rust",
+        "//ledare/signoff/device_sizes:device_sizes_rust",
+        "//ledare/signoff/mos_capacitors:mos_capacitors_rust",
+        "//ledare/signoff/speed_critical_fanout:speed_critical_fanout_rust",
+        "//ledare/signoff/well_bias:well_bias_rust",
+    ],
     programs = [
         ":answers_reading_program",
         ":reading_program",
@@ -183,6 +193,10 @@ no_target_test(
     forbidden = [
         ":hazards_rust",
         ":report_rust",
+        "//ledare/signoff/device_sizes:device_sizes_rust",
+        "//ledare/signoff/mos_capacitors:mos_capacitors_rust",
+        "//ledare/signoff/speed_critical_fanout:speed_critical_fanout_rust",
+        "//ledare/signoff/well_bias:well_bias_rust",
     ],
     programs = [
         ":answers_reading_program",
@@ -508,9 +522,19 @@ pyo3_module(
     name = "report_extension",
     srcs = ["report_extension.rs"],
     module = "_report",
-    visibility = ["//visibility:private"],
+    visibility = ["//ledare/signoff:__subpackages__"],
     deps = [
+        ":items_rust",
         ":report_rust",
+        ":report_rust_proto",
+        "//ledare/circuit:circuit_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/pdk:model_bins_rust_proto",
+        "//ledare/pdk:signoff_rust_proto",
+        "//ledare/signoff/device_sizes:device_sizes_rust",
+        "//ledare/signoff/mos_capacitors:mos_capacitors_rust",
+        "//ledare/signoff/speed_critical_fanout:speed_critical_fanout_rust",
+        "//ledare/signoff/well_bias:well_bias_rust",
         "@crates//:buffa",
     ],
 )
@@ -565,6 +589,32 @@ py_library(
 # `signoff_items`', so that the sign-off checks' program and the voltage
 # check's, which share no other library of this package, and their crates,
 # name a device one way.
+# The circuit's checks through the sign-off program's extension, of what
+# the Python before the crates raised that their own tests don't reach.
+py_test(
+    name = "circuit_checks_test",
+    size = "small",
+    srcs = ["circuit_checks_test.py"],
+    deps = [
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/pdk:model_bins_py_pb2",
+        "//ledare/pdk:signoff_py_pb2",
+        "//ledare/signoff/device_sizes",
+        "//ledare/signoff/mos_capacitors",
+        "//ledare/signoff/speed_critical_fanout",
+        "//ledare/signoff/well_bias",
+    ],
+)
+
+# How the checks hand their messages to their crates, as their bytes, and
+# refuse what isn't one as the checks' first reads refused it.
+py_library(
+    name = "messages",
+    srcs = ["messages.py"],
+    deps = ["//tools/python:protobuf"],
+)
+
 py_library(
     name = "items",
     srcs = ["items.py"],
@@ -582,7 +632,7 @@ rust_library(
     name = "items_rust",
     srcs = ["items.rs"],
     crate_name = "signoff_items",
-    visibility = ["//visibility:private"],
+    visibility = ["//ledare/signoff:__subpackages__"],
 )
 
 rust_test(

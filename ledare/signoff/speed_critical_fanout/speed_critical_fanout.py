@@ -33,23 +33,23 @@ its value the net's fanout, against the figure, which it must not exceed;
 its `context` names the devices, "M0, M7, M8 and 2 more". A circuit that
 states no net has no finding. The answer says whether it runs: by its
 figure (`limits`); one that is unchecked the report lists without a
-finding."""
+finding.
+
+The check is the crate `speed_critical_fanout`'s
+(speed_critical_fanout.rs), which this module calls through the sign-off
+report's extension, `ledare.signoff._report`, the circuit and the answer
+crossing as their bytes (proposals/layout_in_rust.md, step 15a)."""
 
 from __future__ import annotations
 
-import re
-from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 
 from ledare.circuit import circuit_pb2
-from ledare.circuit import intents as circuit_intents
 from ledare.pdk import signoff_pb2
-from ledare.signoff import items, report_pb2
+from ledare.signoff import _report, report_pb2
+from ledare.signoff.messages import serialized
 
 HAZARD = "speed_critical_fanout"
-
-# How many of a net's devices its finding names before it counts the rest.
-_NAMED = 3
 
 
 class FanoutError(ValueError):
@@ -76,37 +76,12 @@ def findings(
     where a module is SPICE text."""
     if hazard.WhichOneof("answer") != "limits":
         return []
-    figure = hazard.limits.at_most
-    return [
-        report_pb2.SignoffFinding(
-            hazard=HAZARD,
-            item=net.item,
-            value=len(net.devices),
-            limit=figure,
-            ratio=len(net.devices) / figure,
-            unit="devices",
-            source=hazard.source,
-            guideline=hazard.guideline,
-            context=_named(net.devices),
-        )
-        for net in nets(package)
-    ]
-
-
-def _named(devices: tuple[str, ...]) -> str:
-    """The devices that a net drives, as a finding's context names them:
-    each where they are four at most, else the first three and how many
-    more, as the sign-off table names a line's items."""
-    if not devices:
-        return "No device's gate"
-    if len(devices) <= _NAMED + 1:
-        shown, more = list(devices), []
-    else:
-        shown, more = list(devices[:_NAMED]), [f"{len(devices) - _NAMED} more"]
-    named = [*shown, *more]
-    if len(named) == 1:
-        return named[0]
-    return f"{', '.join(named[:-1])} and {named[-1]}"
+    found = _report.fanout_findings(
+        serialized(package, circuit_pb2.Package, "modules"),
+        serialized(hazard, signoff_pb2.SpeedCriticalFanout, "limits"),
+        FanoutError,
+    )
+    return [report_pb2.SignoffFinding.FromString(f) for f in found]
 
 
 def held(package: circuit_pb2.Package) -> int:
@@ -119,67 +94,10 @@ def nets(package: circuit_pb2.Package) -> list[Net]:
     """Each net that a module of the circuit `package` states speed-critical,
     its top module's and those of the modules that it places, at every
     level, where each is placed, with the devices whose gates it drives
-    within that module. Raises a FanoutError on a module of SPICE text."""
-    modules = {m.name: m for m in package.modules}
-    found = list(_stated(modules, modules[package.top], ()))
-    return sorted(found, key=lambda net: _natural(net.item))
-
-
-def _stated(
-    modules: Mapping[str, circuit_pb2.Module],
-    module: circuit_pb2.Module,
-    path: tuple[str, ...],
-) -> Iterator[Net]:
-    """The nets that `module`, placed by the instances `path`, and the
-    modules that it places state speed-critical."""
-    _see(module, path)
-    for net in sorted(circuit_intents.speed_critical(module)):
-        driven = sorted(set(_gates(modules, module, net, path)), key=_natural)
-        item = "/".join((*path, net))
-        yield Net(item, tuple(driven))
-    for instance in module.netlist.instances:
-        yield from _stated(modules, modules[instance.module], (*path, instance.name))
-
-
-def _gates(
-    modules: Mapping[str, circuit_pb2.Module],
-    module: circuit_pb2.Module,
-    net: str,
-    path: tuple[str, ...],
-) -> Iterator[str]:
-    """The devices whose gates `net` of `module`, placed by `path`, drives:
-    its own, and, through each port of a module that it places on `net`,
-    that module's on the port's net."""
-    _see(module, path)
-    for device in module.netlist.devices:
-        if device.WhichOneof("kind") == "mosfet" and device.mosfet.g == net:
-            yield items.device(path, device.name)
-    for instance in module.netlist.instances:
-        for connection in instance.connections:
-            if connection.net == net:
-                yield from _gates(
-                    modules,
-                    modules[instance.module],
-                    connection.port,
-                    (*path, instance.name),
-                )
-
-
-def _see(module: circuit_pb2.Module, path: tuple[str, ...]) -> None:
-    """Raises a FanoutError where `module`, placed by `path`, is SPICE text,
-    whose devices the check can't see."""
-    if module.WhichOneof("body") != "netlist":
-        what = f"{'/'.join(path)}, a module of" if path else "the block is"
-        raise FanoutError(
-            f"{what} SPICE text ({module.name}), whose devices the check can't see"
-        )
-
-
-def _natural(item: str) -> list[tuple[int, str]]:
-    """An item's order among items: its numbers by value, so that M9 comes
-    before M10."""
-    return [
-        (int(part), "") if part.isdigit() else (-1, part)
-        for part in re.split(r"(\d+)", item)
-        if part
-    ]
+    within that module, in the natural order of their items, and the
+    devices so, those alike in it ("M1", "M01") by their names. Raises a
+    FanoutError on a module of SPICE text."""
+    found = _report.fanout_nets(
+        serialized(package, circuit_pb2.Package, "modules"), FanoutError
+    )
+    return [Net(item, tuple(devices)) for item, devices in found]

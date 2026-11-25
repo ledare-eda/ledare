@@ -42,6 +42,52 @@ pub fn is_net_name(name: &str) -> bool {
     })
 }
 
+/// A part of a name in the natural order of names, as the matching test
+/// orders them (matching_rules.py's `natural`) and the sign-off checks
+/// their items (their `_natural`s): its letters before its numbers, its
+/// numbers by their value. Its numbers are runs of ASCII digits, where
+/// Python's `\d` reads every decimal digit: the names that validation takes
+/// are ASCII.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum NamePart {
+    /// A run of letters and other characters.
+    Text(String),
+    /// A run of digits, without their leading zeros, by their count first,
+    /// so that two numbers are in the order of their values.
+    Number(usize, String),
+}
+
+/// `name`'s key in the natural order of names: M9 before M10, and "M01"
+/// as "M1".
+pub fn natural(name: &str) -> Vec<NamePart> {
+    let mut parts = Vec::new();
+    let mut run = String::new();
+    let mut digits = false;
+    for c in name.chars() {
+        let digit = c.is_ascii_digit();
+        if digit != digits && !run.is_empty() {
+            let part = std::mem::take(&mut run);
+            parts.push(if digits {
+                let value = part.trim_start_matches('0').to_string();
+                NamePart::Number(value.len(), value)
+            } else {
+                NamePart::Text(part)
+            });
+        }
+        digits = digit;
+        run.push(c);
+    }
+    if !run.is_empty() {
+        parts.push(if digits {
+            let value = run.trim_start_matches('0').to_string();
+            NamePart::Number(value.len(), value)
+        } else {
+            NamePart::Text(run)
+        });
+    }
+    parts
+}
+
 #[cfg(test)]
 #[path = "names_tests.rs"]
 mod tests;

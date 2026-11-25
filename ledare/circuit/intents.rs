@@ -162,6 +162,19 @@ pub fn resistance_critical(module: &Module) -> BTreeSet<&str> {
         .collect()
 }
 
+/// The nets that `module` states speed-critical (`SpeedCritical` in
+/// ledare/schematic/intents.py; `speed_critical`), which the sign-off
+/// check of their fanout holds.
+pub fn speed_critical(module: &Module) -> BTreeSet<&str> {
+    intents(module)
+        .iter()
+        .filter_map(|intent| match &intent.kind {
+            Some(intent::Kind::SpeedCritical(value)) => Some(value.net.as_str()),
+            _ => None,
+        })
+        .collect()
+}
+
 /// The devices of `module` whose cuts the rows and the resistors enclose,
 /// and the sign-off check holds, by the PDK's figure for a matched
 /// device's (`enclosed_as_matched`): the members of its matched groups
@@ -291,7 +304,7 @@ pub fn placed_groups(package: &Package, module: &Module) -> Vec<PlacedGroup> {
                 continue;
             }
             let mut members = group.members.clone();
-            members.sort_by_cached_key(|m| natural(m));
+            members.sort_by_cached_key(|m| crate::names::natural(m));
             let at = |m: &String| format!("{path}/{m}");
             found.push(PlacedGroup {
                 group: format!("{path}:{}", members.join("/")),
@@ -312,47 +325,6 @@ pub fn placed_groups(package: &Package, module: &Module) -> Vec<PlacedGroup> {
         }));
     }
     found
-}
-
-/// A part of a name as the matching test orders names (matching_rules.py's
-/// `natural`): its letters before its numbers, its numbers by their value.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-enum NamePart {
-    Text(String),
-    // Its digits without their leading zeros, by their count first, so that
-    // two numbers are in the order of their values.
-    Number(usize, String),
-}
-
-/// `name`'s key in the matching test's order of names (`natural`): M9
-/// before M10.
-fn natural(name: &str) -> Vec<NamePart> {
-    let mut parts = Vec::new();
-    let mut run = String::new();
-    let mut digits = false;
-    for c in name.chars() {
-        let digit = c.is_ascii_digit();
-        if digit != digits && !run.is_empty() {
-            let part = std::mem::take(&mut run);
-            parts.push(if digits {
-                let value = part.trim_start_matches('0').to_string();
-                NamePart::Number(value.len(), value)
-            } else {
-                NamePart::Text(part)
-            });
-        }
-        digits = digit;
-        run.push(c);
-    }
-    if !run.is_empty() {
-        parts.push(if digits {
-            let value = run.trim_start_matches('0').to_string();
-            NamePart::Number(value.len(), value)
-        } else {
-            NamePart::Text(run)
-        });
-    }
-    parts
 }
 
 #[cfg(test)]
