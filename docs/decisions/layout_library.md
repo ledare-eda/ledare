@@ -2385,23 +2385,34 @@ read); the KLayout we build from source (it is limited to `strmrun`, without the
 layout view, libpng or Python); a test that writes the image to its outputs (a
 render is not a check, and tests are for checks).
 
-**A GDS file is shown by `gds_view`, one HTML page that holds the file's
-hierarchy as data and draws it on a canvas, from the file alone; it is no
-routing view.** It shows the finished layout, the file that goes to the foundry,
-whatever made it: each block's `<block>_<pdk>_gds_view`, tagged manual as the
-render is, shows the filled GDS, and `bazel run //ledare/layout/view:gds_view`
-shows any file. It reads the file through ledare/layout/gds and nothing of
-Ledare's cells. It isn't the routing view
-([routing_view.md](../proposals/routing_view.md)), which shows what a stick
-diagram means. The page holds its style, data and script inline and loads
-nothing, so it opens from `bazel-bin` and shows in a T3 Code reply. With
-`--fragment` it writes the view alone, one element for another page to embed.
-The whole page is that fragment in a skeleton, so there is one view. The
-fragment names nothing globally: its style applies under its root element, whose
-id is `--id`'s or the file's name and a hash of its bytes and the options, so
-that two views of one file at two heights, or of two files of one name, don't
-restyle each other; its script finds that root from where it stands and defines
-no global; and it sets nothing on the host's `html` or `body`.
+**A GDS file is shown by Ledare's unified layout viewer (`layout_view` +
+`gds_render.js`), used by `<block>_<pdk>_view`, `<block>_<pdk>_gds_view`, and
+the standalone `//ledare/view/layout:gds_view` CLI.** Interactive viewers live
+together under top-level `ledare/view/` (as leaf consumers of domain protos,
+ready to share shell, styling and script primitives across layout, schematic,
+bench, spec and code viewers). Every GDS view shares one HTML/JS shell
+(`ledare/view/layout/layout_view.js`) and one KLayout-accurate Canvas 2D
+renderer (`ledare/view/layout/gds/gds_render.js`), fed by the GDS/KLayout
+foundation crate (`ledare/view/layout/gds:gds_view_library`, which reads GDS
+files through `ledare/layout/gds` alone). Each block's `<block>_<pdk>_gds_view`,
+tagged manual as the render is, runs the viewer in Mask-only mode
+(`--mask-only`) on the block's filled GDS together with its `cells` and
+`circuit` metadata, hiding Logical/Proportional controls, legend, and empty tabs
+while keeping **Devices** and **Nets** highlighting (including nets routed
+inside placed child blocks). `bazel run //ledare/view/layout:gds_view` invokes
+the same unified viewer in Mask-only mode on any bare GDS file, hiding the tab
+bar and inspector as well when no metadata is supplied. The full layout view
+([routing_view.md](../proposals/routing_view.md)), `<block>_<pdk>_view`, adds
+Logical and Proportional modes over the same Mask renderer. Every page holds its
+style, data and script inline and loads nothing, so it opens from `bazel-bin`
+and shows in a T3 Code reply. With `--fragment` it writes the view alone, one
+element for another page to embed. The whole page is that fragment in a
+skeleton, so there is one view. The fragment names nothing globally: its style
+applies under its root element, whose id is `--id`'s or the file's name and a
+hash of its data and height, so that two views of one file at two heights, or of
+two files of one name, don't restyle each other; its script finds that root from
+where it stands and defines no global; and it sets nothing on the host's `html`
+or `body`.
 
 - **The data:** each structure once, with its placements, arrays included, which
   the script draws through (proposals/layout_in_rust.md, Decided 14). Geometry
@@ -2417,25 +2428,50 @@ no global; and it sets nothing on the host's `html` or `body`.
   the magnification that it is drawn at; its reach is a margin of the bounds, in
   units that no magnification scales.
 - **Its encoding:** JSON of arrays in an element of the page, which only the
-  page's own script reads (ledare/layout/view/json.rs). It is no file format of
-  Ledare's (AGENTS.md, "Conventions").
+  page's own script reads (ledare/view/layout/gds/json.rs). It is no file format
+  of Ledare's (AGENTS.md, "Conventions").
 - **The script:** it draws on a canvas at the screen's pixel density, again at
   each pan and zoom (Decided 13). How an edge, a line, a fill and a label look
   is a style, which the data names (`--style`) and the script reads in one
   place. Its one style now is KLayout's, held to KLayout's render (below): edges
   on whole pixels, a layer's stipple a bit to a CSS pixel at any pixel density,
   a fraction too, so that it keeps its size at every zoom, and its frame of its
-  width in CSS pixels. The stipple's phase is anchored to the layout's origin on
-  the screen, so that it moves with the shapes as the view pans and zooms. A
-  layer's fill is one path, filled by the nonzero rule, each polygon wound as a
-  rectangle is on the screen, so that two shapes that overlap never cancel. A
-  solid frame strokes that path, its edges moved onto the line's middle; a frame
-  a pixel wide strokes its straight outlines a hair over a pixel wide and its
-  turned ones apart, at a pixel, as the canvas draws a line exactly a pixel wide
-  as a hairline, whose corners it leaves a quarter short and which puts a
-  pixel's ink in each column of a turned edge, as KLayout does. A frame in a
-  line style draws each edge alone: a straight edge's dashes as rectangles, a
-  turned edge stroked as thick as KLayout's line across its major axis, its
+  width in CSS pixels. The stipple's phase starts at the fitted layout's origin
+  on the screen, tracks pans 1:1 with the shapes, stays still during zooms so
+  patterns don't swim as the origin moves, and returns to the fitted origin
+  whenever the view returns to Fit (whether by `Fit`, zooming out to the fit
+  floor, or resizing into fit). Pinch (`Ctrl`/`⌘` + wheel or two-finger touch,
+  anchored in one combined transform at the final scale) and the `−` / `Fit` /
+  `+` buttons zoom between the fit scale (`−` and `Fit` disabled at fit) and a
+  finite upper cap (`+` disabled at the cap) bounded by both `MAX_SCROLL` CSS
+  pixels of scroll range and a per-DBU pixel limit so coordinates stay finite
+  and scroll gain stays 1:1 with CSS pixels. Panning stays strictly within the
+  layout's fitted bounds and plain wheel/trackpad scrolling delegates natively
+  to a transparent `overflow: auto` overlay with `overscroll-behavior: auto` and
+  `direction: ltr` sized to the zoomed extent (collapsed to zero when fitted),
+  so `scrollLeft` stays non-negative even in RTL hosts, trackpad inertia stops
+  at an edge, and a fresh scroll gesture starting at an edge chains natively to
+  the host page on both axes. Each layer entry shows an SVG swatch of its own
+  KLayout stipple, frame (with width-scaled dashes) and X-fill (drawn with the
+  frame's width and dash style when the frame is non-zero, dimmed with a
+  diagonal slash when hidden, with no separate checkbox), with a
+  `:focus-visible` ring on the focused swatch in both wide and compact widths.
+  Below 860 px the right sidebar collapses into a compact horizontal swatch bar
+  above the canvas (with 1 px dividers for `.lyp` groups) whose instant floating
+  tooltip shows the hovered or keyboard-focused layer name and hidden/empty
+  state without shifting the canvas (mouse clicks prevent focus so tooltips
+  never stick open, and pointer entry onto the diagram keeps keyboard focus
+  intact). Hovering or keyboard-focusing a visible layer in the list gently dims
+  the other layers and draws that layer and its labels on top at full
+  brightness. A layer's fill is one path, filled by the nonzero rule, each
+  polygon wound as a rectangle is on the screen, so that two shapes that overlap
+  never cancel. A solid frame strokes that path, its edges moved onto the line's
+  middle; a frame a pixel wide strokes its straight outlines a hair over a pixel
+  wide and its turned ones apart, at a pixel, as the canvas draws a line exactly
+  a pixel wide as a hairline, whose corners it leaves a quarter short and which
+  puts a pixel's ink in each column of a turned edge, as KLayout does. A frame
+  in a line style draws each edge alone: a straight edge's dashes as rectangles,
+  a turned edge stroked as thick as KLayout's line across its major axis, its
   dashes stretched to their places along that axis. It visits only the members
   of an array that the canvas shows, solving each row's range from the canvas's
   edges, and draws an array whose members are under two pixels across as one
@@ -2474,9 +2510,9 @@ no global; and it sets nothing on the host's `html` or `body`.
   and KLayout's as `I<n>`, which no file holds. The reader holds the few that
   the PDKs name: `I0` solid and `I1` hollow, as KLayout's documentation says,
   and `I3`, `I5`, `I9` and the dotted line `I1`, read from what KLayout's
-  `LayoutView` draws (ledare/layout/view/lyp.rs). KLayout's brightness and its
-  transparency were measured the same way. A line style's pixel is as wide as
-  the frame, as KLayout draws a wide frame's style.
+  `LayoutView` draws (ledare/view/layout/gds/lyp.rs). KLayout's brightness and
+  its transparency were measured the same way. A line style's pixel is as wide
+  as the frame, as KLayout draws a wide frame's style.
 - **Tests:** Rust tests hold the data, the JSON and the fragment's isolation.
   Rust tests also read both PDKs' `.lyp` files, every entry, and find every
   pattern that one names. Node tests hold the script on pages that `gds_view`
@@ -2488,7 +2524,7 @@ no global; and it sets nothing on the host's `html` or `body`.
   views in one page, a stipple's size on the screen at two zooms, a hidden layer
   drawn only once shown, and the `.lyp`'s names and groups.
 - **Held to KLayout's render:** a Node test
-  (ledare/layout/view/gds_view_klayout_test.mjs) draws three small files, on
+  (ledare/view/layout/gds_view_klayout_test.mjs) draws three small files, on
   each PDK's `.lyp` and descriptor and on a `.lyp` of the test's own, with the
   script on a canvas that draws pixels (pdks_and_tools.md, "JavaScript is
   formatted ..."), and compares them with the PNG that ledare/layout/render.py
@@ -2530,14 +2566,17 @@ On a block's layout, the view draws as KLayout's render does, as far as the
 comparison's files tell, though its stipples at another phase, the origin's. A
 magnification or angle marked absolute is composed like any other, and a round
 path end is drawn square. *Rejected:* see proposals/layout_in_rust.md, "Not
-chosen": every shape flat; inline SVG; an enlarged image; one page with the
-routing view. Also rejected: KLayout's built-in stipples copied from its source
-(it is GPL, and the four that the PDKs name were read from its drawing); the
-PDK's fill marks left to the `.lyp` (gf180mcuD's shows its blockages and its
-boundary, which cover each block's box); a comparison of the label's pixels (the
-host may have no font, and none is KLayout's); a comparison blind to stipples'
-phase (a stipple a pixel off is as wrong as a wrong colour, and the window makes
-the phases meet).
+chosen": every shape flat; inline SVG; an enlarged image. Also rejected:
+maintaining a second separate HTML/JS UI shell for bare GDS files beside the
+unified layout viewer (duplicated zoom/scroll/layer chrome and diverged UX,
+whereas progressive Mask-only mode serves both bare GDS files and blocks with
+zero duplication); KLayout's built-in stipples copied from its source (it is
+GPL, and the four that the PDKs name were read from its drawing); the PDK's fill
+marks left to the `.lyp` (gf180mcuD's shows its blockages and its boundary,
+which cover each block's box); a comparison of the label's pixels (the host may
+have no font, and none is KLayout's); a comparison blind to stipples' phase (a
+stipple a pixel off is as wrong as a wrong colour, and the window makes the
+phases meet).
 
 ## Golden tests
 

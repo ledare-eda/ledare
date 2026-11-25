@@ -23,7 +23,7 @@ BELOW = (
     "ledare/layout/extraction",
     "ledare/layout/fill",
     "ledare/layout/golden",
-    "ledare/layout/view",
+    "ledare/view",
 )
 
 # The package root's targets of the drawing's level, which draw/ takes: the
@@ -96,7 +96,7 @@ class DependenciesTest(unittest.TestCase):
                     "//ledare/layout:geometry_rust",
                     "//ledare/layout/rows:placed_rust",
                     "//ledare/layout/fill:fill_exclusion",
-                    "//ledare/layout/view/gds:page",
+                    "//ledare/view/layout/gds:page",
                     "//ledare/layout/finish:pinning_rust",
                     "//ledare/layout:core_extension_pyo3_shared",
                     "//ledare/layout:layout",
@@ -106,7 +106,7 @@ class DependenciesTest(unittest.TestCase):
             ),
             [
                 "//ledare/layout/fill:fill_exclusion",
-                "//ledare/layout/view/gds:page",
+                "//ledare/view/layout/gds:page",
                 "//ledare/layout:core_extension_pyo3_shared",
                 "//ledare/layout:layout",
             ],

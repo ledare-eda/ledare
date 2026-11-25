@@ -3206,3 +3206,30 @@ py_test(
         "@rules_python//python/runfiles",
     ],
 )
+
+# Unified interactive layout viewer invariants on real built blocks
+# (layout_view_blocks_test.py): per-device passive ownership on voltage_divider
+# and cdac, full-viewer vs. Mask-only child-block net-highlight parity on
+# dac_comparator, and derived stick-source provenance.
+py_test(
+    name = "layout_view_blocks_test",
+    size = "small",
+    srcs = ["layout_view_blocks_test.py"],
+    args = [
+        "vd_view=$(rlocationpath //blocks/voltage_divider:voltage_divider_sky130A_view_for_framework_tests)",
+        "vd_gds_view=$(rlocationpath //blocks/voltage_divider:voltage_divider_sky130A_gds_view_for_framework_tests)",
+        "cdac_view=$(rlocationpath //blocks/cdac:cdac_sky130A_view_for_framework_tests)",
+        "cdac_gds_view=$(rlocationpath //blocks/cdac:cdac_sky130A_gds_view_for_framework_tests)",
+        "dc_view=$(rlocationpath //blocks/dac_comparator:dac_comparator_sky130A_view_for_framework_tests)",
+        "dc_gds_view=$(rlocationpath //blocks/dac_comparator:dac_comparator_sky130A_gds_view_for_framework_tests)",
+    ],
+    data = [
+        "//blocks/cdac:cdac_sky130A_gds_view_for_framework_tests",
+        "//blocks/cdac:cdac_sky130A_view_for_framework_tests",
+        "//blocks/dac_comparator:dac_comparator_sky130A_gds_view_for_framework_tests",
+        "//blocks/dac_comparator:dac_comparator_sky130A_view_for_framework_tests",
+        "//blocks/voltage_divider:voltage_divider_sky130A_gds_view_for_framework_tests",
+        "//blocks/voltage_divider:voltage_divider_sky130A_view_for_framework_tests",
+    ],
+    deps = ["@rules_python//python/runfiles"],
+)

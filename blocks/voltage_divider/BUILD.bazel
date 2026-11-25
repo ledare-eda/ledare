@@ -300,3 +300,19 @@ py_test(
         "@rules_python//python/runfiles",
     ],
 )
+
+# Interactive views exposed only to framework_tests's layout_view_blocks_test
+# (framework_tests/README.md).
+alias(
+    name = "voltage_divider_sky130A_view_for_framework_tests",
+    testonly = True,
+    actual = ":voltage_divider_sky130A_view",
+    visibility = ["//framework_tests:__pkg__"],
+)
+
+alias(
+    name = "voltage_divider_sky130A_gds_view_for_framework_tests",
+    testonly = True,
+    actual = ":voltage_divider_sky130A_gds_view",
+    visibility = ["//framework_tests:__pkg__"],
+)

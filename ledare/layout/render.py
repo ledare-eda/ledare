@@ -109,7 +109,7 @@ def render(
     `layer_properties`, and its fill's marks hidden; all other layer
     properties are retained. With `bare`, the image has the layout alone,
     without KLayout's grid and scale bar, as the GDS view's comparison with
-    it reads it (ledare/layout/view).
+    it reads it (ledare/view/layout).
     """
     view = klay.LayoutView()
     if bare:

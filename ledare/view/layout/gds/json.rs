@@ -44,68 +44,26 @@
 
 use std::fmt::Write;
 
-use crate::data::{Bounds, Data, Fill, Placement};
+use crate::data::{Bounds, Data, Fill, Layer, Placement};
+use crate::lyp::Stipple;
 
 /// The data as JSON, with the style's name that the script draws in.
 #[must_use]
 pub fn json(data: &Data, style: &str) -> String {
     let mut out = String::with_capacity(1 << 16);
     out.push_str("{\"unit\":");
-    number(&mut out, data.unit);
+    write_number(&mut out, data.unit);
     out.push_str(",\"style\":");
-    string(&mut out, style);
+    write_string(&mut out, style);
     out.push_str(",\"extent\":");
     bounds(&mut out, data.extent);
-    out.push_str(",\"layers\":[");
-    for (index, layer) in data.layers.iter().enumerate() {
-        comma(&mut out, index);
-        let _ = write!(out, "[{},{},", layer.layer, layer.datatype);
-        string(&mut out, &layer.name);
-        out.push(',');
-        string(&mut out, &layer.fill);
-        out.push(',');
-        string(&mut out, &layer.frame);
-        out.push_str(if layer.visible { ",1," } else { ",0," });
-        match layer.stipple {
-            Fill::Translucent => out.push_str("null"),
-            Fill::Hollow => out.push_str("-1"),
-            Fill::Stipple(index) => {
-                let _ = write!(out, "{index}");
-            }
-        }
-        let _ = write!(out, ",{},", layer.width);
-        string(&mut out, &layer.dash);
-        let _ = write!(
-            out,
-            ",{},{},",
-            u8::from(layer.transparent),
-            u8::from(layer.xfill)
-        );
-        match layer.group {
-            Some(group) => {
-                let _ = write!(out, "{group},[");
-            }
-            None => out.push_str("null,["),
-        }
-        integers(&mut out, layer.sources.iter().copied());
-        let _ = write!(out, "],{}]", layer.offset);
-    }
-    out.push_str("],\"stipples\":[");
-    for (index, stipple) in data.stipples.iter().enumerate() {
-        comma(&mut out, index);
-        out.push('[');
-        for (index, row) in stipple.rows.iter().enumerate() {
-            comma(&mut out, index);
-            string(&mut out, row);
-        }
-        out.push(']');
-    }
-    out.push_str("],\"groups\":[");
-    for (index, group) in data.groups.iter().enumerate() {
-        comma(&mut out, index);
-        string(&mut out, group);
-    }
-    out.push_str("],\"structures\":[");
+    out.push_str(",\"layers\":");
+    write_layers(&mut out, &data.layers);
+    out.push_str(",\"stipples\":");
+    write_stipples(&mut out, &data.stipples);
+    out.push_str(",\"groups\":");
+    write_groups(&mut out, &data.groups);
+    out.push_str(",\"structures\":[");
     for (index, structure) in data.structures.iter().enumerate() {
         comma(&mut out, index);
         out.push('[');
@@ -256,11 +214,77 @@ fn bounds(out: &mut String, bounds: Option<Bounds>) {
     }
 }
 
+/// Writes `layers` as the compact JSON array of layer records read by
+/// `layout_view.js` and `gds_render.js`.
+pub fn write_layers(out: &mut String, layers: &[Layer]) {
+    out.push('[');
+    for (index, layer) in layers.iter().enumerate() {
+        comma(out, index);
+        let _ = write!(out, "[{},{},", layer.layer, layer.datatype);
+        write_string(out, &layer.name);
+        out.push(',');
+        write_string(out, &layer.fill);
+        out.push(',');
+        write_string(out, &layer.frame);
+        out.push_str(if layer.visible { ",1," } else { ",0," });
+        match layer.stipple {
+            Fill::Translucent => out.push_str("null"),
+            Fill::Hollow => out.push_str("-1"),
+            Fill::Stipple(stipple_index) => {
+                let _ = write!(out, "{stipple_index}");
+            }
+        }
+        let _ = write!(out, ",{},", layer.width);
+        write_string(out, &layer.dash);
+        let _ = write!(
+            out,
+            ",{},{},",
+            u8::from(layer.transparent),
+            u8::from(layer.xfill)
+        );
+        match layer.group {
+            Some(group) => {
+                let _ = write!(out, "{group},[");
+            }
+            None => out.push_str("null,["),
+        }
+        integers(out, layer.sources.iter().copied());
+        let _ = write!(out, "],{}]", layer.offset);
+    }
+    out.push(']');
+}
+
+/// Writes `stipples` as the JSON array of string-row bitmaps read by
+/// `layout_view.js` and `gds_render.js`.
+pub fn write_stipples(out: &mut String, stipples: &[Stipple]) {
+    out.push('[');
+    for (index, stipple) in stipples.iter().enumerate() {
+        comma(out, index);
+        out.push('[');
+        for (row_index, row) in stipple.rows.iter().enumerate() {
+            comma(out, row_index);
+            write_string(out, row);
+        }
+        out.push(']');
+    }
+    out.push(']');
+}
+
+/// Writes `groups` as a JSON array of group names.
+pub fn write_groups(out: &mut String, groups: &[String]) {
+    out.push('[');
+    for (index, group) in groups.iter().enumerate() {
+        comma(out, index);
+        write_string(out, group);
+    }
+    out.push(']');
+}
+
 /// A number as JSON writes it: Rust's shortest form that reads back as the
 /// same `f64`, which never has an exponent, and is an integer's digits alone
 /// where it is one. A value that isn't finite, which no file's values make,
 /// is written 0.
-fn number(out: &mut String, value: f64) {
+pub fn write_number(out: &mut String, value: f64) {
     if value.is_finite() {
         let _ = write!(out, "{}", value + 0.0);
     } else {
@@ -268,8 +292,9 @@ fn number(out: &mut String, value: f64) {
     }
 }
 
-/// A string as JSON writes it, its `<` as `<`.
-fn string(out: &mut String, value: &str) {
+/// A string as JSON writes it, its `<` escaped as `\u003c` so inline
+/// `<script>` tags can never be closed prematurely.
+pub fn write_string(out: &mut String, value: &str) {
     out.push('"');
     for character in value.chars() {
         match character {
@@ -286,4 +311,12 @@ fn string(out: &mut String, value: &str) {
         }
     }
     out.push('"');
+}
+
+fn number(out: &mut String, value: f64) {
+    write_number(out, value);
+}
+
+fn string(out: &mut String, value: &str) {
+    write_string(out, value);
 }

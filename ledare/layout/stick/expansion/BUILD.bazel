@@ -74,6 +74,7 @@ buffa_rust_library(
     visibility = [
         ":users",
         "//ledare/layout/procedural:__pkg__",
+        "//ledare/view/layout:__pkg__",
     ],
     deps = [
         "//ledare:parameters_rust_proto",

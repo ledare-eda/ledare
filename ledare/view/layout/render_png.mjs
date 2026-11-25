@@ -1,0 +1,163 @@
+// Renders a layout_view HTML page headlessly to PNG using jsdom +
+// @napi-rs/canvas (docs/proposals/routing_view.md, "Static output for agents").
+//
+// Usage:
+//   node render_png.mjs --html=<page.html> --output=<out.png>
+//       [--mode=logical|prop|mask] [--width=960] [--height=640]
+
+import fs from "node:fs";
+import path from "node:path";
+import process from "node:process";
+
+import { DOMMatrix, createCanvas } from "@napi-rs/canvas";
+import { JSDOM } from "jsdom";
+
+function parseArgs(argv) {
+  const opts = {
+    html: null,
+    output: null,
+    mode: null,
+    width: 960,
+    height: 640,
+  };
+  for (const arg of argv) {
+    if (arg.startsWith("--html=")) opts.html = arg.slice(7);
+    else if (arg.startsWith("--output=")) opts.output = arg.slice(9);
+    else if (arg.startsWith("--mode=")) opts.mode = arg.slice(7);
+    else if (arg.startsWith("--width="))
+      opts.width = Number(arg.slice(8)) || 960;
+    else if (arg.startsWith("--height="))
+      opts.height = Number(arg.slice(9)) || 640;
+    else throw new Error(`unknown argument: ${arg}`);
+  }
+  if (!opts.html || !opts.output) {
+    throw new Error(
+      "usage: render_png --html=<page.html> --output=<out.png> [--mode=logical|prop|mask] [--width=960] [--height=640]",
+    );
+  }
+  return opts;
+}
+
+function main() {
+  const opts = parseArgs(process.argv.slice(2));
+  const html = fs.readFileSync(opts.html, "utf8");
+  const dom = new JSDOM(html, { runScripts: "outside-only" });
+  const { window } = dom;
+  const { document } = window;
+  window.DOMMatrix = DOMMatrix;
+  window.devicePixelRatio = 1;
+
+  const origCreate = document.createElement.bind(document);
+  const attachCanvas = (el, w, h) => {
+    const backing = createCanvas(w, h);
+    el._backing = backing;
+    Object.defineProperty(el, "width", {
+      get: () => backing.width,
+      set: (v) => {
+        backing.width = Math.max(1, Number(v) || 1);
+      },
+      configurable: true,
+    });
+    Object.defineProperty(el, "height", {
+      get: () => backing.height,
+      set: (v) => {
+        backing.height = Math.max(1, Number(v) || 1);
+      },
+      configurable: true,
+    });
+    el.getContext = (type, ctxOpts) => {
+      if (type !== "2d") return null;
+      const ctx = backing.getContext("2d", ctxOpts);
+      if (!ctx._wrappedCreatePattern) {
+        const rawCreatePattern = ctx.createPattern.bind(ctx);
+        ctx.createPattern = (img, rep) =>
+          rawCreatePattern(img && img._backing ? img._backing : img, rep);
+        ctx._wrappedCreatePattern = true;
+      }
+      return ctx;
+    };
+    Object.defineProperty(el, "clientWidth", {
+      value: w,
+      configurable: true,
+    });
+    Object.defineProperty(el, "clientHeight", {
+      value: h,
+      configurable: true,
+    });
+    el.getBoundingClientRect = () => ({
+      left: 0,
+      top: 0,
+      right: w,
+      bottom: h,
+      width: w,
+      height: h,
+    });
+  };
+
+  document.createElement = (tag) => {
+    const el = origCreate(tag);
+    if (String(tag).toLowerCase() === "canvas") attachCanvas(el, 16, 16);
+    return el;
+  };
+
+  const root = document.querySelector(".layout-view");
+  if (!root) throw new Error("no .layout-view root found in HTML");
+  const canvas = root.querySelector("canvas");
+  if (!canvas) throw new Error("missing canvas in HTML");
+  Object.defineProperty(root, "clientWidth", {
+    value: opts.width + 280,
+    configurable: true,
+  });
+  attachCanvas(canvas, opts.width, opts.height);
+
+  const scripts = root.querySelectorAll("script:not([type])");
+  const inlineScript = scripts[scripts.length - 1];
+  if (!inlineScript) throw new Error("missing inline layout_view script");
+  Object.defineProperty(document, "currentScript", {
+    value: inlineScript,
+    configurable: true,
+  });
+  window.eval(inlineScript.textContent);
+
+  if (!root._layoutView) {
+    throw new Error("layout_view script failed to mount");
+  }
+  const viewData = root._layoutView.view.data;
+  const requested =
+    opts.mode === null
+      ? viewData.initialMode
+      : opts.mode === "proportional"
+        ? "prop"
+        : opts.mode;
+  if (requested === "logical") {
+    if (!viewData.hasLogical) {
+      throw new Error(
+        "--mode=logical: logical mode is not available in this view",
+      );
+    }
+  } else if (requested === "prop") {
+    if (!viewData.hasProp) {
+      throw new Error(
+        "--mode=prop: proportional mode is not available in this view",
+      );
+    }
+  } else if (requested === "mask") {
+    if (!viewData.mask) {
+      throw new Error("--mode=mask: mask mode is not available in this view");
+    }
+  } else {
+    throw new Error(`--mode=${opts.mode}: expected logical, prop, or mask`);
+  }
+  root._layoutView.setMode(requested, true);
+  if (root._layoutView.view.mode !== requested) {
+    throw new Error(
+      `failed to switch viewer to requested mode '${requested}' (active mode is '${root._layoutView.view.mode}')`,
+    );
+  }
+
+  const outDir = path.dirname(opts.output);
+  if (outDir) fs.mkdirSync(outDir, { recursive: true });
+  fs.writeFileSync(opts.output, canvas._backing.toBuffer("image/png"));
+}
+
+main();

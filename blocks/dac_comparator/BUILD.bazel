@@ -51,3 +51,19 @@ ledare_block(
     schematic = "dac_comparator.schi.star",
     deps = [":dac_comparator_py_pb2"],
 )
+
+# Interactive views exposed only to framework_tests's layout_view_blocks_test
+# (framework_tests/README.md).
+alias(
+    name = "dac_comparator_sky130A_view_for_framework_tests",
+    testonly = True,
+    actual = ":dac_comparator_sky130A_view",
+    visibility = ["//framework_tests:__pkg__"],
+)
+
+alias(
+    name = "dac_comparator_sky130A_gds_view_for_framework_tests",
+    testonly = True,
+    actual = ":dac_comparator_sky130A_gds_view",
+    visibility = ["//framework_tests:__pkg__"],
+)

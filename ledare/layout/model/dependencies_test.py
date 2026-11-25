@@ -32,7 +32,7 @@ BELOW = (
     "ledare/layout/statements",
     "ledare/layout/stick",
     "ledare/layout/subcells",
-    "ledare/layout/view",
+    "ledare/view",
 )
 
 # The package root's targets of the drawing's level, which draw/ takes: the

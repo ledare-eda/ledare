@@ -1,161 +1,204 @@
 # Proposal: the routing view
 
-Status: proposed; nothing is built. Its layout view needs the lowering's
-messages ([lowering.md](done/lowering.md), step 11), its stick view Stick's
-front end, which is built ([done/stick.md](done/stick.md)), and the toggle
-between them a stick diagram's lowering
-([stick_blocks.md](done/stick_blocks.md)). It views; it doesn't edit. An editor
-will be a proposal of its own.
+Status: implemented (v1). Ledare's unified layout viewer
+([`ledare/view/layout`](../../ledare/view/layout/BUILD.bazel), backed by the
+GDS/KLayout foundation crate in
+[`ledare/view/layout/gds`](../../ledare/view/layout/gds/BUILD.bazel)) powers
+`<block>_<pdk>_view`, `<block>_<pdk>_gds_view`, and the standalone
+`//ledare/view/layout:gds_view` CLI. It views; it doesn't edit. UI details
+(spacing, palette polish, overlay typography) remain open to interactive
+iteration.
 
 ## Why
 
-- **A stick diagram can't be reviewed without a view.** Its geometry and its
-  symmetry are hard to see in the text ([done/stick.md](done/stick.md), "Why"),
-  so the view is what it takes to use Stick at all. An editor isn't: agents and
-  people edit the text.
-- **Any layout's routing is hard to look at today.** `name_<pdk>_render` draws
-  the whole cell as a PNG with no names, a picture is ASCII, and authored
-  routing is Python. A view of the lowering's result, with the graph's names,
-  serves all of the lowering's clients.
-- **Where each thing landed** is how an author learns what the solve made of
-  what the diagram says.
+- **A stick diagram or procedural layout can't be reviewed from text alone.**
+  Relative placement, mirroring, constraints, and what remains free are hard to
+  read in `.stk` or `.stk.star` source ([done/stick.md](done/stick.md), "Why").
+- **`gds_view` shows finished silicon, not routing intent.** `gds_view` reads
+  the GDS file alone — it knows nothing of tracks, columns, statements, device
+  attribution, symmetry mates, or which coordinates were anchored vs. chosen by
+  the lowering.
+- **Showing how Logical maps into Proportional and Mask** lets a reviewer move
+  seamlessly from topology and constraints to lowered proportions and finished
+  silicon in one viewport.
 
-## Two views
+## Architecture
 
-The routing view shows one layout, a block's target on one PDK, in two views
-that the user toggles between.
+### Three modes in one Canvas 2D viewport
 
-### The stick view
+The view shows one layout — a block's target on one PDK, whether authored as a
+stick diagram (`.stk`) or a procedural layout (`.stk.star`) — across three modes
+sharing one Canvas 2D viewport:
 
-The stick diagram, not to scale, with the relative order right, as !481's
-sketches drew it (`routing_documents/mocks/` there):
+1. **Logical:** Rows, rails, tracks/lanes, columns, vias, passives (capacitors,
+   resistors, diodes), and child cell instances placed by their declared orders
+   and freedoms, independent of silicon scale. Multi-frame layouts stack each
+   frame independently (bottom-aligned) with inter-frame gaps shown.
+2. **Proportional:** The same schematic/routing geometry morphed smoothly (~0.45
+   s) to lowered 1:1 silicon coordinates (`Drawn.points`, `Drawn.shapes`, and
+   lowered `Rows` envelopes) — showing exact proportions, row gaps, and where
+   free columns and tracks landed without duplicating full mask polygons.
+3. **Mask (and Mask-only mode, when a GDS file is given):** Draws the finished
+   filled GDS in the exact same canvas and pan/zoom viewport via
+   `ledare/view/layout/gds/gds_render.js` (KLayout-accurate stipples, dashed
+   frames, labels, rotated shapes, large arrays, and `.lyp` layer groups). With
+   `--mask-only` (or when `--expanded`/`--rows` are omitted), the viewer starts
+   in Mask mode, hides the mode bar and routing legend, tightens canvas margins
+   to 10 px (matching the pixel-exact KLayout comparison suite), and
+   progressively hides empty tabs and the inspector — powering every block's
+   `<block>_<pdk>_gds_view` (with **Devices** and **Nets** highlighting from
+   `cells.binpb` and `circuit.binpb`) as well as the standalone
+   `//ledare/view/layout:gds_view` CLI for arbitrary GDS files.
 
-- the bands and channels top to bottom in the order of `rows`; each row finger
-  for finger, every finger one width, its contacts and gate straps labelled by
-  net, the dummies and the middle `|`; passive units side by side, the turned
-  ones marked;
-- each track a line, and its wires runs on it from their first join to their
-  last, coloured by layer;
-- the columns in the order of `columns`; the joins as vias, with their stated
-  cuts; landings in brackets, free ends, pins and runs to the edges;
-- each symmetry's axis, its points held at mirror places marked, and the points
-  that no statement gives an image listed.
+### Shared KLayout rendering engine & orthogonal union
 
-It places by orders alone: each column, contact, gate strap and free end gets a
-slot left to right, and each band and track one top to bottom, the fewest slots
-that keep every order that the diagram writes (the rows' contacts, `columns`,
-the joins' orders and brackets, `over`). No PDK rule enters.
+- **Shared `.lyp` engine:** Reuse
+  [`lyp.rs`](../../ledare/view/layout/gds/lyp.rs), `data::look`, `PdkLayers`,
+  and JSON layer serialization from `//ledare/view/layout/gds:gds_view_library`,
+  mapping Ledare's logical layer names (`diff`, `poly`, `m1`, `capm`,
+  `resistor`, `nwell`, …) through the PDK descriptor's `LayoutRules.layers` to
+  their GDS layer/datatype entries. No PDK name appears in code.
+- **Constant screen-pixel patterns & strokes:** Draw Logical and Proportional
+  geometry on Canvas 2D using `gds_view`'s KLayout stipple, `stipple-offset`,
+  brightness, and bitwise-OR transparency primitives so zooming never magnifies
+  stipple pixels. Keep stipple phase locked to pans and still during zooms so
+  patterns never swim.
+- **Orthogonal rectangle union in Rust:** Before emitting Logical and
+  Proportional shapes, union touching/overlapping rectangles per
+  `(layer, group)` so abutting segments (e.g. MOSFET channel + S/D diffusion,
+  rail + strap + contact pad on one net) render as clean polygons with no
+  spurious interior seam lines.
+- **Screen-space labels & collision avoidance:** Draw text and active constraint
+  badges in screen pixels (so zooming into dense vias creates room rather than
+  enlarging text), with a screen-space 2D bounding-box repulsion pass and short
+  leader ticks so dense via constraints never overlap.
 
-It draws one variant, from what the front end gives without a `Variant`: the
-`Document`, the variant's `Switches` and `Evaluated`, and the rows' plan, each
-row's fingers in order with each contact's and gate strap's net, which the rows'
-placement computes from the pattern and the schematic before any geometry. So a
-variant that fails a check still draws, its diagnostics on the elements that
-they name and listed by their place in the text. The text stands beside the
-view, and selecting an element selects its entry, and the other way round.
+### Chat-friendly zoom, pan, swatches, and responsive layout
 
-### The layout view
+- **Navigation:** Explicit `−` / `Fit` / `+` segmented control, pinch-to-zoom
+  (`Ctrl`/`⌘` + wheel and two-finger touch pinch), drag-pan, strict
+  design-bounds clamping (fit zoom floor), and a transparent native
+  `overflow: auto` scroll overlay (`overscroll-behavior: contain auto`,
+  collapsed at `Fit`). Trackpad inertia stops cleanly at viewport edges, while a
+  fresh scroll gesture starting at an edge chains natively out to the host page
+  or chat window.
+- **Layer swatches & hover highlighting:** `22×14` SVG patterned KLayout
+  swatches (matching stipple, frame width/dash, and X-fill) with an inline
+  dimmed diagonal slash when hidden (no separate visible checkboxes), and a
+  gentle `0.48` background veil on hover that lifts the hovered layer, device,
+  net, or statement to the top at full brightness without blacking out context.
+- **Responsive layout (`ResizeObserver` class toggle):**
+  - *Wide / near-fullscreen (≥ 860 px):* Top mode/zoom bar → Diagram canvas on
+    the left with the explanation panel docked *below* the diagram, and a right
+    sidebar (~270 px) with four tabs (**Layers | Devices | Nets | Statements**)
+    holding fixed-row-height vertical scrollable lists.
+  - *Narrow / inline chat (< 860 px):* Top bar → compact tab/rail layout with
+    fixed-height swatch rows and non-shifting overlays → Diagram canvas →
+    Explanation panel *below* the diagram so hovering controls never pushes the
+    diagram out of sight.
+- **Fragment isolation & `maud`:** Compile-time typed HTML via `maud`, same
+  `--fragment`, `--id`, explicit `--height`, zero globals, and flat `#<id>`
+  scoped CSS rules as `gds_view`
+  ([layout_library.md](../decisions/layout_library.md#gds-and-rendering), "A GDS
+  file is shown by `gds_view`, ...").
 
-The lowered layout, to scale, from the lowering's requests and results:
+### Full IR & lowering coverage (v1 target)
 
-- the rows as placed: fingers, gates, contacts, taps and rails, passive units;
-- each shape that the lowering drew, by its owner, each point by its node, the
-  vias' cuts, the pins and the wires to the cell's edges;
-- what was drawn before the lowering, from its request.
+All inputs come from build outputs already written by Rust/Python build steps
+(`Expanded`, `Rows` initial & lowered, `Drawn`, `Declarations`, `Statements`,
+`Circuit`, `Library` cells, `Pdk`, `.lyp`, derived source, and optional filled
+`.gds`):
 
-Layers can be shown and hidden. Hovering over a shape names its owner, its net
-and its layer and, once the lowering reports them (lowering.md, step 6), the
-values of the open choices it took part in: a via's cuts and their axis, an
-order. A lowering that fails shows its request and its conflict: the objects
-that the conflict names, and the room that it asks.
+- **Elements:** MOSFET rows (with per-finger device attribution and dummies),
+  tap rails, capacitor rows & unit arrays, resistor rows (with turned bodies and
+  embedded body rails), diode rows, child cell rows (`cells`, mirrored
+  instances, `RAIL` pins, `.left_end`/`.right_end` anchors), multi-frame stacks
+  & inter-frame gaps.
+- **Freedom & constraints:** Hard anchors vs. coupled free neighbors vs.
+  unordered peers; `mirror_x`, `half_turn`, `mirror_y` / `top_to_bottom`;
+  `Distance` (`at_most` across x); `Within` (edge-flush `LEFT`/`RIGHT` vs.
+  points-only); `Spacing` multipliers; `Width`; `SameMetal` (`NONE` / `EQUAL`
+  with `Decision.crossings`); `Shielded`; `Cleared`; `Alike` equal-gap groups;
+  `exact_gap` / `at_least` gaps; `meet`; `pass_through`; `exclude_fill`;
+  `leave_open` (`open_layers`); `abut`; `pins_at`; `unpaired` pin diagnostics;
+  all six relaxations (`least_widths`, `no_end_pads`, `no_notch_fill`,
+  `least_end_caps`, `least_enclosures`, `least_spaces`),
+  `no_matched_enclosures`, and `allow_unrelated_conductors`; `guard_rings` and
+  `tap_distance` reaches.
+- **Lowering choices:** Via cut counts/axes (`rooms`), `cuts_kept` (why a via
+  stayed 1-cut), `OrderTaken` (completed open orders), `SideTaken` (via pad
+  sides), and `end_rooms` (invisible end-pad keepout rooms).
+- **Provenance:** Source file and line numbers (including derived sources and
+  Starlark `callers` stacks).
 
-It reads only what the lowering reads and returns, so it draws a layout from any
-of the lowering's clients: a stick diagram, a picture, authored routing in
-Python. A layout that lowers more than once shows each lowering's drawing over
-those before it. Without a stick diagram, the routing view is the layout view
-alone, with the graph's names: a picture's expansion's, or authored routing's
-own.
+### Static output for agents
 
-### The toggle
+Besides interactive HTML, the binary supports a static output mode for agents
+and MR descriptions: a deterministic rendered image (PNG via `@napi-rs/canvas`
+or static SVG) paired with a concise structured plain-text summary of the facts
+a static image cannot show cleanly (freedom counts, unordered pairs, statements
+with `why` prose, solver choices, and unpaired diagnostics).
 
-Switching between the two views animates, over about half a second: each element
-moves and stretches from its place in one view to its place in the other, so
-that the eye follows a column from where the diagram puts it to where it landed.
+### Out of scope for v1
 
-- Elements correspond by names. The stick diagram's lowering keeps the
-  provenance of each name in the graph
-  ([stick_blocks.md](done/stick_blocks.md)), the lowering's result names each
-  shape's owner and each point's node (`Drawn.shapes` and `Drawn.points` today),
-  and a row's fingers correspond one to one.
-- One element of the diagram may be many shapes: a `contacts(row, net)` join is
-  a via and a metal 1 piece at each contact, a column its run and its landings.
-  The element splits into its shapes as it moves, and they join again on the way
-  back.
-- What has no counterpart fades: the realization's fills and pads in the layout
-  view, the labels in the stick view.
-- The selection stays across the toggle.
+- Conflict/failure lowering UI (agents resolve conflicts from structured
+  lowering diagnostics; adding a conflict overlay later fits the same scene
+  model).
+- Hierarchical subcell drill-down (clicking a child instance to open its view).
+- Multi-variant or multi-PDK side-by-side comparison on one page.
+- Editing.
 
-## How it is built
+## Package layout & testing
 
-- **One binary,** in Rust, in `ledare/layout/routing/view/`, with the
-  `stick_frontend` crate. For one layout it reads the stick diagram and its
-  inputs where the block has one, the rows' plan, and the lowerings' requests
-  and results. It writes one self-contained HTML page: an SVG of each view, the
-  correspondence, and a short script that toggles, animates, pans, zooms, shows
-  and hides layers, and shows names. No server, nothing to install: the page
-  opens from `bazel-bin`.
-- **`name_<pdk>_view`,** beside `name_<pdk>_render` and tagged manual like it:
-  `bazel build //blocks/<block>:<block>_<pdk>_view`.
-- **Images for agents.** The binary also writes each view as a PNG, which agents
-  read as they read the render today, and which an MR description can show.
-- **No front end in the browser.** The binary computes both views, so the page
-  only draws and interpolates. An editor would need the front end in the
-  browser, compiled to WebAssembly; that is its proposal's question.
+- **`ledare/view/layout/gds/`** owns the GDS/KLayout foundation crate
+  (`gds_view_library`: `lyp.rs`, `data.rs`, `json.rs`, `PdkLayers`, shared HTML
+  helpers, and `gds_render.js` with zero routing dependencies), plus the
+  `gds_view_library_test` and `lyp_pdk_test` unit tests.
+- **`ledare/view/layout/`** owns the single unified layout viewer Rust crate and
+  binaries (`layout_view`, `gds_view`, `layout_view.js`, `html.rs`), the
+  headless PNG binary (`layout_view_png`), and the viewer/KLayout comparison
+  tests (`layout_view_test`, `gds_view_test`, `gds_view_klayout_test`),
+  depending strictly one-way on `//ledare/view/layout/gds:gds_view_library`,
+  `//ledare/layout/gds`, `@maud_crates//:maud`, and the existing `buffa` Rust
+  proto targets.
+- **`ledare/layout/layout.bzl` & `ledare/ledare.bzl`** expose the lowering
+  snapshot (`Drawn` + lowered `Rows`) from both stick diagrams (`.stk`) and
+  procedural layouts (`.stk.star`) and declare manual `<block>_<pdk>_view` (HTML
+  \+ `summary` output group, falling back to Mask-only on blocks without routing
+  IR) and `<block>_<pdk>_gds_view` (`mask_only = True`, with Devices and Nets
+  from `cells` and `circuit`).
+- **Tests:** Rust unit tests for logical placement, orthogonal rectangle union,
+  constraint & choice coverage, summary & SVG output, `Mask` GDS embedding, and
+  fragment isolation; Node `jsdom` + `@napi-rs/canvas` tests under `rules_js`
+  (`node:test`) for rendering, morphing, label non-overlap, zoom/pan/pinch,
+  keyboard shortcuts, and `Mask` toggle; ESLint and Prettier via `--config=lint`
+  and `//:format`.
 
-## Steps
+## Milestones
 
-1. **The layout view,** after lowering.md's step 11. The binary and the page for
-   the layout view alone, from the lowerings' requests and results;
-   `name_<pdk>_view`. Done when the 55 block layouts that lower today render,
-   each lowering of them, and Ledare's fixtures have golden SVGs, a failing
-   lowering's among them.
-2. **The stick view,** after done/stick.md's step 3. The rows' plan, which the
-   build writes for each variant; the stick view's placement; the diagnostics on
-   their elements, and the text beside the view. Done when the seven example
-   diagrams of done/stick.md draw in every declared variant of their blocks, and
-   Ledare's fixtures have golden SVGs. Until a block draws from its diagram, the
-   seven draw from `framework_tests`.
-3. **The toggle,** once stick_blocks.md lowers a diagram with its provenance:
-   the correspondence, the animation, the selection kept. Done when the first
-   block on Stick toggles, with a test that every element of its diagram that
-   lowers to something corresponds to at least one shape.
-4. **The guide:** "Looking at a layout" in writing_a_block.md, and CLAUDE.md's,
-   name the view.
-
-Steps 1 and 2 don't depend on each other.
-
-## Open questions
-
-- **Where the rows' plan comes from:** the rows' placement's planning in Python,
-  which the build runs for each variant without drawing, or the planning ported
-  to Rust into the front end. The first is enough for the view; the second is a
-  port of its own.
-- **A stick view without a stick diagram,** drawn from a lowering's result by
-  the orders that it found, for pictures and authored routing. Not planned: the
-  pictures go ([stick_blocks.md](done/stick_blocks.md)), and authored routing's
-  form is its Python.
-- **Several variants on one page,** to compare them, rather than a page for each
-  layout as the targets are.
-- **What the layout view shows besides the routing:** wells, implants and the
-  cell's other shapes, from the finished cell (`name_<pdk>_cells.binpb`) rather
-  than from the lowering's messages.
-
-## Not chosen
-
-- **A desktop program:** something to build and install on each platform, for
-  what a browser draws.
-- **KLayout for the layout view:** it draws the cell's GDS, without the graph's
-  names, the stick view or the toggle.
-- **A format of the view's own,** written by Python before lowering.md's step
-  11: a second serialization of what the lowering's messages hold.
-- **The front end in the browser now:** an editor needs it; a view doesn't.
+1. **Foundation in `ledare/view/layout/gds/` (done):** Extracted KLayout's
+   `.lyp` engine (`data::look`, `PdkLayers::named`, shared layer/stipple JSON
+   writers), shared `gds_render.js` Canvas 2D renderer and patterned SVG swatch
+   builder, and `maud` HTML generation.
+2. **Core `layout_view` (done):** Rust scene builder (single/multi-frame, `.stk`
+   & `.stk.star`, passives, diodes, child cells, orthogonal rectangle union) +
+   Canvas 2D viewer (Logical ↔ Proportional morph, responsive 4-tab sidebar +
+   bottom inspector, collision-free screen-space labels) verified interactively
+   on `ota`, `miller_ota`, `dac_comparator`, `voltage_divider`, and
+   `double_tail_procedural`.
+3. **Complete IR & solver-choice coverage (done):** All 19 `Statement` variants,
+   `Graph.distances`,
+   `Expanded.{abut, pins_at, open_layers, top_to_bottom, meets, passed, fill_exclusions, unpaired}`,
+   `Origin.callers`, guard rings,
+   `Rows.{reaches, stepped, matched_groups, Contact.no_cuts}`, and
+   `Drawn.{cuts_kept, end_rooms, choices.{rooms, orders, sides, gaps, frame_gaps}}`.
+4. **Unified viewer under `ledare/view/layout/`, `Mask` mode, Bazel wiring &
+   agent static mode (done):** Retired the separate `gds_view.js` UI shell in
+   favor of one unified HTML/JS viewer (`layout_view.js` + `gds_render.js`)
+   placed under top-level `ledare/view/layout/`, ported `gds_view_klayout_test`
+   and `gds_view_test` onto it, added Mask-only progressive chrome +
+   `cells`/`circuit`-driven **Devices** and **Nets** highlighting (including
+   hierarchical child placements), wired `<block>_<pdk>_gds_view`
+   (`mask_only = True`), `<block>_<pdk>_view` (with `summary` output group), and
+   `//ledare/view/layout:gds_view`, and added static `--summary`, `--svg`, and
+   `//ledare/view/layout:layout_view_png`.

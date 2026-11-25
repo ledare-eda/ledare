@@ -9,21 +9,13 @@ use std::path::Path;
 
 use crate::data::{Bounds, Data, Fill, Label, Lattice, data};
 use crate::html::{self, Options};
-use crate::{Arguments, json, lyp, parse, view};
+use crate::{Arguments, json, lyp, parse};
 
 const HIERARCHY: &[u8] = include_bytes!("testdata/hierarchy.gds");
 const SQUARE: &[u8] = include_bytes!("testdata/square.gds");
 
 fn hierarchy() -> Data {
     data(&gds::read(HIERARCHY).unwrap(), None).unwrap()
-}
-
-fn options(id: &str) -> Options {
-    Options {
-        id: Some(id.to_owned()),
-        height: 600,
-        style: "klayout".to_owned(),
-    }
 }
 
 /// The structure of the data named `name`.
@@ -320,120 +312,30 @@ fn json_writes_no_tag_into_its_element() {
     assert!(json.contains(escaped), "{escaped} in {json}");
 }
 
-/// The values of the attribute `name` in `html`, in its order.
-fn attributes<'html>(html: &'html str, name: &str) -> Vec<&'html str> {
-    let marker = format!(" {name}=\"");
-    html.match_indices(&marker)
-        .map(|(start, _)| {
-            let value = &html[start + marker.len()..];
-            &value[..value.find('"').unwrap()]
-        })
-        .collect()
-}
-
-/// The selectors of the fragment's style element.
-fn selectors(fragment: &str) -> Vec<String> {
-    let style =
-        &fragment[fragment.find("<style>").unwrap() + 7..fragment.find("</style>").unwrap()];
-    style
-        .split('}')
-        .filter(|rule| !rule.trim().is_empty())
-        .map(|rule| rule[..rule.find('{').unwrap()].trim().to_owned())
-        .collect()
-}
-
 #[test]
-fn a_fragment_is_one_element_whose_style_applies_under_it_alone() {
-    let fragment = view(
-        HIERARCHY,
-        Path::new("hierarchy.gds"),
-        None,
-        None,
-        true,
-        &options("view-a"),
-    )
-    .unwrap();
+fn render_script_cannot_close_inline_script_element() {
     assert!(
-        fragment.starts_with("<div id=\"view-a\" class=\"gds-view\">"),
-        "{fragment}"
+        !html::RENDER_SCRIPT
+            .to_ascii_lowercase()
+            .contains("</script")
     );
-    assert!(fragment.ends_with("</script></div>"));
-    for tag in ["<html", "<head", "<body", "<!doctype", "<link", " src="] {
-        assert!(!fragment.contains(tag), "{tag} in the fragment");
-    }
-    assert_eq!(attributes(&fragment, "id"), ["view-a"]);
-    for selector in selectors(&fragment) {
-        assert!(selector.starts_with("#view-a"), "{selector}");
-    }
-    // Its data and its script inline, the script once, which nothing in it
-    // can end early.
-    assert!(fragment.contains("<script type=\"application/json\">{\"unit\":"));
-    assert_eq!(fragment.matches(html::SCRIPT).count(), 1);
-    assert!(!html::SCRIPT.to_ascii_lowercase().contains("</script"));
-    assert!(!html::SCRIPT.contains("<!--"));
-    assert!(fragment.contains("height:600px"));
+    assert!(!html::RENDER_SCRIPT.contains("<!--"));
+    let composed = html::compose_script("(function(r){return r;})");
+    assert!(composed.contains(html::RENDER_SCRIPT.trim().trim_end_matches(';')));
 }
 
 #[test]
-fn two_fragments_in_one_page_share_no_id() {
-    let first = view(
-        HIERARCHY,
-        Path::new("hierarchy.gds"),
-        None,
-        None,
-        true,
-        &options("gds-view-hierarchy"),
-    )
-    .unwrap();
-    let second = view(
-        SQUARE,
-        Path::new("square.gds"),
-        None,
-        None,
-        true,
-        &options("gds-view-square"),
-    )
-    .unwrap();
-    let page = html::page("both", &format!("{first}{second}"));
-    let ids = attributes(&page, "id");
-    assert_eq!(ids, ["gds-view-hierarchy", "gds-view-square"]);
-    for (fragment, id) in [(&first, "gds-view-hierarchy"), (&second, "gds-view-square")] {
-        for selector in selectors(fragment) {
-            assert!(
-                selector.starts_with(&format!("#{id}>")) || selector == format!("#{id}"),
-                "{selector}"
-            );
-        }
-    }
-}
-
-#[test]
-fn a_page_is_the_fragment_in_a_skeleton() {
-    let options = options("gds-view-square");
-    let fragment = view(
-        SQUARE,
-        Path::new("dir/square.gds"),
-        None,
-        None,
-        true,
-        &options,
-    )
-    .unwrap();
-    let page = view(
-        SQUARE,
-        Path::new("dir/square.gds"),
-        None,
-        None,
-        false,
-        &options,
-    )
-    .unwrap();
-    assert!(page.starts_with("<!doctype html>\n<html lang=\"en\">"));
+fn page_wraps_fragment_and_escapes_title() {
+    let page = html::page("square.gds", "<div id=\"v\"></div>");
+    assert!(page.starts_with("<!DOCTYPE html><html lang=\"en\">"));
     assert!(page.contains("<title>square.gds</title>"));
-    assert_eq!(page.matches(&fragment).count(), 1);
-    assert!(page.ends_with("</body>\n</html>\n"));
-    // The skeleton sets no style of its own on html or body.
-    assert_eq!(page.matches("<style>").count(), 1);
+    assert!(page.contains("<body><div id=\"v\"></div></body></html>"));
+    // The title is escaped as HTML text.
+    let escaped = html::page("a < b & \"c\"", "");
+    assert!(
+        escaped.contains("<title>a &lt; b &amp; &quot;c&quot;</title>"),
+        "{escaped}"
+    );
 }
 
 #[test]
@@ -455,52 +357,6 @@ fn ids_by_the_file_and_a_hash_unless_given() {
     for invalid in ["", "1view", "a b", "a:b", "-a"] {
         assert!(!html::valid_id(invalid), "{invalid}");
     }
-}
-
-/// A fragment of `bytes`, named `path`, of the default id at `height`.
-fn default_fragment(bytes: &[u8], path: &str, height: u32) -> String {
-    let options = Options {
-        id: None,
-        height,
-        style: "klayout".to_owned(),
-    };
-    view(bytes, Path::new(path), None, None, true, &options).unwrap()
-}
-
-#[test]
-fn two_default_id_fragments_in_one_page_keep_their_own_style() {
-    // One file at two heights.
-    let tall = default_fragment(SQUARE, "square.gds", 300);
-    let short = default_fragment(SQUARE, "square.gds", 200);
-    // Two files of one name.
-    let before = default_fragment(SQUARE, "before/cell.gds", 300);
-    let after = default_fragment(HIERARCHY, "after/cell.gds", 300);
-    let page = html::page(
-        "all",
-        &[&tall, &short, &before, &after]
-            .map(|f| f.as_str())
-            .concat(),
-    );
-    let ids = attributes(&page, "id");
-    assert_eq!(ids.len(), 4);
-    assert_eq!(ids.iter().collect::<BTreeSet<_>>().len(), 4, "{ids:?}");
-    for (fragment, height) in [(&tall, 300), (&short, 200), (&before, 300), (&after, 300)] {
-        let id = attributes(fragment, "id")[0];
-        assert!(id.starts_with("gds-view-"), "{id}");
-        for selector in selectors(fragment) {
-            assert!(
-                selector == format!("#{id}") || selector.starts_with(&format!("#{id}>")),
-                "{selector} in {id}"
-            );
-        }
-        assert!(fragment.contains(&format!("#{id}{{display:grid;")), "{id}");
-        assert!(fragment.contains(&format!("height:{height}px")), "{id}");
-    }
-    // The same file with the same options: one id, the same style.
-    assert_eq!(
-        attributes(&default_fragment(SQUARE, "square.gds", 300), "id"),
-        attributes(&tall, "id")
-    );
 }
 
 fn arguments(values: &[&str]) -> Result<Arguments, String> {
@@ -1091,20 +947,6 @@ fn layer_properties_are_an_argument() {
 }
 
 #[test]
-fn a_view_with_layer_properties_that_dont_read_is_refused() {
-    let error = view(
-        SQUARE,
-        Path::new("square.gds"),
-        Some("<svg/>"),
-        None,
-        false,
-        &options("v"),
-    )
-    .unwrap_err();
-    assert!(error.starts_with("layer properties: "), "{error}");
-}
-
-#[test]
 fn a_pdks_pins_start_shown_and_its_fill_marks_hidden_as_the_render_does() {
     let properties = lyp::read(SQUARE_LYP).unwrap();
     let mut library = gds::read(SQUARE).unwrap();
@@ -1119,7 +961,7 @@ fn a_pdks_pins_start_shown_and_its_fill_marks_hidden_as_the_render_does() {
     let pdk = crate::PdkLayers {
         pins: [(2, 0), (3, 0), (7, 0)].into(),
         fill_marks: [(1, 0), (3, 0)].into(),
-        layer_properties: String::new(),
+        ..crate::PdkLayers::default()
     };
     crate::data::show(&mut data, &pdk.pins, &pdk.fill_marks);
     let visible: Vec<(&str, bool)> = data

@@ -1786,8 +1786,8 @@ every row).
 
 **JavaScript is formatted by Prettier and linted by ESLint through rules_lint,
 and tested under Node through rules_js, with a Node that Bazel fetches.** The
-first JavaScript is the GDS view's script (ledare/layout/view), which a page
-holds inline, and its tests are why Node is in the build: they run in
+first JavaScript is the layout/GDS view's script (ledare/view/layout), which a
+page holds inline, and its tests are why Node is in the build: they run in
 `bazel test //...` by Node's own test runner (`node:test`), with no browser and
 no display, on a canvas that records the calls made on it, written in the tests,
 in a document of jsdom's (proposals/layout_in_rust.md, "The GDS view"). One test

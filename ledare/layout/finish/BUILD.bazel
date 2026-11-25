@@ -39,7 +39,7 @@ package_group(
         "//ledare/layout/fill/...",
         "//ledare/layout/finish/...",
         "//ledare/layout/golden/...",
-        "//ledare/layout/view/...",
+        "//ledare/view/...",
         "//scratch/...",
     ],
 )

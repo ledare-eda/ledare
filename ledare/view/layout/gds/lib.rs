@@ -1,14 +1,9 @@
-//! The GDS view (docs/proposals/layout_in_rust.md, "The GDS view"): a GDS
-//! file, read through ledare/layout/gds and nothing of Ledare's cells, written
-//! as one HTML page that shows it, or as a fragment of one view for another
-//! page to embed. The page holds its style, its data and its script inline
-//! and loads nothing, so that it opens from `bazel-bin` in a browser and
-//! shows inline in a T3 Code reply.
-//!
-//! [`lyp`] reads KLayout's layer properties, the PDK's look, [`data`]
-//! decides what the page shows, [`json`] writes it as the script
-//! reads it, and [`html`] writes the fragment and the page; the script,
-//! gds_view.js, draws what the data says.
+//! The GDS view foundation (`ledare/view/layout/gds`): reads any GDS file through
+//! `ledare/layout/gds`, parses KLayout `.lyp` layer properties ([`lyp`]),
+//! prepares hierarchy/bounds/look data ([`data`]), serializes compact JSON
+//! ([`json`]), and provides the shared KLayout Canvas 2D renderer and HTML
+//! page helpers ([`html`]) consumed by Ledare's unified layout viewer
+//! (`ledare/view/layout`) and the standalone `gds_view` CLI.
 
 pub mod data;
 pub mod html;
@@ -18,8 +13,8 @@ pub mod lyp;
 #[cfg(test)]
 mod tests;
 
-use std::collections::BTreeSet;
-use std::path::{Path, PathBuf};
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
 
 use buffa::Message;
 use pdk_rust_proto::ledare::{GdsLayer, Pdk};
@@ -124,11 +119,24 @@ pub fn parse(arguments: impl IntoIterator<Item = String>) -> Result<Arguments, S
 
 /// The PDK's look beyond its `.lyp`, as the render shows a block's layout:
 /// the layers of its pins, shown, and of its fill's marks, which cover a
-/// block's whole box, hidden.
+/// block's whole box, hidden, plus each Ledare layer name's GDS number so
+/// other views can style logical layers through the same `.lyp` engine.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct PdkLayers {
     pub pins: BTreeSet<(i32, i32)>,
     pub fill_marks: BTreeSet<(i32, i32)>,
+    /// Ledare logical layer name (e.g. `"m1"`, `"diff"`, `"poly"`) to its
+    /// drawn GDS `(layer, datatype)`.
+    pub named: BTreeMap<String, (i32, i32)>,
+    /// Ledare logical layer name to its pin GDS `(layer, datatype)`, where
+    /// the layer carries pins.
+    pub pin_by_name: BTreeMap<String, (i32, i32)>,
+    /// MIM capacitor cell name to its bottom-plate metal layer name (e.g.
+    /// `"m3"` on sky130A, `"m4"` on gf180mcuD).
+    pub cap_bottom_by_cell: BTreeMap<String, String>,
+    /// MIM capacitor top-plate layer name (e.g. `"capm"`) to all bottom-plate
+    /// metal layer names declared for it in the PDK descriptor.
+    pub cap_bottom_by_plate: BTreeMap<String, BTreeSet<String>>,
     /// The PDK's `.lyp`, under its root, as the descriptor names it.
     pub layer_properties: String,
 }
@@ -143,6 +151,21 @@ impl PdkLayers {
         let pdk =
             Pdk::decode_from_slice(bytes).map_err(|error| format!("PDK descriptor: {error:?}"))?;
         let key = |gds: &GdsLayer| (gds.layer, gds.datatype);
+        let mut cap_bottom_by_cell = BTreeMap::new();
+        let mut cap_bottom_by_plate: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+        for cap in &pdk.layout.capacitors {
+            if !cap.bottom.is_empty() {
+                if !cap.cell.is_empty() {
+                    cap_bottom_by_cell.insert(cap.cell.clone(), cap.bottom.clone());
+                }
+                if !cap.plate.is_empty() {
+                    cap_bottom_by_plate
+                        .entry(cap.plate.clone())
+                        .or_default()
+                        .insert(cap.bottom.clone());
+                }
+            }
+        }
         Ok(Self {
             pins: pdk
                 .layout
@@ -157,59 +180,31 @@ impl PdkLayers {
                 .iter()
                 .filter_map(|mark| mark.gds.as_option().map(key))
                 .collect(),
+            named: pdk
+                .layout
+                .layers
+                .iter()
+                .filter_map(|layer| {
+                    layer
+                        .gds
+                        .as_option()
+                        .map(|gds| (layer.name.clone(), key(gds)))
+                })
+                .collect(),
+            pin_by_name: pdk
+                .layout
+                .layers
+                .iter()
+                .filter_map(|layer| {
+                    layer
+                        .pin
+                        .as_option()
+                        .map(|pin| (layer.name.clone(), key(pin)))
+                })
+                .collect(),
+            cap_bottom_by_cell,
+            cap_bottom_by_plate,
             layer_properties: pdk.klayout_layer_properties.clone(),
         })
     }
-}
-
-/// The view of the GDS file that `bytes` hold, named `path`, its layers as
-/// the `.lyp` text `layer_properties` shows them where it is given, and as
-/// the render shows a PDK's where `pdk` is given: a page, or with
-/// `fragment` the view alone.
-///
-/// # Errors
-///
-/// Where the bytes aren't a GDS file, the text isn't KLayout's layer
-/// properties, or the hierarchy can't be drawn through ([`data::data`]).
-pub fn view(
-    bytes: &[u8],
-    path: &Path,
-    layer_properties: Option<&str>,
-    pdk: Option<&PdkLayers>,
-    fragment: bool,
-    options: &html::Options,
-) -> Result<String, String> {
-    let library = gds::read(bytes).map_err(|error| error.to_string())?;
-    let properties = layer_properties
-        .map(lyp::read)
-        .transpose()
-        .map_err(|error| format!("layer properties: {error}"))?;
-    let mut data = data::data(&library, properties.as_ref()).map_err(|error| error.to_string())?;
-    if let Some(pdk) = pdk {
-        data::show(&mut data, &pdk.pins, &pdk.fill_marks);
-    }
-    let id = options.id.clone().unwrap_or_else(|| {
-        let height = options.height.to_le_bytes();
-        // The look too: one file shown by two .lyp files is two views.
-        let look = format!("{pdk:?}");
-        html::default_id(
-            path,
-            &html::digest(&[
-                bytes,
-                &height,
-                options.style.as_bytes(),
-                layer_properties.unwrap_or("").as_bytes(),
-                look.as_bytes(),
-            ]),
-        )
-    });
-    let view = html::fragment(&json::json(&data, &options.style), &id, options);
-    if fragment {
-        return Ok(view);
-    }
-    let title = path
-        .file_name()
-        .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    Ok(html::page(&title, &view))
 }

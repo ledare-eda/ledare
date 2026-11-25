@@ -216,6 +216,10 @@ class DrawnGraph:
     # drew none of (decisions/routing.md, "The lowering keeps the
     # room of the end pad ..."): G13 draws the pads, in `Layout.finish`.
     end_rooms: tuple[tuple[str, Shape], ...] = field(default=(), kw_only=True)
+    # The raw lowering `Drawn` record that produced this `DrawnGraph`, kept
+    # without affecting equality so tooling (such as `layout_view`) can
+    # serialize it without running the lowering a second time.
+    drawn: Drawn | None = field(default=None, kw_only=True, compare=False, repr=False)
 
 
 def apply_lowering(
@@ -574,6 +578,7 @@ def _drawn_graph(drawn: Drawn, snapshot: Snapshot) -> DrawnGraph:
         work=drawn.work,
         choices=drawn.choices,
         end_rooms=drawn.end_rooms,
+        drawn=drawn,
     )
 
 

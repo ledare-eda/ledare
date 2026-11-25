@@ -1122,12 +1122,16 @@ pin layers are visible even where the PDK's layer properties hide them.
 
 To pan and zoom, look at the GDS view: one HTML page with everything inline,
 which opens from `bazel-bin` in a browser and shows in a T3 Code reply given its
-path. Drag to pan, zoom at the pointer with the wheel, and **Fit** shows the
-whole layout again. The layers look as in KLayout, by the PDK's layer
-properties, in the same colours and stipples as the PNG. The list beside the
-canvas, with the `.lyp`'s names, shows and hides them. As in the PNG, the fill's
-marks start hidden and the pin layers shown. The bar reads the pointer's place
-in µm, and labels are drawn at a readable size at every zoom.
+path. Drag to pan, pinch (`Ctrl`/`⌘` + wheel) or use `−` / `Fit` / `+` to zoom,
+and **Fit** shows the whole layout again. The layers look as in KLayout, by the
+PDK's layer properties, in the same colours, stipples, and `.lyp` groups as the
+PNG. As in the PNG, the fill's marks start hidden and the pin layers shown. The
+bar reads the layout's dimensions and the pointer's place in µm, and labels are
+drawn at a readable size at every zoom. Each block's `<block>_<pdk>_gds_view`
+runs the unified viewer in Mask-only mode with the block's cells and circuit
+metadata, so its sidebar also lets you inspect and highlight **Devices** and
+**Nets** (including nets routed inside placed child blocks) directly on the
+finished mask:
 
 ```sh
 bazel build //blocks/inverter:inverter_sky130A_gds_view
@@ -1135,10 +1139,14 @@ bazel build //blocks/inverter:inverter_sky130A_gds_view
 ```
 
 The page shows the filled GDS, the file that goes to the foundry. Its targets
-are tagged `manual`, as the render's are. Any GDS file has a view:
+are tagged `manual`, as the render's are. Any standalone GDS file (without
+Ledare cell/circuit metadata) opens in the same unified viewer via
+`//ledare/view/layout:gds_view` (or
+`//ledare/view/layout:layout_view --gds=...`), hiding the tab bar and inspector
+automatically:
 
 ```sh
-bazel run //ledare/layout/view:gds_view -- path/to/file.gds --output=scratch/file.html
+bazel run //ledare/view/layout:gds_view -- path/to/file.gds --output=scratch/file.html
 ```
 
 `--layer-properties=<file.lyp>` gives the layers a KLayout look; without it,
@@ -1149,6 +1157,23 @@ and a hash of the file's bytes and the options, so views of different files, or
 of one file at different heights, never restyle each other. Two views of one
 file with the same options get the same id and the same look; a page that must
 tell them apart gives each its own `--id`.
+
+For blocks drawn from a stick diagram (`.stk`) or procedural layout
+(`.stk.star`), `:<block>_<pdk>_view` writes an interactive layout view,
+`<block>_<pdk>_view.html`, that morphs between **Logical**, **Proportional**,
+and **Mask** modes on one Canvas 2D viewport with KLayout layers, statements,
+devices, nets, and lowering choices (and a plain-text summary in its `summary`
+output group):
+
+```sh
+bazel build //blocks/ota:ota_sky130A_view
+# writes bazel-bin/blocks/ota/ota_sky130A_view.html
+bazel build --output_groups=+summary //blocks/ota:ota_sky130A_view
+# also writes bazel-bin/blocks/ota/ota_sky130A_view_summary.txt
+```
+
+`//ledare/view/layout:layout_view_png` renders any generated HTML view
+headlessly to PNG (`--html=... --output=... --mode=logical|prop|mask`).
 
 ### Profiling a layout
 

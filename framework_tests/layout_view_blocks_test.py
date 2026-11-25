@@ -1,0 +1,153 @@
+"""End-to-end tests of the unified interactive layout viewer on real blocks.
+
+Checks passive device ownership (`voltage_divider`, `cdac`), full-viewer vs.
+Mask-only child-block net-highlight parity (`dac_comparator`), and derived
+stick-source provenance (`dac_comparator`).
+"""
+
+import json
+import re
+import sys
+import unittest
+from pathlib import Path
+
+from python.runfiles import Runfiles
+
+
+def _load_scene_json(rlocation: str) -> dict[str, object]:
+    runfiles = Runfiles.Create()
+    assert runfiles is not None
+    resolved = runfiles.Rlocation(rlocation)
+    assert resolved is not None, f"missing runfile {rlocation}"
+    html = Path(resolved).read_text(encoding="utf-8")
+    match = re.search(
+        r'<script type="application/json">(.*?)</script>', html, re.DOTALL
+    )
+    assert match is not None, f"missing embedded scene JSON in {rlocation}"
+    parsed: dict[str, object] = json.loads(match.group(1))
+    return parsed
+
+
+class LayoutViewBlocksTest(unittest.TestCase):
+    _paths: dict[str, str] = {}
+
+    def test_voltage_divider_resistor_ownership_is_per_device(self) -> None:
+        for key in ("vd_view", "vd_gds_view"):
+            data = _load_scene_json(self._paths[key])
+            devices = data["devices"]
+            assert isinstance(devices, list)
+            mask_polys = data["maskPolys"]
+            assert isinstance(mask_polys, list)
+            by_name = {d["name"]: (i, d) for i, d in enumerate(devices)}
+            self.assertEqual(set(by_name), {"R0", "R1", "R2"})
+
+            x_spans: list[tuple[float, float]] = []
+            for name in ("R0", "R1", "R2"):
+                idx, dev = by_name[name]
+                p_box = dev["pBox"]
+                self.assertGreater(p_box[2], p_box[0], f"{key}: {name} pBox empty")
+                self.assertGreater(p_box[3], p_box[1], f"{key}: {name} pBox empty")
+                x_spans.append((p_box[0], p_box[2]))
+                dev_mask = [p for p in mask_polys if p[3] == idx]
+                self.assertGreater(len(dev_mask), 0, f"{key}: {name} missing maskPolys")
+                if key == "vd_view":
+                    l_box = dev["lBox"]
+                    self.assertGreater(l_box[2], l_box[0])
+                    l_polys = data["lPolys"]
+                    p_polys = data["pPolys"]
+                    assert isinstance(l_polys, list)
+                    assert isinstance(p_polys, list)
+                    self.assertTrue(
+                        any(p[3] == idx for p in l_polys),
+                        f"{name} missing lPolys",
+                    )
+                    self.assertTrue(
+                        any(p[3] == idx for p in p_polys),
+                        f"{name} missing pPolys",
+                    )
+            # R0, R1, and R2 occupy strictly disjoint x intervals.
+            x_spans.sort()
+            self.assertLess(x_spans[0][1], x_spans[1][0])
+            self.assertLess(x_spans[1][1], x_spans[2][0])
+
+    def test_cdac_capacitor_ownership_matches_binary_weights(self) -> None:
+        expected_plates = {
+            "C0": 1,
+            "C1": 2,
+            "C2": 4,
+            "C3": 8,
+            "C4": 16,
+            "CD": 1,
+        }
+        for key in ("cdac_gds_view", "cdac_view"):
+            data = _load_scene_json(self._paths[key])
+            devices = data["devices"]
+            mask_polys = data["maskPolys"]
+            assert isinstance(devices, list)
+            assert isinstance(mask_polys, list)
+            by_name = {d["name"]: i for i, d in enumerate(devices)}
+            for name, count in expected_plates.items():
+                self.assertIn(name, by_name, f"{key}: missing {name}")
+                idx = by_name[name]
+                # Count capm (89/44 on sky130A) loops owned by this capacitor.
+                cap_loops = sum(
+                    len(p[1])
+                    for p in mask_polys
+                    if p[3] == idx and len(p) > 5 and p[5] == "89/44"
+                )
+                self.assertEqual(
+                    cap_loops,
+                    count,
+                    f"{key}: {name} expected {count} capm plates, got {cap_loops}",
+                )
+
+    def test_dac_comparator_mask_child_net_parity_and_derived_provenance(
+        self,
+    ) -> None:
+        full = _load_scene_json(self._paths["dc_view"])
+        gds_only = _load_scene_json(self._paths["dc_gds_view"])
+
+        full_nets = full["nets"]
+        gds_nets = gds_only["nets"]
+        full_mask = full["maskPolys"]
+        gds_mask = gds_only["maskPolys"]
+        assert isinstance(full_nets, list)
+        assert isinstance(gds_nets, list)
+        assert isinstance(full_mask, list)
+        assert isinstance(gds_mask, list)
+
+        for net_name in ("outn", "outp", "clk", "clkb"):
+            fi = next(i for i, n in enumerate(full_nets) if n["name"] == net_name)
+            gi = next(i for i, n in enumerate(gds_nets) if n["name"] == net_name)
+            f_keys = sorted({p[5] for p in full_mask if p[2] == fi and len(p) > 5})
+            g_keys = sorted({p[5] for p in gds_mask if p[2] == gi and len(p) > 5})
+            self.assertEqual(
+                f_keys,
+                g_keys,
+                f"dac_comparator net {net_name}: full vs gds_view Mask layers differ",
+            )
+            # Child StrongARM internal layers (diff/poly/licon/li1/mcon/metals)
+            # must be present, not only top-level M1.
+            self.assertGreaterEqual(
+                len(f_keys),
+                6,
+                f"dac_comparator net {net_name} missing child block Mask layers: {f_keys}",
+            )
+
+        # Derived-source provenance: `t_vdd` points to `layout:17` (the derived
+        # stick source), never `dac_comparator.stk:8` inside the opening docstring.
+        entities = full["entities"]
+        assert isinstance(entities, list)
+        t_vdd = next(e for e in entities if e["name"] == "t_vdd")
+        self.assertEqual(t_vdd["source"], "layout:17")
+
+
+if __name__ == "__main__":
+    remaining = [sys.argv[0]]
+    for arg in sys.argv[1:]:
+        if "=" in arg and not arg.startswith("-"):
+            k, v = arg.split("=", 1)
+            LayoutViewBlocksTest._paths[k] = v
+        else:
+            remaining.append(arg)
+    unittest.main(argv=remaining)
