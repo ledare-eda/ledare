@@ -13,10 +13,10 @@ code")."""
 
 from __future__ import annotations
 
-import math
 from dataclasses import dataclass
 from typing import Any, Protocol, Self, TypeVar, overload
 
+from ledare.signoff import _holding
 from ledare.sim.tolerances import VNTOL
 
 
@@ -68,11 +68,10 @@ def tolerance(reltol: float, unit: Unit, *values: Any) -> Any:
     devices' `Op`'s (tolerances.py's `STATIC_RELTOL`), at a time of an
     activity's period the transient's (`TRANSIENT_RELTOL`), each read from
     the option that its command says, so that a change of the analysis's
-    tolerance moves it."""
-    total: Any = 0.0
-    for value in values:
-        total = total + abs(value)
-    return reltol * total + len(values) * unit.absolute
+    tolerance moves it. Computed as `reltol * total + len(values) *
+    unit.absolute`, where `total` is 0.0 plus each value's `abs` in turn,
+    with the values' own operators, in that order."""
+    return _holding.tolerance(reltol, unit, values)
 
 
 @dataclass(frozen=True)
@@ -91,7 +90,5 @@ def held(value: float, limit: float, beyond: float) -> Held:
     limit, and their ratio. A limit of 0 (sky130A's 5 V devices' forward
     bias) gives a value over it an infinite ratio, which no entry's
     `at_most` accepts."""
-    over = beyond > limit
-    if limit > 0:
-        return Held(limit, value / limit, over)
-    return Held(limit, math.inf if over else 0.0, over)
+    limit, ratio, over = _holding.held(value, limit, beyond)
+    return Held(limit, ratio, over)

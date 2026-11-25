@@ -3,11 +3,14 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//ledare:dependency_test.bzl", "no_dependency_test", "no_judging_test")
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("//ledare:dependency_test.bzl", "no_dependency_test", "no_judging_test", "no_target_test")
 load("//ledare:listing.bzl", "CHECKS", "estimates_of", "estimates_planned", "estimates_read_by")
 load("//ledare:threads.bzl", "threads_main")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/pdk:pdks.bzl", "PDKS")
+load("//tools/buffa:defs.bzl", "buffa_rust_library")
+load("//tools/pyo3:defs.bzl", "pyo3_module")
 load(":heavy.bzl", "HEAVY", "MEASURING")
 
 package(default_visibility = ["//ledare:users"])
@@ -87,10 +90,16 @@ py_library(
 # none of signoff.proto's code, so that a new hazard reruns none of them;
 # and that the others' program carries it, so that a rename can't pass the
 # test silently.
+# The catalogue's extensions compile in its descriptors
+# (`signoff_descriptors`), so they are forbidden as its messages' code is.
 no_dependency_test(
     name = "reading_signoff_imports_test",
     size = "small",
     forbidden = ["ledare/pdk/signoff_pb2.py"],
+    forbidden_targets = [
+        ":hazards_extension_pyo3",
+        ":report_extension_pyo3",
+    ],
     programs = [":reading"],
     why = "The tests of a layout's checks whose verdicts don't read the PDK's sign-off answers may not depend on //ledare/pdk:signoff_py_pb2, so that a new hazard reruns none of them (decisions/verification.md, \"The tests of a layout's checks whose verdicts read the PDK's sign-off answers have a program of their own, ...\")",
 )
@@ -100,7 +109,109 @@ no_dependency_test(
     size = "small",
     expected = True,
     forbidden = ["ledare/pdk/signoff_pb2.py"],
-    programs = [":answers_reading"],
+    forbidden_targets = [
+        ":hazards_extension_pyo3",
+        ":report_extension_pyo3",
+    ],
+    programs = [
+        ":answers_reading_program",
+        ":report",
+    ],
+)
+
+# That the voltage check's program, which reads no sign-off answer, carries
+# neither the catalogue's messages nor its extensions, so that a new hazard
+# reruns none of its actions: the items' extension (`items`), which it
+# shares with the sign-off checks, compiles in no descriptor.
+no_dependency_test(
+    name = "voltages_signoff_imports_test",
+    size = "small",
+    forbidden = ["ledare/pdk/signoff_pb2.py"],
+    forbidden_targets = [
+        ":hazards_extension_pyo3",
+        ":report_extension_pyo3",
+    ],
+    programs = [":voltages_program"],
+    why = "The voltage check reads none of the PDK's sign-off answers, so its program may not carry the catalogue's messages or the extensions that compile in its descriptors: what it shares with the sign-off checks goes in an extension of its own, as items.py's (proposals/layout_in_rust.md, step 14a)",
+)
+
+# The crates that the extensions link statically, which no runfiles show,
+# held as the files are above: the catalogue's crates (`hazards_rust`,
+# which compiles in its descriptors, and `report_rust`, the sign-off
+# program's) in neither the voltage check's program nor the tests' that
+# don't read the answers, and the sign-off program's crate, to which its
+# checks' crates join it, in no test's program; and found where they
+# belong, the tolerance's crate in the tests' program among them.
+no_target_test(
+    name = "voltages_signoff_crates_test",
+    size = "small",
+    forbidden = [
+        ":hazards_rust",
+        ":report_rust",
+    ],
+    programs = [":voltages_program"],
+    why = "The voltage check's program may not link the catalogue's crates, through any extension: what it shares with the sign-off checks is a crate whose binding links no crate that a reader mustn't load (proposals/layout_in_rust.md, Decided 15)",
+)
+
+no_target_test(
+    name = "reading_signoff_crates_test",
+    size = "small",
+    forbidden = [
+        ":hazards_rust",
+        ":report_rust",
+    ],
+    programs = [":reading_program"],
+    why = "The tests whose verdicts don't read the PDK's sign-off answers may not link the catalogue's crates, through any extension, so that a new hazard reruns none of them (proposals/layout_in_rust.md, Decided 15)",
+)
+
+no_target_test(
+    name = "reading_measuring_crates_test",
+    size = "small",
+    forbidden = [":report_rust"],
+    programs = [
+        ":answers_reading_program",
+        ":reading_program",
+        "//ledare/spec:reading_program",
+    ],
+    why = "The tests' programs may not link the sign-off program's crates, through any extension: a rule that a check and its test share is a crate whose binding links no measuring crate (proposals/layout_in_rust.md, Decided 15)",
+)
+
+no_target_test(
+    name = "signoff_crates_found_test",
+    size = "small",
+    expected = True,
+    forbidden = [
+        ":hazards_rust",
+        ":report_rust",
+    ],
+    programs = [
+        ":answers_reading_program",
+        ":report",
+    ],
+)
+
+no_target_test(
+    name = "reading_holding_crates_found_test",
+    size = "small",
+    expected = True,
+    forbidden = [
+        ":holding_rust",
+        ":items_rust",
+    ],
+    programs = [
+        ":reading_program",
+        ":voltages_program",
+    ],
+)
+
+# The voltage check's program as a block's action runs it, but for the
+# block's own libraries: never built.
+py_binary(
+    name = "voltages_program",
+    testonly = True,
+    main_module = "ledare.signoff.voltages.voltages_main_run",
+    tags = ["manual"],
+    deps = ["//ledare/signoff/voltages:voltages_main_run"],
 )
 
 # The programs of the tests of a layout's checks and of the spec checks,
@@ -135,11 +246,13 @@ py_binary(
     deps = [":answers_reading"] + ["//ledare/pdk:" + pdk + "_signoff" for pdk in PDKS],
 )
 
+# Nor the sign-off report action's program's extension, through which its
+# checks' crates measure (proposals/layout_in_rust.md, step 15).
 no_dependency_test(
     name = "reading_measuring_imports_test",
     size = "small",
     forbidden = MEASURING,
-    forbidden_targets = HEAVY,
+    forbidden_targets = HEAVY + [":report_extension_pyo3"],
     programs = [
         ":answers_reading_program",
         ":reading_program",
@@ -165,6 +278,17 @@ no_dependency_test(
         "//ledare/sim:simulator",
         "//ledare/spec",
     ],
+)
+
+# That the tests' program carries the tolerance's extension, which their
+# verdicts hold a value within its tolerance by, apart from the measuring
+# that reading_measuring_imports_test forbids.
+no_dependency_test(
+    name = "reading_holding_imports_found_test",
+    size = "small",
+    expected = True,
+    forbidden_targets = [":holding_extension_pyo3"],
+    programs = [":reading_program"],
 )
 
 # That every library of the inventory of judging libraries (//ledare:judges)
@@ -251,6 +375,17 @@ proto_library(
     ],
 )
 
+# The sign-off report in Rust, which the report's crate writes
+# (`signoff_report`).
+buffa_rust_library(
+    name = "report_rust_proto",
+    proto = ":report_proto",
+    deps = [
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/pdk:estimated_figure_rust_proto",
+    ],
+)
+
 py_proto_library(
     name = "report_py_pb2",
     deps = [":report_proto"],
@@ -274,15 +409,109 @@ py_library(
     ],
 )
 
-# The catalogue's hazards, found by reflection, with a descriptor's
+# The catalogue's hazards, found from its descriptor, with a descriptor's
 # answers: what the checks' report and the catalogue's judging both read,
-# in a library that judges nothing.
+# in a library that judges nothing, with an extension of its own
+# (`hazards_extension`), which loads no other crate of sign-off's.
 py_library(
     name = "hazards",
     srcs = ["hazards.py"],
     deps = [
+        ":hazards_extension",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:signoff_py_pb2",
+    ],
+)
+
+# The hazards from Rust against Python's reflection on the catalogue, as
+# hazards.py found them, and the answers' bytes.
+py_test(
+    name = "hazards_test",
+    size = "small",
+    srcs = ["hazards_test.py"],
+    deps = [
+        ":hazards",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:signoff_py_pb2",
+    ],
+)
+
+# The descriptors of signoff.proto and of every file that it imports, by
+# which the crate `signoff_hazards` finds the catalogue's hazards, which it
+# compiles in. They hold no comments (proto_library's descriptor sets hold
+# no source info), so that a comment's edit reruns nothing.
+descriptor_set(
+    name = "signoff_descriptors",
+    visibility = ["//visibility:private"],
+    deps = ["//ledare/pdk:signoff_proto"],
+)
+
+# The catalogue's hazards from its descriptor, and those that a
+# catalogue's answers leave unchecked (proposals/layout_in_rust.md, step
+# 14a).
+rust_library(
+    name = "hazards_rust",
+    srcs = [
+        "hazards.rs",
+        "hazards_tests.rs",
+    ],
+    compile_data = [":signoff_descriptors"],
+    crate_name = "signoff_hazards",
+    crate_root = "hazards.rs",
+    rustc_env = {
+        "SIGNOFF_DESCRIPTORS": "$(execpath :signoff_descriptors)",
+    },
+    visibility = ["//visibility:private"],
+    deps = ["@crates//:buffa-descriptor"],
+)
+
+rust_test(
+    name = "hazards_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":hazards_rust",
+)
+
+pyo3_module(
+    name = "hazards_extension",
+    srcs = ["hazards_extension.rs"],
+    module = "_hazards",
+    visibility = ["//visibility:private"],
+    deps = [":hazards_rust"],
+)
+
+# The sign-off report begun, the crate of the report action's program, to
+# which step 15 of proposals/layout_in_rust.md adds the checks' crates.
+rust_library(
+    name = "report_rust",
+    srcs = ["report.rs"],
+    crate_name = "signoff_report",
+    visibility = ["//visibility:private"],
+    deps = [
+        ":hazards_rust",
+        ":report_rust_proto",
+    ],
+)
+
+rust_test(
+    name = "report_rust_test",
+    size = "small",
+    args = ["--test-threads=1"],
+    crate = ":report_rust",
+)
+
+# The report action's program's extension, which report.py calls: no
+# test's program may carry it (`reading_measuring_imports_test`).
+pyo3_module(
+    name = "report_extension",
+    srcs = ["report_extension.rs"],
+    module = "_report",
+    visibility = ["//visibility:private"],
+    deps = [
+        ":report_rust",
+        "@crates//:buffa",
     ],
 )
 
@@ -300,6 +529,7 @@ py_library(
         ":hazards",
         ":items",
         ":passive_units",
+        ":report_extension",
         ":report_py_pb2",
         "//ledare/circuit",
         "//ledare/circuit:circuit_py_pb2",
@@ -331,24 +561,85 @@ py_library(
 )
 
 # How every check of a hazard names a device in its items, "M3", "X1:M3", in
-# a library of its own that depends on nothing, so that the sign-off checks'
-# program and the voltage check's, which share no other library of this
-# package, name a device one way.
+# a library of its own that depends on nothing but its extension, the crate
+# `signoff_items`', so that the sign-off checks' program and the voltage
+# check's, which share no other library of this package, and their crates,
+# name a device one way.
 py_library(
     name = "items",
     srcs = ["items.py"],
+    deps = [":items_extension"],
+)
+
+py_test(
+    name = "items_test",
+    size = "small",
+    srcs = ["items_test.py"],
+    deps = [":items"],
+)
+
+rust_library(
+    name = "items_rust",
+    srcs = ["items.rs"],
+    crate_name = "signoff_items",
+    visibility = ["//visibility:private"],
+)
+
+rust_test(
+    name = "items_rust_test",
+    size = "small",
+    args = ["--test-threads=1"],
+    crate = ":items_rust",
+)
+
+pyo3_module(
+    name = "items_extension",
+    srcs = ["items_extension.rs"],
+    module = "_items",
+    visibility = ["//visibility:private"],
+    deps = [":items_rust"],
 )
 
 # How a check holds a simulated value to a figure, within the tolerance of
 # the analysis that gave it, in a unit, at its reltol: a library of its own
-# that depends on the simulator's tolerances alone, so that a test's verdict
-# that holds a value within its tolerance, as the voltage test's, holds none
-# of the checks' measuring, nor numpy, whose arrays it holds by what it
-# asks of them (`_Quantity`).
+# that depends on the simulator's tolerances and its extension alone, the
+# crate `signoff_holding`'s, so that a test's verdict that holds a value
+# within its tolerance, as the voltage test's, holds none of the checks'
+# measuring, nor numpy, whose arrays it holds by what it asks of them
+# (`_Quantity`), with their own arithmetic.
 py_library(
     name = "holding",
     srcs = ["holding.py"],
-    deps = ["//ledare/sim:tolerances"],
+    deps = [
+        ":holding_extension",
+        "//ledare/sim:tolerances",
+    ],
+)
+
+rust_library(
+    name = "holding_rust",
+    srcs = [
+        "holding.rs",
+        "holding_tests.rs",
+    ],
+    crate_name = "signoff_holding",
+    crate_root = "holding.rs",
+    visibility = ["//visibility:private"],
+)
+
+rust_test(
+    name = "holding_rust_test",
+    size = "small",
+    args = ["--test-threads=1"],
+    crate = ":holding_rust",
+)
+
+pyo3_module(
+    name = "holding_extension",
+    srcs = ["holding_extension.rs"],
+    module = "_holding",
+    visibility = ["//visibility:private"],
+    deps = [":holding_rust"],
 )
 
 # What the checks that read the electromigration check's pool beside it
@@ -710,6 +1001,7 @@ py_test(
     size = "small",
     srcs = ["report_test.py"],
     deps = [
+        ":report_py_pb2",
         ":signoff",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:signoff_py_pb2",
