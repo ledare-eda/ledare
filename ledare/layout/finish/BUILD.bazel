@@ -454,6 +454,58 @@ rust_test(
     crate = ":techniques_rust",
 )
 
+# G13's end pads' rounds, their finishing on the finished geometry and the
+# relaxed enclosures' check (relaxed_rules.py's `end_pads` and
+# `enclosure_findings`), on the pads' readings (`relaxed_fill`) and the room
+# (`relaxed_room`); relaxed_rules.py calls them through `_core`.
+rust_library(
+    name = "relaxed_pads_rust",
+    srcs = [
+        "relaxed_pads.rs",
+        "relaxed_pads_tests.rs",
+    ],
+    crate_name = "relaxed_pads",
+    # Overflow checks, as Python's ints don't wrap: a length past 64 bits
+    # panics rather than wraps.
+    rustc_flags = ["-Coverflow-checks=on"],
+    deps = [
+        ":connectivity_rust",
+        ":relaxed_fill_rust",
+        ":relaxed_room_rust",
+        ":relaxed_widths_rust",
+        "//ledare/layout:geometry_rust",
+        "//ledare/layout:joined_rust",
+        "//ledare/layout:spacing_rust",
+        "//ledare/layout:statements_rust",
+        "//ledare/layout:tech_rust",
+    ],
+)
+
+# The rounds' outcomes and the enclosures' findings on gf180mcuD's rules,
+# each the old Python's on the same shapes; relaxed_rules_test.py tests them
+# through `_core`.
+rust_test(
+    name = "relaxed_pads_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":relaxed_pads_rust",
+    data = [
+        "//ledare/pdk:gf180mcuD_descriptor_binpb",
+        "//ledare/pdk:sky130A_descriptor_binpb",
+    ],
+    env = {
+        "GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
+        "SKY130A": "$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
+    },
+    deps = [
+        "//ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
 # Every dependency of finish/'s crates, each a crate of this package
 # (`existing_rules`, so that a crate added is queried too), which
 # `dependencies_test` holds to the proposal's order. `existing_rules` sees

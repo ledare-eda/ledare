@@ -570,7 +570,8 @@ These depend on no other step, start at once, and run beside Part A.
    pads' and enclosures' candidates; then the end pads' rounds, their finishing
    and the enclosures' findings. Done: the room, the crate `relaxed_room`; the
    width pass, the crate `relaxed_widths`; the same-net fill, what stops a pad
-   and the landings at a cut, the crate `relaxed_fill`.
+   and the landings at a cut, the crate `relaxed_fill`; the end pads' rounds,
+   their finishing and the enclosures' findings, the crate `relaxed_pads`.
 
 5. **`Layout`'s own state,** in `draw/`: the statements stated, the rows placed,
    the transaction and the snapshot, `apply`, and `finish`'s order of checks, as

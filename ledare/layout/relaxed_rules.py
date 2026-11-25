@@ -22,7 +22,7 @@ The room that the passes add metal in is the crate `relaxed_room`
 (finish/relaxed_room.rs), which this module calls through
 ledare.layout._core (proposals/layout_in_rust.md, step 4): what stops an
 addition (`_blocker`), how far a shape can (`_reach`), the drawn space
-(`drawn_space`) and a MIM plate's reading (`_near_plate`, `_plate_breaks`).
+(`drawn_space`) and a MIM plate's reading (`near_plate`, `_plate_breaks`).
 `Room` reads itself into it once, and `_Near` is its index, which gives
 back the shapes that it was given. They take exactly what they state:
 `Room`'s `tech` a `Tech`, `box` a `Rect`, `pins` a list or a tuple of
@@ -34,8 +34,11 @@ ints, `least_spaces` a list or a tuple of `LeastSpaces`, `deck_plates` a
 list or a tuple of `DeckPlate`s and `plate_metal` a list or a tuple of
 `Shape`s, each exactly its class; `drawn_space`'s layer and nets strs;
 and `_Near`'s shapes `Shape`s. Anything else is a TypeError that names its
-type, calling nothing of it. Names are valid Unicode text: a lone
-surrogate is a UnicodeEncodeError. A length is an int of 64 bits: past
+type, calling nothing of it: each set of shapes is exactly a list or a
+tuple of them, or a cell's own list of them (`Shapes`), and of other values
+exactly a list or a tuple, which a binding reads as given, so that no other
+container's code runs, a list's subclass's among them. Names are valid
+Unicode text: a lone surrogate is a UnicodeEncodeError. A length is an int of 64 bits: past
 them, an OverflowError. The width pass is the crate `relaxed_widths`
 (finish/relaxed_widths.rs): `widen_lines`, `least_width_lines`,
 `full_width_room` and `room_findings`, which take exactly `cell` a `Cell`,
@@ -49,15 +52,14 @@ one comes before a relaxed strip; the width pass's candidates are drawn
 lines alone, so none of them tie. The pads' rounds read the crate
 `relaxed_fill` (finish/relaxed_fill.rs): the landings at a cut
 (`end_pad_candidates_at_cut`, `enclosure_candidates_at_cut`, `draws_end`,
-and `Landings`, which they read as data), what stops a pad (`_pad_blocker`,
-`_poly_blocked`, `_on_pin`), the same-net notches (`_notched`,
-`_same_near`) and their fill (`_notch_fill`), which take exactly `tech` a
+and `Landings`, which they read as data), what stops a pad (`pad_blocker`,
+`_poly_blocked`, `on_pin`), the same-net notches (`_notched`,
+`same_near`) and their fill (`_notch_fill`), which take exactly `tech` a
 `Tech`, a cut, a pad and the shapes `Shape`s, `metal` a list or a tuple of
 `Rect`s, `near` a `_Near`, `joined` a `_Joined`, and `Landings`' `reading`
 "end_pads" or "enclosures", `drawn` a dict of tuples of two strs to lists
 or tuples of tuples of a str and a `Rect`, and `directed` a bool. A
-reading of the landings takes the shapes as given where they are a list, a
-tuple or a cell's own list of them, else as a list, and walks them once,
+reading of the landings takes the shapes as given, and walks them once,
 reading each shape's layer, and on the conductors where it reads landings
 its net: a lone surrogate in either is a UnicodeEncodeError. Where it reads
 no conductor at the cut, the end pads' where the PDK's guideline names none
@@ -66,7 +68,19 @@ enclosure, it reads, and so refuses, none of them, as a cell reads them at
 each of its cuts among the cut's net. A shape
 of `near` comes back by its place there, which this maps to its own, and a
 fill is a relaxed strip, which a drawn shape that `_shape_key` ties comes
-before. The small helpers that the passes share
+before. The pads' rounds, their finishing and the relaxed enclosures' check
+are the crate `relaxed_pads` (finish/relaxed_pads.rs): `end_pads`,
+`enclosure_findings` and `covers`, which take exactly `cuts`, `obstacles`
+and `finished` `Shape`s, `net_images` a dict of str to str,
+`matched_groups` a list or a tuple of lists or tuples of a frozenset, a set,
+a list or a tuple of strs, `no_end_pads` `NoEndPads` or `LeastEnclosures`,
+`no_notch_fill` `NoNotchFill`, `statements` `LeastEnclosures`, `outcomes`
+`EndPad`s, `stated_why` a str, `keep_pins` and `match_pads` bools and
+`cut_vias` a dict of tuples of a layer and a `Rect` to strs or None; a cut
+comes back by its place among those given, and `candidates` is read as data
+where it is a `Landings` or one of this module's two readings, any other
+callable called back with the `Tech`, the cut given and its net's shapes,
+made anew. The small helpers that the passes share
 with the crates (`_offsets`, `_closer`, `_narrow_corner`, `_strip`,
 `_mirror`, ...) stay here with them until the last pass moves.
 """
@@ -75,7 +89,7 @@ from __future__ import annotations
 
 import itertools
 import math
-from collections import Counter, defaultdict
+from collections import defaultdict
 from collections.abc import (
     Callable,
     Collection,
@@ -87,7 +101,7 @@ from collections.abc import (
 from dataclasses import dataclass, field
 from typing import cast
 
-from ledare.layout import _core, connectivity
+from ledare.layout import _core
 from ledare.layout.cell import Cell, G13Line, Pin, Shape
 from ledare.layout.cell import Shapes as CellShapes
 from ledare.layout.geometry import Rect
@@ -102,6 +116,10 @@ from ledare.layout.techniques import (
     NoEndPads,
     NoNotchFill,
 )
+
+# The shapes that the passes take: exactly a list or a tuple of `Shape`s, or a
+# cell's own list of them, which a binding reads as given (`_listed`).
+Shapes = list[Shape] | tuple[Shape, ...] | CellShapes
 
 # What explains a G13 finding (`G13Line.statement`): a block's statement,
 # or the width pass's outcome for the line.
@@ -155,7 +173,7 @@ PARTNER_FILL_STATED = "the pad that its fill joins keeps no fill by a statement"
 POLY_TO_COMP = "poly-to-diffusion spacing"
 # Why G13 adds no metal where it would stand within a MIM capacitor's space
 # of the capacitor's bottom plate as its decks grow it, the plate's own
-# net's metal too (`_near_plate`).
+# net's metal too (the room's `near_plate`).
 PLATE_SPACE = "the MIM plate's space"
 # Why a pad that would leave a notch beside more of its net, or beside a
 # neighbouring pad of its net (`WITH_PAD`), goes without: the notch, and
@@ -180,7 +198,7 @@ FILL_APART = (
 # Why a pad goes without that the finished cell would hold in a notch, a
 # gap or a corner meeting of its net's metal, or whose mirror image or
 # matched group's pad would: a pad that a later reading withdrew covered
-# the room between them when it was judged (`_withdrawn_notches`).
+# the room between them when it was judged (`withdrawn_notches`).
 UNCOVERED_NOTCH = (
     f"{NOTCH}, where a pad that a later reading withdrew covered the gap when "
     "this one or a pad tied to it was judged"
@@ -247,7 +265,7 @@ class Room:
     metal at the relaxed space (`drawn_space`); and the MIM capacitors'
     bottom plates as their decks grow them (`deck_plates`,
     `spacing.deck_plates`), whose space every addition of their layer
-    keeps, of whatever net (`_near_plate`), with the metal drawn on and
+    keeps, of whatever net (`near_plate`), with the metal drawn on and
     near them (`plate_metal`). A room reads all of it once, when it is
     made, the tech's `least_rows` among it, which the drawn spaces read: a
     change to them after reaches no room made before it, so make a new
@@ -353,12 +371,13 @@ def _closer(a: Rect, b: Rect, distance: int) -> bool:
     return dx * dx + dy * dy < distance * distance
 
 
-def least_width_lines(tech: Tech, shapes: Iterable[Shape]) -> list[Shape]:
-    """The metal lines among `shapes` at exactly their layer's least
-    width, longer than wide, that G13 reads, in a canonical order: none
-    of G13's own additions (the crate `relaxed_widths`)."""
+def least_width_lines(tech: Tech, shapes: Shapes) -> list[Shape]:
+    """The metal lines among `shapes`, exactly a list or a tuple of
+    `Shape`s or a cell's own list of them (`Shapes`), at exactly their
+    layer's least width, longer than wide, that G13 reads, in a canonical
+    order: none of G13's own additions (the crate `relaxed_widths`)."""
     _tech(tech)
-    shapes = list(shapes)
+    shapes = _shapes(shapes, "shapes")
     return [shapes[i] for i in _core.relaxed_least_width_lines(tech._core, shapes)]
 
 
@@ -431,29 +450,12 @@ def grown_plates(
     return plates, metal
 
 
-def _near_plate(room: Room, layer: str, rects: Iterable[Rect], near: _Near) -> bool:
-    """Whether `rects`, metal that G13 would add on `layer`, would stand
-    nearer a MIM capacitor's bottom plate as its decks grow it than the
-    capacitor's space, or would grow the plate nearer metal already drawn
-    (`near`), whatever its net: GF180MCU's MIMTM.1 holds every Metal4 1.2
-    um from the plate grown 1.06 um from its top plate within the metal
-    that touches the top plate, the plate's own net's too
-    (decisions/layout_library.md, "A finished cell draws G13's wider metal
-    lines ..."). Within each reach the plate is its parts and the metal
-    within the reach that touches them, transitively, of `rects`, of
-    `near` and of the metal drawn before (`Room.plate_metal`); the metal
-    out of the plate keeps the capacitor's space from it, corner to
-    corner, but where it touches the plate or its gap to it is all metal
-    (the crate `relaxed_room`'s `near_plate`)."""
-    return _core.relaxed_near_plate(_reading(room), layer, tuple(rects), near)
-
-
-def _plate_breaks(room: Room, added: Sequence[Shape]) -> set[int]:
+def _plate_breaks(room: Room, added: Shapes) -> set[int]:
     """The additions, by their place in `added`, that stand in a violation
     of a MIM capacitor's space between its bottom plate as its decks grow
     it and the other metal of its layer, read on the geometry that G13
     leaves, the metal drawn before (`Room.plate_metal`) and every addition
-    alike: the guarantee, where `_near_plate`, which judges each addition
+    alike: the guarantee, where `near_plate`, which judges each addition
     as it is proposed, among what it reads then, is a filter
     (decisions/layout_library.md, "A finished cell draws G13's wider metal
     lines ..."). Every addition that such a pair owes itself to is
@@ -464,13 +466,13 @@ def _plate_breaks(room: Room, added: Sequence[Shape]) -> set[int]:
     leave that metal out of it, near it, and a region reached through two
     additions owes one of them: the caller reads again until none breaks
     it (the crate `relaxed_room`'s `plate_breaks`)."""
-    return set(_core.relaxed_plate_breaks(_reading(room), list(added)))
+    return set(_core.relaxed_plate_breaks(_reading(room), _listed(added, "added")))
 
 
 def _blocker(
     room: Room,
     line: Shape,
-    strips: Sequence[Rect],
+    strips: list[Rect] | tuple[Rect, ...],
     near: _Near,
     clearance: int,
     *,
@@ -484,13 +486,13 @@ def _blocker(
     addition would leave a notch or a narrow corner beside; else, where
     the strips stand within a MIM capacitor's space of its bottom plate as
     its decks grow it, of whatever net, that (`PLATE_SPACE`,
-    `_near_plate`), last, so that what else stops them keeps its words. Of
+    `near_plate`), last, so that what else stops them keeps its words. Of
     several pins, the first by net; of several shapes, the first by net,
     then layer, then the check that it fails, so that neither the order of
     drawing nor a mirror of the cell changes what this names (the crate
     `relaxed_room`'s `blocker`)."""
     return _core.relaxed_blocker(
-        _reading(room), line, tuple(strips), near, clearance, same_net
+        _reading(room), line, _listed(strips, "strips"), near, clearance, same_net
     )
 
 
@@ -576,7 +578,7 @@ def _mirror_groups(
 def widen_lines(
     cell: Cell,
     tech: Tech,
-    obstacles: Sequence[Shape],
+    obstacles: Shapes,
     *,
     abutting: Collection[Edge] = (),
     allowed: Mapping[Edge, Sequence[Shape]] | None = None,
@@ -647,7 +649,7 @@ def widen_lines(
 def full_width_room(
     tech: Tech,
     line: Shape,
-    obstacles: Sequence[Shape] | _Near,
+    obstacles: Shapes | _Near,
     room: Room,
 ) -> bool:
     """Whether `line` has room for the whole relaxed figure among
@@ -664,10 +666,10 @@ def full_width_room(
 
 def room_findings(
     tech: Tech,
-    lines: Sequence[Shape],
-    widenings: Sequence[Widening],
-    outcomes: Sequence[WidthOutcome],
-    finished: Sequence[Shape],
+    lines: Shapes,
+    widenings: list[Widening] | tuple[Widening, ...],
+    outcomes: list[WidthOutcome] | tuple[WidthOutcome, ...],
+    finished: Shapes,
     room: Room,
     least_widths: Sequence[LeastWidths] = (),
 ) -> list[G13Line]:
@@ -680,14 +682,14 @@ def room_findings(
     (`OUTCOME`), else nothing, which the sign-off fails (the crate
     `relaxed_widths`)."""
     _tech(tech)
-    lines = list(lines)
+    lines = _shapes(lines, "lines")
     widened = []
-    for widening in widenings:
+    for widening in _listed(widenings, "widenings"):
         if type(widening) is not Widening:
             raise TypeError(f"widenings must be Widenings, not {_type_name(widening)}")
         widened.append((widening.line, widening.nm, widening.partial))
     answers = []
-    for outcome in outcomes:
+    for outcome in _listed(outcomes, "outcomes"):
         if type(outcome) is not WidthOutcome:
             raise TypeError(
                 f"outcomes must be WidthOutcomes, not {_type_name(outcome)}"
@@ -725,14 +727,16 @@ def _tech(tech: Tech) -> None:
         raise TypeError(f"tech must be a Tech, not {_type_name(tech)}")
 
 
-def _listed(shapes: Iterable[Shape]) -> Sequence[Shape]:
-    """`shapes` as given where it is a list, a tuple or a cell's own list
-    of them, which a binding reads as it is, and only as far as it reads
-    them, else as a list: a cell's finishing reads its shapes at each of
-    its cuts."""
-    if type(shapes) is list or type(shapes) is tuple or type(shapes) is CellShapes:
-        return cast(Sequence[Shape], shapes)
-    return list(shapes)
+def _listed[T](values: Iterable[T], what: str) -> Sequence[T]:
+    """`values`, exactly a list, a tuple or a cell's own list of shapes,
+    which a binding reads as it is, else a TypeError that names its type,
+    before anything reads it: so that no container's own code runs, a
+    list's subclass's among them (!1203's review)."""
+    kind = type(values)
+    if kind is not list and kind is not tuple and kind is not CellShapes:
+        raise TypeError(f"{what} must be a list or a tuple, not {_type_name(values)}")
+    # A list, a tuple or a cell's list of shapes, each a sequence.
+    return cast(Sequence[T], values)
 
 
 def _reading(room: Room) -> _core.RelaxedRoom:
@@ -745,9 +749,10 @@ def _reading(room: Room) -> _core.RelaxedRoom:
 
 
 def _shapes(shapes: Iterable[Shape], what: str) -> list[Shape]:
-    """`shapes` as a list, each exactly a `Shape`, else a TypeError that
-    names its type, before anything reads them."""
-    found = list(shapes)
+    """`shapes`, exactly a list or a tuple, as a list, each exactly a
+    `Shape`, else a TypeError that names its type, before anything reads
+    them."""
+    found = list(_listed(shapes, what))
     for shape in found:
         if type(shape) is not Shape:
             raise TypeError(f"{what} must be Shapes, not {_type_name(shape)}")
@@ -755,7 +760,7 @@ def _shapes(shapes: Iterable[Shape], what: str) -> list[Shape]:
 
 
 def end_pad_candidates_at_cut(
-    tech: Tech, cut: Shape, shapes: Sequence[Shape]
+    tech: Tech, cut: Shape, shapes: Shapes
 ) -> list[tuple[Shape, Shape]]:
     """The ends of narrow lines at `cut`, as the PDK's end-pad guideline
     reads them, on the conductors that it names for the cut
@@ -770,7 +775,7 @@ def end_pad_candidates_at_cut(
     return [
         (Shape(layer, line, cut.net), Shape(layer, pad, cut.net))
         for layer, line, pad in _core.relaxed_end_pad_candidates(
-            tech._core, cut, _listed(shapes)
+            tech._core, cut, _listed(shapes, "shapes")
         )
     ]
 
@@ -817,13 +822,13 @@ class Landings:
         object.__setattr__(self, "_reading", reading)
 
     def __call__(
-        self, tech: Tech, cut: Shape, shapes: Sequence[Shape]
+        self, tech: Tech, cut: Shape, shapes: Shapes
     ) -> list[tuple[Shape, Shape]]:
         _tech(tech)
         return [
             (Shape(layer, line, cut.net, scope=scope), Shape(layer, pad, cut.net))
             for layer, line, pad, scope in _core.relaxed_landings(
-                tech._core, self._reading, cut, _listed(shapes)
+                tech._core, self._reading, cut, _listed(shapes, "shapes")
             )
         ]
 
@@ -834,15 +839,6 @@ def _notched(room: Room, a: Shape, b: Shape, metal: Sequence[Rect]) -> bool:
     space, and the room between them not wholly covered by `metal`, the
     net's metal there, which would join them (the crate `relaxed_fill`)."""
     return _core.relaxed_notched(_reading(room), a, b, metal)
-
-
-def _same_near(room: Room, shapes: Iterable[Shape], near: _Near) -> list[Shape]:
-    """The shapes `near` that are of the net of `shapes` and on their
-    layer, within the reach of a notch of theirs, each once, in a
-    canonical order (the crate `relaxed_fill`)."""
-    found = _core.relaxed_same_near(_reading(room), _shapes(shapes, "shapes"), near)
-    given = near.shapes
-    return [given[i] for i in found]
 
 
 def _poly_blocked(room: Room, shape: Shape, near: _Near) -> bool:
@@ -863,7 +859,7 @@ def _pieces_of(joined: _Joined) -> _core.Joined:
 
 
 def _notch_fill(
-    room: Room, new: Sequence[Shape], near: _Near, joined: _Joined
+    room: Room, new: Shapes, near: _Near, joined: _Joined
 ) -> tuple[tuple[Shape, ...], str]:
     """The fill of each net's metal that closes the notches that `new`,
     shapes to be drawn, would leave beside their net's metal on their
@@ -899,75 +895,6 @@ def _notch_fill(
     )
 
 
-def _on_pin(room: Room, shapes: Iterable[Shape]) -> bool:
-    """Whether one of `shapes` overlaps a pin of its net on its layer (the
-    crate `relaxed_fill`)."""
-    return _core.relaxed_on_pin(_reading(room), _shapes(shapes, "shapes"))
-
-
-def _pad_blocker(room: Room, pad: Shape, near: _Near) -> str:
-    """What stops `pad` among the shapes `near` it, "" if nothing does,
-    but the notches that it leaves beside more of its net, which a fill
-    closes (`_notch_fill`), and a MIM plate's space (`_near_plate`), which
-    its callers judge after the rest (the crate `relaxed_fill`)."""
-    return _core.relaxed_pad_blocker(_reading(room), pad, near)
-
-
-@dataclass
-class _Proposal:
-    """One pad, or a group of mirrored pads, with room among what is drawn
-    so far, which a reading draws unless it stands too near another's:
-    each member's cut, line, pad and why it isn't drawn ("" or COVERED),
-    the fill that closes its notches, the mirrors that map the group, each
-    an axis and its centre, and the cluster of proposals that its fill
-    joins it to, by the number of one of them, which `_contested_pads`
-    sets; and its members, by their place in `members`, that go without
-    by a partner's statement alone, where a statement keeps their
-    cluster's fill out (`PARTNER_FILL_STATED`), which it sets too."""
-
-    members: list[tuple[Shape, Shape, Shape, str]]
-    fills: tuple[Shape, ...]
-    axes: tuple[tuple[str, int], ...] = ()
-    cluster: int = -1
-    partnered: frozenset[int] = frozenset()
-
-    def drawn(self) -> list[Shape]:
-        return [p for _, _, p, why in self.members if not why]
-
-
-def _symmetric(fills: Collection[Shape], axes: Iterable[tuple[str, int]]) -> bool:
-    """Whether `fills` are their own mirror image about each of the axes."""
-    rects = {(fill.layer, fill.rect) for fill in fills}
-    return all(
-        (layer, _mirror(rect, axis, center)) in rects
-        for axis, center in axes
-        for layer, rect in rects
-    )
-
-
-def _signature(pad: Shape, fills: Sequence[Shape]) -> tuple[object, ...]:
-    """A pad's fill as it stands about the pad, the same for every pad
-    filled alike, whether moved or mirrored."""
-    cx, cy = pad.rect.x0 + pad.rect.x1, pad.rect.y0 + pad.rect.y1
-    views = []
-    for sx, sy in ((1, 1), (-1, 1), (1, -1), (-1, -1)):
-        views.append(
-            tuple(
-                sorted(
-                    tuple(
-                        sorted(
-                            (sx * (2 * x - cx), sy * (2 * y - cy))
-                            for x in (f.rect.x0, f.rect.x1)
-                            for y in (f.rect.y0, f.rect.y1)
-                        )
-                    )
-                    for f in fills
-                )
-            )
-        )
-    return pad.layer, pad.rect.width, pad.rect.height, min(views)
-
-
 def covers(
     statement: NoEndPads | NoNotchFill | LeastEnclosures,
     line: Shape,
@@ -983,24 +910,15 @@ def covers(
     (`Shape.scope`), whose own statements answer for its cuts
     (layout/subcells.py), nor for a line that the cell doesn't draw, a
     placed block's end at its cut, by the scope that the line carries
-    (`Layout._relax`): a cell explains only a landing that it draws."""
-    if (cut is not None and cut.scope) or line.scope:
-        return False
-    at = statement.at if isinstance(statement, NoEndPads) else ()
-    return (
-        (not statement.nets or line.net in statement.nets)
-        and (not statement.layers or line.layer in statement.layers)
-        and (
-            not at
-            or (cut is not None and (cut_vias or {}).get((cut.layer, cut.rect)) in at)
-        )
-    )
+    (`Layout._relax`): a cell explains only a landing that it draws (the
+    crate `relaxed_pads`)."""
+    return _core.relaxed_covers(statement, line, cut, cut_vias)
 
 
 def end_pads(
     tech: Tech,
-    cuts: Sequence[Shape],
-    obstacles: Sequence[Shape],
+    cuts: Shapes,
+    obstacles: Shapes,
     room: Room,
     *,
     net_images: Mapping[str, str] | None = None,
@@ -1008,7 +926,7 @@ def end_pads(
     no_end_pads: Sequence[NoEndPads | LeastEnclosures] = (),
     no_notch_fill: Sequence[NoNotchFill] = (),
     candidates: Callable[
-        [Tech, Shape, Sequence[Shape]], list[tuple[Shape, Shape]]
+        [Tech, Shape, list[Shape]], list[tuple[Shape, Shape]]
     ] = end_pad_candidates_at_cut,
     stated_why: str = STATED_PADS,
     keep_pins: bool = False,
@@ -1030,16 +948,16 @@ def end_pads(
     new line takes none: so at the end each pad, with its fill, that the
     drawing leaves in a notch, a gap or a corner meeting of its net's
     metal that `Layout.finish` refuses goes without too, with the pads
-    tied to it (`_withdrawn_notches`); and the outcome of an end left
+    tied to it (`withdrawn_notches`); and the outcome of an end left
     without a pad stands only where the finished drawing still reads the
-    end there (`_still_ends`), as a pad drawn after it was judged may
+    end there (`still_ends`), as a pad drawn after it was judged may
     cover it, so that every outcome is of an end of the finished cell. In
     each
     reading, every pad, or pair of mirrored pads, is judged against what
     is drawn so far, and those that stand clear of each other are drawn;
     pads of one net that would leave a notch between them are filled
     together, and two that stand too near otherwise both go without
-    (`_contested_pads`), so that neither the order of the cuts nor a
+    (`contested_pads`), so that neither the order of the cuts nor a
     mirror of the cell changes what is drawn. Mirrored pads are taken by
     the groups that mirroring joins (`_mirror_groups`), a pair, or four at
     the corners of a rectangle, all where all have room, else none, and
@@ -1051,7 +969,7 @@ def end_pads(
     of a matched group's nets (`matched_groups`, each by member) take a
     fill only where every member's pads take one alike, and where
     `match_pads`, as for the relaxed enclosures, any pad only so
-    (`_match_fills`). A cut whose line a `no_end_pads`
+    (`match_fills`). A cut whose line a `no_end_pads`
     statement covers, or a `least_enclosures` one for the relaxed
     enclosures (`stated_why`), by its net and conductor, takes none, and
     nor does its mirror image, of a `no_end_pads` that names vias (`at`)
@@ -1063,542 +981,57 @@ def end_pads(
     its own statements answer for (`covers`). Where `keep_pins`, as for the relaxed
     enclosures, no pad or fill overlaps a pin of its net on its layer
     (`ON_PIN`): what a parent lands on stays as drawn, as a child's
-    layout never depends on its parent."""
-    images = net_images or {}
-    obstacles = _in_order(obstacles)
-    near = _Near(obstacles)
-    joined = _Joined(tech, obstacles)
-    by_net: dict[str, list[Shape]] = defaultdict(list)
-    for shape in obstacles:
-        by_net[shape.net].append(shape)
-    ordered = sorted(cuts, key=_shape_key)
-    # Each cut's end on a conductor, along or across x, and its latest
-    # outcome: a pad drawn at a neighbouring cut can change the line that
-    # it reads, which is judged again, but an end whose line hasn't
-    # changed keeps its outcome.
-    decided: dict[tuple[Shape, str, bool], EndPad] = {}
-
-    def key(cut: Shape, line: Shape) -> tuple[Shape, str, bool]:
-        return cut, line.layer, line.rect.height > line.rect.width
-
-    def stated(
-        line: Shape,
-        statements: Sequence[NoEndPads | NoNotchFill | LeastEnclosures],
-        cut: Shape | None = None,
-    ) -> bool:
-        return any(covers(s, line, cut, cut_vias) for s in statements)
-
-    for _ in range(4):
-        found = [
-            (cut, line, pad)
-            for cut in ordered
-            for line, pad in candidates(tech, cut, by_net[cut.net])
-            if key(cut, line) not in decided or decided[key(cut, line)].line != line
-        ]
-        # The groups of one or two pads that fit among what is drawn so
-        # far, which this reading draws unless they stand too near another.
-        proposals: list[_Proposal] = []
-
-        def mirrored(number: int) -> Iterable[tuple[tuple[str, int], Hashable]]:
-            cut, line, pad = found[number]
-            for axis, center in _stated_axes(room.box, images):
-                yield (
-                    (axis, center),
-                    (
-                        images.get(cut.net, cut.net),
-                        cut.layer,
-                        line.layer,
-                        _mirror(cut.rect, axis, center),
-                        _mirror(pad.rect, axis, center),
-                    ),
-                )
-
-        keys = [
-            (cut.net, cut.layer, line.layer, cut.rect, pad.rect)
-            for cut, line, pad in found
-        ]
-        for mirror_group in _mirror_groups(keys, mirrored):
-            group = [found[number] for number in mirror_group.numbers]
-            cut, line, _ = group[0]
-            if not mirror_group.closed:
-                for c, l, _ in group:
-                    decided[key(c, l)] = EndPad(c, l, None, AMBIGUOUS_IMAGE)
-                continue
-            if len(group) == 1 and images.get(cut.net, cut.net) != cut.net:
-                decided[key(cut, line)] = EndPad(cut, line, None, NO_IMAGE_PAD)
-                continue
-            covered = [stated(l, no_end_pads, c) for c, l, _ in group]
-            if any(covered):
-                # A member that a statement covers is its; a foreign one, a
-                # subcell's, that only its mirror image's statement keeps
-                # unpadded is kept by the mirror alone (`IMAGE_STATED`).
-                for (c, l, _), own in zip(group, covered, strict=True):
-                    blocked = own or not (c.scope or l.scope)
-                    decided[key(c, l)] = EndPad(
-                        c, l, None, stated_why if blocked else IMAGE_STATED
-                    )
-                continue
-            # A pad that the metal there already covers needs no drawing,
-            # and leaves its mirror image's to its own room.
-            whys = [_pad_blocker(room, p, near) for _, _, p in group]
-            if not any(why not in ("", COVERED) for why in whys):
-                # The group's pads keep their room from each other too.
-                for i, (_, _, p) in enumerate(group):
-                    for j, (_, _, other) in enumerate(group):
-                        if i == j or whys[i]:
-                            continue
-                        if p.net == other.net and _narrow_corner(p.rect, other.rect):
-                            whys[i] = "same-net corner neck"
-                        elif _blocker(
-                            room,
-                            p,
-                            (p.rect,),
-                            _Near((other,)),
-                            tech.space(p.layer),
-                            same_net=False,
-                        ) not in ("", PLATE_SPACE):
-                            whys[i] = "metal or cut spacing, or abutment"
-            if any(why not in ("", COVERED) for why in whys):
-                for (c, l, _), why in zip(group, whys, strict=True):
-                    decided[key(c, l)] = EndPad(c, l, None, why or IMAGE_PAD_BLOCKED)
-                continue
-            proposal = _Proposal(
-                [(c, l, p, why) for (c, l, p), why in zip(group, whys, strict=True)],
-                (),
-                mirror_group.axes,
-            )
-            fills, why = _notch_fill(room, proposal.drawn(), near, joined)
-            why = f"{NOTCH}{why}" if why else ""
-            if not why and keep_pins and _on_pin(room, (*proposal.drawn(), *fills)):
-                why = ON_PIN
-            if not why and fills:
-                kept = [stated(l, no_notch_fill, c) for c, l, _ in group]
-                if any(kept):
-                    # A member that the statement covers is its; a foreign
-                    # one that only its image's statement keeps unfilled is
-                    # kept by its partner (`PARTNER_FILL_STATED`).
-                    for (c, l, _), own in zip(group, kept, strict=True):
-                        held = own or not (c.scope or l.scope)
-                        decided[key(c, l)] = EndPad(
-                            c, l, None, STATED_FILL if held else PARTNER_FILL_STATED
-                        )
-                    continue
-                if not _symmetric(fills, proposal.axes):
-                    why = IMAGE_FILL
-            if not why and any(
-                _near_plate(room, p.layer, (p.rect,), near) for p in proposal.drawn()
-            ):
-                why = PLATE_SPACE
-            if why:
-                for c, l, _ in group:
-                    decided[key(c, l)] = EndPad(c, l, None, why)
-                continue
-            proposal.fills = fills
-            proposals.append(proposal)
-        contested = _contested_pads(
-            room,
-            proposals,
-            near,
-            joined,
-            lambda line, cut: stated(line, no_notch_fill, cut),
-        )
-        if keep_pins:
-            # A cluster's fill too keeps off its net's pins.
-            for number, proposal in enumerate(proposals):
-                if number not in contested and _on_pin(room, proposal.fills):
-                    contested[number] = ON_PIN
-        _match_fills(proposals, contested, matched_groups, bare=match_pads)
-        added = False
-        # A cluster's fill is on each of its proposals, and drawn once.
-        filled: set[Shape] = set()
-        for number, proposal in enumerate(proposals):
-            drawn = number not in contested
-            for i, (c, l, p, why) in enumerate(proposal.members):
-                if not drawn:
-                    left = contested[number]
-                    if left == STATED_FILL and i in proposal.partnered:
-                        left = PARTNER_FILL_STATED
-                    decided[key(c, l)] = EndPad(c, l, None, left)
-                elif why:
-                    decided[key(c, l)] = EndPad(c, l, None, why)
-                else:
-                    decided[key(c, l)] = EndPad(c, l, p, fills=proposal.fills)
-            if drawn:
-                fresh = [fill for fill in proposal.fills if fill not in filled]
-                filled.update(fresh)
-                for shape in (*proposal.drawn(), *fresh):
-                    near.add(shape)
-                    joined.add(shape)
-                    by_net[shape.net].append(shape)
-                    added = True
-        if not added:
-            break
-    outcomes = _withdrawn_notches(
+    layout never depends on its parent. The rounds, their finishing and the
+    mirror groups are the crate `relaxed_pads`, which reads `candidates`
+    as data where it is a `Landings` or one of this module's two readings,
+    and calls any other back."""
+    _tech(tech)
+    cuts = _shapes(cuts, "cuts")
+    found = _core.relaxed_end_pads(
         tech,
-        room,
-        [
-            decided[k]
-            for k in sorted(decided, key=lambda k: (_shape_key(k[0]), k[1], k[2]))
-        ],
-        obstacles,
-        images,
+        tech._core,
+        _reading(room),
+        cuts,
+        _in_order(_shapes(obstacles, "obstacles")),
+        {} if net_images is None else net_images,
         matched_groups,
+        no_end_pads,
+        no_notch_fill,
+        _landings_of(candidates),
+        stated_why,
+        keep_pins,
+        match_pads,
+        cut_vias,
     )
-    return _still_ends(tech, outcomes, obstacles, candidates)
-
-
-def _still_ends(
-    tech: Tech,
-    outcomes: Sequence[EndPad],
-    obstacles: Sequence[Shape],
-    candidates: Callable[[Tech, Shape, Sequence[Shape]], list[tuple[Shape, Shape]]],
-) -> list[EndPad]:
-    """`outcomes` without each that left its end without a pad, but for one
-    already covered, whose end the finished drawing, `obstacles` and the
-    outcomes' pads and fills, no longer reads at its cut, on its conductor
-    along or across x, by `candidates`, the reading that judged it. A
-    reading judges an end among what is drawn so far, and a later one reads
-    again only the ends that it finds: a pad drawn after the end was judged
-    may cover it, or make its line no narrow line's end, as the pad of a
-    via2 does a via3's end on m3 at the same place, and the end's outcome
-    would stand for an end that the finished cell doesn't have, which the
-    deck doesn't read either. An end that the finished drawing still reads
-    keeps its outcome, its latest, though a pad that `_withdrawn_notches`
-    took out may have changed its line since."""
-    by_net: dict[str, list[Shape]] = defaultdict(list)
-    for shape in obstacles:
-        by_net[shape.net].append(shape)
-    drawn: set[Shape] = set()
-    for outcome in outcomes:
-        pads = () if outcome.pad is None else (outcome.pad,)
-        for shape in (*pads, *outcome.fills):
-            if shape not in drawn:
-                drawn.add(shape)
-                by_net[shape.net].append(shape)
-    ends: dict[Shape, set[tuple[str, bool]]] = {}
-    kept: list[EndPad] = []
-    for outcome in outcomes:
-        if outcome.pad is None and outcome.why != COVERED:
-            cut = outcome.cut
-            if cut not in ends:
-                ends[cut] = {
-                    (line.layer, line.rect.height > line.rect.width)
-                    for line, _ in candidates(tech, cut, by_net[cut.net])
-                }
-            line = outcome.line
-            if (line.layer, line.rect.height > line.rect.width) not in ends[cut]:
-                continue
-        kept.append(outcome)
-    return kept
-
-
-def _withdrawn_notches(
-    tech: Tech,
-    room: Room,
-    outcomes: Sequence[EndPad],
-    obstacles: Sequence[Shape],
-    images: Mapping[str, str],
-    matched_groups: Sequence[Sequence[Collection[str]]],
-) -> list[EndPad]:
-    """`outcomes` without each pad, its fills with it, that the finished
-    drawing, `obstacles` and the outcomes' pads and fills, leaves in a
-    notch, a gap or a corner meeting of its net's metal that
-    `Layout.finish` refuses (`connectivity.notch_sites`, the rule that
-    `connectivity.notches` reads): one of the two shapes that face each
-    other across the gap, or a shape on whose outline one of the two
-    corners stands. With each such pad go the pads that pair with it,
-    each pad that mirroring ties to one (`_stated_axes`) and each of its
-    matched group's nets' pads on its layer, as their pads and fills go
-    alike or not at all, and theirs in turn (`_tied_pads`); again until no
-    pad does. The rounds judge each pad among what is drawn so far, which
-    may hold a pad that a later reading withdraws, its end's new line
-    taking none: a pad judged beside it found the gap to more of its net
-    covered and took no fill, and without it faces that metal across a
-    notch, or meets it at a corner, that nothing fills. A pad that this
-    withdraws goes without (`UNCOVERED_NOTCH`). Where no notch is left, the
-    pads and fills that, on the finished geometry, stand within a MIM
-    capacitor's space of its bottom plate as its decks grow it, or grow it
-    within the space of other metal (`_plate_breaks`), go without so too,
-    with the pads tied to them (`PLATE_SPACE`), again until none does."""
-    result = list(outcomes)
-    axes = _stated_axes(room.box, images)
-    # Each round withdraws a pad, or ends.
-    for _ in range(len(result) + 1):
-        owners: dict[Shape, list[int]] = defaultdict(list)
-        for i, outcome in enumerate(result):
-            if outcome.pad is not None:
-                for shape in (outcome.pad, *outcome.fills):
-                    owners[shape].append(i)
-        on_net: dict[tuple[str, str], list[Shape]] = defaultdict(list)
-        for shape in owners:
-            on_net[(shape.layer, shape.net)].append(shape)
-        layers = {layer for layer, _ in on_net}
-        drawing = [*(s for s in obstacles if s.layer in layers), *owners]
-        notched: set[int] = set()
-        for site in connectivity.notch_sites(drawing, tech, among=on_net):
-            for shape in site.shapes:
-                notched.update(owners.get(shape, ()))
-            for x, y in site.points:
-                for shape in on_net[(site.layer, site.net)]:
-                    r = shape.rect
-                    if r.x0 <= x <= r.x1 and r.y0 <= y <= r.y1:
-                        notched.update(owners[shape])
-        why = UNCOVERED_NOTCH
-        if not notched:
-            shapes = list(owners)
-            notched = {
-                i for k in _plate_breaks(room, shapes) for i in owners[shapes[k]]
-            }
-            why = PLATE_SPACE
-        if not notched:
-            break
-        for i in _tied_pads(result, notched, axes, images, matched_groups):
-            result[i] = EndPad(result[i].cut, result[i].line, None, why)
-    return result
-
-
-def _tied_pads(
-    outcomes: Sequence[EndPad],
-    seeds: Collection[int],
-    axes: Sequence[tuple[str, int]],
-    images: Mapping[str, str],
-    matched_groups: Sequence[Sequence[Collection[str]]],
-) -> set[int]:
-    """The outcomes, by number, whose pads go with those of `seeds`: the
-    closure of `seeds` under the ties between drawn pads, a pad's mirror
-    image about each of `axes`, its net's image's cut there (`images`),
-    and the pads on its line's layer of each net of a matched group of its
-    net's (`matched_groups`), so that withdrawing them leaves every mirror
-    pair and matched group padded alike."""
-    padded = [i for i, outcome in enumerate(outcomes) if outcome.pad is not None]
-    at: dict[tuple[str, str, Rect], list[int]] = defaultdict(list)
-    on_layer: dict[tuple[str, str], list[int]] = defaultdict(list)
-    for i in padded:
-        cut = outcomes[i].cut
-        at[(cut.net, cut.layer, cut.rect)].append(i)
-        on_layer[(cut.net, outcomes[i].line.layer)].append(i)
-    tied = set(seeds)
-    todo = sorted(tied)
-    while todo:
-        i = todo.pop()
-        cut, layer = outcomes[i].cut, outcomes[i].line.layer
-        found = [
-            j
-            for a, c in axes
-            for j in at.get(
-                (images.get(cut.net, cut.net), cut.layer, _mirror(cut.rect, a, c)), ()
-            )
-        ]
-        for group in matched_groups:
-            if any(cut.net in nets for nets in group):
-                found += [
-                    j for nets in group for net in nets for j in on_layer[(net, layer)]
-                ]
-        for j in found:
-            if j not in tied:
-                tied.add(j)
-                todo.append(j)
-    return tied
-
-
-def _contested_pads(
-    room: Room,
-    proposals: Sequence[_Proposal],
-    near: _Near,
-    joined: _Joined,
-    fill_stated: Callable[[Shape, Shape], bool],
-) -> dict[int, str]:
-    """The proposals, by number, that go without, each with why; and the
-    fill of each of the rest, which this sets (`_Proposal.fills`). Two
-    proposals of one net whose pads or fills would leave a notch between
-    them are filled together (`_notch_fill`), and both go without where no
-    fill closes it. The rest that a notch joins so are filled together,
-    each cluster at once, so that one fill closes what two would, and go
-    without together where no fill closes theirs, a statement keeps it
-    unfilled, or a mirrored pair of them isn't filled alike; of a cluster
-    that a statement keeps unfilled, a member of a subcell's cut, by the
-    scope that the cut carries (`Shape.scope`), which no statement of the
-    cell's covers, goes without by its
-    partner's (`PARTNER_FILL_STATED`, `_Proposal.partnered`), member by
-    member. Then, of every
-    two shapes of different clusters that stand too near, of another net
-    nearer than its space, or of the same net leaving a notch or a narrow
-    corner, or of whatever net within a MIM plate's space of the plate as
-    the other grows it, as two pads that each keep it alone may not
-    together (`_near_plate`), both clusters go without (`CONTESTED_PAD`)."""
-    tech = room.tech
-    contested: dict[int, str] = {}
-
-    def notched(a: Shape, b: Shape, drawn: _Near | None = None) -> bool:
-        if a.net != b.net:
-            return False
-        covering = [
-            s.rect
-            for index in (near, drawn)
-            if index is not None
-            for s in _same_near(room, (a, b), index)
-        ]
-        return _notched(room, a, b, [*covering, a.rect, b.rect])
-
-    def pairs(
-        groups: Sequence[Sequence[Shape]],
-    ) -> Iterable[tuple[int, int, Shape, Shape]]:
-        """Each two shapes of different groups that may stand within a
-        space of each other, once, with their groups' numbers."""
-        index = _Near()
-        owners: list[int] = []
-        for number, group in enumerate(groups):
-            for shape in group:
-                index.add(shape)
-                owners.append(number)
-        for i, shape in enumerate(index.shapes):
-            reach = _reach(room, shape.layer, tech.space(shape.layer))
-            for j in index.indices((shape.layer,), shape.rect, reach):
-                if j > i and owners[j] != owners[i]:
-                    yield owners[i], owners[j], shape, index.shapes[j]
-
-    # The proposals that a notch would join, each two filled together, or
-    # both left without where no fill closes it.
-    linked: set[tuple[int, int]] = set()
-    for one, other, a, b in pairs([[*p.drawn(), *p.fills] for p in proposals]):
-        if notched(a, b):
-            linked.add((min(one, other), max(one, other)))
-    for one, other in sorted(linked):
-        pads = [*proposals[one].drawn(), *proposals[other].drawn()]
-        _, why = _notch_fill(room, pads, near, joined)
-        if why:
-            for number in (one, other):
-                contested.setdefault(number, f"{NOTCH}{WITH_PAD}{why}")
-    # The rest that notches join, in clusters, each filled at once.
-    parent = list(range(len(proposals)))
-
-    def root(number: int) -> int:
-        while parent[number] != number:
-            number = parent[number]
-        return number
-
-    for one, other in sorted(linked):
-        if one not in contested and other not in contested:
-            low, high = sorted((root(one), root(other)))
-            parent[high] = low
-    clusters: dict[int, list[int]] = defaultdict(list)
-    for number in range(len(proposals)):
-        if number not in contested:
-            clusters[root(number)].append(number)
-            proposals[number].cluster = root(number)
-    for members in clusters.values():
-        if len(members) == 1:
-            continue
-        pads = [pad for number in members for pad in proposals[number].drawn()]
-        fills, why = _notch_fill(room, pads, near, joined)
-        why = f"{NOTCH}{WITH_PAD}{why}" if why else ""
-        kept = {
-            number
-            for number in members
-            if any(
-                fill_stated(line, cut) for cut, line, _, _ in proposals[number].members
-            )
-        }
-        if not why and fills and kept:
-            # Each member of the cluster goes without by the statement; one
-            # of a subcell's cut (`Shape.scope`), which no statement of the
-            # cell's covers, by its partner's, member by member, as a
-            # mirrored proposal may hold the cell's cut and a subcell's.
-            for number in members:
-                contested[number] = STATED_FILL
-                proposals[number].partnered = frozenset(
-                    i
-                    for i, (cut, line, _, _) in enumerate(proposals[number].members)
-                    if (cut.scope or line.scope) and not fill_stated(line, cut)
-                )
-            continue
-        if not why and fills:
-            if any(not _symmetric(fills, proposals[number].axes) for number in members):
-                why = IMAGE_FILL
-        for number in members:
-            if why:
-                contested[number] = why
-            else:
-                proposals[number].fills = fills
-    # What is left to draw keeps its room, cluster from cluster.
-    owners = [m for m in clusters.values() if not set(m) & contested.keys()]
-    groups = [
-        [
-            *(pad for number in members for pad in proposals[number].drawn()),
-            *proposals[members[0]].fills,
-        ]
-        for members in owners
+    return [
+        EndPad(cuts[number], line, pad, why, tuple(fills))
+        for number, line, pad, why, fills in found
     ]
-    together = _Near(shape for group in groups for shape in group)
-    for one, other, a, b in pairs(groups):
-        if a.net != b.net:
-            clash = _blocker(
-                room, a, (a.rect,), _Near((b,)), tech.space(a.layer), same_net=False
-            ) not in ("", PLATE_SPACE)
-        else:
-            clash = _narrow_corner(a.rect, b.rect) or notched(a, b, together)
-        # Each keeps the plate's space alone; together, the one may grow the
-        # plate within the other's.
-        clash = clash or _near_plate(room, a.layer, (a.rect,), _Near((b,)))
-        if clash:
-            for number in (*owners[one], *owners[other]):
-                contested.setdefault(number, CONTESTED_PAD)
-    return contested
 
 
-def _match_fills(
-    proposals: Sequence[_Proposal],
-    contested: dict[int, str],
-    matched_groups: Sequence[Sequence[Collection[str]]],
-    *,
-    bare: bool = False,
-) -> None:
-    """Withhold, in `contested`, the filled proposals on a matched group's
-    nets, and where `bare` the unfilled ones too, unless the pads of every
-    member with nets of its own (`nets`, by member) take them alike: the
-    same pads and fills about them, moved or mirrored, as many of each
-    (`_signature`), and with each the proposals that its fill joins it
-    to. A member whose nets are all shared has none
-    of its own to fill otherwise. Every group is judged against what the
-    last round left drawn, and what they withhold is withheld together,
-    until no group withholds more, so that the order of the groups
-    changes nothing: a proposal that one group withholds can leave
-    another group, which took it as alike, unequal."""
-    while True:
-        withheld: set[int] = set()
-        for group in matched_groups:
-            filled: list[int] = []
-            views: list[Counter[tuple[object, ...]]] = []
-            for nets in group:
-                if not nets:
-                    continue
-                view: Counter[tuple[object, ...]] = Counter()
-                for number, proposal in enumerate(proposals):
-                    if (not proposal.fills and not bare) or number in contested:
-                        continue
-                    for pad in proposal.drawn():
-                        if pad.net in nets:
-                            view[_signature(pad, proposal.fills)] += 1
-                            filled.append(number)
-                views.append(view)
-            if any(view != views[0] for view in views[1:]):
-                withheld.update(filled)
-        clusters = {proposals[number].cluster for number in withheld}
-        withheld.update(
-            number
-            for number, proposal in enumerate(proposals)
-            if proposal.cluster in clusters and number not in contested
-        )
-        if not withheld:
-            return
-        for number in sorted(withheld):
-            contested.setdefault(
-                number, MATCHED_FILL if proposals[number].fills else MATCHED_PAD
-            )
+# The module's two readings of the landings at a cut, as `Landings` with no
+# drawings, so that a line carries no drawing's path, as theirs carry none.
+_END_PADS = _core.RelaxedLandings("end_pads", {}, True)
+_ENCLOSURES = _core.RelaxedLandings("enclosures", {}, False)
+
+
+def _landings_of(
+    candidates: Callable[[Tech, Shape, list[Shape]], list[tuple[Shape, Shape]]],
+) -> object:
+    """What the crate reads of `candidates`: a `Landings`' reading, or the
+    module's own readings' as one with no drawings; any other callable as
+    it is, which the crate calls back."""
+    if type(candidates) is Landings:
+        return candidates._reading
+    if candidates is end_pad_candidates_at_cut:
+        return _END_PADS
+    if candidates is enclosure_candidates_at_cut:
+        return _ENCLOSURES
+    return candidates
 
 
 def enclosure_candidates_at_cut(
-    tech: Tech, cut: Shape, shapes: Sequence[Shape]
+    tech: Tech, cut: Shape, shapes: Shapes
 ) -> list[tuple[Shape, Shape]]:
     """The landings of `cut` on the metals that enclose it whose
     enclosure falls short of the relaxed figure (`Tech.relaxed_enclosure`)
@@ -1613,26 +1046,26 @@ def enclosure_candidates_at_cut(
     return [
         (Shape(layer, landing, cut.net), Shape(layer, pad, cut.net))
         for layer, landing, pad in _core.relaxed_enclosure_candidates(
-            tech._core, cut, _listed(shapes)
+            tech._core, cut, _listed(shapes, "shapes")
         )
     ]
 
 
 def enclosure_findings(
     tech: Tech,
-    cuts: Sequence[Shape],
-    finished: Sequence[Shape],
+    cuts: Shapes,
+    finished: Shapes,
     room: Room,
     outcomes: Sequence[EndPad],
     statements: Sequence[LeastEnclosures],
     candidates: Callable[
-        [Tech, Shape, Sequence[Shape]], list[tuple[Shape, Shape]]
+        [Tech, Shape, list[Shape]], list[tuple[Shape, Shape]]
     ] = enclosure_candidates_at_cut,
 ) -> list[G13Line]:
     """G13's check of the finished cell's relaxed enclosures, apart from
     the pass: each of `cuts`' landings whose enclosure falls short of the
     relaxed figure, with room for the pad that relaxes it alone
-    (`enclosure_candidates_at_cut`, `_pad_blocker`, `_notch_fill`), with
+    (`enclosure_candidates_at_cut`, `pad_blocker`, `_notch_fill`), with
     what explains it: a `least_enclosures` statement, or why the pass
     (`outcomes`) left it; a finding that neither explains is a pad that
     the pass left out without saying why. Each finding is the cut on the
@@ -1641,64 +1074,23 @@ def enclosure_findings(
     that the cell places drew, by its scope (`covers`). The landings are
     those that `candidates` reads, by default all of the cut's
     (`enclosure_candidates_at_cut`); a cell reads those of its own drawing
-    alone at a cut that another drawing drew (`Layout._relax`)."""
-    finished = _in_order(finished)
-    near = _Near(finished)
-    joined = _Joined(tech, finished)
-    by_net: dict[str, list[Shape]] = defaultdict(list)
-    for shape in finished:
-        by_net[shape.net].append(shape)
-    why = {(o.cut, o.line.layer): o.why for o in outcomes if o.why}
-    result: list[G13Line] = []
-    for cut in sorted(cuts, key=_shape_key):
-        for line, pad in candidates(tech, cut, by_net[cut.net]):
-            if _pad_blocker(room, pad, near) or _near_plate(
-                room, pad.layer, (pad.rect,), near
-            ):
-                continue
-            if _notch_fill(room, (pad,), near, joined)[1] or _on_pin(room, (pad,)):
-                continue
-            relaxed = tech.relaxed_enclosure(line.layer, cut.layer)
-            assert relaxed is not None
-            c, r = cut.rect, line.rect
-            drawn = max(min(c.x0 - r.x0, r.x1 - c.x1), min(c.y0 - r.y0, r.y1 - c.y1))
-            target = Shape(line.layer, cut.rect, cut.net)
-            stated = next(
-                (
-                    s.why
-                    for s in statements
-                    if (not s.nets or cut.net in s.nets)
-                    and (not s.layers or line.layer in s.layers)
-                    and not cut.scope
-                    and not line.scope
-                ),
-                "",
-            )
-            if stated:
-                result.append(
-                    G13Line(
-                        target,
-                        relaxed.ends,
-                        drawn,
-                        STATED_ENCLOSURES,
-                        stated,
-                        "enclosure",
-                    )
-                )
-            elif (cut, line.layer) in why:
-                result.append(
-                    G13Line(
-                        target,
-                        relaxed.ends,
-                        drawn,
-                        OUTCOME,
-                        why[(cut, line.layer)],
-                        "enclosure",
-                    )
-                )
-            else:
-                result.append(G13Line(target, relaxed.ends, drawn, kind="enclosure"))
-    return result
+    alone at a cut that another drawing drew (`Layout._relax`). The crate
+    `relaxed_pads`."""
+    _tech(tech)
+    cuts = _shapes(cuts, "cuts")
+    return [
+        G13Line(line, target, drawn, statement, why, "enclosure")
+        for line, target, drawn, statement, why in _core.relaxed_enclosure_findings(
+            tech,
+            tech._core,
+            _reading(room),
+            cuts,
+            _in_order(_shapes(finished, "finished")),
+            outcomes,
+            statements,
+            _landings_of(candidates),
+        )
+    ]
 
 
 def space_findings(
