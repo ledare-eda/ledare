@@ -87,6 +87,47 @@ step 1's to measure.
 14. The page holds the GDS's hierarchy, each structure once with its references,
     which the script draws through, and not every shape flat: a filled block
     repeats its fill's cells many times, so the page stays near the GDS's size.
+15. A sign-off check moves as `finish`'s did: its measuring a crate of plain
+    data, the cells' message (cell.proto's Library, which the layout's action
+    writes), the circuit's package and the PDK's files, which its Python calls
+    through an extension until its action's program is Rust, so that its Python
+    tests, which hold far more than any block's report, gate the crate. Each
+    program's crates are bound by an extension of that program's own, not
+    `_core` and not one for all of sign-off, so that a check's MR reruns its
+    program's actions and tests and no other's, and no drawing. A rule that a
+    measuring program and a test's judging both read, holding.py's tolerance, is
+    a crate with a binding of its own, so that no judge loads a measuring crate
+    (verification.md, "No action's program contains a test's judging code").
+16. The pool's planning, its benches and the reading of its results stay Python,
+    ledare/spec's and ledare/sim's, until their proposal: the lowering of a
+    testbench to a deck, the raw plots, the plan's identity and the spec built
+    from the block's generator are theirs, and sign-off's benches (the
+    electromigration check's terminals, the hot carriers' channels, the symmetry
+    calibration) are written against ledare/spec's API as measurement types are.
+    A check's Rust reads what the pool gave as data, a file of what it reads,
+    which the pool's Python writes (step 16c), its schema sign-off's.
+17. The answers that a check reads, the PDK's filled with Ledare's estimates as
+    its program fills them today, are files of the build, which ledare/pdk's
+    Python writes (check_estimates.py's `filled`), scoped to their readers as
+    the in-process fills are: each holds what its readers read, with the fill's
+    record, in its order, that their reports name; an action that reads the
+    descriptor itself, or no catalogue, keeps doing so (the voltage check's
+    supply figures; the electromigration and voltage actions read no sign-off
+    file); and a block's decline or override of an estimate reaches only what
+    reads it today, a check's figure its test and the table, a planned
+    electromigration column the planner and the pool's checks too
+    (pdks_and_tools.md, "A check's figure that the PDK leaves out is filled from
+    Ledare's estimate ..."). ledare/pdk's proposal ports the fill.
+18. The sweep and the sign-off table stay Python for this proposal: the table a
+    tool that a person runs (1), the sweep ledare/sweep's, a later proposal's.
+    Once the checks' and the tests' judging programs are Rust, both run them as
+    processes, on files, as the build runs them, through modes that the programs
+    give them: for the sweep, a variant's circuit alone (`measure_circuit` of a
+    schematic-only sweep), matching without the build's attestations of the
+    children, and the pool checks' shortfalls as `known_violations` keys them
+    (shortfalls.py); for the table, each test's structured result beside its
+    verdict, as a voltage report after the block's overrides. Each swap gates
+    the modes that it gives.
 
 ## Why
 
@@ -193,11 +234,16 @@ LVS's netlist, the circuit, the GDS, the choices). Steps 6 to 8 move it so.
   bytes: it is compared by what it holds, each cell's shapes by layer, its
   labels and its references, and DRC, LVS and the extraction give the same
   results on it.
-- For sign-off, a check that computes in integers writes the same report for
-  every block. A check that solves in floating point writes the same findings,
-  and each figure within a tolerance that the check's MR states with what it
-  measured (Decided 8; [Open questions](#open-questions), 2). The tables are
-  rendered before and after
+- For sign-off, a check writes the same report, to the byte, for every block and
+  fixture: its floats are Python's arithmetic's, written as Python wrote them
+  (`python_format`), as `finish`'s checks' were, and a reduction that NumPy made
+  is made in its order (the voltage check's integral of a waveform, a pairwise
+  sum), held by tests on values that expose rounding. A figure from a sparse
+  solve is the exception, with what follows it (matching's dense inverse of the
+  solve's result): its check writes the same findings, and the figure within a
+  tolerance that the check's MR states with what it measured, compared end to
+  end, resistances and verdicts (Decided 8; [Open questions](#open-questions),
+  2). The tables are rendered before and after
   ([Rendering the tables](../writing_a_block.md#rendering-the-tables)), and the
   MR shows each line that differs.
 - Each crate has unit tests of its own, in Rust beside it, written with the
@@ -619,9 +665,14 @@ Detailed into its MRs once Part A's step 7 is in. In order:
     exclusions.
 11. **The extraction,** which reads the filled GDS through `gds/` and takes its
     booleans of polygons from the crate `geometry`, with its marks, parasitics
-    and floating metal, and the runners of the tools, in `extraction/`. Gate:
-    the extracted netlist of every block is the same text, as extraction already
-    writes the same netlist in every run.
+    and floating metal, and the runners of the tools, in `extraction/`; and
+    LVS's program (ledare/signoff/lvs, with mim_sizes.py), whose action runs
+    beside the extraction's, at the same time, as today (`LedareLvs` and
+    `LedareExtract`), and which the sweep's `extract_verified` runs with it,
+    holding LVS to pass before it uses the extracted circuit. Gate: the
+    extracted netlist of every block is the same text, as extraction already
+    writes the same netlist in every run, and every block's LVS report and
+    verdict are the same, a fixture that mismatches among them.
 12. **The goldens and their update tool,** in `golden/`, once nothing in Python
     draws.
 13. **The profile,** in `view/`, and the render moved there as it is: render.py,
@@ -630,24 +681,188 @@ Detailed into its MRs once Part A's step 7 is in. In order:
 
 ### Part C: sign-off
 
-Detailed into its MRs once step 2 is in, as the checks read the cell model. Each
-check stays a package of its own in `ledare/signoff` (verification.md,
-"Finished-block checks live in `ledare/signoff`, ..."), and becomes a Rust
-program that reads the cells and writes the report that its Python wrote.
+Each check stays a package of its own in `ledare/signoff` (verification.md,
+"Finished-block checks live in `ledare/signoff`, ..."). Its measuring becomes a
+crate, which its Python calls through its program's extension until the program
+is Rust; then the program swaps, as the drawing's does (Decided 15). The checks
+of the drawn cell wait for step 2's library, the cell tree read from the cells'
+message in Rust (`flat`, `walk`, a placed block's nets), which all of them read.
+The checks of simulations read what the pool gave as data, not the pool (Decided
+16). Each step's MRs go smallest first; those that rerun the same actions go in
+one train, as the trains are bound by throughput.
 
-14. **The shared code**: the report and its messages, the pool's reading, the
-    catalogue and the table.
-15. **The checks that read the drawn cell alone**, a check for each MR, smallest
-    first: the tap distance and contacts, the butted taps, the contact coverage,
-    the redundant and matched cuts, the guard rings, the source's taps, the
-    U-shaped diffusion, the well bias, the device sizes, the MOS capacitors, the
-    routing over resistors, and the geometric part of matching.
-16. **The checks that read simulations**: the electromigration test and those
-    that follow it, symmetry, the voltages, and matching's wiring. They wait for
-    a way to declare and read simulations from Rust, which is the runner's crate
-    in `ledare/spec`, and for a sparse solver from a crate, whose figures are
-    held within a tolerance (Decided 8; [Open questions](#open-questions), 2).
-    Which checks are in 15 and which in 16 is settled when Part C is detailed.
+Each MR's hand-in bar, for its review's findings:
+
+- **Fixed outright:** a test that can't fail, a regression against the base in
+  time, memory or results, and a change of semantics, of values, errors or their
+  order.
+- **An adversarial worst case that the base shared:** fixed where the fix is
+  under about 80 lines, and otherwise recorded in the MR's description as a
+  follow-up, with the reviewer's case and that the base shared it.
+- **A count test** counts work where the comparisons are made, and holds a
+  bound: one that is meant to show excess work fails on the old implementation,
+  restored, before hand-in. A pure port may keep the old count, and zero is the
+  right count where a case should do no work.
+
+14. **The shared code,** two MRs in one train, as each reruns every sign-off
+    report once:
+
+    - **14a. The report's crate.** Rust protos of report.proto, the PDK's
+      signoff.proto, model_bins.proto and estimates.proto; the crate
+      `signoff_report`, a report begun with the hazards that the PDK answers as
+      unchecked, found from the catalogue's message by its descriptor, as
+      hazards.py finds them by reflection, so that a hazard added reaches Rust
+      without a list, and a device's item (items.py), bound by the sign-off
+      report's extension, `ledare.signoff._report`; and the crate
+      `signoff_holding`, the pool checks' tolerance (holding.py), with a binding
+      of its own, which the pool programs and their judges load (Decided 15).
+      Gate: every block's and fixture's sign-off report the same bytes; the
+      judging programs' import tests (`reading_measuring_imports_test` and the
+      judging libraries') pass, the tolerance's binding among their imports and
+      no measuring crate.
+    - **14b. The answers as files,** scoped to their readers (Decided 17): an
+      action of ledare/pdk's for each set of readers writes the answers as their
+      programs fill them, with the fill's record; each check reads its file in
+      place of its fill, and what reads the descriptor itself still does. Gate:
+      every report the same bytes; and, by the actions' keys, two mutations of a
+      block's own exceptions file. A decline or override of a check-only figure
+      reruns that check's test and the table alone, the fill's, measuring and
+      planning actions cached; one of a planned electromigration column reruns
+      the planner and the pool's checks too.
+
+15. **The checks that read the drawn cell alone:** the fourteen of the
+    `<block>_<pdk>_signoff_report` action (main.py's), then matching's geometric
+    rules and the DRC report's adapter. Each MR moves its checks' measuring into
+    crates, one a check, in `ledare/signoff/<check>/`, which main.py calls
+    through `_report`, and their Python tests, unchanged, gate them. Each reruns
+    every block's and fixture's sign-off report and test, and sign-off's tests,
+    and no drawing.
+
+    - **15a. The circuit's checks:** the speed-critical fanout, the MOS
+      capacitors, the device sizes and the well bias, which read the circuit,
+      the PDK's model bins and what a cell records (its dummies, its guard
+      rings), not its shapes; the crate `circuit` gains the intents'
+      `speed_critical`.
+    - **15b. The taps:** the tap distance, the tap contacts and the butted taps,
+      which share the fingers, the tap distances and a finger's item. The tie of
+      device classes is broken by name, with the test that pins it, as !1217
+      breaks it once that lands.
+    - **15c. The U-shaped diffusion, the redundant cuts and the routing over
+      resistors,** with passive_units.py, which matching reads too.
+    - **15d. The contact coverage and the guard rings.**
+    - **15e. The matched cuts.**
+    - **15f. The source's taps,** which redraw the rows from what the cell
+      records, through the crate `rows`.
+    - **15g. The program:** main.py's own part (the G13 records, the excepted
+      end pads), then `signoff report` a Rust program that reads the cells'
+      message, the circuit, the PDK's files and its answers' file and writes the
+      same report, with a mode of the circuit alone for the sweep, and main.py
+      deleted (Decided 18), with the two tests that import it moved in the same
+      MR (g13_findings_test.py and excepted_end_pads_test.py), as 15j moves the
+      others. Gate: every block's and fixture's report the same bytes, and a
+      sweep's `signoff` column the same, a schematic-only sweep's among them.
+    - **15h. Matching's geometric rules** (matching_measures.py,
+      matching_passives.py), crates bound by matching's own extension,
+      `ledare.signoff.matching._matching`, which matching.py calls. The rules'
+      names and how a group and a figure are named (matching_rules.py), which
+      matching's judge (matching_reading.py) reads too, stay Python until the
+      judges move (16i), so that the judge loads no measuring crate. The
+      geometry calls matching's wiring, which stays Python until 16g; the seam
+      is a round trip, as matching.py makes it today: the crates give the
+      groups' members, their sides and the nets to resolve, which
+      matching_wiring.py's `same_wiring` reads, and take back the rule and the
+      parts that it gives. Gate: every block's matching report the same bytes,
+      and the judging import tests, matching's judge's among them, unchanged;
+      reruns the matching reports and their tests alone.
+    - **15i. The DRC report's adapter,** drc_check.py's reading of the DRC
+      package's structured report (its `Report`) with the cells, a program of an
+      action of its own, split from the run of the package's decks, which stays
+      the package's ([drc/README.md](../../drc/README.md)). The run's native
+      KLayout database, which the package names `klayout_drc.lyrdb` and Ledare
+      publishes as `drc.lyrdb` for the test and the table, stays its output.
+      Gate: every block's adapted report the same bytes; each database checked
+      at its own interface, Ledare's `drc.lyrdb` (drc_check.py's) and the
+      package's `klayout_drc.lyrdb` (its runner's test), and their findings
+      compared on a fixture with violations; and every DRC test's verdict the
+      same. The split reruns every block's DRC once, after which an edit of the
+      adapter reruns the adapter alone; in a train that reruns DRC anyway.
+    - **15j. The tests move:** each check's tests of plain data become Rust
+      tests in its crate; those that draw, the conformance suite among them,
+      fixtures of data, the cells' messages that the tests' Python writes and
+      the reports that they must give, run through the program; the bindings and
+      the Python checks are deleted, but matching's, whose program swaps in 16g,
+      which deletes its bridge. An MR a few packages, smallest first.
+
+16. **The checks that read simulations.** The pool's planning, its benches and
+    the reading of its results stay ledare/spec's and ledare/sim's Python
+    (Decided 16); each check's measuring from what the pool gives moves.
+
+    - **16a. The sparse solver, by trial** ([Open questions](#open-questions),
+      2): candidate crates, each pure Rust, sparse LU or, as the matrices are
+      grounded Laplacians, symmetric positive definite, sparse Cholesky, factor
+      and solve the matrices that the electromigration mesh, the symmetry
+      check's resistor networks and matching's wiring give on every block,
+      recorded once from the Python; each against SciPy's `splu`, by the
+      figures' largest difference, its time and its memory. The MR takes one and
+      records it, with the rejected, in verification.md's entry on sparse
+      factorization. It moves nothing.
+    - **16b. The planners apart.** The hot carrier, electromigration and
+      symmetry programs are each their pool's planner as well as its report's
+      program (ledare/spec/simulation.bzl runs their `plan`): each planner
+      becomes a Python binary of its own, which the pool's rules run, and the
+      report's program another. Gate: each pool's canonical solver requests the
+      same bytes, and every report the same.
+    - **16c. The readings.** An action of the pool's, its Python, writes for
+      each check that reads a pool what it reads, in a message of sign-off's,
+      `readings.proto`, which the check reads in place of the pool: the spec's
+      declarations that its report records (each DC state and activity by name,
+      or why there is none, a hook refused among them); each state's currents
+      and voltages at each condition and set of resistances, each activity's
+      waveforms over its period, the hot carriers' channels; the
+      electromigration check's steering of a state's pairs; and for symmetry,
+      the calibrated operating points, the passive units' results and the
+      extracted netlist's cards as ledare/circuit's external_spice.py parses
+      them, its parse ledare/circuit's until its proposal. Gate: every report
+      the same bytes, on the blocks and on fixtures of an empty pool, a refused
+      hook and a netlist's naming error.
+    - **16d. The voltages and the diode bias,** then **16e. the resistor
+      currents, the preferred resistor current and the high-voltage wells,**
+      then **16f. the hot carriers:** each check's measuring from the readings a
+      crate behind its program's extension, then its `*_main.py` a Rust program.
+      The voltage check's integral of a waveform keeps NumPy's order, which a
+      test of waveforms that expose rounding holds. pool.py's `main` stays for
+      the poly programs. Gate: each report the same bytes.
+    - **16g. The electromigration check,** in MRs that one train may carry, each
+      gated alone: the mesh and the network, integer geometry, the same bytes;
+      the solve, by 16a's crate, its figures within the tolerance that the MR
+      states (Decided 8); its program; then the poly currents and narrow poly,
+      which read its network, whose programs swap last, pool.py's `main` gone
+      with them. Then matching's wiring, which reads the same network, its
+      sparse solve and the dense inverse after it compared end to end,
+      resistances and verdicts; then matching's program, which reads the block's
+      schematic origins as data where it imports the block's generator today,
+      with the mode without the build's attestations of the children that the
+      sweep runs, its callers moved to the program and its bridge deleted. Gate:
+      every block's matching report the same bytes, and a sweep of a block with
+      children through that mode, its `matching` column the same.
+    - **16h. The symmetry check,** its resistor networks from the readings'
+      cards, solved by 16a's crate, its calibration from the readings; its
+      figures within its MR's tolerance.
+    - **16i. The judges.** Each check's verdict library (the `*_reading.py`,
+      electromigration's report.py, pool_reading.py, catalogue.py,
+      guidelines.py, report_files.py) a crate, then reading.py and
+      answers_reading.py Rust programs, each the tests' that it is today and
+      apart from every action's program (verification.md, "No action's program
+      contains a test's judging code"), with the modes that the sweep and the
+      table read (Decided 18): the pool checks' shortfalls, which shortfalls.py
+      counts today and which moves here, and each test's structured result.
+      Gate: every check test's verdict and words the same; a sweep's columns and
+      the sign-off tables' lines the same; reruns every check's test.
+    - **16j. The tests move,** as 15j's do.
+
+    Which checks are in 15 and which in 16 is settled: 15 has those that read
+    the drawn cell, its circuit and the PDK alone; 16 those that read a pool or
+    the extracted netlist.
 
 ### Part D: closing
 
@@ -671,8 +886,18 @@ Rust program from step 7 on, and are otherwise untouched.
 
 Python for good, as it isn't production code or is Python by decision (Decided
 1): measurement types, whose API is Python; tests, and the fixtures that write
-their shapes directly (Decided 5); and the render, with KLayout's Python module
-(Decided 9). What is distributed as binaries is the rest.
+their shapes directly (Decided 5); the render, with KLayout's Python module
+(Decided 9); and the sign-off table (table.py), a tool that a person runs, which
+runs the judges' programs (Decided 18). What is distributed as binaries is the
+rest. The sweep, a tool too, is ledare/sweep's, Python for this proposal, and
+runs the checks' and judges' programs.
+
+Of sign-off's code, what reads the pool stays with ledare/spec and ledare/sim
+until their proposal (Decided 16): the benches of the electromigration check,
+the hot carriers' channels and the symmetry calibration, their planners (step
+16b) and the readings' action (step 16c). So do the answers filled with
+estimates, ledare/pdk's (Decided 17), and the DRC package, `drc/`, which runs
+the decks through KLayout's Python module and is a package of its own.
 
 The Rust drawing reads from those packages only data: the circuit's package, the
 PDK's descriptor and the parameters, as files. It needs in Rust what the Python
@@ -698,6 +923,24 @@ Each in the step that makes it untrue, by editing the entry:
   ...", at step 7: the drawing step's program.
 - layout_library.md's entries on the golden tests, at step 12, where they name
   the Python that hashes and updates.
+- verification.md, "The checks that read the electromigration check's pool,
+  ...", as its programs move: at 16c, that they read the readings' file; at 16d,
+  that a check's command and the sweep no longer call one Python `measure`, as
+  the first report's program swaps; and at 16g, its last reference to pool.py's
+  `main`.
+- verification.md, "Resistances between terminals come from a sparse
+  factorization of the net's network.", at 16a: the trial's crate in place of
+  SciPy's `splu`.
+- verification.md, "The sign-off checks that read the cell or the circuit are
+  one action ...", at 15g, and "Ledare renders every block's and variant's
+  sign-off table, ...", at 16i, where they name main.py and the table's
+  in-process verdicts.
+- specs.md, "Sweeps run the block's own spec, through layout." and "A sweep has
+  two sign-off columns, ...", at 15g and 16i, where the sweep calls the checks
+  and counts the shortfalls in its process.
+- pdks_and_tools.md, "A check's figure that the PDK leaves out is filled from
+  Ledare's estimate ...", at 14b: the answers are files, scoped to their
+  readers.
 
 Step 0c adds an entry to layout_library.md, beside the render's, for the GDS
 view: what it shows, that it reads the file alone, and that it isn't the routing
@@ -720,14 +963,16 @@ render stays (Decided 9).
 
 2. **Sign-off's tolerance and its solver** (Decided 8). Which sparse solver from
    crates.io, chosen by trial as the GDS crate was (Open question 1), on the
-   electromigration mesh's matrices; Ledare writes none of its own. And how near
-   its figures must be to the Python's for the port of a check to be accepted.
-   The repo owner sets no figure: the agent that ports a check chooses the
-   tolerance that makes sense for it, from the differences that it measures
-   between the two on every block, and its MR states the tolerance, the largest
-   difference found and why that is rounding and no change of the method. A
-   finding that changes, a wire that passes where it failed or the reverse, is
-   never within tolerance, however small the figure's move.
+   matrices of the electromigration mesh, the symmetry check's resistor networks
+   and matching's wiring; Ledare writes none of its own. And how near its
+   figures must be to the Python's for the port of a check to be accepted. The
+   repo owner sets no figure: the agent that ports a check chooses the tolerance
+   that makes sense for it, from the differences that it measures between the
+   two on every block, and its MR states the tolerance, the largest difference
+   found and why that is rounding and no change of the method. A finding that
+   changes, a wire that passes where it failed or the reverse, is never within
+   tolerance, however small the figure's move. Step 16a's trial answers the
+   first part.
 
 ## Not chosen
 
@@ -763,6 +1008,30 @@ render stays (Decided 9).
   tiny-skia. It would take Python out of the render, a tool that no build runs
   unasked, at the cost of drawing KLayout's stipples and line styles again and
   of a second drawing to hold to the page's script.
+- **Each sign-off check written whole beside the Python as a program and
+  compared on every block,** as the lowering was. The blocks' reports reach
+  little of what the checks' tests hold, the conformance suite's layouts that
+  break each hazard among them, which reach no block.
+- **The sign-off checks' crates in `_core`, or in one extension for all of
+  sign-off.** In `_core`, every check's edit would rerun every drawing; in one
+  extension, every sign-off program and test, and a judge would load measuring
+  crates.
+- **One filled catalogue of answers for every check.** It would carry an
+  estimate's decline or override to readers that don't read it today, and an
+  edit of one check's estimate would rerun every check.
+- **The pool's planning ported with sign-off.** The lowering, the raw plots and
+  the plan's identity are ledare/spec's and ledare/sim's, another proposal's;
+  sign-off's checks need only the figures that the pool gives.
+- **check_estimates.py ported into sign-off.** ledare/pdk's reflection over its
+  messages would be in two languages.
+- **The checks' and judges' Python bindings kept for the sweep and the table.**
+  An extension's surface would be kept for tools, and the sweep's in-process
+  calls would hold every check to its Python API.
+- **The sign-off table ported with the judges.** It is a tool that a person
+  runs, and `ledare/tables`, a later proposal's, renders it.
+- **One MR for each check of the sign-off report.** Each reruns every block's
+  report and test, and the trains are bound by throughput; an MR of a few small
+  checks costs one train.
 - **A fixture's shapes as a `Library` in textproto, or in a text of their own.**
   Python of the tests' own is no production code and says the same more
   concisely.
