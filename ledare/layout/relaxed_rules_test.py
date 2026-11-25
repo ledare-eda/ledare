@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import itertools
 import unittest
-from collections.abc import Callable, Collection, Sequence
+from collections.abc import Callable, Collection, Iterator, Sequence
 from typing import Any, cast
 
 from ledare.layout import _core, connectivity, relaxed_rules, spacing
@@ -1003,15 +1003,15 @@ def _theirs(pair: tuple[Shape, Shape]) -> tuple[Shape, Shape]:
 
 
 def _theirs_lines(
-    read: Callable[[Tech, Shape, Sequence[Shape]], list[tuple[Shape, Shape]]],
+    read: Callable[[Tech, Shape, list[Shape]], list[tuple[Shape, Shape]]],
     nets: Collection[str] = (),
-) -> Callable[[Tech, Shape, Sequence[Shape]], list[tuple[Shape, Shape]]]:
+) -> Callable[[Tech, Shape, list[Shape]], list[tuple[Shape, Shape]]]:
     """`read`, a reading of the landings at a cut, each line of a cut of
     `nets`, every cut's where none, a placed block X1's, which the cell
     doesn't draw, by the scope that the line carries (`Layout._relax`)."""
 
     def landings(
-        tech: Tech, cut: Shape, shapes: Sequence[Shape]
+        tech: Tech, cut: Shape, shapes: list[Shape]
     ) -> list[tuple[Shape, Shape]]:
         return [
             (
@@ -1025,7 +1025,7 @@ def _theirs_lines(
 
 
 def _judged(
-    cut: Shape, line: Shape, pad: Shape, obstacles: Sequence[Shape], room: Room
+    cut: Shape, line: Shape, pad: Shape, obstacles: list[Shape], room: Room
 ) -> EndPad:
     """The outcome of `cut`'s end pad `pad`, at the end of `line`, among
     `obstacles`, as `end_pads` judges a pad that its candidates give and no
@@ -1281,6 +1281,41 @@ class EndPadsTest(unittest.TestCase):
             [("p", relaxed_rules.STATED_PADS), ("q", relaxed_rules.IMAGE_STATED)],
         )
 
+    def test_a_callers_reading_sees_and_keeps_each_drawings_shapes(self) -> None:
+        """A caller's own reading gets its net's shapes as drawn, each with
+        its drawing and its source, and its lines and pads come back as it
+        gave them: a reading that answers only where a child's shape is
+        among them pads the cut, its pad and line keeping their drawings and
+        sources, and a pad that the child's metal covers is covered, as the
+        old Python said (!1203's review)."""
+        cut, line = _via1("a", 0)
+        child = line.replace(scope="child", source=2)
+        pad = Shape("m1", Rect(-200, -190, 200, 190), "a", source=3, scope="p")
+        inside = Shape("m1", Rect(-100, -190, 100, 100), "a")
+
+        def reading(
+            answer: Shape,
+        ) -> Callable[[Tech, Shape, Sequence[Shape]], list[tuple[Shape, Shape]]]:
+            def read(
+                tech: Tech, at: Shape, near: Sequence[Shape]
+            ) -> list[tuple[Shape, Shape]]:
+                if not any(s.scope == "child" and s.source == 2 for s in near):
+                    return []
+                return [(line.replace(scope="X1", source=4), answer)]
+
+            return read
+
+        (found,) = relaxed_rules.end_pads(
+            GF, [cut], [cut, child], Room(GF, BOX), candidates=reading(pad)
+        )
+        assert found.pad is not None
+        self.assertEqual((found.pad, found.pad.scope, found.pad.source), (pad, "p", 3))
+        self.assertEqual((found.line.scope, found.line.source), ("X1", 4))
+        (found,) = relaxed_rules.end_pads(
+            GF, [cut], [cut, child], Room(GF, BOX), candidates=reading(inside)
+        )
+        self.assertEqual((found.pad, found.why), (None, relaxed_rules.COVERED))
+
     def test_each_cuts_end_is_judged_once(self) -> None:
         """One cut is padded, so the loop reads the cuts again; the other,
         blocked, keeps its one outcome."""
@@ -1419,76 +1454,6 @@ class EndPadsTest(unittest.TestCase):
         # the gap, and both are drawn.
         pads = relaxed_rules.end_pads(GF, [lower, upper], shapes[:-1], Room(GF, BOX))
         self.assertTrue(all(pad.pad is not None for pad in pads))
-
-    def test_a_withdrawn_pad_s_matched_groups_go_without_in_turn(self) -> None:
-        """a and b match, and b and c: a's pad stands across a notch from
-        a's metal, so a, b and then c go without, as each group's pads go
-        alike or not at all."""
-        pads = [_padded(net, x, 0) for net, x in (("a", -2000), ("b", 0), ("c", 2000))]
-        notch = Shape("m1", Rect(-1710, -190, -1400, 190), "a")
-        withdrawn = relaxed_rules._withdrawn_notches(
-            GF,
-            Room(GF, BOX),
-            pads,
-            [notch, *(p.line for p in pads)],
-            {},
-            [[{"a"}, {"b"}], [{"b"}, {"c"}]],
-        )
-        self.assertEqual(
-            [(p.cut.net, p.pad, p.why) for p in withdrawn],
-            [(net, None, relaxed_rules.UNCOVERED_NOTCH) for net in "abc"],
-        )
-
-    def test_a_withdrawn_pad_s_mirror_images_go_without_in_turn(self) -> None:
-        """Four pads, each the others' images about the cell's centre lines:
-        one stands across a notch from its net's metal, so its images go
-        without, and theirs, the diagonal one among them."""
-        pads = [_padded("n", x, y) for x in (-1000, 1000) for y in (-1000, 1000)]
-        notch = Shape("m1", Rect(400, 810, 710, 1190), "n")
-        withdrawn = relaxed_rules._withdrawn_notches(
-            GF,
-            Room(GF, BOX),
-            pads,
-            [notch, *(p.line for p in pads)],
-            {"n": "n"},
-            [],
-        )
-        self.assertEqual(
-            [(p.pad, p.why) for p in withdrawn],
-            [(None, relaxed_rules.UNCOVERED_NOTCH)] * 4,
-        )
-
-    def test_a_pad_whose_corner_meets_its_net_s_metal_goes_without(self) -> None:
-        """A pad whose corner stands 141 nm from a's metal, diagonally, under
-        m1's 230 nm space: no gap faces it, but the corner meeting is one
-        that `Layout.finish` refuses, so the pad goes without."""
-        pad = _padded("a", 0, 0)
-        corner = Shape("m1", Rect(290, 290, 700, 700), "a")
-        assert pad.pad is not None
-        self.assertNotEqual(connectivity.notches([pad.line, pad.pad, corner], GF), [])
-        withdrawn = relaxed_rules._withdrawn_notches(
-            GF, Room(GF, BOX), [pad], [corner, pad.line], {}, []
-        )
-        self.assertEqual(
-            [(p.pad, p.why) for p in withdrawn],
-            [(None, relaxed_rules.UNCOVERED_NOTCH)],
-        )
-        self.assertEqual(connectivity.notches([pad.line, corner], GF), [])
-
-
-def _padded(net: str, x: int, y: int) -> EndPad:
-    """A via1 cut at (x, y) on the end of an m1 line from the cell's
-    nearer side along x, and its pad."""
-    line = (
-        Rect(x, y - 140, x + 800, y + 140)
-        if x > 0
-        else Rect(x - 800, y - 140, x, y + 140)
-    )
-    return EndPad(
-        Shape("via1", Rect(x - 130, y - 130, x + 130, y + 130), net),
-        Shape("m1", line, net),
-        Shape("m1", Rect(x - 190, y - 190, x + 190, y + 190), net),
-    )
 
 
 def _fill(net: str, rect: Rect, layer: str = "m1") -> Shape:
@@ -2549,6 +2514,14 @@ class LandingReadsTest(unittest.TestCase):
         self.assertEqual(read(shapes), expected)
         return _core.sequence_reads() - before
 
+    def test_a_cells_list_counts_each_item_that_it_yields(self) -> None:
+        """Iterating a cell's own list counts each item, so that a copy of
+        it before a reading, as `list(cell.shapes)`, counts too (!1207's
+        re-check)."""
+        before = _core.sequence_reads()
+        self.assertEqual(len(list(self.cell.shapes)), len(self.shapes))
+        self.assertEqual(_core.sequence_reads() - before, len(self.shapes))
+
     def test_the_end_pads_at_a_capacitors_cut_read_no_shape(self) -> None:
         """gf180mcuD's end-pad guideline names no conductor at capm_via."""
         self.assertEqual(GF.end_pad_layers("capm_via"), ())
@@ -2624,6 +2597,29 @@ class LandingReadsTest(unittest.TestCase):
             [],
         )
 
+    def test_a_cells_list_is_let_go_of_before_an_error(self) -> None:
+        """A cell's own list, walked in place: a landing kept, then a shape
+        whose layer holds a lone surrogate, is the UnicodeEncodeError, and
+        the list, let go of before the landing's ref is dropped, holds its
+        shapes as they were, and can be changed again (!1203's re-check)."""
+        cut = Shape("via1", Rect(-130, -130, 130, 130), "a")
+        landing = Shape("m1", Rect(-140, -1000, 140, 190), "a")
+        odd = Shape("m1\udc80", Rect(-140, -1000, 140, 190), "a")
+        cell = Cell("walked")
+        cell.shapes.append(landing)
+        cell.shapes.append(odd)
+        for read in (
+            relaxed_rules.end_pad_candidates_at_cut,
+            relaxed_rules.Landings("end_pads", {}, False),
+        ):
+            with self.assertRaises(UnicodeEncodeError):
+                read(GF, cut, cell.shapes)
+            self.assertEqual(len(cell.shapes), 2)
+            self.assertIs(cell.shapes[0], landing)
+            self.assertIs(cell.shapes[1], odd)
+        cell.shapes.append(cut)
+        self.assertEqual(len(cell.shapes), 3)
+
 
 class WordsTest(unittest.TestCase):
     """The words that the crates `relaxed_room`, `relaxed_widths` and
@@ -2632,7 +2628,7 @@ class WordsTest(unittest.TestCase):
 
     def test_each_crates_words_are_the_modules(self) -> None:
         words = _core.relaxed_words()
-        self.assertEqual(len(words), 24)
+        self.assertEqual(len(words), 40)
         for name, text in words:
             with self.subTest(name=name):
                 self.assertEqual(getattr(relaxed_rules, name), text)
@@ -3082,23 +3078,8 @@ class ExactTypesTest(unittest.TestCase):
             ),
             (
                 TypeError,
-                "shapes must be Shapes, not Unprintable",
-                lambda: relaxed_rules._same_near(room, [odd], near),
-            ),
-            (
-                TypeError,
                 "shape must be Shapes, not Unprintable",
                 lambda: relaxed_rules._poly_blocked(room, odd, near),
-            ),
-            (
-                TypeError,
-                "shapes must be Shapes, not Unprintable",
-                lambda: relaxed_rules._on_pin(room, [odd]),
-            ),
-            (
-                TypeError,
-                "pad must be Shapes, not Unprintable",
-                lambda: relaxed_rules._pad_blocker(room, odd, near),
             ),
             (
                 TypeError,
@@ -3124,11 +3105,141 @@ class ExactTypesTest(unittest.TestCase):
         self.assertEqual(falsey.calls, 0)
         # `near` must be a `_Near`, as PyO3 reads it.
         for call in (
-            lambda: relaxed_rules._same_near(room, [pad], odd),
-            lambda: relaxed_rules._pad_blocker(room, pad, odd),
+            lambda: relaxed_rules._poly_blocked(room, pad, odd),
+            lambda: relaxed_rules._notch_fill(room, [pad], odd, joined),
         ):
             with self.assertRaises(TypeError):
                 call()
+
+    def test_the_rounds_take_exactly_what_they_state(self) -> None:
+        """`end_pads`, `enclosure_findings` and `covers` refuse a value of
+        another type, naming its type, calling nothing of it (the crate
+        `relaxed_pads`)."""
+        odd: Any = Unprintable()
+        room = Room(GF, BOX)
+        cut, line = _via2("a", 0)
+        falsey = Falsey()
+        stated = NoEndPads(("a",), (), "why")
+
+        def pads(**options: Any) -> object:
+            return relaxed_rules.end_pads(GF, [cut], [cut, line], room, **options)
+
+        def found(*args: Any) -> object:
+            given = ([cut], [cut, line], room, [], [])
+            return relaxed_rules.enclosure_findings(GF, *args, *given[len(args) :])
+
+        refused: list[tuple[str, Callable[[], object]]] = [
+            (
+                "tech must be a Tech, not Unprintable",
+                lambda: relaxed_rules.end_pads(odd, [], [], room),
+            ),
+            (
+                "cuts must be Shapes, not Unprintable",
+                lambda: relaxed_rules.end_pads(GF, [odd], [], room),
+            ),
+            (
+                "obstacles must be Shapes, not Unprintable",
+                lambda: relaxed_rules.end_pads(GF, [], [odd], room),
+            ),
+            (
+                "room must be a Room, not Unprintable",
+                lambda: relaxed_rules.end_pads(GF, [], [], odd),
+            ),
+            (
+                "net_images must be a dict of str to str, not Unprintable",
+                lambda: pads(net_images=odd),
+            ),
+            (
+                "net_images must be a dict of str to str, not Falsey",
+                lambda: pads(net_images=falsey),
+            ),
+            (
+                "matched_groups must be a list or a tuple, not Unprintable",
+                lambda: pads(matched_groups=odd),
+            ),
+            (
+                "a matched group must be a list or a tuple, not Unprintable",
+                lambda: pads(matched_groups=[odd]),
+            ),
+            (
+                "a matched member's nets must be a frozenset, a set, a list or a tuple of strs, not Unprintable",
+                lambda: pads(matched_groups=[[odd]]),
+            ),
+            (
+                "a matched net must be a str, not Unprintable",
+                lambda: pads(matched_groups=[[{odd}]]),
+            ),
+            (
+                "no_end_pads must be NoEndPads or LeastEnclosures, not Unprintable",
+                lambda: pads(no_end_pads=[odd]),
+            ),
+            (
+                "no_end_pads must be NoEndPads or LeastEnclosures, not NoNotchFill",
+                lambda: pads(no_end_pads=[NoNotchFill(("a",), (), "why")]),
+            ),
+            (
+                "no_notch_fill must be NoNotchFill, not Unprintable",
+                lambda: pads(no_notch_fill=[odd]),
+            ),
+            (
+                "a statement's vias must be a tuple of strs, not Unprintable",
+                lambda: pads(no_end_pads=[NoEndPads(("a",), (), "why", odd)]),
+            ),
+            (
+                "candidates must be a Landings or callable, not Unprintable",
+                lambda: pads(candidates=odd),
+            ),
+            ("stated_why must be a str, not Unprintable", lambda: pads(stated_why=odd)),
+            ("keep_pins must be a bool, not Falsey", lambda: pads(keep_pins=falsey)),
+            (
+                "match_pads must be a bool, not Unprintable",
+                lambda: pads(match_pads=odd),
+            ),
+            (
+                "cut_vias must be a dict of tuples of a layer and a Rect to strs, not Unprintable",
+                lambda: pads(cut_vias=odd),
+            ),
+            (
+                "cut_vias' keys must be tuples of a layer and a Rect, not Unprintable",
+                lambda: pads(cut_vias={odd: "v"}),
+            ),
+            (
+                "a landing must be a tuple of a line and a pad, not Unprintable",
+                lambda: pads(candidates=lambda tech, c, shapes: [odd]),
+            ),
+            (
+                "a landing's pad must be Shapes, not Unprintable",
+                lambda: pads(candidates=lambda tech, c, shapes: [(line, odd)]),
+            ),
+            ("cuts must be Shapes, not Unprintable", lambda: found([odd])),
+            ("finished must be Shapes, not Unprintable", lambda: found([cut], [odd])),
+            (
+                "outcomes must be EndPads, not Unprintable",
+                lambda: found([cut], [], room, [odd]),
+            ),
+            (
+                "statements must be LeastEnclosures, not NoEndPads",
+                lambda: found([cut], [], room, [], [stated]),
+            ),
+            (
+                "statement must be NoEndPads or NoNotchFill or LeastEnclosures, not Unprintable",
+                lambda: relaxed_rules.covers(odd, line, cut, None),
+            ),
+            (
+                "line must be Shapes, not Unprintable",
+                lambda: relaxed_rules.covers(stated, odd, cut, None),
+            ),
+            (
+                "cut must be Shapes, not Unprintable",
+                lambda: relaxed_rules.covers(stated, line, odd, None),
+            ),
+        ]
+        for words, call in refused:
+            with self.subTest(words=words):
+                with self.assertRaises(TypeError) as raised:
+                    call()
+                self.assertIn(words, str(raised.exception))
+        self.assertEqual(falsey.calls, 0)
 
     def test_no_truth_is_asked_of_a_value_before_its_type_is_read(self) -> None:
         """`widen_lines` defaults `net_images`, `allowed` and `separations`
@@ -3154,6 +3265,64 @@ class ExactTypesTest(unittest.TestCase):
                         widen(**{name: value})
                     self.assertEqual(str(raised.exception), f"{words} {kind}")
             self.assertEqual(falsey.calls, 0)
+
+    def test_a_list_subclass_is_refused_before_its_code_runs(self) -> None:
+        """Shapes are exactly a list or a tuple of them, or a cell's own list
+        (`Shapes`): a list's subclass is refused by its type, none of its
+        hooks run, and so is an iterator, which the signatures took before
+        !1203's review."""
+        ran: list[str] = []
+
+        class Hooked(list[Any]):
+            def __iter__(self) -> Iterator[Any]:
+                ran.append("__iter__")
+                return super().__iter__()
+
+            def __len__(self) -> int:
+                ran.append("__len__")
+                return super().__len__()
+
+        line = Shape("m1", Rect(-115, -2000, 115, 2000), "a")
+        cut = Shape("via1", Rect(-130, -130, 130, 130), "a")
+        room = Room(GF, Rect(-3000, -3000, 3000, 3000))
+        landings = relaxed_rules.Landings("enclosures", {}, False)
+        calls: list[tuple[str, Callable[[Any], object]]] = [
+            ("shapes", lambda given: relaxed_rules.least_width_lines(GF, given)),
+            (
+                "obstacles",
+                lambda given: relaxed_rules.full_width_room(GF, line, given, room),
+            ),
+            (
+                "shapes",
+                lambda given: relaxed_rules.end_pad_candidates_at_cut(GF, cut, given),
+            ),
+            (
+                "shapes",
+                lambda given: relaxed_rules.enclosure_candidates_at_cut(GF, cut, given),
+            ),
+            ("shapes", lambda given: landings(GF, cut, given)),
+            ("cuts", lambda given: relaxed_rules.end_pads(GF, given, [line], room)),
+            (
+                "cuts",
+                lambda given: relaxed_rules.enclosure_findings(
+                    GF, given, [line], room, [], []
+                ),
+            ),
+        ]
+        for what, call in calls:
+            for given, kind in (
+                (Hooked([cut, line]), "Hooked"),
+                (iter([cut, line]), "list_iterator"),
+            ):
+                with self.subTest(what=what, kind=kind):
+                    ran.clear()
+                    with self.assertRaises(TypeError) as raised:
+                        call(given)
+                    self.assertEqual(
+                        str(raised.exception),
+                        f"{what} must be a list or a tuple, not {kind}",
+                    )
+                    self.assertEqual(ran, [])
 
     def test_a_refusal_names_a_type_by_its_own_name(self) -> None:
         """The type's own name, which its metaclass doesn't answer for."""

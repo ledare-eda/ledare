@@ -4665,9 +4665,9 @@ pass left without a pad, but for one already covered, at a cut that Ledare
 generated, the only cuts that it judges, where the deck finds no marker of the
 cut's layer on the end's metal, whatever kept the pad out. So an outcome is of
 an end of the finished cell: the pass reads each padless end again in its
-finished drawing, as a pad drawn after the end was judged may cover it
-(`relaxed_rules._still_ends`), and the sign-off records a placed block's or a
-subcell's padless outcome under the cell above only where that cell's metal
+finished drawing, as a pad drawn after the end was judged may cover it (the
+crate `relaxed_pads`' `still_ends`), and the sign-off records a placed block's
+or a subcell's padless outcome under the cell above only where that cell's metal
 still reads its end, drawn by no drawing outside the one that judged it, as the
 parent's metal may cover it, or reach its far station, as a widening strip
 beside its line does (`record_end_pads`); a parent's own outcome at its via on a

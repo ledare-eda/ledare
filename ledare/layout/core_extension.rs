@@ -2273,6 +2273,7 @@ mod _core {
                         match found {
                             Some(item) => {
                                 slf.borrow_mut().at += 1;
+                                super::read_items(1);
                                 Ok(item)
                             }
                             None => {
@@ -2338,6 +2339,51 @@ mod _core {
         /// Whether `value` is a cell's `Shapes`, which reads none of it.
         pub(super) fn is_shapes(value: &Bound<'_, PyAny>) -> bool {
             value.cast::<PyShapes>().is_ok()
+        }
+
+        /// The shapes of `value`, a cell's `Shapes`, that `keep` keeps,
+        /// walked in place under a borrow of the list, each kept one a
+        /// clone of its ref: no snapshot of the list, nothing dropped and
+        /// none of Python's code called while it is borrowed. Room for a
+        /// kept one that can't be made is a MemoryError, as a list's would
+        /// be. None where `value` isn't one.
+        pub(super) fn shapes_kept(
+            value: &Bound<'_, PyAny>,
+            mut keep: impl FnMut(&PyShape) -> PyResult<bool>,
+        ) -> Option<PyResult<Vec<Py<PyShape>>>> {
+            let py = value.py();
+            let list = value.cast::<PyShapes>().ok()?;
+            // Declared before the borrow, so that the refs cloned outlive
+            // it, and are dropped, on any path, once it is let go of.
+            let mut kept: Vec<Py<PyShape>> = Vec::new();
+            let mut stopped: Option<PyErr> = None;
+            let mut no_room = false;
+            let borrowed = list.borrow();
+            for item in &borrowed.items {
+                super::read_items(1);
+                match keep(item.get()) {
+                    Ok(false) => {}
+                    Ok(true) => {
+                        if kept.try_reserve(1).is_err() {
+                            no_room = true;
+                            break;
+                        }
+                        kept.push(item.clone_ref(py));
+                    }
+                    Err(error) => {
+                        stopped = Some(error);
+                        break;
+                    }
+                }
+            }
+            drop(borrowed);
+            if no_room {
+                return Some(Err(pyo3::exceptions::PyMemoryError::new_err(())));
+            }
+            Some(match stopped {
+                Some(error) => Err(error),
+                None => Ok(kept),
+            })
         }
 
         /// The pins of `value` where it is a cell's `Pins`, as they stand,
@@ -5193,27 +5239,6 @@ mod _core {
         )
     }
 
-    /// Whether `rects`, a list or a tuple of `Rect`s that G13 would add on
-    /// `layer`, a str, stand within a MIM capacitor's space of its bottom
-    /// plate as its decks grow it (`relaxed_room::near_plate`).
-    #[pyfunction]
-    fn relaxed_near_plate(
-        py: Python<'_>,
-        room: &Bound<'_, RelaxedRoom>,
-        layer: &Bound<'_, PyAny>,
-        rects: &Bound<'_, PyAny>,
-        near: PyRef<'_, RelaxedNear>,
-    ) -> PyResult<bool> {
-        let layer = exact_text(layer, "layer")?;
-        let rects = relaxed_room_reading::rects(rects, "rects")?;
-        let room = room.get();
-        let tech = &room.tech.get().tech;
-        room.check(
-            py,
-            ::relaxed_room::near_plate(tech, &room.room, &layer, &rects, &near.near),
-        )
-    }
-
     /// The additions of `added`, a list or a tuple of `Shape`s, by their
     /// places, that break a MIM capacitor's space on the geometry that G13
     /// leaves (`relaxed_room::plate_breaks`).
@@ -5452,7 +5477,7 @@ mod _core {
 
         /// `value` exactly an instance of the class `name` of `module`, else
         /// a TypeError that names its type.
-        fn instance<'py>(
+        pub(super) fn instance<'py>(
             value: &Bound<'py, PyAny>,
             class: &'static PyOnceLock<Py<PyType>>,
             module: &str,
@@ -5471,7 +5496,7 @@ mod _core {
         }
 
         /// A tuple of strs, exactly.
-        fn strs(value: &Bound<'_, PyAny>, what: &str) -> PyResult<Vec<String>> {
+        pub(super) fn strs(value: &Bound<'_, PyAny>, what: &str) -> PyResult<Vec<String>> {
             if !value.is_exact_instance_of::<PyTuple>() {
                 return Err(PyTypeError::new_err(format!(
                     "{what} must be a tuple of strs, not {}",
@@ -5844,20 +5869,6 @@ mod _core {
                 .collect()
         }
 
-        /// A tuple of strs, exactly.
-        fn strs(value: &Bound<'_, PyAny>, what: &str) -> PyResult<Vec<String>> {
-            if !value.is_exact_instance_of::<PyTuple>() {
-                return Err(PyTypeError::new_err(format!(
-                    "{what} must be a tuple of strs, not {}",
-                    type_name(value)?
-                )));
-            }
-            value
-                .try_iter()?
-                .map(|item| exact_text(&item?, what))
-                .collect()
-        }
-
         /// `value`, a list or a tuple of `LeastWidths`: each its nets and its
         /// layers, tuples of strs, and its reason, a str.
         pub(super) fn least_widths(
@@ -5876,11 +5887,11 @@ mod _core {
                     }
                     Ok(statements::Relaxation {
                         kind: statements::Relaxed::LeastWidths,
-                        nets: strs(
+                        nets: relaxed_room_reading::strs(
                             &statement.getattr(intern!(py, "nets"))?,
                             "a statement's nets",
                         )?,
-                        layers: strs(
+                        layers: relaxed_room_reading::strs(
                             &statement.getattr(intern!(py, "layers"))?,
                             "a statement's layers",
                         )?,
@@ -5998,6 +6009,7 @@ mod _core {
     #[pyfunction]
     fn relaxed_words() -> Vec<(&'static str, &'static str)> {
         use ::relaxed_fill as fill;
+        use ::relaxed_pads as pads;
         use ::relaxed_widths as widths;
         vec![
             ("PLATE_SPACE", ::relaxed_room::PLATE_SPACE),
@@ -6024,6 +6036,22 @@ mod _core {
             ("FILL_PLATE_SPACE", fill::FILL_PLATE_SPACE),
             ("FILL_GATE", fill::FILL_GATE),
             ("FILL_APART", fill::FILL_APART),
+            ("ON_PIN", pads::ON_PIN),
+            ("IMAGE_PAD_BLOCKED", pads::IMAGE_PAD_BLOCKED),
+            ("CONTESTED_PAD", pads::CONTESTED_PAD),
+            ("NO_IMAGE_PAD", pads::NO_IMAGE_PAD),
+            ("AMBIGUOUS_IMAGE", pads::AMBIGUOUS_IMAGE),
+            ("IMAGE_STATED", pads::IMAGE_STATED),
+            ("PARTNER_FILL_STATED", pads::PARTNER_FILL_STATED),
+            ("NOTCH", pads::NOTCH),
+            ("WITH_PAD", pads::WITH_PAD),
+            ("UNCOVERED_NOTCH", pads::UNCOVERED_NOTCH),
+            ("STATED_FILL", pads::STATED_FILL),
+            ("IMAGE_FILL", pads::IMAGE_FILL),
+            ("MATCHED_FILL", pads::MATCHED_FILL),
+            ("MATCHED_PAD", pads::MATCHED_PAD),
+            ("STATED_ENCLOSURES", pads::STATED_ENCLOSURES),
+            ("OUTCOME", pads::OUTCOME),
         ]
     }
 
@@ -6122,27 +6150,6 @@ mod _core {
         )
     }
 
-    /// The shapes of `near`, by their places there, of the net of `shapes`,
-    /// a list or a tuple of `Shape`s, on their layer, within the reach of a
-    /// notch of theirs, each once, in `_shape_key`'s order
-    /// (`relaxed_fill::same_near`).
-    #[pyfunction]
-    fn relaxed_same_near(
-        py: Python<'_>,
-        room: &Bound<'_, RelaxedRoom>,
-        shapes: &Bound<'_, PyAny>,
-        near: PyRef<'_, RelaxedNear>,
-    ) -> PyResult<Vec<usize>> {
-        let shapes = relaxed_room_reading::shapes(shapes, "shapes")?;
-        let metal: Vec<::relaxed_room::Metal<'_>> = shapes.iter().map(|s| s.metal()).collect();
-        let room = room.get();
-        let tech = &room.tech.get().tech;
-        room.check(
-            py,
-            ::relaxed_fill::same_near(tech, &room.room, &metal, &near.near),
-        )
-    }
-
     /// Whether `shape`, a `Shape` of poly, stands nearer diffusion or a tap
     /// than the layout draws poly from them (`relaxed_fill::poly_blocked`).
     #[pyfunction]
@@ -6158,33 +6165,6 @@ mod _core {
         room.check(
             py,
             ::relaxed_fill::poly_blocked(tech, &room.room, shape.metal(), &near.near),
-        )
-    }
-
-    /// Whether one of `shapes`, a list or a tuple of `Shape`s, overlaps a
-    /// pin of its net on its layer (`relaxed_fill::on_pin`).
-    #[pyfunction]
-    fn relaxed_on_pin(room: &Bound<'_, RelaxedRoom>, shapes: &Bound<'_, PyAny>) -> PyResult<bool> {
-        let shapes = relaxed_room_reading::shapes(shapes, "shapes")?;
-        let metal: Vec<::relaxed_room::Metal<'_>> = shapes.iter().map(|s| s.metal()).collect();
-        Ok(::relaxed_fill::on_pin(&room.get().room, &metal))
-    }
-
-    /// What stops `pad`, a `Shape`, among `near`, "" if nothing does
-    /// (`relaxed_fill::pad_blocker`).
-    #[pyfunction]
-    fn relaxed_pad_blocker(
-        py: Python<'_>,
-        room: &Bound<'_, RelaxedRoom>,
-        pad: &Bound<'_, PyAny>,
-        near: PyRef<'_, RelaxedNear>,
-    ) -> PyResult<String> {
-        let pad = relaxed_room_reading::shape(pad, "pad")?;
-        let room = room.get();
-        let tech = &room.tech.get().tech;
-        room.check(
-            py,
-            ::relaxed_fill::pad_blocker(tech, &room.room, pad.metal(), &near.near),
         )
     }
 
@@ -6273,38 +6253,39 @@ mod _core {
                 return Ok((read, found));
             }
             let net = cut.cast::<PyShape>()?.get().net.as_ptr();
+            // Whether a shape is on a landing conductor and of the cut's
+            // net: Python's `==` of the exact strs that a `Shape` holds, as
+            // text, which the cut's, as `read` holds it, is. Its layer is
+            // read first, its net only on a landing conductor.
+            let landing = |shape: &PyShape| -> PyResult<bool> {
+                if !layers.contains(&shape.layer.bind(py).to_str()?) {
+                    return Ok(false);
+                }
+                let shape_net = shape.net.bind(py);
+                Ok(shape_net.as_ptr() == net || shape_net.to_str()? == &*read.net)
+            };
             let mut look = |item: Bound<'_, PyAny>| -> PyResult<()> {
+                read_items(1);
                 let Ok(shape) = item.cast::<PyShape>() else {
                     return Err(PyTypeError::new_err(format!(
                         "shapes must be Shapes, not {}",
                         type_name(&item)?
                     )));
                 };
-                let held_shape = shape.get();
-                // Python's `==` of the exact strs that a `Shape` holds, as
-                // text: the cut's, which `read` holds, is.
-                if !layers.contains(&held_shape.layer.bind(py).to_str()?) {
-                    return Ok(());
-                }
-                let shape_net = held_shape.net.bind(py);
-                if shape_net.as_ptr() == net || shape_net.to_str()? == &*read.net {
+                if landing(shape.get())? {
                     found.push(exact_shape(&item, "shapes")?);
                 }
                 Ok(())
             };
             if is_list {
-                for item in shapes.cast::<PyList>()?.iter() {
-                    read_items(1);
-                    look(item)?;
-                }
+                shapes.cast::<PyList>()?.iter().try_for_each(&mut look)?;
             } else if is_tuple {
-                for item in shapes.cast::<PyTuple>()?.iter() {
-                    read_items(1);
-                    look(item)?;
-                }
-            } else {
-                for item in cells::shape_items(shapes).unwrap_or_default() {
-                    look(item)?;
+                shapes.cast::<PyTuple>()?.iter().try_for_each(&mut look)?;
+            } else if let Some(kept) = cells::shapes_kept(shapes, &landing) {
+                // A cell's own list, walked in place, its landings' shapes
+                // read once it is let go of.
+                for shape in kept? {
+                    found.push(exact_shape(shape.bind(py).as_any(), "shapes")?);
                 }
             }
             Ok((read, found))
@@ -6364,6 +6345,541 @@ mod _core {
                 found.insert(key, pieces);
             }
             Ok(found)
+        }
+    }
+
+    // relaxed_rules.py's end pads' rounds, their finishing on the finished
+    // geometry and the relaxed enclosures' check (`relaxed_pads`), on the
+    // room's and the fill's bindings: each taking exactly the types that the
+    // module states, refused otherwise with a TypeError that names its type,
+    // calling nothing of it. A cut comes back by its place among those given,
+    // which the module maps to its own. The landings are a `Landings`' data,
+    // or a caller's own callable's, called back. Their readers are in
+    // `relaxed_pads_reading`.
+
+    /// The reading of the landings at a cut that the rounds call: a
+    /// `Landings`', read as data (`relaxed_pads::Landings`), or a caller's
+    /// own callable, called with the Python `Tech`, the cut as given and
+    /// its net's shapes, made `Shape`s, which gives a list or a tuple of
+    /// tuples of a line and a pad.
+    enum PadReading<'a, 'py> {
+        Landings(&'a RelaxedLandings),
+        Called {
+            call: Bound<'py, PyAny>,
+            tech: Bound<'py, PyAny>,
+            cuts: &'a [Bound<'py, PyAny>],
+        },
+    }
+
+    impl ::relaxed_pads::Candidates<PyErr> for PadReading<'_, '_> {
+        fn read(
+            &mut self,
+            tech: &::tech::Tech,
+            cut: usize,
+            at: &::relaxed_pads::Scoped,
+            shapes: &::relaxed_pads::NetShapes,
+        ) -> Result<
+            Vec<(::relaxed_pads::Scoped, ::relaxed_pads::Scoped)>,
+            ::relaxed_pads::Stop<PyErr>,
+        > {
+            use ::relaxed_pads::Stop;
+            match self {
+                PadReading::Landings(landings) => ::relaxed_pads::Landings {
+                    reading: landings.reading,
+                    drawn: &landings.drawn,
+                    directed: landings.directed,
+                }
+                .read(tech, cut, at, shapes),
+                PadReading::Called { call, tech, cuts } => {
+                    let py = call.py();
+                    let given = shapes
+                        .all()
+                        .iter()
+                        .map(|shape| relaxed_pads_reading::made(py, shape))
+                        .collect::<PyResult<Vec<_>>>()
+                        .map_err(Stop::Caller)?;
+                    let given = PyList::new(py, given).map_err(Stop::Caller)?;
+                    let found = call
+                        .call1((tech.clone(), cuts[cut].clone(), given))
+                        .map_err(Stop::Caller)?;
+                    relaxed_pads_reading::landings(&found).map_err(Stop::Caller)
+                }
+            }
+        }
+    }
+
+    /// Why the rounds stopped, as Python raised it.
+    fn pads_failed(py: Python<'_>, tech: &Tech, stop: ::relaxed_pads::Stop<PyErr>) -> PyErr {
+        use ::connectivity::Refusal;
+        use ::relaxed_pads::Stop;
+        match stop {
+            Stop::Room(failure) => relaxed_failed(py, tech, failure),
+            Stop::Notches(refusal) => match refusal {
+                Refusal::Rules(error) => tech.fail(py, error),
+                Refusal::Grown => past_64_bits(),
+                Refusal::Emptied(empty) => emptied(empty),
+                Refusal::Edge(value) => edge_past_64_bits(value),
+                Refusal::KLayout(words) => PyTypeError::new_err(words),
+                Refusal::Asked(never) => match never {},
+            },
+            Stop::Caller(error) => error,
+        }
+    }
+
+    /// The reading that `candidates` gives: a `_core.RelaxedLandings`'
+    /// data, or else a callable, called back with `given`, the Python
+    /// `Tech`, and each cut of `cuts` as given.
+    fn pad_reading<'a, 'py>(
+        candidates: &'a Bound<'py, PyAny>,
+        given: &Bound<'py, PyAny>,
+        cuts: &'a [Bound<'py, PyAny>],
+    ) -> PyResult<PadReading<'a, 'py>> {
+        if let Ok(landings) = candidates.cast::<RelaxedLandings>() {
+            return Ok(PadReading::Landings(landings.get()));
+        }
+        if !candidates.is_callable() {
+            return Err(PyTypeError::new_err(format!(
+                "candidates must be a Landings or callable, not {}",
+                type_name(candidates)?
+            )));
+        }
+        Ok(PadReading::Called {
+            call: candidates.clone(),
+            tech: given.clone(),
+            cuts,
+        })
+    }
+
+    /// The end pads that `cuts`, `Shape`s, take among `obstacles`, `Shape`s
+    /// in `_in_order`'s order, at the landings that `candidates` reads,
+    /// with their fills, and why those not drawn aren't
+    /// (`relaxed_pads::end_pads`): each outcome's cut, by its place, its
+    /// line, its pad or None, why, and its fills, `Shape`s. `given` is the
+    /// Python `Tech` that a caller's own reading takes, `tech` its rules.
+    #[pyfunction]
+    #[allow(clippy::too_many_arguments, clippy::type_complexity)]
+    fn relaxed_end_pads(
+        py: Python<'_>,
+        given: &Bound<'_, PyAny>,
+        tech: &Bound<'_, Tech>,
+        room: &Bound<'_, RelaxedRoom>,
+        cuts: &Bound<'_, PyAny>,
+        obstacles: &Bound<'_, PyAny>,
+        net_images: &Bound<'_, PyAny>,
+        matched_groups: &Bound<'_, PyAny>,
+        no_end_pads: &Bound<'_, PyAny>,
+        no_notch_fill: &Bound<'_, PyAny>,
+        candidates: &Bound<'_, PyAny>,
+        stated_why: &Bound<'_, PyAny>,
+        keep_pins: &Bound<'_, PyAny>,
+        match_pads: &Bound<'_, PyAny>,
+        cut_vias: &Bound<'_, PyAny>,
+    ) -> PyResult<
+        Vec<(
+            usize,
+            Py<PyShape>,
+            Option<Py<PyShape>>,
+            String,
+            Vec<Py<PyShape>>,
+        )>,
+    > {
+        use relaxed_pads_reading as read;
+        let values = listed(cuts, "cuts")?;
+        let cuts = values
+            .iter()
+            .map(|cut| read::scoped(cut, "cuts"))
+            .collect::<PyResult<Vec<_>>>()?;
+        let obstacles = read::scoped_all(obstacles, "obstacles")?;
+        let images = relaxed_widths_reading::images(net_images)?;
+        let matched_groups = read::matched_groups(matched_groups)?;
+        let no_end_pads = read::statements(no_end_pads, "no_end_pads", read::PADS)?;
+        let no_notch_fill = read::statements(no_notch_fill, "no_notch_fill", read::FILLS)?;
+        let stated_why = exact_text(stated_why, "stated_why")?;
+        let keep_pins = read::flag(keep_pins, "keep_pins")?;
+        let match_pads = read::flag(match_pads, "match_pads")?;
+        let cut_vias = read::cut_vias(cut_vias)?;
+        let mut reading = pad_reading(candidates, given, &values)?;
+        let options = ::relaxed_pads::Options {
+            images: &images,
+            matched_groups: &matched_groups,
+            no_end_pads: &no_end_pads,
+            no_notch_fill: &no_notch_fill,
+            stated_why: &stated_why,
+            keep_pins,
+            match_pads,
+            cut_vias: cut_vias.as_ref(),
+        };
+        let room = room.get();
+        let tech = tech.get();
+        let found = ::relaxed_pads::end_pads(
+            &tech.tech,
+            &room.tech.get().tech,
+            &room.room,
+            &cuts,
+            &obstacles,
+            &options,
+            &mut reading,
+        )
+        .map_err(|stop| pads_failed(py, tech, stop))?;
+        found
+            .into_iter()
+            .map(|outcome| {
+                Ok((
+                    outcome.cut,
+                    read::made(py, &outcome.line)?,
+                    outcome.pad.map(|pad| read::made(py, &pad)).transpose()?,
+                    outcome.why,
+                    outcome
+                        .fills
+                        .into_iter()
+                        .map(|fill| read::made(py, &::relaxed_pads::Scoped::made(fill)))
+                        .collect::<PyResult<_>>()?,
+                ))
+            })
+            .collect()
+    }
+
+    /// G13's check of the finished cell's relaxed enclosures
+    /// (`relaxed_pads::enclosure_findings`): each finding's line, a `Shape`,
+    /// the relaxed figure, the enclosure drawn, what explains it and why,
+    /// of `cuts`, `Shape`s, among `finished`, `Shape`s in `_in_order`'s
+    /// order, with `outcomes`, `EndPad`s, and `statements`,
+    /// `LeastEnclosures`.
+    #[pyfunction]
+    #[allow(clippy::too_many_arguments, clippy::type_complexity)]
+    fn relaxed_enclosure_findings(
+        py: Python<'_>,
+        given: &Bound<'_, PyAny>,
+        tech: &Bound<'_, Tech>,
+        room: &Bound<'_, RelaxedRoom>,
+        cuts: &Bound<'_, PyAny>,
+        finished: &Bound<'_, PyAny>,
+        outcomes: &Bound<'_, PyAny>,
+        statements: &Bound<'_, PyAny>,
+        candidates: &Bound<'_, PyAny>,
+    ) -> PyResult<Vec<(Py<PyShape>, i64, Py<PyInt>, &'static str, String)>> {
+        use relaxed_pads_reading as read;
+        let values = listed(cuts, "cuts")?;
+        let cuts = values
+            .iter()
+            .map(|cut| read::scoped(cut, "cuts"))
+            .collect::<PyResult<Vec<_>>>()?;
+        let finished = read::scoped_all(finished, "finished")?;
+        let outcomes = read::outcomes(outcomes)?;
+        let statements = read::statements(statements, "statements", read::ENCLOSURES)?;
+        let mut reading = pad_reading(candidates, given, &values)?;
+        let room = room.get();
+        let tech = tech.get();
+        let found = ::relaxed_pads::enclosure_findings(
+            &tech.tech,
+            &room.tech.get().tech,
+            &room.room,
+            &cuts,
+            &finished,
+            &outcomes,
+            &statements,
+            &mut reading,
+        )
+        .map_err(|unread| match unread {
+            ::relaxed_pads::Unread::Stop(stop) => pads_failed(py, tech, stop),
+            // Python's `assert relaxed is not None`.
+            ::relaxed_pads::Unread::NoFigure => PyAssertionError::new_err(()),
+        })?;
+        found
+            .into_iter()
+            .map(|finding| {
+                Ok((
+                    read::made(py, &::relaxed_pads::Scoped::made(finding.line))?,
+                    finding.target,
+                    wide_int(py, finding.drawn).unbind(),
+                    finding.statement,
+                    finding.why,
+                ))
+            })
+            .collect()
+    }
+
+    /// Whether `statement`, a `NoEndPads`, a `NoNotchFill` or a
+    /// `LeastEnclosures`, covers the end of `line`, a `Shape`, at `cut`, a
+    /// `Shape` or None, by `cut_vias`, a dict of tuples of a layer and a
+    /// `Rect` to strs or None (`relaxed_pads::covers`).
+    #[pyfunction]
+    fn relaxed_covers(
+        statement: &Bound<'_, PyAny>,
+        line: &Bound<'_, PyAny>,
+        cut: &Bound<'_, PyAny>,
+        cut_vias: &Bound<'_, PyAny>,
+    ) -> PyResult<bool> {
+        use relaxed_pads_reading as read;
+        let statement = read::statement(statement, "statement", read::COVERING)?;
+        let line = read::scoped(line, "line")?;
+        let cut = if cut.is_none() {
+            None
+        } else {
+            Some(read::scoped(cut, "cut")?)
+        };
+        let cut_vias = read::cut_vias(cut_vias)?;
+        Ok(::relaxed_pads::covers(
+            &statement,
+            &line,
+            cut.as_ref(),
+            cut_vias.as_ref(),
+        ))
+    }
+
+    /// The readers of the rounds' bindings, each of a value that the module
+    /// states exactly, a TypeError that names its type otherwise.
+    mod relaxed_pads_reading {
+        use std::collections::{HashMap, HashSet};
+
+        use pyo3::types::{PyFrozenSet, PySet};
+
+        use super::*;
+
+        static NO_END_PADS: PyOnceLock<Py<PyType>> = PyOnceLock::new();
+        static NO_NOTCH_FILL: PyOnceLock<Py<PyType>> = PyOnceLock::new();
+        static LEAST_ENCLOSURES: PyOnceLock<Py<PyType>> = PyOnceLock::new();
+        static END_PAD: PyOnceLock<Py<PyType>> = PyOnceLock::new();
+
+        /// A kind of statement that a reader takes: its class's lock, its
+        /// name in statements.py, and its kind.
+        pub(super) type Kind = (
+            &'static PyOnceLock<Py<PyType>>,
+            &'static str,
+            ::statements::Relaxed,
+        );
+
+        const NO_END_PADS_KIND: Kind =
+            (&NO_END_PADS, "NoEndPads", ::statements::Relaxed::NoEndPads);
+        const NO_NOTCH_FILL_KIND: Kind = (
+            &NO_NOTCH_FILL,
+            "NoNotchFill",
+            ::statements::Relaxed::NoNotchFill,
+        );
+        const LEAST_ENCLOSURES_KIND: Kind = (
+            &LEAST_ENCLOSURES,
+            "LeastEnclosures",
+            ::statements::Relaxed::LeastEnclosures,
+        );
+
+        /// `end_pads`' `no_end_pads`, `no_notch_fill`, `enclosure_findings`'
+        /// statements, and what `covers` takes.
+        pub(super) const PADS: &[Kind] = &[NO_END_PADS_KIND, LEAST_ENCLOSURES_KIND];
+        pub(super) const FILLS: &[Kind] = &[NO_NOTCH_FILL_KIND];
+        pub(super) const ENCLOSURES: &[Kind] = &[LEAST_ENCLOSURES_KIND];
+        pub(super) const COVERING: &[Kind] =
+            &[NO_END_PADS_KIND, NO_NOTCH_FILL_KIND, LEAST_ENCLOSURES_KIND];
+
+        /// `value`, exactly a `Shape`, with its scope and its source.
+        pub(super) fn scoped(
+            value: &Bound<'_, PyAny>,
+            what: &str,
+        ) -> PyResult<::relaxed_pads::Scoped> {
+            let shape = relaxed_room_reading::shape(value, what)?;
+            let held = value.cast::<PyShape>()?.get();
+            Ok(::relaxed_pads::Scoped {
+                shape,
+                scope: held.scope.bind(value.py()).to_str()?.to_owned(),
+                source: held.source,
+            })
+        }
+
+        /// `value`, a list or a tuple of `Shape`s, each with its scope and
+        /// its source.
+        pub(super) fn scoped_all(
+            value: &Bound<'_, PyAny>,
+            what: &str,
+        ) -> PyResult<Vec<::relaxed_pads::Scoped>> {
+            listed(value, what)?
+                .iter()
+                .map(|item| scoped(item, what))
+                .collect()
+        }
+
+        /// A `Shape` of `shape`'s fields, its drawing and its source.
+        pub(super) fn made(
+            py: Python<'_>,
+            shape: &::relaxed_pads::Scoped,
+        ) -> PyResult<Py<PyShape>> {
+            let kept = &shape.shape;
+            Py::new(
+                py,
+                PyShape {
+                    layer: PyString::new(py, &kept.layer).unbind(),
+                    rect: Py::new(py, PyRect::value(py, kept.rect)?)?,
+                    net: PyString::new(py, &kept.net).unbind(),
+                    source: shape.source,
+                    relaxed_strip: kept.relaxed_strip,
+                    scope: PyString::new(py, &shape.scope).unbind(),
+                },
+            )
+        }
+
+        /// What a caller's own reading gave: a list or a tuple of tuples of a
+        /// line and a pad, each exactly a `Shape`, with its scope and source.
+        pub(super) fn landings(
+            value: &Bound<'_, PyAny>,
+        ) -> PyResult<Vec<(::relaxed_pads::Scoped, ::relaxed_pads::Scoped)>> {
+            const WHAT: &str = "a landing must be a tuple of a line and a pad";
+            listed(value, "candidates' landings")?
+                .iter()
+                .map(|landing| {
+                    let fields = exact_tuple(landing, 2, WHAT)?;
+                    Ok((
+                        scoped(&fields[0], "a landing's line")?,
+                        scoped(&fields[1], "a landing's pad")?,
+                    ))
+                })
+                .collect()
+        }
+
+        /// `value`, a list or a tuple of matched groups, each a list or a
+        /// tuple of its members' nets, each a frozenset, a set, a list or a
+        /// tuple of strs.
+        pub(super) fn matched_groups(
+            value: &Bound<'_, PyAny>,
+        ) -> PyResult<Vec<Vec<HashSet<String>>>> {
+            listed(value, "matched_groups")?
+                .iter()
+                .map(|group| {
+                    listed(group, "a matched group")?
+                        .iter()
+                        .map(|nets| {
+                            let collection = nets.is_exact_instance_of::<PyFrozenSet>()
+                                || nets.is_exact_instance_of::<PySet>()
+                                || nets.is_exact_instance_of::<PyList>()
+                                || nets.is_exact_instance_of::<PyTuple>();
+                            if !collection {
+                                return Err(PyTypeError::new_err(format!(
+                                    "a matched member's nets must be a frozenset, a set, a list \
+                                     or a tuple of strs, not {}",
+                                    type_name(nets)?
+                                )));
+                            }
+                            nets.try_iter()?
+                                .map(|net| exact_text(&net?, "a matched net"))
+                                .collect()
+                        })
+                        .collect()
+                })
+                .collect()
+        }
+
+        /// `value`, exactly one of `kinds`' classes, as the crate reads it.
+        pub(super) fn statement(
+            value: &Bound<'_, PyAny>,
+            what: &str,
+            kinds: &[Kind],
+        ) -> PyResult<::statements::Relaxation> {
+            let py = value.py();
+            for (lock, name, kind) in kinds {
+                let class = lock.import(py, "ledare.layout.statements", name)?;
+                if !value.get_type().is(class) {
+                    continue;
+                }
+                let field = |name: &str| -> PyResult<Bound<'_, PyAny>> {
+                    value.getattr(PyString::intern(py, name))
+                };
+                return Ok(::statements::Relaxation {
+                    kind: *kind,
+                    nets: relaxed_room_reading::strs(&field("nets")?, "a statement's nets")?,
+                    layers: relaxed_room_reading::strs(&field("layers")?, "a statement's layers")?,
+                    why: exact_text(&field("why")?, "a statement's why")?,
+                    at: if *kind == ::statements::Relaxed::NoEndPads {
+                        relaxed_room_reading::strs(&field("at")?, "a statement's vias")?
+                    } else {
+                        Vec::new()
+                    },
+                });
+            }
+            let names: Vec<&str> = kinds.iter().map(|(_, name, _)| *name).collect();
+            Err(PyTypeError::new_err(format!(
+                "{what} must be {}, not {}",
+                names.join(" or "),
+                type_name(value)?
+            )))
+        }
+
+        /// `value`, a list or a tuple of `kinds`' statements.
+        pub(super) fn statements(
+            value: &Bound<'_, PyAny>,
+            what: &str,
+            kinds: &[Kind],
+        ) -> PyResult<Vec<::statements::Relaxation>> {
+            listed(value, what)?
+                .iter()
+                .map(|item| statement(item, what, kinds))
+                .collect()
+        }
+
+        /// `value`, exactly a bool.
+        pub(super) fn flag(value: &Bound<'_, PyAny>, what: &str) -> PyResult<bool> {
+            if !value.is_exact_instance_of::<PyBool>() {
+                return Err(PyTypeError::new_err(format!(
+                    "{what} must be a bool, not {}",
+                    type_name(value)?
+                )));
+            }
+            value.is_truthy()
+        }
+
+        /// `value`, None or a dict of tuples of a layer and a `Rect` to strs,
+        /// each routing via's cuts by their layer and rectangle.
+        pub(super) fn cut_vias(
+            value: &Bound<'_, PyAny>,
+        ) -> PyResult<Option<HashMap<(String, Rect), String>>> {
+            const KEYS: &str = "cut_vias' keys must be tuples of a layer and a Rect";
+            if value.is_none() {
+                return Ok(None);
+            }
+            if !value.is_exact_instance_of::<PyDict>() {
+                return Err(PyTypeError::new_err(format!(
+                    "cut_vias must be a dict of tuples of a layer and a Rect to strs, not {}",
+                    type_name(value)?
+                )));
+            }
+            let mut found = HashMap::new();
+            for (key, via) in value.cast::<PyDict>()?.iter() {
+                let fields = exact_tuple(&key, 2, KEYS)?;
+                found.insert(
+                    (
+                        exact_text(&fields[0], "a cut's layer")?,
+                        exact_rect(&fields[1], "a cut's rectangle")?,
+                    ),
+                    exact_text(&via, "a cut's via")?,
+                );
+            }
+            Ok(Some(found))
+        }
+
+        /// `value`, a list or a tuple of `EndPad`s: each outcome's cut, its
+        /// line's layer and why.
+        pub(super) fn outcomes(
+            value: &Bound<'_, PyAny>,
+        ) -> PyResult<Vec<(::relaxed_room::Kept, String, String)>> {
+            let py = value.py();
+            listed(value, "outcomes")?
+                .iter()
+                .map(|outcome| {
+                    relaxed_room_reading::instance(
+                        outcome,
+                        &END_PAD,
+                        "ledare.layout.relaxed_rules",
+                        "EndPad",
+                        "outcomes",
+                    )?;
+                    let cut = relaxed_room_reading::shape(
+                        &outcome.getattr(intern!(py, "cut"))?,
+                        "an EndPad's cut",
+                    )?;
+                    let line = relaxed_room_reading::shape(
+                        &outcome.getattr(intern!(py, "line"))?,
+                        "an EndPad's line",
+                    )?;
+                    let why = exact_text(&outcome.getattr(intern!(py, "why"))?, "an EndPad's why")?;
+                    Ok((cut, line.layer, why))
+                })
+                .collect()
         }
     }
 

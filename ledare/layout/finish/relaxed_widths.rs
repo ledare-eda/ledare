@@ -63,9 +63,10 @@ impl Drawn {
     }
 }
 
-/// The axis that a least-width line runs along.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-enum Axis {
+/// The axis that a least-width line runs along, or about which a shape is
+/// mirrored: "x" before "y", as Python's strs order them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Axis {
     X,
     Y,
 }
@@ -86,7 +87,7 @@ fn axis(rect: &Rect, width: i64) -> Option<Axis> {
 }
 
 /// `r` mirrored about the line `axis` = `center` (`_mirror`).
-fn mirror(r: &Rect, axis: Axis, center: i64) -> Result<Rect, Failure> {
+pub fn mirror(r: &Rect, axis: Axis, center: i64) -> Result<Rect, Failure> {
     let twice = 2 * i128::from(center);
     match axis {
         Axis::X => rect(
@@ -106,7 +107,7 @@ fn mirror(r: &Rect, axis: Axis, center: i64) -> Result<Rect, Failure> {
 
 /// The axes about which a cell's mirrored shapes stand: its origin's
 /// vertical, and its box's centre lines (`_mirror_axes`).
-fn mirror_axes(bbox: &Rect) -> [(Axis, i64); 3] {
+pub fn mirror_axes(bbox: &Rect) -> [(Axis, i64); 3] {
     [(Axis::X, 0), (Axis::X, bbox.cx()), (Axis::Y, bbox.cy())]
 }
 

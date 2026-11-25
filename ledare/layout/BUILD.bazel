@@ -1068,6 +1068,7 @@ pyo3_module(
         "//ledare/layout/finish:pinning_rust",
         "//ledare/layout/finish:placed_gates_rust",
         "//ledare/layout/finish:relaxed_fill_rust",
+        "//ledare/layout/finish:relaxed_pads_rust",
         "//ledare/layout/finish:relaxed_room_rust",
         "//ledare/layout/finish:relaxed_widths_rust",
         "//ledare/layout/finish:techniques_rust",

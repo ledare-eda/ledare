@@ -174,30 +174,34 @@ callable dataclass, which the crate reads as data, once, and which reads only
 the shapes of the cut's net on the layers that it names, as a cell reads its
 landings at each cut: the one exception to a binding's validating each element
 that it is given, a reading that names no landing layer at a cut reads, and so
-refuses, no shape. Then, as the model holds: `Layout`'s spacing (the
-clearances), which calls the core through the extension until it moves. The
-routing's lowering moved otherwise, once proposals/done/lowering.md's step 11
-had made it a pure function of a request message
-(proposals/done/lowering_in_rust.md): whole, as a program that reads a request
-and writes its result, which is the way that Ledare lowers; its Rust was written
-beside the Python, held to it by a comparison of every model and result over
-every request that the blocks and Ledare's tests make, and switched to once they
-agreed, in three MRs (proposals/done/lowering_in_rust.md, Decided 02): the
-helpers that it shares with Python's other callers first, the statements'
-checks, `fingers`, `cut_connections`, `margins`, `cornered` and `straight_runs`,
-each a crate of its own, which those callers call through `_core` and the
-program links; then the callers to the program; then the Python's deletion. Its
-entry is one function of a few coarse requests, with one caller, and its modules
-pass internal values (constraints, footprints) among themselves, which a
-boundary between ported and unported stages would have converted across the
-extension, each stage a change to `_core` and a run of the suite; beside the
-Python, its duplication lasted the port alone, and the comparison held the whole
-function on every request, not a sample of a shared piece's inputs. Python's
-other value types cross the extension as they are, their data is in both
-languages, and a method of theirs is in both only as "A value type's data may be
-in both languages, ..." allows; geometry's algorithms over many rectangles
-(`regions`, `union_area`, `encloses`, ...) move with the first piece that reads
-them. Python retains block APIs, gdstk's part of GDS writing (above) and
+refuses, no shape. Then the end pads' rounds, their finishing on the finished
+geometry and the relaxed enclosures' check (the crate `relaxed_pads`), which
+read a `Landings`, or one of the module's two readings, as data, and call any
+other reading back, as a test passes its own; the mirror groups, which the end
+caps share until they move, have a copy in each language until then. Then, as
+the model holds: `Layout`'s spacing (the clearances), which calls the core
+through the extension until it moves. The routing's lowering moved otherwise,
+once proposals/done/lowering.md's step 11 had made it a pure function of a
+request message (proposals/done/lowering_in_rust.md): whole, as a program that
+reads a request and writes its result, which is the way that Ledare lowers; its
+Rust was written beside the Python, held to it by a comparison of every model
+and result over every request that the blocks and Ledare's tests make, and
+switched to once they agreed, in three MRs (proposals/done/lowering_in_rust.md,
+Decided 02): the helpers that it shares with Python's other callers first, the
+statements' checks, `fingers`, `cut_connections`, `margins`, `cornered` and
+`straight_runs`, each a crate of its own, which those callers call through
+`_core` and the program links; then the callers to the program; then the
+Python's deletion. Its entry is one function of a few coarse requests, with one
+caller, and its modules pass internal values (constraints, footprints) among
+themselves, which a boundary between ported and unported stages would have
+converted across the extension, each stage a change to `_core` and a run of the
+suite; beside the Python, its duplication lasted the port alone, and the
+comparison held the whole function on every request, not a sample of a shared
+piece's inputs. Python's other value types cross the extension as they are,
+their data is in both languages, and a method of theirs is in both only as "A
+value type's data may be in both languages, ..." allows; geometry's algorithms
+over many rectangles (`regions`, `union_area`, `encloses`, ...) move with the
+first piece that reads them. Python retains block APIs, GDS writing and
 external-tool orchestration; the extension includes type stubs for its public
 types. *Rejected:* porting only the rows' placement, with the rules and geometry
 it shares written again in Rust (two implementations of shared rules, which
@@ -689,7 +693,7 @@ the other's run, a via's pad wider than its stub faces the leg above beside the
 stub, and a mirrored pair of pads, the one growing the plate past a leg's end,
 stood 1.16 µm apart, which one reading judged together. The same reading judges
 each addition as it is proposed, a filter that leaves the verification little to
-withhold (`_near_plate`): against the plate as grown by what earlier rounds
+withhold (`near_plate`): against the plate as grown by what earlier rounds
 added, by the other proposal's strips in a round's conflict check, and by the
 other pad or fill of two that a reading keeps (`CONTESTED_PAD`), with the metal
 drawn near the plate (`Room.plate_metal`), so that the conflict check, which
@@ -762,45 +766,46 @@ leaves in a notch, a gap or a corner meeting of its net's metal that
 `Layout.finish` refuses (`connectivity.notch_sites`, the rule that
 `connectivity.notches` reads) goes without, its fill with it, with every pad
 that mirroring or a matched group ties to it and theirs in turn, so that each
-mirror pair and group stays padded alike (`relaxed_rules._withdrawn_notches`):
-the rounds judge each pad among what is drawn so far, and a later reading that
-reads an end again, on the line that the pads widened, withdraws its pad where
-the new line takes none, though the pads judged beside it found the room between
-them and more of their net covered by it and took no fill. An inverter with a
-well tap between its rows on gf180mcuD drew such a pad 205 nm from the contact's
-relaxed enclosure, under m1's 230, which `finish` refused; none of the layouts
-that the golden tests draw has one. Last, an end that the pass left without a
-pad keeps its outcome only where the finished drawing still reads it, by the
-reading that judged it (`relaxed_rules._still_ends`): a later reading reads
-again only the ends that it finds, so a pad drawn after an end was judged, which
-covers it or makes its line no narrow line's end, as a via2's pad does a via3's
-end on m3 at the same place, left an outcome of an end that the finished cell
-doesn't have, which the DRC test now refuses (verification.md, "G13's check
-reads the finished cell ..."). *Rejected:* keeping a withdrawn pad drawn, which
-the later readings read (it added shapes to the cells of 15 golden files, and
-the inverter's then failed DRC); withdrawing only a pad that faces its net's
-metal across a gap (a corner can meet that metal under the space where no edges
-face, which `finish` refuses too); withdrawing a pad's own mirror images and
-matched pads but not theirs in turn (the diagonal one of four mirrored pads, or
-the third net of two groups that share one, would stay padded, unlike its
-partners); judging each end once (a pad whose line its neighbour's pad widens
-would keep the narrower pad, short of what DMF.5 reads on the wider line);
-taking a withdrawn pad out of what the later readings read (the pads of its own
-reading had read it already, and a fill that it shares with a partner would face
-the gap alone); leaving the pads out (their DMF.5 findings stay open); an
-L-shaped fill at a corner notch (more shapes, and a width that one rectangle's
-run guarantees); filling each cluster of pads at once alone (one notch in it
-that no fill closes would keep out every pad of the cluster); filling toward
-another net's metal (a short); filling between pieces that only other layers
-join (joins on the layer what the routing joins elsewhere: on the double tail it
-made another via1 one of a matched device's first vias, which failed their
-matched cuts, and the low-offset OTA's inn and inp took different resistances);
-filling over gates and leaving matched coverage to the matching check (a parent
-doesn't see its children's groups, and its fill over a child's pair failed the
-pair's same metal in a test of Ledare's); keeping each end's latest outcome
-whatever the finished drawing reads (12 outcomes of the gf180mcuD layouts' own
-passes at 2888db4ad, the inverter's one carried up into the buffer too, stood
-for ends that their finished cells pad or don't have).
+mirror pair and group stays padded alike (the crate `relaxed_pads`'
+`withdrawn_notches`): the rounds judge each pad among what is drawn so far, and
+a later reading that reads an end again, on the line that the pads widened,
+withdraws its pad where the new line takes none, though the pads judged beside
+it found the room between them and more of their net covered by it and took no
+fill. An inverter with a well tap between its rows on gf180mcuD drew such a pad
+205 nm from the contact's relaxed enclosure, under m1's 230, which `finish`
+refused; none of the layouts that the golden tests draw has one. Last, an end
+that the pass left without a pad keeps its outcome only where the finished
+drawing still reads it, by the reading that judged it (the crate `relaxed_pads`'
+`still_ends`): a later reading reads again only the ends that it finds, so a pad
+drawn after an end was judged, which covers it or makes its line no narrow
+line's end, as a via2's pad does a via3's end on m3 at the same place, left an
+outcome of an end that the finished cell doesn't have, which the DRC test now
+refuses (verification.md, "G13's check reads the finished cell ...").
+*Rejected:* keeping a withdrawn pad drawn, which the later readings read (it
+added shapes to the cells of 15 golden files, and the inverter's then failed
+DRC); withdrawing only a pad that faces its net's metal across a gap (a corner
+can meet that metal under the space where no edges face, which `finish` refuses
+too); withdrawing a pad's own mirror images and matched pads but not theirs in
+turn (the diagonal one of four mirrored pads, or the third net of two groups
+that share one, would stay padded, unlike its partners); judging each end once
+(a pad whose line its neighbour's pad widens would keep the narrower pad, short
+of what DMF.5 reads on the wider line); taking a withdrawn pad out of what the
+later readings read (the pads of its own reading had read it already, and a fill
+that it shares with a partner would face the gap alone); leaving the pads out
+(their DMF.5 findings stay open); an L-shaped fill at a corner notch (more
+shapes, and a width that one rectangle's run guarantees); filling each cluster
+of pads at once alone (one notch in it that no fill closes would keep out every
+pad of the cluster); filling toward another net's metal (a short); filling
+between pieces that only other layers join (joins on the layer what the routing
+joins elsewhere: on the double tail it made another via1 one of a matched
+device's first vias, which failed their matched cuts, and the low-offset OTA's
+inn and inp took different resistances); filling over gates and leaving matched
+coverage to the matching check (a parent doesn't see its children's groups, and
+its fill over a child's pair failed the pair's same metal in a test of
+Ledare's); keeping each end's latest outcome whatever the finished drawing reads
+(12 outcomes of the gf180mcuD layouts' own passes at 2888db4ad, the inverter's
+one carried up into the buffer too, stood for ends that their finished cells pad
+or don't have).
 
 **G13 lengthens a gate's end cap and grows a cut's metal past its least
 enclosure where the finished cell has room, as it widens lines.** GF180MCU 5.3

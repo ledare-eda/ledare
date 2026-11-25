@@ -1,0 +1,1565 @@
+//! G13's end pads at cuts: the rounds that draw them (relaxed_rules.py's
+//! `end_pads`, with `_contested_pads`, `_match_fills`, `_symmetric` and
+//! `_signature`), their finishing on the finished geometry
+//! (`_withdrawn_notches`, `_tied_pads`, `_still_ends`), the mirror groups
+//! that they share with the end caps (`mirror_groups`), and G13's check of
+//! the finished cell's relaxed enclosures (`enclosure_findings`).
+//! relaxed_rules.py calls these through ledare.layout._core
+//! (proposals/layout_in_rust.md, step 4; decisions/layout_library.md, "A
+//! finished cell draws G13's wider metal lines ...").
+//!
+//! Each answer is relaxed_rules.py's on the same shapes, its words and its
+//! order. A shape is the room's `Kept`, which compares as Python's `Shape`
+//! does, its source and scope aside; a cut and a line carry their scope
+//! (`Scoped`), which a statement reads. The landings at a cut come from the
+//! caller (`Candidates`): the crate `relaxed_fill`'s reading, or the
+//! caller's own, as a test's.
+
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::convert::Infallible;
+
+use geometry::Rect;
+use joined::Joined;
+use relaxed_fill::{
+    COVERED, Drawn, Reading, landing_layers, landings, notch_fill, notched, on_pin, pad_blocker,
+    same_near,
+};
+use relaxed_room::{
+    Failure, Kept, Metal, Near, PLATE_SPACE, Room, blocker, narrow_corner, near_plate,
+    plate_breaks, reach,
+};
+use relaxed_widths::{Axis, mirror, mirror_axes};
+use statements::{Relaxation, Relaxed};
+use tech::Tech;
+
+pub const ON_PIN: &str = "its net's pin, the metal that a parent lands on";
+pub const IMAGE_PAD_BLOCKED: &str = "its mirror image's pad has no room";
+pub const CONTESTED_PAD: &str =
+    "a neighbouring cut's pad wants the same room, and neither takes it";
+pub const NO_IMAGE_PAD: &str = "its net's mirror image has no cut padded alike";
+pub const AMBIGUOUS_IMAGE: &str = "its mirror images aren't closed under the cell's mirrors";
+pub const IMAGE_STATED: &str = "its mirror image keeps no pad by a statement";
+pub const PARTNER_FILL_STATED: &str = "the pad that its fill joins keeps no fill by a statement";
+pub const NOTCH: &str = "same-net notch spacing";
+pub const WITH_PAD: &str = " with a neighbouring pad";
+pub const UNCOVERED_NOTCH: &str = "same-net notch spacing, where a pad that a later reading \
+                                   withdrew covered the gap when this one or a pad tied to it \
+                                   was judged";
+pub const STATED_FILL: &str = "no_notch_fill";
+pub const IMAGE_FILL: &str = "its mirror image's pad isn't filled alike";
+pub const MATCHED_FILL: &str = "its matched group's pads aren't filled alike";
+pub const MATCHED_PAD: &str = "its matched group's pads aren't drawn alike";
+pub const STATED_ENCLOSURES: &str = "least_enclosures";
+pub const OUTCOME: &str = "outcome";
+const CORNER_NECK: &str = "same-net corner neck";
+const SPACING: &str = "metal or cut spacing, or abutment";
+
+/// A shape as given, with the path of the drawing that drew it, "" for
+/// the cell's own (Python's `Shape.scope`), and its source (`Shape.source`),
+/// which its equality leaves out: a caller's own reading of the landings
+/// reads them, and they come back as given.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Scoped {
+    pub shape: Kept,
+    pub scope: String,
+    pub source: i32,
+}
+
+impl Scoped {
+    /// A shape that the rounds make, a fill or a reading's own, of no
+    /// drawing and no source, as Python's `Shape(...)` made it.
+    pub fn made(shape: Kept) -> Scoped {
+        Scoped {
+            shape,
+            scope: String::new(),
+            source: 0,
+        }
+    }
+}
+
+#[cfg(test)]
+thread_local! {
+    /// The pairs that `Judge::pairs` gave on this thread, which the tests
+    /// count.
+    pub(crate) static PAIRS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    /// The lookups of a net among a matched member's (`member_holds`) on
+    /// this thread, which the tests count.
+    pub(crate) static PROBES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    /// The readings of the landings that `Landings` made on this thread,
+    /// and the shapes that it gave them, which the tests count.
+    pub(crate) static READINGS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    pub(crate) static LANDING_READS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    /// The lookups of a matched group's net's pads on a layer that
+    /// `tied_pads` made on this thread, which the tests count.
+    pub(crate) static TIES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// Whether `nets`, a matched member's, hold `net`: one lookup of a set,
+/// however many nets the member has (!1203's review).
+fn member_holds(nets: &HashSet<String>, net: &str) -> bool {
+    #[cfg(test)]
+    PROBES.with(|probes| probes.set(probes.get() + 1));
+    nets.contains(net)
+}
+
+/// One end's outcome (relaxed_rules.py's `EndPad`): the cut, by its place
+/// among those given, its line, its pad or None, why none, and the fill
+/// drawn with it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EndPad {
+    pub cut: usize,
+    pub line: Scoped,
+    pub pad: Option<Scoped>,
+    pub why: String,
+    pub fills: Vec<Kept>,
+}
+
+/// Why the rounds stopped: the room's error, the notch sites', or the
+/// caller's, its landings' reading's.
+#[derive(Debug)]
+pub enum Stop<E> {
+    Room(Failure),
+    Notches(connectivity::Refusal<Infallible>),
+    Caller(E),
+}
+
+impl<E> From<Failure> for Stop<E> {
+    fn from(failure: Failure) -> Stop<E> {
+        Stop::Room(failure)
+    }
+}
+
+impl<E> From<tech::Error> for Stop<E> {
+    fn from(error: tech::Error) -> Stop<E> {
+        Stop::Room(Failure::Tech(error))
+    }
+}
+
+/// The reading of the landings at a cut, the end pads' or the relaxed
+/// enclosures' (relaxed_rules.py's `candidates`): each line and its pad,
+/// each with its drawing and source, at the cut, the given one by its
+/// place, among the shapes of its net, each with its own.
+pub trait Candidates<E> {
+    fn read(
+        &mut self,
+        tech: &Tech,
+        cut: usize,
+        at: &Scoped,
+        shapes: &NetShapes,
+    ) -> Result<Vec<(Scoped, Scoped)>, Stop<E>>;
+}
+
+/// The shapes of one net among which the rounds read the landings at each
+/// of its cuts, in the order in which they came: all of them, as a
+/// caller's own reading takes them, and their places by conductor, by
+/// which the crate `relaxed_fill`'s reading (`Landings`) takes only those
+/// on a cut's landing conductors. A capacitor's net holds its thousands of
+/// cuts, which no cut's landings are among (!1207).
+#[derive(Debug, Default)]
+pub struct NetShapes {
+    all: Vec<Scoped>,
+    by_layer: HashMap<String, Vec<usize>>,
+}
+
+impl NetShapes {
+    fn push(&mut self, shape: Scoped) {
+        self.by_layer
+            .entry(shape.shape.layer.clone())
+            .or_default()
+            .push(self.all.len());
+        self.all.push(shape);
+    }
+
+    /// All of them, in their order.
+    pub fn all(&self) -> &[Scoped] {
+        &self.all
+    }
+
+    /// Those on `layer`, in their order.
+    pub fn on<'a>(&'a self, layer: &str) -> impl Iterator<Item = &'a Scoped> {
+        self.by_layer
+            .get(layer)
+            .into_iter()
+            .flatten()
+            .map(|&place| &self.all[place])
+    }
+}
+
+/// Each net's shapes (`NetShapes`), as the rounds draw pads and fills.
+#[derive(Default)]
+struct Nets {
+    nets: HashMap<String, NetShapes>,
+    none: NetShapes,
+}
+
+impl Nets {
+    fn of<'a>(shapes: impl IntoIterator<Item = &'a Scoped>) -> Nets {
+        let mut nets = Nets::default();
+        for shape in shapes {
+            nets.push(shape.clone());
+        }
+        nets
+    }
+
+    fn push(&mut self, shape: Scoped) {
+        self.nets
+            .entry(shape.shape.net.clone())
+            .or_default()
+            .push(shape);
+    }
+
+    fn get(&self, net: &str) -> &NetShapes {
+        self.nets.get(net).unwrap_or(&self.none)
+    }
+}
+
+/// The crate `relaxed_fill`'s reading of the landings at a cut, as data
+/// (relaxed_rules.py's `Landings`): `reading`'s, where a drawing in `drawn`
+/// draws a landing as `directed` says (`relaxed_fill::landings`), among the
+/// shapes of the cut's net on the conductors where it reads them, which it
+/// takes by their index, and none where it reads no conductor at the cut.
+/// Each line carries the path of the drawing that draws it, a pad none.
+pub struct Landings<'a> {
+    pub reading: Reading,
+    pub drawn: &'a Drawn,
+    pub directed: bool,
+}
+
+impl<E> Candidates<E> for Landings<'_> {
+    fn read(
+        &mut self,
+        tech: &Tech,
+        _cut: usize,
+        at: &Scoped,
+        shapes: &NetShapes,
+    ) -> Result<Vec<(Scoped, Scoped)>, Stop<E>> {
+        let mut layers = landing_layers(tech, self.reading, &at.shape.layer)?;
+        // Each conductor once, as the reading takes each shape once.
+        let mut seen = HashSet::new();
+        layers.retain(|layer| seen.insert(*layer));
+        let metals: Vec<Metal<'_>> = layers
+            .iter()
+            .flat_map(|layer| shapes.on(layer))
+            .map(|shape| shape.shape.metal())
+            .collect();
+        #[cfg(test)]
+        {
+            READINGS.with(|readings| readings.set(readings.get() + 1));
+            LANDING_READS.with(|reads| reads.set(reads.get() + metals.len()));
+        }
+        let found = landings(
+            tech,
+            self.reading,
+            self.drawn,
+            self.directed,
+            at.shape.metal(),
+            &metals,
+        )?;
+        let net = &at.shape.net;
+        Ok(found
+            .into_iter()
+            .map(|(layer, line, pad, scope)| {
+                let kept = |rect: Rect| Kept {
+                    layer: layer.clone(),
+                    rect,
+                    net: net.clone(),
+                    relaxed_strip: false,
+                };
+                (
+                    Scoped {
+                        shape: kept(line),
+                        scope,
+                        source: 0,
+                    },
+                    Scoped::made(kept(pad)),
+                )
+            })
+            .collect())
+    }
+}
+
+/// What the rounds read beside the cuts and the room (`end_pads`'
+/// keywords): the nets' mirror images, the matched groups, each a list of
+/// its members' nets, each a set, the statements, and the options.
+pub struct Options<'a> {
+    pub images: &'a HashMap<String, String>,
+    pub matched_groups: &'a [Vec<HashSet<String>>],
+    pub no_end_pads: &'a [Relaxation],
+    pub no_notch_fill: &'a [Relaxation],
+    pub stated_why: &'a str,
+    pub keep_pins: bool,
+    pub match_pads: bool,
+    pub cut_vias: Option<&'a HashMap<(String, Rect), String>>,
+}
+
+/// `_shape_key`'s order: layer, rectangle, net.
+fn key_of(k: &Kept) -> (&str, i64, i64, i64, i64, &str) {
+    let r = &k.rect;
+    (&k.layer, r.x0, r.y0, r.x1, r.y1, &k.net)
+}
+
+/// Whether `line`'s layer runs vertically, its height over its width.
+fn vertical(line: &Kept) -> bool {
+    let (w, h) = line.rect.spans();
+    h > w
+}
+
+/// Whether `statement` covers the end of `line` at `cut`
+/// (relaxed_rules.py's `covers`): by the line's net and layer, and, where
+/// it names vias (`NoEndPads.at`), by the via that drew the cut, which
+/// `cut_vias` gives by the cut's layer and rectangle; never at a cut that
+/// another drawing drew, nor for a line that the cell doesn't draw, by the
+/// scope that each carries.
+pub fn covers(
+    statement: &Relaxation,
+    line: &Scoped,
+    cut: Option<&Scoped>,
+    cut_vias: Option<&HashMap<(String, Rect), String>>,
+) -> bool {
+    if cut.is_some_and(|c| !c.scope.is_empty()) || !line.scope.is_empty() {
+        return false;
+    }
+    let at: &[String] = if statement.kind == Relaxed::NoEndPads {
+        &statement.at
+    } else {
+        &[]
+    };
+    let line = &line.shape;
+    (statement.nets.is_empty() || statement.nets.contains(&line.net))
+        && (statement.layers.is_empty() || statement.layers.contains(&line.layer))
+        && (at.is_empty()
+            || cut.is_some_and(|c| {
+                cut_vias
+                    .and_then(|vias| vias.get(&(c.shape.layer.clone(), c.shape.rect)))
+                    .is_some_and(|via| at.contains(via))
+            }))
+}
+
+/// Whether one of `statements` covers `line` at `cut`.
+fn stated(
+    statements: &[Relaxation],
+    line: &Scoped,
+    cut: &Scoped,
+    cut_vias: Option<&HashMap<(String, Rect), String>>,
+) -> bool {
+    statements
+        .iter()
+        .any(|s| covers(s, line, Some(cut), cut_vias))
+}
+
+/// A mirror: its axis and its centre.
+pub type Mirror = (Axis, i64);
+
+/// The mirror axes about which pads and caps take their mirror images
+/// (relaxed_rules.py's `_stated_axes`): none where the nets have none.
+pub fn stated_axes(bbox: &Rect, images: &HashMap<String, String>) -> Vec<Mirror> {
+    if images.is_empty() {
+        Vec::new()
+    } else {
+        mirror_axes(bbox).to_vec()
+    }
+}
+
+/// Candidates, by number, that mirroring joins (relaxed_rules.py's
+/// `_MirrorGroup`): the mirrors that map one onto another, in order, and
+/// whether every member's image under each of them is a member.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MirrorGroup {
+    pub numbers: Vec<usize>,
+    pub axes: Vec<Mirror>,
+    pub closed: bool,
+}
+
+/// The least member of `number`'s set, every member on its path made to
+/// point at it: the least, as each union points the greater root at the
+/// lesser, whatever path it takes.
+fn root(parent: &mut [usize], number: usize) -> usize {
+    let mut found = number;
+    while parent[found] != found {
+        found = parent[found];
+    }
+    let mut at = number;
+    while parent[at] != found {
+        let next = parent[at];
+        parent[at] = found;
+        at = next;
+    }
+    found
+}
+
+/// The candidates, by number, in the groups that mirroring joins
+/// (relaxed_rules.py's `_mirror_groups`): each with every other whose key
+/// is one of its images under a mirror (`images`, each with its mirror),
+/// and with theirs, each group in order, in the order of its first member.
+pub fn mirror_groups<K: std::hash::Hash + Eq>(
+    keys: &[K],
+    images: &[Vec<(Mirror, K)>],
+) -> Vec<MirrorGroup> {
+    let mut at: HashMap<&K, Vec<usize>> = HashMap::new();
+    for (number, key) in keys.iter().enumerate() {
+        at.entry(key).or_default().push(number);
+    }
+    let mut parent: Vec<usize> = (0..keys.len()).collect();
+    for (number, mirrors) in images.iter().enumerate() {
+        for (_, image) in mirrors {
+            for &other in at.get(image).map_or(&[][..], Vec::as_slice) {
+                if other != number {
+                    let (a, b) = (root(&mut parent, number), root(&mut parent, other));
+                    let (low, high) = if a <= b { (a, b) } else { (b, a) };
+                    parent[high] = low;
+                }
+            }
+        }
+    }
+    let mut joined: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+    for number in 0..keys.len() {
+        let r = root(&mut parent, number);
+        joined.entry(r).or_default().push(number);
+    }
+    // Each group's root is its least member, so the map's order is that of
+    // the groups' first members.
+    joined
+        .into_values()
+        .map(|numbers| {
+            let members: HashSet<usize> = numbers.iter().copied().collect();
+            let images_at = |image: &K| at.get(image).map_or(&[][..], Vec::as_slice);
+            let mut axes: BTreeSet<Mirror> = BTreeSet::new();
+            for &number in &numbers {
+                for (axis, image) in &images[number] {
+                    if images_at(image)
+                        .iter()
+                        .any(|o| *o != number && members.contains(o))
+                    {
+                        axes.insert(*axis);
+                    }
+                }
+            }
+            let closed = numbers.iter().all(|&number| {
+                images[number]
+                    .iter()
+                    .filter(|(axis, _)| axes.contains(axis))
+                    .all(|(_, image)| images_at(image).iter().any(|o| members.contains(o)))
+            });
+            MirrorGroup {
+                numbers,
+                axes: axes.into_iter().collect(),
+                closed,
+            }
+        })
+        .collect()
+}
+
+/// Whether `fills` are their own mirror image about each of the axes
+/// (relaxed_rules.py's `_symmetric`).
+fn symmetric(fills: &[Kept], axes: &[Mirror]) -> Result<bool, Failure> {
+    let rects: HashSet<(&str, Rect)> = fills.iter().map(|f| (f.layer.as_str(), f.rect)).collect();
+    for (axis, center) in axes {
+        for (layer, rect) in &rects {
+            if !rects.contains(&(*layer, mirror(rect, *axis, *center)?)) {
+                return Ok(false);
+            }
+        }
+    }
+    Ok(true)
+}
+
+/// A pad's fill as it stands about the pad, the same for every pad filled
+/// alike, whether moved or mirrored (relaxed_rules.py's `_signature`).
+type Signature = (String, i128, i128, Vec<Vec<(i128, i128)>>);
+
+fn signature(pad: &Kept, fills: &[Kept]) -> Signature {
+    let r = &pad.rect;
+    let (cx, cy) = (
+        i128::from(r.x0) + i128::from(r.x1),
+        i128::from(r.y0) + i128::from(r.y1),
+    );
+    let view = |sx: i128, sy: i128| -> Vec<Vec<(i128, i128)>> {
+        let mut found: Vec<Vec<(i128, i128)>> = fills
+            .iter()
+            .map(|f| {
+                let mut corners: Vec<(i128, i128)> = Vec::with_capacity(4);
+                for x in [f.rect.x0, f.rect.x1] {
+                    for y in [f.rect.y0, f.rect.y1] {
+                        corners
+                            .push((sx * (2 * i128::from(x) - cx), sy * (2 * i128::from(y) - cy)));
+                    }
+                }
+                corners.sort_unstable();
+                corners
+            })
+            .collect();
+        found.sort();
+        found
+    };
+    let least = [(1, 1), (-1, 1), (1, -1), (-1, -1)]
+        .into_iter()
+        .map(|(sx, sy)| view(sx, sy))
+        .min()
+        .expect("four views");
+    let (w, h) = r.spans();
+    (pad.layer.clone(), w, h, least)
+}
+
+/// One pad, or a group of mirrored pads, with room among what is drawn so
+/// far (relaxed_rules.py's `_Proposal`): each member's cut, by its place,
+/// the cut, its line, its pad and why it isn't drawn ("" or `COVERED`), the
+/// fill that closes its notches, the mirrors that map the group, the
+/// cluster that its fill joins it to, and its members that go without by a
+/// partner's statement alone.
+struct Proposal {
+    members: Vec<(usize, Scoped, Scoped, Scoped, String)>,
+    fills: Vec<Kept>,
+    axes: Vec<Mirror>,
+    cluster: Option<usize>,
+    partnered: BTreeSet<usize>,
+}
+
+impl Proposal {
+    /// The pads that it draws, as given.
+    fn pads(&self) -> Vec<Scoped> {
+        self.members
+            .iter()
+            .filter(|(.., why)| why.is_empty())
+            .map(|(_, _, _, pad, _)| pad.clone())
+            .collect()
+    }
+
+    /// The pads that it draws, as the room reads them.
+    fn drawn(&self) -> Vec<Kept> {
+        self.pads().into_iter().map(|pad| pad.shape).collect()
+    }
+}
+
+/// An index of `shapes` alone, as relaxed_rules.py's `_Near(shapes)`.
+fn index_of<'k>(shapes: impl IntoIterator<Item = &'k Kept>) -> Near {
+    let mut near = Near::new();
+    for shape in shapes {
+        near.add(shape.clone());
+    }
+    near
+}
+
+/// The conductors' pieces of `shapes`, as relaxed_rules.py's `_Joined`.
+fn joined_of<'k>(tech: &Tech, shapes: impl IntoIterator<Item = &'k Kept>) -> Joined {
+    let mut joined = Joined::default();
+    for shape in shapes {
+        add_joined(tech, &mut joined, shape);
+    }
+    joined
+}
+
+fn add_joined(tech: &Tech, joined: &mut Joined, shape: &Kept) {
+    joined.add(
+        joined::Shape {
+            layer: shape.layer.clone(),
+            rect: shape.rect,
+            net: shape.net.clone(),
+            relaxed_strip: shape.relaxed_strip,
+        },
+        tech.is_conductor(&shape.layer),
+    );
+}
+
+/// What judges the rounds' pads: the room, its rules, the index of what is
+/// drawn and its pieces.
+struct Judge<'a> {
+    room_tech: &'a Tech,
+    room: &'a Room,
+}
+
+impl Judge<'_> {
+    /// Whether `a` and `b`, of one net, leave a notch between them, with
+    /// the net's metal near them in `near` and in `drawn` covering it
+    /// (`_contested_pads`' `notched`).
+    fn notched(
+        &self,
+        a: &Kept,
+        b: &Kept,
+        near: &Near,
+        drawn: Option<&Near>,
+    ) -> Result<bool, Failure> {
+        if a.net != b.net {
+            return Ok(false);
+        }
+        let mut covering: Vec<Rect> = Vec::new();
+        for index in std::iter::once(near).chain(drawn) {
+            for i in same_near(self.room_tech, self.room, &[a.metal(), b.metal()], index)? {
+                covering.push(index.shapes()[i].rect);
+            }
+        }
+        covering.push(a.rect);
+        covering.push(b.rect);
+        notched(self.room_tech, self.room, a.metal(), b.metal(), &covering)
+    }
+
+    /// Each two shapes of different groups that may stand within a space of
+    /// each other, once, with their groups' numbers, each given to `visit`
+    /// as it is found, in the index's order, as Python's generator gave
+    /// them, none kept (`_contested_pads`' `pairs`).
+    fn pairs(
+        &self,
+        groups: &[Vec<Kept>],
+        mut visit: impl FnMut(usize, usize, &Kept, &Kept) -> Result<(), Failure>,
+    ) -> Result<(), Failure> {
+        let mut index = Near::new();
+        let mut owners: Vec<usize> = Vec::new();
+        for (number, group) in groups.iter().enumerate() {
+            for shape in group {
+                index.add(shape.clone());
+                owners.push(number);
+            }
+        }
+        for (i, shape) in index.shapes().iter().enumerate() {
+            let space = self.room_tech.space(&shape.layer, None)?;
+            let distance = reach(self.room_tech, self.room, &shape.layer, space.into())?;
+            for j in index.indices(&[shape.layer.as_str()], &shape.rect, distance) {
+                if j > i && owners[j] != owners[i] {
+                    #[cfg(test)]
+                    PAIRS.with(|pairs| pairs.set(pairs.get() + 1));
+                    visit(owners[i], owners[j], shape, &index.shapes()[j])?;
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+/// The proposals, by number, that go without, each with why, and the fill
+/// of each of the rest, which this sets (relaxed_rules.py's
+/// `_contested_pads`).
+fn contested_pads(
+    judge: &Judge<'_>,
+    proposals: &mut [Proposal],
+    near: &Near,
+    joined: &mut Joined,
+    fill_stated: &dyn Fn(&Scoped, &Scoped) -> bool,
+) -> Result<BTreeMap<usize, String>, Failure> {
+    let (tech, room) = (judge.room_tech, judge.room);
+    let mut contested: BTreeMap<usize, String> = BTreeMap::new();
+    let groups: Vec<Vec<Kept>> = proposals
+        .iter()
+        .map(|p| {
+            p.drawn()
+                .into_iter()
+                .chain(p.fills.iter().cloned())
+                .collect()
+        })
+        .collect();
+    let mut linked: BTreeSet<(usize, usize)> = BTreeSet::new();
+    judge.pairs(&groups, |one, other, a, b| {
+        if judge.notched(a, b, near, None)? {
+            linked.insert((one.min(other), one.max(other)));
+        }
+        Ok(())
+    })?;
+    for &(one, other) in &linked {
+        let pads: Vec<Kept> = proposals[one]
+            .drawn()
+            .into_iter()
+            .chain(proposals[other].drawn())
+            .collect();
+        let (_, why) = notch_fill(tech, room, &pads, near, joined)?;
+        if !why.is_empty() {
+            for number in [one, other] {
+                contested
+                    .entry(number)
+                    .or_insert_with(|| format!("{NOTCH}{WITH_PAD}{why}"));
+            }
+        }
+    }
+    let mut parent: Vec<usize> = (0..proposals.len()).collect();
+    for &(one, other) in &linked {
+        if !contested.contains_key(&one) && !contested.contains_key(&other) {
+            let (a, b) = (root(&mut parent, one), root(&mut parent, other));
+            let (low, high) = if a <= b { (a, b) } else { (b, a) };
+            parent[high] = low;
+        }
+    }
+    // The clusters, by their roots, the least member of each, in the order
+    // of their first members, as Python's dict of them was.
+    let mut clusters: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+    for (number, proposal) in proposals.iter_mut().enumerate() {
+        if !contested.contains_key(&number) {
+            let r = root(&mut parent, number);
+            clusters.entry(r).or_default().push(number);
+            proposal.cluster = Some(r);
+        }
+    }
+    for members in clusters.values() {
+        if members.len() == 1 {
+            continue;
+        }
+        let pads: Vec<Kept> = members
+            .iter()
+            .flat_map(|&number| proposals[number].drawn())
+            .collect();
+        let (fills, why) = notch_fill(tech, room, &pads, near, joined)?;
+        let mut why = if why.is_empty() {
+            why
+        } else {
+            format!("{NOTCH}{WITH_PAD}{why}")
+        };
+        let kept = members.iter().any(|&number| {
+            proposals[number]
+                .members
+                .iter()
+                .any(|(_, cut, line, _, _)| fill_stated(line, cut))
+        });
+        if why.is_empty() && !fills.is_empty() && kept {
+            for &number in members {
+                contested.insert(number, STATED_FILL.into());
+                let partnered = proposals[number]
+                    .members
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, (_, cut, line, _, _))| {
+                        (!cut.scope.is_empty() || !line.scope.is_empty()) && !fill_stated(line, cut)
+                    })
+                    .map(|(i, _)| i)
+                    .collect();
+                proposals[number].partnered = partnered;
+            }
+            continue;
+        }
+        if why.is_empty() && !fills.is_empty() {
+            for &number in members {
+                if !symmetric(&fills, &proposals[number].axes)? {
+                    why = IMAGE_FILL.into();
+                    break;
+                }
+            }
+        }
+        for &number in members {
+            if why.is_empty() {
+                proposals[number].fills = fills.clone();
+            } else {
+                contested.insert(number, why.clone());
+            }
+        }
+    }
+    let owners: Vec<&Vec<usize>> = clusters
+        .values()
+        .filter(|m| !m.iter().any(|n| contested.contains_key(n)))
+        .collect();
+    let groups: Vec<Vec<Kept>> = owners
+        .iter()
+        .map(|members| {
+            members
+                .iter()
+                .flat_map(|&number| proposals[number].drawn())
+                .chain(proposals[members[0]].fills.iter().cloned())
+                .collect()
+        })
+        .collect();
+    let together = index_of(groups.iter().flatten());
+    judge.pairs(&groups, |one, other, a, b| {
+        let alone = index_of([b]);
+        let mut clash = if a.net != b.net {
+            let space = tech.space(&a.layer, None)?;
+            let why = blocker(
+                tech,
+                room,
+                a.metal(),
+                &[a.rect],
+                &alone,
+                space.into(),
+                false,
+            )?;
+            !why.is_empty() && why != PLATE_SPACE
+        } else {
+            narrow_corner(&a.rect, &b.rect) || judge.notched(a, b, near, Some(&together))?
+        };
+        // Each keeps the plate's space alone; together, the one may grow the
+        // plate within the other's.
+        clash = clash || near_plate(tech, room, &a.layer, &[a.rect], &alone)?;
+        if clash {
+            for &number in owners[one].iter().chain(owners[other].iter()) {
+                contested
+                    .entry(number)
+                    .or_insert_with(|| CONTESTED_PAD.into());
+            }
+        }
+        Ok(())
+    })?;
+    Ok(contested)
+}
+
+/// Withholds, in `contested`, the filled proposals on a matched group's
+/// nets, and where `bare` the unfilled ones too, unless every member with
+/// nets of its own takes them alike (relaxed_rules.py's `_match_fills`).
+fn match_fills(
+    proposals: &[Proposal],
+    contested: &mut BTreeMap<usize, String>,
+    matched_groups: &[Vec<HashSet<String>>],
+    bare: bool,
+) {
+    loop {
+        let mut withheld: BTreeSet<usize> = BTreeSet::new();
+        for group in matched_groups {
+            let mut filled: Vec<usize> = Vec::new();
+            let mut views: Vec<HashMap<Signature, usize>> = Vec::new();
+            for nets in group {
+                if nets.is_empty() {
+                    continue;
+                }
+                let mut view: HashMap<Signature, usize> = HashMap::new();
+                for (number, proposal) in proposals.iter().enumerate() {
+                    if (proposal.fills.is_empty() && !bare) || contested.contains_key(&number) {
+                        continue;
+                    }
+                    for pad in proposal.drawn() {
+                        if member_holds(nets, &pad.net) {
+                            *view.entry(signature(&pad, &proposal.fills)).or_default() += 1;
+                            filled.push(number);
+                        }
+                    }
+                }
+                views.push(view);
+            }
+            if views.iter().skip(1).any(|view| *view != views[0]) {
+                withheld.extend(filled);
+            }
+        }
+        let clusters: HashSet<usize> = withheld
+            .iter()
+            .filter_map(|&number| proposals[number].cluster)
+            .collect();
+        for (number, proposal) in proposals.iter().enumerate() {
+            if proposal.cluster.is_some_and(|c| clusters.contains(&c))
+                && !contested.contains_key(&number)
+            {
+                withheld.insert(number);
+            }
+        }
+        if withheld.is_empty() {
+            return;
+        }
+        for number in withheld {
+            contested.entry(number).or_insert_with(|| {
+                if proposals[number].fills.is_empty() {
+                    MATCHED_PAD.into()
+                } else {
+                    MATCHED_FILL.into()
+                }
+            });
+        }
+    }
+}
+
+/// The key of an end's outcome: its cut, its line's layer, and whether the
+/// line runs along y.
+type EndKey = (Kept, String, bool);
+
+/// A found landing: the cut, by its place, the cut, its line and its pad.
+type Found = (usize, Scoped, Scoped, Scoped);
+
+/// Each end's latest outcome by its key, with the order in which the key
+/// was first decided, which Python's dict kept as a key's value was
+/// replaced: the outcomes come in a canonical order, two keys that tie in
+/// it, as two cuts of one rectangle but for `relaxed_strip` do, in that
+/// order (!1203's review).
+#[derive(Default)]
+struct Decided {
+    outcomes: HashMap<EndKey, (usize, EndPad)>,
+}
+
+impl Decided {
+    fn insert(&mut self, key: EndKey, outcome: EndPad) {
+        let next = self.outcomes.len();
+        match self.outcomes.get_mut(&key) {
+            Some(entry) => entry.1 = outcome,
+            None => {
+                self.outcomes.insert(key, (next, outcome));
+            }
+        }
+    }
+
+    fn get(&self, key: &EndKey) -> Option<&EndPad> {
+        self.outcomes.get(key).map(|(_, outcome)| outcome)
+    }
+
+    /// The outcomes by their cuts in `_shape_key`'s order, then their
+    /// lines' layers and directions, then the order of deciding.
+    fn into_sorted(self) -> Vec<EndPad> {
+        let mut found: Vec<(EndKey, (usize, EndPad))> = self.outcomes.into_iter().collect();
+        found.sort_by(|(a, (i, _)), (b, (j, _))| {
+            key_of(&a.0)
+                .cmp(&key_of(&b.0))
+                .then_with(|| a.1.cmp(&b.1))
+                .then_with(|| a.2.cmp(&b.2))
+                .then_with(|| i.cmp(j))
+        });
+        found.into_iter().map(|(_, (_, outcome))| outcome).collect()
+    }
+}
+
+/// The key by which mirroring finds a landing's image: the cut's net, the
+/// cut's and the line's layers, and the cut's and the pad's rectangles.
+type LandingKey = (String, String, String, Rect, Rect);
+
+/// The end pads that `cuts` take among `obstacles`, in `_in_order`'s
+/// order, at the landings that `candidates` reads, with the fill that
+/// closes their notches, and why those not drawn aren't (relaxed_rules.py's
+/// `end_pads`): the latest outcome of each cut's end on a conductor, along
+/// or across x, in a canonical order. `tech` reads the cuts' landings, the
+/// pads' pieces and the notch sites, and the room its own rules.
+#[allow(clippy::too_many_arguments)]
+pub fn end_pads<E>(
+    tech: &Tech,
+    room_tech: &Tech,
+    room: &Room,
+    cuts: &[Scoped],
+    obstacles: &[Scoped],
+    options: &Options<'_>,
+    candidates: &mut dyn Candidates<E>,
+) -> Result<Vec<EndPad>, Stop<E>> {
+    let images = options.images;
+    let judge = Judge { room_tech, room };
+    let mut near = index_of(obstacles.iter().map(|o| &o.shape));
+    let mut joined = joined_of(tech, obstacles.iter().map(|o| &o.shape));
+    let mut by_net = Nets::of(obstacles);
+    let mut ordered: Vec<usize> = (0..cuts.len()).collect();
+    ordered.sort_by(|&a, &b| key_of(&cuts[a].shape).cmp(&key_of(&cuts[b].shape)));
+    let mut decided = Decided::default();
+    let key = |cut: &Scoped, line: &Scoped| -> EndKey {
+        (
+            cut.shape.clone(),
+            line.shape.layer.clone(),
+            vertical(&line.shape),
+        )
+    };
+    let axes = stated_axes(&room.bbox, images);
+    let image_of = |net: &str| -> String { images.get(net).cloned().unwrap_or_else(|| net.into()) };
+    let pad_of = |cut: usize, line: &Scoped, why: &str| EndPad {
+        cut,
+        line: line.clone(),
+        pad: None,
+        why: why.into(),
+        fills: Vec::new(),
+    };
+    let fill_stated =
+        |line: &Scoped, cut: &Scoped| stated(options.no_notch_fill, line, cut, options.cut_vias);
+    for _ in 0..4 {
+        let mut found: Vec<Found> = Vec::new();
+        for &number in &ordered {
+            let cut = &cuts[number];
+            let shapes = by_net.get(&cut.shape.net);
+            for (line, pad) in candidates.read(tech, number, cut, shapes)? {
+                let fresh = match decided.get(&key(cut, &line)) {
+                    None => true,
+                    Some(outcome) => outcome.line.shape != line.shape,
+                };
+                if fresh {
+                    found.push((number, cut.clone(), line, pad));
+                }
+            }
+        }
+        let keys: Vec<LandingKey> = found
+            .iter()
+            .map(|(_, cut, line, pad)| {
+                (
+                    cut.shape.net.clone(),
+                    cut.shape.layer.clone(),
+                    line.shape.layer.clone(),
+                    cut.shape.rect,
+                    pad.shape.rect,
+                )
+            })
+            .collect();
+        let mut mirrored: Vec<Vec<(Mirror, LandingKey)>> = Vec::new();
+        for (_, cut, line, pad) in &found {
+            let mut each = Vec::new();
+            for &(axis, center) in &axes {
+                each.push((
+                    (axis, center),
+                    (
+                        image_of(&cut.shape.net),
+                        cut.shape.layer.clone(),
+                        line.shape.layer.clone(),
+                        mirror(&cut.shape.rect, axis, center)?,
+                        mirror(&pad.shape.rect, axis, center)?,
+                    ),
+                ));
+            }
+            mirrored.push(each);
+        }
+        let mut proposals: Vec<Proposal> = Vec::new();
+        for mirror_group in mirror_groups(&keys, &mirrored) {
+            let group: Vec<&Found> = mirror_group.numbers.iter().map(|&n| &found[n]).collect();
+            let (_, cut, line, _) = group[0];
+            if !mirror_group.closed {
+                for (n, c, l, _) in &group {
+                    decided.insert(key(c, l), pad_of(*n, l, AMBIGUOUS_IMAGE));
+                }
+                continue;
+            }
+            if group.len() == 1 && image_of(&cut.shape.net) != cut.shape.net {
+                decided.insert(key(cut, line), pad_of(group[0].0, line, NO_IMAGE_PAD));
+                continue;
+            }
+            let covered: Vec<bool> = group
+                .iter()
+                .map(|(_, c, l, _)| stated(options.no_end_pads, l, c, options.cut_vias))
+                .collect();
+            if covered.iter().any(|&c| c) {
+                // A member that a statement covers is its; a foreign one, a
+                // subcell's, that only its mirror image's statement keeps
+                // unpadded is kept by the mirror alone (`IMAGE_STATED`).
+                for ((n, c, l, _), own) in group.iter().zip(&covered) {
+                    let blocked = *own || (c.scope.is_empty() && l.scope.is_empty());
+                    let why = if blocked {
+                        options.stated_why
+                    } else {
+                        IMAGE_STATED
+                    };
+                    decided.insert(key(c, l), pad_of(*n, l, why));
+                }
+                continue;
+            }
+            // A pad that the metal there already covers needs no drawing, and
+            // leaves its mirror image's to its own room.
+            let mut whys: Vec<String> = Vec::new();
+            for (_, _, _, p) in &group {
+                whys.push(pad_blocker(room_tech, room, p.shape.metal(), &near)?);
+            }
+            let blocked = |whys: &[String]| whys.iter().any(|w| !w.is_empty() && w != COVERED);
+            if !blocked(&whys) {
+                // The group's pads keep their room from each other too.
+                for i in 0..group.len() {
+                    for j in 0..group.len() {
+                        if i == j || !whys[i].is_empty() {
+                            continue;
+                        }
+                        let (p, other) = (&group[i].3.shape, &group[j].3.shape);
+                        if p.net == other.net && narrow_corner(&p.rect, &other.rect) {
+                            whys[i] = CORNER_NECK.into();
+                            continue;
+                        }
+                        let space = tech.space(&p.layer, None)?;
+                        let alone = index_of([other]);
+                        let why = blocker(
+                            room_tech,
+                            room,
+                            p.metal(),
+                            &[p.rect],
+                            &alone,
+                            space.into(),
+                            false,
+                        )?;
+                        if !why.is_empty() && why != PLATE_SPACE {
+                            whys[i] = SPACING.into();
+                        }
+                    }
+                }
+            }
+            if blocked(&whys) {
+                for ((n, c, l, _), why) in group.iter().zip(&whys) {
+                    let why = if why.is_empty() {
+                        IMAGE_PAD_BLOCKED
+                    } else {
+                        why.as_str()
+                    };
+                    decided.insert(key(c, l), pad_of(*n, l, why));
+                }
+                continue;
+            }
+            let mut proposal = Proposal {
+                members: group
+                    .iter()
+                    .zip(&whys)
+                    .map(|((n, c, l, p), why)| (*n, c.clone(), l.clone(), p.clone(), why.clone()))
+                    .collect(),
+                fills: Vec::new(),
+                axes: mirror_group.axes.clone(),
+                cluster: None,
+                partnered: BTreeSet::new(),
+            };
+            let drawn = proposal.drawn();
+            let (fills, why) = notch_fill(room_tech, room, &drawn, &near, &mut joined)?;
+            let mut why = if why.is_empty() {
+                why
+            } else {
+                format!("{NOTCH}{why}")
+            };
+            if why.is_empty() && options.keep_pins {
+                let metals: Vec<Metal<'_>> = drawn.iter().chain(&fills).map(Kept::metal).collect();
+                if on_pin(room, &metals) {
+                    why = ON_PIN.into();
+                }
+            }
+            if why.is_empty() && !fills.is_empty() {
+                let kept: Vec<bool> = group.iter().map(|(_, c, l, _)| fill_stated(l, c)).collect();
+                if kept.iter().any(|&k| k) {
+                    // A member that the statement covers is its; a foreign one
+                    // that only its image's statement keeps unfilled is kept
+                    // by its partner (`PARTNER_FILL_STATED`).
+                    for ((n, c, l, _), own) in group.iter().zip(&kept) {
+                        let held = *own || (c.scope.is_empty() && l.scope.is_empty());
+                        let why = if held {
+                            STATED_FILL
+                        } else {
+                            PARTNER_FILL_STATED
+                        };
+                        decided.insert(key(c, l), pad_of(*n, l, why));
+                    }
+                    continue;
+                }
+                if !symmetric(&fills, &proposal.axes)? {
+                    why = IMAGE_FILL.into();
+                }
+            }
+            if why.is_empty() {
+                for p in &drawn {
+                    if near_plate(room_tech, room, &p.layer, &[p.rect], &near)? {
+                        why = PLATE_SPACE.into();
+                        break;
+                    }
+                }
+            }
+            if !why.is_empty() {
+                for (n, c, l, _) in &group {
+                    decided.insert(key(c, l), pad_of(*n, l, &why));
+                }
+                continue;
+            }
+            proposal.fills = fills;
+            proposals.push(proposal);
+        }
+        let mut contested =
+            contested_pads(&judge, &mut proposals, &near, &mut joined, &fill_stated)?;
+        if options.keep_pins {
+            // A cluster's fill too keeps off its net's pins.
+            for (number, proposal) in proposals.iter().enumerate() {
+                let metals: Vec<Metal<'_>> = proposal.fills.iter().map(Kept::metal).collect();
+                if !contested.contains_key(&number) && on_pin(room, &metals) {
+                    contested.insert(number, ON_PIN.into());
+                }
+            }
+        }
+        match_fills(
+            &proposals,
+            &mut contested,
+            options.matched_groups,
+            options.match_pads,
+        );
+        let mut added = false;
+        // A cluster's fill is on each of its proposals, and drawn once.
+        let mut filled: HashSet<Kept> = HashSet::new();
+        for (number, proposal) in proposals.iter().enumerate() {
+            let left = contested.get(&number);
+            for (i, (n, c, l, p, why)) in proposal.members.iter().enumerate() {
+                let outcome = match left {
+                    Some(left) => {
+                        let left = if left == STATED_FILL && proposal.partnered.contains(&i) {
+                            PARTNER_FILL_STATED
+                        } else {
+                            left.as_str()
+                        };
+                        pad_of(*n, l, left)
+                    }
+                    None if !why.is_empty() => pad_of(*n, l, why),
+                    None => EndPad {
+                        cut: *n,
+                        line: l.clone(),
+                        pad: Some(p.clone()),
+                        why: String::new(),
+                        fills: proposal.fills.clone(),
+                    },
+                };
+                decided.insert(key(c, l), outcome);
+            }
+            if left.is_none() {
+                let fresh: Vec<Kept> = proposal
+                    .fills
+                    .iter()
+                    .filter(|f| !filled.contains(*f))
+                    .cloned()
+                    .collect();
+                filled.extend(fresh.iter().cloned());
+                for shape in proposal
+                    .pads()
+                    .into_iter()
+                    .chain(fresh.into_iter().map(Scoped::made))
+                {
+                    add_joined(tech, &mut joined, &shape.shape);
+                    near.add(shape.shape.clone());
+                    by_net.push(shape);
+                    added = true;
+                }
+            }
+        }
+        if !added {
+            break;
+        }
+    }
+    let outcomes = decided.into_sorted();
+    let outcomes = withdrawn_notches(
+        tech,
+        room_tech,
+        room,
+        outcomes,
+        cuts,
+        obstacles,
+        images,
+        options.matched_groups,
+    )?;
+    still_ends(tech, &outcomes, cuts, obstacles, candidates)
+}
+
+/// `outcomes` without each that left its end without a pad, but for one
+/// already covered, whose end the finished drawing no longer reads at its
+/// cut, on its conductor along or across x, by `candidates`
+/// (relaxed_rules.py's `_still_ends`).
+fn still_ends<E>(
+    tech: &Tech,
+    outcomes: &[EndPad],
+    cuts: &[Scoped],
+    obstacles: &[Scoped],
+    candidates: &mut dyn Candidates<E>,
+) -> Result<Vec<EndPad>, Stop<E>> {
+    let mut by_net = Nets::of(obstacles);
+    let mut drawn: HashSet<Kept> = HashSet::new();
+    for outcome in outcomes {
+        let fills = outcome.fills.iter().cloned().map(Scoped::made);
+        for shape in outcome.pad.iter().cloned().chain(fills) {
+            if drawn.insert(shape.shape.clone()) {
+                by_net.push(shape);
+            }
+        }
+    }
+    let mut ends: HashMap<Kept, HashSet<(String, bool)>> = HashMap::new();
+    let mut kept = Vec::new();
+    for outcome in outcomes {
+        if outcome.pad.is_none() && outcome.why != COVERED {
+            let cut = &cuts[outcome.cut];
+            if !ends.contains_key(&cut.shape) {
+                let shapes = by_net.get(&cut.shape.net);
+                let read = candidates
+                    .read(tech, outcome.cut, cut, shapes)?
+                    .into_iter()
+                    .map(|(line, _)| (line.shape.layer.clone(), vertical(&line.shape)))
+                    .collect();
+                ends.insert(cut.shape.clone(), read);
+            }
+            let line = &outcome.line.shape;
+            if !ends[&cut.shape].contains(&(line.layer.clone(), vertical(line))) {
+                continue;
+            }
+        }
+        kept.push(outcome.clone());
+    }
+    Ok(kept)
+}
+
+/// `outcomes` without each pad, its fills with it, that the finished
+/// drawing leaves in a notch, a gap or a corner meeting of its net's metal
+/// that `Layout.finish` refuses, with the pads tied to it, again until none
+/// does; then, where no notch is left, those that stand within a MIM
+/// capacitor's space of its bottom plate as its decks grow it, or grow it
+/// within the space of other metal (relaxed_rules.py's
+/// `_withdrawn_notches`).
+#[allow(clippy::too_many_arguments)]
+fn withdrawn_notches<E>(
+    tech: &Tech,
+    room_tech: &Tech,
+    room: &Room,
+    outcomes: Vec<EndPad>,
+    cuts: &[Scoped],
+    obstacles: &[Scoped],
+    images: &HashMap<String, String>,
+    matched_groups: &[Vec<HashSet<String>>],
+) -> Result<Vec<EndPad>, Stop<E>> {
+    let mut result = outcomes;
+    let axes = stated_axes(&room.bbox, images);
+    // Each round withdraws a pad, or ends.
+    for _ in 0..=result.len() {
+        // The pads and fills, each once, in the order met, with the
+        // outcomes that drew them.
+        let mut order: Vec<Kept> = Vec::new();
+        let mut owners: HashMap<Kept, Vec<usize>> = HashMap::new();
+        for (i, outcome) in result.iter().enumerate() {
+            if let Some(pad) = &outcome.pad {
+                for shape in std::iter::once(&pad.shape).chain(&outcome.fills) {
+                    let entry = owners.entry(shape.clone()).or_default();
+                    if entry.is_empty() {
+                        order.push(shape.clone());
+                    }
+                    entry.push(i);
+                }
+            }
+        }
+        let mut on_net: HashMap<(String, String), Vec<usize>> = HashMap::new();
+        for (k, shape) in order.iter().enumerate() {
+            on_net
+                .entry((shape.layer.clone(), shape.net.clone()))
+                .or_default()
+                .push(k);
+        }
+        let layers: HashSet<&str> = order.iter().map(|s| s.layer.as_str()).collect();
+        let drawing: Vec<&Kept> = obstacles
+            .iter()
+            .map(|s| &s.shape)
+            .filter(|s| layers.contains(s.layer.as_str()))
+            .chain(&order)
+            .collect();
+        let shapes: Vec<spacing::Shape<'_>> = drawing
+            .iter()
+            .map(|s| spacing::Shape {
+                layer: &s.layer,
+                rect: s.rect,
+                net: &s.net,
+            })
+            .collect();
+        let mut among = |layer: &str, net: &str| -> Result<bool, Infallible> {
+            Ok(on_net.contains_key(&(layer.to_string(), net.to_string())))
+        };
+        let sites =
+            connectivity::notch_sites(&shapes, tech, Some(&mut among)).map_err(Stop::Notches)?;
+        let mut notched: BTreeSet<usize> = BTreeSet::new();
+        for site in &sites {
+            if let Some((a, b)) = site.shapes {
+                for k in [a, b] {
+                    if let Some(found) = owners.get(drawing[k]) {
+                        notched.extend(found);
+                    }
+                }
+            }
+            if let Some((first, second)) = site.points {
+                let key = (site.layer.to_string(), site.net.to_string());
+                for (x, y) in [first, second] {
+                    for &k in on_net.get(&key).map_or(&[][..], Vec::as_slice) {
+                        let r = &order[k].rect;
+                        if r.x0 <= x && x <= r.x1 && r.y0 <= y && y <= r.y1 {
+                            notched.extend(&owners[&order[k]]);
+                        }
+                    }
+                }
+            }
+        }
+        let mut why = UNCOVERED_NOTCH;
+        if notched.is_empty() {
+            let metals: Vec<Metal<'_>> = order.iter().map(Kept::metal).collect();
+            for k in plate_breaks(room_tech, room, &metals)? {
+                notched.extend(&owners[&order[k]]);
+            }
+            why = PLATE_SPACE;
+        }
+        if notched.is_empty() {
+            break;
+        }
+        for i in tied_pads(&result, cuts, &notched, &axes, images, matched_groups)? {
+            let outcome = &result[i];
+            result[i] = EndPad {
+                cut: outcome.cut,
+                line: outcome.line.clone(),
+                pad: None,
+                why: why.into(),
+                fills: Vec::new(),
+            };
+        }
+    }
+    Ok(result)
+}
+
+/// The outcomes, by number, whose pads go with those of `seeds`: the
+/// closure of `seeds` under a pad's mirror image about each of `axes`, its
+/// net's image's cut there, and the pads on its line's layer of each net
+/// of a matched group of its net's (relaxed_rules.py's `_tied_pads`).
+fn tied_pads(
+    outcomes: &[EndPad],
+    cuts: &[Scoped],
+    seeds: &BTreeSet<usize>,
+    axes: &[Mirror],
+    images: &HashMap<String, String>,
+    matched_groups: &[Vec<HashSet<String>>],
+) -> Result<BTreeSet<usize>, Failure> {
+    let mut at: HashMap<(&str, &str, Rect), Vec<usize>> = HashMap::new();
+    let mut on_layer: HashMap<(&str, &str), Vec<usize>> = HashMap::new();
+    for (i, outcome) in outcomes.iter().enumerate() {
+        if outcome.pad.is_some() {
+            let cut = &cuts[outcome.cut].shape;
+            at.entry((&cut.net, &cut.layer, cut.rect))
+                .or_default()
+                .push(i);
+            on_layer
+                .entry((&cut.net, &outcome.line.shape.layer))
+                .or_default()
+                .push(i);
+        }
+    }
+    // The matched groups that hold each net, by their places, each once.
+    let mut groups_of: HashMap<&str, Vec<usize>> = HashMap::new();
+    for (g, group) in matched_groups.iter().enumerate() {
+        for net in group.iter().flatten() {
+            let held = groups_of.entry(net.as_str()).or_default();
+            if held.last() != Some(&g) {
+                held.push(g);
+            }
+        }
+    }
+    // A group's pads on a layer, which every pad on that layer of a net of
+    // the group ties, are looked up once a traversal: after the first,
+    // they are all tied already (!1203's re-check).
+    let mut expanded: HashSet<(usize, &str)> = HashSet::new();
+    let mut tied = seeds.clone();
+    let mut todo: Vec<usize> = tied.iter().copied().collect();
+    while let Some(i) = todo.pop() {
+        let cut = &cuts[outcomes[i].cut].shape;
+        let layer = outcomes[i].line.shape.layer.as_str();
+        let image = images.get(&cut.net).unwrap_or(&cut.net);
+        let mut found: Vec<usize> = Vec::new();
+        for &(axis, center) in axes {
+            let reflected = mirror(&cut.rect, axis, center)?;
+            if let Some(js) = at.get(&(image.as_str(), cut.layer.as_str(), reflected)) {
+                found.extend(js);
+            }
+        }
+        for &g in groups_of.get(cut.net.as_str()).into_iter().flatten() {
+            if !expanded.insert((g, layer)) {
+                continue;
+            }
+            for net in matched_groups[g].iter().flatten() {
+                #[cfg(test)]
+                TIES.with(|ties| ties.set(ties.get() + 1));
+                if let Some(js) = on_layer.get(&(net.as_str(), layer)) {
+                    found.extend(js);
+                }
+            }
+        }
+        for j in found {
+            if tied.insert(j) {
+                todo.push(j);
+            }
+        }
+    }
+    Ok(tied)
+}
+
+/// A finding of G13's check of the finished cell's relaxed enclosures:
+/// the cut on the metal's layer, the relaxed ends' figure, the enclosure
+/// that its nearer ends reach, and what explains it, a statement's words
+/// or the pass's outcome, with its kind, `STATED_ENCLOSURES` or `OUTCOME`,
+/// or neither.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Finding {
+    pub line: Kept,
+    pub target: i64,
+    pub drawn: i128,
+    pub statement: &'static str,
+    pub why: String,
+}
+
+/// Why the findings stopped: as `Stop`, or a landing on a metal whose
+/// relaxed figure the rules don't give, which Python asserted.
+#[derive(Debug)]
+pub enum Unread<E> {
+    Stop(Stop<E>),
+    NoFigure,
+}
+
+impl<E> From<Failure> for Unread<E> {
+    fn from(failure: Failure) -> Unread<E> {
+        Unread::Stop(Stop::Room(failure))
+    }
+}
+
+impl<E> From<Stop<E>> for Unread<E> {
+    fn from(stop: Stop<E>) -> Unread<E> {
+        Unread::Stop(stop)
+    }
+}
+
+/// G13's check of the finished cell's relaxed enclosures, apart from the
+/// pass (relaxed_rules.py's `enclosure_findings`): each of `cuts`' landings,
+/// as `candidates` reads them among `finished`, in `_in_order`'s order,
+/// whose enclosure falls short of the relaxed figure, with room for the pad
+/// that relaxes it alone, with what explains it: a statement, or why the
+/// pass (`outcomes`, each the cut, its line's layer and why) left it.
+#[allow(clippy::too_many_arguments)]
+pub fn enclosure_findings<E>(
+    tech: &Tech,
+    room_tech: &Tech,
+    room: &Room,
+    cuts: &[Scoped],
+    finished: &[Scoped],
+    outcomes: &[(Kept, String, String)],
+    statements: &[Relaxation],
+    candidates: &mut dyn Candidates<E>,
+) -> Result<Vec<Finding>, Unread<E>> {
+    let near = index_of(finished.iter().map(|f| &f.shape));
+    let mut joined = joined_of(tech, finished.iter().map(|f| &f.shape));
+    let by_net = Nets::of(finished);
+    let mut why: HashMap<(&Kept, &str), &str> = HashMap::new();
+    for (cut, layer, reason) in outcomes {
+        if !reason.is_empty() {
+            why.insert((cut, layer), reason);
+        }
+    }
+    let mut ordered: Vec<usize> = (0..cuts.len()).collect();
+    ordered.sort_by(|&a, &b| key_of(&cuts[a].shape).cmp(&key_of(&cuts[b].shape)));
+    let mut result = Vec::new();
+    for number in ordered {
+        let cut = &cuts[number];
+        let shapes = by_net.get(&cut.shape.net);
+        for (line, pad) in candidates.read(tech, number, cut, shapes)? {
+            let pad = pad.shape;
+            if !pad_blocker(room_tech, room, pad.metal(), &near)?.is_empty()
+                || near_plate(room_tech, room, &pad.layer, &[pad.rect], &near)?
+            {
+                continue;
+            }
+            let (_, refused) = notch_fill(
+                room_tech,
+                room,
+                std::slice::from_ref(&pad),
+                &near,
+                &mut joined,
+            )?;
+            if !refused.is_empty() || on_pin(room, &[pad.metal()]) {
+                continue;
+            }
+            let Some(relaxed) = tech
+                .relaxed_enclosure(&line.shape.layer, &cut.shape.layer)
+                .map_err(Failure::from)?
+            else {
+                return Err(Unread::NoFigure);
+            };
+            let (c, r) = (&cut.shape.rect, &line.shape.rect);
+            let d = |a: i64, b: i64| i128::from(a) - i128::from(b);
+            let drawn = d(c.x0, r.x0)
+                .min(d(r.x1, c.x1))
+                .max(d(c.y0, r.y0).min(d(r.y1, c.y1)));
+            let target = Kept {
+                layer: line.shape.layer.clone(),
+                rect: cut.shape.rect,
+                net: cut.shape.net.clone(),
+                relaxed_strip: false,
+            };
+            let statement = statements.iter().find(|s| {
+                (s.nets.is_empty() || s.nets.contains(&cut.shape.net))
+                    && (s.layers.is_empty() || s.layers.contains(&line.shape.layer))
+                    && cut.scope.is_empty()
+                    && line.scope.is_empty()
+            });
+            let finding = |statement: &'static str, why: &str| Finding {
+                line: target.clone(),
+                target: relaxed.ends,
+                drawn,
+                statement,
+                why: why.into(),
+            };
+            result.push(match statement {
+                Some(s) if !s.why.is_empty() => finding(STATED_ENCLOSURES, &s.why),
+                _ => match why.get(&(&cut.shape, line.shape.layer.as_str())) {
+                    Some(reason) => finding(OUTCOME, reason),
+                    None => finding("", ""),
+                },
+            });
+        }
+    }
+    Ok(result)
+}
+
+#[cfg(test)]
+#[path = "relaxed_pads_tests.rs"]
+mod tests;
