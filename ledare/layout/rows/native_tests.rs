@@ -1,8 +1,9 @@
 //! What the Python tests, which test the assembly through rows/native.py,
 //! don't reach: a tap row's rail on a matched group's net, which
 //! native_test once called by its private name, a reach's words and rows
-//! where two tap rows hold a row alike (their hold is taps_tests.rs's), and
-//! the integer square root that a step's space reads.
+//! where two tap rows hold a row alike (their hold is taps_tests.rs's), the
+//! integer square root that a step's space reads, and the rows' own nets as
+//! a caller that holds no declarations reads them (`own_nets_of`).
 
 use super::*;
 use crate::fixtures::varied;
@@ -1700,4 +1701,49 @@ mod rows_of_a_diode {
         };
         assert!(words.contains("draws D1 in two passive rows"), "{words}");
     }
+}
+
+#[test]
+fn a_rows_own_nets_are_its_taps_and_its_devices_terminals_sorted() {
+    // Of the rows as `own_nets` reads its declarations, and as the
+    // techniques' checks give them: a row of taps' net, each of a row's
+    // devices' terminals and bulk, sorted and each once, and nothing of a
+    // device that the schematic doesn't hold.
+    let mosfet = |d: &str, g: &str, s: &str, b: &str| Mosfet {
+        d: d.to_string(),
+        g: g.to_string(),
+        s: s.to_string(),
+        b: b.to_string(),
+        ..Default::default()
+    };
+    let devices: Devices = [
+        ("M1".to_string(), mosfet("o", "i", "t", "vss")),
+        ("M2".to_string(), mosfet("t", "b", "vss", "vss")),
+    ]
+    .into();
+    let rows = [
+        Own::Taps("vdd"),
+        Own::Transistors(vec!["M2", "MX", "M1"]),
+        Own::Taps("vdd"),
+    ];
+    let found = own_nets_of(rows.clone(), |name| devices.get(name));
+    let expected: Vec<&str> = vec!["b", "i", "o", "t", "vdd", "vss"];
+    assert_eq!(
+        found.iter().map(String::as_str).collect::<Vec<_>>(),
+        expected
+    );
+    // And `own_nets` of the declarations reads them so.
+    let taps = CellRow::Taps(Taps::on("vdd"));
+    let transistors = CellRow::Transistors(crate::declarations::Transistors {
+        name: String::new(),
+        left: vec!["M2".to_string(), "MX".to_string()],
+        right: Some(vec!["M1".to_string()]),
+        marks: Vec::new(),
+        sd: Value::None,
+        dummies: Value::None,
+        butted: Value::None,
+        source: None,
+    });
+    assert_eq!(own_nets(&[&taps, &transistors], &devices), found);
+    assert!(own_nets_of([], |name| devices.get(name)).is_empty());
 }

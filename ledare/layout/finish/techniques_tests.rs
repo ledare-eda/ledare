@@ -108,6 +108,16 @@ fn figured(answer: &Answer) -> Result<Vec<String>, Refusal<()>> {
         Err(Refusal::Empty(empty)) => Err(Refusal::Empty(*empty)),
         Err(Refusal::Index(words)) => Err(Refusal::Index(words)),
         Err(Refusal::Raised(never)) => match *never {},
+        // None that the rows' checks refuse with, which read no rules.
+        Err(
+            other @ (Refusal::Drawn(_)
+            | Refusal::Value(_)
+            | Refusal::Overflow
+            | Refusal::UnreadableLayer(_)
+            | Refusal::UnreadableNet(_)),
+        ) => {
+            panic!("a rows' check refused with {other:?}")
+        }
     }
 }
 

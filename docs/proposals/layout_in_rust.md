@@ -610,7 +610,8 @@ These depend on no other step, start at once, and run beside Part A.
    and the n-wells' outline, in the crate `fingers`, still at the package's
    root, where its recognition already was; intervening rows, the crate
    `intervening_rows`; of the techniques' checks, the rows' dummies, butted taps
-   and marks, the crate `techniques` in `finish/`.
+   and marks, and the stated metal (rows kept clear, nets kept apart, wires
+   drawn wide), the crate `techniques` in `finish/`.
 
 4. **The relaxed rules,** in `finish/`: G13's widths and end pads, the largest
    single algorithm, which already calls Rust for its joins, end pads and

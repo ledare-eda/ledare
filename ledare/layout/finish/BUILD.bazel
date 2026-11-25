@@ -425,26 +425,64 @@ rust_test(
     ],
 )
 
+# The pairs of two sets of rectangles that come within a reach of each
+# other, found by a sweep whose work is bounded by the boxes and the pairs
+# that meet, never every pair: the candidates of the checks that read shapes
+# near shapes, the techniques' and G13's.
+rust_library(
+    name = "meeting_rust",
+    srcs = [
+        "meeting.rs",
+        "meeting_tests.rs",
+    ],
+    crate_name = "meeting",
+    deps = ["//ledare/layout:geometry_rust"],
+)
+
+# The sweep's pairs against every pair checked by hand, and its steps,
+# counted.
+rust_test(
+    name = "meeting_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":meeting_rust",
+)
+
 # The checks of the techniques that a cell's rows state, of techniques.py,
 # which `Layout.finish` runs on every cell with rows: the rows' dummies,
-# butted taps and marks, found by their bands of diffusion and taps
-# (proposals/layout_in_rust.md, step 3).
+# butted taps and marks, found by their bands of diffusion and taps; and
+# the metal that a cell's statements state, rows kept clear, nets kept apart
+# and wires drawn wide (stated_metal.rs), which read the statements' crate,
+# the rows' own nets (the crate `rows`) and a via's pads (the crate
+# `devices`) (proposals/layout_in_rust.md, step 3).
 rust_library(
     name = "techniques_rust",
     srcs = [
+        "index.rs",
+        "stated_metal.rs",
+        "stated_metal_tests.rs",
         "techniques.rs",
         "techniques_tests.rs",
     ],
     crate_name = "techniques",
+    crate_root = "techniques.rs",
     deps = [
+        ":meeting_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout:geometry_rust",
         "//ledare/layout:python_format_rust",
+        "//ledare/layout:statements_rust",
+        "//ledare/layout:tech_rust",
+        "//ledare/layout/devices:devices_rust",
+        "//ledare/layout/rows:rows_rust",
     ],
 )
 
-# Each refusal and corner of techniques.py's Python on the same rows, in its
-# words; techniques_test.py and `finish` test the calls from Python.
+# Each refusal and corner of techniques.py's Python on the same rows and
+# metal, in its words, on each PDK's rules; techniques_test.py,
+# stated_techniques_test.py and `finish` test the calls from Python.
 rust_test(
     name = "techniques_rust_test",
     size = "small",
@@ -452,6 +490,19 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":techniques_rust",
+    data = [
+        "//ledare/pdk:gf180mcuD_descriptor_binpb",
+        "//ledare/pdk:sky130A_descriptor_binpb",
+    ],
+    env = {
+        "GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
+        "SKY130A": "$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
+    },
+    deps = [
+        "//ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
 )
 
 # G13's end pads' rounds, their finishing on the finished geometry and the

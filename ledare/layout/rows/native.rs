@@ -610,15 +610,40 @@ fn plain(name: &str) -> bool {
 /// their devices' terminals and bulks, of `devices`, and their tap rows'
 /// nets (native.py's `own_nets`).
 pub fn own_nets(rows: &[&CellRow], devices: &Devices) -> BTreeSet<String> {
+    own_nets_of(
+        rows.iter().map(|row| match row {
+            CellRow::Taps(t) => Own::Taps(&t.net),
+            CellRow::Transistors(t) => Own::Transistors(t.names().map(String::as_str).collect()),
+        }),
+        |name| devices.get(name),
+    )
+}
+
+/// What `own_nets` reads of a row: a row of taps' net, or a row of
+/// transistors' devices, left to right.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Own<'a> {
+    Taps(&'a str),
+    Transistors(Vec<&'a str>),
+}
+
+/// `own_nets` of the rows as it reads them, each device of the schematic's
+/// MOSFETs by its name (`device`), none where it has no such device; which
+/// a caller that holds no declarations calls (the techniques' checks,
+/// finish/techniques.rs).
+pub fn own_nets_of<'a, 'm>(
+    rows: impl IntoIterator<Item = Own<'a>>,
+    device: impl Fn(&str) -> Option<&'m Mosfet>,
+) -> BTreeSet<String> {
     let mut nets = BTreeSet::new();
     for row in rows {
         match row {
-            CellRow::Taps(t) => {
-                nets.insert(t.net.clone());
+            Own::Taps(net) => {
+                nets.insert(net.to_string());
             }
-            CellRow::Transistors(t) => {
-                for name in t.names() {
-                    if let Some(m) = devices.get(name) {
+            Own::Transistors(names) => {
+                for name in names {
+                    if let Some(m) = device(name) {
                         nets.extend([m.d.clone(), m.g.clone(), m.s.clone(), m.b.clone()]);
                     }
                 }

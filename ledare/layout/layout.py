@@ -3096,15 +3096,19 @@ class Layout:
                 cleared = [s for s in self._stated if isinstance(s, Cleared)]
                 for cells, own_shapes, box, _, _ in stacks:
                     names = {r.name for r in cells}
-                    problems += techniques.uncleared_rows(
-                        own_shapes,
-                        box,
-                        cells,
-                        [s for s in cleared if s.rows[0] in names],
-                        self._mosfets(),
-                        self.tech.conductors,
-                        drawn,
-                    )
+                    # A frame that states no clearance has nothing to check,
+                    # which costs nothing (!1205's review).
+                    kept = [s for s in cleared if s.rows[0] in names]
+                    if kept:
+                        problems += techniques.uncleared_rows(
+                            own_shapes,
+                            box,
+                            cells,
+                            kept,
+                            self._mosfets(),
+                            self.tech.conductors,
+                            drawn,
+                        )
                 problems += techniques.unshielded_columns(
                     self.tech,
                     [s for s in drawn if not s.relaxed_strip],
