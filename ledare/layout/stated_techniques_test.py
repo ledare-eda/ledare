@@ -24,7 +24,8 @@ import unittest
 from collections.abc import Callable, Collection, Sequence
 from dataclasses import replace
 from pathlib import Path
-from typing import cast
+from typing import Any, cast
+from unittest import mock
 
 from ledare import units, units_pb2
 from ledare.layout import cell as cells
@@ -805,6 +806,27 @@ class FinishTest(unittest.TestCase):
                     re.escape('clear("pair"): m4 of y crosses its span, its rows\' '),
                 ):
                     layout.finish()
+
+    def test_a_frame_that_states_no_clearance_isnt_read_for_one(self) -> None:
+        """`finish` checks a frame's clearances only where it states one, as
+        with a shield alone it reads no frame's metal for them; with one it
+        checks it once (!1205's review)."""
+        calls: list[object] = []
+        real = techniques.uncleared_rows
+
+        def counted(*args: Any, **kwargs: Any) -> list[str]:
+            calls.append(args)
+            return real(*args, **kwargs)
+
+        with mock.patch.object(techniques, "uncleared_rows", counted):
+            layout, native = _placed("gf180mcuD")
+            layout.state(shield("ina", by="vss"))
+            _lowered(layout, native, SHIELDED)
+            layout.finish()
+            self.assertEqual(calls, [])
+            layout, _ = _drawn("gf180mcuD")
+            layout.finish()
+            self.assertEqual(len(calls), 1)
 
     def test_metal_of_a_placed_block_over_a_row_kept_clear(self) -> None:
         # The inverter's z and vdd, which aren't the pair's nets, as the

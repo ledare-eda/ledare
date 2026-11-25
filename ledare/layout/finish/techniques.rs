@@ -5,7 +5,8 @@
 //! native rows' ends (`undummied`), the taps butted against them
 //! (`unbutted`), and the marks between neighbours that share their
 //! diffusion or don't (`unmarked_sharing`), each found among the rows'
-//! bands of diffusion and taps (`bands`).
+//! bands of diffusion and taps (`bands`); and the metal that a cell's
+//! statements state (`stated_metal`).
 //!
 //! The words, orders and corners are the Python's: channels sorted by
 //! their left edges, stably, nets sorted by their names, a row named by
@@ -21,8 +22,11 @@ use geometry::{Empty, Rect};
 use python_format::{format_g, true_divide, true_divide_wide};
 use std::collections::{BTreeSet, HashMap};
 
+mod index;
+pub mod stated_metal;
+
 /// What a check refuses where the Python raised.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Refusal<E> {
     /// A rectangle that Python's `Rect` refuses as empty: its ValueError.
     Empty(Empty),
@@ -30,8 +34,23 @@ pub enum Refusal<E> {
     /// words, "list index out of range" or "tuple index out of range".
     Index(&'static str),
     /// What a reading that the caller gives raised: the figures that
-    /// `unmarked_sharing` reads, or a row's words.
+    /// `unmarked_sharing` reads, or a row's or a statement's words.
     Raised(E),
+    /// What the rules or a via's pads raised, as Python's `Tech` and
+    /// primitives.py raised it (`stated_metal`).
+    Drawn(devices::Error),
+    /// Python's ValueError in its words, of a layer that isn't a metal, as
+    /// `tuple.index` raised it (`stated_metal`).
+    Value(String),
+    /// An edge past the 64 bits that a `Rect` holds, Python's
+    /// OverflowError (`stated_metal`).
+    Overflow,
+    /// The layer of the shape at this place among those given, whose name
+    /// isn't valid Unicode, where the Python read it as text: the
+    /// UnicodeEncodeError of encoding it (`stated_metal::Metal`).
+    UnreadableLayer(usize),
+    /// The net of the shape at this place among those given, likewise.
+    UnreadableNet(usize),
 }
 
 impl<E> From<Empty> for Refusal<E> {

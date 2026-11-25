@@ -10213,22 +10213,34 @@ mod _core {
         /// shapes, in that order; another layer's it never reads.
         pub(super) type LayerNets = (Nets, Nets, Nets);
 
-        /// `value`, exactly a list or a tuple of exactly `Shape`s, read
-        /// whole, each net as `nets` says of its layer.
+        /// `value`, exactly a list or a tuple of exactly `Shape`s, or a
+        /// cell's `Shapes`, as `what` names it, its items as they stand.
+        fn shape_list<'py>(
+            value: &Bound<'py, PyAny>,
+            what: &str,
+        ) -> PyResult<Vec<Bound<'py, PyAny>>> {
+            if let Some(items) = cells::shape_items(value) {
+                return Ok(items);
+            }
+            if !value.is_exact_instance_of::<PyList>() && !value.is_exact_instance_of::<PyTuple>() {
+                return Err(PyTypeError::new_err(format!(
+                    "{what} must be a list or a tuple of Shapes, not {}",
+                    type_name(value)?
+                )));
+            }
+            value.try_iter()?.collect()
+        }
+
+        /// `value`, exactly a list or a tuple of exactly `Shape`s, or a
+        /// cell's `Shapes`, read whole, each net as `nets` says of its
+        /// layer.
         pub(super) fn shapes(
             value: &Bound<'_, PyAny>,
             nets: LayerNets,
         ) -> PyResult<Vec<ShapeRead>> {
             let py = value.py();
-            if !value.is_exact_instance_of::<PyList>() && !value.is_exact_instance_of::<PyTuple>() {
-                return Err(PyTypeError::new_err(format!(
-                    "shapes must be a list or a tuple of Shapes, not {}",
-                    type_name(value)?
-                )));
-            }
-            (value.try_iter()?)
+            (shape_list(value, "shapes")?.into_iter())
                 .map(|shape| {
-                    let shape = shape?;
                     let Ok(given) = shape.cast::<PyShape>() else {
                         return Err(PyTypeError::new_err(format!(
                             "shapes must be Shapes, not {}",
@@ -10453,11 +10465,292 @@ mod _core {
 
         /// A check's refusal as Python raised it.
         pub(super) fn refused(refusal: ::techniques::Refusal<PyErr>) -> PyErr {
+            refused_by(None, refusal)
+        }
+
+        /// A check's refusal as Python raised it, a rule's error as `tech`'s
+        /// rules raise it; only a check that reads `tech` refuses with one.
+        pub(super) fn refused_by(
+            tech: Option<&Bound<'_, Tech>>,
+            refusal: ::techniques::Refusal<PyErr>,
+        ) -> PyErr {
             match refusal {
                 ::techniques::Refusal::Empty(empty) => PyValueError::new_err(empty.to_string()),
                 ::techniques::Refusal::Index(words) => PyIndexError::new_err(words),
                 ::techniques::Refusal::Raised(error) => error,
+                ::techniques::Refusal::Value(words) => PyValueError::new_err(words),
+                ::techniques::Refusal::Overflow => past_64_bits(),
+                ::techniques::Refusal::Drawn(failure) => match tech {
+                    Some(tech) => drawn(tech, None, None, failure),
+                    None => {
+                        PyRuntimeError::new_err("a rule's error of a check that reads no rules")
+                    }
+                },
+                ::techniques::Refusal::UnreadableLayer(_)
+                | ::techniques::Refusal::UnreadableNet(_) => {
+                    PyRuntimeError::new_err("an unreadable name of a check that reads no names")
+                }
             }
+        }
+
+        /// `tech`, exactly a `Tech`, by its rules in Rust (`Tech._core`),
+        /// which the stated metal's checks read alone.
+        pub(super) fn rules<'py>(tech: &Bound<'py, PyAny>) -> PyResult<Bound<'py, Tech>> {
+            let py = tech.py();
+            let class = class_of(py, "ledare.layout.tech", "Tech")?;
+            if !tech.is_exact_instance(&class) {
+                return Err(PyTypeError::new_err(format!(
+                    "tech must be a Tech, not {}",
+                    type_name(tech)?
+                )));
+            }
+            Ok(tech.getattr(intern!(py, "_core"))?.cast_into::<Tech>()?)
+        }
+
+        /// A shape as the stated metal's checks read it: its layer's and
+        /// its net's text, "" where it isn't valid Unicode, with whether it
+        /// is (`layer_read`, `net_read`), its rectangle, whether G13 drew
+        /// it as a relaxed strip, and its layer and net as Python held them,
+        /// whose error a check's refusal of an unreadable name raises.
+        pub(super) struct MetalRead<'py> {
+            layer: String,
+            layer_read: bool,
+            rect: Rect,
+            net: String,
+            net_read: bool,
+            relaxed_strip: bool,
+            given_layer: Bound<'py, PyString>,
+            pub(super) given_net: Bound<'py, PyString>,
+        }
+
+        /// `value`, exactly a list or a tuple of exactly `Shape`s, or a
+        /// cell's `Shapes`, which `what` names, each read, its names as
+        /// text where they are valid Unicode and else left as Python held
+        /// them, as the Python compared them and read no further.
+        pub(super) fn metal_given<'py>(
+            value: &Bound<'py, PyAny>,
+            what: &str,
+        ) -> PyResult<Vec<MetalRead<'py>>> {
+            let py = value.py();
+            (shape_list(value, what)?.into_iter())
+                .map(|shape| {
+                    let Ok(given) = shape.cast::<PyShape>() else {
+                        return Err(PyTypeError::new_err(format!(
+                            "{what} must be Shapes, not {}",
+                            type_name(&shape)?
+                        )));
+                    };
+                    let held = given.get();
+                    let (given_layer, given_net) =
+                        (held.layer.bind(py).clone(), held.net.bind(py).clone());
+                    let layer = given_layer.to_str().ok().map(str::to_owned);
+                    let net = given_net.to_str().ok().map(str::to_owned);
+                    Ok(MetalRead {
+                        layer_read: layer.is_some(),
+                        layer: layer.unwrap_or_default(),
+                        rect: held.rect.get().rect,
+                        net_read: net.is_some(),
+                        net: net.unwrap_or_default(),
+                        relaxed_strip: held.relaxed_strip,
+                        given_layer,
+                        given_net,
+                    })
+                })
+                .collect()
+        }
+
+        /// The shapes of `given` that `keep` keeps, by their layers' text,
+        /// None of a layer that isn't valid Unicode, in their order.
+        pub(super) fn metal<'py>(
+            given: Vec<MetalRead<'py>>,
+            keep: impl Fn(Option<&str>) -> bool,
+        ) -> Vec<MetalRead<'py>> {
+            (given.into_iter())
+                .filter(|shape| keep(shape.layer_read.then_some(shape.layer.as_str())))
+                .collect()
+        }
+
+        pub(super) fn metal_view<'a>(
+            read: &'a [MetalRead<'_>],
+        ) -> Vec<::techniques::stated_metal::Metal<'a>> {
+            (read.iter())
+                .map(|s| ::techniques::stated_metal::Metal {
+                    layer: &s.layer,
+                    rect: s.rect,
+                    net: &s.net,
+                    relaxed_strip: s.relaxed_strip,
+                    layer_read: s.layer_read,
+                    net_read: s.net_read,
+                })
+                .collect()
+        }
+
+        /// A stated metal's check's refusal as Python raised it: of a name
+        /// that isn't valid Unicode, of a shape of `read`, the error of
+        /// encoding it, as the Python's reading of it as text raised it.
+        pub(super) fn metal_refused(
+            tech: Option<&Bound<'_, Tech>>,
+            read: &[MetalRead<'_>],
+            refusal: ::techniques::Refusal<PyErr>,
+        ) -> PyErr {
+            let encoded = |name: &Bound<'_, PyString>| match name.to_str() {
+                Err(error) => error,
+                Ok(_) => PyRuntimeError::new_err("a name refused as not Unicode that is"),
+            };
+            match refusal {
+                ::techniques::Refusal::UnreadableLayer(i) => encoded(&read[i].given_layer),
+                ::techniques::Refusal::UnreadableNet(i) => encoded(&read[i].given_net),
+                other => refused_by(tech, other),
+            }
+        }
+
+        /// `value`, exactly a list or a tuple of exactly statements.py's
+        /// `class`, each read by `read`, with the objects themselves, whose
+        /// words a check asks for (`stated_words`).
+        fn stated<'py, T>(
+            value: &Bound<'py, PyAny>,
+            class: &str,
+            mut read: impl FnMut(&Bound<'py, PyAny>) -> PyResult<T>,
+        ) -> PyResult<(Vec<T>, Vec<Bound<'py, PyAny>>)> {
+            let class_object = class_named(value.py(), class)?;
+            let objects = listed(value, "statements")?;
+            let mut found = Vec::new();
+            for statement in &objects {
+                if !statement.is_exact_instance(&class_object) {
+                    return Err(PyTypeError::new_err(format!(
+                        "statements must be {class}s, not {}",
+                        type_name(statement)?
+                    )));
+                }
+                found.push(read(statement)?);
+            }
+            Ok((found, objects))
+        }
+
+        /// `value`, exactly a list or a tuple of exactly `Cleared`s, whose
+        /// `rows` are exactly a tuple of strs.
+        #[allow(clippy::type_complexity)]
+        pub(super) fn clearances<'py>(
+            value: &Bound<'py, PyAny>,
+        ) -> PyResult<(Vec<statements::Cleared>, Vec<Bound<'py, PyAny>>)> {
+            stated(value, "Cleared", |s| {
+                Ok(statements::Cleared {
+                    rows: names(&s.getattr(intern!(s.py(), "rows"))?, "a clearance's rows")?,
+                })
+            })
+        }
+
+        /// `value`, exactly a list or a tuple of exactly `Spaced`s, whose
+        /// `a` and `b` are exactly tuples of strs and `times` an int of 64
+        /// bits.
+        #[allow(clippy::type_complexity)]
+        pub(super) fn spacings<'py>(
+            value: &Bound<'py, PyAny>,
+        ) -> PyResult<(Vec<statements::Spaced>, Vec<Bound<'py, PyAny>>)> {
+            stated(value, "Spaced", |s| {
+                let py = s.py();
+                Ok(statements::Spaced {
+                    a: names(&s.getattr(intern!(py, "a"))?, "a spacing's a")?,
+                    b: names(&s.getattr(intern!(py, "b"))?, "a spacing's b")?,
+                    times: exact_length(
+                        &s.getattr(intern!(py, "times"))?,
+                        "a spacing's times",
+                        None,
+                    )?,
+                })
+            })
+        }
+
+        /// `value`, exactly a list or a tuple of exactly `Widened`s, whose
+        /// `nets` and `layers` are exactly tuples of strs and `nm` an int of
+        /// 64 bits.
+        #[allow(clippy::type_complexity)]
+        pub(super) fn widths<'py>(
+            value: &Bound<'py, PyAny>,
+        ) -> PyResult<(Vec<statements::Widened>, Vec<Bound<'py, PyAny>>)> {
+            stated(value, "Widened", |s| {
+                let py = s.py();
+                Ok(statements::Widened {
+                    nets: names(&s.getattr(intern!(py, "nets"))?, "a width's nets")?,
+                    nm: exact_length(&s.getattr(intern!(py, "nm"))?, "a width's nm", None)?,
+                    layers: names(&s.getattr(intern!(py, "layers"))?, "a width's layers")?,
+                })
+            })
+        }
+
+        /// Statement `k`'s words, its own `str`, as the Python's f-string
+        /// read it, of a value that `stated` held to its types, which a
+        /// check asks for where a problem names the statement.
+        pub(super) fn stated_words(given: &[Bound<'_, PyAny>], k: usize) -> PyResult<String> {
+            Ok(formatted(&given[k])?.to_str()?.to_owned())
+        }
+
+        /// A row of transistors or taps, as `uncleared_rows` reads it: its
+        /// name, and its devices, left to right, or its taps' net.
+        pub(super) struct ClearedRead {
+            name: String,
+            own: Result<Vec<String>, String>,
+        }
+
+        /// `value`, exactly a list or a tuple of exactly the rows'
+        /// `Transistors` and `Taps`, each read as `uncleared_rows` reads it:
+        /// a row's `name`, exactly a str, and of a row of transistors its
+        /// `left` and `right`, exactly tuples of strs, `right` or None, and
+        /// of a row of taps its `net`, exactly a str.
+        pub(super) fn cleared_cells(value: &Bound<'_, PyAny>) -> PyResult<Vec<ClearedRead>> {
+            let py = value.py();
+            if !value.is_exact_instance_of::<PyList>() && !value.is_exact_instance_of::<PyTuple>() {
+                return Err(PyTypeError::new_err(format!(
+                    "cells must be a list or a tuple of Transistors and Taps, not {}",
+                    type_name(value)?
+                )));
+            }
+            let transistors = class_of(py, "ledare.layout.rows.declarations", "Transistors")?;
+            let taps = class_of(py, "ledare.layout.rows.declarations", "Taps")?;
+            (value.try_iter()?)
+                .map(|cell| {
+                    let cell = cell?;
+                    let tapped = cell.is_exact_instance(&taps);
+                    if !tapped && !cell.is_exact_instance(&transistors) {
+                        return Err(PyTypeError::new_err(format!(
+                            "cells must be Transistors and Taps, not {}",
+                            type_name(&cell)?
+                        )));
+                    }
+                    let name = exact_text(&cell.getattr(intern!(py, "name"))?, "a row's name")?;
+                    let own = if tapped {
+                        Err(exact_text(
+                            &cell.getattr(intern!(py, "net"))?,
+                            "a row of taps' net",
+                        )?)
+                    } else {
+                        let mut devices =
+                            names(&cell.getattr(intern!(py, "left"))?, "a row's left")?;
+                        let right = cell.getattr(intern!(py, "right"))?;
+                        if !right.is_none() {
+                            devices.extend(names(&right, "a row's right")?);
+                        }
+                        Ok(devices)
+                    };
+                    Ok(ClearedRead { name, own })
+                })
+                .collect()
+        }
+
+        pub(super) fn cleared_view(
+            read: &[ClearedRead],
+        ) -> Vec<::techniques::stated_metal::Cell<'_>> {
+            (read.iter())
+                .map(|c| ::techniques::stated_metal::Cell {
+                    name: &c.name,
+                    own: match &c.own {
+                        Ok(devices) => ::techniques::stated_metal::Own::Transistors(
+                            devices.iter().map(String::as_str).collect(),
+                        ),
+                        Err(net) => ::techniques::stated_metal::Own::Taps(net),
+                    },
+                })
+                .collect()
         }
 
         /// The arguments that the rows' checks share, read in their order,
@@ -10670,6 +10963,217 @@ mod _core {
             &mut words,
         )
         .map_err(techniques_reading::refused)
+    }
+
+    // The stated metal's checks (`techniques::stated_metal`), which
+    // techniques.py calls: of exactly the types that techniques.py states,
+    // a `Tech` by its rules in Rust (`Tech._core`), a list or a tuple of
+    // `Shape`s, a `Rect`, a list or a tuple of the rows' `Transistors` and
+    // `Taps`, a list or a tuple of statements.py's `Cleared`, `Spaced` or
+    // `Widened`, each by its fields, exactly tuples of strs and ints of 64
+    // bits, a dict of str to the circuit's `Mosfet`s, and a list or a tuple
+    // of strs; refused otherwise with a TypeError that names its type, read
+    // whole before the checks. A statement's words are its own `str`, which
+    // a check asks for only where it writes a problem of the statement's,
+    // as the Python's f-string read it, of a value already held to be
+    // exactly its class with fields of their types. A shape's net is read
+    // only on a layer whose nets the check reads; and a row's declaration's
+    // kind of exactly its class (`techniques_row_kind`).
+
+    /// The kind of a native row's declaration `row`, exactly one of the
+    /// rows' classes, as the statements' checks read it
+    /// (`techniques::stated_metal::row_kind`).
+    #[pyfunction]
+    fn techniques_row_kind(row: &Bound<'_, PyAny>) -> PyResult<&'static str> {
+        use ::techniques::stated_metal::{Declared, row_kind};
+        let py = row.py();
+        const DECLARATIONS: &str = "ledare.layout.rows.declarations";
+        const NATIVE: &str = "ledare.layout.rows.native";
+        for (module, name, declared) in [
+            (DECLARATIONS, "Transistors", Declared::Transistors),
+            (DECLARATIONS, "Taps", Declared::Taps),
+            (NATIVE, "Resistors", Declared::Resistors),
+            (NATIVE, "Capacitors", Declared::Capacitors),
+            (NATIVE, "CapacitorUnits", Declared::CapacitorUnits),
+            (NATIVE, "Diodes", Declared::Diodes),
+            (NATIVE, "Instances", Declared::Instances),
+        ] {
+            let class = class_of(py, module, name)?;
+            if row.is_exact_instance(&class) {
+                return Ok(row_kind(declared));
+            }
+        }
+        Err(PyTypeError::new_err(format!(
+            "row must be a native row's declaration, not {}",
+            type_name(row)?
+        )))
+    }
+
+    /// How the shapes within `rows` break the clearances `statements`
+    /// (`techniques::stated_metal::uncleared_rows`): of `shapes`, the rows'
+    /// own, their layers and rectangles alone, and of `metal`, or of
+    /// `shapes` where it is None, the nets of `layers`' shapes.
+    #[pyfunction]
+    #[pyo3(signature = (shapes, rows, cells, statements, devices, layers, metal = None))]
+    #[allow(clippy::too_many_arguments)]
+    fn techniques_uncleared_rows<'py>(
+        shapes: &Bound<'py, PyAny>,
+        rows: &Bound<'py, PyAny>,
+        cells: &Bound<'py, PyAny>,
+        statements: &Bound<'py, PyAny>,
+        devices: &Bound<'py, PyAny>,
+        layers: &Bound<'py, PyAny>,
+        metal: Option<&Bound<'py, PyAny>>,
+    ) -> PyResult<Vec<Bound<'py, PyString>>> {
+        let py = shapes.py();
+        use techniques_reading::Nets::Unread;
+        // No clearance, of which the Python returned at once, reading
+        // nothing (!1205's review): a frame that states none costs nothing.
+        if (statements.is_exact_instance_of::<PyList>()
+            || statements.is_exact_instance_of::<PyTuple>())
+            && statements.len()? == 0
+        {
+            return Ok(Vec::new());
+        }
+        let read = techniques_reading::shapes(shapes, (Unread, Unread, Unread))?;
+        let rows = exact_rect(rows, "rows")?;
+        let cells = techniques_reading::cleared_cells(cells)?;
+        let (statements, objects) = techniques_reading::clearances(statements)?;
+        let devices = techniques_reading::devices(devices)?;
+        let layers = exact_texts(layers, "layers")?;
+        let given = match metal.filter(|metal| !metal.is_none()) {
+            Some(metal) => techniques_reading::metal_given(metal, "metal")?,
+            None => techniques_reading::metal_given(shapes, "shapes")?,
+        };
+        let metal = techniques_reading::metal(given, |layer| {
+            layer.is_some_and(|layer| layers.iter().any(|l| l == layer))
+        });
+        let layers: Vec<&str> = layers.iter().map(String::as_str).collect();
+        // Each statement's own words, by `str` or as an f-string formats
+        // them, as the check asks for them, kept as Python gave them, and a net's code points, as Python's
+        // str compares it, of one whose name isn't valid Unicode.
+        let mut said: Vec<Option<Bound<'py, PyString>>> = vec![None; objects.len()];
+        let mut words = |k: usize, how: ::techniques::stated_metal::Asked| -> PyResult<()> {
+            said[k] = Some(match how {
+                ::techniques::stated_metal::Asked::Formatted => formatted(&objects[k])?,
+                ::techniques::stated_metal::Asked::Str => objects[k].str()?,
+            });
+            Ok(())
+        };
+        let points = |i: usize| -> PyResult<Vec<u32>> {
+            let encoded = metal[i]
+                .given_net
+                .call_method1(intern!(py, "encode"), ("utf-32-le", "surrogatepass"))?;
+            let bytes = encoded.cast_into::<pyo3::types::PyBytes>()?;
+            Ok((bytes.as_bytes().chunks_exact(4))
+                .map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+                .collect())
+        };
+        let problems = ::techniques::stated_metal::uncleared_rows(
+            &techniques_reading::view(&read),
+            &rows,
+            &techniques_reading::cleared_view(&cells),
+            &statements,
+            &devices,
+            &layers,
+            &techniques_reading::metal_view(&metal),
+            &points,
+            &mut words,
+        )
+        .map_err(|refusal| techniques_reading::metal_refused(None, &metal, refusal))?;
+        // Each problem's parts joined as Python's str, a statement's words
+        // and a net's name as Python held them.
+        let empty = PyString::new(py, "");
+        (problems.into_iter())
+            .map(|parts| {
+                let parts = (parts.into_iter())
+                    .map(|part| match part {
+                        ::techniques::stated_metal::Part::Text(text) => {
+                            Ok(PyString::new(py, &text))
+                        }
+                        ::techniques::stated_metal::Part::Statement(k) => {
+                            said[k].clone().ok_or_else(|| {
+                                PyRuntimeError::new_err("a statement's words not asked")
+                            })
+                        }
+                        ::techniques::stated_metal::Part::Net(i) => Ok(metal[i].given_net.clone()),
+                    })
+                    .collect::<PyResult<Vec<_>>>()?;
+                Ok(empty
+                    .call_method1(intern!(py, "join"), (parts,))?
+                    .cast_into::<PyString>()?)
+            })
+            .collect()
+    }
+
+    /// How the cell's `shapes` break the spacings `statements`, on `tech`'s
+    /// rules (`techniques::stated_metal::unspaced_nets`): the nets of the
+    /// shapes on the metals from "m2" up, which it reads.
+    #[pyfunction]
+    fn techniques_unspaced_nets(
+        tech: &Bound<'_, PyAny>,
+        shapes: &Bound<'_, PyAny>,
+        statements: &Bound<'_, PyAny>,
+    ) -> PyResult<Vec<String>> {
+        let core = techniques_reading::rules(tech)?;
+        let rules = &core.get().tech;
+        let given = techniques_reading::metal_given(shapes, "shapes")?;
+        let upper = rules.pdk().layout.metals.get(1..).unwrap_or_default();
+        let metal = techniques_reading::metal(given, |layer| {
+            layer.is_some_and(|layer| upper.iter().any(|m| m == layer))
+        });
+        let (statements, objects) = techniques_reading::spacings(statements)?;
+        let mut words = |k: usize| techniques_reading::stated_words(&objects, k);
+        ::techniques::stated_metal::unspaced_nets(
+            rules,
+            &techniques_reading::metal_view(&metal),
+            &statements,
+            &mut words,
+        )
+        .map_err(|refusal| techniques_reading::metal_refused(Some(&core), &metal, refusal))
+    }
+
+    /// How the cell's `shapes` break the widths `statements`, on `tech`'s
+    /// rules (`techniques::stated_metal::narrow_wires`): the nets of the
+    /// shapes on the layers that they size and of the cuts that join those,
+    /// and of those on layers whose names aren't valid Unicode, which the
+    /// Python's `Tech.is_cut` read; the statements read first, as they give
+    /// the layers.
+    #[pyfunction]
+    fn techniques_narrow_wires(
+        tech: &Bound<'_, PyAny>,
+        shapes: &Bound<'_, PyAny>,
+        statements: &Bound<'_, PyAny>,
+    ) -> PyResult<Vec<String>> {
+        let core = techniques_reading::rules(tech)?;
+        let rules = &core.get().tech;
+        let given = techniques_reading::metal_given(shapes, "shapes")?;
+        let (statements, objects) = techniques_reading::widths(statements)?;
+        let sized: BTreeSet<String> = (statements.iter())
+            .flat_map(|statement| statements::sized_layers(rules, statement))
+            .collect();
+        let read = |layer: &str| {
+            sized.contains(layer)
+                || (rules.is_cut(layer)
+                    && (rules.connects(layer).ok())
+                        .is_some_and(|joined| joined.iter().any(|l| sized.contains(*l))))
+        };
+        // A layer that isn't valid Unicode is kept: the Python's
+        // `Tech.is_cut` read a stated net's shape's layer as text.
+        let metal = techniques_reading::metal(given, |layer| layer.is_none_or(read));
+        // Each width's own check, as the Python's `sized_layers` read it in
+        // its turn, by the statements' typed record (`widened`): its
+        // refusal a ValueError in its words.
+        let mut checked = |k: usize| widened(&objects[k]).map(|_| ());
+        let mut words = |k: usize| techniques_reading::stated_words(&objects, k);
+        ::techniques::stated_metal::narrow_wires(
+            rules,
+            &techniques_reading::metal_view(&metal),
+            &statements,
+            &mut checked,
+            &mut words,
+        )
+        .map_err(|refusal| techniques_reading::metal_refused(Some(&core), &metal, refusal))
     }
 
     // The helpers that the routing lowering shares with the checks,

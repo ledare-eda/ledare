@@ -183,93 +183,97 @@ distances. Then of finish/, the techniques' checks (the crate `techniques`),
 first the rows' dummies, butted taps and marks, which call a row's own `repr`,
 Ledare's code, only where a problem names the row, as the Python's f-string did,
 and only on a value already held to be exactly a `Transistors` whose fields that
-`repr` reads are their types, so that the declarations' port keeps its words.
-Then the placed blocks' matched groups (the crate `placed_gates`), whose walk
-reads Python's cells and the schematic's blocks through a trait, each when the
-Python read it, as `Layout.state`'s check reads statements
-(`statements::Given`), until `Cell` moves to Rust. Then the fill's exclusion
-(the crate `fill_exclusion`, `unexcluded`, `over_reserved`, `open_over_blocks`,
-`bridges`, `crowded` and `reaching_fill`), given what it reads of the cell, its
-blocks and the rules as plain data, and naming what the Python named, in its
-order: what reads a block's statement (`FillExclusion`, `written_problem`) or
-the cell (`bottom_plates`, through passive_shapes.py, and `stated_areas`,
-through `Cell.flat`) stays Python, until the port reaches what it reads. Then
-the forward-biased junctions' marks, guard rings and tap distances (the crate
-`latchup`), whose Python sorted sets of rectangles by their lower left corners,
-so that it orders the rectangles tied there as CPython's set iterated them, by
-the set's table copied (rows/text.rs's `set_order`, of any hash). Then the
-intervening rows (the crate `intervening_rows`), of the cell's flat shapes and
-the descriptor's figures, which the Python reads from its message as it did, its
-regions, boundaries, separations and words the Python's to the bit: a boundary's
-midpoints Python's floats, compared with ints exactly, a separation CPython's
-`math.hypot` (the crate `python_hypot`, which the gradients share), and `named`,
-the caller's callable, asked of each channel that a problem names, when the
-Python asked it, and held to give exactly a str. Then G13's finishing (step 4),
-the room first (the crate `relaxed_room`): what stops an addition, with its
-words (`blocker`), how far a shape can stop one (`reach`), the drawn space
-between two nets (`drawn_space`) and a MIM capacitor's bottom plate as its decks
-grow it (`near_plate`, `plate_breaks`), which the passes, Python until each
-moves, call through `_core`, on a `Room` read once and on `_Near`, the crate's
-index, which keeps the Python shapes that it is given and gives them back, so
-that a pass that keys them by identity reads the same; the small helpers that
-the passes share with the crate stay Python with them, until the last moves.
-Then the width pass (the crate `relaxed_widths`: `widen_lines`,
-`full_width_room`, `room_findings`), whose lines are the crate `joined`'s
-`Shape`, which compares, hashes and orders as Python's `Shape` and `_shape_key`
-do, the copy that mirrored_test.py holds, so that the pass adds no copy of
-either; its candidates are drawn lines alone, so no two tie in that order, and a
-line comes back by its place among those given, which the module maps to its
-own, the strips added to the cell by the module. Then the pads' readings (the
-crate `relaxed_fill`): the landings at a cut, what stops a pad and the same-net
-fill, which the pads' rounds, Python still, call; the fill is relaxed strips,
-which a drawn shape that `_shape_key` ties comes before, where Python's set gave
-the tie in its hash's order; a cell's reading of its landings (`Landings`) is a
-callable dataclass, which the crate reads as data, once, and which reads only
-the shapes of the cut's net on the layers that it names, as a cell reads its
-landings at each cut: the one exception to a binding's validating each element
-that it is given, a reading that names no landing layer at a cut reads, and so
-refuses, no shape. Then the end pads' rounds, their finishing on the finished
-geometry and the relaxed enclosures' check (the crate `relaxed_pads`), which
-read a `Landings`, or one of the module's two readings, as data, and call any
-other reading back, as a test passes its own. Then the end caps and the finished
-cell's spaces (the crate `relaxed_caps`), on the rounds' mirror groups, whose
-spaces' check reads a placed shape by its place and the object that it is, which
-Python's `id` named; with that, the relaxed rules are Rust, and
-relaxed_rules.py's Python keeps its API, its records and words, the canonical
-order of what is drawn (`_shape_key`, `_in_order`) and the wrappers. Then, as
-the model holds: `Layout`'s spacing (the clearances), which calls the core
-through the extension until it moves. The routing's lowering moved otherwise,
-once proposals/done/lowering.md's step 11 had made it a pure function of a
-request message (proposals/done/lowering_in_rust.md): whole, as a program that
-reads a request and writes its result, which is the way that Ledare lowers; its
-Rust was written beside the Python, held to it by a comparison of every model
-and result over every request that the blocks and Ledare's tests make, and
-switched to once they agreed, in three MRs (proposals/done/lowering_in_rust.md,
-Decided 02): the helpers that it shares with Python's other callers first, the
-statements' checks, `fingers`, `cut_connections`, `margins`, `cornered` and
-`straight_runs`, each a crate of its own, which those callers call through
-`_core` and the program links; then the callers to the program; then the
-Python's deletion. Its entry is one function of a few coarse requests, with one
-caller, and its modules pass internal values (constraints, footprints) among
-themselves, which a boundary between ported and unported stages would have
-converted across the extension, each stage a change to `_core` and a run of the
-suite; beside the Python, its duplication lasted the port alone, and the
-comparison held the whole function on every request, not a sample of a shared
-piece's inputs. Python's other value types cross the extension as they are,
-their data is in both languages, and a method of theirs is in both only as "A
-value type's data may be in both languages, ..." allows; geometry's algorithms
-over many rectangles (`regions`, `union_area`, `encloses`, ...) move with the
-first piece that reads them. Python retains block APIs, GDS writing and
-external-tool orchestration; the extension includes type stubs for its public
-types. *Rejected:* porting only the rows' placement, with the rules and geometry
-it shares written again in Rust (two implementations of shared rules, which
-tests of a sample of inputs don't hold together); the core ported beside Python
-and switched whole at the end, the lowering aside (each piece would be in both
-languages for the whole port); the lowering in stages behind the extension
-(above); a subprocess for each geometry call (repeats setup on a fine-grained
-API); moving before the model stabilizes (requires porting it twice); staying in
-Python for good (enumeration and a solver need the speed, and Rust's types show
-what Python's don't, such as which stage changes data that other stages read).
+`repr` reads are their types, so that the declarations' port keeps its words;
+then the stated metal, rows kept clear, nets kept apart and wires drawn wide,
+which call a statement's own `str` so, call the statements' crate, the rows'
+crate's own nets and the devices' crate's vias rather than copying them, and
+read only the shapes near each where the Python compared every pair. Then the
+placed blocks' matched groups (the crate `placed_gates`), whose walk reads
+Python's cells and the schematic's blocks through a trait, each when the Python
+read it, as `Layout.state`'s check reads statements (`statements::Given`), until
+`Cell` moves to Rust. Then the fill's exclusion (the crate `fill_exclusion`,
+`unexcluded`, `over_reserved`, `open_over_blocks`, `bridges`, `crowded` and
+`reaching_fill`), given what it reads of the cell, its blocks and the rules as
+plain data, and naming what the Python named, in its order: what reads a block's
+statement (`FillExclusion`, `written_problem`) or the cell (`bottom_plates`,
+through passive_shapes.py, and `stated_areas`, through `Cell.flat`) stays
+Python, until the port reaches what it reads. Then the forward-biased junctions'
+marks, guard rings and tap distances (the crate `latchup`), whose Python sorted
+sets of rectangles by their lower left corners, so that it orders the rectangles
+tied there as CPython's set iterated them, by the set's table copied
+(rows/text.rs's `set_order`, of any hash). Then the intervening rows (the crate
+`intervening_rows`), of the cell's flat shapes and the descriptor's figures,
+which the Python reads from its message as it did, its regions, boundaries,
+separations and words the Python's to the bit: a boundary's midpoints Python's
+floats, compared with ints exactly, a separation CPython's `math.hypot` (the
+crate `python_hypot`, which the gradients share), and `named`, the caller's
+callable, asked of each channel that a problem names, when the Python asked it,
+and held to give exactly a str. Then G13's finishing (step 4), the room first
+(the crate `relaxed_room`): what stops an addition, with its words (`blocker`),
+how far a shape can stop one (`reach`), the drawn space between two nets
+(`drawn_space`) and a MIM capacitor's bottom plate as its decks grow it
+(`near_plate`, `plate_breaks`), which the passes, Python until each moves, call
+through `_core`, on a `Room` read once and on `_Near`, the crate's index, which
+keeps the Python shapes that it is given and gives them back, so that a pass
+that keys them by identity reads the same; the small helpers that the passes
+share with the crate stay Python with them, until the last moves. Then the width
+pass (the crate `relaxed_widths`: `widen_lines`, `full_width_room`,
+`room_findings`), whose lines are the crate `joined`'s `Shape`, which compares,
+hashes and orders as Python's `Shape` and `_shape_key` do, the copy that
+mirrored_test.py holds, so that the pass adds no copy of either; its candidates
+are drawn lines alone, so no two tie in that order, and a line comes back by its
+place among those given, which the module maps to its own, the strips added to
+the cell by the module. Then the pads' readings (the crate `relaxed_fill`): the
+landings at a cut, what stops a pad and the same-net fill, which the pads'
+rounds, Python still, call; the fill is relaxed strips, which a drawn shape that
+`_shape_key` ties comes before, where Python's set gave the tie in its hash's
+order; a cell's reading of its landings (`Landings`) is a callable dataclass,
+which the crate reads as data, once, and which reads only the shapes of the
+cut's net on the layers that it names, as a cell reads its landings at each cut:
+the one exception to a binding's validating each element that it is given, a
+reading that names no landing layer at a cut reads, and so refuses, no shape.
+Then the end pads' rounds, their finishing on the finished geometry and the
+relaxed enclosures' check (the crate `relaxed_pads`), which read a `Landings`,
+or one of the module's two readings, as data, and call any other reading back,
+as a test passes its own. Then the end caps and the finished cell's spaces (the
+crate `relaxed_caps`), on the rounds' mirror groups, whose spaces' check reads a
+placed shape by its place and the object that it is, which Python's `id` named;
+with that, the relaxed rules are Rust, and relaxed_rules.py's Python keeps its
+API, its records and words, the canonical order of what is drawn (`_shape_key`,
+`_in_order`) and the wrappers. Then, as the model holds: `Layout`'s spacing (the
+clearances), which calls the core through the extension until it moves. The
+routing's lowering moved otherwise, once proposals/done/lowering.md's step 11
+had made it a pure function of a request message
+(proposals/done/lowering_in_rust.md): whole, as a program that reads a request
+and writes its result, which is the way that Ledare lowers; its Rust was written
+beside the Python, held to it by a comparison of every model and result over
+every request that the blocks and Ledare's tests make, and switched to once they
+agreed, in three MRs (proposals/done/lowering_in_rust.md, Decided 02): the
+helpers that it shares with Python's other callers first, the statements'
+checks, `fingers`, `cut_connections`, `margins`, `cornered` and `straight_runs`,
+each a crate of its own, which those callers call through `_core` and the
+program links; then the callers to the program; then the Python's deletion. Its
+entry is one function of a few coarse requests, with one caller, and its modules
+pass internal values (constraints, footprints) among themselves, which a
+boundary between ported and unported stages would have converted across the
+extension, each stage a change to `_core` and a run of the suite; beside the
+Python, its duplication lasted the port alone, and the comparison held the whole
+function on every request, not a sample of a shared piece's inputs. Python's
+other value types cross the extension as they are, their data is in both
+languages, and a method of theirs is in both only as "A value type's data may be
+in both languages, ..." allows; geometry's algorithms over many rectangles
+(`regions`, `union_area`, `encloses`, ...) move with the first piece that reads
+them. Python retains block APIs, GDS writing and external-tool orchestration;
+the extension includes type stubs for its public types. *Rejected:* porting only
+the rows' placement, with the rules and geometry it shares written again in Rust
+(two implementations of shared rules, which tests of a sample of inputs don't
+hold together); the core ported beside Python and switched whole at the end, the
+lowering aside (each piece would be in both languages for the whole port); the
+lowering in stages behind the extension (above); a subprocess for each geometry
+call (repeats setup on a fine-grained API); moving before the model stabilizes
+(requires porting it twice); staying in Python for good (enumeration and a
+solver need the speed, and Rust's types show what Python's don't, such as which
+stage changes data that other stages read).
 
 **A ported piece's Python holds its Rust value and keeps its API: the Rust value
 holds what the PDK's descriptor decides, a layout's own option goes with each

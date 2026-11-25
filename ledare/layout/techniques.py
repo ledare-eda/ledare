@@ -32,15 +32,16 @@ drain beside them, as fingers.py recognises them.
 
 The rows' checks, `bands`, `undummied`, `unbutted` and `unmarked_sharing`,
 are the crate `techniques` (finish/techniques.rs), which this module calls
-through ledare.layout._core (proposals/layout_in_rust.md, step 3). They
-take exactly what they state: `shapes` a list or a tuple of `Shape`s,
-`rows` a `Rect`, `cells` a list or a tuple of the rows' `Transistors` and
-`Taps`, `devices` a dict of str to circuit_pb2 `Mosfet`s, each as
-protobuf's serializer writes it (one whose bytes don't decode and encode
-back to themselves is a ValueError), `indices` None or a list or a tuple of
-ints, `frame` None or an int, and `tech` a `Tech`, each that type itself;
-anything else is a TypeError that names its type. The indices, the frame
-and a row's dummies are ints of 64 bits, and past them an OverflowError.
+through ledare.layout._core (proposals/layout_in_rust.md, step 3). They take
+exactly what they state: `shapes` a list or a tuple of `Shape`s, or a cell's
+`Shapes` (`Cell.shapes`), its shapes as they stand, `rows` a `Rect`, `cells`
+a list or a tuple of the rows' `Transistors` and `Taps`, `devices` a dict of
+str to circuit_pb2 `Mosfet`s, each as protobuf's serializer writes it (one
+whose bytes don't decode and encode back to themselves is a ValueError),
+`indices` None or a list or a tuple of ints, `frame` None or an int, and
+`tech` a `Tech`, each that type itself; anything else is a TypeError that
+names its type. The indices, the frame and a row's dummies are ints of 64
+bits, and past them an OverflowError.
 
 A row's words are its own `repr`, `Transistors.__repr__` (the rows'
 crate's `code`), so that the port of the declarations must keep its words.
@@ -60,6 +61,30 @@ Python's str may; one that it reads is valid Unicode text, or a
 UnicodeEncodeError. Lengths are exact, as Python's ints; a rectangle that
 `Rect` refuses as empty is its ValueError, and an index past a list's end
 its IndexError, in Python's words.
+
+The stated metal's checks, `uncleared_rows`, `unspaced_nets` and
+`narrow_wires`, and `row_kind`, are the crate's too
+(finish/stated_metal.rs). They take exactly what they state as well:
+`statements` a list or a tuple of exactly `Cleared`s, `Spaced`s or
+`Widened`s, each read by its fields alone, its nets, rows and layers exactly
+tuples of strs and its `times` and `nm` ints of 64 bits; `layers` a list or
+a tuple of strs; `metal` None or a list or a tuple of `Shape`s or a cell's
+`Shapes`; and `row_kind`'s `row` exactly one of the native rows'
+declarations' classes; `tech` is read by its rules in Rust, `Tech._core`,
+alone. A statement's words are its own `str` (statements.py's `__str__`),
+which a check calls only where it writes a problem of the statement's, on a
+value already held to be exactly its class with fields of their types; and
+`narrow_wires` asks each width's own check, as the statements' typed record
+reads it, in its turn, where the Python's `sized_layers` did, its refusal a
+ValueError in its words. A shape's net is read only where a check reads it:
+by `uncleared_rows` of `layers`' shapes of the metal, by `unspaced_nets` of
+the metals' from "m2" up, and by `narrow_wires` of the layers that its
+statements size and of the cuts that join them. Where the Python compared
+every shape with every other, the crate reads those near each, and groups a
+pad's cuts by the near ones alone, with the Python's answers and errors: a
+rule's error as `Tech` raises it, a layer that isn't a metal Python's
+ValueError of `tuple.index`, and a pad grown past the 64 bits of a `Rect`
+its OverflowError.
 """
 
 from __future__ import annotations
@@ -69,19 +94,10 @@ from types import MappingProxyType
 
 from ledare.circuit import circuit_pb2
 from ledare.layout import _core, fingers
-from ledare.layout.cell import Shape
-from ledare.layout.devices import primitives
+from ledare.layout.cell import Shape, Shapes
 from ledare.layout.geometry import Rect, covered, encloses, union_area
 from ledare.layout.rows.declarations import CellRow, Transistors
-from ledare.layout.rows.native import (
-    Capacitors,
-    CapacitorUnits,
-    Diodes,
-    Native,
-    NativeRows,
-    Resistors,
-    own_nets,
-)
+from ledare.layout.rows.native import Native, NativeRows
 from ledare.layout.statements import (
     COVERAGES,
     COVERING,
@@ -120,7 +136,6 @@ from ledare.layout.statements import (
     same_metal_problem,
     shares,
     single_cut_nets,
-    sized_layers,
     spaced,
     spacing_problem,
     stated_problem,
@@ -131,7 +146,7 @@ from ledare.layout.statements import (
     width_problem,
 )
 from ledare.layout.statements import clipped as _clipped
-from ledare.layout.tech import Tech, TechError
+from ledare.layout.tech import Tech
 
 # This module's checks, and the statements and the pure functions on them
 # that callers import from here, which statements.py holds.
@@ -211,19 +226,14 @@ def row_kind(row: Native) -> str:
     """The kind of `row` as the statements' checks read it
     (`_core.cleared_rows`, `_core.state_problem`): "transistors",
     "resistors", "capacitors" of a row of a capacitor or of its units,
-    "diodes" of a row of a diode, or "taps" of any other."""
-    if isinstance(row, Transistors):
-        return "transistors"
-    if isinstance(row, Resistors):
-        return "resistors"
-    if isinstance(row, Capacitors | CapacitorUnits):
-        return "capacitors"
-    if isinstance(row, Diodes):
-        return "diodes"
-    return "taps"
+    "diodes" of a row of a diode, or "taps" of any other, a row of taps or
+    of cells (the crate `techniques`' `row_kind`)."""
+    return _core.techniques_row_kind(row)
 
 
-def bands(shapes: list[Shape] | tuple[Shape, ...], rows: Rect) -> list[tuple[int, int]]:
+def bands(
+    shapes: list[Shape] | tuple[Shape, ...] | Shapes, rows: Rect
+) -> list[tuple[int, int]]:
     """The y extents of the rows within `rows`, from the top down: the
     `shapes` of diffusion and taps inside it, joined where their extents
     in y overlap or touch."""
@@ -231,7 +241,7 @@ def bands(shapes: list[Shape] | tuple[Shape, ...], rows: Rect) -> list[tuple[int
 
 
 def undummied(
-    shapes: list[Shape] | tuple[Shape, ...],
+    shapes: list[Shape] | tuple[Shape, ...] | Shapes,
     rows: Rect,
     cells: list[CellRow] | tuple[CellRow, ...],
     devices: dict[str, circuit_pb2.Mosfet],
@@ -260,7 +270,7 @@ def undummied(
 
 
 def unbutted(
-    shapes: list[Shape] | tuple[Shape, ...],
+    shapes: list[Shape] | tuple[Shape, ...] | Shapes,
     rows: Rect,
     cells: list[CellRow] | tuple[CellRow, ...],
     devices: dict[str, circuit_pb2.Mosfet],
@@ -281,7 +291,7 @@ def unbutted(
 
 def unmarked_sharing(
     tech: Tech,
-    shapes: list[Shape] | tuple[Shape, ...],
+    shapes: list[Shape] | tuple[Shape, ...] | Shapes,
     rows: Rect,
     cells: list[CellRow] | tuple[CellRow, ...],
     devices: dict[str, circuit_pb2.Mosfet],
@@ -313,13 +323,13 @@ def unmarked_sharing(
 
 
 def uncleared_rows(
-    shapes: list[Shape] | tuple[Shape, ...],
+    shapes: list[Shape] | tuple[Shape, ...] | Shapes,
     rows: Rect,
-    cells: Sequence[CellRow],
-    statements: Sequence[Cleared],
-    devices: Mapping[str, circuit_pb2.Mosfet],
-    layers: Sequence[str],
-    metal: Collection[Shape] | None = None,
+    cells: list[CellRow] | tuple[CellRow, ...],
+    statements: list[Cleared] | tuple[Cleared, ...],
+    devices: dict[str, circuit_pb2.Mosfet],
+    layers: list[str] | tuple[str, ...],
+    metal: list[Shape] | tuple[Shape, ...] | Shapes | None = None,
 ) -> list[str]:
     """How the shapes within `rows`, the extent of native rows `cells`
     (from the top down), break `statements`: for each, the nets that
@@ -331,86 +341,15 @@ def uncleared_rows(
     metal that crosses them in `metal`, if given: the blocks placed in the
     cell too, whose diffusion isn't the rows'. If the bands aren't as many
     as the rows, the rows can't be found, and that is the problem."""
-    if not statements:
-        return []
-    found = bands(shapes, rows)
-    if len(found) != len(cells):
-        return [
-            f"the rows' diffusion and taps are in {len(found)} bands from y = "
-            f"{_um(rows.y0)} to {_um(rows.y1)} um, but {len(cells)} rows are "
-            "placed, so the rows kept clear can't be found"
-        ]
-    problems: list[str] = []
-    for statement in statements:
-        held = cleared_rows(statement, cells)
-        if isinstance(held, str):
-            problems.append(held)
-            continue
-        first, last = held
-        nets = own_nets(cells[first : last + 1], devices)
-        problems += _crossed(
-            shapes,
-            rows,
-            found,
-            first,
-            last,
-            nets,
-            layers,
-            str(statement),
-            "metal",
-            shapes if metal is None else metal,
-        )
-    return problems
-
-
-def _crossed(
-    shapes: Collection[Shape],
-    rows: Rect,
-    found: Sequence[tuple[int, int]],
-    first: int,
-    last: int,
-    nets: Collection[str],
-    layers: Sequence[str],
-    statement: str,
-    what: str,
-    metal: Collection[Shape],
-) -> list[str]:
-    """What breaks `statement`, which keeps the rows `first` to `last` of
-    the bands `found` (within `rows`, with their diffusion in `shapes`)
-    clear of the shapes of `metal` on `layers` of nets other than `nets`:
-    the nets whose metal crosses their span, in y from the first's top to
-    the last's bottom, and in x the extent of their diffusion; or that they
-    have no diffusion. `what` is what the rows' own nets may have there."""
-    # Its rows' bands, from the top: the first's top to the last's bottom.
-    band = Rect(rows.x0, found[last][0], rows.x1, found[first][1])
-    diffusion = [s.rect for s in shapes if s.layer == "diff" and _inside(s.rect, band)]
-    if not diffusion:
-        return [
-            f"{statement}: its rows, from y = {_um(band.y0)} to "
-            f"{_um(band.y1)} um, have no diffusion"
-        ]
-    extent = Rect.bounding(diffusion)
-    span = Rect(extent.x0, band.y0, extent.x1, band.y1)
-    crossing: dict[str, set[str]] = {}
-    for s in metal:
-        if s.layer in layers and s.net not in nets and s.rect.overlaps(span):
-            crossing.setdefault(s.layer, set()).add(s.net or "no net")
-    if not crossing:
-        return []
-    listed = " and ".join(
-        f"{layer} of {' and '.join(sorted(crossing[layer]))}"
-        for layer in layers
-        if layer in crossing
+    return _core.techniques_uncleared_rows(
+        shapes, rows, cells, statements, devices, layers, metal
     )
-    return [
-        f"{statement}: {listed} crosses its span, its rows' diffusion from "
-        f"x = {_um(span.x0)} to {_um(span.x1)} um and its rows from y = "
-        f"{_um(span.y0)} to {_um(span.y1)} um, where only its own nets' {what} may"
-    ]
 
 
 def unspaced_nets(
-    tech: Tech, shapes: Collection[Shape], statements: Sequence[Spaced]
+    tech: Tech,
+    shapes: list[Shape] | tuple[Shape, ...] | Shapes,
+    statements: list[Spaced] | tuple[Spaced, ...],
 ) -> list[str]:
     """How the cell's `shapes` break `statements`: on each metal from "m2"
     up, every shape of a net of one set is at least `times` the layer's
@@ -423,64 +362,13 @@ def unspaced_nets(
     with metal on no layer alike, as the statement would keep nothing apart.
     Each layer's nearest pair is named, with how many other pairs are too
     near there."""
-    problems: list[str] = []
-    upper = tech.metals[1:]
-    for statement in statements:
-        on = {
-            layer: tuple(
-                [s for s in shapes if s.layer == layer and s.net in nets]
-                for nets in (statement.a, statement.b)
-            )
-            for layer in upper
-        }
-        bare = [
-            nets
-            for k, nets in enumerate((statement.a, statement.b))
-            if not any(on[layer][k] for layer in upper)
-        ]
-        for nets in bare:
-            problems.append(
-                f"{statement}: {' and '.join(nets)} {'has' if len(nets) == 1 else 'have'} "
-                f"no metal on {', '.join(upper)} to keep apart"
-            )
-        if bare:
-            continue
-        if not any(on[layer][0] and on[layer][1] for layer in upper):
-            held = [", ".join(layer for layer in upper if on[layer][k]) for k in (0, 1)]
-            problems.append(
-                f"{statement}: {' and '.join(statement.a)} and "
-                f"{' and '.join(statement.b)} have metal on no layer alike "
-                f"({held[0]}, against {held[1]}), so it keeps nothing apart"
-            )
-            continue
-        for layer in upper:
-            first, second = on[layer]
-            least = least_spacing(tech, layer, statement.times)
-            near = [
-                (_apart(f.rect, s.rect), f.rect, s.rect, f.net, s.net)
-                for f in first
-                for s in second
-                if _apart(f.rect, s.rect) < least
-            ]
-            if not near:
-                continue
-            gap, f_rect, s_rect, f_net, s_net = min(near)
-            more = len(near) - 1
-            problems.append(
-                f"{statement}: {f_net}'s {layer} at {_box(f_rect)} um and {s_net}'s at "
-                f"{_box(s_rect)} um are {_um(gap)} um apart, less than {_um(least)} um, "
-                f"{statement.times} times {layer}'s least spacing"
-                + (
-                    f" ({more} more {'pair' if more == 1 else 'pairs'} on {layer})"
-                    if more
-                    else ""
-                )
-            )
-    return problems
+    return _core.techniques_unspaced_nets(tech, shapes, statements)
 
 
 def narrow_wires(
-    tech: Tech, shapes: Collection[Shape], statements: Sequence[Widened]
+    tech: Tech,
+    shapes: list[Shape] | tuple[Shape, ...] | Shapes,
+    statements: list[Widened] | tuple[Widened, ...],
 ) -> list[str]:
     """How the cell's `shapes` break `statements`: on each metal from "m2"
     up, or each that a statement's `layers` names, each wire of a stated net
@@ -500,81 +388,7 @@ def narrow_wires(
     so that the statement sizes nothing of it: this checks the whole cell,
     whichever lowerings drew it. Each layer's narrowest wire is named, with
     how many others are narrow there."""
-    problems: list[str] = []
-    for statement in statements:
-        upper = sized_layers(tech, statement)
-        for net in statement.nets:
-            on = {
-                layer: [
-                    s.rect
-                    for s in shapes
-                    if s.layer == layer and s.net == net and not s.relaxed_strip
-                ]
-                for layer in upper
-            }
-            cuts = {
-                layer: [
-                    s
-                    for s in shapes
-                    if s.net == net
-                    and tech.is_cut(s.layer)
-                    and layer in tech.connects(s.layer)
-                ]
-                for layer in upper
-            }
-            if not any(on.values()):
-                problems.append(
-                    f"{statement}: {net} has no metal on {', '.join(upper)} to size"
-                )
-                continue
-            # A layer that it names, on which the net has no metal, neither
-            # a wire nor a via's pad, which a lowering that draws the net
-            # there would size.
-            bare = [layer for layer in statement.layers if not on[layer]]
-            if bare:
-                problems.append(
-                    f"{statement}: {net} has no metal on {', '.join(bare)} to size"
-                )
-            # Pads alone on the layers that it names, which no sized wire of
-            # the net meets: the statement sizes nothing of the net.
-            if statement.layers and not any(
-                max(r.width, r.height) > _pad_length(tech, layer)
-                and not _array_pad(tech, layer, r, cuts[layer])
-                for layer in statement.layers
-                for r in on[layer]
-            ):
-                problems.append(
-                    f"{statement}: {net} has no wire on "
-                    f"{', '.join(statement.layers)} to size"
-                )
-            for layer, rects in on.items():
-                wide = [r for r in rects if min(r.width, r.height) >= statement.nm]
-                longest = _pad_length(tech, layer)
-                narrow = sorted(
-                    (
-                        r
-                        for r in rects
-                        if min(r.width, r.height) < statement.nm
-                        and max(r.width, r.height) > longest
-                        and not covered(r, wide)
-                        and not _array_pad(tech, layer, r, cuts[layer])
-                    ),
-                    key=lambda r: (min(r.width, r.height), r.x0, r.y0),
-                )
-                if not narrow:
-                    continue
-                first, more = narrow[0], len(narrow) - 1
-                problems.append(
-                    f"{statement}: {net}'s {layer} at {_box(first)} um is "
-                    f"{_um(min(first.width, first.height))} um wide, less than "
-                    f"{_um(statement.nm)} um"
-                    + (
-                        f" ({more} more {'wire' if more == 1 else 'wires'} on {layer})"
-                        if more
-                        else ""
-                    )
-                )
-    return problems
+    return _core.techniques_narrow_wires(tech, shapes, statements)
 
 
 def stray_dummy_switches(
@@ -792,97 +606,6 @@ def _count(device: circuit_pb2.Mosfet) -> int:
     return device.fingers * device.multiplier
 
 
-def _array_pad(tech: Tech, layer: str, rect: Rect, cuts: Collection[Shape]) -> bool:
-    """Whether `rect`, on `layer`, is the pad of one array of cuts: no
-    bigger than one group of the cuts that it holds, each at most its
-    layer's spacing in an array from another of the group
-    (`max(space_nm, array_space_nm)`), with their enclosure by `layer`,
-    or than the pads that a via draws about them (`_least_pads`). A
-    wire with a via at each end holds two groups, which no pad spans."""
-    held = [c for c in cuts if rect.contains(c.rect)]
-    if not held:
-        return False
-    groups: list[list[Shape]] = []
-    for cut in held:
-        rule = tech.cut(cut.layer)
-        reach = max(rule.space_nm, rule.array_space_nm)
-        near = [g for g in groups if any(_apart(cut.rect, c.rect) <= reach for c in g)]
-        merged = [cut, *(c for g in near for c in g)]
-        groups = [g for g in groups if all(g is not n for n in near)] + [merged]
-    # A matched device's first via's pads enclose its cuts by the PDK's
-    # figure (`Tech.matched_enclosure`), and are pads too.
-    ends = max(
-        max(tech.enclosure(layer, c.layer).ends, _figure(tech, layer, c.layer))
-        for c in held
-    )
-    return any(
-        Rect.bounding(
-            [
-                Rect.bounding(c.rect for c in group).grown(ends),
-                *_least_pads(tech, layer, group),
-            ]
-        ).contains(rect)
-        for group in groups
-    )
-
-
-def _least_pads(tech: Tech, layer: str, group: Sequence[Shape]) -> list[Rect]:
-    """The pads on `layer` that a via draws about each cut layer's cuts of
-    `group`, either way, grown to the layer's least width and area
-    (`primitives.enclose`), as one cut's pad is beside another layer's
-    cuts in a stack, whose pad on `layer` is the two pads together."""
-    by: dict[str, list[Shape]] = {}
-    for cut in group:
-        by.setdefault(cut.layer, []).append(cut)
-    return [
-        primitives.enclose(tech, layer, cuts, horizontal)
-        for cuts in by.values()
-        for horizontal in (True, False)
-    ]
-
-
-def _figure(tech: Tech, layer: str, cut: str) -> int:
-    """How far `layer` encloses `cut` around a matched device's first via,
-    on the grid (`Tech.matched_enclosure`), or 0 where the PDK holds no
-    matched device's cuts by figures."""
-    try:
-        return tech.snap_up(tech.matched_enclosure(layer, cut))
-    except TechError:
-        return 0
-
-
-def _pad_length(tech: Tech, layer: str) -> int:
-    """The longest that a via's pads on `layer` are alone, either way,
-    sized to the layer's minimum area: metal no longer than that is a pad,
-    not a wire."""
-    longest = tech.width(layer)
-    k = tech.metals.index(layer)
-    for low, high in ((k - 1, k), (k, k + 1), (k - 1, k + 1)):
-        if 0 <= low and high < len(tech.metals):
-            pads = primitives.via(tech, tech.metals[low], tech.metals[high], 0, 0, "")
-            longest = max(
-                [
-                    longest,
-                    *(
-                        max(p.rect.width, p.rect.height)
-                        for p in pads
-                        if p.layer == layer
-                    ),
-                ]
-            )
-    return longest
-
-
-def _apart(r: Rect, s: Rect) -> int:
-    """How far apart two rectangles are, along x or along y, whichever is
-    more: negative if they overlap."""
-    return max(s.x0 - r.x1, r.x0 - s.x1, s.y0 - r.y1, r.y0 - s.y1)
-
-
-def _box(r: Rect) -> str:
-    return f"({_um(r.x0)}, {_um(r.y0)})-({_um(r.x1)}, {_um(r.y1)})"
-
-
 def without_columns(shapes: Iterable[Shape], native: NativeRows) -> list[Shape]:
     """`shapes` but for `native`'s guard rings' columns, which span the rows
     that they surround, so that the checks that find the rows by their
@@ -961,15 +684,6 @@ def unringed(shapes: Collection[Shape], native: NativeRows) -> list[str]:
                         "reaches outside it"
                     )
     return problems
-
-
-def _inside(rect: Rect, extent: Rect) -> bool:
-    return (
-        extent.x0 <= rect.x0
-        and rect.x1 <= extent.x1
-        and extent.y0 <= rect.y0
-        and rect.y1 <= extent.y1
-    )
 
 
 def _um(nm: int) -> str:

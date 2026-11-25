@@ -18,6 +18,7 @@ import dataclasses
 import functools
 import re
 import sys
+import threading
 import unittest
 from collections.abc import Callable
 from typing import Any, cast
@@ -25,7 +26,7 @@ from unittest import mock
 
 from ledare.circuit import circuit_pb2
 from ledare.layout import fingers, statements, switch_case, techniques
-from ledare.layout.cell import Shape
+from ledare.layout.cell import Cell, Shape
 from ledare.layout.devices import mos
 from ledare.layout.geometry import Rect
 from ledare.layout.layout import (
@@ -1051,8 +1052,25 @@ class ArrayPadTest(unittest.TestCase):
             Shape("via1", Rect(520, 0, 780, 260), "n"),
         ]
         box = Rect(0, 0, 780, 260)
-        self.assertTrue(techniques._array_pad(tech, "m2", box.grown(120), cuts))
-        self.assertFalse(techniques._array_pad(tech, "m2", box.grown(130), cuts))
+        stated = statements.widened("n", 1000, ["m2"])
+        # At the figure, the pad of its cuts, so that the net has no wire on
+        # m2 for the width to size.
+        self.assertEqual(
+            techniques.narrow_wires(
+                tech, [*cuts, Shape("m2", box.grown(120), "n")], [stated]
+            ),
+            [f"{stated}: n has no wire on m2 to size"],
+        )
+        # Past it, a wire, 0.52 um wide.
+        self.assertEqual(
+            techniques.narrow_wires(
+                tech, [*cuts, Shape("m2", box.grown(130), "n")], [stated]
+            ),
+            [
+                f"{stated}: n's m2 at (-0.13, -0.13)-(0.91, 0.39) um is 0.52 um "
+                "wide, less than 1 um"
+            ],
+        )
 
 
 def _ringed_devices(pdk: Pdk) -> dict[str, circuit_pb2.Mosfet]:
@@ -1557,6 +1575,422 @@ class RowsReadingTest(unittest.TestCase):
                             check()
                     else:
                         self.assertEqual(check(), [])
+
+
+class StatedMetalBoundaryTest(unittest.TestCase):
+    """The stated metal's checks take exactly the types that they state,
+    refusing any other with the error that names it, never read another
+    way; ask a statement's words only where a problem names it; and read a
+    shape's net only on the layers whose nets they read (the crate
+    `techniques`' `stated_metal`)."""
+
+    def setUp(self) -> None:
+        self.tech = testing.tech("gf180mcuD")
+        self.near = [
+            Shape("m2", Rect(0, 0, 2000, 400), "a"),
+            Shape("m2", Rect(0, 500, 2000, 900), "b"),
+        ]
+        self.apart = [self.near[0], Shape("m2", Rect(0, 5000, 2000, 5400), "b")]
+        self.spaced = statements.spaced("a", "b", 2)
+        self.widened = statements.widened("a", 400)
+        self.cells: list[CellRow] = [row("M1", sd="up", name="r0")]
+        self.devices = {"M1": circuit_pb2.Mosfet(d="d", g="g", s="s", b="vss")}
+        self.rows = [Shape("diff", Rect(0, 0, 1000, 1000))]
+        self.box = Rect(-100, -100, 2000, 1100)
+        self.cleared = statements.Cleared(("r0",))
+
+    def _uncleared(self, metal: list[Shape]) -> list[str]:
+        return techniques.uncleared_rows(
+            self.rows,
+            self.box,
+            self.cells,
+            [self.cleared],
+            self.devices,
+            ("m1",),
+            metal,
+        )
+
+    def test_each_refusal(self) -> None:
+        tech, near = self.tech, self.near
+        rows, box, cells, devices = self.rows, self.box, self.cells, self.devices
+        anything = cast(Any, Unprintable())
+        refused: list[tuple[type[Exception], str, Callable[[], object]]] = [
+            (
+                TypeError,
+                "tech must be a Tech, not Unprintable",
+                lambda: techniques.unspaced_nets(anything, near, [self.spaced]),
+            ),
+            (
+                TypeError,
+                "shapes must be a list or a tuple of Shapes, not generator",
+                lambda: techniques.unspaced_nets(
+                    tech, cast(Any, (s for s in near)), [self.spaced]
+                ),
+            ),
+            (
+                TypeError,
+                "shapes must be Shapes, not Unprintable",
+                lambda: techniques.narrow_wires(tech, [anything], [self.widened]),
+            ),
+            (
+                TypeError,
+                "statements must be Spaceds, not Widened",
+                lambda: techniques.unspaced_nets(tech, near, [cast(Any, self.widened)]),
+            ),
+            (
+                TypeError,
+                "statements must be Wideneds, not Unprintable",
+                lambda: techniques.narrow_wires(tech, near, [anything]),
+            ),
+            (
+                TypeError,
+                "a spacing's a must be a tuple of strs, not list",
+                lambda: techniques.unspaced_nets(
+                    tech, near, [statements.Spaced(cast(Any, ["a"]), ("b",), 2)]
+                ),
+            ),
+            (
+                TypeError,
+                "a width's nm must be an int, not float",
+                lambda: techniques.narrow_wires(
+                    tech, near, [statements.Widened(("a",), cast(Any, 400.0), ())]
+                ),
+            ),
+            (
+                OverflowError,
+                "a spacing's times is 1208925819614629174706176",
+                lambda: techniques.unspaced_nets(
+                    tech, near, [statements.Spaced(("a",), ("b",), 2**80)]
+                ),
+            ),
+            (
+                OverflowError,
+                "a width's nm is 1208925819614629174706176",
+                lambda: techniques.narrow_wires(
+                    tech, near, [statements.Widened(("a",), 2**80, ())]
+                ),
+            ),
+            (
+                TypeError,
+                "cells must be Transistors and Taps, not Unprintable",
+                lambda: techniques.uncleared_rows(
+                    rows, box, [anything], [self.cleared], devices, ("m1",)
+                ),
+            ),
+            (
+                TypeError,
+                "a clearance's rows must be a tuple of strs, not Unprintable",
+                lambda: techniques.uncleared_rows(
+                    rows, box, cells, [statements.Cleared(anything)], devices, ("m1",)
+                ),
+            ),
+            (
+                TypeError,
+                "layers must be a list or a tuple, not Unprintable",
+                lambda: techniques.uncleared_rows(
+                    rows, box, cells, [self.cleared], devices, anything
+                ),
+            ),
+            (
+                TypeError,
+                "metal must be a list or a tuple of Shapes, not Unprintable",
+                lambda: techniques.uncleared_rows(
+                    rows, box, cells, [self.cleared], devices, ("m1",), anything
+                ),
+            ),
+            (
+                TypeError,
+                "row must be a native row's declaration, not Unprintable",
+                lambda: techniques.row_kind(anything),
+            ),
+        ]
+        for error, words, call in refused:
+            with self.subTest(words=words):
+                with self.assertRaises(error) as raised:
+                    call()
+                self.assertIn(words, str(raised.exception))
+
+    def test_a_statements_str_is_read_only_where_a_problem_names_it(self) -> None:
+        """On metal that keeps a spacing or a width no check reads its
+        `str`; where one names it, it reads it once for each problem, and
+        what it raises is the check's error. A clearance's `str` is read
+        once its rows are found, before its span is, as the Python's call
+        of `_crossed` read it, problem or none (!1205's re-check)."""
+
+        def unreadable(statement: object) -> str:
+            raise RuntimeError("no words")
+
+        crossing = [Shape("m1", Rect(100, 100, 200, 900), "x")]
+        own = [Shape("m1", Rect(100, 100, 200, 900), "d")]
+        wide = [Shape("m2", Rect(0, 0, 2000, 400), "a")]
+        narrow = [Shape("m2", Rect(0, 0, 2000, 300), "a")]
+        for kind, clean, problem in (
+            (
+                statements.Spaced,
+                lambda: techniques.unspaced_nets(self.tech, self.apart, [self.spaced]),
+                lambda: techniques.unspaced_nets(self.tech, self.near, [self.spaced]),
+            ),
+            (
+                statements.Widened,
+                lambda: techniques.narrow_wires(self.tech, wide, [self.widened]),
+                lambda: techniques.narrow_wires(self.tech, narrow, [self.widened]),
+            ),
+            (
+                statements.Cleared,
+                lambda: self._uncleared(own),
+                lambda: self._uncleared(crossing),
+            ),
+        ):
+            with self.subTest(kind.__name__):
+                with mock.patch.object(kind, "__str__", unreadable):
+                    if kind is statements.Cleared:
+                        with self.assertRaisesRegex(RuntimeError, "no words"):
+                            clean()
+                    else:
+                        self.assertEqual(clean(), [])
+                    with self.assertRaisesRegex(RuntimeError, "no words"):
+                        problem()
+                asked: list[object] = []
+                original = kind.__str__
+
+                def counted(statement: object, original: Any = original) -> str:
+                    asked.append(statement)
+                    return original(statement)
+
+                with mock.patch.object(kind, "__str__", counted):
+                    found = problem()
+                self.assertEqual(len(found), 1)
+                self.assertEqual(len(asked), 1)
+
+    def test_a_name_that_isnt_unicode_is_refused_only_where_python_read_it(
+        self,
+    ) -> None:
+        """A layer's or a net's name that holds what UTF-8 doesn't, as
+        Python's str may, refuses nothing where the Python only compared it,
+        which it equals none of the names a check reads; where the Python
+        read it as text, a stated net's shape's layer, which `Tech.is_cut`
+        read, it is a UnicodeEncodeError (!1205's review); and a net
+        crossing a clearance is written in its words as Python held it."""
+        surrogate = "x\ud800"
+        off = Shape("m1", Rect(0, 0, 100, 100), surrogate)
+        on = Shape("m3", Rect(0, 0, 100, 100), surrogate)
+        near = Shape("m2", Rect(0, 450, 2000, 480), surrogate)
+        self.assertEqual(
+            techniques.unspaced_nets(
+                self.tech, [*self.apart, off, on, near], [self.spaced]
+            ),
+            [],
+        )
+        wide = [Shape("m2", Rect(0, 0, 2000, 400), "a")]
+        narrow = Shape("m2", Rect(0, 1000, 2000, 1100), surrogate)
+        cut = Shape("via2", Rect(0, 0, 260, 260), surrogate)
+        self.assertEqual(
+            techniques.narrow_wires(
+                self.tech, [*wide, on, off, narrow, cut], [self.widened]
+            ),
+            [],
+        )
+        # A's shape on a layer whose name isn't valid Unicode, whose name the
+        # Python's `Tech.is_cut` read: its error, as the Python raised it.
+        with self.assertRaises(UnicodeEncodeError):
+            techniques.narrow_wires(
+                self.tech,
+                [*wide, Shape("bad\ud800", Rect(0, 0, 10, 10), "a")],
+                [self.widened],
+            )
+        # Another net's there, which the Python never asked of, refuses
+        # nothing.
+        self.assertEqual(
+            techniques.narrow_wires(
+                self.tech,
+                [*wide, Shape("bad\ud800", Rect(0, 0, 10, 10), "b")],
+                [self.widened],
+            ),
+            [],
+        )
+        # A width that its own check refuses raises that, before any name
+        # that isn't valid Unicode, which nothing reads as text.
+        zero = statements.Widened(("a",), 0, ())
+        with self.assertRaisesRegex(ValueError, "a width is a whole number of nm"):
+            techniques.narrow_wires(self.tech, [*wide, narrow], [zero])
+        own = Shape("m1", Rect(100, 100, 200, 900), "d")
+        self.assertEqual(
+            self._uncleared([own, on, Shape("m1", Rect(5000, 0, 5010, 10), surrogate)]),
+            [],
+        )
+        # A net crossing a clearance is written in its words as Python held
+        # it, sorted among the others by its code points, as the Python's
+        # `_crossed` wrote it (!1205's re-check).
+        found = self._uncleared(
+            [
+                own,
+                Shape("m1", Rect(0, 0, 10, 10), surrogate),
+                Shape("m1", Rect(0, 0, 9, 9), "b"),
+            ]
+        )
+        self.assertEqual(
+            found,
+            [
+                f'clear("r0"): m1 of b and {surrogate} crosses its span, its rows\' '
+                "diffusion from x = 0 to 1 um and its rows from y = 0 to 1 um, where "
+                "only its own nets' metal may"
+            ],
+        )
+
+    def test_a_clearances_words_are_read_as_the_python_read_them(self) -> None:
+        """Where a clearance's rows are found, its words are its `str`, as
+        the Python's call of `_crossed` read them, so that its `__format__`
+        is never asked; where they can't be named, as an f-string formats
+        them, as the Python's `cleared_rows` wrote them (!1205's re-check)."""
+
+        def unformattable(statement: object, spec: str) -> str:
+            raise RuntimeError("no format")
+
+        own = [Shape("m1", Rect(100, 100, 200, 900), "d")]
+        with mock.patch.object(statements.Cleared, "__format__", unformattable):
+            self.assertEqual(self._uncleared(own), [])
+            with self.assertRaisesRegex(RuntimeError, "no format"):
+                techniques.uncleared_rows(
+                    self.rows,
+                    self.box,
+                    self.cells,
+                    [statements.Cleared(("r9",))],
+                    self.devices,
+                    ("m1",),
+                    own,
+                )
+
+    def test_no_clearance_reads_nothing(self) -> None:
+        """With no clearance the check reads nothing of its other arguments,
+        as the Python returned at once (!1205's review)."""
+        anything = cast(Any, Unprintable())
+        self.assertEqual(
+            techniques.uncleared_rows(
+                anything, anything, anything, [], anything, anything, anything
+            ),
+            [],
+        )
+
+    def test_a_deep_input_is_refused_on_a_small_stack(self) -> None:
+        """A statement's field, a row's or a list of shapes nested 100,000
+        deep, in a thread of a 128 KiB stack: each is refused by its type at
+        its first level, as no reader walks a value's depth, where a walk
+        once per level would end the process."""
+        deep: object = ()
+        for _ in range(100_000):
+            deep = (deep,)
+        anything = cast(Any, deep)
+        calls: list[tuple[str, Callable[[], object]]] = [
+            (
+                "a spacing's a must be a str, not tuple",
+                lambda: techniques.unspaced_nets(
+                    self.tech, self.near, [statements.Spaced(anything, ("b",), 2)]
+                ),
+            ),
+            (
+                "a width's layers must be a str, not tuple",
+                lambda: techniques.narrow_wires(
+                    self.tech, self.near, [statements.Widened(("a",), 400, anything)]
+                ),
+            ),
+            (
+                "a clearance's rows must be a str, not tuple",
+                lambda: techniques.uncleared_rows(
+                    self.rows,
+                    self.box,
+                    self.cells,
+                    [statements.Cleared(anything)],
+                    self.devices,
+                    ("m1",),
+                ),
+            ),
+            (
+                "shapes must be Shapes, not tuple",
+                lambda: techniques.narrow_wires(self.tech, anything, [self.widened]),
+            ),
+        ]
+        outcomes: list[str] = []
+
+        def run() -> None:
+            for _, call in calls:
+                try:
+                    call()
+                    outcomes.append("no error")
+                except TypeError as error:
+                    outcomes.append(str(error))
+
+        size = threading.stack_size(128 * 1024)
+        try:
+            worker = threading.Thread(target=run)
+            worker.start()
+            worker.join()
+        finally:
+            threading.stack_size(size)
+        self.assertEqual(len(outcomes), len(calls))
+        for (words, _), found in zip(calls, outcomes, strict=True):
+            self.assertIn(words, found)
+
+    def test_a_cells_shapes_are_read_as_they_stand(self) -> None:
+        """`finish` passes a cell's own `Shapes` (`Cell.shapes`), which each
+        check reads as the list of the shapes that it holds; a cell's other
+        list, its `Pins`, is no list of shapes."""
+        cell = Cell("metal")
+        for s in (
+            *self.near,
+            Shape("m2", Rect(0, 2000, 2000, 2300), "a"),
+            Shape("m1", Rect(100, 100, 200, 900), "x"),
+            *self.rows,
+        ):
+            cell.add(s.layer, s.rect, s.net)
+        listed = list(cell.shapes)
+        checks: list[tuple[str, Callable[[Any], list[Any]]]] = [
+            (
+                "unspaced_nets",
+                lambda shapes: techniques.unspaced_nets(
+                    self.tech, shapes, [self.spaced]
+                ),
+            ),
+            (
+                "narrow_wires",
+                lambda shapes: techniques.narrow_wires(
+                    self.tech, shapes, [self.widened]
+                ),
+            ),
+            (
+                "uncleared_rows",
+                lambda shapes: techniques.uncleared_rows(
+                    shapes, self.box, self.cells, [self.cleared], self.devices, ("m1",)
+                ),
+            ),
+            ("bands", lambda shapes: techniques.bands(shapes, self.box)),
+            (
+                "undummied",
+                lambda shapes: techniques.undummied(
+                    shapes, self.box, self.cells, self.devices
+                ),
+            ),
+        ]
+        for name, check in checks:
+            with self.subTest(name):
+                found = check(cell.shapes)
+                self.assertEqual(found, check(listed))
+                if name != "undummied":
+                    self.assertTrue(found, "the cell's shapes are read")
+        with self.assertRaisesRegex(
+            TypeError, "^shapes must be a list or a tuple of Shapes, not Pins$"
+        ):
+            techniques.narrow_wires(self.tech, cast(Any, cell.pins), [self.widened])
+
+    def test_a_rows_kind_is_its_classes(self) -> None:
+        """Each declaration's kind as the statements' checks read it; the
+        crate's test holds every class's."""
+        for declared, kind in (
+            (row("M1", sd="up"), "transistors"),
+            (tap("vss"), "taps"),
+            (resistors("R1", name="r"), "resistors"),
+        ):
+            with self.subTest(kind):
+                self.assertEqual(techniques.row_kind(declared), kind)
 
 
 if __name__ == "__main__":
