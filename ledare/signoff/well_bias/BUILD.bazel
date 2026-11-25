@@ -12,6 +12,7 @@ py_library(
         "//ledare/layout:cells",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:signoff_py_pb2",
+        "//ledare/signoff:cell_tree",
         "//ledare/signoff:messages",
         "//ledare/signoff:report_extension",
         "//ledare/signoff:report_py_pb2",

@@ -14,12 +14,19 @@ dummy that the cell reports ("dummy1") among them, the worst of its runs.
 The descriptor's answer says what it holds a run to: its figures
 (`limits`), each class's rules by the run's space to an n-well; a hazard
 that a deck answers is DRC's, and one that is unchecked the report lists
-without a finding."""
+without a finding.
+
+The check is the crate `tap_distance`'s (tap_distance.rs), which this
+module calls through the sign-off report's extension,
+`ledare.signoff._report`, the fingers and the cells' dummies as plain data
+and the circuit as its bytes; the crate measures each run through this
+module's `taps.measure`, looked up as it measures, so that a test that
+replaces it measures through its own (proposals/layout_in_rust.md, step
+15b)."""
 
 from __future__ import annotations
 
-from collections import defaultdict
-from collections.abc import Iterator, Sequence
+from collections.abc import Sequence
 
 from ledare.circuit import circuit_pb2
 from ledare.layout import fingers as fingers_lib
@@ -27,7 +34,8 @@ from ledare.layout.cell import Cell
 from ledare.layout.geometry import Rect
 from ledare.layout.taps import taps
 from ledare.layout.tech import Tech
-from ledare.signoff import items, report_pb2
+from ledare.signoff import _report, cell_tree, items, report_pb2
+from ledare.signoff.messages import serialized
 
 HAZARD = "tap_distance"
 
@@ -44,8 +52,9 @@ def findings(
     `package` has: each device whose diffusion is further from its taps
     than the PDK's rules allow, worst first, or, where none is, the one that
     comes nearest; none where the PDK doesn't answer the hazard by its
-    figures, or the cell has no transistor. The cell's `fingers` and its
-    taps' `distances` are found where they aren't given, as the sign-off
+    figures, or the cell has no transistor. Of a run's devices' classes that
+    allow as little, the first by name holds it. The cell's `fingers` and
+    its taps' `distances` are found where they aren't given, as the sign-off
     checks' action gives those that the tap contacts read too. Raises a
     FingerError where its fingers can't be recognised."""
     hazard = tech.pdk.descriptor.signoff.tap_distance
@@ -54,39 +63,33 @@ def findings(
     found = fingers_lib.fingers(cell, package) if fingers is None else fingers
     if not found:
         return []
-    classes = _classes(cell, package)
+    circuit = serialized(package, circuit_pb2.Package, "modules")
+    cells = cell_tree.indexed(
+        cell, lambda part: [(d.name, d.mosfet.device_class) for d in part.dummies]
+    )
+    # The devices' classes, then the drawing, then each finger's class, as
+    # the Python before the crate read them, so that a cell placed within
+    # itself raises before the drawing is read.
+    classes = _report.tap_distance_classes(cells, circuit)
     if distances is None:
         distances = taps.Distances(taps.Drawing.of(s for _, s in cell.flat()))
-    runs: dict[Rect, set[tuple[str, str]]] = defaultdict(set)
-    for finger in found:
-        runs[finger.diffusion].add((item(finger), classes[finger.path, finger.device]))
-    worst: dict[str, tuple[float, taps.Measured]] = {}
-    for run, devices in sorted(runs.items()):
-        measured = _least(tech, distances, run, {c for _, c in devices})
-        for name, _ in devices:
-            if name not in worst or measured.ratio > worst[name][0]:
-                worst[name] = (measured.ratio, measured)
-    ranked = sorted(worst.items(), key=lambda kv: (-kv[1][0], kv[0]))
-    falling = [kv for kv in ranked if kv[1][0] > 1]
-    return [
-        _finding(name, measured, hazard.source, hazard.guideline)
-        for name, (_, measured) in (falling or ranked[:1])
-    ]
+    measuring = distances
 
+    def measure(
+        run: Rect, device_class: str
+    ) -> tuple[float, float, float, int, float | None, int | None]:
+        m = taps.measure(tech, measuring, run, device_class)
+        far = m.furthest
+        return far.distance, far.x, far.y, m.limit, m.well_space, m.within
 
-def _least(
-    tech: Tech, distances: taps.Distances, run: Rect, classes: set[str]
-) -> taps.Measured:
-    """What holds `run`, whose devices are of `classes` and share its oxide:
-    the least that any of their classes allows, and of classes that allow
-    as little, the first by name, so that the report doesn't hang on a
-    set's order, which is its strs' hashes' and differs between processes;
-    the rules of tied classes may step by the space to an n-well
-    differently, and the finding's words say how."""
-    return min(
-        (taps.measure(tech, distances, run, c) for c in sorted(classes)),
-        key=lambda m: m.limit,
+    out = _report.tap_distance_findings(
+        [(f.path, f.device, f.diffusion) for f in found],
+        classes,
+        measure,
+        hazard.source,
+        hazard.guideline,
     )
+    return [report_pb2.SignoffFinding.FromString(f) for f in out]
 
 
 def item(finger: fingers_lib.Finger) -> str:
@@ -96,52 +99,3 @@ def item(finger: fingers_lib.Finger) -> str:
     checks that read the cell or the circuit are one action a layout,
     ...")."""
     return items.device(finger.path.split("/") if finger.path else (), finger.device)
-
-
-def _finding(
-    item: str, measured: taps.Measured, source: str, guideline: bool
-) -> report_pb2.SignoffFinding:
-    far = measured.furthest
-    return report_pb2.SignoffFinding(
-        hazard=HAZARD,
-        item=item,
-        x_um=far.x / 1000,
-        y_um=far.y / 1000,
-        value=far.distance / 1000,
-        limit=measured.limit / 1000,
-        ratio=measured.ratio,
-        unit="um",
-        source=source,
-        guideline=guideline,
-        context=measured.describe_space(),
-        well_space_um=(
-            measured.well_space / 1000 if measured.well_space is not None else None
-        ),
-    )
-
-
-def _classes(cell: Cell, package: circuit_pb2.Package) -> dict[tuple[str, str], str]:
-    """The device class of each MOSFET of `cell` and of the cells placed in
-    it, and of each dummy that they report, by its path as `Cell.flat` names
-    it and its name."""
-    modules = {m.name: m for m in package.modules}
-    found: dict[tuple[str, str], str] = {}
-    for path, placed in _cells(cell):
-        module = modules.get(placed.name)
-        if module is not None:
-            for device in module.netlist.devices:
-                if device.WhichOneof("kind") == "mosfet":
-                    found[path, device.name] = device.mosfet.device_class
-        for dummy in placed.dummies:
-            found[path, dummy.name] = dummy.mosfet.device_class
-    return found
-
-
-def _cells(cell: Cell, path: str = "") -> Iterator[tuple[str, Cell]]:
-    """`cell` and the cells placed in it, each with its path, as `Cell.flat`
-    names it."""
-    yield path, cell
-    for instance in cell.instances:
-        yield from _cells(
-            instance.cell, f"{path}/{instance.name}" if path else instance.name
-        )

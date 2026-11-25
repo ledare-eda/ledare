@@ -1,5 +1,6 @@
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 
 package(default_visibility = ["//ledare:users"])
 
@@ -11,7 +12,10 @@ py_library(
         "//ledare/layout:cells",
         "//ledare/layout:fingers",
         "//ledare/layout/taps",
+        "//ledare/signoff:cell_tree",
         "//ledare/signoff:items",
+        "//ledare/signoff:messages",
+        "//ledare/signoff:report_extension",
         "//ledare/signoff:report_py_pb2",
     ],
 )
@@ -44,4 +48,34 @@ py_test(
         "//ledare/signoff:main",
         "//ledare/signoff:report_py_pb2",
     ],
+)
+
+# The tap distance's check in Rust (tap_distance.rs), which tap_distance.py
+# calls through the sign-off report's extension.
+rust_library(
+    name = "tap_distance_rust",
+    srcs = [
+        "tap_distance.rs",
+        "tap_distance_tests.rs",
+    ],
+    crate_name = "tap_distance",
+    crate_root = "tap_distance.rs",
+    deps = [
+        "//ledare/circuit:circuit_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:geometry_rust",
+        "//ledare/layout:python_format_rust",
+        "//ledare/layout/taps:taps_rust",
+        "//ledare/signoff:items_rust",
+        "//ledare/signoff:report_rust_proto",
+    ],
+)
+
+rust_test(
+    name = "tap_distance_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":tap_distance_rust",
 )

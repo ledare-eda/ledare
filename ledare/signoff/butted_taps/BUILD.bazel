@@ -1,5 +1,6 @@
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 
 package(default_visibility = ["//ledare:users"])
 
@@ -11,6 +12,9 @@ py_library(
         "//ledare/layout:cells",
         "//ledare/layout:fingers",
         "//ledare/pdk:signoff_py_pb2",
+        "//ledare/signoff:cell_tree",
+        "//ledare/signoff:messages",
+        "//ledare/signoff:report_extension",
         "//ledare/signoff:report_py_pb2",
     ],
 )
@@ -36,4 +40,32 @@ py_test(
         "//ledare/signoff:estimated",
         "//ledare/signoff:main",
     ],
+)
+
+# The butted taps' check in Rust (butted_taps.rs), which butted_taps.py
+# calls through the sign-off report's extension.
+rust_library(
+    name = "butted_taps_rust",
+    srcs = [
+        "butted_taps.rs",
+        "butted_taps_tests.rs",
+    ],
+    crate_name = "butted_taps",
+    crate_root = "butted_taps.rs",
+    deps = [
+        "//ledare/circuit:circuit_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:geometry_rust",
+        "//ledare/pdk:signoff_rust_proto",
+        "//ledare/signoff:report_rust_proto",
+    ],
+)
+
+rust_test(
+    name = "butted_taps_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":butted_taps_rust",
 )

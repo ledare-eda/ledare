@@ -48,7 +48,7 @@ from dataclasses import dataclass
 from ledare.circuit import circuit_pb2
 from ledare.layout.cell import Cell, GuardRingStatement
 from ledare.pdk import pdk_pb2, signoff_pb2
-from ledare.signoff import _report, report_pb2
+from ledare.signoff import _report, cell_tree, report_pb2
 from ledare.signoff.messages import serialized
 
 HAZARD = "well_bias"
@@ -173,24 +173,14 @@ def _cells(
     """What `cell` and the cells that it places, at every level, record of
     their guard rings, each cell once, `cell` first: its name, its own
     rings, its subcells' by their paths, and its instances, by their names,
-    with their cells' indices here."""
-    index = {id(cell): 0}
-    order = [cell]
-    found = []
-    for part in order:
-        instances = []
-        for instance in part.instances:
-            child = instance.cell
-            if id(child) not in index:
-                index[id(child)] = len(order)
-                order.append(child)
-            instances.append((instance.name, index[id(child)]))
-        found.append(
-            (
-                part.name,
+    with their cells' indices here (`cell_tree.indexed`)."""
+    return [
+        (name, rings, subcells, instances)
+        for name, (rings, subcells), instances in cell_tree.indexed(
+            cell,
+            lambda part: (
                 [_ring(r) for r in part.guard_rings],
                 [(s.path, [_ring(r) for r in s.guard_rings]) for s in part.subcells],
-                instances,
-            )
+            ),
         )
-    return found
+    ]

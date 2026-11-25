@@ -1,5 +1,6 @@
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 
 package(default_visibility = ["//ledare:users"])
 
@@ -12,8 +13,10 @@ py_library(
         "//ledare/layout:fingers",
         "//ledare/layout/taps",
         "//ledare/pdk:signoff_py_pb2",
+        "//ledare/signoff:cell_tree",
+        "//ledare/signoff:messages",
+        "//ledare/signoff:report_extension",
         "//ledare/signoff:report_py_pb2",
-        "//ledare/signoff/tap_distance",
     ],
 )
 
@@ -42,4 +45,36 @@ py_test(
         "//ledare/signoff:main",
         "//ledare/signoff:report_py_pb2",
     ],
+)
+
+# The tap contacts' check in Rust (tap_contacts.rs), which tap_contacts.py
+# calls through the sign-off report's extension.
+rust_library(
+    name = "tap_contacts_rust",
+    srcs = [
+        "tap_contacts.rs",
+        "tap_contacts_tests.rs",
+    ],
+    crate_name = "tap_contacts",
+    crate_root = "tap_contacts.rs",
+    deps = [
+        "//ledare/circuit:circuit_rust",
+        "//ledare/layout:geometry_rust",
+        "//ledare/layout:python_format_rust",
+        "//ledare/pdk:signoff_rust_proto",
+        "//ledare/signoff:items_rust",
+        "//ledare/signoff:report_rust_proto",
+        "@crates//:num-bigint",
+        "@crates//:num-integer",
+        "@crates//:num-traits",
+    ],
+)
+
+rust_test(
+    name = "tap_contacts_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":tap_contacts_rust",
 )
