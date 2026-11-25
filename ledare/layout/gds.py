@@ -10,11 +10,12 @@ net names. (The pins' labels name their nets.) References carry their instance's
 `names.INSTANCE_NAME_PROPERTY`, which Magic reads as the instance's name.
 
 The file is written in Rust, by the crate `cell_gds`, of the cells'
-`Library` message, through ledare.layout._core, as gdstk wrote it, to the
-byte (proposals/layout_in_rust.md). What gdstk alone does stays this
-module's, given to the crate as GDS that gdstk wrote: the cells drawn
-elsewhere, read and written again as gdstk holds them, and the union of a
-net's shapes on a layer where G13 added a relaxed strip, gdstk's boolean.
+`Library` message, through ledare.layout._core, as gdstk wrote it, but the
+union of a net's shapes on a layer where G13 added a relaxed strip, which
+the crate `outlines` makes, a polygon of each region, in a form of its own
+(proposals/layout_in_rust.md). The cells drawn elsewhere stay gdstk's,
+given to the crate as GDS that gdstk wrote: gdstk reads them and writes
+them again as it holds them.
 """
 
 from __future__ import annotations
@@ -39,15 +40,11 @@ UNIT = 1e-6
 # doesn't run DRC, LVS and extraction again for a layout that didn't change.
 # The crate `cell_gds` writes the same dates.
 TIMESTAMP = datetime.datetime(2000, 1, 1)
-# The most vertices that gdstk writes a polygon with, cutting one of more
-# into pieces, as `write_gds` does by default; 0 for none, whole, as gdstk
-# holds a polygon before writing it.
+# The most vertices that a polygon is written with, cutting one of more
+# into pieces, as gdstk's `write_gds` does by default and the crate
+# `cell_gds` does a union's; 0 for none, whole, as `library` gives them.
 FRACTURED = 199
 WHOLE = 0
-
-
-def _um(nm: int) -> float:
-    return nm / 1000
 
 
 def _written(library: gdstk.Library, max_points: int) -> bytes:
@@ -97,37 +94,22 @@ def _externals(cells: cell_pb2.Library, max_points: int) -> bytes:
     return _written(result, max_points)
 
 
-def _merged(groups: list[list[tuple[int, int, int, int]]], max_points: int) -> bytes:
-    """gdstk's GDS of the union of each of `groups`' rectangles, in nm: a
-    cell of each, named `merged` and its index, holding the polygons of
-    gdstk's boolean of them."""
-    result = gdstk.Library(unit=UNIT, precision=PRECISION)
-    for index, rects in enumerate(groups):
-        cell = result.new_cell(f"merged{index}")
-        rectangles = [
-            gdstk.rectangle((_um(x0), _um(y0)), (_um(x1), _um(y1)))
-            for x0, y0, x1, y1 in rects
-        ]
-        cell.add(*gdstk.boolean(rectangles, [], "or", precision=0.001))
-    return _written(result, max_points)
-
-
 def _gds(cells: cell_pb2.Library, tech: Tech, max_points: int) -> bytes:
-    """The file of `cells`, gdstk's polygons in it of more than `max_points`
-    vertices cut into pieces, or none."""
+    """The file of `cells`, its polygons of more than `max_points` vertices
+    cut into pieces (`FRACTURED`), or none (`WHOLE`)."""
     return _core.gds_file(
         cells.SerializeToString(deterministic=True),
         tech._core,
         lambda: _externals(cells, max_points),
-        lambda groups: _merged(groups, max_points),
+        max_points != WHOLE,
     )
 
 
 def library(top: Cell, tech: Tech) -> gdstk.Library:
     """`top` and the cells it places, as a gdstk library: a ValueError where
-    one is a subcell's (`Cell.subcell`). Its polygons are whole, as gdstk
-    holds them until it writes them, which `write` cuts into pieces of 199
-    vertices at most."""
+    one is a subcell's (`Cell.subcell`). Its polygons are whole, the unions
+    of relaxed strips and the cells drawn elsewhere, which `write` cuts into
+    pieces of 199 vertices at most."""
     with tempfile.TemporaryDirectory() as directory:
         path = Path(directory) / "library.gds"
         path.write_bytes(_gds(top.library(tech.name), tech, WHOLE))

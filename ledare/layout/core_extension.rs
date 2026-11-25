@@ -11312,20 +11312,21 @@ mod _core {
     // gds.py calls with its `Tech` and with gdstk's own work.
 
     /// The cells' `Library`, its bytes, as the GDS file that gds.py writes
-    /// (`cell_gds::write`): `externals` and `merged`, gds.py's, give gdstk's
-    /// GDS of the cells drawn elsewhere and of the relaxed strips' unions,
-    /// `merged` asked of a list of groups, each a list of rectangles, each
-    /// a tuple of four ints in nm. `library` must be exactly bytes, then
-    /// `tech` a `Tech`, read in that order, and what the callables give
-    /// exactly bytes, any other a TypeError that names its type; the rules'
-    /// refusals are the `Tech`'s, gds.py's ValueErrors.
+    /// (`cell_gds::write`): `externals`, gds.py's, gives gdstk's GDS of the
+    /// cells drawn elsewhere; `fractured`, whether a relaxed strips' union
+    /// of more than 199 vertices is cut into pieces, as `write`'s file has
+    /// them, or whole, as `library` gives it. `library` must be exactly
+    /// bytes, then `tech` a `Tech`, then `fractured` exactly a bool, read in
+    /// that order, and what `externals` gives exactly bytes, any other a
+    /// TypeError that names its type; the rules' refusals are the `Tech`'s,
+    /// gds.py's ValueErrors, and a coordinate past 32 bits an OverflowError.
     #[pyfunction]
     fn gds_file<'py>(
         py: Python<'py>,
         library: &Bound<'py, PyAny>,
         tech: &Bound<'py, PyAny>,
         externals: &Bound<'py, PyAny>,
-        merged: &Bound<'py, PyAny>,
+        fractured: &Bound<'py, PyAny>,
     ) -> PyResult<Bound<'py, pyo3::types::PyBytes>> {
         let library = cell_gds_reading::bytes(library, "library")?;
         let Ok(tech) = tech.cast::<Tech>() else {
@@ -11334,6 +11335,15 @@ mod _core {
                 type_name(tech)?
             )));
         };
+        if !fractured.is_exact_instance_of::<PyBool>() {
+            return Err(PyTypeError::new_err(format!(
+                "fractured must be a bool, not {}",
+                type_name(fractured)?
+            )));
+        }
+        // gdstk's limit, 199 vertices, the classic format's 200 points, its
+        // first repeated.
+        let most = if fractured.is_truthy()? { 199 } else { 0 };
         let library = cell_rust_proto::ledare::Library::decode_from_slice(&library)
             .map_err(|error| PyValueError::new_err(format!("the cells' Library: {error}")))?;
         let rules = cell_gds_reading::Layers {
@@ -11344,13 +11354,7 @@ mod _core {
             &library,
             &rules,
             || cell_gds_reading::bytes(&externals.call0()?, "externals' GDS"),
-            |groups| {
-                let groups = groups.iter().map(|rects| {
-                    PyList::new(py, rects.iter().map(|&[x0, y0, x1, y1]| (x0, y0, x1, y1)))
-                });
-                let groups = PyList::new(py, groups.collect::<PyResult<Vec<_>>>()?)?;
-                cell_gds_reading::bytes(&merged.call1((groups,))?, "merged's GDS")
-            },
+            most,
         )
         .map_err(|refusal| match refusal {
             ::cell_gds::Refusal::Raised(error) => error,
