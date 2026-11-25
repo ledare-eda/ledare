@@ -87,7 +87,6 @@ py_library(
     name = "relaxed_rules",
     srcs = ["relaxed_rules.py"],
     deps = [
-        ":abutment",
         ":cells",
         ":core_extension",
         ":techniques",
@@ -1047,6 +1046,7 @@ pyo3_module(
         "//ledare/layout/finish:latchup_rust",
         "//ledare/layout/finish:pinning_rust",
         "//ledare/layout/finish:placed_gates_rust",
+        "//ledare/layout/finish:relaxed_room_rust",
         "//ledare/layout/rows:placed_rust",
         "//ledare/layout/taps:taps_rust",
         "//ledare/pdk:figures_rust",

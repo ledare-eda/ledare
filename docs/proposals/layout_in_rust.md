@@ -551,7 +551,12 @@ These depend on no other step, start at once, and run beside Part A.
 
 4. **The relaxed rules,** in `finish/`: G13's widths and end pads, the largest
    single algorithm, which already calls Rust for its joins, end pads and
-   corners. Two MRs: the widening, then the end pads and the same-net fill.
+   corners. Five MRs: the room, what stops an addition (`_blocker`), `_Near`,
+   the reach, the drawn space and a MIM plate's reading, which the passes still
+   in Python call through `_core`; then the width pass, and the end caps with
+   the spaces' findings, in either order; then the same-net fill and the end
+   pads' and enclosures' candidates; then the end pads' rounds, their finishing
+   and the enclosures' findings. Done: the room, the crate `relaxed_room`.
 
 5. **`Layout`'s own state,** in `draw/`: the statements stated, the rows placed,
    the transaction and the snapshot, `apply`, and `finish`'s order of checks, as

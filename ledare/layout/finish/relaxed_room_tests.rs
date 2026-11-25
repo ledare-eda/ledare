@@ -1,0 +1,768 @@
+//! The room's answers on gf180mcuD's and sky130A's rules, each the old
+//! relaxed_rules.py's on the same shapes before its port (scratch's
+//! generator ran it on these cases); relaxed_rules_test.py tests the passes
+//! that read the room through `_core`.
+
+use buffa::Message;
+use pdk_rust_proto::ledare::Pdk;
+
+use super::*;
+
+fn tech(name: &str) -> Tech {
+    let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
+    let path = std::env::var(name).expect("the descriptor's rlocation path");
+    let file = runfiles
+        .rlocation(&path)
+        .unwrap_or_else(|| panic!("{path} is not in the runfiles"));
+    let pdk = Pdk::decode_from_slice(&std::fs::read(file).expect("the descriptor's bytes"))
+        .expect("the descriptor decodes");
+    Tech::new(pdk).expect("it has layout rules")
+}
+
+fn r(x0: i64, y0: i64, x1: i64, y1: i64) -> Rect {
+    Rect::new(x0, y0, x1, y1)
+}
+
+fn s(layer: &str, x0: i64, y0: i64, x1: i64, y1: i64, net: &str) -> Kept {
+    Kept {
+        layer: layer.into(),
+        rect: r(x0, y0, x1, y1),
+        net: net.into(),
+    }
+}
+
+fn near(shapes: Vec<Kept>) -> Near {
+    let mut near = Near::new();
+    for shape in shapes {
+        near.add(shape);
+    }
+    near
+}
+
+/// Each stop that `blocker` names, one a case, on a line of gf180mcuD's m2
+/// (or sky130A's m1) widened by its relaxed figure: (PDK, room, shapes
+/// near, line, strips, clearance, same_net, the old Python's words).
+#[test]
+fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
+    let gf = tech("GF180MCUD");
+    let sky = tech("SKY130A");
+    let cases = vec![
+        // no addition
+        (
+            "GF180MCUD",
+            Room {
+                bbox: r(0, 0, 20000, 20000),
+                least: LeastRows::default(),
+                pins: vec![],
+                abutting: vec![],
+                allowed: vec![],
+                separations: vec![],
+                keep_off: vec![],
+                capacitor_bases: vec![],
+                least_spaces: vec![],
+                deck_plates: vec![],
+                plate_metal: vec![],
+            },
+            vec![],
+            s("m2", 5000, 2000, 5280, 12000, "a"),
+            vec![],
+            310,
+            true,
+            "no addition",
+        ),
+        // a gate kept off
+        (
+            "GF180MCUD",
+            Room {
+                bbox: r(0, 0, 20000, 20000),
+                least: LeastRows::default(),
+                pins: vec![],
+                abutting: vec![],
+                allowed: vec![],
+                separations: vec![],
+                keep_off: vec![KeepOff {
+                    rect: r(5300, 5000, 5400, 5100),
+                    nets: vec![],
+                }],
+                capacitor_bases: vec![],
+                least_spaces: vec![],
+                deck_plates: vec![],
+                plate_metal: vec![],
+            },
+            vec![],
+            s("m2", 5000, 2000, 5280, 12000, "a"),
+            vec![r(5280, 2000, 5310, 12000)],
+            310,
+            true,
+            "a matched gate that this metal keeps off",
+        ),
+        // a gate kept off but for the line's net
+        (
+            "GF180MCUD",
+            Room {
+                bbox: r(0, 0, 20000, 20000),
+                least: LeastRows::default(),
+                pins: vec![],
+                abutting: vec![],
+                allowed: vec![],
+                separations: vec![],
+                keep_off: vec![KeepOff {
+                    rect: r(5300, 5000, 5400, 5100),
+                    nets: vec!["a".into(), "z".into()],
+                }],
+                capacitor_bases: vec![],
+                least_spaces: vec![],
+                deck_plates: vec![],
+                plate_metal: vec![],
+            },
+            vec![],
+            s("m2", 5000, 2000, 5280, 12000, "a"),
+            vec![r(5280, 2000, 5310, 12000)],
+            310,
+            true,
+            "",
+        ),
+        // the cell's box
+        (
+            "GF180MCUD",
+            Room {
+                bbox: r(0, 0, 20000, 20000),
+                least: LeastRows::default(),
+                pins: vec![],
+                abutting: vec![],
+                allowed: vec![],
+                separations: vec![],
+                keep_off: vec![],
+                capacitor_bases: vec![],
+                least_spaces: vec![],
+                deck_plates: vec![],
+                plate_metal: vec![],
+            },
+            vec![],
+            s("m2", 19720, 2000, 20000, 12000, "a"),
+            vec![r(20000, 2000, 20030, 12000)],
+            310,
+            true,
+            "the cell's box",
+        ),
+        // the margin at an abutting edge
+        (
+            "GF180MCUD",
+            Room {
+                bbox: r(0, 0, 20000, 20000),
+                least: LeastRows::default(),
+                pins: vec![],
+                abutting: vec![Side::Right],
+                allowed: vec![],
+                separations: vec![],
+                keep_off: vec![],
+                capacitor_bases: vec![],
+                least_spaces: vec![],
+                deck_plates: vec![],
+                plate_metal: vec![],
+            },
+            vec![],
+            s("m2", 19640, 2000, 19920, 12000, "a"),
+            vec![r(19920, 2000, 19950, 12000)],
+            310,
+            true,
+            "the margin at an abutting edge",
+        ),
+        // the margin at an abutting edge that a shape lets reach
+        (
+            "GF180MCUD",
+            Room {
+                bbox: r(0, 0, 20000, 20000),
+                least: LeastRows::default(),
+                pins: vec![],
+                abutting: vec![Side::Right],
+                allowed: vec![(Side::Right, vec![s("m2", 18000, 1000, 20000, 13000, "a")])],
+                separations: vec![],
+                keep_off: vec![],
+                capacitor_bases: vec![],
+                least_spaces: vec![],
+                deck_plates: vec![],
+                plate_metal: vec![],
+            },
+            vec![],
+            s("m2", 19640, 2000, 19920, 12000, "a"),
+            vec![r(19920, 2000, 19950, 12000)],
+            310,
+            true,
+            "",
+        ),
+        // pins of other nets, the first by net
+        (
+            "GF180MCUD",
+            Room {
+                bbox: r(0, 0, 20000, 20000),
+                least: LeastRows::default(),
+                pins: vec![
+                    s("m2", 5300, 3000, 5400, 3100, "z"),
+                    s("m2", 5300, 4000, 5400, 4100, "e"),
+                    s("m2", 5300, 6000, 5400, 6100, "a"),
+                    s("m1", 5300, 7000, 5400, 7100, "f"),
+                ],
+                abutting: vec![],
+                allowed: vec![],
+                separations: vec![],
+                keep_off: vec![],
+                capacitor_bases: vec![],
+                least_spaces: vec![],
+                deck_plates: vec![],
+                plate_metal: vec![],
+            },
+            vec![],
+            s("m2", 5000, 2000, 5280, 12000, "a"),
+            vec![r(5280, 2000, 5310, 12000)],
+            310,
+            true,
+            "e's pin",
+        ),
+        // another net's metal nearer than the clearance
+        (
+            "GF180MCUD",
+            Room {
+                bbox: r(0, 0, 20000, 20000),
+                least: LeastRows::default(),
+                pins: vec![],
+                abutting: vec![],
+                allowed: vec![],
+                separations: vec![],
+                keep_off: vec![],
+                capacitor_bases: vec![],
+                least_spaces: vec![],
+                deck_plates: vec![],
+                plate_metal: vec![],
+            },
+            vec![s("m2", 5590, 2000, 5870, 12000, "b")],
+            s("m2", 5000, 2000, 5280, 12000, "a"),
+            vec![r(5280, 2000, 5310, 12000)],
+            310,
+            true,
+            "b's m2",
+        ),
+        // another net's cut under the strip
+        (
+            "GF180MCUD",
+            Room {
+                bbox: r(0, 0, 20000, 20000),
+                least: LeastRows::default(),
+                pins: vec![],
+                abutting: vec![],
+                allowed: vec![],
+                separations: vec![],
+                keep_off: vec![],
+                capacitor_bases: vec![],
+                least_spaces: vec![],
+                deck_plates: vec![],
+                plate_metal: vec![],
+            },
+            vec![s("via1", 5300, 5000, 5560, 5260, "c")],
+            s("m2", 5000, 2000, 5280, 12000, "a"),
+            vec![r(5280, 2000, 5310, 12000)],
+            310,
+            true,
+            "c's via1",
+        ),
+        // of several, the first by net, then layer
+        (
+            "GF180MCUD",
+            Room {
+                bbox: r(0, 0, 20000, 20000),
+                least: LeastRows::default(),
+                pins: vec![],
+                abutting: vec![],
+                allowed: vec![],
+                separations: vec![],
+                keep_off: vec![],
+                capacitor_bases: vec![],
+                least_spaces: vec![],
+                deck_plates: vec![],
+                plate_metal: vec![],
+            },
+            vec![
+                s("via1", 5300, 5000, 5560, 5260, "c"),
+                s("m2", 5590, 2000, 5870, 12000, "b"),
+            ],
+            s("m2", 5000, 2000, 5280, 12000, "a"),
+            vec![r(5280, 2000, 5310, 12000)],
+            310,
+            true,
+            "b's m2",
+        ),
+        // a narrow corner with more of its net
+        (
+            "GF180MCUD",
+            Room {
+                bbox: r(0, 0, 20000, 20000),
+                least: LeastRows::default(),
+                pins: vec![],
+                abutting: vec![],
+                allowed: vec![],
+                separations: vec![],
+                keep_off: vec![],
+                capacitor_bases: vec![],
+                least_spaces: vec![],
+                deck_plates: vec![],
+                plate_metal: vec![],
+            },
+            vec![s("m2", 5280, 11900, 5910, 12600, "a")],
+            s("m2", 5000, 2000, 5280, 12000, "a"),
+            vec![r(5280, 2000, 5310, 12000)],
+            310,
+            true,
+            "a narrow corner with more of a",
+        ),
+        // a notch in its net
+        (
+            "GF180MCUD",
+            Room {
+                bbox: r(0, 0, 20000, 20000),
+                least: LeastRows::default(),
+                pins: vec![],
+                abutting: vec![],
+                allowed: vec![],
+                separations: vec![],
+                keep_off: vec![],
+                capacitor_bases: vec![],
+                least_spaces: vec![],
+                deck_plates: vec![],
+                plate_metal: vec![],
+            },
+            vec![s("m2", 5410, 4000, 5690, 9000, "a")],
+            s("m2", 5000, 2000, 5280, 12000, "a"),
+            vec![r(5280, 2000, 5310, 12000)],
+            310,
+            true,
+            "a notch in a",
+        ),
+        // a notch in its net, same nets aside
+        (
+            "GF180MCUD",
+            Room {
+                bbox: r(0, 0, 20000, 20000),
+                least: LeastRows::default(),
+                pins: vec![],
+                abutting: vec![],
+                allowed: vec![],
+                separations: vec![],
+                keep_off: vec![],
+                capacitor_bases: vec![],
+                least_spaces: vec![],
+                deck_plates: vec![],
+                plate_metal: vec![],
+            },
+            vec![s("m2", 5410, 4000, 5690, 9000, "a")],
+            s("m2", 5000, 2000, 5280, 12000, "a"),
+            vec![r(5280, 2000, 5310, 12000)],
+            310,
+            false,
+            "",
+        ),
+        // the spacing stated between two nets
+        (
+            "GF180MCUD",
+            Room {
+                bbox: r(0, 0, 20000, 20000),
+                least: LeastRows::default(),
+                pins: vec![],
+                abutting: vec![],
+                allowed: vec![],
+                separations: vec![(("a".into(), "b".into(), "m2".into()), 840)],
+                keep_off: vec![],
+                capacitor_bases: vec![],
+                least_spaces: vec![],
+                deck_plates: vec![],
+                plate_metal: vec![],
+            },
+            vec![s("m2", 5630, 2000, 5910, 12000, "b")],
+            s("m2", 5000, 2000, 5280, 12000, "a"),
+            vec![r(5280, 2000, 5310, 12000)],
+            310,
+            true,
+            "the spacing stated between a and b",
+        ),
+        // the relaxed space between two nets
+        (
+            "GF180MCUD",
+            Room {
+                bbox: r(0, 0, 20000, 20000),
+                least: LeastRows::default(),
+                pins: vec![],
+                abutting: vec![],
+                allowed: vec![],
+                separations: vec![],
+                keep_off: vec![],
+                capacitor_bases: vec![],
+                least_spaces: vec![],
+                deck_plates: vec![],
+                plate_metal: vec![],
+            },
+            vec![s("m2", 5605, 2000, 5885, 12000, "b")],
+            s("m2", 5000, 2000, 5280, 12000, "a"),
+            vec![r(5280, 2000, 5310, 12000)],
+            280,
+            true,
+            "b's m2",
+        ),
+        // the least space where a least_spaces covers the pair
+        (
+            "GF180MCUD",
+            Room {
+                bbox: r(0, 0, 20000, 20000),
+                least: LeastRows::default(),
+                pins: vec![],
+                abutting: vec![],
+                allowed: vec![],
+                separations: vec![],
+                keep_off: vec![],
+                capacitor_bases: vec![],
+                least_spaces: vec![Relaxation {
+                    kind: statements::Relaxed::LeastSpaces,
+                    nets: vec!["b".into()],
+                    layers: vec![],
+                    why: "why".into(),
+                    at: vec![],
+                }],
+                deck_plates: vec![],
+                plate_metal: vec![],
+            },
+            vec![s("m2", 5605, 2000, 5885, 12000, "b")],
+            s("m2", 5000, 2000, 5280, 12000, "a"),
+            vec![r(5280, 2000, 5310, 12000)],
+            280,
+            true,
+            "",
+        ),
+        // a capacitor's bottom plate's space
+        (
+            "GF180MCUD",
+            Room {
+                bbox: r(0, 0, 20000, 20000),
+                least: LeastRows::default(),
+                pins: vec![],
+                abutting: vec![],
+                allowed: vec![],
+                separations: vec![],
+                keep_off: vec![],
+                capacitor_bases: vec![(("m2".into(), r(5630, 2000, 5910, 12000)), 1200)],
+                least_spaces: vec![],
+                deck_plates: vec![],
+                plate_metal: vec![],
+            },
+            vec![s("m2", 5630, 2000, 5910, 12000, "b")],
+            s("m2", 5000, 2000, 5280, 12000, "a"),
+            vec![r(5280, 2000, 5310, 12000)],
+            310,
+            true,
+            "b's m2",
+        ),
+        // the MIM plate's space, last
+        (
+            "GF180MCUD",
+            Room {
+                bbox: r(-5000, -5000, 12000, 10000),
+                least: LeastRows::default(),
+                pins: vec![],
+                abutting: vec![],
+                allowed: vec![],
+                separations: vec![],
+                keep_off: vec![],
+                capacitor_bases: vec![],
+                least_spaces: vec![],
+                deck_plates: vec![Plate {
+                    layer: "m4".into(),
+                    space: 1200,
+                    parts: vec![
+                        (r(-600, -600, 5600, 5600), r(-1060, -1060, 6060, 6060)),
+                        (r(5600, 2400, 6060, 2680), r(-1060, -1060, 6060, 6060)),
+                    ],
+                }],
+                plate_metal: vec![
+                    s("m4", -600, -600, 5600, 5600, "bot"),
+                    s("m4", 5600, 2400, 6060, 2680, "bot"),
+                ],
+            },
+            vec![
+                s("capm", 0, 0, 5000, 5000, "top"),
+                s("m4", -600, -600, 5600, 5600, "bot"),
+                s("m4", 5600, 2400, 6060, 2680, "bot"),
+                s("m4", 7255, 2800, 7655, 4800, "o"),
+            ],
+            s("m4", 5600, 2400, 6060, 2680, "bot"),
+            vec![r(5600, 2680, 6060, 2695)],
+            280,
+            true,
+            "the MIM plate's space",
+        ),
+        // sky130A: another net's metal and cut
+        (
+            "SKY130A",
+            Room {
+                bbox: r(0, 0, 10000, 10000),
+                least: LeastRows::default(),
+                pins: vec![],
+                abutting: vec![],
+                allowed: vec![],
+                separations: vec![],
+                keep_off: vec![],
+                capacitor_bases: vec![],
+                least_spaces: vec![],
+                deck_plates: vec![],
+                plate_metal: vec![],
+            },
+            vec![
+                s("m1", 3300, 1000, 3440, 9000, "b"),
+                s("mcon", 3200, 4000, 3370, 4170, "c"),
+            ],
+            s("m1", 3000, 1000, 3140, 9000, "a"),
+            vec![r(3140, 1000, 3200, 9000)],
+            200,
+            true,
+            "b's m1",
+        ),
+        // sky130A: wide metal of another net, 200 nm off, within its 280 nm
+        (
+            "SKY130A",
+            Room {
+                bbox: r(0, 0, 10000, 10000),
+                least: LeastRows::default(),
+                pins: vec![],
+                abutting: vec![],
+                allowed: vec![],
+                separations: vec![],
+                keep_off: vec![],
+                capacitor_bases: vec![],
+                least_spaces: vec![],
+                deck_plates: vec![],
+                plate_metal: vec![],
+            },
+            vec![s("m1", 1400, 0, 4400, 3000, "b")],
+            s("m1", 1000, 1000, 1140, 9000, "a"),
+            vec![r(1140, 1000, 1200, 9000)],
+            140,
+            true,
+            "b's m1",
+        ),
+        // sky130A: narrow metal of another net, 200 nm off, beyond its 140 nm
+        (
+            "SKY130A",
+            Room {
+                bbox: r(0, 0, 10000, 10000),
+                least: LeastRows::default(),
+                pins: vec![],
+                abutting: vec![],
+                allowed: vec![],
+                separations: vec![],
+                keep_off: vec![],
+                capacitor_bases: vec![],
+                least_spaces: vec![],
+                deck_plates: vec![],
+                plate_metal: vec![],
+            },
+            vec![s("m1", 1400, 0, 4390, 3000, "b")],
+            s("m1", 1000, 1000, 1140, 9000, "a"),
+            vec![r(1140, 1000, 1200, 9000)],
+            140,
+            true,
+            "",
+        ),
+    ];
+    for (pdk, room, shapes, line, strips, clearance, same_net, expected) in cases {
+        let rules = if pdk == "GF180MCUD" { &gf } else { &sky };
+        let found = blocker(
+            rules,
+            &room,
+            line.metal(),
+            &strips,
+            &near(shapes),
+            clearance,
+            same_net,
+        )
+        .expect("an answer");
+        assert_eq!(found, expected, "{pdk}: {line:?} {strips:?}");
+    }
+}
+
+/// A room with a statement's separation of nets a and b on m2, a
+/// capacitor's bottom plate's space on m4, and a `least_spaces` of net b
+/// on m2.
+fn stated_room() -> Room {
+    Room {
+        bbox: r(0, 0, 20000, 20000),
+        least: LeastRows::default(),
+        pins: vec![],
+        abutting: vec![],
+        allowed: vec![],
+        separations: vec![(("a".into(), "b".into(), "m2".into()), 5000)],
+        keep_off: vec![],
+        capacitor_bases: vec![(("m4".into(), r(0, 0, 20000, 20000)), 1200)],
+        least_spaces: vec![Relaxation {
+            kind: statements::Relaxed::LeastSpaces,
+            nets: vec!["b".into()],
+            layers: vec!["m2".into()],
+            why: "why".into(),
+            at: vec![],
+        }],
+        deck_plates: vec![],
+        plate_metal: vec![],
+    }
+}
+
+#[test]
+fn the_reach_is_the_most_that_stops_and_the_drawn_space_the_relaxed() {
+    let room = stated_room();
+    // (PDK, layer, the reach at clearances 0 and 7000, the drawn space
+    // between a and b, a and c, a and itself, and no net and c), as the
+    // old Python gave them.
+    let expected = [
+        ("GF180MCUD", "m1", [5000, 7000], [255, 255, 230, 230]),
+        ("GF180MCUD", "m2", [5000, 7000], [280, 310, 280, 280]),
+        ("GF180MCUD", "m3", [5000, 7000], [310, 310, 280, 280]),
+        ("SKY130A", "m1", [5000, 7000], [140, 140, 140, 140]),
+        ("SKY130A", "m2", [5000, 7000], [140, 140, 140, 140]),
+        ("SKY130A", "m3", [5000, 7000], [300, 300, 300, 300]),
+    ];
+    for (pdk, layer, reaches, spaces) in expected {
+        let rules = tech(pdk);
+        for (clearance, nm) in [0, 7000].into_iter().zip(reaches) {
+            assert_eq!(
+                reach(&rules, &room, layer, clearance),
+                Ok(nm),
+                "{pdk} {layer}"
+            );
+        }
+        for ((a, b), nm) in [("a", "b"), ("a", "c"), ("a", "a"), ("", "c")]
+            .into_iter()
+            .zip(spaces)
+        {
+            assert_eq!(
+                drawn_space(&rules, &room, layer, a, b),
+                Ok(nm),
+                "{pdk} {layer} {a} {b}"
+            );
+        }
+    }
+}
+
+/// gf180mcuD's MIM unit 5 um square, its bottom plate of net bot enclosing
+/// the top plate by 0.6 um, with a leg right of it within the reach, as
+/// relaxed_rules_test.py's GrownPlateTest draws it: the plate as its decks
+/// grow it, and the metal on and near it, as the old `grown_plates` read
+/// them; and the shapes drawn, with another net's m4 up and right of the
+/// leg.
+fn plate() -> (Room, Near) {
+    let room = Room {
+        bbox: r(-5000, -5000, 12000, 10000),
+        least: LeastRows::default(),
+        pins: vec![],
+        abutting: vec![],
+        allowed: vec![],
+        separations: vec![],
+        keep_off: vec![],
+        capacitor_bases: vec![],
+        least_spaces: vec![],
+        deck_plates: vec![Plate {
+            layer: "m4".into(),
+            space: 1200,
+            parts: vec![
+                (r(-600, -600, 5600, 5600), r(-1060, -1060, 6060, 6060)),
+                (r(5600, 2400, 6060, 2680), r(-1060, -1060, 6060, 6060)),
+            ],
+        }],
+        plate_metal: vec![
+            s("m4", -600, -600, 5600, 5600, "bot"),
+            s("m4", 5600, 2400, 6060, 2680, "bot"),
+        ],
+    };
+    let drawn = near(vec![
+        s("capm", 0, 0, 5000, 5000, "top"),
+        s("m4", -600, -600, 5600, 5600, "bot"),
+        s("m4", 5600, 2400, 6060, 2680, "bot"),
+        s("m4", 7255, 2800, 7655, 4800, "o"),
+    ]);
+    (room, drawn)
+}
+
+#[test]
+fn metal_that_grows_the_plate_within_another_nets_space_is_near_it() {
+    let gf = tech("GF180MCUD");
+    let (room, drawn) = plate();
+    // The leg widened 15 nm up stands 1199.6 nm from the other net's m4,
+    // corner to corner; 10 nm up, 1200.2 nm; the rest stand far from it.
+    for (rects, expected) in [
+        (vec![r(5600, 2680, 6060, 2695)], true),
+        (vec![r(5600, 2680, 6060, 2690)], false),
+        (vec![r(8000, 0, 8300, 3000)], false),
+        (vec![r(-3000, 1000, -2000, 1100)], false),
+    ] {
+        assert_eq!(
+            near_plate(&gf, &room, "m4", &rects, &drawn),
+            Ok(expected),
+            "{rects:?}"
+        );
+    }
+}
+
+#[test]
+fn additions_that_break_the_plates_space_go_with_their_alikes() {
+    let gf = tech("GF180MCUD");
+    let (room, _) = plate();
+    let m = |layer: &'static str, rect: Rect, net: &'static str| Metal { layer, rect, net };
+    let up = r(5600, 2680, 6060, 2695);
+    let toward = r(7200, 2800, 7255, 4800);
+    // Each pair that breaks it owes both; an addition of the same layer and
+    // rectangle as one goes with it; one of another layer, or far, doesn't.
+    for (added, expected) in [
+        (vec![m("m4", up, "bot"), m("m4", toward, "o")], vec![0, 1]),
+        (
+            vec![
+                m("m4", toward, "o"),
+                m("m4", up, "bot"),
+                m("m4", up, "bot"),
+                m("m3", up, "x"),
+            ],
+            vec![0, 1, 2],
+        ),
+        (vec![m("m4", r(9000, 0, 9300, 300), "q")], vec![]),
+    ] {
+        assert_eq!(plate_breaks(&gf, &room, &added), Ok(expected), "{added:?}");
+    }
+}
+
+#[test]
+fn near_reads_the_squares_that_pythons_floor_division_gives() {
+    let index = near(vec![
+        s("m1", -4100, -10, -3900, 10, "a"),
+        s("m1", 100, 100, 200, 200, "b"),
+        s("m2", -50, -50, 50, 50, "c"),
+        s("m1", 3999, 0, 4001, 1, "d"),
+        s("m1", -2001, 0, -2000, 1, "e"),
+    ]);
+    assert_eq!(index.indices(&["m1"], &r(0, 0, 1, 1), 0), vec![1]);
+    assert_eq!(
+        index.indices(&["m1"], &r(0, 0, 1, 1), 2001),
+        vec![0, 1, 3, 4]
+    );
+    assert_eq!(
+        index.indices(&["m2", "m1"], &r(0, 0, 1, 1), 2001),
+        vec![0, 1, 2, 3, 4]
+    );
+    // x = -2001 is in the square from -4000, as -2001 // 2000 is -2, where
+    // a division that truncated would give -1 and leave it out.
+    assert_eq!(
+        index.indices(&["m1"], &r(-4100, 0, -4000, 1), 0),
+        vec![0, 4]
+    );
+    assert_eq!(
+        index.indices(&["m3"], &r(0, 0, 1, 1), 5000),
+        Vec::<usize>::new()
+    );
+    let names: Vec<&str> = index
+        .near(&["m1"], &r(-4100, 0, -4000, 1), 0)
+        .into_iter()
+        .map(|s| s.net.as_str())
+        .collect();
+    assert_eq!(names, ["a", "e"]);
+}
