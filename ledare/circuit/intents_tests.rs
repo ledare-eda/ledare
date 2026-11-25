@@ -355,6 +355,30 @@ fn the_resistance_critical_nets_are_those_stated() {
 }
 
 #[test]
+fn the_speed_critical_nets_are_those_stated() {
+    let speed = |net: &str| {
+        stated(
+            SpeedCritical {
+                net: net.to_string(),
+                ..Default::default()
+            }
+            .into(),
+        )
+    };
+    let cell = module(
+        vec![],
+        vec![
+            speed("clk"),
+            resistance_critical_net("out"),
+            speed("ck"),
+            speed("clk"),
+        ],
+    );
+    assert_eq!(speed_critical(&cell), BTreeSet::from(["ck", "clk"]));
+    assert!(speed_critical(&Module::default()).is_empty());
+}
+
+#[test]
 fn a_device_that_carries_a_resistance_critical_current_is_enclosed_as_matched() {
     let resistor = named(
         "R1",

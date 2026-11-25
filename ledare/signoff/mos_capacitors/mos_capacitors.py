@@ -32,17 +32,23 @@ against the figure, which it must not exceed; its `context` names how many
 there are and the largest, "3 MOSFETs wired as capacitors, the largest
 X1:M2, 36 um^2". A circuit without one has no finding. The answer says
 whether it runs: by its figure (`limits`); one that is unchecked the report
-lists without a finding."""
+lists without a finding.
+
+The check is the crate `mos_capacitors`' (mos_capacitors.rs), which this
+module calls through the sign-off report's extension,
+`ledare.signoff._report`, the circuit, the answer and the dummies crossing
+as their bytes (proposals/layout_in_rust.md, step 15a)."""
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 from ledare.circuit import circuit_pb2
 from ledare.pdk import signoff_pb2
 from ledare.quantity import quantity
-from ledare.signoff import items, report_pb2
+from ledare.signoff import _report, report_pb2
+from ledare.signoff.messages import serialized
 
 HAZARD = "mos_capacitor_area"
 
@@ -80,38 +86,21 @@ def findings(
     MosCapacitorError where a module is SPICE text."""
     if hazard.WhichOneof("answer") != "limits":
         return []
-    found = capacitors(package, dummies)
-    if not found:
-        return []
-    total = sum(c.area_um2 for c in found)
-    figure = quantity.value_in(hazard.limits.at_most, "um^2")
-    # The largest, and of those as large, the first by name.
-    largest = min(found, key=lambda c: (-c.area_um2, c.device))
-    count = (
-        "1 MOSFET wired as a capacitor,"
-        if len(found) == 1
-        else f"{len(found)} MOSFETs wired as capacitors, the largest"
+    found = _report.mos_capacitor_findings(
+        serialized(package, circuit_pb2.Package, "modules"),
+        serialized(hazard, signoff_pb2.MosCapacitorArea, "limits"),
+        _drawn(dummies),
+        MosCapacitorError,
+        quantity.QuantityError,
     )
-    return [
-        report_pb2.SignoffFinding(
-            hazard=HAZARD,
-            item=ITEM,
-            value=total,
-            limit=figure,
-            ratio=total / figure,
-            unit="um^2",
-            source=hazard.source,
-            guideline=hazard.guideline,
-            context=f"{count} {largest.device}, {area(largest.area_um2)} um^2",
-        )
-    ]
+    return [report_pb2.SignoffFinding.FromString(f) for f in found]
 
 
 def area(um2: float) -> str:
     """An area in um^2 as a finding's context says it: whole above 1000,
     so that no area prints in an exponent's form, else to four
     figures."""
-    return f"{um2:.0f}" if um2 >= 1000 else f"{um2:.4g}"
+    return _report.mos_capacitor_area(um2)
 
 
 def held(package: circuit_pb2.Package, dummies: Dummies | None = None) -> int:
@@ -129,45 +118,18 @@ def capacitors(
     the modules that it places, at every level, and of the `dummies` of
     each module's cell, by its item, with its gate area. Raises a
     MosCapacitorError on a module of SPICE text."""
-    modules = {m.name: m for m in package.modules}
-    top = modules[package.top]
-    found = _walk(modules, dummies or {}, top, (), {})
-    return sorted(found, key=lambda c: c.device)
+    found = _report.capacitors(
+        serialized(package, circuit_pb2.Package, "modules"),
+        _drawn(dummies),
+        MosCapacitorError,
+        quantity.QuantityError,
+    )
+    return [Capacitor(device, area_um2) for device, area_um2 in found]
 
 
-def _walk(
-    modules: Mapping[str, circuit_pb2.Module],
-    dummies: Dummies,
-    module: circuit_pb2.Module,
-    path: tuple[str, ...],
-    outer: Mapping[str, tuple[tuple[str, ...], str]],
-) -> Iterator[Capacitor]:
-    """The capacitors of `module` and of its cell's `dummies`, placed by
-    the instances `path`, whose ports are on `outer`'s nets, each a net of
-    the block's own module or of a placed module that no port joins to one,
-    by the path of its instances."""
-    if module.WhichOneof("body") != "netlist":
-        what = f"{'/'.join(path)}, a module of" if path else "the block is"
-        raise MosCapacitorError(
-            f"{what} SPICE text ({module.name}), whose devices the check can't see"
-        )
-
-    def net(name: str) -> tuple[tuple[str, ...], str]:
-        return outer.get(name, (path, name))
-
-    for device in (*module.netlist.devices, *dummies.get(module.name, ())):
-        if device.WhichOneof("kind") != "mosfet":
-            continue
-        m = device.mosfet
-        if net(m.d) == net(m.s) != net(m.g):
-            area_nm2 = m.finger_width_nm * m.length_nm
-            area_nm2 *= max(m.fingers, 1) * max(m.multiplier, 1)
-            yield Capacitor(items.device(path, device.name), area_nm2 / 1e6)
-    for instance in module.netlist.instances:
-        yield from _walk(
-            modules,
-            dummies,
-            modules[instance.module],
-            (*path, instance.name),
-            {c.port: net(c.net) for c in instance.connections},
-        )
+def _drawn(dummies: Dummies | None) -> list[tuple[str, list[bytes]]]:
+    """`dummies` as their bytes, by their modules' names."""
+    return [
+        (name, [serialized(d, circuit_pb2.Device, "WhichOneof") for d in devices])
+        for name, devices in (dummies or {}).items()
+    ]

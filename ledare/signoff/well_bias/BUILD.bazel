@@ -1,5 +1,6 @@
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 
 package(default_visibility = ["//ledare:users"])
 
@@ -7,12 +8,12 @@ py_library(
     name = "well_bias",
     srcs = ["well_bias.py"],
     deps = [
-        "//ledare/circuit",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout:cells",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:signoff_py_pb2",
-        "//ledare/signoff:items",
+        "//ledare/signoff:messages",
+        "//ledare/signoff:report_extension",
         "//ledare/signoff:report_py_pb2",
     ],
 )
@@ -41,5 +42,39 @@ py_test(
         "//ledare/signoff:estimated",
         "//ledare/signoff:main",
         "//ledare/signoff:report_py_pb2",
+    ],
+)
+
+# The well bias's check in Rust (well_bias.rs), which well_bias.py calls
+# through the sign-off report's extension.
+rust_library(
+    name = "well_bias_rust",
+    srcs = [
+        "well_bias.rs",
+        "well_bias_tests.rs",
+    ],
+    crate_name = "well_bias",
+    crate_root = "well_bias.rs",
+    deps = [
+        "//ledare/circuit:circuit_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:python_format_rust",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/pdk:signoff_rust_proto",
+        "//ledare/signoff:items_rust",
+        "//ledare/signoff:report_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+rust_test(
+    name = "well_bias_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":well_bias_rust",
+    deps = [
+        "@crates//:buffa",
     ],
 )
