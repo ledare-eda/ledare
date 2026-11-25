@@ -1842,7 +1842,7 @@ def _gate(net: str, x: int, head: bool = True) -> list[Shape]:
 
 
 def _caps(
-    shapes: Sequence[Shape], room: Room | None = None, **options: Any
+    shapes: list[Shape], room: Room | None = None, **options: Any
 ) -> list[relaxed_rules.EndCap]:
     gates = [s for s in shapes if s.layer == "poly" and s.rect.height > 1000]
     return relaxed_rules.end_caps(GF, gates, shapes, room or Room(GF, BOX), **options)
@@ -1899,6 +1899,20 @@ class EndCapTest(unittest.TestCase):
     least end cap past the diffusion lengthened by the relaxed figure,
     where room allows, mirrored and matched gates alike, a decline
     honoured, and the check of the finished cell."""
+
+    def test_a_cap_past_64_bits_names_its_edge(self) -> None:
+        """A free end at the most that a Rect holds: its cap's strip passes
+        64 bits, the OverflowError that names its edge, as Python's `Rect`
+        named it (!1210's review)."""
+        top = 2**63 - 1
+        gate = Shape("poly", Rect(-140, top - 1440, 140, top), "a")
+        diff = Shape("diff", Rect(-140, top - 1220, 140, top - 220), "")
+        with self.assertRaises(OverflowError) as raised:
+            relaxed_rules.end_cap_candidates(GF, [gate], [gate, diff])
+        self.assertEqual(
+            str(raised.exception),
+            f"{top + 25}: an edge past the 64 bits that a Rect holds",
+        )
 
     def test_a_free_end_is_lengthened_and_the_head_end_is_not(self) -> None:
         """PL.4's 220 nm, 10 % more rounded up to the grid, is 245 nm: the
@@ -2599,9 +2613,10 @@ class LandingReadsTest(unittest.TestCase):
 
     def test_a_cells_list_is_let_go_of_before_an_error(self) -> None:
         """A cell's own list, walked in place: a landing kept, then a shape
-        whose layer holds a lone surrogate, is the UnicodeEncodeError, and
-        the list, let go of before the landing's ref is dropped, holds its
-        shapes as they were, and can be changed again (!1203's re-check)."""
+        whose layer holds a lone surrogate, is the UnicodeEncodeError. The
+        landing's ref is dropped after the list is let go of, none while it
+        is borrowed (`_core.walked_drops`), and the list holds its shapes as
+        they were, and can be changed again (!1203's re-check; !1210's)."""
         cut = Shape("via1", Rect(-130, -130, 130, 130), "a")
         landing = Shape("m1", Rect(-140, -1000, 140, 190), "a")
         odd = Shape("m1\udc80", Rect(-140, -1000, 140, 190), "a")
@@ -2612,8 +2627,10 @@ class LandingReadsTest(unittest.TestCase):
             relaxed_rules.end_pad_candidates_at_cut,
             relaxed_rules.Landings("end_pads", {}, False),
         ):
+            dropped = _core.walked_drops()
             with self.assertRaises(UnicodeEncodeError):
                 read(GF, cut, cell.shapes)
+            self.assertEqual(_core.walked_drops(), dropped)
             self.assertEqual(len(cell.shapes), 2)
             self.assertIs(cell.shapes[0], landing)
             self.assertIs(cell.shapes[1], odd)
@@ -2628,7 +2645,7 @@ class WordsTest(unittest.TestCase):
 
     def test_each_crates_words_are_the_modules(self) -> None:
         words = _core.relaxed_words()
-        self.assertEqual(len(words), 40)
+        self.assertEqual(len(words), 48)
         for name, text in words:
             with self.subTest(name=name):
                 self.assertEqual(getattr(relaxed_rules, name), text)
@@ -3241,6 +3258,100 @@ class ExactTypesTest(unittest.TestCase):
                 self.assertIn(words, str(raised.exception))
         self.assertEqual(falsey.calls, 0)
 
+    def test_the_caps_and_spaces_take_exactly_what_they_state(self) -> None:
+        """`end_cap_candidates`, `end_caps`, `end_cap_findings` and
+        `space_findings` refuse a value of another type, naming its type,
+        calling nothing of it (the crate `relaxed_caps`)."""
+        odd: Any = Unprintable()
+        room = Room(GF, BOX)
+        shapes = _gate("a", 0)
+        gates = [shapes[0]]
+        falsey = Falsey()
+
+        def caps(**options: Any) -> object:
+            return relaxed_rules.end_caps(GF, gates, shapes, room, **options)
+
+        refused: list[tuple[str, Callable[[], object]]] = [
+            (
+                "tech must be a Tech, not Unprintable",
+                lambda: relaxed_rules.end_cap_candidates(odd, gates, shapes),
+            ),
+            (
+                "gates must be Shapes, not Unprintable",
+                lambda: relaxed_rules.end_cap_candidates(GF, [odd], shapes),
+            ),
+            (
+                "shapes must be Shapes, not Unprintable",
+                lambda: relaxed_rules.end_cap_candidates(GF, gates, [odd]),
+            ),
+            (
+                "obstacles must be Shapes, not Unprintable",
+                lambda: relaxed_rules.end_caps(GF, gates, [odd], room),
+            ),
+            (
+                "room must be a Room, not Unprintable",
+                lambda: relaxed_rules.end_caps(GF, gates, shapes, odd),
+            ),
+            (
+                "net_images must be a dict of str to str, not Falsey",
+                lambda: caps(net_images=falsey),
+            ),
+            (
+                "matched must be a list or a tuple, not Unprintable",
+                lambda: caps(matched=odd),
+            ),
+            (
+                "a matched group's channels must be a frozenset, a set, a list or a tuple of Rects, not Unprintable",
+                lambda: caps(matched=[odd]),
+            ),
+            (
+                "a matched channel must be a Rect, not Unprintable",
+                lambda: caps(matched=[{odd}]),
+            ),
+            (
+                "least_end_caps must be LeastEndCaps, not Unprintable",
+                lambda: caps(least_end_caps=[odd]),
+            ),
+            (
+                "finished must be Shapes, not Unprintable",
+                lambda: relaxed_rules.end_cap_findings(GF, gates, [odd], room, [], []),
+            ),
+            (
+                "outcomes must be EndCaps, not Unprintable",
+                lambda: relaxed_rules.end_cap_findings(
+                    GF, gates, shapes, room, [odd], []
+                ),
+            ),
+            (
+                "statements must be LeastEndCaps, not Unprintable",
+                lambda: relaxed_rules.end_cap_findings(
+                    GF, gates, shapes, room, [], [odd]
+                ),
+            ),
+            (
+                "tech must be a Tech, not Unprintable",
+                lambda: relaxed_rules.space_findings(odd, [], room),
+            ),
+            (
+                "placed must be tuples of a path and a Shape, not Unprintable",
+                lambda: relaxed_rules.space_findings(GF, [odd], room),
+            ),
+            (
+                "a placed shape's path must be a str, not Unprintable",
+                lambda: relaxed_rules.space_findings(GF, [(odd, shapes[0])], room),
+            ),
+            (
+                "placed must be Shapes, not Unprintable",
+                lambda: relaxed_rules.space_findings(GF, [("", odd)], room),
+            ),
+        ]
+        for words, call in refused:
+            with self.subTest(words=words):
+                with self.assertRaises(TypeError) as raised:
+                    call()
+                self.assertIn(words, str(raised.exception))
+        self.assertEqual(falsey.calls, 0)
+
     def test_no_truth_is_asked_of_a_value_before_its_type_is_read(self) -> None:
         """`widen_lines` defaults `net_images`, `allowed` and `separations`
         only where they are None: a false value of another type, or one
@@ -3265,6 +3376,34 @@ class ExactTypesTest(unittest.TestCase):
                         widen(**{name: value})
                     self.assertEqual(str(raised.exception), f"{words} {kind}")
             self.assertEqual(falsey.calls, 0)
+
+    def test_the_spaces_read_no_least_rows(self) -> None:
+        """A metal's relaxed space reads no least rows, so that the spaces'
+        check reads none of a `Tech`'s `least_rows`, nor runs a hook of
+        theirs, whatever it is given (!1210's review)."""
+        ran: list[str] = []
+
+        class Hooked(set[str]):
+            def __len__(self) -> int:
+                ran.append("__len__")
+                return super().__len__()
+
+            def __iter__(self) -> Iterator[str]:
+                ran.append("__iter__")
+                return super().__iter__()
+
+        room = Room(GF, Rect(-3000, -3000, 3000, 3000))
+        tech = Tech(pdk_lib.load("gf180mcuD"))
+        tech.least_rows = Hooked()
+        a = Shape("m3", Rect(0, 0, 280, 3000), "a")
+        b = Shape("m3", Rect(560, 0, 840, 3000), "b")
+        self.assertEqual(relaxed_rules.space_findings(tech, [], room), [])
+        with self.assertRaises(TypeError):
+            relaxed_rules.space_findings(tech, [cast(Any, object())], room)
+        self.assertEqual(
+            len(relaxed_rules.space_findings(tech, [("", a), ("", b)], room)), 1
+        )
+        self.assertEqual(ran, [])
 
     def test_a_list_subclass_is_refused_before_its_code_runs(self) -> None:
         """Shapes are exactly a list or a tuple of them, or a cell's own list
@@ -3308,6 +3447,18 @@ class ExactTypesTest(unittest.TestCase):
                     GF, given, [line], room, [], []
                 ),
             ),
+            (
+                "gates",
+                lambda given: relaxed_rules.end_cap_candidates(GF, given, [line]),
+            ),
+            ("gates", lambda given: relaxed_rules.end_caps(GF, given, [line], room)),
+            (
+                "gates",
+                lambda given: relaxed_rules.end_cap_findings(
+                    GF, given, [line], room, [], []
+                ),
+            ),
+            ("placed", lambda given: relaxed_rules.space_findings(GF, given, room)),
         ]
         for what, call in calls:
             for given, kind in (

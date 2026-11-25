@@ -15,6 +15,7 @@
 //! caller (`Candidates`): the crate `relaxed_fill`'s reading, or the
 //! caller's own, as a test's.
 
+use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::convert::Infallible;
 
@@ -292,10 +293,10 @@ pub struct Options<'a> {
     pub cut_vias: Option<&'a HashMap<(String, Rect), String>>,
 }
 
-/// `_shape_key`'s order: layer, rectangle, net.
-fn key_of(k: &Kept) -> (&str, i64, i64, i64, i64, &str) {
-    let r = &k.rect;
-    (&k.layer, r.x0, r.y0, r.x1, r.y1, &k.net)
+/// `_shape_key`'s order of two shapes: layer, rectangle, net, the one
+/// copy's (`joined::key_order`), which the end caps share.
+pub fn key_order(a: &Kept, b: &Kept) -> Ordering {
+    joined::key_order((&a.layer, &a.rect, &a.net), (&b.layer, &b.rect, &b.net))
 }
 
 /// Whether `line`'s layer runs vertically, its height over its width.
@@ -883,8 +884,7 @@ impl Decided {
     fn into_sorted(self) -> Vec<EndPad> {
         let mut found: Vec<(EndKey, (usize, EndPad))> = self.outcomes.into_iter().collect();
         found.sort_by(|(a, (i, _)), (b, (j, _))| {
-            key_of(&a.0)
-                .cmp(&key_of(&b.0))
+            key_order(&a.0, &b.0)
                 .then_with(|| a.1.cmp(&b.1))
                 .then_with(|| a.2.cmp(&b.2))
                 .then_with(|| i.cmp(j))
@@ -919,7 +919,7 @@ pub fn end_pads<E>(
     let mut joined = joined_of(tech, obstacles.iter().map(|o| &o.shape));
     let mut by_net = Nets::of(obstacles);
     let mut ordered: Vec<usize> = (0..cuts.len()).collect();
-    ordered.sort_by(|&a, &b| key_of(&cuts[a].shape).cmp(&key_of(&cuts[b].shape)));
+    ordered.sort_by(|&a, &b| key_order(&cuts[a].shape, &cuts[b].shape));
     let mut decided = Decided::default();
     let key = |cut: &Scoped, line: &Scoped| -> EndKey {
         (
@@ -1496,7 +1496,7 @@ pub fn enclosure_findings<E>(
         }
     }
     let mut ordered: Vec<usize> = (0..cuts.len()).collect();
-    ordered.sort_by(|&a, &b| key_of(&cuts[a].shape).cmp(&key_of(&cuts[b].shape)));
+    ordered.sort_by(|&a, &b| key_order(&cuts[a].shape, &cuts[b].shape));
     let mut result = Vec::new();
     for number in ordered {
         let cut = &cuts[number];

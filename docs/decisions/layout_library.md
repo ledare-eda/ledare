@@ -213,8 +213,12 @@ that it is given, a reading that names no landing layer at a cut reads, and so
 refuses, no shape. Then the end pads' rounds, their finishing on the finished
 geometry and the relaxed enclosures' check (the crate `relaxed_pads`), which
 read a `Landings`, or one of the module's two readings, as data, and call any
-other reading back, as a test passes its own; the mirror groups, which the end
-caps share until they move, have a copy in each language until then. Then, as
+other reading back, as a test passes its own. Then the end caps and the finished
+cell's spaces (the crate `relaxed_caps`), on the rounds' mirror groups, whose
+spaces' check reads a placed shape by its place and the object that it is, which
+Python's `id` named; with that, the relaxed rules are Rust, and
+relaxed_rules.py's Python keeps its API, its records and words, the canonical
+order of what is drawn (`_shape_key`, `_in_order`) and the wrappers. Then, as
 the model holds: `Layout`'s spacing (the clearances), which calls the core
 through the extension until it moves. The routing's lowering moved otherwise,
 once proposals/done/lowering.md's step 11 had made it a pure function of a

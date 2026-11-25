@@ -810,3 +810,63 @@ fn a_reach_and_a_distance_past_64_bits_are_pythons_ints() {
     ));
     assert_eq!(squared(most, most), (1, u128::MAX - (1 << 66) + 3));
 }
+
+/// A query reads no more squares than its layers have shapes in, where it
+/// covers more: two small shapes a kilometre apart, a reach past them all,
+/// read two squares, not the half a million between them, and give what
+/// reading every square would (!1199's check of 4a's `Near`).
+#[test]
+fn a_wide_query_over_far_apart_shapes_reads_only_their_squares() {
+    let index = near(vec![
+        s("m1", -500_000_000, 0, -499_999_990, 10, "a"),
+        s("m1", 499_999_000, 0, 499_999_010, 10, "b"),
+        s("m2", 0, 0, 10, 10, "c"),
+    ]);
+    let reach = i128::from(i64::MAX) + 1000;
+    VISITS.with(|visits| visits.set(0));
+    assert_eq!(index.indices(&["m1"], &r(0, 0, 1, 1), reach), vec![0, 1]);
+    // Their one row, and its two occupied squares.
+    assert_eq!(VISITS.with(std::cell::Cell::get), 3);
+    // A narrow query covers fewer squares than hold shapes, and reads them.
+    VISITS.with(|visits| visits.set(0));
+    assert_eq!(
+        index.indices(&["m1"], &r(499_999_000, 0, 499_999_010, 10), 0),
+        vec![1]
+    );
+    assert_eq!(VISITS.with(std::cell::Cell::get), 1);
+}
+
+/// A comb of 10,000 occupied squares, two rows of shapes 2 um apart, 18 um
+/// from each other: 10,000 queries across the whole comb, each over three
+/// of the rows between, which hold none, read no square. Each covers
+/// 15,000 squares, more than are occupied, where the old index read every
+/// one of the layer's occupied squares, 100 million in all (!1210's
+/// review; its re-check). One on a row of teeth reads that row and its
+/// 5,000 squares, and gives their shapes.
+#[test]
+fn a_wide_query_over_empty_rows_reads_no_square() {
+    let teeth = 5000;
+    let mut shapes = Vec::new();
+    for row in [0, 18_000] {
+        for i in 0..teeth {
+            shapes.push(s("m1", 2000 * i, row, 2000 * i + 10, row + 10, "a"));
+        }
+    }
+    let index = near(shapes);
+    let across = |y0: i64, y1: i64| r(0, y0, 2000 * teeth, y1);
+    VISITS.with(|visits| visits.set(0));
+    for query in 0..10_000 {
+        // Rows k to k + 2 of the empty rows 1 to 8.
+        let y = 2000 * (1 + query % 6) + 5;
+        assert_eq!(
+            index.indices(&["m1"], &across(y, y + 4000), 0),
+            Vec::<usize>::new()
+        );
+    }
+    assert_eq!(VISITS.with(std::cell::Cell::get), 0);
+    VISITS.with(|visits| visits.set(0));
+    let found = index.indices(&["m1"], &across(0, 10), 0);
+    assert_eq!(found, (0..teeth as usize).collect::<Vec<_>>());
+    // The row, and each of its occupied squares.
+    assert_eq!(VISITS.with(std::cell::Cell::get), 1 + teeth as usize);
+}

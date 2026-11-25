@@ -2379,11 +2379,11 @@ mod _core {
             let list = value.cast::<PyShapes>().ok()?;
             // Declared before the borrow, so that the refs cloned outlive
             // it, and are dropped, on any path, once it is let go of.
-            let mut kept: Vec<Py<PyShape>> = Vec::new();
+            let mut kept: Vec<KeptRef> = Vec::new();
             let mut stopped: Option<PyErr> = None;
             let mut no_room = false;
-            let borrowed = list.borrow();
-            for item in &borrowed.items {
+            let walking = Walking::of(list);
+            for item in &walking.0.items {
                 super::read_items(1);
                 match keep(item.get()) {
                     Ok(false) => {}
@@ -2392,7 +2392,7 @@ mod _core {
                             no_room = true;
                             break;
                         }
-                        kept.push(item.clone_ref(py));
+                        kept.push(KeptRef(Some(item.clone_ref(py))));
                     }
                     Err(error) => {
                         stopped = Some(error);
@@ -2400,14 +2400,59 @@ mod _core {
                     }
                 }
             }
-            drop(borrowed);
+            drop(walking);
             if no_room {
                 return Some(Err(pyo3::exceptions::PyMemoryError::new_err(())));
             }
             Some(match stopped {
                 Some(error) => Err(error),
-                None => Ok(kept),
+                None => Ok(kept.into_iter().filter_map(KeptRef::into_inner).collect()),
             })
+        }
+
+        thread_local! {
+            /// Whether a cell's list is borrowed for a walk (`Walking`), and
+            /// how many refs that a walk kept were dropped while it was
+            /// (`KeptRef`), which a test counts: none should be
+            /// (`walked_drops`).
+            static WALKING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+            pub(super) static WALKED_DROPS: std::cell::Cell<u64> =
+                const { std::cell::Cell::new(0) };
+        }
+
+        /// A borrow of a cell's `Shapes` for a walk, which marks the thread
+        /// as walking while it is held.
+        struct Walking<'py>(PyRef<'py, PyShapes>);
+
+        impl<'py> Walking<'py> {
+            fn of(list: &Bound<'py, PyShapes>) -> Walking<'py> {
+                WALKING.with(|walking| walking.set(true));
+                Walking(list.borrow())
+            }
+        }
+
+        impl Drop for Walking<'_> {
+            fn drop(&mut self) {
+                WALKING.with(|walking| walking.set(false));
+            }
+        }
+
+        /// A ref that a walk kept, which counts its drop where the thread
+        /// is still walking (`WALKED_DROPS`).
+        struct KeptRef(Option<Py<PyShape>>);
+
+        impl KeptRef {
+            fn into_inner(mut self) -> Option<Py<PyShape>> {
+                self.0.take()
+            }
+        }
+
+        impl Drop for KeptRef {
+            fn drop(&mut self) {
+                if self.0.is_some() && WALKING.with(std::cell::Cell::get) {
+                    WALKED_DROPS.with(|drops| drops.set(drops.get() + 1));
+                }
+            }
         }
 
         /// The pins of `value` where it is a cell's `Pins`, as they stand,
@@ -4307,6 +4352,15 @@ mod _core {
     /// Counts `items` taken from a sequence (`SEQUENCE_READS`).
     fn read_items(items: usize) {
         SEQUENCE_READS.with(|reads| reads.set(reads.get() + items as u64));
+    }
+
+    /// How many refs that a walk of a cell's list kept were dropped on this
+    /// thread while the list was still borrowed for it, which a test
+    /// counts: none should be, as a drop could run code that changes the
+    /// list (`cells::shapes_kept`).
+    #[pyfunction]
+    fn walked_drops() -> u64 {
+        cells::WALKED_DROPS.with(std::cell::Cell::get)
     }
 
     /// How many items the shared readers of a sequence have taken from a
@@ -6475,6 +6529,7 @@ mod _core {
             ::relaxed_room::Failure::Tech(error) => tech.fail(py, error),
             ::relaxed_room::Failure::Empty(empty) => emptied(empty),
             ::relaxed_room::Failure::Past64Bits => past_64_bits(),
+            ::relaxed_room::Failure::Edge(value) => edge_past_64_bits(value),
             ::relaxed_room::Failure::TooLarge => {
                 PyOverflowError::new_err("Python int too large to convert to C long")
             }
@@ -6849,6 +6904,7 @@ mod _core {
     /// equal while both languages hold them.
     #[pyfunction]
     fn relaxed_words() -> Vec<(&'static str, &'static str)> {
+        use ::relaxed_caps as caps;
         use ::relaxed_fill as fill;
         use ::relaxed_pads as pads;
         use ::relaxed_widths as widths;
@@ -6893,6 +6949,14 @@ mod _core {
             ("MATCHED_PAD", pads::MATCHED_PAD),
             ("STATED_ENCLOSURES", pads::STATED_ENCLOSURES),
             ("OUTCOME", pads::OUTCOME),
+            ("IMAGE_CAP_BLOCKED", caps::IMAGE_CAP_BLOCKED),
+            ("NO_IMAGE_CAP", caps::NO_IMAGE_CAP),
+            ("CONTESTED_CAP", caps::CONTESTED_CAP),
+            ("MATCHED_CAP", caps::MATCHED_CAP),
+            ("CAP_NOTCH", caps::CAP_NOTCH),
+            ("OTHER_IMPLANT", caps::OTHER_IMPLANT),
+            ("STATED_CAPS", caps::STATED_CAPS),
+            ("STATED_SPACES", caps::STATED_SPACES),
         ]
     }
 
@@ -7719,6 +7783,272 @@ mod _core {
                     )?;
                     let why = exact_text(&outcome.getattr(intern!(py, "why"))?, "an EndPad's why")?;
                     Ok((cut, line.layer, why))
+                })
+                .collect()
+        }
+    }
+
+    // relaxed_rules.py's end caps and the finished cell's spaces
+    // (`relaxed_caps`), on the room's, the fill's and the rounds' bindings:
+    // each taking exactly the types that the module states, refused
+    // otherwise with a TypeError that names its type, calling nothing of it.
+    // A gate comes back by its place among those given, and a placed shape
+    // by its place among those placed, which the module maps to its own.
+    // Their readers are in `relaxed_caps_reading`.
+
+    /// The free ends of `gates`, `Shape`s, among `shapes`, `Shape`s, at the
+    /// least end cap, each the gate by its place, the end and the strip that
+    /// lengthens it (`relaxed_caps::end_cap_candidates`).
+    #[pyfunction]
+    #[allow(clippy::type_complexity)]
+    fn relaxed_end_cap_candidates(
+        py: Python<'_>,
+        tech: &Bound<'_, Tech>,
+        gates: &Bound<'_, PyAny>,
+        shapes: &Bound<'_, PyAny>,
+    ) -> PyResult<Vec<(usize, &'static str, Py<PyShape>)>> {
+        let gates = relaxed_room_reading::shapes(gates, "gates")?;
+        let shapes = relaxed_room_reading::shapes(shapes, "shapes")?;
+        let tech = tech.get();
+        let found = ::relaxed_caps::end_cap_candidates(&tech.tech, &gates, &shapes)
+            .map_err(|failure| relaxed_failed(py, tech, failure))?;
+        found
+            .into_iter()
+            .map(|(gate, end, strip)| {
+                Ok((
+                    gate,
+                    end,
+                    relaxed_pads_reading::made(py, &::relaxed_pads::Scoped::made(strip))?,
+                ))
+            })
+            .collect()
+    }
+
+    /// The end caps that `gates`, `Shape`s, take among `obstacles`,
+    /// `Shape`s in `_in_order`'s order, each the gate by its place, the end,
+    /// its strip or None, and why (`relaxed_caps::end_caps`): `net_images`
+    /// a dict of str to str, `matched` a list or a tuple of a frozenset, a
+    /// set, a list or a tuple of `Rect`s, `least_end_caps` `LeastEndCaps`.
+    #[pyfunction]
+    #[allow(clippy::too_many_arguments, clippy::type_complexity)]
+    fn relaxed_end_caps(
+        py: Python<'_>,
+        tech: &Bound<'_, Tech>,
+        room: &Bound<'_, RelaxedRoom>,
+        gates: &Bound<'_, PyAny>,
+        obstacles: &Bound<'_, PyAny>,
+        net_images: &Bound<'_, PyAny>,
+        matched: &Bound<'_, PyAny>,
+        least_end_caps: &Bound<'_, PyAny>,
+    ) -> PyResult<Vec<(usize, &'static str, Option<Py<PyShape>>, String)>> {
+        use relaxed_caps_reading as read;
+        let gates = relaxed_room_reading::shapes(gates, "gates")?;
+        let obstacles = relaxed_room_reading::shapes(obstacles, "obstacles")?;
+        let images = relaxed_widths_reading::images(net_images)?;
+        let matched = read::matched(matched)?;
+        let least_end_caps = read::statements(least_end_caps, "least_end_caps")?;
+        let room = room.get();
+        let tech = tech.get();
+        let found = ::relaxed_caps::end_caps(
+            &tech.tech,
+            &room.tech.get().tech,
+            &room.room,
+            &gates,
+            &obstacles,
+            &images,
+            &matched,
+            &least_end_caps,
+        )
+        .map_err(|failure| relaxed_failed(py, tech, failure))?;
+        found
+            .into_iter()
+            .map(|cap| {
+                Ok((
+                    cap.gate,
+                    cap.end,
+                    cap.strip
+                        .map(|strip| {
+                            relaxed_pads_reading::made(py, &::relaxed_pads::Scoped::made(strip))
+                        })
+                        .transpose()?,
+                    cap.why,
+                ))
+            })
+            .collect()
+    }
+
+    /// G13's check of the finished cell's end caps
+    /// (`relaxed_caps::end_cap_findings`): each finding's gate, by its place
+    /// among `gates`, `Shape`s, the relaxed and the least end cap, what
+    /// explains it and why, among `finished`, `Shape`s in `_in_order`'s
+    /// order, with `outcomes`, `EndCap`s, and `statements`, `LeastEndCaps`.
+    #[pyfunction]
+    #[allow(clippy::too_many_arguments, clippy::type_complexity)]
+    fn relaxed_end_cap_findings(
+        py: Python<'_>,
+        tech: &Bound<'_, Tech>,
+        room: &Bound<'_, RelaxedRoom>,
+        gates: &Bound<'_, PyAny>,
+        finished: &Bound<'_, PyAny>,
+        outcomes: &Bound<'_, PyAny>,
+        statements: &Bound<'_, PyAny>,
+    ) -> PyResult<Vec<(usize, i64, Py<PyInt>, &'static str, String)>> {
+        use relaxed_caps_reading as read;
+        let gates = relaxed_room_reading::shapes(gates, "gates")?;
+        let finished = relaxed_room_reading::shapes(finished, "finished")?;
+        let outcomes = read::outcomes(outcomes)?;
+        let statements = read::statements(statements, "statements")?;
+        let room = room.get();
+        let tech = tech.get();
+        let found = ::relaxed_caps::end_cap_findings(
+            &tech.tech,
+            &room.tech.get().tech,
+            &room.room,
+            &gates,
+            &finished,
+            &outcomes,
+            &statements,
+        )
+        .map_err(|failure| relaxed_failed(py, tech, failure))?;
+        Ok(read::findings(py, found))
+    }
+
+    /// G13's check of the finished cell's spaces
+    /// (`relaxed_caps::space_findings`): each finding's shape, by its place
+    /// among `placed`, a list or a tuple of tuples of a path and a `Shape`,
+    /// the relaxed space, the space that it stands at, and what explains it
+    /// and why, on `tech`'s rules. A metal's relaxed space reads no least
+    /// rows, so that none of a `Tech`'s `least_rows` is read.
+    #[pyfunction]
+    #[allow(clippy::type_complexity)]
+    fn relaxed_space_findings(
+        py: Python<'_>,
+        tech: &Bound<'_, Tech>,
+        room: &Bound<'_, RelaxedRoom>,
+        placed: &Bound<'_, PyAny>,
+    ) -> PyResult<Vec<(usize, i64, Py<PyInt>, &'static str, String)>> {
+        let placed = relaxed_caps_reading::placed(placed)?;
+        let room = room.get();
+        let core = tech.get();
+        let found = ::relaxed_caps::space_findings(&core.tech, &room.room, &placed)
+            .map_err(|failure| relaxed_failed(py, core, failure))?;
+        Ok(relaxed_caps_reading::findings(py, found))
+    }
+
+    /// The readers of the end caps' bindings, each of a value that the
+    /// module states exactly, a TypeError that names its type otherwise.
+    mod relaxed_caps_reading {
+        use pyo3::types::{PyFrozenSet, PySet};
+
+        use super::*;
+
+        static LEAST_END_CAPS: PyOnceLock<Py<PyType>> = PyOnceLock::new();
+        static END_CAP: PyOnceLock<Py<PyType>> = PyOnceLock::new();
+
+        /// `value`, a list or a tuple of `LeastEndCaps`.
+        pub(super) fn statements(
+            value: &Bound<'_, PyAny>,
+            what: &str,
+        ) -> PyResult<Vec<::statements::Relaxation>> {
+            let kind: relaxed_pads_reading::Kind = (
+                &LEAST_END_CAPS,
+                "LeastEndCaps",
+                ::statements::Relaxed::LeastEndCaps,
+            );
+            relaxed_pads_reading::statements(value, what, &[kind])
+        }
+
+        /// `value`, a list or a tuple of matched groups, each its members'
+        /// channels, a frozenset, a set, a list or a tuple of `Rect`s.
+        pub(super) fn matched(value: &Bound<'_, PyAny>) -> PyResult<Vec<Vec<Rect>>> {
+            listed(value, "matched")?
+                .iter()
+                .map(|channels| {
+                    let collection = channels.is_exact_instance_of::<PyFrozenSet>()
+                        || channels.is_exact_instance_of::<PySet>()
+                        || channels.is_exact_instance_of::<PyList>()
+                        || channels.is_exact_instance_of::<PyTuple>();
+                    if !collection {
+                        return Err(PyTypeError::new_err(format!(
+                            "a matched group's channels must be a frozenset, a set, a list \
+                             or a tuple of Rects, not {}",
+                            type_name(channels)?
+                        )));
+                    }
+                    channels
+                        .try_iter()?
+                        .map(|channel| exact_rect(&channel?, "a matched channel"))
+                        .collect()
+                })
+                .collect()
+        }
+
+        /// `value`, a list or a tuple of `EndCap`s: each its gate, its end
+        /// and why.
+        pub(super) fn outcomes(
+            value: &Bound<'_, PyAny>,
+        ) -> PyResult<Vec<(::relaxed_room::Kept, String, String)>> {
+            let py = value.py();
+            listed(value, "outcomes")?
+                .iter()
+                .map(|outcome| {
+                    relaxed_room_reading::instance(
+                        outcome,
+                        &END_CAP,
+                        "ledare.layout.relaxed_rules",
+                        "EndCap",
+                        "outcomes",
+                    )?;
+                    let gate = relaxed_room_reading::shape(
+                        &outcome.getattr(intern!(py, "gate"))?,
+                        "an EndCap's gate",
+                    )?;
+                    let end = exact_text(&outcome.getattr(intern!(py, "end"))?, "an EndCap's end")?;
+                    let why = exact_text(&outcome.getattr(intern!(py, "why"))?, "an EndCap's why")?;
+                    Ok((gate, end, why))
+                })
+                .collect()
+        }
+
+        /// `value`, a list or a tuple of tuples of a path and a `Shape`,
+        /// each with its source and the object that it is.
+        pub(super) fn placed(value: &Bound<'_, PyAny>) -> PyResult<Vec<::relaxed_caps::Placed>> {
+            const WHAT: &str = "placed must be tuples of a path and a Shape";
+            listed(value, "placed")?
+                .iter()
+                .map(|item| {
+                    let fields = exact_tuple(item, 2, WHAT)?;
+                    let path = exact_text(&fields[0], "a placed shape's path")?;
+                    let shape = relaxed_room_reading::shape(&fields[1], "placed")?;
+                    let source = fields[1].cast::<PyShape>()?.get().source;
+                    Ok(::relaxed_caps::Placed {
+                        path,
+                        shape,
+                        source,
+                        // The object, which Python's `id` named.
+                        object: fields[1].as_ptr() as usize,
+                    })
+                })
+                .collect()
+        }
+
+        /// The findings, each its shape's place, the two figures, what
+        /// explains it and why.
+        #[allow(clippy::type_complexity)]
+        pub(super) fn findings(
+            py: Python<'_>,
+            found: Vec<::relaxed_caps::Finding>,
+        ) -> Vec<(usize, i64, Py<PyInt>, &'static str, String)> {
+            found
+                .into_iter()
+                .map(|f| {
+                    (
+                        f.shape,
+                        f.target,
+                        wide_int(py, f.drawn).unbind(),
+                        f.statement,
+                        f.why,
+                    )
                 })
                 .collect()
         }

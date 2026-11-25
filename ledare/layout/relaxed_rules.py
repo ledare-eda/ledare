@@ -80,20 +80,24 @@ a list or a tuple of strs, `no_end_pads` `NoEndPads` or `LeastEnclosures`,
 comes back by its place among those given, and `candidates` is read as data
 where it is a `Landings` or one of this module's two readings, any other
 callable called back with the `Tech`, the cut given and its net's shapes,
-made anew. The small helpers that the passes share
-with the crates (`_offsets`, `_closer`, `_narrow_corner`, `_strip`,
-`_mirror`, ...) stay here with them until the last pass moves.
+made anew. The end caps and the spaces' check are the crate `relaxed_caps`
+(finish/relaxed_caps.rs): `end_cap_candidates`, `end_caps`,
+`end_cap_findings` and `space_findings`, which take exactly `gates`,
+`obstacles`, `shapes` and `finished` `Shape`s, `matched` a list or a tuple
+of a frozenset, a set, a list or a tuple of `Rect`s, `least_end_caps` and
+`statements` `LeastEndCaps`, `outcomes` `EndCap`s, and `placed` a list or a
+tuple of tuples of a path and a `Shape`; a gate comes back by its place
+among those given, and a placed shape by its place among those placed, the
+object that Python's `id` named. What the passes share is the crates', and
+`_shape_key` and `_in_order`, the order in which the wrappers give the
+crates what is drawn, stay here.
 """
 
 from __future__ import annotations
 
-import itertools
-import math
-from collections import defaultdict
 from collections.abc import (
     Callable,
     Collection,
-    Hashable,
     Iterable,
     Mapping,
     Sequence,
@@ -120,6 +124,9 @@ from ledare.layout.techniques import (
 # The shapes that the passes take: exactly a list or a tuple of `Shape`s, or a
 # cell's own list of them, which a binding reads as given (`_listed`).
 Shapes = list[Shape] | tuple[Shape, ...] | CellShapes
+# A matched group's channels, which the end caps take: exactly a frozenset,
+# a set, a list or a tuple of `Rect`s.
+Channels = frozenset[Rect] | set[Rect] | list[Rect] | tuple[Rect, ...]
 
 # What explains a G13 finding (`G13Line.statement`): a block's statement,
 # or the width pass's outcome for the line.
@@ -161,7 +168,7 @@ CONTESTED_PAD = "a neighbouring cut's pad wants the same room, and neither takes
 NO_IMAGE_PAD = "its net's mirror image has no cut padded alike"
 # Why a pad or an end cap goes without, with every other that mirroring
 # joins it to, where they aren't closed under their mirrors, so that
-# pairing them would choose among them (`_mirror_groups`).
+# pairing them would choose among them (`mirror_groups`).
 AMBIGUOUS_IMAGE = "its mirror images aren't closed under the cell's mirrors"
 # A subcell's cut whose mirror image, the cell's own, a statement of the
 # cell's keeps unpadded: the mirror keeps it so, not the statement, which
@@ -359,18 +366,6 @@ class _Joined:
         return self._joined.piece(shape)
 
 
-def _offsets(a: Rect, b: Rect) -> tuple[int, int]:
-    return max(0, b.x0 - a.x1, a.x0 - b.x1), max(0, b.y0 - a.y1, a.y0 - b.y1)
-
-
-def _closer(a: Rect, b: Rect, distance: int) -> bool:
-    """Whether `a` and `b` stand nearer than `distance`, measured from
-    edge to edge and from corner to corner (Euclidean), as DRC measures a
-    space."""
-    dx, dy = _offsets(a, b)
-    return dx * dx + dy * dy < distance * distance
-
-
 def least_width_lines(tech: Tech, shapes: Shapes) -> list[Shape]:
     """The metal lines among `shapes`, exactly a list or a tuple of
     `Shape`s or a cell's own list of them (`Shapes`), at exactly their
@@ -379,34 +374,6 @@ def least_width_lines(tech: Tech, shapes: Shapes) -> list[Shape]:
     _tech(tech)
     shapes = _shapes(shapes, "shapes")
     return [shapes[i] for i in _core.relaxed_least_width_lines(tech._core, shapes)]
-
-
-def _strip(rect: Rect, side: str, nm: int) -> Rect:
-    if side == "left":
-        return Rect(rect.x0 - nm, rect.y0, rect.x0, rect.y1)
-    if side == "right":
-        return Rect(rect.x1, rect.y0, rect.x1 + nm, rect.y1)
-    if side == "bottom":
-        return Rect(rect.x0, rect.y0 - nm, rect.x1, rect.y0)
-    return Rect(rect.x0, rect.y1, rect.x1, rect.y1 + nm)
-
-
-def _narrow_corner(a: Rect, b: Rect) -> bool:
-    """An added overlap whose diagonal is narrower than both metals."""
-    width = min(a.x1, b.x1) - max(a.x0, b.x0)
-    height = min(a.y1, b.y1) - max(a.y0, b.y0)
-    if width <= 0 or height <= 0:
-        return False
-    if width >= min(a.width, b.width) or height >= min(a.height, b.height):
-        return False
-    least = min(a.width, a.height, b.width, b.height)
-    return width * width + height * height < least * least
-
-
-def _mirror(rect: Rect, axis: str, center: int) -> Rect:
-    if axis == "x":
-        return Rect(2 * center - rect.x1, rect.y0, 2 * center - rect.x0, rect.y1)
-    return Rect(rect.x0, 2 * center - rect.y1, rect.x1, 2 * center - rect.y0)
 
 
 def _shape_key(shape: Shape) -> tuple[str, int, int, int, int, str]:
@@ -494,85 +461,6 @@ def _blocker(
     return _core.relaxed_blocker(
         _reading(room), line, _listed(strips, "strips"), near, clearance, same_net
     )
-
-
-def _mirror_axes(box: Rect) -> tuple[tuple[str, int], ...]:
-    """The axes about which a cell's mirrored shapes stand: its origin's
-    vertical, and its box's centre lines."""
-    return (("x", 0), ("x", box.cx), ("y", box.cy))
-
-
-def _stated_axes(box: Rect, images: Mapping[str, str]) -> tuple[tuple[str, int], ...]:
-    """The mirror axes (`_mirror_axes`) about which pads and caps take
-    their mirror images: none where the nets have no mirror images
-    (``images`` empty), as a block that states no symmetry has none, two
-    of whose pads may stand mirrored about a centre line by coincidence."""
-    return _mirror_axes(box) if images else ()
-
-
-@dataclass
-class _MirrorGroup:
-    """Candidates, by number, that mirroring joins (`_mirror_groups`), the
-    mirrors that map one of them onto another (`axes`, each an axis and
-    its centre), and whether every member's image under each of them is
-    a member (`closed`)."""
-
-    numbers: list[int]
-    axes: tuple[tuple[str, int], ...]
-    closed: bool
-
-
-def _mirror_groups(
-    keys: Sequence[Hashable],
-    images: Callable[[int], Iterable[tuple[tuple[str, int], Hashable]]],
-) -> list[_MirrorGroup]:
-    """The candidates, by number, in the groups that mirroring joins:
-    each with every other whose key (`keys`) is one of its images under a
-    mirror (`images`, each with its mirror), and with theirs, each group in
-    order, in the order of its first member. A group of two is a mirrored
-    pair, and a group of four at the corners of a rectangle closed under
-    both mirrors; a group that isn't closed, as three of those four, pairs
-    its members only by choosing among them, which an order or a mirror of
-    the cell would choose otherwise."""
-    at: dict[Hashable, list[int]] = defaultdict(list)
-    for number, key in enumerate(keys):
-        at[key].append(number)
-    parent = list(range(len(keys)))
-
-    def root(number: int) -> int:
-        while parent[number] != number:
-            number = parent[number]
-        return number
-
-    mirrors = [list(images(number)) for number in range(len(keys))]
-    for number in range(len(keys)):
-        for _, image in mirrors[number]:
-            for other in at.get(image, ()):
-                if other != number:
-                    low, high = sorted((root(number), root(other)))
-                    parent[high] = low
-    joined: dict[int, list[int]] = defaultdict(list)
-    for number in range(len(keys)):
-        joined[root(number)].append(number)
-    groups: list[_MirrorGroup] = []
-    for numbers in sorted(joined.values(), key=lambda group: group[0]):
-        members = set(numbers)
-        axes = sorted(
-            {
-                axis
-                for number in numbers
-                for axis, image in mirrors[number]
-                if any(o != number and o in members for o in at.get(image, ()))
-            }
-        )
-        closed = all(
-            any(o in members for o in at.get(image, ()))
-            for number in numbers
-            for axis, image in mirrors[number]
-            if axis in axes
-        )
-        groups.append(_MirrorGroup(numbers, tuple(axes), closed))
-    return groups
 
 
 def widen_lines(
@@ -959,7 +847,7 @@ def end_pads(
     together, and two that stand too near otherwise both go without
     (`contested_pads`), so that neither the order of the cuts nor a
     mirror of the cell changes what is drawn. Mirrored pads are taken by
-    the groups that mirroring joins (`_mirror_groups`), a pair, or four at
+    the groups that mirroring joins (`mirror_groups`), a pair, or four at
     the corners of a rectangle, all where all have room, else none, and
     with a fill only where the fill is its own image under each of the
     group's mirrors; a group that isn't closed under its mirrors, as three
@@ -1095,7 +983,7 @@ def enclosure_findings(
 
 def space_findings(
     tech: Tech,
-    placed: Sequence[tuple[str, Shape]],
+    placed: list[tuple[str, Shape]] | tuple[tuple[str, Shape], ...],
     room: Room,
 ) -> list[G13Line]:
     """G13's check of the finished cell's spaces: each pair of different
@@ -1109,51 +997,16 @@ def space_findings(
     it; a finding that none explains is a pair that a drawer placed at the
     least without saying why. Each finding is the pair's shape of the cell's own, or
     either child's where neither is, with the relaxed space and the space
-    that it stands at."""
-    placed = sorted(
-        placed,
-        key=lambda p: (*_shape_key(p[1]), p[1].relaxed_strip, p[1].source, p[0]),
+    that it stands at. The crate
+    `relaxed_caps`."""
+    _tech(tech)
+    found = _core.relaxed_space_findings(
+        tech._core, _reading(room), _listed(placed, "placed")
     )
-    near = _Near(s for _, s in placed if s.layer in tech.metals and s.net)
-    child = {
-        id(shape): path.split("/")[0]
-        for path, shape in placed
-        if shape.layer in tech.metals
-    }
-    result: list[G13Line] = []
-    seen: set[tuple[int, int]] = set()
-
-    # The cell's own shapes first, so that a finding is the cell's own
-    # shape where the pair has one.
-    for a in sorted(near.shapes, key=lambda s: (child[id(s)] != "", _shape_key(s))):
-        relaxed = tech.relaxed_space(a.layer)
-        if relaxed is None:
-            continue
-        least = tech.space(a.layer)
-        for b in near.near((a.layer,), a.rect, relaxed):
-            if b.net == a.net or child[id(a)] and child[id(a)] == child[id(b)]:
-                continue
-            key = (min(id(a), id(b)), max(id(a), id(b)))
-            if key in seen:
-                continue
-            dx, dy = _offsets(a.rect, b.rect)
-            if (dx, dy) == (0, 0) or _closer(a.rect, b.rect, least):
-                continue
-            if not _closer(a.rect, b.rect, relaxed):
-                continue
-            seen.add(key)
-            apart = math.isqrt(dx * dx + dy * dy)
-            stated = next(
-                (s.why for s in room.least_spaces if s.covers(a.net, b.net, a.layer)),
-                "",
-            )
-            if stated:
-                result.append(
-                    G13Line(a, relaxed, apart, STATED_SPACES, stated, "space")
-                )
-            else:
-                result.append(G13Line(a, relaxed, apart, kind="space"))
-    return result
+    return [
+        G13Line(placed[number][1], target, drawn, statement, why, "space")
+        for number, target, drawn, statement, why in found
+    ]
 
 
 @dataclass(frozen=True)
@@ -1167,128 +1020,35 @@ class EndCap:
     why: str = ""
 
 
-def _crossing(gate: Rect, diffusion: Sequence[Rect]) -> tuple[bool, int, int] | None:
-    """How `gate`'s poly crosses `diffusion`, by the channel rather than
-    by the poly's shape, as a long channel's poly is wider than tall:
-    whether it runs along y, and the span of the diffusion along it, where
-    the diffusion spans the poly across and the poly reaches its ends, one
-    span; None where it doesn't cross so."""
-    for vertical in (True, False):
-        spans = sorted(
-            (d.y0, d.y1) if vertical else (d.x0, d.x1)
-            for d in diffusion
-            if d.overlaps(gate)
-            and (
-                d.x0 <= gate.x0 and gate.x1 <= d.x1
-                if vertical
-                else d.y0 <= gate.y0 and gate.y1 <= d.y1
-            )
-        )
-        merged: list[tuple[int, int]] = []
-        for low, high in spans:
-            if merged and low <= merged[-1][1]:
-                merged[-1] = (merged[-1][0], max(high, merged[-1][1]))
-            else:
-                merged.append((low, high))
-        start, stop = (gate.y0, gate.y1) if vertical else (gate.x0, gate.x1)
-        if len(merged) == 1 and start <= merged[0][0] and merged[0][1] <= stop:
-            return vertical, *merged[0]
-    return None
-
-
 def end_cap_candidates(
-    tech: Tech, gates: Sequence[Shape], shapes: Sequence[Shape]
+    tech: Tech, gates: Shapes, shapes: Shapes
 ) -> list[tuple[Shape, str, Shape]]:
     """The free ends of `gates`, poly that crosses the diffusion of
     `shapes`, whose end cap past it is the least (`Tech.extension` of poly
     past diffusion), each with the strip of poly that lengthens it to the
     relaxed figure (`Tech.relaxed_end_cap`), in a canonical order. An end
     is free where no more poly of the gate's net meets it, as a head
-    does."""
-    relaxed = tech.relaxed_end_cap()
-    if relaxed is None:
-        return []
-    least = tech.extension("poly", "diff")
-    near = _Near(_in_order(s for s in shapes if s.layer in ("poly", "diff")))
-    result: list[tuple[Shape, str, Shape]] = []
-    for gate in sorted(gates, key=_shape_key):
-        g = gate.rect
-        crossing = _crossing(g, [d.rect for d in near.near(("diff",), g, 0)])
-        if crossing is None:
-            continue
-        vertical, low, high = crossing
-        start, stop = (g.y0, g.y1) if vertical else (g.x0, g.x1)
-        for end, past in (("low", low - start), ("high", stop - high)):
-            if past != least:
-                continue
-            side = (
-                ("bottom" if vertical else "left")
-                if end == "low"
-                else ("top" if vertical else "right")
-            )
-            strip = _strip(g, side, relaxed - least)
-            if any(
-                other.net == gate.net and other != gate and other.rect.touches(strip)
-                for other in near.near(("poly",), strip, 0)
-            ):
-                continue
-            result.append(
-                (gate, end, Shape("poly", strip, gate.net, relaxed_strip=True))
-            )
-    return result
-
-
-def _cap_blocker(room: Room, gate: Shape, strip: Shape, near: _Near) -> str:
-    """What stops `gate`'s end cap's `strip` among the shapes `near` it,
-    "" if nothing does: the cell's box, other nets' poly, pins and cuts
-    and the abutment margins, a notch or a narrow corner with more of its
-    net's poly, the poly-to-diffusion space, or an implant other than the
-    one over the gate's channel, which may not touch its poly near the
-    gate (`MosRules.implant_gate_poly_nm`)."""
-    tech = room.tech
-    if not room.box.contains(strip.rect):
-        return "cell boundary"
-    channels = [
-        d.rect
-        for d in near.near(("diff",), gate.rect, 0)
-        if not d.net and d.rect.overlaps(gate.rect)
+    does. The crate
+    `relaxed_caps`."""
+    _tech(tech)
+    gates = _shapes(gates, "gates")
+    return [
+        (gates[number], end, strip)
+        for number, end, strip in _core.relaxed_end_cap_candidates(
+            tech._core, gates, _shapes(shapes, "shapes")
+        )
     ]
-    for layer in ("nplus", "pplus"):
-        if not tech.has(layer):
-            continue
-        for implant in near.near((layer,), strip.rect, 0):
-            if implant.rect.touches(strip.rect) and not any(
-                implant.rect.overlaps(channel) for channel in channels
-            ):
-                return OTHER_IMPLANT
-    if _blocker(room, strip, (strip.rect,), near, tech.space("poly"), same_net=False):
-        return "poly or cut spacing, or abutment"
-    same = [
-        other
-        for other in near.near(("poly",), strip.rect, tech.space("poly"))
-        if other.net == strip.net
-    ]
-    metal = [other.rect for other in same] + [strip.rect]
-    # A narrow corner with any of them before a notch beside any, whichever
-    # comes first.
-    if any(_narrow_corner(strip.rect, other.rect) for other in same):
-        return "same-net corner neck"
-    if any(_notched(room, strip, other, metal) for other in same):
-        return CAP_NOTCH
-    if _poly_blocked(room, strip, near):
-        return POLY_TO_COMP
-    return ""
 
 
-def end_caps(
+def end_caps[C: Channels](
     tech: Tech,
-    gates: Sequence[Shape],
-    obstacles: Sequence[Shape],
+    gates: Shapes,
+    obstacles: Shapes,
     room: Room,
     *,
-    net_images: Mapping[str, str] | None = None,
-    matched: Sequence[Collection[Rect]] = (),
-    least_end_caps: Sequence[LeastEndCaps] = (),
+    net_images: dict[str, str] | None = None,
+    matched: list[C] | tuple[C, ...] = (),
+    least_end_caps: list[LeastEndCaps] | tuple[LeastEndCaps, ...] = (),
 ) -> list[EndCap]:
     """The end caps that `gates`, a cell's own poly fingers, take among
     `obstacles` (`end_cap_candidates`), with why those not drawn aren't,
@@ -1297,7 +1057,7 @@ def end_caps(
     drawn; two that don't both go without (`CONTESTED_CAP`), so that
     neither the order of the gates nor a mirror of the cell changes what
     is drawn. Mirrored caps are taken by the groups that mirroring joins
-    (`_mirror_groups`), a pair, or four at the corners of a rectangle, all
+    (`mirror_groups`), a pair, or four at the corners of a rectangle, all
     where all have room, else none; a group that isn't closed under its
     mirrors, as three of those four, goes without (`AMBIGUOUS_IMAGE`). A
     gate of a net that has another as its mirror image (`net_images`)
@@ -1305,139 +1065,49 @@ def end_caps(
     (`matched`, each group by its members' channels) are drawn all or
     none, the groups judged together until none withholds more. A gate
     whose net a `least_end_caps` statement names takes none, and nor does
-    its mirror image."""
-    images = net_images or {}
-    obstacles = _in_order(obstacles)
-    near = _Near(obstacles)
-    found = end_cap_candidates(tech, gates, obstacles)
-    decided: dict[tuple[Shape, str], EndCap] = {}
-    proposals: list[list[tuple[Shape, str, Shape]]] = []
-
-    def mirrored(number: int) -> Iterable[tuple[tuple[str, int], Hashable]]:
-        gate, _, strip = found[number]
-        for axis, center in _stated_axes(room.box, images):
-            yield (
-                (axis, center),
-                (
-                    images.get(gate.net, gate.net),
-                    _mirror(gate.rect, axis, center),
-                    _mirror(strip.rect, axis, center),
-                ),
-            )
-
-    keys = [(gate.net, gate.rect, strip.rect) for gate, _, strip in found]
-    for mirror_group in _mirror_groups(keys, mirrored):
-        group = [found[number] for number in mirror_group.numbers]
-        gate, end, _ = group[0]
-        if not mirror_group.closed:
-            for g, e, _ in group:
-                decided[(g, e)] = EndCap(g, e, None, AMBIGUOUS_IMAGE)
-            continue
-        if len(group) == 1 and images.get(gate.net, gate.net) != gate.net:
-            decided[(gate, end)] = EndCap(gate, end, None, NO_IMAGE_CAP)
-            continue
-        if any(
-            not s.nets or member[0].net in s.nets
-            for member in group
-            for s in least_end_caps
-        ):
-            for g, e, _ in group:
-                decided[(g, e)] = EndCap(g, e, None, STATED_CAPS)
-            continue
-        whys = [_cap_blocker(room, g, strip, near) for g, _, strip in group]
-        if not any(whys):
-            # The group's strips keep their room from each other too.
-            for (g, _, a), (_, _, b) in itertools.combinations(group, 2):
-                if a.rect.overlaps(b.rect) or _cap_blocker(room, g, a, _Near((b,))):
-                    whys = ["poly or cut spacing, or abutment"] * len(group)
-                    break
-        if any(whys):
-            for (g, e, _), why in zip(group, whys, strict=True):
-                decided[(g, e)] = EndCap(g, e, None, why or IMAGE_CAP_BLOCKED)
-            continue
-        proposals.append(group)
-    # Of every two proposals whose strips stand too near each other, both
-    # go without.
-    contested: dict[int, str] = {}
-    index = _Near()
-    owners: list[int] = []
-    gates_of: list[Shape] = []
-    for number, group in enumerate(proposals):
-        for g, _, strip in group:
-            index.add(strip)
-            owners.append(number)
-            gates_of.append(g)
-    for i, strip in enumerate(index.shapes):
-        reach = _reach(room, "poly", tech.space("poly"))
-        for j in index.indices(("poly",), strip.rect, reach):
-            if j <= i or owners[j] == owners[i]:
-                continue
-            if _cap_blocker(room, gates_of[i], strip, _Near((index.shapes[j],))):
-                for number in (owners[i], owners[j]):
-                    contested.setdefault(number, CONTESTED_CAP)
-    # A matched group's caps all or none, until no group withholds more:
-    # a group that one of its fingers' caps leaves out withholds the rest.
-    numbers = {(g, e): n for n, group in enumerate(proposals) for g, e, _ in group}
-    while True:
-        withheld: set[int] = set()
-        for channels in matched:
-            caps = [
-                (g, e)
-                for g, e, _ in found
-                if any(g.rect.overlaps(channel) for channel in channels)
-            ]
-            mine = {numbers[k] for k in caps if k in numbers}
-            if any(k in decided for k in caps) or mine & contested.keys():
-                withheld.update(mine - contested.keys())
-        if not withheld:
-            break
-        for number in sorted(withheld):
-            contested[number] = MATCHED_CAP
-    for number, group in enumerate(proposals):
-        for g, e, strip in group:
-            decided[(g, e)] = (
-                EndCap(g, e, None, contested[number])
-                if number in contested
-                else EndCap(g, e, strip)
-            )
-    return [decided[k] for k in sorted(decided, key=lambda k: (_shape_key(k[0]), k[1]))]
+    its mirror image. The rounds and the
+    mirror groups are the crate `relaxed_caps`."""
+    _tech(tech)
+    gates = _shapes(gates, "gates")
+    found = _core.relaxed_end_caps(
+        tech._core,
+        _reading(room),
+        gates,
+        _in_order(_shapes(obstacles, "obstacles")),
+        {} if net_images is None else net_images,
+        matched,
+        least_end_caps,
+    )
+    return [EndCap(gates[number], end, strip, why) for number, end, strip, why in found]
 
 
 def end_cap_findings(
     tech: Tech,
-    gates: Sequence[Shape],
-    finished: Sequence[Shape],
+    gates: Shapes,
+    finished: Shapes,
     room: Room,
-    outcomes: Sequence[EndCap],
-    statements: Sequence[LeastEndCaps],
+    outcomes: list[EndCap] | tuple[EndCap, ...],
+    statements: list[LeastEndCaps] | tuple[LeastEndCaps, ...],
 ) -> list[G13Line]:
     """G13's check of the finished cell's end caps, apart from the pass:
     each gate's free end at the least end cap (`end_cap_candidates`) with
-    room for the relaxed figure alone (`_cap_blocker`), with what explains
+    room for the relaxed figure alone (`cap_blocker`), with what explains
     it: a `least_end_caps` statement, or why the pass (`outcomes`) left
     it; one that neither explains is a cap that the pass left out without
     saying why. Each finding is the gate's poly, with the relaxed and the
-    least end cap."""
-    relaxed = tech.relaxed_end_cap()
-    if relaxed is None:
-        return []
-    least = tech.extension("poly", "diff")
-    finished = _in_order(finished)
-    near = _Near(finished)
-    why = {(o.gate, o.end): o.why for o in outcomes if o.why}
-    result: list[G13Line] = []
-    for gate, end, strip in end_cap_candidates(tech, gates, finished):
-        if _cap_blocker(room, gate, strip, near):
-            continue
-        stated = next(
-            (s.why for s in statements if not s.nets or gate.net in s.nets), ""
-        )
-        if stated:
-            result.append(G13Line(gate, relaxed, least, STATED_CAPS, stated, "end_cap"))
-        elif (gate, end) in why:
-            result.append(
-                G13Line(gate, relaxed, least, OUTCOME, why[(gate, end)], "end_cap")
-            )
-        else:
-            result.append(G13Line(gate, relaxed, least, kind="end_cap"))
-    return result
+    least end cap. The crate
+    `relaxed_caps`."""
+    _tech(tech)
+    gates = _shapes(gates, "gates")
+    found = _core.relaxed_end_cap_findings(
+        tech._core,
+        _reading(room),
+        gates,
+        _in_order(_shapes(finished, "finished")),
+        outcomes,
+        statements,
+    )
+    return [
+        G13Line(gates[number], target, drawn, statement, why, "end_cap")
+        for number, target, drawn, statement, why in found
+    ]
