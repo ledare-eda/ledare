@@ -17,7 +17,8 @@ import itertools
 import sys
 import unittest
 from collections import defaultdict
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
+from typing import Any, cast
 
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2, rows_check_test
@@ -41,6 +42,7 @@ from ledare.schematic.schematic import (
     Netlist,
     generator,
     ground,
+    inout,
     inp,
     out,
     supply,
@@ -1205,6 +1207,91 @@ class EdgesTest(unittest.TestCase):
                 Edge(0, 10, 20, 10),
             },
         )
+
+
+class Unprintable:
+    """A value whose repr raises, as a refusal must not call it."""
+
+    def __repr__(self) -> str:
+        raise RuntimeError("no repr")
+
+
+class BoundaryTest(unittest.TestCase):
+    def test_they_take_exactly_the_types_that_they_state(self) -> None:
+        """A Cell and a Package, as protobuf's serializer writes it, and a
+        list or a tuple of Rects, each refused otherwise with the error
+        that names it, never read another way, nor printed, as its
+        `__repr__` could raise in the TypeError's place."""
+        cell = Cell("empty")
+        cell.freeze()
+        package = circuit_pb2.Package(top="empty")
+        package.modules.add(name="empty")
+        refused: list[tuple[type[Exception], str, Callable[[], object]]] = [
+            (
+                TypeError,
+                "cell must be a Cell, not Unprintable",
+                lambda: fingers_lib.fingers(cast(Any, Unprintable()), package),
+            ),
+            (
+                TypeError,
+                "package must be a Package, not Module",
+                lambda: fingers_lib.fingers(cell, cast(Any, package.modules[0])),
+            ),
+            (
+                ValueError,
+                "package's bytes don't decode and encode back to themselves",
+                lambda: fingers_lib.fingers(
+                    cell, circuit_pb2.Package.FromString(bytes.fromhex("a0068100"))
+                ),
+            ),
+            (
+                ValueError,
+                "package's bytes don't decode and encode back to themselves",
+                lambda: fingers_lib.fingers(
+                    cell, circuit_pb2.Package.FromString(bytes.fromhex("0801"))
+                ),
+            ),
+            (
+                TypeError,
+                "rects must be a list or a tuple of Rects, not generator",
+                lambda: fingers_lib.edges(cast(Any, (r for r in [Rect(0, 0, 1, 1)]))),
+            ),
+            (
+                TypeError,
+                "rects must be Rects, not Unprintable",
+                lambda: fingers_lib.edges(cast(Any, [Unprintable()])),
+            ),
+        ]
+        for error, words, call in refused:
+            with self.subTest(words=words):
+                with self.assertRaises(error) as raised:
+                    call()
+                self.assertIn(words, str(raised.exception))
+        self.assertEqual(fingers_lib.fingers(cell, package), [])
+        self.assertEqual(fingers_lib.edges(()), [])
+
+    def test_a_name_that_no_check_reads_refuses_nothing(self) -> None:
+        """A net that the recognition doesn't read, on a layer of none of
+        its shapes, may hold what UTF-8 doesn't, as Python's str may: the
+        finger is found as the Python found it."""
+        pdk = pdk_lib.load("gf180mcuD")
+        core = pdk.device_class("core")
+        netlist = Netlist()
+        netlist.add(
+            "M1", core.nmos(w=1000, l=core.min_length_nm), d="d", g="g", s="s", b="s"
+        )
+        block = netlist.build("one", [inout("d"), inout("g"), inout("s")])
+        (module,) = block.package.modules
+        cell = Cell(module.name)
+        length = core.min_length_nm
+        cell.add("diff", Rect(0, 0, length, 1000), "")
+        cell.add("poly", Rect(0, -200, length, 1200), "g")
+        cell.add("diff", Rect(-500, 0, 0, 1000), "s")
+        cell.add("diff", Rect(length, 0, length + 500, 1000), "d")
+        cell.add("m1", Rect(0, 2000, 500, 2500), "unused\ud800net")
+        cell.freeze()
+        (finger,) = fingers_lib.fingers(cell, block.package)
+        self.assertEqual((finger.device, finger.source), ("M1", "left"))
 
 
 if __name__ == "__main__":
