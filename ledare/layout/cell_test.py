@@ -5,6 +5,7 @@ from __future__ import annotations
 import copy
 import gc
 import hashlib
+import importlib
 import inspect
 import pickle
 import random
@@ -19,6 +20,7 @@ from unittest import mock
 from google.protobuf import descriptor, descriptor_pb2, descriptor_pool, message_factory
 
 from ledare.circuit import circuit_pb2
+from ledare.layout import cell as cell_module
 from ledare.layout import cell_pb2, turned
 from ledare.layout.cell import (
     Cell,
@@ -1602,6 +1604,240 @@ def _pool_with(change: Callable[[Any], None]) -> Any:
     return pool
 
 
+def _reference_from_library(library: cell_pb2.Library) -> Cell:
+    """cell.py's `from_library` as main's Python had it, verbatim but for
+    the names that it reads from cell.py, which are read here: each cell
+    made by protobuf's own reading and `Cell`'s own building, its records
+    read here, not by `Cell._read_records`, so that a change to either
+    shows."""
+    SingleCutsStatement = cell_module.SingleCutsStatement
+    NoMatchedEnclosuresStatement = cell_module.NoMatchedEnclosuresStatement
+    AllowUnrelatedStatement = cell_module.AllowUnrelatedStatement
+    PartialSameMetalStatement = cell_module.PartialSameMetalStatement
+    NamedCut = cell_module.NamedCut
+    _gaps_alike_record = cell_module._gaps_alike_record
+    _relaxation_record = cell_module._relaxation_record
+    _abutting = cell_module._abutting
+    _ring_record = cell_module._ring_record
+    _tap_row_record = cell_module._tap_row_record
+    _transistor_row_record = cell_module._transistor_row_record
+    _scope_record = cell_module._scope_record
+    protos = {cell.name: cell for cell in library.cells}
+    made: dict[str, Cell] = {}
+
+    def make(name: str) -> Cell:
+        if name in made:
+            return made[name]
+        proto = protos.get(name)
+        if proto is None:
+            raise CellError(f"the library has no cell {name}")
+        pins = [
+            Pin(pin.net, pin.layer, Rect.of(pin.rect), pin.scope)
+            for pin in (
+                proto.external_gds.pins
+                if proto.HasField("external_gds")
+                else proto.geometry.pins
+            )
+        ]
+        if proto.HasField("external_gds"):
+            cell = Cell.from_gds(name, proto.external_gds.gds, pins)
+            cell.external = (proto.external_gds.gds, proto.external_gds.cell)
+        else:
+            cell = Cell(name)
+            for shape in proto.geometry.shapes:
+                cell.add(
+                    shape.layer,
+                    Rect.of(shape.rect),
+                    shape.net,
+                    shape.source,
+                    shape.relaxed_strip,
+                    shape.scope,
+                )
+            for placement in proto.geometry.placements:
+                instance = cell.place(placement.name, make(placement.cell))
+                instance.transform = Transform(
+                    placement.x, placement.y, placement.rotation, placement.mirror
+                )
+            for device in proto.geometry.dummies:
+                cell.dummy(device)
+            cell.turned = [
+                TurnedDeviceRecord(
+                    t.device,
+                    t.rotation,
+                    t.mirror,
+                    tuple(Rect.of(plate) for plate in t.plates),
+                )
+                for t in proto.geometry.turned
+            ]
+            cell.single_cuts = [
+                SingleCutsStatement(tuple(stated.nets), stated.why, tuple(stated.at))
+                for stated in proto.geometry.single_cuts
+            ]
+            cell.no_matched_enclosures = [
+                NoMatchedEnclosuresStatement(tuple(s.devices), s.why)
+                for s in proto.geometry.no_matched_enclosures
+            ]
+            cell.allow_unrelated_conductors = [
+                AllowUnrelatedStatement(tuple(s.members), s.why)
+                for s in proto.geometry.allow_unrelated_conductors
+            ]
+            cell.partial_same_metal = [
+                PartialSameMetalStatement(
+                    tuple(s.members),
+                    s.scope,
+                    tuple(tuple(g.members) for g in s.eligible),
+                )
+                for s in proto.geometry.partial_same_metal
+            ]
+            cell.gaps_alike = [_gaps_alike_record(s) for s in proto.geometry.gaps_alike]
+            cell.least_widths = [
+                _relaxation_record(s) for s in proto.geometry.least_widths
+            ]
+            cell.no_end_pads = [
+                _relaxation_record(s) for s in proto.geometry.no_end_pads
+            ]
+            cell.least_rows = [_relaxation_record(s) for s in proto.geometry.least_rows]
+            cell.open_layers = [
+                OpenLayersStatement(tuple(s.layers), s.why)
+                for s in proto.geometry.open_layers
+            ]
+            cell.top_to_bottom = proto.geometry.top_to_bottom
+            cell.abutting = _abutting(name, proto.geometry.abutting)
+            cell.g13_lines = [
+                G13Line(
+                    Shape(
+                        f.line.layer,
+                        Rect.of(f.line.rect),
+                        f.line.net,
+                        f.line.source,
+                        scope=f.line.scope,
+                    ),
+                    f.target_width_nm,
+                    f.drawn_width_nm,
+                    f.statement,
+                    f.why,
+                    f.kind,
+                )
+                for f in proto.geometry.g13_lines
+            ]
+            cell.guard_rings = [_ring_record(r) for r in proto.geometry.guard_rings]
+            cell.tap_rows = [_tap_row_record(r) for r in proto.geometry.tap_rows]
+            cell.transistor_rows = [
+                _transistor_row_record(r) for r in proto.geometry.transistor_rows
+            ]
+            cell.g13_outcomes = [
+                G13Outcome(
+                    Shape(o.line.layer, Rect.of(o.line.rect), o.line.net), o.reason
+                )
+                for o in proto.geometry.g13_outcomes
+            ]
+            cell.end_pad_outcomes = [
+                EndPadOutcome(
+                    Shape(o.cut.layer, Rect.of(o.cut.rect), o.cut.net),
+                    o.metal,
+                    o.drawn,
+                    o.blocker,
+                    o.statement_why,
+                    o.along,
+                    o.scope,
+                )
+                for o in proto.geometry.end_pad_outcomes
+            ]
+            cell.named_cuts = [
+                NamedCut(
+                    named.via,
+                    Shape(named.cut.layer, Rect.of(named.cut.rect), named.cut.net),
+                )
+                for named in proto.geometry.named_cuts
+            ]
+            cell.subcells = [_scope_record(s) for s in proto.geometry.subcells]
+            cell.subcell = proto.geometry.subcell
+            cell.pins = pins
+            cell.freeze()
+        made[name] = cell
+        return cell
+
+    return make(library.top)
+
+
+def _made_alike(test: unittest.TestCase, made: Cell, reference: Cell) -> None:
+    """`made` and `reference` are alike: each cell's message, its records,
+    whether it is finished, and the same sharing of cells, one object for
+    each of the reference's."""
+    pairs: dict[int, int] = {}
+    stack = [(made, reference)]
+    while stack:
+        mine, theirs = stack.pop()
+        if pairs.setdefault(id(mine), id(theirs)) != id(theirs):
+            test.fail(f"{mine.name} stands for two of the reference's cells")
+        test.assertIs(type(mine), Cell)
+        test.assertEqual(mine._proto_bytes(), theirs._proto_bytes())
+        test.assertEqual(vars(mine), vars(theirs))
+        test.assertEqual(mine.frozen, theirs.frozen)
+        stack += [
+            (a.cell, b.cell)
+            for a, b in zip(mine.instances, theirs.instances, strict=True)
+        ]
+    test.assertEqual(len(set(pairs.values())), len(pairs))
+
+
+def _outcome_of(call: Any) -> tuple[str, object]:
+    """What `call` gives, or the type and words of what it raises."""
+    try:
+        call()
+    except Exception as error:
+        return (type(error).__name__, str(error))
+    return ("value", None)
+
+
+def _mosfet(name: str) -> circuit_pb2.Device:
+    """A dummy MOSFET, as a cell reports one."""
+    device = circuit_pb2.Device(name=name)
+    device.mosfet.d = "d"
+    device.mosfet.g = "g"
+    device.mosfet.s = "s"
+    device.mosfet.b = "b"
+    return device
+
+
+def _tag(number: int, wire: int) -> bytes:
+    """A field's key on the wire: its number and its wire type, a varint."""
+    return _varint(number << 3 | wire)
+
+
+def _varint(value: int) -> bytes:
+    found = b""
+    while value >= 0x80:
+        found += bytes([value & 0x7F | 0x80])
+        value >>= 7
+    return found + bytes([value])
+
+
+def _delimited(data: bytes) -> bytes:
+    """A length-delimited field's value: its length, then it."""
+    return _varint(len(data)) + data
+
+
+def _group(number: int, fields: bytes) -> bytes:
+    """A group of `number` holding `fields`: a wire type that no proto3
+    field has, which protobuf keeps as an unknown field."""
+    return _tag(number, 3) + fields + _tag(number, 4)
+
+
+def _nested(depth: int) -> bytes:
+    """Groups of no field's number, each in the one before, `depth` deep."""
+    found = _tag(1, 0) + b"\x01"
+    for _ in range(depth):
+        found = _group(1001, found)
+    return found
+
+
+def _upb_message() -> Any:
+    """The protobuf runtime's own module (upb's), which has no stubs: where
+    its oversize option is set."""
+    return importlib.import_module("google._upb._message")
+
+
 class LibraryTest(unittest.TestCase):
     """The cell's message, written by the extension, against protobuf's own
     writing of it whole, and its fingerprint, cells and library against the
@@ -1722,7 +1958,8 @@ class LibraryTest(unittest.TestCase):
 
     def test_a_deep_hierarchy_is_walked_within_a_small_stack(self) -> None:
         # 550 cells, each placing the one below it, walked by a thread of a
-        # 128 KiB stack, as the review's: the walks keep stacks of their own.
+        # 128 KiB stack, as the review's, and read back from their library:
+        # the walks and the making keep stacks of their own.
         cell = Cell("c0")
         cell.add("m1", Rect(0, 0, 1, 1), "n")
         cell.freeze()
@@ -1736,12 +1973,14 @@ class LibraryTest(unittest.TestCase):
 
         def walk() -> None:
             try:
+                library = cell.library("x")
                 found.append(
                     (
                         cell.fingerprint(),
                         len(cell.cells()),
                         cell.bbox,
-                        len(cell.library("x").cells),
+                        len(library.cells),
+                        from_library(library).fingerprint(),
                     )
                 )
             except BaseException as error:  # noqa: BLE001
@@ -1754,7 +1993,7 @@ class LibraryTest(unittest.TestCase):
             thread.join()
         finally:
             threading.stack_size(size)
-        self.assertEqual(found, [(*expected, 550)])
+        self.assertEqual(found, [(*expected, 550, expected[0])])
 
     def test_a_library_raises_in_its_placements_order(self) -> None:
         # A cell placing first a cell of a source outside the three, then
@@ -1785,6 +2024,241 @@ class LibraryTest(unittest.TestCase):
         self.assertIs(found["leaf\ud800"], leaf)
         with self.assertRaises(UnicodeEncodeError):
             top.proto()
+
+    def test_a_library_is_read_as_the_python_read_it(self) -> None:
+        rng = random.Random(1206)
+        for case in range(40):
+            with self.subTest(case=case):
+                leaves = [_random_cell(rng, f"leaf{i}", []) for i in range(3)]
+                middle = _random_cell(rng, "middle", [leaves[1], leaves[0], leaves[1]])
+                top = _random_cell(rng, "top", [leaves[0], middle, leaves[2]])
+                for cell in (top, *leaves):
+                    cell_any = cast(Any, cell)
+                    cell_any.dummies = [
+                        _mosfet(f"D{i}") for i in range(rng.randrange(3))
+                    ]
+                library = top.library("gf180mcuD")
+                made = from_library(library)
+                _made_alike(self, made, _reference_from_library(library))
+                self.assertEqual(made.library("gf180mcuD"), library)
+        external = Cell.from_gds("ext", b"\x00GDS", [Pin("p", "m1", Rect(0, 0, 1, 1))])
+        external.external = (b"\x00GDS", "other")
+        placing = Cell("placing")
+        placing.place("X1", external)
+        placing.freeze()
+        library = placing.library("x")
+        _made_alike(self, from_library(library), _reference_from_library(library))
+
+    def test_a_librarys_refusals_are_the_pythons(self) -> None:
+        def library_of(*cells: cell_pb2.Cell, top: str = "top") -> cell_pb2.Library:
+            return cell_pb2.Library(cells=list(cells), top=top)
+
+        def drawn(name: str, **geometry: Any) -> cell_pb2.Cell:
+            return cell_pb2.Cell(name=name, geometry=cell_pb2.Geometry(**geometry))
+
+        leaf = drawn("leaf")
+        square = cell_pb2.Rect(x0=0, y0=0, x1=1, y1=1)
+        flat = cell_pb2.Rect(x0=0, y0=0, x1=1, y1=0)
+        thin = cell_pb2.Rect(x0=0, y0=0, x1=0, y1=2)
+        placing = [cell_pb2.Placement(name="X", cell="leaf")]
+        not_a_mosfet = circuit_pb2.Device(name="D")
+        not_a_mosfet.ideal_resistor.SetInParent()
+        cases = {
+            "a cell missing": library_of(drawn("top"), top="none"),
+            "a placed cell missing": library_of(drawn("top", placements=placing)),
+            "an empty shape": library_of(
+                drawn("top", shapes=[cell_pb2.Shape(layer="m1", rect=flat)])
+            ),
+            "an empty pin": library_of(
+                drawn("top", pins=[cell_pb2.Pin(net="a", layer="m1", rect=flat)])
+            ),
+            "an instance twice": library_of(drawn("top", placements=placing * 2), leaf),
+            "a turn not a quarter": library_of(
+                drawn(
+                    "top",
+                    placements=[cell_pb2.Placement(name="X", cell="leaf", rotation=45)],
+                ),
+                leaf,
+            ),
+            "a dummy not a MOSFET": library_of(drawn("top", dummies=[not_a_mosfet])),
+            "an edge of no side": library_of(drawn("top", abutting=[99])),
+            "a shape and a dummy, the shape first": library_of(
+                drawn(
+                    "top",
+                    shapes=[cell_pb2.Shape(layer="m1", rect=flat)],
+                    dummies=[not_a_mosfet],
+                )
+            ),
+            "cells that place each other": library_of(
+                drawn("top", placements=placing),
+                drawn("leaf", placements=[cell_pb2.Placement(name="Y", cell="top")]),
+            ),
+            # The shape's and the pin's rectangles differ, so that the
+            # words tell which was read first.
+            "a pin read before a shape": library_of(
+                drawn(
+                    "top",
+                    shapes=[cell_pb2.Shape(layer="m1", rect=flat)],
+                    pins=[cell_pb2.Pin(net="a", layer="m1", rect=thin)],
+                )
+            ),
+            "a fine library": library_of(
+                drawn(
+                    "top",
+                    placements=placing,
+                    shapes=[cell_pb2.Shape(layer="m1", rect=square)],
+                ),
+                leaf,
+            ),
+        }
+        self.assertNotEqual(
+            _outcome_of(lambda: Rect.of(flat)), _outcome_of(lambda: Rect.of(thin))
+        )
+        for name, library in cases.items():
+            with self.subTest(name):
+                mine = _outcome_of(lambda: from_library(library))
+                self.assertEqual(
+                    mine, _outcome_of(lambda: _reference_from_library(library))
+                )
+                if name != "a fine library":
+                    self.assertNotEqual(mine[0], "value")
+        with self.assertRaises(TypeError) as raised:
+            from_library(cast(Any, Cell("top")))
+        self.assertEqual(str(raised.exception), "library must be a Library, not Cell")
+
+    def test_a_librarys_unknown_fields_are_skipped_as_protobufs(self) -> None:
+        # Fields that protobuf keeps unknown, in every message of a library:
+        # each of its first six numbers as a fixed32, which none of them is,
+        # a number of no field, and a group holding a field. The Python read
+        # past them, and so does the making.
+        unknown = b"".join(
+            bytes([n << 3 | 5]) + b"\x01\x02\x03\x04" for n in range(1, 7)
+        )
+        unknown += b"\xc2\x3e\x02zz" + b"\xcb\x3e\x08\x01\xcc\x3e"
+        rng = random.Random(1207)
+        leaf = _random_cell(rng, "leaf", [])
+        middle = _random_cell(rng, "middle", [leaf, leaf])
+        external = Cell.from_gds("ext", b"\x00GDS", [Pin("p", "m1", Rect(0, 0, 1, 1))])
+        top = Cell("top")
+        top.place("X1", middle)
+        top.place("X2", external)
+        top.freeze()
+        library = top.library("x")
+        marked = cell_pb2.Library()
+        marked.CopyFrom(library)
+        messages: list[Any] = [marked]
+        for cell in marked.cells:
+            body = cell.external_gds if cell.HasField("external_gds") else cell.geometry
+            messages += [cell, body]
+            for pin in body.pins:
+                messages += [pin, pin.rect]
+            if body is cell.geometry:
+                for shape in body.shapes:
+                    messages += [shape, shape.rect]
+                messages += list(body.placements)
+        for message in messages:
+            message.MergeFromString(unknown)
+        self.assertGreater(len(messages), 20)
+        self.assertNotEqual(marked.SerializeToString(), library.SerializeToString())
+        made = from_library(marked)
+        _made_alike(self, made, _reference_from_library(marked))
+        self.assertEqual(made.library("x"), library)
+
+    def test_a_librarys_records_are_read_as_protobuf_parsed_them(self) -> None:
+        # Fields that protobuf keeps unknown among a cell's records: a group
+        # of no field's number; a record's number as a group, which isn't
+        # its wire type; a group in a dummy; and groups nested 90 deep,
+        # which protobuf's depth allows in a library. The making reads the
+        # records of the message that protobuf parsed, as the Python did.
+        dummy = _mosfet("D").SerializeToString() + _group(99, _tag(1, 0) + b"\x05")
+        cases = {
+            "a group of no field's": _group(1001, _tag(1, 0) + b"\x01"),
+            "the dummies as a group": _group(4, _tag(1, 2) + _delimited(b"D")),
+            "the open layers as a group": _group(15, _tag(1, 2) + _delimited(b"m1")),
+            "top to bottom as a group": _group(16, _tag(1, 0) + b"\x01"),
+            "the abutting edges as a group": _group(21, _tag(1, 0) + b"\x01"),
+            "the turned as a group": _group(22, _tag(1, 2) + _delimited(b"T")),
+            "the shapes as a group": _group(1, _tag(1, 2) + _delimited(b"m1")),
+            "a group in a dummy": _tag(4, 2) + _delimited(dummy),
+            "groups 90 deep": _nested(90),
+        }
+        rng = random.Random(1209)
+        leaf = _random_cell(rng, "leaf", [])
+        top = _random_cell(rng, "top", [leaf, leaf])
+        library = top.library("x")
+        for name, unknown in cases.items():
+            with self.subTest(name):
+                marked = cell_pb2.Library()
+                marked.CopyFrom(library)
+                for cell in marked.cells:
+                    cell.geometry.MergeFromString(unknown)
+                self.assertNotEqual(marked, library)
+                made = from_library(marked)
+                _made_alike(self, made, _reference_from_library(marked))
+                if name != "a group in a dummy":
+                    self.assertEqual(made.library("x"), library)
+
+    def test_a_wide_cell_is_made_and_a_name_placed_twice_refused(self) -> None:
+        # 50,000 instances of one leaf: the making finds a name placed
+        # already by its hash (`cell_library::Names`, whose count test is
+        # the crate's), where `Cell.place` reads every instance before it.
+        leaf = cell_pb2.Cell(name="leaf", geometry=cell_pb2.Geometry())
+        placements = [
+            cell_pb2.Placement(name=f"X{at}", cell="leaf", x=at) for at in range(50_000)
+        ]
+
+        def library() -> cell_pb2.Library:
+            top = cell_pb2.Cell(
+                name="top", geometry=cell_pb2.Geometry(placements=placements)
+            )
+            return cell_pb2.Library(cells=[top, leaf], top="top")
+
+        made = from_library(library())
+        self.assertEqual(
+            [instance.name for instance in made.instances],
+            [f"X{at}" for at in range(50_000)],
+        )
+        self.assertEqual(made.instances[-1].transform.x, 49_999)
+        self.assertIs(made.instances[0].cell, made.instances[-1].cell)
+        placements.append(cell_pb2.Placement(name="X7", cell="leaf"))
+        with self.assertRaises(CellError) as raised:
+            from_library(library())
+        self.assertEqual(str(raised.exception), "top already has an instance X7")
+
+    def test_a_deep_record_is_read_within_a_small_stack(self) -> None:
+        # Groups 2,000 deep in a cell's records, which protobuf parses only
+        # where its oversize option lifts its depth of 100, recursing as it
+        # goes, as a thread of 128 KiB can't. The library is parsed on this
+        # thread; the making, on the small one, parses nothing again.
+        message = _upb_message()
+        message.SetAllowOversizeProtos(True)
+        try:
+            leaf = _leaf()
+            written = leaf.library("x")
+            geometry = written.cells[0].geometry.SerializeToString() + _nested(2000)
+            cell = _tag(1, 2) + _delimited(b"leaf") + _tag(2, 2) + _delimited(geometry)
+            data = _tag(1, 2) + _delimited(cell) + _tag(2, 2) + _delimited(b"leaf")
+            library = cell_pb2.Library.FromString(data)
+        finally:
+            message.SetAllowOversizeProtos(False)
+        found: list[object] = []
+
+        def make() -> None:
+            try:
+                found.append(from_library(library))
+            except BaseException as error:  # noqa: BLE001
+                found.append(error)
+
+        size = threading.stack_size(128 * 1024)
+        try:
+            thread = threading.Thread(target=make)
+            thread.start()
+            thread.join()
+        finally:
+            threading.stack_size(size)
+        (made,) = found
+        self.assertIsInstance(made, Cell)
+        _made_alike(self, cast(Cell, made), _reference_from_library(library))
 
     def test_an_external_cell_is_its_gds(self) -> None:
         external = Cell.from_gds("ext", b"\x00GDS", [Pin("p", "m1", Rect(0, 0, 1, 1))])

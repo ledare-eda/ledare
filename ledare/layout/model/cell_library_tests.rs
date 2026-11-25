@@ -621,3 +621,214 @@ fn malformed_bytes_are_refused() {
     assert_eq!(canonical(&[0x80]), Err(Malformed));
     assert_eq!(fingerprint(&[0x12, 0x02, 0x0a, 0x09], &[]), Err(Malformed));
 }
+
+/// A library that the crate writes reads back as it was written: each
+/// cell's name and body, its drawing field by field, its records left to
+/// cell.py, and the GDS of one drawn elsewhere.
+#[test]
+fn a_library_reads_back_as_it_was_written() {
+    let rect = Rect {
+        x0: -(1 << 40),
+        y0: -5,
+        x1: 1 << 40,
+        y1: 5,
+    };
+    let shapes = [
+        Shape {
+            layer: "met2",
+            net: "n·ü",
+            rect,
+            source: 2,
+            relaxed_strip: true,
+            scope: "XA/XB",
+        },
+        Shape {
+            layer: "li",
+            net: "",
+            rect,
+            source: -3,
+            relaxed_strip: false,
+            scope: "",
+        },
+    ];
+    let placements = [Placement {
+        name: "X1",
+        cell: "leaf",
+        x: -7,
+        y: 1 << 33,
+        rotation: 270,
+        mirror: true,
+    }];
+    let pins = [Pin {
+        net: "a",
+        layer: "met1",
+        rect,
+        scope: "",
+    }];
+    // `top_to_bottom`, field 16, true: a record.
+    let records = [0x80, 0x01, 0x01];
+    let written = library(
+        &[
+            cell("top", &drawn(&shapes, &placements, &pins), &records),
+            external("leaf", b"GDS", "other", &pins),
+            cell("", &[], &[]),
+        ],
+        "top",
+        "gf180mcuD",
+    );
+    let mut bodies = Vec::new();
+    let read = read_library(&written, &mut bodies).unwrap();
+    assert_eq!((read.top, read.pdk), ("top", "gf180mcuD"));
+    assert_eq!(read.cells.len(), 3);
+    assert_eq!(read.cells[0].name, "top");
+    let BodyRead::Drawn {
+        shapes: read_shapes,
+        placements: read_placements,
+        pins: read_pins,
+    } = &read.cells[0].body
+    else {
+        panic!("a drawn cell");
+    };
+    assert_eq!(read_shapes, &shapes);
+    assert_eq!(read_placements, &placements);
+    assert_eq!(read_pins, &pins);
+    let BodyRead::Elsewhere {
+        gds,
+        in_gds,
+        pins: elsewhere,
+    } = &read.cells[1].body
+    else {
+        panic!("a cell drawn elsewhere");
+    };
+    assert_eq!((*gds, *in_gds), (&b"GDS"[..], "other"));
+    assert_eq!(elsewhere, &pins);
+    let BodyRead::Drawn { shapes, .. } = &read.cells[2].body else {
+        panic!("an empty cell drawn here");
+    };
+    assert!(shapes.is_empty());
+}
+
+/// Of a cell's body, a oneof, the member set last is read, and a message
+/// field met twice is the two merged, as protobuf reads them.
+#[test]
+fn a_oneofs_last_member_is_read_and_a_message_met_twice_merges() {
+    let mut message = Vec::new();
+    delimited(&mut message, CELL_GEOMETRY, &[]);
+    delimited(&mut message, CELL_EXTERNAL, &[0x12, 0x01, b'a']);
+    let written = library(&[message], "", "");
+    let mut bodies = Vec::new();
+    let read = read_library(&written, &mut bodies).unwrap();
+    assert!(matches!(
+        read.cells[0].body,
+        BodyRead::Elsewhere { in_gds: "a", .. }
+    ));
+    // A shape whose rect comes in two pieces, x0 and then x1, reads as one.
+    let mut shape = Vec::new();
+    delimited(&mut shape, 3, &[0x08, 0x02]);
+    delimited(&mut shape, 3, &[0x18, 0x07]);
+    let mut geometry = Vec::new();
+    delimited(&mut geometry, GEOMETRY_SHAPES, &shape);
+    let written = library(&[cell("c", &geometry, &[])], "c", "");
+    let read = read_library(&written, &mut bodies).unwrap();
+    let BodyRead::Drawn { shapes, .. } = &read.cells[0].body else {
+        panic!("a drawn cell");
+    };
+    assert_eq!(
+        shapes[0].rect,
+        Rect {
+            x0: 2,
+            y0: 0,
+            x1: 7,
+            y1: 0
+        }
+    );
+}
+
+/// A field that protobuf keeps unknown is skipped, as protobuf skips it: of
+/// a number that the message has no field of, of another wire type than its
+/// field's, or a group, with groups in it, at the library, the cell and its
+/// geometry, whose records it leaves to cell.py.
+#[test]
+fn unknown_fields_are_skipped_as_protobuf_skips_them() {
+    let record = [0x80, 0x01, 0x01];
+    let mut geometry = vec![0x0d, 1, 2, 3, 4, 0x10, 0x05];
+    geometry.extend_from_slice(&record);
+    let mut message = Vec::new();
+    text_field(&mut message, CELL_NAME, b"c");
+    // The body, as a varint, which isn't a body; then the geometry.
+    message.extend_from_slice(&[0x10, 0x01]);
+    delimited(&mut message, CELL_GEOMETRY, &geometry);
+    let mut written = library(&[message], "", "");
+    // The top's name as a varint, the PDK's as a fixed32, and a group of
+    // field 9 holding a varint and a group of field 10.
+    written.extend_from_slice(&[0x10, 0x01, 0x1d, 1, 2, 3, 4]);
+    written.extend_from_slice(&[0x4b, 0x08, 0x01, 0x53, 0x54, 0x4c]);
+    text_field(&mut written, LIBRARY_TOP, b"c");
+    let mut bodies = Vec::new();
+    let read = read_library(&written, &mut bodies).unwrap();
+    assert_eq!((read.top, read.pdk), ("c", ""));
+    assert_eq!(read.cells.len(), 1);
+    assert_eq!(read.cells[0].name, "c");
+    let BodyRead::Drawn {
+        shapes,
+        placements,
+        pins,
+    } = &read.cells[0].body
+    else {
+        panic!("a drawn cell");
+    };
+    assert!(shapes.is_empty() && placements.is_empty() && pins.is_empty());
+}
+
+/// A name that counts the comparisons that find it equal to another,
+/// as a scan of the instances before it would make one per instance.
+struct Counted<'a>(u64, &'a std::cell::Cell<usize>);
+
+impl PartialEq for Counted<'_> {
+    fn eq(&self, other: &Self) -> bool {
+        self.1.set(self.1.get() + 1);
+        self.0 == other.0
+    }
+}
+
+impl Eq for Counted<'_> {}
+
+impl std::hash::Hash for Counted<'_> {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.0.hash(state);
+    }
+}
+
+/// A cell placing 100,000 instances compares fewer names than it places,
+/// those whose hashes look alike, where `Cell.place`'s reading of the
+/// instances before it would compare about five billion; a name placed
+/// again is found.
+#[test]
+fn a_wide_cells_names_are_found_by_their_hash() {
+    let compared = std::cell::Cell::new(0);
+    let mut names = Names::default();
+    for name in 0..100_000 {
+        assert!(names.place(Counted(name, &compared)));
+    }
+    assert!(compared.get() < 100_000, "{} comparisons", compared.get());
+    assert!(!names.place(Counted(99_999, &compared)));
+    assert!(!names.place(Counted(0, &compared)));
+}
+
+/// A str that isn't UTF-8, a length past the message's end, the end of a
+/// group never begun, or a wire type that there isn't, isn't a library
+/// that protobuf wrote.
+#[test]
+fn a_library_that_protobuf_wouldnt_write_is_refused() {
+    let mut bodies = Vec::new();
+    for malformed in [
+        &[0x12, 0x01, 0xff][..],
+        &[0x12, 0x05, b'a'],
+        &[0x14],
+        &[0x4b, 0x08, 0x01],
+        &[0x4b, 0x5c, 0x4c],
+        &[0x0f, 0x00],
+    ] {
+        assert_eq!(read_library(malformed, &mut bodies).unwrap_err(), Malformed);
+    }
+}

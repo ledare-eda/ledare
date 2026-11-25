@@ -103,21 +103,39 @@ in Rust too (they are Python's until the model is Rust whole, and a second
 writer of them would have to match protobuf's for every record's message); a
 Rust message of the whole cell, decoded and written again (its records would be
 written by a second writer, which only tests on the records that they cover
-would hold to protobuf's). Then a cell as GDS (step 2): the crate `cell_gds`,
-beside `gds/`, which knows nothing of Ledare's cells, writes the file of a
-cell's `Library` message (`Cell.library`), which gds.py gives it through
-`_core`, as gdstk wrote it, to the byte, but the union of a net's shapes on a
-layer where G13 added a relaxed strip, which the crate `outlines` makes ("A
-union of rectangles is written as a polygon of each region, ..."); gds.py keeps
-what gdstk alone does, and gives it to the crate as GDS that gdstk wrote: the
-cells drawn elsewhere, read and written again as gdstk holds them (no block has
-one). Then what `finish` runs (step 3), each check a crate of the package
-`finish/`, which only the directories below it in the proposal's order, the
-package's root and tests may depend on (its `users`), and which depends on none
-of them (`dependencies_test`), and its Python a call through the extension that
-takes exactly the types that the Python states, refusing any other with a
-TypeError that names its type, never a reading of it that the Python's would not
-have been, and that asks what the Python asked of a caller's own value, a
+would hold to protobuf's). Then its decoding: `from_library` reads a library's
+drawing in Rust as protobuf reads it (`cell_library::read_library`), and makes
+each cell once, by cell.py's `Cell`, in the Python's order and words, its
+drawing in Rust and its records by cell.py's `_read_records`, of its geometry as
+protobuf parsed it; a cell's placements' names found by their hash
+(`cell_library::Names`), not by `Cell.place`'s reading of every instance before.
+The crate reads the wire itself, as it writes it, so that the records stay what
+protobuf alone reads; it accepts what protobuf accepts, skipping an unknown
+field, one of another wire type and a group, as the Python, which read the
+parsed message, never refused one; and its walk keeps a stack of its own, so
+that a library deeper than Python's recursion, which the Python refused
+(RecursionError), is read. *Rejected:* buffa's generated `Library` (it would
+read every record a second time, which cell.py reads, and its reading of what
+protobuf skips would have to be held to protobuf's); refusing a message that
+doesn't encode back to its bytes, as `exact_message` refuses the dummies' and
+the turned devices' (the Python never refused one, and a library parsed from a
+newer schema's bytes keeps unknown fields); the records parsed again from their
+bytes (a second parse refuses or recurses where the caller's had not). Then a
+cell as GDS (step 2): the crate `cell_gds`, beside `gds/`, which knows nothing
+of Ledare's cells, writes the file of a cell's `Library` message
+(`Cell.library`), which gds.py gives it through `_core`, as gdstk wrote it, to
+the byte, but the union of a net's shapes on a layer where G13 added a relaxed
+strip, which the crate `outlines` makes ("A union of rectangles is written as a
+polygon of each region, ..."); gds.py keeps what gdstk alone does, and gives it
+to the crate as GDS that gdstk wrote: the cells drawn elsewhere, read and
+written again as gdstk holds them (no block has one). Then what `finish` runs
+(step 3), each check a crate of the package `finish/`, which only the
+directories below it in the proposal's order, the package's root and tests may
+depend on (its `users`), and which depends on none of them
+(`dependencies_test`), and its Python a call through the extension that takes
+exactly the types that the Python states, refusing any other with a TypeError
+that names its type, never a reading of it that the Python's would not have
+been, and that asks what the Python asked of a caller's own value, a
 collection's `in` or a callable's truth and call, by those operations, in the
 Python's order: first the pins' (`pinning`), then the connection checks (the
 crate `connectivity`, `check`, `well_nets` and `floating`), whose short names

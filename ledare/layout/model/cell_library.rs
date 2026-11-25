@@ -1,7 +1,9 @@
-//! cell.py's library, its encoding (proposals/layout_in_rust.md, step 2): a
-//! cell as cell.proto's message, its fingerprint, and a library of cells,
-//! each a function of plain data, which the extension calls with a cell's
-//! geometry and the bytes of its records.
+//! cell.py's library, its encoding and its decoding (proposals/
+//! layout_in_rust.md, step 2): a cell as cell.proto's message, its
+//! fingerprint, a library of cells, and a library's drawing read back
+//! (`read_library`), each a function of plain data, which the extension
+//! calls with a cell's geometry and the bytes of its records, or with a
+//! library's bytes.
 //!
 //! A cell's message is made of two parts. Its drawing, `Geometry`'s fields
 //! 1 to 3 (shapes, placements, pins), this crate writes from its data; its
@@ -19,9 +21,16 @@
 //! element, a negative int as its 64-bit two's complement. It reads a
 //! message's fields as raw bytes, so that what it doesn't write (the
 //! records) it keeps as Python wrote them.
+//!
+//! It reads the wire as protobuf reads it, whatever wrote it: a group, which
+//! a proto3 message holds only as an unknown field, is read to its end and
+//! kept whole (`fields`), in a library read back and in a canonical form,
+//! a fingerprint or a shape's identity alike; a field of a number or a wire
+//! type that the reader doesn't take is skipped, as protobuf skips it.
 
 use sha2::{Digest, Sha256};
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
+use std::hash::Hash;
 
 /// cell.proto's `Rect`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -33,7 +42,7 @@ pub struct Rect {
 }
 
 /// cell.proto's `Shape`, its strs as their text.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Shape<'a> {
     pub layer: &'a str,
     pub net: &'a str,
@@ -46,7 +55,7 @@ pub struct Shape<'a> {
 
 /// cell.proto's `Placement`: an instance's name, its cell's name and its
 /// transform.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Placement<'a> {
     pub name: &'a str,
     pub cell: &'a str,
@@ -57,7 +66,7 @@ pub struct Placement<'a> {
 }
 
 /// cell.proto's `Pin`.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Pin<'a> {
     pub net: &'a str,
     pub layer: &'a str,
@@ -65,9 +74,11 @@ pub struct Pin<'a> {
     pub scope: &'a str,
 }
 
-/// The message given isn't proto3's wire format, as no message that
-/// protobuf or this crate wrote is: its bytes end within a field, or a
-/// field has a wire type that cell.proto's don't.
+/// The message given isn't one that protobuf parses, as no message that
+/// protobuf or this crate wrote is: its bytes end within a field or a
+/// group, a group ends with another number than its own or never began, a
+/// field has a wire type that the wire format has none of, or a str field
+/// that the reader takes isn't UTF-8.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Malformed;
 
@@ -97,6 +108,8 @@ const LIBRARY_PDK: u32 = 3;
 const VARINT: u8 = 0;
 const FIXED64: u8 = 1;
 const LEN: u8 = 2;
+const START_GROUP: u8 = 3;
+const END_GROUP: u8 = 4;
 const FIXED32: u8 = 5;
 
 fn varint(out: &mut Vec<u8>, mut value: u64) {
@@ -273,6 +286,42 @@ fn read_varint(bytes: &[u8], at: &mut usize) -> Result<u64, Malformed> {
     Err(Malformed)
 }
 
+/// Past the field at `at` of `message`, its key and its value, as protobuf
+/// reads a field: a group, which a proto3 message holds only as an unknown
+/// field, to its end of its own number, the groups in it too.
+fn skip(message: &[u8], at: &mut usize) -> Result<(), Malformed> {
+    let mut open = Vec::new();
+    loop {
+        let key = read_varint(message, at)?;
+        let number = u32::try_from(key >> 3).map_err(|_| Malformed)?;
+        let width = match (key & 7) as u8 {
+            VARINT => {
+                read_varint(message, at)?;
+                0
+            }
+            LEN => usize::try_from(read_varint(message, at)?).map_err(|_| Malformed)?,
+            FIXED64 => 8,
+            FIXED32 => 4,
+            START_GROUP => {
+                open.push(number);
+                0
+            }
+            END_GROUP if open.last() == Some(&number) => {
+                open.pop();
+                0
+            }
+            _ => return Err(Malformed),
+        };
+        *at = at
+            .checked_add(width)
+            .filter(|&end| end <= message.len())
+            .ok_or(Malformed)?;
+        if open.is_empty() {
+            return Ok(());
+        }
+    }
+}
+
 /// The fields of `message`, in their order.
 fn fields(message: &[u8]) -> Result<Vec<Field<'_>>, Malformed> {
     let mut found = Vec::new();
@@ -282,31 +331,13 @@ fn fields(message: &[u8]) -> Result<Vec<Field<'_>>, Malformed> {
         let key = read_varint(message, &mut at)?;
         let number = u32::try_from(key >> 3).map_err(|_| Malformed)?;
         let wire = (key & 7) as u8;
-        let value_start;
-        match wire {
-            VARINT => {
-                value_start = at;
-                read_varint(message, &mut at)?;
-            }
-            LEN => {
-                let length =
-                    usize::try_from(read_varint(message, &mut at)?).map_err(|_| Malformed)?;
-                value_start = at;
-                at = at
-                    .checked_add(length)
-                    .filter(|&end| end <= message.len())
-                    .ok_or(Malformed)?;
-            }
-            FIXED64 | FIXED32 => {
-                value_start = at;
-                let width = if wire == FIXED64 { 8 } else { 4 };
-                at = at
-                    .checked_add(width)
-                    .filter(|&end| end <= message.len())
-                    .ok_or(Malformed)?;
-            }
-            _ => return Err(Malformed),
+        if wire == LEN {
+            // The value past its length.
+            read_varint(message, &mut at)?;
         }
+        let value_start = at;
+        at = start;
+        skip(message, &mut at)?;
         found.push(Field {
             number,
             wire,
@@ -497,6 +528,295 @@ impl Sources {
     pub fn merged(&self, name: &str, found: &Shape<'_>) -> Option<i32> {
         self.by_name.get(name)?.get(&shape(found, false)).copied()
     }
+}
+
+/// A cell of a library as its message holds it (`read_library`): its
+/// name, and its drawing or its GDS.
+#[derive(Debug)]
+pub struct CellRead<'a> {
+    pub name: &'a str,
+    pub body: BodyRead<'a>,
+}
+
+#[derive(Debug)]
+pub enum BodyRead<'a> {
+    /// A cell drawn here: its shapes, placements and pins; its records,
+    /// `Geometry`'s every other field, are cell.py's to read, of the
+    /// message as protobuf parsed it. A cell of neither body is one drawn
+    /// here, empty.
+    Drawn {
+        shapes: Vec<Shape<'a>>,
+        placements: Vec<Placement<'a>>,
+        pins: Vec<Pin<'a>>,
+    },
+    /// A cell drawn elsewhere: its GDS, the cell in it and its pins.
+    Elsewhere {
+        gds: &'a [u8],
+        in_gds: &'a str,
+        pins: Vec<Pin<'a>>,
+    },
+}
+
+/// A library as its message holds it: its cells, in their order, its top
+/// cell's name and its PDK's.
+#[derive(Debug)]
+pub struct LibraryRead<'a> {
+    pub cells: Vec<CellRead<'a>>,
+    pub top: &'a str,
+    pub pdk: &'a str,
+}
+
+/// A varint field's value, as protobuf reads it: its 64 bits, of which an
+/// int32 or an enum is the low 32.
+fn varint_value(field: &Field<'_>) -> Result<u64, Malformed> {
+    if field.wire != VARINT {
+        return Err(Malformed);
+    }
+    read_varint(field.value, &mut 0)
+}
+
+/// A length-delimited field's text, which must be UTF-8, as every str
+/// that protobuf wrote is.
+fn text_value<'a>(field: &Field<'a>) -> Result<&'a str, Malformed> {
+    if field.wire != LEN {
+        return Err(Malformed);
+    }
+    std::str::from_utf8(field.value).map_err(|_| Malformed)
+}
+
+/// A length-delimited field's bytes.
+fn bytes_value<'a>(field: &Field<'a>) -> Result<&'a [u8], Malformed> {
+    if field.wire != LEN {
+        return Err(Malformed);
+    }
+    Ok(field.value)
+}
+
+/// A message field's payloads, every occurrence's, which protobuf merges
+/// into one message, as their concatenation reads.
+fn merged(payloads: &[&[u8]]) -> Vec<u8> {
+    payloads.concat()
+}
+
+fn read_rect(message: &[u8]) -> Result<Rect, Malformed> {
+    let mut rect = Rect {
+        x0: 0,
+        y0: 0,
+        x1: 0,
+        y1: 0,
+    };
+    for field in fields(message)? {
+        let edge = match (field.number, field.wire) {
+            (1, VARINT) => &mut rect.x0,
+            (2, VARINT) => &mut rect.y0,
+            (3, VARINT) => &mut rect.x1,
+            (4, VARINT) => &mut rect.y1,
+            _ => continue,
+        };
+        *edge = varint_value(&field)? as i64;
+    }
+    Ok(rect)
+}
+
+fn read_shape(message: &[u8]) -> Result<Shape<'_>, Malformed> {
+    let mut shape = Shape {
+        layer: "",
+        net: "",
+        rect: Rect {
+            x0: 0,
+            y0: 0,
+            x1: 0,
+            y1: 0,
+        },
+        source: 0,
+        relaxed_strip: false,
+        scope: "",
+    };
+    let mut rect = Vec::new();
+    for field in fields(message)? {
+        match (field.number, field.wire) {
+            (1, LEN) => shape.layer = text_value(&field)?,
+            (2, LEN) => shape.net = text_value(&field)?,
+            (3, LEN) => rect.push(bytes_value(&field)?),
+            (SHAPE_SOURCE, VARINT) => shape.source = varint_value(&field)? as i32,
+            (5, VARINT) => shape.relaxed_strip = varint_value(&field)? != 0,
+            (6, LEN) => shape.scope = text_value(&field)?,
+            _ => {}
+        }
+    }
+    shape.rect = read_rect(&merged(&rect))?;
+    Ok(shape)
+}
+
+fn read_placement(message: &[u8]) -> Result<Placement<'_>, Malformed> {
+    let mut placement = Placement {
+        name: "",
+        cell: "",
+        x: 0,
+        y: 0,
+        rotation: 0,
+        mirror: false,
+    };
+    for field in fields(message)? {
+        match (field.number, field.wire) {
+            (1, LEN) => placement.name = text_value(&field)?,
+            (2, LEN) => placement.cell = text_value(&field)?,
+            (3, VARINT) => placement.x = varint_value(&field)? as i64,
+            (4, VARINT) => placement.y = varint_value(&field)? as i64,
+            (5, VARINT) => placement.rotation = varint_value(&field)? as i32,
+            (6, VARINT) => placement.mirror = varint_value(&field)? != 0,
+            _ => {}
+        }
+    }
+    Ok(placement)
+}
+
+fn read_pin(message: &[u8]) -> Result<Pin<'_>, Malformed> {
+    let mut pin = Pin {
+        net: "",
+        layer: "",
+        rect: Rect {
+            x0: 0,
+            y0: 0,
+            x1: 0,
+            y1: 0,
+        },
+        scope: "",
+    };
+    let mut rect = Vec::new();
+    for field in fields(message)? {
+        match (field.number, field.wire) {
+            (1, LEN) => pin.net = text_value(&field)?,
+            (2, LEN) => pin.layer = text_value(&field)?,
+            (3, LEN) => rect.push(bytes_value(&field)?),
+            (4, LEN) => pin.scope = text_value(&field)?,
+            _ => {}
+        }
+    }
+    pin.rect = read_rect(&merged(&rect))?;
+    Ok(pin)
+}
+
+/// A cell's geometry, its every occurrence merged: its drawing read, its
+/// records left.
+fn read_drawn(message: &[u8]) -> Result<BodyRead<'_>, Malformed> {
+    let mut shapes = Vec::new();
+    let mut placements = Vec::new();
+    let mut pins = Vec::new();
+    for field in fields(message)? {
+        match (field.number, field.wire) {
+            (GEOMETRY_SHAPES, LEN) => shapes.push(read_shape(bytes_value(&field)?)?),
+            (GEOMETRY_PLACEMENTS, LEN) => placements.push(read_placement(bytes_value(&field)?)?),
+            (GEOMETRY_PINS, LEN) => pins.push(read_pin(bytes_value(&field)?)?),
+            _ => {}
+        }
+    }
+    Ok(BodyRead::Drawn {
+        shapes,
+        placements,
+        pins,
+    })
+}
+
+/// The names of the instances that a cell being made has placed, each
+/// found by its hash, so that a name placed already is found without
+/// reading every instance before it, as `Cell.place` reads them: the work
+/// of a cell's placements is theirs, once each.
+pub struct Names<T> {
+    placed: HashSet<T>,
+}
+
+impl<T: Hash + Eq> Default for Names<T> {
+    fn default() -> Names<T> {
+        Names {
+            placed: HashSet::new(),
+        }
+    }
+}
+
+impl<T: Hash + Eq> Names<T> {
+    /// `name` placed: false where the cell has placed it already.
+    pub fn place(&mut self, name: T) -> bool {
+        self.placed.insert(name)
+    }
+}
+
+fn read_elsewhere(message: &[u8]) -> Result<BodyRead<'_>, Malformed> {
+    let mut gds: &[u8] = &[];
+    let mut in_gds = "";
+    let mut pins = Vec::new();
+    for field in fields(message)? {
+        match (field.number, field.wire) {
+            (1, LEN) => gds = bytes_value(&field)?,
+            (2, LEN) => in_gds = text_value(&field)?,
+            (3, LEN) => pins.push(read_pin(bytes_value(&field)?)?),
+            _ => {}
+        }
+    }
+    Ok(BodyRead::Elsewhere { gds, in_gds, pins })
+}
+
+/// A cell's message, read as protobuf reads it: of its body, a oneof, the
+/// member set last, its occurrences merged.
+fn read_cell(message: &[u8]) -> Result<(&str, Vec<u8>, bool), Malformed> {
+    let mut name = "";
+    let mut body: Vec<&[u8]> = Vec::new();
+    let mut elsewhere = false;
+    for field in fields(message)? {
+        match (field.number, field.wire) {
+            (CELL_NAME, LEN) => name = text_value(&field)?,
+            (CELL_GEOMETRY | CELL_EXTERNAL, LEN) => {
+                let this = field.number == CELL_EXTERNAL;
+                if this != elsewhere {
+                    body.clear();
+                }
+                elsewhere = this;
+                body.push(bytes_value(&field)?);
+            }
+            _ => {}
+        }
+    }
+    Ok((name, merged(&body), elsewhere))
+}
+
+/// A library's message, cell.proto's `Library`, read as protobuf reads
+/// it: its cells, each its name and its body, its top cell's name and its
+/// PDK's. As protobuf, it skips an unknown field: one of a number that the
+/// message has no field of, or of another wire type than its field's, or a
+/// group. The bodies' bytes are `bodies`', which the reading borrows.
+pub fn read_library<'a>(
+    library: &'a [u8],
+    bodies: &'a mut Vec<Vec<u8>>,
+) -> Result<LibraryRead<'a>, Malformed> {
+    let mut top = "";
+    let mut pdk = "";
+    let mut read = Vec::new();
+    for field in fields(library)? {
+        match (field.number, field.wire) {
+            (LIBRARY_CELLS, LEN) => read.push(read_cell(bytes_value(&field)?)?),
+            (LIBRARY_TOP, LEN) => top = text_value(&field)?,
+            (LIBRARY_PDK, LEN) => pdk = text_value(&field)?,
+            _ => {}
+        }
+    }
+    let (heads, merged): (Vec<_>, Vec<_>) = read
+        .into_iter()
+        .map(|(name, body, elsewhere)| ((name, elsewhere), body))
+        .unzip();
+    *bodies = merged;
+    let bodies: &'a Vec<Vec<u8>> = bodies;
+    let mut cells = Vec::with_capacity(heads.len());
+    for ((name, elsewhere), body) in heads.into_iter().zip(bodies.iter()) {
+        cells.push(CellRead {
+            name,
+            body: if elsewhere {
+                read_elsewhere(body)?
+            } else {
+                read_drawn(body)?
+            },
+        });
+    }
+    Ok(LibraryRead { cells, top, pdk })
 }
 
 #[cfg(test)]

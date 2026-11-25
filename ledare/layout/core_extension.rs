@@ -1452,7 +1452,7 @@ mod _core {
     #[pymodule_export]
     use cells::{
         PyCellBase, PyInstance, PyInstances, PyInstancesIterator, PyPins, PyPinsIterator, PyShapes,
-        PyShapesIterator,
+        PyShapesIterator, cells_from_library,
     };
 
     /// cell.py's model, as the extension's types (proposals/layout_in_rust.md,
@@ -1482,6 +1482,7 @@ mod _core {
         static CELL_ERROR: PyOnceLock<Py<PyType>> = PyOnceLock::new();
         static DEEPCOPY: PyOnceLock<Py<PyAny>> = PyOnceLock::new();
         static LENGTH_HINT: PyOnceLock<Py<PyAny>> = PyOnceLock::new();
+        static LIBRARY: PyOnceLock<Py<PyType>> = PyOnceLock::new();
 
         /// cell.py's `Cell`, as the stubs name it.
         const CELL_HINT: PyStaticExpr = PyStaticExpr::Attribute {
@@ -2693,6 +2694,276 @@ mod _core {
             message: Vec<u8>,
             children: Vec<Bound<'py, PyCellBase>>,
             next: usize,
+        }
+
+        /// A rectangle of a library's, made as `Rect.of` made it: one of no
+        /// area is `Rect`'s ValueError.
+        fn read_rect(py: Python<'_>, rect: &cell_library::Rect) -> PyResult<Py<PyRect>> {
+            let found = geometry::Rect::checked(rect.x0, rect.y0, rect.x1, rect.y1)
+                .map_err(super::emptied)?;
+            Py::new(py, PyRect::value(py, found)?)
+        }
+
+        fn read_pins(py: Python<'_>, pins: &[cell_library::Pin<'_>]) -> PyResult<Vec<Py<PyPin>>> {
+            pins.iter()
+                .map(|pin| {
+                    Py::new(
+                        py,
+                        PyPin {
+                            net: PyString::new(py, pin.net).unbind(),
+                            layer: PyString::new(py, pin.layer).unbind(),
+                            rect: read_rect(py, &pin.rect)?,
+                            scope: PyString::new(py, pin.scope).unbind(),
+                        },
+                    )
+                })
+                .collect()
+        }
+
+        /// The making of a library's cells (`cells_from_library`): the
+        /// library, each cell's message by its name, the last of a name,
+        /// with its place among the library's cells, and the cells made,
+        /// each once, by name.
+        struct Making<'a, 'py> {
+            py: Python<'py>,
+            class: Bound<'py, PyType>,
+            library: Bound<'py, PyAny>,
+            messages: std::collections::HashMap<&'a str, (usize, &'a cell_library::CellRead<'a>)>,
+            made: std::collections::HashMap<&'a str, Bound<'py, PyAny>>,
+        }
+
+        /// A cell that a library's making has begun: its name, its place
+        /// among the library's cells, the cell, its pins, and, of one drawn
+        /// here, its placements, the names of those placed and how many;
+        /// of one drawn elsewhere, its GDS and the cell in it.
+        struct Begun<'a, 'py> {
+            name: &'a str,
+            at: usize,
+            cell: Bound<'py, PyAny>,
+            base: Bound<'py, PyCellBase>,
+            pins: Vec<Py<PyPin>>,
+            placements: &'a [cell_library::Placement<'a>],
+            named: cell_library::Names<&'a str>,
+            next: usize,
+            elsewhere: Option<(&'a [u8], &'a str)>,
+        }
+
+        impl<'a, 'py> Making<'a, 'py> {
+            /// The cell named `top`, with the cells it places, each made
+            /// once, as cell.py's `from_library` made them, by a walk of a
+            /// stack of its own, so that a library of any depth is read
+            /// within the Rust's stack: each cell begun (`begin`), then each
+            /// cell that it places made before it is placed, in its
+            /// placements' order, then the cell finished; a cell met again on
+            /// the walk's own path, cells that place each other, a
+            /// RecursionError, as the Python's recursion raised.
+            fn make(&mut self, top: &'a str) -> PyResult<Bound<'py, PyAny>> {
+                if let Some(found) = self.made.get(top) {
+                    return Ok(found.clone());
+                }
+                let mut active = std::collections::HashSet::from([top]);
+                let mut stack = vec![self.begin(top)?];
+                while let Some(frame) = stack.last_mut() {
+                    if let Some(placement) = frame.placements.get(frame.next) {
+                        if let Some(placed) = self.made.get(placement.cell) {
+                            let placed = placed.clone();
+                            place(&frame.base, placement, placed, &mut frame.named)?;
+                            frame.next += 1;
+                            continue;
+                        }
+                        if !active.insert(placement.cell) {
+                            return Err(pyo3::exceptions::PyRecursionError::new_err(
+                                "maximum recursion depth exceeded",
+                            ));
+                        }
+                        let begun = self.begin(placement.cell)?;
+                        stack.push(begun);
+                        continue;
+                    }
+                    let Some(mut frame) = stack.pop() else { break };
+                    self.finish(&mut frame)?;
+                    active.remove(frame.name);
+                    self.made.insert(frame.name, frame.cell);
+                }
+                Ok(self.made[top].clone())
+            }
+
+            /// A cell begun of its message, as cell.py's `from_library`
+            /// began it, in its order: its pins read, then the cell,
+            /// `Cell(name)`, and, of one drawn here, its shapes.
+            fn begin(&mut self, name: &'a str) -> PyResult<Begun<'a, 'py>> {
+                let py = self.py;
+                let Some((at, message)) = self.messages.get(name).copied() else {
+                    return Err(cell_error(
+                        py,
+                        intern!(py, "the library has no cell {}"),
+                        (name,),
+                    ));
+                };
+                let pins = match &message.body {
+                    cell_library::BodyRead::Drawn { pins, .. }
+                    | cell_library::BodyRead::Elsewhere { pins, .. } => read_pins(py, pins)?,
+                };
+                let cell = self.class.call1((name,))?;
+                let base = cell.cast::<PyCellBase>()?.clone();
+                let (placements, elsewhere): (&'a [cell_library::Placement<'a>], _) =
+                    match &message.body {
+                        cell_library::BodyRead::Elsewhere { gds, in_gds, .. } => {
+                            (&[], Some((*gds, *in_gds)))
+                        }
+                        cell_library::BodyRead::Drawn {
+                            shapes, placements, ..
+                        } => {
+                            let mut drawn = Vec::with_capacity(shapes.len());
+                            for shape in shapes {
+                                drawn.push(Py::new(
+                                    py,
+                                    PyShape {
+                                        layer: PyString::new(py, shape.layer).unbind(),
+                                        rect: read_rect(py, &shape.rect)?,
+                                        net: PyString::new(py, shape.net).unbind(),
+                                        source: shape.source,
+                                        relaxed_strip: shape.relaxed_strip,
+                                        scope: PyString::new(py, shape.scope).unbind(),
+                                    },
+                                )?);
+                            }
+                            let held = base.borrow().shapes.clone_ref(py);
+                            held.bind(py).borrow_mut().items.extend(drawn);
+                            (placements.as_slice(), None)
+                        }
+                    };
+                Ok(Begun {
+                    name,
+                    at,
+                    cell,
+                    base,
+                    pins,
+                    placements,
+                    named: cell_library::Names::default(),
+                    next: 0,
+                    elsewhere,
+                })
+            }
+
+            /// A begun cell finished, as cell.py's `from_library` finished
+            /// it: of one drawn here, its records, read by `_read_records`
+            /// of its message's geometry as the library holds it, which
+            /// protobuf has parsed, as the Python read them, its pins, and
+            /// finished; of one drawn elsewhere, as `Cell.from_gds` made it,
+            /// its pins, finished, and its GDS.
+            fn finish(&mut self, begun: &mut Begun<'a, 'py>) -> PyResult<()> {
+                let py = self.py;
+                let pins = std::mem::take(&mut begun.pins);
+                match begun.elsewhere {
+                    Some((gds, in_gds)) => {
+                        finish(&begun.base, pins)?;
+                        let external = (
+                            pyo3::types::PyBytes::new(py, gds),
+                            PyString::new(py, in_gds),
+                        );
+                        begun.cell.setattr(intern!(py, "external"), external)?;
+                    }
+                    None => {
+                        let geometry = self
+                            .library
+                            .getattr(intern!(py, "cells"))?
+                            .get_item(begun.at)?
+                            .getattr(intern!(py, "geometry"))?;
+                        begun
+                            .cell
+                            .call_method1(intern!(py, "_read_records"), (geometry,))?;
+                        finish(&begun.base, pins)?;
+                    }
+                }
+                Ok(())
+            }
+        }
+
+        /// `placed`, a made cell, placed in `base`, a cell being made, as
+        /// `placement` places it, as cell.py's `from_library` placed it: as
+        /// `Cell.place` places a finished cell in an open one, refusing a
+        /// name that the cell has placed already (`named`, by its hash, not
+        /// by `Cell.place`'s reading of every instance before it), then its
+        /// transform made of the placement's, as `Transform` makes one.
+        fn place<'a>(
+            base: &Bound<'_, PyCellBase>,
+            placement: &cell_library::Placement<'a>,
+            placed: Bound<'_, PyAny>,
+            named: &mut cell_library::Names<&'a str>,
+        ) -> PyResult<()> {
+            let py = base.py();
+            let name = PyString::new(py, placement.name).unbind();
+            if !named.place(placement.name) {
+                let own = base.borrow().name.clone_ref(py);
+                return Err(cell_error(
+                    py,
+                    intern!(py, "{} already has an instance {}"),
+                    (own, name),
+                ));
+            }
+            let transform = Py::new(
+                py,
+                PyTransform::new(
+                    placement.x,
+                    placement.y,
+                    i64::from(placement.rotation),
+                    placement.mirror,
+                )?,
+            )?;
+            let instance = Py::new(
+                py,
+                PyInstance {
+                    name,
+                    transform,
+                    cell: Some(placed.unbind()),
+                    parent: Some(base.clone().into_any().unbind()),
+                },
+            )?;
+            let instances = base.borrow().instances.clone_ref(py);
+            instances.bind(py).borrow_mut().items.push(instance);
+            Ok(())
+        }
+
+        /// A made cell's pins, set, and the cell finished.
+        fn finish(base: &Bound<'_, PyCellBase>, pins: Vec<Py<PyPin>>) -> PyResult<()> {
+            let pins = Py::new(base.py(), PyPins { items: pins })?;
+            let _replaced = {
+                let mut cell = base.borrow_mut();
+                cell.frozen = true;
+                std::mem::replace(&mut cell.pins, pins)
+            };
+            Ok(())
+        }
+
+        /// The top cell of `library`, exactly cell.proto's `Library`, with
+        /// the cells it places, as cell.py's `Cell`s, each made once, as
+        /// cell.py's `from_library` made them: their drawings read from its
+        /// message's bytes (`cell_library::read_library`), their records by
+        /// cell.py's `_read_records` of the message as protobuf parsed it.
+        #[pyfunction]
+        pub(super) fn cells_from_library(library: &Bound<'_, PyAny>) -> PyResult<CellObject> {
+            let py = library.py();
+            let libraries = LIBRARY.import(py, "ledare.layout.cell_pb2", "Library")?;
+            let library = exactly(library.clone(), libraries, "library", "a Library")?;
+            let written = library.call_method0(intern!(py, "SerializeToString"))?;
+            let written = written.cast::<pyo3::types::PyBytes>()?;
+            let mut bodies = Vec::new();
+            let read = cell_library::read_library(written.as_bytes(), &mut bodies)
+                .map_err(|_| PyValueError::new_err("a library's message is malformed"))?;
+            let mut making = Making {
+                py,
+                class: CELL.import(py, "ledare.layout.cell", "Cell")?.clone(),
+                library: library.clone(),
+                messages: read
+                    .cells
+                    .iter()
+                    .enumerate()
+                    .map(|(at, cell)| (cell.name, (at, cell)))
+                    .collect(),
+                made: std::collections::HashMap::new(),
+            };
+            Ok(CellObject(making.make(read.top)?.unbind()))
         }
 
         /// The cells that a walk of a hierarchy has read, by their objects'

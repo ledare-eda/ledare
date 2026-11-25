@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal, Self
 
 from ledare.circuit import circuit_pb2
-from ledare.layout import cell_pb2
+from ledare.layout import _core, cell_pb2
 
 # A cell's shapes, instances and pins, each a list of its kind, which the
 # cell holds as it held a list: given as it is, live, so that a name for it
@@ -571,6 +571,100 @@ class Cell(CellBase):
         geometry.subcell = self.subcell
         return geometry.SerializeToString(deterministic=True)
 
+    def _read_records(self, geometry: cell_pb2.Geometry) -> None:
+        """The cell's records read from `geometry`, its message's, as the
+        library that holds it was parsed: `Geometry`'s fields after its
+        drawing (cell.proto), as `from_library` reads a cell drawn here: its
+        dummies, then the statements and the rows' records, which the
+        extension calls once it has made the cell's drawing."""
+        for device in geometry.dummies:
+            self.dummy(device)
+        self.turned = [
+            TurnedDeviceRecord(
+                t.device,
+                t.rotation,
+                t.mirror,
+                tuple(Rect.of(plate) for plate in t.plates),
+            )
+            for t in geometry.turned
+        ]
+        self.single_cuts = [
+            SingleCutsStatement(tuple(stated.nets), stated.why, tuple(stated.at))
+            for stated in geometry.single_cuts
+        ]
+        self.no_matched_enclosures = [
+            NoMatchedEnclosuresStatement(tuple(s.devices), s.why)
+            for s in geometry.no_matched_enclosures
+        ]
+        self.allow_unrelated_conductors = [
+            AllowUnrelatedStatement(tuple(s.members), s.why)
+            for s in geometry.allow_unrelated_conductors
+        ]
+        self.partial_same_metal = [
+            PartialSameMetalStatement(
+                tuple(s.members),
+                s.scope,
+                tuple(tuple(g.members) for g in s.eligible),
+            )
+            for s in geometry.partial_same_metal
+        ]
+        self.gaps_alike = [_gaps_alike_record(s) for s in geometry.gaps_alike]
+        self.least_widths = [_relaxation_record(s) for s in geometry.least_widths]
+        self.no_end_pads = [_relaxation_record(s) for s in geometry.no_end_pads]
+        self.least_rows = [_relaxation_record(s) for s in geometry.least_rows]
+        self.open_layers = [
+            OpenLayersStatement(tuple(s.layers), s.why) for s in geometry.open_layers
+        ]
+        self.top_to_bottom = geometry.top_to_bottom
+        self.abutting = _abutting(self.name, geometry.abutting)
+        self.g13_lines = [
+            G13Line(
+                Shape(
+                    f.line.layer,
+                    Rect.of(f.line.rect),
+                    f.line.net,
+                    f.line.source,
+                    scope=f.line.scope,
+                ),
+                f.target_width_nm,
+                f.drawn_width_nm,
+                f.statement,
+                f.why,
+                f.kind,
+            )
+            for f in geometry.g13_lines
+        ]
+        self.guard_rings = [_ring_record(r) for r in geometry.guard_rings]
+        self.tap_rows = [_tap_row_record(r) for r in geometry.tap_rows]
+        self.transistor_rows = [
+            _transistor_row_record(r) for r in geometry.transistor_rows
+        ]
+        self.g13_outcomes = [
+            G13Outcome(Shape(o.line.layer, Rect.of(o.line.rect), o.line.net), o.reason)
+            for o in geometry.g13_outcomes
+        ]
+        self.end_pad_outcomes = [
+            EndPadOutcome(
+                Shape(o.cut.layer, Rect.of(o.cut.rect), o.cut.net),
+                o.metal,
+                o.drawn,
+                o.blocker,
+                o.statement_why,
+                o.along,
+                o.scope,
+            )
+            for o in geometry.end_pad_outcomes
+        ]
+        self.named_cuts = [
+            NamedCut(
+                named.via,
+                Shape(named.cut.layer, Rect.of(named.cut.rect), named.cut.net),
+            )
+            for named in geometry.named_cuts
+        ]
+        self.subcells = [_scope_record(s) for s in geometry.subcells]
+        self.subcell = geometry.subcell
+
 
 class Nets:
     """The nets of the cells placed in a cell, at every level, as the cell
@@ -789,140 +883,8 @@ def _scope_record(scope: cell_pb2.SubcellScope) -> SubcellScope:
 
 def from_library(library: cell_pb2.Library) -> Cell:
     """The top cell of `library`, with the cells it places, as Python
-    objects."""
-    protos = {cell.name: cell for cell in library.cells}
-    made: dict[str, Cell] = {}
-
-    def make(name: str) -> Cell:
-        if name in made:
-            return made[name]
-        proto = protos.get(name)
-        if proto is None:
-            raise CellError(f"the library has no cell {name}")
-        pins = [
-            Pin(pin.net, pin.layer, Rect.of(pin.rect), pin.scope)
-            for pin in (
-                proto.external_gds.pins
-                if proto.HasField("external_gds")
-                else proto.geometry.pins
-            )
-        ]
-        if proto.HasField("external_gds"):
-            cell = Cell.from_gds(name, proto.external_gds.gds, pins)
-            cell.external = (proto.external_gds.gds, proto.external_gds.cell)
-        else:
-            cell = Cell(name)
-            for shape in proto.geometry.shapes:
-                cell.add(
-                    shape.layer,
-                    Rect.of(shape.rect),
-                    shape.net,
-                    shape.source,
-                    shape.relaxed_strip,
-                    shape.scope,
-                )
-            for placement in proto.geometry.placements:
-                instance = cell.place(placement.name, make(placement.cell))
-                instance.transform = Transform(
-                    placement.x, placement.y, placement.rotation, placement.mirror
-                )
-            for device in proto.geometry.dummies:
-                cell.dummy(device)
-            cell.turned = [
-                TurnedDeviceRecord(
-                    t.device,
-                    t.rotation,
-                    t.mirror,
-                    tuple(Rect.of(plate) for plate in t.plates),
-                )
-                for t in proto.geometry.turned
-            ]
-            cell.single_cuts = [
-                SingleCutsStatement(tuple(stated.nets), stated.why, tuple(stated.at))
-                for stated in proto.geometry.single_cuts
-            ]
-            cell.no_matched_enclosures = [
-                NoMatchedEnclosuresStatement(tuple(s.devices), s.why)
-                for s in proto.geometry.no_matched_enclosures
-            ]
-            cell.allow_unrelated_conductors = [
-                AllowUnrelatedStatement(tuple(s.members), s.why)
-                for s in proto.geometry.allow_unrelated_conductors
-            ]
-            cell.partial_same_metal = [
-                PartialSameMetalStatement(
-                    tuple(s.members),
-                    s.scope,
-                    tuple(tuple(g.members) for g in s.eligible),
-                )
-                for s in proto.geometry.partial_same_metal
-            ]
-            cell.gaps_alike = [_gaps_alike_record(s) for s in proto.geometry.gaps_alike]
-            cell.least_widths = [
-                _relaxation_record(s) for s in proto.geometry.least_widths
-            ]
-            cell.no_end_pads = [
-                _relaxation_record(s) for s in proto.geometry.no_end_pads
-            ]
-            cell.least_rows = [_relaxation_record(s) for s in proto.geometry.least_rows]
-            cell.open_layers = [
-                OpenLayersStatement(tuple(s.layers), s.why)
-                for s in proto.geometry.open_layers
-            ]
-            cell.top_to_bottom = proto.geometry.top_to_bottom
-            cell.abutting = _abutting(name, proto.geometry.abutting)
-            cell.g13_lines = [
-                G13Line(
-                    Shape(
-                        f.line.layer,
-                        Rect.of(f.line.rect),
-                        f.line.net,
-                        f.line.source,
-                        scope=f.line.scope,
-                    ),
-                    f.target_width_nm,
-                    f.drawn_width_nm,
-                    f.statement,
-                    f.why,
-                    f.kind,
-                )
-                for f in proto.geometry.g13_lines
-            ]
-            cell.guard_rings = [_ring_record(r) for r in proto.geometry.guard_rings]
-            cell.tap_rows = [_tap_row_record(r) for r in proto.geometry.tap_rows]
-            cell.transistor_rows = [
-                _transistor_row_record(r) for r in proto.geometry.transistor_rows
-            ]
-            cell.g13_outcomes = [
-                G13Outcome(
-                    Shape(o.line.layer, Rect.of(o.line.rect), o.line.net), o.reason
-                )
-                for o in proto.geometry.g13_outcomes
-            ]
-            cell.end_pad_outcomes = [
-                EndPadOutcome(
-                    Shape(o.cut.layer, Rect.of(o.cut.rect), o.cut.net),
-                    o.metal,
-                    o.drawn,
-                    o.blocker,
-                    o.statement_why,
-                    o.along,
-                    o.scope,
-                )
-                for o in proto.geometry.end_pad_outcomes
-            ]
-            cell.named_cuts = [
-                NamedCut(
-                    named.via,
-                    Shape(named.cut.layer, Rect.of(named.cut.rect), named.cut.net),
-                )
-                for named in proto.geometry.named_cuts
-            ]
-            cell.subcells = [_scope_record(s) for s in proto.geometry.subcells]
-            cell.subcell = proto.geometry.subcell
-            cell.pins = pins
-            cell.freeze()
-        made[name] = cell
-        return cell
-
-    return make(library.top)
+    objects, each made once, of its message, as the extension reads it
+    (`_core.cells_from_library`): each cell by `Cell`, its drawing by the
+    extension, its records by `Cell._read_records` of its geometry as the
+    library holds it."""
+    return _core.cells_from_library(library)
