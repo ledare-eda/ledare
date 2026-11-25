@@ -86,7 +86,24 @@ holds Python's lists (exact, and cheap only because Rust owns none of the
 geometry, which the library, the flattening and the GDS would then read through
 Python); read-only tuples with explicit mutators (the cleanest end, but each of
 the ~270 sites that change a cell's lists moves first, against step 2's
-"Python's API as it is"). Then a cell as GDS (step 2): the crate `cell_gds`,
+"Python's API as it is"). Then the library's encoding, the crate `cell_library`
+of the package `model/`, which depends on no directory below it (its
+`dependencies_test`): a cell's message is its drawing, `Geometry`'s fields 1 to
+3 (shapes, placements, pins), which the crate writes from the Rust's data as
+protobuf's serializer writes proto3, and its records, every field after them,
+which cell.py's `_records` writes deterministically and the crate appends, the
+whole the message that protobuf writes deterministically of both, as it writes a
+message's fields in their numbers' order, so long as every drawn field is
+numbered before every record, which cell_test.py holds to cell.proto; its
+fingerprint hashes a canonical form that the crate makes of that message, its
+records read as the bytes that Python wrote, never written again; and
+`Cell.cells`, `fingerprint` and `library` walk the cells in Rust, a library's
+sources merged once per cell that it reaches. *Rejected:* encoding the records
+in Rust too (they are Python's until the model is Rust whole, and a second
+writer of them would have to match protobuf's for every record's message); a
+Rust message of the whole cell, decoded and written again (its records would be
+written by a second writer, which only tests on the records that they cover
+would hold to protobuf's). Then a cell as GDS (step 2): the crate `cell_gds`,
 beside `gds/`, which knows nothing of Ledare's cells, writes the file of a
 cell's `Library` message (`Cell.library`), which gds.py gives it through
 `_core`, as gdstk wrote it, to the byte, but the union of a net's shapes on a

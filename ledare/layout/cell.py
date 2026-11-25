@@ -8,12 +8,9 @@ and the dummy transistors that its shapes draw beyond its module's devices
 
 from __future__ import annotations
 
-import hashlib
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal, Self
-
-from google.protobuf.message import Message
 
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2
@@ -465,42 +462,24 @@ class Cell(CellBase):
             )
 
     def proto(self) -> cell_pb2.Cell:
-        """The cell as data, without the cells it places."""
-        cell = cell_pb2.Cell(name=self.name)
-        pins = [
-            cell_pb2.Pin(
-                net=pin.net, layer=pin.layer, rect=pin.rect.proto(), scope=pin.scope
-            )
-            for pin in self.pins
-        ]
-        if self.external is not None:
-            gds, name = self.external
-            cell.external_gds.CopyFrom(
-                cell_pb2.ExternalGds(gds=gds, cell=name, pins=pins)
-            )
-            return cell
-        geometry = cell.geometry
-        geometry.SetInParent()
-        for shape in self.shapes:
-            geometry.shapes.add(
-                layer=shape.layer,
-                net=shape.net,
-                rect=shape.rect.proto(),
-                source=shape.source,
-                relaxed_strip=shape.relaxed_strip,
-                scope=shape.scope,
-            )
-        for instance in self.instances:
-            t = instance.transform
-            geometry.placements.add(
-                name=instance.name,
-                cell=instance.cell.name,
-                x=t.x,
-                y=t.y,
-                rotation=t.rotation,
-                mirror=t.mirror,
-            )
-        geometry.pins.extend(pins)
+        """The cell as data, without the cells it places: its drawing written
+        by the extension and its records' bytes (`_records`) after it
+        (`CellBase._proto_bytes`), parsed."""
+        return cell_pb2.Cell.FromString(self._proto_bytes())
+
+    def library(self, pdk: str) -> cell_pb2.Library:
+        """This cell and every cell below it, as data (`CellBase.cells`,
+        `CellBase._library_bytes`), parsed."""
+        return cell_pb2.Library.FromString(self._library_bytes(pdk))
+
+    def _records(self) -> bytes:
+        """The cell's records, `Geometry`'s fields after its drawing
+        (cell.proto), as protobuf writes them deterministically, which the
+        extension appends to the drawing that it writes: deterministic
+        writing puts a message's fields in their numbers' order, and every
+        record is numbered after every drawn field
+        (`test_the_drawing_is_numbered_before_the_records`)."""
+        geometry = cell_pb2.Geometry()
         geometry.dummies.extend(self.dummies)
         for turned in self.turned:
             geometry.turned.add(
@@ -590,126 +569,7 @@ class Cell(CellBase):
             )
         geometry.subcells.extend(_scope_proto(scope) for scope in self.subcells)
         geometry.subcell = self.subcell
-        return cell
-
-    def cells(self) -> dict[str, Cell]:
-        """This cell and every cell below it, by name. Two different cells of
-        one name are an error: a GDS has one cell per name."""
-        found: dict[str, Cell] = {}
-        fingerprints: dict[str, str] = {}
-
-        def visit(cell: Cell) -> None:
-            known = found.get(cell.name)
-            if known is not None:
-                if known is not cell:
-                    if cell.name not in fingerprints:
-                        fingerprints[cell.name] = known.fingerprint()
-                    if cell.fingerprint() != fingerprints[cell.name]:
-                        raise CellError(f"two different cells are named {cell.name}")
-                return
-            found[cell.name] = cell
-            for instance in cell.instances:
-                visit(instance.cell)
-
-        visit(self)
-        return found
-
-    def library(self, pdk: str) -> cell_pb2.Library:
-        """This cell and every cell below it, as data."""
-        cells = self.cells()
-        encoded = {name: cell.proto() for name, cell in cells.items()}
-        # A GDS library has one cell of each name. Identical geometry may
-        # have been built along different paths, so combine its source
-        # conservatively before recording it for guideline attribution.
-        sources: dict[str, dict[bytes, cell_pb2.Shape.Source]] = {}
-        priority = {
-            cell_pb2.Shape.GENERATED: 0,
-            cell_pb2.Shape.UNKNOWN: 1,
-            cell_pb2.Shape.BLOCK: 2,
-        }
-
-        def key(shape: cell_pb2.Shape) -> bytes:
-            copy = cell_pb2.Shape()
-            copy.CopyFrom(shape)
-            copy.ClearField("source")
-            return copy.SerializeToString(deterministic=True)
-
-        # Each cell object once, however many paths place it: its shapes'
-        # sources are the same on every path. Distinct objects of one name
-        # each give theirs.
-        seen: set[int] = set()
-
-        def visit(cell: Cell) -> None:
-            if id(cell) in seen:
-                return
-            seen.add(id(cell))
-            by_shape = sources.setdefault(cell.name, {})
-            for shape in cell.proto().geometry.shapes:
-                identity = key(shape)
-                previous = by_shape.get(identity, cell_pb2.Shape.GENERATED)
-                if priority[shape.source] > priority[previous]:
-                    by_shape[identity] = shape.source
-                else:
-                    by_shape.setdefault(identity, previous)
-            for instance in cell.instances:
-                visit(instance.cell)
-
-        visit(self)
-        for name, proto in encoded.items():
-            for shape in proto.geometry.shapes:
-                shape.source = sources[name][key(shape)]
-        return cell_pb2.Library(
-            cells=[encoded[name] for name in sorted(encoded)],
-            top=self.name,
-            pdk=pdk,
-        )
-
-    def fingerprint(self) -> str:
-        """A hash of the cell's contents and of the contents of every cell
-        below it, independent of the order its shapes were added in: its
-        shapes, placements, pins, dummies and turned devices, which LVS's
-        reference reads, and what a parent that places it reads of it, the
-        edges where it abuts and its fill's settings (the layers that it
-        leaves open, without the reasons, and whether it is drawn top to
-        bottom, which fill.py reads of every placed cell), so that two
-        cells of one name that differ in those are different cells
-        (`cells`), rather than one standing for both."""
-        cell = self.proto()
-        if cell.HasField("geometry"):
-            geometry = cell.geometry
-            # Provenance changes how a DRC marker is attributed, not the
-            # geometry or identity of a cell shared by two instances.
-            for shape in geometry.shapes:
-                shape.ClearField("source")
-
-            def key(message: Message) -> bytes:
-                return message.SerializeToString(deterministic=True)
-
-            shapes = sorted(geometry.shapes, key=key)
-            placements = sorted(geometry.placements, key=key)
-            pins = sorted(geometry.pins, key=key)
-            dummies = sorted(geometry.dummies, key=key)
-            turned = sorted(geometry.turned, key=key)
-            abutting = list(geometry.abutting)
-            # The layers that fill reads, not the statements' reasons.
-            open_layers = sorted(
-                {layer for s in geometry.open_layers for layer in s.layers}
-            )
-            top_to_bottom = geometry.top_to_bottom
-            geometry.Clear()
-            geometry.shapes.extend(shapes)
-            geometry.placements.extend(placements)
-            geometry.pins.extend(pins)
-            geometry.dummies.extend(dummies)
-            geometry.turned.extend(turned)
-            geometry.abutting.extend(abutting)
-            if open_layers:
-                geometry.open_layers.add(layers=open_layers)
-            geometry.top_to_bottom = top_to_bottom
-        digest = hashlib.sha256(cell.SerializeToString(deterministic=True))
-        for instance in sorted(self.instances, key=lambda i: i.name):
-            digest.update(instance.cell.fingerprint().encode())
-        return digest.hexdigest()
+        return geometry.SerializeToString(deterministic=True)
 
 
 class Nets:

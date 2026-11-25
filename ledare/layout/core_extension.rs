@@ -1466,12 +1466,13 @@ mod _core {
         use super::{
             Given, PyPin, PyRect, PyShape, PyTransform, exact, exactly, past_64_bits, type_name,
         };
+        use pyo3::exceptions::PyKeyError;
         use pyo3::exceptions::{PyIndexError, PyTypeError, PyValueError};
         use pyo3::inspect::{PyStaticConstant, PyStaticExpr, PyStaticOperator};
         use pyo3::prelude::*;
         use pyo3::pyclass::{PyTraverseError, PyVisit};
         use pyo3::sync::PyOnceLock;
-        use pyo3::types::{PyBool, PyList, PySlice, PyString, PyTuple, PyType};
+        use pyo3::types::{PyBool, PyDict, PyList, PySlice, PyString, PyTuple, PyType};
         use pyo3::{PyTypeInfo, intern};
         use std::marker::PhantomData;
 
@@ -1515,6 +1516,28 @@ mod _core {
                 py: Python<'py>,
             ) -> Result<Bound<'py, PyAny>, std::convert::Infallible> {
                 Ok(self.0.into_bound(py))
+            }
+        }
+
+        /// cell.py's cells by their names, as the stubs type them.
+        pub(super) struct CellsByName<'py>(Bound<'py, PyDict>);
+
+        impl<'py> IntoPyObject<'py> for CellsByName<'py> {
+            type Target = PyDict;
+            type Output = Bound<'py, PyDict>;
+            type Error = std::convert::Infallible;
+            const OUTPUT_TYPE: PyStaticExpr = PyStaticExpr::Subscript {
+                value: &PyDict::TYPE_HINT,
+                slice: &PyStaticExpr::Tuple {
+                    elts: &[PyString::TYPE_HINT, CELL_HINT],
+                },
+            };
+
+            fn into_pyobject(
+                self,
+                _py: Python<'py>,
+            ) -> Result<Bound<'py, PyDict>, std::convert::Infallible> {
+                Ok(self.0)
             }
         }
 
@@ -2428,6 +2451,395 @@ mod _core {
             frozen: bool,
         }
 
+        /// A cell's message's parts, read once each: its name, and its
+        /// drawing with its records' bytes or its GDS, each str as its text.
+        struct Encoded {
+            name: String,
+            body: Body,
+        }
+
+        enum Body {
+            Drawn {
+                shapes: Vec<(String, String, geometry::Rect, i32, bool, String)>,
+                placements: Vec<(String, String, geometry::Transform)>,
+                pins: Vec<(String, String, geometry::Rect, String)>,
+                records: Vec<u8>,
+            },
+            Elsewhere {
+                gds: Vec<u8>,
+                in_gds: String,
+                pins: Vec<(String, String, geometry::Rect, String)>,
+            },
+        }
+
+        fn model_rect(rect: &geometry::Rect) -> cell_library::Rect {
+            cell_library::Rect {
+                x0: rect.x0,
+                y0: rect.y0,
+                x1: rect.x1,
+                y1: rect.y1,
+            }
+        }
+
+        impl Encoded {
+            fn pins(
+                pins: &[(String, String, geometry::Rect, String)],
+            ) -> Vec<cell_library::Pin<'_>> {
+                pins.iter()
+                    .map(|(net, layer, rect, scope)| cell_library::Pin {
+                        net,
+                        layer,
+                        rect: model_rect(rect),
+                        scope,
+                    })
+                    .collect()
+            }
+
+            /// The cell's shapes, each with its source or, where `sources`
+            /// is given, the library's merged source of it.
+            fn shapes(
+                &self,
+                sources: Option<&cell_library::Sources>,
+            ) -> Vec<cell_library::Shape<'_>> {
+                let Body::Drawn { shapes, .. } = &self.body else {
+                    return Vec::new();
+                };
+                shapes
+                    .iter()
+                    .map(|(layer, net, rect, source, relaxed_strip, scope)| {
+                        let shape = cell_library::Shape {
+                            layer,
+                            net,
+                            rect: model_rect(rect),
+                            source: *source,
+                            relaxed_strip: *relaxed_strip,
+                            scope,
+                        };
+                        let merged = sources.and_then(|sources| sources.merged(&self.name, &shape));
+                        cell_library::Shape {
+                            source: merged.unwrap_or(shape.source),
+                            ..shape
+                        }
+                    })
+                    .collect()
+            }
+
+            /// The cell's message (`cell_library::cell`, `external`), its
+            /// shapes' sources the library's where `sources` is given.
+            fn message(&self, sources: Option<&cell_library::Sources>) -> Vec<u8> {
+                match &self.body {
+                    Body::Drawn {
+                        placements,
+                        pins,
+                        records,
+                        ..
+                    } => {
+                        let placements: Vec<_> = placements
+                            .iter()
+                            .map(|(name, cell, t)| cell_library::Placement {
+                                name,
+                                cell,
+                                x: t.x,
+                                y: t.y,
+                                rotation: t.rotation,
+                                mirror: t.mirror,
+                            })
+                            .collect();
+                        let drawn = cell_library::drawn(
+                            &self.shapes(sources),
+                            &placements,
+                            &Self::pins(pins),
+                        );
+                        cell_library::cell(&self.name, &drawn, records)
+                    }
+                    Body::Elsewhere { gds, in_gds, pins } => {
+                        cell_library::external(&self.name, gds, in_gds, &Self::pins(pins))
+                    }
+                }
+            }
+        }
+
+        /// A str's text, as protobuf's serializer reads it: a lone
+        /// surrogate a UnicodeEncodeError.
+        fn text(value: &Py<PyString>, py: Python<'_>) -> PyResult<String> {
+            Ok(value.bind(py).to_str()?.to_owned())
+        }
+
+        /// The cell's message's parts (`Encoded`), read as cell.py's
+        /// `proto` read them, in its order: its name, its pins, whether it
+        /// is drawn elsewhere (its `external`, None or exactly a tuple of
+        /// bytes and a str), its shapes, its placements and its records,
+        /// which its `_records` writes. Each of its fields is read under a
+        /// short borrow, and its strs read after.
+        fn encoded(cell: &Bound<'_, PyCellBase>) -> PyResult<Encoded> {
+            let py = cell.py();
+            let (name, shapes, instances, pins) = {
+                let base = cell.borrow();
+                (
+                    base.name.clone_ref(py),
+                    base.shapes.clone_ref(py),
+                    base.instances.clone_ref(py),
+                    base.pins.clone_ref(py),
+                )
+            };
+            let name = text(&name, py)?;
+            let pins = {
+                let held = pins.bind(py).borrow().snapshot(py);
+                let mut read = Vec::with_capacity(held.len());
+                for pin in held {
+                    let pin = pin.get();
+                    read.push((
+                        text(&pin.net, py)?,
+                        text(&pin.layer, py)?,
+                        pin.rect.get().rect,
+                        text(&pin.scope, py)?,
+                    ));
+                }
+                read
+            };
+            let external = cell.getattr(intern!(py, "external"))?;
+            if !external.is_none() {
+                let refused = || -> PyResult<PyErr> {
+                    Ok(PyTypeError::new_err(format!(
+                        "a Cell's external must be None or a tuple of bytes and a str, not {}",
+                        type_name(&external)?
+                    )))
+                };
+                let Ok(pair) = external.cast::<PyTuple>() else {
+                    return Err(refused()?);
+                };
+                if !pair.is_exact_instance_of::<PyTuple>() || pair.len() != 2 {
+                    return Err(refused()?);
+                }
+                let (gds, in_gds) = (pair.get_item(0)?, pair.get_item(1)?);
+                if !gds.is_exact_instance_of::<pyo3::types::PyBytes>()
+                    || !in_gds.is_exact_instance_of::<PyString>()
+                {
+                    return Err(refused()?);
+                }
+                return Ok(Encoded {
+                    name,
+                    body: Body::Elsewhere {
+                        gds: gds.cast::<pyo3::types::PyBytes>()?.as_bytes().to_vec(),
+                        in_gds: in_gds.cast::<PyString>()?.to_str()?.to_owned(),
+                        pins,
+                    },
+                });
+            }
+            let mut read_shapes = Vec::new();
+            let held = shapes.bind(py).borrow().snapshot(py);
+            for shape in held {
+                let shape = shape.get();
+                read_shapes.push((
+                    text(&shape.layer, py)?,
+                    text(&shape.net, py)?,
+                    shape.rect.get().rect,
+                    shape.source,
+                    shape.relaxed_strip,
+                    text(&shape.scope, py)?,
+                ));
+            }
+            let mut placements = Vec::new();
+            let held = instances.bind(py).borrow().snapshot(py);
+            for instance in held {
+                let (named, transform, placed) = {
+                    let instance = instance.bind(py).borrow();
+                    (
+                        instance.name.clone_ref(py),
+                        instance.transform.get().transform,
+                        PyInstance::uncleared(&instance.cell, py)?,
+                    )
+                };
+                let placed = placed
+                    .bind(py)
+                    .cast::<PyCellBase>()?
+                    .borrow()
+                    .name
+                    .clone_ref(py);
+                placements.push((text(&named, py)?, text(&placed, py)?, transform));
+            }
+            let records = cell.call_method0(intern!(py, "_records"))?;
+            let Ok(records) = records.cast::<pyo3::types::PyBytes>() else {
+                return Err(PyTypeError::new_err(format!(
+                    "a Cell's records must be bytes, not {}",
+                    type_name(&records)?
+                )));
+            };
+            Ok(Encoded {
+                name,
+                body: Body::Drawn {
+                    shapes: read_shapes,
+                    placements,
+                    pins,
+                    records: records.as_bytes().to_vec(),
+                },
+            })
+        }
+
+        /// A cell on a walk of bounding boxes (`PyCellBase::bounding`).
+        struct Bounding<'py> {
+            cell: Bound<'py, PyCellBase>,
+            name: Py<PyString>,
+            rects: Vec<geometry::Rect>,
+            placed: Vec<(Bound<'py, PyCellBase>, Py<PyTransform>)>,
+            next: usize,
+        }
+
+        /// A cell on a fingerprint's walk: its message, the cells that it
+        /// places, in their instances' names' order, and how many of them the
+        /// walk has met.
+        struct Frame<'py> {
+            cell: Bound<'py, PyCellBase>,
+            message: Vec<u8>,
+            children: Vec<Bound<'py, PyCellBase>>,
+            next: usize,
+        }
+
+        /// The cells that a walk of a hierarchy has read, by their objects'
+        /// addresses, held while the walk lasts, so that no other object
+        /// takes an address: each one's message's parts and fingerprint.
+        #[derive(Default)]
+        struct Walked<'py> {
+            held: Vec<Bound<'py, PyAny>>,
+            encoded: std::collections::HashMap<usize, std::rc::Rc<Encoded>>,
+            fingerprints: std::collections::HashMap<usize, String>,
+        }
+
+        impl<'py> Walked<'py> {
+            fn encoded(&mut self, cell: &Bound<'py, PyCellBase>) -> PyResult<std::rc::Rc<Encoded>> {
+                let at = cell.as_ptr() as usize;
+                if let Some(found) = self.encoded.get(&at) {
+                    return Ok(found.clone());
+                }
+                let found = std::rc::Rc::new(encoded(cell)?);
+                self.held.push(cell.clone().into_any());
+                self.encoded.insert(at, found.clone());
+                Ok(found)
+            }
+
+            /// The cell's message and the cells that it places, in their
+            /// instances' names' order (Python's sort of the names, stable,
+            /// which UTF-8's bytes' order is), as its fingerprint reads them.
+            fn frame(&mut self, cell: &Bound<'py, PyCellBase>) -> PyResult<Frame<'py>> {
+                let py = cell.py();
+                let message = self.encoded(cell)?.message(None);
+                let mut placed = Vec::new();
+                let held = cell.borrow().placed(py);
+                for instance in held {
+                    let (name, child) = {
+                        let instance = instance.bind(py).borrow();
+                        (
+                            instance.name.clone_ref(py),
+                            PyInstance::uncleared(&instance.cell, py)?,
+                        )
+                    };
+                    placed.push((text(&name, py)?, child.into_bound(py)));
+                }
+                placed.sort_by(|a, b| a.0.cmp(&b.0));
+                let children = placed
+                    .into_iter()
+                    .map(|(_, child)| Ok(child.cast_into::<PyCellBase>()?))
+                    .collect::<PyResult<Vec<_>>>()?;
+                Ok(Frame {
+                    cell: cell.clone(),
+                    message,
+                    children,
+                    next: 0,
+                })
+            }
+
+            /// cell.py's fingerprint of `top` (`cell_library::fingerprint`),
+            /// of its message and its placed cells' fingerprints, in its
+            /// instances' names' order, each found once a walk: a walk of a
+            /// stack of its own, so that a hierarchy of any depth is walked
+            /// within the Rust's stack, each cell read when the Python's
+            /// recursion read it; a cell met again on the walk's own path,
+            /// cells that place themselves, a RecursionError, as that
+            /// recursion raised.
+            fn fingerprint(&mut self, top: &Bound<'py, PyCellBase>) -> PyResult<String> {
+                let at = |cell: &Bound<'py, PyCellBase>| cell.as_ptr() as usize;
+                if let Some(found) = self.fingerprints.get(&at(top)) {
+                    return Ok(found.clone());
+                }
+                let mut active = std::collections::HashSet::from([at(top)]);
+                let mut stack = vec![self.frame(top)?];
+                while let Some(frame) = stack.last_mut() {
+                    if frame.next < frame.children.len() {
+                        let child = frame.children[frame.next].clone();
+                        frame.next += 1;
+                        if self.fingerprints.contains_key(&at(&child)) {
+                            continue;
+                        }
+                        if !active.insert(at(&child)) {
+                            return Err(pyo3::exceptions::PyRecursionError::new_err(
+                                "maximum recursion depth exceeded",
+                            ));
+                        }
+                        let child = self.frame(&child)?;
+                        stack.push(child);
+                        continue;
+                    }
+                    let Some(frame) = stack.pop() else { break };
+                    let children = frame
+                        .children
+                        .iter()
+                        .map(|child| self.fingerprints[&at(child)].as_str())
+                        .collect::<Vec<_>>();
+                    let found = cell_library::fingerprint(&frame.message, &children)
+                        .map_err(|_| PyValueError::new_err("a cell's message is malformed"))?;
+                    active.remove(&at(&frame.cell));
+                    self.fingerprints.insert(at(&frame.cell), found);
+                }
+                Ok(self.fingerprints[&at(top)].clone())
+            }
+
+            /// cell.py's `cells`: `top` and every cell below it, by name, in
+            /// the order that a walk of its instances meets them, a cell of
+            /// a name met again by its object or as a cell of the same
+            /// fingerprint, which is the same cell, and not walked again; of
+            /// another fingerprint, a CellError.
+            fn cells(
+                &mut self,
+                top: &Bound<'py, PyCellBase>,
+            ) -> PyResult<Vec<(Py<PyString>, Bound<'py, PyCellBase>)>> {
+                let py = top.py();
+                let mut found: Vec<(Py<PyString>, Bound<'py, PyCellBase>)> = Vec::new();
+                // The cells found by their names, the exact strs that they
+                // hold, as Python's dict keyed them, which a str of any
+                // text, a lone surrogate's too, keys: their places in
+                // `found`.
+                let by_name = PyDict::new(py);
+                let mut stack = vec![top.clone()];
+                while let Some(cell) = stack.pop() {
+                    let name = cell.borrow().name.clone_ref(py);
+                    if let Some(known) = by_name.get_item(&name)? {
+                        let known = found[known.extract::<usize>()?].1.clone();
+                        if !known.is(&cell)
+                            && self.fingerprint(&known)? != self.fingerprint(&cell)?
+                        {
+                            return Err(cell_error(
+                                py,
+                                intern!(py, "two different cells are named {}"),
+                                (name,),
+                            ));
+                        }
+                        continue;
+                    }
+                    by_name.set_item(&name, found.len())?;
+                    found.push((name, cell.clone()));
+                    let mut children = Vec::new();
+                    let held = cell.borrow().placed(py);
+                    for instance in held {
+                        let child = PyInstance::uncleared(&instance.bind(py).borrow().cell, py)?;
+                        children.push(child.into_bound(py).cast_into::<PyCellBase>()?);
+                    }
+                    // Depth first, in the instances' order.
+                    stack.extend(children.into_iter().rev());
+                }
+                Ok(found)
+            }
+        }
+
         impl PyCellBase {
             /// The cell's `CellError` where it is finished.
             pub(super) fn check_open(slf: &Bound<'_, Self>) -> PyResult<()> {
@@ -2449,29 +2861,57 @@ mod _core {
             /// The bounding box of the cell's shapes, pins and instances,
             /// each instance's as it places its cell's; a `CellError` where
             /// it has none, and a RecursionError where its cells place
-            /// themselves, as the Python's recursion raised.
-            pub(super) fn bounds(slf: &Bound<'_, Self>) -> PyResult<geometry::Rect> {
-                let py = slf.py();
-                // SAFETY: the interpreter's depth of calls, which a
-                // successful entry is left on every path below.
-                if unsafe { pyo3::ffi::Py_EnterRecursiveCall(c"".as_ptr()) } != 0 {
-                    return Err(PyErr::fetch(py));
+            /// themselves, as the Python's recursion raised: a walk of a
+            /// stack of its own, so that a hierarchy of any depth is walked
+            /// within the Rust's stack, each cell read in the Python's
+            /// order, the instances' in theirs.
+            pub(super) fn bounds(top: &Bound<'_, Self>) -> PyResult<geometry::Rect> {
+                let at = |cell: &Bound<'_, PyCellBase>| cell.as_ptr() as usize;
+                let mut found: std::collections::HashMap<usize, geometry::Rect> =
+                    std::collections::HashMap::new();
+                let mut active = std::collections::HashSet::from([at(top)]);
+                let mut stack = vec![Self::bounding(top)?];
+                while let Some(frame) = stack.last_mut() {
+                    if let Some((placed, transform)) = frame.placed.get(frame.next) {
+                        let placed = placed.clone();
+                        let transform = transform.get().transform;
+                        if let Some(bounds) = found.get(&at(&placed)) {
+                            let moved = transform.checked_rect(bounds).ok_or_else(past_64_bits)?;
+                            frame.rects.push(moved);
+                            frame.next += 1;
+                            continue;
+                        }
+                        if !active.insert(at(&placed)) {
+                            return Err(pyo3::exceptions::PyRecursionError::new_err(
+                                "maximum recursion depth exceeded",
+                            ));
+                        }
+                        let child = Self::bounding(&placed)?;
+                        stack.push(child);
+                        continue;
+                    }
+                    let Some(frame) = stack.pop() else { break };
+                    let py = frame.cell.py();
+                    let bounds = geometry::Rect::bounding(frame.rects)
+                        .ok_or_else(|| cell_error(py, intern!(py, "{} is empty"), (frame.name,)))?;
+                    active.remove(&at(&frame.cell));
+                    found.insert(at(&frame.cell), bounds);
                 }
-                let found = Self::bounded(slf);
-                // SAFETY: as entered above.
-                unsafe { pyo3::ffi::Py_LeaveRecursiveCall() };
-                found
+                Ok(found[&at(top)])
             }
 
-            fn bounded(slf: &Bound<'_, Self>) -> PyResult<geometry::Rect> {
-                let py = slf.py();
+            /// A cell on a walk of bounding boxes: its shapes' and pins'
+            /// rectangles, the cells that it places, each with its
+            /// instance's transform, and how many of them the walk has put.
+            fn bounding<'py>(cell: &Bound<'py, Self>) -> PyResult<Bounding<'py>> {
+                let py = cell.py();
                 let (name, shapes, pins, instances) = {
-                    let cell = slf.borrow();
+                    let base = cell.borrow();
                     (
-                        cell.name.clone_ref(py),
-                        cell.shapes.clone_ref(py),
-                        cell.pins.clone_ref(py),
-                        cell.instances.clone_ref(py),
+                        base.name.clone_ref(py),
+                        base.shapes.clone_ref(py),
+                        base.pins.clone_ref(py),
+                        base.instances.clone_ref(py),
                     )
                 };
                 let mut rects: Vec<geometry::Rect> = shapes
@@ -2488,12 +2928,25 @@ mod _core {
                         .iter()
                         .map(|pin| pin.get().rect.get().rect),
                 );
-                let placed = instances.bind(py).borrow().snapshot(py);
-                for instance in placed {
-                    rects.push(PyInstance::placed_bounds(instance.bind(py))?);
+                let held = instances.bind(py).borrow().snapshot(py);
+                let mut placed = Vec::with_capacity(held.len());
+                for instance in held {
+                    let (child, transform) = {
+                        let instance = instance.bind(py).borrow();
+                        (
+                            PyInstance::uncleared(&instance.cell, py)?,
+                            instance.transform.clone_ref(py),
+                        )
+                    };
+                    placed.push((child.into_bound(py).cast_into::<PyCellBase>()?, transform));
                 }
-                geometry::Rect::bounding(rects)
-                    .ok_or_else(|| cell_error(py, intern!(py, "{} is empty"), (name,)))
+                Ok(Bounding {
+                    cell: cell.clone(),
+                    name,
+                    rects,
+                    placed,
+                    next: 0,
+                })
             }
 
             /// The cell's name.
@@ -2787,6 +3240,123 @@ mod _core {
                 }
                 copied.borrow_mut().frozen = frozen;
                 Ok(copy)
+            }
+
+            /// The cell's message, cell.proto's `Cell`, as bytes, which
+            /// cell.py's `proto` parses: its drawing written here, its
+            /// records' bytes, its `_records`, appended (`cell_library`).
+            fn _proto_bytes<'py>(
+                slf: &Bound<'py, Self>,
+            ) -> PyResult<Bound<'py, pyo3::types::PyBytes>> {
+                let message = encoded(slf)?.message(None);
+                Ok(pyo3::types::PyBytes::new(slf.py(), &message))
+            }
+
+            /// A hash of the cell's contents and of the contents of every
+            /// cell below it, independent of the order its shapes were added
+            /// in: its shapes, placements, pins, dummies and turned devices,
+            /// which LVS's reference reads, and what a parent that places it
+            /// reads of it, the edges where it abuts and its fill's settings
+            /// (the layers that it leaves open, without the reasons, and
+            /// whether it is drawn top to bottom, which fill.py reads of
+            /// every placed cell), so that two cells of one name that differ
+            /// in those are different cells (`cells`), rather than one
+            /// standing for both (`cell_library::fingerprint`).
+            fn fingerprint(slf: &Bound<'_, Self>) -> PyResult<String> {
+                Walked::default().fingerprint(slf)
+            }
+
+            /// This cell and every cell below it, by name. Two different
+            /// cells of one name are an error: a GDS has one cell per name.
+            fn cells<'py>(slf: &Bound<'py, Self>) -> PyResult<CellsByName<'py>> {
+                let py = slf.py();
+                let found = PyDict::new(py);
+                for (name, cell) in Walked::default().cells(slf)? {
+                    found.set_item(name, cell)?;
+                }
+                Ok(CellsByName(found))
+            }
+
+            /// This cell and every cell below it, as cell.proto's `Library`,
+            /// as bytes, which cell.py's `library` parses: its cells
+            /// (`cells`), sorted by name, each shape's source merged over
+            /// every cell of its name that the library reaches (a source
+            /// outside the three a KeyError of it), its top cell's name and
+            /// `pdk`.
+            #[pyo3(signature = (pdk: "str"))]
+            fn _library_bytes<'py>(
+                slf: &Bound<'py, Self>,
+                pdk: &Bound<'py, PyAny>,
+            ) -> PyResult<Bound<'py, pyo3::types::PyBytes>> {
+                let py = slf.py();
+                if !pdk.is_exact_instance_of::<PyString>() {
+                    return Err(PyTypeError::new_err(format!(
+                        "pdk must be a str, not {}",
+                        type_name(pdk)?
+                    )));
+                }
+                let pdk = pdk.cast::<PyString>()?.to_str()?.to_owned();
+                let mut walked = Walked::default();
+                let found = walked.cells(slf)?;
+                let mut messages = Vec::with_capacity(found.len());
+                for (_, cell) in &found {
+                    messages.push(walked.encoded(cell)?);
+                }
+                // Every cell that the library reaches, once each, by its
+                // object, depth first, as the Python's walk first met them,
+                // its shapes' sources merged by name; a cell met again on the
+                // walk's own path, when the walk reaches it, in its
+                // placements' order, a RecursionError, as the Python's
+                // recursion raised, after what its earlier siblings raise.
+                let mut sources = cell_library::Sources::default();
+                let mut seen = std::collections::HashSet::new();
+                let mut stack: Vec<(Bound<'py, PyCellBase>, bool)> = vec![(slf.clone(), false)];
+                let mut open = std::collections::HashSet::new();
+                while let Some((cell, done)) = stack.pop() {
+                    let at = cell.as_ptr() as usize;
+                    if done {
+                        open.remove(&at);
+                        continue;
+                    }
+                    if open.contains(&at) {
+                        return Err(pyo3::exceptions::PyRecursionError::new_err(
+                            "maximum recursion depth exceeded",
+                        ));
+                    }
+                    if !seen.insert(at) {
+                        continue;
+                    }
+                    open.insert(at);
+                    let encoded = walked.encoded(&cell)?;
+                    sources.add(&encoded.name, &encoded.shapes(None)).map_err(
+                        |cell_library::UnknownSource(source)| PyKeyError::new_err(source),
+                    )?;
+                    stack.push((cell.clone(), true));
+                    let mut children = Vec::new();
+                    let held = cell.borrow().placed(py);
+                    for instance in held {
+                        let child = PyInstance::uncleared(&instance.bind(py).borrow().cell, py)?;
+                        children.push(child.into_bound(py).cast_into::<PyCellBase>()?);
+                    }
+                    stack.extend(children.into_iter().rev().map(|child| (child, false)));
+                }
+                // By name, the text that every message's name is, which
+                // sorts as Python's strs do.
+                let mut named: Vec<(String, std::rc::Rc<Encoded>)> = messages
+                    .into_iter()
+                    .map(|encoded| (encoded.name.clone(), encoded))
+                    .collect();
+                named.sort_by(|a, b| a.0.cmp(&b.0));
+                let cells: Vec<Vec<u8>> = named
+                    .iter()
+                    .map(|(_, encoded)| encoded.message(Some(&sources)))
+                    .collect();
+                let top = slf.borrow().name.clone_ref(py);
+                let top = text(&top, py)?;
+                Ok(pyo3::types::PyBytes::new(
+                    py,
+                    &cell_library::library(&cells, &top, &pdk),
+                ))
             }
 
             fn __traverse__(&self, visit: PyVisit<'_>) -> Result<(), PyTraverseError> {
