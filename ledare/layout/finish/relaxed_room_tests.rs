@@ -766,3 +766,43 @@ fn near_reads_the_squares_that_pythons_floor_division_gives() {
         .collect();
     assert_eq!(names, ["a", "e"]);
 }
+
+/// A reach past 64 bits, as a space and an addition's sum may be, reads
+/// every shape of the layers, as Python's loop over its squares would have,
+/// in the squares that hold shapes alone, where Python's read each of the
+/// reach's; a reach below 0 reads none of a rectangle's own square's
+/// neighbours. Distances past 64 bits compare exactly, as Python's ints do.
+#[test]
+fn a_reach_and_a_distance_past_64_bits_are_pythons_ints() {
+    let index = near(vec![
+        s("m1", -1_000_000, 0, -999_990, 10, "a"),
+        s("m1", 999_990, 0, 1_000_000, 10, "b"),
+        s("m2", 0, 0, 10, 10, "c"),
+    ]);
+    let past = i128::from(i64::MAX) + 1000;
+    assert_eq!(index.indices(&["m1"], &r(0, 0, 1, 1), past), vec![0, 1]);
+    assert_eq!(
+        index.indices(&["m1"], &r(0, 0, 1, 1), i128::MAX),
+        vec![0, 1]
+    );
+    assert_eq!(
+        index.indices(&["m2"], &r(4000, 0, 4001, 1), -1),
+        Vec::<usize>::new()
+    );
+    assert!(
+        Near::new()
+            .indices(&["m1"], &r(0, 0, 1, 1), past)
+            .is_empty()
+    );
+    let most = u128::from(u64::MAX);
+    assert!(!nearer(most, 0, i128::from(u64::MAX)));
+    assert!(nearer(most - 1, 0, i128::from(u64::MAX)));
+    assert!(!nearer(most, most, i128::from(u64::MAX) * 1414 / 1000));
+    assert!(nearer(most, most, i128::from(u64::MAX) * 1415 / 1000));
+    assert!(closer(
+        &r(0, 0, 1, 1),
+        &r(i64::MAX - 1, 0, i64::MAX, 1),
+        past
+    ));
+    assert_eq!(squared(most, most), (1, u128::MAX - (1 << 66) + 3));
+}

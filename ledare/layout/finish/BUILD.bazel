@@ -296,6 +296,54 @@ rust_test(
     ],
 )
 
+# relaxed_rules.py's width pass, G13's wider lines and why each line not
+# widened by the whole figure isn't, and G13's check of the finished cell
+# apart from it (`room_findings`), in the room (`relaxed_room`); the passes
+# call it through `_core`.
+rust_library(
+    name = "relaxed_widths_rust",
+    srcs = [
+        "relaxed_widths.rs",
+        "relaxed_widths_tests.rs",
+    ],
+    crate_name = "relaxed_widths",
+    # Overflow checks, as Python's ints don't wrap: a length past 64 bits
+    # panics rather than wraps.
+    rustc_flags = ["-Coverflow-checks=on"],
+    deps = [
+        ":relaxed_room_rust",
+        "//ledare/layout:geometry_rust",
+        "//ledare/layout:joined_rust",
+        "//ledare/layout:statements_rust",
+        "//ledare/layout:tech_rust",
+    ],
+)
+
+# The width pass's answers on gf180mcuD's and sky130A's rules, each the old
+# Python's on the same cells; relaxed_rules_test.py tests the pass through
+# `_core`.
+rust_test(
+    name = "relaxed_widths_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":relaxed_widths_rust",
+    data = [
+        "//ledare/pdk:gf180mcuD_descriptor_binpb",
+        "//ledare/pdk:sky130A_descriptor_binpb",
+    ],
+    env = {
+        "GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
+        "SKY130A": "$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
+    },
+    deps = [
+        "//ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
 # Every dependency of finish/'s crates, each a crate of this package
 # (`existing_rules`, so that a crate added is queried too), which
 # `dependencies_test` holds to the proposal's order. `existing_rules` sees

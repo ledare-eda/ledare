@@ -335,51 +335,6 @@ class WideningTest(unittest.TestCase):
         self.assertEqual(tuple(cell.shapes), before)
 
 
-class PartnerTest(unittest.TestCase):
-    """A matched member's private line pairs with the one nearest matched
-    line beside it, unless two are as near; three or more, each beside
-    the next, are a group."""
-
-    def test_the_nearest_matched_line_beside(self) -> None:
-        line = _line("a", 0)
-        near, far = _line("b", 600), _line("c", -800)
-        self.assertEqual(
-            relaxed_rules._parallel_partner(line, [far, near], {"b", "c"}, GF),
-            (near, "x", 440),
-        )
-
-    def test_none_where_two_are_as_near_or_none_is_matched(self) -> None:
-        line = _line("a", 0)
-        left, right = _line("b", -600), _line("c", 600)
-        self.assertIsNone(
-            relaxed_rules._parallel_partner(line, [left, right], {"b", "c"}, GF)
-        )
-        self.assertIsNone(relaxed_rules._parallel_partner(line, [right], {"b"}, GF))
-
-    def test_lines_too_far_apart_or_unalike_are_no_partners(self) -> None:
-        line = _line("a", 0)
-        for other in (
-            _line("b", 280 + 3 * 280 + 5),
-            Shape("m3", Rect(600, -2000, 880, 0), "b"),
-            Shape("m2", Rect(600, -2000, 880, 2000), "b"),
-        ):
-            with self.subTest(other=other):
-                self.assertIsNone(
-                    relaxed_rules._parallel_partner(line, [other], {"b"}, GF)
-                )
-
-    def test_a_group_reaches_beside_and_through_mirror_images(self) -> None:
-        a, b, c = _line("a", -1080), _line("b", -140), _line("c", 800)
-        far = _line("d", 2500)
-        for order in itertools.permutations((a, b, c, far)):
-            self.assertEqual(
-                relaxed_rules._matched_group(
-                    b, order, {"a", "b", "c", "d"}, {"a": "c", "c": "a"}, BOX, GF
-                ),
-                (a, b, c),
-            )
-
-
 class RoomTest(unittest.TestCase):
     """What keeps G13's whole figure from a line: a's m3, 0 to 280 nm, has
     room unless the shapes beside it, on both sides, stop each way to
@@ -2559,6 +2514,25 @@ class Indexed:
         return 7
 
 
+class Falsey:
+    """A value that is false, whose truth a refusal must not ask: it
+    counts its calls."""
+
+    def __init__(self) -> None:
+        self.calls = 0
+
+    def __bool__(self) -> bool:
+        self.calls += 1
+        return False
+
+
+class Untrue:
+    """A value whose truth raises, which a refusal must not ask."""
+
+    def __bool__(self) -> bool:
+        raise RuntimeError("asked for its truth")
+
+
 class ExactTypesTest(unittest.TestCase):
     """The room takes exactly what `Room` states, and `drawn_space` and
     `_Near` exactly what they state, each refused otherwise with a
@@ -2713,6 +2687,120 @@ class ExactTypesTest(unittest.TestCase):
                 with self.assertRaises(error) as raised:
                     call()
                 self.assertIn(words, str(raised.exception))
+
+    def test_the_width_pass_takes_exactly_what_it_states(self) -> None:
+        """`widen_lines`, `least_width_lines`, `full_width_room` and
+        `room_findings` refuse a value of another type, naming its type,
+        calling nothing of it (the crate `relaxed_widths`)."""
+        box = Rect(0, 0, 1000, 1000)
+        odd: Any = Unprintable()
+        cell = _cell([("a", Rect(-140, -2000, 140, 2000))])
+        line = Shape("m3", Rect(-140, -2000, 140, 2000), "a")
+        room = Room(GF, box)
+
+        def widen(**options: Any) -> object:
+            return relaxed_rules.widen_lines(_cell([]), GF, [], **options)
+
+        refused: list[tuple[str, Callable[[], object]]] = [
+            (
+                "cell must be a Cell, not Unprintable",
+                lambda: relaxed_rules.widen_lines(odd, GF, []),
+            ),
+            (
+                "tech must be a Tech, not Unprintable",
+                lambda: relaxed_rules.widen_lines(cell, odd, []),
+            ),
+            (
+                "obstacles must be Shapes, not Unprintable",
+                lambda: relaxed_rules.widen_lines(cell, GF, [odd]),
+            ),
+            (
+                "net_images must be a dict of str to str, not Unprintable",
+                lambda: widen(net_images=odd),
+            ),
+            (
+                "a net's image must be a str, not Unprintable",
+                lambda: widen(net_images={"a": odd}),
+            ),
+            (
+                "matched_nets must be a frozenset, a set, a list or a tuple of strs, not Unprintable",
+                lambda: widen(matched_nets=odd),
+            ),
+            (
+                "a matched net must be a str, not Unprintable",
+                lambda: widen(matched_nets={odd}),
+            ),
+            (
+                "least_widths must be LeastWidthss, not Unprintable",
+                lambda: widen(least_widths=[odd]),
+            ),
+            (
+                "a statement's layers must be a tuple of strs, not Unprintable",
+                lambda: widen(least_widths=[LeastWidths(("a",), odd, "why")]),
+            ),
+            (
+                "tech must be a Tech, not Unprintable",
+                lambda: relaxed_rules.least_width_lines(odd, []),
+            ),
+            (
+                "shapes must be Shapes, not Unprintable",
+                lambda: relaxed_rules.least_width_lines(GF, [odd]),
+            ),
+            (
+                "line must be Shapes, not Unprintable",
+                lambda: relaxed_rules.full_width_room(GF, odd, [], room),
+            ),
+            (
+                "obstacles must be Shapes, not Unprintable",
+                lambda: relaxed_rules.full_width_room(GF, line, [odd], room),
+            ),
+            (
+                "widenings must be Widenings, not Unprintable",
+                lambda: relaxed_rules.room_findings(GF, [line], [odd], [], [], room),
+            ),
+            (
+                "outcomes must be WidthOutcomes, not Unprintable",
+                lambda: relaxed_rules.room_findings(GF, [line], [], [odd], [], room),
+            ),
+            (
+                "finished must be Shapes, not Unprintable",
+                lambda: relaxed_rules.room_findings(GF, [line], [], [], [odd], room),
+            ),
+            (
+                "lines must be Shapes, not Unprintable",
+                lambda: relaxed_rules.room_findings(GF, [odd], [], [], [], room),
+            ),
+        ]
+        for words, call in refused:
+            with self.subTest(words=words):
+                with self.assertRaises(TypeError) as raised:
+                    call()
+                self.assertIn(words, str(raised.exception))
+
+    def test_no_truth_is_asked_of_a_value_before_its_type_is_read(self) -> None:
+        """`widen_lines` defaults `net_images`, `allowed` and `separations`
+        only where they are None: a false value of another type, or one
+        whose truth raises, is refused by its type, its truth never asked
+        (!1199's review)."""
+
+        def widen(**options: Any) -> object:
+            return relaxed_rules.widen_lines(_cell([]), GF, [], **options)
+
+        for name, words in (
+            ("net_images", "net_images must be a dict of str to str, not"),
+            ("allowed", "allowed must be a dict of str to Shapes, not"),
+            (
+                "separations",
+                "separations must be a dict of tuples of strs to ints, not",
+            ),
+        ):
+            falsey = Falsey()
+            for value, kind in ((falsey, "Falsey"), (Untrue(), "Untrue")):
+                with self.subTest(name=name, kind=kind):
+                    with self.assertRaises(TypeError) as raised:
+                        widen(**{name: value})
+                    self.assertEqual(str(raised.exception), f"{words} {kind}")
+            self.assertEqual(falsey.calls, 0)
 
     def test_a_refusal_names_a_type_by_its_own_name(self) -> None:
         """The type's own name, which its metaclass doesn't answer for."""

@@ -558,7 +558,8 @@ These depend on no other step, start at once, and run beside Part A.
    in Python call through `_core`; then the width pass, and the end caps with
    the spaces' findings, in either order; then the same-net fill and the end
    pads' and enclosures' candidates; then the end pads' rounds, their finishing
-   and the enclosures' findings. Done: the room, the crate `relaxed_room`.
+   and the enclosures' findings. Done: the room, the crate `relaxed_room`; the
+   width pass, the crate `relaxed_widths`.
 
 5. **`Layout`'s own state,** in `draw/`: the statements stated, the rows placed,
    the transaction and the snapshot, `apply`, and `finish`'s order of checks, as

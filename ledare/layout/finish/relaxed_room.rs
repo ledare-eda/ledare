@@ -167,14 +167,29 @@ pub struct Near {
     shapes: Vec<Kept>,
     layers: HashMap<String, usize>,
     bins: HashMap<(usize, i64, i64), Vec<usize>>,
+    /// The least and the most squares that a shape overlaps, along x and
+    /// along y, beyond which no query need look.
+    extent: Option<(i64, i64, i64, i64)>,
 }
 
 /// The square of the grid that `value` falls in, rounded down, as Python's
 /// `//` rounds.
-fn square(value: i128) -> i64 {
-    // Within 64 bits: a coordinate's square, by a side of 2000, is far
-    // within them, and a reach past them is no layout's.
-    value.div_euclid(i128::from(BIN)) as i64
+fn square(value: i128) -> i128 {
+    value.div_euclid(i128::from(BIN))
+}
+
+/// The squares from `low`'s to `high`'s that some shape overlaps, of
+/// those from `least` to `most`: a reach of any size reads no more of them
+/// than hold shapes, where Python's loop read every square of its reach.
+fn squares(low: i128, high: i128, least: i64, most: i64) -> std::ops::Range<i64> {
+    let low = square(low).max(i128::from(least));
+    let high = square(high).min(i128::from(most));
+    if low > high {
+        return 0..0;
+    }
+    // Both within `least` and `most`, squares of 64-bit coordinates, so
+    // far within 64 bits.
+    (low as i64)..(high as i64 + 1)
 }
 
 impl Near {
@@ -192,25 +207,44 @@ impl Near {
         let count = self.layers.len();
         let layer = *self.layers.entry(shape.layer.clone()).or_insert(count);
         let r = shape.rect;
-        for i in square(i128::from(r.x0))..=square(i128::from(r.x1)) {
-            for j in square(i128::from(r.y0))..=square(i128::from(r.y1)) {
+        // A coordinate's square, by a side of 2000, is within 64 bits.
+        let (x0, x1) = (
+            square(i128::from(r.x0)) as i64,
+            square(i128::from(r.x1)) as i64,
+        );
+        let (y0, y1) = (
+            square(i128::from(r.y0)) as i64,
+            square(i128::from(r.y1)) as i64,
+        );
+        for i in x0..=x1 {
+            for j in y0..=y1 {
                 self.bins.entry((layer, i, j)).or_default().push(index);
             }
         }
+        self.extent = Some(match self.extent {
+            None => (x0, x1, y0, y1),
+            Some((a, b, c, d)) => (a.min(x0), b.max(x1), c.min(y0), d.max(y1)),
+        });
         self.shapes.push(shape);
     }
 
     /// The indices of the shapes on `layers` that may stand within `reach`
-    /// of `rect`, in the order of adding.
-    pub fn indices(&self, layers: &[&str], rect: &Rect, reach: i64) -> Vec<usize> {
+    /// of `rect`, in the order of adding: a reach of 64 bits, or of the sum
+    /// of two such, as a clearance may be.
+    pub fn indices(&self, layers: &[&str], rect: &Rect, reach: impl Into<i128>) -> Vec<usize> {
         let mut found: Vec<usize> = Vec::new();
-        let reach = i128::from(reach);
+        let Some((least_x, most_x, least_y, most_y)) = self.extent else {
+            return found;
+        };
+        let reach: i128 = reach.into();
+        let low = |edge: i64| i128::from(edge).saturating_sub(reach);
+        let high = |edge: i64| i128::from(edge).saturating_add(reach);
         for layer in layers {
             let Some(&layer) = self.layers.get(*layer) else {
                 continue;
             };
-            for i in square(i128::from(rect.x0) - reach)..=square(i128::from(rect.x1) + reach) {
-                for j in square(i128::from(rect.y0) - reach)..=square(i128::from(rect.y1) + reach) {
+            for i in squares(low(rect.x0), high(rect.x1), least_x, most_x) {
+                for j in squares(low(rect.y0), high(rect.y1), least_y, most_y) {
                     if let Some(indices) = self.bins.get(&(layer, i, j)) {
                         found.extend(indices);
                     }
@@ -223,7 +257,7 @@ impl Near {
     }
 
     /// The shapes on `layers` that may stand within `reach` of `rect`.
-    pub fn near(&self, layers: &[&str], rect: &Rect, reach: i64) -> Vec<&Kept> {
+    pub fn near(&self, layers: &[&str], rect: &Rect, reach: impl Into<i128>) -> Vec<&Kept> {
         self.indices(layers, rect, reach)
             .into_iter()
             .map(|i| &self.shapes[i])
@@ -244,31 +278,48 @@ fn offsets(a: &Rect, b: &Rect) -> (u128, u128) {
     )
 }
 
+/// `x` times `y`, exactly, as its high and its low 128 bits.
+fn wide_product(x: u128, y: u128) -> (u128, u128) {
+    const LOW: u128 = u64::MAX as u128;
+    let (x1, x0) = (x >> 64, x & LOW);
+    let (y1, y0) = (y >> 64, y & LOW);
+    let (p00, p01, p10, p11) = (x0 * y0, x0 * y1, x1 * y0, x1 * y1);
+    // Each part under 2^64, their sum under 2^66.
+    let middle = (p00 >> 64) + (p01 & LOW) + (p10 & LOW);
+    (
+        p11 + (p01 >> 64) + (p10 >> 64) + (middle >> 64),
+        (p00 & LOW) | (middle << 64),
+    )
+}
+
+/// The square of the distance (`dx`, `dy`), exactly, as its high and its
+/// low 128 bits.
+pub fn squared(dx: u128, dy: u128) -> (u128, u128) {
+    let (xh, xl) = wide_product(dx, dx);
+    let (yh, yl) = wide_product(dy, dy);
+    let (low, carry) = xl.overflowing_add(yl);
+    (xh + yh + u128::from(carry), low)
+}
+
 /// Whether the square of the distance (`dx`, `dy`) is less than that of
-/// `distance`, exactly, as Python's ints compare them.
-fn nearer(dx: u128, dy: u128, distance: i64) -> bool {
-    let limit = u128::from(distance.unsigned_abs()).pow(2);
-    match dx
-        .checked_mul(dx)
-        .and_then(|x| dy.checked_mul(dy).and_then(|y| x.checked_add(y)))
-    {
-        Some(square) => square < limit,
-        // Past 128 bits, past any square of 64 bits.
-        None => false,
-    }
+/// `distance`, exactly, as Python's ints compare them, for a distance of
+/// any size, as a clearance past 64 bits may be.
+pub fn nearer(dx: u128, dy: u128, distance: i128) -> bool {
+    let d = distance.unsigned_abs();
+    squared(dx, dy) < wide_product(d, d)
 }
 
 /// Whether `a` and `b` stand nearer than `distance`, measured from edge to
 /// edge and from corner to corner (Euclidean), as DRC measures a space
 /// (relaxed_rules.py's `_closer`).
-fn closer(a: &Rect, b: &Rect, distance: i64) -> bool {
+pub fn closer(a: &Rect, b: &Rect, distance: impl Into<i128>) -> bool {
     let (dx, dy) = offsets(a, b);
-    nearer(dx, dy, distance)
+    nearer(dx, dy, distance.into())
 }
 
 /// How far apart `a` and `b` stand along x or along y, whichever is more,
 /// as a spacing statement's check measures it (`_apart`).
-fn apart(a: &Rect, b: &Rect) -> u128 {
+pub fn apart(a: &Rect, b: &Rect) -> u128 {
     let (dx, dy) = offsets(a, b);
     dx.max(dy)
 }
@@ -302,7 +353,7 @@ fn narrow_corner(a: &Rect, b: &Rect) -> bool {
 }
 
 /// The rectangle `(x0, y0, x1, y1)`, as Python's `Rect` makes it.
-fn rect(x0: i128, y0: i128, x1: i128, y1: i128) -> Result<Rect, Failure> {
+pub fn rect(x0: i128, y0: i128, x1: i128, y1: i128) -> Result<Rect, Failure> {
     let edge = |value: i128| i64::try_from(value).map_err(|_| Failure::Past64Bits);
     Ok(Rect::checked(edge(x0)?, edge(y0)?, edge(x1)?, edge(y1)?)?)
 }
@@ -319,8 +370,9 @@ fn argument(value: i128) -> Result<i64, Failure> {
 }
 
 /// How far from an addition on `layer` a shape can stop it
-/// (relaxed_rules.py's `_reach`).
-pub fn reach(tech: &Tech, room: &Room, layer: &str, clearance: i64) -> Result<i64, Failure> {
+/// (relaxed_rules.py's `_reach`), of a `clearance` that may pass 64 bits,
+/// as a space and an addition's sum may, Python's ints holding it whole.
+pub fn reach(tech: &Tech, room: &Room, layer: &str, clearance: i128) -> Result<i128, Failure> {
     let space = tech.space(layer, None)?;
     let relaxed = tech.relaxed_space(layer, None, room.least)?.unwrap_or(0);
     let wide = tech.layer(layer)?.wide_space_nm;
@@ -337,11 +389,11 @@ pub fn reach(tech: &Tech, room: &Room, layer: &str, clearance: i64) -> Result<i6
         .max()
         .unwrap_or(0);
     Ok(clearance
-        .max(space)
-        .max(relaxed)
-        .max(wide)
-        .max(separation)
-        .max(base))
+        .max(space.into())
+        .max(relaxed.into())
+        .max(wide.into())
+        .max(separation.into())
+        .max(base.into()))
 }
 
 /// The space at which the layout draws nets `a`'s and `b`'s metal apart on
@@ -441,14 +493,15 @@ fn crowded(tech: &Tech, room: &Room, shape: Metal<'_>) -> Result<bool, Failure> 
 /// strips stand within a MIM capacitor's space of its bottom plate as its
 /// decks grow it, that (`PLATE_SPACE`), last, so that what else stops them
 /// keeps its words. A same-net shape that the addition would leave a notch
-/// or a narrow corner beside stops it unless `same_net` is false.
+/// or a narrow corner beside stops it unless `same_net` is false. The
+/// `clearance` may pass 64 bits, as a space and an addition's sum may.
 pub fn blocker(
     tech: &Tech,
     room: &Room,
     line: Metal<'_>,
     strips: &[Rect],
     near: &Near,
-    clearance: i64,
+    clearance: i128,
     same_net: bool,
 ) -> Result<String, Failure> {
     if strips.is_empty() {
@@ -492,7 +545,10 @@ pub fn blocker(
         return Ok(format!("{net}'s pin"));
     }
     let (width, height) = enlarged.spans();
-    let required = clearance.max(tech.wide_space(line.layer, argument(width.min(height))?)?);
+    let required = clearance.max(
+        tech.wide_space(line.layer, argument(width.min(height))?)?
+            .into(),
+    );
     let mut layers = vec![line.layer];
     layers.extend(cut_layers(tech, line.layer));
     let distance = reach(tech, room, line.layer, clearance)?;
@@ -534,7 +590,7 @@ fn stops(
     line: Metal<'_>,
     strips: &[Rect],
     enlarged: &Rect,
-    required: i64,
+    required: i128,
     other: Metal<'_>,
     same_net: bool,
 ) -> Result<Option<(u8, String)>, Failure> {
@@ -570,10 +626,10 @@ fn stops(
     let (width, height) = other.rect.spans();
     let wide = tech.wide_space(other.layer, argument(width.min(height))?)?;
     let needed = required
-        .max(drawn)
-        .max(wide)
-        .max(room.base(line.layer, &line.rect))
-        .max(room.base(other.layer, &other.rect));
+        .max(drawn.into())
+        .max(wide.into())
+        .max(room.base(line.layer, &line.rect).into())
+        .max(room.base(other.layer, &other.rect).into());
     if closer(enlarged, &other.rect, needed) {
         return Ok(Some((0, format!("{}'s {}", other.net, other.layer))));
     }
@@ -785,7 +841,7 @@ fn plate_pairs(
                     continue;
                 }
                 let (dx, dy) = offsets(&piece, region);
-                if (dx, dy) == (0, 0) || !nearer(dx, dy, space) {
+                if (dx, dy) == (0, 0) || !nearer(dx, dy, space.into()) {
                     continue;
                 }
                 if !gap_filled(&piece, region, &metal, grid)? && visit(involved) {
