@@ -6,6 +6,8 @@
 use buffa::Message;
 use pdk_rust_proto::ledare::Pdk;
 
+use relaxed_room::Bases;
+
 use super::*;
 
 fn gf() -> Tech {
@@ -154,7 +156,7 @@ fn room(bbox: Rect) -> Room {
         allowed: vec![],
         separations: vec![],
         keep_off: vec![],
-        capacitor_bases: vec![],
+        capacitor_bases: Bases::default(),
         least_spaces: vec![],
         deck_plates: vec![],
         plate_metal: vec![],
@@ -166,6 +168,7 @@ fn kept(layer: &str, rect: Rect, net: &str) -> Kept {
         layer: layer.into(),
         rect,
         net: net.into(),
+        relaxed_strip: false,
     }
 }
 
@@ -278,7 +281,7 @@ fn the_pass_widens_each_scene_as_the_old_python_did() {
         ],
         r(-5000, -5000, 12000, 10000),
     );
-    plate.room.capacitor_bases = vec![(("m4".into(), r(-600, -600, 5600, 5600)), 1200)];
+    plate.room.capacitor_bases = Bases::new(vec![(("m4".into(), r(-600, -600, 5600, 5600)), 1200)]);
     plate.room.deck_plates = vec![relaxed_room::Plate {
         layer: "m4".into(),
         space: 1200,

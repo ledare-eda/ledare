@@ -46,7 +46,19 @@ list or a tuple of strs, `least_widths` `LeastWidths`, `widenings`
 among the shapes given, which this maps to its own, and adds the strips
 that the pass finds to the cell. Of shapes that `_shape_key` ties, a drawn
 one comes before a relaxed strip; the width pass's candidates are drawn
-lines alone, so none of them tie. The small helpers that the passes share
+lines alone, so none of them tie. The pads' rounds read the crate
+`relaxed_fill` (finish/relaxed_fill.rs): the landings at a cut
+(`end_pad_candidates_at_cut`, `enclosure_candidates_at_cut`, `draws_end`,
+and `Landings`, which they read as data), what stops a pad (`_pad_blocker`,
+`_poly_blocked`, `_on_pin`), the same-net notches (`_notched`,
+`_same_near`) and their fill (`_notch_fill`), which take exactly `tech` a
+`Tech`, a cut, a pad and the shapes `Shape`s, `metal` a list or a tuple of
+`Rect`s, `near` a `_Near`, `joined` a `_Joined`, and `Landings`' `reading`
+"end_pads" or "enclosures", `drawn` a dict of tuples of two strs to lists
+or tuples of tuples of a str and a `Rect`, and `directed` a bool; a shape
+of `near` comes back by its place there, which this maps to its own, and a
+fill is a relaxed strip, which a drawn shape that `_shape_key` ties comes
+before. The small helpers that the passes share
 with the crates (`_offsets`, `_closer`, `_narrow_corner`, `_strip`,
 `_mirror`, ...) stay here with them until the last pass moves.
 """
@@ -68,7 +80,7 @@ from dataclasses import dataclass, field
 
 from ledare.layout import _core, connectivity
 from ledare.layout.cell import Cell, G13Line, Pin, Shape
-from ledare.layout.geometry import Rect, covered
+from ledare.layout.geometry import Rect
 from ledare.layout.rows.declarations import Edge
 from ledare.layout.spacing import DeckPlate, deck_plates
 from ledare.layout.tech import Tech
@@ -226,7 +238,11 @@ class Room:
     bottom plates as their decks grow them (`deck_plates`,
     `spacing.deck_plates`), whose space every addition of their layer
     keeps, of whatever net (`_near_plate`), with the metal drawn on and
-    near them (`plate_metal`)."""
+    near them (`plate_metal`). A room reads all of it once, when it is
+    made, the tech's `least_rows` among it, which the drawn spaces read: a
+    change to them after reaches no room made before it, so make a new
+    room after one, as `Layout._relax` makes its rooms after every change
+    of the layout's options."""
 
     tech: Tech
     box: Rect
@@ -268,7 +284,7 @@ def drawn_space(room: Room, layer: str, a: str, b: str) -> int:
     nets, but the least where a `least_spaces` statement covers the pair,
     on a PDK without the figure, or for one net (the crate
     `relaxed_room`'s `drawn_space`)."""
-    return _core.relaxed_drawn_space(room._reading, layer, a, b)
+    return _core.relaxed_drawn_space(_reading(room), layer, a, b)
 
 
 def capacitor_spacing(
@@ -327,11 +343,6 @@ def _closer(a: Rect, b: Rect, distance: int) -> bool:
     return dx * dx + dy * dy < distance * distance
 
 
-def _apart_at_all(a: Rect, b: Rect) -> bool:
-    """Whether `a` and `b` stand apart, neither overlapping nor touching."""
-    return _offsets(a, b) != (0, 0)
-
-
 def least_width_lines(tech: Tech, shapes: Iterable[Shape]) -> list[Shape]:
     """The metal lines among `shapes` at exactly their layer's least
     width, longer than wide, that G13 reads, in a canonical order: none
@@ -386,7 +397,7 @@ def _in_order(shapes: Iterable[Shape]) -> list[Shape]:
 def _reach(room: Room, layer: str, clearance: int) -> int:
     """How far from an addition on `layer` a shape can stop it (the crate
     `relaxed_room`'s `reach`)."""
-    return _core.relaxed_reach(room._reading, layer, clearance)
+    return _core.relaxed_reach(_reading(room), layer, clearance)
 
 
 def grown_plates(
@@ -424,7 +435,7 @@ def _near_plate(room: Room, layer: str, rects: Iterable[Rect], near: _Near) -> b
     out of the plate keeps the capacitor's space from it, corner to
     corner, but where it touches the plate or its gap to it is all metal
     (the crate `relaxed_room`'s `near_plate`)."""
-    return _core.relaxed_near_plate(room._reading, layer, tuple(rects), near)
+    return _core.relaxed_near_plate(_reading(room), layer, tuple(rects), near)
 
 
 def _plate_breaks(room: Room, added: Sequence[Shape]) -> set[int]:
@@ -443,7 +454,7 @@ def _plate_breaks(room: Room, added: Sequence[Shape]) -> set[int]:
     leave that metal out of it, near it, and a region reached through two
     additions owes one of them: the caller reads again until none breaks
     it (the crate `relaxed_room`'s `plate_breaks`)."""
-    return set(_core.relaxed_plate_breaks(room._reading, list(added)))
+    return set(_core.relaxed_plate_breaks(_reading(room), list(added)))
 
 
 def _blocker(
@@ -469,7 +480,7 @@ def _blocker(
     drawing nor a mirror of the cell changes what this names (the crate
     `relaxed_room`'s `blocker`)."""
     return _core.relaxed_blocker(
-        room._reading, line, tuple(strips), near, clearance, same_net
+        _reading(room), line, tuple(strips), near, clearance, same_net
     )
 
 
@@ -605,7 +616,7 @@ def widen_lines(
         *grown_plates(tech, obstacles),
     )
     widened, found = _core.relaxed_widen(
-        room._reading,
+        _reading(room),
         originals,
         obstacles,
         {} if net_images is None else net_images,
@@ -638,7 +649,7 @@ def full_width_room(
         if isinstance(obstacles, _Near)
         else _Near(_in_order(_shapes(obstacles, "obstacles")))
     )
-    return _core.relaxed_full_width_room(tech._core, room._reading, line, near)
+    return _core.relaxed_full_width_room(tech._core, _reading(room), line, near)
 
 
 def room_findings(
@@ -675,7 +686,7 @@ def room_findings(
     near = _Near(_in_order(_shapes(finished, "finished")))
     result: list[G13Line] = []
     for number, target, drawn, kind, why in _core.relaxed_room_findings(
-        tech._core, room._reading, lines, widened, answers, near, least_widths
+        tech._core, _reading(room), lines, widened, answers, near, least_widths
     ):
         line = lines[number]
         if kind == 1:
@@ -704,6 +715,24 @@ def _tech(tech: Tech) -> None:
         raise TypeError(f"tech must be a Tech, not {_type_name(tech)}")
 
 
+def _listed(shapes: Iterable[Shape]) -> Sequence[Shape]:
+    """`shapes` as given where it is a list or a tuple, which a binding
+    reads as it is, else as a list: a cell's finishing reads its shapes at
+    each of its cuts."""
+    if type(shapes) is list or type(shapes) is tuple:
+        return shapes
+    return list(shapes)
+
+
+def _reading(room: Room) -> _core.RelaxedRoom:
+    """`room`'s reading in the crate `relaxed_room`, or a TypeError that
+    names its type for a `room` that isn't a `Room`, before anything reads
+    it."""
+    if type(room) is not Room:
+        raise TypeError(f"room must be a Room, not {_type_name(room)}")
+    return room._reading
+
+
 def _shapes(shapes: Iterable[Shape], what: str) -> list[Shape]:
     """`shapes` as a list, each exactly a `Shape`, else a TypeError that
     names its type, before anything reads them."""
@@ -724,17 +753,15 @@ def end_pad_candidates_at_cut(
     end enclosure on each side, and about the cut. The reading is the crate
     `end_pads`' (`Tech.end_pad_candidates`), which the routing lowering's
     rooms of the end pads read too (decisions/routing.md, "The
-    lowering keeps the room of the end pad ...")."""
-    result: list[tuple[Shape, Shape]] = []
-    for layer in tech.end_pad_layers(cut.layer):
-        connected = [
-            shape.rect
-            for shape in shapes
-            if shape.layer == layer and shape.net == cut.net
-        ]
-        for line, pad in tech.end_pad_candidates(cut.layer, cut.rect, layer, connected):
-            result.append((Shape(layer, line, cut.net), Shape(layer, pad, cut.net)))
-    return result
+    lowering keeps the room of the end pad ..."), through the crate
+    `relaxed_fill`."""
+    _tech(tech)
+    return [
+        (Shape(layer, line, cut.net), Shape(layer, pad, cut.net))
+        for layer, line, pad in _core.relaxed_end_pad_candidates(
+            tech._core, cut, _listed(shapes)
+        )
+    ]
 
 
 def draws_end(metal: Rect, line: Rect, cut: Rect) -> bool:
@@ -743,88 +770,68 @@ def draws_end(metal: Rect, line: Rect, cut: Rect) -> bool:
     (`end_pad_candidates_at_cut`): it stands at the line's far station,
     past the cut along the line, across the line's span there (end_pads.rs'
     `span_at`). The drawing that drew such metal draws the end; one whose
-    metal only meets the cut, a via's landing or a pad, doesn't."""
-    if line.height > line.width:
-        station = line.y0 if line.y0 < cut.y0 else line.y1
-        return metal.y0 <= station < metal.y1 and (
-            metal.x0 < line.x1 and line.x0 < metal.x1
-        )
-    station = line.x0 if line.x0 < cut.x0 else line.x1
-    return metal.x0 <= station < metal.x1 and (
-        metal.y0 < line.y1 and line.y0 < metal.y1
-    )
+    metal only meets the cut, a via's landing or a pad, doesn't (the crate
+    `relaxed_fill`)."""
+    return _core.relaxed_draws_end(metal, line, cut)
 
 
-def _between(a: Rect, b: Rect) -> Rect | None:
-    """The room between two rectangles that stand apart: across their gap
-    over the run along which they face each other, or the box between
-    their nearest corners; None where it has no area."""
-    dx, dy = _offsets(a, b)
-    x0, x1 = (
-        (min(a.x1, b.x1), max(a.x0, b.x0)) if dx else (max(a.x0, b.x0), min(a.x1, b.x1))
-    )
-    y0, y1 = (
-        (min(a.y1, b.y1), max(a.y0, b.y0)) if dy else (max(a.y0, b.y0), min(a.y1, b.y1))
-    )
-    return Rect(x0, y0, x1, y1) if x0 < x1 and y0 < y1 else None
+@dataclass(frozen=True)
+class Landings:
+    """A reading of the landings at a cut that G13's finishing pads, as
+    `end_pads`' `candidates` and the enclosures' reading: `reading`
+    "end_pads" (`end_pad_candidates_at_cut`) or "enclosures"
+    (`enclosure_candidates_at_cut`), where each landing that another
+    drawing's metal draws, alone or with the cell's own, carries that
+    drawing's path (`Shape.scope` of its line), at any cut, the cell's own
+    or another drawing's, so that no statement of the cell's explains it
+    (`covers`): the cell explains only a landing that it draws alone.
+    `drawn` is the metal of the cell and of what it places, a dict of
+    tuples of a layer and a net to lists of tuples of the path of the
+    drawing that drew a piece, "" for the cell's own, and its `Rect`. A
+    drawing draws a landing where, if `directed`, its metal stands at the
+    line's far station (`draws_end`); else where its metal meets the cut on
+    the landing's metal. The cell may still pad another's end where it has
+    room, as its own judgment. Called as a function of a `Tech`, a cut and
+    the shapes about it; the crate `relaxed_fill` reads it as data."""
 
+    reading: str
+    drawn: Mapping[tuple[str, str], Sequence[tuple[str, Rect]]]
+    directed: bool
+    # The crate's reading of it, once: a cell reads its landings at each of
+    # its cuts.
+    _reading: _core.RelaxedLandings = field(init=False, repr=False, compare=False)
 
-def _same_space(room: Room, a: Shape, b: Shape) -> int:
-    """The space that two shapes of one net keep where they stand apart:
-    their layer's, or its wide metal's, or a capacitor's bottom plate's."""
-    tech = room.tech
-    return max(
-        tech.space(a.layer),
-        tech.wide_space(a.layer, min(a.rect.width, a.rect.height)),
-        tech.wide_space(b.layer, min(b.rect.width, b.rect.height)),
-        room.capacitor_bases.get((a.layer, a.rect), 0),
-        room.capacitor_bases.get((b.layer, b.rect), 0),
-    )
+    def __post_init__(self) -> None:
+        reading = _core.RelaxedLandings(self.reading, self.drawn, self.directed)
+        object.__setattr__(self, "_reading", reading)
+
+    def __call__(
+        self, tech: Tech, cut: Shape, shapes: Sequence[Shape]
+    ) -> list[tuple[Shape, Shape]]:
+        _tech(tech)
+        return [
+            (Shape(layer, line, cut.net, scope=scope), Shape(layer, pad, cut.net))
+            for layer, line, pad, scope in _core.relaxed_landings(
+                tech._core, self._reading, cut, _listed(shapes)
+            )
+        ]
 
 
 def _notched(room: Room, a: Shape, b: Shape, metal: Sequence[Rect]) -> bool:
     """Whether two shapes of one net on a layer leave a notch between them,
     as the PDK's space rule reads one: apart, nearer than the layer's
     space, and the room between them not wholly covered by `metal`, the
-    net's metal there, which would join them."""
-    if not _apart_at_all(a.rect, b.rect) or not _closer(
-        a.rect, b.rect, _same_space(room, a, b)
-    ):
-        return False
-    between = _between(a.rect, b.rect)
-    return between is None or not covered(between, metal)
+    net's metal there, which would join them (the crate `relaxed_fill`)."""
+    return _core.relaxed_notched(_reading(room), a, b, metal)
 
 
 def _same_near(room: Room, shapes: Iterable[Shape], near: _Near) -> list[Shape]:
     """The shapes `near` that are of the net of `shapes` and on their
-    layer, within the reach of a notch of theirs, in a canonical order."""
-    found: set[Shape] = set()
-    for shape in shapes:
-        reach = _reach(room, shape.layer, room.tech.space(shape.layer))
-        found.update(
-            other
-            for other in near.near((shape.layer,), shape.rect, reach)
-            if other.net == shape.net
-        )
-    return sorted(found, key=_shape_key)
-
-
-def _over_gate(shape: Shape, near: _Near) -> bool:
-    """Whether `shape` stands over a transistor's gate, poly over
-    diffusion, of its cell or a child's."""
-    for poly in near.near(("poly",), shape.rect, 0):
-        if not poly.rect.overlaps(shape.rect):
-            continue
-        for diff in near.near(("diff",), shape.rect, 0):
-            r = diff.rect
-            if r.overlaps(shape.rect) and r.overlaps(poly.rect):
-                x0 = max(r.x0, poly.rect.x0, shape.rect.x0)
-                x1 = min(r.x1, poly.rect.x1, shape.rect.x1)
-                y0 = max(r.y0, poly.rect.y0, shape.rect.y0)
-                y1 = min(r.y1, poly.rect.y1, shape.rect.y1)
-                if x0 < x1 and y0 < y1:
-                    return True
-    return False
+    layer, within the reach of a notch of theirs, each once, in a
+    canonical order (the crate `relaxed_fill`)."""
+    found = _core.relaxed_same_near(_reading(room), _shapes(shapes, "shapes"), near)
+    given = near.shapes
+    return [given[i] for i in found]
 
 
 def _poly_blocked(room: Room, shape: Shape, near: _Near) -> bool:
@@ -832,32 +839,16 @@ def _poly_blocked(room: Room, shape: Shape, near: _Near) -> bool:
     space at which the layout draws poly from them (`Tech.drawn_space`,
     GF180MCU's DFM.7 and DFM.8 beyond the PDK's least, but where a block
     keeps the rows' poly at the least), or covers either, which would make
-    a gate."""
-    tech = room.tech
-    if shape.layer != "poly":
-        return False
-    for layer in ("diff", "tap"):
-        if not tech.has(layer):
-            continue
-        space = tech.drawn_space("poly", layer)
-        if any(
-            _closer(shape.rect, other.rect, space)
-            for other in near.near((layer,), shape.rect, space)
-        ):
-            return True
-    return False
+    a gate (the crate `relaxed_fill`)."""
+    return _core.relaxed_poly_blocked(_reading(room), shape, near)
 
 
-def _pieces(
-    joined: _Joined, drawn: Sequence[Shape], existing: Sequence[Shape]
-) -> Callable[[Shape], Shape]:
-    """Each of `drawn`'s and `existing`'s shapes' piece of their net's
-    metal on the layer, with `drawn` drawn: the pieces of `joined` that a
-    drawn shape touches are one with it, and so are the drawn shapes that
-    touch one another; each piece by the least of its shapes by
-    `_shape_key`, the first of two that it ties. Computed in Rust
-    (joined.rs)."""
-    return _core.Pieces(joined._joined, drawn, existing).find
+def _pieces_of(joined: _Joined) -> _core.Joined:
+    """`joined`'s pieces in Rust, or a TypeError that names its type for a
+    `joined` that isn't a `_Joined`, before anything reads it."""
+    if type(joined) is not _Joined:
+        raise TypeError(f"joined must be a _Joined, not {_type_name(joined)}")
+    return joined._joined
 
 
 def _notch_fill(
@@ -884,131 +875,31 @@ def _notch_fill(
     put the cuts on the metal that it joins on the plate, where a PDK may
     let only the plate's own land, nor stand over a transistor's gate,
     whose cover a matched group's members may need alike, which a cell
-    can't tell of its children's."""
-    tech = room.tech
-    if not new:
-        return (), ""
-    nets: dict[tuple[str, str], list[Shape]] = defaultdict(list)
-    for shape in new:
-        nets[(shape.layer, shape.net)].append(shape)
-    if len(nets) > 1:
-        each: list[Shape] = []
-        for key in sorted(nets):
-            fills, why = _notch_fill(room, nets[key], near, joined)
-            if why:
-                return (), why
-            each.extend(fills)
-        for fill in each:
-            others = _Near(s for s in (*new, *each) if s.net != fill.net)
-            why = _blocker(
-                room, fill, (fill.rect,), others, tech.space(fill.layer), same_net=False
-            )
-            if why:
-                return (), FILL_PLATE_SPACE if why == PLATE_SPACE else FILL_ROOM
-        return tuple(each), ""
-    layer, net = new[0].layer, new[0].net
-    fills: list[Shape] = []
-    for attempt in range(3):
-        drawn = [*new, *fills]
-        existing = [s for s in _same_near(room, drawn, near) if s not in drawn]
-        piece = _pieces(joined, drawn, existing)
-
-        # The pairs of shapes that may leave a notch, by how near they
-        # stand: the square of the distance between them.
-        found: dict[int, list[tuple[Shape, Shape]]] = defaultdict(list)
-        for i, shape in enumerate(drawn):
-            for other in (*drawn[i + 1 :], *existing):
-                dx, dy = _offsets(shape.rect, other.rect)
-                found[dx * dx + dy * dy].append((shape, other))
-        added = False
-        for distance in sorted(found):
-            metal = [s.rect for s in (*existing, *drawn, *fills)]
-            gaps: dict[Rect, None] = {}
-            for shape, other in found[distance]:
-                if not _notched(room, shape, other, metal):
-                    continue
-                between = _between(shape.rect, other.rect)
-                dx, dy = _offsets(shape.rect, other.rect)
-                if piece(shape) != piece(other):
-                    return (), FILL_APART
-                if between is None or (dx and dy):
-                    return (), CORNER_NOTCH
-                if (between.height if dx else between.width) < tech.width(layer):
-                    return (), NARROW_NOTCH
-                gaps[between] = None
-            for gap in sorted(gaps, key=lambda r: (r.x0, r.y0, r.x1, r.y1)):
-                fills.append(Shape(layer, gap, net, relaxed_strip=True))
-                added = True
-        if not added:
-            break
-        if attempt == 2:
-            return (), FILL_NOTCH
-    existing = _same_near(room, fills, near)
-    # A MIM plate's space is the fill's last reason, after every other, as
-    # it is a line's and a pad's.
-    plate = False
-    for fill in fills:
-        if any(
-            (other.layer, other.rect) in room.capacitor_bases
-            and other.rect.touches(fill.rect)
-            for other in existing
-        ):
-            return (), FILL_PLATE
-        if any(_narrow_corner(fill.rect, other.rect) for other in existing):
-            return (), FILL_NECK
-        why = _blocker(
-            room, fill, (fill.rect,), near, tech.space(layer), same_net=False
-        )
-        if why and why != PLATE_SPACE:
-            return (), FILL_ROOM
-        plate |= why == PLATE_SPACE
-        if _poly_blocked(room, fill, near):
-            return (), FILL_COMP
-        if _over_gate(fill, near):
-            return (), FILL_GATE
-    if plate:
-        return (), FILL_PLATE_SPACE
-    return tuple(fills), ""
+    can't tell of its children's. Each fill is a relaxed strip of the
+    net's metal (the crate `relaxed_fill`)."""
+    fills, why = _core.relaxed_notch_fill(
+        _reading(room), _shapes(new, "new"), near, _pieces_of(joined)
+    )
+    return (
+        tuple(
+            Shape(layer, rect, net, relaxed_strip=True) for layer, rect, net in fills
+        ),
+        why,
+    )
 
 
 def _on_pin(room: Room, shapes: Iterable[Shape]) -> bool:
-    """Whether one of `shapes` overlaps a pin of its net on its layer."""
-    return any(
-        pin.net == shape.net
-        and pin.layer == shape.layer
-        and pin.rect.overlaps(shape.rect)
-        for shape in shapes
-        for pin in room.pins
-    )
+    """Whether one of `shapes` overlaps a pin of its net on its layer (the
+    crate `relaxed_fill`)."""
+    return _core.relaxed_on_pin(_reading(room), _shapes(shapes, "shapes"))
 
 
 def _pad_blocker(room: Room, pad: Shape, near: _Near) -> str:
     """What stops `pad` among the shapes `near` it, "" if nothing does,
     but the notches that it leaves beside more of its net, which a fill
     closes (`_notch_fill`), and a MIM plate's space (`_near_plate`), which
-    its callers judge after the rest."""
-    tech = room.tech
-    same = [
-        shape
-        for shape in near.near((pad.layer,), pad.rect, tech.space(pad.layer))
-        if shape.net == pad.net
-    ]
-    if covered(pad.rect, [shape.rect for shape in same]):
-        return COVERED
-    if not room.box.contains(pad.rect):
-        return "cell boundary"
-    if any(_narrow_corner(pad.rect, other.rect) for other in same):
-        return "same-net corner neck"
-    # A MIM plate's space is judged last, with the pad's fill (`end_pads`),
-    # so that what else stops the pad keeps its words.
-    why = _blocker(room, pad, (pad.rect,), near, tech.space(pad.layer), same_net=False)
-    if why and why != PLATE_SPACE:
-        return "metal or cut spacing, or abutment"
-    # A poly pad keeps the PDK's poly-to-diffusion space from diffusion
-    # and taps alike, and never covers either, which would make a gate.
-    if _poly_blocked(room, pad, near):
-        return POLY_TO_COMP
-    return ""
+    its callers judge after the rest (the crate `relaxed_fill`)."""
+    return _core.relaxed_pad_blocker(_reading(room), pad, near)
 
 
 @dataclass
@@ -1695,26 +1586,6 @@ def _match_fills(
             )
 
 
-def _cover_past(cut: Rect, rects: Sequence[Rect], side: str) -> int:
-    """How far `rects` cover the strip beyond `cut`'s `side`, along the
-    whole side: the furthest of their edges beyond it to which the strip
-    is covered, as coverage only shrinks as the strip widens."""
-    if side == "left":
-        ends = {cut.x0 - r.x0 for r in rects}
-    elif side == "right":
-        ends = {r.x1 - cut.x1 for r in rects}
-    elif side == "bottom":
-        ends = {cut.y0 - r.y0 for r in rects}
-    else:
-        ends = {r.y1 - cut.y1 for r in rects}
-    reach = 0
-    for d in sorted(e for e in ends if e > 0):
-        if not covered(_strip(cut, side, d), rects):
-            break
-        reach = d
-    return reach
-
-
 def enclosure_candidates_at_cut(
     tech: Tech, cut: Shape, shapes: Sequence[Shape]
 ) -> list[tuple[Shape, Shape]]:
@@ -1725,67 +1596,15 @@ def enclosure_candidates_at_cut(
     ends' figure on the pair that needs the less, left and right where
     they tie, and by the sides' elsewhere, and spanning what the landing
     covers within the ends' figure of the cut. A landing reads as the metal of
-    the cut's net about it, how far it covers past each side."""
-    result: list[tuple[Shape, Shape]] = []
-    c = cut.rect
-    for layer in tech.connects(cut.layer):
-        relaxed = tech.relaxed_enclosure(layer, cut.layer)
-        if relaxed is None:
-            continue
-        reach = relaxed.ends + tech.space(layer)
-        rects = [
-            s.rect
-            for s in shapes
-            if s.layer == layer and s.net == cut.net and s.rect.overlaps(c.grown(reach))
-        ]
-        if not covered(c, rects):
-            continue
-        past = {side: _cover_past(c, rects, side) for side in _SIDES}
-        across = max(0, relaxed.ends - past["left"]) + max(
-            0, relaxed.ends - past["right"]
+    the cut's net about it, how far it covers past each side (the crate
+    `relaxed_fill`)."""
+    _tech(tech)
+    return [
+        (Shape(layer, landing, cut.net), Shape(layer, pad, cut.net))
+        for layer, landing, pad in _core.relaxed_enclosure_candidates(
+            tech._core, cut, _listed(shapes)
         )
-        along = max(0, relaxed.ends - past["bottom"]) + max(
-            0, relaxed.ends - past["top"]
-        )
-        ends = ("left", "right") if across <= along else ("bottom", "top")
-        figure = {
-            side: relaxed.ends if side in ends else relaxed.sides for side in _SIDES
-        }
-        if all(past[side] >= figure[side] for side in _SIDES):
-            continue
-        landing = Rect(
-            c.x0 - past["left"],
-            c.y0 - past["bottom"],
-            c.x1 + past["right"],
-            c.y1 + past["top"],
-        )
-        # As wide as the landing within the ends' figure of the cut, so
-        # that it leaves no stub narrower than the metal that it grows,
-        # but copies no more of a wide landing than that.
-        bound = c.grown(relaxed.ends)
-        pad = Rect(
-            min(c.x0 - figure["left"], max(landing.x0, bound.x0)),
-            min(c.y0 - figure["bottom"], max(landing.y0, bound.y0)),
-            max(c.x1 + figure["right"], min(landing.x1, bound.x1)),
-            max(c.y1 + figure["top"], min(landing.y1, bound.y1)),
-        )
-        least = tech.width(layer)
-        if pad.width < least:
-            pad = Rect.centered(pad.cx, pad.cy, least, pad.height)
-        if pad.height < least:
-            pad = Rect.centered(pad.cx, pad.cy, pad.width, least)
-        # Outward onto the grid, as a cut may stand off it.
-        pad = Rect(
-            tech.snap_down(pad.x0),
-            tech.snap_down(pad.y0),
-            tech.snap_up(pad.x1),
-            tech.snap_up(pad.y1),
-        )
-        result.append((Shape(layer, landing, cut.net), Shape(layer, pad, cut.net)))
-    return result
-
-
-_SIDES = ("left", "right", "bottom", "top")
+    ]
 
 
 def enclosure_findings(

@@ -13,7 +13,7 @@ import unittest
 from collections.abc import Callable, Collection, Sequence
 from typing import Any, cast
 
-from ledare.layout import connectivity, relaxed_rules, spacing
+from ledare.layout import _core, connectivity, relaxed_rules, spacing
 from ledare.layout.cell import Cell, G13Line, Pin, Shape
 from ledare.layout.geometry import Rect
 from ledare.layout.relaxed_rules import (
@@ -2460,6 +2460,32 @@ class SpaceTest(unittest.TestCase):
                 )
 
 
+class LeastRowsTest(unittest.TestCase):
+    """When a `Room` reads the tech's `least_rows`."""
+
+    def test_a_room_reads_least_rows_when_it_is_made(self) -> None:
+        """A poly pad 100 nm from diffusion stands nearer than the 110 nm
+        at which the layout draws poly from it (`Tech.drawn_space`), but
+        not than the least, where a block keeps the rows' poly at the least
+        (`least_rows`). A room reads `least_rows` when it is made, as its
+        contract says: a change after reaches no room made before it, and a
+        room made after reads it (!1200's review)."""
+        tech = Tech(pdk_lib.load("gf180mcuD"))
+        pad = Shape("poly", Rect(-210, -180, 210, 180), "a")
+        near = relaxed_rules._Near(
+            [
+                Shape("poly", Rect(-140, -1000, 140, 170), "a"),
+                Shape("diff", Rect(310, -200, 600, 200), ""),
+            ]
+        )
+        box = Rect(-2000, -2000, 2000, 2000)
+        before = Room(tech, box)
+        self.assertTrue(relaxed_rules._poly_blocked(before, pad, near))
+        tech.least_rows.add("poly")
+        self.assertTrue(relaxed_rules._poly_blocked(before, pad, near))
+        self.assertFalse(relaxed_rules._poly_blocked(Room(tech, box), pad, near))
+
+
 class PiecesTest(unittest.TestCase):
     """Which object stands for a piece of a net's metal, where equal
     `Shape`s, which differ only in their source, are several objects."""
@@ -2474,12 +2500,23 @@ class PiecesTest(unittest.TestCase):
         # `b`, the newest of the two that touch, stands for them both.
         self.assertIs(joined.piece(a), b)
         self.assertIs(joined.piece(alias), alias)
-        piece = relaxed_rules._pieces(joined, [d], [a, alias])
-        # `d` touches `a`, whose piece `joined`'s `b` stands for, not the
-        # alias given beside it.
-        self.assertIs(piece(d), b)
-        self.assertIs(piece(a), b)
-        self.assertIs(piece(alias), alias)
+        # The fill's pieces, with `d` drawn, are the crate `relaxed_fill`'s,
+        # which compares them by equality (joined_tests.rs).
+        joined.add(d)
+        self.assertIs(joined.piece(a), d)
+
+
+class WordsTest(unittest.TestCase):
+    """The words that the crates `relaxed_room`, `relaxed_widths` and
+    `relaxed_fill` give are this module's constants of the same names,
+    while both languages hold them."""
+
+    def test_each_crates_words_are_the_modules(self) -> None:
+        words = _core.relaxed_words()
+        self.assertEqual(len(words), 24)
+        for name, text in words:
+            with self.subTest(name=name):
+                self.assertEqual(getattr(relaxed_rules, name), text)
 
 
 class Unprintable:
@@ -2776,6 +2813,203 @@ class ExactTypesTest(unittest.TestCase):
                 with self.assertRaises(TypeError) as raised:
                     call()
                 self.assertIn(words, str(raised.exception))
+
+    def test_the_pads_take_exactly_what_they_state(self) -> None:
+        """The landings at a cut, `Landings`, what stops a pad and the
+        same-net fill refuse a value of another type, naming its type,
+        calling nothing of it (the crate `relaxed_fill`)."""
+        box = Rect(0, 0, 1000, 1000)
+        odd: Any = Unprintable()
+        room = Room(GF, box)
+        near = relaxed_rules._Near()
+        joined = relaxed_rules._Joined(GF)
+        cut = Shape("via1", Rect(-130, -130, 130, 130), "p")
+        pad = Shape("m1", Rect(-200, -200, 200, 200), "p")
+
+        def landings(
+            reading: Any = "end_pads", drawn: Any = None, directed: Any = True
+        ) -> object:
+            found = relaxed_rules.Landings(
+                reading, {} if drawn is None else drawn, directed
+            )
+            return found(GF, cut, [cut])
+
+        falsey = Falsey()
+        refused: list[tuple[type[Exception], str, Callable[[], object]]] = [
+            (
+                TypeError,
+                "tech must be a Tech, not Unprintable",
+                lambda: relaxed_rules.end_pad_candidates_at_cut(odd, cut, []),
+            ),
+            (
+                TypeError,
+                "cut must be Shapes, not Unprintable",
+                lambda: relaxed_rules.end_pad_candidates_at_cut(GF, odd, []),
+            ),
+            (
+                TypeError,
+                "shapes must be Shapes, not Unprintable",
+                lambda: relaxed_rules.end_pad_candidates_at_cut(GF, cut, [odd]),
+            ),
+            (
+                TypeError,
+                "tech must be a Tech, not Unprintable",
+                lambda: relaxed_rules.enclosure_candidates_at_cut(odd, cut, []),
+            ),
+            (
+                TypeError,
+                "cut must be Shapes, not Unprintable",
+                lambda: relaxed_rules.enclosure_candidates_at_cut(GF, odd, []),
+            ),
+            (
+                TypeError,
+                "shapes must be Shapes, not Unprintable",
+                lambda: relaxed_rules.enclosure_candidates_at_cut(GF, cut, [odd]),
+            ),
+            (
+                TypeError,
+                "metal must be a Rect, not Unprintable",
+                lambda: relaxed_rules.draws_end(odd, box, box),
+            ),
+            (
+                TypeError,
+                "line must be a Rect, not Unprintable",
+                lambda: relaxed_rules.draws_end(box, odd, box),
+            ),
+            (
+                TypeError,
+                "cut must be a Rect, not Unprintable",
+                lambda: relaxed_rules.draws_end(box, box, odd),
+            ),
+            (
+                TypeError,
+                "reading must be a str, not Unprintable",
+                lambda: landings(odd),
+            ),
+            (
+                ValueError,
+                'reading must be "end_pads" or "enclosures"',
+                lambda: landings("pads"),
+            ),
+            (
+                TypeError,
+                "drawn must be a dict of tuples of strs to lists, not Unprintable",
+                lambda: landings(drawn=odd),
+            ),
+            (
+                TypeError,
+                "drawn's keys must be tuples of a layer and a net, not Unprintable",
+                lambda: landings(drawn={odd: []}),
+            ),
+            (
+                TypeError,
+                "drawn's layer must be a str, not Unprintable",
+                lambda: landings(drawn={(odd, "p"): []}),
+            ),
+            (
+                TypeError,
+                "drawn's pieces must be a list or a tuple, not Unprintable",
+                lambda: landings(drawn={("m1", "p"): odd}),
+            ),
+            (
+                TypeError,
+                "drawn's pieces must be tuples of a path and a Rect, not Unprintable",
+                lambda: landings(drawn={("m1", "p"): [odd]}),
+            ),
+            (
+                TypeError,
+                "a piece's rectangle must be a Rect, not Unprintable",
+                lambda: landings(drawn={("m1", "p"): [("", odd)]}),
+            ),
+            (
+                TypeError,
+                "directed must be a bool, not Unprintable",
+                lambda: landings(directed=odd),
+            ),
+            (
+                TypeError,
+                "directed must be a bool, not Falsey",
+                lambda: landings(directed=falsey),
+            ),
+            (
+                TypeError,
+                "shapes must be Shapes, not Unprintable",
+                lambda: relaxed_rules.Landings("end_pads", {}, True)(GF, cut, [odd]),
+            ),
+            (
+                TypeError,
+                "room must be a Room, not Unprintable",
+                lambda: relaxed_rules._notched(odd, pad, pad, []),
+            ),
+            (
+                TypeError,
+                "a must be Shapes, not Unprintable",
+                lambda: relaxed_rules._notched(room, odd, pad, []),
+            ),
+            (
+                TypeError,
+                "b must be Shapes, not Unprintable",
+                lambda: relaxed_rules._notched(room, pad, odd, []),
+            ),
+            (
+                TypeError,
+                "metal must be a list or a tuple, not Unprintable",
+                lambda: relaxed_rules._notched(room, pad, pad, odd),
+            ),
+            (
+                TypeError,
+                "metal must be a Rect, not Unprintable",
+                lambda: relaxed_rules._notched(room, pad, pad, [odd]),
+            ),
+            (
+                TypeError,
+                "shapes must be Shapes, not Unprintable",
+                lambda: relaxed_rules._same_near(room, [odd], near),
+            ),
+            (
+                TypeError,
+                "shape must be Shapes, not Unprintable",
+                lambda: relaxed_rules._poly_blocked(room, odd, near),
+            ),
+            (
+                TypeError,
+                "shapes must be Shapes, not Unprintable",
+                lambda: relaxed_rules._on_pin(room, [odd]),
+            ),
+            (
+                TypeError,
+                "pad must be Shapes, not Unprintable",
+                lambda: relaxed_rules._pad_blocker(room, odd, near),
+            ),
+            (
+                TypeError,
+                "new must be Shapes, not Unprintable",
+                lambda: relaxed_rules._notch_fill(room, [odd], near, joined),
+            ),
+            (
+                TypeError,
+                "joined must be a _Joined, not Unprintable",
+                lambda: relaxed_rules._notch_fill(room, [pad], near, odd),
+            ),
+            (
+                TypeError,
+                "room must be a Room, not Unprintable",
+                lambda: relaxed_rules._notch_fill(odd, [pad], near, joined),
+            ),
+        ]
+        for error, words, call in refused:
+            with self.subTest(words=words):
+                with self.assertRaises(error) as raised:
+                    call()
+                self.assertIn(words, str(raised.exception))
+        self.assertEqual(falsey.calls, 0)
+        # `near` must be a `_Near`, as PyO3 reads it.
+        for call in (
+            lambda: relaxed_rules._same_near(room, [pad], odd),
+            lambda: relaxed_rules._pad_blocker(room, pad, odd),
+        ):
+            with self.assertRaises(TypeError):
+                call()
 
     def test_no_truth_is_asked_of_a_value_before_its_type_is_read(self) -> None:
         """`widen_lines` defaults `net_images`, `allowed` and `separations`

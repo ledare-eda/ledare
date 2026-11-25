@@ -122,15 +122,22 @@ Then the width pass (the crate `relaxed_widths`: `widen_lines`,
 do, the copy that mirrored_test.py holds, so that the pass adds no copy of
 either; its candidates are drawn lines alone, so no two tie in that order, and a
 line comes back by its place among those given, which the module maps to its
-own, the strips added to the cell by the module. Then, as the model holds:
-`Layout`'s spacing (the clearances), which calls the core through the extension
-until it moves. The routing's lowering moved otherwise, once
-proposals/done/lowering.md's step 11 had made it a pure function of a request
-message (proposals/done/lowering_in_rust.md): whole, as a program that reads a
-request and writes its result, which is the way that Ledare lowers; its Rust was
-written beside the Python, held to it by a comparison of every model and result
-over every request that the blocks and Ledare's tests make, and switched to once
-they agreed, in three MRs (proposals/done/lowering_in_rust.md, Decided 02): the
+own, the strips added to the cell by the module. Then the pads' readings (the
+crate `relaxed_fill`): the landings at a cut, what stops a pad and the same-net
+fill, which the pads' rounds, Python still, call; the fill is relaxed strips,
+which a drawn shape that `_shape_key` ties comes before, where Python's set gave
+the tie in its hash's order; a cell's reading of its landings (`Landings`) is a
+callable dataclass, which the crate reads as data, once, and which reads only
+the shapes of the cut's net on the layers that it names, as a cell reads its
+landings at each cut. Then, as the model holds: `Layout`'s spacing (the
+clearances), which calls the core through the extension until it moves. The
+routing's lowering moved otherwise, once proposals/done/lowering.md's step 11
+had made it a pure function of a request message
+(proposals/done/lowering_in_rust.md): whole, as a program that reads a request
+and writes its result, which is the way that Ledare lowers; its Rust was written
+beside the Python, held to it by a comparison of every model and result over
+every request that the blocks and Ledare's tests make, and switched to once they
+agreed, in three MRs (proposals/done/lowering_in_rust.md, Decided 02): the
 helpers that it shares with Python's other callers first, the statements'
 checks, `fingers`, `cut_connections`, `margins`, `cornered` and `straight_runs`,
 each a crate of its own, which those callers call through `_core` and the
