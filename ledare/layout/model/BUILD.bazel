@@ -51,6 +51,31 @@ rust_test(
     crate = ":cell_library_rust",
 )
 
+# cell.py's flattening: a cell's shapes where they are in it, each placed
+# once by the transforms on its path composed, and its cells, each walk on a
+# stack of its own (decisions/layout_library.md, the step-2 entry).
+rust_library(
+    name = "cell_flat_rust",
+    srcs = [
+        "cell_flat.rs",
+        "cell_flat_tests.rs",
+    ],
+    crate_name = "cell_flat",
+    deps = ["//ledare/layout:geometry_rust"],
+)
+
+# Placements against the level by level moves of `Transform.checked_rect`,
+# which the Python's `Shape.transformed` made, at the ends of 64 bits; the
+# walks' orders; and the count test of a wide and a deep hierarchy.
+rust_test(
+    name = "cell_flat_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":cell_flat_rust",
+)
+
 # Every dependency of model/'s crates, each a crate of this package
 # (`existing_rules`, so that a crate added is queried too), which
 # `dependencies_test` holds to the proposal's order. `existing_rules` sees

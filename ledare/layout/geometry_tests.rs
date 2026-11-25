@@ -585,3 +585,29 @@ fn checked_forms_say_none_past_64_bits_and_wide_forms_hold_it() {
     let found = r(0, tall.0, 1, tall.1).facing_strip(&r(3, tall.0, 4, tall.1), 10);
     assert_eq!(found, Some((2, r(1, tall.0, 3, tall.1), span)));
 }
+
+#[test]
+fn the_unit_images_are_where_the_transform_turns_the_unit_vectors() {
+    for rotation in [0, 90, 180, 270] {
+        for mirror in [false, true] {
+            let transform = Transform::checked(7, -3, rotation, mirror).unwrap();
+            let origin = transform.wide_point(0, 0).unwrap();
+            let image = |x: i128, y: i128| {
+                let (px, py) = transform.wide_point(x, y).unwrap();
+                (px - origin.0, py - origin.1)
+            };
+            assert_eq!(
+                transform.unit_images(),
+                Ok([image(1, 0), image(0, 1)]),
+                "{rotation} {mirror}"
+            );
+        }
+    }
+    let unturned = Transform {
+        x: 0,
+        y: 0,
+        rotation: 45,
+        mirror: false,
+    };
+    assert_eq!(unturned.unit_images(), Err(Unturned(45)));
+}
