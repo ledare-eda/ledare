@@ -3020,14 +3020,7 @@ mod _core {
     impl RelaxedRoom {
         /// Python's error for `failure`, as relaxed_rules.py raised it.
         fn failed(&self, py: Python<'_>, failure: ::relaxed_room::Failure) -> PyErr {
-            match failure {
-                ::relaxed_room::Failure::Tech(error) => self.tech.get().fail(py, error),
-                ::relaxed_room::Failure::Empty(empty) => emptied(empty),
-                ::relaxed_room::Failure::Past64Bits => past_64_bits(),
-                ::relaxed_room::Failure::TooLarge => {
-                    PyOverflowError::new_err("Python int too large to convert to C long")
-                }
-            }
+            relaxed_failed(py, self.tech.get(), failure)
         }
 
         fn check<T>(
@@ -3169,15 +3162,16 @@ mod _core {
         room: &Bound<'_, RelaxedRoom>,
         layer: &Bound<'_, PyAny>,
         clearance: &Bound<'_, PyAny>,
-    ) -> PyResult<i64> {
+    ) -> PyResult<Py<PyInt>> {
         let layer = exact_text(layer, "layer")?;
         let clearance = exact_length(clearance, "clearance", None)?;
         let room = room.get();
         let tech = &room.tech.get().tech;
-        room.check(
+        let reach = room.check(
             py,
-            ::relaxed_room::reach(tech, &room.room, &layer, clearance),
-        )
+            ::relaxed_room::reach(tech, &room.room, &layer, clearance.into()),
+        )?;
+        Ok(wide_int(py, reach).unbind())
     }
 
     /// The space at which the layout draws nets `a`'s and `b`'s metal apart
@@ -3227,7 +3221,13 @@ mod _core {
         room.check(
             py,
             ::relaxed_room::blocker(
-                tech, &room.room, metal, &strips, &near.near, clearance, same_net,
+                tech,
+                &room.room,
+                metal,
+                &strips,
+                &near.near,
+                clearance.into(),
+                same_net,
             ),
         )
     }
@@ -3623,6 +3623,334 @@ mod _core {
                     })
                 })
                 .collect()
+        }
+    }
+
+    /// Python's error for `failure` on `tech`'s rules, as relaxed_rules.py
+    /// raised it.
+    fn relaxed_failed(py: Python<'_>, tech: &Tech, failure: ::relaxed_room::Failure) -> PyErr {
+        match failure {
+            ::relaxed_room::Failure::Tech(error) => tech.fail(py, error),
+            ::relaxed_room::Failure::Empty(empty) => emptied(empty),
+            ::relaxed_room::Failure::Past64Bits => past_64_bits(),
+            ::relaxed_room::Failure::TooLarge => {
+                PyOverflowError::new_err("Python int too large to convert to C long")
+            }
+        }
+    }
+
+    // relaxed_rules.py's width pass (`relaxed_widths`), on the room's
+    // bindings: each taking exactly the types that the module states, each
+    // refused otherwise with a TypeError that names its type, calling
+    // nothing of it. A line comes back by its place among the shapes given,
+    // which the module maps to its own. Their readers are in
+    // `relaxed_widths_reading`.
+
+    /// The least-width lines among `shapes`, a list or a tuple of `Shape`s,
+    /// by their places, on `tech`'s rules (`relaxed_widths::least_width_lines`).
+    #[pyfunction]
+    fn relaxed_least_width_lines(
+        py: Python<'_>,
+        tech: &Bound<'_, Tech>,
+        shapes: &Bound<'_, PyAny>,
+    ) -> PyResult<Vec<usize>> {
+        let read = relaxed_widths_reading::drawn(shapes, "shapes")?;
+        let shapes: Vec<::joined::Shape> = read.into_iter().map(|d| d.shape).collect();
+        let tech = tech.get();
+        ::relaxed_widths::least_width_lines(&tech.tech, &shapes)
+            .map_err(|failure| relaxed_failed(py, tech, failure))
+    }
+
+    /// Each widening of the width pass (`relaxed_widths::widen_lines`), the
+    /// line by its place among `originals`, its strips, its increase and
+    /// whether only a stretch had room; and why each line not widened by the
+    /// whole figure isn't, the line by its place there. `originals` and
+    /// `obstacles` lists or tuples of `Shape`s, `images` a dict of str to
+    /// str, `matched` a frozenset, a set, a list or a tuple of strs, and
+    /// `least_widths` a list or a tuple of `LeastWidths`.
+    #[pyfunction]
+    #[allow(clippy::type_complexity)]
+    fn relaxed_widen(
+        py: Python<'_>,
+        room: &Bound<'_, RelaxedRoom>,
+        originals: &Bound<'_, PyAny>,
+        obstacles: &Bound<'_, PyAny>,
+        images: &Bound<'_, PyAny>,
+        matched: &Bound<'_, PyAny>,
+        least_widths: &Bound<'_, PyAny>,
+    ) -> PyResult<(
+        Vec<(usize, Vec<Py<PyRect>>, i64, bool)>,
+        Vec<(usize, String)>,
+    )> {
+        use relaxed_widths_reading as read;
+        let originals = read::drawn(originals, "originals")?;
+        let obstacles = relaxed_room_reading::shapes(obstacles, "obstacles")?;
+        let images = read::images(images)?;
+        let matched = read::nets(matched)?;
+        let least_widths = read::least_widths(least_widths)?;
+        let room = room.get();
+        let tech = &room.tech.get().tech;
+        let found = room.check(
+            py,
+            ::relaxed_widths::widen_lines(
+                tech,
+                &room.room,
+                &originals,
+                &obstacles,
+                &images,
+                &matched,
+                &least_widths,
+            ),
+        )?;
+        let widened = found
+            .widened
+            .into_iter()
+            .map(|w| {
+                let strips = w
+                    .strips
+                    .into_iter()
+                    .map(|r| Py::new(py, PyRect::value(py, r)?))
+                    .collect::<PyResult<_>>()?;
+                Ok((w.line, strips, w.nm, w.partial))
+            })
+            .collect::<PyResult<_>>()?;
+        Ok((widened, found.outcomes))
+    }
+
+    /// Whether `line`, a `Shape`, has room for the whole relaxed figure among
+    /// `near`, its rules `tech`'s and the room's its own
+    /// (`relaxed_widths::full_width_room`).
+    #[pyfunction]
+    fn relaxed_full_width_room(
+        py: Python<'_>,
+        tech: &Bound<'_, Tech>,
+        room: &Bound<'_, RelaxedRoom>,
+        line: &Bound<'_, PyAny>,
+        near: PyRef<'_, RelaxedNear>,
+    ) -> PyResult<bool> {
+        let line = relaxed_widths_reading::one(line, "line")?;
+        let tech = tech.get();
+        let room = room.get();
+        ::relaxed_widths::full_width_room(
+            &tech.tech,
+            &room.tech.get().tech,
+            &room.room,
+            &line.shape,
+            &near.near,
+        )
+        .map_err(|failure| relaxed_failed(py, tech, failure))
+    }
+
+    /// G13's check of the finished cell's lines (`relaxed_widths::
+    /// room_findings`): each finding, its line by its place among `lines`, a
+    /// list or a tuple of `Shape`s, its figure, the width drawn, what
+    /// explains it (0 nothing, 1 a statement, 2 the pass's outcome) and its
+    /// words. `widened` a list of tuples of a `Shape`, an int and a bool,
+    /// each widening's line, increase and partiality; `outcomes` a list of
+    /// tuples of a `Shape` and a str; `least_widths` a list or a tuple of
+    /// `LeastWidths`.
+    #[pyfunction]
+    #[allow(clippy::too_many_arguments, clippy::type_complexity)]
+    fn relaxed_room_findings(
+        py: Python<'_>,
+        tech: &Bound<'_, Tech>,
+        room: &Bound<'_, RelaxedRoom>,
+        lines: &Bound<'_, PyAny>,
+        widened: &Bound<'_, PyAny>,
+        outcomes: &Bound<'_, PyAny>,
+        near: PyRef<'_, RelaxedNear>,
+        least_widths: &Bound<'_, PyAny>,
+    ) -> PyResult<Vec<(usize, i64, i64, u8, String)>> {
+        use relaxed_widths_reading as read;
+        let lines = read::drawn(lines, "lines")?;
+        let widened = read::widened(widened)?;
+        let outcomes = read::outcomes(outcomes)?;
+        let least_widths = read::least_widths(least_widths)?;
+        let tech = tech.get();
+        let room = room.get();
+        let found = ::relaxed_widths::room_findings(
+            &tech.tech,
+            &room.tech.get().tech,
+            &room.room,
+            &lines,
+            &widened,
+            &outcomes,
+            &near.near,
+            &least_widths,
+        )
+        .map_err(|failure| relaxed_failed(py, tech, failure))?;
+        Ok(found
+            .into_iter()
+            .map(|f| {
+                let (kind, words) = match f.explained {
+                    ::relaxed_widths::Explained::Unexplained => (0, String::new()),
+                    ::relaxed_widths::Explained::Stated(why) => (1, why),
+                    ::relaxed_widths::Explained::Outcome(why) => (2, why),
+                };
+                (f.line, f.target, f.drawn, kind, words)
+            })
+            .collect())
+    }
+
+    /// The readers of the width pass's bindings, each of a value that the
+    /// module states exactly, a TypeError that names its type otherwise.
+    mod relaxed_widths_reading {
+        use super::*;
+        use pyo3::types::{PyFrozenSet, PySet};
+        use std::collections::{HashMap, HashSet};
+
+        /// statements.py's `LeastWidths`, which the pass takes exactly.
+        static LEAST_WIDTHS: PyOnceLock<Py<PyType>> = PyOnceLock::new();
+
+        /// `shape`, exactly a `Shape`, as the pass reads it: as Python's
+        /// compares, with its source and its scope.
+        pub(super) fn one(
+            shape: &Bound<'_, PyAny>,
+            what: &str,
+        ) -> PyResult<::relaxed_widths::Drawn> {
+            let Ok(cast) = shape.cast::<PyShape>() else {
+                return Err(PyTypeError::new_err(format!(
+                    "{what} must be Shapes, not {}",
+                    type_name(shape)?
+                )));
+            };
+            let held = cast.get();
+            let py = shape.py();
+            Ok(::relaxed_widths::Drawn {
+                shape: ::joined::Shape {
+                    layer: unicode_text(held.layer.bind(py))?,
+                    rect: held.rect.get().rect,
+                    net: unicode_text(held.net.bind(py))?,
+                    relaxed_strip: held.relaxed_strip,
+                },
+                source: held.source,
+                scope: unicode_text(held.scope.bind(py))?,
+            })
+        }
+
+        /// `value`, a list or a tuple of `Shape`s.
+        pub(super) fn drawn(
+            value: &Bound<'_, PyAny>,
+            what: &str,
+        ) -> PyResult<Vec<::relaxed_widths::Drawn>> {
+            listed(value, what)?
+                .iter()
+                .map(|shape| one(shape, what))
+                .collect()
+        }
+
+        /// `value`, a dict of str to str: a schematic's nets' mirror images.
+        pub(super) fn images(value: &Bound<'_, PyAny>) -> PyResult<HashMap<String, String>> {
+            Ok(exact_items(
+                value,
+                "net_images must be a dict of str to str",
+                |_, image| exact_text(image, "a net's image"),
+            )?
+            .into_iter()
+            .collect())
+        }
+
+        /// `value`, a frozenset, a set, a list or a tuple of strs.
+        pub(super) fn nets(value: &Bound<'_, PyAny>) -> PyResult<HashSet<String>> {
+            let collection = value.is_exact_instance_of::<PyFrozenSet>()
+                || value.is_exact_instance_of::<PySet>()
+                || value.is_exact_instance_of::<PyList>()
+                || value.is_exact_instance_of::<PyTuple>();
+            if !collection {
+                return Err(PyTypeError::new_err(format!(
+                    "matched_nets must be a frozenset, a set, a list or a tuple of strs, not {}",
+                    type_name(value)?
+                )));
+            }
+            value
+                .try_iter()?
+                .map(|net| exact_text(&net?, "a matched net"))
+                .collect()
+        }
+
+        /// A tuple of strs, exactly.
+        fn strs(value: &Bound<'_, PyAny>, what: &str) -> PyResult<Vec<String>> {
+            if !value.is_exact_instance_of::<PyTuple>() {
+                return Err(PyTypeError::new_err(format!(
+                    "{what} must be a tuple of strs, not {}",
+                    type_name(value)?
+                )));
+            }
+            value
+                .try_iter()?
+                .map(|item| exact_text(&item?, what))
+                .collect()
+        }
+
+        /// `value`, a list or a tuple of `LeastWidths`: each its nets and its
+        /// layers, tuples of strs, and its reason, a str.
+        pub(super) fn least_widths(
+            value: &Bound<'_, PyAny>,
+        ) -> PyResult<Vec<statements::Relaxation>> {
+            let py = value.py();
+            let class = LEAST_WIDTHS.import(py, "ledare.layout.statements", "LeastWidths")?;
+            listed(value, "least_widths")?
+                .iter()
+                .map(|statement| {
+                    if !statement.get_type().is(class) {
+                        return Err(PyTypeError::new_err(format!(
+                            "least_widths must be LeastWidthss, not {}",
+                            type_name(statement)?
+                        )));
+                    }
+                    Ok(statements::Relaxation {
+                        kind: statements::Relaxed::LeastWidths,
+                        nets: strs(
+                            &statement.getattr(intern!(py, "nets"))?,
+                            "a statement's nets",
+                        )?,
+                        layers: strs(
+                            &statement.getattr(intern!(py, "layers"))?,
+                            "a statement's layers",
+                        )?,
+                        why: exact_text(
+                            &statement.getattr(intern!(py, "why"))?,
+                            "a statement's why",
+                        )?,
+                        at: Vec::new(),
+                    })
+                })
+                .collect()
+        }
+
+        /// `value`, a list of tuples of a `Shape`, an int and a bool: each
+        /// widening's line, increase and whether only a stretch had room.
+        pub(super) fn widened(
+            value: &Bound<'_, PyAny>,
+        ) -> PyResult<Vec<(::joined::Shape, i64, bool)>> {
+            const WHAT: &str = "widenings must be tuples of a line, an int and a bool";
+            exact_list(value, "widenings", |item| {
+                let fields = exact_tuple(item, 3, WHAT)?;
+                let line = one(&fields[0], "a widening's line")?.shape;
+                let nm = exact_length(&fields[1], "a widening's increase", None)?;
+                if !fields[2].is_exact_instance_of::<PyBool>() {
+                    return Err(PyTypeError::new_err(format!(
+                        "a widening's partiality must be a bool, not {}",
+                        type_name(&fields[2])?
+                    )));
+                }
+                Ok((line, nm, fields[2].is_truthy()?))
+            })
+        }
+
+        /// `value`, a list of tuples of a `Shape` and a str: each outcome's
+        /// line and reason.
+        pub(super) fn outcomes(
+            value: &Bound<'_, PyAny>,
+        ) -> PyResult<Vec<(::relaxed_widths::Drawn, String)>> {
+            const WHAT: &str = "outcomes must be tuples of a line and a reason";
+            exact_list(value, "outcomes", |item| {
+                let fields = exact_tuple(item, 2, WHAT)?;
+                Ok((
+                    one(&fields[0], "an outcome's line")?,
+                    exact_text(&fields[1], "an outcome's reason")?,
+                ))
+            })
         }
     }
 

@@ -36,9 +36,19 @@ list or a tuple of `DeckPlate`s and `plate_metal` a list or a tuple of
 and `_Near`'s shapes `Shape`s. Anything else is a TypeError that names its
 type, calling nothing of it. Names are valid Unicode text: a lone
 surrogate is a UnicodeEncodeError. A length is an int of 64 bits: past
-them, an OverflowError. The small helpers that the passes share with the
-crate (`_offsets`, `_closer`, `_narrow_corner`, ...) stay here with them
-until the last pass moves.
+them, an OverflowError. The width pass is the crate `relaxed_widths`
+(finish/relaxed_widths.rs): `widen_lines`, `least_width_lines`,
+`full_width_room` and `room_findings`, which take exactly `cell` a `Cell`,
+`tech` a `Tech`, `obstacles`, `shapes`, `lines` and `finished` `Shape`s,
+`net_images` a dict of str to str, `matched_nets` a frozenset, a set, a
+list or a tuple of strs, `least_widths` `LeastWidths`, `widenings`
+`Widening`s and `outcomes` `WidthOutcome`s; a line comes back by its place
+among the shapes given, which this maps to its own, and adds the strips
+that the pass finds to the cell. Of shapes that `_shape_key` ties, a drawn
+one comes before a relaxed strip; the width pass's candidates are drawn
+lines alone, so none of them tie. The small helpers that the passes share
+with the crates (`_offsets`, `_closer`, `_narrow_corner`, `_strip`,
+`_mirror`, ...) stay here with them until the last pass moves.
 """
 
 from __future__ import annotations
@@ -317,39 +327,18 @@ def _closer(a: Rect, b: Rect, distance: int) -> bool:
     return dx * dx + dy * dy < distance * distance
 
 
-def _apart(a: Rect, b: Rect) -> int:
-    """How far apart `a` and `b` stand along x or along y, whichever is
-    more, as a spacing statement's check measures it."""
-    return max(_offsets(a, b))
-
-
 def _apart_at_all(a: Rect, b: Rect) -> bool:
     """Whether `a` and `b` stand apart, neither overlapping nor touching."""
     return _offsets(a, b) != (0, 0)
 
 
-def _axis(rect: Rect, width: int) -> str | None:
-    if rect.width == width and rect.height > width:
-        return "x"
-    if rect.height == width and rect.width > width:
-        return "y"
-    return None
-
-
 def least_width_lines(tech: Tech, shapes: Iterable[Shape]) -> list[Shape]:
     """The metal lines among `shapes` at exactly their layer's least
     width, longer than wide, that G13 reads, in a canonical order: none
-    of G13's own additions."""
-    return sorted(
-        (
-            s
-            for s in shapes
-            if s.layer in tech.metals
-            and not s.relaxed_strip
-            and _axis(s.rect, tech.width(s.layer)) is not None
-        ),
-        key=_shape_key,
-    )
+    of G13's own additions (the crate `relaxed_widths`)."""
+    _tech(tech)
+    shapes = list(shapes)
+    return [shapes[i] for i in _core.relaxed_least_width_lines(tech._core, shapes)]
 
 
 def _strip(rect: Rect, side: str, nm: int) -> Rect:
@@ -360,10 +349,6 @@ def _strip(rect: Rect, side: str, nm: int) -> Rect:
     if side == "bottom":
         return Rect(rect.x0, rect.y0 - nm, rect.x1, rect.y0)
     return Rect(rect.x0, rect.y1, rect.x1, rect.y1 + nm)
-
-
-def _outer(rect: Rect, strips: Sequence[Rect]) -> Rect:
-    return Rect.bounding((rect, *strips))
 
 
 def _narrow_corner(a: Rect, b: Rect) -> bool:
@@ -488,53 +473,6 @@ def _blocker(
     )
 
 
-def _options(
-    tech: Tech,
-    line: Shape,
-    box: Rect,
-    amount: int,
-) -> tuple[tuple[Rect, ...], ...]:
-    """Symmetric splitting first, then a free edge on either side."""
-    axis = _axis(line.rect, tech.width(line.layer))
-    if axis is None:
-        return ()
-    low, high = ("left", "right") if axis == "x" else ("bottom", "top")
-    grid = tech.grid
-    half = amount // (2 * grid) * grid
-    extra = amount - 2 * half
-    station = line.rect.cx if axis == "x" else line.rect.cy
-    midpoint = box.cx if axis == "x" else box.cy
-    if extra:
-        if station == midpoint:
-            # An odd grid step cannot be split on a mirror axis. The
-            # smallest even number of grid steps that meets the figure
-            # has an exact mirror image.
-            half += grid
-            extra = 0
-        elif station > midpoint:
-            half, extra = half + extra, -extra
-    split = tuple(
-        _strip(line.rect, side, nm)
-        for side, nm in ((low, half), (high, half + extra))
-        if nm > 0
-    )
-    if station == midpoint:
-        # If only one edge has room, its choice follows the geometry
-        # under reflection. If both one-sided choices have room after
-        # the split fails, neither has a unique mirror-equivariant answer.
-        return (
-            split,
-            (_strip(line.rect, low, amount),),
-            (_strip(line.rect, high, amount),),
-        )
-    first, second = (high, low) if station > midpoint else (low, high)
-    return (
-        split,
-        (_strip(line.rect, first, amount),),
-        (_strip(line.rect, second, amount),),
-    )
-
-
 def _mirror_axes(box: Rect) -> tuple[tuple[str, int], ...]:
     """The axes about which a cell's mirrored shapes stand: its origin's
     vertical, and its box's centre lines."""
@@ -614,466 +552,6 @@ def _mirror_groups(
     return groups
 
 
-def _pair(
-    shape: Shape,
-    candidates: Collection[Shape],
-    net_images: Mapping[str, str],
-    box: Rect,
-) -> tuple[Shape, str, int] | None:
-    """A geometric mirror image of `shape` among `candidates`, on its
-    net's mirror image, about one of the cell's mirror axes."""
-    image = net_images.get(shape.net)
-    if image is None:
-        return None
-    for axis, center in _mirror_axes(box):
-        reflected = _mirror(shape.rect, axis, center)
-        for other in sorted(candidates, key=_shape_key):
-            if (
-                other != shape
-                and other.layer == shape.layer
-                and other.net == image
-                and other.rect == reflected
-            ):
-                return other, axis, center
-    return None
-
-
-def _related(a: Shape, b: Shape, tech: Tech) -> bool:
-    """Whether two least-width lines of different nets run beside each
-    other, as matched members' private routes do: along one axis, at
-    most three spaces apart, beside each other for 1 um or more, and
-    each at least three quarters of the other's length."""
-    if a.net == b.net or a.layer != b.layer:
-        return False
-    axis = _axis(a.rect, tech.width(a.layer))
-    if axis is None or _axis(b.rect, tech.width(b.layer)) != axis:
-        return False
-    if axis == "x":
-        apart = max(0, b.rect.x0 - a.rect.x1, a.rect.x0 - b.rect.x1)
-        together = min(a.rect.y1, b.rect.y1) - max(a.rect.y0, b.rect.y0)
-        lengths = (a.rect.height, b.rect.height)
-    else:
-        apart = max(0, b.rect.y0 - a.rect.y1, a.rect.y0 - b.rect.y1)
-        together = min(a.rect.x1, b.rect.x1) - max(a.rect.x0, b.rect.x0)
-        lengths = (a.rect.width, b.rect.width)
-    return (
-        0 < apart <= 3 * tech.space(a.layer)
-        and together >= 1000
-        and 4 * min(lengths) >= 3 * max(lengths)
-    )
-
-
-def _parallel_partner(
-    line: Shape,
-    candidates: Collection[Shape],
-    matched_nets: Collection[str],
-    tech: Tech,
-) -> tuple[Shape, str, int] | None:
-    """The one nearest matched line beside `line` (`_related`), with the
-    axis between them and its centre; None where none is, or two are as
-    near."""
-    axis = _axis(line.rect, tech.width(line.layer))
-    if axis is None:
-        return None
-    matches: list[tuple[int, Shape]] = []
-    for other in candidates:
-        if other.net not in matched_nets or not _related(line, other, tech):
-            continue
-        matches.append((_apart(line.rect, other.rect), other))
-    matches.sort(key=lambda entry: (entry[0], _shape_key(entry[1])))
-    if not matches or (len(matches) > 1 and matches[0][0] == matches[1][0]):
-        return None
-    other = matches[0][1]
-    center = (
-        (line.rect.cx + other.rect.cx) // 2
-        if axis == "x"
-        else (line.rect.cy + other.rect.cy) // 2
-    )
-    return other, axis, center
-
-
-def _matched_group(
-    line: Shape,
-    candidates: Collection[Shape],
-    matched_nets: Collection[str],
-    images: Mapping[str, str],
-    box: Rect,
-    tech: Tech,
-) -> tuple[Shape, ...]:
-    """`line` with every line that its matched nets' routes reach, beside
-    it (`_related`) or as its mirror image, and theirs in turn, in a
-    canonical order, whatever order `candidates` are in."""
-    group = {line}
-    pending = [line]
-    while pending:
-        owner = pending.pop()
-        near = {
-            other
-            for other in candidates
-            if other.net in matched_nets and _related(owner, other, tech)
-        }
-        mirrored = _pair(owner, candidates, images, box)
-        if mirrored is not None:
-            near.add(mirrored[0])
-        for other in sorted(near - group, key=_shape_key):
-            group.add(other)
-            pending.append(other)
-    return tuple(sorted(group, key=_shape_key))
-
-
-def _paired_strips(
-    line: Shape, other: Shape, strips: Sequence[Rect], axis: str
-) -> tuple[Rect, ...]:
-    """The same added widths on the other member's reflected edges."""
-    result: list[Rect] = []
-    for strip in strips:
-        if axis == "x":
-            side = "right" if strip.x1 <= line.rect.x0 else "left"
-            nm = strip.width
-        else:
-            side = "top" if strip.y1 <= line.rect.y0 else "bottom"
-            nm = strip.height
-        result.append(_strip(other.rect, side, nm))
-    return tuple(result)
-
-
-def _pitch_neighbor(line: Shape, originals: Sequence[Shape], tech: Tech) -> bool:
-    """Whether the line stands at least pitch beside a parallel run."""
-    if line.layer not in tech.metals[:5]:
-        return False
-    axis = _axis(line.rect, tech.width(line.layer))
-    if axis is None:
-        return False
-    gap = tech.space(line.layer)
-    for other in originals:
-        if other == line or other.layer != line.layer:
-            continue
-        a, b = line.rect, other.rect
-        if axis == "x":
-            beside = b.x0 - a.x1 == gap or a.x0 - b.x1 == gap
-            together = min(a.y1, b.y1) - max(a.y0, b.y0)
-        else:
-            beside = b.y0 - a.y1 == gap or a.y0 - b.y1 == gap
-            together = min(a.x1, b.x1) - max(a.x0, b.x0)
-        if beside and together >= 1000:
-            return True
-    return False
-
-
-def _supported_gaps(
-    line: Shape, strip: Rect, obstacles: Sequence[Shape]
-) -> tuple[Rect, ...]:
-    """Uncovered stretches between metal already as wide as `strip`.
-
-    Ending an addition at existing wide metal or at the line's end
-    introduces no new width step. Shorter stretches are left alone.
-    """
-    vertical = line.rect.height > line.rect.width
-    low = strip.y0 if vertical else strip.x0
-    high = strip.y1 if vertical else strip.x1
-    covered_spans = sorted(
-        (
-            max(low, r.y0 if vertical else r.x0),
-            min(high, r.y1 if vertical else r.x1),
-        )
-        for shape in obstacles
-        if shape.layer == line.layer and shape.net == line.net
-        for r in (shape.rect,)
-        if (
-            r.x0 <= strip.x0 and strip.x1 <= r.x1
-            if vertical
-            else r.y0 <= strip.y0 and strip.y1 <= r.y1
-        )
-        and (r.y1 > low and r.y0 < high if vertical else r.x1 > low and r.x0 < high)
-    )
-    if not covered_spans:
-        return ()
-    merged: list[tuple[int, int]] = []
-    for start, stop in covered_spans:
-        if merged and start <= merged[-1][1]:
-            merged[-1] = (merged[-1][0], max(stop, merged[-1][1]))
-        else:
-            merged.append((start, stop))
-    gaps: list[Rect] = []
-    cursor = low
-    for start, stop in (*merged, (high, high)):
-        if start - cursor >= 1000:
-            gaps.append(
-                Rect(strip.x0, cursor, strip.x1, start)
-                if vertical
-                else Rect(cursor, strip.y0, start, strip.y1)
-            )
-        cursor = max(cursor, stop)
-    return tuple(gaps)
-
-
-def _partial_widening(
-    room: Room, line: Shape, near: _Near, amount: int
-) -> tuple[Rect, ...]:
-    """Fill one supported stretch when the whole line cannot widen."""
-    tech = room.tech
-    vertical = line.rect.height > line.rect.width
-    own = [s for s in near.near((line.layer,), line.rect, amount) if s.net == line.net]
-    choices: list[Rect] = []
-    for strips in _options(tech, line, room.box, amount):
-        if len(strips) != 1:
-            continue
-        for strip in _supported_gaps(line, strips[0], own):
-            local = Shape(
-                line.layer,
-                Rect(line.rect.x0, strip.y0, line.rect.x1, strip.y1)
-                if vertical
-                else Rect(strip.x0, line.rect.y0, strip.x1, line.rect.y1),
-                line.net,
-                line.source,
-            )
-            if not _blocker(
-                room, local, (strip,), near, tech.space(line.layer) + amount
-            ):
-                choices.append(strip)
-    if not choices:
-        return ()
-    length = max(r.height if vertical else r.width for r in choices)
-    winners = [r for r in choices if (r.height if vertical else r.width) == length]
-    return (winners[0],) if len(winners) == 1 else ()
-
-
-@dataclass(frozen=True)
-class _Unit:
-    """Lines that widen alike or not at all: one line; a line and its
-    mirror image (about `axis` at `center`) or its matched partner beside
-    it (`parallel`); or a matched group of three or more (`group`), each
-    member split alike."""
-
-    lines: tuple[Shape, ...]
-    axis: str = ""
-    center: int = 0
-    parallel: bool = False
-    group: bool = False
-
-
-@dataclass(frozen=True)
-class _Attempt:
-    """One way to widen a unit: its addition, the space that it keeps
-    (`clearance`) and, by member, its strips; or, for a line on the
-    cell's mirror axis, its two sides alone (`either`), of which it takes
-    one only if the other has no room; or a stretch of it (`partial`)."""
-
-    addition: int
-    clearance: int
-    strips: tuple[tuple[Rect, ...], ...] = ()
-    either: tuple[tuple[Rect, ...], tuple[Rect, ...]] | None = None
-    partial: bool = False
-
-
-@dataclass(frozen=True)
-class _Choice:
-    """A unit's proposed attempt in a round, its index among the unit's
-    attempts and the strips by member that it adds."""
-
-    unit: _Unit
-    index: int
-    attempt: _Attempt
-    strips: tuple[tuple[Rect, ...], ...]
-
-
-def _attempts(
-    tech: Tech, unit: _Unit, box: Rect, originals: Sequence[Shape]
-) -> list[_Attempt]:
-    """A unit's ways to widen, the most preferred first: the whole figure,
-    then, where every member stands beside a line at the least space, each
-    smaller grid step; each a split, then one side or the other (a group
-    splits alone); then, for a line alone without such a neighbour, a
-    supported stretch of it (`_partial_widening`)."""
-    lead = unit.lines[0]
-    target = tech.relaxed_width(lead.layer)
-    assert target is not None
-    delta = target - tech.width(lead.layer)
-    beside = all(_pitch_neighbor(line, originals, tech) for line in unit.lines)
-    additions = range(delta, 0, -tech.grid) if beside else (delta,)
-    axis = _axis(lead.rect, tech.width(lead.layer))
-    on_center = (lead.rect.cx == box.cx) if axis == "x" else (lead.rect.cy == box.cy)
-    result: list[_Attempt] = []
-    for addition in additions:
-        # A parallel line at the least space takes a grid step even where
-        # the whole figure does not fit, as a PDK's guideline for such
-        # pairs asks. Only the whole figure claims that density is free,
-        # and so keeps the relaxed space too.
-        clearance = tech.space(lead.layer) + (delta if addition == delta else 0)
-        if unit.group:
-            result.append(
-                _Attempt(
-                    addition,
-                    clearance,
-                    tuple(
-                        _options(tech, line, box, addition)[0] for line in unit.lines
-                    ),
-                )
-            )
-            continue
-        options = _options(tech, lead, box, addition)
-        for index, strips in enumerate(options):
-            if len(unit.lines) == 2:
-                other = unit.lines[1]
-                opposite = (
-                    _paired_strips(lead, other, strips, unit.axis)
-                    if unit.parallel
-                    else tuple(_mirror(s, unit.axis, unit.center) for s in strips)
-                )
-                result.append(_Attempt(addition, clearance, (strips, opposite)))
-            elif on_center and index == 1:
-                result.append(
-                    _Attempt(addition, clearance, either=(options[1], options[2]))
-                )
-                break
-            else:
-                result.append(_Attempt(addition, clearance, (strips,)))
-    if len(unit.lines) == 1 and not beside:
-        result.append(_Attempt(delta, tech.space(lead.layer) + delta, partial=True))
-    return result
-
-
-def _try(
-    room: Room, unit: _Unit, attempt: _Attempt, near: _Near
-) -> tuple[tuple[tuple[Rect, ...], ...] | None, str]:
-    """The strips by member that `attempt` adds where `near` leaves room,
-    or None and why not."""
-    if attempt.partial:
-        strips = _partial_widening(room, unit.lines[0], near, attempt.addition)
-        return ((strips,), "") if strips else (None, "no supported stretch")
-    if attempt.either is not None:
-        line = unit.lines[0]
-        sides = [
-            strips
-            for strips in attempt.either
-            if not _blocker(room, line, strips, near, attempt.clearance)
-        ]
-        if len(sides) == 2:
-            return None, AMBIGUOUS
-        if not sides:
-            return None, _blocker(
-                room, line, attempt.either[0], near, attempt.clearance
-            )
-        return (sides[0],), ""
-    for line, strips in zip(unit.lines, attempt.strips, strict=True):
-        why = _blocker(room, line, strips, near, attempt.clearance)
-        if why:
-            return None, why
-    # The members' additions keep their room from one another too.
-    for i, (line, strips) in enumerate(zip(unit.lines, attempt.strips, strict=True)):
-        others = _Near(
-            Shape(other.layer, strip, other.net)
-            for j, (other, extra) in enumerate(
-                zip(unit.lines, attempt.strips, strict=True)
-            )
-            if j != i
-            for strip in extra
-        )
-        if _blocker(room, line, strips, others, attempt.clearance):
-            return None, "the addition beside its own mirror or partner"
-    return attempt.strips, ""
-
-
-def _conflict(room: Room, a: _Choice, b: _Choice) -> bool:
-    """Whether two units' additions, each with room alone, stand too
-    near each other."""
-    for one, other in ((a, b), (b, a)):
-        theirs = _Near(
-            Shape(line.layer, strip, line.net)
-            for line, strips in zip(other.unit.lines, other.strips, strict=True)
-            for strip in strips
-        )
-        for line, strips in zip(one.unit.lines, one.strips, strict=True):
-            if _blocker(room, line, strips, theirs, one.attempt.clearance):
-                return True
-    return False
-
-
-def _contested(room: Room, proposals: Sequence[_Choice]) -> set[_Unit]:
-    """The units whose proposed additions stand too near another's."""
-    index = _Near()
-    owners: list[int] = []
-    for number, choice in enumerate(proposals):
-        for line, strips in zip(choice.unit.lines, choice.strips, strict=True):
-            for strip in strips:
-                index.add(Shape(line.layer, strip, line.net))
-                owners.append(number)
-    found: set[_Unit] = set()
-    for number, choice in enumerate(proposals):
-        nearby: set[int] = set()
-        for line, strips in zip(choice.unit.lines, choice.strips, strict=True):
-            for i in index.indices(
-                (line.layer,),
-                _outer(line.rect, strips),
-                _reach(room, line.layer, choice.attempt.clearance),
-            ):
-                if owners[i] > number:
-                    nearby.add(owners[i])
-        for other in sorted(nearby):
-            if _conflict(room, choice, proposals[other]):
-                found.update((choice.unit, proposals[other].unit))
-    return found
-
-
-def _units(
-    tech: Tech,
-    candidates: Sequence[Shape],
-    images: Mapping[str, str],
-    matched_nets: Collection[str],
-    guarded: Collection[str],
-    box: Rect,
-) -> tuple[list[_Unit], dict[Shape, str]]:
-    """The candidates as units, in a canonical order, and the lines of a
-    guarded net left alone for want of a mirror image or a partner, each
-    with why."""
-    unassigned = set(candidates)
-    units: list[_Unit] = []
-    alone: dict[Shape, str] = {}
-    for line in candidates:
-        if line not in unassigned:
-            continue
-        if line.net in matched_nets:
-            group = _matched_group(line, unassigned, matched_nets, images, box, tech)
-            if len(group) >= 3:
-                unassigned.difference_update(group)
-                units.append(_Unit(group, group=True))
-                continue
-        unassigned.discard(line)
-        partner = _pair(line, unassigned, images, box)
-        parallel = False
-        if partner is None and line.net in matched_nets:
-            partner = _parallel_partner(line, unassigned, matched_nets, tech)
-            parallel = partner is not None
-        if partner is None:
-            if line.net in guarded:
-                alone[line] = NO_PARTNER if line.net in matched_nets else NO_IMAGE
-            else:
-                units.append(_Unit((line,)))
-            continue
-        other, axis, center = partner
-        unassigned.discard(other)
-        units.append(_Unit((line, other), axis, center, parallel))
-    return units, alone
-
-
-def _failed(
-    unit: _Unit, line: Shape, flags: Collection[str], blocker: str, roomy: bool
-) -> str:
-    """Why `line`, of a unit that no attempt widened, stays at the least
-    width: two units that wanted the same room, an ambiguous side on the
-    mirror axis, the rest of its unit's want of room where it had room
-    itself in some attempt (`roomy`), else what first stopped it."""
-    if CONTESTED in flags:
-        return CONTESTED
-    if AMBIGUOUS in flags:
-        return AMBIGUOUS
-    if len(unit.lines) > 1 and roomy:
-        return GROUP_BLOCKED if unit.group or unit.parallel else IMAGE_BLOCKED
-    if unit.group:
-        return f"{GROUP_SPLIT}: {blocker}" if blocker else GROUP_SPLIT
-    return f"no room: {blocker}" if blocker else "no room"
-
-
 def widen_lines(
     cell: Cell,
     tech: Tech,
@@ -1103,160 +581,45 @@ def widen_lines(
     clear of every other's take them; two that don't both move on to
     their next ways, so that neither the order of drawing nor a mirror
     of the cell changes what is added. The caller runs this once on each
-    cell, after all its own drawing and its child cells have finished.
+    cell, after all its own drawing and its child cells have finished
+    (the crate `relaxed_widths`, which this adds the strips that it
+    finds to `cell` for, in its order).
     """
+    if type(cell) is not Cell:
+        raise TypeError(f"cell must be a Cell, not {_type_name(cell)}")
+    _tech(tech)
     if not tech.rules.HasField("relaxed_line_width_percent"):
         return []
-    box = cell.bbox
-    obstacles = _in_order(obstacles)
+    obstacles = _in_order(_shapes(obstacles, "obstacles"))
     originals = _in_order(cell.shapes)
-    candidates = least_width_lines(tech, originals)
     room = Room(
         tech,
-        box,
+        cell.bbox,
         cell.pins,
         abutting,
-        allowed or {},
-        separations or {},
+        {} if allowed is None else allowed,
+        {} if separations is None else separations,
         keep_off,
         capacitor_spacing(tech, obstacles),
         least_spaces,
         *grown_plates(tech, obstacles),
     )
-    images = net_images or {}
-    guarded = set(matched_nets) | {net for net, image in images.items() if image != net}
-    units, alone = _units(tech, candidates, images, matched_nets, guarded, box)
-    reasons: dict[Shape, str] = dict(alone)
-    # The lines that stand as one, the same metal of one net that two
-    # drawings drew, a `pass_through`'s copy of a placed cell's pin on the
-    # cell's own line: a unit takes the first, as a shape's equality
-    # leaves out its drawing, and each line keeps its own, and its own
-    # outcome.
-    owners: dict[Shape, list[Shape]] = {}
-    for line in candidates:
-        owners.setdefault(line, []).append(line)
-
-    def stated(line: Shape) -> bool:
-        # A statement of the cell's covers its own lines alone, never one
-        # that another drawing drew, by the scope that the line carries
-        # (`Shape.scope`): the metal is stated only where each drawing that
-        # drew a line of it states it, as the cell's own alone can.
-        return all(
-            not own.scope
-            and any(
-                (not s.nets or own.net in s.nets)
-                and (not s.layers or own.layer in s.layers)
-                for s in least_widths
-            )
-            for own in owners.get(line, [line])
-        )
-
-    pending: dict[_Unit, int] = {}
-    attempts: dict[_Unit, list[_Attempt]] = {}
-    flags: dict[_Unit, set[str]] = {}
-    # What first stopped each line, and the lines that had room themselves
-    # in an attempt that the rest of their unit lacked room for.
-    first_blocker: dict[Shape, str] = {}
-    roomy: set[Shape] = set()
-    for unit in units:
-        if any(stated(line) for line in unit.lines):
-            for line in unit.lines:
-                reasons[line] = STATED if stated(line) else UNIT_STATED
-            continue
-        pending[unit] = 0
-        attempts[unit] = _attempts(tech, unit, box, originals)
-        flags[unit] = set()
-    near = _Near(obstacles)
+    widened, found = _core.relaxed_widen(
+        room._reading,
+        originals,
+        obstacles,
+        {} if net_images is None else net_images,
+        matched_nets,
+        least_widths,
+    )
     result: list[Widening] = []
-    # The proposals that each round takes, drawn once every round is done.
-    accepted: list[_Choice] = []
-    while pending:
-        proposals: list[_Choice] = []
-        for unit in list(pending):
-            index = pending[unit]
-            choice = None
-            while index < len(attempts[unit]):
-                attempt = attempts[unit][index]
-                strips, why = _try(room, unit, attempt, near)
-                if strips is not None:
-                    choice = _Choice(unit, index, attempt, strips)
-                    break
-                if why == AMBIGUOUS:
-                    flags[unit].add(AMBIGUOUS)
-                if len(unit.lines) == 1:
-                    first_blocker.setdefault(unit.lines[0], why)
-                else:
-                    for line, extra in zip(unit.lines, attempt.strips, strict=True):
-                        own = _blocker(room, line, extra, near, attempt.clearance)
-                        if own:
-                            first_blocker.setdefault(line, own)
-                        else:
-                            roomy.add(line)
-                index += 1
-            pending[unit] = index
-            if choice is None:
-                del pending[unit]
-                for line in unit.lines:
-                    reasons[line] = _failed(
-                        unit,
-                        line,
-                        flags[unit],
-                        first_blocker.get(line, ""),
-                        line in roomy,
-                    )
-                continue
-            proposals.append(choice)
-        contested = _contested(room, proposals)
-        for choice in proposals:
-            unit = choice.unit
-            if unit in contested:
-                pending[unit] = choice.index + 1
-                flags[unit].add(CONTESTED)
-                continue
-            del pending[unit]
-            accepted.append(choice)
-            for line, strips in zip(unit.lines, choice.strips, strict=True):
-                for strip in strips:
-                    near.add(Shape(line.layer, strip, line.net, line.source, True))
-    # The strips that, on the finished geometry, break a MIM capacitor's
-    # space from its bottom plate as its decks grow it go without, each
-    # with its unit, as a unit widens alike or not at all (`_plate_breaks`),
-    # again until none does: each round withholds a unit, or ends.
-    withheld: set[_Unit] = set()
-    for _ in range(len(accepted) + 1):
-        added: list[Shape] = []
-        by: list[_Unit] = []
-        for choice in accepted:
-            if choice.unit in withheld:
-                continue
-            for line, strips in zip(choice.unit.lines, choice.strips, strict=True):
-                for strip in strips:
-                    added.append(Shape(line.layer, strip, line.net))
-                    by.append(choice.unit)
-        broken = {by[k] for k in _plate_breaks(room, added)}
-        if not broken:
-            break
-        withheld |= broken
-    for choice in accepted:
-        unit, attempt = choice.unit, choice.attempt
-        if unit in withheld:
-            for line in unit.lines:
-                reasons[line] = f"no room: {PLATE_SPACE}"
-            continue
-        for line, strips in zip(unit.lines, choice.strips, strict=True):
-            for strip in strips:
-                cell.add(line.layer, strip, line.net, line.source, relaxed_strip=True)
-            result.append(Widening(line, strips, attempt.addition, attempt.partial))
-            target = tech.relaxed_width(line.layer)
-            assert target is not None
-            if attempt.partial:
-                reasons[line] = PARTIAL
-            elif attempt.addition < target - tech.width(line.layer):
-                reasons[line] = STEP
+    for number, strips, nm, partial in widened:
+        line = originals[number]
+        for strip in strips:
+            cell.add(line.layer, strip, line.net, line.source, relaxed_strip=True)
+        result.append(Widening(line, tuple(strips), nm, partial))
     if outcomes is not None:
-        outcomes.extend(
-            WidthOutcome(line, reasons[line]) for line in candidates if line in reasons
-        )
+        outcomes.extend(WidthOutcome(originals[number], why) for number, why in found)
     return result
 
 
@@ -1268,16 +631,14 @@ def full_width_room(
 ) -> bool:
     """Whether `line` has room for the whole relaxed figure among
     `obstacles`, split or on either side alone, whatever pairing or
-    matching would ask of it."""
-    target = tech.relaxed_width(line.layer)
-    if target is None or _axis(line.rect, tech.width(line.layer)) is None:
-        return False
-    near = obstacles if isinstance(obstacles, _Near) else _Near(_in_order(obstacles))
-    delta = target - tech.width(line.layer)
-    return any(
-        not _blocker(room, line, strips, near, tech.space(line.layer) + delta)
-        for strips in _options(tech, line, room.box, delta)
+    matching would ask of it (the crate `relaxed_widths`)."""
+    _tech(tech)
+    near = (
+        obstacles
+        if isinstance(obstacles, _Near)
+        else _Near(_in_order(_shapes(obstacles, "obstacles")))
     )
+    return _core.relaxed_full_width_room(tech._core, room._reading, line, near)
 
 
 def room_findings(
@@ -1295,52 +656,62 @@ def room_findings(
     room for it (`full_width_room`), apart from the width pass's pairing
     and matching. Each names what explains it: the block's `least_widths`
     statement that covers it (`STATED`), else the pass's outcome for it
-    (`OUTCOME`), else nothing, which the sign-off fails."""
-    completed = {
-        widening.line
-        for widening in widenings
-        if not widening.partial
-        and widening.nm
-        >= (tech.relaxed_width(widening.line.layer) or 0)
-        - tech.width(widening.line.layer)
-    }
-    # By its line and the drawing that drew it, so that the outcome of a
-    # line of one drawing's explains no other drawing's line that stands
-    # on it (`Shape`'s equality leaves the drawing out).
-    answers = {
-        (outcome.line, outcome.line.scope): outcome.reason for outcome in outcomes
-    }
-    near = _Near(_in_order(finished))
+    (`OUTCOME`), else nothing, which the sign-off fails (the crate
+    `relaxed_widths`)."""
+    _tech(tech)
+    lines = list(lines)
+    widened = []
+    for widening in widenings:
+        if type(widening) is not Widening:
+            raise TypeError(f"widenings must be Widenings, not {_type_name(widening)}")
+        widened.append((widening.line, widening.nm, widening.partial))
+    answers = []
+    for outcome in outcomes:
+        if type(outcome) is not WidthOutcome:
+            raise TypeError(
+                f"outcomes must be WidthOutcomes, not {_type_name(outcome)}"
+            )
+        answers.append((outcome.line, outcome.reason))
+    near = _Near(_in_order(_shapes(finished, "finished")))
     result: list[G13Line] = []
-    for line in sorted(lines, key=_shape_key):
-        if line in completed or not full_width_room(tech, line, near, room):
-            continue
-        target = tech.relaxed_width(line.layer)
-        assert target is not None
-        # As the width pass, a statement of the cell's explains its own
-        # lines alone, by the scope that a line carries.
-        statement = next(
-            (
-                s
-                for s in least_widths
-                if not line.scope
-                and (not s.nets or line.net in s.nets)
-                and (not s.layers or line.layer in s.layers)
-            ),
-            None,
-        )
-        drawn = tech.width(line.layer) + max(
-            (w.nm for w in widenings if w.line == line and not w.partial),
-            default=0,
-        )
-        answer = answers.get((line, line.scope))
-        if statement is not None:
-            result.append(G13Line(line, target, drawn, STATED, statement.why))
-        elif answer is not None:
-            result.append(G13Line(line, target, drawn, OUTCOME, answer))
+    for number, target, drawn, kind, why in _core.relaxed_room_findings(
+        tech._core, room._reading, lines, widened, answers, near, least_widths
+    ):
+        line = lines[number]
+        if kind == 1:
+            result.append(G13Line(line, target, drawn, STATED, why))
+        elif kind == 2:
+            result.append(G13Line(line, target, drawn, OUTCOME, why))
         else:
             result.append(G13Line(line, target, drawn))
     return result
+
+
+# `type`'s own descriptor of `__name__`, which reads a class's own name,
+# where `type(value).__name__` asks its metaclass, whose code may run.
+_TYPE_NAME = type.__dict__["__name__"]
+
+
+def _type_name(value: object) -> str:
+    """The name of `value`'s type, its own, which no metaclass answers for,
+    so that a refusal runs none of the value's code."""
+    return _TYPE_NAME.__get__(type(value))
+
+
+def _tech(tech: Tech) -> None:
+    """A TypeError that names its type for a `tech` that isn't a `Tech`."""
+    if type(tech) is not Tech:
+        raise TypeError(f"tech must be a Tech, not {_type_name(tech)}")
+
+
+def _shapes(shapes: Iterable[Shape], what: str) -> list[Shape]:
+    """`shapes` as a list, each exactly a `Shape`, else a TypeError that
+    names its type, before anything reads them."""
+    found = list(shapes)
+    for shape in found:
+        if type(shape) is not Shape:
+            raise TypeError(f"{what} must be Shapes, not {_type_name(shape)}")
+    return found
 
 
 def end_pad_candidates_at_cut(
