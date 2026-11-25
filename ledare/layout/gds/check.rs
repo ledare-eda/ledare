@@ -25,7 +25,7 @@ use crate::{Element, ElementKind, Library, Point, Real, Units};
 
 /// Something in a file that the tools would refuse.
 #[derive(Debug, Clone, PartialEq)]
-pub enum Problem {
+pub enum FileProblem {
     /// The bytes aren't a GDS file as the format gives it, as reading says,
     /// naming the record and its offset.
     Unreadable(String),
@@ -89,7 +89,7 @@ fn real_words(real: Real) -> String {
     format!("{}", real.to_f64())
 }
 
-impl fmt::Display for Problem {
+impl fmt::Display for FileProblem {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Unreadable(message) => f.write_str(message),
@@ -167,10 +167,10 @@ impl fmt::Display for Problem {
 /// valid file. Reading stops at the first record that breaks the grammar,
 /// which is then the one problem.
 #[must_use]
-pub fn check_file(bytes: &[u8]) -> Vec<Problem> {
+pub fn check_file(bytes: &[u8]) -> Vec<FileProblem> {
     match crate::read(bytes) {
         Ok(library) => check(&library),
-        Err(error) => vec![Problem::Unreadable(error.to_string())],
+        Err(error) => vec![FileProblem::Unreadable(error.to_string())],
     }
 }
 
@@ -178,11 +178,11 @@ pub fn check_file(bytes: &[u8]) -> Vec<Problem> {
 /// problems come in the file's order, the library's first, then each
 /// structure's, then the cycles.
 #[must_use]
-pub fn check(library: &Library) -> Vec<Problem> {
+pub fn check(library: &Library) -> Vec<FileProblem> {
     let mut problems = Vec::new();
     let header = options_problem(&library.options);
     if let Some(problem) = header {
-        problems.push(Problem::HeaderRecords(problem));
+        problems.push(FileProblem::HeaderRecords(problem));
     }
     let units = library.units;
     let positive = |real: Real| {
@@ -190,7 +190,7 @@ pub fn check(library: &Library) -> Vec<Problem> {
         value.is_finite() && value > 0.0
     };
     if !positive(units.user_units_per_database_unit) || !positive(units.metres_per_database_unit) {
-        problems.push(Problem::Units(units));
+        problems.push(FileProblem::Units(units));
     }
     let mut counts: HashMap<&str, usize> = HashMap::new();
     for structure in &library.structures {
@@ -200,18 +200,18 @@ pub fn check(library: &Library) -> Vec<Problem> {
     let indices = library.indices();
     for (index, structure) in library.structures.iter().enumerate() {
         if structure.name.is_empty() {
-            problems.push(Problem::Unnamed { index });
+            problems.push(FileProblem::Unnamed { index });
         }
         let count = counts[structure.name.as_str()];
         if count > 1 && reported.insert(structure.name.as_str()) {
-            problems.push(Problem::Duplicate {
+            problems.push(FileProblem::Duplicate {
                 name: structure.name.clone(),
                 count,
             });
         }
         for (position, element) in structure.elements.iter().enumerate() {
             for problem in element_problems(element, &indices) {
-                problems.push(Problem::Element {
+                problems.push(FileProblem::Element {
                     structure: structure.name.clone(),
                     element: position,
                     record: element.kind.record_name(),
@@ -223,7 +223,7 @@ pub fn check(library: &Library) -> Vec<Problem> {
     problems.extend(
         cycles(library, &indices)
             .into_iter()
-            .map(|structures| Problem::Recursive { structures }),
+            .map(|structures| FileProblem::Recursive { structures }),
     );
     problems
 }

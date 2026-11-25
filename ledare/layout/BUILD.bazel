@@ -1040,6 +1040,7 @@ pyo3_module(
     # by its name.
     py_deps = [":cell_py_pb2"],
     deps = [
+        ":cell_gds_rust",
         ":cell_rust_proto",
         ":cornered_rust",
         ":cut_connections_rust",
@@ -1277,13 +1278,45 @@ py_test(
     ],
 )
 
+# The crate `cell_gds`: a layout's cells, their `Library` message, as the
+# GDS file that gds.py writes through `_core`, byte for byte as gdstk wrote
+# it, but that gdstk's own work, the cells drawn elsewhere and the unions of
+# relaxed strips, comes from gds.py as GDS that gdstk wrote. Beside gds/,
+# which knows nothing of Ledare's cells (proposals/layout_in_rust.md, step
+# 2, "a cell as GDS").
+rust_library(
+    name = "cell_gds_rust",
+    srcs = [
+        "cell_gds.rs",
+        "cell_gds_tests.rs",
+    ],
+    crate_name = "cell_gds",
+    deps = [
+        ":cell_rust_proto",
+        ":python_format_rust",
+        "//ledare/layout/gds",
+    ],
+)
+
+# The units, coordinates, order and refusals as gds.py's; gds_test.py holds
+# whole files to gdstk's bytes.
+rust_test(
+    name = "cell_gds_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":cell_gds_rust",
+)
+
 # Writes cells to GDS.
 py_library(
     name = "gds",
     srcs = ["gds.py"],
     deps = [
+        ":cell_py_pb2",
         ":cells",
-        ":names",
+        ":core_extension",
         "@pypi//gdstk",
     ],
 )

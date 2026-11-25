@@ -634,7 +634,15 @@ class Cell(CellBase):
             copy.ClearField("source")
             return copy.SerializeToString(deterministic=True)
 
+        # Each cell object once, however many paths place it: its shapes'
+        # sources are the same on every path. Distinct objects of one name
+        # each give theirs.
+        seen: set[int] = set()
+
         def visit(cell: Cell) -> None:
+            if id(cell) in seen:
+                return
+            seen.add(id(cell))
             by_shape = sources.setdefault(cell.name, {})
             for shape in cell.proto().geometry.shapes:
                 identity = key(shape)

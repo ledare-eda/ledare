@@ -533,7 +533,10 @@ These depend on no other step, start at once, and run beside Part A.
    Rust's, each exactly of its type; `Cell`'s geometry, done: the extension's
    `CellBase`, its shapes, instances and pins each a list of its own kind, live
    as the lists were (layout_library.md, step 2); the library; children's cells;
-   a cell as GDS, on `gds/` (step 0b).
+   a cell as GDS, on `gds/` (step 0b), done but gdstk's boolean: the crate
+   `cell_gds` writes gdstk's bytes, of the cells' message, with the relaxed
+   strips' unions and the cells drawn elsewhere still gdstk's, and the boolean
+   in Rust next.
 
 3. **What `finish` runs,** in `finish/` and `devices/`, a crate each, each a
    function of plain data: connectivity; pinning; the rest of fingers, dummies,
