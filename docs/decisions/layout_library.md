@@ -205,7 +205,7 @@ Python, until the port reaches what it reads. Then the forward-biased junctions'
 marks, guard rings and tap distances (the crate `latchup`), whose Python sorted
 sets of rectangles by their lower left corners, so that it orders the rectangles
 tied there as CPython's set iterated them, by the set's table copied
-(rows/text.rs's `set_order`, of any hash). Then the intervening rows (the crate
+(`python_hash::set_order`, of any hash). Then the intervening rows (the crate
 `intervening_rows`), of the cell's flat shapes and the descriptor's figures,
 which the Python reads from its message as it did, its regions, boundaries,
 separations and words the Python's to the bit: a boundary's midpoints Python's

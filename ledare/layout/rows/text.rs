@@ -32,31 +32,87 @@ pub enum Value {
     },
 }
 
+#[cfg(test)]
+thread_local! {
+    /// The bytes that `Value::written` wrote on this thread, which the
+    /// tests hold to its output's: each written once.
+    static WRITTEN: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 impl Value {
     /// The value as Python's repr writes it.
     pub fn repr(&self) -> String {
-        match self {
+        self.written(|value| match value {
             Value::Str(text) => repr(text),
-            Value::Tuple(items) => tuple(items.iter().map(Value::repr).collect()),
-            Value::List(items) => list(items.iter().map(Value::repr).collect()),
-            _ => self.code(),
-        }
+            other => other.leaf_code(),
+        })
     }
 
     /// The value as code, as a declaration's argument is written: a str in
     /// double quotes unless it holds some (`quote`), and the strs in a tuple
     /// or a list so too.
     pub fn code(&self) -> String {
+        self.written(Value::leaf_code)
+    }
+
+    /// The code of a value that holds no other.
+    fn leaf_code(&self) -> String {
         match self {
             Value::None => "None".to_string(),
             Value::Bool(true) => "True".to_string(),
             Value::Bool(false) => "False".to_string(),
             Value::Int(n) => n.to_string(),
             Value::Str(text) => quote(text),
-            Value::Tuple(items) => tuple(items.iter().map(Value::code).collect()),
-            Value::List(items) => list(items.iter().map(Value::code).collect()),
+            // `written` writes a tuple's and a list's items itself.
+            Value::Tuple(_) | Value::List(_) => self.code(),
             Value::Other { repr, .. } => repr.clone(),
         }
+    }
+
+    /// The value written, each tuple and list of its items written, and
+    /// each other value as `leaf` writes it: by a stack of its own, not by
+    /// recursion, so that writing a value of any depth costs the heap alone,
+    /// never the thread's stack (the writer's walk alone: `Value`'s derived
+    /// traits recurse, which the reader's 1,000 levels bound), and into one
+    /// buffer, each piece written once,
+    /// where a container that joined its items' text copied it again at
+    /// each level, quadratic in the depth.
+    fn written(&self, leaf: impl Fn(&Value) -> String) -> String {
+        enum Step<'v> {
+            Enter(&'v Value),
+            Text(&'static str),
+        }
+        let mut out = String::new();
+        let mut write = |text: &str| {
+            #[cfg(test)]
+            WRITTEN.with(|w| w.set(w.get() + text.len()));
+            out.push_str(text);
+        };
+        let mut steps = vec![Step::Enter(self)];
+        while let Some(step) = steps.pop() {
+            match step {
+                Step::Enter(value @ (Value::Tuple(items) | Value::List(items))) => {
+                    let tuple = matches!(value, Value::Tuple(_));
+                    write(if tuple { "(" } else { "[" });
+                    // A tuple of one item is written with a comma after it,
+                    // as Python writes one.
+                    steps.push(Step::Text(match (tuple, items.len()) {
+                        (true, 1) => ",)",
+                        (true, _) => ")",
+                        (false, _) => "]",
+                    }));
+                    for (k, item) in items.iter().enumerate().rev() {
+                        steps.push(Step::Enter(item));
+                        if k > 0 {
+                            steps.push(Step::Text(", "));
+                        }
+                    }
+                }
+                Step::Enter(other) => write(&leaf(other)),
+                Step::Text(text) => write(text),
+            }
+        }
+        out
     }
 
     /// Whether Python takes it for true.
@@ -215,97 +271,11 @@ pub fn split(text: &str) -> Vec<&str> {
 /// order, iterates, as the hermetic interpreter's set does (CPython 3.12's
 /// setobject.c): each int's hash, its slot in the table by linear probes
 /// and perturbation, the table growing to four times what it holds once
-/// three fifths of it are full, and its slots in order;
-/// placement_extension_test holds it to the interpreter's sets.
+/// three fifths of it are full, and its slots in order (the crate
+/// `python_hash`'s `set_order`, each int by its hash); placement_extension_test
+/// holds it to the interpreter's sets.
 pub fn set_order(values: impl IntoIterator<Item = i64>) -> Vec<i64> {
-    const LINEAR_PROBES: usize = 9;
-    const PERTURB_SHIFT: u32 = 5;
-    // The modulus of the hash of an int, 2^61 - 1.
-    const MODULUS: i128 = (1 << 61) - 1;
-    fn hash(value: i64) -> u64 {
-        let v = i128::from(value);
-        let h = if v >= 0 {
-            v % MODULUS
-        } else {
-            -((-v) % MODULUS)
-        };
-        // A hash of -1 is -2, as -1 stands for an error.
-        let h = if h == -1 { -2 } else { h };
-        h as i64 as u64
-    }
-    fn insert_clean(table: &mut [Option<(u64, i64)>], hash: u64, key: i64) {
-        let mask = table.len() - 1;
-        let mut perturb = hash;
-        let mut i = (hash as usize) & mask;
-        loop {
-            if table[i].is_none() {
-                table[i] = Some((hash, key));
-                return;
-            }
-            if i + LINEAR_PROBES <= mask {
-                for j in 1..=LINEAR_PROBES {
-                    if table[i + j].is_none() {
-                        table[i + j] = Some((hash, key));
-                        return;
-                    }
-                }
-            }
-            perturb >>= PERTURB_SHIFT;
-            i = (i
-                .wrapping_mul(5)
-                .wrapping_add(1)
-                .wrapping_add(perturb as usize))
-                & mask;
-        }
-    }
-    let mut table: Vec<Option<(u64, i64)>> = vec![None; 8];
-    let mut used = 0usize;
-    for key in values {
-        let hash = hash(key);
-        let mask = table.len() - 1;
-        let mut perturb = hash;
-        let mut i = (hash as usize) & mask;
-        let slot = 'found: loop {
-            let probes = if i + LINEAR_PROBES <= mask {
-                LINEAR_PROBES
-            } else {
-                0
-            };
-            for j in 0..=probes {
-                match table[i + j] {
-                    None => break 'found Some(i + j),
-                    Some((h, k)) if h == hash && k == key => break 'found None,
-                    Some(_) => {}
-                }
-            }
-            perturb >>= PERTURB_SHIFT;
-            i = (i
-                .wrapping_mul(5)
-                .wrapping_add(1)
-                .wrapping_add(perturb as usize))
-                & mask;
-        };
-        let Some(slot) = slot else {
-            continue;
-        };
-        table[slot] = Some((hash, key));
-        used += 1;
-        // No key is ever removed, so the table's fill is what it holds.
-        if used * 5 < mask * 3 {
-            continue;
-        }
-        let least = if used > 50000 { used * 2 } else { used * 4 };
-        let mut size = 8;
-        while size <= least {
-            size <<= 1;
-        }
-        let mut grown = vec![None; size];
-        for (h, k) in table.into_iter().flatten() {
-            insert_clean(&mut grown, h, k);
-        }
-        table = grown;
-    }
-    table.into_iter().flatten().map(|(_, k)| k).collect()
+    python_hash::set_order(values.into_iter().map(|v| (python_hash::int(v), v)))
 }
 
 /// Whether `c` is a word's character to Python's regular expressions, `\w`
@@ -492,3 +462,7 @@ const WORD: [(u32, u32); 748] = [
     (0x20000, 0x2A6DF), (0x2A700, 0x2B739), (0x2B740, 0x2B81D), (0x2B820, 0x2CEA1),
     (0x2CEB0, 0x2EBE0), (0x2F800, 0x2FA1D), (0x30000, 0x3134A), (0x31350, 0x323AF),
 ];
+
+#[cfg(test)]
+#[path = "text_tests.rs"]
+mod tests;
