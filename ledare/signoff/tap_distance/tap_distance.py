@@ -62,12 +62,7 @@ def findings(
         runs[finger.diffusion].add((item(finger), classes[finger.path, finger.device]))
     worst: dict[str, tuple[float, taps.Measured]] = {}
     for run, devices in sorted(runs.items()):
-        # A run's devices share its oxide; the least that any of their
-        # classes allows holds it.
-        measured = min(
-            (taps.measure(tech, distances, run, c) for c in {c for _, c in devices}),
-            key=lambda m: m.limit,
-        )
+        measured = _least(tech, distances, run, {c for _, c in devices})
         for name, _ in devices:
             if name not in worst or measured.ratio > worst[name][0]:
                 worst[name] = (measured.ratio, measured)
@@ -77,6 +72,21 @@ def findings(
         _finding(name, measured, hazard.source, hazard.guideline)
         for name, (_, measured) in (falling or ranked[:1])
     ]
+
+
+def _least(
+    tech: Tech, distances: taps.Distances, run: Rect, classes: set[str]
+) -> taps.Measured:
+    """What holds `run`, whose devices are of `classes` and share its oxide:
+    the least that any of their classes allows, and of classes that allow
+    as little, the first by name, so that the report doesn't hang on a
+    set's order, which is its strs' hashes' and differs between processes;
+    the rules of tied classes may step by the space to an n-well
+    differently, and the finding's words say how."""
+    return min(
+        (taps.measure(tech, distances, run, c) for c in sorted(classes)),
+        key=lambda m: m.limit,
+    )
 
 
 def item(finger: fingers_lib.Finger) -> str:

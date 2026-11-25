@@ -7,16 +7,22 @@ from __future__ import annotations
 
 import contextlib
 import io
+import json
 import os
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from typing import Any, cast
 from unittest import mock
 
 from ledare import exceptions_pb2, units, units_pb2
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2
 from ledare.layout.cell import Cell
+from ledare.layout.geometry import Rect
 from ledare.layout.taps import taps
 from ledare.layout.taps.tap_distance_testing import at_tap_distance
 from ledare.layout.tech import Tech
@@ -128,6 +134,78 @@ class FindingsTest(unittest.TestCase):
                 # Each channel is within its run; the run's furthest point is
                 # at least as far as the channel's.
                 self.assertGreaterEqual(finding.value, max(measured) - 1e-6)
+
+
+def _tied() -> dict[str, object]:
+    """The tap distance's finding of a run of two devices, a core one and a
+    thick-oxide one, whose classes' rules both allow 15 um, GF180MCU's at a
+    core space to an n-well under 1 um: the core's rule steps by the space,
+    the thick oxide's doesn't, so the finding's words and its well space
+    say whose held the run. With the order in which a set of the two
+    classes' names iterates in this process, its strs' hashes'."""
+    tech = Tech(pdk_lib.load("gf180mcuD"))
+    run = Rect(0, 0, 1000, 1000)
+    furthest = taps.Furthest(5000.0, 0.0, 0.0, 0.0)
+    by_class = {
+        "core": taps.Measured(furthest, 15000, 500.0, 50000),
+        "thick_oxide": taps.Measured(furthest, 15000),
+    }
+
+    def measure(
+        _tech: Tech, _distances: object, _run: Rect, device_class: str
+    ) -> taps.Measured:
+        return by_class[device_class]
+
+    package = circuit_pb2.Package(top="tied")
+    netlist = package.modules.add(name="tied").netlist
+    for name, device_class in (("MA", "core"), ("MB", "thick_oxide")):
+        netlist.devices.add(name=name).mosfet.device_class = device_class
+    cell = Cell("tied")
+    cell.freeze()
+    fingers = [
+        cast(Any, SimpleNamespace(path="", device=name, diffusion=run))
+        for name in ("MA", "MB")
+    ]
+    with mock.patch.object(tap_distance.taps, "measure", measure):
+        (finding,) = tap_distance.findings(
+            cell, package, tech, fingers=fingers, distances=cast(Any, None)
+        )
+    return {
+        "order": list({"core", "thick_oxide"}),
+        "context": finding.context,
+        "well_space_um": finding.well_space_um,
+    }
+
+
+class TieTest(unittest.TestCase):
+    def test_of_classes_that_allow_as_little_the_first_by_name(self) -> None:
+        """A run of a core and a thick-oxide device, whose rules tie, is held
+        to the core's, whose words name the space to the n-well, in every
+        process: run under hash seeds that iterate a set of the two classes'
+        names in each order, it gives one finding."""
+        found = []
+        for seed in range(12):
+            ran = subprocess.run(
+                [sys.executable, __file__, "--tied"],
+                env={
+                    **os.environ,
+                    "PYTHONHASHSEED": str(seed),
+                    "PYTHONPATH": os.pathsep.join(sys.path),
+                },
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            found.append(json.loads(ran.stdout))
+        self.assertEqual(
+            {tuple(f["order"]) for f in found},
+            {("core", "thick_oxide"), ("thick_oxide", "core")},
+        )
+        core = taps.Measured(taps.Furthest(5000.0, 0.0, 0.0, 0.0), 15000, 500.0, 50000)
+        for f in found:
+            self.assertEqual(f["context"], core.describe_space())
+            self.assertEqual(f["well_space_um"], 0.5)
+        self.assertNotEqual(core.describe_space(), "")
 
 
 class ReportTest(unittest.TestCase):
@@ -351,4 +429,7 @@ class SignoffTestTest(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    if sys.argv[1:] == ["--tied"]:
+        print(json.dumps(_tied()))
+    else:
+        unittest.main()
