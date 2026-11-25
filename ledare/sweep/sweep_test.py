@@ -30,7 +30,7 @@ from ledare.circuit import circuit_pb2
 from ledare.layout.tech import Tech
 from ledare.parameters_pb2 import MosfetSize
 from ledare.parameters_test_pb2 import ExposedOneof
-from ledare.pdk import estimate_part_pb2, estimated_figure_pb2, pdk_pb2
+from ledare.pdk import answers_files, estimate_part_pb2, estimated_figure_pb2, pdk_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk.pdk import Pdk
 from ledare.schematic.schematic import Block, Generator, Netlist, inout
@@ -1091,6 +1091,16 @@ _POOL_CHECKS = tuple(
 )
 
 
+# The set of readers (`ANSWERS` in ledare/pdk/answers.bzl) whose answers
+# file of the PDK each of `_POOL_CHECKS`' programs reads, as ledare.bzl's
+# `CHECKS` gives its action; the others read the pool's alone.
+_CHECK_ANSWERS = {
+    "narrow_poly": "narrow_poly",
+    "poly_currents": "poly_currents",
+    "voltages": "voltages",
+}
+
+
 def measure(given: Given) -> Message:
     """A check's function that fails, for the sweep to report."""
     raise ValueError(f"a broken check, given {given.target}")
@@ -1180,7 +1190,8 @@ class PoolChecksTest(unittest.TestCase):
     def written(self) -> sweep_pb2.VariantReport:
         """The reports that the checks' programs write, each given on its
         command line the variant's cells, circuit, parameters, requirements
-        and pool, in files, as its action is, simulating nothing."""
+        and pool, and the PDK's answers of the pool's readers and of its
+        own, in files, as its action is, simulating nothing."""
         assert self.pool.simulations is not None
         pdk = self.pdk.name
         files = Path(tempfile.mkdtemp())
@@ -1195,6 +1206,7 @@ class PoolChecksTest(unittest.TestCase):
         with self.not_simulating():
             for pooled in _POOL_CHECKS:
                 out = files / f"{pooled.check}.binpb"
+                own = _CHECK_ANSWERS.get(pooled.check)
                 code = importlib.import_module(pooled.program).main(
                     [
                         "report",
@@ -1215,6 +1227,8 @@ class PoolChecksTest(unittest.TestCase):
                             f"--simulation-mismatch-results={found}"
                             for found in results.mismatch_directories
                         ),
+                        f"--pool-answers={answers_files.path(pdk, 'pool')}",
+                        *([f"--answers={answers_files.path(pdk, own)}"] if own else []),
                         f"--report={out}",
                     ]
                 )

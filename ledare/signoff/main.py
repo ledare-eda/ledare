@@ -2,7 +2,7 @@
 `:<block>_<pdk>_signoff_report` action (ledare/layout/layout.bzl):
 
     signoff report --cells=<path> --circuit=<path> --pdk=gf180mcuD
-        --report=<path>
+        --answers=<path> --report=<path>
 
 It runs the checks of the hazards of the PDK's catalogue that read the drawn
 cell and the circuit alone, on those that the block's layout action wrote,
@@ -29,8 +29,9 @@ bins of the PDK's models (ledare/pdk/model_bins.py), and
 writes their SignoffReport, binary, whether or not the layout passes, with the hazards
 that the PDK answers as unchecked, in its descriptor or its sign-off file
 (`signoff.load`), but where Ledare estimates what the PDK leaves out, which
-its checks hold, each of its estimates of their figures from its library
-(ledare/pdk/check_estimates.py), and the report names
+its checks hold, as the PDK's answers file of the sign-off checks gives the
+catalogue filled from Ledare's estimates (`--answers`,
+ledare/pdk/signoff_answers.py), and the report names
 (`SignoffReport.estimated`). Its test, `:<block>_<pdk>_signoff`, is
 ledare/signoff/answers_reading.py's `signoff`, which judges the report by
 what the target lists; this program holds none of that
@@ -61,6 +62,7 @@ from ledare.pdk import (
     model_bins,
     model_bins_pb2,
     pdk_pb2,
+    signoff_answers,
     signoff_pb2,
 )
 from ledare.pdk import pdk as pdk_lib
@@ -90,6 +92,7 @@ def measure(
     answers: signoff_pb2.Signoff | None = None,
     estimated: Sequence[estimates_pb2.PdkEstimate] | None = None,
     bins: model_bins_pb2.ModelBins | None = None,
+    filled: check_estimates.Filled[signoff_pb2.Signoff] | None = None,
 ) -> report_pb2.SignoffReport:
     """The sign-off report of the cells of `library`, a layout's, whose
     circuit is `package`, on `pdk`: what the checks find, and the hazards
@@ -105,13 +108,18 @@ def measure(
     contacts' every region, and of the contact coverage's every net and
     layer, is a finding, which its test holds to the block's own figure
     where the block gives one. The device sizes hold a transistor to
-    `bins`, by default the bins of the PDK's models (`model_bins.load`)."""
+    `bins`, by default the bins of the PDK's models (`model_bins.load`).
+    The action gives the catalogue filled, with its fills, as its answers
+    file keeps it (`filled`), in place of filling it."""
     if library.top != package.top:
         raise ValueError(
             f"the cells are of {library.top}, the circuit of {package.top}"
         )
     cell = from_library(library)
-    if answers is None:
+    if filled is not None:
+        if answers is not None or estimated is not None:
+            raise ValueError("the answers are filled already: give no others")
+    elif answers is None:
         filled = checked_answers(pdk, estimated)
     else:
         filled = check_estimates.filled(answers, estimated or [])
@@ -1000,11 +1008,19 @@ def main(argv: Sequence[str]) -> int:
     measuring.add_argument("--cells", required=True)
     measuring.add_argument("--circuit", required=True)
     measuring.add_argument("--pdk", required=True)
+    # The PDK's catalogue filled from Ledare's estimates of the checks'
+    # figures, with the fill's record (ledare/pdk/answers.bzl).
+    measuring.add_argument("--answers", required=True)
     measuring.add_argument("--report", required=True)
     args = parser.parse_args(argv)
     library = cell_pb2.Library.FromString(Path(args.cells).read_bytes())
     package = circuit_pb2.Package.FromString(Path(args.circuit).read_bytes())
-    found = measure(library, package, pdk_lib.load(args.pdk))
+    found = measure(
+        library,
+        package,
+        pdk_lib.load(args.pdk),
+        filled=signoff_answers.read(Path(args.answers)),
+    )
     Path(args.report).write_bytes(found.SerializeToString(deterministic=True))
     return 0
 

@@ -1107,9 +1107,10 @@ def _layout_signoff_impl(ctx):
             "--cells=" + layout.cells.path,
             "--circuit=" + layout.circuit.path,
             "--pdk=" + layout.pdk,
+            "--answers=" + ctx.file.answers.path,
             "--report=" + report.path,
         ],
-        inputs = [layout.cells, layout.circuit],
+        inputs = [layout.cells, layout.circuit, ctx.file.answers],
         outputs = [report],
         mnemonic = "LedareSignoff",
         progress_message = "Checking the cells of %{label} for what sign-off checks",
@@ -1122,10 +1123,15 @@ def _layout_signoff_impl(ctx):
 # the tap distance and the well bias, as a build action, which writes its
 # SignoffReport whether or not the layout passes, without what the block
 # lists, which the test, `name_<pdk>_signoff`, reads. Its program carries
-# every PDK's descriptor, as DRC's carries every PDK's decks.
+# every PDK's descriptor, as DRC's carries every PDK's decks, and reads the
+# catalogue filled from Ledare's estimates of the checks' figures from the
+# layout's PDK's answers file of them (`answers`).
 layout_signoff = rule(
     implementation = _layout_signoff_impl,
     attrs = {
+        # The layout's PDK's `//ledare/pdk:<pdk>_signoff_answers`
+        # (ledare/pdk/answers.bzl).
+        "answers": attr.label(mandatory = True, allow_single_file = [".binpb"]),
         # The layout's `name_<pdk>_layout`.
         "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
         "report": attr.output(mandatory = True),

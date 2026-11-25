@@ -106,6 +106,7 @@ py_test(
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
         "//ledare/pdk",
+        "//ledare/pdk:answers_files",
         "//ledare/pdk:gf180mcuD_signoff",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:signoff",

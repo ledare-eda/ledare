@@ -1,0 +1,46 @@
+// A PDK's descriptor's answers (`DescriptorSignoff` in pdk.proto) with
+// each figure that it leaves out that one of a set of checks' programs
+// reads filled from Ledare's estimates, as a block takes those that the
+// pool's planning reads, and the fill's record: what an action of
+// ledare/pdk writes for each set of readers that loads no sign-off file,
+// the voltage check's and the diode bias check's, the pool's planning and
+// its checks', and the electromigration check's report (answers.py,
+// answers.bzl), which they read in place of filling them
+// (decisions/pdks_and_tools.md, "A check's figure that the PDK leaves out
+// is filled from Ledare's estimate ..."). It imports nothing of
+// signoff.proto, so that a new hazard reruns none of them.
+
+syntax = "proto3";
+
+package ledare;
+
+import "ledare/pdk/estimated_figure.proto";
+import "ledare/pdk/pdk.proto";
+import "ledare/quantity/quantity.proto";
+
+message DescriptorAnswers {
+  // The descriptor's answers, filled.
+  DescriptorSignoff answers = 1;
+  // Each figure that an estimate filled, in the order of the fill
+  // (check_estimates.py's `Filled.fills`), in the words that a report
+  // keeps, holding nothing (`held` 0).
+  repeated EstimatedFigure fills = 2;
+  // Each estimate that the pool's planning reads, a column of the
+  // electromigration limits above the PDK's hottest, in the order of their
+  // names (planned_estimates.py's `Taken`).
+  repeated PlannedColumn planned = 3;
+}
+
+message PlannedColumn {
+  // The estimate's name, "estimated_electromigration_at_125c".
+  string estimate = 1;
+  // Whether the block declines it, which then fills nothing.
+  bool declined = 2;
+  // Where the block takes it, Ledare's derating of the PDK's hottest
+  // column, the share of it that the column takes, whether or not the
+  // block's own figure replaced it.
+  ledare.Quantity derating = 3 [(ledare.dimension) = "1"];
+  // Where the block declines it, the temperatures of its columns above
+  // the PDK's hottest, which then cover no use.
+  repeated ledare.Quantity uncovered = 4 [(ledare.dimension) = "degC"];
+}

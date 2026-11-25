@@ -634,6 +634,35 @@ class ElectromigrationTest(unittest.TestCase):
                         ("estimated_again", second),
                     )
 
+    def test_an_estimate_of_another_with_the_same_name_is_another(self) -> None:
+        """A second estimate of the name of one that filled the whole column
+        at 125 °C fills no figure of it: whose a figure is goes by the
+        estimate, not by its name, so its via1 there is a layer that the PDK
+        limits, refused, rather than taken for the first one's."""
+        with self.assertRaisesRegex(
+            check_estimates.FillError, "125 °C: via1, a layer that the PDK limits"
+        ):
+            self.filled(
+                ("estimated_column", _COLUMN),
+                ("estimated_column", _columns(_limits(125, _limit("via1", 0.1)))),
+            )
+
+    def test_the_figures_are_refused_before_the_words_are_read(self) -> None:
+        """An estimate whose words the report couldn't give, its firmness
+        unset, filling a figure that `filled` takes, beside one that it
+        refuses: the refusal is the figure's, as the words are read only of
+        the fills that `filled` gives."""
+        unworded = _estimate("estimated_column", _COLUMN)
+        unworded.ClearField("firmness")
+        below = _estimate(
+            "estimated_below",
+            _columns(_limits(85, _limit("m1", 3.0), _limit("via1", 0.3))),
+        )
+        with self.assertRaisesRegex(
+            check_estimates.FillError, "at or below the PDK's hottest"
+        ):
+            check_estimates.filled(_electromigration(), [unworded, below])
+
 
 if __name__ == "__main__":
     unittest.main()

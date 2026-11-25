@@ -22,7 +22,7 @@ rules, ...")."""
 from __future__ import annotations
 
 import argparse
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, TypeVar
@@ -33,14 +33,12 @@ from ledare import arguments, block_spec
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2
 from ledare.layout.cell import Cell, from_library
-from ledare.pdk import check_estimates, estimate_part_pb2
+from ledare.pdk import check_estimates, descriptor_answers, estimate_part_pb2, pdk_pb2
 from ledare.pdk import pdk as pdk_lib
-from ledare.pdk.pool_estimates_listing import ESTIMATES as PLANNED
 from ledare.signoff.electromigration.simulation import (
     Limits,
     catalog,
-    estimate_overrides,
-    limits_of,
+    limited,
     uncovered,
 )
 from ledare.spec import preparation, preparation_pb2
@@ -82,9 +80,14 @@ class Given:
     that the block's layout action drew; `cell`, the cells that it drew of
     `package`, given only to a check that reads them, None to the others;
     `spec`, the block's spec, with its schematic under test and its use's
-    requirements, None for a block without one; and `simulations`, the
+    requirements, None for a block without one; `simulations`, the
     pool, None where there is none, so that the check simulates in process,
-    as tests and scratch code run it, or finds why it can't measure.
+    as tests and scratch code run it, or finds why it can't measure; and
+    `answers`, the PDK's answers file of the check's set of readers, the
+    answers that it reads filled from Ledare's estimates, as its action
+    reads them in place of filling them (ledare/pdk/answers.bzl), None for a
+    check that reads none, or where a sweep or a test runs it, which then
+    fills them in process.
 
     No field has a default, so that both that make one, `main` and a sweep
     (ledare/sweep/sweep.py, `pool_reports`), give every field: ty
@@ -98,6 +101,7 @@ class Given:
     cell: Cell | None
     spec: Spec[Any, Any] | None
     simulations: Simulations | None
+    answers: Path | None
 
     def drawn(self) -> Cell:
         """The cells, for a check that reads them."""
@@ -135,14 +139,20 @@ def reader(
     return read
 
 
-def _add_arguments(parser: argparse.ArgumentParser, reads_cells: bool) -> None:
+def _add_arguments(
+    parser: argparse.ArgumentParser, reads_cells: bool, reads_answers: bool
+) -> None:
     """The arguments of a check's `report` command: the target, as errors
     name it; the cells that the layout action drew, where the check reads
     them (`reads_cells`), and the circuit; the block's spec, process,
     generator, parameters and requirements; the pool's manifest and
     results, without which the check simulates in process, as tests and
-    scratch code run it; what the block takes of Ledare's estimates that
-    the pool's planning reads; and where the report goes."""
+    scratch code run it; the PDK's answers file of the pool's programs,
+    its electromigration limits filled from Ledare's estimates that the
+    pool's planning reads, as the block takes them (`planned_limits`), and,
+    of a check that reads one (`reads_answers`), its own set's
+    (`Given.answers`), which the command then requires, as the program
+    carries no estimate to fill them from; and where the report goes."""
     parser.add_argument("--block", required=True)
     if reads_cells:
         parser.add_argument("--cells", required=True)
@@ -155,26 +165,37 @@ def _add_arguments(parser: argparse.ArgumentParser, reads_cells: bool) -> None:
     parser.add_argument("--simulation-manifest")
     parser.add_argument("--simulation-results", action="append", default=[])
     parser.add_argument("--simulation-mismatch-results", action="append", default=[])
-    # What the block takes of Ledare's estimates that the pool's planning
-    # reads, without why, as the planning takes it.
-    parser.add_argument("--declined-estimate", action="append", default=[])
-    parser.add_argument(
-        "--estimate-override", action="append", default=[], help="<estimate>|<value>"
-    )
+    parser.add_argument("--pool-answers", required=True)
+    if reads_answers:
+        parser.add_argument("--answers", required=True)
     parser.add_argument("--report", required=True)
 
 
 def planned_limits(args: argparse.Namespace, pdk: pdk_lib.Pdk) -> Limits:
     """`pdk`'s electromigration limits filled from Ledare's estimates that
-    the pool's planning reads, each from its library, as the block takes
-    them, by its `report` command's arguments (`--declined-estimate`,
-    `--estimate-override`), as the planning fills them."""
-    return limits_of(
-        pdk,
-        check_estimates.load(pdk, PLANNED, estimate_part_pb2.EstimatePart),
-        declined=args.declined_estimate,
-        overrides=estimate_overrides(args.estimate_override),
-    )
+    the pool's planning reads, as the block takes them, as the planning
+    fills them: of the PDK's answers file of the pool's programs that the
+    command names (`--pool-answers`, ledare/pdk/answers.bzl), which the
+    block's own is where it takes one."""
+    return limited(pdk, descriptor_answers.read(Path(args.pool_answers)))
+
+
+def filled_descriptor(
+    given: Given,
+    listing: Mapping[str, tuple[tuple[str, ...], str, str, tuple[str, ...], str]],
+) -> check_estimates.Filled[pdk_pb2.DescriptorSignoff]:
+    """The descriptor's answers filled from Ledare's estimates of the
+    figures that a check that loads no sign-off file reads: as the PDK's
+    answers file of the check's set of readers keeps them (`given.answers`,
+    ledare/pdk/descriptor_answers.py), as its action reads them, or, where
+    a sweep or a test gives none, filled here from the estimates that the
+    check's generated listing gives (`listing`), each from its library,
+    read as the part that such a program reads (`EstimatePart`), as the
+    answers action fills them (check_estimates.py)."""
+    if given.answers is not None:
+        return descriptor_answers.read(given.answers).filled
+    estimated = check_estimates.load(given.pdk, listing, estimate_part_pb2.EstimatePart)
+    return check_estimates.filled(given.pdk.descriptor.signoff, estimated)
 
 
 def _circuit(args: argparse.Namespace) -> circuit_pb2.Package:
@@ -214,6 +235,7 @@ def main(
     description: str,
     measure: Measure,
     reads_cells: bool = False,
+    reads_answers: bool = False,
 ) -> int:
     """A check's command line, whose `report` command is its action: it
     loads what the check measures from, the circuit that the layout action
@@ -224,10 +246,12 @@ def main(
     library, as the planning fills them, and writes the report that
     `measure`, its program's, gives of them, binary, its error naming the
     column above the PDK's hottest that the block declines where that
-    leaves the use uncovered (`uncovered`)."""
+    leaves the use uncovered (`uncovered`). A check that reads answers of
+    its own set (`reads_answers`) is given their file, which `measure`
+    reads (`Given.answers`)."""
     parser = argparse.ArgumentParser(description=description)
     commands = parser.add_subparsers(dest="command", required=True)
-    _add_arguments(commands.add_parser("report"), reads_cells)
+    _add_arguments(commands.add_parser("report"), reads_cells, reads_answers)
     args = arguments.parse(parser, argv)
     pdk = pdk_lib.load(args.pdk)
     package = _circuit(args)
@@ -240,6 +264,7 @@ def main(
         cell=_cells(args, package) if reads_cells else None,
         spec=spec,
         simulations=_simulations(args),
+        answers=Path(args.answers) if reads_answers else None,
     )
     report = measure(given)
     error = getattr(report, "error", "")

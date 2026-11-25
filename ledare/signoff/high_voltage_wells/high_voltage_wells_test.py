@@ -24,8 +24,8 @@ from ledare.layout import cell_pb2
 from ledare.layout.cell import Cell
 from ledare.layout.geometry import Rect
 from ledare.layout.tech import Tech
+from ledare.pdk import answers_files, pdk_pb2, signoff_pb2
 from ledare.pdk import pdk as pdk_lib
-from ledare.pdk import pdk_pb2, signoff_pb2
 from ledare.pdk import signoff as signoff_lib
 from ledare.signoff import fixtures
 from ledare.signoff.electromigration.at import At
@@ -566,6 +566,7 @@ class MainTest(unittest.TestCase):
                     "--spec=ledare.signoff.electromigration.testing:BiasedSpec",
                     f"--parameters-file={parameters}",
                     f"--requirements-file={requirements}",
+                    f"--pool-answers={answers_files.path('sky130A', 'pool')}",
                     f"--report={out}",
                 ]
             )

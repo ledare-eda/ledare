@@ -5,7 +5,7 @@
         --generator=module:function [--spec=module:Class
         --parameters-file=<path> --requirements-file=<path>]
         [--simulation-manifest=<path> --simulation-results=<path> ...]
-        --report=<path>
+        --pool-answers=<path> --answers=<path> --report=<path>
 
 `report` reads the circuit that the block's layout action drew, and its
 terminals' voltages at its DC states and over its activities' periods from
@@ -27,7 +27,6 @@ from __future__ import annotations
 import sys
 from collections.abc import Sequence
 
-from ledare.pdk import check_estimates, estimate_part_pb2
 from ledare.pdk.voltages_estimates_listing import ESTIMATES
 from ledare.signoff import pool
 from ledare.signoff.electromigration.simulation import simulated_voltages, voltages
@@ -37,15 +36,10 @@ from ledare.signoff.voltages.voltages import measure_target
 
 def measure(given: pool.Given) -> voltages_report_pb2.VoltagesReport:
     """The check's report of the block's voltages, by the PDK's figures and
-    Ledare's estimates of those that it leaves out, each from its library,
-    read as the part that a program which loads no sign-off file reads
-    (`EstimatePart`), the descriptor's answers filled from them
-    (check_estimates.py)."""
+    Ledare's estimates of those that it leaves out, the descriptor's
+    answers filled from them (`pool.filled_descriptor`)."""
     read = pool.reader(given.simulations, voltages, simulated_voltages)
-    estimated = check_estimates.load(
-        given.pdk, ESTIMATES, estimate_part_pb2.EstimatePart
-    )
-    filled = check_estimates.filled(given.pdk.descriptor.signoff, estimated)
+    filled = pool.filled_descriptor(given, ESTIMATES)
     return measure_target(
         given.package, given.pdk, given.spec, given.target, read, filled
     )
@@ -53,7 +47,10 @@ def measure(given: pool.Given) -> voltages_report_pb2.VoltagesReport:
 
 def main(argv: Sequence[str]) -> int:
     return pool.main(
-        argv, "Checks the voltages across a block's devices' terminals.", measure
+        argv,
+        "Checks the voltages across a block's devices' terminals.",
+        measure,
+        reads_answers=True,
     )
 
 

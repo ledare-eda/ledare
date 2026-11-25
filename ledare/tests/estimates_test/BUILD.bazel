@@ -336,9 +336,11 @@ ledare_block(
 )
 
 # What the block takes of sky130A's electromigration limits at 125 °C, a
-# column that the pool's planning reads, reaches the planning and each of
-# the five checks' report actions, as a name and a value, never as a reason,
-# which reaches the tests and tables alone: the transistor, declining the
+# column that the pool's planning reads, reaches the actions of its own
+# answers files of the pool's programs and of the electromigration check's
+# report, as a name and a value, never as a reason, which reaches the tests
+# and tables alone, and the planning and each of the checks' report actions
+# read those files: the transistor, declining the
 # column and giving its own derating in place of it
 # (decisions/pdks_and_tools.md, "A check's figure that the PDK leaves out is
 # filled from Ledare's estimate ..."). Neither has tests of its own: the

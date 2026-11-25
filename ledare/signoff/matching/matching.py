@@ -211,7 +211,13 @@ from ledare.layout import fingers as fingers_lib
 from ledare.layout.cell import Cell, from_library
 from ledare.layout.child_cells import Drawer
 from ledare.layout.tech import Tech
-from ledare.pdk import check_estimates, estimates_pb2, pdk_pb2
+from ledare.pdk import (
+    check_estimates,
+    estimates_pb2,
+    pdk_pb2,
+    signoff_answers,
+    signoff_pb2,
+)
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
 from ledare.pdk.matching_estimates_listing import ESTIMATES
@@ -236,14 +242,19 @@ from ledare.signoff.matching.matching_rules import group_name, meets, natural
 from ledare.signoff.matching.matching_wiring import SAME_WIRING
 
 
-def checked_sizes(pdk: Pdk) -> tuple[Sizes | None, list[check_estimates.Fill]]:
+def checked_sizes(
+    pdk: Pdk, filled: check_estimates.Filled[signoff_pb2.Signoff] | None = None
+) -> tuple[Sizes | None, list[check_estimates.Fill]]:
     """What the non-minimum size holds a matched group's fingers to on
     `pdk` (`Sizes.of`): its sign-off file's `matching.sizes`, or, where it
-    states no multiple, Ledare's estimate of one, from its library
-    (ledare/pdk/check_estimates.py), with the estimates that it rests
-    on, which the report names."""
-    estimated = check_estimates.load(pdk, ESTIMATES, estimates_pb2.PdkEstimate)
-    filled = check_estimates.filled(signoff_lib.load(pdk), estimated)
+    states no multiple, Ledare's estimate of one, with the estimates that
+    it rests on, which the report names: of `filled`, the catalogue filled,
+    as the action's answers file keeps it (ledare/pdk/signoff_answers.py),
+    or, where none is given, as a sweep and the tests run it, filled here,
+    each estimate from its library (ledare/pdk/check_estimates.py)."""
+    if filled is None:
+        estimated = check_estimates.load(pdk, ESTIMATES, estimates_pb2.PdkEstimate)
+        filled = check_estimates.filled(signoff_lib.load(pdk), estimated)
     return Sizes.of(pdk, filled.answers.matching.sizes), filled.of("matching")
 
 
@@ -796,7 +807,7 @@ def measure(args: argparse.Namespace) -> matching_report_pb2.MatchingReport:
     params = _params(generator, args.parameters_file, Path)
     pdk = pdk_lib.load(args.pdk)
     cell, schematic = layout_of(generator, params, pdk, args.cells, Path)
-    sizes, estimated = checked_sizes(pdk)
+    sizes, estimated = checked_sizes(pdk, signoff_answers.read(Path(args.answers)))
     return report(
         cell,
         schematic.package,
@@ -841,6 +852,12 @@ def main(argv: Sequence[str]) -> int:
         action="append",
         default=[],
         help="<target>|<module:function>|<module>,...",
+    )
+    measuring.add_argument(
+        "--answers",
+        required=True,
+        help="path of the PDK's catalogue filled from Ledare's estimates of "
+        "the check's figures, a SignoffAnswers (ledare/pdk/answers.bzl)",
     )
     measuring.add_argument("--report", required=True, help="path to write")
     args = arguments.parse(parser, argv)

@@ -1435,14 +1435,16 @@ crate: one of every estimate, the estimates' test's, one of the mismatches,
 which the spec checks' planning and reports, the symmetry check, the sweeps and
 the conformance tests carry, and one of each reader of a check's figures
 (`ESTIMATE_READERS` in listing.bzl: the sign-off checks' program, the voltage
-check's and the matching check's), by the fields of the catalogue that it reads.
-Neither pdk.proto nor signoff.proto imports estimates.proto, nor does a spec
-report, whose readers import nothing of it, so that an edit of its messages
-reruns only the programs that load an estimate, as `estimates_imports_test`
-holds of block code's libraries, the spec's and the layout's, and of the
-programs that every block's checks share. What an edit reruns, by kind (the
-mismatches' measured in !319, a new check's figure's in !341; the rest by the
-programs that carry them, unmeasured):
+check's and the matching check's), by the fields of the catalogue that it reads,
+by which the answers action of its set of readers fills their file, and a sweep
+or a test their answers in its process ("A check's figure that the PDK leaves
+out is filled from Ledare's estimate ..."). Neither pdk.proto nor signoff.proto
+imports estimates.proto, nor does a spec report, whose readers import nothing of
+it, so that an edit of its messages reruns only the programs that load an
+estimate, as `estimates_imports_test` holds of block code's libraries, the
+spec's and the layout's, and of the programs that every block's checks share.
+What an edit reruns, by kind (the mismatches' measured in !319, a new check's
+figure's in !341; the rest by the programs that carry them, unmeasured):
 
 - an estimate's citations, derivation, spread or pins: its compile and its
   extractions, which write the same bytes, and the estimates' test;
@@ -1465,30 +1467,32 @@ programs that carry them, unmeasured):
   figures, six figures, reran the 68 voltage reports, every sky130A one and 12
   of gf180mcuD's writing the same bytes, the tests of the 26 that changed, every
   sign-off table's check and 12 of Ledare's tests, and nothing else);
-- a check's figure, or the words that results quote: its readers' reports on its
-  PDK, the sign-off checks' on both, as their one program carries every PDK's
-  estimates as it carries every PDK's sign-off file, their tests; and, of an
-  electromigration figure, as licon's, every pool's planning on its PDK too, as
-  the check's program plans the pool, which writes the same bytes and reruns no
-  simulation (of licon's: sky130A's, about 90 actions and 211 s of their logged
-  time, measured in !345);
-- a column that the pool's planning reads (`plans`), or its words: every pool's
-  planning on its PDK and the reports of the five checks that read the pool
-  there, as each program carries its library, the four beside the
+- a check's figure, or the words that results quote: the answers actions of its
+  readers on its PDK, and their reports there and their tests; of an
+  electromigration figure, as licon's, the electromigration check's reports
+  alone, as the planning reads the pool's programs' file, which it doesn't fill
+  (before the answers files, every pool's planning on its PDK reran too, writing
+  the same bytes: of licon's, sky130A's, about 90 actions and 211 s of their
+  logged time, measured in !345);
+- a column that the pool's planning reads (`plans`), or its words: its PDK's
+  answers actions of the pool's programs and of the electromigration report,
+  every pool's planning on its PDK and the reports of the checks that read the
+  pool there, as each reads one of those files, those beside the
   electromigration check's writing the same bytes, as they read only the
   temperatures that it covers, and no simulation unless those change, as an edit
   of its figures leaves the plans' requests as they were; and its tests. A
-  block's decline or override of it: that block's planning and the five reports
-  on the PDK, an override's four beside the electromigration check's writing the
-  same bytes, and the simulations that the decline leaves out; its reason, the
-  tests alone. Adding the two of sky130A, with the inverter's use at 125 °C
-  (step 5), as the programs changed too, reran every pool's planning on both
-  PDKs, 204 actions, and the five checks' 340 reports, each writing the same
-  bytes but sky130A's electromigration reports, which name licon's figure, and
-  the inverter's voltage and high-voltage wells reports there; the 15 simulation
-  actions of the inverter's pool at 125 °C, and no other; and the inverter's
-  spec checks' planning and reports, which read its requirements, simulating
-  nothing (measured in !345);
+  block's decline or override of it: the actions of that block's own two answers
+  files, its planning and the pool's reports on the PDK, an override's beside
+  the electromigration check's writing the same bytes, and the simulations that
+  the decline leaves out; its reason, the tests alone. Adding the two of
+  sky130A, with the inverter's use at 125 °C (step 5), as the programs changed
+  too, reran every pool's planning on both PDKs, 204 actions, and the five
+  checks' 340 reports, each writing the same bytes but sky130A's
+  electromigration reports, which name licon's figure, and the inverter's
+  voltage and high-voltage wells reports there; the 15 simulation actions of the
+  inverter's pool at 125 °C, and no other; and the inverter's spec checks'
+  planning and reports, which read its requirements, simulating nothing
+  (measured in !345);
 - a block's decline of a mismatch, or its figure in place of one (blocks.md, "A
   block declines one of Ledare's estimates ..."): its spec checks' planning and
   reports on the PDKs that have the estimate, the Monte Carlo sessions whose
@@ -1524,73 +1528,97 @@ programs that carry them, unmeasured):
   form).
 
 **A check's figure that the PDK leaves out is filled from Ledare's estimate in
-the answers that the check's program reads, which say whose each filled figure
-is; the check measures against every estimate, and what a block declines or
-overrides of one reaches its test and the sign-off table alone, but of a column
-of the electromigration limits that the pool's planning reads, which reaches the
-pool's actions too (decided by the user: proposals/done/estimates.md, "A check's
-figure").** `check_estimates.filled` (ledare/pdk/check_estimates.py) fills a
-copy of the catalogue, or of the descriptor's answers for the voltage check: a
-hazard that the PDK answers unchecked, whole; a figure answered unchecked within
-one answered by its figures; `matching.sizes`; and, of the electromigration
-limits, a column above the PDK's hottest that gives every wire and cut of the
-hottest, never at or below it, where it would stand in for the PDK's coolest
-column above a use's temperature, which holds the use more strictly, and the
-figures of a layer that the PDK names `unlimited`, which it then limits in every
-column, as the check reads a layer as limited at every temperature or at none,
-and which a figure at a temperature that no column has, as where a block
-declines that column, holds nothing of; but no figure above the same layer's in
-the next cooler column, or none where that one gives one, as a limit falls with
+the answers that the check's program reads, a file of the build for each PDK and
+set of readers, which say whose each filled figure is; the check measures
+against every estimate, and what a block declines or overrides of one reaches
+its test and the sign-off table alone, but of a column of the electromigration
+limits that the pool's planning reads, which reaches the pool's actions too
+(decided by the user: proposals/done/estimates.md, "A check's figure").**
+`check_estimates.filled` (ledare/pdk/check_estimates.py) fills a copy of the
+catalogue, or of the descriptor's answers for the voltage check: a hazard that
+the PDK answers unchecked, whole; a figure answered unchecked within one
+answered by its figures; `matching.sizes`; and, of the electromigration limits,
+a column above the PDK's hottest that gives every wire and cut of the hottest,
+never at or below it, where it would stand in for the PDK's coolest column above
+a use's temperature, which holds the use more strictly, and the figures of a
+layer that the PDK names `unlimited`, which it then limits in every column, as
+the check reads a layer as limited at every temperature or at none, and which a
+figure at a temperature that no column has, as where a block declines that
+column, holds nothing of; but no figure above the same layer's in the next
+cooler column, or none where that one gives one, as a limit falls with
 temperature, so that a hotter column holds no wire or cut more loosely than a
 cooler one; and no bidirectional figure of a layer whose figures the PDK gives
 without one, or, of one that it leaves unlimited, where it gives none of any
 layer, as sky130A's source, where the check holds each direction of a reversing
 current to the steady limit. It refuses anything else, a figure that the PDK
 gives above all, as the PDK's own figure always wins, and a figure that drawing
-reads or that two estimates give. A check's code reads figures as before; its
-report keeps each fill in words (`EstimatedFigure`, estimated_figure.proto,
-which imports nothing) with how many items it held, each item's `estimate`, and,
-where an estimate holds the figure, every item's value, so that a test holds it
-to a block's own figure as the action held it to the estimate's. The cap of a
-test's supplies and the rows read the descriptor alone, and so does the voltage
-check's part 1, the use's highest supply against each class, as the cap does: an
-estimate holds each device, so sky130A's |V_GB|, the class's V_GS figure,
-changes no part-1 finding, and gf180mcuD's poly resistors' voltage leaves those
-classes' part-1 findings unchecked, as each resistor's own findings hold it, and
-its forward bias, which part 1 doesn't bound, none. A column above the PDK's
-hottest is a figure that planning reads (`plans` in ESTIMATES): the pool's
-planning finds a use's temperature covered by it (`conditions_of`), and so does
-every check that reads the pool, whose programs load it by name through their
-own listing (`pool_estimates_listing`), each from its library on its PDK alone
-(`limits_of` in ledare/signoff/electromigration/simulation.py). A block's
-decline or override of it reaches the planning and those actions, without its
-reason (`planned_estimate_arguments`), as a mismatch's reaches the spec checks'
-planning: declined, the use above the PDK's hottest is uncovered, and fails as
-where no source covers it, the error naming the decline (`uncovered`);
-overridden, its one figure is its derating, the share of the PDK's hottest
-column that it takes, 0.374 of sky130A's 90 °C one, at most 1, as a block may
-loosen Ledare's estimate but not past the PDK's own figures at a cooler
-temperature, and the block's own derating gives the column that the check holds,
-as the report says. So a decline of it can't pass: at a use's temperature that
-the PDK covers, as sky130A's uses' 90 °C, the column holds nothing, and the test
-refuses the decline; at one above the hottest, as the inverter's 125 °C there,
-the check measures nothing, and fails; a block that judges the column wrong for
-it overrides it. The override as a derating, and that a decline can't pass, are
-the coordinator's calls on !345. An estimate of a layer's figures alone, as
-licon's, is a check's figure, which the action holds and the test holds again to
-the block's own, in mA a contact, or leaves unchecked where the block declines
-it. *Rejected:* each program filling its own answers (three readers of one
-rule); estimates.proto's messages in the reports (their readers would import
-signoff.proto); the report's words without each item's estimate (a line couldn't
-tell which items rest on which figure); a decline or an override in the action's
-arguments (each edit would rerun the check), but of a column that planning
-reads, whose decline changes what the pool simulates; the column's override
-reaching the test alone, as a check's figure's (the test would need each layer's
-figure of the PDK's hottest column to derate it again, where the action has
-them); the four checks beside the electromigration check finding the use covered
-from the pool's plan rather than the column (a pool that plans nothing would
-read as one that covers nothing); every item's value on every PDK (the reports
-of a PDK's own figures would change for no reader).
+reads or that two estimates give. An action of ledare/pdk's writes the answers
+of each PDK and set of readers (`ANSWERS` in ledare/pdk/answers.bzl, answers.py,
+proposals/layout_in_rust.md, Decided 17), filled as their programs filled them
+in their processes before, with the fill's record in its order, which their
+reports name: the catalogue of those that load the sign-off file
+(signoff_answers.proto), the sign-off checks', the matching check's, the poly
+checks' and the hot carrier check's, and the descriptor's answers of those that
+don't (descriptor_answers.proto, which imports nothing of signoff.proto), the
+voltage and diode bias checks', the pool's programs' and the electromigration
+report's. Each action of those programs is given its file and reads it in place
+of filling it; what reads the descriptor or the sign-off file itself still does,
+as the cap of a test's supplies, the matching check's poly resistance and the
+diode bias check's own answer. A sweep, which runs the checks in its process
+(Decided 18), is the one exception: it fills them there, through the same
+functions as the actions (`check_estimates.filled`,
+ledare/pdk/planned_estimates.py's `take`). A check's code reads figures as
+before; its report keeps each fill in words (`EstimatedFigure`,
+estimated_figure.proto, which imports nothing) with how many items it held, each
+item's `estimate`, and, where an estimate holds the figure, every item's value,
+so that a test holds it to a block's own figure as the action held it to the
+estimate's. The cap of a test's supplies and the rows read the descriptor alone,
+and so does the voltage check's part 1, the use's highest supply against each
+class, as the cap does: an estimate holds each device, so sky130A's |V_GB|, the
+class's V_GS figure, changes no part-1 finding, and gf180mcuD's poly resistors'
+voltage leaves those classes' part-1 findings unchecked, as each resistor's own
+findings hold it, and its forward bias, which part 1 doesn't bound, none. A
+column above the PDK's hottest is a figure that planning reads (`plans` in
+ESTIMATES): the pool's planning finds a use's temperature covered by it
+(`conditions_of`), and so does every check that reads the pool, from the answers
+file of the pool's programs, filled from it alone, and the electromigration
+report from its own, filled from it and the check's other figures (`take` in
+ledare/pdk/planned_estimates.py). A block's decline or override of it reaches
+the actions of the block's own two files, which ledare.bzl declares only for a
+block that takes one, its other blocks reading the PDK's (`_planned_answers`),
+without its reason (`planned_estimate_arguments`), and through them the planning
+and those actions, as a mismatch's reaches the spec checks' planning: declined,
+the use above the PDK's hottest is uncovered, and fails as where no source
+covers it, the error naming the decline (`uncovered`); overridden, its one
+figure is its derating, the share of the PDK's hottest column that it takes,
+0.374 of sky130A's 90 °C one, at most 1, as a block may loosen Ledare's estimate
+but not past the PDK's own figures at a cooler temperature, and the block's own
+derating gives the column that the check holds, as the report says. So a decline
+of it can't pass: at a use's temperature that the PDK covers, as sky130A's uses'
+90 °C, the column holds nothing, and the test refuses the decline; at one above
+the hottest, as the inverter's 125 °C there, the check measures nothing, and
+fails; a block that judges the column wrong for it overrides it. The override as
+a derating, and that a decline can't pass, are the coordinator's calls on !345.
+An estimate of a layer's figures alone, as licon's, is a check's figure, which
+the action holds and the test holds again to the block's own, in mA a contact,
+or leaves unchecked where the block declines it. *Rejected:* each program
+filling its own answers (three readers of one rule; and then, in each program's
+process, which a port to Rust would have to fill again, where a file is what any
+program reads); one file of every estimate of a PDK for all its readers (each
+reader would rerun on an edit of an estimate that it doesn't read); a block's
+declines of a check's figures in the files (a decline would rerun the fill and
+the check's action, which measures against every estimate); estimates.proto's
+messages in the reports (their readers would import signoff.proto); the report's
+words without each item's estimate (a line couldn't tell which items rest on
+which figure); a decline or an override in the action's arguments (each edit
+would rerun the check), but of a column that planning reads, whose decline
+changes what the pool simulates; the column's override reaching the test alone,
+as a check's figure's (the test would need each layer's figure of the PDK's
+hottest column to derate it again, where the action has them); the four checks
+beside the electromigration check finding the use covered from the pool's plan
+rather than the column (a pool that plans nothing would read as one that covers
+nothing); every item's value on every PDK (the reports of a PDK's own figures
+would change for no reader).
 
 **An estimate from another PDK's figures for a device class takes those of that
 PDK's class of the same role, as the descriptors name their classes by role; and

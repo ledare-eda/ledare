@@ -4,9 +4,10 @@ module of a block's `:<block>_<pdk>_narrow_poly_report` action
 (ledare/ledare.bzl): the poly current check's program,
 signoff/poly_currents/poly_currents_main.py, of the same arguments, its
 function given this
-hazard and Ledare's estimates of its figures that the PDK leaves out, each
-from its library (`check_estimates.load`), whose answer it reads from the
-PDK's sign-off file. It writes a
+hazard, whose answer it reads filled from Ledare's estimates of its
+figures that the PDK leaves out, from the PDK's answers file of the check
+(`--answers`), or, where a sweep or a test gives none, fills from them,
+each from its library (`check_estimates.load`). It writes a
 PolyCurrentsReport, marked a guideline where the PDK's answer is. Its
 test, `:<block>_<pdk>_narrow_poly`, is ledare/signoff/reading.py's
 `narrow_poly`, with signoff/poly_currents/poly_currents_reading.py's
@@ -39,7 +40,11 @@ measure = poly_currents_main.measuring(NARROW, estimated)
 
 def main(argv: Sequence[str]) -> int:
     return pool.main(
-        argv, poly_currents_main.description(NARROW), measure, reads_cells=True
+        argv,
+        poly_currents_main.description(NARROW),
+        measure,
+        reads_cells=True,
+        reads_answers=True,
     )
 
 

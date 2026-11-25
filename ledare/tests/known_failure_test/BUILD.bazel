@@ -1557,6 +1557,7 @@ check_arguments_test(
 rules_for_tests.pool_report(
     name = "mismatched_overcurrents_report",
     testonly = True,
+    answers = ":mismatched_gf180mcuD_electromigration_answers",
     block = ":mismatched_overcurrents",
     check = "electromigration",
     layout = ":mismatched_gf180mcuD_layout",
@@ -1687,6 +1688,7 @@ check_arguments_test(
 rules_for_tests.pool_report(
     name = "mismatched_parent_overcurrents_report",
     testonly = True,
+    answers = ":mismatched_parent_gf180mcuD_electromigration_answers",
     block = ":mismatched_parent_overcurrents",
     check = "electromigration",
     layout = ":mismatched_parent_gf180mcuD_layout",

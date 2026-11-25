@@ -110,6 +110,7 @@ py_test(
         "//ledare:units",
         "//ledare/layout:cells",
         "//ledare/pdk",
+        "//ledare/pdk:answers_files",
         "//ledare/pdk:check_estimates",
         "//ledare/pdk:diode_bias_estimates_listed",
         "//ledare/pdk:estimate_part_py_pb2",

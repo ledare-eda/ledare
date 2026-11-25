@@ -25,8 +25,8 @@ from ledare.layout.geometry import Rect, Transform
 from ledare.layout.layout import Instance, Layout
 from ledare.layout.taps.tap_distance_testing import fixture_pdk
 from ledare.parameters_pb2 import NoParameters
+from ledare.pdk import answers_files, pdk_pb2
 from ledare.pdk import pdk as pdk_lib
-from ledare.pdk import pdk_pb2
 from ledare.pdk import signoff as signoff_lib
 from ledare.pdk.pdk import Pdk
 from ledare.schematic.intents import (
@@ -2172,6 +2172,7 @@ class MainTest(unittest.TestCase):
                     f"--parameters-file={empty}",
                     f"--pdk={pdk.name}",
                     f"--cells={library}",
+                    f"--answers={answers_files.path(pdk.name, 'matching')}",
                     *(
                         argument.replace("<empty>", str(empty)).replace(
                             "<routed>", str(pair)

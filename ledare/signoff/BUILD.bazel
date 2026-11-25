@@ -383,8 +383,9 @@ py_library(
         "//ledare/layout:cells",
         "//ledare/pdk",
         "//ledare/pdk:check_estimates",
+        "//ledare/pdk:descriptor_answers",
         "//ledare/pdk:estimate_part_py_pb2",
-        "//ledare/pdk:pool_estimates_listed",
+        "//ledare/pdk:pdk_py_pb2",
         "//ledare/signoff/electromigration:simulation",
         "//ledare/spec",
         "//ledare/spec:preparation",
@@ -403,8 +404,10 @@ py_test(
         ":pool",
         "//ledare/layout:cells",
         "//ledare/pdk",
+        "//ledare/pdk:answers_tool",
         "//ledare/pdk:sky130A",
         "//ledare/pdk:sky130A_estimated_electromigration_at_125c",
+        "@rules_python//python/runfiles",
     ],
 )
 
@@ -603,23 +606,22 @@ py_library(
         "//ledare/pdk:model_bins_py_pb2",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:signoff",
+        "//ledare/pdk:signoff_answers",
         "//ledare/pdk:signoff_estimates_listed",
         "//ledare/pdk:signoff_py_pb2",
     ] + ["//ledare/pdk:" + pdk + "_model_bins" for pdk in PDKS],
 )
 
 # The program of the sign-off checks' report action (layout.bzl's
-# `layout_signoff`), with every PDK's descriptor and sign-off file, whose
-# answers its checks read and its report lists as unchecked, as DRC's
-# carries every PDK's decks, and Ledare's estimates of what each leaves out
-# of its checks' figures (`ESTIMATE_READERS` in ledare/listing.bzl).
+# `layout_signoff`), with every PDK's descriptor, as DRC's carries every
+# PDK's decks; the catalogue, filled from Ledare's estimates of what each
+# PDK leaves out of its checks' figures, whose answers its checks read and
+# its report lists as unchecked, is its action's answers file
+# (ledare/pdk/answers.bzl).
 py_binary(
     name = "report",
     main_module = "ledare.signoff.main",
-    deps = [
-        ":estimated",
-        ":main",
-    ] + ["//ledare/pdk:" + pdk + "_signoff" for pdk in PDKS],
+    deps = [":main"] + ["//ledare/pdk:" + pdk + "_descriptor" for pdk in PDKS],
 )
 
 # Ledare's estimates of the sign-off checks' figures that the PDKs leave

@@ -5,12 +5,13 @@
         --block=<label> --generator=module:function [--spec=module:Class
         --parameters-file=<path> --requirements-file=<path>]
         [--simulation-manifest=<path> --simulation-results=<path> ...]
-        --report=<path>
+        --pool-answers=<path> --answers=<path> --report=<path>
 
 `report` reads the cells and the circuit that the block's layout action
-drew, the PDK's answer to the hazard, `poly_currents`, from its sign-off
-file (`signoff.load`), filled from Ledare's estimates of its figure that
-the PDK leaves out, each from its library (`check_estimates.load`), and
+drew, the PDK's answer to the hazard, `poly_currents`, filled from
+Ledare's estimates of its figure that the PDK leaves out, as the PDK's
+answers file of the check gives the catalogue (`--answers`,
+ledare/pdk/signoff_answers.py), and
 the currents of its DC states from the
 electromigration check's pool, `:<block>_<pdk>_electromigration_simulations`,
 which it plans none of, so that the check simulates nothing of its own
@@ -33,7 +34,7 @@ from __future__ import annotations
 import sys
 from collections.abc import Callable, Sequence
 
-from ledare.pdk import check_estimates, estimates_pb2
+from ledare.pdk import check_estimates, estimates_pb2, signoff_answers
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
 from ledare.pdk.poly_currents_estimates_listing import ESTIMATES
@@ -57,12 +58,18 @@ def measuring(
 ) -> Callable[[pool.Given], poly_currents_report_pb2.PolyCurrentsReport]:
     """The check's function of what it measures from: the report of the
     block's runs of poly against the PDK's answer to `hazard`, a field of
-    `Signoff` of a `PolyCurrents` answer, filled from `estimated`'s of the
-    PDK (`check_estimates.filled`)."""
+    `Signoff` of a `PolyCurrents` answer, filled from Ledare's estimates:
+    as the PDK's answers file of the check keeps the catalogue
+    (`given.answers`), as its action reads it, or, where a sweep or a test
+    gives none, from `estimated`'s of the PDK (`check_estimates.filled`)."""
 
     def measure(given: pool.Given) -> poly_currents_report_pb2.PolyCurrentsReport:
-        answers = check_estimates.filled(
-            signoff_lib.load(given.pdk), estimated(given.pdk)
+        answers = (
+            signoff_answers.read(given.answers)
+            if given.answers is not None
+            else check_estimates.filled(
+                signoff_lib.load(given.pdk), estimated(given.pdk)
+            )
         )
         read = pool.reader(given.simulations, prepared, simulated)
         return measure_target(
@@ -88,7 +95,9 @@ def description(hazard: str) -> str:
 
 
 def main(argv: Sequence[str]) -> int:
-    return pool.main(argv, description(CURRENTS), measure, reads_cells=True)
+    return pool.main(
+        argv, description(CURRENTS), measure, reads_cells=True, reads_answers=True
+    )
 
 
 if __name__ == "__main__":

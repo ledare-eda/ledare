@@ -8,6 +8,7 @@ load("//ledare:dependency_test.bzl", "no_dependency_test")
 load("//ledare:listing.bzl", "ESTIMATES", "ESTIMATE_READERS", "estimates_of")
 load("//ledare:parallel.bzl", "parallel_py_test")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
+load(":answers.bzl", "ANSWERS", "pdk_answers")
 load(":binary_proto.bzl", "binary_proto", "split_binary_proto")
 load(":estimates.bzl", "estimate_part", "estimates_listing_python")
 load(":model_bins.bzl", "pdk_model_bins")
@@ -1470,4 +1471,158 @@ py_test(
         ":pdk_py_pb2",
         ":signoff_py_pb2",
     ],
+)
+
+# What a block takes of Ledare's estimates that the pool's planning reads,
+# and the descriptor's answers filled from them as it takes them, which the
+# answers action of the pool's programs writes and a sweep fills in process
+# (planned_estimates.py).
+py_library(
+    name = "planned_estimates",
+    srcs = ["planned_estimates.py"],
+    deps = [
+        ":check_estimates",
+        ":estimate_part_py_pb2",
+        ":estimates",
+        ":pdk_py_pb2",
+        "//ledare/quantity",
+    ],
+)
+
+# A PDK's answers filled from Ledare's estimates that a set of checks'
+# programs reads, as a file of each PDK and set (answers.bzl's `ANSWERS`),
+# which an action writes and they read in place of filling them: the whole
+# catalogue, of the programs that load the PDK's sign-off file, and the
+# descriptor's answers, which import nothing of signoff.proto, of those
+# that don't (decisions/pdks_and_tools.md, "A check's figure that the PDK
+# leaves out is filled from Ledare's estimate ...").
+proto_library(
+    name = "signoff_answers_proto",
+    srcs = ["signoff_answers.proto"],
+    deps = [
+        ":estimated_figure_proto",
+        ":signoff_proto",
+    ],
+)
+
+py_proto_library(
+    name = "signoff_answers_py_pb2",
+    deps = [":signoff_answers_proto"],
+)
+
+proto_library(
+    name = "descriptor_answers_proto",
+    srcs = ["descriptor_answers.proto"],
+    deps = [
+        ":estimated_figure_proto",
+        ":pdk_proto",
+        "//ledare/quantity:quantity_proto",
+    ],
+)
+
+py_proto_library(
+    name = "descriptor_answers_py_pb2",
+    deps = [":descriptor_answers_proto"],
+)
+
+# What the catalogue's readers read of their file.
+py_library(
+    name = "signoff_answers",
+    srcs = ["signoff_answers.py"],
+    deps = [
+        ":check_estimates",
+        ":signoff_answers_py_pb2",
+        ":signoff_py_pb2",
+    ],
+)
+
+# What the descriptor's answers' readers read of their file.
+py_library(
+    name = "descriptor_answers",
+    srcs = ["descriptor_answers.py"],
+    deps = [
+        ":check_estimates",
+        ":descriptor_answers_py_pb2",
+        ":planned_estimates",
+        "//ledare/quantity",
+    ],
+)
+
+# The answers action's program (answers.bzl).
+py_binary(
+    name = "answers_tool",
+    srcs = ["answers.py"],
+    main = "answers.py",
+    deps = [
+        ":check_estimates",
+        ":descriptor_answers",
+        ":estimate_part_py_pb2",
+        ":estimates_py_pb2",
+        ":pdk_py_pb2",
+        ":planned_estimates",
+        ":signoff",
+        ":signoff_answers",
+        ":signoff_py_pb2",
+    ],
+)
+
+# Each PDK's answers of each set of readers, as a block that takes no
+# estimate that the pool's planning reads has them; one that takes one has
+# its pool's and its electromigration check's of its own
+# (`_planned_answers` in ledare/ledare.bzl).
+[
+    pdk_answers(
+        name = "%s_%s_answers" % (pdk, answers),
+        answers = answers,
+        pdk = pdk,
+    )
+    for pdk in PDKS
+    for answers in ANSWERS
+]
+
+# Each file the fill that its readers made in their processes before, read
+# back, its fills in their order; a block's decline and override of a
+# column that the pool's planning reads, as its planning took them; and
+# what the program refuses.
+py_test(
+    name = "answers_test",
+    size = "small",
+    srcs = ["answers_test.py"],
+    data = [
+        ":%s_%s_answers" % (pdk, answers)
+        for pdk in PDKS
+        for answers in ANSWERS
+    ] + [":%s_descriptor_binpb" % pdk for pdk in PDKS],
+    deps = [
+        ":answers_tool",
+        ":check_estimates",
+        ":descriptor_answers",
+        ":estimate_part_py_pb2",
+        ":estimates",
+        ":estimates_py_pb2",
+        ":planned_estimates",
+        ":pool_estimates_listed",
+        ":signoff",
+        ":signoff_answers",
+        "@rules_python//python/runfiles",
+    ] + [":%s_estimates_listed" % reader for reader in ESTIMATE_READERS] + [
+        ":%s_%s" % (pdk, name)
+        for name, estimate in ESTIMATES.items()
+        for pdk in estimate.pdks
+        if estimate.fills == "signoff"
+    ] + [":%s_signoff" % pdk for pdk in PDKS],
+)
+
+# Each PDK's answers files, where a test that runs a check's command line
+# finds them (answers_files.py).
+py_library(
+    name = "answers_files",
+    testonly = True,
+    srcs = ["answers_files.py"],
+    data = [
+        ":%s_%s_answers" % (pdk, answers)
+        for pdk in PDKS
+        for answers in ANSWERS
+    ],
+    deps = ["@rules_python//python/runfiles"],
 )
