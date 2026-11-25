@@ -57,8 +57,11 @@ pub fn read(text: &str, schema: &Schema) -> Result<Document, Vec<Diagnostic>> {
 
 /// Reads `text`'s shape alone: its words, keywords, positions and literals,
 /// without binding a name, typing a formula or a path, or checking a name's
-/// form. What the formatter prints, as it knows no block's schema.
-pub(crate) fn read_shape(text: &str) -> Result<Document, Vec<Diagnostic>> {
+/// form. What the formatter prints, as it knows no block's schema, and what
+/// a program that shows a file's entries as it states them reads, as an
+/// interactive view its intents and their docs (ledare/view/schematic),
+/// where the block's build has already read and typed the file.
+pub fn read_shape(text: &str) -> Result<Document, Vec<Diagnostic>> {
     let schema = Schema::empty();
     Reader::new(text, &schema, false).read()
 }

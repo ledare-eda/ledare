@@ -1,0 +1,556 @@
+// Node tests of the schematic view's script, schematic_view.js, with Alpine
+// in jsdom, on the views that the build writes of the fixture
+// ledare/tests/schematic_view_test: the panel mounts once whether Alpine
+// starts before or after the fragment's script, and not at all without
+// Alpine, where the drawing still zooms; pointing, selecting, pinning an
+// intent, the inspector's links and following another view's selection;
+// and the zoom's arithmetic, which a trackpad's feel rests on (a real
+// pinch can't be scripted).
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import { createRequire } from "node:module";
+import path from "node:path";
+import test from "node:test";
+import { JSDOM } from "jsdom";
+
+const fixtures = path.join(
+  import.meta.dirname,
+  "..",
+  "..",
+  "tests",
+  "schematic_view_test",
+);
+const read = (name) => fs.readFileSync(path.join(fixtures, name), "utf8");
+const PAGE = read("latch_sky130A_schematic_view.html");
+const FRAGMENT = read("latch_sky130A_schematic_view_fragment.html");
+const SHORT = read("latch_short_sky130A_schematic_view_fragment.html");
+const ALPINE = fs.readFileSync(
+  createRequire(import.meta.url).resolve("alpinejs/dist/cdn.min.js"),
+  "utf8",
+);
+
+// Waits for Alpine: its effects run in microtasks, and `x-show` shows or
+// hides an element on the next animation frame.
+const tick = async (window) => {
+  await new Promise((resolve) => window.setTimeout(resolve, 0));
+  await new Promise((resolve) =>
+    window.requestAnimationFrame(() => window.requestAnimationFrame(resolve)),
+  );
+};
+
+function page(body) {
+  return new JSDOM(
+    `<!DOCTYPE html><html><head></head><body>${body}</body></html>`,
+    {
+      runScripts: "dangerously",
+      pretendToBeVisual: true,
+    },
+  );
+}
+
+// Runs a script's text in the window, as a page's <script> runs it.
+function run(window, text, parent = window.document.body) {
+  const script = window.document.createElement("script");
+  script.textContent = text;
+  parent.appendChild(script);
+  return script;
+}
+
+// Inserts `fragment` into `parent` and runs its scripts, as a host that
+// adds a fragment to its page does.
+function insert(window, fragment, parent = window.document.body) {
+  const holder = window.document.createElement("div");
+  holder.innerHTML = fragment;
+  const root = holder.firstElementChild;
+  const scripts = [...root.querySelectorAll(":scope > script:not([type])")];
+  for (const old of scripts) old.remove();
+  parent.appendChild(root);
+  for (const old of scripts) run(window, old.textContent, root);
+  return root;
+}
+
+function rootOf(window) {
+  return window.document.querySelector(".schematic-view");
+}
+
+function shown(root) {
+  return [...root.querySelectorAll(".inspector .entry")]
+    .filter((entry) => entry.style.display !== "none")
+    .map((entry) => `${entry.dataset.kind}:${entry.dataset.name ?? ""}`);
+}
+
+function panes(root) {
+  return root.querySelectorAll(".body > div.panes");
+}
+
+function wire(root, net) {
+  return root.querySelector(`svg.schematic .wire[data-net="${net}"]`);
+}
+
+function part(root, name) {
+  return root.querySelector(`svg.schematic .part[data-part="${name}"]`);
+}
+
+// Whether every element of the drawing is drawn at full opacity, as the
+// view dims nothing: no rule of its style sets an opacity on the drawing.
+function opaque(window, svg) {
+  return [
+    ...svg.querySelectorAll(".part, .wire, .junction, .label, .flag"),
+  ].every((el) => {
+    const opacity = window.getComputedStyle(el).opacity;
+    return opacity === "" || opacity === "1";
+  });
+}
+
+function over(window, el) {
+  el.dispatchEvent(new window.PointerEvent("pointerover", { bubbles: true }));
+}
+
+function click(window, el) {
+  el.dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+}
+
+test("a page's Alpine, after the fragment, mounts the panel once", async () => {
+  const dom = new JSDOM(PAGE, {
+    runScripts: "dangerously",
+    pretendToBeVisual: true,
+  });
+  const { window } = dom;
+  await tick(window);
+  const root = rootOf(window);
+  assert.equal(panes(root).length, 1);
+  assert.equal(root.querySelector("template.panes"), null);
+  assert.ok(panes(root)[0]._x_dataStack, "Alpine initialized the panel");
+  assert.deepEqual(shown(root), ["idle:"]);
+  // Eight intents, in their groups.
+  assert.equal(root.querySelectorAll(".sidebar .row-btn").length, 8);
+  dom.window.close();
+});
+
+test("a fragment mounts once whether Alpine starts before or after its script", async () => {
+  // Alpine first, started, then the fragment.
+  {
+    const dom = page("");
+    const { window } = dom;
+    run(window, ALPINE);
+    await tick(window);
+    assert.ok(window.Alpine);
+    const root = insert(window, FRAGMENT);
+    await tick(window);
+    assert.equal(panes(root).length, 1);
+    assert.ok(panes(root)[0]._x_dataStack, "Alpine's observer initialized it");
+    assert.deepEqual(shown(root), ["idle:"]);
+    window.close();
+  }
+  // The fragment first, then Alpine.
+  {
+    const dom = page(FRAGMENT);
+    const { window } = dom;
+    const root = rootOf(window);
+    assert.ok(root.querySelector("template.panes"), "it waits for Alpine");
+    assert.equal(panes(root).length, 0);
+    run(window, ALPINE);
+    await tick(window);
+    assert.equal(panes(root).length, 1);
+    assert.ok(panes(root)[0]._x_dataStack);
+    window.close();
+  }
+  // Alpine loaded and not yet started, then the fragment, then the start.
+  {
+    const dom = page("");
+    const { window } = dom;
+    const unstarted = ALPINE.replace(
+      /queueMicrotask\(\(\)=>\{\w+\.start\(\)\}\)/,
+      "",
+    );
+    assert.notEqual(unstarted, ALPINE, "Alpine's build starts itself so");
+    run(window, unstarted);
+    assert.ok(window.Alpine);
+    const root = insert(window, FRAGMENT);
+    assert.equal(
+      panes(root).length,
+      1,
+      "mounted at once, where window.Alpine is",
+    );
+    window.Alpine.start();
+    await tick(window);
+    assert.ok(panes(root)[0]._x_dataStack);
+    assert.deepEqual(shown(root), ["idle:"]);
+    window.close();
+  }
+});
+
+test("without Alpine the drawing stays and its zoom works", async () => {
+  const dom = page(FRAGMENT);
+  const { window } = dom;
+  await tick(window);
+  const root = rootOf(window);
+  assert.ok(root.querySelector("svg.schematic"));
+  assert.ok(root.querySelector("template.panes"));
+  assert.ok(root._schematicView.zoom, "the zoom is plain script");
+  window.close();
+});
+
+test("a fragment in a host's own Alpine component keeps its state its own", async () => {
+  const dom = page(
+    `<div x-data="{ sel: 'host', hover: 'host' }" id="host"></div>`,
+  );
+  const { window } = dom;
+  run(window, ALPINE);
+  await tick(window);
+  const host = window.document.getElementById("host");
+  const root = insert(window, FRAGMENT, host);
+  await tick(window);
+  click(
+    window,
+    root.querySelector('svg.schematic .part[data-part="M1"] .part-hit'),
+  );
+  await tick(window);
+  assert.deepEqual(shown(root), ["part:M1"]);
+  const hostData = window.Alpine.$data(host);
+  assert.equal(hostData.sel, "host");
+  assert.equal(hostData.hover, "host");
+  window.close();
+});
+
+async function mounted(fragment = FRAGMENT) {
+  const dom = page("");
+  const { window } = dom;
+  run(window, ALPINE);
+  await tick(window);
+  const root = insert(window, fragment);
+  await tick(window);
+  return { window, root, svg: root.querySelector("svg.schematic") };
+}
+
+test("pointing at a net marks it and shows it; pointing away shows the block", async () => {
+  const { window, root, svg } = await mounted();
+  over(window, wire(root, "outp"));
+  await tick(window);
+  assert.deepEqual(shown(root), ["net:outp"]);
+  assert.ok(wire(root, "outp").classList.contains("is-hover"));
+  assert.ok(
+    root
+      .querySelector('.pin-target[data-net="outp"]')
+      .classList.contains("is-hover"),
+    "its pins too",
+  );
+  assert.equal(opaque(window, svg), true, "pointing dims nothing");
+  // A pin's target names its net.
+  over(window, root.querySelector('.pin-target[data-pin="M1.g"] .pin-hit'));
+  await tick(window);
+  assert.deepEqual(shown(root), ["net:inp"]);
+  svg.dispatchEvent(new window.PointerEvent("pointerleave"));
+  await tick(window);
+  assert.deepEqual(shown(root), ["idle:"]);
+  assert.equal(svg.querySelectorAll(".is-hover").length, 0);
+  window.close();
+});
+
+test("clicking a part selects it, tells the page, and Escape lets it go", async () => {
+  const { window, root, svg } = await mounted();
+  const told = [];
+  // Each detail copied out of the window's realm, as an object of ours.
+  window.addEventListener("ledare:select", (event) =>
+    told.push({ ...event.detail }),
+  );
+  click(window, part(root, "M3").querySelector(".part-hit"));
+  await tick(window);
+  assert.deepEqual(shown(root), ["part:M3"]);
+  assert.ok(part(root, "M3").classList.contains("is-sel"));
+  // The rest stays as it is drawn, at full opacity.
+  assert.ok(!part(root, "R1").classList.contains("is-sel"));
+  assert.equal(opaque(window, svg), true);
+  assert.deepEqual(told.at(-1), { kind: "part", name: "M3", source: root.id });
+  // Again, nothing.
+  click(window, part(root, "M3").querySelector(".part-hit"));
+  await tick(window);
+  assert.deepEqual(shown(root), ["idle:"]);
+  assert.deepEqual(told.at(-1), { kind: null, name: null, source: root.id });
+  // A net, then Escape.
+  click(window, root.querySelector('svg.schematic .wire-hit[data-net="outn"]'));
+  await tick(window);
+  assert.deepEqual(shown(root), ["net:outn"]);
+  root.focus();
+  window.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape" }));
+  await tick(window);
+  assert.deepEqual(shown(root), ["idle:"]);
+  assert.equal(svg.querySelectorAll(".is-sel").length, 0);
+  window.close();
+});
+
+test("a drag pans and selects nothing", async () => {
+  const { window, root } = await mounted();
+  const target = part(root, "M1").querySelector(".part-hit");
+  const scroller = root.querySelector(".scroller");
+  scroller.dispatchEvent(
+    new window.PointerEvent("pointerdown", {
+      bubbles: true,
+      pointerType: "mouse",
+      button: 0,
+      clientX: 100,
+      clientY: 100,
+    }),
+  );
+  window.dispatchEvent(
+    new window.PointerEvent("pointermove", {
+      pointerType: "mouse",
+      clientX: 140,
+      clientY: 110,
+    }),
+  );
+  window.dispatchEvent(
+    new window.PointerEvent("pointerup", { pointerType: "mouse" }),
+  );
+  click(window, target);
+  await tick(window);
+  assert.deepEqual(shown(root), ["idle:"], "the drag's click selects nothing");
+  click(window, target);
+  await tick(window);
+  assert.deepEqual(shown(root), ["part:M1"], "the next click does");
+  window.close();
+});
+
+test("pointing at or pinning an intent marks its parts and nets and shows why", async () => {
+  const { window, root, svg } = await mounted();
+  const row = (index) =>
+    root.querySelector(`.sidebar .row-btn[data-intent="${index}"]`);
+  const mark = (index) =>
+    root.querySelector(`svg.marks > g[data-intent="${index}"]`);
+  row(0).dispatchEvent(new window.MouseEvent("mouseenter"));
+  await tick(window);
+  assert.deepEqual(shown(root), ["intent:0"]);
+  assert.ok(part(root, "M1").classList.contains("is-intent"));
+  assert.ok(part(root, "M2").classList.contains("is-intent"));
+  assert.ok(mark(0).classList.contains("on"));
+  // A box around each part and the pair's axis, each the mark's own, as
+  // a page's parser reads them.
+  assert.equal(mark(0).querySelectorAll(":scope > rect").length, 2);
+  assert.equal(mark(0).querySelectorAll(":scope > line").length, 1);
+  // Its parts in the intent's colour, and nothing else dimmed.
+  assert.ok(!part(root, "M3").classList.contains("is-intent"));
+  assert.equal(opaque(window, svg), true);
+  row(0).dispatchEvent(new window.MouseEvent("mouseleave"));
+  await tick(window);
+  assert.ok(!mark(0).classList.contains("on"));
+  assert.deepEqual(shown(root), ["idle:"]);
+
+  // A net's intent marks its wires; a pinned one stays, its row pressed.
+  click(window, row(6));
+  await tick(window);
+  assert.equal(row(6).getAttribute("aria-pressed"), "true");
+  assert.ok(row(6).classList.contains("pinned"));
+  assert.ok(wire(root, "outn").classList.contains("is-intent"));
+  assert.deepEqual(shown(root), ["intent:6"]);
+  const why = root.querySelector(
+    '.entry[data-kind="intent"][data-name="6"] .why',
+  );
+  assert.equal(why.textContent, "An output, which the next stage reads.");
+  click(window, row(6));
+  await tick(window);
+  assert.equal(row(6).getAttribute("aria-pressed"), "false");
+  window.close();
+});
+
+test("an intent that the variant lacks marks nothing", async () => {
+  const { window, root, svg } = await mounted(SHORT);
+  const row = root.querySelector('.sidebar .row-btn[data-intent="7"]');
+  assert.ok(row.classList.contains("absent"));
+  row.dispatchEvent(new window.MouseEvent("mouseenter"));
+  await tick(window);
+  assert.deepEqual(shown(root), ["intent:7"]);
+  assert.equal(svg.querySelectorAll(".is-intent").length, 0);
+  assert.equal(root.querySelectorAll("svg.marks > g.on").length, 0);
+  window.close();
+});
+
+test("the inspector's links mark the drawing and select, and the inspector stays", async () => {
+  const { window, root } = await mounted();
+  click(window, part(root, "M1").querySelector(".part-hit"));
+  await tick(window);
+  const link = root.querySelector(
+    '.entry[data-kind="part"][data-name="M1"] .jump[data-net="inp"]',
+  );
+  link.dispatchEvent(new window.PointerEvent("pointerover", { bubbles: true }));
+  await tick(window);
+  assert.deepEqual(
+    shown(root),
+    ["part:M1"],
+    "pointing at a link keeps the entry",
+  );
+  assert.ok(wire(root, "inp").classList.contains("is-hover"));
+  link.dispatchEvent(new window.PointerEvent("pointerout", { bubbles: true }));
+  click(window, link);
+  await tick(window);
+  assert.deepEqual(shown(root), ["net:inp"]);
+  const intentLink = root.querySelector(
+    '.entry[data-kind="net"][data-name="inp"] .jump[data-intent]',
+  );
+  assert.equal(intentLink, null, "inp is named by no intent");
+  click(
+    window,
+    root.querySelector(
+      '.entry[data-kind="net"][data-name="inp"] .jump[data-part="M1"]',
+    ),
+  );
+  await tick(window);
+  click(
+    window,
+    root.querySelector(
+      '.entry[data-kind="part"][data-name="M1"] .jump[data-intent="0"]',
+    ),
+  );
+  await tick(window);
+  assert.deepEqual(shown(root), ["intent:0"]);
+  window.close();
+});
+
+test("another view's selection is followed where the drawing has it", async () => {
+  const { window, root } = await mounted();
+  const tell = (detail) =>
+    window.dispatchEvent(new window.CustomEvent("ledare:select", { detail }));
+  tell({ kind: "net", name: "outp", source: "layout" });
+  await tick(window);
+  assert.deepEqual(shown(root), ["net:outp"]);
+  tell({ kind: "part", name: "NOPE", source: "layout" });
+  await tick(window);
+  assert.deepEqual(
+    shown(root),
+    ["net:outp"],
+    "a name that it lacks changes nothing",
+  );
+  tell({ kind: null, name: null, source: "layout" });
+  await tick(window);
+  assert.deepEqual(shown(root), ["idle:"]);
+  window.close();
+});
+
+// The frame's size, its content's and its scroll, as a browser lays them out,
+// which jsdom doesn't: `width` × `height` of frame, the scroll held within
+// the content's size.
+function layOut(window, root, width, height) {
+  const scroller = root.querySelector(".scroller");
+  const content = scroller.querySelector(".content");
+  if (!scroller._frame) {
+    const frame = { width, height, left: 0, top: 0 };
+    scroller._frame = frame;
+    const px = (value, whole) =>
+      value.endsWith("%")
+        ? (whole * parseFloat(value)) / 100
+        : parseFloat(value) || whole;
+    const most = (style, whole) => px(style || "100%", whole) - whole;
+    Object.defineProperties(scroller, {
+      clientWidth: { configurable: true, get: () => frame.width },
+      clientHeight: { configurable: true, get: () => frame.height },
+      scrollLeft: {
+        configurable: true,
+        get: () => frame.left,
+        set: (v) => {
+          frame.left = Math.max(
+            0,
+            Math.min(most(content.style.width, frame.width), v),
+          );
+        },
+      },
+      scrollTop: {
+        configurable: true,
+        get: () => frame.top,
+        set: (v) => {
+          frame.top = Math.max(
+            0,
+            Math.min(most(content.style.height, frame.height), v),
+          );
+        },
+      },
+    });
+    Object.defineProperty(root, "clientWidth", {
+      configurable: true,
+      get: () => frame.width + 300,
+    });
+  }
+  scroller._frame.width = width;
+  scroller._frame.height = height;
+  root._schematicView.zoom.resize();
+  return root._schematicView.zoom;
+}
+
+const close = (a, b, what) =>
+  assert.ok(Math.abs(a - b) < 1e-6, `${what}: ${a} != ${b}`);
+
+test("a Ctrl or ⌘ wheel zooms as the layout view's does, about the pointer", async () => {
+  const { window, root } = await mounted();
+  const zoom = layOut(window, root, 600, 300);
+  const { state } = zoom;
+  const scroller = root.querySelector(".scroller");
+  assert.ok(state.fitted && state.fitScale > 0);
+  const fit = state.fitScale;
+  const before = zoom.worldAt(200, 120);
+  const wheel = (init) =>
+    scroller.dispatchEvent(
+      new window.WheelEvent("wheel", {
+        bubbles: true,
+        cancelable: true,
+        ...init,
+      }),
+    );
+  // exp(-deltaY × 0.005): a pinch's deltaY of -100 zooms by e^0.5.
+  assert.equal(
+    wheel({ ctrlKey: true, deltaY: -100, clientX: 200, clientY: 120 }),
+    false,
+  );
+  close(state.scale, fit * Math.exp(0.5), "scale");
+  const after = zoom.worldAt(200, 120);
+  close(after[0], before[0], "x under the pointer");
+  close(after[1], before[1], "y under the pointer");
+  // A line counts 16 pixels; ⌘ zooms as Ctrl does.
+  const scale = state.scale;
+  wheel({ metaKey: true, deltaY: 1, deltaMode: 1, clientX: 200, clientY: 120 });
+  close(state.scale, scale * Math.exp(-16 * 0.005), "a line");
+  // A plain wheel is the page's scroll, never a zoom.
+  const plain = state.scale;
+  assert.equal(wheel({ deltaY: -100 }), true, "not prevented");
+  close(state.scale, plain, "plain");
+  // Out past the fit is the fit; in past the most is the most.
+  wheel({ ctrlKey: true, deltaY: 5000, clientX: 10, clientY: 10 });
+  assert.ok(state.fitted);
+  close(state.scale, fit, "the fit");
+  assert.equal(scroller.scrollLeft, 0);
+  wheel({ ctrlKey: true, deltaY: -50000, clientX: 10, clientY: 10 });
+  close(state.scale, zoom.maxScale(), "the most");
+  assert.ok(root.querySelector(".zoom-in").disabled);
+  assert.ok(!root.querySelector(".zoom-out").disabled);
+  window.close();
+});
+
+test("the buttons, the keys and a pinch zoom; a resize keeps the zoom and its centre", async () => {
+  const { window, root } = await mounted();
+  const zoom = layOut(window, root, 600, 300);
+  const { state } = zoom;
+  const fit = state.fitScale;
+  assert.ok(root.querySelector(".fit").disabled);
+  click(window, root.querySelector(".zoom-in"));
+  close(state.scale, fit * 1.35, "the + button");
+  root.focus();
+  window.dispatchEvent(new window.KeyboardEvent("keydown", { key: "+" }));
+  close(state.scale, fit * 1.35 * 1.35, "the + key");
+  window.dispatchEvent(new window.KeyboardEvent("keydown", { key: "0" }));
+  assert.ok(state.fitted);
+  // Two fingers: spread by half again about one point, moved by (30, 10).
+  const from = zoom.worldAt(250, 150);
+  zoom.pinch(1.5, 250, 150, 280, 160);
+  close(state.scale, fit * 1.5, "the pinch's scale");
+  const to = zoom.worldAt(280, 160);
+  close(to[0], from[0], "the pinch's x");
+  close(to[1], from[1], "the pinch's y");
+  // A narrower frame: the same zoom of its fit, about the same centre.
+  const centre = zoom.worldAt(300, 150);
+  const ratio = state.scale / state.fitScale;
+  layOut(window, root, 400, 300);
+  close(state.scale / state.fitScale, ratio, "the zoom of the fit");
+  const moved = zoom.worldAt(200, 150);
+  close(moved[0], centre[0], "the centre's x");
+  close(moved[1], centre[1], "the centre's y");
+  assert.ok(root.classList.contains("compact"), "700 px is narrower than 860");
+  assert.ok(!root.classList.contains("narrow"));
+  window.close();
+});

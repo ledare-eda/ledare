@@ -1433,10 +1433,11 @@ build ([../schematic_format.md](../schematic_format.md);
 [../schematic_symbols.md](../schematic_symbols.md);
 [../proposals/done/schematic_format.md](../proposals/done/schematic_format.md);
 [../proposals/done/schematic_geometry.md](../proposals/done/schematic_geometry.md)).
-A change to a `.schi` file or to its front end, ledare/schematic/format/, reads
-this section, and the entries of "Scripts" that it cites: the front end writes a
-script's declarations, and the finish, the generated module and the build are
-the scripts'.
+A change to a `.schi` file, to its front end, ledare/schematic/format/, or to
+its interactive view, ledare/view/schematic/, reads this section, and the
+entries of "Scripts" that it cites: the front end writes a script's
+declarations, and the finish, the generated module and the build are the
+scripts'.
 
 **A drawn schematic is a file, `<block>.schi`, that a Rust front end reads in a
 build action; it writes the declarations that a script's host writes, plus its
@@ -1642,3 +1643,49 @@ new word. *Rejected:* three entries of the three presets, each with a condition
 checked in each variant (a misspelt level would surface late, which "A family's
 preset choices are typed parameters that expand into intents", above, rejects of
 string choices).
+
+**The schematic view, `name_<pdk>_schematic_view`, reads a drawn schematic's
+scene, its declarations and its `.schi` file, never its circuit: which intents
+exist from the declarations, and each as written, and why, from the file through
+the format's own reader.** The user's decision of 2026-11-25. An intent is part
+of its module's content hash, so a reason in `circuit.proto`'s `Intent` would
+rename the module, and rerun its simulations, whenever its words changed; the
+file has them, which `read_shape` reads as the formatter does, with no schema,
+after the build has read and typed it. A declaration's place is its entry's, so
+the view joins the two by where an entry's call starts, and an intent whose
+`when` fails in the variant, which has no declaration, is listed apart and marks
+nothing. The scene draws and holds each part's box, which an intent's marks are
+drawn around, so no script measures an element. A script states no drawing, so a
+`.schi.star` block's view fails analysis, saying so
+([../schematic_format.md](../schematic_format.md#the-interactive-view)).
+*Rejected:* reasons in `circuit.proto` (above); a parser of the view's own, as
+the mock's Python over the `intents` list and its regular expressions over the
+SVG; the circuit's intents (a preset expanded is not what the file states); a
+script's block's view as its symbol (a symbol shows none of the parts that its
+intents name).
+
+**The schematic view is a fragment that its host supplies Alpine to: its drawing
+and zoom are plain script, and its panel an Alpine component that it mounts when
+Alpine is there; a whole page holds Alpine once, after its fragment.** The
+user's decisions of 2026-11-25: Alpine for the view's interaction, pinned in
+`package.json` and checked by its integrity in `pnpm-lock.yaml`, which the build
+embeds (ledare/view/alpine, which the views under ledare/view share), never a
+CDN; zoom and pan as the layout view's; the layout view's look. The panel is a
+`<template>` that the fragment's script mounts at once where `window.Alpine` is,
+else on `alpine:init`, so Alpine initializes it once whether it starts before or
+after the script, and a host without Alpine still shows a drawing to pan and
+zoom. Its `x-data` calls a function on its own element, so the fragment names
+nothing global, and its component declares every property, so that a host's
+component around it shares none. The zoom scales by exp(−deltaY × 0.005) on a
+Ctrl or ⌘ wheel, as the layout view's, about the pointer, and pans by the
+frame's native scroll. The drawing is the renderer's for a page
+(`schematic_svg::render_embedded`): the file's drawing with its rules under the
+view's element, in the host's theme's CSS variables with fallbacks of the
+system's colours, and targets for a pointer; a file's output is unchanged, so
+the golden SVGs hold it. *Rejected:* Alpine in each fragment (a page of two
+would start two); a component registered by name with `Alpine.data` (a name that
+every fragment shares, and markup with directives that a started Alpine
+initializes before the script has registered it); markup under `x-ignore` that
+the script releases (Alpine runs an added `x-data` again); rewriting the
+renderer's style in the view (the mock's regular expressions); the layout view's
+canvas (the drawing is an SVG, which the browser draws sharp at every zoom).

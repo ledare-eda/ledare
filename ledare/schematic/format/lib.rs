@@ -34,9 +34,11 @@
 //! - [`read`] refuses everything that the format refuses before a variant,
 //!   each refusal a [`Diagnostic`] at its place in the text: so a `Document`
 //!   is a file whose names all resolve and whose formulas and paths all
-//!   type, for every variant.
+//!   type, for every variant. [`read_shape`] reads its shape alone, with no
+//!   schema.
 //! - [`print`] is the formatter: `print(read(t))` is `t` for every canonical
-//!   text `t`, and `read(print(d))` is `d` but for text ranges.
+//!   text `t`, and `read(print(d))` is `d` but for text ranges;
+//!   [`print_intent`] prints one intent as `print` does in its list.
 //! - [`format`] prints a text that it reads without a schema, which the
 //!   formatter, `schi_fmt`, does, as it knows no block.
 //! - [`declare`] and [`declare_with_scene`] write a variant's declarations,
@@ -76,8 +78,8 @@ pub use declare::{DeclaredScene, Inputs, declare, declare_with_scene, symbol_of}
 pub use document::*;
 pub use formulas::Diagnostic;
 pub use geometry::{Axis, format_style_note, places, shift};
-pub use print::{WIDTH, print};
-pub use read::read;
+pub use print::{WIDTH, print, print_intent};
+pub use read::{read, read_shape};
 pub use schema::Schema;
 pub use schematic_geometry::scene_proto::{Scene, StyleNote};
 pub use schematic_geometry::symbol_proto::Symbol;

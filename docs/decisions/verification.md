@@ -183,10 +183,10 @@ its layout's, its layout's render's, its checks' reports', its circuits' and its
 parameters' targets, and through a generated file to the rule that generates it,
 so through the executables and tools of the actions before them too, and names a
 path to each one that it finds (ledare/dependency_test.bzl, `no_judging_test`);
-a check's new tool is held with no edit of the test. A schematic's render, whose
-programs are its rule's own, is held once, on a fixture
-(`//ledare/tests/schi_block_test:schematic_render_judging_imports_test`), as it
-fails analysis for a variant of a block without a schematic file.
+a check's new tool is held with no edit of the test. A schematic's render and
+view, whose programs are their rules' own, are held once, on a fixture
+(`//ledare/tests/schi_block_test:schematic_render_judging_imports_test`), as
+they fail analysis for a variant of a block without a schematic file.
 `//ledare/signoff:judging_imports_found_test` holds that every listed library
 carries the tag. The aspect doesn't follow a rule's resolved toolchains (the
 Python interpreter, the compilers, protobuf's), which hold none of Ledare's

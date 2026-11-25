@@ -6,6 +6,12 @@
 //! `color`, `font*`, or `style` attributes on any drawn element), with circuit
 //! names carried as `data-*` attributes and `<title>` tooltips, and all text
 //! kept upright regardless of part flip or turn.
+//!
+//! [`render_embedded`] draws the same scene for an HTML page, an interactive
+//! view's (ledare/view/schematic): its rules scoped under the view's element
+//! and coloured by the host page's theme, with targets for a pointer and no
+//! tooltips, so that the file's output, which the golden SVGs hold, stays as
+//! it is.
 
 #![deny(missing_docs)]
 
@@ -197,43 +203,129 @@ impl fmt::Display for RenderError {
 
 impl std::error::Error for RenderError {}
 
-/// Canonical CSS embedded in the single `<style>` element of every rendered SVG.
+/// The CSS of the single `<style>` element of every rendered SVG, each
+/// `{token}` in it a colour or the font of a [`Palette`]: a file's are fixed
+/// ([`FILE_PALETTE`]), a page's the host's ([`PAGE_PALETTE`]).
 const SVG_STYLESHEET: &str = "\
-.bg { fill: #ffffff; }
-.grid-minor { fill: none; stroke: #f1f5f9; stroke-width: 0.75; }
-.grid-major { fill: none; stroke: #cbd5e1; stroke-width: 1.05; }
-.grid-label { fill: #6b7280; stroke: none; font-family: 'Roboto', sans-serif; font-size: 9.5px; font-weight: 400; }
-.wire { fill: none; stroke: #111827; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
-.junction { fill: #111827; stroke: none; }
-.outline { fill: none; stroke: #111827; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
-.inst-body { fill: #ffffff; stroke: #111827; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
-.pin { fill: none; stroke: #111827; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
-.thin { fill: none; stroke: #111827; stroke-width: 1.25; stroke-linecap: round; stroke-linejoin: round; }
-.fill { fill: #111827; stroke: #111827; stroke-width: 0.6; stroke-linejoin: round; }
-.mark { fill: none; stroke: #111827; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
-.mark-bubble { fill: #ffffff; stroke: #111827; stroke-width: 1.75; }
-.mark-text { fill: #111827; stroke: none; font-family: 'Roboto', sans-serif; font-size: 13px; font-weight: 700; }
-.art-label { fill: #111827; stroke: none; font-family: 'Roboto', sans-serif; font-size: 12.5px; font-weight: 700; }
-.pin-label { fill: #374151; stroke: none; font-family: 'Roboto', sans-serif; font-size: 10px; font-weight: 400; }
-.pin-sign { fill: #111827; stroke: none; font-family: 'Roboto', sans-serif; font-size: 13.5px; font-weight: 700; }
+.bg { fill: {paper}; }
+.grid-minor { fill: none; stroke: {grid-minor}; stroke-width: 0.75; }
+.grid-major { fill: none; stroke: {grid-major}; stroke-width: 1.05; }
+.grid-label { fill: {muted}; stroke: none; font-family: {font}; font-size: 9.5px; font-weight: 400; }
+.wire { fill: none; stroke: {ink}; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.junction { fill: {ink}; stroke: none; }
+.outline { fill: none; stroke: {ink}; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.inst-body { fill: {paper}; stroke: {ink}; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.pin { fill: none; stroke: {ink}; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.thin { fill: none; stroke: {ink}; stroke-width: 1.25; stroke-linecap: round; stroke-linejoin: round; }
+.fill { fill: {ink}; stroke: {ink}; stroke-width: 0.6; stroke-linejoin: round; }
+.mark { fill: none; stroke: {ink}; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.mark-bubble { fill: {paper}; stroke: {ink}; stroke-width: 1.75; }
+.mark-text { fill: {ink}; stroke: none; font-family: {font}; font-size: 13px; font-weight: 700; }
+.art-label { fill: {ink}; stroke: none; font-family: {font}; font-size: 12.5px; font-weight: 700; }
+.pin-label { fill: {soft}; stroke: none; font-family: {font}; font-size: 10px; font-weight: 400; }
+.pin-sign { fill: {ink}; stroke: none; font-family: {font}; font-size: 13.5px; font-weight: 700; }
 .pin-hit { fill: none; stroke: none; pointer-events: all; }
-.part-name { fill: #111827; stroke: none; font-family: 'Roboto', sans-serif; font-size: 12px; font-weight: 700; }
-.part-class { fill: #6b7280; stroke: none; font-family: 'Roboto', sans-serif; font-size: 9.5px; font-weight: 400; }
-.part-size { fill: #6b7280; stroke: none; font-family: 'Roboto', sans-serif; font-size: 10px; font-weight: 400; }
-.part-module { fill: #6b7280; stroke: none; font-family: 'Roboto', sans-serif; font-size: 10px; font-weight: 400; }
-.net-label { fill: #111827; stroke: none; font-family: 'Roboto', sans-serif; font-size: 11px; font-weight: 700; }
-.supply-stem { fill: none; stroke: #111827; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
-.supply-bar { fill: none; stroke: #111827; stroke-width: 2.6; stroke-linecap: round; }
-.supply-text { fill: #111827; stroke: none; font-family: 'Roboto', sans-serif; font-size: 11px; font-weight: 700; }
-.ground-stem { fill: none; stroke: #111827; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
-.ground-bar { fill: none; stroke: #111827; stroke-width: 1.8; stroke-linecap: round; }
-.ground-text { fill: #4b5563; stroke: none; font-family: 'Roboto', sans-serif; font-size: 9.5px; font-weight: 400; }
-.flag-body { fill: #ffffff; stroke: #111827; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
-.flag-text { fill: #111827; stroke: none; font-family: 'Roboto', sans-serif; font-size: 11.5px; font-weight: 700; }
-.legend-text { fill: #6b7280; stroke: none; font-family: 'Roboto', sans-serif; font-size: 9.5px; font-weight: 400; }
+.part-name { fill: {ink}; stroke: none; font-family: {font}; font-size: 12px; font-weight: 700; }
+.part-class { fill: {muted}; stroke: none; font-family: {font}; font-size: 9.5px; font-weight: 400; }
+.part-size { fill: {muted}; stroke: none; font-family: {font}; font-size: 10px; font-weight: 400; }
+.part-module { fill: {muted}; stroke: none; font-family: {font}; font-size: 10px; font-weight: 400; }
+.net-label { fill: {ink}; stroke: none; font-family: {font}; font-size: 11px; font-weight: 700; }
+.supply-stem { fill: none; stroke: {ink}; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.supply-bar { fill: none; stroke: {ink}; stroke-width: 2.6; stroke-linecap: round; }
+.supply-text { fill: {ink}; stroke: none; font-family: {font}; font-size: 11px; font-weight: 700; }
+.ground-stem { fill: none; stroke: {ink}; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.ground-bar { fill: none; stroke: {ink}; stroke-width: 1.8; stroke-linecap: round; }
+.ground-text { fill: {dim}; stroke: none; font-family: {font}; font-size: 9.5px; font-weight: 400; }
+.flag-body { fill: {paper}; stroke: {ink}; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.flag-text { fill: {ink}; stroke: none; font-family: {font}; font-size: 11.5px; font-weight: 700; }
+.legend-text { fill: {muted}; stroke: none; font-family: {font}; font-size: 9.5px; font-weight: 400; }
 .ta-start { text-anchor: start; }
 .ta-middle { text-anchor: middle; }
 .ta-end { text-anchor: end; }";
+
+/// What a page's SVG adds to [`SVG_STYLESHEET`]: the targets that a pointer
+/// finds a wire and a part by, which draw nothing ([`render_embedded`]).
+const EMBEDDED_STYLESHEET: &str = "\
+.wire-hit { fill: none; stroke: none; stroke-width: 10; stroke-linecap: round; stroke-linejoin: round; pointer-events: stroke; }
+.part-hit { fill: none; stroke: none; pointer-events: all; }";
+
+/// The colours and the font that [`SVG_STYLESHEET`]'s tokens stand for.
+struct Palette {
+    /// What a filled body hides the wires behind it with, and a file's
+    /// background.
+    paper: &'static str,
+    /// Lines, fills and most text.
+    ink: &'static str,
+    /// A part's class, size and module, the legend and the grid's numbers.
+    muted: &'static str,
+    /// A pin's label.
+    soft: &'static str,
+    /// A ground's name.
+    dim: &'static str,
+    /// The grid's minor lines.
+    grid_minor: &'static str,
+    /// The grid's major lines.
+    grid_major: &'static str,
+    /// Every text's font.
+    font: &'static str,
+}
+
+/// A file's palette, whose colours are fixed: so a rendered SVG and PNG look
+/// the same anywhere, and the golden files hold every colour.
+const FILE_PALETTE: Palette = Palette {
+    paper: "#ffffff",
+    ink: "#111827",
+    muted: "#6b7280",
+    soft: "#374151",
+    dim: "#4b5563",
+    grid_minor: "#f1f5f9",
+    grid_major: "#cbd5e1",
+    font: "'Roboto', sans-serif",
+};
+
+/// A page's palette: the host page's theme, the CSS variables that T3 Code
+/// and shadcn/ui-styled pages define, each with a fallback of the system's
+/// colours, which follow the page's `color-scheme`. Its greys are the ink
+/// mixed into the paper, so that they keep their weight in a dark theme.
+const PAGE_PALETTE: Palette = Palette {
+    paper: "var(--background, Canvas)",
+    ink: "var(--foreground, CanvasText)",
+    muted: "var(--muted-foreground, color-mix(in srgb, var(--foreground, CanvasText) 58%, var(--background, Canvas)))",
+    soft: "color-mix(in srgb, var(--foreground, CanvasText) 78%, var(--background, Canvas))",
+    dim: "color-mix(in srgb, var(--foreground, CanvasText) 68%, var(--background, Canvas))",
+    grid_minor: "color-mix(in srgb, var(--foreground, CanvasText) 6%, transparent)",
+    grid_major: "color-mix(in srgb, var(--foreground, CanvasText) 20%, transparent)",
+    font: "var(--font-sans, system-ui, sans-serif)",
+};
+
+/// [`SVG_STYLESHEET`]'s rules in `palette`, each under `scope` where one is
+/// given (a selector, `#view`), with [`EMBEDDED_STYLESHEET`]'s after them
+/// then, one a line, each line indented by four spaces.
+fn stylesheet(palette: &Palette, scope: Option<&str>) -> String {
+    let sheet = SVG_STYLESHEET
+        .replace("{paper}", palette.paper)
+        .replace("{ink}", palette.ink)
+        .replace("{muted}", palette.muted)
+        .replace("{soft}", palette.soft)
+        .replace("{dim}", palette.dim)
+        .replace("{grid-minor}", palette.grid_minor)
+        .replace("{grid-major}", palette.grid_major)
+        .replace("{font}", palette.font);
+    let mut out = String::with_capacity(sheet.len() + 512);
+    let rules = sheet
+        .lines()
+        .chain(scope.map_or("", |_| EMBEDDED_STYLESHEET).lines());
+    for rule in rules {
+        out.push_str("    ");
+        if let Some(scope) = scope {
+            out.push_str(scope);
+            out.push(' ');
+        }
+        out.push_str(rule);
+        out.push('\n');
+    }
+    out
+}
 
 /// Formats a [`StyleNote`] into a single human-readable diagnostic line.
 pub fn format_style_note(source_path: &str, note: &StyleNote) -> String {
@@ -413,6 +505,65 @@ pub fn symbol_preview_scene(symbol: &Symbol, module: &str) -> Result<Scene, Rend
 
 /// Renders `scene` into a deterministic, self-contained SVG document string.
 pub fn render_svg(scene: &Scene, options: &SvgOptions) -> Result<String, RenderError> {
+    render(scene, options, None).map(|(svg, _)| svg)
+}
+
+/// A scene drawn for an HTML page ([`render_embedded`]): the `<svg>` element
+/// and the box that its `viewBox` shows, in SVG user units.
+#[derive(Clone, Debug, PartialEq)]
+pub struct EmbeddedSvg {
+    /// The `<svg>` element, with no XML declaration.
+    pub svg: String,
+    /// The `viewBox`'s left, top, width and height, as it writes them.
+    pub view_box: [f64; 4],
+}
+
+/// Renders `scene` as an element of an HTML page, for an interactive view
+/// (ledare/view/schematic): the drawing of [`render_svg`]'s file at the same
+/// coordinates, with the same `data-*` names, but its style rules each under
+/// `scope`, a CSS selector of the element that holds it (`#view`), so that
+/// they style nothing else of the page, and in the host's colours and font,
+/// its CSS variables with fallbacks of the system's colours, so that it
+/// follows a light or a dark theme. It has no XML declaration, no size of its
+/// own, for the page to size it, no background, no `<title>`s, which the
+/// view's own panel replaces, and a target under each wire and part that a
+/// pointer finds it by: `wire-hit`, a wide stroke along the wire's points
+/// with its `data-net`, before the parts, and `part-hit`, its box, the first
+/// element of its part's group. A file's output is unchanged, so its golden
+/// SVGs keep holding it.
+pub fn render_embedded(scene: &Scene, scope: &str) -> Result<EmbeddedSvg, RenderError> {
+    if scope.is_empty() || scope.contains(['{', '}', '<', '>', ';', '\n']) {
+        return Err(RenderError::new(format!(
+            "invalid style scope `{scope}`: a CSS selector without braces, angle brackets, semicolons or line breaks"
+        )));
+    }
+    let (svg, frame) = render(scene, &SvgOptions::default(), Some(scope))?;
+    // The box as the `viewBox` writes it, so that what is drawn over the
+    // drawing in its units stands where the drawing does.
+    let written = |value: f64, what: &str| -> Result<f64, RenderError> {
+        try_fmt_precise(value, what)?
+            .parse()
+            .map_err(|_| RenderError::new(format!("{what} doesn't read back")))
+    };
+    Ok(EmbeddedSvg {
+        svg,
+        view_box: [
+            written(frame.vb_x, "viewBox x")?,
+            written(frame.vb_y, "viewBox y")?,
+            written(frame.vb_w, "viewBox width")?,
+            written(frame.vb_h, "viewBox height")?,
+        ],
+    })
+}
+
+/// The SVG of `scene` and its frame: a file's where `scope` is none, else a
+/// page's under `scope` ([`render_embedded`]).
+fn render(
+    scene: &Scene,
+    options: &SvgOptions,
+    scope: Option<&str>,
+) -> Result<(String, Frame), RenderError> {
+    let page = scope.is_some();
     if let Some(win) = options.window {
         // Re-validate in case a caller constructed GridWindow fields directly.
         GridWindow::new(win.x1, win.y1, win.x2, win.y2)?;
@@ -441,17 +592,24 @@ pub fn render_svg(scene: &Scene, options: &SvgOptions) -> Result<String, RenderE
     let frame = compute_frame(scene, &symbols, &pin_dirs, &part_placements, options)?;
 
     let mut out = String::with_capacity(8192);
-    out.push_str(r#"<?xml version="1.0" encoding="UTF-8"?>"#);
-    out.push('\n');
     let vb_x = try_fmt_precise(frame.vb_x, "viewBox x")?;
     let vb_y = try_fmt_precise(frame.vb_y, "viewBox y")?;
     let vb_w = try_fmt_precise(frame.vb_w, "viewBox width")?;
     let vb_h = try_fmt_precise(frame.vb_h, "viewBox height")?;
-    let _ = writeln!(
-        out,
-        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="{vb_x} {vb_y} {vb_w} {vb_h}" width="{vb_w}" height="{vb_h}">"#,
-    );
-    if !scene.module.is_empty() {
+    if page {
+        let _ = writeln!(
+            out,
+            r#"<svg xmlns="http://www.w3.org/2000/svg" class="schematic" viewBox="{vb_x} {vb_y} {vb_w} {vb_h}">"#,
+        );
+    } else {
+        out.push_str(r#"<?xml version="1.0" encoding="UTF-8"?>"#);
+        out.push('\n');
+        let _ = writeln!(
+            out,
+            r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="{vb_x} {vb_y} {vb_w} {vb_h}" width="{vb_w}" height="{vb_h}">"#,
+        );
+    }
+    if !page && !scene.module.is_empty() {
         out.push_str("  <title>");
         push_xml_escaped(&mut out, &scene.module);
         if !scene.doc.is_empty() {
@@ -461,11 +619,10 @@ pub fn render_svg(scene: &Scene, options: &SvgOptions) -> Result<String, RenderE
         out.push_str("</title>\n");
     }
     out.push_str("  <style>\n");
-    for line in SVG_STYLESHEET.lines() {
-        out.push_str("    ");
-        out.push_str(line);
-        out.push('\n');
-    }
+    out.push_str(&stylesheet(
+        if page { &PAGE_PALETTE } else { &FILE_PALETTE },
+        scope,
+    ));
     out.push_str("  </style>\n");
 
     if let Some((cx, cy, cw, ch)) = frame.window_clip {
@@ -481,11 +638,14 @@ pub fn render_svg(scene: &Scene, options: &SvgOptions) -> Result<String, RenderE
         out.push_str("  </defs>\n");
     }
 
-    // Solid white canvas background covering the viewBox.
-    let _ = writeln!(
-        out,
-        r#"  <rect class="bg" x="{vb_x}" y="{vb_y}" width="{vb_w}" height="{vb_h}"/>"#,
-    );
+    // Solid white canvas background covering the viewBox; a page's shows
+    // the page's own.
+    if !page {
+        let _ = writeln!(
+            out,
+            r#"  <rect class="bg" x="{vb_x}" y="{vb_y}" width="{vb_w}" height="{vb_h}"/>"#,
+        );
+    }
 
     if options.show_grid {
         write_grid(&mut out, &frame)?;
@@ -499,7 +659,7 @@ pub fn render_svg(scene: &Scene, options: &SvgOptions) -> Result<String, RenderE
         let wire_index = WireCrossingIndex::build(&scene.wires, &scene.junctions);
         out.push_str("  <g class=\"wires\">\n");
         for wire in &scene.wires {
-            write_wire(&mut out, wire, &wire_index)?;
+            write_wire(&mut out, wire, &wire_index, page)?;
         }
         out.push_str("  </g>\n");
     }
@@ -507,16 +667,24 @@ pub fn render_svg(scene: &Scene, options: &SvgOptions) -> Result<String, RenderE
     if !scene.junctions.is_empty() {
         out.push_str("  <g class=\"junctions\">\n");
         for junction in &scene.junctions {
-            write_junction(&mut out, junction)?;
+            write_junction(&mut out, junction, page)?;
+        }
+        out.push_str("  </g>\n");
+    }
+
+    if page && !scene.wires.is_empty() {
+        out.push_str("  <g class=\"wire-hits\">\n");
+        for wire in &scene.wires {
+            write_wire_hit(&mut out, wire)?;
         }
         out.push_str("  </g>\n");
     }
 
     if !scene.parts.is_empty() {
-        let sizes_in_um = scene.legend.iter().any(|entry| entry.trim() == "W/L in µm");
+        let sizes_in_um = sizes_in_um(scene);
         out.push_str("  <g class=\"parts\">\n");
         for (part, placements) in scene.parts.iter().zip(&part_placements) {
-            write_part(&mut out, part, &symbols, placements, sizes_in_um)?;
+            write_part(&mut out, part, &symbols, placements, sizes_in_um, page)?;
         }
         out.push_str("  </g>\n");
     }
@@ -524,7 +692,7 @@ pub fn render_svg(scene: &Scene, options: &SvgOptions) -> Result<String, RenderE
     if !scene.labels.is_empty() {
         out.push_str("  <g class=\"labels\">\n");
         for label in &scene.labels {
-            write_label(&mut out, label, &pin_dirs)?;
+            write_label(&mut out, label, &pin_dirs, page)?;
         }
         out.push_str("  </g>\n");
     }
@@ -532,7 +700,7 @@ pub fn render_svg(scene: &Scene, options: &SvgOptions) -> Result<String, RenderE
     if !scene.flags.is_empty() {
         out.push_str("  <g class=\"flags\">\n");
         for flag in &scene.flags {
-            write_flag(&mut out, flag, &symbols)?;
+            write_flag(&mut out, flag, &symbols, page)?;
         }
         out.push_str("  </g>\n");
     }
@@ -556,7 +724,68 @@ pub fn render_svg(scene: &Scene, options: &SvgOptions) -> Result<String, RenderE
     }
 
     out.push_str("</svg>\n");
-    Ok(out)
+    Ok((out, frame))
+}
+
+/// Whether `scene`'s MOSFET sizes are in µm, which its legend says.
+fn sizes_in_um(scene: &Scene) -> bool {
+    scene.legend.iter().any(|entry| entry.trim() == "W/L in µm")
+}
+
+/// A part's size as its drawing's tooltip gives it, with the unit of a
+/// MOSFET's where its scene's legend gives that alone: `2/0.15 µm ×4`; empty
+/// for a part without a size, as a child block.
+pub fn part_size(scene: &Scene, part: &ScenePart) -> String {
+    if part.size_text.trim().is_empty() {
+        return String::new();
+    }
+    size_text(part, sizes_in_um(scene))
+}
+
+/// `part`'s size text, which isn't empty, with the unit of a MOSFET's where
+/// `sizes_in_um`.
+fn size_text(part: &ScenePart, sizes_in_um: bool) -> String {
+    let trimmed = part.size_text.trim();
+    if !(sizes_in_um && matches!(part.kind.as_str(), "nmos" | "pmos") && !trimmed.contains('µ')) {
+        return part.size_text.clone();
+    }
+    let split_idx = trimmed
+        .find(' ')
+        .filter(|&i| {
+            let rest = trimmed[i + 1..].trim_start();
+            rest.starts_with('×') || rest.starts_with("f=")
+        })
+        .or_else(|| trimmed.find('×'));
+    if let Some(idx) = split_idx {
+        let wl = trimmed[..idx].trim_end();
+        let rest = trimmed[idx..].trim_start();
+        format!("{wl} µm {rest}")
+    } else {
+        format!("{trimmed} µm")
+    }
+}
+
+/// A page's target for a pointer to find `wire` by: a stroke along its
+/// points, without its bridges, which draws nothing ([`render_embedded`]).
+fn write_wire_hit(out: &mut String, wire: &SceneWire) -> Result<(), RenderError> {
+    if wire.points.len() < 2 {
+        return Ok(());
+    }
+    let mut pts = String::new();
+    for (i, pt) in wire.points.iter().enumerate() {
+        if i > 0 {
+            pts.push(' ');
+        }
+        let x = try_fmt_grid(f64::from(pt.x), "wire hit x")?;
+        let y = try_fmt_grid(f64::from(pt.y), "wire hit y")?;
+        let _ = write!(pts, "{x},{y}");
+    }
+    out.push_str(r#"    <polyline class="wire-hit" data-net=""#);
+    push_xml_escaped(out, &wire.net);
+    out.push_str(r#"" points=""#);
+    out.push_str(&pts);
+    out.push_str("\"/>\n");
+    Ok(())
 }
 
 /// ViewBox, optional integer grid range, optional artwork clip rect, and
@@ -1535,6 +1764,7 @@ fn write_wire(
     out: &mut String,
     wire: &SceneWire,
     index: &WireCrossingIndex<'_>,
+    page: bool,
 ) -> Result<(), RenderError> {
     if wire.points.len() < 2 {
         return Ok(());
@@ -1598,9 +1828,13 @@ fn write_wire(
         push_xml_escaped(out, &wire.net);
         out.push_str(r#"" points=""#);
         out.push_str(&pts);
-        out.push_str(r#""><title>net: "#);
-        push_xml_escaped(out, &wire.net);
-        out.push_str("</title></polyline>\n");
+        if page {
+            out.push_str("\"/>\n");
+        } else {
+            out.push_str(r#""><title>net: "#);
+            push_xml_escaped(out, &wire.net);
+            out.push_str("</title></polyline>\n");
+        }
         return Ok(());
     }
 
@@ -1682,13 +1916,21 @@ fn write_wire(
     push_xml_escaped(out, &wire.net);
     out.push_str(r#"" d=""#);
     out.push_str(&d);
-    out.push_str(r#""><title>net: "#);
-    push_xml_escaped(out, &wire.net);
-    out.push_str("</title></path>\n");
+    if page {
+        out.push_str("\"/>\n");
+    } else {
+        out.push_str(r#""><title>net: "#);
+        push_xml_escaped(out, &wire.net);
+        out.push_str("</title></path>\n");
+    }
     Ok(())
 }
 
-fn write_junction(out: &mut String, junction: &SceneJunction) -> Result<(), RenderError> {
+fn write_junction(
+    out: &mut String,
+    junction: &SceneJunction,
+    page: bool,
+) -> Result<(), RenderError> {
     let Some(at) = junction.at.as_option() else {
         return Ok(());
     };
@@ -1697,9 +1939,13 @@ fn write_junction(out: &mut String, junction: &SceneJunction) -> Result<(), Rend
     let r = try_fmt_num(JUNCTION_RADIUS_PX, "junction radius")?;
     out.push_str(r#"    <circle class="junction" data-net=""#);
     push_xml_escaped(out, &junction.net);
-    let _ = write!(out, r#"" cx="{cx}" cy="{cy}" r="{r}"><title>net: "#);
-    push_xml_escaped(out, &junction.net);
-    out.push_str("</title></circle>\n");
+    if page {
+        let _ = writeln!(out, r#"" cx="{cx}" cy="{cy}" r="{r}"/>"#);
+    } else {
+        let _ = write!(out, r#"" cx="{cx}" cy="{cy}" r="{r}"><title>net: "#);
+        push_xml_escaped(out, &junction.net);
+        out.push_str("</title></circle>\n");
+    }
     Ok(())
 }
 
@@ -1709,6 +1955,7 @@ fn write_part(
     symbols: &BTreeMap<&str, &Symbol>,
     placements: &[TextPlacement],
     sizes_in_um: bool,
+    page: bool,
 ) -> Result<(), RenderError> {
     let sym = symbols.get(part.symbol_id.as_str()).ok_or_else(|| {
         RenderError::new(format!(
@@ -1731,10 +1978,25 @@ fn write_part(
     }
     out.push_str(">\n");
 
-    // Tooltip <title> with part name, kind, class, size/module, and doc.
-    out.push_str("      <title>");
-    push_xml_escaped(out, &format_part_tooltip(part, sizes_in_um));
-    out.push_str("</title>\n");
+    if page {
+        // A page's target for a pointer to find the part by: its box, under
+        // the symbol, so that its pins' targets stand above it.
+        if let Some(b) = part.r#box.as_option() {
+            let x = try_fmt_grid(f64::from(b.min_x), "part hit x")?;
+            let y = try_fmt_grid(f64::from(b.min_y), "part hit y")?;
+            let w = try_fmt_grid(f64::from(b.max_x) - f64::from(b.min_x), "part hit width")?;
+            let h = try_fmt_grid(f64::from(b.max_y) - f64::from(b.min_y), "part hit height")?;
+            let _ = writeln!(
+                out,
+                r#"      <rect class="part-hit" x="{x}" y="{y}" width="{w}" height="{h}"/>"#,
+            );
+        }
+    } else {
+        // Tooltip <title> with part name, kind, class, size/module, and doc.
+        out.push_str("      <title>");
+        push_xml_escaped(out, &format_part_tooltip(part, sizes_in_um));
+        out.push_str("</title>\n");
+    }
 
     // 1. Transformed symbol vector shapes.
     let is_instance = part.kind == "instance";
@@ -1819,6 +2081,13 @@ fn write_part(
         push_xml_escaped(out, &pin.name);
         out.push_str(r#"" data-net=""#);
         push_xml_escaped(out, &pin.net);
+        if page {
+            let _ = writeln!(
+                out,
+                r#""><circle class="pin-hit" cx="{cx}" cy="{cy}" r="{r}"/></g>"#,
+            );
+            continue;
+        }
         let _ = write!(
             out,
             r#""><circle class="pin-hit" cx="{cx}" cy="{cy}" r="{r}"/><title>"#,
@@ -1930,25 +2199,7 @@ fn format_part_tooltip(part: &ScenePart, sizes_in_um: bool) -> String {
         details.push(part.device_class.clone());
     }
     if !part.size_text.is_empty() {
-        let trimmed = part.size_text.trim();
-        if sizes_in_um && matches!(part.kind.as_str(), "nmos" | "pmos") && !trimmed.contains('µ') {
-            let split_idx = trimmed
-                .find(' ')
-                .filter(|&i| {
-                    let rest = trimmed[i + 1..].trim_start();
-                    rest.starts_with('×') || rest.starts_with("f=")
-                })
-                .or_else(|| trimmed.find('×'));
-            if let Some(idx) = split_idx {
-                let wl = trimmed[..idx].trim_end();
-                let rest = trimmed[idx..].trim_start();
-                details.push(format!("{wl} µm {rest}"));
-            } else {
-                details.push(format!("{trimmed} µm"));
-            }
-        } else {
-            details.push(part.size_text.clone());
-        }
+        details.push(size_text(part, sizes_in_um));
     }
     if !part.child_module.is_empty() {
         details.push(format!("module: {}", part.child_module));
@@ -2270,6 +2521,7 @@ fn write_label(
     out: &mut String,
     label: &SceneLabel,
     pin_dirs: &BTreeMap<(&str, &str), Direction>,
+    page: bool,
 ) -> Result<(), RenderError> {
     let Some(at_p) = label.at.as_option() else {
         return Ok(());
@@ -2288,11 +2540,15 @@ fn write_label(
     out.push_str(kind_class);
     out.push_str(r#"" data-net=""#);
     push_xml_escaped(out, &label.net);
-    out.push_str(r#""><title>"#);
-    out.push_str(kind_class);
-    out.push_str(": ");
-    push_xml_escaped(out, &label.net);
-    out.push_str("</title>\n");
+    if page {
+        out.push_str("\">\n");
+    } else {
+        out.push_str(r#""><title>"#);
+        out.push_str(kind_class);
+        out.push_str(": ");
+        push_xml_escaped(out, &label.net);
+        out.push_str("</title>\n");
+    }
 
     if label.has_stub
         && let Some(sf) = label.stub_from.as_option()
@@ -2432,6 +2688,7 @@ fn write_flag(
     out: &mut String,
     flag: &SceneFlag,
     symbols: &BTreeMap<&str, &Symbol>,
+    page: bool,
 ) -> Result<(), RenderError> {
     let Some(at_p) = flag.at.as_option() else {
         return Ok(());
@@ -2462,11 +2719,15 @@ fn write_flag(
     push_xml_escaped(out, &flag.port);
     out.push_str(r#"" data-net=""#);
     push_xml_escaped(out, &flag.port);
-    out.push_str(r#""><title>port: "#);
-    push_xml_escaped(out, &flag.port);
-    out.push_str(" (");
-    out.push_str(dir_word);
-    out.push_str(")</title>\n");
+    if page {
+        out.push_str("\">\n");
+    } else {
+        out.push_str(r#""><title>port: "#);
+        push_xml_escaped(out, &flag.port);
+        out.push_str(" (");
+        out.push_str(dir_word);
+        out.push_str(")</title>\n");
+    }
 
     if flag.has_stub
         && let Some(sf) = flag.stub_from.as_option()
@@ -2860,6 +3121,130 @@ mod tests {
         // Standard "core" MOSFETs hide the repetitive "core" text line on the
         // canvas while keeping it in the <title> tooltip above.
         assert!(!svg1.contains(">core</text>"));
+    }
+
+    /// The set of `data-*="…"` attributes of `name` in `svg`.
+    fn data_values(svg: &str, name: &str) -> BTreeSet<String> {
+        let key = format!(r#"{name}=""#);
+        svg.split(&key)
+            .skip(1)
+            .map(|rest| rest.split('"').next().unwrap_or("").to_owned())
+            .collect()
+    }
+
+    #[test]
+    fn embedded_svg_is_scoped_host_coloured_and_draws_the_file_drawing() {
+        let scene = sample_inverter_scene();
+        let file = render_svg(&scene, &SvgOptions::default()).expect("file renders");
+        let page = render_embedded(&scene, "#view-1").expect("page renders");
+        assert_eq!(
+            render_embedded(&scene, "#view-1").expect("again"),
+            page,
+            "deterministic"
+        );
+        let svg = &page.svg;
+
+        // An element of a page: no declaration, no size, no background, no
+        // tooltips, and the file's viewBox, which `view_box` gives.
+        assert!(
+            svg.starts_with(
+                r#"<svg xmlns="http://www.w3.org/2000/svg" class="schematic" viewBox=""#
+            )
+        );
+        assert!(!svg.contains("<?xml"));
+        let open = svg.lines().next().expect("the svg element");
+        assert!(
+            !open.contains(" width=") && !open.contains(" height="),
+            "{open}"
+        );
+        assert!(!svg.contains(r#"class="bg""#));
+        assert!(!svg.contains("<title>"));
+        let view_box = open
+            .split(r#"viewBox=""#)
+            .nth(1)
+            .and_then(|rest| rest.split('"').next())
+            .expect("a viewBox");
+        assert!(file.contains(&format!(r#"viewBox="{view_box}" width="#)));
+        let numbers: Vec<f64> = view_box
+            .split(' ')
+            .map(|n| n.parse().expect("a number"))
+            .collect();
+        assert_eq!(numbers, page.view_box);
+
+        // Every rule is under the scope, and no colour is fixed: each is the
+        // host's variable, a system colour, or a mix of them.
+        let style = svg
+            .split("<style>")
+            .nth(1)
+            .and_then(|rest| rest.split("</style>").next())
+            .expect("style");
+        for rule in style.lines().map(str::trim).filter(|line| !line.is_empty()) {
+            assert!(rule.starts_with("#view-1 ."), "unscoped rule `{rule}`");
+            assert_eq!(rule.matches('#').count(), 1, "fixed colour in `{rule}`");
+        }
+        assert!(style.contains("stroke: var(--foreground, CanvasText)"));
+        assert!(style.contains("fill: var(--background, Canvas)"));
+        assert!(style.contains("font-family: var(--font-sans, system-ui, sans-serif)"));
+        assert!(style.contains("#view-1 .wire-hit {"));
+        assert!(style.contains("#view-1 .part-hit {"));
+
+        // The same parts, pins and nets as the file, with a target for each
+        // wire and part.
+        for name in ["data-part", "data-pin", "data-net", "data-port"] {
+            assert_eq!(data_values(svg, name), data_values(&file, name), "{name}");
+        }
+        assert_eq!(
+            svg.matches(r#"class="part-hit""#).count(),
+            scene.parts.len()
+        );
+        assert_eq!(
+            svg.matches(r#"<polyline class="wire-hit""#).count(),
+            scene
+                .wires
+                .iter()
+                .filter(|wire| wire.points.len() >= 2)
+                .count()
+        );
+        assert!(svg.contains(r#"<polyline class="wire-hit" data-net="a" points=""#));
+    }
+
+    #[test]
+    fn embedded_svg_refuses_a_scope_that_would_break_its_rules() {
+        let scene = sample_inverter_scene();
+        for scope in ["", "#a { }", "#a;", "#a\n", "</style>"] {
+            assert!(render_embedded(&scene, scope).is_err(), "{scope:?}");
+        }
+    }
+
+    #[test]
+    fn a_file_keeps_its_fixed_colours() {
+        let sheet = stylesheet(&FILE_PALETTE, None);
+        assert!(sheet.starts_with("    .bg { fill: #ffffff; }\n"));
+        assert!(sheet.contains(
+            "    .pin-label { fill: #374151; stroke: none; font-family: 'Roboto', sans-serif;"
+        ));
+        assert!(!sheet.contains("var("));
+        for token in [
+            "{paper}", "{ink}", "{muted}", "{soft}", "{dim}", "{grid-", "{font}",
+        ] {
+            assert!(!sheet.contains(token), "{token} left in the sheet");
+        }
+        assert!(!sheet.contains(".wire-hit"));
+    }
+
+    #[test]
+    fn part_size_gives_a_mosfet_its_unit_where_the_legend_does() {
+        let mut scene = sample_inverter_scene();
+        scene.legend = vec!["W/L in µm".into()];
+        let mut part = scene.parts[0].clone();
+        part.kind = "nmos".into();
+        part.size_text = "2/0.5 ×4".into();
+        assert_eq!(part_size(&scene, &part), "2/0.5 µm ×4");
+        part.size_text = "  ".into();
+        assert_eq!(part_size(&scene, &part), "");
+        scene.legend.clear();
+        part.size_text = "2/0.5 ×4".into();
+        assert_eq!(part_size(&scene, &part), "2/0.5 ×4");
     }
 
     #[test]

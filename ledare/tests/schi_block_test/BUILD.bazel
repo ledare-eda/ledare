@@ -63,16 +63,24 @@ ledare_block(
     ],
 )
 
-# That the programs of a schematic's render, its rule's own and the same
-# for every block, contain no library tagged `judges`, a test's judging
-# code: every block's `name_judging_imports_test` leaves its schematic's
-# render out, which fails analysis for a variant of a block without a
-# schematic file (decisions/verification.md, "No action's program contains
-# a test's judging code").
+# That the programs of a schematic's render and view, their rules' own and
+# the same for every block, contain no library tagged `judges`, a test's
+# judging code: every block's `name_judging_imports_test` leaves its
+# schematic's render and view out, which fail analysis for a variant of a
+# block without a schematic file, and the view for a script's
+# (decisions/verification.md, "No action's program contains a test's
+# judging code").
 no_judging_test(
     name = "schematic_render_judging_imports_test",
     size = "small",
-    actions = [":stage_%s_schematic_render" % pdk for pdk in _PDKS],
+    actions = [
+        ":stage_%s_schematic_%s" % (pdk, target)
+        for pdk in _PDKS
+        for target in [
+            "render",
+            "view",
+        ]
+    ],
 )
 
 # The block's file at other parameters, as a variant has its block's

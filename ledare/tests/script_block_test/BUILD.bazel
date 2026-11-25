@@ -4,6 +4,7 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:block_info_test.bzl", "block_info_test")
 load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "simulation_schedule", "spec_of_data")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
+load("//ledare/tests/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
 
 package(default_testonly = True)
 
@@ -233,6 +234,21 @@ py_test(
         ":scripted_long_parameters",
         "//ledare/schematic/procedural:generated_module_circuits",
     ] + ["//ledare/pdk:%s_descriptor" % pdk for pdk in _PDKS],
+)
+
+# A script states no drawing, so a `.schi.star` block's and its variant's
+# manual `<name>_<pdk>_schematic_view` fails analysis, saying so and naming
+# the render, which draws its symbol (ledare/view/schematic).
+fails_to_build_test(
+    name = "scripted_schematic_view_test",
+    message = "//ledare/tests/script_block_test:scripted_sky130A_schematic_view: no schematic view of //ledare/tests/script_block_test:scripted: its schematic is a script, scripted.schi.star, which states no drawing: the view shows a drawn schematic, a `.schi` file. `scripted_sky130A_schematic_render` draws its symbol.",
+    target_under_test = ":scripted_sky130A_schematic_view",
+)
+
+fails_to_build_test(
+    name = "scripted_long_schematic_view_test",
+    message = "its schematic is a script, scripted.schi.star, which states no drawing",
+    target_under_test = ":scripted_long_gf180mcuD_schematic_view",
 )
 
 # The manual `<name>_<pdk>_schematic_render` target of a `.schi.star` block and

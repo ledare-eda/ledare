@@ -1,0 +1,33 @@
+// The parameters of latch.schi, the schematic view's fixture: its sizes, the
+// level of its pair's matching, and whether its use makes its tail's aging
+// critical, which one intent's `when` reads.
+
+edition = "2023";
+
+package ledare.tests.schematic_view_test;
+
+import "ledare/circuit/circuit.proto";
+import "ledare/parameters.proto";
+import "ledare/units.proto";
+
+message LatchParameters {
+  // The input pair, M1 and M2.
+  ledare.MosfetSize input = 1 [features.field_presence = LEGACY_REQUIRED];
+  // How well the pair must match, which `preset_match` chooses by.
+  ledare.MatchGroup.Level input_matching = 2 [features.field_presence = LEGACY_REQUIRED];
+  // The tail M3 is `tail_ratio` copies of the bias size, which the diode M6
+  // takes by its own width and length.
+  ledare.MosfetSize bias = 3 [features.field_presence = LEGACY_REQUIRED];
+  int32 tail_ratio = 4 [default = 1];
+  ledare.Length diode_width = 5 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Length diode_length = 6 [features.field_presence = LEGACY_REQUIRED];
+  // The equalizer M4, and its dummy switch MD, half as wide.
+  ledare.MosfetSize switch = 7 [features.field_presence = LEGACY_REQUIRED];
+  // The loads, R1 and R2, and the capacitor C1 between the outputs.
+  ledare.Length load_width = 8 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Length load_length = 9 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Length capacitor_side = 10 [features.field_presence = LEGACY_REQUIRED];
+  // Whether the use's lifetime makes the tail's aging critical, so that
+  // the schematic states it.
+  bool long_life = 11;
+}

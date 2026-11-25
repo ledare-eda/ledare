@@ -1,0 +1,114 @@
+long_life = p().long_life
+
+schematic(
+    ports = [
+        inp("inp", edge = "bottom", at = (8, 20)),
+        inp("inn", edge = "bottom", at = (32, 20)),
+        out("outp", edge = "top", at = (8, 15)),
+        out("outn", edge = "top", at = (32, 15)),
+        bias("vb", edge = "left", at = (16, 32)),
+        clock("clk", edge = "right", complement = "clkb", at = (40, 10)),
+        clock("clkb", edge = "right", complement = "clk", at = (54, 10)),
+        supply("vdd"),
+        ground("vss"),
+    ],
+    parts = {
+        "M1": nmos("core", size = p().input, at = (14, 20)),
+        "M2": nmos("core", size = p().input, at = (26, 20), flip = True),
+        "M3": nmos("core", size = p().bias, copies = p().tail_ratio, at = (20, 28)),
+        "M4": nmos("core", size = p().switch, at = (44, 10)),
+        "MD": nmos("core", size = dummy_switch_size(p().switch, (1, 2)), at = (58, 10)),
+        "M6": nmos("core", w = p().diode_width, l = p().diode_length, at = (10, 28), flip = True),
+        "R1": resistor("poly_high", l = p().load_length, w = p().load_width, at = (14, 6)),
+        "R2": resistor(
+            "poly_high",
+            l = p().load_length,
+            w = p().load_width,
+            at = (26, 6),
+            flip = True,
+        ),
+        "C1": capacitor(
+            "mim",
+            w = p().capacitor_side,
+            l = p().capacitor_side,
+            at = (20, 14),
+            turn = 90,
+        ),
+    },
+    wires = [
+        wire("inp", [port("inp"), "M1.g"]),
+        wire("inn", [port("inn"), "M2.g"]),
+        wire("outp", ["R1.b", "M1.d"]),
+        wire("outp", [(14, 14), "C1.a"]),
+        wire("outp", [(14, 15), port("outp")]),
+        wire("outn", ["R2.b", "M2.d"]),
+        wire("outn", [(26, 14), "C1.b"]),
+        wire("outn", [(26, 15), port("outn")]),
+        wire("M1.s", ["M1.s", y(24), "M2.s"]),
+        wire("M1.s", ["M3.d", y(24)]),
+        wire("vb", ["M6.g", "M3.g"]),
+        wire("vb", ["M6.d", y(25), x(14), y(28)]),
+        wire("vb", [(16, 28), port("vb")]),
+        wire("clk", [port("clk"), "M4.g"]),
+        wire("clkb", [port("clkb"), "MD.g"]),
+        wire("outp", ["MD.d", y(7), x(62), y(13), "MD.s"]),
+    ],
+    labels = [
+        label("vdd", at = "R1.a"),
+        label("vdd", at = "R2.a"),
+        label("vss", at = "R1.body"),
+        label("vss", at = "R2.body"),
+        label("vss", at = "M1.b"),
+        label("vss", at = "M2.b"),
+        label("vss", at = "M3.s"),
+        label("vss", at = "M3.b"),
+        label("outp", at = "M4.d"),
+        label("outn", at = "M4.s"),
+        label("vss", at = "M4.b"),
+        label("outp", at = (62, 10)),
+        label("vss", at = "MD.b"),
+        label("vss", at = "M6.s"),
+        label("vss", at = "M6.b"),
+    ],
+    intents = [
+        mirrored(
+            "M1",
+            "M2",
+            doc = "The pair's sides are mirror images, but for the equalizer's dummy on one side.",
+        ),
+        mirrored("R1", "R2"),
+        preset_match(
+            ["M1", "M2"],
+            level = p().input_matching,
+            doc = "The pair at the level that its use asks for, which its variant sets.",
+        ),
+        minimal_match(["R1", "R2"], doc = "The loads set the gain alone, not the offset."),
+        dummy_switch(
+            "MD",
+            switch = "M4",
+            node = "outp",
+            ratio = (1, 2),
+            doc = "MD takes back the charge that M4 injects into outp as it opens.",
+        ),
+        resistance_critical(
+            "M1.s",
+            doc = """
+                The tail's drop takes the pair's headroom.
+
+                A second paragraph, which the view keeps apart.
+            """,
+        ),
+        sensitive("outn", doc = "An output, which the next stage reads."),
+        aging_critical(
+            "M3",
+            when = long_life,
+            doc = "The tail runs at its full current for the use's whole life.",
+        ),
+    ],
+    doc = """
+        The schematic view's fixture: the circuit of ledare/tests/schi_test/alike.schi, a
+        differential pair with resistive loads, a capacitor between its outputs, a tail that mirrors
+        a diode, and an equalizer with its dummy switch, with intents of several kinds, each with a
+        reason, one of them only where the use is long.
+    """,
+)

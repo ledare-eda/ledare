@@ -363,7 +363,9 @@ bazel build //blocks/<block>:<block>_<pdk>_schematic_render
 ```
 
 This writes `<name>_<pdk>_symbol.svg` and `<name>_<pdk>_symbol.png` under
-`bazel-bin/`.
+`bazel-bin/`. A script has no interactive view, which shows a drawing: its
+`<block>_<pdk>_schematic_view` fails analysis, saying so
+([schematic_format.md, The interactive view](schematic_format.md#the-interactive-view)).
 
 ## The Python that imports its generator
 
