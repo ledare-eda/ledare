@@ -111,12 +111,14 @@ py_binary(
 ]
 
 # The foundry's fill kept out of a cell's MIM capacitors' bottom plates and
-# of the areas that its block states, and out of nothing else.
+# of the areas that its block states, and out of nothing else: the crate
+# `fill_exclusion` (finish/fill_exclusion.rs) through ledare.layout._core.
 py_library(
     name = "fill_exclusion",
     srcs = ["fill_exclusion.py"],
     deps = [
         "//ledare/layout:cells",
+        "//ledare/layout:core_extension",
         "//ledare/layout:passive_shapes",
         "//ledare/pdk:pdk_py_pb2",
     ],

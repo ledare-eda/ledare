@@ -20,16 +20,36 @@ doesn't stand (`reaching_fill`).
 `unexcluded` checks the cell as drawn, whoever drew it, as techniques.py
 checks a routing's techniques: each layer covers what it is to cover, and
 nothing else.
+
+The checks are the crate `fill_exclusion` (finish/fill_exclusion.rs),
+which this module calls through ledare.layout._core (proposals/
+layout_in_rust.md, step 3), giving it what it reads of the cell, its
+blocks and the PDK's rules as plain data: `FillExclusion` and its
+`written_problem`, which read whatever a block states, and `bottom_plates`
+and `stated_areas`, which read the cell (passive_shapes.py, `Cell.flat`),
+stay Python. The checks take exactly what they state: `shapes` `Shape`s,
+or a finished cell's pairs of a str path and a `Shape`; `areas` pairs, each
+exactly a tuple, of a `FillExclusion`, of a tuple of strs and a str, and a
+`Rect`, whose words are the statement's own `str`; `cell` a `Cell`,
+`instances` `Instance`s and `rules` a `LayoutRules`, each its class itself;
+`areas` of `bridges` a list of `Rect`s; and `edges` and `rings` dicts of str
+to int, each a dict itself, not a subclass or another mapping. Anything else
+is a TypeError that names its type, calling nothing of it. Names are valid
+Unicode text: a lone surrogate is a UnicodeEncodeError. A length is an int
+of 64 bits, as no layout's is past them: past them, an OverflowError.
+`crowded`'s corners are KLayout's checks as the crate `cornered` copies
+them, which refuse a marker's side past 32 bits in KLayout's words, before
+anything is measured, as connectivity.py's `cornered` does.
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 
-from ledare.layout import connectivity, passive_shapes
+from ledare.layout import _core, passive_shapes
 from ledare.layout.cell import Cell, Instance, Shape
-from ledare.layout.geometry import Rect, covered
+from ledare.layout.geometry import Rect
 from ledare.pdk import pdk_pb2
 
 
@@ -94,40 +114,22 @@ def unexcluded(
     diffusion fill's exclusion doesn't cover, or a stated area that either
     exclusion doesn't; and a shape of either beyond what it is to cover.
     A layer that the PDK doesn't have holds nothing."""
-    problems: list[str] = []
-    plates = [
-        (f"the bottom plate at {rect}", rect) for rect in bottom_plates(shapes, rules)
-    ]
-    stated = [(f"{statement}'s area, {rect}", rect) for statement, rect in areas]
-    for layer, covers, what in (
-        (
-            rules.fill_exclusion,
-            [*plates, *stated],
-            "MIM capacitors' bottom plates and the areas that the block states",
-        ),
-        *(
-            (layer, stated, "the areas that the block states")
-            for layer in rules.stated_fill_exclusions
-        ),
-    ):
-        if not layer:
-            continue
-        drawn = [s.rect for s in shapes if s.layer == layer]
-        for name, rect in covers:
-            if not covered(rect, [r for r in drawn if r.overlaps(rect)]):
-                problems.append(f"{layer} doesn't cover {name}")
-        allowed = [rect for _, rect in covers]
-        for rect in drawn:
-            if not covered(rect, [r for r in allowed if r.overlaps(rect)]):
-                problems.append(
-                    f"{layer} at {rect} reaches beyond {what}, the only places "
-                    "where the fill is kept out (state an area with "
-                    "Layout.exclude_fill)"
-                )
-    return problems
+    _rules(rules)
+    shapes = list(shapes)
+    # passive_shapes.py reads them first, for the bottom plates.
+    for shape in shapes:
+        if type(shape) is not Shape:
+            raise TypeError(f"shapes must be Shapes, not {type(shape).__name__}")
+    return _core.fill_unexcluded(
+        shapes,
+        rules.fill_exclusion,
+        list(rules.stated_fill_exclusions),
+        bottom_plates(shapes, rules),
+        areas,
+    )
 
 
-def over_reserved(cell: Cell, edges: Mapping[str, int]) -> list[str]:
+def over_reserved(cell: Cell, edges: dict[str, int]) -> list[str]:
     """What of `cell`'s own shapes stands over a block that it places on a
     layer that the PDK fills and the block doesn't leave open
     (`Layout.leave_open`), where the block's own fill may be: inside its
@@ -138,78 +140,33 @@ def over_reserved(cell: Cell, edges: Mapping[str, int]) -> list[str]:
     whose boxes overlap, of which either has fill of its own. So a parent
     routes over a block only on a layer that it leaves open, and beside it
     anywhere (fill.py)."""
-    problems: list[str] = []
-    for instance in cell.instances:
-        box = instance.bbox
-        reserved = set(edges) - instance.cell.opened()
-        own: dict[str, list[Rect]] = {}
-        for _, shape in instance.cell.flat():
-            if shape.layer in reserved:
-                own.setdefault(shape.layer, []).append(
-                    instance.transform.rect(shape.rect)
-                )
-        for pin in instance.pins():
-            own.setdefault(pin.layer, []).append(pin.rect)
-        for shape in cell.shapes:
-            if shape.layer not in reserved or not shape.rect.overlaps(box):
-                continue
-            # A strip by which G13 widens the cell's line over the block's
-            # pin, tens of nm, keeps nearly the generator's space from the
-            # block's fill, as the pin does; DRC holds what it takes of it.
-            if shape.relaxed_strip:
-                continue
-            edge = edges[shape.layer]
-            # A block narrower than twice the ring has no fill on the layer.
-            if min(box.width, box.height) <= 2 * edge:
-                continue
-            inner = box.grown(-edge)
-            if not shape.rect.overlaps(inner):
-                continue
-            inside = Rect(
-                max(shape.rect.x0, inner.x0),
-                max(shape.rect.y0, inner.y0),
-                min(shape.rect.x1, inner.x1),
-                min(shape.rect.y1, inner.y1),
-            )
-            near = [r for r in own.get(shape.layer, []) if r.overlaps(inside)]
-            if covered(inside, near):
-                continue
-            problems.append(
-                f"{shape.layer} at {shape.rect} is over {instance.name} "
-                f"({instance.cell.name}), whose own fill is on {shape.layer}: "
-                "route over a block on a layer that it leaves open "
-                "(Layout.leave_open)"
-            )
-    placed = cell.instances
-    for k, a in enumerate(placed):
-        for b in placed[k + 1 :]:
-            fills = (set(edges) - a.cell.opened()) | (set(edges) - b.cell.opened())
-            if fills and a.bbox.overlaps(b.bbox):
-                problems.append(
-                    f"{a.name} ({a.cell.name}) and {b.name} ({b.cell.name}) overlap, "
-                    "each with its own fill"
-                )
-    return problems
+    _cell(cell)
+    placed = [
+        (
+            i.name,
+            i.cell.name,
+            i.bbox,
+            sorted(i.cell.opened()),
+            i.transform,
+            [shape for _, shape in i.cell.flat()],
+            i.pins(),
+        )
+        for i in cell.instances
+    ]
+    return _core.fill_over_reserved(cell.shapes, placed, edges)
 
 
-def open_over_blocks(cell: Cell, edges: Mapping[str, int]) -> list[str]:
+def open_over_blocks(cell: Cell, edges: dict[str, int]) -> list[str]:
     """Each layer that the PDK fills (`edges`' keys) that `cell` leaves
     open while a block that it places fills it: what places `cell` may
     route and fill over it there, so every block below must leave the
     layer open too, or its own fill would stand under that wiring. As
     each block was checked so when it finished, its own blocks' are
     open too, at every depth."""
-    problems: list[str] = []
-    for layer in sorted(cell.opened() & set(edges)):
-        for instance in cell.instances:
-            if layer not in instance.cell.opened():
-                problems.append(
-                    f"it leaves {layer} open, but {instance.name} "
-                    f"({instance.cell.name}) has its own fill on {layer}, which "
-                    "what places this cell could route over: leave it open in "
-                    f"{instance.name} too (Layout.leave_open), or not here"
-                )
-    return problems
+    _cell(cell)
+    # Not a block's box, which this doesn't read, and an empty block hasn't.
+    placed = [(i.name, i.cell.name, sorted(i.cell.opened())) for i in cell.instances]
+    return _core.fill_open_over_blocks(sorted(cell.opened()), placed, edges)
 
 
 def stated_areas(instance: Instance, rules: pdk_pb2.LayoutRules) -> list[Rect]:
@@ -227,14 +184,7 @@ def stated_areas(instance: Instance, rules: pdk_pb2.LayoutRules) -> list[Rect]:
     ]
 
 
-def _apart(a: Rect, b: Rect) -> float:
-    """The Euclidean distance between `a` and `b`, 0 where they touch."""
-    dx = max(0, b.x0 - a.x1, a.x0 - b.x1)
-    dy = max(0, b.y0 - a.y1, a.y0 - b.y1)
-    return (dx * dx + dy * dy) ** 0.5
-
-
-def bridges(areas: Sequence[Rect], space: int) -> list[Rect]:
+def bridges(areas: list[Rect], space: int) -> list[Rect]:
     """Where a statement of blocks alone draws the PDK's fill exclusions
     over `areas`, the areas that its members state as they stand: over the
     box of each cluster of them, an area or a cluster joining another where
@@ -248,22 +198,7 @@ def bridges(areas: Sequence[Rect], space: int) -> list[Rect]:
     would stretch it over what lies between, as another block's exclusion,
     which it then stands too near. The same however the areas are ordered:
     a join only grows a box, and keeps every join that it allowed."""
-    found: list[list[Rect]] = [[a] for a in areas]
-    while True:
-        joined = next(
-            (
-                (i, j)
-                for i in range(len(found))
-                for j in range(i + 1, len(found))
-                if _apart(Rect.bounding(found[i]), Rect.bounding(found[j])) < space
-            ),
-            None,
-        )
-        if joined is None:
-            break
-        i, j = joined
-        found[i] = [*found[i], *found.pop(j)]
-    return [Rect.bounding(c) for c in found if len(c) > 1]
+    return _core.fill_bridges(areas, space)
 
 
 def crowded(
@@ -291,57 +226,17 @@ def crowded(
     Nothing on a PDK without the layer. Not a block drawn elsewhere, an
     external GDS, whose shapes `Cell.flat` doesn't give: its markers are
     left to the block's DRC at sign-off, which reads the written GDS."""
+    _rules(rules)
     layer = rules.fill_exclusion
     space = next((l.min_space_nm for l in rules.layers if l.name == layer), 0)
-    if not layer or not space:
-        return []
-    marked = [(path, s.rect) for path, s in shapes if s.layer == layer]
-    rects = [r for _, r in marked]
-    boxes = {rect: statement for statement, rect in areas}
-
-    def name(k: int) -> str:
-        path, rect = marked[k]
-        if not path and rect in boxes:
-            return f"the {layer} that {boxes[rect]} draws over its members' areas, at {rect}"
-        return f"{layer} at {rect} of " + (path if path else "the cell's own")
-
-    def holding(point: tuple[int, int]) -> int:
-        """A shape at `point`, a statement's box before any other."""
-        x, y = point
-        at = [k for k, r in enumerate(rects) if r.x0 <= x <= r.x1 and r.y0 <= y <= r.y1]
-        return min(at, key=lambda k: (not (not marked[k][0] and rects[k] in boxes), k))
-
-    said = (
-        f"under {layer}'s space, {space / 1000:g} um, which fill exclusions "
-        "keep wherever they don't merge, a notch within one too"
-    )
-    problems: list[str] = []
-    for i, a in enumerate(rects):
-        for j in range(i + 1, len(rects)):
-            found = connectivity.facing_gap(a, rects[j], space)
-            if found is None or covered(
-                found.strip, [r for r in rects if r.overlaps(found.strip)]
-            ):
-                continue
-            problems.append(
-                f"{name(i)} and {name(j)} face each other {found.gap / 1000:g} um "
-                f"apart, {said}"
-            )
-    for meeting in connectivity.cornered(rects, 0, space):
-        if meeting.kind != "space":
-            continue
-        problems.append(
-            f"{name(holding(meeting.first))} and {name(holding(meeting.second))} "
-            f"meet corner to corner {meeting.distance / 1000:.3f} um apart, {said}"
-        )
-    return list(dict.fromkeys(problems))
+    return _core.fill_crowded(shapes, areas, layer, space)
 
 
 def reaching_fill(
     areas: Sequence[tuple[FillExclusion, Rect]],
     instances: Sequence[Instance],
     rules: pdk_pb2.LayoutRules,
-    rings: Mapping[str, int],
+    rings: dict[str, int],
 ) -> list[str]:
     """Each stated area of `areas` that reaches where a block among
     `instances` may stand its own fill: inside its box, beyond the areas
@@ -352,41 +247,44 @@ def reaching_fill(
     those, an area keeps from the block's fill what the block's own areas
     keep, and a parent merges its blocks' areas over the gaps between
     them."""
-    problems: list[str] = []
-    for statement, area in areas:
-        for instance in instances:
-            box = instance.bbox
-            if not area.overlaps(box):
-                continue
-            filled = [rings[layer] for layer in set(rings) - instance.cell.opened()]
-            if not filled:
-                continue
-            ring = min(filled)
-            own = stated_areas(instance, rules)
-            allowed = list(own)
-            for a in own:
-                # Each strip with its depth, from the box's edge toward the
-                # area: across x for the left and right ones, across y for
-                # the bottom and top ones, whatever its length along it.
-                for x0, y0, x1, y1, depth in (
-                    (box.x0, a.y0, a.x0, a.y1, a.x0 - box.x0),
-                    (a.x1, a.y0, box.x1, a.y1, box.x1 - a.x1),
-                    (a.x0, box.y0, a.x1, a.y0, a.y0 - box.y0),
-                    (a.x0, a.y1, a.x1, box.y1, box.y1 - a.y1),
-                ):
-                    if x0 < x1 and y0 < y1 and depth <= ring:
-                        allowed.append(Rect(x0, y0, x1, y1))
-            inside = Rect(
-                max(area.x0, box.x0),
-                max(area.y0, box.y0),
-                min(area.x1, box.x1),
-                min(area.y1, box.y1),
-            )
-            if not covered(inside, [r for r in allowed if r.overlaps(inside)]):
-                problems.append(
-                    f"{statement}'s area, {area}, reaches into {instance.name} "
-                    f"({instance.cell.name}) where its own fill may stand: beyond "
-                    "the areas that it states and the strips, no wider than its "
-                    f"fill's ring, {ring / 1000:g} um, between them and its edge"
+    _rules(rules)
+    areas = list(areas)
+    placed = []
+    for instance in instances:
+        _instance(instance)
+        # A block's box, which an empty block hasn't, and the areas that it
+        # states, each block's whole cell flat, are read only where a
+        # statement may reach it, as the Python read them: each block's box
+        # where any area is stated, in their order, as it read each before
+        # it asked whether the area reached it.
+        if areas:
+            placed.append(
+                (
+                    instance.name,
+                    instance.cell.name,
+                    instance.bbox,
+                    sorted(instance.cell.opened()),
+                    stated_areas(instance, rules),
                 )
-    return problems
+            )
+    return _core.fill_reaching(areas, placed, rings)
+
+
+def _cell(cell: Cell) -> None:
+    """A TypeError that names its type for a `cell` that isn't a `Cell`."""
+    if type(cell) is not Cell:
+        raise TypeError(f"cell must be a Cell, not {type(cell).__name__}")
+
+
+def _instance(instance: Instance) -> None:
+    """A TypeError that names its type for an `instance` that isn't an
+    `Instance`."""
+    if type(instance) is not Instance:
+        raise TypeError(f"instances must be Instances, not {type(instance).__name__}")
+
+
+def _rules(rules: pdk_pb2.LayoutRules) -> None:
+    """A TypeError that names its type for `rules` that aren't a
+    `LayoutRules`."""
+    if type(rules) is not pdk_pb2.LayoutRules:
+        raise TypeError(f"rules must be a LayoutRules, not {type(rules).__name__}")

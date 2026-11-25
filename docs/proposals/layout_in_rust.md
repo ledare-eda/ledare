@@ -542,7 +542,10 @@ These depend on no other step, start at once, and run beside Part A.
    in `devices/`, the circuit as drawn, which dummies.py's `drawn` calls with
    circuit_pb2's messages (`by_module` reads the cells, Python's until they
    move), and turned.py's `swap` too; the placed blocks' matched groups, the
-   crate `placed_gates`.
+   crate `placed_gates`; the fill's exclusion, the crate `fill_exclusion` in
+   `finish/`, whose `FillExclusion`, `written_problem`, `bottom_plates` and
+   `stated_areas` stay in fill_exclusion.py, as they read what a block states or
+   the cell.
 
 4. **The relaxed rules,** in `finish/`: G13's widths and end pads, the largest
    single algorithm, which already calls Rust for its joins, end pads and
