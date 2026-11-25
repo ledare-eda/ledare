@@ -3021,7 +3021,7 @@ class Layout:
                 [s for s in self.cell.shapes if s not in passive], native
             )
             shapes = techniques.without_columns(
-                (s for s in self.cell.shapes if s not in passive), native
+                [s for s in self.cell.shapes if s not in passive], native
             )
             stacks: list[
                 tuple[list[CellRow], list[Shape], Rect, list[int], int | None]

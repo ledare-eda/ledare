@@ -5,8 +5,11 @@
 //! native rows' ends (`undummied`), the taps butted against them
 //! (`unbutted`), and the marks between neighbours that share their
 //! diffusion or don't (`unmarked_sharing`), each found among the rows'
-//! bands of diffusion and taps (`bands`); and the metal that a cell's
-//! statements state (`stated_metal`).
+//! bands of diffusion and taps (`bands`); the metal that a cell's
+//! statements state (`stated_metal`); the metal over matched devices'
+//! gates (`matched_gates`); the dummy switches beside their switches
+//! (`dummy_switches`); and the guard rings closed around their rows
+//! (`rings`).
 //!
 //! The words, orders and corners are the Python's: channels sorted by
 //! their left edges, stably, nets sorted by their names, a row named by
@@ -22,7 +25,10 @@ use geometry::{Empty, Rect};
 use python_format::{format_g, true_divide, true_divide_wide};
 use std::collections::{BTreeSet, HashMap};
 
+pub mod dummy_switches;
 mod index;
+pub mod matched_gates;
+pub mod rings;
 pub mod stated_metal;
 
 /// What a check refuses where the Python raised.
@@ -51,6 +57,13 @@ pub enum Refusal<E> {
     UnreadableLayer(usize),
     /// The net of the shape at this place among those given, likewise.
     UnreadableNet(usize),
+    /// Python's KeyError of a name that a mapping lacks, as a member that
+    /// the circuit's MOSFETs don't hold, or a row that a ring names
+    /// (`matched_gates`, `rings`).
+    Key(String),
+    /// What the shares' arithmetic raised, as the statements' crate gives
+    /// it (`matched_gates`).
+    Arithmetic(statements::Arithmetic),
 }
 
 impl<E> From<Empty> for Refusal<E> {

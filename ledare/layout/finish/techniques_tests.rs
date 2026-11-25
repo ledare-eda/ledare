@@ -114,7 +114,9 @@ fn figured(answer: &Answer) -> Result<Vec<String>, Refusal<()>> {
             | Refusal::Value(_)
             | Refusal::Overflow
             | Refusal::UnreadableLayer(_)
-            | Refusal::UnreadableNet(_)),
+            | Refusal::UnreadableNet(_)
+            | Refusal::Key(_)
+            | Refusal::Arithmetic(_)),
         ) => {
             panic!("a rows' check refused with {other:?}")
         }

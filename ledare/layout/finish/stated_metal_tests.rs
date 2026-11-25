@@ -114,6 +114,8 @@ fn raised(refusal: Refusal<Infallible>) -> (String, String) {
         Refusal::Drawn(other) => ("Drawn", format!("{other:?}")),
         Refusal::UnreadableLayer(i) => ("UnicodeEncodeError", format!("layer of shape {i}")),
         Refusal::UnreadableNet(i) => ("UnicodeEncodeError", format!("net of shape {i}")),
+        Refusal::Key(key) => ("KeyError", key),
+        Refusal::Arithmetic(failure) => (failure.class(), failure.to_string()),
         Refusal::Raised(never) => match never {},
     };
     (kind.to_owned(), words)

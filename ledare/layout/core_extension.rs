@@ -4585,6 +4585,16 @@ mod _core {
     fn exact_items<T>(
         mapping: &Bound<'_, PyAny>,
         what: &str,
+        value: impl FnMut(&str, &Bound<'_, PyAny>) -> PyResult<T>,
+    ) -> PyResult<Vec<(String, T)>> {
+        exact_items_by(mapping, what, unicode_text, value)
+    }
+
+    /// [`exact_items`], each key read by `read_key`.
+    fn exact_items_by<T>(
+        mapping: &Bound<'_, PyAny>,
+        what: &str,
+        mut read_key: impl FnMut(&Bound<'_, PyString>) -> PyResult<String>,
         mut value: impl FnMut(&str, &Bound<'_, PyAny>) -> PyResult<T>,
     ) -> PyResult<Vec<(String, T)>> {
         let Ok(dict) = mapping.cast::<PyDict>() else {
@@ -4607,7 +4617,7 @@ mod _core {
                         type_name(&key)?
                     )));
                 }
-                let name = unicode_text(key.cast::<PyString>()?)?;
+                let name = read_key(key.cast::<PyString>()?)?;
                 let found = value(&key.repr()?.to_string(), &item)?;
                 Ok((name, found))
             })
@@ -10215,7 +10225,7 @@ mod _core {
 
         /// `value`, exactly a list or a tuple of exactly `Shape`s, or a
         /// cell's `Shapes`, as `what` names it, its items as they stand.
-        fn shape_list<'py>(
+        pub(super) fn shape_list<'py>(
             value: &Bound<'py, PyAny>,
             what: &str,
         ) -> PyResult<Vec<Bound<'py, PyAny>>> {
@@ -10431,6 +10441,48 @@ mod _core {
             })
         }
 
+        /// `devices` as `devices` reads them, each name as a key
+        /// ([`name_key`]), as the Python's dict compared them with a
+        /// statement's members, and the first name, in their order, that
+        /// isn't valid Unicode, which a reading of them as text refuses
+        /// (`unread_device`).
+        #[allow(clippy::type_complexity)]
+        pub(super) fn keyed_devices(
+            value: &Bound<'_, PyAny>,
+        ) -> PyResult<(
+            Vec<(String, circuit_rust_proto::ledare::Mosfet)>,
+            Option<Py<PyString>>,
+        )> {
+            const WHAT: &str = "devices must be a dict of str to Mosfet";
+            let class = circuit_class(value.py(), "Mosfet")?;
+            let mut unread: Option<Py<PyString>> = None;
+            let read_key = |key: &Bound<'_, PyString>| {
+                if unread.is_none() && key.to_str().is_err() {
+                    unread = Some(key.clone().unbind());
+                }
+                name_key(key)
+            };
+            let found = exact_items_by(value, WHAT, read_key, |key, mosfet| {
+                exact_message(mosfet, &class, &format!("devices[{key}]"))?.ok_or_else(|| {
+                    PyTypeError::new_err(format!(
+                        "{WHAT}, not one that maps {key} to a value of type {}",
+                        type_name(mosfet).unwrap_or_default()
+                    ))
+                })
+            })?;
+            Ok((found, unread))
+        }
+
+        /// Of `keyed_devices`' first name that isn't valid Unicode, the
+        /// error of reading it as text, as the base's `_core.gates` read
+        /// the devices' names, after the statement, for each drawing.
+        pub(super) fn unread_device(py: Python<'_>, unread: &Option<Py<PyString>>) -> PyResult<()> {
+            match unread {
+                Some(name) => name.bind(py).to_str().map(|_| ()),
+                None => Ok(()),
+            }
+        }
+
         /// How a check names its rows: `indices` None or exactly a list or a
         /// tuple of ints, and `frame` None or an int, each of 64 bits, past
         /// which it is an OverflowError.
@@ -10490,6 +10542,8 @@ mod _core {
                 | ::techniques::Refusal::UnreadableNet(_) => {
                     PyRuntimeError::new_err("an unreadable name of a check that reads no names")
                 }
+                ::techniques::Refusal::Key(key) => PyKeyError::new_err(key),
+                ::techniques::Refusal::Arithmetic(failure) => arithmetic(failure),
             }
         }
 
@@ -10521,6 +10575,7 @@ mod _core {
             relaxed_strip: bool,
             given_layer: Bound<'py, PyString>,
             pub(super) given_net: Bound<'py, PyString>,
+            pub(super) given_rect: Bound<'py, PyAny>,
         }
 
         /// `value`, exactly a list or a tuple of exactly `Shape`s, or a
@@ -10531,21 +10586,37 @@ mod _core {
             value: &Bound<'py, PyAny>,
             what: &str,
         ) -> PyResult<Vec<MetalRead<'py>>> {
+            metal_given_on(value, what, |_| true)
+        }
+
+        /// `metal_given`'s shapes, of those whose layers `keep` keeps alone,
+        /// by their layers' text, None of a layer that isn't valid Unicode,
+        /// in their order, every shape's type checked: no other's names are
+        /// read.
+        pub(super) fn metal_given_on<'py>(
+            value: &Bound<'py, PyAny>,
+            what: &str,
+            keep: impl Fn(Option<&str>) -> bool,
+        ) -> PyResult<Vec<MetalRead<'py>>> {
             let py = value.py();
-            (shape_list(value, what)?.into_iter())
-                .map(|shape| {
-                    let Ok(given) = shape.cast::<PyShape>() else {
-                        return Err(PyTypeError::new_err(format!(
-                            "{what} must be Shapes, not {}",
-                            type_name(&shape)?
-                        )));
-                    };
-                    let held = given.get();
+            let mut found = Vec::new();
+            for shape in shape_list(value, what)? {
+                let Ok(given) = shape.cast::<PyShape>() else {
+                    return Err(PyTypeError::new_err(format!(
+                        "{what} must be Shapes, not {}",
+                        type_name(&shape)?
+                    )));
+                };
+                let held = given.get();
+                if !keep(held.layer.bind(py).to_str().ok()) {
+                    continue;
+                }
+                found.push({
                     let (given_layer, given_net) =
                         (held.layer.bind(py).clone(), held.net.bind(py).clone());
                     let layer = given_layer.to_str().ok().map(str::to_owned);
                     let net = given_net.to_str().ok().map(str::to_owned);
-                    Ok(MetalRead {
+                    MetalRead {
                         layer_read: layer.is_some(),
                         layer: layer.unwrap_or_default(),
                         rect: held.rect.get().rect,
@@ -10554,9 +10625,11 @@ mod _core {
                         relaxed_strip: held.relaxed_strip,
                         given_layer,
                         given_net,
-                    })
-                })
-                .collect()
+                        given_rect: held.rect.bind(py).clone().into_any(),
+                    }
+                });
+            }
+            Ok(found)
         }
 
         /// The shapes of `given` that `keep` keeps, by their layers' text,
@@ -10590,7 +10663,7 @@ mod _core {
         /// encoding it, as the Python's reading of it as text raised it.
         pub(super) fn metal_refused(
             tech: Option<&Bound<'_, Tech>>,
-            read: &[MetalRead<'_>],
+            read: &[&MetalRead<'_>],
             refusal: ::techniques::Refusal<PyErr>,
         ) -> PyErr {
             let encoded = |name: &Bound<'_, PyString>| match name.to_str() {
@@ -10602,6 +10675,405 @@ mod _core {
                 ::techniques::Refusal::UnreadableNet(i) => encoded(&read[i].given_net),
                 other => refused_by(tech, other),
             }
+        }
+
+        /// `value`, exactly a list or a tuple of shape lists, each as
+        /// `metal_given` reads one, which `what` names: a cell's drawings.
+        pub(super) fn drawings_given<'py>(
+            value: &Bound<'py, PyAny>,
+            what: &str,
+        ) -> PyResult<Vec<Vec<MetalRead<'py>>>> {
+            listed(value, what)?
+                .iter()
+                .map(|drawing| metal_given(drawing, &format!("{what}' shapes")))
+                .collect()
+        }
+
+        /// `value`, exactly a list or a tuple of exactly statements.py's
+        /// `SameMetal`s, each read by its fields alone, its `members`
+        /// exactly a tuple of strs and its `coverage` a str, with the
+        /// objects themselves, whose words a check asks for.
+        #[allow(clippy::type_complexity)]
+        pub(super) fn same_metals<'py>(
+            value: &Bound<'py, PyAny>,
+        ) -> PyResult<(
+            Vec<::techniques::matched_gates::Stated>,
+            Vec<Bound<'py, PyAny>>,
+        )> {
+            stated(value, "SameMetal", same_metal_fields)
+        }
+
+        /// A `SameMetal`'s fields, exactly their types.
+        pub(super) fn same_metal_fields(
+            s: &Bound<'_, PyAny>,
+        ) -> PyResult<::techniques::matched_gates::Stated> {
+            let py = s.py();
+            Ok(::techniques::matched_gates::Stated {
+                members: keyed_names(
+                    &s.getattr(intern!(py, "members"))?,
+                    "a same metal's members",
+                )?,
+                coverage: exact_text(
+                    &s.getattr(intern!(py, "coverage"))?,
+                    "a same metal's coverage",
+                )?,
+            })
+        }
+
+        /// `value`, exactly a `SameMetal` whose fields are their types.
+        pub(super) fn same_metal_one(
+            value: &Bound<'_, PyAny>,
+        ) -> PyResult<::techniques::matched_gates::Stated> {
+            let class = class_named(value.py(), "SameMetal")?;
+            if !value.is_exact_instance(&class) {
+                return Err(PyTypeError::new_err(format!(
+                    "statement must be a SameMetal, not {}",
+                    type_name(value)?
+                )));
+            }
+            same_metal_fields(value)
+        }
+
+        /// `value`, None or exactly a dict of str to a tuple of a list or a
+        /// tuple of `Rect`s and an int of 64 bits: a placed block's
+        /// members' gates and fingers, by their paths.
+        pub(super) fn placed(
+            value: Option<&Bound<'_, PyAny>>,
+        ) -> PyResult<Vec<::techniques::matched_gates::Placed>> {
+            let Some(value) = value.filter(|v| !v.is_none()) else {
+                return Ok(Vec::new());
+            };
+            const WHAT: &str =
+                "placed must be None or a dict of str to a tuple of Rects and an int";
+            exact_items_by(value, WHAT, name_key, |key, held| {
+                if !held.is_exact_instance_of::<PyTuple>() || held.len()? != 2 {
+                    return Err(PyTypeError::new_err(format!(
+                        "placed[{key}] must be a tuple of Rects and an int, not {}",
+                        type_name(held)?
+                    )));
+                }
+                let gates = exact_rects(&held.get_item(0)?, &format!("placed[{key}]'s gates"))?;
+                let count = exact_length(
+                    &held.get_item(1)?,
+                    &format!("placed[{key}]'s fingers"),
+                    None,
+                )?;
+                Ok((gates, count))
+            })
+        }
+
+        /// `value`, exactly a list or a tuple of exactly circuit_pb2
+        /// `DummySwitch`es, each as protobuf's serializer writes it.
+        pub(super) fn dummy_switches(
+            value: &Bound<'_, PyAny>,
+        ) -> PyResult<Vec<circuit_rust_proto::ledare::DummySwitch>> {
+            let class = circuit_class(value.py(), "DummySwitch")?;
+            (listed(value, "statements")?.iter().enumerate())
+                .map(|(k, statement)| {
+                    exact_message(statement, &class, &format!("statements[{k}]"))?.ok_or_else(
+                        || {
+                            PyTypeError::new_err(format!(
+                                "statements must be DummySwitches, not {}",
+                                type_name(statement).unwrap_or_default()
+                            ))
+                        },
+                    )
+                })
+                .collect()
+        }
+
+        /// A shape's names read strictly, as a binding that read them as
+        /// text did: the shapes as the statements' crate reads them.
+        pub(super) fn strict<'a>(read: &'a [MetalRead<'_>]) -> PyResult<Vec<::spacing::Shape<'a>>> {
+            (read.iter())
+                .map(|s| {
+                    if !s.layer_read {
+                        s.given_layer.to_str()?;
+                    }
+                    if !s.net_read {
+                        s.given_net.to_str()?;
+                    }
+                    Ok(::spacing::Shape {
+                        layer: &s.layer,
+                        rect: s.rect,
+                        net: &s.net,
+                    })
+                })
+                .collect()
+        }
+
+        /// A ring's name, net, kind, tap rows, rows and columns.
+        pub(super) type RingRead = (String, String, String, Vec<String>, Vec<String>, Vec<Rect>);
+
+        /// The native rows' guard rings and rows as `unringed` reads them,
+        /// of exactly a `NativeRows`, its rings exactly `NativeRing`s and
+        /// its rows `NativeRow`s; the rows read only where there are rings,
+        /// as the Python read them.
+        pub(super) struct RingsRead {
+            pub(super) rings: Vec<RingRead>,
+            pub(super) rows: Vec<(String, Rect, bool)>,
+        }
+
+        /// `native`, exactly a `NativeRows`, and its rings, exactly a list or
+        /// a tuple of exactly `NativeRing`s.
+        pub(super) fn native_rings<'py>(
+            native: &Bound<'py, PyAny>,
+        ) -> PyResult<(Bound<'py, PyAny>, Vec<Bound<'py, PyAny>>)> {
+            let py = native.py();
+            let rows_class = NATIVE_ROWS.import(py, "ledare.layout.rows.native", "NativeRows")?;
+            let ring_class = NATIVE_RING.import(py, "ledare.layout.rows.native", "NativeRing")?;
+            let native = exactly(native.clone(), rows_class, "native", "a NativeRows")?;
+            let rings = listed(
+                &native.getattr(intern!(py, "rings"))?,
+                "a NativeRows' rings",
+            )?
+            .into_iter()
+            .map(|ring| exactly(ring, ring_class, "a NativeRows' rings", "NativeRings"))
+            .collect::<PyResult<Vec<_>>>()?;
+            Ok((native, rings))
+        }
+
+        /// The rings and rows of `native`, read as `RingsRead` holds them,
+        /// each name as a key ([`name_key`]), as the Python compared and
+        /// wrote them as strs.
+        pub(super) fn rings_read(
+            native: &Bound<'_, PyAny>,
+            rings: &[Bound<'_, PyAny>],
+        ) -> PyResult<RingsRead> {
+            let py = native.py();
+            let rings = (rings.iter())
+                .map(|ring| {
+                    let text = |field: &Bound<'_, PyString>, what: &str| {
+                        exact_key(&ring.getattr(field)?, what)
+                    };
+                    Ok((
+                        text(intern!(py, "name"), "a NativeRing's name")?,
+                        text(intern!(py, "net"), "a NativeRing's net")?,
+                        text(intern!(py, "kind"), "a NativeRing's kind")?,
+                        exact_keys(&ring.getattr(intern!(py, "taps"))?, "a NativeRing's taps")?,
+                        exact_keys(&ring.getattr(intern!(py, "rows"))?, "a NativeRing's rows")?,
+                        exact_rects(
+                            &ring.getattr(intern!(py, "columns"))?,
+                            "a NativeRing's columns",
+                        )?,
+                    ))
+                })
+                .collect::<PyResult<Vec<_>>>()?;
+            let row_class = NATIVE_ROW.import(py, "ledare.layout.rows.native", "NativeRow")?;
+            let declarations = declarations(py)?;
+            let transistors = declarations.get_item(0)?;
+            let rows = listed(&native.getattr(intern!(py, "rows"))?, "a NativeRows' rows")?
+                .into_iter()
+                .map(|row| {
+                    let row = exactly(row, row_class, "a NativeRows' rows", "NativeRows' rows")?;
+                    let declaration = row.getattr(intern!(py, "declaration"))?;
+                    let kind = declaration.get_type();
+                    if !declarations.iter().any(|class| kind.is(&class)) {
+                        return Err(PyTypeError::new_err(format!(
+                            "a NativeRow's declaration must be a row's declaration, not {}",
+                            type_name(&declaration)?
+                        )));
+                    }
+                    let active = row.getattr(intern!(py, "active"))?;
+                    let Ok(active) = active.cast::<PyRect>() else {
+                        return Err(PyTypeError::new_err(format!(
+                            "a NativeRow's active must be a Rect, not {}",
+                            type_name(&active)?
+                        )));
+                    };
+                    Ok((
+                        exact_key(
+                            &declaration.getattr(intern!(py, "name"))?,
+                            "a declaration's name",
+                        )?,
+                        active.get().rect,
+                        kind.is(&transistors),
+                    ))
+                })
+                .collect::<PyResult<Vec<_>>>()?;
+            Ok(RingsRead { rings, rows })
+        }
+
+        /// A layer's name as Python's str compares it: its text's bytes, or
+        /// of one that isn't valid Unicode, its code points' as
+        /// "surrogatepass" encodes them, which equal another's exactly where
+        /// the strs do.
+        pub(super) fn layer_key(layer: &Bound<'_, PyString>) -> PyResult<Vec<u8>> {
+            if let Ok(text) = layer.to_str() {
+                return Ok(text.as_bytes().to_vec());
+            }
+            let py = layer.py();
+            let encoded = layer.call_method1(intern!(py, "encode"), ("utf-8", "surrogatepass"))?;
+            Ok(encoded
+                .cast_into::<pyo3::types::PyBytes>()?
+                .as_bytes()
+                .to_vec())
+        }
+
+        /// What a name's key writes a lone surrogate after, and itself
+        /// before a NUL: the code point below the surrogates, so that keys
+        /// sort as the strs do, by code point.
+        const ESCAPE: char = '\u{D7FF}';
+
+        /// `text`, valid Unicode, as a key ([`name_key`]): itself, but for
+        /// U+D7FF, followed by a NUL.
+        pub(super) fn escaped(text: &str) -> std::borrow::Cow<'_, str> {
+            if text.contains(ESCAPE) {
+                std::borrow::Cow::Owned(text.replace(ESCAPE, "\u{D7FF}\0"))
+            } else {
+                std::borrow::Cow::Borrowed(text)
+            }
+        }
+
+        /// A name as a key that equals and sorts against another exactly as
+        /// the strs do, as the Python compared them, of one that isn't valid
+        /// Unicode too: its text, but for U+D7FF, followed by a NUL, and a
+        /// lone surrogate, U+D7FF and the code point its offset above
+        /// U+100000, which sort between U+D7FF and U+E000 as the surrogates
+        /// do. `unkeyed` gives the str back, and of a problem's words, of
+        /// keys and other valid text escaped, the str that the Python's
+        /// f-string wrote.
+        pub(super) fn name_key(name: &Bound<'_, PyString>) -> PyResult<String> {
+            if let Ok(text) = name.to_str() {
+                return Ok(escaped(text).into_owned());
+            }
+            let py = name.py();
+            let encoded = name
+                .call_method1(intern!(py, "encode"), ("utf-32-le", "surrogatepass"))?
+                .cast_into::<pyo3::types::PyBytes>()?;
+            let mut key = String::new();
+            for unit in encoded.as_bytes().chunks_exact(4) {
+                let point = u32::from_le_bytes([unit[0], unit[1], unit[2], unit[3]]);
+                match char::from_u32(point) {
+                    Some(ESCAPE) => key.extend([ESCAPE, '\0']),
+                    Some(c) => key.push(c),
+                    None => key.extend([
+                        ESCAPE,
+                        char::from_u32(0x10_0000 + point - 0xD800).unwrap_or(ESCAPE),
+                    ]),
+                }
+            }
+            Ok(key)
+        }
+
+        /// The str whose key, or words of keys, `key` is ([`name_key`]).
+        pub(super) fn unkeyed<'py>(py: Python<'py>, key: &str) -> PyResult<Bound<'py, PyString>> {
+            if !key.contains(ESCAPE) {
+                return Ok(PyString::new(py, key));
+            }
+            let mut units: Vec<u8> = Vec::with_capacity(4 * key.len());
+            let mut chars = key.chars();
+            while let Some(c) = chars.next() {
+                let point = match (c, c == ESCAPE) {
+                    (_, false) => u32::from(c),
+                    (_, true) => match chars.next() {
+                        Some('\0') | None => u32::from(ESCAPE),
+                        Some(offset) => u32::from(offset).wrapping_sub(0x10_0000 - 0xD800),
+                    },
+                };
+                units.extend(point.to_le_bytes());
+            }
+            Ok(pyo3::types::PyBytes::new(py, &units)
+                .call_method1(intern!(py, "decode"), ("utf-32-le", "surrogatepass"))?
+                .cast_into::<PyString>()?)
+        }
+
+        /// Each of `found`, a problem's words of keys, as its str.
+        pub(super) fn unkeyed_all<'py>(
+            py: Python<'py>,
+            found: Vec<String>,
+        ) -> PyResult<Vec<Bound<'py, PyString>>> {
+            found.iter().map(|words| unkeyed(py, words)).collect()
+        }
+
+        /// A check's refusal, of names as keys, as Python raised it: a
+        /// missing name's KeyError of its str.
+        pub(super) fn keyed_refusal(
+            py: Python<'_>,
+            refusal: ::techniques::Refusal<PyErr>,
+        ) -> ::techniques::Refusal<PyErr> {
+            match refusal {
+                ::techniques::Refusal::Key(key) => {
+                    ::techniques::Refusal::Raised(match unkeyed(py, &key) {
+                        Ok(name) => PyKeyError::new_err(name.unbind()),
+                        Err(error) => error,
+                    })
+                }
+                other => other,
+            }
+        }
+
+        /// `value`, exactly a tuple of exactly strs, each as a key
+        /// ([`name_key`]).
+        fn keyed_names(value: &Bound<'_, PyAny>, what: &str) -> PyResult<Vec<String>> {
+            if !value.is_exact_instance_of::<PyTuple>() {
+                return Err(PyTypeError::new_err(format!(
+                    "{what} must be a tuple of strs, not {}",
+                    type_name(value)?
+                )));
+            }
+            (value.try_iter()?)
+                .map(|name| exact_key(&name?, what))
+                .collect()
+        }
+
+        /// `value`, exactly a str, as a key ([`name_key`]).
+        fn exact_key(value: &Bound<'_, PyAny>, what: &str) -> PyResult<String> {
+            if !value.is_exact_instance_of::<PyString>() {
+                return Err(PyTypeError::new_err(format!(
+                    "{what} must be a str, not {}",
+                    type_name(value)?
+                )));
+            }
+            name_key(value.cast::<PyString>()?)
+        }
+
+        /// `value`, a list or a tuple of exact strs, each as a key.
+        fn exact_keys(value: &Bound<'_, PyAny>, what: &str) -> PyResult<Vec<String>> {
+            (listed(value, what)?.iter())
+                .map(|name| exact_key(name, what))
+                .collect()
+        }
+
+        /// The nets of `read` as keys: a read one's text escaped, and one
+        /// that isn't valid Unicode by its str where `all`, as a check
+        /// that compared them alone read it, else "".
+        pub(super) fn net_keys<'a>(
+            read: &'a [MetalRead<'_>],
+            all: bool,
+        ) -> PyResult<Vec<std::borrow::Cow<'a, str>>> {
+            (read.iter())
+                .map(|s| match (s.net_read, all) {
+                    (true, _) => Ok(escaped(&s.net)),
+                    (false, true) => Ok(std::borrow::Cow::Owned(name_key(&s.given_net)?)),
+                    (false, false) => Ok(std::borrow::Cow::Borrowed("")),
+                })
+                .collect()
+        }
+
+        /// `read` as `metal_view` gives it, each net its key of `nets`,
+        /// read where `all`.
+        pub(super) fn keyed_view<'a>(
+            read: &'a [MetalRead<'_>],
+            nets: &'a [std::borrow::Cow<'a, str>],
+            all: bool,
+        ) -> Vec<::techniques::stated_metal::Metal<'a>> {
+            (read.iter().zip(nets))
+                .map(|(s, net)| ::techniques::stated_metal::Metal {
+                    layer: &s.layer,
+                    rect: s.rect,
+                    net,
+                    relaxed_strip: s.relaxed_strip,
+                    layer_read: s.layer_read,
+                    net_read: s.net_read || all,
+                })
+                .collect()
+        }
+
+        /// Statement `k`'s words as a key ([`name_key`]), its own `str`,
+        /// as the Python's f-string read it, valid Unicode or not.
+        pub(super) fn stated_key(given: &[Bound<'_, PyAny>], k: usize) -> PyResult<String> {
+            name_key(&formatted(&given[k])?)
         }
 
         /// `value`, exactly a list or a tuple of exactly statements.py's
@@ -11080,7 +11552,9 @@ mod _core {
             &points,
             &mut words,
         )
-        .map_err(|refusal| techniques_reading::metal_refused(None, &metal, refusal))?;
+        .map_err(|refusal| {
+            techniques_reading::metal_refused(None, &metal.iter().collect::<Vec<_>>(), refusal)
+        })?;
         // Each problem's parts joined as Python's str, a statement's words
         // and a net's name as Python held them.
         let empty = PyString::new(py, "");
@@ -11130,7 +11604,13 @@ mod _core {
             &statements,
             &mut words,
         )
-        .map_err(|refusal| techniques_reading::metal_refused(Some(&core), &metal, refusal))
+        .map_err(|refusal| {
+            techniques_reading::metal_refused(
+                Some(&core),
+                &metal.iter().collect::<Vec<_>>(),
+                refusal,
+            )
+        })
     }
 
     /// How the cell's `shapes` break the widths `statements`, on `tech`'s
@@ -11173,7 +11653,282 @@ mod _core {
             &mut checked,
             &mut words,
         )
-        .map_err(|refusal| techniques_reading::metal_refused(Some(&core), &metal, refusal))
+        .map_err(|refusal| {
+            techniques_reading::metal_refused(
+                Some(&core),
+                &metal.iter().collect::<Vec<_>>(),
+                refusal,
+            )
+        })
+    }
+
+    // The checks of the same metal, the dummy switches and the guard rings
+    // (`techniques::matched_gates`, `dummy_switches`, `rings`), which
+    // techniques.py calls: of exactly the types that techniques.py states,
+    // lists or tuples of `Shape`s or a cell's `Shapes`, a list or a tuple of
+    // them as a cell's drawings, statements.py's `SameMetal`s by their
+    // fields, circuit_pb2 `DummySwitch`es and `Mosfet`s as protobuf's
+    // serializer writes them, a placed block's gates, and a `NativeRows`
+    // with its `NativeRing`s and `NativeRow`s; refused otherwise with a
+    // TypeError that names its type. A statement's words are its own `str`,
+    // asked only where a problem names it; a statement of the same metal's
+    // own check is asked as the Python's `gates` asked it, for each drawing
+    // in its turn; and a shape's names are read as text only where the
+    // Python read them so.
+
+    /// The shapes of `drawings`, each drawing's after the last's, then
+    /// `metal`'s: the places by which a check refuses a name that isn't
+    /// valid Unicode.
+    fn techniques_flat<'a, 'py>(
+        drawings: &'a [Vec<techniques_reading::MetalRead<'py>>],
+        metal: &'a [techniques_reading::MetalRead<'py>],
+    ) -> Vec<&'a techniques_reading::MetalRead<'py>> {
+        drawings.iter().flatten().chain(metal).collect()
+    }
+
+    /// How the dummy switches `statements` stand apart from their switches,
+    /// among a cell's own `shapes`, of `mosfets`
+    /// (`techniques::dummy_switches::stray_dummy_switches`): every shape's
+    /// names read as text, as the fingers' recognition read them.
+    #[pyfunction]
+    fn techniques_stray_dummy_switches(
+        shapes: &Bound<'_, PyAny>,
+        statements: &Bound<'_, PyAny>,
+        mosfets: &Bound<'_, PyAny>,
+    ) -> PyResult<Vec<String>> {
+        let given = techniques_reading::metal_given(shapes, "shapes")?;
+        let statements = techniques_reading::dummy_switches(statements)?;
+        let mosfets = techniques_reading::devices(mosfets)?;
+        let shapes = techniques_reading::strict(&given)?;
+        let statements: Vec<::techniques::dummy_switches::DummySwitch<'_>> = (statements.iter())
+            .map(|s| ::techniques::dummy_switches::DummySwitch {
+                dummy: &s.dummy,
+                switch: &s.switch,
+                node: &s.node,
+            })
+            .collect();
+        Ok(::techniques::dummy_switches::stray_dummy_switches(
+            &shapes,
+            &statements,
+            &mosfets,
+        ))
+    }
+
+    /// The gates of `statement`'s members among `drawings`, by member, each
+    /// the very `Rect` of its shape (`techniques::matched_gates::drawn_gates`).
+    #[pyfunction]
+    fn techniques_drawn_gates<'py>(
+        drawings: &Bound<'py, PyAny>,
+        statement: &Bound<'py, PyAny>,
+        mosfets: &Bound<'py, PyAny>,
+    ) -> PyResult<Bound<'py, PyDict>> {
+        let py = drawings.py();
+        let given = techniques_reading::drawings_given(drawings, "drawings")?;
+        let stated = techniques_reading::same_metal_one(statement)?;
+        let (mosfets, unread) = techniques_reading::keyed_devices(mosfets)?;
+        let views: Vec<_> = given
+            .iter()
+            .map(|d| techniques_reading::metal_view(d))
+            .collect();
+        let found =
+            ::techniques::matched_gates::drawn_gates(&views, &stated, &mosfets, &mut || {
+                same_metal(statement)?;
+                techniques_reading::unread_device(py, &unread)
+            })
+            .map_err(|refusal| {
+                techniques_reading::metal_refused(None, &techniques_flat(&given, &[]), refusal)
+            })?;
+        let held = PyDict::new(py);
+        for (member, at) in found {
+            let rects = PyList::new(
+                py,
+                at.into_iter().map(|(d, i)| given[d][i].given_rect.clone()),
+            )?;
+            held.set_item(techniques_reading::unkeyed(py, &member)?, rects)?;
+        }
+        Ok(held)
+    }
+
+    /// How the metal over matched devices' gates breaks `statements`
+    /// (`techniques::matched_gates::covered_gates`).
+    #[pyfunction]
+    #[pyo3(signature = (drawings, metal, statements, mosfets, placed = None))]
+    fn techniques_covered_gates<'py>(
+        drawings: &Bound<'py, PyAny>,
+        metal: &Bound<'py, PyAny>,
+        statements: &Bound<'py, PyAny>,
+        mosfets: &Bound<'py, PyAny>,
+        placed: Option<&Bound<'py, PyAny>>,
+    ) -> PyResult<Vec<Bound<'py, PyString>>> {
+        let py = drawings.py();
+        let given = techniques_reading::drawings_given(drawings, "drawings")?;
+        let over = techniques_reading::metal_given(metal, "metal")?;
+        let (statements, objects) = techniques_reading::same_metals(statements)?;
+        let (mosfets, unread) = techniques_reading::keyed_devices(mosfets)?;
+        let placed = techniques_reading::placed(placed)?;
+        let views: Vec<_> = given
+            .iter()
+            .map(|d| techniques_reading::metal_view(d))
+            .collect();
+        let nets = techniques_reading::net_keys(&over, false)?;
+        let mut checked = |k: usize| {
+            same_metal(&objects[k])?;
+            techniques_reading::unread_device(py, &unread)
+        };
+        let mut words = |k: usize| techniques_reading::stated_key(&objects, k);
+        let found = ::techniques::matched_gates::covered_gates(
+            &views,
+            &techniques_reading::keyed_view(&over, &nets, false),
+            &statements,
+            &mosfets,
+            &placed,
+            &mut checked,
+            &mut words,
+        )
+        .map_err(|refusal| {
+            let refusal = techniques_reading::keyed_refusal(py, refusal);
+            techniques_reading::metal_refused(None, &techniques_flat(&given, &over), refusal)
+        })?;
+        techniques_reading::unkeyed_all(py, found)
+    }
+
+    /// How equal coverage breaks `statement`, of the gates `found` under
+    /// `covering` (`techniques::matched_gates::unequal_metal`): each line
+    /// after the statement's words, `covering`'s names read as text, as the
+    /// shares' binding read them.
+    #[pyfunction]
+    fn techniques_unequal_metal<'py>(
+        statement: &Bound<'py, PyAny>,
+        found: &Bound<'py, PyAny>,
+        covering: &Bound<'py, PyAny>,
+    ) -> PyResult<Vec<Bound<'py, PyAny>>> {
+        let py = statement.py();
+        techniques_reading::same_metal_one(statement)?;
+        let found = exact_items_by(
+            found,
+            "found must be a dict of str to Rects",
+            techniques_reading::name_key,
+            |key, rects| exact_rects(rects, &format!("found[{key}]")),
+        )?;
+        let given = techniques_reading::metal_given(covering, "covering")?;
+        let covering = techniques_reading::strict(&given)?;
+        let lines =
+            ::techniques::matched_gates::unequal_metal(&found, &covering).map_err(arithmetic)?;
+        // Each after the statement's words, which the Python's f-string
+        // read for each, as Python's strs join, valid Unicode or not.
+        (lines.into_iter())
+            .map(|line| {
+                let line = techniques_reading::unkeyed(py, &format!(": {line}"))?;
+                formatted(statement)?.add(line)
+            })
+            .collect()
+    }
+
+    /// How the guard rings of `native` differ, in the cell's `shapes`,
+    /// from what their statements state (`techniques::rings::unringed`):
+    /// `native` and its rings read first, nothing else where it has none,
+    /// as the Python returned at once.
+    #[pyfunction]
+    fn techniques_unringed<'py>(
+        shapes: &Bound<'py, PyAny>,
+        native: &Bound<'py, PyAny>,
+    ) -> PyResult<Vec<Bound<'py, PyString>>> {
+        let py = shapes.py();
+        let (native, rings) = techniques_reading::native_rings(native)?;
+        if rings.is_empty() {
+            return Ok(Vec::new());
+        }
+        // The shapes of the layers that the check compares alone, read: no
+        // other is any ring's.
+        let given = techniques_reading::metal_given_on(shapes, "shapes", |layer| {
+            layer.is_some_and(|l| ["tap", "m1", "pplus", "nplus", "nwell"].contains(&l))
+        })?;
+        let read = techniques_reading::rings_read(&native, &rings)?;
+        let rings: Vec<::techniques::rings::Ring<'_>> = (read.rings.iter())
+            .map(
+                |(name, net, kind, taps, rows, columns)| ::techniques::rings::Ring {
+                    name,
+                    net,
+                    kind,
+                    taps: taps.iter().map(String::as_str).collect(),
+                    rows: rows.iter().map(String::as_str).collect(),
+                    columns: columns.clone(),
+                },
+            )
+            .collect();
+        let rows: Vec<::techniques::rings::Row<'_>> = (read.rows.iter())
+            .map(|(name, active, transistors)| ::techniques::rings::Row {
+                name,
+                active: *active,
+                transistors: *transistors,
+            })
+            .collect();
+        // Every net as a key, as the Python compared the strs.
+        let nets = techniques_reading::net_keys(&given, true)?;
+        let mut shown = |key: &str| -> PyResult<String> {
+            Ok(techniques_reading::unkeyed(py, key)?
+                .repr()?
+                .to_str()?
+                .to_owned())
+        };
+        let found = ::techniques::rings::unringed(
+            &techniques_reading::keyed_view(&given, &nets, true),
+            &rows,
+            &rings,
+            &mut shown,
+        )
+        .map_err(|refusal| {
+            techniques_reading::refused(techniques_reading::keyed_refusal(py, refusal))
+        })?;
+        techniques_reading::unkeyed_all(py, found)
+    }
+
+    /// `shapes` but for `native`'s guard rings' columns, each the very
+    /// object given, in their order (`techniques::rings::without_columns`):
+    /// a shape's layer compared as Python's str compares it.
+    #[pyfunction]
+    fn techniques_without_columns<'py>(
+        shapes: &Bound<'py, PyAny>,
+        native: &Bound<'py, PyAny>,
+    ) -> PyResult<Vec<Bound<'py, PyAny>>> {
+        let py = shapes.py();
+        let (_, rings) = techniques_reading::native_rings(native)?;
+        let held = |shape: &Bound<'py, PyAny>, what: &str| -> PyResult<Bound<'py, PyShape>> {
+            match shape.cast::<PyShape>() {
+                Ok(given) => Ok(given.clone()),
+                Err(_) => Err(PyTypeError::new_err(format!(
+                    "{what} must be Shapes, not {}",
+                    type_name(shape)?
+                ))),
+            }
+        };
+        let mut columns = Vec::new();
+        for ring in &rings {
+            let what = "a NativeRing's shapes";
+            for shape in
+                techniques_reading::shape_list(&ring.getattr(intern!(py, "shapes"))?, what)?
+            {
+                let shape = held(&shape, what)?;
+                let shape = shape.get();
+                columns.push((
+                    techniques_reading::layer_key(shape.layer.bind(py))?,
+                    shape.rect.get().rect,
+                ));
+            }
+        }
+        let given = techniques_reading::shape_list(shapes, "shapes")?;
+        let read = (given.iter())
+            .map(|shape| held(shape, "shapes"))
+            .collect::<PyResult<Vec<_>>>()?;
+        // No columns, no shape left out: the shapes as given.
+        if columns.is_empty() {
+            return Ok(given);
+        }
+        let rects: Vec<Rect> = read.iter().map(|s| s.get().rect.get().rect).collect();
+        let kept = ::techniques::rings::without_columns(&rects, &columns, |i| {
+            techniques_reading::layer_key(read[i].get().layer.bind(py))
+        })?;
+        Ok(kept.into_iter().map(|i| given[i].clone()).collect())
     }
 
     // The helpers that the routing lowering shares with the checks,

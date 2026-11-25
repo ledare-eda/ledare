@@ -85,18 +85,44 @@ pad's cuts by the near ones alone, with the Python's answers and errors: a
 rule's error as `Tech` raises it, a layer that isn't a metal Python's
 ValueError of `tuple.index`, and a pad grown past the 64 bits of a `Rect`
 its OverflowError.
+
+The checks of the same metal, the dummy switches and the guard rings,
+`drawn_gates`, `covered_gates`, `unequal_metal`, `stray_dummy_switches`,
+`unringed` and `without_columns`, are the crate's too (finish/
+matched_gates.rs, dummy_switches.rs, rings.rs). They take exactly what they
+state as well: a cell's `drawings` a list or a tuple of lists or tuples of
+`Shape`s or cells' `Shapes`; `statements` a list or a tuple of exactly
+`SameMetal`s, each read by its fields, its members exactly a tuple of strs
+and its coverage a str, or of circuit_pb2 `DummySwitch`es as protobuf's
+serializer writes them; `placed` None or a dict of str to a tuple of a list
+or a tuple of `Rect`s and an int of 64 bits; `found` a dict of str to a list
+or a tuple of `Rect`s; and `native` exactly a `NativeRows`, its rings
+exactly `NativeRing`s and its rows `NativeRow`s, read only where it has
+rings, as the Python returned at once. A statement's words are its own
+`str`, asked only where a problem names it; a statement of the same metal's
+own check, as the statements' typed record reads it, is asked for each
+drawing in its turn, before which that drawing's shapes' names are read as
+text, as the Python's `gates` read them; the metal's names are read as text
+where a statement first reads which of it covers gates, `covering`'s and
+every shape's of `stray_dummy_switches` at once, as the Python read them,
+and `unringed`'s compared alone; a member that `mosfets` lacks, or a row
+that a ring names that the rows lack, is Python's KeyError. `drawn_gates`
+gives the very `Rect`s of its drawings' shapes and `without_columns` the
+very shapes given, a layer compared as Python's str compares it. Where the
+Python compared every gate with every shape, every finger with every other
+and every tap with every implant and well, the crate reads those near each
+by the index of its shapes' bounds.
 """
 
 from __future__ import annotations
 
-from collections.abc import Collection, Iterable, Mapping, Sequence
-from types import MappingProxyType
+from collections.abc import Mapping, Sequence
 
 from ledare.circuit import circuit_pb2
-from ledare.layout import _core, fingers
+from ledare.layout import _core
 from ledare.layout.cell import Shape, Shapes
-from ledare.layout.geometry import Rect, covered, encloses, union_area
-from ledare.layout.rows.declarations import CellRow, Transistors
+from ledare.layout.geometry import Rect
+from ledare.layout.rows.declarations import CellRow
 from ledare.layout.rows.native import Native, NativeRows
 from ledare.layout.statements import (
     COVERAGES,
@@ -125,7 +151,6 @@ from ledare.layout.statements import (
     TwoCuts,
     Widened,
     allowed_unrelated,
-    by_path,
     counts_over_gate,
     gates,
     given_layers,
@@ -140,12 +165,10 @@ from ledare.layout.statements import (
     spacing_problem,
     stated_problem,
     two_cut_vias,
-    unequal_shares,
     unshielded_columns,
     widened,
     width_problem,
 )
-from ledare.layout.statements import clipped as _clipped
 from ledare.layout.tech import Tech
 
 # This module's checks, and the statements and the pure functions on them
@@ -392,9 +415,9 @@ def narrow_wires(
 
 
 def stray_dummy_switches(
-    shapes: Collection[Shape],
-    statements: Sequence[circuit_pb2.DummySwitch],
-    mosfets: Mapping[str, circuit_pb2.Mosfet],
+    shapes: list[Shape] | tuple[Shape, ...] | Shapes,
+    statements: list[circuit_pb2.DummySwitch] | tuple[circuit_pb2.DummySwitch, ...],
+    mosfets: dict[str, circuit_pb2.Mosfet],
 ) -> list[str]:
     """How the dummy switches that a cell's schematic states
     (`DummySwitch` in ledare/schematic/intents.py) stand apart from
@@ -406,116 +429,28 @@ def stray_dummy_switches(
     fingers in the cell. A finger is named by its channel's lower left
     corner. The fingers are the channels of each device as
     the fingers' recognition reads them (`fingers.channels`)."""
-    by_device: dict[str, list[Rect]] = {}
-    for device, channel in fingers.channels(shapes, mosfets):
-        by_device.setdefault(device, []).append(channel)
-    regions = [s for s in shapes if s.layer == "diff" and s.net]
-    problems: list[str] = []
-    for statement in statements:
-        where = (
-            f"{statement.dummy}, the dummy switch of {statement.switch} on "
-            f"{statement.node}"
-        )
-        dummies = by_device.get(statement.dummy, [])
-        switches = by_device.get(statement.switch, [])
-        missing = [
-            name
-            for name, found in (
-                (statement.dummy, dummies),
-                (statement.switch, switches),
-            )
-            if not found
-        ]
-        if missing:
-            problems.append(
-                f"{where}: {' and '.join(missing)} {'has' if len(missing) == 1 else 'have'}"
-                " no fingers in the cell, so the dummy stands beside no finger of "
-                "its switch"
-            )
-            continue
-        node = [r.rect for r in regions if r.net == statement.node]
-        for group in _groups(dummies, node):
-            if any(_joined(d, s, node) for d in group for s in switches):
-                continue
-            at = ", ".join(f"({_um(c.x0)}, {_um(c.y0)})" for c in group)
-            fingers_ = "finger" if len(group) == 1 else "fingers"
-            problems.append(
-                f"{where}: its {fingers_} at {at} um "
-                f"{'is' if len(group) == 1 else 'are'} beside no finger of "
-                f"{statement.switch} with diffusion of {statement.node} between them"
-            )
-    return problems
-
-
-def _groups(channels: Sequence[Rect], diffusion: Collection[Rect]) -> list[list[Rect]]:
-    """`channels`, grouped where diffusion of `diffusion` joins one to the
-    next (`_joined`), each group from the left, the groups from the bottom
-    left."""
-    ordered = sorted(channels, key=lambda r: (r.y0, r.x0))
-    parent = list(range(len(ordered)))
-
-    def find(i: int) -> int:
-        while parent[i] != i:
-            parent[i] = parent[parent[i]]
-            i = parent[i]
-        return i
-
-    for i, a in enumerate(ordered):
-        for j in range(i):
-            if _joined(a, ordered[j], diffusion):
-                parent[find(i)] = find(j)
-    groups: dict[int, list[Rect]] = {}
-    for i, channel in enumerate(ordered):
-        groups.setdefault(find(i), []).append(channel)
-    return list(groups.values())
-
-
-def _joined(a: Rect, b: Rect, diffusion: Collection[Rect]) -> bool:
-    """Whether channels `a` and `b` are neighbours, `diffusion` covering
-    the region between them across the extent that they share: in x for
-    channels side by side, in y for one above the other. A region of one
-    width covers it, and so does one stepped between fingers of two widths,
-    whose narrower part spans the region at the narrower finger's width.
-    A channel between them, which is no diffusion of a net, leaves it
-    uncovered."""
-    if a.x1 <= b.x0 or b.x1 <= a.x0:
-        left, right = (a, b) if a.x1 <= b.x0 else (b, a)
-        y0, y1 = max(a.y0, b.y0), min(a.y1, b.y1)
-        if y0 >= y1 or left.x1 == right.x0:
-            return False
-        return covered(Rect(left.x1, y0, right.x0, y1), diffusion)
-    if a.y1 <= b.y0 or b.y1 <= a.y0:
-        low, high = (a, b) if a.y1 <= b.y0 else (b, a)
-        x0, x1 = max(a.x0, b.x0), min(a.x1, b.x1)
-        if x0 >= x1 or low.y1 == high.y0:
-            return False
-        return covered(Rect(x0, low.y1, x1, high.y0), diffusion)
-    return False
+    return _core.techniques_stray_dummy_switches(shapes, statements, mosfets)
 
 
 def drawn_gates(
-    drawings: Iterable[Collection[Shape]],
+    drawings: Sequence[list[Shape] | tuple[Shape, ...] | Shapes],
     statement: SameMetal,
-    mosfets: Mapping[str, circuit_pb2.Mosfet],
+    mosfets: dict[str, circuit_pb2.Mosfet],
 ) -> dict[str, list[Rect]]:
     """The gates of `statement`'s members, by member, in the statement's
     order: each drawing's of `drawings` (`gates`, among that drawing's own
     shapes alone, as its fingers are drawn whole by the drawing that draws
     them), in their order, so that a finger is recognised by the drawing
     that drew it, never from another's shapes."""
-    found: dict[str, list[Rect]] = {member: [] for member in statement.members}
-    for shapes in drawings:
-        for member, channels in gates(shapes, statement, mosfets).items():
-            found[member] += channels
-    return found
+    return _core.techniques_drawn_gates(drawings, statement, mosfets)
 
 
 def covered_gates(
-    drawings: Sequence[Collection[Shape]],
-    metal: Collection[Shape],
-    statements: Sequence[SameMetal],
-    mosfets: Mapping[str, circuit_pb2.Mosfet],
-    placed: Mapping[str, tuple[Sequence[Rect], int]] = MappingProxyType({}),
+    drawings: Sequence[list[Shape] | tuple[Shape, ...] | Shapes],
+    metal: list[Shape] | tuple[Shape, ...] | Shapes,
+    statements: list[SameMetal] | tuple[SameMetal, ...],
+    mosfets: dict[str, circuit_pb2.Mosfet],
+    placed: Mapping[str, tuple[Sequence[Rect], int]] | None = None,
 ) -> list[str]:
     """How the metal over matched devices' gates breaks `statements`: for
     coverage "none", the shapes of `metal` (the cell's, with its subcells'
@@ -530,92 +465,34 @@ def covered_gates(
     own, the cell's and its subcells'; one of a placed block's, named by its
     path ("XC/M1"), has them in `placed`, with its fingers, where the
     layout puts them (`placed_gates.placed_groups`)."""
-    problems: list[str] = []
-    for statement in statements:
-        if by_path(statement.members):
-            # A member that no record gives and whose block's cell gives no
-            # gates, as a cell drawn elsewhere: the statement can't be
-            # checked, which an empty set of gates would pass, or divide by.
-            unread = [m for m in statement.members if placed.get(m, ((), 0))[1] <= 0]
-            if unread:
-                has, it = ("has", "it") if len(unread) == 1 else ("have", "them")
-                problems.append(
-                    f"{statement}: {' and '.join(unread)} {has} no gates that the "
-                    f"layout reads: no row of cells records {it}, and the block's "
-                    "cell gives none, as a cell drawn elsewhere, so nothing "
-                    "measures the metal over them"
-                )
-                continue
-            found = {m: list(placed[m][0]) for m in statement.members}
-            counts = {m: placed[m][1] for m in statement.members}
-        else:
-            found = drawn_gates(drawings, statement, mosfets)
-            counts = {m: _count(mosfets[m]) for m in statement.members}
-        short = [
-            f"{m} has {len(found[m])} of its {counts[m]} fingers"
-            for m in statement.members
-            if len(found[m]) != counts[m]
-        ]
-        if short:
-            problems.append(f"{statement}: {'; '.join(short)} in the cell")
-            continue
-        covering = [s for s in metal if counts_over_gate(s.layer, s.net)]
-        if statement.coverage == "equal":
-            problems += unequal_metal(statement, found, covering)
-            continue
-        parts: list[str] = []
-        for member, channels in found.items():
-            area = sum(c.area for c in channels)
-            for layer in COVERING:
-                nets: set[str] = set()
-                covered: list[Rect] = []
-                for s in covering:
-                    if s.layer != layer:
-                        continue
-                    clipped = [
-                        c for g in channels if (c := _clipped(s.rect, g)) is not None
-                    ]
-                    if clipped:
-                        nets.add(s.net or "no net")
-                        covered += clipped
-                if covered:
-                    share = union_area(covered) / area * 100
-                    parts.append(
-                        f"{layer} of {' and '.join(sorted(nets))} over "
-                        f"{share:.3g} % of {member}'s gate area"
-                    )
-        if parts:
-            problems.append(f"{statement}: " + "; ".join(parts))
-    return problems
+    return _core.techniques_covered_gates(drawings, metal, statements, mosfets, placed)
 
 
 def unequal_metal(
     statement: SameMetal,
     found: Mapping[str, Sequence[Rect]],
-    covering: Collection[Shape],
+    covering: list[Shape] | tuple[Shape, ...] | Shapes,
 ) -> list[str]:
     """How equal coverage breaks `statement`: each conductor on which the
     members' shares of their gate area are further apart than
     `EQUAL_METAL`, with each member's share, the most first
     (`unequal_shares`)."""
-    return [f"{statement}: {line}" for line in unequal_shares(found, covering)]
+    return _core.techniques_unequal_metal(statement, found, covering)
 
 
-def _count(device: circuit_pb2.Mosfet) -> int:
-    """How many fingers `device` has: its fingers times its multiplier."""
-    return device.fingers * device.multiplier
-
-
-def without_columns(shapes: Iterable[Shape], native: NativeRows) -> list[Shape]:
+def without_columns(
+    shapes: list[Shape] | tuple[Shape, ...] | Shapes, native: NativeRows
+) -> list[Shape]:
     """`shapes` but for `native`'s guard rings' columns, which span the rows
     that they surround, so that the checks that find the rows by their
     bands of diffusion and taps (`bands`) find them; `unringed` reads
     the columns."""
-    columns = {(s.layer, s.rect) for r in native.rings for s in r.shapes}
-    return [s for s in shapes if (s.layer, s.rect) not in columns]
+    return _core.techniques_without_columns(shapes, native)
 
 
-def unringed(shapes: Collection[Shape], native: NativeRows) -> list[str]:
+def unringed(
+    shapes: list[Shape] | tuple[Shape, ...] | Shapes, native: NativeRows
+) -> list[str]:
     """How the guard rings of `native` (`NativeRows.rings`) differ, in the
     cell's `shapes`, from what their statements state (`declarations.ring`):
     each ring's tap on its net is closed around the diffusion of every row
@@ -628,63 +505,4 @@ def unringed(shapes: Collection[Shape], native: NativeRows) -> list[str]:
     rest of it. Read from the drawn tap and metal, so that a ring that
     something broke, or drew over with the other implant or a well, falls
     short."""
-    if not native.rings:
-        return []
-    by_name = {r.declaration.name: r for r in native.rows}
-    problems: list[str] = []
-    for ring in native.rings:
-        bound = Rect.bounding([*ring.columns, *(by_name[n].active for n in ring.taps)])
-        taps = [
-            s.rect
-            for s in shapes
-            if s.layer == "tap" and s.net == ring.net and s.rect.overlaps(bound)
-        ]
-        implant, other = (
-            ("pplus", "nplus") if ring.kind == "ptap" else ("nplus", "pplus")
-        )
-        wells = [s.rect for s in shapes if s.layer == "nwell"]
-        metal = [
-            s.rect
-            for s in shapes
-            if s.layer == "m1" and s.net == ring.net and s.rect.overlaps(bound)
-        ]
-        right = [
-            t
-            for t in taps
-            if covered(t, [s.rect for s in shapes if s.layer == implant])
-            and not any(t.overlaps(s.rect) for s in shapes if s.layer == other)
-            and (
-                covered(t, wells)
-                if ring.kind == "ntap"
-                else not any(t.overlaps(w) for w in wells)
-            )
-        ]
-        wrong = len(taps) - len(right)
-        if wrong:
-            region = (
-                "a well's n+ tap in their n-well"
-                if ring.kind == "ntap"
-                else "a substrate's p+ tap outside n-wells"
-            )
-            problems.append(
-                f"guard ring {ring.name!r} on {ring.net}: {wrong} of its "
-                f"{len(taps)} taps aren't {region}, the type of its rows' region"
-            )
-        for name in ring.rows:
-            row = by_name[name]
-            if not isinstance(row.declaration, Transistors):
-                continue
-            for what, found in (("tap", right), ("m1", metal)):
-                if not encloses(found, row.active):
-                    problems.append(
-                        f"guard ring {ring.name!r} on {ring.net}: its {what} "
-                        f"isn't closed around row {name!r}, whose diffusion "
-                        f"from ({_um(row.active.x0)}, {_um(row.active.y0)}) to "
-                        f"({_um(row.active.x1)}, {_um(row.active.y1)}) um "
-                        "reaches outside it"
-                    )
-    return problems
-
-
-def _um(nm: int) -> str:
-    return f"{nm / 1000:g}"
+    return _core.techniques_unringed(shapes, native)
