@@ -1041,6 +1041,7 @@ pyo3_module(
         "//ledare/layout/devices:dummies_rust",
         "//ledare/layout/finish:connectivity_rust",
         "//ledare/layout/finish:fill_exclusion_rust",
+        "//ledare/layout/finish:latchup_rust",
         "//ledare/layout/finish:pinning_rust",
         "//ledare/layout/finish:placed_gates_rust",
         "//ledare/layout/rows:placed_rust",
@@ -2137,10 +2138,8 @@ py_library(
     srcs = ["latchup.py"],
     deps = [
         ":cells",
-        ":fingers",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout/rows:placement",
-        "//ledare/layout/taps",
         "//ledare/pdk:pdk_py_pb2",
     ],
 )

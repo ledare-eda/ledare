@@ -4756,6 +4756,282 @@ mod _core {
             .collect())
     }
 
+    // latchup's checks (`latchup`), which latchup.py calls: of exactly the
+    // types that latchup.py states, a list or a tuple of `Shape`s, a dict
+    // of str to the circuit's `Mosfet`s, a set, a frozenset, a dict, a list
+    // or a tuple of the stated devices' strs, the rows' `NativeRows` and
+    // their records, the PDK's `SecondRing`, each refused otherwise with a
+    // TypeError that names its type, read whole before the checks.
+
+    static NATIVE_ROWS: PyOnceLock<Py<PyType>> = PyOnceLock::new();
+    static NATIVE_ROW: PyOnceLock<Py<PyType>> = PyOnceLock::new();
+    static NATIVE_RING: PyOnceLock<Py<PyType>> = PyOnceLock::new();
+    static CIRCUIT_MOSFET: PyOnceLock<Py<PyType>> = PyOnceLock::new();
+    static PDK_SECOND_RING: PyOnceLock<Py<PyType>> = PyOnceLock::new();
+    static CELL_SHAPE: PyOnceLock<Py<PyType>> = PyOnceLock::new();
+    static DECLARATIONS: PyOnceLock<Py<PyTuple>> = PyOnceLock::new();
+
+    /// The rows' declarations' classes, rows/native.py's `Native` union's,
+    /// in its order, the transistors' first.
+    fn declarations(py: Python<'_>) -> PyResult<&Bound<'_, PyTuple>> {
+        DECLARATIONS
+            .get_or_try_init(py, || {
+                let native = py.import(intern!(py, "ledare.layout.rows.native"))?;
+                let classes = native
+                    .getattr(intern!(py, "Native"))?
+                    .getattr(intern!(py, "__args__"))?;
+                Ok::<_, PyErr>(classes.cast_into::<PyTuple>()?.unbind())
+            })
+            .map(|classes| classes.bind(py))
+    }
+
+    /// `mosfets`, exactly a dict of exact strs to the circuit's `Mosfet`s,
+    /// each decoded from its own bytes, in its order.
+    fn exact_mosfets(
+        mosfets: &Bound<'_, PyAny>,
+    ) -> PyResult<Vec<(String, circuit_rust_proto::ledare::Mosfet)>> {
+        let py = mosfets.py();
+        let Ok(given) = mosfets.cast::<PyDict>() else {
+            return Err(PyTypeError::new_err(format!(
+                "mosfets must be a dict of str to Mosfets, not {}",
+                type_name(mosfets)?
+            )));
+        };
+        if !mosfets.is_exact_instance_of::<PyDict>() {
+            return Err(PyTypeError::new_err(format!(
+                "mosfets must be a dict of str to Mosfets, not {}",
+                type_name(mosfets)?
+            )));
+        }
+        let class = CIRCUIT_MOSFET.import(py, "ledare.circuit.circuit_pb2", "Mosfet")?;
+        given
+            .iter()
+            .map(|(name, mosfet)| {
+                let name = exact_text(&name, "a name of mosfets")?;
+                let mosfet = circuit_message(&mosfet, class, "mosfets' values", "Mosfets")?;
+                Ok((name, mosfet))
+            })
+            .collect()
+    }
+
+    /// `stated`, which must be exactly a set, a frozenset, a dict (its
+    /// keys), a list or a tuple of exact strs, read whole, as membership in
+    /// any of them runs no caller's code: any other a TypeError that names
+    /// its type. Each name as often as it iterates, a list's or a tuple's
+    /// twice where it is there twice, as the Python's sorted loops met it.
+    fn stated_names(stated: &Bound<'_, PyAny>) -> PyResult<Vec<String>> {
+        let exact = stated.is_exact_instance_of::<pyo3::types::PySet>()
+            || stated.is_exact_instance_of::<pyo3::types::PyFrozenSet>()
+            || stated.is_exact_instance_of::<PyDict>()
+            || stated.is_exact_instance_of::<PyList>()
+            || stated.is_exact_instance_of::<PyTuple>();
+        if !exact {
+            return Err(PyTypeError::new_err(format!(
+                "stated must be a set, a frozenset, a dict, a list or a tuple of strs, not {}",
+                type_name(stated)?
+            )));
+        }
+        stated
+            .try_iter()?
+            .map(|name| exact_text(&name?, "a name of stated"))
+            .collect()
+    }
+
+    /// A list or a tuple of exact strs.
+    fn exact_texts(value: &Bound<'_, PyAny>, what: &str) -> PyResult<Vec<String>> {
+        listed(value, what)?
+            .iter()
+            .map(|name| exact_text(name, what))
+            .collect()
+    }
+
+    /// A list or a tuple of exactly `Rect`s.
+    fn exact_rects(value: &Bound<'_, PyAny>, what: &str) -> PyResult<Vec<Rect>> {
+        listed(value, what)?
+            .iter()
+            .map(|rect| match rect.cast::<PyRect>() {
+                Ok(rect) => Ok(rect.get().rect),
+                Err(_) => Err(PyTypeError::new_err(format!(
+                    "{what} must be Rects, not {}",
+                    type_name(rect)?
+                ))),
+            })
+            .collect()
+    }
+
+    /// The native rows, None or exactly a `NativeRows`, as the checks read
+    /// them: each row's declaration's name, active rectangle and, of a row
+    /// of transistors, its devices; each ring's name, net, tap rows, rows,
+    /// columns and the ring that it surrounds.
+    fn native_view(native: &Bound<'_, PyAny>) -> PyResult<Option<::latchup::Native>> {
+        let py = native.py();
+        if native.is_none() {
+            return Ok(None);
+        }
+        let rows_class = NATIVE_ROWS.import(py, "ledare.layout.rows.native", "NativeRows")?;
+        let row_class = NATIVE_ROW.import(py, "ledare.layout.rows.native", "NativeRow")?;
+        let ring_class = NATIVE_RING.import(py, "ledare.layout.rows.native", "NativeRing")?;
+        let native = exactly(native.clone(), rows_class, "native", "None or a NativeRows")?;
+        let declarations = declarations(py)?;
+        let transistors = declarations.get_item(0)?;
+        let rows = listed(&native.getattr(intern!(py, "rows"))?, "a NativeRows' rows")?
+            .into_iter()
+            .map(|row| {
+                let row = exactly(row, row_class, "a NativeRows' rows", "NativeRows' rows")?;
+                let declaration = row.getattr(intern!(py, "declaration"))?;
+                let kind = declaration.get_type();
+                if !declarations.iter().any(|class| kind.is(&class)) {
+                    return Err(PyTypeError::new_err(format!(
+                        "a NativeRow's declaration must be a row's declaration, not {}",
+                        type_name(&declaration)?
+                    )));
+                }
+                let devices = if kind.is(&transistors) {
+                    let mut devices = exact_texts(
+                        &declaration.getattr(intern!(py, "left"))?,
+                        "a Transistors' left",
+                    )?;
+                    let right = declaration.getattr(intern!(py, "right"))?;
+                    if !right.is_none() {
+                        devices.extend(exact_texts(&right, "a Transistors' right")?);
+                    }
+                    Some(devices)
+                } else {
+                    None
+                };
+                let active = row.getattr(intern!(py, "active"))?;
+                let Ok(active) = active.cast::<PyRect>() else {
+                    return Err(PyTypeError::new_err(format!(
+                        "a NativeRow's active must be a Rect, not {}",
+                        type_name(&active)?
+                    )));
+                };
+                Ok(::latchup::Row {
+                    name: exact_text(
+                        &declaration.getattr(intern!(py, "name"))?,
+                        "a declaration's name",
+                    )?,
+                    active: active.get().rect,
+                    devices,
+                })
+            })
+            .collect::<PyResult<Vec<_>>>()?;
+        let rings = listed(
+            &native.getattr(intern!(py, "rings"))?,
+            "a NativeRows' rings",
+        )?
+        .into_iter()
+        .map(|ring| {
+            let ring = exactly(ring, ring_class, "a NativeRows' rings", "NativeRings")?;
+            let text =
+                |field: &Bound<'_, PyString>, what: &str| exact_text(&ring.getattr(field)?, what);
+            Ok(::latchup::Ring {
+                name: text(intern!(py, "name"), "a NativeRing's name")?,
+                net: text(intern!(py, "net"), "a NativeRing's net")?,
+                taps: exact_texts(&ring.getattr(intern!(py, "taps"))?, "a NativeRing's taps")?,
+                rows: exact_texts(&ring.getattr(intern!(py, "rows"))?, "a NativeRing's rows")?,
+                columns: exact_rects(
+                    &ring.getattr(intern!(py, "columns"))?,
+                    "a NativeRing's columns",
+                )?,
+                around: text(intern!(py, "around"), "a NativeRing's around")?,
+            })
+        })
+        .collect::<PyResult<Vec<_>>>()?;
+        Ok(Some(::latchup::Native { rows, rings }))
+    }
+
+    /// The PDK's second ring's figures, exactly a `SecondRing`, decoded
+    /// from its own bytes.
+    fn second_ring_figures(
+        figures: &Bound<'_, PyAny>,
+    ) -> PyResult<pdk_rust_proto::ledare::SecondRing> {
+        let class = PDK_SECOND_RING.import(figures.py(), "ledare.pdk.pdk_pb2", "SecondRing")?;
+        circuit_message(figures, class, "figures", "a SecondRing")
+    }
+
+    /// The marker on `layer` over the runs of diffusion, among a cell's own
+    /// `shapes`, that hold the channels of the `stated` devices of
+    /// `mosfets` (`latchup::marks`): new `Shape`s, by their lower left
+    /// corners.
+    #[pyfunction]
+    fn latchup_marks<'py>(
+        shapes: &Bound<'py, PyAny>,
+        mosfets: &Bound<'py, PyAny>,
+        stated: &Bound<'py, PyAny>,
+        layer: &Bound<'py, PyAny>,
+    ) -> PyResult<Vec<Bound<'py, PyAny>>> {
+        let py = shapes.py();
+        let (read, _values) = exact_shape_values(shapes, "shapes")?;
+        let mosfets = exact_mosfets(mosfets)?;
+        let stated: std::collections::HashSet<String> = stated_names(stated)?.into_iter().collect();
+        let layer = exact_text(layer, "layer")?;
+        let class = CELL_SHAPE.import(py, "ledare.layout.cell", "Shape")?;
+        ::latchup::marks(&self::shapes(&read), &mosfets, &stated)
+            .into_iter()
+            .map(|rect| class.call1((layer.as_str(), Py::new(py, PyRect::value(py, rect)?)?)))
+            .collect()
+    }
+
+    /// Why the rows don't surround each `stated` device by a guard ring of
+    /// its region's taps (`latchup::unringed`).
+    #[pyfunction]
+    fn latchup_unringed(
+        native: &Bound<'_, PyAny>,
+        stated: &Bound<'_, PyAny>,
+    ) -> PyResult<Vec<String>> {
+        let native = native_view(native)?;
+        let stated = stated_names(stated)?;
+        Ok(::latchup::unringed(native.as_ref(), &stated))
+    }
+
+    /// What of the PDK's second ring `figures` the cell's own `shapes` fall
+    /// short of around each `stated` device (`latchup::second_rings`): a
+    /// ring's tap row that no row names, the Python's KeyError of its name.
+    #[pyfunction]
+    fn latchup_second_rings(
+        shapes: &Bound<'_, PyAny>,
+        native: &Bound<'_, PyAny>,
+        mosfets: &Bound<'_, PyAny>,
+        stated: &Bound<'_, PyAny>,
+        figures: &Bound<'_, PyAny>,
+    ) -> PyResult<Vec<String>> {
+        let (read, _values) = exact_shape_values(shapes, "shapes")?;
+        let native = native_view(native)?;
+        let mosfets = exact_mosfets(mosfets)?;
+        let stated = stated_names(stated)?;
+        let figures = second_ring_figures(figures)?;
+        ::latchup::second_rings(
+            &self::shapes(&read),
+            native.as_ref(),
+            &mosfets,
+            &stated,
+            &figures,
+        )
+        .map_err(|refusal| match refusal {
+            ::latchup::Refusal::NoRow(name) => PyKeyError::new_err(name),
+            ::latchup::Refusal::NoBound => PyValueError::new_err("no rectangles to bound"),
+            ::latchup::Refusal::Emptied(empty) => emptied(empty),
+            ::latchup::Refusal::Edge(value) => edge_past_64_bits(value),
+            ::latchup::Refusal::Area => PyOverflowError::new_err("an area past 128 bits"),
+        })
+    }
+
+    /// What of the near figures of `figures` the assembled cell's `shapes`
+    /// fall short of, around each run that `layer` marks
+    /// (`latchup::near_taps`).
+    #[pyfunction]
+    fn latchup_near_taps(
+        shapes: &Bound<'_, PyAny>,
+        layer: &Bound<'_, PyAny>,
+        figures: &Bound<'_, PyAny>,
+    ) -> PyResult<Vec<String>> {
+        let (read, _values) = exact_shape_values(shapes, "shapes")?;
+        let layer = exact_text(layer, "layer")?;
+        let figures = second_ring_figures(figures)?;
+        Ok(::latchup::near_taps(&self::shapes(&read), &layer, &figures))
+    }
+
     /// The fingers' recognition of a cell's channels, on its poly and
     /// diffusion of a net, its implants, and the MOSFETs and dummies that
     /// may be its fingers (`fingers::finger`).
