@@ -1151,26 +1151,30 @@ Each MR's hand-in bar, for its review's findings:
       figures within its MR's tolerance. Its report's program carries no Python
       SPICE parser, which 16c's still does, through check.py, mirror.py and
       ledare/layout's names.py and parasitics.py: a runfiles test of the actual
-      report binary forbids ledare/circuit/external_spice.py. In four MRs, each
+      report binary forbids ledare/circuit/external_spice.py. In five MRs, each
       in the crate `signoff_symmetry` (ledare/signoff/symmetry): the readings'
       cards, the names and the capacitances; the networks and their solving; the
-      comparisons and the calibration; the program and its callers. 16h-1, done:
-      the cards as external_spice.py's `Card` and `number` read them, names.py's
-      matching of the extracted devices with the schematic's, its flat walk a
-      loop, and parasitics.py's capacitances, exact, with no caller yet. The
-      walk refuses a hierarchy 300 levels deep, as the drawing program does,
-      where Python's recursion refused one of 495: a band of 301 to 494 levels
-      that Python walked, which no circuit nests; and it walks a module that
-      gave no devices once. 16h-2, done: the networks of the readings' R cards
-      and mirror.py's resistances and potentials, solved by 16a's crate's LU.
-      The MR's tolerance, under Decided 8: each figure within 1e-7 of the
-      largest figure of its kind in its call, or no farther from the exact
-      figure, by fractions, than mirror.py's, where the network is so
-      ill-conditioned that mirror.py's own error passes 1e-7 (every block's
-      within 1.1e-10). Each refusal is mirror.py's, but where a conductance
-      isn't finite, which the grammar never gives; a current that isn't finite
-      leaves NaN in its piece of the network, where SciPy left NaN or an
-      infinity by its factor's shape.
+      pairs' comparison (16h-3a); the groups' comparison and the calibration
+      (16h-3b); the program and its callers. 16h-1, done: the cards as
+      external_spice.py's `Card` and `number` read them, names.py's matching of
+      the extracted devices with the schematic's, its flat walk a loop, and
+      parasitics.py's capacitances, exact, with no caller yet. The walk refuses
+      a hierarchy 300 levels deep, as the drawing program does, where Python's
+      recursion refused one of 495: a band of 301 to 494 levels that Python
+      walked, which no circuit nests; and it walks a module that gave no devices
+      once. 16h-2, done: the networks of the readings' R cards and mirror.py's
+      resistances and potentials, solved by 16a's crate's LU. The MR's
+      tolerance, under Decided 8: each figure within 1e-7 of the largest figure
+      of its kind in its call, or no farther from the exact figure, by
+      fractions, than mirror.py's, where the network is so ill-conditioned that
+      mirror.py's own error passes 1e-7 (every block's within 1.1e-10). Each
+      refusal is mirror.py's, but where a conductance isn't finite, which the
+      grammar never gives; a current that isn't finite leaves NaN in its piece
+      of the network, where SciPy left NaN or an infinity by its factor's shape.
+      16h-3a, done: mirror.py's `compare`, its flat mirror walked on a stack of
+      its own and refused 300 levels deep as the names' walk is, every name,
+      count and order mirror.py's, the capacitances exact and the resistances
+      within 16h-2's tolerance, no verdict changed on any block's readings.
     - **16i. The judges.** Each check's verdict library (the `*_reading.py`,
       electromigration's report.py, pool_reading.py, catalogue.py,
       guidelines.py, report_files.py) a crate, then reading.py and
@@ -1262,6 +1266,13 @@ is an MR of its own, at the point that it names.
   signoff/redundant_cuts/redundant_cuts.py and its test. An edit of any reruns
   every block's layout, so the next MR that edits it names the crate in their
   place.
+- **The circuit library's mirror map on large flat circuits**
+  (`ledare/circuit/symmetry.rs`'s search): quadratic in the parts, as the
+  Python's is, but slower, 1.71 s against 0.34 s for 3,000 disjoint pairs
+  (!1299's review). The forced pairs' maps updated in place, and the sorted
+  search advanced past its resolved prefix; an MR of its own on main, as an edit
+  of the circuit crate reruns nearly every action, to ride with a train that
+  reruns everything.
 - **The rows' result message serialized at each placing again**
   (`Layout._place_again`, about 2.8 ms a draw on buck_stage, !1266): gone with
   step 8, as the program makes the message itself.

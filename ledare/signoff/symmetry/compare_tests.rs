@@ -1,0 +1,356 @@
+//! The pairs' comparison held to what mirror.py's `compare` gives of the
+//! same inputs.
+
+use circuit_rust_proto::ledare::{
+    Device, Intent, MirrorParasitics, MirroredPair, Mosfet, NetPair, Netlist as Circuit, Port,
+    SymmetryPair, device,
+};
+use symmetry_readings_rust_proto::ledare::symmetry_readings::{
+    Card as Message, Item, Netlist, item,
+};
+
+use super::*;
+use crate::cards::cards;
+
+fn mosfet(name: &str, d: &str, g: &str, s: &str) -> Device {
+    Device {
+        name: name.to_string(),
+        kind: Some(device::Kind::Mosfet(Box::new(Mosfet {
+            d: d.into(),
+            g: g.into(),
+            s: s.into(),
+            b: "vss".into(),
+            cell: "nfet".into(),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    }
+}
+
+fn intent(kind: intent::Kind) -> Intent {
+    Intent {
+        kind: Some(kind),
+        ..Default::default()
+    }
+}
+
+/// A differential pair, M1 and M2 each other's mirror image, its tail on
+/// the axis, its parasitics' symmetry asked for, but of `excluded`'s
+/// capacitance.
+fn pair(excluded: &[(&str, &str)]) -> Package {
+    let nets = ["inp", "inn", "outp", "outn", "tail", "vss"];
+    Package {
+        top: "top".into(),
+        modules: vec![Module {
+            name: "top".into(),
+            ports: nets
+                .iter()
+                .map(|n| Port {
+                    name: n.to_string(),
+                    ..Default::default()
+                })
+                .collect(),
+            body: Some(Body::Netlist(Box::new(Circuit {
+                nets: nets.iter().map(|n| n.to_string()).collect(),
+                devices: vec![
+                    mosfet("M1", "outp", "inp", "tail"),
+                    mosfet("M2", "outn", "inn", "tail"),
+                ],
+                intents: vec![
+                    intent(intent::Kind::Symmetry(Box::new(SymmetryPair {
+                        a: "M1".into(),
+                        b: "M2".into(),
+                        ..Default::default()
+                    }))),
+                    intent(intent::Kind::MirrorParasitics(Box::new(MirrorParasitics {
+                        capacitance: true,
+                        resistance: true,
+                        exclude_capacitances: excluded
+                            .iter()
+                            .map(|(a, b)| NetPair {
+                                a: a.to_string(),
+                                b: b.to_string(),
+                                ..Default::default()
+                            })
+                            .collect(),
+                        ..Default::default()
+                    }))),
+                ],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    }
+}
+
+fn netlist(lines: &[&str]) -> Netlist {
+    Netlist {
+        body: lines
+            .iter()
+            .map(|line| Item {
+                item: Some(item::Item::Card(Box::new(Message {
+                    words: line.split(' ').map(String::from).collect(),
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    }
+}
+
+/// The pair's extraction: outn's capacitance to the substrate 0.5 fF more
+/// than outp's, its wire 0.5 ohm longer, and M2's source further down the
+/// tail.
+fn extracted() -> Netlist {
+    netlist(&[
+        "XM1 outp.n1 inp tail.n1 vss nfet w=1",
+        "XM2 outn.n1 inn tail.n2 vss nfet w=1",
+        "C1 outp 0 2f",
+        "C2 outn 0 2.5f",
+        "C3 inp outp 1f",
+        "C4 inn outn 1f",
+        "R1 outp outp.n1 10",
+        "R2 outn outn.n1 10.5",
+        "R3 tail tail.n1 5",
+        "R4 tail tail.n2 9",
+    ])
+}
+
+#[test]
+fn the_pairs_parasitics_are_compared_as_mirror_py_compares_them() {
+    let read = extracted();
+    let found = compare(&cards(&read), &pair(&[]), &HashMap::new()).unwrap();
+    let between =
+        |net: &str, terminal: &str| format!("resistance on {net} between {terminal} and the pin");
+    assert_eq!(
+        found
+            .comparisons
+            .iter()
+            .map(|c| (&*c.quantity, &*c.mirror, c.unit))
+            .collect::<Vec<_>>(),
+        vec![
+            (
+                "capacitance between 0 and outn",
+                "capacitance between 0 and outp",
+                "fF"
+            ),
+            (
+                "capacitance between inn and outn",
+                "capacitance between inp and outp",
+                "fF"
+            ),
+            (&*between("inn", "M2.g"), &*between("inp", "M1.g"), "ohm"),
+            (&*between("outn", "M2.d"), &*between("outp", "M1.d"), "ohm"),
+        ]
+    );
+    assert_eq!(found.compared, 4);
+    // 2.5 against 2 fF, beyond 0.01 fF and 1 % of 2.5; 10.5 against 10
+    // ohms, within 1 ohm and 2 % of 10.5.
+    assert_eq!(found.mismatches.len(), 1);
+    assert_eq!(
+        &*found.mismatches[0].quantity,
+        "capacitance between 0 and outn"
+    );
+    assert_eq!(
+        (found.mismatches[0].value, found.mismatches[0].mirror_value),
+        (2.5, 2.0)
+    );
+    assert!((found.comparisons[3].value - 10.5).abs() < 1e-12);
+    assert!((found.comparisons[3].limit - (1.0 + 0.02 * 10.5)).abs() < 1e-12);
+    assert!(found.unmirrored.is_empty());
+    assert!(symmetric(&pair(&[])).unwrap());
+}
+
+#[test]
+fn an_excluded_capacitance_isn_t_compared() {
+    let read = extracted();
+    let found = compare(&cards(&read), &pair(&[("0", "outp")]), &HashMap::new()).unwrap();
+    assert_eq!(found.compared, 3);
+    assert!(found.mismatches.is_empty());
+}
+
+#[test]
+fn paths_that_number_differently_are_a_mismatch() {
+    // A second copy of M2, its drain further along outn's network.
+    let mut read = extracted();
+    for line in [
+        "XM2b outn.n2 inn tail.n3 vss nfet w=1",
+        "R5 outn.n1 outn.n2 3",
+        "R6 tail tail.n3 7",
+    ] {
+        read.body.push(netlist(&[line]).body[0].clone());
+    }
+    let found = compare(&cards(&read), &pair(&[]), &HashMap::new()).unwrap();
+    let paths = found
+        .mismatches
+        .iter()
+        .find(|m| {
+            m.quantity
+                .starts_with("resistance on outn between M2.d and the pin")
+        })
+        .unwrap();
+    assert_eq!(
+        (&*paths.quantity, &*paths.mirror, paths.unit),
+        (
+            "resistance on outn between M2.d and the pin (2 paths)",
+            "resistance on outp between M1.d and the pin (1 paths)",
+            "ohm"
+        )
+    );
+    // The largest of each side's.
+    assert!((paths.value - 13.5).abs() < 1e-9);
+    assert!((paths.mirror_value - 10.0).abs() < 1e-9);
+    // All six, in mirror.py's order, as the probe holds them.
+    let between = |net: &str, a: &str, b: &str, paths: usize| {
+        format!("resistance on {net} between {a} and {b} ({paths} paths)")
+    };
+    assert_eq!(
+        found
+            .mismatches
+            .iter()
+            .map(|m| (m.quantity.to_string(), m.mirror.to_string(), m.unit))
+            .collect::<Vec<_>>(),
+        vec![
+            (
+                "capacitance between 0 and outn".to_string(),
+                "capacitance between 0 and outp".to_string(),
+                "fF"
+            ),
+            (
+                between("inn", "M2.g", "M2.g", 1),
+                between("inp", "M1.g", "M1.g", 0),
+                "ohm"
+            ),
+            (
+                between("inn", "M2.g", "the pin", 2),
+                between("inp", "M1.g", "the pin", 1),
+                "ohm"
+            ),
+            (
+                between("outn", "M2.d", "M2.d", 1),
+                between("outp", "M1.d/s", "M1.d/s", 0),
+                "ohm"
+            ),
+            (
+                between("outn", "M2.d", "the pin", 2),
+                between("outp", "M1.d", "the pin", 1),
+                "ohm"
+            ),
+            (
+                between("tail", "M2.s", "M2.s", 1),
+                between("tail", "M1.d/s", "M1.d/s", 0),
+                "ohm"
+            ),
+        ]
+    );
+}
+
+#[test]
+fn a_comparison_at_its_limit_is_decided_by_the_solver_s_rounding() {
+    // The review's fixture: mirrored paths of 3.9000000000000004 and 5 ohms,
+    // whose limit is 1.1. The Python's SuperLU gave 3.9000000000000004 and
+    // 5.0, 1.0999999999999996 apart, no mismatch, and so does the crate's
+    // LU, as SuperLU pivots; its Cholesky factor gave 3.9 and
+    // 5.000000000000001, 1.100000000000001 apart, a mismatch. Under
+    // Decided 8 no solver is held to SciPy's last bits, so a comparison
+    // within the tolerance of its limit may go either way; what guards a
+    // verdict is the gate's least margin on every block, which the MR
+    // states, not this fixture, which documents the boundary.
+    let mut read = extracted();
+    read.body[3] = netlist(&["C2 outn 0 2f"]).body[0].clone();
+    read.body[6] = netlist(&["R1 outp outp.n1 3.9000000000000004"]).body[0].clone();
+    read.body[7] = netlist(&["R2 outn outn.n1 5.0"]).body[0].clone();
+    let found = compare(&cards(&read), &pair(&[]), &HashMap::new()).unwrap();
+    let path = found
+        .comparisons
+        .iter()
+        .find(|c| c.quantity.starts_with("resistance on outn"))
+        .unwrap();
+    assert!((path.limit - 1.1).abs() < 1e-12);
+    assert!(((path.value - path.mirror_value).abs() - 1.1).abs() < 1e-12);
+    assert!(found.mismatches.is_empty());
+}
+
+#[test]
+fn a_circuit_that_mirror_py_refuses_is_refused_alike() {
+    let mut topless = pair(&[]);
+    topless.top = "other".into();
+    assert_eq!(
+        compare(&cards(&extracted()), &topless, &HashMap::new()).unwrap_err(),
+        Raised::new("KeyError", "'other'")
+    );
+    let mut itself = pair(&[]);
+    if let Some(Body::Netlist(netlist)) = &mut itself.modules[0].body {
+        netlist.intents[0] = intent(intent::Kind::Symmetry(Box::new(SymmetryPair {
+            a: "M1".into(),
+            b: "M1".into(),
+            ..Default::default()
+        })));
+    }
+    assert_eq!(
+        compare(&cards(&extracted()), &itself, &HashMap::new()).unwrap_err(),
+        Raised::new(
+            "ledare.circuit.symmetry.SymmetryError",
+            "top: M1 is paired with itself"
+        )
+    );
+}
+
+/// A chain of `levels` modules, `m0` the top, each instantiating the next.
+fn chain(levels: usize) -> Package {
+    Package {
+        top: "m0".into(),
+        modules: (0..levels)
+            .map(|k| Module {
+                name: format!("m{k}"),
+                body: Some(Body::Netlist(Box::new(Circuit {
+                    nets: vec!["n".into()],
+                    instances: if k + 1 < levels {
+                        vec![circuit_rust_proto::ledare::Instance {
+                            name: "0".into(),
+                            module: format!("m{}", k + 1),
+                            ..Default::default()
+                        }]
+                    } else {
+                        Vec::new()
+                    },
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn the_mirror_s_walk_is_refused_levels_deep_as_the_names_walk_is() {
+    let found = flat_mirror(&chain(LEVELS), true).unwrap();
+    let deepest = format!("{}n", "X0.".repeat(LEVELS - 1));
+    assert_eq!(found.net(&deepest), deepest);
+    assert!(found.nets.contains_key(&deepest));
+    assert_eq!(
+        flat_mirror(&chain(LEVELS + 1), true).unwrap_err(),
+        Raised::new("RecursionError", "maximum recursion depth exceeded")
+    );
+}
+
+#[test]
+fn a_missing_part_s_key_error_is_python_s() {
+    // A mirrored pair that names an absent device: Python's KeyError, the
+    // key's repr, not the library's "part 'Missing'".
+    let mut missing = pair(&[]);
+    if let Some(Body::Netlist(netlist)) = &mut missing.modules[0].body {
+        netlist.intents[0] = intent(intent::Kind::Mirrored(Box::new(MirroredPair {
+            a: "M1".into(),
+            b: "Missing".into(),
+            ..Default::default()
+        })));
+    }
+    assert_eq!(
+        compare(&cards(&extracted()), &missing, &HashMap::new()).unwrap_err(),
+        Raised::new("KeyError", "'Missing'")
+    );
+}
