@@ -2522,7 +2522,9 @@ py_test(
 )
 
 # Its pair's rows are stick diagrams of rows alone, placed as the drawing
-# step places them.
+# step places them. One case simulates the pair's extracted netlist on
+# gf180mcuD, an operating point, to join its capture's listing to the
+# schematic's devices.
 py_test(
     name = "places_test",
     size = "small",
@@ -2548,10 +2550,14 @@ py_test(
         "//ledare/layout/stick/cases:cases_py_pb2",
         "//ledare/layout/stick/cases:fixture_goldens",
         "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:sky130A_descriptor",
         "//ledare/schematic",
+        "//ledare/schematic:parts",
         "//ledare/sim:gradient",
+        "//ledare/sim:kernel_lib",
+        "//ledare/sim:simulator",
     ],
 )
 

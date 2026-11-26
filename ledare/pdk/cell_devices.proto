@@ -1,0 +1,32 @@
+// The devices that ngspice builds of each subcircuit cell of a PDK's
+// classes, a fact that only the simulator's deck writer reads
+// (ledare/sim/simulator.py, `cell_devices`): every deck's capture of the
+// operating point names their noise by them (docs/simulations.md, "What
+// every simulation keeps of its operating point"). It is a file of its own
+// per PDK, `<pdk>_cell_devices.txtpb`, apart from the descriptor, which
+// layout, DRC, LVS and extraction read, so that an edit of it reruns none
+// of them (decisions/pdks_and_tools.md, "The devices that ngspice builds of
+// each subcircuit cell are a file of their own per PDK, ...").
+// ledare/pdk/cell_devices_test.py holds each to what ngspice builds.
+
+syntax = "proto3";
+
+package ledare;
+
+message CellDevices {
+  // One of each cell of the descriptor's classes that is a subcircuit, a
+  // capacitor class's `extracted_cell` too, and of no other. A cell that is
+  // a model, as GF180MCU's diodes, is its own device, and has none.
+  repeated SubcircuitDevices cells = 1;
+}
+
+// The devices that ngspice builds of subcircuit `cell`, by their names in
+// it as ngspice gives them, in lower case: each element's own, but that of a
+// resistor whose value reads a voltage, which ngspice makes a behavioural
+// source, with a "b" before it (SKY130's poly resistor's `rend`, "brend"). A
+// device's name in the flattened circuit is its first letter, the path of
+// instances to it and the name, "m.xdut.xm1.m0" for "m0" of `XM1` in `XDUT`.
+message SubcircuitDevices {
+  string cell = 1;
+  repeated string devices = 2;
+}

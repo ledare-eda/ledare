@@ -34,6 +34,7 @@ from ledare.schematic.schematic import (
 from ledare.sim import kernel, readback, session_pb2
 from ledare.sim.gradient import Gradient, Place, Places
 from ledare.sim.simulator import (
+    _LISTED,
     Ac,
     Dc,
     IntegrationMethod,
@@ -60,6 +61,39 @@ from ledare.sim.tolerances import (
 
 _R = 1e3
 _C = 1e-6
+
+
+def _capture(
+    directory: str,
+    seed: int,
+    options: tuple[str, ...] = ("option reltol=1e-6",),
+    restore: tuple[str, ...] = (),
+) -> list[str]:
+    """The lines of a seed's capture of its operating point in a deck of a
+    testbench without instances, whose `save` lines it leaves alone, at the
+    options of the analysis before it, which `restore` puts back."""
+    return [
+        "destroy all",
+        "set ledare_status = $sim_status",
+        f"set ledare_point = {directory}/{seed}_op.raw",
+        f"set ledare_listed = {directory}/{seed}_devices.show",
+        *options,
+        "op >& ledare_capture.log",
+        *restore,
+        "if $sim_status = 0",
+        "write $ledare_point all",
+        "set show_exact",
+        f"show {_LISTED} > $ledare_listed",
+        "unset show_exact",
+        "else",
+        "let no_operating_point = 1",
+        "setscale no_operating_point",
+        "write $ledare_point no_operating_point",
+        "echo no operating point > $ledare_listed",
+        "end",
+        "set sim_status = $ledare_status",
+        "unset ledare_status ledare_point ledare_listed",
+    ]
 
 
 def _rc_bench() -> Block:
@@ -229,6 +263,7 @@ class SourceUpdateTest(unittest.TestCase):
                 "option reltol=1e-6",
                 "op",
                 "write /out/0_0.raw all",
+                *_capture("/out", 0),
                 ".endc",
                 ".end",
             ],
@@ -372,7 +407,19 @@ class SharedLinesTest(unittest.TestCase):
                 own.splitlines()[:2],
                 ["alter Ibias dc = 0.001", "alter Vdrive dc = 1.0"],
             )
-            self.assertTrue(own.endswith(f"write @LEDARE_OUTPUT@/{seed}_1.raw all\n"))
+            # Its capture of its operating point is its own too.
+            self.assertTrue(
+                own.endswith(
+                    "".join(
+                        f"{line}\n"
+                        for line in [
+                            f"write @LEDARE_OUTPUT@/{seed}_1.raw all",
+                            # At the AC analysis's tolerance.
+                            *_capture("@LEDARE_OUTPUT@", seed, ("option reltol=1e-3",)),
+                        ]
+                    )
+                )
+            )
         self.assertTrue(between.startswith("setseed 2\nmc_source\nsave "))
         self.assertEqual(end, ".endc\n.end\n")
         # Set so, the values are those of the schematic's sources.
@@ -502,17 +549,29 @@ class NoiseTest(unittest.TestCase):
             "save v(in) v(out) i(VVIN) "
             "onoise_spectrum inoise_spectrum onoise_total inoise_total",
         )
+        # And each device's contribution to the totals, of R1 alone.
+        self.assertEqual(control[2], "save onoise_total_rr1")
         self.assertEqual(
-            control[2:],
+            control[3:],
             [
                 "destroy all",
                 "option reltol=1e-3",
                 "unset sqrnoise",
                 "option sparse",
-                "noise v(out) VVIN dec 10 1.0 1000000.0",
+                "noise v(out) VVIN dec 10 1.0 1000000.0 1",
                 "option klu",
                 "setplot previous",
                 "write /out/0_0.raw all",
+                "setplot next",
+                "write /out/0_0_noise.raw all",
+                # As the noise analysis's own operating point: on SPARSE,
+                # at its tolerance.
+                *_capture(
+                    "/out",
+                    0,
+                    ("option sparse", "option reltol=1e-3"),
+                    ("option klu",),
+                ),
                 ".endc",
                 ".end",
             ],
@@ -724,8 +783,9 @@ class NoiseTest(unittest.TestCase):
                 bench, [Noise("out", "VIN", 1.0, 1e8, 5)], Path("/out")
             )
             self.assertEqual(deck.count("onoise_spectrum"), 2)
-            self.assertEqual(deck.count("option sparse\n"), 2)
-            self.assertEqual(deck.count("option klu\n"), 2)
+            # Each seed's noise analysis and its capture after it.
+            self.assertEqual(deck.count("option sparse\n"), 4)
+            self.assertEqual(deck.count("option klu\n"), 4)
         self.assertFalse(np.array_equal(spectra[0], spectra[1]))
 
     def test_pdk_resistor_without_thermal_noise_is_refused(self) -> None:
@@ -1076,7 +1136,8 @@ class GradientTest(unittest.TestCase):
         """Under a gradient, an `Op` and a `Dc` converge at reltol=1e-9 and
         vntol=1e-12, a gradient's figure being a difference far below the
         microvolt to which the default vntol converges, and each then
-        restores the default vntol, which ngspice keeps across analyses; no
+        restores the default vntol, which ngspice keeps across analyses, as
+        does the capture of the operating point after an `Op` or a `Dc`; no
         other analysis changes, nor a deck without a gradient."""
         simulator = _Simulator(pdk_lib.load("sky130A"), gradient=self._GRADIENT)
         bench = self._inverters(1e5)
@@ -1092,7 +1153,13 @@ class GradientTest(unittest.TestCase):
         self.assertIn(f"destroy all\n{ac.command()}\nwrite ", deck)
         self.assertIn(f"destroy all\n{tran.command()}\nwrite ", deck)
         self.assertNotIn(STATIC_RELTOL_OPTION, deck)
+        # The `Op`'s and the `Dc`'s: the capture after the transient is at
+        # its tolerance.
         self.assertEqual(deck.count("vntol"), 4)
+        # After an `Op`, the capture converges as it did.
+        after = simulator.deck(bench, [op], Path("/out"))
+        self.assertEqual(after.count("vntol"), 4)
+        self.assertIn(f"{tight}op >& ledare_capture.log\n{restored}if ", after)
         # Without an `Op` or a `Dc`, a deck sets no vntol.
         for analyses in ([ac], [tran]):
             with self.subTest(analyses=analyses):
@@ -1570,14 +1637,26 @@ class PdkCircuitTest(unittest.TestCase):
         )
         self.assertEqual((shared.mosfets, shared.fingers), (2, 0))
         own = shared.request.deck[shared.shared :]
-        self.assertIn(
-            "write @LEDARE_OUTPUT@/0_0.raw all\ndestroy all\nset show_exact\n"
-            "show m : w l sa sb nf delvto mulu0 > @LEDARE_OUTPUT@/stress_0.show\n",
-            own,
+        # After the capture of the operating point, which alters nothing.
+        self.assertLess(
+            own.index("write @LEDARE_OUTPUT@/0_0.raw all\n"),
+            own.index("op >& ledare_capture.log\n"),
+        )
+        self.assertLess(
+            own.index("unset ledare_status ledare_point ledare_listed\n"),
+            own.index(
+                "destroy all\nset show_exact\nshow m : w l sa sb nf delvto mulu0 > "
+                "@LEDARE_OUTPUT@/stress_0.show\n"
+            ),
         )
         self.assertEqual(
             [(o.name, o.text) for o in shared.request.outputs],
-            [("0_0.raw", False), ("stress_0.show", True)],
+            [
+                ("0_0.raw", False),
+                ("0_op.raw", False),
+                ("0_devices.show", True),
+                ("stress_0.show", True),
+            ],
         )
         deck = sample.request.deck
         self.assertIn(".param ledare_sign=1\n.param ledare_mm_0=0\n", deck)
@@ -1598,6 +1677,10 @@ class PdkCircuitTest(unittest.TestCase):
             [
                 "1_0.raw",
                 "2_0.raw",
+                "1_op.raw",
+                "1_devices.show",
+                "2_op.raw",
+                "2_devices.show",
                 "stress_1.show",
                 "stress_1n.show",
                 "stress_2.show",

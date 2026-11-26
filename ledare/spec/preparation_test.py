@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import struct
 import tempfile
 import unittest
@@ -62,9 +63,13 @@ def _result(request: Path) -> bytes:
 
 
 def _analyses(request: session_pb2.SessionRequest) -> int:
-    """How many of `request`'s outputs are its analyses' plots, beside its
-    read-backs of ngspice's instances."""
-    return sum(not output.text for output in request.outputs)
+    """How many of `request`'s outputs are its analyses' plots,
+    `[m<k>_]<seed>_<index>.raw`, beside its captures of its operating point
+    and its read-backs of ngspice's instances."""
+    return sum(
+        re.fullmatch(r"(m\d+_)?\d+_\d+\.raw", output.name) is not None
+        for output in request.outputs
+    )
 
 
 def _numbered(request: session_pb2.SessionRequest) -> session_pb2.SessionResult:

@@ -1,0 +1,31 @@
+# proto-file: ledare/pdk/cell_devices.proto
+# proto-message: ledare.CellDevices
+
+# The devices that ngspice builds of each subcircuit cell of gf180mcuD's
+# classes, which every deck's capture of the operating point names their
+# noise by (cell_devices.proto): each MOSFET's BSIM4 instance; each poly
+# resistor's heads, its voltage-dependent body, which ngspice makes a
+# behavioural source, and its capacitance to the substrate; each MIM
+# capacitor's plate and its leakage. The diodes are models, each its own
+# device. Held to what ngspice builds by cell_devices_test.py.
+
+cells { cell: "nfet_03v3" devices: "m0" }
+cells { cell: "pfet_03v3" devices: "m0" }
+cells { cell: "nfet_06v0" devices: "m0" }
+cells { cell: "pfet_06v0" devices: "m0" }
+cells {
+  cell: "ppolyf_u_1k"
+  devices: [ "rt1", "c1", "brb", "rt2", "c2" ]
+}
+cells {
+  cell: "ppolyf_u"
+  devices: [ "rt1", "c1", "brb", "rt2", "c2" ]
+}
+cells {
+  cell: "cap_mim_2f0fF"
+  devices: [ "c_cap", "r_leak" ]
+}
+cells {
+  cell: "cap_mim_2f0_m4m5_noshield"
+  devices: [ "c_cap", "r_leak" ]
+}

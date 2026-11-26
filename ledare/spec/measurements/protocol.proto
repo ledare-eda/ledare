@@ -170,6 +170,11 @@ message Annotated {
   // Of an extracted block, the scale of Ledare's estimate of each finger's
   // stress (`Block.stress_scale`); unset where it has none.
   optional double stress_scale = 4;
+  // Of an extracted block, its source schematic's circuit
+  // (`Block.schematic`), whose nets every deck's capture of the operating
+  // point keeps by the nodes that the extraction names them by
+  // (ledare/sim/simulator.py); unset where it has none.
+  ledare.Package schematic = 5;
 }
 
 message Places {

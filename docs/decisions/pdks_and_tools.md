@@ -356,6 +356,29 @@ every comment, without a word); a block's built parameters compiled too (every
 reader of a block's parameters, the merge, the sweeps and the tools that print
 them, reads them as text, and writing a block's file again spares as much).
 
+**The devices that ngspice builds of each subcircuit cell are a file of their
+own per PDK, `<pdk>_cell_devices.txtpb`, of a message of their own
+(cell_devices.proto, which pdk.proto doesn't import), which only the simulator's
+deck writer loads, so that an edit of it, or of its message, reruns no layout,
+DRC, LVS or extraction.** Every deck's capture of the operating point names each
+device's noise by them (netlists_and_simulation.md, "Every simulation keeps an
+operating point ..."), as ngspice saves by exact name and builds each
+subcircuit's devices under names of the models' own (SKY130's
+`msky130_fd_pr__nfet_01v8`, GF180MCU's `m0`, a voltage-dependent resistor as a
+behavioural source, "brend"); `binary_proto` compiles each, and
+ledare/pdk/cell_devices_test.py holds each to what ngspice builds of every
+subcircuit cell of the PDK's classes, an `extracted_cell` too, one entry of each
+and of no other. The descriptor, and the code that pdk.proto generates, are
+inputs of the drawing, the fill, the extraction and LVS, and of every program
+that links pdk.proto: as a field of the descriptor's `Simulation`, the fact
+reran the OTA's layout, fill, extraction and LVS on both PDKs and 83 Rust
+compiles, where in a file of its own only the planning and the simulations rerun
+(the merge request that made the change listed both builds' actions).
+*Rejected:* a field of the descriptor (above); the names read from the models by
+the planner (planning has the descriptor alone, no copy of the models); names
+guessed from the cell's (GF's MOSFETs' `m0` is no guess, and a resistor's
+elements are the PDK's choice).
+
 **A PDK's figures are quantities, each in the unit that its file states and of
 the dimension that its field states, which the compile of its descriptor, its
 sign-off file and its estimates checks; its layout rules stay whole nanometers,

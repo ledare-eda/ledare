@@ -1,0 +1,31 @@
+# proto-file: ledare/pdk/cell_devices.proto
+# proto-message: ledare.CellDevices
+
+# The devices that ngspice builds of each subcircuit cell of sky130A's
+# classes, which every deck's capture of the operating point names their
+# noise by (cell_devices.proto): each MOSFET's BSIM4 instance; the poly
+# resistor's two voltage-dependent resistors, which ngspice makes
+# behavioural sources, and its capacitance to the body; the MIM capacitor's
+# plate and its series resistors; each diode's junction. Held to what
+# ngspice builds by cell_devices_test.py.
+
+cells { cell: "sky130_fd_pr__nfet_01v8" devices: "msky130_fd_pr__nfet_01v8" }
+cells { cell: "sky130_fd_pr__pfet_01v8" devices: "msky130_fd_pr__pfet_01v8" }
+cells {
+  cell: "sky130_fd_pr__nfet_g5v0d10v5"
+  devices: "msky130_fd_pr__nfet_g5v0d10v5"
+}
+cells {
+  cell: "sky130_fd_pr__pfet_g5v0d10v5"
+  devices: "msky130_fd_pr__pfet_g5v0d10v5"
+}
+cells {
+  cell: "sky130_fd_pr__res_high_po_0p35"
+  devices: [ "brend", "brhrpoly_0p35", "c1", "c2" ]
+}
+cells {
+  cell: "sky130_fd_pr__cap_mim_m3_1"
+  devices: [ "c1", "rs1", "rs2" ]
+}
+cells { cell: "sky130_fd_pr__diode_pw2nd_05v5" devices: "d0" }
+cells { cell: "sky130_fd_pr__diode_pd2nw_05v5" devices: "d0" }
