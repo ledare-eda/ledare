@@ -1,0 +1,892 @@
+load("//ledare/layout/routing/lowering:directories.bzl", "lowering_directory")
+load("//ledare/layout/routing/lowering:rust.bzl", "rust_library", "rust_test")
+load("//ledare/layout/routing/lowering/testing:request_testing.bzl", "REQUEST_TESTING_DATA", "REQUEST_TESTING_DEPS", "REQUEST_TESTING_ENV")
+load("//third_party/ortools:native.bzl", "NATIVE", "native_clippy", "native_test")
+
+# The lowering's passes, fifth of its directories (directories.bzl;
+# proposals/layout_in_rust.md, step 9): the graph's order, its rows and
+# footprints, the open orders, keeping off, the least gaps, the rows'
+# places, the sides, the via rows, the proofs, the reading, the widths and
+# the array rule, which the program assembles.
+package(default_visibility = [":users"])
+
+# A technique, the widths (decisions/routing.md, "A width is a
+# statement on nets, `width(nets, nm)`, ..."): the segments that widths
+# size, their refusals, a width's name and a via's arrays, by the landings'
+# tracks (graph_rows' `Track`), on graph.proto's messages, the crate
+# `widths`.
+rust_library(
+    name = "widths_rust",
+    srcs = [
+        "widths.rs",
+        "widths_tests.rs",
+        "//ledare/layout/routing/lowering/testing:graph_testing.rs",
+    ],
+    crate_name = "widths",
+    crate_root = "widths.rs",
+    target_compatible_with = NATIVE,
+    deps = [
+        ":graph_rows_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:geometry_rust",
+        "//ledare/layout:python_format_rust",
+        "//ledare/layout:statements_rust",
+        "//ledare/layout:tech_rust",
+        "//ledare/layout/devices:devices_rust",
+        "//ledare/layout/routing:graph_rust_proto",
+        "//ledare/layout/routing:straight_runs_rust",
+        "//ledare/layout/routing/lowering/values:exact_rust",
+        "//ledare/layout/routing/lowering/values:lowered_rows_rust",
+        "//ledare/layout/routing/lowering/values:placing_rust",
+        "//ledare/layout/routing/lowering/values:shapes_rust",
+    ],
+)
+
+# The segments that widths size, their refusals, the width that names a
+# net, and a via's arrays, built in OR-Tools' configuration alone, as the
+# crate reads graph_rows', which links the solver, which `widths_rust_test`
+# runs there.
+rust_test(
+    name = "widths_rust_unit_test",
+    size = "small",
+    crate = ":widths_rust",
+    data = [
+        "//ledare/pdk:gf180mcuD_descriptor_binpb",
+        "//ledare/pdk:sky130A_descriptor_binpb",
+    ],
+    env = {
+        "GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
+        "SKY130A": "$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
+    },
+    tags = ["manual"],
+    target_compatible_with = NATIVE,
+    deps = [
+        "//ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+native_test(
+    name = "widths_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    test = ":widths_rust_unit_test",
+)
+
+native_clippy(
+    name = "widths_rust_unit_test_clippy",
+    testonly = True,
+    crate = ":widths_rust_unit_test",
+)
+
+# What the routing IR states, as rows of the solve: the straight runs and
+# their least lengths, the landings' tracks and the vias whose pads are one
+# conductor, which the reading reads; the accesses' bounds, the
+# correspondences, the orders' differences, the anchors, the landings that
+# the rules keep from their tracks' cuts, the cell's edges and the reaching
+# ends' pulls, which the assembly states, the crate `graph_rows`. What links
+# it builds in OR-Tools' configuration, as its relations are the crate
+# `constraints`'.
+rust_library(
+    name = "graph_rows_rust",
+    srcs = [
+        "graph_rows.rs",
+        "graph_rows_relations_tests.rs",
+        "graph_rows_tests.rs",
+        "//ledare/layout/routing/lowering/testing:request_testing.rs",
+    ],
+    crate_name = "graph_rows",
+    crate_root = "graph_rows.rs",
+    target_compatible_with = NATIVE,
+    deps = [
+        ":proofs_rust",
+        "//ledare/layout:geometry_rust",
+        "//ledare/layout:margins_rust",
+        "//ledare/layout:python_format_rust",
+        "//ledare/layout:spacing_rust",
+        "//ledare/layout:tech_rust",
+        "//ledare/layout/routing:graph_rust_proto",
+        "//ledare/layout/routing:straight_runs_rust",
+        "//ledare/layout/routing/lowering/rules:spacings_rust",
+        "//ledare/layout/routing/lowering/solve:constraints_rust",
+        "//ledare/layout/routing/lowering/solve:metric_rust",
+        "//ledare/layout/routing/lowering/values:exact_rust",
+        "//ledare/layout/routing/lowering/values:lowered_rows_rust",
+        "//ledare/layout/routing/lowering/values:placing_rust",
+        "//ledare/layout/routing/lowering/values:request_rust",
+        "//ledare/layout/routing/lowering/values:results_rust",
+        "//ledare/layout/routing/lowering/values:routing_ir_rust",
+        "//ledare/layout/routing/lowering/values:shapes_rust",
+        "@crates//:buffa",
+    ],
+)
+
+# The runs as chained, a cycle refused, the tracks either way round and the
+# joined vias; the accesses' bounds, the correspondences, the orders'
+# differences, the anchors, the unstacked landings, the cell's edges, the
+# runs' least lengths and the reaching ends' pulls, built in OR-Tools'
+# configuration alone, which `graph_rows_rust_test` runs there.
+rust_test(
+    name = "graph_rows_rust_unit_test",
+    size = "small",
+    crate = ":graph_rows_rust",
+    data = REQUEST_TESTING_DATA,
+    env = REQUEST_TESTING_ENV,
+    tags = ["manual"],
+    target_compatible_with = NATIVE,
+    deps = REQUEST_TESTING_DEPS + ["//ledare/layout:python_format_rust"],
+)
+
+native_test(
+    name = "graph_rows_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    test = ":graph_rows_rust_unit_test",
+)
+
+native_clippy(
+    name = "graph_rows_rust_unit_test_clippy",
+    testonly = True,
+    crate = ":graph_rows_rust_unit_test",
+)
+
+# The lowering's proofs (decisions/routing.md, "The separation
+# proof holds whatever the solve prefers: ..."): the graph's checks against
+# its request (`checked`), which the reading reads; whether the relations
+# prove two shapes apart (`proven`, `separated`), which the accesses'
+# bounds read; what a rail holds and what the proof takes as one conductor
+# (`held`, `holding`, `one_conductor`); the pairs of shapes that it holds
+# apart (`facing`), which the open orders read; and what the separation
+# proof of a drawing lacks (`lacks`), the crate `proofs`. What links it
+# builds in OR-Tools' configuration, as its relations are the crate
+# `constraints`'.
+rust_library(
+    name = "proofs_rust",
+    srcs = [
+        "proofs.rs",
+        "proofs_tests.rs",
+        "//ledare/layout/routing/lowering/testing:request_testing.rs",
+    ],
+    crate_name = "proofs",
+    crate_root = "proofs.rs",
+    target_compatible_with = NATIVE,
+    deps = [
+        ":graph_order_rust",
+        "//ledare/layout:cornered_rust",
+        "//ledare/layout:cut_connections_rust",
+        "//ledare/layout:geometry_rust",
+        "//ledare/layout:python_format_rust",
+        "//ledare/layout:spacing_rust",
+        "//ledare/layout:statements_rust",
+        "//ledare/layout:tech_rust",
+        "//ledare/layout/routing:graph_rust_proto",
+        "//ledare/layout/routing/lowering/rules:spacings_rust",
+        "//ledare/layout/routing/lowering/solve:constraints_rust",
+        "//ledare/layout/routing/lowering/solve:metric_rust",
+        "//ledare/layout/routing/lowering/values:exact_rust",
+        "//ledare/layout/routing/lowering/values:failures_rust",
+        "//ledare/layout/routing/lowering/values:lowered_rows_rust",
+        "//ledare/layout/routing/lowering/values:placing_rust",
+        "//ledare/layout/routing/lowering/values:request_rust",
+        "//ledare/layout/routing/lowering/values:results_rust",
+        "//ledare/layout/routing/lowering/values:routing_ir_rust",
+        "//ledare/layout/routing/lowering/values:shapes_rust",
+    ],
+)
+
+# The graph's checks against its request on the hand-written request's
+# edits, a rail past 64 bits among them; and the proofs of two shapes apart
+# by the differences and by the metric, built in OR-Tools' configuration
+# alone, which `proofs_rust_test` runs there.
+rust_test(
+    name = "proofs_rust_unit_test",
+    size = "small",
+    crate = ":proofs_rust",
+    data = REQUEST_TESTING_DATA,
+    env = REQUEST_TESTING_ENV,
+    tags = ["manual"],
+    target_compatible_with = NATIVE,
+    deps = REQUEST_TESTING_DEPS + ["//ledare/layout/routing/lowering/solve:cpsat_rust"],
+)
+
+native_test(
+    name = "proofs_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    test = ":proofs_rust_unit_test",
+)
+
+native_clippy(
+    name = "proofs_rust_unit_test_clippy",
+    testonly = True,
+    crate = ":proofs_rust_unit_test",
+)
+
+# The native rows' places: what moves with each row and frame and the rows
+# whose offsets the solve decides, which the reading reads; the rows'
+# relations in the discovery problem and in the solve, a stack's and
+# frames' side by side; and what moves with the rows placed again
+# (`moved_again`), the crate `row_places`. What links it builds in
+# OR-Tools' configuration, as its relations are the crate `constraints`'.
+rust_library(
+    name = "row_places_rust",
+    srcs = [
+        "row_places.rs",
+        "row_places_tests.rs",
+        "//ledare/layout/routing/lowering/testing:request_testing.rs",
+    ],
+    crate_name = "row_places",
+    crate_root = "row_places.rs",
+    target_compatible_with = NATIVE,
+    deps = [
+        ":least_gaps_rust",
+        "//ledare/layout:geometry_rust",
+        "//ledare/layout:python_format_rust",
+        "//ledare/layout:spacing_rust",
+        "//ledare/layout:tech_rust",
+        "//ledare/layout/routing:graph_rust_proto",
+        "//ledare/layout/routing/lowering/solve:constraints_rust",
+        "//ledare/layout/routing/lowering/solve:metric_rust",
+        "//ledare/layout/routing/lowering/values:exact_rust",
+        "//ledare/layout/routing/lowering/values:lowered_rows_rust",
+        "//ledare/layout/routing/lowering/values:placing_rust",
+        "//ledare/layout/routing/lowering/values:results_rust",
+        "//ledare/layout/routing/lowering/values:shapes_rust",
+        "//ledare/layout/rows:placed_rust",
+    ],
+)
+
+# What moves with the hand-written rows, in frames and in one, and the
+# first frame of no row refused; and the rows' relations in the discovery
+# problem and in the solve. Built in OR-Tools' configuration alone, which
+# `row_places_rust_test` runs there.
+rust_test(
+    name = "row_places_rust_unit_test",
+    size = "small",
+    crate = ":row_places_rust",
+    data = REQUEST_TESTING_DATA,
+    env = REQUEST_TESTING_ENV,
+    tags = ["manual"],
+    target_compatible_with = NATIVE,
+    deps = REQUEST_TESTING_DEPS + [
+        "//ledare/layout:python_format_rust",
+        "//ledare/layout/routing/lowering/values:request_rust",
+    ],
+)
+
+native_test(
+    name = "row_places_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    test = ":row_places_rust_unit_test",
+)
+
+native_clippy(
+    name = "row_places_rust_unit_test_clippy",
+    testonly = True,
+    crate = ":row_places_rust_unit_test",
+)
+
+# The orders that a layout leaves open (decisions/routing.md, "Every
+# layout completes its orders in the lowering's solve, ..."): the
+# orders that the layout states, the candidates, the completion's options
+# and their rows and terms in the solve, the crate `open_orders`. What links
+# it builds in OR-Tools' configuration, as its relations are the crate
+# `constraints`'.
+rust_library(
+    name = "open_orders_rust",
+    srcs = [
+        "open_orders.rs",
+        "open_orders_tests.rs",
+        "//ledare/layout/routing/lowering/testing:request_testing.rs",
+    ],
+    crate_name = "open_orders",
+    crate_root = "open_orders.rs",
+    target_compatible_with = NATIVE,
+    deps = [
+        ":graph_order_rust",
+        ":graph_rows_rust",
+        ":proofs_rust",
+        "//ledare/layout:geometry_rust",
+        "//ledare/layout:spacing_rust",
+        "//ledare/layout:statements_rust",
+        "//ledare/layout:tech_rust",
+        "//ledare/layout/routing:graph_rust_proto",
+        "//ledare/layout/routing/lowering/rules:spacings_rust",
+        "//ledare/layout/routing/lowering/solve:constraints_rust",
+        "//ledare/layout/routing/lowering/solve:metric_rust",
+        "//ledare/layout/routing/lowering/values:exact_rust",
+        "//ledare/layout/routing/lowering/values:lowered_rows_rust",
+        "//ledare/layout/routing/lowering/values:placing_rust",
+        "//ledare/layout/routing/lowering/values:request_rust",
+        "//ledare/layout/routing/lowering/values:results_rust",
+        "//ledare/layout/routing/lowering/values:routing_ir_rust",
+        "//ledare/layout/routing/lowering/values:shapes_rust",
+        "@crates//:buffa",
+        "@crates//:num-bigint",
+    ],
+)
+
+# The orders that the layout states, of each relation, the candidates,
+# the completion's options and the open orders in the solve, and the pairs
+# whose every relation the differences rule out, with their paths. Built in
+# OR-Tools' configuration alone, which `open_orders_rust_test` runs there.
+rust_test(
+    name = "open_orders_rust_unit_test",
+    size = "small",
+    crate = ":open_orders_rust",
+    data = REQUEST_TESTING_DATA,
+    env = REQUEST_TESTING_ENV,
+    tags = ["manual"],
+    target_compatible_with = NATIVE,
+    deps = REQUEST_TESTING_DEPS + ["//ledare/layout:python_format_rust"],
+)
+
+native_test(
+    name = "open_orders_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    test = ":open_orders_rust_unit_test",
+)
+
+native_clippy(
+    name = "open_orders_rust_unit_test_clippy",
+    testonly = True,
+    crate = ":open_orders_rust_unit_test",
+)
+
+# The room that a lowering that can't hold reports (decisions/
+# routing.md, "A lowering that can't hold on native rows says what
+# room between them it needs"), the crate `least_gaps`: the gaps that the
+# statements hold equal, held so in the solve, and the least gaps between
+# the rows and between frames side by side at which a lowering's
+# constraints hold. What links it builds in OR-Tools' configuration, as its
+# solves are the crate `constraints`'.
+rust_library(
+    name = "least_gaps_rust",
+    srcs = [
+        "least_gaps.rs",
+        "least_gaps_tests.rs",
+        "//ledare/layout/routing/lowering/testing:request_testing.rs",
+    ],
+    crate_name = "least_gaps",
+    crate_root = "least_gaps.rs",
+    target_compatible_with = NATIVE,
+    deps = [
+        ":graph_rows_rust",
+        "//ledare/layout:statements_rust",
+        "//ledare/layout:tech_rust",
+        "//ledare/layout/routing/lowering/solve:constraints_rust",
+        "//ledare/layout/routing/lowering/solve:metric_rust",
+        "//ledare/layout/routing/lowering/values:conflicts_rust",
+        "//ledare/layout/routing/lowering/values:lowered_rows_rust",
+        "//ledare/layout/routing/lowering/values:results_rust",
+        "//ledare/layout/rows:placed_rust",
+    ],
+)
+
+# The gaps held equal, by their places among the rows' gaps, and those of
+# no two adjacent rows refused; and those gaps held equal in the solve; and
+# the room's search of a chain whose conflict can't be written, which it
+# narrows three times, about 7 s each. Built in OR-Tools' configuration
+# alone, which `least_gaps_rust_test` runs there.
+rust_test(
+    name = "least_gaps_rust_unit_test",
+    size = "small",
+    crate = ":least_gaps_rust",
+    data = REQUEST_TESTING_DATA,
+    env = REQUEST_TESTING_ENV,
+    tags = ["manual"],
+    target_compatible_with = NATIVE,
+    deps = REQUEST_TESTING_DEPS + [
+        "//ledare/layout/routing/lowering/rules:spacings_rust",
+        "//ledare/layout/routing/lowering/values:exact_rust",
+        "//ledare/layout/routing/lowering/values:request_rust",
+        "@crates//:num-bigint",
+    ],
+)
+
+native_test(
+    name = "least_gaps_rust_test",
+    # Medium: 39.3 s in the review of !1026's run of 146 tests, and 37.4 s
+    # in a run of 1,155 at a load of 34 to 40 on 32 cores (2026-11-22),
+    # over small's 15 s by the rule of the longest time in a run of many
+    # tests (CLAUDE.md).
+    size = "medium",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    test = ":least_gaps_rust_unit_test",
+)
+
+native_clippy(
+    name = "least_gaps_rust_unit_test_clippy",
+    testonly = True,
+    crate = ":least_gaps_rust_unit_test",
+)
+
+# What one lowering reads of its graph on its request (`Read`), and what
+# moves with its native rows (`RowsHeld`), the crate `reading`.
+rust_library(
+    name = "reading_rust",
+    srcs = [
+        "reading.rs",
+        "reading_tests.rs",
+        "//ledare/layout/routing/lowering/testing:request_testing.rs",
+    ],
+    crate_name = "reading",
+    crate_root = "reading.rs",
+    target_compatible_with = NATIVE,
+    deps = [
+        ":graph_order_rust",
+        ":graph_rows_rust",
+        ":proofs_rust",
+        ":row_places_rust",
+        ":widths_rust",
+        "//ledare/layout:geometry_rust",
+        "//ledare/layout:statements_rust",
+        "//ledare/layout:tech_rust",
+        "//ledare/layout/routing:graph_rust_proto",
+        "//ledare/layout/routing/lowering/rules:spacings_rust",
+        "//ledare/layout/routing/lowering/values:exact_rust",
+        "//ledare/layout/routing/lowering/values:lowered_rows_rust",
+        "//ledare/layout/routing/lowering/values:request_rust",
+        "//ledare/layout/routing/lowering/values:shapes_rust",
+    ],
+)
+
+# The reading of a request of rows, a rail, a landing, a width and a
+# spacing on both PDKs, and its refusals, built in OR-Tools' configuration
+# alone, as the crate reads the proofs', which link the solver, which
+# `reading_rust_test` runs there.
+rust_test(
+    name = "reading_rust_unit_test",
+    size = "small",
+    crate = ":reading_rust",
+    data = REQUEST_TESTING_DATA,
+    env = REQUEST_TESTING_ENV,
+    tags = ["manual"],
+    target_compatible_with = NATIVE,
+    deps = REQUEST_TESTING_DEPS + ["//ledare/layout/routing/lowering/values:conflicts_rust"],
+)
+
+native_test(
+    name = "reading_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    test = ":reading_rust_unit_test",
+)
+
+native_clippy(
+    name = "reading_rust_unit_test_clippy",
+    testonly = True,
+    crate = ":reading_rust_unit_test",
+)
+
+# The keep-off of matched groups' gates (decisions/routing.md,
+# "The lowering keeps other nets' routing off the gates of a matched group
+# that asks for no unrelated conductors, ..."), the crate `keep_off`: the
+# solve's choices that keep the routing's metal off the gates or place what
+# crosses them, and the drawing's check of them.
+rust_library(
+    name = "keep_off_rust",
+    srcs = [
+        "keep_off.rs",
+        "keep_off_coverage_tests.rs",
+        "keep_off_placed_tests.rs",
+        "keep_off_tests.rs",
+        "//ledare/layout/routing/lowering/testing:request_testing.rs",
+    ],
+    crate_name = "keep_off",
+    crate_root = "keep_off.rs",
+    target_compatible_with = NATIVE,
+    deps = [
+        ":least_gaps_rust",
+        ":proofs_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:geometry_rust",
+        "//ledare/layout:python_format_rust",
+        "//ledare/layout:spacing_rust",
+        "//ledare/layout:statements_rust",
+        "//ledare/layout:tech_rust",
+        "//ledare/layout/routing:graph_rust_proto",
+        "//ledare/layout/routing/lowering/solve:constraints_rust",
+        "//ledare/layout/routing/lowering/solve:differences_rust",
+        "//ledare/layout/routing/lowering/solve:metric_rust",
+        "//ledare/layout/routing/lowering/values:exact_rust",
+        "//ledare/layout/routing/lowering/values:lowered_rows_rust",
+        "//ledare/layout/routing/lowering/values:placing_rust",
+        "//ledare/layout/routing/lowering/values:request_rust",
+        "//ledare/layout/routing/lowering/values:results_rust",
+        "//ledare/layout/routing/lowering/values:shapes_rust",
+        "//ledare/layout/rows:placed_rust",
+        "@crates//:buffa",
+        "@crates//:num-bigint",
+        "@crates//:num-integer",
+        "@crates//:num-traits",
+    ],
+)
+
+# Groups, crossing classification, derived coverage and placement boundaries,
+# and propagation: options ruled out in the round after another's was taken,
+# by the upper bound alone, and the conflicts that it finds. Built in
+# OR-Tools' configuration alone, which `keep_off_rust_test` runs there.
+rust_test(
+    name = "keep_off_rust_unit_test",
+    size = "small",
+    crate = ":keep_off_rust",
+    data = REQUEST_TESTING_DATA,
+    env = REQUEST_TESTING_ENV,
+    tags = ["manual"],
+    target_compatible_with = NATIVE,
+    deps = REQUEST_TESTING_DEPS + ["//ledare/layout:python_format_rust"],
+)
+
+native_test(
+    name = "keep_off_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    test = ":keep_off_rust_unit_test",
+)
+
+native_clippy(
+    name = "keep_off_rust_unit_test_clippy",
+    testonly = True,
+    crate = ":keep_off_rust_unit_test",
+)
+
+# The arrays' rule (decisions/routing.md, "Where the lowering's
+# cuts, with those drawn before the routing, make a cluster ..."): the pairs
+# of vias that it holds apart, selected in the decide pass's discovery
+# problem (`selected`), and the checks of the drawn cuts that the decks
+# would read as an array (`check_clusters`, `unspaced_arrays`), on the crate
+# `raster`, the crate `array_rule`. What links it builds in OR-Tools'
+# configuration, as its proofs are the crate `constraints`'.
+rust_library(
+    name = "array_rule_rust",
+    srcs = [
+        "array_rule.rs",
+        "array_rule_tests.rs",
+        "//ledare/layout/routing/lowering/testing:request_testing.rs",
+    ],
+    crate_name = "array_rule",
+    crate_root = "array_rule.rs",
+    target_compatible_with = NATIVE,
+    deps = [
+        ":graph_rows_rust",
+        ":proofs_rust",
+        "//ledare/layout:geometry_rust",
+        "//ledare/layout:python_format_rust",
+        "//ledare/layout:tech_rust",
+        "//ledare/layout/routing:graph_rust_proto",
+        "//ledare/layout/routing/lowering/rules:raster_rust",
+        "//ledare/layout/routing/lowering/solve:constraints_rust",
+        "//ledare/layout/routing/lowering/solve:metric_rust",
+        "//ledare/layout/routing/lowering/values:exact_rust",
+        "//ledare/layout/routing/lowering/values:placing_rust",
+        "//ledare/layout/routing/lowering/values:results_rust",
+        "//ledare/layout/routing/lowering/values:routing_ir_rust",
+        "//ledare/layout/routing/lowering/values:shapes_rust",
+        "//ledare/pdk:pdk_rust_proto",
+    ],
+)
+
+# The arrays' rule's selection and checks, built in OR-Tools' configuration
+# alone, which `array_rule_rust_test` runs there.
+rust_test(
+    name = "array_rule_rust_unit_test",
+    size = "small",
+    crate = ":array_rule_rust",
+    data = REQUEST_TESTING_DATA,
+    env = REQUEST_TESTING_ENV,
+    tags = ["manual"],
+    target_compatible_with = NATIVE,
+    deps = REQUEST_TESTING_DEPS + [
+        "//ledare/layout/routing/lowering/rules:spacings_rust",
+        "//ledare/layout/routing/lowering/values:request_rust",
+    ],
+)
+
+native_test(
+    name = "array_rule_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    test = ":array_rule_rust_unit_test",
+)
+
+native_clippy(
+    name = "array_rule_rust_unit_test_clippy",
+    testonly = True,
+    crate = ":array_rule_rust_unit_test",
+)
+
+# The pads' sides: the pads that a way of their via's cuts brings near
+# another shape (`near_sides`, `NearPair`), which the choices of the vias'
+# cuts state, and the side of it that each stands on (`side_choice`), the
+# crate `sides`. What links it builds in OR-Tools' configuration, as its
+# relations are the crate `constraints`'.
+rust_library(
+    name = "sides_rust",
+    srcs = [
+        "sides.rs",
+        "sides_tests.rs",
+        "//ledare/layout/routing/lowering/testing:request_testing.rs",
+    ],
+    crate_name = "sides",
+    crate_root = "sides.rs",
+    target_compatible_with = NATIVE,
+    deps = [
+        ":proofs_rust",
+        "//ledare/layout:geometry_rust",
+        "//ledare/layout:spacing_rust",
+        "//ledare/layout:statements_rust",
+        "//ledare/layout:tech_rust",
+        "//ledare/layout/routing/lowering/rules:spacings_rust",
+        "//ledare/layout/routing/lowering/solve:constraints_rust",
+        "//ledare/layout/routing/lowering/solve:metric_rust",
+        "//ledare/layout/routing/lowering/values:exact_rust",
+        "//ledare/layout/routing/lowering/values:placing_rust",
+        "//ledare/layout/routing/lowering/values:results_rust",
+        "//ledare/layout/routing/lowering/values:shapes_rust",
+    ],
+)
+
+# The pads near other shapes and the sides that they take, built in
+# OR-Tools' configuration alone, which `sides_rust_test` runs there.
+rust_test(
+    name = "sides_rust_unit_test",
+    size = "small",
+    crate = ":sides_rust",
+    data = REQUEST_TESTING_DATA,
+    env = REQUEST_TESTING_ENV,
+    tags = ["manual"],
+    target_compatible_with = NATIVE,
+    deps = REQUEST_TESTING_DEPS + ["//ledare/layout/routing/lowering/values:request_rust"],
+)
+
+native_test(
+    name = "sides_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    test = ":sides_rust_unit_test",
+)
+
+native_clippy(
+    name = "sides_rust_unit_test_clippy",
+    testonly = True,
+    crate = ":sides_rust_unit_test",
+)
+
+# The vias' rooms in the solve: each option's pads and footprints, the
+# bounds at the sites where the options of several choices meet, and the
+# choices as rows of the solve, the crate `via_rows`. What links it builds
+# in OR-Tools' configuration, as its relations are the crate
+# `constraints`'.
+rust_library(
+    name = "via_rows_rust",
+    srcs = [
+        "via_rows.rs",
+        "via_rows_choice_tests.rs",
+        "via_rows_tests.rs",
+    ],
+    crate_name = "via_rows",
+    crate_root = "via_rows.rs",
+    target_compatible_with = NATIVE,
+    deps = [
+        ":sides_rust",
+        "//ledare/layout:end_pads_rust",
+        "//ledare/layout:geometry_rust",
+        "//ledare/layout:tech_rust",
+        "//ledare/layout/devices:devices_rust",
+        "//ledare/layout/routing:graph_rust_proto",
+        "//ledare/layout/routing/lowering/solve:constraints_rust",
+        "//ledare/layout/routing/lowering/solve:metric_rust",
+        "//ledare/layout/routing/lowering/values:exact_rust",
+        "//ledare/layout/routing/lowering/values:placing_rust",
+        "//ledare/layout/routing/lowering/values:results_rust",
+        "//ledare/layout/routing/lowering/values:shapes_rust",
+        "@crates//:num-bigint",
+    ],
+)
+
+# The options' footprints and bounds, the sites' picks, the pins' windows
+# and the choices as rows, built in OR-Tools' configuration alone, which
+# `via_rows_rust_test` runs there.
+rust_test(
+    name = "via_rows_rust_unit_test",
+    size = "small",
+    crate = ":via_rows_rust",
+    data = [
+        "//ledare/pdk:gf180mcuD_descriptor_binpb",
+        "//ledare/pdk:sky130A_descriptor_binpb",
+    ],
+    env = {
+        "GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
+        "SKY130A": "$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
+    },
+    tags = ["manual"],
+    target_compatible_with = NATIVE,
+    deps = [
+        "//ledare/layout:python_format_rust",
+        "//ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+native_test(
+    name = "via_rows_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    test = ":via_rows_rust_unit_test",
+)
+
+native_clippy(
+    name = "via_rows_rust_unit_test_clippy",
+    testonly = True,
+    crate = ":via_rows_rust_unit_test",
+)
+
+# The graph's footprints and relations in one lowering's solve
+# (`assembled`): the pads at each node and of each choice, the segments'
+# and the runs' footprints, the pins' windows, the anchors, the cell's
+# edges, the extents, the orders and what the accesses' bounds read, the
+# crate `graph_footprints`. What links it builds in OR-Tools'
+# configuration, as its relations are the crate `constraints`'.
+rust_library(
+    name = "graph_footprints_rust",
+    srcs = [
+        "graph_footprints.rs",
+        "graph_footprints_tests.rs",
+        "//ledare/layout/routing/lowering/testing:request_testing.rs",
+    ],
+    crate_name = "graph_footprints",
+    crate_root = "graph_footprints.rs",
+    target_compatible_with = NATIVE,
+    deps = [
+        ":graph_rows_rust",
+        ":open_orders_rust",
+        ":proofs_rust",
+        ":reading_rust",
+        ":via_rows_rust",
+        ":widths_rust",
+        "//ledare/layout:geometry_rust",
+        "//ledare/layout:tech_rust",
+        "//ledare/layout/devices:devices_rust",
+        "//ledare/layout/routing:graph_rust_proto",
+        "//ledare/layout/routing/lowering/rules:cuts_rust",
+        "//ledare/layout/routing/lowering/rules:via_choices_rust",
+        "//ledare/layout/routing/lowering/solve:constraints_rust",
+        "//ledare/layout/routing/lowering/solve:metric_rust",
+        "//ledare/layout/routing/lowering/values:exact_rust",
+        "//ledare/layout/routing/lowering/values:lowered_rows_rust",
+        "//ledare/layout/routing/lowering/values:placing_rust",
+        "//ledare/layout/routing/lowering/values:results_rust",
+        "//ledare/layout/routing/lowering/values:routing_ir_rust",
+        "//ledare/layout/routing/lowering/values:shapes_rust",
+        "//ledare/pdk:pdk_rust_proto",
+    ],
+)
+
+# The assembly's refusals of what the rules would take past 64 bits or
+# draw empty, built in OR-Tools' configuration alone, which
+# `graph_footprints_rust_test` runs there.
+rust_test(
+    name = "graph_footprints_rust_unit_test",
+    size = "small",
+    crate = ":graph_footprints_rust",
+    data = REQUEST_TESTING_DATA,
+    env = REQUEST_TESTING_ENV,
+    tags = ["manual"],
+    target_compatible_with = NATIVE,
+    deps = REQUEST_TESTING_DEPS + [
+        "//ledare/layout:python_format_rust",
+        "//ledare/layout/routing/lowering/values:request_rust",
+    ],
+)
+
+native_test(
+    name = "graph_footprints_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    test = ":graph_footprints_rust_unit_test",
+)
+
+native_clippy(
+    name = "graph_footprints_rust_unit_test_clippy",
+    testonly = True,
+    crate = ":graph_footprints_rust_unit_test",
+)
+
+# The graph's order, the key that breaks the objective's ties
+# (decisions/routing.md, "The metric solve breaks its ties in the
+# graph's order"), and the native object that holds a shape drawn before
+# the routing (`Places`, `places`, `holder`), the crate `graph_order`.
+rust_library(
+    name = "graph_order_rust",
+    srcs = [
+        "graph_order.rs",
+        "graph_order_tests.rs",
+    ],
+    crate_name = "graph_order",
+    deps = [
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:geometry_rust",
+        "//ledare/layout:tech_rust",
+        "//ledare/layout/routing:graph_rust_proto",
+        "//ledare/layout/routing/lowering/values:exact_rust",
+        "//ledare/layout/routing/lowering/values:lowered_rows_rust",
+        "//ledare/layout/routing/lowering/values:placing_rust",
+        "//ledare/layout/routing/lowering/values:request_rust",
+        "//ledare/layout/routing/lowering/values:shapes_rust",
+    ],
+)
+
+# Holder areas across the full coordinate range, and a native object's key
+# by its whole net's place where the net's name holds a dot, on gf180mcuD's
+# layers, read through the runfiles, without generated requests.
+rust_test(
+    name = "graph_order_rust_test",
+    size = "small",
+    args = ["--test-threads=1"],
+    crate = ":graph_order_rust",
+    data = ["//ledare/pdk:gf180mcuD_descriptor_binpb"],
+    env = {"GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)"},
+    deps = [
+        "//ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# The lowering's fixtures that the requests' tests read (request_testing.bzl).
+lowering_directory(allow = [
+    "//ledare/layout/routing/lowering:cells_binpb",
+    "//ledare/layout/routing/lowering:drawing_binpb",
+    "//ledare/layout/routing/lowering:mim_cells_binpb",
+    "//ledare/layout/routing/lowering:room_request_binpb",
+    "//ledare/layout/routing/lowering:rows_binpb",
+])

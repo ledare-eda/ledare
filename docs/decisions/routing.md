@@ -10760,22 +10760,22 @@ reversed one, one across, one of other layers alone, an `own` one, one with
 things between the bound and the via; and a stub that ends where no via stands
 whose stack takes the plates' metal. The two stand next to each other as the
 lowering holds apart only an order's neighbours, each two by the space of the
-metal that both stand on (routing/lowering/graph_rows.rs): a shield between
-them, on other metal, holds nothing on the plates', nor do two orders that reach
-the via through a third thing. A via at a foot, and an access or a collector
-that escapes from one, are refused at their calls: a pad on the foot stands
-within the plate's space, as the proposal's first probe's did. The lowering
-takes a pad and the plate that its stub joins as one conductor, and its last
-proof keeps no space between a route's shape and a netless bound that the shape
-overlaps (routing/lowering/ proofs.rs), so the order is what holds the pad; the
-probe on a placed row (rows/capacitor_units_check_test.py) found that the
-lowering completed that order itself where none or one of the tracks' metal
-alone held it, on those graphs alone, as it completes any object's space, and
-refused one pinned too near. Fixtures: //ledare/tests/capacitor_units_test's two
-bits of an array and its units 5 um by 8 um turned a quarter, through DRC, LVS
-and the matching test on both PDKs, beside the turned rows unalike, which the
-rows refuse. *Rejected:* a diagram's word now (no block needs a fixed array, and
-the words are Stick's front end's and expansion's); the stub's check in the
+metal that both stand on (routing/lowering/passes/graph_rows.rs): a shield
+between them, on other metal, holds nothing on the plates', nor do two orders
+that reach the via through a third thing. A via at a foot, and an access or a
+collector that escapes from one, are refused at their calls: a pad on the foot
+stands within the plate's space, as the proposal's first probe's did. The
+lowering takes a pad and the plate that its stub joins as one conductor, and its
+last proof keeps no space between a route's shape and a netless bound that the
+shape overlaps (routing/lowering/passes/proofs.rs), so the order is what holds
+the pad; the probe on a placed row (rows/capacitor_units_check_test.py) found
+that the lowering completed that order itself where none or one of the tracks'
+metal alone held it, on those graphs alone, as it completes any object's space,
+and refused one pinned too near. Fixtures: //ledare/tests/capacitor_units_test's
+two bits of an array and its units 5 um by 8 um turned a quarter, through DRC,
+LVS and the matching test on both PDKs, beside the turned rows unalike, which
+the rows refuse. *Rejected:* a diagram's word now (no block needs a fixed array,
+and the words are Stick's front end's and expansion's); the stub's check in the
 lowering, its proof holding a pad off its own plate (the lowering takes the two
 as one conductor, and a request names no foot); an access or a collector from a
 foot (its via is the lowering's to place, at no thing that an order names before

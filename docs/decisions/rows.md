@@ -337,18 +337,18 @@ the tracks' metal alone, holds it, as of any route's shape and an object that
 the proof doesn't take as one conductor (docs/lowering.md, "Orders, withins and
 correspondences"). That holds of those graphs alone: one pinned too near was
 refused, and the final proof keeps no space between a route's shape and a
-netless bound that it overlaps (routing/lowering/proofs.rs), so a script's host
-still refuses a stub whose via no order holds off its row's bound (step 3).
-`turned` turns a capacitor's units, each about its own centre, 90, 180 or 270
-(the user's decision of 2026-11-23, where the proposal recommended waiting for a
-block with units that aren't square): its top plate, cuts, markers and bottom
-plate turn, and its leg doesn't, leaving on the row's side from the edge that
-then faces it, centred under the unit, as long as upright, as the plate encloses
-the top plate alike on every side; the pitch and the row's height follow the
-units as drawn, a row's units are of one extent as drawn or the placement
-refuses the row, naming two, and a capacitor that isn't square has its units
-turned a quarter in every row of units or in none, as LVS compares one width and
-one length for all of a capacitor's units, which the placement refuses
+netless bound that it overlaps (routing/lowering/passes/proofs.rs), so a
+script's host still refuses a stub whose via no order holds off its row's bound
+(step 3). `turned` turns a capacitor's units, each about its own centre, 90, 180
+or 270 (the user's decision of 2026-11-23, where the proposal recommended
+waiting for a block with units that aren't square): its top plate, cuts, markers
+and bottom plate turn, and its leg doesn't, leaving on the row's side from the
+edge that then faces it, centred under the unit, as long as upright, as the
+plate encloses the top plate alike on every side; the pitch and the row's height
+follow the units as drawn, a row's units are of one extent as drawn or the
+placement refuses the row, naming two, and a capacitor that isn't square has its
+units turned a quarter in every row of units or in none, as LVS compares one
+width and one length for all of a capacitor's units, which the placement refuses
 otherwise, naming two rows. A unit turned a quarter is recorded in the cell with
 its top plate (`Cell.turned`), as a turned row of a capacitor's is, so that LVS
 compares a reference with its width and length swapped (layout_library.md, "A

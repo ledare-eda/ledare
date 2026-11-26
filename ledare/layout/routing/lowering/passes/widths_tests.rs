@@ -8,7 +8,7 @@
 use circuit_rust_proto::ledare::{Netlist, module};
 use geometry::Rect;
 
-#[path = "testing/graph_testing.rs"]
+#[path = "../testing/graph_testing.rs"]
 mod graph_testing;
 
 use graph_testing::{graph, nets, pins_and_drawn, segment, tech, via};

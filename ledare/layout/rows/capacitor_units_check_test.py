@@ -27,7 +27,7 @@ the third, it completes an order of the pad below the bound itself, as of
 any object's space, so the pad stands at the bound's space and DRC finds
 nothing; the second it refuses. No more than that: a graph pinned nearer
 is refused, and the final proof keeps no space from a netless bound that
-a shape overlaps (routing/lowering/proofs.rs), so the host's checks
+a shape overlaps (routing/lowering/passes/proofs.rs), so the host's checks
 stand.
 
 Usage: capacitor_units_check_test.py <pdk>

@@ -2894,12 +2894,12 @@ tests knowing that the cases' catch them too.
    the rows and so the shapes stand elsewhere; each draws the same cell. The
    fault's fix predates the tree's move to the root and can't be replayed as it
    was; rebuilt twice on today's lowering in `Places::shape`
-   (ledare/layout/routing/lowering/graph_order.rs), every shape drawn before the
-   routing given one key (2a), or keyed where it stands in the layout's frame
-   (2b), neither fails a test on either set: on today's lowering no case, nor
-   any picture, meets a tie that those keys break. The fault is closed: the test
-   holds the property as a guard for a tie that a case may come to meet, none
-   meeting one today (7f2, retired with its evidence).
+   (ledare/layout/routing/lowering/passes/graph_order.rs), every shape drawn
+   before the routing given one key (2a), or keyed where it stands in the
+   layout's frame (2b), neither fails a test on either set: on today's lowering
+   no case, nor any picture, meets a tie that those keys break. The fault is
+   closed: the test holds the property as a guard for a tie that a case may come
+   to meet, none meeting one today (7f2, retired with its evidence).
 
 3. **A derivation that reads a stated gap: replayed.** The mutation, in
    ledare/layout/layout.py: `Layout.place_rows` and `Layout.place_frames` each
