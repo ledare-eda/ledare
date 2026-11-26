@@ -10,19 +10,18 @@ rule's, an override held, an opt-out and a block without a diode; an
 override of a figure that diodes alone rest on, of an input of diodes
 alone and of an NMOS that a P+ diode protects (`protected_input`,
 `protected_nmos`), with the voltage test's verdict on it; and the
-action's program (diode_bias_main.py)."""
+action's program (diode_bias_report.rs), through programs.py."""
 
 from __future__ import annotations
 
 import math
 import struct
-import tempfile
 import unittest
 from collections.abc import Callable, Mapping, Sequence
-from pathlib import Path
 from typing import Any
 
 import numpy as np
+from google.protobuf.message import DecodeError
 
 from ledare import listing, units, units_pb2
 from ledare.circuit import circuit_pb2
@@ -38,10 +37,10 @@ from ledare.pdk import (
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
 from ledare.schematic.schematic import Block
-from ledare.signoff import fixtures, pool_readings
+from ledare.signoff import fixtures, pool_readings, programs
 from ledare.signoff.diode_bias import (
     diode_bias,
-    diode_bias_main,
+    diode_bias_program,
     diode_bias_reading,
     diode_bias_report_pb2,
 )
@@ -182,7 +181,7 @@ def _swinging(kick: float = 0.0) -> Nets:
 
 def _filled(pdk: pdk_lib.Pdk) -> check_estimates.Filled[pdk_pb2.DescriptorSignoff]:
     """`pdk`'s voltage figures, filled from Ledare's estimates as the
-    check's program fills them (diode_bias_main.py)."""
+    check's program fills them (diode_bias_program.py)."""
     estimated = check_estimates.load(
         pdk, diode_bias_estimates_listing.ESTIMATES, estimate_part_pb2.EstimatePart
     )
@@ -589,35 +588,33 @@ class MainTest(unittest.TestCase):
             spec.parameters,
             requirements=Use(lifetime=lifetime(125, scales=(1.0,))),
         )
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            circuit = root / "circuit.binpb"
-            circuit.write_bytes(spec.dut.package.SerializeToString())
-            # Its readings, simulated in process, as a sweep reads them,
-            # written where its action would read them.
-            readings = root / "readings.binpb"
-            readings.write_bytes(
-                pool_readings.in_process(spec, TARGET, "gf180mcuD", "diode_bias", None)
-                .complete()
-                .SerializeToString(deterministic=True)
-            )
-            out = root / "report.binpb"
-            self.assertEqual(
-                diode_bias_main.main(
-                    [
-                        "report",
-                        f"--circuit={circuit}",
-                        "--pdk=gf180mcuD",
-                        f"--block={TARGET}",
-                        f"--readings={readings}",
-                        f"--pool-answers={answers_files.path('gf180mcuD', 'pool')}",
-                        f"--answers={answers_files.path('gf180mcuD', 'voltages')}",
-                        f"--report={out}",
-                    ]
-                ),
-                0,
-            )
-            report = diode_bias_report_pb2.DiodeBiasReport.FromString(out.read_bytes())
+        # Its readings, simulated in process, as a sweep reads them.
+        readings = pool_readings.in_process(
+            spec, TARGET, "gf180mcuD", "diode_bias", None
+        ).complete()
+        found = programs.run(
+            diode_bias_program.PROGRAM,
+            [
+                "report",
+                "--circuit={circuit}",
+                "--pdk=gf180mcuD",
+                "--descriptor={descriptor}",
+                "--signoff={signoff}",
+                f"--block={TARGET}",
+                "--readings={readings}",
+                f"--pool-answers={answers_files.path('gf180mcuD', 'pool')}",
+                f"--answers={answers_files.path('gf180mcuD', 'voltages')}",
+                "--report={report}",
+            ],
+            {
+                "circuit": spec.dut.package.SerializeToString(),
+                "descriptor": GF180.descriptor.SerializeToString(),
+                "signoff": signoff_lib.file_of(GF180).SerializeToString(),
+                "readings": readings.SerializeToString(deterministic=True),
+            },
+            ["report"],
+        )
+        report = diode_bias_report_pb2.DiodeBiasReport.FromString(found["report"])
         self.assertEqual((report.cell, report.error), (spec.dut.package.top, ""))
         self.assertEqual([f.item for f in report.findings], ["D1", "D2"])
         self.assertEqual(report.findings[0].condition, "tt, 125 °C, vdd 3.3 V")
@@ -846,6 +843,52 @@ class TakenAsBaseTest(unittest.TestCase):
                 Readings(PoolReadings()),
                 TARGET,
             )
+
+    def test_the_actions_program_reads_no_pool_without_a_diode(self) -> None:
+        """Of the action's file, a block without a diode: a pool's part that
+        the action didn't read gives the report that the Python gave, which
+        refused it only where it read the pool; and a part that doesn't
+        decode fails, as protobuf's FromString refused the whole file before
+        the Python measured anything."""
+        package = inverter_spec().dut.package
+        unread = PoolReadings(spec=True, read=False)
+        unread.declared.states.add(name="held")
+
+        def report(readings: bytes) -> bytes:
+            return programs.run(
+                diode_bias_program.PROGRAM,
+                [
+                    "report",
+                    "--circuit={circuit}",
+                    "--pdk=gf180mcuD",
+                    "--descriptor={descriptor}",
+                    "--signoff={signoff}",
+                    "--block=//t:b",
+                    "--readings={readings}",
+                    f"--pool-answers={answers_files.path('gf180mcuD', 'pool')}",
+                    f"--answers={answers_files.path('gf180mcuD', 'voltages')}",
+                    "--report={report}",
+                ],
+                {
+                    "circuit": package.SerializeToString(),
+                    "descriptor": GF180.descriptor.SerializeToString(),
+                    "signoff": signoff_lib.file_of(GF180).SerializeToString(),
+                    "readings": readings,
+                },
+                ["report"],
+            )["report"]
+
+        found = diode_bias_report_pb2.DiodeBiasReport.FromString(
+            report(unread.SerializeToString())
+        )
+        self.assertEqual((found.diodes, found.error), (0, ""))
+        # Field 7, `voltages`, of three bytes that don't decode.
+        malformed = unread.SerializeToString() + b"\x3a\x03\xff\xff\xff"
+        with self.assertRaises(DecodeError) as upb:
+            PoolReadings.FromString(malformed)
+        with self.assertRaises(DecodeError) as raised:
+            report(malformed)
+        self.assertEqual(str(raised.exception), str(upb.exception))
 
     def test_infinities_less_each_other_under_numpys_default_policy(self) -> None:
         """An anode and a cathode both at infinity give NaN, as NumPy's

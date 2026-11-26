@@ -15,7 +15,7 @@
 mod _voltages {
     use std::borrow::Cow;
 
-    use buffa::{DecodeOptions, Message};
+    use buffa::{DecodeOptions, Message, MessageName};
     use circuit_rust_proto::ledare::{Device, Package};
     use descriptor_answers_rust_proto::ledare::DescriptorAnswers;
     use estimated_figure_rust_proto::ledare::EstimatedFigure;
@@ -73,6 +73,7 @@ mod _voltages {
             Class::ZeroDivisionError => PyZeroDivisionError::new_err(words),
             Class::OverflowError => PyOverflowError::new_err(words),
             Class::RecursionError => PyRecursionError::new_err(words),
+            Class::Os(name) => of("builtins", name),
             Class::DecodeError => of("google.protobuf.message", "DecodeError"),
             Class::PdkError => of("ledare.pdk.pdk", "PdkError"),
             Class::QuantityError => of("ledare.quantity.quantity", "QuantityError"),
@@ -104,14 +105,17 @@ mod _voltages {
     /// `bytes` decoded as `M`, as protobuf's Python decodes it, its
     /// repeated fields as long as a block's: a DecodeError where it
     /// doesn't.
-    fn decoded<M: Message>(py: Python<'_>, bytes: &[u8]) -> PyResult<M> {
+    fn decoded<M: Message + MessageName>(py: Python<'_>, bytes: &[u8]) -> PyResult<M> {
         DecodeOptions::new()
             .with_element_memory_limit(usize::MAX)
             .decode_from_slice(bytes)
-            .map_err(|e| {
+            .map_err(|_| {
                 raise(
                     py,
-                    Raised::new(Class::DecodeError, format!("Error parsing message: {e}")),
+                    Raised::new(
+                        Class::DecodeError,
+                        format!("Error parsing message with type '{}'", M::FULL_NAME),
+                    ),
                 )
             })
     }

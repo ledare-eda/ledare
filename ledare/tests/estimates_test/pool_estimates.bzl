@@ -46,14 +46,16 @@ pool_actions_test = analysistest.make(
 )
 
 # Each check that reads the pool, by its key in ledare.bzl's _POOL_CHECKS:
-# the suffix of its program's binary beside the block's own, its report
+# the suffix of its program's binary beside the block's own, or of a
+# check whose program is Rust's, that program, which its action gives the
+# PDK's files (`binary` in _POOL_CHECKS), its report
 # action's mnemonic, and the answers file that it reads that holds what the
 # block takes, the pool's programs' but of the electromigration check,
 # whose own holds it. The electromigration check's planner, a program of
 # its own, `electromigration_plan_tool`, plans the pool. Each report reads the answers that the block's own report reads
 # (`pool_check_answers`), so that it builds as the block's does.
 _CHECKS = {
-    "diode_bias": ("diode_bias_tool", "LedareDiodeBiasReport", "pool"),
+    "diode_bias": ("//ledare/signoff/diode_bias:diode_bias_report", "LedareDiodeBiasReport", "pool"),
     "electromigration": ("electromigration_tool", "LedareElectromigrationReport", "electromigration"),
     "high_voltage_wells": ("high_voltage_wells_tool", "LedareHighVoltageWellsReport", "pool"),
     "hot_carriers": ("hot_carriers_tool", "LedareHotCarriersReport", "pool"),
@@ -61,7 +63,7 @@ _CHECKS = {
     "poly_currents": ("poly_currents_tool", "LedarePolyCurrentsReport", "pool"),
     "preferred_resistor_currents": ("preferred_resistor_currents_tool", "LedarePreferredResistorCurrentsReport", "pool"),
     "resistor_currents": ("resistor_currents_tool", "LedareResistorCurrentsReport", "pool"),
-    "voltages": ("voltages_tool", "LedareVoltagesReport", "pool"),
+    "voltages": ("//ledare/signoff/voltages:voltages_report", "LedareVoltagesReport", "pool"),
 }
 
 # What no report is given: the pools, the block's code and its spec, which
@@ -195,16 +197,19 @@ def pool_estimates_tests(name, of, pdk, arguments, absent, declined_estimates = 
     for check, (tool, mnemonic, answers) in _CHECKS.items():
         report = "%s_%s_report" % (name, check)
         chosen = rules_for_tests.pool_check_answers(name, pdk, check)
+        rust = tool.startswith("//")
         rules_for_tests.pool_report(
             name = report,
             testonly = True,
             answers = chosen.answers,
             block = ":" + name,
             check = check,
+            descriptor = "//ledare/pdk:%s_descriptor_binpb" % pdk if rust else None,
+            signoff = "//ledare/pdk:%s_signoff_binpb" % pdk if rust and check == "diode_bias" else None,
             layout = layout,
             pool_answers = chosen.pool_answers,
             readings = ":" + readings,
-            runner = tools + tool,
+            runner = tool if rust else tools + tool,
             tags = ["manual"],
         )
         pool_actions_test(

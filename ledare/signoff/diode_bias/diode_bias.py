@@ -33,7 +33,8 @@ diode, "D1", a placed block's by its instance's path, "X1:D1"
 (`items.device`), with its worst; and what the spec declares and refuses,
 which the test holds the target's opt-out to. The test's verdict is
 diode_bias_reading.py's, a library apart; the action's program is
-diode_bias_main.py.
+diode_bias_report.rs, the crate's, which a sweep runs as a process
+(diode_bias_program.py); this module calls the crate in process.
 
 The measuring is Rust's, the crate `signoff_diode_bias` (diode_bias.rs;
 proposals/layout_in_rust.md, step 16d), which reads the readings and each

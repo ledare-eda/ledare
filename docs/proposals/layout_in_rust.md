@@ -1041,20 +1041,32 @@ Each MR's hand-in bar, for its review's findings:
     - **16d. The voltages and the diode bias,** then **16e. the resistor
       currents, the preferred resistor current and the high-voltage wells,**
       then **16f. the hot carriers:** each check's measuring from the readings a
-      crate behind its program's extension, then its `*_main.py` a Rust program.
-      The voltage check's integral of a waveform keeps NumPy's order, which a
-      test of waveforms that expose rounding holds: NumPy 1.26.4's on x86-64
-      with AVX-512, as the crate `signoff_numpy` (ledare/signoff/numpy.rs)
-      reproduces it, a sum pairwise within the ufunc's buffer of 8192 elements,
-      of two NaNs the one that its compiled adds keep, `np.maximum`'s second
-      operand of two equal zeros, and `np.max`'s eight lanes, which give a
-      zero's sign and a NaN's bits, the same on every CPU; numpy_test.py holds
-      it to NumPy itself where NumPy dispatches those kernels, and fails on
-      another version. NumPy's error policy the crates take as its default,
-      which warns of an invalid operation, `inf - inf`, and goes on: a caller's
-      `np.errstate(invalid="raise")`, or warnings made errors, which no test
-      sets around the checks, raises nothing in them. pool.py's `main` stays for
-      the poly programs. Gate: each report the same bytes.
+      crate behind its program's extension, then its `*_main.py` a Rust program,
+      one for every block and PDK, which the block's action gives the PDK's
+      descriptor and, where it reads it, its sign-off file, so that it carries
+      none; a sweep and the tests run it as a process on those files (Decided
+      18), through ledare/signoff/programs.py, which raises again what a program
+      writes to stderr that it failed with, `<class>: <words>` of exit status 1,
+      its class by its traceback's name, one helper for every program; the
+      system's errors in Python's classes and words by python_os.rs, which the
+      sign-off program shares. Of readings built in process, the program is run
+      first without the pool's part, and exits 3 where its check reads the pool
+      (signoff/pool_program.py), so that the pool is read where the Python read
+      it alone, and a sweep writes a variant's readings once for the checks that
+      read the same. The voltage check's integral of a waveform keeps NumPy's
+      order, which a test of waveforms that expose rounding holds: NumPy
+      1.26.4's on x86-64 with AVX-512, as the crate `signoff_numpy`
+      (ledare/signoff/numpy.rs) reproduces it, a sum pairwise within the ufunc's
+      buffer of 8192 elements, of two NaNs the one that its compiled adds keep,
+      `np.maximum`'s second operand of two equal zeros, and `np.max`'s eight
+      lanes, which give a zero's sign and a NaN's bits, the same on every CPU;
+      numpy_test.py holds it to NumPy itself where NumPy dispatches those
+      kernels, and fails on another version. NumPy's error policy the crates
+      take as its default, which warns of an invalid operation, `inf - inf`, and
+      goes on: a caller's `np.errstate(invalid="raise")`, or warnings made
+      errors, which no test sets around the checks, raises nothing in them.
+      pool.py's `main` stays for the poly programs. Gate: each report the same
+      bytes.
     - **16g. The electromigration check,** in MRs that one train may carry, each
       gated alone: the mesh and the network, integer geometry, the same bytes;
       the solve, by 16a's crate, its figures within the tolerance that the MR
