@@ -930,7 +930,14 @@ Each MR's hand-in bar, for its review's findings:
       than Python's recursion, of which `_Rows.of` raised a RecursionError, is
       measured, as layout_library.md walks a hierarchy of any depth; a row's
       move past 64 bits, at which the rows' crate panicked, is refused as an
-      OverflowError before the crate moves it.
+      OverflowError before the crate moves it. 15g6a1, the program's parts,
+      done: what the Rust program reads with no Python, each tested in its own
+      package: the catalogue's answers read of its bytes by the hazards'
+      descriptors (`signoff_hazards::answered`, `field_index`), names' digits by
+      a table of Python's Unicode digits (`signoff_items::Unicode`), which a
+      test holds to the build's Python at every code point and its version, and
+      each failure of the cells' checks in the class and the words that Python
+      raised (signoff/cells/python.rs).
     - **15h. Matching's geometric rules** (matching_measures.py,
       matching_passives.py), crates bound by matching's own extension,
       `ledare.signoff.matching._matching`, which matching.py calls. The rules'

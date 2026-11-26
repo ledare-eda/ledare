@@ -12,6 +12,7 @@ rust_library(
         "cells_tests.rs",
         "matched.rs",
         "matched_tests.rs",
+        "python.rs",
         "rings.rs",
         "rings_tests.rs",
         "sources.rs",
