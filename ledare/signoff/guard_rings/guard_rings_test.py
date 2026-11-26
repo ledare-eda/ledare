@@ -9,29 +9,33 @@ piece of a column's metal taken out, a gap within a ring wide enough for
 another row of contacts, a rail jogged between two heights, one whose long
 middle section spans both heights, the room beside it alone, and one off
 its tap along part of its span, each a finding; a cell without a ring,
-none; and the check's run by the PDK's answer."""
+none; and the check's run by the PDK's answer. Each of the findings' tests
+holds the Rust path that main.py reads them through (`_report.Cells`,
+signoff/cells/rings.rs) to the Python's (`_alike`)."""
 
 from __future__ import annotations
 
 import contextlib
 import io
 import os
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
 
 from ledare import exceptions_pb2
+from ledare.circuit import circuit_pb2
+from ledare.layout import cell_pb2, subcells
 from ledare.layout import layout as layout_module
-from ledare.layout import subcells
-from ledare.layout.cell import Cell, Shape
+from ledare.layout.cell import Cell, GuardRingStatement, Shape, from_library
 from ledare.layout.geometry import Rect, Transform
-from ledare.layout.tech import Tech
+from ledare.layout.tech import Tech, TechError
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import pdk_pb2, signoff_pb2
 from ledare.pdk import signoff as signoff_lib
-from ledare.pdk import signoff_pb2
 from ledare.schematic.schematic import Block, Netlist, ground, inout, supply
-from ledare.signoff import answers_reading, diagrams, main
+from ledare.signoff import _report, answers_reading, diagrams, main, report_pb2
 from ledare.signoff.guard_rings import guard_rings
 
 PDKS = ("gf180mcuD", "sky130A")
@@ -229,11 +233,55 @@ def _flattened(block: Block, cell: Cell, turn: Transform) -> Cell:
     return top
 
 
+_python_findings = guard_rings.findings
+
+
+def _alike(
+    cell: Cell,
+    package: circuit_pb2.Package,
+    tech: Tech,
+    hazard: signoff_pb2.GuardRings,
+) -> list[report_pb2.SignoffFinding]:
+    """`guard_rings.findings`, held to the Rust path's, of the cells read
+    of their message (`_report.Cells`): the same findings, or the same
+    error, and the same rings held."""
+    cells = _report.Cells(
+        cell.library(tech.pdk.name).SerializeToString(),
+        package.SerializeToString(),
+        tech.pdk.descriptor.SerializeToString(),
+        TechError,
+    )
+    if cells.guard_rings_held() != guard_rings.held(cell):
+        raise AssertionError("the Rust path holds other rings")
+    try:
+        found = _python_findings(cell, package, tech, hazard)
+    except Exception as error:
+        try:
+            cells.guard_rings(hazard.SerializeToString())
+        except Exception as rust:
+            if (type(rust), str(rust)) != (type(error), str(error)):
+                raise AssertionError(f"{rust!r} where the Python raised {error!r}")
+            raise
+        raise AssertionError(f"the Rust path found where the Python raised {error!r}")
+    rust = [
+        report_pb2.SignoffFinding.FromString(f)
+        for f in cells.guard_rings(hazard.SerializeToString())
+    ]
+    if rust != found:
+        raise AssertionError(f"the Rust path found {rust} where the Python {found}")
+    return found
+
+
 def _widths(found: list) -> list[str]:
     return [f.item for f in found if f.item.endswith(" width")]
 
 
 class FindingsTest(unittest.TestCase):
+    def setUp(self) -> None:
+        patched = mock.patch.object(guard_rings, "findings", _alike)
+        patched.start()
+        self.addCleanup(patched.stop)
+
     def test_a_flattened_subcells_rings_are_held_in_its_frame(self) -> None:
         """The rings of a subcell that the cell's drawing flattened, turned
         180 or mirrored, are held as in the subcell's own cell, in its
@@ -680,6 +728,118 @@ class FindingsTest(unittest.TestCase):
         self.assertEqual(
             guard_rings.findings(cell, block.package, Tech(GF180), unchecked), []
         )
+
+
+def _cells(library: cell_pb2.Library, package: circuit_pb2.Package) -> _report.Cells:
+    return _report.Cells(
+        library.SerializeToString(),
+        package.SerializeToString(),
+        GF180.descriptor.SerializeToString(),
+        TechError,
+    )
+
+
+class RustPathTest(unittest.TestCase):
+    """Where the Rust path that main.py reads the rings through
+    (`_report.Cells`, signoff/cells/rings.rs) departs from the Python's,
+    !1269's review: a chain deeper than the Python's recursion, and a side
+    wider than 64 bits."""
+
+    def test_a_deep_chain_s_rings_are_held_as_python_holds_them_unbounded(
+        self,
+    ) -> None:
+        """A ringed cell that places a chain of 1,100 cells, each the next,
+        an m2 shape at its bottom: the Rust path walks the chain, as the nets'
+        walk takes any depth (decisions/layout_library.md), and finds what the
+        Python finds with its recursion limit raised, where the Python raised
+        a RecursionError at its own."""
+        block, drawn = _drawn(GF180)
+        library = drawn.library(GF180.name)
+        package = circuit_pb2.Package()
+        package.CopyFrom(block.package)
+        parent, parent_module = library.cells[0], block.module.name
+        for level in range(1100):
+            child = library.cells.add(name=f"level{level}")
+            child.geometry.SetInParent()
+            parent.geometry.placements.add(name="x", cell=child.name)
+            package.modules.add(name=child.name).netlist.SetInParent()
+            placing = next(m for m in package.modules if m.name == parent_module)
+            instance = placing.netlist.instances.add(name="x", module=child.name)
+            instance.connections.add(port="vss", net="vss")
+            parent, parent_module = child, child.name
+        shape = parent.geometry.shapes.add(layer="m2", net="vss")
+        shape.rect.CopyFrom(cell_pb2.Rect(x0=3, y0=3, x1=4, y1=4))
+        cell = from_library(library)
+        tech = Tech(GF180)
+        rust = [
+            report_pb2.SignoffFinding.FromString(f)
+            for f in _cells(library, package).guard_rings(RULES.SerializeToString())
+        ]
+        with self.assertRaises(RecursionError):
+            _python_findings(cell, package, tech, RULES)
+        limit = sys.getrecursionlimit()
+        sys.setrecursionlimit(5000)
+        try:
+            python = _python_findings(cell, package, tech, RULES)
+        finally:
+            sys.setrecursionlimit(limit)
+        self.assertTrue(python)
+        self.assertEqual(rust, python)
+
+    def test_a_side_wider_than_64_bits_is_refused_as_an_overflow(self) -> None:
+        """A ring's top whose ends hold in 64 bits and whose width doesn't:
+        an OverflowError, as the other refusals past 64 bits, where the
+        drawing's arithmetic of its contacts panicked."""
+        block, drawn = _drawn(GF180)
+        library = drawn.library(GF180.name)
+        top = library.cells[0].geometry.guard_rings[0].top
+        top.x0 = -(1 << 62) - 100000
+        top.x1 = (1 << 62) + 100000
+        with self.assertRaises(OverflowError) as raised:
+            _cells(library, block.package).guard_rings(RULES.SerializeToString())
+        self.assertIn("64 bits", str(raised.exception))
+
+    def test_a_negative_pitch_s_first_contact_past_64_bits_is_refused(
+        self,
+    ) -> None:
+        """Contacts 1,000 nm square 1,001 nm apart less, on a grid of 1 nm:
+        of a ring whose top holds contacts in a region 1 nm wide at 2^63 -
+        201, the first contact's edge passes 64 bits, which the last's
+        doesn't show; an OverflowError, where the drawing's arithmetic
+        panicked (!1269's re-check)."""
+        descriptor = pdk_pb2.Pdk()
+        descriptor.CopyFrom(GF180.descriptor)
+        descriptor.grid_nm = 1
+        for cut in descriptor.layout.cuts:
+            if cut.name == "contact":
+                cut.size_nm, cut.space_nm, cut.array_space_nm = 1000, -1001, 0
+        pdk = pdk_lib.Pdk(descriptor)
+        enclosure = Tech(pdk).enclosure("tap", "contact")
+        x0 = (1 << 63) - 201
+        top = Rect(
+            x0 - enclosure.ends,
+            -enclosure.sides,
+            x0 + 1 + enclosure.ends,
+            1000 + enclosure.sides,
+        )
+        side = Rect(0, 0, 10, 10)
+        cell = Cell("negative")
+        cell.add("tap", side, "vss")
+        cell.guard_rings = [
+            GuardRingStatement("ring", "vss", False, (), top, side, side, side)
+        ]
+        cell.freeze()
+        package = circuit_pb2.Package(top="negative")
+        package.modules.add(name="negative").netlist.SetInParent()
+        cells = _report.Cells(
+            cell.library(pdk.name).SerializeToString(),
+            package.SerializeToString(),
+            descriptor.SerializeToString(),
+            TechError,
+        )
+        with self.assertRaises(OverflowError) as raised:
+            cells.guard_rings(RULES.SerializeToString())
+        self.assertIn("64 bits", str(raised.exception))
 
 
 class SignoffTestTest(unittest.TestCase):

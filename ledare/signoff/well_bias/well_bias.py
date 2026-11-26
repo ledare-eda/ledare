@@ -38,7 +38,10 @@ The check is the crate `well_bias`' (well_bias.rs), which this module calls
 through the sign-off report's extension, `ledare.signoff._report`, the
 circuit and the answer crossing as their bytes, and the cells as what each
 records of its guard rings and the cells that it places, each cell once
-(`_cells`) (proposals/layout_in_rust.md, step 15a)."""
+(`_cells`) (proposals/layout_in_rust.md, step 15a). main.py reads the
+second rings of the cells read of their message in Rust, through
+`_report.Cells` (signoff/cells/rings.rs, step 15g5); `ring_findings` and
+`second_rings` stay for this module's tests until step 15j moves them."""
 
 from __future__ import annotations
 

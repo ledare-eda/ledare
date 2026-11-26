@@ -50,8 +50,7 @@ report lists without a finding.
 The check is the crate `guard_rings`' (guard_rings.rs), which this module
 calls through the sign-off report's extension, `ledare.signoff._report`
 (proposals/layout_in_rust.md, step 15d), with the cell's shapes, flat, each
-net as the cell's `Nets` name it, which stay Python until the Rust cell tree
-reads them, a frame of them for the cell's rings and one for each
+net as the cell's `Nets` name it, a frame of them for the cell's rings and one for each
 flattened subcell's (`_report.GuardRingFrame`), each ring's checks asked
 in turn and its findings worded between them, as the Python checked and
 worded them; the names cross as their text's "surrogatepass" bytes. The
@@ -59,7 +58,10 @@ crate asks the PDK's rules, and how many contacts fit in a region, where
 the Python first asked for them (`_Pdk`), of `Tech` and `primitives.cuts`
 as the Python read them, and a rectangle that the crate refuses, as the
 Python's `Rect` refused it, is made again so that it raises its own
-error."""
+error. main.py reads the check of the cells read of their message in Rust,
+through `_report.Cells` (signoff/cells/rings.rs, step 15g5), which asks the
+rules of the descriptor's own; this module's Python inputs stay for its
+tests until step 15j moves them."""
 
 from __future__ import annotations
 

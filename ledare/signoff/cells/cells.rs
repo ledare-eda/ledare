@@ -56,6 +56,9 @@ mod tests;
 mod matched;
 pub use matched::{MatchedCut, StripError};
 
+#[path = "rings.rs"]
+mod rings;
+
 /// Why a check of the cells didn't measure them, as the Python raised it:
 /// a coordinate past 64 bits (OverflowError); a library, a circuit or a
 /// descriptor that doesn't decode, in its words (ValueError); one of the
@@ -67,8 +70,14 @@ pub use matched::{MatchedCut, StripError};
 /// 0 (ZeroDivisionError); a name whose digits Python's `int` refuses
 /// (`NotAnInt`, its ValueError); matched resistors whose strips aren't
 /// found (matched_cuts.py's StripError); passives that aren't the
-/// circuit's (passive_units.py's UnitError); and a strip's covered area
-/// past 128 bits (OverflowError).
+/// circuit's (passive_units.py's UnitError); a strip's covered area past
+/// 128 bits (OverflowError); a key that the Python looked up and didn't
+/// find (KeyError); a drawing's error, as the layout's extension raised it
+/// of no class of its own (`devices::Error`); a guard ring's rectangle that
+/// the Python's `Rect` refused, or a placement past 64 bits
+/// (`guard_rings::Error`); the well bias's (well_bias.py's WellBiasError,
+/// and Python's own); and a cell that bounds nothing (cell.py's CellError,
+/// by the cell's name).
 #[derive(Clone, Debug, PartialEq)]
 pub enum Failure {
     Overflow,
@@ -84,6 +93,11 @@ pub enum Failure {
     Strips(StripError),
     Units(passive_units::UnitError),
     Area,
+    Key(String),
+    Drawn(devices::Error),
+    Rings(guard_rings::Error),
+    Bias(well_bias::Error),
+    CellEmpty(String),
 }
 
 impl From<Overflow> for Failure {
@@ -835,6 +849,8 @@ thread_local! {
     static PATHS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     static KEPT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     static PATH_BYTES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    /// The cells that the walks of the boxes bounded.
+    static BOUNDED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 /// A shape of the cell flat, as `Cell.flat` gives it: its path, its cell's

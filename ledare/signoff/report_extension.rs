@@ -1640,6 +1640,57 @@ mod _report {
                 )
             }
             Failure::Area => PyOverflowError::new_err("an area past 128 bits"),
+            Failure::Key(key) => PyKeyError::new_err(key),
+            Failure::Drawn(failure) => drawn_error(error, failure),
+            Failure::Rings(refused) => ring_error(py, None, refused),
+            Failure::Bias(refused) => match refused {
+                well_bias::Error::Bias(words) => raised_with(
+                    py,
+                    "ledare.signoff.well_bias.well_bias",
+                    "WellBiasError",
+                    words,
+                ),
+                well_bias::Error::Missing(name) => missing(name),
+                well_bias::Error::Role(words) => PyValueError::new_err(words),
+                well_bias::Error::Recursion => recursion(),
+            },
+            Failure::CellEmpty(name) => raised_with(
+                py,
+                "ledare.layout.cell",
+                "CellError",
+                format!("{name} is empty"),
+            ),
+        }
+    }
+
+    /// A drawing's error as the layout's extension raised it of no class of
+    /// its own (core_extension.rs's `drawn`): a rule's as the rules raise
+    /// it, a missing one `error`; a row's or passives' a ValueError.
+    fn drawn_error(error: &Bound<'_, PyType>, failure: devices::Error) -> PyErr {
+        match failure {
+            devices::Error::Tech(failure) => rules_error(error, failure),
+            devices::Error::Mos(words) | devices::Error::Passives(words) => {
+                PyValueError::new_err(words)
+            }
+            devices::Error::Key(key) => PyKeyError::new_err(key),
+            devices::Error::KeyInt(key) => PyKeyError::new_err(key),
+            devices::Error::Index(words) => PyIndexError::new_err(words),
+            failure @ (devices::Error::Empty(_) | devices::Error::Value(_)) => {
+                PyValueError::new_err(failure.to_string())
+            }
+        }
+    }
+
+    /// The error that the class `name` of `module` makes of `words`, or the
+    /// error of making it.
+    fn raised_with(py: Python<'_>, module: &str, name: &str, words: String) -> PyErr {
+        let made = py
+            .import(module)
+            .and_then(|m| m.getattr(name))
+            .and_then(|class| class.call1((words,)));
+        match made {
+            Ok(error) => PyErr::from_value(error),
+            Err(error) => error,
         }
     }
 
@@ -1905,6 +1956,72 @@ mod _report {
         /// (butted_taps.py's `held`).
         fn butted_held(&self, py: Python<'_>) -> PyResult<usize> {
             self.cells.butted_held().map_err(|f| self.failed(py, f))
+        }
+
+        /// The well bias's findings of the second rings by `hazard`, exactly
+        /// a `WellBias`' bytes (well_bias.py's `ring_findings`).
+        fn well_bias_rings<'py>(
+            &self,
+            py: Python<'py>,
+            hazard: &Bound<'py, PyAny>,
+        ) -> PyResult<Vec<Bound<'py, PyBytes>>> {
+            let hazard: WellBias = decoded(exact_bytes(hazard, "hazard")?, "an answer")?;
+            let found = self
+                .cells
+                .well_bias_rings(&hazard)
+                .map_err(|f| self.failed(py, f))?;
+            Ok(findings(py, &found))
+        }
+
+        /// How many second rings the well bias holds (well_bias.py's
+        /// `second_rings`).
+        fn second_rings(&self, py: Python<'_>) -> PyResult<usize> {
+            self.cells.second_rings().map_err(|f| self.failed(py, f))
+        }
+
+        /// The guard rings' findings by `hazard`, exactly a `GuardRings`'
+        /// bytes (guard_rings.py's `findings`).
+        fn guard_rings<'py>(
+            &self,
+            py: Python<'py>,
+            hazard: &Bound<'py, PyAny>,
+        ) -> PyResult<Vec<Bound<'py, PyBytes>>> {
+            let hazard: signoff_rust_proto::ledare::GuardRings =
+                decoded(exact_bytes(hazard, "hazard")?, "an answer")?;
+            let found = self
+                .cells
+                .guard_rings(&hazard)
+                .map_err(|f| self.failed(py, f))?;
+            Ok(findings(py, &found))
+        }
+
+        /// How many rings of the block the guard rings hold
+        /// (guard_rings.py's `held`).
+        fn guard_rings_held(&self) -> usize {
+            self.cells.guard_rings_held()
+        }
+
+        /// The U-shaped diffusion's findings by `hazard`, exactly a
+        /// `UShapedDiffusion`'s bytes (u_shaped_diffusion.py's `findings`),
+        /// of the top's own fingers, found once.
+        fn u_shaped_diffusion<'py>(
+            &self,
+            py: Python<'py>,
+            hazard: &Bound<'py, PyAny>,
+        ) -> PyResult<Vec<Bound<'py, PyBytes>>> {
+            let hazard: signoff_rust_proto::ledare::UShapedDiffusion =
+                decoded(exact_bytes(hazard, "hazard")?, "an answer")?;
+            let found = self
+                .cells
+                .u_shaped_diffusion(&hazard)
+                .map_err(|f| self.failed(py, f))?;
+            Ok(findings(py, &found))
+        }
+
+        /// How many pieces of the top's own COMP the U-shaped diffusion
+        /// holds (u_shaped_diffusion.py's `held`).
+        fn u_shaped_held(&self) -> usize {
+            self.cells.u_shaped_held()
         }
     }
 }
