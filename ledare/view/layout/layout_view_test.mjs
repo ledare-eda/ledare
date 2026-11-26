@@ -12,10 +12,8 @@ import test from "node:test";
 import { createCanvas, DOMMatrix } from "@napi-rs/canvas";
 import { JSDOM } from "jsdom";
 
-const renderPath = path.join(import.meta.dirname, "gds", "gds_render.js");
-const renderSource = fs.readFileSync(renderPath, "utf8");
-const scriptPath = path.join(import.meta.dirname, "layout_view.js");
-const scriptSource = `(${fs.readFileSync(scriptPath, "utf8").trim().replace(/;$/, "")})(${renderSource.trim().replace(/;$/, "")});`;
+const scriptPath = path.join(import.meta.dirname, "layout_view.bundle.js");
+const scriptSource = fs.readFileSync(scriptPath, "utf8");
 
 function sampleSceneData() {
   return {

@@ -13,8 +13,8 @@ use serde::Serialize;
 
 use crate::model::{ABSENT_GROUP, IntentView, Model, Net, Part};
 
-/// The view's script, which the fragment holds inline.
-pub const SCRIPT: &str = include_str!("schematic_view.js");
+/// The view's esbuild-bundled inline IIFE script, which the fragment holds.
+pub const SCRIPT: &str = include_str!(env!("SCHEMATIC_VIEW_SCRIPT"));
 
 /// Schematic-view-specific Shadow DOM stylesheet layered on top of
 /// [`view_common::html::CHROME_CSS`].

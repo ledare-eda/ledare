@@ -5,13 +5,12 @@
 
 use std::path::Path;
 
-use gds_view::html as gds_html;
 use maud::{PreEscaped, html};
 
-/// Inline browser script that draws Logical / Proportional / Mask Canvas 2D
-/// scenes, animates morphs, renders margin headers, vias, constraint overlays,
-/// and runs the 4-tab + 2-column inspector.
-pub const SCRIPT: &str = include_str!("layout_view.js");
+/// Esbuild-bundled inline browser IIFE script that draws Logical /
+/// Proportional / Mask Canvas 2D scenes, animates morphs, renders margin
+/// headers, vias, constraint overlays, and runs the 4-tab + 2-column inspector.
+pub const SCRIPT: &str = include_str!(env!("LAYOUT_VIEW_SCRIPT"));
 
 /// Layout-view-specific Shadow DOM stylesheet layered on top of
 /// [`view_common::html::CHROME_CSS`].
@@ -56,7 +55,6 @@ pub fn fragment(json: &str, id: &str, options: &Options) -> String {
         "<span><i class=\"sw sw-sym\"></i>symmetry</span>",
         "<span>· 1-cut / ·· 2×X / : 2×Y</span>"
     );
-    let script = gds_html::compose_script(SCRIPT);
     let shadow_body = html! {
         div.bar {
             div.seg.mode {
@@ -100,7 +98,7 @@ pub fn fragment(json: &str, id: &str, options: &Options) -> String {
         CSS,
         shadow_body,
         json,
-        &script,
+        SCRIPT,
     )
 }
 

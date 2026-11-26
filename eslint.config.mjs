@@ -21,4 +21,14 @@ export default [
     files: ["**/*.mjs"],
     languageOptions: { sourceType: "module" },
   },
+  {
+    // Browser ES modules under ledare/view/ (bundled into inline IIFEs by
+    // esbuild, and importable directly by Node unit tests).
+    files: ["ledare/view/**/js/**/*.mjs", "ledare/view/layout/gds/*.mjs"],
+    ignores: ["**/*_test.mjs"],
+    languageOptions: {
+      sourceType: "module",
+      globals: { document: "readonly" },
+    },
+  },
 ];

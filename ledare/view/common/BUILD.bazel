@@ -1,3 +1,4 @@
+load("@aspect_rules_js//js:defs.bzl", "js_library", "js_test")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 
 # Shared HTML, Shadow DOM fragment, CSS chrome, and safe inline-script JSON
@@ -29,4 +30,37 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":view_common",
+)
+
+# Shared browser ES modules (Declarative Shadow DOM upgrade, listener bag,
+# viewport/keyboard helpers) bundled into every viewer's inline script.
+js_library(
+    name = "common_js",
+    srcs = [
+        "js/listeners.mjs",
+        "js/shadow.mjs",
+        "js/viewport.mjs",
+    ],
+)
+
+js_library(
+    name = "common_js_test_source",
+    testonly = True,
+    srcs = ["js/common_js_test.mjs"],
+    deps = [":common_js"],
+)
+
+js_test(
+    name = "common_js_test",
+    size = "small",
+    data = [
+        ":common_js",
+        ":common_js_test_source",
+    ],
+    entry_point = "js/common_js_test.mjs",
+    node_options = [
+        "--test",
+        "--test-concurrency=1",
+        "--test-isolation=none",
+    ],
 )

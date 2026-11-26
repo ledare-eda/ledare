@@ -1,7 +1,31 @@
 load("@aspect_rules_js//js:defs.bzl", "js_binary", "js_library", "js_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//ledare/view:bundle.bzl", "view_js_bundle")
 
 package(default_visibility = ["//ledare:users"])
+
+view_js_bundle(
+    name = "layout_view_bundle",
+    srcs = [
+        "js/camera.mjs",
+        "js/chrome.mjs",
+        "js/constants.mjs",
+        "js/decode.mjs",
+        "js/draw_mask.mjs",
+        "js/draw_overlays.mjs",
+        "js/draw_rails.mjs",
+        "js/draw_scene.mjs",
+        "js/labels.mjs",
+        "js/main.mjs",
+        "js/union.mjs",
+    ],
+    out = "layout_view.bundle.js",
+    entry_point = "js/main.mjs",
+    deps = [
+        "//ledare/view/common:common_js",
+        "//ledare/view/layout/gds:gds_render_script",
+    ],
+)
 
 # Ledare's unified interactive layout viewer (docs/proposals/routing_view.md):
 # reads a block's expansion (`Expanded`), placed rows (`Rows`, initial and
@@ -42,9 +66,12 @@ rust_library(
     ],
     compile_data = [
         "layout_view.css",
-        "layout_view.js",
+        ":layout_view_bundle",
     ],
     crate_name = "layout_view",
+    rustc_env = {
+        "LAYOUT_VIEW_SCRIPT": "$(execpath :layout_view_bundle)",
+    },
     deps = [
         "//ledare:units_rust_proto",
         "//ledare/circuit:circuit_rust_proto",
@@ -194,11 +221,50 @@ rust_test(
     ],
 )
 
-# The script, which layout_view puts inline in its page, as a library so that
-# ESLint checks it.
+# Pure-JS unit tests for orthogonal rectangle unioning and label repulsion /
+# focus helpers (import the ES modules directly in Node without jsdom).
 js_library(
-    name = "layout_view_script",
-    srcs = ["layout_view.js"],
+    name = "union_test_source",
+    testonly = True,
+    srcs = ["js/union_test.mjs"],
+    deps = [":layout_view_bundle_sources"],
+)
+
+js_test(
+    name = "union_test",
+    size = "small",
+    data = [
+        ":layout_view_bundle_sources",
+        ":union_test_source",
+    ],
+    entry_point = "js/union_test.mjs",
+    node_options = [
+        "--test",
+        "--test-concurrency=1",
+        "--test-isolation=none",
+    ],
+)
+
+js_library(
+    name = "labels_test_source",
+    testonly = True,
+    srcs = ["js/labels_test.mjs"],
+    deps = [":layout_view_bundle_sources"],
+)
+
+js_test(
+    name = "labels_test",
+    size = "small",
+    data = [
+        ":labels_test_source",
+        ":layout_view_bundle_sources",
+    ],
+    entry_point = "js/labels_test.mjs",
+    node_options = [
+        "--test",
+        "--test-concurrency=1",
+        "--test-isolation=none",
+    ],
 )
 
 js_library(
@@ -235,12 +301,11 @@ js_test(
     name = "layout_view_test",
     size = "small",
     data = [
-        ":layout_view_script",
+        ":layout_view_bundle",
         ":layout_view_test_source",
         ":render_png_source",
         "//:node_modules/@napi-rs/canvas",
         "//:node_modules/jsdom",
-        "//ledare/view/layout/gds:gds_render_script",
     ],
     entry_point = "layout_view_test.mjs",
     node_options = [

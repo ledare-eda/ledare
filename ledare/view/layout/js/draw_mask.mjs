@@ -1,0 +1,371 @@
+// KLayout layer stipple/stroke helpers and Mask-mode GDS canvas rendering
+// plus physical device/net/statement focus highlights.
+
+import * as G from "../gds/gds_render.mjs";
+import {
+  maskBoxForDevice,
+  maskItemVisible,
+  maskLayersForItem,
+  nonDegenerateBox,
+} from "./decode.mjs";
+import { worldToDevice } from "./camera.mjs";
+import { activeFocus, shapeRelation, statementHasTarget } from "./labels.mjs";
+import { loopsBounds, traceShapeLoops, useMergedShapes } from "./union.mjs";
+import { drawOverlays } from "./draw_overlays.mjs";
+
+export function stipplePatternFrom(view, stipples, cache, index, colour) {
+  const key = `${index} ${colour}`;
+  let pattern = cache.get(key);
+  if (pattern) return pattern;
+  const rows = stipples[index];
+  if (!rows || rows.length === 0 || rows[0].length === 0) return null;
+  const source = view.canvas.ownerDocument.createElement("canvas");
+  source.width = rows[0].length;
+  source.height = rows.length;
+  const ctx = source.getContext("2d");
+  ctx.fillStyle = colour;
+  for (let y = 0; y < rows.length; y++) {
+    const row = rows[y];
+    for (let x = 0; x < row.length; x++) {
+      if (row[x] === "*") ctx.fillRect(x, y, 1, 1);
+    }
+  }
+  pattern = {
+    canvasPattern: view.context.createPattern(source, "repeat"),
+    period: [rows[0].length, rows.length],
+  };
+  cache.set(key, pattern);
+  return pattern;
+}
+
+export function fillLayerPathWith(view, ctx, layer, stipples, cache) {
+  if (layer.stipple === -1) return;
+  if (layer.stipple === null) {
+    ctx.save();
+    ctx.globalAlpha = 0.35;
+    ctx.fillStyle = layer.fill;
+    ctx.fill("nonzero");
+    ctx.restore();
+    return;
+  }
+  const pattern = stipplePatternFrom(
+    view,
+    stipples,
+    cache,
+    layer.stipple,
+    layer.fill,
+  );
+  if (!pattern) return;
+  const ratio = view.ratio;
+  const [w, h] = pattern.period;
+  if (pattern.canvasPattern && pattern.canvasPattern.setTransform) {
+    pattern.canvasPattern.setTransform({
+      a: ratio,
+      b: 0,
+      c: 0,
+      d: ratio,
+      e: G.modulo(Math.round(view.stippleX), w * ratio),
+      f: G.modulo(Math.round(view.stippleY) + layer.offset * ratio, h * ratio),
+    });
+  }
+  ctx.imageSmoothingEnabled = false;
+  ctx.fillStyle = pattern.canvasPattern;
+  ctx.fill("nonzero");
+}
+
+export function fillLayerPath(view, ctx, layer) {
+  fillLayerPathWith(view, ctx, layer, view.data.stipples, view.patterns);
+}
+
+export function strokeLayerPath(view, ctx, layer) {
+  if (layer.width <= 0) return;
+  const lw = layer.width * Math.max(1, Math.round(view.ratio));
+  ctx.save();
+  ctx.strokeStyle = layer.frame;
+  ctx.lineWidth = lw === 1 ? 1 + 1 / 1024 : lw;
+  if (layer.dash) {
+    const pattern = G.dashes(layer.dash, lw);
+    if (pattern.length > 0) ctx.setLineDash(pattern);
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+
+export function drawLoopsWithLayer(view, loops, layer, stipples, cache) {
+  if (!layer || loops.length === 0) return false;
+  const ctx = layer.transparent ? G.scratch(view) : view.context;
+  if (layer.transparent) {
+    const b = loopsBounds(view, loops);
+    if (!b.drawn) return false;
+    const pad = Math.ceil((layer.width + 2) * view.ratio);
+    const bx = Math.max(0, Math.floor(b.minX - pad));
+    const by = Math.max(0, Math.floor(b.minY - pad));
+    const br = Math.min(view.canvas.width, Math.ceil(b.maxX + pad));
+    const bb = Math.min(view.canvas.height, Math.ceil(b.maxY + pad));
+    if (br <= bx || bb <= by) return false;
+    ctx.clearRect(bx, by, br - bx, bb - by);
+    traceShapeLoops(view, ctx, loops);
+    fillLayerPathWith(view, ctx, layer, stipples, cache);
+    strokeLayerPath(view, ctx, layer);
+    G.combine(view, ctx, [bx, by, br - bx, bb - by]);
+    return true;
+  }
+  if (!traceShapeLoops(view, ctx, loops)) return false;
+  fillLayerPathWith(view, ctx, layer, stipples, cache);
+  strokeLayerPath(view, ctx, layer);
+  return true;
+}
+
+export function strokeMaskItems(view, items, strokeColor, lineWidth, dash) {
+  if (items.length === 0) return false;
+  const ctx = view.context;
+  const r = view.ratio;
+  const loops = [];
+  for (const item of items) {
+    for (const ring of item.loops) {
+      if (ring.length >= 6) loops.push(ring);
+    }
+  }
+  if (loops.length === 0) return false;
+  ctx.save();
+  ctx.strokeStyle = strokeColor;
+  ctx.lineWidth = lineWidth * r;
+  if (dash) ctx.setLineDash(dash.map((d) => d * r));
+  const drawn = traceShapeLoops(view, ctx, loops);
+  if (drawn) ctx.stroke();
+  ctx.restore();
+  return drawn;
+}
+
+export function drawMaskFocus(view, focus) {
+  const { context, data } = view;
+  const useMerged = useMergedShapes(focus, data);
+  const st = focus.kind === "statement" ? data.statements[focus.index] : null;
+  // Use the finished cell hierarchy (`maskPolys`) for net, device, and
+  // net/device-only statements so Mask mode highlights child blocks
+  // identically in both `<block>_<pdk>_view` and `<block>_<pdk>_gds_view`.
+  // When `hasMaskGeometry` is explicit (all Rust-rendered views), devices
+  // and device-only statements strictly require finished `maskPolys` rather
+  // than falling back to potentially pre-lowering `pMerged` or `pBox`.
+  // Keep lowered routing polygons (`pPolys`/`pMerged`) for entity and
+  // entity-scoped statement overlays.
+  const isDeviceOnlyStmt =
+    focus.kind === "statement" &&
+    st &&
+    (!st.entities || st.entities.length === 0) &&
+    (!st.nets || st.nets.length === 0) &&
+    (st.devices || []).length > 0;
+  const usePhysicalMask =
+    (data.maskPolys.length > 0 &&
+      (focus.kind === "net" ||
+        focus.kind === "device" ||
+        (focus.kind === "statement" &&
+          st &&
+          (!st.entities || st.entities.length === 0)))) ||
+    (data.hasMaskGeometry !== null &&
+      (focus.kind === "device" || isDeviceOnlyStmt));
+  const sourcePolys = usePhysicalMask
+    ? data.maskPolys
+    : useMerged
+      ? data.pMerged
+      : data.pPolys;
+
+  const unordItems = [];
+  const nbrItems = [];
+  const mateItems = [];
+  const hiItems = [];
+  let anyMatched = false;
+
+  for (const item of sourcePolys) {
+    const rel = shapeRelation(item, focus, data);
+    if (!rel) continue;
+    anyMatched = true;
+    if (!maskItemVisible(view, item)) continue;
+    if (rel === "unord") unordItems.push(item);
+    else if (rel === "nbr") nbrItems.push(item);
+    else if (rel === "mate") mateItems.push(item);
+    else if (rel === "hi") hiItems.push(item);
+  }
+
+  // 1. Unordered peer columns: dashed outline only.
+  strokeMaskItems(view, unordItems, "#d1d5db", 1.3, [3.5, 3]);
+
+  // 2. Lift visible primary focus, symmetry mates, and coupled-free
+  //    neighbors at full KLayout brightness in `.lyp` bottom-to-top order.
+  const maskLayers = data.mask?.layers || [];
+  const maskStipples = data.mask?.stipples || [];
+  const liftItems = [...nbrItems, ...mateItems, ...hiItems];
+  const byMaskLayer = new Map();
+  const byPaletteLayer = new Map();
+  for (const item of liftItems) {
+    const indices = maskLayersForItem(view, item);
+    if (indices !== null && data.maskKeyLayers) {
+      for (const mlIdx of indices) {
+        if (!maskLayers[mlIdx]?.visible) continue;
+        let arr = byMaskLayer.get(mlIdx);
+        if (!arr) {
+          arr = [];
+          byMaskLayer.set(mlIdx, arr);
+        }
+        for (const ring of item.loops) {
+          if (ring.length >= 6) arr.push(ring);
+        }
+      }
+    } else {
+      let arr = byPaletteLayer.get(item.layer);
+      if (!arr) {
+        arr = [];
+        byPaletteLayer.set(item.layer, arr);
+      }
+      for (const ring of item.loops) {
+        if (ring.length >= 6) arr.push(ring);
+      }
+    }
+  }
+  for (let mlIdx = 0; mlIdx < maskLayers.length; mlIdx++) {
+    const loops = byMaskLayer.get(mlIdx);
+    if (!loops) continue;
+    drawLoopsWithLayer(
+      view,
+      loops,
+      maskLayers[mlIdx],
+      maskStipples,
+      view.maskPatterns,
+    );
+  }
+  for (let i = 0; i < data.layers.length; i++) {
+    const loops = byPaletteLayer.get(i);
+    if (!loops) continue;
+    drawLoopsWithLayer(
+      view,
+      loops,
+      data.layers[i],
+      data.stipples,
+      view.patterns,
+    );
+  }
+
+  // 3. Crisp semantic outlines over the lifted visible polygons.
+  strokeMaskItems(view, nbrItems, "#fde68a", 1.4, null);
+  strokeMaskItems(view, mateItems, "#93c5fd", 1.6, null);
+  strokeMaskItems(
+    view,
+    hiItems,
+    focus.kind === "entity" ? "#ffffff" : "#facc15",
+    1.5,
+    null,
+  );
+  if (anyMatched) return;
+
+  // 4. Bounding-box fallback only when focus had zero polygons in the scene
+  //    (e.g. a virtual edge pin or minimal test fixture), never when the
+  //    user explicitly hid the layers carrying those polygons or when device
+  //    ownership is ambiguous (`pBox = [0, 0, 0, 0]`).
+  const boxes = [];
+  if (focus.kind === "device") {
+    if (!usePhysicalMask) {
+      const dev = data.devices[focus.index];
+      if (dev && nonDegenerateBox(dev.pBox)) boxes.push(dev.pBox);
+    }
+  } else if (focus.kind === "net") {
+    data.entities.forEach((ent) => {
+      if (ent.net === focus.index && nonDegenerateBox(ent.pBox)) {
+        boxes.push(ent.pBox);
+      }
+    });
+  } else if (focus.kind === "statement") {
+    if (st) {
+      if (!usePhysicalMask) {
+        for (const di of st.devices || []) {
+          const box = maskBoxForDevice(view, di, true);
+          if (box) boxes.push(box);
+        }
+      }
+      for (const ei of st.entities || []) {
+        const ent = data.entities[ei];
+        if (ent && nonDegenerateBox(ent.pBox)) boxes.push(ent.pBox);
+      }
+      if ((st.nets || []).length > 0) {
+        const netSet = new Set(st.nets);
+        data.entities.forEach((ent) => {
+          if (
+            ent.net !== null &&
+            netSet.has(ent.net) &&
+            nonDegenerateBox(ent.pBox)
+          ) {
+            boxes.push(ent.pBox);
+          }
+        });
+      }
+    }
+  } else if (focus.kind === "entity") {
+    const ent = data.entities[focus.index];
+    if (ent && nonDegenerateBox(ent.pBox)) boxes.push(ent.pBox);
+  }
+  if (boxes.length === 0) return;
+  context.save();
+  context.strokeStyle = "#facc15";
+  context.fillStyle = "rgba(250, 204, 21, 0.14)";
+  context.lineWidth = Math.max(2, 2 * view.ratio);
+  for (const box of boxes) {
+    const [sx0, sy1] = worldToDevice(view, box[0], box[1]);
+    const [sx1, sy0] = worldToDevice(view, box[2], box[3]);
+    const rw = Math.max(4, sx1 - sx0);
+    const rh = Math.max(4, sy1 - sy0);
+    context.fillRect(sx0, sy0, rw, rh);
+    context.strokeRect(sx0, sy0, rw, rh);
+  }
+  context.restore();
+}
+
+export function drawMask(view) {
+  const { canvas, context, data } = view;
+  const mask = data.mask;
+  if (!mask) return;
+  view.hitTargets = [];
+  view.railTagBoxes = [];
+  view.lastOverlayTags = [];
+
+  const focus = activeFocus(view);
+  const hlLayer =
+    focus &&
+    focus.kind === "layer" &&
+    Boolean(mask.layers[focus.index]?.visible)
+      ? focus.index
+      : null;
+
+  const scaleToWorld = mask.unit / data.unit;
+  const maskView = {
+    canvas,
+    context,
+    data: mask,
+    ratio: view.ratio,
+    scale: view.scale * scaleToWorld,
+    x: view.x,
+    y: view.y,
+    stippleX: view.stippleX,
+    stippleY: view.stippleY,
+    highlighted: hlLayer,
+    patterns: view.maskPatterns,
+    scratch: view.scratch,
+  };
+  G.draw(maskView);
+  view.scratch = maskView.scratch;
+
+  if (hlLayer !== null) return;
+
+  const hasMaskFocus =
+    focus &&
+    focus.kind !== "layer" &&
+    (focus.kind !== "statement" ||
+      statementHasTarget(data.statements[focus.index]));
+  if (hasMaskFocus) {
+    context.save();
+    context.globalAlpha = G.HOVER_DIM;
+    context.fillStyle = mask.style.background;
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.restore();
+    drawMaskFocus(view, focus);
+    drawOverlays(view, focus);
+  }
+}

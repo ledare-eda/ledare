@@ -1,0 +1,534 @@
+// Logical / Proportional Canvas 2D rendering pipeline, backdrop, vias,
+// frame scheduling, and hit testing.
+
+import * as G from "../gds/gds_render.mjs";
+import { BG, COL_COS, COL_SIN, MONO, lerp } from "./constants.mjs";
+import { currentCellBox, visualFromModeT, worldToDevice } from "./camera.mjs";
+import {
+  activeFocus,
+  entityRelation,
+  shapeRelation,
+  statementHasTarget,
+} from "./labels.mjs";
+import {
+  collectShapeLoops,
+  loopsBounds,
+  traceShapeLoops,
+  useMergedShapes,
+} from "./union.mjs";
+import { drawMask, fillLayerPath, strokeLayerPath } from "./draw_mask.mjs";
+import { drawOverlays } from "./draw_overlays.mjs";
+import { drawRails } from "./draw_rails.mjs";
+
+export function drawShapeSet(
+  view,
+  layerIndex,
+  predicate,
+  merged,
+  ignoreVisible,
+) {
+  const layer = view.data.layers[layerIndex];
+  if (!layer || (!ignoreVisible && !layer.visible)) return false;
+  const loops = collectShapeLoops(view, layerIndex, predicate, merged);
+  if (loops.length === 0) return false;
+  const ctx = layer.transparent ? G.scratch(view) : view.context;
+
+  if (layer.transparent) {
+    const b = loopsBounds(view, loops);
+    if (!b.drawn) return false;
+    const pad = Math.ceil((layer.width + 2) * view.ratio);
+    const bx = Math.max(0, Math.floor(b.minX - pad));
+    const by = Math.max(0, Math.floor(b.minY - pad));
+    const br = Math.min(view.canvas.width, Math.ceil(b.maxX + pad));
+    const bb = Math.min(view.canvas.height, Math.ceil(b.maxY + pad));
+    if (br <= bx || bb <= by) return false;
+    ctx.clearRect(bx, by, br - bx, bb - by);
+    traceShapeLoops(view, ctx, loops);
+    fillLayerPath(view, ctx, layer);
+    strokeLayerPath(view, ctx, layer);
+    G.combine(view, ctx, [bx, by, br - bx, bb - by]);
+    return true;
+  }
+  if (!traceShapeLoops(view, ctx, loops)) return false;
+  fillLayerPath(view, ctx, layer);
+  strokeLayerPath(view, ctx, layer);
+  return true;
+}
+
+// Draw outline-only emphasis strokes for focused / mate / coupled-free /
+// unordered peer columns and wires (matching the mock's `.bar.hi`,
+// `.bar.hi-mate`, `.bar.hi-nbr`, `.bar.unord` grammar).
+export function drawShapeEmphasis(
+  view,
+  predicate,
+  strokeColor,
+  lineWidth,
+  dash,
+  merged,
+  layerVisibleFn,
+) {
+  const ctx = view.context;
+  const r = view.ratio;
+  let drawn = false;
+  ctx.save();
+  ctx.strokeStyle = strokeColor;
+  ctx.lineWidth = lineWidth * r;
+  if (dash) ctx.setLineDash(dash.map((d) => d * r));
+  for (let i = 0; i < view.data.layers.length; i++) {
+    const vis = layerVisibleFn
+      ? layerVisibleFn(i)
+      : Boolean(view.data.layers[i]?.visible);
+    if (!vis) continue;
+    const loops = collectShapeLoops(view, i, predicate, merged);
+    if (traceShapeLoops(view, ctx, loops)) {
+      ctx.stroke();
+      drawn = true;
+    }
+  }
+  ctx.restore();
+  return drawn;
+}
+
+export function drawBackdrop(view) {
+  const ctx = view.context;
+  const t = view.modeT;
+  const r = view.ratio;
+  ctx.save();
+
+  // 1. Subtle dashed cell outline (`cell-box`).
+  const cb = currentCellBox(view);
+  const [cx0, cy1] = worldToDevice(view, cb[0], cb[1]);
+  const [cx1, cy0] = worldToDevice(view, cb[2], cb[3]);
+  ctx.strokeStyle = "#2a303b";
+  ctx.lineWidth = Math.max(1, r);
+  ctx.setLineDash([4 * r, 4 * r]);
+  ctx.strokeRect(cx0, cy0, cx1 - cx0, cy1 - cy0);
+
+  // 2. Multi-frame outline boxes + bottom `frame: <name>` captions.
+  if (view.data.frames.length > 1) {
+    for (const f of view.data.frames) {
+      const [fx0, fy1] = worldToDevice(
+        view,
+        lerp(f.l[0], f.p[0], t),
+        lerp(f.l[1], f.p[1], t),
+      );
+      const [fx1, fy0] = worldToDevice(
+        view,
+        lerp(f.l[2], f.p[2], t),
+        lerp(f.l[3], f.p[3], t),
+      );
+      ctx.fillStyle = "rgba(255, 255, 255, 0.015)";
+      ctx.fillRect(fx0, fy0, fx1 - fx0, fy1 - fy0);
+      ctx.strokeStyle = "#334155";
+      ctx.lineWidth = Math.max(1, r);
+      ctx.setLineDash([5 * r, 3 * r]);
+      ctx.strokeRect(fx0, fy0, fx1 - fx0, fy1 - fy0);
+      if (f.name) {
+        ctx.setLineDash([]);
+        ctx.fillStyle = "#94a3b8";
+        ctx.font = `600 ${9 * r}px ${MONO}`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "top";
+        ctx.fillText(`frame: ${f.name}`, (fx0 + fx1) * 0.5, fy1 + 6 * r);
+      }
+    }
+  }
+
+  // 3. Row-owned track territory boxes (`{row} + own tracks`), fading softly
+  //    in Proportional mode (`1 - 0.65 * w`).
+  const groupAlpha = Math.max(0.25, 1 - 0.65 * visualFromModeT(view, t));
+  for (const rg of view.data.rowGroups) {
+    const [gx0, gy1] = worldToDevice(
+      view,
+      lerp(rg.l[0], rg.p[0], t),
+      lerp(rg.l[1], rg.p[1], t),
+    );
+    const [gx1, gy0] = worldToDevice(
+      view,
+      lerp(rg.l[2], rg.p[2], t),
+      lerp(rg.l[3], rg.p[3], t),
+    );
+    ctx.fillStyle = `rgba(255, 255, 255, ${(0.028 * groupAlpha).toFixed(3)})`;
+    ctx.fillRect(gx0, gy0, gx1 - gx0, gy1 - gy0);
+    ctx.strokeStyle = `rgba(255, 255, 255, ${(0.14 * groupAlpha).toFixed(3)})`;
+    ctx.lineWidth = 0.9 * r;
+    ctx.setLineDash([3 * r, 3 * r]);
+    ctx.strokeRect(gx0, gy0, gx1 - gx0, gy1 - gy0);
+    ctx.setLineDash([]);
+    ctx.fillStyle = `rgba(105, 115, 132, ${groupAlpha.toFixed(2)})`;
+    ctx.font = `${8 * r}px ${MONO}`;
+    ctx.textAlign = "left";
+    ctx.textBaseline = "top";
+    ctx.fillText(rg.label, gx0 + 4 * r, gy0 + 2 * r);
+  }
+
+  // 4. Always-visible faint dash-dot symmetry axis line(s).
+  for (const ax of view.data.axes) {
+    const [ax0, ay0] = worldToDevice(
+      view,
+      lerp(ax.l[0], ax.p[0], t),
+      lerp(ax.l[1], ax.p[1], t),
+    );
+    const [ax1, ay1] = worldToDevice(
+      view,
+      lerp(ax.l[2], ax.p[2], t),
+      lerp(ax.l[3], ax.p[3], t),
+    );
+    ctx.strokeStyle = "#768092";
+    ctx.lineWidth = 0.9 * r;
+    ctx.setLineDash([8 * r, 3 * r, 2 * r, 3 * r]);
+    ctx.beginPath();
+    ctx.moveTo(ax0, ay0);
+    ctx.lineTo(ax1, ay1);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+// Calm informative via, free-end, and edge-triangle glyphs matching mock.
+export function drawVias(view, focus) {
+  const vias = view.data.vias;
+  if (!vias || vias.length === 0) return;
+  const ctx = view.context;
+  const t = view.modeT;
+  const r = view.ratio;
+  const hasFocus = focus !== null && focus.kind !== "layer";
+
+  ctx.save();
+  for (const v of vias) {
+    const [vx, vy] = worldToDevice(
+      view,
+      lerp(v.lx, v.px, t),
+      lerp(v.ly, v.py, t),
+    );
+    if (
+      vx < -16 * r ||
+      vy < -16 * r ||
+      vx > view.canvas.width + 16 * r ||
+      vy > view.canvas.height + 16 * r
+    ) {
+      continue;
+    }
+
+    const rel = hasFocus ? entityRelation(v.entity, focus, view.data) : null;
+    const netMatch = hasFocus && focus.kind === "net" && v.net === focus.index;
+    const active = rel !== null || netMatch;
+    ctx.globalAlpha = hasFocus && !active ? 0.42 : 1;
+
+    if (v.kind === "via") {
+      const hs = (v.colVia ? 4.2 : 3.5) * r;
+      if (v.noEndPad) {
+        ctx.strokeStyle = "rgba(245, 158, 11, 0.78)";
+        ctx.lineWidth = 0.9 * r;
+        ctx.setLineDash([]);
+        ctx.strokeRect(
+          vx - hs - 1.6 * r,
+          vy - hs - 1.6 * r,
+          (hs + 1.6 * r) * 2,
+          (hs + 1.6 * r) * 2,
+        );
+      }
+      ctx.fillStyle = rel === "hi" ? "#1e293b" : "#0b0d11";
+      ctx.fillRect(vx - hs, vy - hs, hs * 2, hs * 2);
+
+      if (rel === "hi") {
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 1.9 * r;
+        ctx.setLineDash([]);
+      } else if (rel === "mate") {
+        ctx.strokeStyle = "#93c5fd";
+        ctx.lineWidth = 1.7 * r;
+        ctx.setLineDash([]);
+      } else if (rel === "nbr") {
+        ctx.strokeStyle = "#fde68a";
+        ctx.lineWidth = 1.5 * r;
+        ctx.setLineDash([]);
+      } else if (rel === "unord") {
+        ctx.strokeStyle = "#d1d5db";
+        ctx.lineWidth = 1.2 * r;
+        ctx.setLineDash([2 * r, 2 * r]);
+      } else if (v.freeX) {
+        ctx.strokeStyle = "#f8fafc";
+        ctx.lineWidth = 1.15 * r;
+        ctx.setLineDash([2 * r, 1.3 * r]);
+      } else {
+        ctx.strokeStyle = "#cbd5e1";
+        ctx.lineWidth = 1.1 * r;
+        ctx.setLineDash([]);
+      }
+      ctx.strokeRect(vx - hs, vy - hs, hs * 2, hs * 2);
+      ctx.setLineDash([]);
+
+      // Cut dots: `·` 1-cut, `··` 2×X, `:` 2×Y
+      ctx.fillStyle = "#e2e8f0";
+      const dr = 1.1 * r;
+      const off = 1.65 * r;
+      if (v.way === "x") {
+        ctx.beginPath();
+        ctx.arc(vx - off, vy, dr, 0, Math.PI * 2);
+        ctx.arc(vx + off, vy, dr, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (v.way === "y") {
+        ctx.beginPath();
+        ctx.arc(vx, vy - off, dr, 0, Math.PI * 2);
+        ctx.arc(vx, vy + off, dr, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.beginPath();
+        ctx.arc(vx, vy, dr, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (v.kind === "end") {
+      ctx.beginPath();
+      ctx.arc(vx, vy, 3.2 * r, 0, Math.PI * 2);
+      ctx.fillStyle = rel === "hi" ? "#334155" : "#0b0d11";
+      ctx.fill();
+      ctx.strokeStyle = rel === "mate" ? "#93c5fd" : "#ffffff";
+      ctx.lineWidth = (rel === "hi" ? 2.2 : 1.4) * r;
+      ctx.stroke();
+    } else if (v.kind === "top" || v.kind === "bot") {
+      const dir = v.kind === "top" ? -1 : 1;
+      ctx.beginPath();
+      ctx.moveTo(vx, vy + dir * 4 * r);
+      ctx.lineTo(vx - 3.6 * r, vy - dir * 2.5 * r);
+      ctx.lineTo(vx + 3.6 * r, vy - dir * 2.5 * r);
+      ctx.closePath();
+      ctx.fillStyle = rel === "hi" ? "#ffffff" : "#cbd5e1";
+      ctx.fill();
+    }
+
+    view.hitTargets.push({
+      kind: "entity",
+      index: v.entity,
+      x0: vx - 7 * r,
+      y0: vy - 7 * r,
+      x1: vx + 7 * r,
+      y1: vy + 7 * r,
+      priority: 10,
+    });
+  }
+  ctx.restore();
+}
+
+export function draw(view) {
+  if (view.destroyed) return;
+  if (view.mode === "mask" && view.data.mask) {
+    drawMask(view);
+    return;
+  }
+  const { canvas, context, data } = view;
+  view.hitTargets = [];
+  view.railTagBoxes = [];
+  view.lastOverlayTags = [];
+  context.fillStyle = BG;
+  context.fillRect(0, 0, canvas.width, canvas.height);
+
+  drawBackdrop(view);
+
+  const focus = activeFocus(view);
+  const hasActiveHighlight =
+    focus !== null &&
+    (focus.kind !== "layer" || Boolean(data.layers[focus.index]?.visible)) &&
+    (focus.kind !== "statement" ||
+      statementHasTarget(data.statements[focus.index]));
+
+  if (!hasActiveHighlight) {
+    for (let i = 0; i < data.layers.length; i++) {
+      drawShapeSet(view, i, () => true, true);
+    }
+    drawVias(view, null);
+    drawRails(view, null);
+    return;
+  }
+
+  const useMerged = useMergedShapes(focus, data);
+
+  // 1. Background pass: keep merged net polygons (`lMerged` / `pMerged`) so
+  //    hovering a via, column, or track never splits nearby metal traces back
+  //    into per-entity seam boxes. Only nets/rows containing an `unord` peer
+  //    split to per-entity polygons so unordered peers stay hollow dashed
+  //    outlines instead of solid fills.
+  const unordNets = new Set();
+  let unordHasNullNet = false;
+  if (!useMerged && focus.kind === "entity") {
+    const ent = data.entities[focus.index];
+    for (const ui of ent?.unord || []) {
+      const uEnt = data.entities[ui];
+      if (!uEnt) continue;
+      if (uEnt.net === null || uEnt.net === undefined) {
+        unordHasNullNet = true;
+      } else {
+        unordNets.add(uEnt.net);
+      }
+    }
+  }
+  const bgSplitNeeded = !useMerged && (unordNets.size > 0 || unordHasNullNet);
+  for (let i = 0; i < data.layers.length; i++) {
+    if (!bgSplitNeeded) {
+      drawShapeSet(
+        view,
+        i,
+        (item) =>
+          useMerged ? shapeRelation(item, focus, data) === null : true,
+        true,
+      );
+    } else {
+      drawShapeSet(
+        view,
+        i,
+        (item) =>
+          item.net === null ? !unordHasNullNet : !unordNets.has(item.net),
+        true,
+      );
+      drawShapeSet(
+        view,
+        i,
+        (item) =>
+          (item.net === null ? unordHasNullNet : unordNets.has(item.net)) &&
+          shapeRelation(item, focus, data) === null,
+        false,
+      );
+    }
+  }
+
+  // 2. Gentle dimming veil (`G.HOVER_DIM = 0.48`).
+  context.save();
+  context.globalAlpha = G.HOVER_DIM;
+  context.fillStyle = BG;
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.restore();
+
+  // 3. Unordered peer columns: dashed outline only (no solid fill!).
+  drawShapeEmphasis(
+    view,
+    (item) => shapeRelation(item, focus, data) === "unord",
+    "#d1d5db",
+    1.3,
+    [3.5, 3],
+    useMerged,
+  );
+
+  // 4. Lifted foreground pass: coupled free neighbors, symmetry mates, and
+  //    primary focus at full KLayout brightness.
+  for (let i = 0; i < data.layers.length; i++) {
+    drawShapeSet(
+      view,
+      i,
+      (item) => {
+        const rel = shapeRelation(item, focus, data);
+        return rel === "hi" || rel === "mate" || rel === "nbr";
+      },
+      useMerged,
+    );
+  }
+
+  // Emphasis strokes for coupled free neighbors (amber), symmetry mates
+  // (sky blue), and primary hovered entity/net (crisp white).
+  if (focus.kind !== "layer") {
+    drawShapeEmphasis(
+      view,
+      (item) => shapeRelation(item, focus, data) === "nbr",
+      "#fde68a",
+      1.4,
+      null,
+      useMerged,
+    );
+    drawShapeEmphasis(
+      view,
+      (item) => shapeRelation(item, focus, data) === "mate",
+      "#93c5fd",
+      1.6,
+      null,
+      useMerged,
+    );
+    if (focus.kind === "entity") {
+      drawShapeEmphasis(
+        view,
+        (item) => shapeRelation(item, focus, data) === "hi",
+        "#ffffff",
+        1.6,
+        null,
+        useMerged,
+      );
+    }
+  }
+
+  // 5. Static vias, header rails, and semantic constraint overlays.
+  drawVias(view, focus);
+  drawRails(view, focus);
+  drawOverlays(view, focus);
+}
+
+export function requestDraw(view) {
+  if (view.destroyed) return;
+  const raf = view.window.requestAnimationFrame;
+  if (!raf) {
+    draw(view);
+    return;
+  }
+  if (view.pending) return;
+  view.pending = true;
+  view.drawRafId = raf.call(view.window, () => {
+    view.pending = false;
+    view.drawRafId = null;
+    if (view.destroyed || !view.root.isConnected) {
+      if (view.destroy) view.destroy();
+      return;
+    }
+    draw(view);
+  });
+}
+
+// Hit-tests explicit screen-space targets only: vias / free ends / edge pins
+// inside the diagram, plus margin headers (or docked edge icons) and
+// interior-frame header pills. Rows, columns, and tracks are not hoverable
+// across their in-diagram geometry.
+export function hitTest(view, px, py) {
+  let bestTarget = null;
+  let bestDist = Infinity;
+  for (const ht of view.hitTargets) {
+    let hit = false;
+    let dist = Infinity;
+    if (ht.angled) {
+      const cDist = Math.hypot(px - ht.cx, py - ht.cy);
+      if (cDist <= 7 * ht.r) {
+        hit = true;
+        dist = cDist;
+      } else {
+        const dx = px - ht.ax;
+        const dy = py - ht.ay;
+        const u = dx * COL_COS - dy * COL_SIN;
+        const v = dx * COL_SIN + dy * COL_COS;
+        if (
+          u >= -4 * ht.r &&
+          u <= ht.len + 4 * ht.r &&
+          Math.abs(v) <= ht.pad &&
+          py >= 0
+        ) {
+          hit = true;
+          dist = Math.abs(v);
+        }
+      }
+    } else if (px >= ht.x0 && px <= ht.x1 && py >= ht.y0 && py <= ht.y1) {
+      hit = true;
+      const cx = (ht.x0 + ht.x1) * 0.5;
+      const cy = (ht.y0 + ht.y1) * 0.5;
+      dist = Math.hypot(px - cx, py - cy);
+    }
+    if (
+      hit &&
+      (!bestTarget ||
+        ht.priority > bestTarget.priority ||
+        (ht.priority === bestTarget.priority && dist < bestDist))
+    ) {
+      bestTarget = ht;
+      bestDist = dist;
+    }
+  }
+  if (bestTarget) {
+    return { kind: bestTarget.kind, index: bestTarget.index };
+  }
+  return null;
+}
+
+// Safely render inline backtick spans (`foo`) as `<code>foo</code>`.

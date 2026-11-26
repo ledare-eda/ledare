@@ -43,8 +43,8 @@ pub struct LayerRecord<'a>(
     u32,
 );
 
-/// Converts `layers` into compact serializable records for `layout_view.js`
-/// and `gds_render.js`.
+/// Converts `layers` into compact serializable records for
+/// `ledare/view/layout/js/` and `gds_render.mjs`.
 #[must_use]
 pub fn layer_records(layers: &[Layer]) -> Vec<LayerRecord<'_>> {
     layers
@@ -75,8 +75,8 @@ pub fn layer_records(layers: &[Layer]) -> Vec<LayerRecord<'_>> {
         .collect()
 }
 
-/// Converts `stipples` into serializable row slices for `layout_view.js` and
-/// `gds_render.js`.
+/// Converts `stipples` into serializable row slices for
+/// `ledare/view/layout/js/` and `gds_render.mjs`.
 #[must_use]
 pub fn stipple_rows(stipples: &[Stipple]) -> Vec<&[String]> {
     stipples.iter().map(|s| s.rows.as_slice()).collect()

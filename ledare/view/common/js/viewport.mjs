@@ -1,0 +1,90 @@
+// Shared viewport interaction constants and helpers across Ledare's views
+// (schematic_view and layout_view): compact breakpoint, trackpad/wheel zoom
+// calibration, button zoom step, focus-safe keyboard scoping, and gesture
+// guards.
+
+import {
+  closestAcrossShadows,
+  containsAcrossShadows,
+  deepActiveElement,
+  hasMultipleMatchesAcrossShadows,
+} from "./shadow.mjs";
+
+export const COMPACT_WIDTH = 860;
+export const WHEEL_ZOOM = 0.005;
+export const LINE_PIXELS = 16;
+export const BUTTON_ZOOM = 1.35;
+export const VIEW_SELECTOR = ".ledare-view, .layout-view, .schematic-view";
+
+/**
+ * Computes the multiplicative zoom factor for a Ctrl/Cmd+wheel event,
+ * normalizing line-based scroll deltas to CSS pixels.
+ */
+export function wheelZoomFactor(event) {
+  const lines = event.deltaMode === 1 ? LINE_PIXELS : 1;
+  return Math.exp(-event.deltaY * lines * WHEEL_ZOOM);
+}
+
+/**
+ * Returns whether a keydown event targets an editable input/textarea,
+ * checking `composedPath()` so fields inside a Shadow Root are detected.
+ */
+export function isEditableKeyTarget(event) {
+  const target =
+    (typeof event.composedPath === "function" && event.composedPath()[0]) ||
+    event.target;
+  return !!(
+    target &&
+    (target.tagName === "INPUT" ||
+      target.tagName === "TEXTAREA" ||
+      target.isContentEditable)
+  );
+}
+
+function viewFromEvent(event, selector) {
+  if (event && typeof event.composedPath === "function") {
+    for (const node of event.composedPath()) {
+      if (
+        node &&
+        typeof node.matches === "function" &&
+        node.matches(selector)
+      ) {
+        return node;
+      }
+    }
+  }
+  return closestAcrossShadows(event ? event.target : null, selector);
+}
+
+/**
+ * Returns whether a window-level keydown event belongs to `root` among all
+ * Ledare views on the page (counting every viewer type and traversing open
+ * Shadow DOM boundaries via `composedPath()` and `shadowRoot.activeElement`
+ * so focus in a nested or sibling view never leaks keyboard shortcuts into an
+ * unfocused view).
+ */
+export function ownsKeyEvent(event, root, doc, selector = VIEW_SELECTOR) {
+  const targetView = viewFromEvent(event, selector);
+  if (targetView) return targetView === root;
+  const activeView = closestAcrossShadows(deepActiveElement(doc), selector);
+  if (activeView) return activeView === root;
+  return !hasMultipleMatchesAcrossShadows(doc, selector);
+}
+
+/**
+ * Moves keyboard focus to `root` without scrolling the host page when
+ * focus is not already inside `root` (including any nested open Shadow Roots).
+ */
+export function focusHostWithoutScroll(root, doc) {
+  const active = deepActiveElement(doc);
+  if (
+    typeof root.focus === "function" &&
+    !containsAcrossShadows(root, active)
+  ) {
+    try {
+      root.focus({ preventScroll: true });
+    } catch {
+      root.focus();
+    }
+  }
+}

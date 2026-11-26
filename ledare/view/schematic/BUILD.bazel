@@ -1,7 +1,20 @@
 load("@aspect_rules_js//js:defs.bzl", "js_library", "js_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//ledare/view:bundle.bzl", "view_js_bundle")
 
 package(default_visibility = ["//ledare:users"])
+
+view_js_bundle(
+    name = "schematic_view_bundle",
+    srcs = [
+        "js/main.mjs",
+        "js/panel.mjs",
+        "js/zoom.mjs",
+    ],
+    out = "schematic_view.bundle.js",
+    entry_point = "js/main.mjs",
+    deps = ["//ledare/view/common:common_js"],
+)
 
 # The crate `schematic_view`: a variant's drawn schematic as an interactive
 # HTML page or fragment, from its scene, its declarations and its `.schi`
@@ -18,9 +31,12 @@ rust_library(
     ],
     compile_data = [
         "schematic_view.css",
-        "schematic_view.js",
+        ":schematic_view_bundle",
     ],
     crate_name = "schematic_view",
+    rustc_env = {
+        "SCHEMATIC_VIEW_SCRIPT": "$(execpath :schematic_view_bundle)",
+    },
     deps = [
         "//ledare/schematic/format",
         "//ledare/schematic/geometry:scene_rust_proto",
@@ -51,13 +67,6 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":schematic_view_library",
-)
-
-# The script, which the view puts inline in its fragment, as a library so
-# that ESLint checks it.
-js_library(
-    name = "schematic_view_script",
-    srcs = ["schematic_view.js"],
 )
 
 js_library(
