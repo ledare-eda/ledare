@@ -121,12 +121,14 @@ function load(
   });
   const views = [...dom.window.document.querySelectorAll(".layout-view")].map(
     (root) => {
-      const canvas = root.querySelector("canvas");
+      const sr = root.shadowRoot || root;
+      const canvas = sr.querySelector("canvas");
       return {
         root,
+        sr,
         canvas,
         recording: recordings.get(canvas),
-        readout: root.querySelector(".readout"),
+        readout: sr.querySelector(".readout"),
       };
     },
   );
@@ -189,7 +191,7 @@ function frame(window) {
 // The layers' colours, as the layers' list swatches show them, by name.
 function colours(view) {
   const colours = {};
-  for (const label of view.root.querySelectorAll(".panel label")) {
+  for (const label of view.sr.querySelectorAll(".panel label")) {
     const pattern = label.querySelector(".swatch .pattern");
     const filled = pattern.querySelector('[fill]:not([fill="none"])');
     const stroked = pattern.querySelector("[stroke]");
@@ -230,7 +232,7 @@ test("draws each shown layer's shapes in the layers' order where the fit puts th
 test("draws nothing of a hidden layer", async () => {
   const { window, views } = load("square.html");
   const [view] = views;
-  const box = view.root.querySelectorAll(".panel input")[1];
+  const box = view.sr.querySelectorAll(".panel input")[1];
   box.checked = false;
   box.dispatchEvent(new window.Event("change"));
   const from = view.recording.calls.length;
@@ -291,8 +293,8 @@ test("zooms at the pointer, which stays on the layout's point under it", async (
 test("native scroll overlay is inert at fit, overflows only axes larger than the viewport, and never hijacks plain wheel", async () => {
   const { window, views } = load("square.html");
   const [view] = views;
-  const scroller = view.root.querySelector(".scroller");
-  const spacer = view.root.querySelector(".spacer");
+  const scroller = view.sr.querySelector(".scroller");
+  const spacer = view.sr.querySelector(".spacer");
 
   // While fitted, the spacer is collapsed (0x0) and plain wheel is unconsumed.
   assert.equal(spacer.style.width, "0px");
@@ -307,7 +309,7 @@ test("native scroll overlay is inert at fit, overflows only axes larger than the
 
   // One + click (1.35x) overflows vertically (378 > 280) while still fitting
   // horizontally (378 <= 380): only vertical scroll range opens up.
-  view.root.querySelector(".zoom-in").click();
+  view.sr.querySelector(".zoom-in").click();
   await frame(window);
   assert.equal(spacer.style.width, "1px");
   assert.equal(spacer.style.height, "398px");
@@ -315,7 +317,7 @@ test("native scroll overlay is inert at fit, overflows only axes larger than the
   // A second + click (1.8225x) overflows both axes; plain wheel still stays
   // unconsumed so the browser's native scroll engine handles inertia and
   // scroll chaining, while scroll events pan the canvas.
-  view.root.querySelector(".zoom-in").click();
+  view.sr.querySelector(".zoom-in").click();
   await frame(window);
   assert.ok(parseFloat(spacer.style.width) > WIDTH);
   assert.ok(parseFloat(spacer.style.height) > HEIGHT);
@@ -340,23 +342,23 @@ test("native scroll overlay is inert at fit, overflows only axes larger than the
 
   // Zoom out twice returns cleanly to Fit, collapses the spacer, and disables
   // zoom-out again.
-  view.root.querySelector(".zoom-out").click();
+  view.sr.querySelector(".zoom-out").click();
   await frame(window);
   const outFrom = view.recording.calls.length;
-  view.root.querySelector(".zoom-out").click();
+  view.sr.querySelector(".zoom-out").click();
   await frame(window);
   assert.deepEqual(layersDrawn(since(view.recording, outFrom))[0].rectangles, [
     [60.5, 9.5, 280, 280],
   ]);
   assert.equal(spacer.style.width, "0px");
   assert.equal(spacer.style.height, "0px");
-  assert.equal(view.root.querySelector(".zoom-out").disabled, true);
+  assert.equal(view.sr.querySelector(".zoom-out").disabled, true);
 });
 
 test("cannot zoom out past fit via pinch or zoom-out button", async () => {
   const { window, views } = load("square.html");
   const [view] = views;
-  const zoomOut = view.root.querySelector(".zoom-out");
+  const zoomOut = view.sr.querySelector(".zoom-out");
   assert.equal(zoomOut.disabled, true);
 
   // Pinching out at Fit does not shrink the layout.
@@ -445,7 +447,7 @@ test("pans by dragging when zoomed in, and a fit shows the whole layout again", 
     [-29.5, -150.5, 560, 560],
   ]);
 
-  view.root.querySelector(".fit").click();
+  view.sr.querySelector(".fit").click();
   from = view.recording.calls.length;
   await frame(window);
   assert.deepEqual(layersDrawn(since(view.recording, from))[0].rectangles, [
@@ -456,8 +458,8 @@ test("pans by dragging when zoomed in, and a fit shows the whole layout again", 
 test("scrolling and dragging stay strictly within the design's margins and keep scroll state synced", async () => {
   const { window, views } = load("square.html");
   const [view] = views;
-  const scroller = view.root.querySelector(".scroller");
-  const spacer = view.root.querySelector(".spacer");
+  const scroller = view.sr.querySelector(".scroller");
+  const spacer = view.sr.querySelector(".spacer");
 
   // Zoom in 2x at the centre (400x300 canvas, 560x560 layout, 10px margin):
   // scroll ranges are 180px horizontally and 280px vertically, centred at (90, 140).
@@ -537,8 +539,8 @@ test("two views in one page each draw their own and answer to their own", async 
   const [first, second] = views;
   assert.notEqual(first.recording, second.recording);
   // hierarchy.gds's five layers, and square.gds's three, each its own list.
-  assert.equal(first.root.querySelectorAll(".panel li").length, 5);
-  assert.equal(second.root.querySelectorAll(".panel li").length, 3);
+  assert.equal(first.sr.querySelectorAll(".panel li").length, 5);
+  assert.equal(second.sr.querySelectorAll(".panel li").length, 3);
   // The array places the leaf six times and the others twice: eight of its
   // rectangles, with the top's own on layer 2/0.
   const firstDrawn = layersDrawn(first.recording.calls);
@@ -911,7 +913,7 @@ test("a layer that the .lyp hides isn't drawn until it is shown, and ORs with wh
     drawn.map(({ rectangles }) => rectangles),
     [[[60, 9, 281, 281]], [[60, 9, 281, 281]]],
   );
-  const boxes = view.root.querySelectorAll(".panel input");
+  const boxes = view.sr.querySelectorAll(".panel input");
   assert.deepEqual(
     [...boxes].map((box) => box.checked),
     [true, false, true, true],
@@ -974,7 +976,7 @@ test("a turned rectangle of a crossed layer is crossed through its corners", asy
   const { window, views, recordings } = load("turned_lyp.html");
   const [view] = views;
   // turned.gds's one layer, 2/0, "inner", hidden, crossed, transparent.
-  const [box] = view.root.querySelectorAll(".panel input");
+  const [box] = view.sr.querySelectorAll(".panel input");
   box.checked = true;
   box.dispatchEvent(new window.Event("change"));
   await frame(window);
@@ -1011,7 +1013,7 @@ function lineWidthsOf(calls) {
 
 test("the list shows the .lyp's names under its groups", () => {
   const { views } = load("square_lyp.html");
-  const items = [...views[0].root.querySelectorAll(".panel li")].map((item) => [
+  const items = [...views[0].sr.querySelectorAll(".panel li")].map((item) => [
     item.className,
     item.textContent,
   ]);
@@ -1031,7 +1033,7 @@ test("the list shows the .lyp's names under its groups", () => {
 test("layer swatches render stipple, xfill, frame and hidden state, and sidebar collapses to compact bar on narrow views", async () => {
   const { window, views } = load("square_lyp.html");
   const [view] = views;
-  const labels = [...view.root.querySelectorAll(".panel label")];
+  const labels = [...view.sr.querySelectorAll(".panel label")];
   // outer (visible, stipple + dashed frame), inner (hidden, crossed + 2px frame),
   // pins (visible, hollow), outer again (visible, stipple + dotted frame).
   assert.deepEqual(
@@ -1073,7 +1075,7 @@ test("layer swatches render stipple, xfill, frame and hidden state, and sidebar 
 
   // Responsive sidebar: compact horizontal bar below 860px with instant
   // hover swatch tooltip, expanded right sidebar at 860px and above.
-  const tip = view.root.querySelector(".swatch-tip");
+  const tip = view.sr.querySelector(".swatch-tip");
   let width = 728;
   Object.defineProperty(view.root, "clientWidth", {
     get: () => width,
@@ -1105,7 +1107,7 @@ test("swatch xfill uses the frame width and dash style, and omits diagonals when
     data.layers[1][10] = 1;
   });
   const [view] = views;
-  const labels = [...view.root.querySelectorAll(".panel label")];
+  const labels = [...view.sr.querySelectorAll(".panel label")];
 
   const dashedXfill = labels[0].querySelector(".swatch svg .pattern");
   const lines = [...dashedXfill.querySelectorAll("line")];
@@ -1126,7 +1128,7 @@ test("swatch xfill uses the frame width and dash style, and omits diagonals when
 test("hovering a visible layer dims the rest gently and draws it on top, while hovering a hidden layer does not dim", async () => {
   const { window, views } = load("square.html");
   const [view] = views;
-  const labels = [...view.root.querySelectorAll(".panel label")];
+  const labels = [...view.sr.querySelectorAll(".panel label")];
 
   // Hover layer 0 (1/0, outer 10 µm square): layer 1 (2/0) draws first, then
   // the gentle dimming veil, then layer 0 draws on top at full brightness.
@@ -1204,14 +1206,14 @@ test("hovering a visible layer dims the rest gently and draws it on top, while h
   assert.equal(mousedown.defaultPrevented, true);
 
   firstBox.focus();
-  assert.equal(window.document.activeElement, firstBox);
+  assert.equal(view.sr.activeElement, firstBox);
   labels[0].dispatchEvent(new window.MouseEvent("mouseenter"));
   labels[0].dispatchEvent(
     new window.MouseEvent("click", { detail: 1, bubbles: true }),
   );
-  assert.notEqual(window.document.activeElement, firstBox);
+  assert.notEqual(view.sr.activeElement, firstBox);
   from = view.recording.calls.length;
-  view.root
+  view.sr
     .querySelector(".scroller")
     .dispatchEvent(new window.MouseEvent("mouseenter"));
   await frame(window);
@@ -1231,7 +1233,7 @@ test("hovering a visible layer dims the rest gently and draws it on top, while h
   await frame(window);
   firstBox.focus();
   await frame(window);
-  assert.equal(window.document.activeElement, firstBox);
+  assert.equal(view.sr.activeElement, firstBox);
   from = view.recording.calls.length;
   labels[2].dispatchEvent(new window.MouseEvent("mouseenter"));
   await frame(window);
@@ -1244,11 +1246,11 @@ test("hovering a visible layer dims the rest gently and draws it on top, while h
     { text: "pin", x: 200.5, y: 149.5 },
   ]);
   from = view.recording.calls.length;
-  view.root
+  view.sr
     .querySelector(".scroller")
     .dispatchEvent(new window.MouseEvent("mouseenter"));
   await frame(window);
-  assert.equal(window.document.activeElement, firstBox);
+  assert.equal(view.sr.activeElement, firstBox);
   calls = since(view.recording, from);
   const focusVeil = calls.findIndex(
     ([name, value]) => name === "globalAlpha=" && value === 0.48,
@@ -1277,15 +1279,18 @@ test("hovering a visible layer dims the rest gently and draws it on top, while h
   );
 
   // Visible :focus-visible indicator is styled for both wide and compact widths.
-  const styleText = view.root.querySelector("style").textContent;
-  assert.match(styleText, /input:focus-visible\+\.swatch\{outline:/);
-  assert.match(styleText, /\.layer-row:has\(:focus-visible\)\{outline:/);
+  const styleText = view.sr.querySelector("style").textContent;
+  assert.match(
+    styleText,
+    /input:focus-visible\s*\+\s*\.swatch\s*\{\s*outline:/,
+  );
+  assert.match(styleText, /\.layer-row:has\(:focus-visible\)\s*\{\s*outline:/);
 });
 
 test("a stipple moves with the shapes as the view pans, and keeps its size as it zooms", async () => {
   const { window, views } = load("square_lyp.html");
   const [view] = views;
-  const scroller = view.root.querySelector(".scroller");
+  const scroller = view.sr.querySelector(".scroller");
   const [[, pattern]] = view.recording.calls.filter(
     ([n]) => n === "createPattern",
   );
@@ -1365,7 +1370,7 @@ test("a stipple moves with the shapes as the view pans, and keeps its size as it
 test("two-finger touch pinch keeps the midpoint anchored near fitted bounds", async () => {
   const { window, views } = load("square.html");
   const [view] = views;
-  const scroller = view.root.querySelector(".scroller");
+  const scroller = view.sr.querySelector(".scroller");
   const touch = (type, points) => {
     const event = new window.Event(type, { bubbles: true, cancelable: true });
     event.touches = points.map(([clientX, clientY]) => ({ clientX, clientY }));
@@ -1399,7 +1404,7 @@ test("two-finger touch pinch keeps the midpoint anchored near fitted bounds", as
   // Near the left edge of Fit: start at midpoint (120, 150) (x = 60/28 = 2.143 µm),
   // move right by +10 to (130, 150) while doubling separation -> nx = 130 - 60*2 = 10
   // (right on the left margin), keeping x = 2.143 µm anchored under (130, 150).
-  view.root.querySelector(".fit").click();
+  view.sr.querySelector(".fit").click();
   await frame(window);
   touch("touchstart", [
     [80, 150],
@@ -1420,7 +1425,7 @@ test("two-finger touch pinch keeps the midpoint anchored near fitted bounds", as
 test("coordinate readout refreshes on scroll, zoom and fit without another mousemove", async () => {
   const { window, views } = load("square.html");
   const [view] = views;
-  const scroller = view.root.querySelector(".scroller");
+  const scroller = view.sr.querySelector(".scroller");
 
   // Zoom in 2x at centre (56 px/µm, scroll range 180x280, centred at (90, 140)).
   scroller.dispatchEvent(
@@ -1445,13 +1450,13 @@ test("coordinate readout refreshes on scroll, zoom and fit without another mouse
   assert.equal(view.readout.textContent, "6.000, 5.500 µm");
 
   // Clicking Fit refreshes the readout for the remembered pointer position.
-  view.root.querySelector(".fit").click();
+  view.sr.querySelector(".fit").click();
   assert.equal(view.readout.textContent, "5.000, 5.000 µm");
 
   // Leaving the diagram restores idle dimensions readout and forgets the pointer position.
   scroller.dispatchEvent(new window.MouseEvent("mouseleave"));
   assert.equal(view.readout.textContent, "10.00 × 10.00 µm");
-  view.root.querySelector(".zoom-in").click();
+  view.sr.querySelector(".zoom-in").click();
   assert.equal(view.readout.textContent, "10.00 × 10.00 µm");
 });
 
@@ -1459,12 +1464,14 @@ test("scroll overlay allows two-axis overscroll chaining and forces LTR scrollin
   const { window, views } = load("square.html");
   const [view] = views;
   window.document.documentElement.dir = "rtl";
-  const scroller = view.root.querySelector(".scroller");
-  const styleText = view.root.querySelector("style").textContent;
-  const scrollerRule = styleText.match(/\.scroller\{[^}]+\}/)[0];
-  assert.ok(scrollerRule.includes("overscroll-behavior:auto"), scrollerRule);
+  const scroller = view.sr.querySelector(".scroller");
+  const styleText = view.sr.querySelector("style").textContent;
+  const scrollerRule = styleText.match(
+    /\.frame\s*>\s*\.scroller\s*\{[^}]+\}/,
+  )[0];
+  assert.match(scrollerRule, /overscroll-behavior:\s*auto/);
   assert.ok(!scrollerRule.includes("contain"), scrollerRule);
-  assert.ok(scrollerRule.includes("direction:ltr"), scrollerRule);
+  assert.match(scrollerRule, /direction:\s*ltr/);
   assert.equal(window.getComputedStyle(scroller).direction, "ltr");
 
   // Zoom in 2x: scrollLeft stays non-negative in [0, 180].
@@ -1484,11 +1491,11 @@ test("scroll overlay allows two-axis overscroll chaining and forces LTR scrollin
 test("zooming in caps at a finite scale, disables +, keeps coordinates finite, and recovers to fit", async () => {
   const { window, views } = load("square.html");
   const [view] = views;
-  const zoomOut = view.root.querySelector(".zoom-out");
-  const fitButton = view.root.querySelector(".fit");
-  const zoomIn = view.root.querySelector(".zoom-in");
-  const scroller = view.root.querySelector(".scroller");
-  const spacer = view.root.querySelector(".spacer");
+  const zoomOut = view.sr.querySelector(".zoom-out");
+  const fitButton = view.sr.querySelector(".fit");
+  const zoomIn = view.sr.querySelector(".zoom-in");
+  const scroller = view.sr.querySelector(".scroller");
+  const spacer = view.sr.querySelector(".spacer");
 
   assert.equal(zoomOut.disabled, true);
   assert.equal(fitButton.disabled, true);
@@ -1556,7 +1563,7 @@ test("a transparent layer's partly covered pixel takes the OR in part", async ()
     [0x80, 0x40, 0xc0, 0x80],
   );
   const [view] = views;
-  const boxes = view.root.querySelectorAll(".panel input");
+  const boxes = view.sr.querySelectorAll(".panel input");
   boxes[1].checked = true;
   boxes[1].dispatchEvent(new window.Event("change"));
   const from = view.recording.calls.length;
@@ -1580,25 +1587,29 @@ test("bare GDS compact CSS keeps the tab bar hidden", () => {
   window.dispatchEvent(new window.Event("resize"));
   assert.equal(view.root.classList.contains("no-tabs"), true);
   assert.equal(view.root.classList.contains("compact"), true);
-  const tabs = view.root.querySelector(".tabs");
+  const tabs = view.sr.querySelector(".tabs");
   assert.equal(window.getComputedStyle(tabs).display, "none");
 });
 
 test("pressing 0 in one embedded fragment does not reset the other fragment", async () => {
   const { window, views } = load("two_views.html");
   const [first, second] = views;
-  const firstFit = first.root.querySelector(".fit");
-  const secondFit = second.root.querySelector(".fit");
-  first.root.querySelector(".zoom-in").click();
-  second.root.querySelector(".zoom-in").click();
+  const firstFit = first.sr.querySelector(".fit");
+  const secondFit = second.sr.querySelector(".fit");
+  first.sr.querySelector(".zoom-in").click();
+  second.sr.querySelector(".zoom-in").click();
   await frame(window);
   assert.equal(firstFit.disabled, false);
   assert.equal(secondFit.disabled, false);
 
-  const btn = first.root.querySelector(".zoom-in");
+  const btn = first.sr.querySelector(".zoom-in");
   btn.focus();
   btn.dispatchEvent(
-    new window.KeyboardEvent("keydown", { key: "0", bubbles: true }),
+    new window.KeyboardEvent("keydown", {
+      key: "0",
+      bubbles: true,
+      composed: true,
+    }),
   );
   await frame(window);
   assert.equal(firstFit.disabled, true, "first viewer resets to fit");

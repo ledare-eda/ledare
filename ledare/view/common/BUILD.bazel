@@ -1,0 +1,32 @@
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+
+# Shared HTML, Shadow DOM fragment, CSS chrome, and safe inline-script JSON
+# helpers for every interactive viewer under `ledare/view/`.
+package(default_visibility = ["//ledare/view:__subpackages__"])
+
+rust_library(
+    name = "view_common",
+    srcs = [
+        "html.rs",
+        "json.rs",
+        "lib.rs",
+    ],
+    compile_data = ["chrome.css"],
+    crate_name = "view_common",
+    deps = [
+        "//ledare/view/alpine:alpine_js_library",
+        "@crates//:sha2",
+        "@view_crates//:maud",
+        "@view_crates//:serde",
+        "@view_crates//:serde_json",
+    ],
+)
+
+rust_test(
+    name = "view_common_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":view_common",
+)

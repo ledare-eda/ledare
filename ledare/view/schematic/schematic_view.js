@@ -43,17 +43,29 @@
     while (bag.length > 0) bag.pop()();
   }
 
+  function attachShadow(host) {
+    if (host.shadowRoot) return host.shadowRoot;
+    const tpl = host.querySelector(":scope > template[shadowrootmode]");
+    if (!tpl) return null;
+    const sr = host.attachShadow({ mode: "open" });
+    sr.appendChild(tpl.content);
+    tpl.remove();
+    return sr;
+  }
+
   function mount(root) {
     const doc = root.ownerDocument;
     const win = doc.defaultView || globalThis;
+    const sr = attachShadow(root) || root;
     const dataNode = root.querySelector(
       ':scope > script[type="application/json"]',
     );
-    const scroller = root.querySelector(".frame > .scroller");
+    const scroller = sr.querySelector(".frame > .scroller");
     const svg = scroller && scroller.querySelector("svg.schematic");
     if (!dataNode || !svg) return;
     const view = {
       root,
+      sr,
       doc,
       win,
       svg,
@@ -71,25 +83,51 @@
       if (view.destroyed) return;
       view.destroyed = true;
       clearListeners(view.cleanups);
+      if (
+        view.panel &&
+        win.Alpine &&
+        typeof win.Alpine.destroyTree === "function"
+      ) {
+        win.Alpine.destroyTree(view.panel);
+      }
       view.zoom.destroy();
     };
     root._schematicView = view;
 
+    const initPanel = () => {
+      if (!view.panel || view.destroyed || !root.isConnected) return;
+      if (
+        !view.panel._x_dataStack &&
+        win.Alpine &&
+        typeof win.Alpine.initTree === "function"
+      ) {
+        win.Alpine.initTree(view.panel);
+      }
+    };
     const mountPanel = () => {
-      if (view.panel || view.destroyed || !root.isConnected) return;
-      const template = root.querySelector(":scope > .body > template.panes");
-      if (!template) return;
-      const content = doc.importNode(template.content, true);
-      const panes = content.querySelector(".panes");
-      if (!panes) return;
-      // What the panel's `x-data` calls: no global name, a property of its
-      // own element.
-      panes.ledareSchematicView = () => component(view);
-      view.panel = panes;
-      template.replaceWith(content);
+      if (view.destroyed || !root.isConnected) return;
+      if (!view.panel) {
+        const template = sr.querySelector(".body > template.panes");
+        if (!template) return;
+        const content = doc.importNode(template.content, true);
+        const panes = content.querySelector(".panes");
+        if (!panes) return;
+        // What the panel's `x-data` calls: no global name, a property of its
+        // own element. Inside a Shadow Root, Alpine's body observer doesn't
+        // walk the shadow tree automatically, so we call `initTree` directly.
+        panes.ledareSchematicView = () => component(view);
+        view.panel = panes;
+        template.replaceWith(content);
+      }
+      initPanel();
     };
     if (win.Alpine) {
       mountPanel();
+      if (view.panel && !view.panel._x_dataStack) {
+        addListener(view.cleanups, doc, "alpine:init", initPanel, {
+          once: true,
+        });
+      }
     } else {
       addListener(view.cleanups, doc, "alpine:init", mountPanel, {
         once: true,
@@ -121,11 +159,11 @@
   }
 
   function zoomer(view) {
-    const { root, win, doc, scroller, svg } = view;
+    const { root, sr, win, doc, scroller, svg } = view;
     const content = scroller.querySelector(".content");
-    const zoomOut = root.querySelector(".bar .zoom-out");
-    const fitButton = root.querySelector(".bar .fit");
-    const zoomIn = root.querySelector(".bar .zoom-in");
+    const zoomOut = sr.querySelector(".bar .zoom-out");
+    const fitButton = sr.querySelector(".bar .fit");
+    const zoomIn = sr.querySelector(".bar .zoom-in");
     const [vx, vy, vw, vh] = viewBoxOf(svg);
     const cleanups = [];
     const state = {
@@ -403,7 +441,7 @@
     // chrome, nor from Safari's gestures.
     addListener(
       cleanups,
-      root,
+      sr,
       "touchmove",
       (event) => {
         if (event.touches.length > 1 && !scroller.contains(event.target)) {
@@ -413,7 +451,7 @@
       { passive: false },
     );
     for (const type of ["gesturestart", "gesturechange"]) {
-      addListener(cleanups, root, type, (event) => event.preventDefault(), {
+      addListener(cleanups, sr, type, (event) => event.preventDefault(), {
         passive: false,
       });
     }
@@ -437,7 +475,9 @@
         view.destroy();
         return;
       }
-      const target = event.target;
+      const target =
+        (typeof event.composedPath === "function" && event.composedPath()[0]) ||
+        event.target;
       if (
         target &&
         (target.tagName === "INPUT" ||
@@ -450,7 +490,7 @@
         el && typeof el.closest === "function"
           ? el.closest(".schematic-view")
           : null;
-      const targetView = viewOf(target);
+      const targetView = viewOf(event.target);
       if (targetView && targetView !== root) return;
       const activeView = viewOf(doc.activeElement);
       if (activeView && activeView !== root) return;
@@ -568,8 +608,8 @@
   }
 
   function component(view) {
-    const { svg, root, win, data } = view;
-    const marks = root.querySelector("svg.marks");
+    const { svg, root, sr, win, data } = view;
+    const marks = sr.querySelector("svg.marks");
     const index = indexDrawing(svg);
     const cleanups = [];
     let marked = [];

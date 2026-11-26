@@ -214,7 +214,7 @@ fn minimal_expanded_and_rows() -> (Expanded, Rows) {
 }
 
 #[test]
-fn fragment_css_is_strictly_scoped_under_root_id() {
+fn fragment_encapsulates_css_in_declarative_shadow_dom() {
     let (expanded, rows) = minimal_expanded_and_rows();
     let expanded_bytes = expanded.encode_to_vec();
     let rows_bytes = rows.encode_to_vec();
@@ -240,34 +240,27 @@ fn fragment_css_is_strictly_scoped_under_root_id() {
     assert!(frag.contains("tiny\\u003c/script>"));
     assert!(!frag.contains("tiny</script>"));
 
-    // Extract `<style>...</style>` and verify every single selector starts with `#rv-test-one`.
+    // Fragment uses Declarative Shadow DOM with inline height on the host.
+    assert!(frag.starts_with(
+        r#"<div id="rv-test-one" class="ledare-view layout-view" tabindex="-1" style="display:block;height:520px"><template shadowrootmode="open"><style>"#
+    ));
+    assert!(frag.contains(r#"</style><div class="shell">"#));
+    let tpl_end = frag.find("</template>").expect("closing shadow template");
+    assert_eq!(frag[..tpl_end].matches("<style>").count(), 1);
+    assert_eq!(
+        frag[tpl_end..].matches("<style>").count(),
+        0,
+        "no light-DOM style may leak outside shadow root"
+    );
+
     let start = frag.find("<style>").expect("style tag") + "<style>".len();
     let end = frag[start..].find("</style>").expect("closing style") + start;
     let css = &frag[start..end];
-    let prefix = format!("#{id}");
-    for rule in css.split('}') {
-        let rule = rule.trim();
-        if rule.is_empty() {
-            continue;
-        }
-        let selector = rule.split('{').next().unwrap().trim();
-        assert!(
-            selector == prefix
-                || selector.starts_with(&format!("{prefix}>"))
-                || selector.starts_with(&format!("{prefix}."))
-                || selector.starts_with(&format!("{prefix}:")),
-            "unscoped CSS selector: {selector}"
-        );
-    }
 
     // Mode segmented buttons and sidebar tabs must not let `:hover` override
     // `.active` while the cursor stays over the newly clicked button.
-    assert!(css.contains(&format!(
-        "#{id}>.bar>.seg>button:hover:not(:disabled):not(.active)"
-    )));
-    assert!(css.contains(&format!(
-        "#{id}>.body>.sidebar>.tabs>button:hover:not(.active)"
-    )));
+    assert!(css.contains(".bar > .seg > button:hover:not(:disabled):not(.active)"));
+    assert!(css.contains(".body > .sidebar > .tabs > button:hover:not(.active)"));
 }
 
 #[test]
@@ -1320,16 +1313,6 @@ fn html_attributes<'a>(html: &'a str, name: &str) -> Vec<&'a str> {
         .collect()
 }
 
-fn css_selectors(fragment: &str) -> Vec<String> {
-    let style =
-        &fragment[fragment.find("<style>").unwrap() + 7..fragment.find("</style>").unwrap()];
-    style
-        .split('}')
-        .filter(|rule| !rule.trim().is_empty())
-        .map(|rule| rule[..rule.find('{').unwrap()].trim().to_owned())
-        .collect()
-}
-
 #[test]
 fn mask_fragment_isolation_page_skeleton_default_ids_and_invalid_lyp() {
     use std::collections::BTreeSet;
@@ -1354,7 +1337,9 @@ fn mask_fragment_isolation_page_skeleton_default_ids_and_invalid_lyp() {
     )
     .expect("mask fragment renders");
     assert!(
-        frag.starts_with("<div id=\"view-a\" class=\"layout-view\">"),
+        frag.starts_with(
+            "<div id=\"view-a\" class=\"ledare-view layout-view\" tabindex=\"-1\" style=\"display:block;height:600px\"><template shadowrootmode=\"open\"><style>"
+        ),
         "{frag}"
     );
     assert!(frag.ends_with("</script></div>"));
@@ -1363,28 +1348,19 @@ fn mask_fragment_isolation_page_skeleton_default_ids_and_invalid_lyp() {
         assert!(!lower.contains(tag), "{tag} in fragment");
     }
     assert_eq!(html_attributes(&frag, "id"), ["view-a"]);
-    for selector in css_selectors(&frag) {
-        for part in selector.split(',') {
-            let trimmed = part.trim();
-            assert!(
-                trimmed == "#view-a"
-                    || trimmed.starts_with("#view-a>")
-                    || trimmed.starts_with("#view-a.")
-                    || trimmed.starts_with("#view-a:"),
-                "{selector}"
-            );
-        }
-    }
-    assert!(frag.contains("direction:ltr"));
-    assert!(frag.contains("overscroll-behavior:auto"));
-    assert!(frag.contains("input:focus-visible+.swatch{outline:"));
-    assert!(frag.contains("height:600px"));
+    let tpl_end = frag.find("</template>").expect("closing shadow template");
+    assert_eq!(frag[..tpl_end].matches("<style>").count(), 1);
+    assert_eq!(frag[tpl_end..].matches("<style>").count(), 0);
+    assert!(frag.contains("direction: ltr;"));
+    assert!(frag.contains("overscroll-behavior: auto;"));
+    assert!(frag.contains("input:focus-visible + .swatch {"));
+    assert!(frag.contains("style=\"display:block;height:600px\""));
     assert!(!html::SCRIPT.to_ascii_lowercase().contains("</script"));
     assert!(!html::SCRIPT.contains("<!--"));
     let composed = gds_view::html::compose_script(html::SCRIPT);
     assert_eq!(frag.matches(&composed).count(), 1);
 
-    // 2. Full page wraps the fragment identically without extra `<style>`.
+    // 2. Full page wraps the fragment with its own light/dark page skeleton `<style>`.
     let sq_opts = html::Options {
         id: Some("gds-view-square".to_owned()),
         height: 600,
@@ -1417,7 +1393,7 @@ fn mask_fragment_isolation_page_skeleton_default_ids_and_invalid_lyp() {
     assert!(sq_page.contains("<title>square.gds</title>"));
     assert_eq!(sq_page.matches(&sq_frag).count(), 1);
     assert!(sq_page.ends_with("</body></html>"));
-    assert_eq!(sq_page.matches("<style>").count(), 1);
+    assert_eq!(sq_page.matches("<style>").count(), 2);
 
     // 3. Default IDs distinguish same file at two heights and two files of one name,
     //    while identical inputs produce the exact same ID.

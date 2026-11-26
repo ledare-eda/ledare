@@ -152,9 +152,10 @@ pub fn render(
         ]);
         html::default_id(&inputs.heading.title, &digest)
     });
-    // The drawing's rules under its own element, so that none of its class
-    // names styles the view's panel.
-    let drawing = schematic_svg::render_embedded(&scene, &format!("#{id} svg.schematic"))
+    // The drawing lives inside the view's Shadow Root; scoping its rules to
+    // `svg.schematic` keeps its class names from styling the panel's HTML
+    // without needing a per-instance `#id`.
+    let drawing = schematic_svg::render_embedded(&scene, "svg.schematic")
         .map_err(|error| format!("drawing: {error}"))?;
     let view = html::fragment(
         &model,

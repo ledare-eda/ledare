@@ -4142,7 +4142,7 @@
           view.hover = null;
           view.pinned = { kind: "net", index: ni };
           view.activeTab = "nets";
-          view.root.querySelectorAll(".tabs>button").forEach((b) => {
+          view.sr.querySelectorAll(".tabs>button").forEach((b) => {
             b.classList.toggle("active", b.dataset.tab === "nets");
           });
           renderTab(view);
@@ -4520,12 +4520,9 @@
         addListener(view.panelCleanups, label, "click", (e) => {
           if (e.detail > 0) {
             box.blur();
-            if (
-              view.sidebar &&
-              doc.activeElement &&
-              view.sidebar.contains(doc.activeElement)
-            ) {
-              doc.activeElement.blur();
+            const focused = view.sr.activeElement || doc.activeElement;
+            if (view.sidebar && focused && view.sidebar.contains(focused)) {
+              focused.blur();
             }
           }
         });
@@ -4894,15 +4891,28 @@
     ];
   }
 
+  function attachShadow(host) {
+    if (host.shadowRoot) return host.shadowRoot;
+    const tpl = host.querySelector(":scope > template[shadowrootmode]");
+    if (!tpl) return null;
+    const sr = host.attachShadow({ mode: "open" });
+    sr.appendChild(tpl.content);
+    tpl.remove();
+    return sr;
+  }
+
   function mount(root) {
     const doc = root.ownerDocument;
     const win = doc.defaultView || globalThis;
-    const dataNode = root.querySelector('script[type="application/json"]');
+    const sr = attachShadow(root) || root;
+    const dataNode = root.querySelector(
+      ':scope > script[type="application/json"]',
+    );
     if (!dataNode) return;
     const data = decode(JSON.parse(dataNode.textContent || "{}"));
-    const body = root.querySelector(".body");
-    const sidebar = root.querySelector(".sidebar");
-    let swatchTip = root.querySelector(".swatch-tip");
+    const body = sr.querySelector(".body");
+    const sidebar = sr.querySelector(".sidebar");
+    let swatchTip = sr.querySelector(".swatch-tip");
     if (!swatchTip && body) {
       swatchTip = doc.createElement("div");
       swatchTip.className = "swatch-tip";
@@ -4910,20 +4920,20 @@
       swatchTip.setAttribute("aria-hidden", "true");
       body.append(swatchTip);
     }
-    const canvas = root.querySelector("canvas");
-    const scroller = root.querySelector(".scroller");
-    const spacer = root.querySelector(".spacer");
-    const legend = root.querySelector(".legend");
-    const inspector = root.querySelector(".inspector");
-    const panel = root.querySelector(".panel");
-    const titleBadge = root.querySelector(".title-badge");
-    const readout = root.querySelector(".readout");
-    const btnLogical = root.querySelector(".mode-logical");
-    const btnProp = root.querySelector(".mode-prop");
-    const btnMask = root.querySelector(".mode-mask");
-    const zoomOut = root.querySelector(".zoom-out");
-    const fitBtn = root.querySelector(".fit");
-    const zoomIn = root.querySelector(".zoom-in");
+    const canvas = sr.querySelector("canvas");
+    const scroller = sr.querySelector(".scroller");
+    const spacer = sr.querySelector(".spacer");
+    const legend = sr.querySelector(".legend");
+    const inspector = sr.querySelector(".inspector");
+    const panel = sr.querySelector(".panel");
+    const titleBadge = sr.querySelector(".title-badge");
+    const readout = sr.querySelector(".readout");
+    const btnLogical = sr.querySelector(".mode-logical");
+    const btnProp = sr.querySelector(".mode-prop");
+    const btnMask = sr.querySelector(".mode-mask");
+    const zoomOut = sr.querySelector(".zoom-out");
+    const fitBtn = sr.querySelector(".fit");
+    const zoomIn = sr.querySelector(".zoom-in");
 
     if (titleBadge) {
       titleBadge.textContent = data.pdk
@@ -4935,7 +4945,7 @@
     if (maskOnly) {
       root.classList.add("mask-only");
       const hideEmptyTab = (tabName, empty) => {
-        const btn = root.querySelector(`.tabs>button[data-tab="${tabName}"]`);
+        const btn = sr.querySelector(`.tabs>button[data-tab="${tabName}"]`);
         if (btn && empty) btn.classList.add("hidden");
       };
       hideEmptyTab("devices", data.devices.length === 0);
@@ -4975,6 +4985,7 @@
     if (!root.hasAttribute("tabindex")) root.tabIndex = -1;
     const view = {
       root,
+      sr,
       body,
       sidebar,
       swatchTip,
@@ -5117,12 +5128,12 @@
       });
     }
 
-    root.querySelectorAll(".tabs>button").forEach((tabBtn) => {
+    sr.querySelectorAll(".tabs>button").forEach((tabBtn) => {
       addListener(cleanups, tabBtn, "click", () => {
         const next = tabBtn.dataset.tab;
         if (!next) return;
         view.activeTab = next;
-        root.querySelectorAll(".tabs>button").forEach((b) => {
+        sr.querySelectorAll(".tabs>button").forEach((b) => {
           b.classList.toggle("active", b.dataset.tab === next);
         });
         renderTab(view);
@@ -5192,7 +5203,7 @@
     // sidebar, legend, inspector) while preserving pinch-zoom inside the stage.
     addListener(
       cleanups,
-      root,
+      sr,
       "touchmove",
       (event) => {
         if (
@@ -5206,7 +5217,7 @@
     );
     addListener(
       cleanups,
-      root,
+      sr,
       "gesturestart",
       (event) => {
         event.preventDefault();
@@ -5215,7 +5226,7 @@
     );
     addListener(
       cleanups,
-      root,
+      sr,
       "gesturechange",
       (event) => {
         event.preventDefault();
@@ -5424,16 +5435,19 @@
         destroy();
         return;
       }
-      const target = event.target;
+      const target =
+        (typeof event.composedPath === "function" && event.composedPath()[0]) ||
+        event.target;
       if (
         target &&
         (target.tagName === "INPUT" || target.tagName === "TEXTAREA")
       ) {
         return;
       }
+      const eventTarget = event.target;
       const targetViewer =
-        target && typeof target.closest === "function"
-          ? target.closest(".layout-view")
+        eventTarget && typeof eventTarget.closest === "function"
+          ? eventTarget.closest(".layout-view")
           : null;
       if (targetViewer && targetViewer !== root) return;
       const activeEl = doc.activeElement;

@@ -25,7 +25,10 @@ rust_library(
         "tests.rs",
         "union.rs",
     ],
-    compile_data = ["layout_view.js"],
+    compile_data = [
+        "layout_view.css",
+        "layout_view.js",
+    ],
     crate_name = "layout_view",
     deps = [
         "//ledare:units_rust_proto",
@@ -39,9 +42,12 @@ rust_library(
         "//ledare/layout/rows:placement_rust_proto",
         "//ledare/layout/stick/expansion:expansion_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
+        "//ledare/view/common:view_common",
         "//ledare/view/layout/gds:gds_view_library",
         "@crates//:buffa",
-        "@maud_crates//:maud",
+        "@view_crates//:maud",
+        "@view_crates//:serde",
+        "@view_crates//:serde_json",
     ],
 )
 

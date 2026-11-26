@@ -249,7 +249,7 @@ use_repo(rust_prost, "rrprd")
 #   @starlark_crates: CARGO_BAZEL_REPIN=1 CARGO_BAZEL_REPIN_ONLY=starlark_crates bazel query @starlark_crates//:all
 #   @resvg_crates:    CARGO_BAZEL_REPIN=1 CARGO_BAZEL_REPIN_ONLY=resvg_crates bazel query @resvg_crates//:all
 #   @gds_crates:      CARGO_BAZEL_REPIN=1 CARGO_BAZEL_REPIN_ONLY=gds_crates bazel query @gds_crates//:all
-#   @maud_crates:     CARGO_BAZEL_REPIN=1 CARGO_BAZEL_REPIN_ONLY=maud_crates bazel query @maud_crates//:all
+#   @view_crates:     CARGO_BAZEL_REPIN=1 CARGO_BAZEL_REPIN_ONLY=view_crates bazel query @view_crates//:all
 #   @sparse_crates:   CARGO_BAZEL_REPIN=1 CARGO_BAZEL_REPIN_ONLY=sparse_crates bazel query @sparse_crates//:all
 crate = use_extension("@rules_rust//crate_universe:extensions.bzl", "crate")
 
@@ -457,30 +457,41 @@ gds_crate.from_specs(
 )
 use_repo(gds_crate, "gds_crates")
 
-# Compile-time HTML templates for ledare/view's pages and fragments, in
-# a crate repository of its own, as gdsii is, so that its proc-macro crates'
-# features change nothing that the solver kernel, the lowering or Stick link.
-# Pinned exactly: maud is pre-1.0, and an upgrade is an MR of its own.
-maud_crate = use_extension(
+# HTML templating and JSON serialization for ledare/view's pages and fragments,
+# in a crate repository of its own, as gdsii is, so that its proc-macro and
+# serde features change nothing that the solver kernel, the lowering or Stick
+# link. maud is pre-1.0 and pinned exactly; serde and serde_json match the
+# versions already proven in @crates.
+view_crate = use_extension(
     "@rules_rust//crate_universe:extensions.bzl",
     "crate",
     isolate = True,
 )
-maud_crate.spec(
+view_crate.spec(
     package = "maud",
     version = "=0.27.0",
 )
-maud_crate.from_specs(
-    name = "maud_crates",
-    cargo_lockfile = "//third_party/rust/maud:Cargo.lock",
-    lockfile = "//third_party/rust/maud:Cargo.Bazel.lock",
+view_crate.spec(
+    features = ["derive"],
+    package = "serde",
+    version = "=1.0.229",
+)
+view_crate.spec(
+    features = ["raw_value"],
+    package = "serde_json",
+    version = "=1.0.154",
+)
+view_crate.from_specs(
+    name = "view_crates",
+    cargo_lockfile = "//third_party/rust/view:Cargo.lock",
+    lockfile = "//third_party/rust/view:Cargo.Bazel.lock",
     supported_platform_triples = [
         "aarch64-apple-darwin",
         "x86_64-apple-darwin",
         "x86_64-unknown-linux-gnu",
     ],
 )
-use_repo(maud_crate, "maud_crates")
+use_repo(view_crate, "view_crates")
 
 # faer, the sparse Cholesky of sign-off's resistor networks, chosen by trial
 # (decisions/verification.md, "Resistances between terminals come from a

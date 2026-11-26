@@ -14,7 +14,10 @@ rust_library(
         "model.rs",
         "tests.rs",
     ],
-    compile_data = ["schematic_view.js"],
+    compile_data = [
+        "schematic_view.css",
+        "schematic_view.js",
+    ],
     crate_name = "schematic_view",
     deps = [
         "//ledare/schematic/format",
@@ -23,10 +26,10 @@ rust_library(
         "//ledare/schematic/procedural:declarations_rust_proto",
         "//ledare/schematic/render:svg",
         "//ledare/schematic/words:schematic_words",
-        "//ledare/view/alpine:alpine_js_library",
+        "//ledare/view/common:view_common",
         "@crates//:buffa",
-        "@crates//:sha2",
-        "@maud_crates//:maud",
+        "@view_crates//:maud",
+        "@view_crates//:serde",
     ],
 )
 

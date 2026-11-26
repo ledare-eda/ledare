@@ -17,9 +17,10 @@ py_binary(
     ],
 )
 
-# JavaScript, and the JSON that rules_lint counts with it, by the pinned
-# Prettier (//:package.json) in its default style. It reads no configuration
-# file or .editorconfig, so that none above the repository's root changes it.
+# JavaScript, CSS, and the JSON that rules_lint counts with JavaScript, by the
+# pinned Prettier (//:package.json) in its default style. It reads no
+# configuration file or .editorconfig, so that none above the repository's root
+# changes it.
 prettier_bin.prettier_binary(
     name = "prettier",
     # rules_lint's format command runs it in the working tree.
@@ -294,6 +295,7 @@ _FIX_WARNINGS = [
 format_multirun(
     name = "code_format",
     cc = "@llvm_toolchain//:clang-format",
+    css = ":prettier",
     javascript = ":prettier",
     markdown = ":markdown_format",
     markdown_check_args = [

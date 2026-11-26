@@ -182,7 +182,9 @@ async function draw(name, change = () => {}, pan = 0, hover = null) {
     },
   });
   const { window } = dom;
-  const element = window.document.querySelector(".layout-view canvas");
+  const host = window.document.querySelector(".layout-view");
+  const sr = host.shadowRoot || host;
+  const element = sr.querySelector("canvas");
   if (pan) {
     // Zoom in 2x at the fitted bottom-left corner (10, 390) to restore 20
     // px/µm, then drag left by `pan` pixels and draw on the next frame.
@@ -210,9 +212,7 @@ async function draw(name, change = () => {}, pan = 0, hover = null) {
     await new Promise((resolve) => window.requestAnimationFrame(resolve));
   }
   if (hover !== null) {
-    const labels = window.document.querySelectorAll(
-      ".layout-view .panel label",
-    );
+    const labels = sr.querySelectorAll(".panel label");
     labels[hover].dispatchEvent(new window.MouseEvent("mouseenter"));
     await new Promise((resolve) => window.requestAnimationFrame(resolve));
   }
