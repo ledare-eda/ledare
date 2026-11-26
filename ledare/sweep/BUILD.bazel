@@ -65,7 +65,7 @@ py_library(
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout",
         "//ledare/layout:cells",
-        "//ledare/signoff/symmetry:check",
+        "//ledare/signoff/symmetry:symmetry_program",
         "//ledare/signoff/drc:drc_check",
         "//ledare/layout:dummies",
         "//ledare/layout:extracted",

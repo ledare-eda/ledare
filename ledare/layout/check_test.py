@@ -69,7 +69,13 @@ from ledare.signoff import (
     verification_pb2,
 )
 from ledare.signoff.drc import drc_check
-from ledare.signoff.symmetry import calibration, check, mirror, operating_point, read
+from ledare.signoff.symmetry import (
+    calibration,
+    mirror,
+    operating_point,
+    read,
+    symmetry_program,
+)
 from ledare.sim import spice_writer
 from ledare.spec import preparation
 from ledare.spec import spec as spec_lib
@@ -1309,7 +1315,7 @@ ext2spice -o small.spice small
             _mirror_bench(block, condition), block, condition
         )
         operating = mirror.OperatingPoint(currents, lambda unit, amperes: 5e-3)
-        report = check.symmetry_report(
+        report = symmetry_program.symmetry_report(
             self.pdk, spice, block.package, operating, spec_class=None
         )
         summary = reading.symmetry_summary(report)
@@ -1333,7 +1339,7 @@ ext2spice -o small.spice small
         )
 
     def test_the_symmetry_test_at_the_specs_operating_point(self) -> None:
-        """`check symmetry-report` and `check symmetry` as `ledare_block`
+        """The symmetry report's program and `check symmetry` as `ledare_block`
         runs them, with the block's generator, spec and parameters: the
         action builds the spec, measures the typical DC state that the spec
         declares, with a Monte Carlo of two units, without what the block
@@ -1405,16 +1411,12 @@ ext2spice -o small.spice small
                     ),
                     0,
                 )
-            action = check.main(
-                [
-                    "symmetry-report",
-                    f"--pdk={self.pdk.name}",
-                    f"--circuit={circuit}",
-                    f"--readings={readings}",
-                    f"--report={measured}",
-                ]
+            # The action's program, on the action's files.
+            measured.write_bytes(
+                symmetry_program.report_of(
+                    self.pdk, circuit, readings
+                ).SerializeToString()
             )
-            self.assertEqual(action, 0)
             # The action measures without what the block lists.
             written = verification_pb2.SymmetryReport.FromString(measured.read_bytes())
             self.assertFalse(
@@ -1647,7 +1649,7 @@ class ArgumentsTest(unittest.TestCase):
         file of arguments that isn't in the runfiles."""
         printed = io.StringIO()
         with contextlib.redirect_stderr(printed), self.assertRaises(SystemExit):
-            check.main(["@"])
+            read.main(["@"])
         self.assertIn("@ names no file of arguments", printed.getvalue())
 
 

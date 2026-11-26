@@ -1161,13 +1161,14 @@ layout_action_test(
         "--spec",
     ],
     arguments = [
-        "symmetry-report",
+        "report",
         "--pdk=gf180mcuD",
     ],
     environment = SINGLE_CPU_ENV,
-    executable = "ledare/tests/known_failure_test/mismatched_gf180mcuD_symmetry_tool",
+    executable = "ledare/signoff/symmetry/symmetry_report",
     inputs = {
         "--circuit": "ledare/tests/known_failure_test/mismatched_gf180mcuD_circuit.binpb",
+        "--descriptor": "ledare/pdk/gf180mcuD.binpb",
         "--readings": "ledare/tests/known_failure_test/mismatched_gf180mcuD_symmetry_readings.binpb",
     },
     mnemonic = "LedareSymmetryReport",

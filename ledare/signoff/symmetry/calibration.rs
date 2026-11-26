@@ -15,7 +15,9 @@
 //! equals the asked one, as Python's tuple compared it: -0.0 finds 0.0, and
 //! NaN finds nothing.
 
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
+use std::rc::Rc;
 
 use buffa::Message;
 use circuit_rust_proto::ledare::{Device, Mosfet};
@@ -60,7 +62,123 @@ pub type ByTerminal = HashMap<String, HashMap<String, f64>>;
 pub struct OperatingPoint {
     pub currents: ByTerminal,
     pub voltages: ByTerminal,
-    sigmas: HashMap<(Vec<u8>, u64), f64>,
+    sigmas: Spreads<HashMap<(Vec<u8>, u64), f64>>,
+}
+
+/// Where the units' spreads come from: the readings' calibration, keyed as
+/// the action's readings key it; or a calibration asked in process
+/// (`Asking`), answered request by request.
+#[derive(Clone, Debug)]
+enum Spreads<K> {
+    Keyed(K),
+    Asked(Rc<Asking>),
+}
+
+impl<K: Default> Default for Spreads<K> {
+    fn default() -> Self {
+        Spreads::Keyed(K::default())
+    }
+}
+
+/// A request of a calibration asked in process, or its answer: a MOSFET
+/// unit's spread, the unit by its serialization, at a current
+/// (`unit_sigma`), or a passive unit's, by its device's serialization.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Asked {
+    Sigma {
+        unit: Vec<u8>,
+        amperes: f64,
+        sigma: f64,
+    },
+    Unit {
+        device: Vec<u8>,
+        unit: PassiveUnit,
+    },
+}
+
+impl Asked {
+    /// Whether `self` answers `request`: the same unit, at a current of the
+    /// same bits; or the same device.
+    fn answers(&self, request: &Asked) -> bool {
+        match (self, request) {
+            (
+                Asked::Sigma { unit, amperes, .. },
+                Asked::Sigma {
+                    unit: asked,
+                    amperes: at,
+                    ..
+                },
+            ) => unit == asked && amperes.to_bits() == at.to_bits(),
+            (Asked::Unit { device, .. }, Asked::Unit { device: asked, .. }) => device == asked,
+            _ => false,
+        }
+    }
+}
+
+/// A calibration asked in process (symmetry_program.py), as a sweep and a
+/// test give it: the answers given so far, one for each request in the order
+/// that the comparison asks them, each occurrence apart, as the callables of
+/// `mirror.compare_groups` were called; and the first request past them,
+/// which stops the comparison (`ASKED`), for the program to ask for
+/// (`asked`), so that no request is asked that the answer would have
+/// spared, nor any work done past it.
+#[derive(Debug, Default)]
+pub struct Asking {
+    answers: Vec<Asked>,
+    next: Cell<usize>,
+    asked: RefCell<Option<Asked>>,
+}
+
+/// The class of the stop at a request past the answers given, which no
+/// Python error has, and which the program never writes: it asks for the
+/// request instead (`Asking::asked`).
+pub const ASKED: &str = "<asked>";
+
+impl Asking {
+    pub fn new(answers: Vec<Asked>) -> Self {
+        Asking {
+            answers,
+            ..Default::default()
+        }
+    }
+
+    /// The request past the answers given, where the comparison stopped at
+    /// one.
+    pub fn asked(&self) -> Option<Asked> {
+        self.asked.borrow().clone()
+    }
+
+    /// How many of the answers given the comparison didn't take.
+    pub fn untaken(&self) -> usize {
+        self.answers.len().saturating_sub(self.next.get())
+    }
+
+    /// The answer to `request`, the next asked: the next given, which must
+    /// be of it, a RuntimeError where it isn't; or, past them, the stop
+    /// (`ASKED`), `request` kept as asked.
+    fn answer(&self, request: Asked) -> Result<Asked, Raised> {
+        let at = self.next.get();
+        self.next.set(at + 1);
+        match self.answers.get(at) {
+            Some(given) if given.answers(&request) => Ok(given.clone()),
+            Some(_) => Err(Raised::new(
+                "RuntimeError",
+                format!("the calibration's answer {at} isn't of what the comparison asks"),
+            )),
+            None => {
+                *self.asked.borrow_mut() = Some(request);
+                Err(Raised::new(ASKED, "a request past the answers given"))
+            }
+        }
+    }
+}
+
+/// How a calibration is given in process: asked (`Asking`), and whether the
+/// passive units are given at all.
+#[derive(Clone, Debug)]
+pub struct InProcess {
+    pub asking: Rc<Asking>,
+    pub units: bool,
 }
 
 /// A current as a sigma's key holds it, which equals another where the
@@ -94,7 +212,7 @@ impl OperatingPoint {
         OperatingPoint {
             currents,
             voltages,
-            sigmas,
+            sigmas: Spreads::Keyed(sigmas),
         }
     }
 
@@ -103,8 +221,22 @@ impl OperatingPoint {
     /// its words the key's repr, as Python's dict raised it.
     pub fn unit_sigma(&self, unit: &Mosfet, amperes: f64) -> Result<f64, Raised> {
         let key = unit.encode_to_vec();
+        let sigmas = match &self.sigmas {
+            Spreads::Keyed(sigmas) => sigmas,
+            Spreads::Asked(asking) => {
+                let request = Asked::Sigma {
+                    unit: key,
+                    amperes,
+                    sigma: 1.0,
+                };
+                return match asking.answer(request)? {
+                    Asked::Sigma { sigma, .. } => Ok(sigma),
+                    Asked::Unit { .. } => unreachable!("an answer of the request's kind"),
+                };
+            }
+        };
         current_key(amperes)
-            .and_then(|at| self.sigmas.get(&(key.clone(), at)).copied())
+            .and_then(|at| sigmas.get(&(key.clone(), at)).copied())
             .ok_or_else(|| {
                 Raised::new(
                     "KeyError",
@@ -121,7 +253,7 @@ impl OperatingPoint {
 /// The passive units' spreads, by their devices' serializations (`units_of`).
 #[derive(Clone, Debug, Default)]
 pub struct Units {
-    units: HashMap<Vec<u8>, PassiveUnit>,
+    units: Spreads<HashMap<Vec<u8>, PassiveUnit>>,
 }
 
 impl Units {
@@ -129,14 +261,32 @@ impl Units {
     /// from them kept.
     pub fn new(units: Vec<(Vec<u8>, PassiveUnit)>) -> Self {
         Units {
-            units: units.into_iter().collect(),
+            units: Spreads::Keyed(units.into_iter().collect()),
         }
     }
 
     /// The spread of two units of `unit`, a device: a ValueError where the
     /// calibration has none.
-    pub fn of(&self, unit: &Device) -> Result<&PassiveUnit, Raised> {
-        self.units.get(&unit.encode_to_vec()).ok_or_else(|| {
+    pub fn of(&self, unit: &Device) -> Result<PassiveUnit, Raised> {
+        let device = unit.encode_to_vec();
+        let units = match &self.units {
+            Spreads::Keyed(units) => units,
+            Spreads::Asked(asking) => {
+                let request = Asked::Unit {
+                    device,
+                    unit: PassiveUnit {
+                        spread: 1.0,
+                        value: 1.0,
+                        resting: String::new(),
+                    },
+                };
+                return match asking.answer(request)? {
+                    Asked::Unit { unit, .. } => Ok(unit),
+                    Asked::Sigma { .. } => unreachable!("an answer of the request's kind"),
+                };
+            }
+        };
+        units.get(&device).cloned().ok_or_else(|| {
             Raised::new(
                 "ValueError",
                 format!("the calibration has no units of {}", unit.name),
@@ -183,6 +333,29 @@ fn mapping(found: &[Terminals]) -> Result<ByTerminal, Raised> {
         );
     }
     Ok(out)
+}
+
+/// The calibration of `readings` as it is given in process (`InProcess`):
+/// its operating point of the readings' currents and voltages where they
+/// hold one, its spreads asked, and its units where they are given; each
+/// refusal as `calibrated`'s.
+pub fn asked(readings: &SymmetryReadings, given: &InProcess) -> Result<Calibrated, Raised> {
+    let without = drops_unchecked(readings.spec, readings.no_operating_point.as_deref());
+    let currents = mapping(&readings.currents)?;
+    let voltages = mapping(&readings.voltages)?;
+    let operating = readings.has_operating_point.then(|| OperatingPoint {
+        currents,
+        voltages,
+        sigmas: Spreads::Asked(Rc::clone(&given.asking)),
+    });
+    let units = given.units.then(|| Units {
+        units: Spreads::Asked(Rc::clone(&given.asking)),
+    });
+    Ok(Calibrated {
+        operating,
+        units,
+        without,
+    })
 }
 
 /// The calibration that `readings` record, as the report reads it: its

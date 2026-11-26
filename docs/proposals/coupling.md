@@ -383,7 +383,7 @@ then:
 
 - the extracted netlist's capacitance between each two nets, the wiring's alone
   (the transistors' own capacitances are in their models);
-- the symmetry test (`check.symmetry_report`);
+- the symmetry test (symmetry_program.py's `symmetry_report`);
 - for the mirror bank, a 1 V step on `outd` in 1 ns, from 0.5 V below half the
   supply to 0.5 V above, the other outputs at half the supply and 5 µA into
   `ibias`, at tt, 27 °C and the nominal supply: the most that `ibias` moves,

@@ -62,11 +62,12 @@ its children's (framework_feedback.md). A test judges as the check in a test
 did, so making a check an action changes no verdict. As of a spec check,
 `bazel build` of a test runs its check. A sweep, whose variants have no targets,
 calls the functions that the actions call, `drc_check.drc_report`,
-`verified.extract_verified` (LVS and the extraction), `check.symmetry_report`,
-given the spec's class, `matching.report`, `measure_layout` and the sign-off
-checks' program (signoff/program, which the sweep runs on the variant's files
-through measuring.py), and the `measure` of each program of the checks that read
-the electromigration check's pool beside it, which its `main` calls, given the
+`verified.extract_verified` (LVS and the extraction), the symmetry check's
+program (symmetry_program.py's `symmetry_report`, given the spec's class),
+`matching.report`, `measure_layout` and the sign-off checks' program
+(signoff/program, which the sweep runs on the variant's files through
+measuring.py), and the `measure` of each program of the checks that read the
+electromigration check's pool beside it, which its `main` calls, given the
 variant's pool, without what the block lists, as before (specs.md, "A sweep has
 two sign-off columns, ..."). *Rejected:* the checks in their tests, writing to
 the undeclared outputs (no other target can read a test's outputs, so the table
@@ -142,8 +143,9 @@ signoff/high_voltage_wells/high_voltage_wells_reading.py and
 signoff/pool_reading.py, which the four share, libraries that no action's
 program depends on: DRC's actions run the DRC package's `//drc:check` and the
 adapter signoff/drc/adapt.rs, LVS's signoff/lvs/lvs.py, the sign-off checks'
-Rust program signoff/program, the symmetry check's signoff/symmetry/check.py,
-the matching check's signoff/matching/matching.py, the electromigration check's
+Rust program signoff/program, the symmetry check's
+signoff/symmetry/symmetry_report.rs, the matching check's
+signoff/matching/matching.py, the electromigration check's
 signoff/electromigration/main.py, the voltage check's
 signoff/voltages/voltages_report.rs, the resistor current check's and its
 guideline's signoff/resistor_currents/resistor_currents_report.rs, each of its
@@ -382,19 +384,19 @@ block code carries neither, as it carries no spec library. Each check's program
 loads its own report alone and holds no other check's code: DRC's actions run
 the DRC package's `//drc:check` and the adapter signoff/drc/adapt.rs, LVS's
 signoff/lvs/lvs.py, through signoff/lvs/lvs_check.py, the symmetry check's
-signoff/symmetry/check.py, the matching check's signoff/matching/matching.py,
-the electromigration check's its package's signoff/electromigration/main.py, the
-voltage check's signoff/voltages/voltages_report.rs, the resistor current
-check's and its guideline's
-signoff/resistor_currents/resistor_currents_report.rs, each of its hazard, the
-high-voltage wells' signoff/high_voltage_wells/high_voltage_wells_report.rs, the
-poly current check's signoff/poly_currents/poly_currents_main.py, which narrow
-poly's runs, and the hot carrier check's
-signoff/hot_carriers/hot_carriers_report.rs, and each imports its own report's
-module; the Python ones share signoff/pool.py, which holds their command line,
-what they measure from and the pool's binding, and no check's code. The voltage
-check reads the electromigration check's pool, through the pool's library alone,
-the electromigration package's `:simulation`
+signoff/symmetry/symmetry_report.rs, the matching check's
+signoff/matching/matching.py, the electromigration check's its package's
+signoff/electromigration/main.py, the voltage check's
+signoff/voltages/voltages_report.rs, the resistor current check's and its
+guideline's signoff/resistor_currents/resistor_currents_report.rs, each of its
+hazard, the high-voltage wells'
+signoff/high_voltage_wells/high_voltage_wells_report.rs, the poly current
+check's signoff/poly_currents/poly_currents_main.py, which narrow poly's runs,
+and the hot carrier check's signoff/hot_carriers/hot_carriers_report.rs, and
+each imports its own report's module; the Python ones share signoff/pool.py,
+which holds their command line, what they measure from and the pool's binding,
+and no check's code. The voltage check reads the electromigration check's pool,
+through the pool's library alone, the electromigration package's `:simulation`
 (signoff/electromigration/simulation.py, with the modules that it imports,
 signoff/electromigration/entering.py and signoff/electromigration/shapes.py),
 apart from the rest of that check, whose report it doesn't load ("The voltage
@@ -424,7 +426,7 @@ are held to the same rule, a check's figure in a file that only its readers load
 (pdks_and_tools.md, "A sign-off answer is in a file that only its readers load,
 ..."). *Rejected:* every report in signoff/verification.proto, as it was (each
 step of proposals/done/signoff.md that changes one check's report would rerun
-every check of every layout); DRC and LVS in signoff/symmetry/check.py beside
+every check of every layout); DRC and LVS in the symmetry check's program beside
 the symmetry check, as they were (an edit of the symmetry check's code or report
 reran every layout's DRC and LVS, and the DRC and LVS tests of every picture's
 and block's layout that run them in their own process); a reader importing each
@@ -1008,39 +1010,39 @@ the schematic does, and writes what the report reads (SymmetryReadings in
 signoff/symmetry/symmetry_readings.proto; proposals/layout_in_rust.md, step
 16c): the netlist as `external_spice.parse` gives it, what the spec says of its
 typical DC state, and the calibration reduced (calibration.py's `reduce`); the
-report, `name_<pdk>_symmetry_report`, takes another, `name_<pdk>_symmetry_tool`,
-signoff/symmetry/check.py with its PDK's descriptor alone, which reads the
-readings and the circuit and carries none of the block's code nor the
-calibration's benches (`report_reads_no_benches_test`), so that Bazel keys it on
-its readings' bytes; and it holds none of the planning's command line, as the
-planner holds neither the report's entry point nor its report's message
-(`plan_imports_test`), so that the report's program can move to Rust while the
-planning stays Python (proposals/layout_in_rust.md, step 16b). Both carry the
-comparison of the matched groups (signoff/symmetry/mirror.py's
-`compare_groups`), which the planner's calibration runs, its comparisons thrown
-away, to find which simulations they will ask for: what the report's comparisons
-read, the planner must still plan once they are Rust (step 16h). The
-electromigration check's pool and the hot carrier check's are planned alike, by
-`name_<pdk>_electromigration_plan_tool` (electromigration/plan.py) and
-`name_<pdk>_hot_carriers_plan_tool` (hot_carriers/hot_carriers_plan.py), apart
-from their reports' programs, `name_<pdk>_<check>_tool`, as are the programs of
-the pool's other checks; and the matching check's program,
-`name_<pdk>_matching_tool`, signoff/matching/matching.py with the block, all its
-code, as it finds the block's schematic generator through its layout's
-reference, and its PDK's descriptor. The report rules (`_symmetry_readings` and
-`_symmetry_report`, `_matching_report`, `_pool_readings` and `_pool_report`)
-give their actions the files by their paths, from the same providers and the
-pools, and nothing that the block lists ("A check's action measures, and its
-test judges by what the block lists"). The matching report's arguments include,
-as `--cells`, the cells that the layout action drew, from the layout's
-LedareLayoutInfo, which the action reads; as `--tested`, the cells that the
-layout actions of the blocks that it places, at any depth, drew at their
-targets' parameters, from the children in its LedareBlockInfo (`_tested_cells`),
-which the action reads rather than drawing those blocks again (see "A placed
-block's groups are measured in the parent"); and, as `--other`, the declared
-generator and sources' modules of each block that the block depends on but its
-own, which the `_depended_on` aspect gathers from their LedareBlockInfo, as the
-children test's do (see "A cell placed that another block's code made ...").
+report, `name_<pdk>_symmetry_report`, takes the check's Rust program,
+signoff/symmetry:symmetry_report, one for every block and PDK, which the action
+gives the PDK's descriptor, which reads the readings and the circuit, the
+netlist as the readings' cards, and carries none of the block's code, the
+calibration's benches nor a Python SPICE parser (`report_program_imports_test`),
+so that Bazel keys it on its readings' bytes (proposals/layout_in_rust.md, step
+16h); and the planner holds neither the report's program nor its report's
+message (`plan_imports_test`). The planner's calibration runs the comparison of
+the matched groups in Python (signoff/symmetry/mirror.py's `compare_groups`),
+its comparisons thrown away, to find which simulations the report's comparisons,
+the crate `signoff_symmetry`'s, will ask for, which the gate of step 16h holds
+to the same. The electromigration check's pool and the hot carrier check's are
+planned alike, by `name_<pdk>_electromigration_plan_tool`
+(electromigration/plan.py) and `name_<pdk>_hot_carriers_plan_tool`
+(hot_carriers/hot_carriers_plan.py), apart from their reports' programs,
+`name_<pdk>_<check>_tool`, as are the programs of the pool's other checks; and
+the matching check's program, `name_<pdk>_matching_tool`,
+signoff/matching/matching.py with the block, all its code, as it finds the
+block's schematic generator through its layout's reference, and its PDK's
+descriptor. The report rules (`_symmetry_readings` and `_symmetry_report`,
+`_matching_report`, `_pool_readings` and `_pool_report`) give their actions the
+files by their paths, from the same providers and the pools, and nothing that
+the block lists ("A check's action measures, and its test judges by what the
+block lists"). The matching report's arguments include, as `--cells`, the cells
+that the layout action drew, from the layout's LedareLayoutInfo, which the
+action reads; as `--tested`, the cells that the layout actions of the blocks
+that it places, at any depth, drew at their targets' parameters, from the
+children in its LedareBlockInfo (`_tested_cells`), which the action reads rather
+than drawing those blocks again (see "A placed block's groups are measured in
+the parent"); and, as `--other`, the declared generator and sources' modules of
+each block that the block depends on but its own, which the `_depended_on`
+aspect gathers from their LedareBlockInfo, as the children test's do (see "A
+cell placed that another block's code made ...").
 `name_<pdk>_symmetry_arguments`, `name_<pdk>_matching_arguments` and
 `name_<pdk>_electromigration_arguments` write the tests' arguments, one a line:
 the report, and the target's extracted exception binaries for the checks that
@@ -2555,23 +2557,23 @@ one that did would need the refusal where no group asks given up, or an opt-out
 by PDK, which `unchecked` isn't, by the user's decision
 (proposals/done/signoff.md, "Exceptions and opt-outs"). It holds the opt-out to
 what the report records of the spec, its typical state (`typical_state`) or why
-it declares none (`no_operating_point`), which `check.symmetry_report` writes
-from the spec's class, as it derives from it why the drops go unchecked, so the
-test needs none of the block's code. The test fails, naming each item as its
-exceptions file takes it, so that an author copies it: on a parasitic that
-differs and isn't listed; on a listed one within its limit, or named by its
-mirror image, by which the report doesn't name their comparison, or that names
-nothing compared; on a group's rule that falls short, or isn't checked,
-unlisted; and on a listed one that the group meets, that its intents don't ask
-for, of a group that isn't compared (of resistors), that the block doesn't have,
-or of a placed block's group (`X1:M1/M2`), which its own block's test compares,
-or a geometric rule, the matching test's, whose failure says to list it there.
-Where it refuses the opt-out because the spec declares a DC state, it judges the
-drops measured there too. A listing tags no test manual, so the block's other
-parasitics, groups and rules stay checked. The extraction action
-(`name_exceptions`) fails on an item in neither of its check's forms; on a
-placed block's group under `symmetry` or `drops`, which compare the block's own
-groups; and on the same drops under `symmetry` or `matching`, or the same
+it declares none (`no_operating_point`), which the readings record from the
+spec's class and the report's program writes, as it derives from it why the
+drops go unchecked, so the test needs none of the block's code. The test fails,
+naming each item as its exceptions file takes it, so that an author copies it:
+on a parasitic that differs and isn't listed; on a listed one within its limit,
+or named by its mirror image, by which the report doesn't name their comparison,
+or that names nothing compared; on a group's rule that falls short, or isn't
+checked, unlisted; and on a listed one that the group meets, that its intents
+don't ask for, of a group that isn't compared (of resistors), that the block
+doesn't have, or of a placed block's group (`X1:M1/M2`), which its own block's
+test compares, or a geometric rule, the matching test's, whose failure says to
+list it there. Where it refuses the opt-out because the spec declares a DC
+state, it judges the drops measured there too. A listing tags no test manual, so
+the block's other parasitics, groups and rules stay checked. The extraction
+action (`name_exceptions`) fails on an item in neither of its check's forms; on
+a placed block's group under `symmetry` or `drops`, which compare the block's
+own groups; and on the same drops under `symmetry` or `matching`, or the same
 coupling under `matching`, naming the check that takes it
 (`ledare/exceptions/`). `ledare/tests/known_failure_test`'s `mismatched` block,
 a precise pair whose halves, side by side, couple their drains unalike to the
@@ -3395,11 +3397,13 @@ at one condition, whose PDK `preparation.local` simulates with).
 
 **Of tied places, the first is named, apart from what is judged: figures within
 1e-6 of each other are tied, so that no solver's last bits name a place, a
-condition, a set of resistances or an exit, and no tie moves a verdict.** The
-check, the poly currents and narrow poly name, for each layer, wire, cut and
-run, the place, state, condition, set of resistances, exit and figure that put
-the most through it, and list the wires and runs over their limits from the
-worst down.
+condition, a set of resistances, an exit or a comparison, and no tie moves a
+verdict.** The electromigration check, the poly currents and narrow poly name,
+for each layer, wire, cut and run, the place, state, condition, set of
+resistances, exit and figure that put the most through it, and list the wires
+and runs over their limits from the worst down; the symmetry check names, for
+each rule of a matched group, the comparison furthest over its limit or nearest
+it.
 
 - **Judged as before.** Every verdict, flag (a wire's or run's `over`, a run's
   `critical`), finding, the 1 pA floor, and every figure that a judge reads (a
@@ -3423,6 +3427,15 @@ worst down.
   by their judged figures, each next the first by position of those tied with
   the worst left, the over before the rest; a judge that re-holds them by a
   block's own figure lists them so too, by the report's order.
+- **The symmetry check's nearest comparison** (signoff/symmetry/groups.rs's
+  `worst`) is the first, in the comparisons' order, of those whose excess, the
+  difference over the limit, is tied with the most by `TIES`, of the most's
+  verdict; of a NaN, which ties with none, the first of the most, as Python's
+  `max` named it. Its figures, the shortfalls and every verdict are the
+  comparisons' own. The crate holds its own `TIES`, 1e-6, as it reads no
+  ties.py. mirror_bank on gf180mcuD names M0 against M4 on ibias by it, where
+  mirror.py's last bits named M2 against M4, both 32.584 % of the limit and
+  9e-20 V apart (proposals/layout_in_rust.md, step 16h).
 - **A named place's figures are its own,** so the report says what that place
   carries. Where they aren't the judged ones, the report gives those apart
   (`judged_*` of electromigration_report.proto's `WireCurrent` and of

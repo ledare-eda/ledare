@@ -1,5 +1,5 @@
 """The planner of the symmetry check's pool, a program of its own apart
-from the check's report (check.py), which ledare/spec/simulation.bzl's
+from the check's report (symmetry_report.rs), which ledare/spec/simulation.bzl's
 `symmetry_simulations` runs at each stage of a block's pool
 (proposals/layout_in_rust.md, step 16b):
 
@@ -16,10 +16,10 @@ resistors or capacitors, whose samples deal Ledare's estimates of a
 mismatch as the block takes them (taken.py), from the extracted netlist
 and the circuit (calibration.py), or, given `--out` in place of the
 stages' files, writes the calibration's plan whole. It holds neither the
-report's entry point nor its assembly (check.py), and shares the
-comparison of the matched groups with the report (mirror.py's
-`compare_groups`), which the calibration runs, its comparisons thrown
-away, to find which simulations they will ask for. The planner names its
+report's program nor its message, and runs the comparison of the matched
+groups in Python (mirror.py's `compare_groups`), which the report's
+program compares in Rust, its comparisons thrown away, to find which
+simulations they will ask for. The planner names its
 files by their paths, as Bazel's actions do.
 """
 

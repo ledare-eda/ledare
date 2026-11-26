@@ -3,6 +3,7 @@ from __future__ import annotations
 import math
 import tempfile
 import unittest
+from collections.abc import Callable
 from pathlib import Path
 from typing import Literal
 from unittest import mock
@@ -14,6 +15,7 @@ from ledare.circuit import canonical, circuit_pb2, external_spice, validate
 from ledare.circuit.external_spice import Spice
 from ledare.parameters_pb2 import NoParameters, NoRequirements
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import pdk_pb2
 from ledare.schematic import parts
 from ledare.schematic.intents import (
     Mirrored,
@@ -34,7 +36,7 @@ from ledare.schematic.schematic import (
     supply,
 )
 from ledare.signoff import reading, verification_pb2
-from ledare.signoff.symmetry import check, mirror
+from ledare.signoff.symmetry import mirror, symmetry_program, symmetry_report_pb2
 from ledare.spec import spec as spec_lib
 from ledare.spec.conditions import Condition
 from ledare.spec.spec import Spec
@@ -589,7 +591,9 @@ class SymmetryReportTest(unittest.TestCase):
         pdk = pdk_lib.load("gf180mcuD")
         pair = _pair(pdk)
         spice = _netlist(pair, (50, 50.5)).replace("C1 o2 vss 1f", "C1 o2 vss 1.012f")
-        report = check.symmetry_report(pdk, spice, pair.package, spec_class=None)
+        report = symmetry_program.symmetry_report(
+            pdk, spice, pair.package, spec_class=None
+        )
         self.assertEqual(list(report.mismatches), [])
         self.assertEqual(len(report.comparisons), report.compared)
         (capacitance,) = (c for c in report.comparisons if c.unit == "fF")
@@ -609,7 +613,7 @@ class SymmetryReportTest(unittest.TestCase):
         give no mirror image."""
         pdk = pdk_lib.load("gf180mcuD")
         ota = _ota(pdk)
-        report = check.symmetry_report(
+        report = symmetry_program.symmetry_report(
             pdk, _ota_netlist(ota, tail_ohms=20), ota.package, spec_class=None
         )
         self.assertEqual(list(report.unmirrored), ["out", "x"])
@@ -1546,7 +1550,18 @@ class PassiveGroupsTest(unittest.TestCase):
         (shortfall,) = coupling.shortfalls
         self.assertAlmostEqual(shortfall.value - shortfall.other_value, 0.2)
         self.assertEqual(
-            reading._describe(check._member_comparison(shortfall), passive=True),
+            reading._describe(
+                symmetry_report_pb2.MemberComparison(
+                    net=shortfall.net,
+                    member=shortfall.member,
+                    value=shortfall.value,
+                    other=shortfall.other,
+                    other_value=shortfall.other_value,
+                    limit=shortfall.limit,
+                    unit=shortfall.unit,
+                ),
+                passive=True,
+            ),
             "C1's other end 0.3 fF and C2's 0.1 fF per unit to top, 0.2 fF apart "
             "(limit 0.0433 fF)",
         )
@@ -1582,7 +1597,7 @@ class PassiveGroupsTest(unittest.TestCase):
         """The report keeps the units' spread and what it rests on, and its
         summary says them."""
         block = _array(self.pdk)
-        report = check.symmetry_report(
+        report = symmetry_program.symmetry_report(
             self.pdk,
             _array_netlist(block, (0.3, 0.2)),
             block.package,
@@ -1807,7 +1822,7 @@ class GroupReportTest(unittest.TestCase):
 
     def test_report_and_summary(self) -> None:
         """A block without pairs compares its groups."""
-        report = check.symmetry_report(
+        report = symmetry_program.symmetry_report(
             self.pdk,
             self.spice,
             self.block.package,
@@ -1856,7 +1871,7 @@ class GroupReportTest(unittest.TestCase):
         bank = _bank(self.pdk)
         operating = _operating({f"M{k}": 1e-5 for k in range(4)})
         spice = _bank_netlist(bank, [10] * 4, [0, 1.0, 1.0, 2.0])
-        report = check.symmetry_report(
+        report = symmetry_program.symmetry_report(
             self.pdk, spice, bank.package, operating, spec_class=None
         )
         lines = reading.symmetry_summary(report).splitlines()
@@ -1886,7 +1901,7 @@ class GroupReportTest(unittest.TestCase):
             "each other's mirror images (2 comparisons)",
         )
         current_mirror = _mirror(self.pdk, level="precise")
-        report = check.symmetry_report(
+        report = symmetry_program.symmetry_report(
             self.pdk,
             _mirror_netlist(current_mirror, [10], [10, 10]),
             current_mirror.package,
@@ -1904,7 +1919,7 @@ class GroupReportTest(unittest.TestCase):
         rules listed, by group in any order of its members, each under its
         check: the drops under `drops`, by group, and the other parasitic
         rules under `symmetry`, by group and rule."""
-        report = check.symmetry_report(
+        report = symmetry_program.symmetry_report(
             self.pdk,
             self.spice,
             self.block.package,
@@ -1950,7 +1965,7 @@ class GroupReportTest(unittest.TestCase):
                 f"of {self.block.name}",
             ],
         )
-        alike = check.symmetry_report(
+        alike = symmetry_program.symmetry_report(
             self.pdk,
             _mirror_netlist(self.block, [10], [10, 10]),
             self.block.package,
@@ -1967,7 +1982,7 @@ class GroupReportTest(unittest.TestCase):
         )
         # Members that are off at the operating point aren't checked: the
         # target lists the group, with why, as it would a shortfall.
-        off = check.symmetry_report(
+        off = symmetry_program.symmetry_report(
             self.pdk,
             self.spice,
             self.block.package,
@@ -2023,7 +2038,7 @@ class GroupReportTest(unittest.TestCase):
         def report(
             spec_class: type[Spec] | None, block: Block | None = None
         ) -> verification_pb2.SymmetryReport:
-            return check.symmetry_report(
+            return symmetry_program.symmetry_report(
                 self.pdk,
                 self.spice,
                 (block or self.block).package,
@@ -2160,6 +2175,171 @@ class GroupReportTest(unittest.TestCase):
             )
             with self.assertRaisesRegex(ValueError, "names 'matching'"):
                 reading.symmetry_listing([wrong_check])
+
+
+class SymmetryProgramTest(unittest.TestCase):
+    """How a sweep and a test give the program a calibration in process:
+    asked as the comparison asks it, each request in its order, as the
+    Python's comparison called its callables."""
+
+    def setUp(self) -> None:
+        self.pdk = pdk_lib.load("gf180mcuD")
+        self.bank = _bank(self.pdk)
+        # Every member at 10 uA a finger: the bank's drops and M1/M2's ask
+        # for the same unit's spread at the same current, twice.
+        self.spice = _bank_netlist(self.bank, [10] * 4, [0, 1.0, 1.0, 2.0])
+        self.asked: list[float] = []
+
+    def operating(self, sigma: Callable[[int], float]) -> mirror.OperatingPoint:
+        """The bank's operating point, its spread `sigma` of the request's
+        number, from 0, each request kept."""
+        found = _operating({f"M{k}": 1e-5 for k in range(3)} | {"M3": 2e-5})
+
+        def asked(unit: circuit_pb2.Mosfet, amperes: float) -> float:
+            self.asked.append(amperes)
+            return sigma(len(self.asked) - 1)
+
+        return mirror.OperatingPoint(found.currents, asked, found.voltages)
+
+    def test_no_spread_is_asked_before_the_pairs_pass(self) -> None:
+        """M1's drain cut from its net's pin: the pairs' comparison refuses
+        it, and no spread, which a sweep simulates, is asked first."""
+        spice = "\n".join(
+            line
+            for line in self.spice.splitlines()
+            if line.split()[1:3] != ["o1", "o1.d0"]
+        )
+        with self.assertRaisesRegex(mirror.MirrorError, "o1"):
+            symmetry_program.symmetry_report(
+                self.pdk,
+                spice,
+                self.bank.package,
+                self.operating(lambda k: 5e-3),
+                spec_class=None,
+            )
+        self.assertEqual(self.asked, [])
+
+    def test_each_request_is_asked_and_its_error_raised_as_itself(self) -> None:
+        """The second request of the same spread raises: that error, with
+        its cause, as the comparison's call of it raised it."""
+        cause = ValueError("the second simulation's own cause")
+        refused = RuntimeError("the second simulation failed")
+        refused.__cause__ = cause
+
+        def sigma(k: int) -> float:
+            if k == 1:
+                raise refused
+            return 5e-3
+
+        with self.assertRaises(RuntimeError) as raised:
+            symmetry_program.symmetry_report(
+                self.pdk,
+                self.spice,
+                self.bank.package,
+                self.operating(sigma),
+                spec_class=None,
+            )
+        self.assertIs(raised.exception, refused)
+        self.assertIs(raised.exception.__cause__, cause)
+        self.assertEqual(self.asked, [1e-5, 1e-5])
+        # Answered, each occurrence is asked once, in its order.
+        self.asked.clear()
+        report = symmetry_program.symmetry_report(
+            self.pdk,
+            self.spice,
+            self.bank.package,
+            self.operating(lambda k: 5e-3),
+            spec_class=None,
+        )
+        self.assertEqual(self.asked, [1e-5, 1e-5])
+        self.assertEqual(
+            [rule.unit_sigma for group in report.groups for rule in group.rules[:1]],
+            [5e-3, 5e-3],
+        )
+
+    def test_a_zero_spread_is_asked_as_the_comparison_asks_it(self) -> None:
+        """Units whose samples don't spread: each rule's comparison stops
+        at its request, which the program asks once for each rule, as the
+        Python's comparison called it, and no more."""
+        block = _array(self.pdk)
+        spice = _array_netlist(block, (0.1, 0.2))
+        operating = mirror.OperatingPoint(
+            {},
+            lambda unit, amperes: 5e-3,
+            {"C1": {"a": 1.0, "b": 0.0}, "C2": {"a": 1.0, "b": 0.0}},
+        )
+        called: list[str] = []
+
+        def unspread(unit: circuit_pb2.Device) -> mirror.PassiveUnit:
+            called.append(unit.name)
+            return _spread(0.0, 50e-15)
+
+        mirror.compare_groups(
+            _parsed(spice),
+            block.package,
+            None,
+            operating,
+            without="",
+            units=unspread,
+        )
+        python = len(called)
+        called.clear()
+        # A run of the program for each request, which stops at it, and the
+        # last, which writes the report: no request asked ahead.
+        run = symmetry_program._run
+        with mock.patch.object(symmetry_program, "_run", wraps=run) as runs:
+            report = symmetry_program.symmetry_report(
+                self.pdk,
+                spice,
+                block.package,
+                operating,
+                spec_class=None,
+                units=unspread,
+            )
+        self.assertEqual(runs.call_count, python + 1)
+        self.assertEqual(len(called), python)
+        self.assertEqual(python, 2, "the drops' and the coupling's")
+        self.assertTrue(
+            all("don't spread" in rule.not_checked for rule in report.groups[0].rules)
+        )
+
+    def test_an_answer_that_isn_t_asked_for_is_refused(self) -> None:
+        """The answers that the comparison takes, and no more: one past
+        them, or one that answers no request, is refused."""
+        operating = self.operating(lambda k: 5e-3)
+        readings = symmetry_program._readings(
+            self.pdk, self.spice, self.bank.package, operating, None
+        )
+        _, answers = symmetry_program._asked(
+            self.pdk, self.bank.package, readings, operating, None
+        )
+        self.assertEqual(len(answers.requests), 2)
+        stale = symmetry_program.Asked()
+        stale.CopyFrom(answers)
+        stale.requests.append(answers.requests[-1])
+        with self.assertRaisesRegex(
+            RuntimeError, "^1 of the calibration's answers weren't asked for$"
+        ):
+            symmetry_program._run(self.pdk, self.bank.package, readings, stale)
+        empty = symmetry_program.Asked()
+        empty.CopyFrom(answers)
+        empty.requests.add()
+        with self.assertRaisesRegex(
+            RuntimeError, "^the calibration's answer 2 answers no request$"
+        ):
+            symmetry_program._run(self.pdk, self.bank.package, readings, empty)
+
+    def test_a_pdk_s_name_is_its_own(self) -> None:
+        """Braces in the PDK's name are its own, not the command line's
+        template's."""
+        descriptor = pdk_pb2.Pdk()
+        descriptor.CopyFrom(self.pdk.descriptor)
+        descriptor.name = "été{PDK}"
+        renamed = pdk_lib.Pdk(descriptor)
+        report = symmetry_program.symmetry_report(
+            renamed, self.spice, self.bank.package, spec_class=None
+        )
+        self.assertEqual(report.pdk, "été{PDK}")
 
 
 if __name__ == "__main__":

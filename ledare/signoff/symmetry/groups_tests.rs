@@ -234,7 +234,7 @@ fn intent(kind: intent::Kind) -> Intent {
 /// A differential pair, M1 and M2 each other's mirror image and a matched
 /// group asking for both electrical rules, with an instance X1 of a leaf;
 /// and `groups`' members, each a matched group too.
-fn pair(groups: &[&[&str]]) -> Package {
+pub(crate) fn pair(groups: &[&[&str]]) -> Package {
     let nets = ["inp", "inn", "outp", "outn", "tail", "vss"];
     let electrical = vec![
         match_group::Electrical::WIRING_DROP_MATCH.into(),
@@ -299,7 +299,7 @@ fn pair(groups: &[&[&str]]) -> Package {
     }
 }
 
-fn extracted() -> Netlist {
+pub(crate) fn extracted() -> Netlist {
     Netlist {
         body: [
             "XM1 outp.n1 inp tail.n1 vss nfet w=1",
@@ -589,4 +589,48 @@ fn a_group_s_current_per_finger_is_python_s() {
         drops_of(&[("M1", 1, -1), ("M2", 1, 2)], 1e-5, Some(2e-5)).unwrap_err(),
         Raised::new("ValueError", "math domain error")
     );
+}
+
+/// A comparison `apart` apart, of a limit `limit`, between "a" and "b".
+fn apart(apart: f64, limit: f64) -> MemberComparison {
+    MemberComparison {
+        net: "n".into(),
+        member: "a".into(),
+        value: apart,
+        other: "b".into(),
+        other_value: 0.0,
+        limit,
+        unit: "V",
+    }
+}
+
+#[test]
+fn the_worst_is_the_first_of_those_tied_with_the_most() {
+    let rule = |comparisons: Vec<MemberComparison>| RuleComparison {
+        comparisons,
+        ..RuleComparison::of(DROPS)
+    };
+    // Within TIES of the most, by a solver's last bits: the first.
+    let first = apart(0.32584, 1.0);
+    let tied = rule(vec![first.clone(), apart(0.32584 * (1.0 + 1e-9), 1.0)]);
+    assert_eq!(tied.worst(), Some(&first));
+    // Apart by more: the most.
+    let most = apart(0.33, 1.0);
+    let apart_rule = rule(vec![first.clone(), most.clone()]);
+    assert_eq!(apart_rule.worst(), Some(&most));
+    // Tied, but of another verdict: the most's, over its limit.
+    let over = apart(1.0 + 1e-9, 1.0);
+    let within = apart(1.0, 1.0);
+    assert!(over.short() && !within.short());
+    assert_eq!(rule(vec![within, over.clone()]).worst(), Some(&over));
+    // Of a NaN, which ties with nothing, Python's `max`: the first.
+    let nan = MemberComparison {
+        member: "nan".into(),
+        ..apart(f64::NAN, 1.0)
+    };
+    assert_eq!(
+        rule(vec![nan, first]).worst().map(|c| c.member.as_str()),
+        Some("nan")
+    );
+    assert_eq!(rule(Vec::new()).worst(), None);
 }

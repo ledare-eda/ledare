@@ -7,6 +7,7 @@ load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare:dependency_test.bzl", "no_dependency_test")
 load("//ledare:parallel.bzl", "parallel_py_test")
 load("//ledare:threads.bzl", "threads_main")
+load("//ledare/signoff:program.bzl", "exec_program")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 
 package(default_visibility = ["//ledare:users"])
@@ -26,11 +27,10 @@ py_library(
     ],
 )
 
-# The symmetry check's rules and the names of its groups, which its program
-# and its test's verdict (signoff/reading.py) share, without numpy and
-# scipy, which
-# mirror.py's measuring loads (decisions/verification.md, "No action's
-# program contains a test's judging code").
+# The symmetry check's rules and the names of its groups, which mirror.py
+# and the test's verdict (signoff/reading.py) share, without numpy and
+# scipy, which mirror.py's measuring loads (decisions/verification.md, "No
+# action's program contains a test's judging code").
 py_library(
     name = "mirror_rules",
     srcs = ["mirror_rules.py"],
@@ -42,8 +42,9 @@ py_test(
     size = "small",
     srcs = ["mirror_test.py"],
     deps = [
-        ":check",
         ":mirror",
+        ":symmetry_program",
+        ":symmetry_report_py_pb2",
         "//ledare:exceptions_py_pb2",
         "//ledare:parameters_py_pb2",
         "//ledare:units",
@@ -51,31 +52,13 @@ py_test(
         "//ledare/circuit:external_spice",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:pdk_py_pb2",
         "//ledare/schematic",
         "//ledare/schematic:parts",
         "//ledare/signoff:reading",
         "//ledare/signoff:verification_py_pb2",
         "//ledare/spec",
         "@pypi//numpy",
-    ],
-)
-
-# The symmetry check of a block's layout: its report, which its action
-# writes from its readings, and what a sweep measures with, carrying none of
-# the calibration's benches (`report_reads_no_benches_test`).
-py_library(
-    name = "check",
-    srcs = ["check.py"],
-    deps = [
-        ":mirror",
-        ":symmetry_readings",
-        ":symmetry_report_py_pb2",
-        "//ledare:arguments",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/circuit:external_spice",
-        "//ledare/layout:eda",
-        "//ledare/pdk",
-        "//ledare/spec",
     ],
 )
 
@@ -117,6 +100,8 @@ rust_library(
         "networks_fixture.rs",
         "networks_tests.rs",
         "parasitics.rs",
+        "report.rs",
+        "report_tests.rs",
         "symmetry.rs",
         "symmetry_tests.rs",
     ],
@@ -125,6 +110,7 @@ rust_library(
     rustc_flags = ["-Coverflow-checks=on"],
     deps = [
         ":symmetry_readings_rust_proto",
+        ":symmetry_report_rust_proto",
         "//ledare/circuit:circuit_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout:python_format_rust",
@@ -132,6 +118,64 @@ rust_library(
         "//ledare/signoff:numpy_rust",
         "//ledare/signoff/sparse",
         "@crates//:buffa",
+    ],
+)
+
+# The check's program, of blocks' `<block>_<pdk>_symmetry_report` actions
+# (see ledare/ledare.bzl), which check.py's `symmetry-report` was, one for
+# every block and PDK, which each action gives its PDK's descriptor
+# (proposals/layout_in_rust.md, step 16h): symmetry_report.rs.
+rust_binary(
+    name = "symmetry_report",
+    srcs = ["symmetry_report.rs"],
+    deps = [
+        ":calibration_asked_rust_proto",
+        ":symmetry_readings_rust_proto",
+        ":symmetry_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:python_format_rust",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/signoff:pool_program_rust",
+        "//ledare/signoff:python_os_rust",
+        "@crates//:buffa",
+    ],
+)
+
+rust_test(
+    name = "symmetry_report_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":symmetry_report",
+)
+
+# The program as its action builds it, optimized for the build's machine,
+# which a sweep and a test run (ledare/signoff/program.bzl).
+exec_program(
+    name = "symmetry_report_program",
+    program = ":symmetry_report",
+)
+
+# The program as a sweep and a test measure a block with it, run as a
+# process on the files that its action reads (symmetry_program.py), of
+# readings built in process, the calibration asked of their operating
+# point and units as the program asks for it.
+py_library(
+    name = "symmetry_program",
+    srcs = ["symmetry_program.py"],
+    data = [":symmetry_report_program"],
+    deps = [
+        ":calibration_asked_py_pb2",
+        ":mirror",
+        ":symmetry_readings",
+        ":symmetry_readings_py_pb2",
+        ":symmetry_report_py_pb2",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/circuit:external_spice",
+        "//ledare/pdk",
+        "//ledare/signoff:programs",
+        "//ledare/spec",
     ],
 )
 
@@ -248,14 +292,6 @@ threads_main(
     program = ":read",
 )
 
-# Its binaries' main module, which holds BLAS and OpenMP to one thread
-# before it loads, wherever it runs (ledare/threads.bzl).
-threads_main(
-    name = "check_run",
-    module = "ledare.signoff.symmetry.check",
-    program = ":check",
-)
-
 # What a block takes of Ledare's estimates of a mismatch, as the report and
 # the planner both read it.
 py_library(
@@ -274,10 +310,9 @@ py_library(
 # The planner of the check's pool, a program of its own apart from the
 # report's (proposals/layout_in_rust.md, step 16b): what blocks'
 # `<block>_<pdk>_symmetry_simulations` run. It holds none of the report's
-# entry point or its assembly (check.py, symmetry_report.proto), and
-# shares the comparison of the matched groups with it (mirror.py's
-# `compare_groups`), which its calibration runs to find what the
-# comparisons will ask for.
+# program or its message (symmetry_report.rs, symmetry_report.proto), and
+# runs mirror.py's comparison of the matched groups, which the report's
+# program compares in Rust, to find what the comparisons will ask for.
 py_library(
     name = "plan",
     srcs = ["plan.py"],
@@ -373,6 +408,31 @@ py_proto_library(
     deps = [":symmetry_report_proto"],
 )
 
+# The calibration as a sweep and a test give it in process, which the
+# report's program asks request by request (calibration_asked.proto).
+proto_library(
+    name = "calibration_asked_proto",
+    srcs = ["calibration_asked.proto"],
+    deps = [":symmetry_readings_proto"],
+)
+
+py_proto_library(
+    name = "calibration_asked_py_pb2",
+    deps = [":calibration_asked_proto"],
+)
+
+buffa_rust_library(
+    name = "calibration_asked_rust_proto",
+    proto = ":calibration_asked_proto",
+    deps = [":symmetry_readings_rust_proto"],
+)
+
+# The report in Rust, which the crate assembles (report.rs).
+buffa_rust_library(
+    name = "symmetry_report_rust_proto",
+    proto = ":symmetry_report_proto",
+)
+
 proto_library(
     name = "calibration_proto",
     srcs = ["calibration.proto"],
@@ -433,19 +493,20 @@ py_test(
     ],
 )
 
-# The planner carries neither the report's entry point nor its report's
-# message (check.py, symmetry_report.proto's module), so that the report's
-# program can move to Rust while the planning stays Python
-# (proposals/layout_in_rust.md, step 16b); and the report's program
-# carries both, so that the test can tell. Both carry the comparison of
-# the matched groups (mirror.py's `compare_groups`), which the planner's
-# calibration runs to find which units' and operating points' simulations
-# the comparisons will ask for, and which this test doesn't forbid.
+# The planner carries neither the report's program nor its report's message
+# (symmetry_program.py, symmetry_report.proto's module), so that the
+# report's program is apart from the planning, which stays Python
+# (proposals/layout_in_rust.md, step 16b); and the report's callers'
+# tests carry both, so that the test can tell. Both the planner and those
+# callers carry the comparison of the matched groups (mirror.py's
+# `compare_groups`), which the planner's calibration runs to find which
+# units' and operating points' simulations the comparisons will ask for,
+# and which this test doesn't forbid.
 no_dependency_test(
     name = "plan_imports_test",
     size = "small",
     forbidden = [
-        "ledare/signoff/symmetry/check.py",
+        "ledare/signoff/symmetry/symmetry_program.py",
         "ledare/signoff/symmetry/symmetry_report_pb2.py",
     ],
     programs = [":plan_run"],
@@ -457,42 +518,47 @@ no_dependency_test(
     size = "small",
     expected = True,
     forbidden = [
-        "ledare/signoff/symmetry/check.py",
+        "ledare/signoff/symmetry/symmetry_program.py",
         "ledare/signoff/symmetry/symmetry_report_pb2.py",
     ],
-    programs = [":check_run"],
+    programs = [":mirror_test"],
 )
 
-# The report's program carries none of the calibration's benches nor the
-# readings' program, which reads the pool, so that Bazel keys the report on
-# its readings and an edit of the benches that leaves them the same reruns
-# no report (proposals/layout_in_rust.md, step 16c); and the readings'
-# program carries them, so that the test can tell. The report's program
-# still carries the SPICE parser (ledare/circuit/external_spice.py),
-# through check.py's in-process `symmetry_report` and mirror.py, and
-# through ledare/layout's names.py and parasitics.py, which read the
-# parsed cards' types and numbers of it: an edit of the parser alone reruns
-# every symmetry report, until the report is a Rust program that reads the
-# readings' cards (the proposal's step 16h), whose own test forbids it.
+# The report's program, the action's binary and the build of it that a
+# sweep and the tests run, carries no Python SPICE parser
+# (ledare/circuit/external_spice.py), as it reads the readings' cards, so
+# that an edit of the parser reruns no symmetry report (proposals/
+# layout_in_rust.md, step 16h); nor mirror.py, the calibration's benches or
+# the readings' program, which reads the pool, so that Bazel keys the
+# report on its readings and an edit of the benches that leaves them the
+# same reruns no report (step 16c). The readings' program carries them, so
+# that the test can tell.
 no_dependency_test(
-    name = "report_reads_no_benches_test",
+    name = "report_program_imports_test",
     size = "small",
     forbidden = [
+        "ledare/circuit/external_spice.py",
         "ledare/signoff/electromigration/simulation.py",
         "ledare/signoff/symmetry/calibration.py",
+        "ledare/signoff/symmetry/mirror.py",
         "ledare/signoff/symmetry/operating_point.py",
         "ledare/signoff/symmetry/read.py",
     ],
-    programs = [":check_run"],
-    why = "The symmetry report reads its readings, which the pool's readings action writes, and no bench (proposals/layout_in_rust.md, step 16c)",
+    programs = [
+        ":symmetry_report",
+        ":symmetry_report_program",
+    ],
+    why = "The symmetry report's program reads the readings' cards and no bench, and carries no SPICE parser (proposals/layout_in_rust.md, steps 16c and 16h)",
 )
 
 no_dependency_test(
-    name = "report_reads_no_benches_found_test",
+    name = "report_program_imports_found_test",
     size = "small",
     expected = True,
     forbidden = [
+        "ledare/circuit/external_spice.py",
         "ledare/signoff/symmetry/calibration.py",
+        "ledare/signoff/symmetry/mirror.py",
         "ledare/signoff/symmetry/operating_point.py",
         "ledare/signoff/symmetry/read.py",
     ],
@@ -509,10 +575,10 @@ py_test(
     deps = [
         ":calibration",
         ":calibration_py_pb2",
-        ":check",
         ":mirror",
         ":operating_point",
         ":read",
+        ":symmetry_program",
         ":symmetry_readings",
         ":symmetry_readings_py_pb2",
         "//ledare/circuit",

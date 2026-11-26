@@ -28,10 +28,10 @@ from ledare.signoff import fresh_processes
 from ledare.signoff.symmetry import (
     calibration,
     calibration_pb2,
-    check,
     mirror,
     operating_point,
     read,
+    symmetry_program,
 )
 from ledare.signoff.symmetry.symmetry_readings import (
     Calibration,
@@ -356,11 +356,11 @@ class ErrorOrderTest(unittest.TestCase):
             )
         self.assertFalse((directory / "readings.binpb").exists())
         with self.assertRaisesRegex(SymmetryError, words):
-            check.symmetry_report(GF180, spice, package, spec_class=None)
+            symmetry_program.symmetry_report(GF180, spice, package, spec_class=None)
         # Without the pair, the netlist is what's refused.
         del module.netlist.intents[:]
         with self.assertRaises(SpiceError):
-            check.symmetry_report(GF180, spice, package, spec_class=None)
+            symmetry_program.symmetry_report(GF180, spice, package, spec_class=None)
 
 
 if __name__ == "__main__":
