@@ -66,7 +66,11 @@ this module calls through the check's extension,
 `ledare.signoff.voltages._voltages`, and which gives each report the bytes
 that this module's Python gave: each of its functions here takes and gives
 what the Python's did, its messages crossing as their bytes, its arrays
-as lists, and raises what the Python raised, of its class and words.
+as lists, and raises what the Python raised, of its class and words,
+under NumPy's default error policy, which warned of an invalid operation
+and went on: the crate neither warns nor raises where a caller's policy
+would have made one raise (`np.errstate`, or warnings as errors), as no
+test sets one around the checks.
 """
 
 from __future__ import annotations
@@ -79,7 +83,12 @@ import numpy.typing as npt
 
 from ledare.circuit import circuit_pb2
 from ledare.circuit import devices as circuit_devices
-from ledare.pdk import check_estimates, descriptor_answers_pb2, pdk_pb2
+from ledare.pdk import (
+    check_estimates,
+    descriptor_answers_pb2,
+    estimated_figure_pb2,
+    pdk_pb2,
+)
 from ledare.pdk.pdk import Pdk
 from ledare.schematic.schematic import Block
 from ledare.signoff.electromigration.at import At
@@ -417,19 +426,55 @@ def junction_key(found: tuple[str, str]) -> str:
     return ": ".join(found)
 
 
-def _head(readings: Readings) -> bytes:
+def head_of(readings: Readings) -> bytes:
     """`readings` without their pool's part: what the spec declares, its
-    use and its block under test, which the check reads first."""
+    use and, of a file's, its block under test, which the check reads
+    first, as the voltage check's and the diode bias's extensions take
+    them. Of readings built in process, the extensions read the block under
+    test where the checks read it (`dut_of`)."""
     message = readings.message
     found = PoolReadings(spec=message.spec)
-    for name in ("declared", "use", "dut"):
+    names = ("declared", "use", "dut") if from_file(readings) else ("declared", "use")
+    for name in names:
         if message.HasField(name):
             getattr(found, name).CopyFrom(getattr(message, name))
     found.children.update(message.children)
     return found.SerializeToString()
 
 
-def _pool(readings: Readings) -> PoolReadings:
+def dut_of(readings: Readings) -> bytes | None:
+    """The block under test of `readings`, as its bytes, where the check
+    reads it (`Readings.dut`); None where they have none."""
+    message = readings.message
+    return message.dut.SerializeToString() if message.HasField("dut") else None
+
+
+def fills_of(
+    filled: check_estimates.Filled[pdk_pb2.DescriptorSignoff] | None, hazard: str
+) -> tuple[bytes | None, Callable[[int], bytes]]:
+    """`filled`'s answers, where given, as the voltage check's and the diode
+    bias's extensions take them, each fill of `hazard` by its hazard,
+    figure and field; and what gives the `k`th fill's whole record, as its
+    bytes, where the check puts it in words, as check_estimates.py's
+    `Fill.record` reads its estimate's words only there."""
+    fills = [] if filled is None else filled.of(hazard)
+    answers = (
+        None
+        if filled is None
+        else descriptor_answers_pb2.DescriptorAnswers(
+            answers=filled.answers,
+            fills=[
+                estimated_figure_pb2.EstimatedFigure(
+                    hazard=fill.hazard, figure=fill.figure, field=fill.field
+                )
+                for fill in fills
+            ],
+        ).SerializeToString()
+    )
+    return answers, lambda k: fills[k].record.SerializeToString()
+
+
+def pool_of(readings: Readings) -> PoolReadings:
     """The pool's part of `readings`, uncopied, as the check reads it: of a
     file's, the readings' message, which holds it; of readings built in
     process with the pool to read, the part, read once and kept, as
@@ -442,6 +487,12 @@ def _pool(readings: Readings) -> PoolReadings:
     if readings._read is None:
         readings._read = readings._pool()
     return readings._read
+
+
+def from_file(readings: Readings) -> bool:
+    """Whether `readings` are a file's, which the readings action wrote,
+    not built in process with the pool to read (readings.py's `_pool`)."""
+    return readings._pool is None
 
 
 def measure_target(
@@ -470,27 +521,22 @@ def measure_target(
     highest supply is held to the PDK's alone, as the cap of a test's
     supplies is, and the report names each estimate that held a device
     (`estimated`). The pool's part of `readings` is read only where the
-    check reads it (`_pool`), and each device's waveforms of it where the
+    check reads it (`pool_of`), and each device's waveforms of it where the
     check reads that device's, so that it holds no copy of them whole."""
-    answers = (
-        None
-        if filled is None
-        else descriptor_answers_pb2.DescriptorAnswers(
-            answers=filled.answers,
-            fills=[fill.record for fill in filled.of(HAZARD)],
-        ).SerializeToString()
-    )
+    answers, record = fills_of(filled, HAZARD)
     return voltages_report_pb2.VoltagesReport.FromString(
         _voltages.measure(
             package.SerializeToString(),
             pdk.descriptor.SerializeToString(),
-            _head(readings),
-            lambda: _pool(readings),
+            head_of(readings),
+            lambda: pool_of(readings),
             # Whether the readings are a file's, whose part alone a check
             # refuses where the action read no pool, as readings.py's
             # `_pool_part` does.
-            readings._pool is None,
+            from_file(readings),
             target,
             answers,
+            None if from_file(readings) else lambda: dut_of(readings),
+            record,
         )
     )

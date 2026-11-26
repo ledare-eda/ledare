@@ -13,9 +13,12 @@
 
 #[pyo3::pymodule]
 mod _voltages {
+    use std::borrow::Cow;
+
     use buffa::{DecodeOptions, Message};
     use circuit_rust_proto::ledare::{Device, Package};
     use descriptor_answers_rust_proto::ledare::DescriptorAnswers;
+    use estimated_figure_rust_proto::ledare::EstimatedFigure;
     use pdk_rust_proto::ledare::{Pdk, VoltageFigure, VoltageFigures};
     use pyo3::exceptions::{
         PyIndexError, PyKeyError, PyOverflowError, PyRecursionError, PyValueError,
@@ -26,9 +29,9 @@ mod _voltages {
     use readings_rust_proto::ledare::PoolReadings;
     use readings_rust_proto::ledare::pool_readings::{CycledDevice, Held};
     use signoff_readings::{
-        Class, Dict, PartMeasured, PartReading, PoolPart, Raised, VoltageReadings,
+        Class, Dict, PartMeasured, PartReading, PoolPart, Raised, Readings, VoltageReadings,
     };
-    use signoff_voltages::{Fault, Filled, Placed, Terminals};
+    use signoff_voltages::{Fault, Filled, Late, Placed, Terminals};
     use voltages_report_rust_proto::ledare::VoltageFinding;
 
     #[pymodule_init]
@@ -147,7 +150,7 @@ mod _voltages {
     /// the message, which holds their periods' waveforms.
     fn voltages_of(py: Python<'_>, part: &[u8]) -> PyResult<(VoltageReadings, PoolReadings)> {
         let part: PoolReadings = decoded(py, part)?;
-        let found = signoff_readings::voltages(&PoolPart::of(&part)).map_err(|e| raise(py, e))?;
+        let found = signoff_readings::voltages(PoolPart::of(&part)).map_err(|e| raise(py, e))?;
         Ok((found, part))
     }
 
@@ -158,7 +161,6 @@ mod _voltages {
     /// encoded nor copied whole.
     fn skeleton(py: Python<'_>, part: &Bound<'_, PyAny>, file: bool) -> PyResult<PoolPart> {
         let text = |name: &str| -> PyResult<String> { part.getattr(name)?.extract() };
-        let list = py.import("builtins")?.getattr("list")?;
         let mut voltages = Vec::new();
         for reading in part.getattr("voltages")?.try_iter()? {
             let reading = reading?;
@@ -167,15 +169,18 @@ mod _voltages {
                 .extract()?;
             let measured = match which.as_deref() {
                 Some("held") => {
-                    let bytes: Vec<u8> = reading
-                        .getattr("held")?
-                        .call_method0("SerializeToString")?
-                        .extract()?;
-                    PartMeasured::Held(decoded::<Held>(py, &bytes)?)
+                    let bytes = reading.getattr("held")?.call_method0("SerializeToString")?;
+                    let bytes = bytes.cast::<PyBytes>()?.as_bytes();
+                    PartMeasured::Held(signoff_readings::Voltages::of(&decoded::<Held>(py, bytes)?))
                 }
                 Some("cycled") => {
                     let cycled = reading.getattr("cycled")?;
-                    let times: Vec<f64> = list.call1((cycled.getattr("times")?,))?.extract()?;
+                    // Each time read in turn, of no list of them all.
+                    let found = cycled.getattr("times")?;
+                    let mut times = Vec::with_capacity(found.len()?);
+                    for time in found.try_iter()? {
+                        times.push(time?.extract::<f64>()?);
+                    }
                     let mut devices = Vec::new();
                     for device in cycled.getattr("devices")?.try_iter()? {
                         devices.push(device?.getattr("name")?.extract()?);
@@ -208,16 +213,17 @@ mod _voltages {
         reading: usize,
         device: usize,
     ) -> PyResult<Terminals> {
-        let bytes: Vec<u8> = part
+        // Borrowed of Python's bytes, not copied.
+        let bytes = part
             .getattr("voltages")?
             .get_item(reading)?
             .getattr("cycled")?
             .getattr("devices")?
             .get_item(device)?
-            .call_method0("SerializeToString")?
-            .extract()?;
-        Ok(signoff_readings::terminals(&decoded::<CycledDevice>(
-            py, &bytes,
+            .call_method0("SerializeToString")?;
+        let bytes = bytes.cast::<PyBytes>()?.as_bytes();
+        Ok(signoff_readings::terminals(decoded::<CycledDevice>(
+            py, bytes,
         )?))
     }
 
@@ -247,9 +253,15 @@ mod _voltages {
     /// their pool's part, which `pool()` gives as Python's message where
     /// the check reads it, a file's (`file`) or read in process, with
     /// `answers`, the descriptor's answers filled from Ledare's estimates,
-    /// where given (voltages.py's `measure_target`).
+    /// where given (voltages.py's `measure_target`). Of readings read in
+    /// process, `readings` are without their block under test too, which
+    /// `dut()` gives as its bytes, or None where they have none, where the
+    /// check reads it; and of answers filled in process, each fill holds
+    /// its hazard, figure and field, and `record(k)` gives the `k`th
+    /// fill's whole record as its bytes, where the check puts it in words.
     #[allow(clippy::too_many_arguments)]
     #[pyfunction]
+    #[pyo3(signature = (package, descriptor, readings, pool, file, target, answers, dut=None, record=None))]
     fn measure<'py>(
         py: Python<'py>,
         package: &[u8],
@@ -259,6 +271,8 @@ mod _voltages {
         file: bool,
         target: &str,
         answers: Option<&[u8]>,
+        dut: Option<Bound<'py, PyAny>>,
+        record: Option<Bound<'py, PyAny>>,
     ) -> PyResult<Bound<'py, PyBytes>> {
         let package: Package = decoded(py, package)?;
         let pdk: Pdk = decoded(py, descriptor)?;
@@ -278,11 +292,47 @@ mod _voltages {
             };
             Ok((found, fetch))
         };
+        let head = &readings;
+        // Read within the Python's `try`, as the pool is.
+        let dut_of = || -> Result<Cow<'_, Package>, Fault<PyErr>> {
+            let Some(dut) = &dut else {
+                return Ok(Cow::Borrowed(Readings(head).dut()?));
+            };
+            let bytes: Option<Vec<u8>> = dut
+                .call0()
+                .and_then(|found| found.extract())
+                .map_err(|e| sorted(py, e))?;
+            match bytes {
+                None => Err(Fault::Raised(Raised::new(
+                    Class::ValueError,
+                    "the readings have no block under test",
+                ))),
+                Some(bytes) => Ok(Cow::Owned(decoded(py, &bytes).map_err(Fault::Pool)?)),
+            }
+        };
+        // Read before the Python's `try`, and so raised again whatever it
+        // raises.
+        let fills = filled.as_ref().map_or(&[][..], |f| &f.fills[..]);
+        let record_of = |k: usize| -> Result<EstimatedFigure, Fault<PyErr>> {
+            let Some(record) = &record else {
+                return Ok(fills[k].clone());
+            };
+            let bytes: Vec<u8> = record
+                .call1((k,))
+                .and_then(|found| found.extract())
+                .map_err(Fault::Pool)?;
+            decoded(py, &bytes).map_err(Fault::Pool)
+        };
+        let late = Late {
+            pool: read,
+            dut: dut_of,
+            record: record_of,
+        };
         let report = signoff_voltages::measure_target(
             &package,
             &pdk,
             &readings,
-            read,
+            late,
             target,
             filled.as_ref(),
         )

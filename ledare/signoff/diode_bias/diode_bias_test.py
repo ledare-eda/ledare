@@ -14,6 +14,8 @@ action's program (diode_bias_main.py)."""
 
 from __future__ import annotations
 
+import math
+import struct
 import tempfile
 import unittest
 from collections.abc import Callable, Mapping, Sequence
@@ -23,6 +25,7 @@ from typing import Any
 import numpy as np
 
 from ledare import listing, units, units_pb2
+from ledare.circuit import circuit_pb2
 from ledare.layout.tech import Tech
 from ledare.pdk import (
     answers_files,
@@ -43,6 +46,7 @@ from ledare.signoff.diode_bias import (
     diode_bias_report_pb2,
 )
 from ledare.signoff.electromigration.at import At
+from ledare.signoff.electromigration.shapes import ElectromigrationError
 from ledare.signoff.electromigration.simulation import (
     VoltageReadings,
     VoltageWaveforms,
@@ -59,6 +63,7 @@ from ledare.signoff.electromigration.testing import (
 )
 from ledare.signoff.electromigration.testing_pb2 import Use
 from ledare.signoff.readings import Readings
+from ledare.signoff.readings_pb2 import PoolReadings
 from ledare.signoff.voltages import voltages, voltages_reading
 from ledare.spec import spec as spec_lib
 from ledare.spec.conditions import Condition
@@ -619,6 +624,238 @@ class MainTest(unittest.TestCase):
         self.assertEqual(
             [e.estimate for e in report.estimated], ["estimated_forward_bias"] * 2
         )
+
+
+def _one_diode() -> tuple[circuit_pb2.Package, PoolReadings]:
+    """A block of one N+ diode, D1, and its readings in process, of a DC
+    state at one condition, the pool not yet read."""
+    package = circuit_pb2.Package(top="top")
+    module = package.modules.add(name="top")
+    module.netlist.devices.add(
+        name="D1",
+        pdk_diode=circuit_pb2.PdkDiode(a="a", c="c", device_class="ndiode"),
+    )
+    condition = Condition(pdk=GF180, temperature_c=125)
+    message = PoolReadings(spec=True, dut=package)
+    message.declared.states.add(name="held")
+    message.use.temperature_c = 125
+    message.use.conditions.add(
+        corner=condition.corner,
+        passive_corner=condition.passive_corner,
+        temperature_c=condition.temperature_c,
+        supply_scale=condition.supply_scale,
+        supply_class=condition.supply_class,
+        vdd=condition.vdd,
+        described=condition.describe(),
+    )
+    return package, message
+
+
+def _held(message: PoolReadings, a: float, c: float) -> PoolReadings:
+    """The pool's part of `message`, D1's anode at `a` and its cathode at
+    `c` at the DC state held."""
+    part = PoolReadings(read=True)
+    part.voltages.add(
+        state="held", condition=message.use.conditions[0].described
+    ).held.devices.add(name="D1", terminals=("a", "c"), values=(a, c))
+    return part
+
+
+def _forward_limit(
+    filled: check_estimates.Filled[pdk_pb2.DescriptorSignoff],
+) -> pdk_pb2.VoltageFigure:
+    """The forward bias that `filled` allows an N+ diode's junction, of core
+    NMOSes."""
+    return next(
+        m for m in filled.answers.voltages.limits.mosfets if m.device_class == "core"
+    ).nmos.forward_bias
+
+
+class InProcessRefusalTest(unittest.TestCase):
+    def test_a_refusal_in_process_reported(self) -> None:
+        """What reading the pool raises in process that the check reports,
+        an ElectromigrationError or a VoltagesError, is its report's error,
+        with the DC states read recorded first, as diode_bias.py's Python
+        reported it; anything else is raised again."""
+        package, message = _one_diode()
+        answer = signoff_lib.load(GF180).diode_bias
+        # A part read in process that records the pool's error, though it
+        # says that it read nothing, as readings.py's `_pool_part` holds a
+        # file's readings alone to that.
+        returned = Readings(message, lambda: PoolReadings(error="returned refusal"))
+        report = diode_bias.measure_target(package, GF180, answer, returned, "//t:b")
+        self.assertEqual(report.error, "returned refusal")
+        self.assertEqual(list(report.states), ["held"])
+        for error in (ElectromigrationError, voltages.VoltagesError, ValueError):
+
+            def raising(error: type[Exception] = error) -> PoolReadings:
+                raise error("in-process refusal")
+
+            read = Readings(message, raising)
+            with self.subTest(error=error.__name__):
+                if error is ValueError:
+                    with self.assertRaisesRegex(ValueError, "^in-process refusal$"):
+                        diode_bias.measure_target(package, GF180, answer, read, "//t:b")
+                    continue
+                report = diode_bias.measure_target(
+                    package, GF180, answer, read, "//t:b"
+                )
+                self.assertEqual(report.error, "in-process refusal")
+                self.assertEqual(list(report.states), ["held"])
+
+
+class TakenAsBaseTest(unittest.TestCase):
+    """What diode_bias.py's Python did that the crate does too."""
+
+    def _report(
+        self,
+        part: PoolReadings,
+        filled: check_estimates.Filled[pdk_pb2.DescriptorSignoff] | None = None,
+    ) -> diode_bias_report_pb2.DiodeBiasReport:
+        package, message = _one_diode()
+        return diode_bias.measure_target(
+            package,
+            GF180,
+            signoff_lib.load(GF180).diode_bias,
+            Readings(message, lambda: part),
+            TARGET,
+            filled or _filled(GF180),
+        )
+
+    def test_a_forward_bias_at_its_limit_holds(self) -> None:
+        """A forward bias beyond its tolerance exactly at its figure holds,
+        and one ulp above the figure's; one ulp below fails."""
+        _, message = _one_diode()
+        part = _held(message, 0.5, 0.0)
+        beyond = self._report(part).findings[0].beyond_v
+        for limit, over in (
+            (beyond, False),
+            (math.nextafter(beyond, math.inf), False),
+            (math.nextafter(beyond, -math.inf), True),
+        ):
+            filled = _filled(GF180)
+            at_most = _forward_limit(filled).at_most
+            at_most.value, at_most.unit = limit, "V"
+            with self.subTest(limit=limit):
+                (d1,) = self._report(part, filled).findings
+                self.assertEqual((d1.beyond_v, d1.limit_v), (beyond, limit))
+                self.assertEqual(d1.over, over)
+
+    def test_a_junction_without_a_forward_bias_nor_why(self) -> None:
+        filled = _filled(GF180)
+        _forward_limit(filled).ClearField("figure")
+        _, message = _one_diode()
+        report = self._report(_held(message, 0.5, 0.0), filled)
+        self.assertEqual(
+            report.error,
+            "the voltage check's figures give no forward bias of core: nmos, nor why",
+        )
+        self.assertEqual(list(report.findings), [])
+
+    def test_figures_of_unknown_fields_alone_are_empty(self) -> None:
+        """Figures that hold only fields that the schema lacks, a newer
+        one's, are empty, as `ListFields()` found them."""
+        bare = pdk_pb2.Pdk()
+        bare.CopyFrom(SKY130.descriptor)
+        limits = bare.signoff.voltages.limits
+        limits.Clear()
+        limits.MergeFromString(b"\xa0\x06\x01")  # Field 100, varint 1.
+        self.assertEqual(limits.ListFields(), [])
+        package, message = _one_diode()
+        report = diode_bias.measure_target(
+            package,
+            pdk_lib.Pdk(bare),
+            signoff_lib.load(SKY130).diode_bias,
+            Readings(message, lambda: _held(message, 0.5, 0.0)),
+            TARGET,
+        )
+        self.assertEqual(
+            report.error,
+            "sky130A's voltages (signoff.voltages) has empty figures; "
+            "this reader requires figures",
+        )
+
+    def test_an_estimate_put_in_words_only_where_it_holds_a_diode(self) -> None:
+        """An estimate whose words check_estimates.py's `Fill.record`
+        refuses, of a firmness that Ledare doesn't know, is refused only
+        where it holds a diode."""
+        filled = _filled(GF180)
+        for fill in filled.fills:
+            if fill.estimate is not None:
+                setattr(fill.estimate, "firmness", 32000)
+        report = diode_bias.measure_target(
+            inverter_spec().dut.package,
+            GF180,
+            signoff_lib.load(GF180).diode_bias,
+            Readings(PoolReadings(spec=True)),
+            TARGET,
+            filled,
+        )
+        self.assertEqual((report.diodes, report.error), (0, ""))
+        _, message = _one_diode()
+        with self.assertRaises(KeyError) as raised:
+            self._report(_held(message, 0.5, 0.0), filled)
+        self.assertEqual(raised.exception.args, (32000,))
+
+    def test_the_block_under_test_read_once_the_pool_is(self) -> None:
+        package, message = _one_diode()
+        message.ClearField("dut")
+
+        def pool() -> PoolReadings:
+            message.dut.CopyFrom(package)
+            return _held(message, 0.8, 0.0)
+
+        report = diode_bias.measure_target(
+            package,
+            GF180,
+            signoff_lib.load(GF180).diode_bias,
+            Readings(message, pool),
+            TARGET,
+        )
+        self.assertEqual([(f.item, f.volts) for f in report.findings], [("D1", 0.8)])
+        message.ClearField("dut")
+        with self.assertRaisesRegex(
+            ValueError, "^the readings have no block under test$"
+        ):
+            diode_bias.measure_target(
+                package,
+                GF180,
+                signoff_lib.load(GF180).diode_bias,
+                Readings(message, lambda: _held(message, 0.8, 0.0)),
+                TARGET,
+            )
+
+    def test_a_count_past_int32(self) -> None:
+        """A hierarchy that places 2**31 diodes, by 31 levels of two
+        instances each, is refused as protobuf refused the count, counted
+        without walking each instance."""
+        package = circuit_pb2.Package(top="level0")
+        for rank in range(31):
+            module = package.modules.add(name=f"level{rank}")
+            for name in ("X1", "X2"):
+                module.netlist.instances.add(name=name, module=f"level{rank + 1}")
+        package.modules.add(name="level31").netlist.devices.add(
+            name="D1",
+            pdk_diode=circuit_pb2.PdkDiode(a="a", c="c", device_class="ndiode"),
+        )
+        with self.assertRaisesRegex(ValueError, "^Value out of range: 2147483648$"):
+            diode_bias.measure_target(
+                package,
+                GF180,
+                signoff_lib.load(GF180).diode_bias,
+                Readings(PoolReadings()),
+                TARGET,
+            )
+
+    def test_infinities_less_each_other_under_numpys_default_policy(self) -> None:
+        """An anode and a cathode both at infinity give NaN, as NumPy's
+        subtraction gave it under its default policy, which warned; the
+        crate neither warns nor raises where a caller's policy would
+        (`np.errstate`, warnings as errors), a departure."""
+        _, message = _one_diode()
+        (d1,) = self._report(_held(message, math.inf, math.inf)).findings
+        self.assertEqual(struct.pack(">d", d1.volts).hex(), "fff8000000000000")
+        self.assertEqual((d1.beyond_v, d1.over), (-math.inf, False))
 
 
 if __name__ == "__main__":

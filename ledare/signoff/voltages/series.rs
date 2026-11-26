@@ -55,11 +55,25 @@ pub fn zip<A: Copy, B: Copy, T>(
     b: &[B],
     op: impl Fn(A, B) -> T,
 ) -> Result<Vec<T>, Raised> {
+    let mut found = Vec::new();
+    zip_into(&mut found, a, b, op)?;
+    Ok(found)
+}
+
+/// `zip`, into `out`, emptied first, so that a caller reuses its buffer.
+pub fn zip_into<A: Copy, B: Copy, T>(
+    out: &mut Vec<T>,
+    a: &[A],
+    b: &[B],
+    op: impl Fn(A, B) -> T,
+) -> Result<(), Raised> {
     let lengths = [Some(a.len()), Some(b.len())];
     let n = broadcast(&lengths).ok_or_else(|| unbroadcast(&lengths))?;
     let at = |s: &[A], k: usize| if s.len() == 1 { s[0] } else { s[k] };
     let bt = |s: &[B], k: usize| if s.len() == 1 { s[0] } else { s[k] };
-    Ok((0..n).map(|k| op(at(a, k), bt(b, k))).collect())
+    out.clear();
+    out.extend((0..n).map(|k| op(at(a, k), bt(b, k))));
+    Ok(())
 }
 
 /// `op` of each element of `a`.

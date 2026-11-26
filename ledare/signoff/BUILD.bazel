@@ -205,6 +205,8 @@ no_target_test(
         "//ledare/signoff/tap_distance:tap_distance_rust",
         "//ledare/signoff/u_shaped_diffusion:u_shaped_diffusion_rust",
         "//ledare/signoff/well_bias:well_bias_rust",
+        "//ledare/signoff/voltages:voltages_rust",
+        "//ledare/signoff/diode_bias:diode_bias_rust",
     ],
     programs = [
         ":answers_reading_program",
@@ -268,6 +270,33 @@ py_binary(
     main_module = "ledare.signoff.voltages.voltages_main_run",
     tags = ["manual"],
     deps = ["//ledare/signoff/voltages:voltages_main_run"],
+)
+
+# That the voltage check's and the diode bias's crates, which
+# reading_measuring_crates_test forbids the tests' programs, are found in
+# their checks' programs, so that a rename can't pass that test silently.
+no_target_test(
+    name = "pool_measuring_crates_found_test",
+    size = "small",
+    expected = True,
+    forbidden = [
+        "//ledare/signoff/voltages:voltages_rust",
+        "//ledare/signoff/diode_bias:diode_bias_rust",
+    ],
+    programs = [
+        ":voltages_program",
+        ":diode_bias_program",
+    ],
+)
+
+# The diode bias's program as a block's action runs it, but for the
+# block's own libraries: never built.
+py_binary(
+    name = "diode_bias_program",
+    testonly = True,
+    main_module = "ledare.signoff.diode_bias.diode_bias_main_run",
+    tags = ["manual"],
+    deps = ["//ledare/signoff/diode_bias:diode_bias_main_run"],
 )
 
 # The programs of the tests of a layout's checks and of the spec checks,

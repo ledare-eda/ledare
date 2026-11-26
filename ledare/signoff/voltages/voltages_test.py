@@ -7,6 +7,7 @@ electromigration tests, simulated in process; and the action's program
 
 from __future__ import annotations
 
+import dataclasses
 import importlib
 import math
 import struct
@@ -1478,6 +1479,34 @@ def _period(
         device.terminals.add(name=name).values.extend(values)
 
 
+def _doubling(levels: int, device: circuit_pb2.Device) -> circuit_pb2.Package:
+    """A package whose top module places two of the next, `levels` deep,
+    the last of which holds `device`: 2**levels of it in all."""
+    package = circuit_pb2.Package(top="level0")
+    for rank in range(levels):
+        module = package.modules.add(name=f"level{rank}")
+        for name in ("X1", "X2"):
+            module.netlist.instances.add(name=name, module=f"level{rank + 1}")
+    package.modules.add(name=f"level{levels}").netlist.devices.add().CopyFrom(device)
+    return package
+
+
+def _unworded(
+    filled: check_estimates.Filled[pdk_pb2.DescriptorSignoff],
+) -> check_estimates.Filled[pdk_pb2.DescriptorSignoff]:
+    """`filled` with each estimate of a firmness that Ledare doesn't know,
+    whose words check_estimates.py's `Fill.record` refuses, a KeyError."""
+    fills = []
+    for fill in filled.fills:
+        estimate = None
+        if fill.estimate is not None:
+            estimate = type(fill.estimate)()
+            estimate.CopyFrom(fill.estimate)
+            setattr(estimate, "firmness", 32000)
+        fills.append(dataclasses.replace(fill, estimate=estimate))
+    return check_estimates.Filled(filled.answers, tuple(fills))
+
+
 def _base_time_past(times: np.ndarray, excess: np.ndarray) -> float:
     """voltages.py's `time_past` as its Python computed it, of NumPy's."""
     first, second = excess[:-1], excess[1:]
@@ -1528,6 +1557,74 @@ class TakenAsBaseTest(unittest.TestCase):
                 report = voltages.measure_target(package, GF180, read, "//t:b")
                 self.assertEqual(report.error, "in-process refusal")
                 self.assertEqual(list(report.states), ["held"])
+
+    def test_figures_of_unknown_fields_alone_are_empty(self) -> None:
+        """Figures that hold only fields that the schema lacks, a newer
+        one's, are empty, as `ListFields()` found them."""
+        bare = pdk_pb2.Pdk()
+        bare.CopyFrom(GF180.descriptor)
+        limits = bare.signoff.voltages.limits
+        limits.Clear()
+        limits.MergeFromString(b"\xa0\x06\x01")  # Field 100, varint 1.
+        self.assertEqual(limits.ListFields(), [])
+        package, message = _poolless()
+        report = voltages.measure_target(
+            package, pdk_lib.Pdk(bare), Readings(message), "//t:b"
+        )
+        self.assertEqual(
+            report.error,
+            "gf180mcuD's voltages (signoff.voltages) has empty figures; "
+            "this reader requires figures",
+        )
+
+    def test_a_count_past_int32(self) -> None:
+        """A hierarchy that places 2**31 devices, by 31 levels of two
+        instances each, is refused as protobuf refused the count, counted
+        without walking each instance."""
+        package = _doubling(31, NMOS)
+        with self.assertRaisesRegex(ValueError, "^Value out of range: 2147483648$"):
+            voltages.measure_target(package, GF180, Readings(PoolReadings()), "//t:b")
+
+    def test_late_reads_where_the_python_read(self) -> None:
+        """An estimate's words are read after the devices are counted, and
+        before anything else, whatever the check measures; the block under
+        test before the pool."""
+        filled = _unworded(
+            check_estimates.filled(
+                GF180.descriptor.signoff,
+                check_estimates.load(
+                    GF180,
+                    voltages_estimates_listing.ESTIMATES,
+                    estimate_part_pb2.EstimatePart,
+                ),
+            )
+        )
+        package, message = _poolless()
+        lost = circuit_pb2.Package()
+        lost.CopyFrom(package)
+        lost.modules[0].netlist.instances.add(name="X1", module="lost")
+        with self.assertRaises(KeyError) as counted:
+            voltages.measure_target(lost, GF180, Readings(message), "//t:b", filled)
+        self.assertEqual(counted.exception.args, ("lost",))
+        with self.assertRaises(KeyError) as worded:
+            voltages.measure_target(
+                package, GF180, Readings(PoolReadings()), "//t:b", filled
+            )
+        self.assertEqual(worded.exception.args, (32000,))
+        message.read = False
+        message.ClearField("dut")
+        reads: list[bool] = []
+
+        def pool() -> PoolReadings:
+            reads.append(True)
+            message.dut.CopyFrom(package)
+            return PoolReadings(read=True)
+
+        with self.assertRaisesRegex(
+            ValueError, "^the readings have no block under test$"
+        ):
+            voltages.measure_target(package, GF180, Readings(message, pool), "//t:b")
+        self.assertEqual(reads, [])
 
     def test_a_quantity_of_no_device(self) -> None:
         """A quantity that no device has raises the KeyError that the
