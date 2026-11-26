@@ -192,6 +192,36 @@ keeps inside its bounds; snapping to a fixed picometre would round inward a real
 coordinate of a finer unit within half a picometre of a nanometre, which the
 report can't tell from noise without the unit.
 
+**A KLayout report's tags, and each item's tagged values, are in their names'
+order.**
+
+A deck that puts properties on its markers, as GF180MCU's antenna deck puts
+`GATE_AREA`, `DIODES_AREA`, `ANT_PERIMETER` and `RATIO`, has KLayout write them
+in the order of its ids of their names, which a run numbers as it first meets
+them: three runs of the deck on one GDS wrote two orders, in the native report
+and in the package's, which reads each value as a place. So the runner writes
+the report's tags' elements in their names' order, and each item's values'
+elements with its untagged ones first, a marker's geometry, as KLayout wrote
+them, then its tagged ones in their tags' order, in the rewrite that makes its
+paths portable. Names are compared as XML and KLayout's quoting decode them, so
+that a tag and its values sort alike; each element keeps its bytes, a value that
+spans lines with it; and every other byte stays as KLayout wrote it, as does a
+list that isn't whole elements as KLayout indents them, so that a report of no
+tags is the same bytes. A re-executed deck then writes the same bytes, as a
+build action must for its readers' caching, wherever its lists are whole
+elements. The report is read as KLayout wrote it before it is sorted, so that of
+several bad markers the one refused is KLayout's first. Sorting in a caller
+would leave the package's own report and native files differing run to run;
+sorting every value would reorder a marker's geometry, which KLayout's order
+means.
+
+A KLayout waiver database made against a native report from before this order
+may need making again, as KLayout's `ReportDatabase.apply` matches a waiver by
+its item's sequence of values. Nothing in the repository applies one, its users
+listing their exceptions their own way, and GF180MCU's antenna deck's order of
+values was already unstable across runs; a path that kept the old order for
+waivers was rejected, as no user of the package needs one.
+
 **Magic's rule list is read from its active technology declarations.**
 
 Magic prints violated rules alone. Reading the loaded technology's declarations

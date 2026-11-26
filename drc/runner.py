@@ -350,8 +350,94 @@ def _klayout(
     for path, portable in ((gds, gds.name), (deck, portable_deck)):
         for absolute in sorted({str(path), str(path.resolve())}, key=len, reverse=True):
             content = content.replace(absolute, portable)
+    return publish(
+        report, content, cell, database_unit(gds) if dbu_um is None else dbu_um
+    )
+
+
+def publish(
+    report: Path, content: str, cell: str, unit: Decimal
+) -> list[report_pb2.Rule]:
+    """Writes `content`, a KLayout report of `cell`, a layout of database
+    unit `unit`, to `report` in order (`in_order`), and reads it. It is read
+    as KLayout wrote it first, so that of several bad markers the one
+    refused is the first that KLayout wrote."""
     report.write_text(content)
-    return read_klayout(report, cell, database_unit(gds) if dbu_um is None else dbu_um)
+    rules = read_klayout(report, cell, unit)
+    ordered = in_order(content)
+    if ordered == content:
+        return rules
+    report.write_text(ordered)
+    return read_klayout(report, cell, unit)
+
+
+# The report's list of tags and an item's list of values, each element's
+# opening and closing line as KLayout indents them.
+_CONTAINER = re.compile(r"^ (</?tags>)$|^   (</?values>)$", re.MULTILINE)
+# A tag's element, its lines up to its closing one.
+_TAG = re.compile(r"^  <tag>\n(?:(?!^  </?tag>$)[\s\S])*^  </tag>$", re.MULTILINE)
+# A value's element, which may span lines: its text holds no "<", which XML
+# escapes.
+_VALUE = re.compile(r"^    <value>([^<]*)</value>$", re.MULTILINE)
+# A value's tag, "[#GATE_AREA] float: 0.1008"'s, as KLayout writes a value of
+# a marker's property: "#" for a user's tag, and its name a word or quoted.
+_VALUE_TAG = re.compile(r"\s*\[(#?)('(?:[^'\\]|\\.)*'|[^\]\s]+)\]\s")
+
+
+def _tag_order(element: re.Match[str]) -> str:
+    """A tag's element's place in the list: its name's, as XML decodes it."""
+    return ET.fromstring(element[0]).findtext("name") or ""
+
+
+def _value_order(element: re.Match[str]) -> tuple[bool, str, bool]:
+    """A value's element's place among its item's: an untagged value, a
+    marker's geometry, first, then the tagged by their tags' names, as XML
+    and KLayout's quoting decode them, a system's tag before a user's."""
+    if not element[1].lstrip().startswith("["):
+        return False, "", False
+    tag = _VALUE_TAG.match(ET.fromstring(element[0]).text or "")
+    if tag is None:
+        return False, "", False
+    quoted = tag[2].startswith("'")
+    return True, _unquote(tag[2][1:-1]) if quoted else tag[2], bool(tag[1])
+
+
+def in_order(content: str) -> str:
+    """`content`, a KLayout report as KLayout writes it, with its tags'
+    elements in their names' order and each item's values' elements, its
+    untagged ones first as KLayout wrote them, then its tagged ones in their
+    tags' order: a deck's properties' order, as GF180MCU's antenna deck
+    puts them, is that of KLayout's ids of their names, which a run numbers
+    as it first meets them, so that two runs of one deck wrote them in
+    different orders. Each element keeps its bytes, and a list that isn't
+    whole elements as KLayout indents them, or one that doesn't decode,
+    stays as KLayout wrote it, as does every other byte, so that a report
+    that holds no tags is the same bytes. Each list's lines are scanned
+    once."""
+    found: list[str] = []
+    copied = 0
+    opening: re.Match[str] | None = None
+    for boundary in _CONTAINER.finditer(content):
+        kind = boundary[1] or boundary[2]
+        if not kind.startswith("</"):
+            opening = boundary
+            continue
+        if opening is None or (opening[1] or opening[2]) != kind.replace("/", ""):
+            continue
+        start, end = opening.end() + 1, boundary.start() - 1
+        opening = None
+        listed = content[start:end]
+        tags = kind == "</tags>"
+        elements = list((_TAG if tags else _VALUE).finditer(listed))
+        if not elements or listed != "\n".join(e[0] for e in elements):
+            continue
+        try:
+            elements.sort(key=_tag_order if tags else _value_order)
+        except (ET.ParseError, UnicodeError):
+            continue
+        found += [content[copied:start], "\n".join(e[0] for e in elements)]
+        copied = end
+    return "".join([*found, content[copied:]])
 
 
 _ANTENNA = re.compile(
