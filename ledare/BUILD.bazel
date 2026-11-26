@@ -2,7 +2,9 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
+load("//tools/pyo3:defs.bzl", "pyo3_module")
 load(":block_attributes_bzl_test.bzl", "block_attributes_bzl_test_suite")
 load(":dependency_test.bzl", "judging_libraries")
 load(":layout_file_bzl_test.bzl", "layout_file_bzl_test_suite")
@@ -231,10 +233,73 @@ py_library(
     srcs = ["listing.py"],
     tags = ["judges"],
     deps = [
-        ":exceptions_py_pb2",
+        ":listing_extension",
         "//tools/python:protobuf",
         "@rules_python//python/runfiles",
     ],
+)
+
+# What a block lists for its checks, as a test reads it, in Rust: the crate
+# `listing` (listing.rs), a judge's (proposals/layout_in_rust.md, step 16i).
+rust_library(
+    name = "listing_rust",
+    srcs = [
+        "listing.rs",
+        "listing_tests.rs",
+    ],
+    crate_name = "listing",
+    crate_root = "listing.rs",
+    tags = ["judges"],
+    deps = [
+        ":exceptions_rust_proto",
+        ":python_float_rust",
+        "//ledare/layout:python_format_rust",
+        "@crates//:buffa",
+    ],
+)
+
+rust_test(
+    name = "listing_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":listing_rust",
+)
+
+# The crate's binding for listing.py, `ledare._listing`, until the tests'
+# program is Rust (proposals/layout_in_rust.md, step 16i-15, where it goes).
+pyo3_module(
+    name = "listing_extension",
+    srcs = ["listing_extension.rs"],
+    module = "_listing",
+    tags = ["judges"],
+    visibility = ["//visibility:private"],
+    deps = [":listing_rust"],
+)
+
+# Python's `float` of a str, the crate `python_float` (python_float.rs),
+# which the tests' judges read of an argument's value.
+rust_library(
+    name = "python_float_rust",
+    srcs = [
+        "python_float.rs",
+        "python_float_tests.rs",
+    ],
+    crate_name = "python_float",
+    crate_root = "python_float.rs",
+    tags = ["judges"],
+    deps = [
+        "//ledare/layout:python_format_rust",
+        "//ledare/signoff:items_rust",
+    ],
+)
+
+rust_test(
+    name = "python_float_rust_test",
+    size = "small",
+    args = ["--test-threads=1"],
+    crate = ":python_float_rust",
 )
 
 # The libraries that hold a test's judging code, each tagged `judges`,
@@ -248,9 +313,14 @@ judging_libraries(
     name = "judges",
     judges = [
         ":listing",
+        ":listing_extension",
+        ":listing_rust",
+        ":python_float_rust",
         "//ledare/signoff:answers_reading",
         "//ledare/signoff:catalogue",
         "//ledare/signoff:pool_reading",
+        "//ledare/signoff:pool_reading_extension",
+        "//ledare/signoff:pool_reading_rust",
         "//ledare/signoff:reading",
         "//ledare/signoff:report_goldens",
         "//ledare/signoff:table",
@@ -275,6 +345,8 @@ py_test(
     deps = [
         ":exceptions_py_pb2",
         ":listing",
+        ":listing_extension",
+        "//tools/python:protobuf",
     ],
 )
 

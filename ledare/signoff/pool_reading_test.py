@@ -397,6 +397,65 @@ class SubjectTest(unittest.TestCase):
         self._holds("diode_bias", verdict)
 
 
+class ReadsTest(unittest.TestCase):
+    """A verdict reads the report as pool_reading.py read it, branch by
+    branch, and its words name what the report holds after the verdict
+    marks it."""
+
+    def test_the_words_name_what_the_report_holds(self) -> None:
+        class Upper:
+            """A report whose `unchecked` its setter upper-cases."""
+
+            cell, pdk, no_operating_point, no_activity = "block", "gf", "", ""
+            declared: list[str] = []
+
+            def __init__(self) -> None:
+                self._unchecked = ""
+
+            @property
+            def unchecked(self) -> str:
+                return self._unchecked
+
+            @unchecked.setter
+            def unchecked(self, value: str) -> None:
+                self._unchecked = value.upper()
+
+        report = Upper()
+        verdict = pool_reading.opt_out_verdict(
+            report, "voltages", "x", target="//t:b", no_check="lower", listed=["M1"]
+        )
+        self.assertEqual(report.unchecked, "LOWER")
+        self.assertEqual(
+            verdict,
+            ["known_violations lists M1, which the check doesn't measure on gf: LOWER"],
+        )
+
+    def test_a_block_without_the_subject_reads_its_cell_and_process_alone(
+        self,
+    ) -> None:
+        class Bare:
+            cell, pdk = "block", "gf"
+
+            @property
+            def declared(self) -> list[str]:
+                raise AssertionError("read the declarations")
+
+        self.assertEqual(
+            pool_reading.opt_out_verdict(
+                Bare(),  # ty: ignore[invalid-argument-type]
+                "voltages",
+                "x",
+                target="//t:b",
+                no_check="",
+                listed=["M1"],
+                absent="MOSFET",
+            ),
+            [
+                "the target lists M1 for voltages, but block has no MOSFET on gf: remove it"
+            ],
+        )
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--follows", action="append", default=[])

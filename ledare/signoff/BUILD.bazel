@@ -667,7 +667,10 @@ rust_library(
     ],
     crate_name = "signoff_items",
     crate_root = "items.rs",
-    visibility = ["//ledare/signoff:__subpackages__"],
+    visibility = [
+        "//ledare:__pkg__",
+        "//ledare/signoff:__subpackages__",
+    ],
 )
 
 rust_test(
@@ -1306,7 +1309,52 @@ py_library(
     name = "pool_reading",
     srcs = ["pool_reading.py"],
     tags = ["judges"],
-    deps = ["//ledare:listing"],
+    deps = [
+        ":pool_reading_extension",
+        "//ledare:listing",
+    ],
+)
+
+# The pool checks' shared verdicts in Rust, the crate `pool_reading`
+# (pool_reading.rs), a judge's (proposals/layout_in_rust.md, step 16i).
+rust_library(
+    name = "pool_reading_rust",
+    srcs = [
+        "pool_reading.rs",
+        "pool_reading_tests.rs",
+    ],
+    crate_name = "pool_reading",
+    crate_root = "pool_reading.rs",
+    tags = ["judges"],
+    deps = [
+        "//ledare:listing_rust",
+        "//ledare/layout:python_format_rust",
+    ],
+)
+
+rust_test(
+    name = "pool_reading_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":pool_reading_rust",
+    deps = [
+        "//ledare:exceptions_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+# The crate's binding for pool_reading.py, `ledare.signoff._pool_reading`,
+# until the tests' program is Rust (proposals/layout_in_rust.md, step
+# 16i-15, where it goes).
+pyo3_module(
+    name = "pool_reading_extension",
+    srcs = ["pool_reading_extension.rs"],
+    module = "_pool_reading",
+    tags = ["judges"],
+    visibility = ["//ledare:__pkg__"],
+    deps = [":pool_reading_rust"],
 )
 
 # The command line of the check of narrow runs of poly whose DC drop is
