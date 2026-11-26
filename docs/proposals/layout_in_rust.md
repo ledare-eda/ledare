@@ -912,7 +912,14 @@ Each MR's hand-in bar, for its review's findings:
       `signoff_cells` (matched.rs), the matched devices' cuts found once for
       every reader of them. A follow-up for 15g6: `Cells` holds the cells' tree
       until the routing over resistors, its last check, about 5 MiB over base on
-      a report of 30,000 nets, which the Python cells' removal outweighs.
+      a report of 30,000 nets, which the Python cells' removal outweighs. 15g5a,
+      the rings' checks, done: the guard rings, of the cell's every shape flat,
+      its nets and its bounding box, the rules asked of the descriptor's where
+      the Python first asked them; the well bias's second rings, of what each
+      cell records; and the U-shaped diffusion, of the top's own COMP and
+      fingers, in `signoff_cells` (rings.rs). 15g5b, the source's taps, moves
+      their redrawing to Rust, which calls the rows' crate itself, the last
+      check that reads the Python's cells.
     - **15h. Matching's geometric rules** (matching_measures.py,
       matching_passives.py), crates bound by matching's own extension,
       `ledare.signoff.matching._matching`, which matching.py calls. The rules'

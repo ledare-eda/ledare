@@ -26,6 +26,7 @@ py_test(
     srcs = ["guard_rings_test.py"],
     deps = [
         "//ledare:exceptions_py_pb2",
+        "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout",
         "//ledare/layout:cells",
         "//ledare/pdk",
@@ -39,6 +40,8 @@ py_test(
         "//ledare/signoff:diagrams",
         "//ledare/signoff:estimated",
         "//ledare/signoff:main",
+        "//ledare/signoff:report_extension",
+        "//ledare/signoff:report_py_pb2",
     ],
 )
 

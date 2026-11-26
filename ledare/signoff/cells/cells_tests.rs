@@ -950,3 +950,92 @@ fn the_matched_cuts_rank_by_ratio_then_by_the_items_natural_order() {
         [expected.encode_to_vec()]
     );
 }
+
+/// A cell of a shape and a pin that places a child, of a shape, twice, one
+/// moved and one turned: its box bounds them all where they stand, as
+/// `Cell.bbox` bounds them (guard_rings.py's frame of the cell's rings).
+#[test]
+fn a_cell_s_box_bounds_its_shapes_pins_and_placed_cells() {
+    use cell_rust_proto::ledare::Pin;
+    let child = geometry_cell(
+        "child",
+        Geometry {
+            shapes: vec![shape("m1", rect(0, 0, 100, 50), "a")],
+            ..Default::default()
+        },
+    );
+    let mut moved = placing("X1", "child");
+    moved.x = 5000;
+    let mut turned = placing("X2", "child");
+    turned.rotation = 90;
+    let top = geometry_cell(
+        "top",
+        Geometry {
+            shapes: vec![shape("m1", rect(0, 0, 10, 10), "a")],
+            pins: vec![Pin {
+                net: "a".to_string(),
+                layer: "m1".to_string(),
+                rect: MessageField::some(RectMessage {
+                    x0: -300,
+                    y0: 0,
+                    x1: -200,
+                    y1: 20,
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            placements: vec![moved, turned],
+            ..Default::default()
+        },
+    );
+    let read = cells_of(vec![top, child]);
+    assert_eq!(read.bounds(0), Ok(rect(-300, 0, 5100, 100)));
+}
+
+/// A placed cell of no shape, pin or placement bounds nothing: refused by
+/// its name, as `Cell.bbox` raised cell.py's CellError.
+#[test]
+fn a_cell_that_bounds_nothing_is_refused_by_its_name() {
+    let empty = geometry_cell("empty", Geometry::default());
+    let top = geometry_cell(
+        "top",
+        Geometry {
+            shapes: vec![shape("m1", rect(0, 0, 10, 10), "a")],
+            placements: vec![placing("X1", "empty")],
+            ..Default::default()
+        },
+    );
+    let read = cells_of(vec![top, empty]);
+    assert_eq!(read.bounds(0), Err(Failure::CellEmpty("empty".to_string())));
+}
+
+/// Sixteen cells, each placing the one below it twice: each is bounded
+/// once, where a walk of every placement would bound the bottom 2^16 times.
+#[test]
+fn cells_placed_twice_at_every_level_are_each_bounded_once() {
+    let depth = 16;
+    let mut cells = vec![geometry_cell(
+        "c0",
+        Geometry {
+            shapes: vec![shape("m1", rect(0, 0, 1, 1), "a")],
+            ..Default::default()
+        },
+    )];
+    for level in 1..=depth {
+        let below = format!("c{}", level - 1);
+        let mut moved = placing("X2", &below);
+        moved.x = 1;
+        cells.push(geometry_cell(
+            &format!("c{level}"),
+            Geometry {
+                placements: vec![placing("X1", &below), moved],
+                ..Default::default()
+            },
+        ));
+    }
+    cells.reverse();
+    let read = cells_of(cells);
+    BOUNDED.with(|bounded| bounded.set(0));
+    assert_eq!(read.bounds(0), Ok(rect(0, 0, i64::from(depth) + 1, 1)));
+    assert_eq!(BOUNDED.with(std::cell::Cell::get), depth as usize + 1);
+}

@@ -5,21 +5,25 @@ check finds, turned up and down, named by the dummy on its floor; a step
 between two widths, one "~", draws none; rectangles of a U drawn by hand,
 named by their nets where no gate stands on the floor, and a ring, none,
 but a U of a ring's outline, its hole ignored; a finding's count of Us,
-which a decline pins; and the check's run by the PDK's answer."""
+which a decline pins; the check's run by the PDK's answer; and the Rust
+path that main.py reads it through (`_report.Cells`,
+signoff/cells/rings.rs) held to the Python's on the same cells."""
 
 from __future__ import annotations
 
 import unittest
 
 from ledare import listing
+from ledare.circuit import circuit_pb2
 from ledare.layout import fingers as fingers_lib
 from ledare.layout.cell import Cell, Shape
 from ledare.layout.geometry import Rect
+from ledare.layout.tech import TechError
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
 from ledare.pdk import signoff_pb2
 from ledare.schematic.schematic import Block, Netlist, ground, inout
-from ledare.signoff import answers_reading, diagrams, main, report_pb2
+from ledare.signoff import _report, answers_reading, diagrams, main, report_pb2
 from ledare.signoff.u_shaped_diffusion import u_shaped_diffusion
 
 PDKS = ("gf180mcuD", "sky130A")
@@ -196,6 +200,88 @@ class FindingsTest(unittest.TestCase):
         unchecked.unchecked.reason = "a test's"
         block, cell = _drawn(GF180, "M1 ~ MD1 ~ M2")
         self.assertEqual(u_shaped_diffusion.findings(cell, unchecked), [])
+
+
+class RustPathTest(unittest.TestCase):
+    def test_the_cells_in_rust_find_as_the_python(self) -> None:
+        """The Us and the pieces held of the rows drawn, turned up and down,
+        with their own fingers, and of rectangles drawn by hand, whose
+        circuit has no device, through `_report.Cells`, as the Python finds
+        them."""
+        hand = circuit_pb2.Package(top="hand")
+        hand.modules.add(name="hand").netlist.SetInParent()
+        u = [
+            Shape("diff", Rect(0, 0, 3000, 1000), "n"),
+            Shape("diff", Rect(0, 1000, 1000, 1200), "n"),
+            Shape("tap", Rect(2000, 1000, 3000, 1600), "m"),
+        ]
+        cases: list[tuple[str, Cell, circuit_pb2.Package, pdk_lib.Pdk]] = [
+            ("u", _hand(u), hand, GF180),
+            (
+                "ring",
+                _hand([*u, Shape("diff", Rect(0, 1200, 3000, 2000), "n")]),
+                hand,
+                GF180,
+            ),
+        ]
+        for name in PDKS:
+            pdk = pdk_lib.load(name)
+            for row, up in (
+                ("M1 ~ MD1 ~ M2", True),
+                ("M1 ~ MD1 ~ M2", False),
+                ("M1 ~ MD1 M2", True),
+            ):
+                block, cell = _drawn(pdk, row, up)
+                cases.append((f"{name} {row} {up}", cell, block.package, pdk))
+        for label, cell, package, pdk in cases:
+            with self.subTest(label):
+                cells = _report.Cells(
+                    cell.library(pdk.name).SerializeToString(),
+                    package.SerializeToString(),
+                    pdk.descriptor.SerializeToString(),
+                    TechError,
+                )
+                found = [
+                    report_pb2.SignoffFinding.FromString(f)
+                    for f in cells.u_shaped_diffusion(SH6.SerializeToString())
+                ]
+                own = fingers_lib.fingers(cell, package)
+                self.assertEqual(
+                    found, u_shaped_diffusion.findings(cell, SH6, fingers=own)
+                )
+                self.assertEqual(cells.u_shaped_held(), u_shaped_diffusion.held(cell))
+
+    def test_the_cells_in_rust_give_their_items_in_order(self) -> None:
+        """Three Us of one count each, on nets drawn z, a and aa: the
+        binding gives their findings a, aa, z, as the Python orders its
+        items (!1269's review)."""
+        one = [
+            Shape("diff", Rect(0, 0, 3000, 1000), "n"),
+            Shape("diff", Rect(0, 1000, 1000, 1200), "n"),
+            Shape("diff", Rect(2000, 1000, 3000, 1200), "n"),
+        ]
+        shapes = [
+            Shape(s.layer, s.rect.moved(5000 * k, 0), net)
+            for k, net in enumerate(("z", "a", "aa"))
+            for s in one
+        ]
+        cell = _hand(shapes)
+        hand = circuit_pb2.Package(top="hand")
+        hand.modules.add(name="hand").netlist.SetInParent()
+        cells = _report.Cells(
+            cell.library(GF180.name).SerializeToString(),
+            hand.SerializeToString(),
+            GF180.descriptor.SerializeToString(),
+            TechError,
+        )
+        found = [
+            report_pb2.SignoffFinding.FromString(f)
+            for f in cells.u_shaped_diffusion(SH6.SerializeToString())
+        ]
+        self.assertEqual(
+            [(f.item, f.value) for f in found], [("a", 1), ("aa", 1), ("z", 1)]
+        )
+        self.assertEqual(found, u_shaped_diffusion.findings(cell, SH6))
 
 
 class SurrogateTest(unittest.TestCase):

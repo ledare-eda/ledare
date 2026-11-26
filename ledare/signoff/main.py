@@ -49,7 +49,7 @@ from pathlib import Path
 
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2
-from ledare.layout.cell import Cell, from_library
+from ledare.layout.cell import from_library
 from ledare.layout.fingers import Finger, FingerError
 from ledare.layout.tech import Tech, TechError
 from ledare.pdk import (
@@ -131,8 +131,11 @@ def measure(
     # fingers, found once there when first asked; the contact coverage, the
     # redundant cuts, the matched cuts and the routing over resistors each
     # read the shapes of their own layers there, and make their own nets, as
-    # their modules did, the matched devices' cuts found once
-    # (signoff/cells/cells.rs, matched.rs).
+    # their modules did, the matched devices' cuts found once; the guard
+    # rings read every shape there, and the well bias's second rings and the
+    # U-shaped diffusion what the cells record and draw of their own
+    # (signoff/cells/cells.rs, matched.rs, rings.rs). The source's taps read
+    # the Python's cells until step 15g5b moves them.
     cells = _report.Cells(
         library.SerializeToString(),
         package.SerializeToString(),
@@ -154,7 +157,7 @@ def measure(
         found.findings.extend(_findings(cells.tap_distance()))
         _checked(found, tap_distance.HAZARD, signoff.tap_distance)
     held: dict[str, int] = {}
-    check_well_bias(found, package, pdk, signoff.well_bias, held, cell)
+    check_well_bias(found, package, pdk, signoff.well_bias, held, cells)
     if finger_error is not None and _runs(signoff.tap_contacts):
         found.errors.add(hazard=tap_contacts.HAZARD, reason=str(finger_error))
     else:
@@ -193,19 +196,19 @@ def measure(
             held[source_taps.HAZARD] = source_taps.held(measured)
             _checked(found, source_taps.HAZARD, signoff.source_tap_distance)
     found.findings.extend(
-        guard_rings.findings(cell, package, Tech(pdk), signoff.guard_rings)
+        _findings(cells.guard_rings(signoff.guard_rings.SerializeToString()))
     )
-    held[guard_rings.HAZARD] = guard_rings.held(cell)
+    held[guard_rings.HAZARD] = cells.guard_rings_held()
     _checked(found, guard_rings.HAZARD, signoff.guard_rings)
     if finger_error is not None and _runs(signoff.u_shaped_diffusion):
         found.errors.add(hazard=u_shaped_diffusion.HAZARD, reason=str(finger_error))
     elif finger_error is None:
         found.findings.extend(
-            u_shaped_diffusion.findings(
-                cell, signoff.u_shaped_diffusion, fingers=fingers
+            _findings(
+                cells.u_shaped_diffusion(signoff.u_shaped_diffusion.SerializeToString())
             )
         )
-        held[u_shaped_diffusion.HAZARD] = u_shaped_diffusion.held(cell)
+        held[u_shaped_diffusion.HAZARD] = cells.u_shaped_held()
         _checked(found, u_shaped_diffusion.HAZARD, signoff.u_shaped_diffusion)
     # The coverage's findings, after those before them, as one message.
     found.MergeFromString(
@@ -299,13 +302,13 @@ def check_well_bias(
     pdk: pdk_lib.Pdk,
     answer: signoff_pb2.WellBias,
     held: dict[str, int],
-    cell: Cell | None = None,
+    cells: _report.Cells | None = None,
 ) -> None:
     """Adds to `found` the well bias's findings of the circuit `package` on
     `pdk` by `answer` (signoff/well_bias/well_bias.py), and of the second
-    rings of `cell`,
-    its layout's, where there is one (`well_bias.ring_findings`), or its
-    error, and to `held` the bodies and the rings that it held: of a cell,
+    rings of `cells`, its layout's read in Rust, where there are some
+    (well_bias.py's `ring_findings`, signoff/cells/rings.rs), or its
+    error, and to `held` the bodies and the rings that it held: of cells,
     whatever `answer` says, as `measure` holds them, and of the circuit
     alone, only where `answer` has the check run, which then walks no
     module that the check doesn't read. `measure` reports it after the tap
@@ -315,11 +318,12 @@ def check_well_bias(
         diodes = well_bias.junctions(pdk.descriptor)
         found.findings.extend(well_bias.findings(package, answer, diodes))
         rings = 0
-        if cell is not None:
-            found.findings.extend(well_bias.ring_findings(cell, package, answer))
-            modules = {m.name: m for m in package.modules}
-            rings = sum(1 for _ in well_bias.second_rings(cell, modules))
-        if cell is not None or _runs(answer):
+        if cells is not None:
+            found.findings.extend(
+                _findings(cells.well_bias_rings(answer.SerializeToString()))
+            )
+            rings = cells.second_rings()
+        if cells is not None or _runs(answer):
             held[well_bias.HAZARD] = well_bias.held(package, diodes) + rings
     except well_bias.WellBiasError as error:
         found.errors.add(hazard=well_bias.HAZARD, reason=str(error))

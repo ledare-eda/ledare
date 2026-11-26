@@ -1,7 +1,10 @@
 """Tests the well bias's check of a block's circuit (well_bias.py), the
 sign-off report that the action writes with it (signoff/main.py), and the
 sign-off
-test's verdict on its findings, on circuits made up for it."""
+test's verdict on its findings, on circuits made up for it. The second
+rings' tests hold the Rust path that main.py reads them through
+(`_report.Cells`, signoff/cells/rings.rs) to the Python's
+(`_ring_findings_alike`)."""
 
 from __future__ import annotations
 
@@ -18,6 +21,7 @@ from ledare.circuit import circuit_pb2
 from ledare.layout import subcells
 from ledare.layout.cell import Cell, GuardRingStatement
 from ledare.layout.geometry import Rect, Transform
+from ledare.layout.tech import TechError
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2, signoff_pb2
 from ledare.pdk import signoff as signoff_lib
@@ -31,7 +35,7 @@ from ledare.schematic.schematic import (
     out,
     supply,
 )
-from ledare.signoff import answers_reading, diagrams, main, report_pb2
+from ledare.signoff import _report, answers_reading, diagrams, main, report_pb2
 from ledare.signoff.well_bias import well_bias
 
 GF180 = pdk_lib.load("gf180mcuD")
@@ -241,9 +245,42 @@ def _ringed(net: str, outer: str = "vdd") -> tuple[Block, Cell]:
     return block, cell
 
 
+_python_ring_findings = well_bias.ring_findings
+
+
+def _ring_findings_alike(
+    cell: Cell, package: circuit_pb2.Package, hazard: signoff_pb2.WellBias
+) -> list[report_pb2.SignoffFinding]:
+    """`well_bias.ring_findings`, held to the Rust path's, of the cells read
+    of their message (`_report.Cells`): the same findings, and as many
+    second rings held as `second_rings` gives."""
+    found = _python_ring_findings(cell, package, hazard)
+    cells = _report.Cells(
+        cell.library(GF180.name).SerializeToString(),
+        package.SerializeToString(),
+        GF180.descriptor.SerializeToString(),
+        TechError,
+    )
+    rust = [
+        report_pb2.SignoffFinding.FromString(f)
+        for f in cells.well_bias_rings(hazard.SerializeToString())
+    ]
+    if rust != found:
+        raise AssertionError(f"the Rust path found {rust} where the Python {found}")
+    modules = {m.name: m for m in package.modules}
+    if cells.second_rings() != len(list(well_bias.second_rings(cell, modules))):
+        raise AssertionError("the Rust path holds other second rings")
+    return found
+
+
 class SecondRingTest(unittest.TestCase):
     """A second ring's net, as the cells record its ring, held to a port's
     role as a body's is: an n-well's ring on a SUPPLY port's net."""
+
+    def setUp(self) -> None:
+        patched = mock.patch.object(well_bias, "ring_findings", _ring_findings_alike)
+        patched.start()
+        self.addCleanup(patched.stop)
 
     def test_a_second_ring_on_a_supply_port_passes(self) -> None:
         block, cell = _ringed("vdd")
