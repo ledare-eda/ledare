@@ -1,13 +1,12 @@
 //! The voltage test's verdict on its check's report, from the report alone
-//! (voltages_reading.py; proposals/layout_in_rust.md, step 16i): so far,
+//! (voltages_reading.py; proposals/layout_in_rust.md, step 16i):
 //! the report as its target holds it before the test judges it (`hold`),
 //! by what it takes of Ledare's estimates (`as_taken`), by its own figures
 //! for its devices' transients (`own_figures`), and by its statements of
-//! its forward-biased junctions (`held_statements`); and Python's sort of
-//! keys that may hold a NaN (python_sort.rs), by which the verdict's words,
-//! which follow in 16i-5b-2, order what such keys leave unordered. A judge's
-//! crate (decisions/verification.md, "No action's program contains a
-//! test's judging code"), whose binding,
+//! its forward-biased junctions (`held_statements`); and the verdict's words
+//! (voltages_words.rs), with Python's sort of keys that may hold a NaN
+//! (python_sort.rs). A judge's crate (decisions/verification.md, "No
+//! action's program contains a test's judging code"), whose binding,
 //! `ledare.signoff.voltages._voltages_reading`, voltages_reading.py gives
 //! until the tests' program is Rust (16i-15).
 //!
@@ -32,8 +31,9 @@ use voltages_report_rust_proto::ledare::{
 pub const CHECK: &str = "voltages";
 
 /// A list of a report's findings, by its field.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum List {
+    Supplies,
     Terminals,
     Transients,
 }
@@ -42,6 +42,7 @@ impl List {
     /// The list's field of `VoltagesReport`.
     pub fn field(self) -> &'static str {
         match self {
+            List::Supplies => "supplies",
             List::Terminals => "terminals",
             List::Transients => "transients",
         }
@@ -49,6 +50,10 @@ impl List {
 }
 
 pub mod python_sort;
+
+#[path = "voltages_words.rs"]
+mod words;
+pub use words::*;
 
 /// A mark of `hold`'s on the copy of the report, in the order that the
 /// Python made it.
@@ -157,6 +162,27 @@ pub fn declined(firmness: &str, why: &[u8]) -> Bytes {
     ])
 }
 
+/// `declined` of a firmness's code points, which may hold a lone
+/// surrogate: `firmness[:1].upper() + firmness[1:]`, a surrogate first left
+/// as it is, as Python's `str.upper` leaves it.
+pub fn declined_points(firmness: &[u8], why: &[u8]) -> Bytes {
+    if let Ok(text) = std::str::from_utf8(firmness) {
+        return declined(text, why);
+    }
+    let first = listing::code_points(firmness)
+        .first()
+        .copied()
+        .and_then(char::from_u32);
+    let upper = match first {
+        Some(c) => {
+            let rest = &firmness[c.len_utf8()..];
+            cat(&[first_upper(&c.to_string()).as_bytes(), rest])
+        }
+        None => firmness.to_vec(),
+    };
+    cat(&[&upper, b" declined, as its BUILD.bazel lists: ", why])
+}
+
 /// The block's own figure that `taken` gives in place of the estimate that
 /// holds `finding` (`given_figure`).
 pub fn given_figure(finding: &Finding, taken: &Taken) -> Option<f64> {
@@ -212,6 +238,7 @@ fn held_by(value: f64, limit: f64, beyond: f64) -> signoff_holding::Held<f64> {
 
 fn list_mut(report: &mut Report, list: List) -> &mut Vec<Finding> {
     match list {
+        List::Supplies => &mut report.supplies,
         List::Terminals => &mut report.terminals,
         List::Transients => &mut report.transients,
     }
@@ -470,6 +497,7 @@ pub fn held_statements(report: &mut Report, events: &mut Vec<Event>) {
             .into_iter()
             .flat_map(|list| {
                 let found = match list {
+                    List::Supplies => &report.supplies,
                     List::Terminals => &report.terminals,
                     List::Transients => &report.transients,
                 };

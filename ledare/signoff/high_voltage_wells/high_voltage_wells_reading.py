@@ -72,7 +72,7 @@ def judge(
         _code(target),
         _code(no_check),
         [
-            (_code(name), _code(entry.why), entry.at_most)
+            (_code(name), _code(entry.why), listing.a_pin(entry.at_most))
             for name, entry in known.items()
         ],
     )

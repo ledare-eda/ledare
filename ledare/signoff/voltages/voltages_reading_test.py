@@ -18,6 +18,7 @@ from ledare.signoff.voltages import (
     voltages_reading,
     voltages_report_pb2,
 )
+from ledare.sim import tolerances
 from ledare.sim.tolerances import STATIC_RELTOL, TRANSIENT_RELTOL
 
 TARGET = "//t:block"
@@ -1676,6 +1677,26 @@ class SortTest(unittest.TestCase):
                 )
 
 
+class CopyTest(unittest.TestCase):
+    """The crate's constants are the Python's: an edit of either fails
+    here."""
+
+    def test_the_constants(self) -> None:
+        self.assertEqual(
+            _voltages_reading.constants(),
+            (
+                list(voltages_reading.CAUSES),
+                voltages_reading.TOLERANCES,
+                voltages_reading.DUTY_MARGIN,
+                tolerances.STATIC_RELTOL,
+                tolerances.TRANSIENT_RELTOL,
+                tolerances.VNTOL,
+                voltages_reading.READS,
+                voltages_reading.SUBJECT,
+            ),
+        )
+
+
 class SortBindingTest(unittest.TestCase):
     """The sort's test binding compares as a tuple does, and reads its keys
     as they are, calling none of Python's hooks."""
@@ -1727,6 +1748,60 @@ class SortBindingTest(unittest.TestCase):
             with self.assertRaises(TypeError):
                 _voltages_reading.sort_order(keys)
         self.assertEqual(called, [])
+
+
+class TypesTest(unittest.TestCase):
+    """A figure that isn't a float, which no caller gives, is refused before
+    anything runs, as the binding would convert it, where the Python's
+    verdict computed and compared with it exactly; and the block's own
+    figure is given back as it is."""
+
+    def test_an_int_pin_is_refused_before_anything_is_marked(self) -> None:
+        report = _owned()
+        given = report.SerializeToString(deterministic=True)
+        with self.assertRaises(TypeError):
+            voltages_reading.known_issues(
+                report, {"M1: V_GS": listing.Entry("why", 2**53 + 3)}
+            )
+        self.assertEqual(report.SerializeToString(deterministic=True), given)
+
+    def test_an_int_figure_is_refused(self) -> None:
+        with self.assertRaises(TypeError):
+            voltages_reading.at_most(2**53 + 1, -(2**53))
+        with self.assertRaises(TypeError):
+            voltages_reading.percent(2**53 + 1)
+        with self.assertRaises(TypeError):
+            voltages_reading.duration(1)
+        with self.assertRaises(TypeError):
+            voltages_reading.margin(_owned().transients[0], 2, 1e-3)
+
+    def test_a_refusal_names_the_type_alone(self) -> None:
+        """Not the value: an int of more digits than Python writes is
+        refused as one, and no value's own `__repr__` runs."""
+        called: list[str] = []
+
+        class Figure(int):
+            def __repr__(self) -> str:
+                called.append("__repr__")
+                return "1"
+
+        with self.assertRaises(TypeError) as raised:
+            voltages_reading.percent(10**5000)
+        self.assertEqual(str(raised.exception), "a fraction is a float, not int")
+        with self.assertRaises(TypeError):
+            voltages_reading.percent(Figure(1))
+        self.assertEqual(called, [])
+
+    def test_the_block_s_own_figure_as_it_is(self) -> None:
+        report, taken = _overridden()
+        (finding,) = [f for f in report.transients if f.estimate][:1]
+        figures = {
+            name: {key: 1 for key in given} for name, given in taken.figures.items()
+        }
+        # An int, as a hand-built Taken may give one, which no listing does.
+        own = listing.Taken(taken.declined, taken.overridden, figures)  # ty: ignore[invalid-argument-type]
+        figure = voltages_reading.given_figure(finding, own)
+        self.assertEqual((figure, type(figure)), (1, int))
 
 
 class UnknownFieldsTest(unittest.TestCase):

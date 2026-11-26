@@ -284,3 +284,259 @@ fn an_override_of_what_held_nothing_is_stale() {
         ]
     );
 }
+
+// The verdict's words (voltages_words.rs).
+
+#[test]
+fn a_fraction_and_a_time_for_people() {
+    assert_eq!(percent(0.027), "2.7 %");
+    assert_eq!(percent(0.0041), "0.41 %");
+    assert_eq!(percent(0.29), "29 %");
+    // 9.95 % and up to no decimal, as the Python's `>= 9.95` put it: of
+    // exactly 9.95, "10" where two figures write "9.9".
+    assert_eq!(percent(0.0995), "10 %");
+    assert_eq!(percent(0.099_499_999_999_999_99), "10 %");
+    assert_eq!(percent(f64::NAN), "nan %");
+    assert_eq!(duration(382e-12), "382 ps");
+    assert_eq!(duration(1e-9), "1 ns");
+    assert_eq!(duration(13.5e-9), "13.5 ns");
+    // 999.9 ps rounds to 1e+03 ps, which reads 1000: the next unit. 999.5
+    // ps is a hair below 999.5 in binary, and stays.
+    assert_eq!(duration(999.9e-12), "1 ns");
+    assert_eq!(duration(999.5e-12), "999 ps");
+}
+
+#[test]
+fn an_item_by_its_worst() {
+    let mut found = report();
+    let mut worse = found.terminals[0].clone();
+    worse.ratio = 9.0;
+    found.transients.push(worse);
+    let mut later = found.terminals[0].clone();
+    later.ratio = f64::NAN;
+    found.transients.push(later);
+    // 9 is worse, and takes the item's first place; a NaN ratio after it is
+    // no worse.
+    assert_eq!(
+        judged(&found),
+        [(List::Transients, 1), (List::Transients, 0)]
+    );
+}
+
+fn cause_of(node: &str, beyond_v: f64, volts: f64) -> VoltageCause {
+    VoltageCause {
+        node: node.into(),
+        beyond_v,
+        volts,
+        ..Default::default()
+    }
+}
+
+use voltages_report_rust_proto::ledare::VoltageCause;
+
+/// A node covers an item where its cause reaches as far as the furthest,
+/// within both's tolerances; each node by its furthest cause, by name.
+#[test]
+fn the_nodes_that_cover_an_item() {
+    let mut found = report();
+    found.supply_v = 1.8;
+    found.terminals[0].causes = vec![
+        cause_of("y", 0.2, 2.0),
+        // Short of y's by more than its tolerance, 3 uV, but within both's.
+        cause_of("x", 0.2 - 4e-6, 2.0),
+        cause_of("z", 0.1, 1.9),
+        cause_of("y", 0.19, 2.0),
+    ];
+    let covered = coverage(&found);
+    let (item, causes) = &covered[0];
+    assert_eq!(item, "M1: V_GS");
+    assert_eq!(causes, &[(List::Terminals, 0, 1), (List::Terminals, 0, 0)]);
+}
+
+fn entries_of(names: &[(&str, &str, Option<f64>)]) -> Vec<(Bytes, pool_reading::Listed)> {
+    names
+        .iter()
+        .map(|(name, why, at_most)| {
+            (
+                name.as_bytes().to_vec(),
+                pool_reading::Listed {
+                    why: why.as_bytes().to_vec(),
+                    at_most: *at_most,
+                },
+            )
+        })
+        .collect()
+}
+
+/// A node's entry accepts what it puts over its figure; an item's entry of
+/// an item that a node puts there is refused, naming the node.
+#[test]
+fn a_node_s_entry_accepts_its_items() {
+    let mut found = report();
+    found.terminals[0].causes = vec![cause_of("y", 0.5, 2.0)];
+    found.transients.clear();
+    let mut marks = Vec::new();
+    let issues = known_issues(
+        &mut found,
+        &entries_of(&[("y: overshoot", "kicked", Some(1.6))]),
+        &mut marks,
+    )
+    .unwrap();
+    assert!(issues.is_empty(), "{issues:?}");
+    assert_eq!(
+        marks,
+        [
+            Mark::Cleared,
+            Mark::Known {
+                at: (List::Terminals, 0),
+                why: b"kicked".to_vec(),
+                at_most: 1.6,
+                by: b"y: overshoot".to_vec(),
+            },
+        ]
+    );
+    let mut marks = Vec::new();
+    let issues = known_issues(
+        &mut found,
+        &entries_of(&[("M1: V_GS", "why", Some(1.6))]),
+        &mut marks,
+    )
+    .unwrap();
+    let words: Vec<String> = issues
+        .iter()
+        .map(|(_, w)| String::from_utf8(w.clone()).unwrap())
+        .collect();
+    assert_eq!(
+        words[0],
+        "known_violations lists M1: V_GS, which y puts over its figure: list the node and its \
+         cause, y: overshoot, not the item"
+    );
+}
+
+/// A forward bias of a device of neither polarity raises its KeyError,
+/// after the marks before it.
+#[test]
+fn a_verdict_s_key_error_follows_its_marks() {
+    let mut found = report();
+    found.terminals[0].causes = vec![cause_of("y", 0.5, 2.0)];
+    found.terminals[0].quantity = "forward V_DB".into();
+    found.terminals[0].kind = "res".into();
+    let mut marks = Vec::new();
+    assert_eq!(
+        known_issues(&mut found, &entries_of(&[]), &mut marks),
+        Err(Raised::Key("res".into()))
+    );
+    assert_eq!(marks, [Mark::Cleared]);
+}
+
+#[test]
+fn a_hundredth_up_and_its_refusals() {
+    assert_eq!(at_most(1.653, 0.0033), Ok(1.66));
+    assert_eq!(at_most(145.000_000_51 / 100.0, 0.0), Ok(1.46));
+    assert_eq!(at_most(145.000_000_49 / 100.0, 0.0), Ok(1.45));
+    assert_eq!(at_most(-0.003, 0.0).map(f64::to_bits), Ok(0.0f64.to_bits()));
+    assert_eq!(
+        at_most(f64::NAN, 0.0),
+        Err(Raised::Value("cannot convert float NaN to integer"))
+    );
+    assert_eq!(
+        at_most(f64::INFINITY, 0.0),
+        Err(Raised::Overflow("cannot convert float infinity to integer"))
+    );
+    let mut zero = report().terminals[0].clone();
+    zero.limit_v = 0.0;
+    assert_eq!(margin(&zero, 1.8, 1e-6), Err(Raised::ZeroDivision));
+    assert_eq!(
+        entry_at_most(&report(), b"gone"),
+        Err(Raised::Value("max() iterable argument is empty"))
+    );
+}
+
+/// The summary groups the items over their figures by the nodes that cover
+/// them, then by where they are worst, worst first.
+#[test]
+fn the_summary_groups_by_node_and_place() {
+    let mut found = report();
+    found.device_count = 2;
+    found.source = "s".into();
+    found.terminals[0].causes = vec![cause_of("y", 0.5, 2.0)];
+    found.terminals[0].state = "typical".into();
+    found.terminals[0].condition = "tt".into();
+    let words = summary(&found);
+    assert!(
+        words.contains(
+            "  1 item over their figures, from 1 node\n    y, 1 item:\n      typical at tt:\n        \
+             M1: V_GS, 1.5 V, 1.5 of 1 V, y at 2 V"
+        ),
+        "{words}"
+    );
+}
+
+/// An entry accepts a ratio at its pin.
+#[test]
+fn an_entry_accepts_a_ratio_at_its_pin() {
+    let mut found = report();
+    found.terminals[0].causes = vec![cause_of("y", 0.5, 2.0)];
+    found.transients.clear();
+    let mut marks = Vec::new();
+    let issues = known_issues(
+        &mut found,
+        &entries_of(&[("y: overshoot", "kicked", Some(1.5))]),
+        &mut marks,
+    )
+    .unwrap();
+    assert!(issues.is_empty(), "{issues:?}");
+}
+
+/// Items of a node that share a why say it once; the items that the block's
+/// own figure for their class's transients holds are listed worst first;
+/// of two findings of a quantity alike in ratio, the higher's volts are its
+/// worst.
+#[test]
+fn the_summary_s_shared_why_order_and_worst() {
+    let mut found = report();
+    found.device_count = 2;
+    found.source = "s".into();
+    found.activities = vec!["cycling".into()];
+    found.terminals[0].causes = vec![cause_of("y", 0.5, 2.0)];
+    let mut second = found.terminals[0].clone();
+    second.item = "M3: V_GS".into();
+    second.volts = 1.6;
+    found.terminals.push(second);
+    for f in &mut found.terminals {
+        f.known = "kicked".into();
+    }
+    let figure = OwnTransientFigure {
+        peak: 2.0,
+        duty: 0.5,
+        why: "brief".into(),
+        met: true,
+        ..Default::default()
+    };
+    found.transients[0].ratio = 1.1;
+    *found.transients[0].transient_figure.get_or_insert_default() = figure.clone();
+    let mut worse = found.transients[0].clone();
+    worse.item = "M4: V_GS".into();
+    worse.ratio = 1.4;
+    found.transients.push(worse);
+    let words = summary(&found);
+    assert!(
+        words.contains("    y, 2 items:\n      each known: kicked\n"),
+        "{words}"
+    );
+    assert!(
+        words.contains(
+            "At the DC states, none, as its spec declares none, the worst of each quantity:\n    \
+             M3: V_GS, 1.6 V,"
+        ),
+        "{words}"
+    );
+    let own = words
+        .split("core's transients by the block's own figure")
+        .nth(1)
+        .expect("the own figure's lines");
+    assert!(
+        own.find("M4: V_GS").unwrap() < own.find("M2: V_GS").unwrap(),
+        "{words}"
+    );
+}
