@@ -2,6 +2,9 @@
 //! mirror.py's `_networks`, `_resistances` and `_potentials` give of the
 //! same inputs: the figures within 1e-12 of the largest, as the Cholesky
 //! factor sums in its own order; each error by its class and its words.
+//! And the resistances as mirror_test.py held `_resistances`, which no
+//! production code calls: random networks' against the pseudo-inverse of
+//! their Laplacian, and a ladder of 20,000 rungs' against its closed form.
 
 use std::collections::HashSet;
 
@@ -146,6 +149,167 @@ fn the_resistances_are_the_network_s_effective_resistances() {
     assert_eq!(
         resistances("net", &[resistor("g", "g", 0.0)], &["g", "g"]).unwrap(),
         [[0.0, 0.0], [0.0, 0.0]]
+    );
+}
+
+/// A small generator of the tests' random networks, so that they need no
+/// crate: sparse's tests' (signoff/sparse/tests.rs).
+struct Lcg(u64);
+
+impl Lcg {
+    fn next(&mut self) -> u64 {
+        self.0 = self
+            .0
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        self.0 >> 33
+    }
+
+    /// A whole number from `low` to `high`, `high` not among them.
+    fn below(&mut self, low: usize, high: usize) -> usize {
+        low + (self.next() as usize) % (high - low)
+    }
+
+    /// A figure from `low` to `high`, `high` not among them.
+    fn uniform(&mut self, low: f64, high: f64) -> f64 {
+        low + (high - low) * (self.next() as f64 / (1u64 << 31) as f64)
+    }
+}
+
+/// The pseudo-inverse of the Laplacian of a connected network of `count`
+/// nodes, its resistors `(a, b, ohms)` by the nodes' numbers, dense:
+/// (L + J / n)^-1 - J / n, J the matrix of ones, as L + J / n has L's
+/// eigenvectors and eigenvalues but the constants', 0, made 1; inverted by
+/// Gauss-Jordan elimination with partial pivoting.
+fn pseudo_inverse(count: usize, resistors: &[(usize, usize, f64)]) -> Vec<Vec<f64>> {
+    let shift = 1.0 / count as f64;
+    let mut a = vec![vec![shift; count]; count];
+    for &(i, j, ohms) in resistors {
+        a[i][i] += 1.0 / ohms;
+        a[j][j] += 1.0 / ohms;
+        a[i][j] -= 1.0 / ohms;
+        a[j][i] -= 1.0 / ohms;
+    }
+    let mut inverse: Vec<Vec<f64>> = (0..count)
+        .map(|i| (0..count).map(|j| if i == j { 1.0 } else { 0.0 }).collect())
+        .collect();
+    for c in 0..count {
+        let pivot = (c..count)
+            .max_by(|&i, &j| a[i][c].abs().total_cmp(&a[j][c].abs()))
+            .expect("a row from c on");
+        a.swap(c, pivot);
+        inverse.swap(c, pivot);
+        let scale = a[c][c];
+        for k in 0..count {
+            a[c][k] /= scale;
+            inverse[c][k] /= scale;
+        }
+        let (row, inverse_row) = (a[c].clone(), inverse[c].clone());
+        for r in (0..count).filter(|&r| r != c) {
+            let factor = a[r][c];
+            for k in 0..count {
+                a[r][k] -= factor * row[k];
+                inverse[r][k] -= factor * inverse_row[k];
+            }
+        }
+    }
+    inverse
+        .into_iter()
+        .map(|row| row.into_iter().map(|x| x - shift).collect())
+        .collect()
+}
+
+/// Twenty random networks, seeded, of 2 to 39 nodes: a random tree of
+/// resistors of 0.1 to 100 ohms that joins them, up to as many again
+/// between two of them that make loops, some beside another (asserted),
+/// and a piece of 5 ohms that no node asked about is in; the resistances
+/// between three nodes drawn at random, a node possibly twice, are those
+/// of the pseudo-inverse of the Laplacian of the network but that piece,
+/// each within 1e-9 + 1e-7 of its own size, as mirror_test.py held
+/// mirror.py's `_resistances` by NumPy's `assert_allclose`.
+#[test]
+fn the_resistances_are_the_pseudo_inverse_s_on_random_networks() {
+    let mut random = Lcg(1);
+    let mut beside = 0;
+    for case in 0..20 {
+        let count = random.below(2, 40);
+        // A random tree joins every node, and more resistors make loops.
+        let mut joined: Vec<(usize, usize, f64)> = (1..count)
+            .map(|i| (i, random.below(0, i), random.uniform(0.1, 100.0)))
+            .collect();
+        for _ in 0..random.below(0, count) {
+            let a = random.below(0, count);
+            let b = (a + random.below(1, count)) % count;
+            joined.push((a, b, random.uniform(0.1, 100.0)));
+        }
+        let mut pairs = HashSet::new();
+        if !joined
+            .iter()
+            .all(|&(a, b, _)| pairs.insert((a.min(b), a.max(b))))
+        {
+            beside += 1;
+        }
+        let name = |i: usize| format!("n.t{i}");
+        let mut network: Vec<Resistor> = joined
+            .iter()
+            .map(|&(a, b, ohms)| resistor(&name(a), &name(b), ohms))
+            .collect();
+        network.push(resistor("n.x0", "n.x1", 5.0));
+        let at: Vec<usize> = (0..3).map(|_| random.below(0, count)).collect();
+        let names: Vec<String> = at.iter().map(|&i| name(i)).collect();
+        let nodes: Vec<&str> = names.iter().map(String::as_str).collect();
+        let found = resistances("n", &network, &nodes).unwrap();
+        let inverse = pseudo_inverse(count, &joined);
+        assert_eq!(found.len(), at.len());
+        for (p, &a) in at.iter().enumerate() {
+            assert_eq!(found[p].len(), at.len());
+            for (q, &b) in at.iter().enumerate() {
+                let expected = inverse[a][a] + inverse[b][b] - 2.0 * inverse[a][b];
+                let figure = found[p][q];
+                assert!(
+                    (figure - expected).abs() <= 1e-9 + 1e-7 * expected.abs(),
+                    "case {case}, {p} and {q}: {figure} against {expected}"
+                );
+            }
+        }
+    }
+    assert!(beside > 0);
+}
+
+/// A ladder of 20,000 rungs, as large as the network of an extracted net
+/// with a resistor per contact: each of its two rails 1 ohm a step, and
+/// its rungs between them 2 ohms. Between the first rung's ends, that rung
+/// beside the rest of the ladder through two rails' steps,
+/// `r = 2 || (1 + r + 1)`, whose root is sqrt(5) - 1, the far end too far
+/// to matter: within 5e-10, as mirror_test.py held mirror.py's
+/// `_resistances` to nine places by `assertAlmostEqual`. Between the ends
+/// of one rail, half the current along each rail, N / 2 ohms, and the
+/// other half's difference between the rails, which enters and leaves at
+/// the ladder's ends, r / 2 at each: within 1e-9 of it, relatively, as
+/// mirror_test.py held it, since the grounded Laplacian's condition grows
+/// with the square of the ladder's length.
+#[test]
+fn a_ladder_of_20_000_rungs_is_its_closed_form() {
+    let steps = 20_000;
+    let rail = |side: &str, i: usize| format!("n.{side}{i}");
+    let mut ladder: Vec<Resistor> = Vec::new();
+    for side in ["a", "b"] {
+        ladder.extend((0..steps).map(|i| resistor(&rail(side, i), &rail(side, i + 1), 1.0)));
+    }
+    ladder.extend((0..=steps).map(|i| resistor(&rail("a", i), &rail("b", i), 2.0)));
+    let far = rail("a", steps);
+    let found = resistances("n", &ladder, &["n.a0", &far, "n.b0"]).unwrap();
+    let r = 5f64.sqrt() - 1.0;
+    assert!(
+        (found[0][2] - r).abs() < 5e-10,
+        "{} against {r}",
+        found[0][2]
+    );
+    let ends = steps as f64 / 2.0 + r / 2.0;
+    assert!(
+        (found[0][1] - ends).abs() <= 1e-9 * ends,
+        "{} against {ends}",
+        found[0][1]
     );
 }
 

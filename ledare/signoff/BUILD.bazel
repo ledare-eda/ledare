@@ -1426,6 +1426,36 @@ py_library(
     ],
 )
 
+# The channels' deck and a metered device's vector, the inverter's channels
+# read of a made-up transient where its terminals' currents mislead, and the
+# cycling inverter's transient simulated in process with the channels' deck
+# on both PDKs. Small: a few seconds.
+py_test(
+    name = "channels_test",
+    size = "small",
+    srcs = ["channels_test.py"],
+    deps = [
+        ":channel_values",
+        ":channels",
+        ":channels_py_pb2",
+        "//ledare:units",
+        "//ledare/layout",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD",
+        "//ledare/pdk:sky130A",
+        "//ledare/schematic",
+        "//ledare/signoff/electromigration:simulation",
+        "//ledare/signoff/electromigration:simulation_py_pb2",
+        "//ledare/signoff/electromigration:testing",
+        "//ledare/signoff/symmetry:operating_point",
+        "//ledare/sim:rawfile",
+        "//ledare/sim:simulator",
+        "//ledare/spec",
+        "//ledare/spec:preparation",
+        "@pypi//numpy",
+    ],
+)
+
 # What a sweep counts of the reports of the checks that read the
 # electromigration check's pool beside it, each report's shortfalls as the
 # target's known_violations keys them, which `_POOL_CHECKS` in
