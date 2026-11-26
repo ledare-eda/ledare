@@ -336,7 +336,7 @@ message Hazard {
 // by the roles of a block's ports: a body that is an n-well, a PMOS's, on a
 // net of a `SUPPLY` port, and one that is the substrate, an NMOS's or a
 // resistor's, on a net of a `GROUND` port, with its children's bodies as
-// the block connects them (ledare/signoff/well_bias/well_bias.py). No layout
+// the block connects them (ledare/signoff/well_bias/well_bias.rs). No layout
 // generator reads it.
 message WellBias {
   oneof answer {
@@ -462,7 +462,7 @@ message RedundantCutRules {
 }
 
 // What the device sizes' check holds each device of a block's circuit to,
-// by its class (ledare/signoff/device_sizes/device_sizes.py): a transistor's
+// by its class (ledare/signoff/device_sizes/device_sizes.rs): a transistor's
 // finger width and length to its models' bins, which a build step extracts
 // from the PDK's model files (model_bins.proto), and a resistor's or a
 // capacitor's width, length and area to what its source states. Only that
@@ -527,7 +527,7 @@ message SizeLimits {
 // The gate area of a block's MOSFETs wired as capacitors, each with its
 // drain and source on one net and its gate on another, its own and its
 // children's together, which Ledare's check reads from the circuit
-// (ledare/signoff/mos_capacitors/mos_capacitors.py). Only that check and the
+// (ledare/signoff/mos_capacitors/mos_capacitors.rs). Only that check and the
 // tests read it, in the PDK's sign-off file or an estimate.
 message MosCapacitorArea {
   oneof answer {
@@ -613,7 +613,7 @@ message HotCarrierFigure {
 // drive, each device once, however many its fingers or its multiplier, as
 // a logic gate's input counts once, its own and its placed blocks', which
 // Ledare's check reads from the circuit
-// (ledare/signoff/speed_critical_fanout/speed_critical_fanout.py). Only that check and
+// (ledare/signoff/speed_critical_fanout/speed_critical_fanout.rs). Only that check and
 // the tests read it, in the PDK's sign-off file or an estimate.
 message SpeedCriticalFanout {
   oneof answer {

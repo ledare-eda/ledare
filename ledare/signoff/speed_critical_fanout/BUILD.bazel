@@ -1,49 +1,12 @@
-load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("//ledare/signoff:check_fixtures.bzl", "check_fixtures")
 
 package(default_visibility = ["//ledare:users"])
 
-py_library(
-    name = "speed_critical_fanout",
-    srcs = ["speed_critical_fanout.py"],
-    deps = [
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/pdk:signoff_py_pb2",
-        "//ledare/signoff:messages",
-        "//ledare/signoff:report_extension",
-        "//ledare/signoff:report_py_pb2",
-    ],
-)
-
-# The speed-critical fanout's check of circuits made up for it, the devices
-# whose gates each stated net drives, through the blocks that it places, its
-# report against gf180mcuD's figure and Ledare's estimate of it on sky130A,
-# as the action writes it, and the sign-off test's verdict on it, a block's
-# decline of a finding and of the estimate among them.
-py_test(
-    name = "speed_critical_fanout_test",
-    size = "small",
-    srcs = ["speed_critical_fanout_test.py"],
-    deps = [
-        "//ledare:exceptions_py_pb2",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_signoff",
-        "//ledare/pdk:pdk_py_pb2",
-        "//ledare/pdk:signoff_py_pb2",
-        "//ledare/pdk:sky130A_signoff",
-        "//ledare/schematic",
-        "//ledare/signoff",
-        "//ledare/signoff:answers_reading",
-        "//ledare/signoff:estimated",
-        "//ledare/signoff:measuring",
-        "//ledare/signoff:report_py_pb2",
-    ],
-)
-
-# The speed-critical fanout's check in Rust (speed_critical_fanout.rs), which
-# speed_critical_fanout.py calls through the sign-off report's extension.
+# The speed-critical fanout's check in Rust (speed_critical_fanout.rs),
+# which the sign-off program runs on a block's circuit.
 rust_library(
     name = "speed_critical_fanout_rust",
     srcs = [
@@ -69,4 +32,101 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":speed_critical_fanout_rust",
+)
+
+# Circuits that the schematic API builds for the check, that its tests read,
+# and the program's reports of them (speed_critical_fanout_fixtures.py).
+py_binary(
+    name = "speed_critical_fanout_fixtures",
+    testonly = True,
+    srcs = ["speed_critical_fanout_fixtures.py"],
+    visibility = ["//visibility:private"],
+    deps = [
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk",
+        "//ledare/schematic",
+        "//ledare/schematic:parts",
+        "//ledare/signoff:fixture_files",
+    ],
+)
+
+check_fixtures(
+    name = "fixtures",
+    check = "speed_critical_fanout",
+    # The check's run by each PDK's answer: gf180mcuD's figure, from its
+    # sign-off file, and sky130A's Ledare's estimate of it, which held the
+    # stated net, and, of a block that states none, nothing; which the
+    # sign-off test's verdicts read too, with gf180mcuD's at its figure, 10
+    # devices, and of 4 devices of several fingers or copies.
+    circuit_reports = [
+        "copies3_gates_4_gf180mcuD",
+        "fingers3_gates_4_gf180mcuD",
+        "gates_10_gf180mcuD",
+        "gates_11_gf180mcuD",
+        "gates_11_sky130A",
+        "unstated_11_sky130A",
+    ],
+    circuits = {
+        "copies3_gates_11": ["gf180mcuD"],
+        "copies3_gates_4": ["gf180mcuD"],
+        "fingers3_gates_11": ["gf180mcuD"],
+        "fingers3_gates_4": ["gf180mcuD"],
+        "gates_10": ["gf180mcuD"],
+        "gates_11": [
+            "gf180mcuD",
+            "sky130A",
+        ],
+        "gates_12": ["gf180mcuD"],
+        "gates_4": ["gf180mcuD"],
+        "loads": ["gf180mcuD"],
+        "middle": ["gf180mcuD"],
+        "own_statement": ["gf180mcuD"],
+        "parent": ["gf180mcuD"],
+        "spice": ["gf180mcuD"],
+        "unstated_11": ["sky130A"],
+        "unstated_12": ["gf180mcuD"],
+    },
+    generator = ":speed_critical_fanout_fixtures",
+)
+
+# The check on the fixtures' circuits, and the program's reports of them.
+rust_test(
+    name = "speed_critical_fanout_fixtures_test",
+    size = "small",
+    srcs = ["speed_critical_fanout_fixtures_test.rs"],
+    args = ["--test-threads=1"],
+    data = [":fixtures"],
+    deps = [
+        ":speed_critical_fanout_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/pdk:signoff_rust_proto",
+        "//ledare/signoff:fixture_reading_rust",
+        "//ledare/signoff:items_rust",
+        "//ledare/signoff:report_rust_proto",
+    ],
+)
+
+# The sign-off test's verdict on the reports of a block whose stated net
+# drives 11 devices, a block's decline of the finding and of the estimate,
+# and its judge at the figure, 10 devices, and under it.
+py_test(
+    name = "speed_critical_fanout_test",
+    size = "small",
+    srcs = ["speed_critical_fanout_test.py"],
+    data = [
+        "fixtures/copies3_gates_4_gf180mcuD.circuit_report.binpb",
+        "fixtures/fingers3_gates_4_gf180mcuD.circuit_report.binpb",
+        "fixtures/gates_10_gf180mcuD.circuit_report.binpb",
+        "fixtures/gates_11_gf180mcuD.circuit_report.binpb",
+        "fixtures/gates_11_sky130A.circuit_report.binpb",
+    ],
+    deps = [
+        "//ledare:exceptions_py_pb2",
+        "//ledare/pdk:gf180mcuD_signoff",
+        "//ledare/pdk:sky130A_signoff",
+        "//ledare/signoff:answers_reading",
+        "//ledare/signoff:report_py_pb2",
+        "@rules_python//python/runfiles",
+    ],
 )

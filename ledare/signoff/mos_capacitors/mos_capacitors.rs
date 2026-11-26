@@ -1,17 +1,48 @@
-//! The MOS capacitors' check of a block's circuit, as mos_capacitors.py
-//! holds it (proposals/layout_in_rust.md, step 15a): the gate area of its
-//! MOSFETs wired as capacitors, together, against the PDK's figure
-//! (docs/proposals/done/pdk_rules.md, G19), which mos_capacitors.py calls
-//! through the sign-off report's extension, `ledare.signoff._report`.
+//! The MOS capacitors' check of a block's circuit: the gate area of its MOSFETs
+//! wired as capacitors, together, against a figure, in the sign-off report's
+//! findings (docs/proposals/done/pdk_rules.md, G19). The sign-off program runs
+//! it on a block's circuit and its cells' dummies; its tests of circuits read
+//! this package's fixtures (mos_capacitors_fixtures_test.rs;
+//! proposals/layout_in_rust.md, step 15j).
 //!
-//! A MOSFET is wired as a capacitor where its drain and source are on one
-//! net and its gate on another, each net as the block's own module connects
-//! it, of the block's module and the modules that it places, at every
-//! level, and of the dummies that each module's cell draws
-//! (`Geometry.dummies` in ledare/layout/cell.proto). Each net is its
-//! placement's (`signoff_items::Placements`) and its name there, so that
-//! the walk, with a stack of its own, copies no path; a capacitor's item is
-//! made of its placement's path alone.
+//! GF180MCU's 5.3 item 5 reads: "Since thin-gate-oxide integrity is driven by
+//! random process defects, avoid using large gate oxide areas as decoupling
+//! capacitors." A random defect fails the oxide wherever it lands, so the yield
+//! that the capacitors cost grows with their area together, and the check holds
+//! the total: devices in parallel, fingers or a multiplier add up, as one large
+//! device's area would. A MOSFET is wired as a capacitor where its drain and
+//! source are on one net and its gate on another, whatever its body's net:
+//! under the well bias's rules a body is on a rail, so a capacitor between two
+//! other nets leaves its body there, and its oxide costs the same. A device
+//! whose gate is on its drain and source's net too holds no voltage across its
+//! oxide, and is no capacitor. Every device class counts, thick oxide too: the
+//! guideline names thin gate oxide, but no source read gives a thick gate a
+//! lower defect density, so the check holds both alike.
+//!
+//! It reads the circuit, flat, as the well bias's check does (the crate
+//! `well_bias`): the block's own module and the modules that it places, at
+//! every level, each net as the block's module connects it; and, where it is
+//! given them, the dummies that each module's cell draws and its netlist
+//! doesn't have (`Geometry.dummies` in ledare/layout/cell.proto), each on its
+//! module's nets, its source and drain on one and its gate on its bulk, so a
+//! dummy on a net other than its bulk is a capacitor in the silicon. A module
+//! of SPICE text, whose devices it can't see, is its error. Its one item is the
+//! block's MOS capacitors (`ITEM`), its value their gate area in um^2, each
+//! device's finger width times its length, fingers and multiplier, summed,
+//! against the figure, which it must not exceed; its `context` names how many
+//! there are and the largest, "3 MOSFETs wired as capacitors, the largest
+//! X1:M2, 36 um^2". A circuit without one has no finding. The answer says
+//! whether it runs: by its figure (`limits`); one that is unchecked the report
+//! lists without a finding.
+//!
+//! A MOSFET is wired as a capacitor where its drain and source are on one net
+//! and its gate on another, each net as the block's own module connects it, of
+//! the block's module and the modules that it places, at every level, and of
+//! the dummies that each module's cell draws (`Geometry.dummies` in
+//! ledare/layout/cell.proto). Each net is its placement's
+//! (`signoff_items::Placements`) and its name there, so that the walk, with a
+//! stack of its own, copies no path; a capacitor's item is made of its
+//! placement's path alone.
 
 use std::cmp::Ordering;
 use std::collections::HashMap;

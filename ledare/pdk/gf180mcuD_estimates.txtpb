@@ -516,7 +516,7 @@ estimates {
 # figure of large: Ledare's, from a gate oxide's defect density and a yield
 # that Ledare chooses to spend on them (proposals/done/pdk_rules.md, G19). The
 # check holds the total, as a random defect costs yield wherever it lands
-# (ledare/signoff/mos_capacitors/mos_capacitors.py).
+# (ledare/signoff/mos_capacitors/mos_capacitors.rs).
 estimates {
   name: "estimated_mos_capacitor_area"
   phrase: "MOS capacitors' gate area"

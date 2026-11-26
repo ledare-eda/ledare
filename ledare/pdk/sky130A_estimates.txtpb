@@ -20,7 +20,7 @@
 
 # Each n-well on the highest potential and the substrate on the lowest,
 # which Ledare's check holds by the roles of a block's ports, as on
-# gf180mcuD (ledare/signoff/well_bias/well_bias.py).
+# gf180mcuD (ledare/signoff/well_bias/well_bias.rs).
 estimates {
   name: "estimated_well_bias"
   phrase: "well bias"
@@ -375,7 +375,7 @@ estimates {
 # gf180mcuD: GF180MCU's 5.3 item 5, a guideline of Ledare's on sky130A, at
 # the same figure, from a gate oxide's defect density and a yield that
 # Ledare chooses to spend on them (proposals/done/pdk_rules.md, G19;
-# ledare/signoff/mos_capacitors/mos_capacitors.py).
+# ledare/signoff/mos_capacitors/mos_capacitors.rs).
 estimates {
   name: "estimated_mos_capacitor_area"
   phrase: "MOS capacitors' gate area"
@@ -494,7 +494,7 @@ estimates {
 # The devices whose gates a net that a block states speed-critical drives,
 # as on gf180mcuD, by GF180MCU's figure, a guideline of its hot-carrier
 # rules that SkyWater's documents have none of (proposals/done/pdk_rules.md,
-# G12; ledare/signoff/speed_critical_fanout/speed_critical_fanout.py).
+# G12; ledare/signoff/speed_critical_fanout/speed_critical_fanout.rs).
 estimates {
   name: "estimated_speed_critical_fanout"
   phrase: "speed-critical fanout"

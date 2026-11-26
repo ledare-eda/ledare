@@ -315,13 +315,18 @@ fn the_second_rings_and_their_findings() {
 }
 
 /// A module and a cell placed within themselves: cycles, which the
-/// Python's recursion met until it raised a `RecursionError`; and a
-/// caller's lookup by its own keys, which the rings' nets are joined by.
+/// Python's recursion met until it raised a `RecursionError`, its findings'
+/// and its bodies' count's alike; and a caller's lookup by its own keys,
+/// which the rings' nets are joined by.
 #[test]
 fn cycles_and_the_callers_lookup() {
     let selfish = netlist("top", ports(), vec![], vec![placed("X1", "top", &[])]);
     assert_eq!(
         findings(&package("top", vec![selfish.clone()]), &rules(), &diodes()),
+        Err(Error::Recursion)
+    );
+    assert_eq!(
+        held(&package("top", vec![selfish.clone()]), &diodes()),
         Err(Error::Recursion)
     );
     let cells = [Cell {

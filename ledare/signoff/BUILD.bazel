@@ -636,26 +636,20 @@ pyo3_module(
         ":items_rust",
         ":report_rust",
         ":report_rust_proto",
-        "//ledare/circuit:circuit_rust",
-        "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout:geometry_rust",
         "//ledare/layout:tech_rust",
         "//ledare/layout/devices:devices_rust",
         "//ledare/layout/rows:rows_rust",
-        "//ledare/pdk:model_bins_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
         "//ledare/pdk:signoff_rust_proto",
         "//ledare/signoff/cells:cells_rust",
         "//ledare/signoff/contact_coverage:contact_coverage_rust",
-        "//ledare/signoff/device_sizes:device_sizes_rust",
         "//ledare/signoff/guard_rings:guard_rings_rust",
         "//ledare/signoff/matched_cuts:matched_cuts_rust",
-        "//ledare/signoff/mos_capacitors:mos_capacitors_rust",
         "//ledare/signoff/records:records_rust",
         "//ledare/signoff/redundant_cuts:redundant_cuts_rust",
         "//ledare/signoff/resistor_routing:resistor_routing_rust",
         "//ledare/signoff/source_taps:source_taps_rust",
-        "//ledare/signoff/speed_critical_fanout:speed_critical_fanout_rust",
         "//ledare/signoff/u_shaped_diffusion:u_shaped_diffusion_rust",
         "//ledare/signoff/well_bias:well_bias_rust",
         "@crates//:buffa",
@@ -691,16 +685,12 @@ py_library(
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:signoff_py_pb2",
         "//ledare/signoff/contact_coverage",
-        "//ledare/signoff/device_sizes",
         "//ledare/signoff/guard_rings",
         "//ledare/signoff/matched_cuts",
-        "//ledare/signoff/mos_capacitors",
         "//ledare/signoff/redundant_cuts",
         "//ledare/signoff/resistor_routing",
         "//ledare/signoff/source_taps",
-        "//ledare/signoff/speed_critical_fanout",
         "//ledare/signoff/u_shaped_diffusion",
-        "//ledare/signoff/well_bias",
     ],
 )
 
@@ -709,24 +699,6 @@ py_library(
 # `signoff_items`', so that the sign-off checks' program and the voltage
 # check's, which share no other library of this package, and their crates,
 # name a device one way.
-# The circuit's checks through the sign-off program's extension, of what
-# the Python before the crates raised that their own tests don't reach.
-py_test(
-    name = "circuit_checks_test",
-    size = "small",
-    srcs = ["circuit_checks_test.py"],
-    deps = [
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout:cells",
-        "//ledare/pdk:model_bins_py_pb2",
-        "//ledare/pdk:signoff_py_pb2",
-        "//ledare/signoff/device_sizes",
-        "//ledare/signoff/mos_capacitors",
-        "//ledare/signoff/speed_critical_fanout",
-        "//ledare/signoff/well_bias",
-    ],
-)
-
 # The Rust path that the sign-off program reads the taps' checks through,
 # as the extension binds it (`_report.Cells`): what it takes exactly, a
 # failed check released on another thread, and a missing rule.
@@ -745,8 +717,7 @@ py_test(
     ],
 )
 
-# A finished cell's tree as the crates read it, each distinct cell once,
-# and a rectangle as they take it.
+# A rectangle of a finished cell as the crates take it.
 py_library(
     name = "cell_tree",
     srcs = ["cell_tree.py"],
@@ -1811,10 +1782,28 @@ py_library(
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout:cell_py_pb2",
         "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_model_bins",
         "//ledare/pdk:gf180mcuD_signoff",
+        "//ledare/pdk:model_bins",
+        "//ledare/pdk:model_bins_py_pb2",
         "//ledare/pdk:signoff",
         "//ledare/pdk:signoff_py_pb2",
+        "//ledare/pdk:sky130A_model_bins",
         "//ledare/pdk:sky130A_signoff",
+    ],
+)
+
+# What the fixtures' files refuse: a circuit's report of a case's own bins,
+# and a file of no case or no part.
+py_test(
+    name = "fixture_files_test",
+    size = "small",
+    srcs = ["fixture_files_test.py"],
+    deps = [
+        ":fixture_files",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:model_bins_py_pb2",
     ],
 )
 
@@ -1827,9 +1816,11 @@ rust_library(
     crate_name = "signoff_fixtures",
     deps = [
         ":report_rust_proto",
+        "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout:cell_rust_proto",
         "//ledare/layout:geometry_rust",
         "//ledare/layout/model:cell_tree_rust",
+        "//ledare/pdk:model_bins_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
         "//ledare/pdk:signoff_rust_proto",
         "//ledare/signoff/cells:cells_rust",

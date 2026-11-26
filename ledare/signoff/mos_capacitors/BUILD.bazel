@@ -1,51 +1,12 @@
-load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("//ledare/signoff:check_fixtures.bzl", "check_fixtures")
 
 package(default_visibility = ["//ledare:users"])
 
-py_library(
-    name = "mos_capacitors",
-    srcs = ["mos_capacitors.py"],
-    deps = [
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/pdk:signoff_py_pb2",
-        "//ledare/quantity",
-        "//ledare/signoff:messages",
-        "//ledare/signoff:report_extension",
-        "//ledare/signoff:report_py_pb2",
-    ],
-)
-
-# The MOS capacitors' check of circuits made up for it, the gate area of
-# their MOSFETs wired as capacitors together, its report against Ledare's
-# estimate of its figure on both PDKs, as the action writes it, and the
-# sign-off test's verdict on it, a decline of the estimate among them.
-py_test(
-    name = "mos_capacitors_test",
-    size = "small",
-    srcs = ["mos_capacitors_test.py"],
-    deps = [
-        "//ledare:exceptions_py_pb2",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout:cell_py_pb2",
-        "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_signoff",
-        "//ledare/pdk:pdk_py_pb2",
-        "//ledare/pdk:signoff_py_pb2",
-        "//ledare/pdk:sky130A_signoff",
-        "//ledare/quantity",
-        "//ledare/schematic",
-        "//ledare/signoff",
-        "//ledare/signoff:answers_reading",
-        "//ledare/signoff:estimated",
-        "//ledare/signoff:measuring",
-        "//ledare/signoff:report_py_pb2",
-    ],
-)
-
-# The MOS capacitors' check in Rust (mos_capacitors.rs), which
-# mos_capacitors.py calls through the sign-off report's extension.
+# The MOS capacitors' check in Rust (mos_capacitors.rs), which the sign-off
+# program runs on a block's circuit and its cells' dummies.
 rust_library(
     name = "mos_capacitors_rust",
     srcs = [
@@ -75,5 +36,114 @@ rust_test(
     deps = [
         "//ledare/quantity:quantity_rust_proto",
         "@crates//:buffa",
+    ],
+)
+
+# Circuits that the schematic API builds for the check, that its tests read,
+# and the program's reports of them (mos_capacitors_fixtures.py).
+py_binary(
+    name = "mos_capacitors_fixtures",
+    testonly = True,
+    srcs = ["mos_capacitors_fixtures.py"],
+    visibility = ["//visibility:private"],
+    deps = [
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:signoff",
+        "//ledare/pdk:signoff_py_pb2",
+        "//ledare/quantity",
+        "//ledare/schematic",
+        "//ledare/schematic:parts",
+        "//ledare/signoff:fixture_files",
+        "//ledare/signoff:measuring",
+    ],
+)
+
+check_fixtures(
+    name = "fixtures",
+    check = "mos_capacitors",
+    # The capacitor held against Ledare's estimate on each PDK, and a block
+    # without one; two capacitors a tenth over the estimate, which the
+    # sign-off test's verdicts read; and capacitors under, at and over the
+    # tests' own figure, whose findings the sign-off test's judge reads.
+    circuit_reports = [
+        "cap_100_gf180mcuD",
+        "cap_121_gf180mcuD",
+        "cap_81_gf180mcuD",
+        "copies_gf180mcuD",
+        "devices3_gf180mcuD",
+        "estimate_cap_gf180mcuD",
+        "estimate_cap_sky130A",
+        "estimate_switch_gf180mcuD",
+        "estimate_switch_sky130A",
+        "fingers_gf180mcuD",
+        "two_caps_gf180mcuD",
+    ],
+    circuits = {
+        "body_apart": ["gf180mcuD"],
+        "cap_100": ["gf180mcuD"],
+        "cap_121": ["gf180mcuD"],
+        "cap_1e6": ["gf180mcuD"],
+        "cap_400": ["gf180mcuD"],
+        "cap_81": ["gf180mcuD"],
+        "copies": ["gf180mcuD"],
+        "devices3": ["gf180mcuD"],
+        "dummies": ["gf180mcuD"],
+        "fingers": ["gf180mcuD"],
+        "placed": ["gf180mcuD"],
+        "spice_child": ["gf180mcuD"],
+        "spice_top": ["gf180mcuD"],
+        "switches": ["gf180mcuD"],
+    },
+    generator = ":mos_capacitors_fixtures",
+    hazards = ["mos_capacitor_area"],
+)
+
+# The check on the fixtures' circuits, and the program's reports of them.
+rust_test(
+    name = "mos_capacitors_fixtures_test",
+    size = "small",
+    srcs = ["mos_capacitors_fixtures_test.rs"],
+    args = ["--test-threads=1"],
+    data = [":fixtures"],
+    deps = [
+        ":mos_capacitors_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/pdk:signoff_rust_proto",
+        "//ledare/quantity:quantity_rust_proto",
+        "//ledare/signoff:fixture_reading_rust",
+        "//ledare/signoff:report_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+# Each PDK's answer, filled from Ledare's estimates, the sign-off test's
+# verdict on the report of two capacitors a tenth over the estimate, and its
+# judge under, at and over the tests' own figure.
+py_test(
+    name = "mos_capacitors_test",
+    size = "small",
+    srcs = ["mos_capacitors_test.py"],
+    data = [
+        "fixtures/cap_100_gf180mcuD.circuit_report.binpb",
+        "fixtures/cap_121_gf180mcuD.circuit_report.binpb",
+        "fixtures/cap_81_gf180mcuD.circuit_report.binpb",
+        "fixtures/copies_gf180mcuD.circuit_report.binpb",
+        "fixtures/devices3_gf180mcuD.circuit_report.binpb",
+        "fixtures/fingers_gf180mcuD.circuit_report.binpb",
+        "fixtures/two_caps_gf180mcuD.circuit_report.binpb",
+    ],
+    deps = [
+        "//ledare:exceptions_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_signoff",
+        "//ledare/pdk:sky130A_signoff",
+        "//ledare/quantity",
+        "//ledare/signoff:answers_reading",
+        "//ledare/signoff:estimated",
+        "//ledare/signoff:measuring",
+        "//ledare/signoff:report_py_pb2",
+        "@rules_python//python/runfiles",
     ],
 )

@@ -1019,12 +1019,12 @@ def circuit_signoff(
     package: circuit_pb2.Package, pdk: pdk_lib.Pdk
 ) -> report_pb2.SignoffReport:
     """The sign-off report of the checks that read a variant's circuit,
-    `package`, alone, the well bias (ledare/signoff/well_bias/well_bias.py),
-    the device sizes (signoff/device_sizes/device_sizes.py there), the MOS
+    `package`, alone, the well bias (ledare/signoff/well_bias/well_bias.rs),
+    the device sizes (signoff/device_sizes/device_sizes.rs there), the MOS
     capacitors' gate area
-    (signoff/mos_capacitors/mos_capacitors.py there) and the
+    (signoff/mos_capacitors/mos_capacitors.rs there) and the
     speed-critical fanout
-    (signoff/speed_critical_fanout/speed_critical_fanout.py there), as the
+    (signoff/speed_critical_fanout/speed_critical_fanout.rs there), as the
     sign-off checks' action
     measures them (`signoff circuit`, ledare/signoff/program, through
     measuring.py),

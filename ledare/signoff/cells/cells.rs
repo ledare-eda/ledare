@@ -82,7 +82,7 @@ pub mod python;
 /// find (KeyError); a drawing's error, as the layout's extension raised it
 /// of no class of its own (`devices::Error`); a guard ring's rectangle that
 /// the Python's `Rect` refused, or a placement past 64 bits
-/// (`guard_rings::Error`); the well bias's (well_bias.py's WellBiasError,
+/// (`guard_rings::Error`); the well bias's (the Python's WellBiasError,
 /// and Python's own); a cell that bounds nothing (cell.py's CellError, by
 /// the cell's name); a row or a tap drawn again that isn't the cell's
 /// (source_taps.py's RebuildError); a row's drawing's error, as the rows'

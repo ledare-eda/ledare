@@ -1,53 +1,12 @@
-load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("//ledare/signoff:check_fixtures.bzl", "check_fixtures")
 
 package(default_visibility = ["//ledare:users"])
 
-py_library(
-    name = "well_bias",
-    srcs = ["well_bias.py"],
-    deps = [
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout:cells",
-        "//ledare/pdk:pdk_py_pb2",
-        "//ledare/pdk:signoff_py_pb2",
-        "//ledare/signoff:cell_tree",
-        "//ledare/signoff:messages",
-        "//ledare/signoff:report_extension",
-        "//ledare/signoff:report_py_pb2",
-    ],
-)
-
-# The well bias's check of circuits made up for it, flat; the sign-off
-# report of the inverter of Ledare's layout tests with it, as the action
-# writes it; and the sign-off test's verdict on its findings.
-py_test(
-    name = "well_bias_test",
-    size = "small",
-    srcs = ["well_bias_test.py"],
-    deps = [
-        "//ledare:exceptions_py_pb2",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout",
-        "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_signoff",
-        "//ledare/pdk:pdk_py_pb2",
-        "//ledare/pdk:signoff",
-        "//ledare/pdk:signoff_py_pb2",
-        "//ledare/pdk:sky130A_signoff",
-        "//ledare/schematic",
-        "//ledare/signoff",
-        "//ledare/signoff:answers_reading",
-        "//ledare/signoff:diagrams",
-        "//ledare/signoff:estimated",
-        "//ledare/signoff:measuring",
-        "//ledare/signoff:report_py_pb2",
-    ],
-)
-
-# The well bias's check in Rust (well_bias.rs), which well_bias.py calls
-# through the sign-off report's extension.
+# The well bias's check in Rust (well_bias.rs), which the sign-off program
+# runs on a block's circuit, and on its cells' second rings (signoff/cells).
 rust_library(
     name = "well_bias_rust",
     srcs = [
@@ -77,5 +36,119 @@ rust_test(
     crate = ":well_bias_rust",
     deps = [
         "@crates//:buffa",
+    ],
+)
+
+# Circuits that the schematic API builds for the check, cells of second
+# rings, the inverter of the sign-off tests' diagram drawn on gf180mcuD,
+# and the program's reports of them (well_bias_fixtures.py).
+py_binary(
+    name = "well_bias_fixtures",
+    testonly = True,
+    srcs = ["well_bias_fixtures.py"],
+    visibility = ["//visibility:private"],
+    deps = [
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout",
+        "//ledare/layout:cells",
+        "//ledare/pdk",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:signoff",
+        "//ledare/pdk:signoff_py_pb2",
+        "//ledare/schematic",
+        "//ledare/signoff:diagrams",
+        "//ledare/signoff:fixture_files",
+    ],
+)
+
+_GF180 = ["gf180mcuD"]
+
+check_fixtures(
+    name = "fixtures",
+    catalogues = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+    check = "well_bias",
+    # The circuits alone: of SPICE text, by gf180mcuD's answer, an unchecked
+    # one and a deck's; and the tied inverter's and the plain one's, which
+    # the sign-off test's verdicts read.
+    circuit_reports = [
+        "spice_gf180mcuD",
+        "spice_unchecked_gf180mcuD",
+        "spice_deck_gf180mcuD",
+        "tied_gf180mcuD",
+        "inverter_gf180mcuD",
+    ],
+    circuits = {
+        "diodes": _GF180,
+        "diodes_parent": _GF180,
+        "divider_vdd": _GF180,
+        "divider_vss": _GF180,
+        "other_roles": _GF180,
+        "placed": _GF180,
+        "placed_grandparent": _GF180,
+        "pmos_on_ground": _GF180,
+        "spice": _GF180,
+        "tied": _GF180,
+    },
+    descriptors = _GF180,
+    drawn = {
+        "child_ring_a": _GF180,
+        "child_ring_vdd": _GF180,
+        "flattened_mid": _GF180,
+        "flattened_vdd": _GF180,
+        "inverter": _GF180,
+        "ringed_g": _GF180,
+        "ringed_mid": _GF180,
+        "ringed_vdd": _GF180,
+        "ringed_vss": _GF180,
+    },
+    generator = ":well_bias_fixtures",
+    # The inverter as drawn: its supply's role a signal's in its circuit;
+    # by sky130A's answer of the well bias; and its circuit of SPICE text,
+    # by gf180mcuD's answer and by an unchecked one.
+    reports = [
+        "role_signal_gf180mcuD",
+        "inverter_gf180mcuD",
+        "sky130_answer_gf180mcuD",
+        "spice_cells_gf180mcuD",
+        "spice_cells_unchecked_gf180mcuD",
+    ],
+)
+
+# The check on the fixtures' circuits and cells, and the program's reports
+# of them.
+rust_test(
+    name = "well_bias_fixtures_test",
+    size = "small",
+    srcs = ["well_bias_fixtures_test.rs"],
+    args = ["--test-threads=1"],
+    data = [":fixtures"],
+    deps = [
+        ":well_bias_rust",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/pdk:signoff_rust_proto",
+        "//ledare/signoff:fixture_reading_rust",
+        "//ledare/signoff:report_rust_proto",
+    ],
+)
+
+# The sign-off test's verdict on the reports of the tied inverter and the
+# plain one.
+py_test(
+    name = "well_bias_test",
+    size = "small",
+    srcs = ["well_bias_test.py"],
+    data = [
+        "fixtures/inverter_gf180mcuD.circuit_report.binpb",
+        "fixtures/tied_gf180mcuD.circuit_report.binpb",
+    ],
+    deps = [
+        "//ledare:exceptions_py_pb2",
+        "//ledare/pdk:gf180mcuD_signoff",
+        "//ledare/signoff:answers_reading",
+        "//ledare/signoff:report_py_pb2",
+        "@rules_python//python/runfiles",
     ],
 )

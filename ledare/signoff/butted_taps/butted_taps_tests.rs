@@ -1,6 +1,6 @@
 //! The butted taps' rows, ends and findings on fingers and taps made up for
-//! them, and the work that a long row and many ends cost. butted_taps_test
-//! holds the rest, through the binding, on cells that the layout draws.
+//! them, and the work that a long row and many ends cost.
+//! butted_taps_fixtures_test holds the rest, on cells that the layout draws.
 
 use circuit_rust_proto::ledare::{Device, Module, Netlist};
 use signoff_rust_proto::ledare::ButtedTapRules;

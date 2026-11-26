@@ -193,7 +193,7 @@ redundant_cuts {
   limits { cuts: [ "mcon", "via1", "via2", "via3", "via4", "capm_via" ] }
 }
 # Each device's sizes against what its class allows, from the circuit
-# (ledare/signoff/device_sizes/device_sizes.py). poly.X.1: "All FETs would be
+# (ledare/signoff/device_sizes/device_sizes.rs). poly.X.1: "All FETs would be
 # checked for W/Ls as documented in spec 001-02735", which isn't public; the
 # check holds each finger's width and length within a bin of its cell's
 # models, as the simulations load them (sky130A_model_bins.binpb), of every
@@ -272,7 +272,7 @@ device_sizes {
 }
 # Ledare's check holds a block's MOSFETs wired as capacitors, their gate
 # area together, against its estimate of a figure, GF180MCU's guideline's
-# (sky130A_estimates.txtpb; ledare/signoff/mos_capacitors/mos_capacitors.py).
+# (sky130A_estimates.txtpb; ledare/signoff/mos_capacitors/mos_capacitors.rs).
 mos_capacitor_area {
   unchecked {
     reason: "SkyWater gives no guideline on a MOS capacitor's gate area, nor "
@@ -291,7 +291,7 @@ hot_carriers {
 # Ledare's check holds each net that a block states speed-critical, the
 # devices whose gates it drives, against its estimate of a figure,
 # GF180MCU's 14.1.4.1 c's (sky130A_estimates.txtpb;
-# ledare/signoff/speed_critical_fanout/speed_critical_fanout.py).
+# ledare/signoff/speed_critical_fanout/speed_critical_fanout.rs).
 speed_critical_fanout {
   unchecked {
     reason: "SkyWater gives no guideline on a net's fanout, nor on hot "

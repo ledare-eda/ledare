@@ -1,0 +1,120 @@
+# proto-file: ledare/signoff/report_golden.proto
+# proto-message: ledare.ReportGoldens
+#
+# The part of the sign-off reports of the fixtures of
+#   //ledare/signoff/well_bias:well_bias_reports_golden_test
+# that its checks write, as the sign-off program wrote them. After a change
+# that is meant to change them, update this file with
+#   bazel run //ledare/signoff/well_bias:well_bias_reports_golden_test -- --update
+reports {
+  name: "role_signal_gf180mcuD"
+  report {
+    cell: "inverter_73ee1b44314d"
+    pdk: "gf180mcuD"
+    findings {
+      hazard: "well_bias"
+      item: "MP"
+      source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
+      guideline: true
+      context: "its body, an n-well, on vdd, a SIGNAL port; LU.9 asks for a SUPPLY port\'s net"
+    }
+    checked: "well_bias"
+  }
+}
+reports {
+  name: "inverter_gf180mcuD"
+  report {
+    cell: "inverter_73ee1b44314d"
+    pdk: "gf180mcuD"
+    checked: "well_bias"
+  }
+}
+reports {
+  name: "sky130_answer_gf180mcuD"
+  report {
+    cell: "inverter_73ee1b44314d"
+    pdk: "gf180mcuD"
+    unchecked {
+      hazard: "well_bias"
+      reason: "SkyWater\'s latch-up rules are under NDA (known_issues, \"Latchup and soft design rules\")"
+    }
+  }
+}
+reports {
+  name: "spice_cells_gf180mcuD"
+  report {
+    cell: "inverter_73ee1b44314d"
+    pdk: "gf180mcuD"
+    errors {
+      hazard: "well_bias"
+      reason: "the block is SPICE text (inverter_73ee1b44314d), whose bodies the check can\'t see"
+    }
+  }
+}
+reports {
+  name: "spice_cells_unchecked_gf180mcuD"
+  report {
+    cell: "inverter_73ee1b44314d"
+    pdk: "gf180mcuD"
+    unchecked {
+      hazard: "well_bias"
+      reason: "a test\'s"
+    }
+    errors {
+      hazard: "well_bias"
+      reason: "the block is SPICE text (inverter_73ee1b44314d), whose bodies the check can\'t see"
+    }
+  }
+}
+reports {
+  name: "spice_gf180mcuD:circuit"
+  report {
+    cell: "inverter_73ee1b44314d"
+    pdk: "gf180mcuD"
+    errors {
+      hazard: "well_bias"
+      reason: "the block is SPICE text (inverter_73ee1b44314d), whose bodies the check can\'t see"
+    }
+  }
+}
+reports {
+  name: "spice_unchecked_gf180mcuD:circuit"
+  report {
+    cell: "inverter_73ee1b44314d"
+    pdk: "gf180mcuD"
+    unchecked {
+      hazard: "well_bias"
+      reason: "a test\'s"
+    }
+  }
+}
+reports {
+  name: "spice_deck_gf180mcuD:circuit"
+  report {
+    cell: "inverter_73ee1b44314d"
+    pdk: "gf180mcuD"
+  }
+}
+reports {
+  name: "tied_gf180mcuD:circuit"
+  report {
+    cell: "inverter_e1fe5b93b02f"
+    pdk: "gf180mcuD"
+    findings {
+      hazard: "well_bias"
+      item: "MP"
+      source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
+      guideline: true
+      context: "its body, an n-well, on tail, no port; LU.9 asks for a SUPPLY port\'s net"
+    }
+    checked: "well_bias"
+  }
+}
+reports {
+  name: "inverter_gf180mcuD:circuit"
+  report {
+    cell: "inverter_73ee1b44314d"
+    pdk: "gf180mcuD"
+    checked: "well_bias"
+  }
+}

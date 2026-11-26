@@ -1,6 +1,6 @@
 //! The tap contacts' regions, their names, their findings' words and the
-//! ranking, on drawings and fingers made up for them. tap_contacts_test
-//! holds the rest, through the binding, on cells that the layout draws.
+//! ranking, on drawings and fingers made up for them.
+//! tap_contacts_fixtures_test holds the rest, on cells that the layout draws.
 
 use signoff_rust_proto::ledare::TapContactArea;
 

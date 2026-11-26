@@ -3,8 +3,9 @@ check's package writes as a build's action (proposals/layout_in_rust.md,
 step 15j): the cells that the generator's Python draws, as the checks'
 tests drew them before their Python was deleted, the circuit and the
 PDK's descriptor that they are read with, the PDK's catalogue of sign-off
-answers, and the report that the sign-off program writes of them, which
-its Rust tests, its golden test and its judging tests read.
+answers and its models' bins, and the reports that the sign-off program
+writes of them, of the cells or of the circuit alone, which its Rust
+tests, its golden test and its judging tests read.
 
 A generator is `main(cases)`, its cases by name, each a function of the
 PDK's name that draws the fixture (`Fixture`); its genrule names every
@@ -15,9 +16,19 @@ file that it writes, `$(OUTS)`, each `<stem>.<part>.binpb`:
 - `<case>_<pdk>.descriptor.binpb`: the descriptor of the PDK that it is
   drawn and read on, a `Pdk`, its rules changed where the case changes them;
 - `<case>_<pdk>.report.binpb`: the report that the sign-off program writes
-  of it (`measuring.measure`), by the case's answers or the PDK's own;
+  of it (`measuring.measure`), by the case's answers or the PDK's own, and
+  its bins or the PDK's models';
+- `<case>_<pdk>.circuit_report.binpb`: the report that the program writes
+  of its circuit alone (`measuring.measure_circuit`), by the case's answers
+  or the PDK's own, and the PDK's models' bins, which `measure_circuit`
+  holds a transistor to: of a case that gives bins of its own, refused;
 - `<pdk>.signoff.binpb`: the PDK's catalogue of sign-off answers as its
-  file gives it (`signoff.load`), a `Signoff`, unfilled.
+  file gives it (`signoff.load`), a `Signoff`, unfilled;
+- `<pdk>.bins.binpb`: the bins of the PDK's models (`model_bins.load`), a
+  `ModelBins`;
+- `<pdk>.pdk.binpb`: the PDK's descriptor, a `Pdk`.
+
+A fixture of a circuit alone has no cells, nor a report of them.
 
 Each is written as the program's callers write it, the messages'
 `SerializeToString`, each fixture drawn once however many of its files the
@@ -37,40 +48,72 @@ from pathlib import Path
 
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2
+from ledare.pdk import model_bins, model_bins_pb2, signoff_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
-from ledare.pdk import signoff_pb2
 from ledare.signoff import measuring
 
 
 @dataclass(frozen=True)
 class Fixture:
-    """A fixture's cells, its circuit, the PDK that it is drawn and read on,
-    and the answers that its report is written by, where not the PDK's
-    whole catalogue with Ledare's estimates (`measuring.measure`)."""
+    """A fixture's cells, None of a circuit alone, its circuit, the PDK that
+    it is drawn and read on, the answers that its reports are written by,
+    where not the PDK's whole catalogue with Ledare's estimates
+    (`measuring.measure`), and the bins that its report of its cells holds a
+    transistor to, where not the PDK's models'."""
 
-    library: cell_pb2.Library
+    library: cell_pb2.Library | None
     circuit: circuit_pb2.Package
     pdk: pdk_lib.Pdk
     answers: signoff_pb2.Signoff | None = None
+    bins: model_bins_pb2.ModelBins | None = None
 
 
 Case = Callable[[str], Fixture]
 
 
 def _written(part: str, fixture: Fixture) -> bytes:
+    if part in ("cells", "report") and fixture.library is None:
+        raise ValueError(f"a fixture of a circuit alone has no {part}")
     if part == "cells":
+        assert fixture.library is not None
         return fixture.library.SerializeToString()
     if part == "circuit":
         return fixture.circuit.SerializeToString()
     if part == "descriptor":
         return fixture.pdk.descriptor.SerializeToString()
     if part == "report":
+        assert fixture.library is not None
         found = measuring.measure(
-            fixture.library, fixture.circuit, fixture.pdk, fixture.answers
+            fixture.library,
+            fixture.circuit,
+            fixture.pdk,
+            fixture.answers,
+            bins=fixture.bins,
         )
         return found.SerializeToString()
+    if part == "circuit_report":
+        if fixture.bins is not None:
+            # The circuit's report would hold the PDK's models' bins, not
+            # the case's (!1303's review).
+            raise ValueError(
+                "a circuit's report holds the PDK's models' bins: "
+                "a case of bins of its own has none"
+            )
+        found = measuring.measure_circuit(fixture.circuit, fixture.pdk, fixture.answers)
+        return found.SerializeToString()
     raise ValueError(f"no fixture's file is a {part}")
+
+
+def _pdk_written(part: str, name: str) -> bytes:
+    """The PDK `name`'s file `part`: its catalogue, its models' bins or its
+    descriptor."""
+    pdk = pdk_lib.load(name)
+    if part == "signoff":
+        return signoff_lib.load(pdk).SerializeToString()
+    if part == "bins":
+        return model_bins.load(pdk.name).SerializeToString()
+    return pdk.descriptor.SerializeToString()
 
 
 def write(outputs: Sequence[str], cases: Mapping[str, Case]) -> None:
@@ -81,9 +124,8 @@ def write(outputs: Sequence[str], cases: Mapping[str, Case]) -> None:
         stem, _, part = path.name.removesuffix(".binpb").rpartition(".")
         if not path.name.endswith(".binpb") or not stem:
             raise ValueError(f"{output} isn't <stem>.<part>.binpb")
-        if part == "signoff":
-            catalogue = signoff_lib.load(pdk_lib.load(stem))
-            path.write_bytes(catalogue.SerializeToString())
+        if part in ("signoff", "bins", "pdk"):
+            path.write_bytes(_pdk_written(part, stem))
             continue
         case, _, pdk = stem.rpartition("_")
         if case not in cases:

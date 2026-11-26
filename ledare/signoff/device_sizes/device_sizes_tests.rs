@@ -1,8 +1,8 @@
 //! The device sizes' words of what a class doesn't allow, a transistor held
 //! to its cell's bins, the errors in the Python's order, the bins read once
-//! a cell, and a deep hierarchy on a small stack. device_sizes_test holds
-//! the rest, through the binding, on circuits that the schematic API builds
-//! and the PDKs' answers.
+//! a cell, and a deep hierarchy on a small stack. device_sizes_fixtures_test
+//! holds the rest, on circuits that the schematic API builds and the PDKs'
+//! answers.
 
 use circuit_rust_proto::ledare::{Instance, Netlist, PdkResistor};
 use signoff_rust_proto::ledare::{DeviceSizeLimits, SizeLimits};

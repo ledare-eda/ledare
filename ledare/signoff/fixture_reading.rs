@@ -8,7 +8,9 @@
 use buffa::Message;
 use cell_rust_proto::ledare::Library;
 use cell_tree::Tree;
+use circuit_rust_proto::ledare::Package;
 use geometry::Rect;
+use model_bins_rust_proto::ledare::ModelBins;
 use pdk_rust_proto::ledare::Pdk;
 use report_rust_proto::ledare::SignoffReport;
 use signoff_cells::Cells;
@@ -110,4 +112,25 @@ pub fn report(package: &str, fixture: &str) -> SignoffReport {
 /// The catalogue of sign-off answers of the PDK `pdk`, as its file gives it.
 pub fn signoff(package: &str, pdk: &str) -> Signoff {
     decoded(package, &format!("{pdk}.signoff.binpb"))
+}
+
+/// The circuit of the fixture `fixture`, of its cells or alone.
+pub fn circuit(package: &str, fixture: &str) -> Package {
+    decoded(package, &format!("{fixture}.circuit.binpb"))
+}
+
+/// The report that the sign-off program wrote of the circuit alone of the
+/// fixture `fixture`.
+pub fn circuit_report(package: &str, fixture: &str) -> SignoffReport {
+    decoded(package, &format!("{fixture}.circuit_report.binpb"))
+}
+
+/// The bins of the models of the PDK `pdk`.
+pub fn bins(package: &str, pdk: &str) -> ModelBins {
+    decoded(package, &format!("{pdk}.bins.binpb"))
+}
+
+/// The descriptor of the PDK `pdk`.
+pub fn pdk(package: &str, pdk: &str) -> Pdk {
+    decoded(package, &format!("{pdk}.pdk.binpb"))
 }

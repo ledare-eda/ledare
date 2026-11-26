@@ -1,53 +1,13 @@
-load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("//ledare/signoff:check_fixtures.bzl", "check_fixtures")
 
 package(default_visibility = ["//ledare:users"])
 
-py_library(
-    name = "device_sizes",
-    srcs = ["device_sizes.py"],
-    deps = [
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/pdk:model_bins_py_pb2",
-        "//ledare/pdk:signoff_py_pb2",
-        "//ledare/signoff:messages",
-        "//ledare/signoff:report_extension",
-        "//ledare/signoff:report_py_pb2",
-    ],
-)
-
-# The device sizes' check of circuits made up for it, with answers and bins
-# of its own and with each PDK's, and the sign-off report of the inverter of
-# Ledare's layout tests with it, as the action writes it.
-py_test(
-    name = "device_sizes_test",
-    size = "small",
-    srcs = ["device_sizes_test.py"],
-    deps = [
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout",
-        "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_model_bins",
-        "//ledare/pdk:gf180mcuD_signoff",
-        "//ledare/pdk:model_bins",
-        "//ledare/pdk:model_bins_py_pb2",
-        "//ledare/pdk:pdk_py_pb2",
-        "//ledare/pdk:signoff",
-        "//ledare/pdk:signoff_py_pb2",
-        "//ledare/pdk:sky130A_model_bins",
-        "//ledare/pdk:sky130A_signoff",
-        "//ledare/schematic",
-        "//ledare/schematic:parts",
-        "//ledare/signoff",
-        "//ledare/signoff:diagrams",
-        "//ledare/signoff:estimated",
-        "//ledare/signoff:measuring",
-    ],
-)
-
-# The device sizes' check in Rust (device_sizes.rs), which device_sizes.py
-# calls through the sign-off report's extension.
+# The device sizes' check in Rust (device_sizes.rs), which the sign-off
+# program runs on a block's circuit by the PDK's answer and its models'
+# bins.
 rust_library(
     name = "device_sizes_rust",
     srcs = [
@@ -75,4 +35,139 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":device_sizes_rust",
+)
+
+# Circuits that the schematic API builds for the check, each PDK's classes
+# among them, the inverter of the sign-off tests' diagram drawn on
+# gf180mcuD, and the program's reports of it (device_sizes_fixtures.py).
+py_binary(
+    name = "device_sizes_fixtures",
+    testonly = True,
+    srcs = ["device_sizes_fixtures.py"],
+    visibility = ["//visibility:private"],
+    deps = [
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_model_bins",
+        "//ledare/pdk:model_bins",
+        "//ledare/pdk:model_bins_py_pb2",
+        "//ledare/pdk:sky130A_model_bins",
+        "//ledare/schematic",
+        "//ledare/schematic:parts",
+        "//ledare/signoff:diagrams",
+        "//ledare/signoff:fixture_files",
+    ],
+)
+
+_GF180 = ["gf180mcuD"]
+
+_SKY130 = ["sky130A"]
+
+_BOTH = [
+    "gf180mcuD",
+    "sky130A",
+]
+
+check_fixtures(
+    name = "fixtures",
+    bins = _BOTH,
+    catalogues = _BOTH,
+    check = "device_sizes",
+    # Sizes that a class states, by the PDK's answer, in the program's
+    # reports: a sky130A MIM above its most a side, resistors of a width
+    # that their class doesn't allow and below their least length, and
+    # each PDK's diodes below their least.
+    circuit_reports = [
+        "diodes_narrow_gf180mcuD",
+        "diodes_narrow_sky130A",
+        "mim_40000_40000_sky130A",
+        "poly_high_5000_w690_sky130A",
+        "poly_p_1000_l995_gf180mcuD",
+    ],
+    circuits = {
+        "bench": _GF180,
+        "bench_q1": _GF180,
+        "diodes_least": _BOTH,
+        "diodes_narrow": _BOTH,
+        "grandparent": _GF180,
+        "m2_1000_20000": _GF180,
+        "mim_100000_100005": _GF180,
+        "mim_2000_2000": _SKY130,
+        "mim_2000_2000_w1995": _SKY130,
+        "mim_30000_30000": _SKY130,
+        "mim_30000_30000_l30005": _SKY130,
+        "mim_40000_40000": _SKY130,
+        "mim_50000_200000": _GF180,
+        "mim_5000_5000": _GF180,
+        "mim_5000_5000_w4000_l6245": _GF180,
+        "mim_5000_5000_w4000_l6250": _GF180,
+        "mim_9000_9000": _GF180,
+        "mim_areas": _GF180,
+        "nmos_10000_1000": _GF180,
+        "nmos_1000_500": _GF180,
+        "nmos_2000_10000": _GF180,
+        "nmos_220_280": _GF180,
+        "nmos_3000_500": _GF180,
+        "nmos_5000_500": _GF180,
+        "nmos_8000_500_f2": _GF180,
+        "nmos_8000_500_f4": _GF180,
+        "passives": _GF180,
+        "poly_high_1000": _GF180,
+        "poly_high_1000_l995": _GF180,
+        "poly_high_1000_w995": _GF180,
+        "poly_high_5000": _SKY130,
+        "poly_high_5000_w690": _SKY130,
+        "poly_p_1000": _GF180,
+        "poly_p_1000_l995": _GF180,
+        "poly_p_1000_w795": _GF180,
+        "spice": _GF180,
+        "thick": _GF180,
+        "transistors_beyond": _BOTH,
+        "transistors_least": _BOTH,
+        "unbinned": _GF180,
+    },
+    descriptors = _BOTH,
+    drawn = {"inverter": _GF180},
+    generator = ":device_sizes_fixtures",
+    # The inverter by the PDK's answer and bins; with its NMOS longer than
+    # its models' bins, by the PDK's bins and the tests' own; and by no
+    # bins, the check's error.
+    reports = [
+        "inverter_gf180mcuD",
+        "inverter_long_gf180mcuD",
+        "inverter_long_bins_gf180mcuD",
+        "inverter_unbinned_gf180mcuD",
+    ],
+)
+
+# The check on the fixtures' circuits, by answers and bins of the test's own
+# and each PDK's, and the program's reports of the inverter.
+rust_test(
+    name = "device_sizes_fixtures_test",
+    size = "small",
+    srcs = ["device_sizes_fixtures_test.rs"],
+    args = ["--test-threads=1"],
+    data = [":fixtures"],
+    deps = [
+        ":device_sizes_rust",
+        "//ledare/pdk:model_bins_rust_proto",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/pdk:signoff_rust_proto",
+        "//ledare/signoff:fixture_reading_rust",
+        "//ledare/signoff:report_rust_proto",
+    ],
+)
+
+# The sizes that each PDK's classes' constructors refuse, which the
+# fixtures change by hand.
+py_test(
+    name = "device_sizes_test",
+    size = "small",
+    srcs = ["device_sizes_test.py"],
+    deps = [
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD",
+        "//ledare/pdk:sky130A",
+    ],
 )
