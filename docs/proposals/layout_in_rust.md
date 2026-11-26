@@ -1287,7 +1287,9 @@ Each MR's hand-in bar, for its review's findings:
       its copy replayed so; 16i-5b, done, in two: CPython's list sort (5b-1), by
       which the voltages' summary orders keys that may hold a NaN as Python did,
       and the voltages' words (5b-2), `judge`'s marks replayed as `hold`'s are,
-      a finding handed back by its list and place.
+      a finding handed back by its list and place. 16i-6, done: the symmetry
+      test's verdict and summary and LVS's words, out of reading.py into the
+      crate `layout_reading`.
     - **16j. The tests move,** as 15j's do.
 
     Which checks are in 15 and which in 16 is settled: 15 has those that read

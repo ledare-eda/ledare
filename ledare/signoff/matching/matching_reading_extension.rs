@@ -67,6 +67,16 @@ mod _matching_reading {
     /// A value, or a ValueError's words.
     type Outcome<'py> = (Option<Bound<'py, PyAny>>, Option<Bound<'py, PyAny>>);
 
+    /// The most digits that Python's `int` reads of a str, as it is set
+    /// now (`sys.get_int_max_str_digits()`), 0 for no limit: a group's
+    /// name's numbers are read by it.
+    fn max_digits(py: Python<'_>) -> PyResult<usize> {
+        py.import("sys")?
+            .getattr("get_int_max_str_digits")?
+            .call0()?
+            .extract()
+    }
+
     /// Rules listed, each `(group, [(rule, why)])`, their strs' code points.
     type Listed = Vec<(Vec<u8>, Vec<(Vec<u8>, Vec<u8>)>)>;
 
@@ -74,7 +84,7 @@ mod _matching_reading {
     /// matching_reading_test.py: the name, or a ValueError's words.
     #[pyfunction]
     fn normal_name<'py>(py: Python<'py>, name: Vec<u8>) -> PyResult<Outcome<'py>> {
-        Ok(match matching_rules::normal_name(&name) {
+        Ok(match matching_rules::normal_name(&name, max_digits(py)?) {
             Ok(normal) => (Some(text(py, &normal)?), None),
             Err(words) => (None, Some(text(py, &words)?)),
         })
@@ -93,7 +103,7 @@ mod _matching_reading {
         py: Python<'py>,
         entries: Vec<(Vec<u8>, Vec<u8>)>,
     ) -> PyResult<(Rules<'py>, Option<Bound<'py, PyAny>>)> {
-        match matching_reading::rules_of(&entries) {
+        match matching_reading::rules_of(&entries, max_digits(py)?) {
             Err(words) => Ok((Vec::new(), Some(text(py, &words)?))),
             Ok(known) => {
                 let rules = known
@@ -123,7 +133,7 @@ mod _matching_reading {
     /// listed, each `(group, [(rule, why)])`.
     #[pyfunction]
     fn mark_known<'py>(py: Python<'py>, bytes: &[u8], known: Listed) -> PyResult<Marked<'py>> {
-        let marked = matching_reading::mark_known(&report(bytes)?, &known);
+        let marked = matching_reading::mark_known(&report(bytes)?, &known, max_digits(py)?);
         let marks = marked
             .marks
             .iter()

@@ -2,6 +2,7 @@
 //! tests hold the binding to them, and the parity probe to base's.
 
 use super::*;
+use matching_rules::DEFAULT_MAX_DIGITS;
 
 fn rule(name: &str, passed: bool) -> Rule {
     Rule {
@@ -67,10 +68,10 @@ fn listed(rules: &[(&str, &str)]) -> Vec<(Bytes, Bytes)> {
 
 #[test]
 fn entries_by_group_then_rule() {
-    let known = rules_of(&listed(&[
-        ("M2/M1: dummies", "w"),
-        ("X1:M2/M1: same metal", "x"),
-    ]))
+    let known = rules_of(
+        &listed(&[("M2/M1: dummies", "w"), ("X1:M2/M1: same metal", "x")]),
+        DEFAULT_MAX_DIGITS,
+    )
     .unwrap();
     assert_eq!(
         known,
@@ -80,11 +81,14 @@ fn entries_by_group_then_rule() {
         ]
     );
     assert_eq!(
-        rules_of(&listed(&[("M1/M2: dummies", ""), ("M2/M1: dummies", "")])),
+        rules_of(
+            &listed(&[("M1/M2: dummies", ""), ("M2/M1: dummies", "")]),
+            DEFAULT_MAX_DIGITS
+        ),
         Err(b"matching lists M1/M2: dummies twice".to_vec())
     );
     assert_eq!(
-        rules_of(&listed(&[("M1 dummies", "")])),
+        rules_of(&listed(&[("M1 dummies", "")]), DEFAULT_MAX_DIGITS),
         Err(b"matching lists M1 dummies, which isn't a matched group and a rule".to_vec())
     );
 }
@@ -106,7 +110,7 @@ fn a_listed_rule_is_marked_or_named_unknown() {
         ),
         (b"M7/M8".to_vec(), listed(&[("dummies", "w")])),
     ];
-    let marked = mark_known(&report(), &known);
+    let marked = mark_known(&report(), &known, DEFAULT_MAX_DIGITS);
     assert_eq!(marked.error, None);
     assert_eq!(
         shown(&marked.marks),
@@ -131,6 +135,7 @@ fn a_listed_rule_is_marked_or_named_unknown() {
             (b"M1/M2".to_vec(), listed(&[("dummies", "w")])),
             (b"\xc2\xb2".to_vec(), listed(&[("dummies", "w")])),
         ],
+        DEFAULT_MAX_DIGITS,
     );
     assert_eq!(shown(&refused.marks), ["known: group 0, rule 1: w"]);
     assert_eq!(
@@ -299,6 +304,7 @@ fn a_rule_is_marked_in_the_last_group_of_its_name() {
     let marked = mark_known(
         &found,
         &[(b"M1/M2".to_vec(), listed(&[("same metal", "w")]))],
+        DEFAULT_MAX_DIGITS,
     );
     assert_eq!(shown(&marked.marks), ["known: group 1, rule 0: w"]);
 }

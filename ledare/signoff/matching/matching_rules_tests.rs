@@ -3,10 +3,14 @@
 
 use super::*;
 
-fn name(text: &str) -> Result<String, String> {
-    normal_name(text.as_bytes())
+fn name_within(text: &str, max_digits: usize) -> Result<String, String> {
+    normal_name(text.as_bytes(), max_digits)
         .map(|b| String::from_utf8(b).unwrap())
         .map_err(|b| String::from_utf8(b).unwrap())
+}
+
+fn name(text: &str) -> Result<String, String> {
+    name_within(text, DEFAULT_MAX_DIGITS)
 }
 
 #[test]
@@ -43,11 +47,27 @@ fn a_part_that_int_refuses_is_its_value_error() {
     assert_eq!(name("a²/b³").as_deref(), Ok("a²/b³"));
 }
 
+/// The limit is the one that Python is set to (`sys.set_int_max_str_digits`):
+/// its least, 640, refuses 641 digits; 0 refuses none.
+#[test]
+fn the_limit_is_python_s_as_set() {
+    assert!(name_within(&format!("M{}", "1".repeat(640)), 640).is_ok());
+    assert_eq!(
+        name_within(&format!("M{}", "1".repeat(641)), 640).unwrap_err(),
+        "Exceeds the limit (640 digits) for integer string conversion: value has 641 digits; \
+         use sys.set_int_max_str_digits() to increase the limit"
+    );
+    assert_eq!(
+        name_within(&format!("M{}/M2", "1".repeat(4301)), 0).as_deref(),
+        Ok(format!("M2/M{}", "1".repeat(4301)).as_str())
+    );
+}
+
 #[test]
 fn a_lone_surrogate_is_a_letter() {
     // "M\udc80" after "M1", as its code point is after any digit's.
     assert_eq!(
-        normal_name(b"M\xed\xb2\x80/M1"),
+        normal_name(b"M\xed\xb2\x80/M1", DEFAULT_MAX_DIGITS),
         Ok(b"M1/M\xed\xb2\x80".to_vec())
     );
 }

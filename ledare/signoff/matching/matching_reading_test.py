@@ -198,6 +198,24 @@ class CopyTest(unittest.TestCase):
                 name,
             )
 
+    def test_a_group_s_name_within_python_s_limit(self) -> None:
+        """A member's number is read within the limit of an int's digits
+        that Python is set to at the call: its least, 640, none, 0, and its
+        default."""
+        default = sys.get_int_max_str_digits()
+        names = ["M" + "1" * n + "/M2" for n in (640, 641, 4300, 4301, 5000)]
+        try:
+            for limit in (640, 0, default):
+                sys.set_int_max_str_digits(limit)
+                for name in names:
+                    self.assertEqual(
+                        _outcome(lambda: _crate_normal_name(name)),
+                        _outcome(lambda: matching_rules.normal_name(name)),
+                        (limit, len(name)),
+                    )
+        finally:
+            sys.set_int_max_str_digits(default)
+
 
 class UnknownFieldsTest(unittest.TestCase):
     """A field that Python's protobuf keeps as unknown, of the report or of
