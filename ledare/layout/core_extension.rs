@@ -5796,8 +5796,8 @@ mod _core {
     }
 
     // The intervening rows' check (`intervening_rows`), which
-    // intervening_rows.py calls, takes exactly what it states, as finish/'s
-    // other checks do: the cell's name an exact str, its shapes exactly a
+    // intervening_rows.py calls, takes exactly what it states, as the checks
+    // in finish/ do: the cell's name an exact str, its shapes exactly a
     // list or a tuple of `Shape`s, read whole before the callable is asked
     // anything, the descriptor's figures as the wrapper reads them from its
     // message, exact strs and ints, rectangles exactly `Rect`s and a
