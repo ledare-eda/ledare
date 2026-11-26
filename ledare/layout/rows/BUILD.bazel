@@ -4,12 +4,40 @@ load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare/layout:rust_sources.bzl", "rust_sources")
+load("//ledare/layout/rows:dependencies.bzl", "rows_dependencies")
 load("//ledare/pdk:pdks.bzl", "PDKS")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load("//tools/proto:descriptor_set.bzl", "descriptor_set")
 load("//tools/pyo3:defs.bzl", "pyo3_module")
 
-package(default_visibility = ["//ledare:users"])
+# rows/ comes after gds/, model/, devices/ and statements/ in the
+# proposal's order (proposals/layout_in_rust.md, "Its rules", 1): every
+# directory after it may depend on it, and those before it may not, which
+# its visibility says (`users`, them negated); and it depends on none of the
+# directories after it, nor on the package root's `Layout` or extension,
+# which `dependencies_test` holds, on a query of its crates' dependencies.
+package(default_visibility = [":users"])
+
+package_group(
+    name = "users",
+    packages = [
+        "-//ledare/layout/devices/...",
+        "-//ledare/layout/gds/...",
+        "-//ledare/layout/model/...",
+        "-//ledare/layout/statements/...",
+        "//blocks/...",
+        "//framework_tests/...",
+        "//ledare/...",
+        "//scratch/...",
+        "//tools/format",
+    ],
+)
+
+# The guard's test, which rows/taps/' runs too (dependencies.bzl).
+exports_files(
+    ["dependencies_test.py"],
+    visibility = ["//ledare/layout/rows/taps:__pkg__"],
+)
 
 # The rows' placement, which Layout.place_rows and place_frames draw with
 # (native.py, which places them through the rows' crate, rows/native.rs,
@@ -864,3 +892,45 @@ rust_test(
     args = ["--test-threads=1"],
     crate = ":intervening_rows_rust",
 )
+
+# What mos.py gives and keeps of the rows that the Rust draws: here, beside
+# the rows' placement and redrawing that it reads, as devices/, before rows/
+# in the order, may not depend on them.
+py_test(
+    name = "mos_test",
+    size = "small",
+    srcs = ["mos_test.py"],
+    deps = [
+        ":placement",
+        ":redrawing",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/layout/devices",
+        "//ledare/pdk",
+        "//ledare/pdk:sky130A_descriptor",
+    ],
+)
+
+# rows/' guard of the proposal's order (dependencies.bzl), the file's last
+# statement. Its edges of today to what the order places after it, `from ->
+# to` (`load` for the file's loads), each with its reason; the test fails on
+# any other, and on one of these that no longer is.
+rows_dependencies(allow = {
+    "//ledare/layout/rows:capacitor_units_check_test_gf180mcuD -> //ledare/layout/routing/lowering:lowering": "a test that routes and lowers the units' array, to check it whole",
+    "//ledare/layout/rows:capacitor_units_check_test_gf180mcuD -> //ledare/layout/routing:graph_texts": "a test that routes and lowers the units' array, to check it whole",
+    "//ledare/layout/rows:capacitor_units_check_test_gf180mcuD -> //ledare/layout/routing:routing": "a test that routes and lowers the units' array, to check it whole",
+    "//ledare/layout/rows:capacitor_units_check_test_gf180mcuD -> //ledare/layout/stick/cases:script_rows": "a fixture: the scripts' rows of capacitor units that the test places",
+    "//ledare/layout/rows:capacitor_units_check_test_gf180mcuD -> //ledare/layout:layout": "a test that draws its rows through `Layout`, the drawing, which draw/ takes",
+    "//ledare/layout/rows:capacitor_units_check_test_sky130A -> //ledare/layout/routing/lowering:lowering": "a test that routes and lowers the units' array, to check it whole",
+    "//ledare/layout/rows:capacitor_units_check_test_sky130A -> //ledare/layout/routing:graph_texts": "a test that routes and lowers the units' array, to check it whole",
+    "//ledare/layout/rows:capacitor_units_check_test_sky130A -> //ledare/layout/routing:routing": "a test that routes and lowers the units' array, to check it whole",
+    "//ledare/layout/rows:capacitor_units_check_test_sky130A -> //ledare/layout/stick/cases:script_rows": "a fixture: the scripts' rows of capacitor units that the test places",
+    "//ledare/layout/rows:capacitor_units_check_test_sky130A -> //ledare/layout:layout": "a test that draws its rows through `Layout`, the drawing, which draw/ takes",
+    "//ledare/layout/rows:capacitor_units_test -> //ledare/layout/stick/cases:script_rows": "a fixture: the scripts' rows of capacitor units that the test places",
+    "//ledare/layout/rows:capacitor_units_test -> //ledare/layout:layout": "a test that draws its rows through `Layout`, the drawing, which draw/ takes",
+    "//ledare/layout/rows:diode_rows_test -> //ledare/layout:layout": "a test that draws its rows through `Layout`, the drawing, which draw/ takes",
+    "//ledare/layout/rows:place_rows_test -> //ledare/layout/stick:stated_descriptors": "a fixture: the descriptors that Stick's front end states, which the test reads",
+    "//ledare/layout/rows:placed -> //ledare/layout:core_extension": "the Python calls the extension (`_core`), which compat/ holds, until the rows' Python is ported",
+    "//ledare/layout/rows:placement_extension_test -> //ledare/layout:core_extension": "a test of the placement extension's values against the core extension's, which it compares",
+    "//ledare/layout/rows:stated_parameters_test -> //ledare/layout/stick:stated_descriptors": "a fixture: the descriptors that Stick's front end states, which the test reads",
+})

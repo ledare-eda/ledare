@@ -181,21 +181,6 @@ py_test(
 )
 
 py_test(
-    name = "mos_test",
-    size = "small",
-    srcs = ["mos_test.py"],
-    deps = [
-        ":devices",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout:cells",
-        "//ledare/layout/rows:placement",
-        "//ledare/layout/rows:redrawing",
-        "//ledare/pdk",
-        "//ledare/pdk:sky130A_descriptor",
-    ],
-)
-
-py_test(
     name = "passives_test",
     size = "small",
     srcs = ["passives_test.py"],
