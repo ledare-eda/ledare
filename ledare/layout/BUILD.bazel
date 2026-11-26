@@ -1438,6 +1438,14 @@ py_proto_library(
     deps = [":golden_proto"],
 )
 
+# The golden Drawing in Rust, which the drawing program writes
+# (proposals/layout_in_rust.md, step 6d-4b).
+buffa_rust_library(
+    name = "golden_rust_proto",
+    proto = ":golden_proto",
+    deps = [":cell_rust_proto"],
+)
+
 py_library(
     name = "golden",
     srcs = ["golden.py"],

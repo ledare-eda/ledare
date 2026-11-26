@@ -171,6 +171,9 @@ def main(argv: list[str]) -> int:
         "lowering not yet": 0,
         "checked alike": 0,
         "checked apart": 0,
+        "written alike": 0,
+        "written apart": 0,
+        "written not yet": 0,
         "checks refused alike": 0,
         "not given": 0,
         # The requests that the lowerings alike made, and those of them
@@ -239,12 +242,32 @@ def main(argv: list[str]) -> int:
                 counts["checks refused alike"] += 1
                 continue
             _count(counts, "checked", line, apart)
+            if apart:
+                continue
+            # The files that it writes, each byte for byte, the run whole, on
+            # the same runs of the lowering, each into a directory of its own.
+            into = Path(work) / "written"
+            shutil.rmtree(into, ignore_errors=True)
+            expected, python = draw_compare.python_written(words, runs, into / "python")
+            outcome, rust = draw_compare.rust_written(
+                program, words, Path(work), runs, into / "program"
+            )
+            if outcome.status == 3 and outcome.stderr.startswith(b"draw: not yet: "):
+                counts["written not yet"] += 1
+                print("NOT YET\n  written\n  " + " ".join(line), flush=True)
+                print("  " + os.fsdecode(outcome.stderr), flush=True)
+                continue
+            apart = draw_compare.written_differences(
+                expected, outcome, python, rust, words
+            )
+            _count(counts, "written", line, apart)
     print(counts)
     apart = (
         "read apart",
         "placed apart",
         "lowered apart",
         "checked apart",
+        "written apart",
     )
     return 1 if any(counts[k] for k in apart) else 0
 

@@ -102,14 +102,19 @@ sources merged once per cell that it reaches. The drawing program writes the
 records in Rust (step 6), by buffa (`cell_records`), as protobuf writes them
 deterministically, which a test holds on every record kind, of every cells file
 and of seeded records; it writes a child's cells back as read (`Tree::bytes`),
-never decoded and written again; and `_records` stays the writer of what Python
+never decoded and written again, but for a cell whose shapes' sources the
+library merges with another object's of its name, as below two parents alike,
+which it writes again with the merged sources, its records by `cell_records`, as
+the Python's library writes it; and `_records` stays the writer of what Python
 draws, the extension's scaffold, until step 17. *Rejected:* the extension's
 records written by buffa too (a second writer of the cells that Python draws,
-while the scaffold lasts). Then its decoding: `from_library` reads a library's
-drawing in Rust as protobuf reads it (`cell_library::read_library`), and makes
-each cell once, by cell.py's `Cell`, in the Python's order and words, its
-drawing in Rust and its records by cell.py's `_read_records`, of its geometry as
-protobuf parsed it; a cell's placements' names found by their hash
+while the scaffold lasts); that merged cell written back as read (its sources
+wouldn't be the library's) or refused (a block whose children draw one cell
+along two paths would reach it). Then its decoding: `from_library` reads a
+library's drawing in Rust as protobuf reads it (`cell_library::read_library`),
+and makes each cell once, by cell.py's `Cell`, in the Python's order and words,
+its drawing in Rust and its records by cell.py's `_read_records`, of its
+geometry as protobuf parsed it; a cell's placements' names found by their hash
 (`cell_library::Names`), not by `Cell.place`'s reading of every instance before.
 The crate reads the wire itself, as it writes it, so that the records stay what
 protobuf alone reads; it accepts what protobuf accepts, skipping an unknown

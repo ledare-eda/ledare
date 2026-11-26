@@ -334,6 +334,136 @@ class _Checking:
         return run
 
 
+# The files that `draw` writes that the comparison holds to the Python's,
+# byte for byte, by their flags: the cells, the Drawing and, of a block's
+# own layout, the circuit as drawn and the circuit (generate.py). The GDS is
+# step 6d-4d's, and `--choices`, `--drawn` and `--lowered-rows` 6d-4c's.
+WRITTEN = ("--cells", "--drawing", "--drawn-circuit", "--circuit")
+
+# The flags of every file that the step writes, which a comparison's run
+# writes into a directory of its own, never where the build wrote them.
+_OUTPUTS = (
+    "--gds",
+    "--cells",
+    "--drawing",
+    "--drawn-circuit",
+    "--circuit",
+    "--choices",
+    "--drawn",
+    "--lowered-rows",
+)
+
+
+def written_into(argv: list[bytes], into: Path) -> list[bytes]:
+    """`argv` with each file that the step writes in `into`, by its flag's
+    name, in either of argparse's forms, `--cells=PATH` and `--cells PATH`,
+    so that neither run writes where the build wrote it."""
+    found: list[bytes] = []
+    k = 0
+    while k < len(argv):
+        word = argv[k]
+        flag, given, _ = word.partition(b"=")
+        name = os.fsdecode(flag)
+        if name in _OUTPUTS and given:
+            found.append(flag + b"=" + bytes(into / name.lstrip("-")))
+        elif name in _OUTPUTS and k + 1 < len(argv):
+            found += [word, bytes(into / name.lstrip("-"))]
+            k += 1
+        else:
+            found.append(word)
+        k += 1
+    return found
+
+
+def files_of(into: Path) -> dict[str, bytes | None]:
+    """What a run wrote into `into` of `WRITTEN`, by flag, None where it
+    wrote none."""
+    found: dict[str, bytes | None] = {}
+    for flag in WRITTEN:
+        path = into / flag.lstrip("-")
+        found[flag] = path.read_bytes() if path.exists() else None
+    return found
+
+
+def python_written(
+    argv: list[bytes], runs: dict[bytes, Ran], into: Path
+) -> tuple[Outcome, dict[str, bytes | None]]:
+    """`stick_layout.main` of `argv` run whole, its files written into
+    `into`, each request that it hands the lowering's program replayed from
+    `runs` where they hold it: its outcome, with each request in its order,
+    and the files that it wrote."""
+    into.mkdir(parents=True, exist_ok=True)
+    words = [os.fsdecode(word) for word in written_into(argv, into)]
+    requests: list[bytes] = []
+
+    def recorded(request: lowering_pb2.LoweringRequest) -> lowering_pb2.Result:
+        data = request.SerializeToString()
+        requests.append(data)
+        given = runs.get(data)
+        if given is not None:
+            ran = subprocess.CompletedProcess([], *given)
+        else:
+            ran = subprocess.run(
+                [lowering.program(), "-", "-"],
+                input=data,
+                capture_output=True,
+                check=False,
+            )
+            runs[data] = (ran.returncode, ran.stdout, ran.stderr)
+        return lowering.result_of_ran(ran)
+
+    with mock.patch.object(lowering, "result_of", recorded):
+        outcome = _run(words, lambda out, errors: Outcome(0, out, errors))
+    return replace(outcome, requests=tuple(requests)), files_of(into)
+
+
+def rust_written(
+    program: str,
+    argv: list[bytes],
+    work: Path,
+    runs: Mapping[bytes, Ran] | None,
+    into: Path,
+) -> tuple[Outcome, dict[str, bytes | None]]:
+    """The program run whole on `argv`, its files written into `into`, its
+    lowering's program the stand-in that replays `runs` (`rust_lowered`):
+    its outcome and the files that it wrote."""
+    into.mkdir(parents=True, exist_ok=True)
+    outcome = rust_lowered(program, written_into(argv, into), work, runs, flag=None)
+    return outcome, files_of(into)
+
+
+# The files of `WRITTEN` that a successful run writes wherever its command
+# line names them: the block's own; `--drawn` and `--lowered-rows` only where
+# there is a lowering and rows to write.
+_REQUIRED = ("--cells", "--drawing", "--drawn-circuit", "--circuit")
+
+
+def written_differences(
+    expected: Outcome,
+    found: Outcome,
+    python: dict[str, bytes | None],
+    rust: dict[str, bytes | None],
+    argv: list[bytes],
+) -> list[str]:
+    """How the program's run whole on `argv` differs from the Python's: in
+    their outcomes (`differences`), in each file of `WRITTEN`, byte for
+    byte, and, where both succeeded, in a file that `argv` names and that
+    either didn't write where `written_into` put it."""
+    apart = differences(expected, found)
+    named = {os.fsdecode(word.partition(b"=")[0]) for word in argv}
+    if expected.status == 0 and found.status == 0:
+        for flag in _REQUIRED:
+            if flag in named and (python[flag] is None or rust[flag] is None):
+                apart.append(f"{flag}: given, but a run wrote none where it was put")
+    for flag in WRITTEN:
+        if python[flag] != rust[flag]:
+            sizes = [None if f is None else len(f) for f in (python[flag], rust[flag])]
+            apart.append(
+                f"{flag}: the Python wrote {sizes[0]} bytes, the program {sizes[1]}"
+            )
+    return apart
+
+
 def python_checked(argv: list[bytes], runs: dict[bytes, Ran]) -> Outcome:
     """`python_lowered`, its `Layout` run on through `finish`
     (`_core.finish` with `_Finishing`), its checks and, where they pass, its
@@ -491,7 +621,7 @@ def rust_lowered(
     work: Path,
     runs: Mapping[bytes, Ran] | None,
     *,
-    flag: bytes = b"--lowered",
+    flag: bytes | None = b"--lowered",
 ) -> Outcome:
     """The program run on `argv`, with `--lowered` into `work`, given
     first: of `runs`, its lowering's program a stand-in that the runfiles
@@ -523,7 +653,7 @@ def rust_lowered(
             env.pop(name, None)
         env["RUNFILES_DIR"] = str(files)
     ran = subprocess.run(
-        [program, flag + b"=" + bytes(written), *argv],
+        [program, *([flag + b"=" + bytes(written)] if flag is not None else []), *argv],
         capture_output=True,
         check=False,
         env=env,

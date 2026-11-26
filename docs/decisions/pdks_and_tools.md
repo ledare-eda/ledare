@@ -2054,9 +2054,10 @@ the drawing of a cell's message, `Geometry`'s first fields, and reads it back,
 by hand, as protobuf writes and reads proto3: the records after it are
 cell.py's, protobuf's while Python draws, and the drawing program's, buffa's
 (`cell_records`), as protobuf writes them deterministically; the program writes
-a child's cells back as read, never decoded and written again. *Rejected:* prost
-for all of Ledare's Rust (prost-build, 0.13.1 in rules_rust_prost and on its
-master, fails on edition 2023 with "unknown syntax: editions", and
+a child's cells back as read, never decoded and written again, but for one whose
+shapes' sources the library merges (layout_library.md, step 2). *Rejected:*
+prost for all of Ledare's Rust (prost-build, 0.13.1 in rules_rust_prost and on
+its master, fails on edition 2023 with "unknown syntax: editions", and
 prost-reflect, 0.16.5, panics while it builds that error); the schemas moved to
 proto3, for prost (every block's parameters would change, with what editions say
 of presence); Google's Rust protobuf (it documents no reflection); buffa's

@@ -652,12 +652,15 @@ pub(crate) fn scopes_moved(
 /// of its dummies, the ends whose outcomes it holds, its statements of
 /// matched enclosures, and the blocks that its subcells place, placed
 /// again, in turn.
-struct Flattening {
+struct Flattening<'t> {
     names: flatten::Names<Vec<u8>>,
     dummies: flatten::Dummies<Vec<u8>>,
     ends: HashSet<End>,
     enclosures: HashSet<(Vec<String>, String)>,
     placed: Vec<Placement>,
+    /// The cell that each of `placed` places: its subcell's tree and its
+    /// place there.
+    cells: Vec<(&'t Tree, usize)>,
 }
 
 impl<'t> Finishing<'_, 't> {
@@ -1293,6 +1296,7 @@ impl<'t> Finishing<'_, 't> {
                 .map(enclosure_of)
                 .collect(),
             placed: Vec::new(),
+            cells: Vec::new(),
         };
         let mut moved = 0;
         let mut ended = Ok(());
@@ -1308,14 +1312,19 @@ impl<'t> Finishing<'_, 't> {
         // `Cell.place` appended them.
         let taken_out: HashSet<usize> = order[..moved].iter().copied().collect();
         let old = std::mem::take(&mut self.drawing.cell.placements);
-        let mut placements: Vec<Placement> = old
-            .iter()
-            .enumerate()
-            .filter(|(k, _)| !taken_out.contains(k))
-            .map(|(_, p)| p.clone())
-            .collect();
+        let old_cells = std::mem::take(&mut self.cells);
+        let mut placements: Vec<Placement> = Vec::with_capacity(old.len());
+        let mut cells = Vec::with_capacity(old.len());
+        for (k, p) in old.iter().enumerate() {
+            if !taken_out.contains(&k) {
+                placements.push(p.clone());
+                cells.extend(old_cells.get(k).copied());
+            }
+        }
         placements.extend(flattening.placed);
+        cells.extend(flattening.cells);
         self.drawing.cell.placements = placements;
+        self.cells = cells;
         let placed_again = instances_moved(self.drawing.rows.instances.entries(), &old, &taken_out);
         for (name, object) in placed_again {
             self.drawing.rows.instances.insert(name, object);
@@ -1349,7 +1358,7 @@ impl<'t> Finishing<'_, 't> {
     /// the blocks that it places placed again; its dummies joined to the
     /// cell's (`_join_dummies`); and its records added (`_Records.add`),
     /// each list made whole before it is added.
-    fn flatten_one(&mut self, k: usize, f: &mut Flattening) -> Result<(), Stop> {
+    fn flatten_one(&mut self, k: usize, f: &mut Flattening<'t>) -> Result<(), Stop> {
         let tree: &'t Tree = self.placed[k].tree;
         let t = self.placed[k].transform;
         let path = self.placed[k].name.clone();
@@ -1395,6 +1404,7 @@ impl<'t> Finishing<'_, 't> {
                     child.name
                 ))));
             }
+            f.cells.push((tree, child.cell));
             f.placed.push(Placement {
                 name: child.name.clone(),
                 cell: tree.name(child.cell).to_string(),
