@@ -650,7 +650,9 @@ solves them, only once the error's message or its `room` is asked for; where
 finding it fails, the message says so after the conflict:
 `The room between the rows that they need couldn't be found:`, then the
 failure's class and words, `LayoutError: ...` for a refusal of the request that
-the room's builds or its solve meet, which more room wouldn't cure.
+the room's builds or its solve meet, which more room wouldn't cure; but a work
+limit that finding it meets takes the conflict's place, its words located as the
+same limit's are where the room is found at once.
 
 ## Optional schematic assistance
 

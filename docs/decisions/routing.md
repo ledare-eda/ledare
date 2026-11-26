@@ -4045,7 +4045,9 @@ pass makes them before its solve, on frames side by side with those orders on
 the rows as placed, and solves them; a failure in finding it, a fault or a
 refusal of the request, is said after the conflict, which it doesn't hide ("A
 room's search and its builds go on only past a conflict of the constraints,
-..."). Where no gaps would do, the error gives some of the constraints that
+..."), and a work limit met finding it takes the conflict's place, the message's
+words the limit's, located as the same limit raised where the room is found at
+once is. Where no gaps would do, the error gives some of the constraints that
 can't hold whatever the gaps, the same freed; on rows whose gaps may widen, it
 leads with those, as the conflict where the rows stand, at the rules' least, is
 moot. The gaps that the layout lets widen, between native rows, between frames
