@@ -104,6 +104,11 @@ rust_library(
     ],
 )
 
+# The crate's measuring on plain data, against both PDKs' figures, which it
+# reads of their descriptors as the build compiles them, as pdk.py's `load`
+# gives them, and gf180mcuD's filled from Ledare's estimates as the check's
+# program reads them (`--answers`), of DC states' voltages and activities'
+# periods as the readings record them.
 rust_test(
     name = "voltages_rust_test",
     size = "small",
@@ -111,6 +116,21 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":voltages_rust",
+    data = [
+        "//ledare/pdk:gf180mcuD_descriptor_binpb",
+        "//ledare/pdk:gf180mcuD_voltages_answers",
+        "//ledare/pdk:sky130A_descriptor_binpb",
+    ],
+    env = {
+        "GF180MCUD_ANSWERS": "$(rlocationpath //ledare/pdk:gf180mcuD_voltages_answers)",
+        "GF180MCUD_DESCRIPTOR": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
+        "SKY130A_DESCRIPTOR": "$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
+    },
+    deps = [
+        "//ledare/pdk:descriptor_answers_rust_proto",
+        "//ledare/signoff:readings_rust_proto",
+        "@rules_rust//rust/runfiles",
+    ],
 )
 
 # The crate's binding for voltages.py, `ledare.signoff.voltages._voltages`.

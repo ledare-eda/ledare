@@ -1,15 +1,24 @@
-"""Tests voltages.py: a device's quantities, the figures that hold them on
-both PDKs, the use's highest supply against each class, each device's worst
-at the DC states and over the activities' periods, and the report of a
-target, with voltages made up for it or, for the inverter of Ledare's
-electromigration tests, simulated in process; and the action's program
-(voltages_report.rs), through programs.py."""
+"""Tests voltages.py, the check through its extension, of what Python that
+stays gives it: of the use's highest supply against each class, that every
+kind of device that the check holds has its classes held
+(circuit/devices.py's `KINDS`) and that the cap on a test's supplies
+(spec/conditions.py's `supply_cap`) is its figure; how an item names a
+placed block's device (items.py's `device`); the report of a target of a
+spec, of the inverter of Ledare's electromigration tests, with voltages made
+up for it or simulated in process, and of Ledare's estimates; the junctions
+that a block's modules state forward-biased; that the crate's constants are
+Python's; what the crate's binding takes as the Python did, of what passes
+through it; and the action's program (voltages_report.rs), through
+programs.py. A device's quantities, the figures that hold them on both
+PDKs, the use's highest supply against each class, `held`, each device's
+worst at the DC states and over the periods, the nodes that put a quantity
+where it is, its time past its figure, parts 1 to 3 at once, the report of a
+block without a spec or without a device, and what the Python did that the
+crate does itself, on plain data, are voltages_tests.rs's."""
 
 from __future__ import annotations
 
 import dataclasses
-import importlib
-import math
 import struct
 import unittest
 from collections.abc import Callable, Sequence
@@ -37,7 +46,6 @@ from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.shapes import ElectromigrationError
 from ledare.signoff.electromigration.simulation import (
     VoltageReadings,
-    Voltages,
     VoltageWaveforms,
     conditions_of,
     simulated_voltages,
@@ -56,7 +64,7 @@ from ledare.signoff.voltages import (
     voltages_program,
     voltages_report_pb2,
 )
-from ledare.sim.tolerances import STATIC_RELTOL, TRANSIENT_RELTOL
+from ledare.sim.tolerances import TRANSIENT_RELTOL
 from ledare.spec.conditions import SUPPLY_CLASS, Condition, supply_cap
 from ledare.spec.spec import Spec
 
@@ -109,161 +117,9 @@ def _limits(pdk: pdk_lib.Pdk) -> pdk_pb2.VoltageFigures:
     return pdk.descriptor.signoff.voltages.limits
 
 
-def _top(device: circuit_pb2.Device) -> voltages.Placed:
-    """`device` of the block's own module, on the nets that it names."""
-    return voltages.Placed(
-        device.name, (), device, dict(circuit_devices.terminals(device))
-    )
-
-
-# The supply at each condition of the made-up states and periods.
-SUPPLIES = {"tt": 1.8, "ff": 1.8}
-
-# The nets of a device that a block places, as `placed` would name them.
-_NETS = {"d": "X1/X3:x", "g": "in", "s": "vss", "b": "vss"}
-
-
-class QuantitiesTest(unittest.TestCase):
-    """A device's quantities at its terminals' voltages, each a magnitude."""
-
-    def test_an_nmos(self) -> None:
-        """Its gate below its source, its drain and source swapped, and its
-        body above its source, forward, and below its drain, reverse."""
-        found = voltages.quantities(NMOS, {"d": 0.2, "g": 0.1, "s": 1.0, "b": 0.5})
-        self.assertEqual(list(found), list(voltages.MOSFET))
-        for quantity, volts in {
-            "V_GS": 0.9,
-            "V_GD": 0.1,
-            "V_GB": 0.4,
-            "V_DS": 0.8,
-            "forward V_SB": 0.0,
-            "forward V_DB": 0.3,
-            "reverse V_SB": 0.5,
-            "reverse V_DB": 0.0,
-        }.items():
-            self.assertAlmostEqual(found[quantity], volts, msg=quantity)
-
-    def test_a_pmos_is_forward_biased_with_its_body_below(self) -> None:
-        found = voltages.quantities(PMOS, {"d": 0.0, "g": 0.0, "s": 1.8, "b": 1.7})
-        self.assertAlmostEqual(found["forward V_SB"], 0.1)
-        self.assertAlmostEqual(found["reverse V_DB"], 1.7)
-        self.assertEqual(found["reverse V_SB"], 0.0)
-        self.assertEqual(found["forward V_DB"], 0.0)
-
-    def test_a_passive_across_its_terminals(self) -> None:
-        for device in (RESISTOR, CAPACITOR):
-            self.assertEqual(
-                voltages.quantities(device, {"a": 0.5, "b": 2.0, "body": 0.0}),
-                {"V_AB": 1.5},
-            )
-
-    def test_a_diode_across_its_anode_and_cathode(self) -> None:
-        """Its magnitude either way: reverse-biased, its anode below its
-        cathode, and forward."""
-        for a, c in ((0.0, 1.8), (0.7, 0.0)):
-            found = voltages.quantities(DIODE, {"a": a, "c": c})
-            self.assertEqual(list(found), list(voltages.DIODE))
-            self.assertAlmostEqual(found["V_AC"], abs(a - c))
-
-
-class FiguresTest(unittest.TestCase):
-    """Each quantity's figure, as each descriptor gives it."""
-
-    def test_sky130A_holds_its_models_ranges_but_the_gate_to_body(self) -> None:
-        nmos = voltages.figures(_limits(SKY130), NMOS)
-        self.assertEqual(list(nmos), list(voltages.MOSFET))
-        self.assertEqual(value_in(nmos["V_GS"].at_most, "V"), 1.95)
-        self.assertEqual(value_in(nmos["forward V_SB"].at_most, "V"), 0.3)
-        self.assertEqual(value_in(nmos["reverse V_DB"].at_most, "V"), 1.95)
-        self.assertEqual(nmos["V_GB"].unchecked.reason, "SkyWater's ranges give none")
-        self.assertEqual(
-            value_in(
-                voltages.figures(_limits(SKY130), PMOS)["forward V_DB"].at_most, "V"
-            ),
-            0.1,
-        )
-        self.assertEqual(
-            value_in(voltages.figures(_limits(SKY130), RESISTOR)["V_AB"].at_most, "V"),
-            5.0,
-        )
-
-    def test_gf180mcuD_holds_the_gate_to_every_node_and_no_junction(self) -> None:
-        nmos = voltages.figures(_limits(GF180), NMOS)
-        for quantity in ("V_GS", "V_GD", "V_GB", "V_DS"):
-            self.assertEqual(value_in(nmos[quantity].at_most, "V"), 3.63, quantity)
-        for quantity in ("forward V_SB", "reverse V_DB"):
-            self.assertIn("no figure", nmos[quantity].unchecked.reason)
-        self.assertTrue(
-            voltages.figures(_limits(GF180), RESISTOR)["V_AB"].HasField("unchecked")
-        )
-        self.assertEqual(
-            value_in(voltages.figures(_limits(GF180), CAPACITOR)["V_AB"].at_most, "V"),
-            6.6,
-        )
-
-    def test_a_diode_by_its_classs_figure(self) -> None:
-        """sky130A's diodes where their models are valid, 5.0 V; on
-        gf180mcuD, whose manual gives a junction no figure, unchecked."""
-        self.assertEqual(
-            value_in(voltages.figures(_limits(SKY130), DIODE)["V_AC"].at_most, "V"),
-            5.0,
-        )
-        self.assertIn(
-            "no figure",
-            voltages.figures(_limits(GF180), DIODE)["V_AC"].unchecked.reason,
-        )
-        (found,) = voltages.supply_findings(_limits(SKY130), [DIODE], 1.98)
-        self.assertEqual((found.item, found.over), ("ndiode: supply", False))
-
-    def test_a_class_without_figures(self) -> None:
-        with self.assertRaisesRegex(
-            voltages.VoltagesError,
-            "the descriptor gives no voltage figures of class native's nmos",
-        ):
-            voltages.figures(_limits(GF180), _mosfet(circuit_pb2.NMOS, "native"))
-
-
 class SupplyTest(unittest.TestCase):
     """Part 1: the use's highest supply against each class of the block's
-    devices."""
-
-    def test_sources_follow_the_limiting_figures_and_passive_class(self) -> None:
-        limits = pdk_pb2.VoltageFigures()
-        limits.CopyFrom(_limits(GF180))
-        nmos = limits.mosfets[0].nmos
-        nmos.gate_body.source = "A separate gate-body rule"
-        nmos.drain_source.at_most.CopyFrom(Quantity(value=4.0, unit="V"))
-        nmos.drain_source.source = "A looser drain rule"
-        core, capacitor = voltages.supply_findings(
-            limits, [NMOS, CAPACITOR], 3.3, "Default MOS rules"
-        )
-        self.assertEqual(
-            list(core.sources), ["Default MOS rules", "A separate gate-body rule"]
-        )
-        self.assertEqual(
-            list(capacitor.sources),
-            ["GF180MCU electrical specifications, 6.2(c), for the MIM capacitor"],
-        )
-        found = voltages.terminal_findings(
-            limits,
-            [_top(NMOS), _top(CAPACITOR)],
-            {
-                At("biased", "tt"): {
-                    "M1": {"d": 1.0, "g": 1.0, "s": 0.0, "b": 0.0},
-                    "C1": {"a": 1.0, "b": 0.0},
-                }
-            },
-            {"tt": 3.3},
-            "Default MOS rules",
-        )
-        by_quantity = {f.item: f for f in found}
-        self.assertEqual(list(by_quantity["M1: V_GS"].sources), ["Default MOS rules"])
-        self.assertEqual(
-            list(by_quantity["M1: V_GB"].sources), ["A separate gate-body rule"]
-        )
-        self.assertEqual(list(by_quantity["M1: V_DS"].sources), ["A looser drain rule"])
-        self.assertEqual(list(by_quantity["M1: forward V_DB"].sources), [])
-        self.assertEqual(list(by_quantity["C1: V_AB"].sources), list(capacitor.sources))
+    devices, of what Python that stays holds."""
 
     def test_every_kind_that_the_check_holds_has_its_classes_held(self) -> None:
         """Each kind of device that the check holds (`DEVICES`) names a field
@@ -283,56 +139,6 @@ class SupplyTest(unittest.TestCase):
             [f.device_class for f in found], ["core", "poly_high", "mim", "ndiode"]
         )
 
-    def test_sky130A_at_1_1_and_at_1_083_of_its_supply(self) -> None:
-        """1.98 V is beyond the 1.95 V of the core devices' models, by the
-        figures that the supply bounds, not their forward bias; 1.083 of
-        1.8 V is within, as are the passives' 5 V."""
-        devices = [NMOS, PMOS, RESISTOR, CAPACITOR]
-        over, within = (
-            voltages.supply_findings(_limits(SKY130), devices, scale * 1.8)
-            for scale in (1.1, 1.083)
-        )
-        self.assertEqual(
-            [f.item for f in over], ["core: supply", "poly_high: supply", "mim: supply"]
-        )
-        core = over[0]
-        self.assertTrue(core.over)
-        self.assertAlmostEqual(core.ratio, 1.98 / 1.95)
-        self.assertEqual(core.limit_v, 1.95)
-        self.assertEqual(
-            list(core.bound),
-            ["V_GS", "V_GD", "V_DS", "reverse V_SB", "reverse V_DB"],
-        )
-        self.assertEqual([f.over for f in over[1:]], [False, False])
-        self.assertEqual([f.over for f in within], [False, False, False])
-        self.assertAlmostEqual(within[0].ratio, 1.9494 / 1.95)
-
-    def test_gf180mcuD_meets_its_figures_at_1_1_of_its_supply(self) -> None:
-        """1.1 of 3.3 V is 3.63 V, the gate's figure exactly, which it meets
-        within an operating point's tolerance; the resistor has none."""
-        found = voltages.supply_findings(
-            _limits(GF180), [NMOS, RESISTOR, CAPACITOR], 1.1 * 3.3
-        )
-        core, resistor, mim = found
-        self.assertFalse(core.over)
-        self.assertAlmostEqual(core.ratio, 1)
-        # Held as a node at 3.63 V against ground, within 5.63 uV
-        # (signoff/holding_test.py).
-        nudged = voltages.supply_findings(_limits(GF180), [NMOS], 3.63 + 4e-6)
-        self.assertFalse(nudged[0].over)
-        self.assertTrue(
-            voltages.supply_findings(_limits(GF180), [NMOS], 3.63 + 1e-5)[0].over
-        )
-        self.assertEqual(list(core.bound), ["V_GS", "V_GD", "V_GB", "V_DS"])
-        self.assertIn("1 kOhm/sq poly resistor", resistor.unchecked)
-        self.assertEqual((resistor.limit_v, resistor.over), (0, False))
-        self.assertFalse(mim.over)
-        self.assertEqual(
-            [f.item for f in voltages.supply_findings(_limits(GF180), [PMOS], 4.0)],
-            ["core: supply"],
-        )
-        self.assertTrue(voltages.supply_findings(_limits(GF180), [PMOS], 4.0)[0].over)
-
     def test_the_cap_on_a_tests_supplies_is_this_figure(self) -> None:
         """On each PDK, the cap on the supplies that a test states
         (`conditions.supply_cap`) is the figure to which this part holds a
@@ -347,553 +153,18 @@ class SupplyTest(unittest.TestCase):
                 self.assertEqual(found.limit_v, cap.highest)
                 self.assertFalse(found.over)
 
-    def test_a_figure_of_0(self) -> None:
-        """sky130A's 5 V devices' models allow no forward bias: any beyond
-        its tolerance is infinitely over (signoff/holding_test.py); a
-        figure that
-        the descriptor leaves out is an error."""
-        found = voltages.held
-        zero = pdk_pb2.VoltageFigure(at_most=Quantity(value=0, unit="V"))
-        finding = voltages_report_pb2.VoltageFinding(volts=0.01)
-        found(finding, zero, "x", 0.01 - 2e-6)
-        self.assertEqual((finding.over, finding.ratio), (True, math.inf))
-        with self.assertRaisesRegex(voltages.VoltagesError, "no figure of x, nor why"):
-            found(finding, pdk_pb2.VoltageFigure(), "x", 0.0)
-
-    def test_a_difference_is_held_within_both_nodes_tolerance(self) -> None:
-        """A quantity is the difference of two nodes' voltages, each
-        converged to the Op's reltol of itself and its vntol: a gate at
-        1.45 V over a drain at -0.5 V, 1.95 V apart, is held within 1e-6 of
-        1.95 V and 2 uV, 3.95 uV, so that 3 uV over sky130A's 1.95 V meets
-        it and 5 uV doesn't."""
-        volts = {"d": -0.5, "g": 1.45, "s": 0.0, "b": 0.0}
-        within = voltages.tolerances(
-            NMOS, {t: np.array([v]) for t, v in volts.items()}, STATIC_RELTOL
-        )
-        self.assertAlmostEqual(float(within["V_GD"][0]), 3.95e-6)
-        for over, expected in ((3e-6, False), (5e-6, True)):
-            states: dict[At, Voltages] = {
-                At("s", "tt"): {"M1": {**volts, "g": 1.45 + over}}
-            }
-            gd = next(
-                f
-                for f in voltages.terminal_findings(
-                    _limits(SKY130), [_top(NMOS)], states, SUPPLIES
-                )
-                if f.quantity == "V_GD"
-            )
-            with self.subTest(over=over):
-                self.assertEqual(gd.over, expected)
-
 
 class TerminalsTest(unittest.TestCase):
-    """Part 2: each device's worst of each quantity at the DC states."""
-
-    def test_the_worst_and_where(self) -> None:
-        """The worst of each quantity, the earliest where two are as bad,
-        each held to its figure; an unchecked one with its reason."""
-        states: dict[At, Voltages] = {
-            At("low", "tt"): {"M1": {"d": 1.0, "g": 1.0, "s": 0.0, "b": 0.0}},
-            At("high", "tt"): {"M1": {"d": 1.0, "g": 2.0, "s": 0.0, "b": 0.0}},
-            At("high", "ff"): {"M1": {"d": 0.0, "g": 2.0, "s": 0.0, "b": 0.0}},
-        }
-        found = {
-            f.quantity: f
-            for f in voltages.terminal_findings(
-                _limits(SKY130), [_top(NMOS)], states, SUPPLIES
-            )
-        }
-        self.assertEqual(list(found), list(voltages.MOSFET))
-        gs = found["V_GS"]
-        self.assertEqual(
-            (gs.item, gs.volts, gs.state, gs.condition, gs.over),
-            ("M1: V_GS", 2.0, "high", "tt", True),
-        )
-        self.assertAlmostEqual(gs.ratio, 2 / 1.95)
-        # The gate, 0.2 V above the supply in both states where V_GS is
-        # worst, puts it there; the drain to the source is within the
-        # supplies, which no node leaves.
-        (cause,) = gs.causes
-        self.assertEqual((cause.node, cause.volts), ("g", 2.0))
-        self.assertAlmostEqual(cause.beyond_v, 0.2)
-        ds = found["V_DS"]
-        self.assertEqual((ds.state, ds.condition, ds.over), ("low", "tt", False))
-        self.assertEqual(list(ds.causes), [])
-        self.assertEqual(found["V_GB"].unchecked, "SkyWater's ranges give none")
-        self.assertEqual((found["V_GB"].ratio, found["V_GB"].over), (0, False))
-        self.assertEqual(
-            (found["V_GB"].kind, found["V_GB"].device_class), ("nmos", "core")
-        )
+    """Part 2's items, of what Python that stays holds."""
 
     def test_a_placed_blocks_device_is_named_by_its_instances(self) -> None:
         """As the matching test names a placed block's group: the path of its
-        instances, "/" between them, and ":", never the flat netlist's
-        name, which keys its voltages."""
+        instances, "/" between them, and ":" (items.py's `device`, which a
+        finding of a placed block's device is named by in
+        voltages_tests.rs)."""
         self.assertEqual(items.device((), "M3"), "M3")
         self.assertEqual(items.device(("X1",), "M3"), "X1:M3")
         self.assertEqual(items.device(("X1", "X3"), "M3"), "X1/X3:M3")
-        states: dict[At, Voltages] = {
-            At("s", "tt"): {"XX1.XX3.M1": {"d": 0.0, "g": 1.0, "s": 0.0, "b": 0.0}}
-        }
-        found = voltages.terminal_findings(
-            _limits(SKY130),
-            [voltages.Placed("XX1.XX3.M1", ("X1", "X3"), NMOS, _NETS)],
-            states,
-            SUPPLIES,
-        )
-        self.assertEqual(found[0].item, "X1/X3:M1: V_GS")
-        self.assertEqual(found[0].device, "X1/X3:M1")
-
-    def test_a_device_missing_from_a_state(self) -> None:
-        with self.assertRaisesRegex(
-            voltages.VoltagesError, "low at tt gives no voltages of M1's terminals"
-        ):
-            voltages.terminal_findings(
-                _limits(SKY130), [_top(NMOS)], {At("low", "tt"): {}}, SUPPLIES
-            )
-
-
-def _hierarchy() -> Block:
-    """A block that places X1, a stage that places X3, a pair: X3's M1
-    drives its M2's gate through x, which no port of X3 carries out, and M2
-    drives X1's own M4 through X1's m, X3's y."""
-    core = GF180.device_class("core")
-    size = {"w": core.min_width_nm, "l": core.min_length_nm}
-    pair = Netlist()
-    pair.add("M1", core.nmos(**size), d="x", g="a", s="vss", b="vss")
-    pair.add("M2", core.nmos(**size), d="y", g="x", s="vss", b="vss")
-    stage = Netlist()
-    stage.add(
-        "X3",
-        pair.build("pair", [inp("a"), out("y"), ground("vss")]),
-        a="a",
-        y="m",
-        vss="vss",
-    )
-    stage.add("M4", core.nmos(**size), d="y", g="m", s="vss", b="vss")
-    block = Netlist()
-    block.add(
-        "X1",
-        stage.build("stage", [inp("a"), out("y"), ground("vss")]),
-        a="in",
-        y="out",
-        vss="vss",
-    )
-    return block.build("block", [inp("in"), out("out"), ground("vss")])
-
-
-class NodesTest(unittest.TestCase):
-    """The node that puts a quantity where it is, named in the block's
-    terms."""
-
-    def test_a_node_by_the_outermost_module_that_has_it(self) -> None:
-        """A net of the block's own module by its name, a port's among them;
-        one inside a placed block that no port carries out by the path of
-        its instances; one that a port carries out by the name that the
-        module placing the block gives it. Each device keyed by its name in
-        the flat netlist, as `operating_point.flat_devices` gives it."""
-        found = {
-            (p.flat, p.instances, p.device.name): dict(p.nets)
-            for p in voltages.placed(_hierarchy())
-        }
-        self.assertEqual(
-            found,
-            {
-                ("XX1.M4", ("X1",), "M4"): {
-                    "d": "out",
-                    "g": "X1:m",
-                    "s": "vss",
-                    "b": "vss",
-                },
-                ("XX1.XX3.M1", ("X1", "X3"), "M1"): {
-                    "d": "X1/X3:x",
-                    "g": "in",
-                    "s": "vss",
-                    "b": "vss",
-                },
-                ("XX1.XX3.M2", ("X1", "X3"), "M2"): {
-                    "d": "X1:m",
-                    "g": "X1/X3:x",
-                    "s": "vss",
-                    "b": "vss",
-                },
-            },
-        )
-
-    def test_the_terminals_beyond_the_supplies(self) -> None:
-        """Of the quantity's two terminals, each beyond 0 V and the supply,
-        1.5 V, by more than its tolerance, and, where both are, as far as
-        the other within both's tolerances: the further alone where it is
-        beyond them, both where they are as far, none where neither is
-        beyond the supplies; a transient's 1 mV over the supply is within
-        its tolerance, an Op's isn't. At each time apart."""
-        for volts, quantity, expected in (
-            ({"g": 1.75, "s": 0.0}, "V_GS", {"g"}),
-            ({"g": 1.5, "s": -0.25}, "V_GS", {"s"}),
-            ({"g": 1.75, "s": -0.5}, "V_GS", {"s"}),
-            ({"g": 2.0, "s": -0.25}, "V_GS", {"g"}),
-            ({"g": 1.75, "s": -0.25}, "V_GS", {"g", "s"}),
-            ({"g": 1.75, "s": -0.2505}, "V_GS", {"g", "s"}),
-            ({"b": 1.75, "s": -0.25}, "forward V_SB", {"b", "s"}),
-            ({"d": 1.75, "b": 0.0}, "reverse V_DB", {"d"}),
-            ({"g": 1.5, "s": 0.0}, "V_GS", set()),
-            ({"g": 1.5 + 1e-3, "s": 0.0}, "V_GS", set()),
-        ):
-            with self.subTest(volts=volts, quantity=quantity):
-                self.assertEqual(_putting(quantity, volts, TRANSIENT_RELTOL), expected)
-        self.assertEqual(
-            _putting("V_GS", {"g": 1.5 + 1e-3, "s": 0.0}, STATIC_RELTOL), {"g"}
-        )
-        first, second = voltages.causing_terminals(
-            "V_GS",
-            {"g": np.array([1.75, 1.5, 1.0]), "s": np.array([0.0, -0.25, 0.0])},
-            1.5,
-            TRANSIENT_RELTOL,
-        )
-        self.assertEqual((list(first), list(second)), ([1, 0, 0], [0, 1, 0]))
-
-    def test_a_placed_blocks_node(self) -> None:
-        """A finding names its node as `placed` names the device's nets: a
-        drain above the supply, on X1/X3's x, with how far above and its
-        voltage, below a gate at 0 V; none for the gate to the source, both
-        at 0 V."""
-        states: dict[At, Voltages] = {
-            At("s", "tt"): {"XX1.XX3.M1": {"d": 2.0, "g": 0.0, "s": 0.0, "b": 0.0}}
-        }
-        (gs, gd, *_) = voltages.terminal_findings(
-            _limits(GF180),
-            [voltages.Placed("XX1.XX3.M1", ("X1", "X3"), NMOS, _NETS)],
-            states,
-            SUPPLIES,
-        )
-        self.assertEqual(list(gs.causes), [])
-        (cause,) = gd.causes
-        self.assertEqual(
-            (gd.item, cause.node, cause.volts), ("X1/X3:M1: V_GD", "X1/X3:x", 2.0)
-        )
-        self.assertAlmostEqual(cause.beyond_v, 0.2)
-
-    def test_mirror_images_keep_both_nodes(self) -> None:
-        """Where two activities put a quantity as far, within its tolerance,
-        each by another node, the finding keeps both, each with the most
-        that it stood beyond its rail where the quantity is that bad, and
-        chooses neither: the gate to the drain at 2.1 V, the drain 0.3 V
-        above the supply in one activity, the gate 0.3 V below ground and a
-        picovolt more in its mirror image, the worst; a third activity, the
-        gate further below ground but the quantity far from its worst,
-        moves nothing."""
-        times = np.array([0.0, 1e-9])
-        zeros = np.zeros(2)
-
-        def period(gate: Sequence[float], drain: Sequence[float]) -> VoltageWaveforms:
-            return VoltageWaveforms(
-                times,
-                {
-                    "M1": {
-                        "d": np.array(drain),
-                        "g": np.array(gate),
-                        "s": zeros,
-                        "b": zeros,
-                    }
-                },
-            )
-
-        periods = {
-            At("positive", "tt"): period([0.0, 0.0], [1.8, 2.1]),
-            At("negative", "tt"): period([0.0, -0.3 - 1e-12], [1.8, 1.8]),
-            At("idle", "tt"): period([0.0, -0.5], [0.0, 0.5]),
-        }
-        gd = next(
-            f
-            for f in voltages.transient_findings(
-                _limits(SKY130), [_top(NMOS)], periods, SUPPLIES
-            )
-            if f.quantity == "V_GD"
-        )
-        self.assertEqual(gd.state, "negative")
-        self.assertEqual([c.node for c in gd.causes], ["d", "g"])
-        drain, gate = gd.causes
-        self.assertAlmostEqual(drain.beyond_v, 0.3)
-        self.assertAlmostEqual(gate.beyond_v, 0.3)
-        self.assertAlmostEqual(drain.volts, 2.1)
-        self.assertAlmostEqual(gate.volts, -0.3)
-
-
-def _putting(quantity: str, volts: dict[str, float], reltol: float) -> set[str]:
-    """The terminals that put `quantity` where it is, at one time whose
-    terminals' voltages are `volts`, in the quantity's order, first then
-    second, at a supply of 1.5 V."""
-    pair = list(volts)
-    masks = voltages.causing_terminals(
-        quantity, {t: np.array([v]) for t, v in volts.items()}, 1.5, reltol
-    )
-    return {terminal for terminal, mask in zip(pair, masks, strict=True) if mask[0]}
-
-
-class TransientsTest(unittest.TestCase):
-    """Part 3: each device's worst of each quantity over the activities'
-    periods, at every time, held to the figure that holds it at DC."""
-
-    # A period of 4 ns, at 0.5 ns steps from 2 ns.
-    TIMES = np.arange(2e-9, 6.01e-9, 0.5e-9)
-
-    def _period(
-        self, gate: Sequence[float], drain: Sequence[float]
-    ) -> VoltageWaveforms:
-        zeros = np.zeros(len(self.TIMES))
-        return VoltageWaveforms(
-            self.TIMES,
-            {"M1": {"d": np.array(drain), "g": np.array(gate), "s": zeros, "b": zeros}},
-        )
-
-    def test_the_worst_time_and_where(self) -> None:
-        """The worst of each quantity over every time of every activity at
-        every condition, the earliest where several are as bad, and how far
-        into its period."""
-        rising = [0.0, 0.0, 1.0, 1.9, 2.1, 1.95, 1.95, 1.0, 0.0]
-        periods = {
-            At("rising", "tt"): self._period(rising, [1.8] * 9),
-            At("rising", "ff"): self._period(rising, [1.8] * 9),
-            At("falling", "tt"): self._period([0.5] * 9, [1.0] * 8 + [2.0]),
-        }
-        found = {
-            f.quantity: f
-            for f in voltages.transient_findings(
-                _limits(SKY130), [_top(NMOS)], periods, SUPPLIES
-            )
-        }
-        self.assertEqual(list(found), list(voltages.MOSFET))
-        gs = found["V_GS"]
-        self.assertEqual(
-            (gs.item, gs.volts, gs.state, gs.condition, gs.over),
-            ("M1: V_GS", 2.1, "rising", "tt", True),
-        )
-        self.assertAlmostEqual(gs.time_s, 1e-9)
-        self.assertAlmostEqual(gs.ratio, 2.1 / 1.95)
-        self.assertEqual([(c.node, c.volts) for c in gs.causes], [("g", 2.1)])
-        ds = found["V_DS"]
-        self.assertEqual((ds.volts, ds.state, ds.over), (2.0, "falling", True))
-        self.assertAlmostEqual(ds.time_s, 4e-9)
-        self.assertEqual([(c.node, c.volts) for c in ds.causes], [("d", 2.0)])
-        self.assertEqual(found["V_GB"].unchecked, "SkyWater's ranges give none")
-        # The longest time past its figure in a period, which needn't be
-        # where it is worst: the gate is past 1.95 V for as long at ff as at
-        # tt, the earlier kept.
-        self.assertEqual((gs.past.state, gs.past.condition), ("rising", "tt"))
-        self.assertGreater(gs.past.seconds, 0.5e-9)
-        self.assertAlmostEqual(gs.past.fraction, gs.past.seconds / 4e-9)
-        self.assertEqual((ds.past.state, ds.past.condition), ("falling", "tt"))
-        self.assertFalse(found["V_GD"].HasField("past"))
-
-    def test_a_time_is_held_within_the_transients_tolerance(self) -> None:
-        """A transient converges each node to its own reltol, 1e-3, not the
-        Op's: a gate 1.9 mV over sky130A's 1.95 V, against a source at 0,
-        meets it, within 1e-3 of 1.95 V and 2 uV, 1.952 mV; 2.1 mV over
-        doesn't."""
-        for over, expected in ((1.9e-3, False), (2.1e-3, True)):
-            gate = [0.0] * 4 + [1.95 + over] + [0.0] * 4
-            (gs, *_) = voltages.transient_findings(
-                _limits(SKY130),
-                [_top(NMOS)],
-                {At("rising", "tt"): self._period(gate, [0.0] * 9)},
-                SUPPLIES,
-            )
-            with self.subTest(over=over):
-                self.assertEqual(gs.over, expected)
-
-    def test_over_at_any_time_not_only_the_worsts(self) -> None:
-        """A quantity is over its figure where it is beyond it by more than
-        its tolerance at any time: a drain 1.9535 V over a source at 1 V
-        meets sky130A's 1.95 V within its 3.96 mV, and 1.9525 V over a source
-        at 0, lower, is beyond its 1.95 mV; the worst reported is the
-        first."""
-        times = np.array([0.0, 1e-9])
-        period = VoltageWaveforms(
-            times,
-            {
-                "M1": {
-                    "d": np.array([2.9535, 1.9525]),
-                    "g": np.zeros(2),
-                    "s": np.array([1.0, 0.0]),
-                    "b": np.zeros(2),
-                }
-            },
-        )
-        ds = next(
-            f
-            for f in voltages.transient_findings(
-                _limits(SKY130), [_top(NMOS)], {At("rising", "tt"): period}, SUPPLIES
-            )
-            if f.quantity == "V_DS"
-        )
-        self.assertAlmostEqual(ds.volts, 1.9535)
-        self.assertTrue(ds.HasField("time_s"))
-        self.assertEqual(ds.time_s, 0.0)
-        self.assertTrue(ds.over)
-
-    def test_a_device_missing_from_a_period(self) -> None:
-        with self.assertRaisesRegex(
-            voltages.VoltagesError, "rising at tt gives no voltages of M1's terminals"
-        ):
-            voltages.transient_findings(
-                _limits(SKY130),
-                [_top(NMOS)],
-                {At("rising", "tt"): VoltageWaveforms(self.TIMES, {})},
-                SUPPLIES,
-            )
-
-
-class MeasureDevicesTest(unittest.TestCase):
-    """Parts 1 to 3 at once, as the check's action measures a block's
-    devices and the conformance test its fixture's (`measure_devices`)."""
-
-    def test_the_three_parts(self) -> None:
-        """The use's highest supply against the PDK's own figures alone, and
-        the terminals at the DC states and over the periods against the
-        figures given, here the PDK's with its gate to body filled; none of
-        either where the readings give none."""
-        own = _limits(SKY130)
-        filled = pdk_pb2.VoltageFigures()
-        filled.CopyFrom(own)
-        (core,) = [m for m in filled.mosfets if m.device_class == "core"]
-        core.nmos.gate_body.CopyFrom(
-            pdk_pb2.VoltageFigure(at_most=Quantity(value=1.95, unit="V"))
-        )
-        states: dict[At, Voltages] = {
-            At("high", "tt"): {"M1": {"d": 1.0, "g": 2.0, "s": 0.0, "b": 0.0}}
-        }
-        times = np.array([0.0, 1e-9])
-        periods = {
-            At("rising", "tt"): VoltageWaveforms(
-                times,
-                {
-                    "M1": {
-                        "d": np.array([0.0, 1.8]),
-                        "g": np.array([2.1, 0.0]),
-                        "s": np.zeros(2),
-                        "b": np.zeros(2),
-                    }
-                },
-            )
-        }
-        devices = [_top(NMOS)]
-        found = voltages.measure_devices(
-            own,
-            filled,
-            devices,
-            lambda: VoltageReadings(states, periods),
-            1.98,
-            SUPPLIES,
-            "a source",
-        )
-        self.assertEqual(
-            found.supplies, voltages.supply_findings(own, [NMOS], 1.98, "a source")
-        )
-        self.assertEqual(
-            found.terminals,
-            voltages.terminal_findings(filled, devices, states, SUPPLIES, "a source"),
-        )
-        self.assertEqual(
-            found.transients,
-            voltages.transient_findings(filled, devices, periods, SUPPLIES, "a source"),
-        )
-        (gate_body,) = [f for f in found.terminals if f.quantity == "V_GB"]
-        self.assertEqual((gate_body.unchecked, gate_body.limit_v), ("", 1.95))
-        self.assertTrue(found.transients)
-        none = voltages.measure_devices(
-            own, filled, devices, lambda: VoltageReadings({}, {}), 1.98, SUPPLIES
-        )
-        self.assertEqual((none.terminals, none.transients), ([], []))
-        self.assertEqual(none.supplies, voltages.supply_findings(own, [NMOS], 1.98))
-
-    def test_the_supply_is_held_before_anything_is_read(self) -> None:
-        """A class without figures fails part 1, which needs no reading,
-        before the readings are asked for."""
-
-        def unread() -> VoltageReadings:
-            raise AssertionError("read")
-
-        with self.assertRaisesRegex(
-            voltages.VoltagesError, "no voltage figures of class native"
-        ):
-            voltages.measure_devices(
-                _limits(GF180),
-                _limits(GF180),
-                [_top(_mosfet(circuit_pb2.NMOS, "native"))],
-                unread,
-                1.98,
-                SUPPLIES,
-            )
-
-
-class TimePastTest(unittest.TestCase):
-    """How long a quantity stays past its figure in a period: where its
-    excess, its value less its tolerance and its figure, is above 0, linear
-    between the transient's times, each excursion summed."""
-
-    def test_linear_between_the_times(self) -> None:
-        """An excess that rises from -1 to 1 and falls to -1 again over 2 ns
-        is above 0 from 0.5 ns to 1.5 ns; one at 0 at a time counts it as
-        past only where it is above."""
-        times = np.array([0.0, 1e-9, 2e-9])
-        self.assertAlmostEqual(
-            voltages.time_past(times, np.array([-1.0, 1.0, -1.0])), 1e-9
-        )
-        self.assertAlmostEqual(
-            voltages.time_past(times, np.array([-1.0, 3.0, -1.0])), 1.5e-9
-        )
-        self.assertAlmostEqual(
-            voltages.time_past(times, np.array([1.0, 1.0, 0.0])), 2e-9
-        )
-        self.assertEqual(voltages.time_past(times, np.array([0.0, -1.0, 0.0])), 0.0)
-
-    def test_each_excursion_summed(self) -> None:
-        times = np.arange(0.0, 5e-9, 1e-9)
-        self.assertAlmostEqual(
-            voltages.time_past(times, np.array([1.0, -1.0, -1.0, 1.0, 1.0])),
-            0.5e-9 + 1.5e-9,
-        )
-
-    def test_a_value_at_its_figure_within_its_tolerance_isnt_past_it(self) -> None:
-        """A gate on gf180mcuD's rail at 1.1 of the supply, 3.63 V, the
-        figure itself, stays within it for as long as the rail lasts, and is
-        past it only where a kick puts it beyond its tolerance: the time past
-        holds a time to the figure as `over` does."""
-        times = np.arange(2e-9, 6.01e-9, 0.5e-9)
-        gate = np.array([0.0, 3.63, 3.63, 3.8, 3.63, 3.63, 3.63, 0.0, 0.0])
-        found = {
-            f.quantity: f
-            for f in voltages.transient_findings(
-                _limits(GF180),
-                [_top(NMOS)],
-                {
-                    At("cycling", "ss"): VoltageWaveforms(
-                        times,
-                        {
-                            "M1": {
-                                "d": np.zeros(9),
-                                "g": gate,
-                                "s": np.zeros(9),
-                                "b": np.zeros(9),
-                            }
-                        },
-                    )
-                },
-                {"ss": 3.63},
-            )
-        }
-        gs = found["V_GS"]
-        self.assertTrue(gs.over)
-        # Past 3.63 V by more than its tolerance only on either side of
-        # 3.8 V, linear between the times to 3.63 V, which is within it.
-        excess = 3.8 - (TRANSIENT_RELTOL * 3.8 + 2 * 1e-6) - 3.63
-        rising = excess / (excess + TRANSIENT_RELTOL * 3.63 + 2e-6)
-        self.assertAlmostEqual(gs.past.seconds, 2 * 0.5e-9 * rising, delta=1e-15)
-        self.assertAlmostEqual(gs.past.fraction, gs.past.seconds / 4e-9)
-        self.assertEqual((gs.past.state, gs.past.condition), ("cycling", "ss"))
-        # Within its figure, a quantity has no time past it.
-        self.assertFalse(found["V_DS"].over)
-        self.assertFalse(found["V_DS"].HasField("past"))
 
 
 def _midway(spec: Spec[Any, Any], conditions: Sequence[Condition]) -> VoltageReadings:
@@ -964,21 +235,6 @@ class MeasureTargetTest(unittest.TestCase):
         self.assertEqual(over, [])
         gb = next(f for f in report.terminals if f.item == "MN: V_GB")
         self.assertEqual(gb.unchecked, "SkyWater's ranges give none")
-
-    def test_unmeasured_report_keeps_estimate_quantity_and_class_metadata(self) -> None:
-        estimated = check_estimates.load(
-            GF180, voltages_estimates_listing.ESTIMATES, estimate_part_pb2.EstimatePart
-        )
-        filled = check_estimates.filled(GF180.descriptor.signoff, estimated)
-        package = inverter_spec(pdk=GF180).dut.package
-        report = voltages.measure_target(
-            package, GF180, _read(None, "//t", _midway), "//t", filled
-        )
-        self.assertTrue(report.unchecked)
-        self.assertTrue(report.estimated)
-        self.assertTrue(
-            all(e.field and e.figure and e.held == 0 for e in report.estimated)
-        )
 
     def test_an_estimate_holds_each_device_and_part_1_the_pdks_figures(
         self,
@@ -1186,10 +442,11 @@ class MeasureTargetTest(unittest.TestCase):
         self.assertEqual(within.beyond_v, 0.0)
 
     def test_a_block_without_a_device_reads_nothing(self) -> None:
-        """Nothing is at risk, whatever the spec declares, a block without
-        one too: the check reads nothing, and reports no reason that it has
-        nothing to read; a descriptor that gives no figures is its error
-        all the same."""
+        """Nothing is at risk, whatever the spec declares: the check reads
+        nothing of a block without a device of the inverter's spec, and
+        reports no reason that it has nothing to read. A block without a
+        spec too, and a descriptor that gives no figures, its error all the
+        same, are voltages_tests.rs's."""
 
         def nothing(
             spec: Spec[Any, Any], conditions: Sequence[Condition]
@@ -1199,21 +456,13 @@ class MeasureTargetTest(unittest.TestCase):
         bare = circuit_pb2.Package(
             top="t", modules=[circuit_pb2.Module(name="t", netlist={})]
         )
-        for spec in (None, inverter_spec()):
-            report = voltages.measure_target(
-                bare, GF180, _read(spec, "//t", nothing), "//t"
-            )
-            self.assertEqual(
-                (report.device_count, report.unchecked, report.error), (0, "", "")
-            )
-            self.assertEqual((list(report.supplies), list(report.terminals)), ([], []))
-        unset = pdk_pb2.Pdk()
-        unset.CopyFrom(GF180.descriptor)
-        unset.signoff.voltages.Clear()
         report = voltages.measure_target(
-            bare, pdk_lib.Pdk(unset), _read(None, "//t", nothing), "//t"
+            bare, GF180, _read(inverter_spec(), "//t", nothing), "//t"
         )
-        self.assertIn("signoff.voltages) is unanswered", report.error)
+        self.assertEqual(
+            (report.device_count, report.unchecked, report.error), (0, "", "")
+        )
+        self.assertEqual((list(report.supplies), list(report.terminals)), ([], []))
 
     def test_a_class_without_figures_fails_before_the_pool_is_read(self) -> None:
         """A descriptor that answers with voltage figures, but none of the
@@ -1426,13 +675,6 @@ class RustTest(unittest.TestCase):
         self.assertEqual(struct.pack("<d", read.volts), struct.pack("<d", -0.0))
 
 
-# Whether NumPy's sum, of two NaNs, keeps the one that the crate keeps here:
-# its code for AVX2 and AVX-512 (signoff/numpy_test.py).
-_AVX2 = bool(
-    importlib.import_module("numpy.core._multiarray_umath").__cpu_features__.get("AVX2")
-)
-
-
 def _poolless(device_count: int = 1) -> tuple[circuit_pb2.Package, PoolReadings]:
     """A block of NMOSes and its readings as a file holds them, of a DC
     state and an activity at one condition, with no reading yet."""
@@ -1459,32 +701,6 @@ def _poolless(device_count: int = 1) -> tuple[circuit_pb2.Package, PoolReadings]
     return package, message
 
 
-def _period(
-    message: PoolReadings, state: str, times: np.ndarray, gate: np.ndarray
-) -> None:
-    """A period of M0's, its gate at `gate`, its other terminals at 0 V."""
-    zero = np.zeros(len(times))
-    read = message.voltages.add(
-        state=state, condition=message.use.conditions[0].described
-    ).cycled
-    read.times.extend(times)
-    device = read.devices.add(name="M0")
-    for name, values in (("g", gate), ("d", zero), ("s", zero), ("b", zero)):
-        device.terminals.add(name=name).values.extend(values)
-
-
-def _doubling(levels: int, device: circuit_pb2.Device) -> circuit_pb2.Package:
-    """A package whose top module places two of the next, `levels` deep,
-    the last of which holds `device`: 2**levels of it in all."""
-    package = circuit_pb2.Package(top="level0")
-    for rank in range(levels):
-        module = package.modules.add(name=f"level{rank}")
-        for name in ("X1", "X2"):
-            module.netlist.instances.add(name=name, module=f"level{rank + 1}")
-    package.modules.add(name=f"level{levels}").netlist.devices.add().CopyFrom(device)
-    return package
-
-
 def _unworded(
     filled: check_estimates.Filled[pdk_pb2.DescriptorSignoff],
 ) -> check_estimates.Filled[pdk_pb2.DescriptorSignoff]:
@@ -1501,26 +717,15 @@ def _unworded(
     return check_estimates.Filled(filled.answers, tuple(fills))
 
 
-def _base_time_past(times: np.ndarray, excess: np.ndarray) -> float:
-    """voltages.py's `time_past` as its Python computed it, of NumPy's."""
-    first, second = excess[:-1], excess[1:]
-    steps = np.diff(times)
-    within = (first > 0) & (second > 0)
-    crossing = (first > 0) != (second > 0)
-    span = np.abs(first) + np.abs(second)
-    share = np.divide(
-        np.maximum(first, second), span, out=np.zeros_like(span), where=crossing
-    )
-    whole = np.where(within, steps, 0.0)
-    return float(np.sum(whole + np.where(crossing, steps * share, 0.0)))
-
-
 class TakenAsBaseTest(unittest.TestCase):
-    """What the Python did that the crate's binding does too: what reading
-    the pool raises in process, a quantity of no device, what `held`
-    records before it raises, a report of two NaNs of other payloads,
-    bytes that don't decode, and the one departure, a hierarchy deeper than
-    Python's recursion."""
+    """What the Python did that the crate's binding does too, of what
+    passes through the binding: what reading the pool raises in process, an
+    estimate's words that its callback refuses, and bytes that don't
+    decode. A quantity of no device, what `held` records before it raises,
+    figures of unknown fields alone, a count past int32, where the crate
+    reads late, a report of two NaNs of other payloads, and the one
+    departure, a hierarchy deeper than Python's recursion, are
+    voltages_tests.rs's."""
 
     def test_a_refusal_in_process_reported(self) -> None:
         """What reading the pool raises in process that the check reports,
@@ -1552,37 +757,13 @@ class TakenAsBaseTest(unittest.TestCase):
                 self.assertEqual(report.error, "in-process refusal")
                 self.assertEqual(list(report.states), ["held"])
 
-    def test_figures_of_unknown_fields_alone_are_empty(self) -> None:
-        """Figures that hold only fields that the schema lacks, a newer
-        one's, are empty, as `ListFields()` found them."""
-        bare = pdk_pb2.Pdk()
-        bare.CopyFrom(GF180.descriptor)
-        limits = bare.signoff.voltages.limits
-        limits.Clear()
-        limits.MergeFromString(b"\xa0\x06\x01")  # Field 100, varint 1.
-        self.assertEqual(limits.ListFields(), [])
-        package, message = _poolless()
-        report = voltages.measure_target(
-            package, pdk_lib.Pdk(bare), Readings(message), "//t:b"
-        )
-        self.assertEqual(
-            report.error,
-            "gf180mcuD's voltages (signoff.voltages) has empty figures; "
-            "this reader requires figures",
-        )
-
-    def test_a_count_past_int32(self) -> None:
-        """A hierarchy that places 2**31 devices, by 31 levels of two
-        instances each, is refused as protobuf refused the count, counted
-        without walking each instance."""
-        package = _doubling(31, NMOS)
-        with self.assertRaisesRegex(ValueError, "^Value out of range: 2147483648$"):
-            voltages.measure_target(package, GF180, Readings(PoolReadings()), "//t:b")
-
     def test_late_reads_where_the_python_read(self) -> None:
         """An estimate's words are read after the devices are counted, and
         before anything else, whatever the check measures; the block under
-        test before the pool."""
+        test before the pool. Through the binding, its callback the real
+        `Fill.record` and its missing block under test the binding's own
+        words, which voltages_tests.rs's crate test, of a callback of its
+        own, can't hold: it stays until the binding goes."""
         filled = _unworded(
             check_estimates.filled(
                 GF180.descriptor.signoff,
@@ -1620,17 +801,11 @@ class TakenAsBaseTest(unittest.TestCase):
             voltages.measure_target(package, GF180, Readings(message, pool), "//t:b")
         self.assertEqual(reads, [])
 
-    def test_a_quantity_of_no_device(self) -> None:
-        """A quantity that no device has raises the KeyError that the
-        Python's lookup raised."""
-        for quantity in ("supply", "unknown"):
-            with self.assertRaises(KeyError) as raised:
-                voltages.causing_terminals(quantity, {}, 3.3, 1e-3)
-            self.assertEqual(raised.exception.args, (quantity,))
-
     def test_held_records_its_source_before_it_raises(self) -> None:
         """A figure in amperes raises the QuantityError of its unit after
-        its source is recorded on the finding, as the Python's did."""
+        its source is recorded on the finding, as the Python's did: the
+        binding's copy of the crate's finding to the caller's before it
+        raises, which stays tested until the binding goes."""
         found = voltages_report_pb2.VoltageFinding()
         figure = pdk_pb2.VoltageFigure(
             at_most=Quantity(value=1, unit="A"), source="origin"
@@ -1639,18 +814,16 @@ class TakenAsBaseTest(unittest.TestCase):
             voltages.held(found, figure, "gate", 0.0)
         self.assertEqual(list(found.sources), ["origin"])
 
-    def test_a_hierarchy_deeper_than_pythons_recursion(self) -> None:
-        """A block placed 1,100 deep, with no cycle, measures its devices,
-        where the Python raised a RecursionError: a departure that no
-        circuit nests so deep for."""
-        package = circuit_pb2.Package(top="m0")
-        for i in range(1100):
-            package.modules.add(name=f"m{i}").netlist.instances.add(
-                name="i", module=f"m{i + 1}"
-            )
-        package.modules.add(name="m1100").netlist.devices.add().CopyFrom(NMOS)
-        (found,) = voltages.placed(Block(package))
-        self.assertEqual(found.instances, ("i",) * 1100)
+    def test_a_class_without_figures_is_the_bindings_error(self) -> None:
+        """A device of a class that the figures don't name raises the
+        binding's VoltagesError, in the crate's words, which
+        voltages_tests.rs's `a_class_without_figures` holds of the crate
+        alone: the class stays tested until the binding goes."""
+        with self.assertRaisesRegex(
+            voltages.VoltagesError,
+            "^the descriptor gives no voltage figures of class native's nmos",
+        ):
+            voltages.figures(_limits(GF180), _mosfet(circuit_pb2.NMOS, "native"))
 
     def test_bytes_that_dont_decode(self) -> None:
         """Bytes that the binding can't decode raise protobuf's
@@ -1663,41 +836,6 @@ class TakenAsBaseTest(unittest.TestCase):
         with self.assertRaises(DecodeError) as upb:
             circuit_pb2.Package.FromString(bytes([10, 2, 1]))
         self.assertEqual(str(raised.exception), str(upb.exception))
-
-    @unittest.skipUnless(_AVX2, "NumPy's sum of two NaNs here isn't its AVX2 code's")
-    def test_a_report_of_two_nans(self) -> None:
-        """A gate's waveform of two NaNs of other payloads, of which a
-        period's time past its figure keeps one, is the report that the
-        Python wrote: the seconds of NumPy's sum, of 9, 8,191 and 8,193
-        samples, about the bounds of its orders."""
-        limit = value_in(
-            next(
-                m for m in _limits(GF180).mosfets if m.device_class == "core"
-            ).nmos.gate_source.at_most,
-            "V",
-        )
-        for n in (9, 8191, 8193):
-            times = np.arange(n, dtype=np.float64)
-            gate = np.full(n, 4.0)
-            gate[1::2] = 0.0
-            gate[::3] = -0.0
-            raw = gate.view(np.uint64)
-            raw[1] = 0x7FF8000000000123
-            raw[-2] = 0xFFF8000000000456
-            package, message = _poolless()
-            _period(message, "poisoned", times, gate)
-            _period(message, "clean", times, np.full(n, 4.0))
-            report = voltages.measure_target(package, GF180, Readings(message), "//t:b")
-            (gs,) = [f for f in report.transients if f.quantity == "V_GS"]
-            series = np.abs(gate - 0.0)
-            within = TRANSIENT_RELTOL * (0.0 + np.abs(gate) + 0.0) + 2 * 1e-6
-            with self.subTest(n=n):
-                with np.errstate(invalid="ignore"):
-                    expected = _base_time_past(times, series - within - limit)
-                self.assertEqual(
-                    struct.pack("<d", gs.past.seconds), struct.pack("<d", expected)
-                )
-                self.assertTrue(math.isnan(gs.past.seconds))
 
 
 if __name__ == "__main__":
