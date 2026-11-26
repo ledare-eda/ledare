@@ -122,7 +122,7 @@ check_arguments_test(
         "--klayout=_main/tools/klayout/strmrun",
         "--pool-check=diode_bias|ledare.signoff.diode_bias.diode_bias_program|ledare.signoff.shortfalls:diode_bias|",
         "--pool-check=high_voltage_wells|ledare.signoff.high_voltage_wells.high_voltage_wells_program|ledare.signoff.shortfalls:high_voltage_wells|cells",
-        "--pool-check=hot_carriers|ledare.signoff.hot_carriers.hot_carriers_main|ledare.signoff.shortfalls:hot_carriers|",
+        "--pool-check=hot_carriers|ledare.signoff.hot_carriers.hot_carriers_program|ledare.signoff.shortfalls:hot_carriers|",
         "--pool-check=narrow_poly|ledare.signoff.narrow_poly_main|ledare.signoff.shortfalls:poly_currents|cells",
         "--pool-check=poly_currents|ledare.signoff.poly_currents.poly_currents_main|ledare.signoff.shortfalls:poly_currents|cells",
         "--pool-check=preferred_resistor_currents|ledare.signoff.resistor_currents.preferred_resistor_currents_program|ledare.signoff.shortfalls:resistor_currents|",

@@ -11,7 +11,7 @@ for the check, or more over it than the entry accepts, and an entry that no
 longer falls short or names no finding that the check measures
 (`known_problems`), each item a device and a finding, "M3: V_DS", "X1:M3:
 bidirectional", "M3: aging-critical"; and the report for people (`summary`).
-Apart from the action's program, hot_carriers_main.py, so that an edit of
+Apart from the action's program, hot_carriers_report.rs, so that an edit of
 how the test judges reruns no action (decisions/verification.md, "No
 action's program contains a test's judging code")."""
 

@@ -57,7 +57,7 @@ aging-critical, at their least lengths or longer (`aging_critical`); each
 figure that is Ledare's estimate (`estimated`); and what the spec
 declares and refuses, which the test holds the target's opt-out to. The
 test's verdict is hot_carriers_reading.py's, a library apart, which no
-action's program contains; the action's program is hot_carriers_main.py.
+action's program contains; the action's program is hot_carriers_report.rs.
 
 The measuring is Rust's, the crate `signoff_hot_carriers`
 (hot_carriers.rs; proposals/layout_in_rust.md, step 16f), which reads the

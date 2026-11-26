@@ -1228,7 +1228,7 @@ _READING_REPORTS = [
     "//ledare/signoff/diode_bias:diode_bias_report",
     "//ledare/signoff/electromigration:main_run",
     "//ledare/signoff/high_voltage_wells:high_voltage_wells_report",
-    "//ledare/signoff/hot_carriers:hot_carriers_main_run",
+    "//ledare/signoff/hot_carriers:hot_carriers_report",
     "//ledare/signoff/poly_currents:poly_currents_main_run",
     "//ledare/signoff/resistor_currents:preferred_resistor_currents_report",
     "//ledare/signoff/resistor_currents:resistor_currents_report",

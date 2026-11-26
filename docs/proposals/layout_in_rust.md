@@ -1108,25 +1108,33 @@ Each MR's hand-in bar, for its review's findings:
       (signoff/pool_program.py), so that the pool is read where the Python read
       it alone, and a sweep writes a variant's readings once for the checks that
       read the same, and the part apart (`--pool`), which stands for the
-      readings' own whole, as readings.py's `_pool_part` read a part of `_pool`.
-      A check that reads the cells is given their library, as the layout action
-      writes it, which its crate reads as a tree (`cell_tree`). A resistor's
-      width and a cell's coordinate in um are ints divided as Python divided
-      them, rounded once (python_int.rs), which a double's quotient isn't past
-      2^53. The voltage check's integral of a waveform keeps NumPy's order,
-      which a test of waveforms that expose rounding holds: NumPy 1.26.4's on
-      x86-64 with AVX-512, as the crate `signoff_numpy`
-      (ledare/signoff/numpy.rs) reproduces it, a sum pairwise within the ufunc's
-      buffer of 8192 elements, of two NaNs the one that its compiled adds keep,
-      `np.maximum`'s second operand of two equal zeros, and `np.max`'s eight
-      lanes, which give a zero's sign and a NaN's bits, the same on every CPU;
-      numpy_test.py holds it to NumPy itself where NumPy dispatches those
-      kernels, and fails on another version. NumPy's error policy the crates
-      take as its default, which warns of an invalid operation, `inf - inf`, and
-      goes on: a caller's `np.errstate(invalid="raise")`, or warnings made
-      errors, which no test sets around the checks, raises nothing in them.
-      pool.py's `main` stays for the poly programs. Gate: each report the same
-      bytes.
+      readings' own whole, as readings.py's `_pool_part` read a part of `_pool`;
+      the hot carriers' own pool of channels likewise, read after the
+      electromigration check's (`--channels-part`, `--channels`), anew each time
+      the check reads it, its arrays of their NumPy shapes
+      (channels_part.proto), and their answers' fills' records made in process
+      where the check asks for them (`--unrecorded`). A sweep's program is told
+      so (`--in-process`), and its error is the check's own, as the Python's
+      `measure` gave it, where the action's names a declined column that would
+      have covered the use, as pool.py's `main` named it; from 16d to 16f a
+      sweep's named it too, which base's never did. A check that reads the cells
+      is given their library, as the layout action writes it, which its crate
+      reads as a tree (`cell_tree`). A resistor's width, a cell's coordinate in
+      um and a MOSFET's squares are ints divided as Python divided them, rounded
+      once (python_int.rs), which a double's quotient isn't past 2^53. The
+      voltage check's integral of a waveform keeps NumPy's order, which a test
+      of waveforms that expose rounding holds: NumPy 1.26.4's on x86-64 with
+      AVX-512, as the crate `signoff_numpy` (ledare/signoff/numpy.rs) reproduces
+      it, a sum pairwise within the ufunc's buffer of 8192 elements, of two NaNs
+      the one that its compiled adds keep, `np.maximum`'s second operand of two
+      equal zeros, and `np.max`'s eight lanes, which give a zero's sign and a
+      NaN's bits, the same on every CPU; numpy_test.py holds it to NumPy itself
+      where NumPy dispatches those kernels, and fails on another version.
+      NumPy's error policy the crates take as its default, which warns of an
+      invalid operation, `inf - inf`, and goes on: a caller's
+      `np.errstate(invalid="raise")`, or warnings made errors, which no test
+      sets around the checks, raises nothing in them. pool.py's `main` stays for
+      the poly programs. Gate: each report the same bytes.
     - **16g. The electromigration check,** in MRs that one train may carry, each
       gated alone: the mesh and the network, integer geometry, the same bytes,
       the crate `em_network` through electromigration's own extension, the cell
@@ -1273,6 +1281,12 @@ is an MR of its own, at the point that it names.
   search advanced past its resolved prefix; an MR of its own on main, as an edit
   of the circuit crate reruns nearly every action, to ride with a train that
   reruns everything.
+- **The hot carriers' frontier's arrays** (`signoff_hot_carriers`' `frontier`),
+  each of NumPy's steps an array of its own, as base's were, and each conducting
+  sample's rows taken as arrays of their own: a file of four million samples
+  peaks at 645 MiB, against base's 988 MiB (!1304's review). The one-dimensional
+  case in one pass, its rows read as values, which changes no result; with 16f's
+  next MR or alone.
 - **The rows' result message serialized at each placing again**
   (`Layout._place_again`, about 2.8 ms a draw on buck_stage, !1266): gone with
   step 8, as the program makes the message itself.

@@ -29,6 +29,7 @@ from ledare.pdk import signoff as signoff_lib
 from ledare.pdk.pdk import PdkError
 from ledare.signoff import fixtures, pool, pool_readings, programs
 from ledare.signoff.electromigration.at import At
+from ledare.signoff.electromigration.shapes import ElectromigrationError
 from ledare.signoff.electromigration.simulation import (
     VoltageReadings,
     Voltages,
@@ -703,6 +704,33 @@ class MainTest(unittest.TestCase):
             self.assertRaisesRegex(PdkError, "the sign-off file is refused"),
         ):
             high_voltage_wells_program.measure(given)
+
+    def test_an_uncovered_use_in_the_checks_own_words(self) -> None:
+        """A sweep's report is the binding's, of what reading the pool
+        raised that no source covers the use at a temperature: the check's
+        error in its own words, which only the action's names a declined
+        column in, of a number that `float` refuses too."""
+        cell, package = _inverter()
+        words = "no source covers sky130A at . °C"
+
+        def raising(
+            spec: Spec[Any, Any], conditions: Sequence[Condition]
+        ) -> VoltageReadings:
+            raise ElectromigrationError(words)
+
+        readings = _read(_sky130_spec(), "//t", raising)
+        given = pool.Given("//t", SKY130, package, cell, readings, None)
+        found = high_voltage_wells_program.measure(given)
+        expected = high_voltage_wells.measure_target(
+            cell,
+            package,
+            SKY130,
+            signoff_lib.load(SKY130).high_voltage_wells,
+            _read(_sky130_spec(), "//t", raising),
+            "//t",
+        )
+        self.assertEqual(found.error, words)
+        self.assertEqual(found.SerializeToString(), expected.SerializeToString())
 
 
 if __name__ == "__main__":

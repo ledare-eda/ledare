@@ -2,9 +2,10 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare:dependency_test.bzl", "no_dependency_test")
 load("//ledare:threads.bzl", "threads_main")
+load("//ledare/signoff:program.bzl", "exec_program")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load("//tools/pyo3:defs.bzl", "pyo3_module")
 
@@ -27,6 +28,23 @@ buffa_rust_library(
     name = "hot_carriers_report_rust_proto",
     proto = ":hot_carriers_report_proto",
     deps = ["//ledare/pdk:estimated_figure_rust_proto"],
+)
+
+# The channels that a sweep read in process, as the check's program reads
+# them apart from its readings (hot_carriers_program.py's `channels_file`).
+proto_library(
+    name = "channels_part_proto",
+    srcs = ["channels_part.proto"],
+)
+
+py_proto_library(
+    name = "channels_part_py_pb2",
+    deps = [":channels_part_proto"],
+)
+
+buffa_rust_library(
+    name = "channels_part_rust_proto",
+    proto = ":channels_part_proto",
 )
 
 buffa_rust_library(
@@ -52,6 +70,7 @@ rust_library(
     visibility = ["//visibility:private"],
     deps = [
         ":channel_readings_rust_proto",
+        ":channels_part_rust_proto",
         ":hot_carriers_report_rust_proto",
         "//ledare/circuit:circuit_rust",
         "//ledare/circuit:circuit_rust_proto",
@@ -134,32 +153,60 @@ py_library(
     ],
 )
 
-# The hot carrier check's command line, the program of blocks'
+# The hot carrier check's program, of blocks'
 # `<block>_<pdk>_hot_carriers_report` actions (see `_layout_checks` in
-# ledare/ledare.bzl).
+# ledare/ledare.bzl), one for every block and PDK.
+rust_binary(
+    name = "hot_carriers_report",
+    srcs = ["hot_carriers_report.rs"],
+    crate_root = "hot_carriers_report.rs",
+    deps = [
+        ":channel_readings_rust_proto",
+        ":hot_carriers_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/pdk:descriptor_answers_rust_proto",
+        "//ledare/pdk:estimated_figure_rust_proto",
+        "//ledare/pdk:signoff_answers_rust_proto",
+        "//ledare/pdk:signoff_rust_proto",
+        "//ledare/signoff:pool_program_rust",
+        "//ledare/signoff:readings_rust",
+        "@crates//:buffa",
+    ],
+)
+
+# The program as its action builds it, which a sweep and a test run
+# (ledare/signoff/program.bzl).
+exec_program(
+    name = "hot_carriers_report_program",
+    program = ":hot_carriers_report",
+)
+
+# The program as a sweep and a test measure a block with it, run as a
+# process on the files that its action reads.
 py_library(
-    name = "hot_carriers_main",
-    srcs = ["hot_carriers_main.py"],
+    name = "hot_carriers_program",
+    srcs = ["hot_carriers_program.py"],
+    data = [":hot_carriers_report_program"],
     deps = [
         ":channel_readings",
+        ":channels_part_py_pb2",
         ":hot_carriers",
         ":hot_carriers_report_py_pb2",
         "//ledare/pdk",
         "//ledare/pdk:check_estimates",
+        "//ledare/pdk:estimated_figure_py_pb2",
         "//ledare/pdk:estimates_py_pb2",
         "//ledare/pdk:hot_carriers_estimates_listed",
         "//ledare/pdk:signoff",
-        "//ledare/pdk:signoff_answers",
+        "//ledare/pdk:signoff_answers_py_pb2",
+        "//ledare/pdk:signoff_py_pb2",
+        "//ledare/signoff:channel_values",
         "//ledare/signoff:pool",
+        "//ledare/signoff:pool_measuring",
+        "//ledare/signoff:pool_program",
+        "//ledare/signoff/electromigration:at",
+        "@pypi//numpy",
     ],
-)
-
-# Its binaries' main module, which holds BLAS and OpenMP to one thread
-# before it loads, wherever it runs (ledare/threads.bzl).
-threads_main(
-    name = "hot_carriers_main_run",
-    module = "ledare.signoff.hot_carriers.hot_carriers_main",
-    program = ":hot_carriers_main",
 )
 
 # The planner of the check's pool of channels, a program of its own apart
@@ -216,7 +263,7 @@ py_test(
     deps = [
         ":channel_readings",
         ":hot_carriers",
-        ":hot_carriers_main",
+        ":hot_carriers_program",
         ":hot_carriers_report_py_pb2",
         "//ledare:units",
         "//ledare/circuit:circuit_py_pb2",
@@ -240,8 +287,10 @@ py_test(
         "//ledare/signoff:channel_values",
         "//ledare/signoff:channels",
         "//ledare/signoff:channels_py_pb2",
+        "//ledare/signoff:pool_program",
         "//ledare/signoff:pool_readings",
         "//ledare/signoff:readings",
+        "//ledare/signoff:readings_py_pb2",
         "//ledare/signoff/electromigration:at",
         "//ledare/signoff/electromigration:simulation",
         "//ledare/signoff/electromigration:simulation_py_pb2",
@@ -278,7 +327,7 @@ no_dependency_test(
     size = "small",
     forbidden = [
         "ledare/signoff/hot_carriers/hot_carriers.py",
-        "ledare/signoff/hot_carriers/hot_carriers_main.py",
+        "ledare/signoff/hot_carriers/hot_carriers_program.py",
     ],
     programs = [":hot_carriers_plan_run"],
     why = "The hot carrier check's planner is a program of its own, apart from its report's (proposals/layout_in_rust.md, step 16b)",
@@ -290,9 +339,9 @@ no_dependency_test(
     expected = True,
     forbidden = [
         "ledare/signoff/hot_carriers/hot_carriers.py",
-        "ledare/signoff/hot_carriers/hot_carriers_main.py",
+        "ledare/signoff/hot_carriers/hot_carriers_program.py",
     ],
-    programs = [":hot_carriers_main_run"],
+    programs = [":hot_carriers_test"],
 )
 
 # What the hot carrier check reads of the block's spec and its pools, its

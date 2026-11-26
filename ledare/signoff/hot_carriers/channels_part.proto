@@ -1,0 +1,49 @@
+// The hot carrier check's channels read in process, as a sweep reads them,
+// in the file that hot_carriers_program.py's `channels_file` gives its
+// program apart from the readings (`--channels`), and channels.rs's
+// `of_part` reads: each period of each activity at each condition, its
+// arrays of any shape, as NumPy held them, so that the program measures
+// what the binding measured of the same arrays.
+
+syntax = "proto3";
+
+package ledare;
+
+message ChannelsPart {
+  // An array of float64, its values in C order and its shape, () of no
+  // dimensions; of those, NumPy's scalar, which NumPy indexes in other
+  // words (`scalar`).
+  message Array {
+    repeated double values = 1;
+    repeated uint64 shape = 2;
+    bool scalar = 3;
+  }
+
+  // A named array: a device's current through its channel, or one of its
+  // terminals' voltages.
+  message Named {
+    string name = 1;
+    Array values = 2;
+  }
+
+  // A device's terminals' voltages, by its name in the block's flat
+  // netlist.
+  message Device {
+    string name = 1;
+    repeated Named terminals = 2;
+  }
+
+  // A period, of an activity at a condition, as channel_values.py's
+  // `Channels` gives it: its times, each device's current, and each
+  // device's terminals' voltages, each in its mapping's order, so that a
+  // device that one gives and the other doesn't is read as it was given.
+  message Period {
+    string state = 1;
+    string condition = 2;
+    Array times = 3;
+    repeated Named amperes = 4;
+    repeated Device volts = 5;
+  }
+
+  repeated Period periods = 1;
+}

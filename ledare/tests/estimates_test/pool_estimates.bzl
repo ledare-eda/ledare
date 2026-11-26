@@ -58,7 +58,7 @@ _CHECKS = {
     "diode_bias": ("//ledare/signoff/diode_bias:diode_bias_report", "LedareDiodeBiasReport", "pool"),
     "electromigration": ("electromigration_tool", "LedareElectromigrationReport", "electromigration"),
     "high_voltage_wells": ("//ledare/signoff/high_voltage_wells:high_voltage_wells_report", "LedareHighVoltageWellsReport", "pool"),
-    "hot_carriers": ("hot_carriers_tool", "LedareHotCarriersReport", "pool"),
+    "hot_carriers": ("//ledare/signoff/hot_carriers:hot_carriers_report", "LedareHotCarriersReport", "pool"),
     "narrow_poly": ("narrow_poly_tool", "LedareNarrowPolyReport", "pool"),
     "poly_currents": ("poly_currents_tool", "LedarePolyCurrentsReport", "pool"),
     "preferred_resistor_currents": ("//ledare/signoff/resistor_currents:preferred_resistor_currents_report", "LedarePreferredResistorCurrentsReport", "pool"),

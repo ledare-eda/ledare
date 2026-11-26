@@ -8,12 +8,16 @@ const VOLTAGES: Takes = Takes {
     answers: true,
     signoff: false,
     cells: false,
+    channels: false,
+    records: false,
 };
 
 const DIODE_BIAS: Takes = Takes {
     answers: true,
     signoff: true,
     cells: false,
+    channels: false,
+    records: false,
 };
 
 fn argv(words: &[&str]) -> Vec<OsString> {
@@ -264,4 +268,116 @@ fn a_bare_stop_iteration_is_its_class_alone() {
     );
     assert_eq!(failed(&Raised::new(Class::ValueError, "")), "ValueError: ");
     assert_eq!(failed(&Raised::key("M1")), "KeyError: 'M1'");
+}
+
+#[test]
+fn the_channels_apart_of_a_check_that_reads_them() {
+    const HOT_CARRIERS: Takes = Takes {
+        answers: true,
+        signoff: false,
+        cells: false,
+        channels: true,
+        records: true,
+    };
+    let mut words = argv(&[
+        "report",
+        "--block=//b:b",
+        "--circuit=c",
+        "--pdk=p",
+        "--descriptor=d",
+        "--readings=r",
+        "--pool-answers=p",
+        "--answers=a",
+        "--report=o",
+    ]);
+    let found = arguments(&words, HOT_CARRIERS).unwrap();
+    assert_eq!(channels(&found).unwrap(), Part::InFile);
+    // Not a check's that reads no channels of its own.
+    words.push(OsString::from("--channels=c"));
+    assert_eq!(
+        arguments(&words, VOLTAGES).unwrap_err().0,
+        "unrecognized argument: --channels"
+    );
+    let found = arguments(&words, HOT_CARRIERS).unwrap();
+    assert_eq!(channels(&found).unwrap(), Part::Given(PathBuf::from("c")));
+    words.push(OsString::from("--channels-part=deferred"));
+    assert_eq!(
+        arguments(&words, HOT_CARRIERS).unwrap_err().0,
+        "argument --channels: not allowed with argument --channels-part=deferred"
+    );
+    words.pop();
+    words.push(OsString::from("--channels-part=later"));
+    assert_eq!(
+        arguments(&words, HOT_CARRIERS).unwrap_err().0,
+        "argument --channels-part: invalid choice: 'later' (choose from 'given', 'deferred')"
+    );
+    // The words of what reading them raised, read where the check reads
+    // them: a file that isn't there, its OSError then.
+    words.pop();
+    words.push(OsString::from("--channels-error=/nonexistent/words"));
+    let found = arguments(&words, HOT_CARRIERS).unwrap();
+    let refused = channels(&found).unwrap_err();
+    assert_eq!(refused.class, Class::Os("FileNotFoundError"));
+}
+
+#[test]
+fn a_sweeps_run_and_its_unmade_records() {
+    const HOT_CARRIERS: Takes = Takes {
+        answers: true,
+        signoff: false,
+        cells: false,
+        channels: true,
+        records: true,
+    };
+    let mut words = argv(&[
+        "report",
+        "--block=//b:b",
+        "--circuit=c",
+        "--pdk=p",
+        "--descriptor=d",
+        "--readings=r",
+        "--pool-answers=p",
+        "--answers=a",
+        "--report=o",
+    ]);
+    // A flag, of every program: it takes no value.
+    let found = arguments(&words, VOLTAGES).unwrap();
+    assert!(!found.in_process);
+    words.push(OsString::from("--in-process"));
+    let found = arguments(&words, VOLTAGES).unwrap();
+    assert!(found.in_process);
+    // The records made, all of them or each before the first unmade.
+    let found = arguments(&words, HOT_CARRIERS).unwrap();
+    assert_eq!(unrecorded(&found, 7).unwrap(), None);
+    words.push(OsString::from("--unrecorded=2"));
+    assert_eq!(
+        arguments(&words, VOLTAGES).unwrap_err().0,
+        "unrecognized argument: --unrecorded"
+    );
+    let found = arguments(&words, HOT_CARRIERS).unwrap();
+    assert_eq!(found.unrecorded, Some(2));
+    assert_eq!(unrecorded(&found, 1).unwrap(), None);
+    // What making the first unmade raised that the check reports, its
+    // words, read where the check asks for it, empty or not.
+    let dir = std::env::var("TEST_TMPDIR").unwrap_or_else(|_| "/tmp".to_string());
+    let path = PathBuf::from(dir).join("unrecorded_words");
+    std::fs::write(&path, b"").unwrap();
+    words.push(OsString::from(format!(
+        "--unrecorded-error={}",
+        path.display()
+    )));
+    let found = arguments(&words, HOT_CARRIERS).unwrap();
+    assert_eq!(unrecorded(&found, 1).unwrap(), None);
+    assert_eq!(unrecorded(&found, 2).unwrap(), Some(String::new()));
+    // Its words without the fill: refused.
+    words.retain(|w| w != "--unrecorded=2");
+    assert_eq!(
+        arguments(&words, HOT_CARRIERS).unwrap_err().0,
+        "argument --unrecorded-error: not allowed without argument --unrecorded"
+    );
+    words.push(OsString::from("--unrecorded=two"));
+    assert_eq!(
+        arguments(&words, HOT_CARRIERS).unwrap_err().0,
+        "argument --unrecorded: invalid int value: 'two'"
+    );
 }
