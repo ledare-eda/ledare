@@ -1,9 +1,12 @@
-"""Tests resistor_currents.py: a resistor's width and current, the figures
-that hold them on both PDKs, the guideline's beside them, each resistor's
-worst at the DC states and its peak over the activities, and the report of
-a target, with currents made up for it; and the action's programs
-(resistor_currents_report.rs, of each hazard, through programs.py), on the loaded inverter, simulated in
-process."""
+"""Tests resistor_currents.py, the check through its extension: a
+resistor's current, and the report of a target on gf180mcuD, with currents
+made up for it, among them of a block under test without its top module, in
+process; and the action's programs (resistor_currents_report.rs, of each
+hazard, through programs.py), on the loaded inverter, simulated in process.
+The crate's measuring on plain data, a resistor's width, each PDK's figures
+and the guideline's, a current held to its figure, each resistor's worst at
+the DC states and its peak over the activities, and the block without its
+top module as the program reads it, is resistor_currents_tests.rs's."""
 
 from __future__ import annotations
 
@@ -11,16 +14,14 @@ import unittest
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
-import numpy as np
-
 from ledare.circuit import circuit_pb2
 from ledare.pdk import answers_files, pdk_pb2, signoff_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
-from ledare.quantity.quantity import Quantity, value_in
-from ledare.signoff import items, pool, pool_readings, programs
+from ledare.quantity.quantity import Quantity
+from ledare.signoff import pool, pool_readings, programs
 from ledare.signoff.electromigration.at import At
-from ledare.signoff.electromigration.entering import Measured, Waveforms
+from ledare.signoff.electromigration.entering import Measured
 from ledare.signoff.electromigration.testing import inverter_spec
 from ledare.signoff.readings import Readings
 from ledare.signoff.resistor_currents import (
@@ -77,162 +78,48 @@ def _resistor(width_nm: int = 350, multiplier: int = 2) -> circuit_pb2.Device:
     )
 
 
-class PartsTest(unittest.TestCase):
-    def test_a_resistors_width_is_its_strips(self) -> None:
-        self.assertAlmostEqual(
-            resistor_currents.width_um(_resistor().pdk_resistor), 0.7
-        )
-        self.assertAlmostEqual(
-            resistor_currents.width_um(_resistor(1000, 0).pdk_resistor), 1.0
-        )
+class RefusalTest(unittest.TestCase):
+    """The binding's refusals of the crate's errors, ResistorCurrentsError,
+    whose words resistor_currents_tests.rs holds of the crate alone: the
+    class stays tested until the binding goes."""
 
+    def test_a_class_of_no_figure(self) -> None:
+        """Of each hazard, a figure of no resistor class: its refusal."""
+        for hazard, answer in (
+            ("resistor_currents", _answer(SKY130)),
+            ("preferred_resistor_currents", _preferred(SKY130)),
+        ):
+            with (
+                self.subTest(hazard),
+                self.assertRaisesRegex(
+                    resistor_currents.ResistorCurrentsError,
+                    rf"no figure of resistor class poly_low, nor why "
+                    rf"\(signoff\.{hazard}\)",
+                ),
+            ):
+                resistor_currents.figure(answer.limits, "poly_low", hazard)
+
+    def test_a_state_without_a_resistors_currents(self) -> None:
+        """A state that gives no currents of a placed block's resistor."""
+        with self.assertRaisesRegex(
+            resistor_currents.ResistorCurrentsError,
+            r"^low at tt gives no currents of X1:R1's terminals$",
+        ):
+            resistor_currents.state_findings(
+                _answer(SKY130).limits,
+                [("R1", (), _resistor()), ("XX1.R1", ("X1",), _resistor(multiplier=1))],
+                {At("low", "tt"): {"R1": {"a": 0.0, "b": 0.0}}},
+                "resistor_currents",
+            )
+
+
+class PartsTest(unittest.TestCase):
     def test_a_resistors_current_is_its_ends_larger(self) -> None:
         """What leaves through its body doesn't count."""
         self.assertEqual(
             resistor_currents.current_a({"a": 2e-4, "b": -1.9e-4, "body": -1e-5}), 2e-4
         )
         self.assertEqual(resistor_currents.current_a({"a": -1e-4, "b": 1e-4}), 1e-4)
-
-    def test_each_pdks_figures(self) -> None:
-        """Each resistor class's figure, as its source gives it, and the
-        kind: HRES.11's 1 mA per um, a limit for its life, on gf180mcuD;
-        res_high_po's 500 uA, where its models are valid, on sky130A."""
-        for pdk, ma, kind in (
-            (GF180, 1.0, pdk_pb2.VoltageFigures.RELIABILITY),
-            (SKY130, 0.5, pdk_pb2.VoltageFigures.MODEL_VALIDITY),
-        ):
-            with self.subTest(pdk=pdk.name):
-                limits = _answer(pdk).limits
-                self.assertEqual(limits.kind, kind)
-                found = resistor_currents.figure(
-                    limits, "poly_high", "resistor_currents"
-                )
-                self.assertEqual(value_in(found.at_most, "mA/um"), ma)
-                with self.assertRaisesRegex(
-                    resistor_currents.ResistorCurrentsError,
-                    r"no figure of resistor class poly_low, nor why "
-                    r"\(signoff\.resistor_currents\)",
-                ):
-                    resistor_currents.figure(limits, "poly_low", "resistor_currents")
-
-    def test_each_pdks_preferred_figures(self) -> None:
-        """The current that the PDK prefers, a guideline: res_high_po's
-        "preferred use" of 100 uA per um on sky130A, of a kind of its own, a
-        preference stated without a reason (not where the models end, as
-        they hold to the 500 uA beside it), below the figure beside it; none
-        on gf180mcuD, whose manual states none."""
-        preferred = _preferred(SKY130)
-        self.assertTrue(preferred.guideline)
-        self.assertEqual(preferred.limits.kind, pdk_pb2.VoltageFigures.PREFERRED_USE)
-        found = resistor_currents.figure(
-            preferred.limits, "poly_high", "preferred_resistor_currents"
-        )
-        with self.assertRaisesRegex(
-            resistor_currents.ResistorCurrentsError,
-            r"\(signoff\.preferred_resistor_currents\)",
-        ):
-            resistor_currents.figure(
-                preferred.limits, "poly_low", "preferred_resistor_currents"
-            )
-        self.assertEqual(value_in(found.at_most, "mA/um"), 0.1)
-        self.assertLess(
-            value_in(found.at_most, "mA/um"),
-            value_in(
-                resistor_currents.figure(
-                    _answer(SKY130).limits, "poly_high", "resistor_currents"
-                ).at_most,
-                "mA/um",
-            ),
-        )
-        self.assertIn("HRES.11", _preferred(GF180).unchecked.reason)
-
-    def test_a_current_meets_its_figure_within_the_tolerance(self) -> None:
-        """Within the operating point's reltol of itself, as
-        signoff/holding_test.py
-        holds a current per um; a figure that the source leaves out holds
-        nothing."""
-        holding = signoff_pb2.ResistorCurrentFigure(
-            device_class="poly_high", at_most=Quantity(value=0.5, unit="mA/um")
-        )
-        for ma_per_um, over in ((0.5 * (1 + 5e-7), False), (0.501, True)):
-            with self.subTest(ma_per_um=ma_per_um):
-                found = resistor_currents_report_pb2.ResistorCurrentFinding(
-                    ma_per_um=ma_per_um
-                )
-                resistor_currents.held(found, holding)
-                self.assertEqual(found.over, over)
-                self.assertAlmostEqual(found.ratio, ma_per_um / 0.5)
-        unchecked = signoff_pb2.ResistorCurrentFigure(
-            device_class="poly_high", unchecked=pdk_pb2.Unchecked(reason="none")
-        )
-        found = resistor_currents_report_pb2.ResistorCurrentFinding(ma_per_um=9)
-        resistor_currents.held(found, unchecked)
-        self.assertEqual((found.unchecked, found.over, found.ratio), ("none", False, 0))
-
-
-def _devices() -> list[tuple[str, Sequence[str], circuit_pb2.Device]]:
-    """R1 of the block's own module, and R1 of X1, a placed block's."""
-    return [("R1", (), _resistor()), ("XX1.R1", ("X1",), _resistor(multiplier=1))]
-
-
-class FindingsTest(unittest.TestCase):
-    def test_each_resistors_worst_at_the_states(self) -> None:
-        """The worst of each, the earliest where several are as bad, by its
-        item's name, against its class's figure: 0.35 mA in 0.7 um is
-        0.5 mA per um, at sky130A's figure; 0.21 mA in 0.35 um over it."""
-        states = {
-            At("low", "tt"): {
-                "R1": {"a": 3.5e-4, "b": -3.5e-4},
-                "XX1.R1": {"a": 1e-4, "b": -1e-4},
-            },
-            At("high", "tt"): {
-                "R1": {"a": -3.5e-4, "b": 3.5e-4},
-                "XX1.R1": {"a": 2.1e-4, "b": -2.1e-4},
-            },
-        }
-        found = resistor_currents.state_findings(
-            _answer(SKY130).limits, _devices(), states, "resistor_currents"
-        )
-        self.assertEqual([f.item for f in found], ["R1", "X1:R1"])
-        self.assertEqual(
-            [f.item for f in found], [items.device(i, d.name) for _, i, d in _devices()]
-        )
-        first, second = found
-        self.assertEqual((first.state, first.over), ("low", False))
-        self.assertAlmostEqual(first.ma_per_um, 0.5)
-        self.assertAlmostEqual(first.width_um, 0.7)
-        self.assertEqual(
-            (second.state, second.condition, second.over), ("high", "tt", True)
-        )
-        self.assertAlmostEqual(second.ratio, 1.2)
-
-    def test_a_state_without_a_resistors_currents_is_an_error(self) -> None:
-        with self.assertRaisesRegex(
-            resistor_currents.ResistorCurrentsError, "gives no currents of X1:R1"
-        ):
-            resistor_currents.state_findings(
-                _answer(SKY130).limits,
-                _devices(),
-                {At("low", "tt"): {"R1": {"a": 0.0, "b": 0.0}}},
-                "resistor_currents",
-            )
-
-    def test_each_resistors_peak_over_the_activities_unchecked(self) -> None:
-        times = np.array([0.0, 1e-9, 2e-9])
-        periods = {
-            At("cycling", "tt"): Waveforms(
-                times,
-                {
-                    "R1": {"a": np.array([0.0, 7e-4, -1e-4]), "b": np.zeros(3)},
-                    "XX1.R1": {"a": np.zeros(3), "b": np.array([0.0, -1e-4, 0.0])},
-                },
-            )
-        }
-        found = resistor_currents.transient_findings(_devices(), periods)
-        self.assertEqual([f.item for f in found], ["R1", "X1:R1"])
-        self.assertAlmostEqual(found[0].ma_per_um, 1.0)
-        self.assertEqual(found[0].unchecked, resistor_currents.TRANSIENTS_UNCHECKED)
-        self.assertFalse(found[0].over)
 
 
 def _made_up(
@@ -329,33 +216,38 @@ class MeasureTargetTest(unittest.TestCase):
     def test_a_block_under_test_without_its_top_module(self) -> None:
         """A block under test whose top names no module of it raises the
         bare StopIteration of `Block.module`'s `next`, in process and
-        through the program, as operating_point.py's `flat_devices` did."""
+        through the program, as operating_point.py's `flat_devices` did:
+        resistor_currents_tests.rs holds the crate's, of a file's readings;
+        this, the program's, end to end, and the binding's."""
         spec = loaded_spec(GF180)
         for name in ("in process", "program"):
             readings = _read(spec, "//t", _made_up)
             readings.message.dut.top = "absent"
-            with self.subTest(name), self.assertRaises(StopIteration) as raised:
-                if name == "in process":
-                    resistor_currents.measure_target(
-                        spec.dut.package,
-                        GF180,
-                        "resistor_currents",
-                        _answer(GF180),
-                        readings,
-                        "//t",
-                    )
-                else:
-                    resistor_currents_program.measure(
-                        pool.Given(
-                            target="//t",
-                            pdk=GF180,
-                            package=spec.dut.package,
-                            cell=None,
-                            readings=readings,
-                            answers=None,
+            with self.subTest(name):
+                with self.assertRaises(StopIteration) as raised:
+                    if name == "in process":
+                        resistor_currents.measure_target(
+                            spec.dut.package,
+                            GF180,
+                            "resistor_currents",
+                            _answer(GF180),
+                            readings,
+                            "//t",
                         )
-                    )
-            self.assertEqual(raised.exception.args, ())
+                    else:
+                        resistor_currents_program.measure(
+                            pool.Given(
+                                target="//t",
+                                pdk=GF180,
+                                package=spec.dut.package,
+                                cell=None,
+                                readings=readings,
+                                answers=None,
+                            )
+                        )
+                # Within the subtest, so that another exception fails only
+                # it, not this assertion too.
+                self.assertEqual(raised.exception.args, ())
 
     def test_a_guideline_is_held_alike_and_marked(self) -> None:
         """The same load against a guideline's figure, made up on gf180mcuD,

@@ -67,6 +67,11 @@ rust_library(
     ],
 )
 
+# The crate's parts, and its measuring on plain data, a block of one
+# diode, on both PDKs' descriptors and their answers to the hazard, which
+# it reads of their sign-off files, as signoff.py's `load` gives them, and
+# gf180mcuD's voltage figures filled from Ledare's estimates as the check's
+# program reads them, as the build compiles and fills them.
 rust_test(
     name = "diode_bias_rust_test",
     size = "small",
@@ -74,6 +79,27 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":diode_bias_rust",
+    data = [
+        "//ledare/pdk:gf180mcuD_descriptor_binpb",
+        "//ledare/pdk:gf180mcuD_signoff_binpb",
+        "//ledare/pdk:gf180mcuD_voltages_answers",
+        "//ledare/pdk:sky130A_descriptor_binpb",
+        "//ledare/pdk:sky130A_signoff_binpb",
+    ],
+    env = {
+        "GF180MCUD_ANSWERS": "$(rlocationpath //ledare/pdk:gf180mcuD_voltages_answers)",
+        "GF180MCUD_DESCRIPTOR": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
+        "GF180MCUD_SIGNOFF": "$(rlocationpath //ledare/pdk:gf180mcuD_signoff_binpb)",
+        "SKY130A_DESCRIPTOR": "$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
+        "SKY130A_SIGNOFF": "$(rlocationpath //ledare/pdk:sky130A_signoff_binpb)",
+    },
+    deps = [
+        "//ledare/pdk:descriptor_answers_rust_proto",
+        "//ledare/quantity:quantity_rust_proto",
+        "//ledare/signoff:readings_rust_proto",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
 )
 
 # The crate's binding for diode_bias.py, `ledare.signoff.diode_bias._diode_bias`.

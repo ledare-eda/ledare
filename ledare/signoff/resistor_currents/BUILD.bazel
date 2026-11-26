@@ -60,6 +60,10 @@ rust_library(
     ],
 )
 
+# The crate's measuring on plain data, against both PDKs' figures, which it
+# reads of their sign-off files, as signoff.py's `load` gives them (neither
+# descriptor answers the resistor current hazards), and gf180mcuD's
+# descriptor, as the build compiles them.
 rust_test(
     name = "resistor_currents_rust_test",
     size = "small",
@@ -67,6 +71,21 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":resistor_currents_rust",
+    data = [
+        "//ledare/pdk:gf180mcuD_descriptor_binpb",
+        "//ledare/pdk:gf180mcuD_signoff_binpb",
+        "//ledare/pdk:sky130A_signoff_binpb",
+    ],
+    env = {
+        "GF180MCUD_DESCRIPTOR": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
+        "GF180MCUD_SIGNOFF": "$(rlocationpath //ledare/pdk:gf180mcuD_signoff_binpb)",
+        "SKY130A_SIGNOFF": "$(rlocationpath //ledare/pdk:sky130A_signoff_binpb)",
+    },
+    deps = [
+        "//ledare/signoff:readings_rust_proto",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
 )
 
 # `ledare.signoff.resistor_currents._resistor_currents`, the crate's
@@ -259,9 +278,10 @@ pyo3_module(
     ],
 )
 
-# The check's parts against both PDKs' figures, with currents made up for
-# it, and the action's program on the loaded inverter, simulated in
-# process at its nominal supply. Small: a few seconds.
+# The check through its extension, a resistor's current and the report of
+# a target on gf180mcuD, with currents made up for it, and the action's
+# programs on the loaded inverter, simulated in process at its nominal
+# supply. Small: a few seconds.
 py_test(
     name = "resistor_currents_test",
     size = "small",
@@ -282,7 +302,6 @@ py_test(
         "//ledare/pdk:sky130A_signoff",
         "//ledare/quantity",
         "//ledare/signoff:estimated",
-        "//ledare/signoff:items",
         "//ledare/signoff:pool",
         "//ledare/signoff:pool_readings",
         "//ledare/signoff:programs",
@@ -294,7 +313,6 @@ py_test(
         "//ledare/signoff/symmetry:operating_point",
         "//ledare/spec",
         "//tools/python:protobuf",
-        "@pypi//numpy",
     ],
 )
 
