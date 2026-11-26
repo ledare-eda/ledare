@@ -850,7 +850,7 @@ ESTIMATES = {
 # catalogue (`Signoff`) whose answers it reads, of which an estimate that
 # answers one reaches its answers file (ledare/pdk/answers.bzl), and its
 # test and the sign-off table: the sign-off
-# checks' action (ledare/signoff/main.py), the voltage check's,
+# checks' action (ledare/signoff/program), the voltage check's,
 # the matching check's, the poly checks', the hot carrier check's and the
 # electromigration check's, which holds a layout's wires and cuts to the electromigration
 # limits, those that the pool's planning reads among them (`plans`); and the

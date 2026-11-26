@@ -1,6 +1,7 @@
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare/pdk:pdks.bzl", "PDKS")
+load("//ledare/signoff:program.bzl", "exec_program")
 
 package(default_visibility = ["//ledare:users"])
 
@@ -72,30 +73,34 @@ rust_binary(
     ],
 )
 
-# The program held to main.py, run as the action runs it, on every
-# conformance fixture and both PDKs, and on command lines, files and runfiles
-# of their own, until step 15g6b deletes main.py. Each fixture is drawn and
-# measured twice, once a PDK.
+# The program as the report action builds it, optimized, for the Python that
+# runs it as a process, the checks' tests and the sweep (measuring.py): built
+# in a test's fastbuild instead, its checks ran the callers' tests 28% slower
+# than the extension that it replaced, the conformance tests twice as long.
+exec_program(
+    name = "signoff_program",
+    program = ":signoff",
+)
+
+# The program run as the action runs it, a process on files: every
+# conformance fixture's report, of the inputs and to the reports that main.py
+# gave of them before step 15g6b deleted it (testdata/); its command line,
+# its files' paths, its PDK's runfiles and its errors, each as main.py read
+# and raised them; and messages that decode the same reporting the same.
 py_test(
     name = "program_test",
-    size = "medium",
+    size = "small",
     srcs = ["program_test.py"],
-    data = [":signoff"] + ["//ledare/pdk:%s_signoff_answers" % pdk for pdk in PDKS] +
+    data = [":signoff_program"] + glob(["testdata/**"]) +
+           ["//ledare/pdk:%s_signoff_answers" % pdk for pdk in PDKS] +
            ["//ledare/pdk:%s_descriptor_binpb" % pdk for pdk in PDKS] +
            ["//ledare/pdk:%s_model_bins_binpb" % pdk for pdk in PDKS],
     deps = [
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_signoff",
-        "//ledare/pdk:model_bins",
         "//ledare/pdk:pdk_py_pb2",
-        "//ledare/pdk:signoff_answers",
-        "//ledare/pdk:signoff_answers_py_pb2",
-        "//ledare/pdk:sky130A_signoff",
-        "//ledare/signoff:estimated",
         "//ledare/signoff:fixtures",
-        "//ledare/signoff:main",
-        "//ledare/signoff:report_py_pb2",
         "@rules_python//python/runfiles",
     ],
 )

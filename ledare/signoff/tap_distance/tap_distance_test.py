@@ -1,5 +1,5 @@
 """Tests the tap distance's check of finished cells (tap_distance.py) and the
-sign-off report that the action writes of them (signoff/main.py), on an
+sign-off report that the action writes of them (signoff/program), on an
 inverter drawn with the rows and routed from a picture, on both PDKs, and
 beside it an NMOS and a PMOS dummy of one size on one set of nets."""
 
@@ -37,7 +37,7 @@ from ledare.schematic.schematic import (
     out,
     supply,
 )
-from ledare.signoff import answers_reading, diagrams, main, report_pb2
+from ledare.signoff import answers_reading, diagrams, measuring, report_pb2
 from ledare.signoff.tap_distance import tap_distance
 
 PDKS = ("gf180mcuD", "sky130A")
@@ -214,7 +214,7 @@ class ReportTest(unittest.TestCase):
             with self.subTest(name):
                 pdk = pdk_lib.load(name)
                 block, cell = _inverter(pdk)
-                found = main.measure(cell.library(pdk.name), block.package, pdk)
+                found = measuring.measure(cell.library(pdk.name), block.package, pdk)
                 self.assertEqual(
                     (found.cell, found.pdk, list(found.errors)), (cell.name, name, [])
                 )
@@ -229,7 +229,7 @@ class ReportTest(unittest.TestCase):
         descriptor = pdk_pb2.Pdk()
         descriptor.CopyFrom(pdk.descriptor)
         descriptor.signoff.tap_distance.unchecked.reason = "a test's"
-        found = main.measure(
+        found = measuring.measure(
             cell.library(pdk.name), block.package, pdk_lib.Pdk(descriptor)
         )
         self.assertNotIn("tap_distance", [f.hazard for f in found.findings])
@@ -250,7 +250,7 @@ class ReportTest(unittest.TestCase):
         extra = top.netlist.devices.add()
         extra.CopyFrom(top.netlist.devices[0])
         extra.name = "MX"
-        found = main.measure(cell.library(pdk.name), package, pdk)
+        found = measuring.measure(cell.library(pdk.name), package, pdk)
         # The tap distance, the tap contacts, which Ledare's estimate answers
         # there, and the matched cuts, TCONOVLP's, read the fingers
         # (tap_contacts_test has gf180mcuD's).
@@ -310,7 +310,7 @@ class ReportTest(unittest.TestCase):
                     dummy.mosfet.finger_width_nm = 1000
                     dummy.mosfet.length_nm = 500
                     dummy.mosfet.fingers = dummy.mosfet.multiplier = 1
-                found = main.measure(library, block.package, pdk)
+                found = measuring.measure(library, block.package, pdk)
                 failed = {e.hazard for e in found.errors}
                 if implanted:
                     self.assertFalse({"tap_distance", "tap_contacts"} & failed)
@@ -356,7 +356,7 @@ class SignoffTestTest(unittest.TestCase):
     def setUp(self) -> None:
         pdk = pdk_lib.load("sky130A")
         block, cell = _inverter(pdk)
-        found = main.measure(
+        found = measuring.measure(
             cell.library(pdk.name), block.package, at_tap_distance(pdk, 500)
         )
         self.ratios = {f.item: f.ratio for f in found.findings}

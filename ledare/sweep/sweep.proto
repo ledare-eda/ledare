@@ -124,7 +124,7 @@ message VariantReport {
   // `error`.
   ElectromigrationReport electromigration = 14;
   // The sign-off checks of the cell and the circuit, as the block's
-  // sign-off test's action measures them (ledare/signoff/main.py),
+  // sign-off test's action measures them (ledare/signoff/program),
   // or, in a schematic_only sweep, those of the circuit alone, the well
   // bias; without what the block lists (known_violations), which a sweep
   // doesn't read. With every hazard that the PDK answers as unchecked.

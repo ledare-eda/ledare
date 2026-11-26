@@ -86,6 +86,7 @@ from ledare.schematic.schematic import Block as Circuit
 from ledare.schematic.schematic import Generator
 from ledare.signoff import (
     answers_reading,
+    measuring,
     pool_measuring,
     pool_program,
     pool_readings,
@@ -93,7 +94,6 @@ from ledare.signoff import (
     report_pb2,
     verification_pb2,
 )
-from ledare.signoff import main as signoff_main
 from ledare.signoff.drc import drc_check
 from ledare.signoff.electromigration import check as electromigration
 from ledare.signoff.electromigration.at import At
@@ -1001,12 +1001,12 @@ def signoff(
 ) -> report_pb2.SignoffReport:
     """The sign-off report of a variant's layout, `cell`, and its circuit,
     `package`, as the block's sign-off checks' action measures them
-    (ledare/signoff/main.py): what the checks of the cell and the
+    (ledare/signoff/measuring.py): what the checks of the cell and the
     circuit find, a check that can't measure saying why in its `errors`, and
     every hazard that the PDK answers as unchecked. What keeps it from
     measuring at all is an error of its own, not the variant's."""
     try:
-        return signoff_main.measure(cell.library(pdk.name), package, pdk)
+        return measuring.measure(cell.library(pdk.name), package, pdk)
     except Exception:  # noqa: BLE001 - reported, and the variant checked.
         return report_pb2.SignoffReport(
             cell=cell.name,
@@ -1026,12 +1026,13 @@ def circuit_signoff(
     speed-critical fanout
     (signoff/speed_critical_fanout/speed_critical_fanout.py there), as the
     sign-off checks' action
-    measures them (`measure_circuit` in ledare/signoff/main.py),
+    measures them (`signoff circuit`, ledare/signoff/program, through
+    measuring.py),
     for a schematic_only sweep, which draws no layout; with every hazard
     that the PDK answers as unchecked. What keeps it from measuring at all
     is an error of its own, not the variant's, as `signoff`'s is."""
     try:
-        return signoff_main.measure_circuit(package, pdk)
+        return measuring.measure_circuit(package, pdk)
     except Exception:  # noqa: BLE001 - reported, and the variant checked.
         return report_pb2.SignoffReport(
             cell=package.top,

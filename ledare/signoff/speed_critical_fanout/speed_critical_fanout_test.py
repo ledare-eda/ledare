@@ -1,6 +1,6 @@
 """Tests the speed-critical fanout's check of a block's circuit
 (speed_critical_fanout.py), the sign-off report that the action writes
-with it (signoff/main.py), held to gf180mcuD's figure and to Ledare's
+with it (signoff/program), held to gf180mcuD's figure and to Ledare's
 estimate of
 it on sky130A, and the sign-off test's verdict on its findings, a
 block's decline of them and of the estimate among them, on circuits made
@@ -30,7 +30,7 @@ from ledare.schematic.schematic import (
     no_connect,
     out,
 )
-from ledare.signoff import answers_reading, main, report, report_pb2
+from ledare.signoff import answers_reading, measuring, report_pb2
 from ledare.signoff.speed_critical_fanout import speed_critical_fanout
 
 GF180 = pdk_lib.load("gf180mcuD")
@@ -229,16 +229,22 @@ class FindingsTest(unittest.TestCase):
 
 
 def _report(block: Block, pdk: pdk_lib.Pdk) -> report_pb2.SignoffReport:
-    """The report of the speed-critical fanout's check of `block` on `pdk`,
-    as the sign-off checks' action writes it (`main.check_fanout`,
-    `main.record_estimated`), against the PDK's answer with what it leaves
-    out filled from Ledare's estimates."""
-    filled = main.checked_answers(pdk)
-    found = report.report(block.name, pdk.name, filled.answers)
-    held: dict[str, int] = {}
-    main.check_fanout(found, block.package, filled.answers.speed_critical_fanout, held)
-    main.record_estimated(found, filled, held)
-    return found
+    """The report of the speed-critical fanout's check of `block` on `pdk`, its part of the
+    report that the sign-off checks' program writes of the circuit alone
+    (`measuring.measure_circuit`), against the PDK's answer with what it
+    leaves out filled from Ledare's estimates: the hazards unchecked, and
+    its own findings, errors, run and estimates."""
+    whole = measuring.measure_circuit(block.package, pdk)
+    hazard = "speed_critical_fanout"
+    return report_pb2.SignoffReport(
+        cell=whole.cell,
+        pdk=whole.pdk,
+        unchecked=whole.unchecked,
+        findings=[f for f in whole.findings if f.hazard == hazard],
+        errors=[e for e in whole.errors if e.hazard == hazard],
+        checked=[h for h in whole.checked if h == hazard],
+        estimated=[e for e in whole.estimated if e.hazard == hazard],
+    )
 
 
 class AnswersTest(unittest.TestCase):

@@ -1,5 +1,5 @@
 """Tests the tap contacts' check of finished cells (tap_contacts.py), the
-sign-off report that the action writes with it (signoff/main.py), and the
+sign-off report that the action writes with it (signoff/program), and the
 sign-off
 test's verdict on its findings, on the inverter of Ledare's layout tests
 drawn on both PDKs, held to gf180mcuD's LU.7 and to figures made up for
@@ -25,7 +25,7 @@ from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2, signoff_pb2
 from ledare.pdk import signoff as signoff_lib
 from ledare.schematic.schematic import Block, Netlist, ground, inp, out, supply
-from ledare.signoff import answers_reading, diagrams, main
+from ledare.signoff import answers_reading, diagrams, measuring
 from ledare.signoff.tap_contacts import tap_contacts
 
 PDKS = ("gf180mcuD", "sky130A")
@@ -232,7 +232,7 @@ class ReportTest(unittest.TestCase):
             with self.subTest(name):
                 pdk = pdk_lib.load(name)
                 block, cell = _inverter(pdk)
-                found = main.measure(cell.library(pdk.name), block.package, pdk)
+                found = measuring.measure(cell.library(pdk.name), block.package, pdk)
                 held = [f for f in found.findings if f.hazard == "tap_contacts"]
                 estimated = name == "sky130A"
                 self.assertEqual(len(held), 2 if estimated else 1)
@@ -261,7 +261,7 @@ class ReportTest(unittest.TestCase):
         extra = top.netlist.devices.add()
         extra.CopyFrom(top.netlist.devices[0])
         extra.name = "MX"
-        found = main.measure(cell.library(GF180.name), package, GF180)
+        found = measuring.measure(cell.library(GF180.name), package, GF180)
         self.assertEqual(
             [e.hazard for e in found.errors],
             [
@@ -306,7 +306,9 @@ class SignoffTestTest(unittest.TestCase):
         # The inverter's sources, at its rows' ends, are no butted taps': a
         # hazard of their own, not this test's.
         answers.butted_taps.unchecked.reason = "a test's"
-        found = main.measure(cell.library(GF180.name), block.package, GF180, answers)
+        found = measuring.measure(
+            cell.library(GF180.name), block.package, GF180, answers
+        )
         self.ratios = {
             f.item: f.ratio for f in found.findings if f.hazard == "tap_contacts"
         }

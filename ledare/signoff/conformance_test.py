@@ -33,7 +33,7 @@ fixture breaks one of them (the antenna's, `m1`'s). A hazard that a deck
 answers needs a fixture, as nothing else checks the claim.
 
 The sign-off report (`_reports`) is the one that the sign-off checks'
-action writes (main.py): the findings of Ledare's checks, the tap
+action writes (signoff/measuring.py): the findings of Ledare's checks, the tap
 distance's since step 5a, the well bias's since 8a, the tap contacts'
 and the contact coverage's since 8b-1, the redundant cuts' since 8b-2,
 the matched cuts' since 8c, the device sizes' since G27 of
@@ -93,7 +93,7 @@ from ledare.signoff import (
     answers_reading,
     catalogue,
     fixtures,
-    main,
+    measuring,
     report,
     report_pb2,
     verification_pb2,
@@ -312,12 +312,14 @@ class ConformanceTest(unittest.TestCase):
     ) -> tuple[verification_pb2.DrcReport, report_pb2.SignoffReport, Path]:
         """The DRC and sign-off reports of the fixture of `hazard`, and the
         directory of the decks' files: the sign-off report as the sign-off
-        checks' action writes it (`main.measure`), and DRC's where a deck
+        checks' action writes it (`measuring.measure`), and DRC's where a deck
         answers the hazard, which no other answer reads."""
         fixture = fixtures.FIXTURES[hazard](self.pdk)
         cell = fixture.cell
         workdir = self.directory / hazard
-        signoff = main.measure(cell.library(self.pdk.name), fixture.circuit, self.pdk)
+        signoff = measuring.measure(
+            cell.library(self.pdk.name), fixture.circuit, self.pdk
+        )
         answer = getattr(self.answers, hazard)
         if answer.WhichOneof("answer") != "deck":
             return verification_pb2.DrcReport(cell=cell.name), signoff, workdir
@@ -473,7 +475,7 @@ class ConformanceTest(unittest.TestCase):
         (top,) = [c for c in stated.cells if c.name == stated.top]
         top.geometry.single_cuts.add(nets=["b"], why="a test's")
         reports = [
-            main.measure(library, fixture.circuit, self.pdk)
+            measuring.measure(library, fixture.circuit, self.pdk)
             for library in (two, stated)
         ]
         # With two cuts, the pad's connection passes and the NMOS's are
@@ -520,7 +522,7 @@ class ConformanceTest(unittest.TestCase):
             self.assertTrue(finding.at_least and finding.may_equal)
             self.assertEqual(finding.guideline, answer.guideline)
         unmatched = fixtures.matched_cuts(self.pdk, matched=False)
-        report = main.measure(
+        report = measuring.measure(
             unmatched.cell.library(self.pdk.name), unmatched.circuit, self.pdk
         )
         self.assertEqual([f for f in report.findings if f.hazard == "matched_cuts"], [])
@@ -627,7 +629,7 @@ class ConformanceTest(unittest.TestCase):
             with self.subTest(name):
                 fixture = fixtures.repaired_antenna(self.pdk, in_child)
                 library = fixture.cell.library(self.pdk.name)
-                signoff = main.measure(library, fixture.circuit, self.pdk)
+                signoff = measuring.measure(library, fixture.circuit, self.pdk)
                 self.assertEqual(list(signoff.errors), [])
                 path = self.directory / f"repaired_{name}.gds"
                 gds.write(fixture.cell, Tech(self.pdk), path)

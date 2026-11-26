@@ -34,8 +34,8 @@ channels as plain data (proposals/layout_in_rust.md, step 15c): their
 rectangles, and their nets and devices as their text's "surrogatepass"
 bytes, which the crate compares and orders as Python's code points, and
 gives back in its findings' items and words, of which this module makes
-their messages. main.py reads the check of the cells read of their message
-in Rust, through `_report.Cells` (signoff/cells/rings.rs, step 15g5), with
+their messages. The sign-off program reads the check of the cells read of
+their message in Rust, through `signoff_cells` (signoff/cells/rings.rs, step 15g5), with
 the fingers found once there; this module's Python inputs stay for its
 tests until step 15j moves them."""
 

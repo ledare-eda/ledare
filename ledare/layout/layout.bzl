@@ -1181,8 +1181,8 @@ def _layout_signoff_impl(ctx):
     )
     return [DefaultInfo(files = depset([report]), data_runfiles = ctx.runfiles(files = [report]))]
 
-# The sign-off report of a layout, `name_<pdk>_signoff_report` (`report` of
-# ledare/signoff/main.py): the checks of the hazards of the PDK's
+# The sign-off report of a layout, `name_<pdk>_signoff_report` (`report`, the
+# program ledare/signoff/program): the checks of the hazards of the PDK's
 # catalogue that read the cells and the circuit that the layout action drew,
 # the tap distance and the well bias, as a build action, which writes its
 # SignoffReport whether or not the layout passes, without what the block

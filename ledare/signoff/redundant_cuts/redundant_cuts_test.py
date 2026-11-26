@@ -1,5 +1,5 @@
 """Tests the redundant cuts' check of finished cells (redundant_cuts.py) and
-the sign-off report that the action writes with it (signoff/main.py):
+the sign-off report that the action writes with it (signoff/program):
 every
 connection by one cut, whether or not a second would fit, but on the nets
 that a cell states keep single cuts, its answer, which the report lists
@@ -22,7 +22,7 @@ from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
 from ledare.pdk import signoff_pb2
 from ledare.schematic.schematic import Block, Netlist, ground, inp, out, supply
-from ledare.signoff import diagrams, main
+from ledare.signoff import diagrams, measuring
 from ledare.signoff.redundant_cuts import redundant_cuts
 
 PDKS = ("gf180mcuD", "sky130A")
@@ -371,7 +371,7 @@ class NamedViasTest(unittest.TestCase):
                     layout.state(single_cuts("link", at=at, why="a reason"))
                     apply_lowering(layout, graph, prepared.pins, prepared.objects)
                     cell = layout.finish()
-                    found = main.measure(
+                    found = measuring.measure(
                         cell.library(pdk.name), prepared.block.package, pdk
                     )
                     findings = [
@@ -408,7 +408,7 @@ class ReportTest(unittest.TestCase):
             with self.subTest(name):
                 pdk = pdk_lib.load(name)
                 block, cell = _inverter(pdk)
-                found = main.measure(cell.library(pdk.name), block.package, pdk)
+                found = measuring.measure(cell.library(pdk.name), block.package, pdk)
                 self.assertIn("redundant_cuts", found.checked)
                 self.assertNotIn("redundant_cuts", [u.hazard for u in found.unchecked])
                 stated = {s.item.partition(":")[0] for s in found.stated}

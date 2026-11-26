@@ -3,9 +3,9 @@ load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 
 package(default_visibility = ["//ledare:users"])
 
-# What the sign-off report records of a layout's cells, which main.py and
-# the tests of the end pads' records call through the sign-off report's
-# extension, with the cells' message and the PDK's descriptor.
+# What the sign-off report records of a layout's cells, which the tests of
+# the end pads' records call through the sign-off report's extension, with
+# the cells' message and the PDK's descriptor.
 py_library(
     name = "records",
     srcs = ["records.py"],
@@ -17,8 +17,8 @@ py_library(
     ],
 )
 
-# The records read of the cells' message as a tree (records.rs): main.py's
-# records in Rust (proposals/layout_in_rust.md, step 15g1).
+# The records read of the cells' message as a tree (records.rs), which the
+# sign-off program writes (proposals/layout_in_rust.md, step 15g1).
 rust_library(
     name = "records_rust",
     srcs = [

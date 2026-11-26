@@ -82,7 +82,8 @@ static READ: LazyLock<Vec<Read>> = LazyLock::new(|| {
 });
 
 /// The catalogue's fields' names, in its order, by which its hazards are
-/// sorted (main.py's `record_estimated`, by `fields_by_name[...].index`).
+/// sorted (program.rs's `record_estimated`, as main.py's sorted them by
+/// `fields_by_name[...].index`).
 static FIELDS: LazyLock<Vec<String>> = LazyLock::new(|| {
     let pool = pool();
     catalogue(&pool)

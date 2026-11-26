@@ -18,9 +18,20 @@
 //! taken as `pathlib.Path` took it, its bytes as the system gave them,
 //! and its error is Python's (`files`).
 //!
+//!     signoff cells --cells=<path> --circuit=<path>
+//!
+//! `cells` reads and refuses the cells and the circuit alone, as `report`
+//! does before it reads the PDK's files, and writes nothing, for a caller
+//! that refuses them before its answers' fill (measuring.py).
+//!
+//! `report` and `circuit` take `--descriptor=<path>` and `--bins=<path>`, a PDK's
+//! descriptor and its models' bins as files, in place of its runfiles', as
+//! a caller that measures a PDK of its own gives them (measuring.py).
+//!
 //! An error that main.py let through ends the program with status 1, its
 //! class and its words on stderr as the last line of Python's traceback
-//! gives them, `<class>: <words>`, the words to the end; a command line that
+//! gives them, `<class>: <words>`, the words to the end and one line's end
+//! after them; a command line that
 //! it doesn't read, with status 2.
 
 use std::ffi::{OsStr, OsString};
@@ -31,9 +42,12 @@ use std::process::ExitCode;
 use signoff_program::files::{self, Runfiles, fs_words};
 use signoff_program::{Files, Raised};
 
-const USAGE: &str = "usage: signoff report --cells=<path> --circuit=<path> --pdk=<name> \
-                     --answers=<path> --report=<path>\n       signoff circuit \
-                     --circuit=<path> --pdk=<name> --answers=<path> --report=<path>";
+const USAGE: &str = "usage: signoff report --cells=<path> --circuit=<path> \
+                     (--pdk=<name> | --descriptor=<path>) --answers=<path> --report=<path> \
+                     [--bins=<path>]\n       \
+                     signoff circuit --circuit=<path> (--pdk=<name> | --descriptor=<path>) \
+                     --answers=<path> --report=<path> [--bins=<path>]\n       \
+                     signoff cells --cells=<path> --circuit=<path>";
 
 /// The file of the program's runfiles at `path`, as pdk.py's `_runfile`
 /// located it, where no variable names the runfiles by the program's own,
@@ -82,8 +96,8 @@ struct Reading<'a> {
 const HELP: [&str; 2] = ["-h", "--help"];
 
 /// Each command's option strings, in argparse's order: the help's, then
-/// each option's, each required.
-const COMMANDS: [(&str, &[&str]); 2] = [
+/// each option's, each required but the `OPTIONAL`.
+const COMMANDS: [(&str, &[&str]); 3] = [
     (
         "report",
         &[
@@ -94,6 +108,8 @@ const COMMANDS: [(&str, &[&str]); 2] = [
             "--pdk",
             "--answers",
             "--report",
+            "--descriptor",
+            "--bins",
         ],
     ),
     (
@@ -105,9 +121,19 @@ const COMMANDS: [(&str, &[&str]); 2] = [
             "--pdk",
             "--answers",
             "--report",
+            "--descriptor",
+            "--bins",
         ],
     ),
+    ("cells", &["-h", "--help", "--cells", "--circuit"]),
 ];
+
+/// The options that a command line may leave out: a PDK's descriptor and
+/// its models' bins given as files, in place of its runfiles', as a caller
+/// that measures a PDK of its own gives them; and the PDK's name where its
+/// descriptor's file is given, whose name the program reads, as a name in
+/// a descriptor may be one that no command line holds (`run`).
+const OPTIONAL: [&str; 3] = ["--descriptor", "--bins", "--pdk"];
 
 /// `arg` split at its first `=`, as `str.partition` splits it.
 fn partition(arg: &[u8]) -> (&[u8], Option<&[u8]>) {
@@ -293,9 +319,11 @@ fn asked(args: &[OsString]) -> Asked {
         }
     };
     let Some(&(command, options)) = COMMANDS.iter().find(|(c, _)| c.as_bytes() == command) else {
+        let choices: Vec<&str> = COMMANDS.iter().map(|(name, _)| *name).collect();
         return Asked::Refused(format!(
-            "argument command: invalid choice: {} (choose from report, circuit)",
-            files::fs_repr(command)
+            "argument command: invalid choice: {} (choose from {})",
+            files::fs_repr(command),
+            choices.join(", ")
         ));
     };
     let wanted = &options[HELP.len()..];
@@ -330,7 +358,7 @@ fn asked(args: &[OsString]) -> Asked {
     let missing: Vec<&str> = wanted
         .iter()
         .copied()
-        .filter(|w| !values.iter().any(|(n, _)| *n == &w[2..]))
+        .filter(|w| !OPTIONAL.contains(w) && !values.iter().any(|(n, _)| *n == &w[2..]))
         .collect();
     if !missing.is_empty() {
         return Asked::Refused(format!(
@@ -367,15 +395,25 @@ fn run(args: &[OsString]) -> Result<Result<(), Raised>, String> {
         path("answers"),
         path("report"),
     );
+    let (descriptor, bins) = (option("descriptor"), option("bins"));
+    if command != "cells" && descriptor.is_none() && option("pdk").is_none() {
+        return Err("the following arguments are required: --pdk".to_string());
+    }
     let runfiles = Runfiles::of(|name| std::env::var_os(name));
     let files = Files {
         cells: &|| files::read(&cells),
         circuit: &|| files::read(&circuit),
-        descriptor: &|| runfile(&runfiles, &pdk_file(pdk.as_bytes(), ".binpb")),
+        descriptor: &|| match &descriptor {
+            Some(given) => files::read(given),
+            None => runfile(&runfiles, &pdk_file(pdk.as_bytes(), ".binpb")),
+        },
         answers: &|| files::read(&answers),
         // By the descriptor's name, as main.py's `model_bins.load` found
         // them, naming their library where the runfiles don't have them.
         bins: &|name| {
+            if let Some(given) = &bins {
+                return files::read(given);
+            }
             let path = pdk_file(name.as_bytes(), "_model_bins.binpb");
             let found = located(&runfiles, &path).map_err(|e| {
                 if e.class == "FileNotFoundError" {
@@ -393,10 +431,11 @@ fn run(args: &[OsString]) -> Result<Result<(), Raised>, String> {
             files::read(found.as_os_str())
         },
     };
-    let found = if command == "report" {
-        signoff_program::measure(&files)
-    } else {
-        signoff_program::measure_circuit(&files)
+    let found = match command {
+        "report" => signoff_program::measure(&files),
+        "circuit" => signoff_program::measure_circuit(&files),
+        // The cells read and refused alone, with no report.
+        _ => return Ok(signoff_program::read_cells(&files)),
     };
     Ok(found.and_then(|found| {
         use buffa::Message;

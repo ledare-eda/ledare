@@ -895,73 +895,83 @@ Each MR's hand-in bar, for its review's findings:
       end pads), then `signoff report` a Rust program that reads the cells'
       message, the circuit, the PDK's files and its answers' file and writes the
       same report, with a mode of the circuit alone for the sweep, and main.py
-      deleted (Decided 18), with the two tests that import it moved in the same
-      MR (g13_findings_test.py and excepted_end_pads_test.py), as 15j moves the
-      others. Gate: every block's and fixture's report the same bytes, and a
-      sweep's `signoff` column the same, a schematic-only sweep's among them.
-      15g1, main.py's own part, done: the crate `signoff_records`, which reads
-      the cells' message as a tree (`cell_tree::Tree`) and records the
-      statements of the rows' least figures and of gaps alike, the G13 findings,
-      the least-width lines and the end pads, which main.py calls through
-      records.py with the cells' message and the PDK's descriptor; the unit
-      tests of the two files moved to its Rust tests, the cases that a
-      guideline's reader reads staying in excepted_end_pads_test.py, through
-      records.py. Many queries one at a time read a tree of boxes packed once
-      (the crate `signoff_boxes`), which the source's taps read too. The
-      estimates' records (`record_estimated`) move with the program, which reads
-      the fills as the answers' file keeps them. 15g2, the taps' checks onto the
-      cell tree, done: the crate `signoff_cells`, whose `Cells` reads the cells'
-      message, the circuit and the rules once, draws the taps and finds the
-      fingers once (the crates `taps` and `fingers`), and runs the tap distance,
-      the tap contacts and the butted taps on their crates, which main.py calls
-      through `_report.Cells`, the fingers that the other checks read among
-      them, so that a `measure` finds them once; the three modules keep their
-      Python inputs for their own tests until 15j moves them, and the Rust tests
-      hold what those gave as made-up fingers. 15g3, the conductors' checks,
-      done: the contact coverage and the redundant cuts in `signoff_cells`, on
-      their crates, of the cell's shapes by layer and its nets, the coverage's
-      ranking of its items with them and the cuts' statements of single cuts
-      walked from the tree; the routing over resistors moves with the matched
-      cuts, as both read the passives' units. 15g4, the passives' checks, done:
-      the matched cuts, of the matched fingers' and resistors' strips' cuts,
-      their judgements for the deck, their findings and the stated answers, and
-      the routing over resistors, of the passives' units read from the tree, in
-      `signoff_cells` (matched.rs), the matched devices' cuts found once for
-      every reader of them. A follow-up for 15g6: `Cells` holds the cells' tree
-      until the routing over resistors, its last check, about 5 MiB over base on
-      a report of 30,000 nets, which the Python cells' removal outweighs. 15g5a,
-      the rings' checks, done: the guard rings, of the cell's every shape flat,
-      its nets and its bounding box, the rules asked of the descriptor's where
-      the Python first asked them; the well bias's second rings, of what each
-      cell records; and the U-shaped diffusion, of the top's own COMP and
-      fingers, in `signoff_cells` (rings.rs). 15g5b, the source's taps, done:
-      their redrawing in `signoff_cells` (sources.rs), each part of the
-      drawing's rows and taps drawn again from what its cell records through the
-      rows' crate, which it calls itself; no check reads the Python's cells,
-      which main.py makes only for what they refuse until the program reads the
-      cells its own way. Its parts' walk is a loop, so that a hierarchy deeper
-      than Python's recursion, of which `_Rows.of` raised a RecursionError, is
-      measured, as layout_library.md walks a hierarchy of any depth; a row's
-      move past 64 bits, at which the rows' crate panicked, is refused as an
-      OverflowError before the crate moves it. 15g6a1, the program's parts,
-      done: what the Rust program reads with no Python, each tested in its own
-      package: the catalogue's answers read of its bytes by the hazards'
-      descriptors (`signoff_hazards::answered`, `field_index`), names' digits by
-      a table of Python's Unicode digits (`signoff_items::Unicode`), which a
-      test holds to the build's Python at every code point and its version, and
-      each failure of the cells' checks in the class and the words that Python
-      raised (signoff/cells/python.rs). 15g6a2, the program, done: `signoff`,
-      the Rust program of the report action (signoff/program,
-      `//ledare/signoff:report` its alias), which reads the cells' message, the
-      circuit and the answers file, and the PDK's descriptor and models' bins of
-      its runfiles by the PDK's name, and writes the report as main.py wrote it
-      (`signoff report`), and a circuit's alone as `measure_circuit` gave it
-      (`signoff circuit`); an error that main.py let through ends it with status
-      1, its Python class and words on stderr as the last line of a traceback
-      gives them, `<class>: <words>`. The tree read once serves the records and
-      the checks, and no Python cells are made, which retires 15g4's 5 MiB.
-      main.py stays for the tests and the sweep until 15g6b, which runs the
-      program through a helper and deletes main.py.
+      deleted (Decided 18), its callers, the checks' tests, the conformance
+      tests and the sweep, running the program through measuring.py. Gate: every
+      block's and fixture's report the same bytes, and a sweep's `signoff`
+      column the same, a schematic-only sweep's among them. 15g1, main.py's own
+      part, done: the crate `signoff_records`, which reads the cells' message as
+      a tree (`cell_tree::Tree`) and records the statements of the rows' least
+      figures and of gaps alike, the G13 findings, the least-width lines and the
+      end pads, which main.py calls through records.py with the cells' message
+      and the PDK's descriptor; the unit tests of the two files moved to its
+      Rust tests, the cases that a guideline's reader reads staying in
+      excepted_end_pads_test.py, through records.py. Many queries one at a time
+      read a tree of boxes packed once (the crate `signoff_boxes`), which the
+      source's taps read too. The estimates' records (`record_estimated`) move
+      with the program, which reads the fills as the answers' file keeps them.
+      15g2, the taps' checks onto the cell tree, done: the crate
+      `signoff_cells`, whose `Cells` reads the cells' message, the circuit and
+      the rules once, draws the taps and finds the fingers once (the crates
+      `taps` and `fingers`), and runs the tap distance, the tap contacts and the
+      butted taps on their crates, which main.py calls through `_report.Cells`,
+      the fingers that the other checks read among them, so that a `measure`
+      finds them once; the three modules keep their Python inputs for their own
+      tests until 15j moves them, and the Rust tests hold what those gave as
+      made-up fingers. 15g3, the conductors' checks, done: the contact coverage
+      and the redundant cuts in `signoff_cells`, on their crates, of the cell's
+      shapes by layer and its nets, the coverage's ranking of its items with
+      them and the cuts' statements of single cuts walked from the tree; the
+      routing over resistors moves with the matched cuts, as both read the
+      passives' units. 15g4, the passives' checks, done: the matched cuts, of
+      the matched fingers' and resistors' strips' cuts, their judgements for the
+      deck, their findings and the stated answers, and the routing over
+      resistors, of the passives' units read from the tree, in `signoff_cells`
+      (matched.rs), the matched devices' cuts found once for every reader of
+      them. A follow-up for 15g6: `Cells` holds the cells' tree until the
+      routing over resistors, its last check, about 5 MiB over base on a report
+      of 30,000 nets, which the Python cells' removal outweighs. 15g5a, the
+      rings' checks, done: the guard rings, of the cell's every shape flat, its
+      nets and its bounding box, the rules asked of the descriptor's where the
+      Python first asked them; the well bias's second rings, of what each cell
+      records; and the U-shaped diffusion, of the top's own COMP and fingers, in
+      `signoff_cells` (rings.rs). 15g5b, the source's taps, done: their
+      redrawing in `signoff_cells` (sources.rs), each part of the drawing's rows
+      and taps drawn again from what its cell records through the rows' crate,
+      which it calls itself; no check reads the Python's cells, which main.py
+      makes only for what they refuse until the program reads the cells its own
+      way. Its parts' walk is a loop, so that a hierarchy deeper than Python's
+      recursion, of which `_Rows.of` raised a RecursionError, is measured, as
+      layout_library.md walks a hierarchy of any depth; a row's move past 64
+      bits, at which the rows' crate panicked, is refused as an OverflowError
+      before the crate moves it. 15g6a1, the program's parts, done: what the
+      Rust program reads with no Python, each tested in its own package: the
+      catalogue's answers read of its bytes by the hazards' descriptors
+      (`signoff_hazards::answered`, `field_index`), names' digits by a table of
+      Python's Unicode digits (`signoff_items::Unicode`), which a test holds to
+      the build's Python at every code point and its version, and each failure
+      of the cells' checks in the class and the words that Python raised
+      (signoff/cells/python.rs). 15g6a2, the program, done: `signoff`, the Rust
+      program of the report action (signoff/program, `//ledare/signoff:report`
+      its alias), which reads the cells' message, the circuit and the answers
+      file, and the PDK's descriptor and models' bins of its runfiles by the
+      PDK's name, and writes the report as main.py wrote it (`signoff report`),
+      and a circuit's alone as `measure_circuit` gave it (`signoff circuit`); an
+      error that main.py let through ends it with status 1, its Python class and
+      words on stderr as the last line of a traceback gives them,
+      `<class>: <words>`. The tree read once serves the records and the checks,
+      and no Python cells are made, which retires 15g4's 5 MiB. 15g6b, the
+      callers, done: measuring.py's `measure` and `measure_circuit` run the
+      program as a process on files, each written to the test's TEST_TMPDIR,
+      through programs.py's `run`, which raises the program's error as the
+      Python class that it names, with its words, for the checks' tests, the
+      conformance tests, gaps_alike_test.py and the sweep; the program takes a
+      PDK's descriptor and models' bins as files (`--descriptor`, `--bins`), for
+      a PDK that a caller makes; and main.py deleted, its dummies' test a Rust
+      test of the program's, and the program's own test holding it to what
+      main.py gave of each command line and file. The refusals keep main.py's
+      order: where the answers' fill, which stays Python until 15j, fails, the
+      program reads the cells first (`signoff cells`), so that their refusal
+      comes before the fill's.
     - **15h. Matching's geometric rules** (matching_measures.py,
       matching_passives.py), crates bound by matching's own extension,
       `ledare.signoff.matching._matching`, which matching.py calls. The rules'
@@ -1143,6 +1153,10 @@ is an MR of its own, at the point that it names.
   (!1271). Alone, rerunning the rows step.
 - **The matched cuts measured twice** in `signoff_cells`, for their findings and
   for their judgements, as base measured them (!1277): once, with 15j or before.
+- **The comments that name the deleted signoff/main.py** in
+  ledare/layout/layout.py, cell.py and layout_test.py (15g6b): the next MR that
+  touches those files names the records' crate in their place, as an edit of
+  them alone reruns every block's layout.
 - **The rows' result message serialized at each placing again**
   (`Layout._place_again`, about 2.8 ms a draw on buck_stage, !1266): gone with
   step 8, as the program makes the message itself.

@@ -1,6 +1,6 @@
 """Tests the contact coverage's check of finished cells
 (contact_coverage.py) and the sign-off report that the action writes with
-it (signoff/main.py): each stretch of a shape that no cut reaches, on
+it (signoff/program): each stretch of a shape that no cut reaches, on
 shapes made up
 for it, and the inverter of Ledare's layout tests drawn on both PDKs, held
 to sky130A's licon.12 and li.2, to Ledare's estimate of gf180mcuD's DMF.4
@@ -20,7 +20,7 @@ from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
 from ledare.pdk import signoff_pb2
 from ledare.schematic.schematic import Block, Netlist, ground, inp, out, supply
-from ledare.signoff import diagrams, main
+from ledare.signoff import diagrams, measuring
 from ledare.signoff.contact_coverage import contact_coverage
 
 PDKS = ("gf180mcuD", "sky130A")
@@ -29,7 +29,7 @@ RULES = signoff_lib.load(SKY130).contact_coverage
 GF180 = pdk_lib.load("gf180mcuD")
 # gf180mcuD's answer as the sign-off checks' action reads it, filled from
 # Ledare's estimate of DMF.4 (gf180mcuD_estimates.txtpb).
-ESTIMATED = main.checked_answers(GF180).answers.contact_coverage
+ESTIMATED = measuring.checked_answers(GF180).answers.contact_coverage
 
 
 def _inverter(pdk: pdk_lib.Pdk) -> tuple[Block, Cell]:
@@ -329,7 +329,7 @@ class ReportTest(unittest.TestCase):
             with self.subTest(name):
                 pdk = pdk_lib.load(name)
                 block, cell = _inverter(pdk)
-                found = main.measure(cell.library(pdk.name), block.package, pdk)
+                found = measuring.measure(cell.library(pdk.name), block.package, pdk)
                 held = [f for f in found.findings if f.hazard == "contact_coverage"]
                 self.assertIn("contact_coverage", found.checked)
                 self.assertNotIn(

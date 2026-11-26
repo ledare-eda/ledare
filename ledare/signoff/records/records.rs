@@ -5,10 +5,10 @@
 //! findings; the least-width lines, stated and not; and the end pads, each
 //! cut that a `no_end_pads` statement excepts, each outcome of the end-pad
 //! pass, and the ends of each such cut among the metal of the cell that it
-//! is recorded under (`records`). They were signoff/main.py's, whose names
-//! each function's doc gives; records.py calls them through the sign-off
-//! report's extension, `ledare.signoff._report`, as 15g's program will
-//! call them itself.
+//! is recorded under (`records`). They were signoff/main.py's, which step
+//! 15g6b deleted, whose names each function's doc gives. The sign-off
+//! program calls them (signoff/program); records.py calls them through the
+//! sign-off report's extension, `ledare.signoff._report`, for its tests.
 //!
 //! Each is recorded as main.py recorded it, in its order and each once
 //! where it was once, and refused as it refused: a placement whose
