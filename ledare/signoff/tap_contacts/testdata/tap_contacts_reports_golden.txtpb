@@ -1,0 +1,122 @@
+# proto-file: ledare/signoff/report_golden.proto
+# proto-message: ledare.ReportGoldens
+#
+# The part of the sign-off reports of the fixtures of
+#   //ledare/signoff/tap_contacts:tap_contacts_reports_golden_test
+# that its checks write, as the sign-off program wrote them. After a change
+# that is meant to change them, update this file with
+#   bazel run //ledare/signoff/tap_contacts:tap_contacts_reports_golden_test -- --update
+reports {
+  name: "inverter_gf180mcuD"
+  report {
+    cell: "inverter_56c632c48946"
+    pdk: "gf180mcuD"
+    findings {
+      hazard: "tap_contacts"
+      item: "n-well of MP"
+      x_um: 0.0
+      y_um: 4.94
+      value: 17.285714285714285
+      limit: 3.0
+      ratio: 0.17355371900826447
+      unit: "%"
+      source: "GF180MCU design manual, 14.3.1 (LU.7)"
+      guideline: true
+      context: "2 contacts of 0.0968 um^2 on its taps, against 0.56 um^2 of channels"
+      at_least: true
+    }
+    checked: "tap_contacts"
+  }
+}
+reports {
+  name: "inverter_sky130A"
+  report {
+    cell: "inverter_291153a25072"
+    pdk: "sky130A"
+    findings {
+      hazard: "tap_contacts"
+      item: "n-well of MP"
+      x_um: 0.0
+      y_um: 4.4
+      value: 9.633333333333335
+      limit: 3.0
+      ratio: 0.3114186851211072
+      unit: "%"
+      source: "GF180MCU design manual, 14.3.1 (LU.7)"
+      guideline: true
+      context: "1 contact of 0.0289 um^2 on its taps, against 0.3 um^2 of channels"
+      at_least: true
+      estimate: "estimated_tap_contacts"
+    }
+    findings {
+      hazard: "tap_contacts"
+      item: "substrate"
+      value: 19.26666666666667
+      limit: 3.0
+      ratio: 0.1557093425605536
+      unit: "%"
+      source: "GF180MCU design manual, 14.3.1 (LU.7)"
+      guideline: true
+      context: "1 contact of 0.0289 um^2 on its taps, against 0.15 um^2 of channels"
+      at_least: true
+      estimate: "estimated_tap_contacts"
+    }
+    checked: "tap_contacts"
+    estimated {
+      hazard: "tap_contacts"
+      estimate: "estimated_tap_contacts"
+      phrase: "tap contacts"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s rule"
+      source: "GF180MCU\'s LU.7"
+      missing: "SkyWater publishes no guideline on a tap\'s contacts: its latch-up rules beyond the tap distance are under NDA (known_issues, \"Latchup and soft design rules\")"
+      held: 2
+    }
+  }
+}
+reports {
+  name: "unrecognised_gf180mcuD"
+  report {
+    cell: "inverter_56c632c48946"
+    pdk: "gf180mcuD"
+    errors {
+      hazard: "tap_contacts"
+      reason: "inverter_56c632c48946: its fingers aren\'t the schematic\'s MOSFETs\':\n  inverter_56c632c48946: channel at (-0.14, 0.82)-(0.14, 1.82) um (gate a, between vss and y) is MN or MX, which are on the same nets: the fingers of parallel devices can\'t be told apart (LVS merges those of one cell and length)\n  inverter_56c632c48946: MN has 1 finger in the schematic but 0 in the cell\n  inverter_56c632c48946: MX has 1 finger in the schematic but 0 in the cell"
+    }
+  }
+}
+reports {
+  name: "lu7_gf180mcuD"
+  report {
+    cell: "inverter_56c632c48946"
+    pdk: "gf180mcuD"
+    findings {
+      hazard: "tap_contacts"
+      item: "n-well of MP"
+      x_um: 0.0
+      y_um: 4.94
+      value: 17.285714285714285
+      limit: 99.0
+      ratio: 5.7272727272727275
+      unit: "%"
+      source: "GF180MCU design manual, 14.3.1 (LU.7)"
+      guideline: true
+      context: "2 contacts of 0.0968 um^2 on its taps, against 0.56 um^2 of channels"
+      at_least: true
+    }
+    findings {
+      hazard: "tap_contacts"
+      item: "substrate"
+      value: 34.57142857142857
+      limit: 99.0
+      ratio: 2.8636363636363638
+      unit: "%"
+      source: "GF180MCU design manual, 14.3.1 (LU.7)"
+      guideline: true
+      context: "2 contacts of 0.0968 um^2 on its taps, against 0.28 um^2 of channels"
+      at_least: true
+    }
+    checked: "tap_contacts"
+  }
+}

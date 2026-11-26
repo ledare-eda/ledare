@@ -1,54 +1,12 @@
-load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("//ledare/signoff:check_fixtures.bzl", "check_fixtures")
 
 package(default_visibility = ["//ledare:users"])
 
-py_library(
-    name = "tap_contacts",
-    srcs = ["tap_contacts.py"],
-    deps = [
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout:cells",
-        "//ledare/layout:fingers",
-        "//ledare/layout/rows/taps",
-        "//ledare/pdk:signoff_py_pb2",
-        "//ledare/signoff:cell_tree",
-        "//ledare/signoff:messages",
-        "//ledare/signoff:report_extension",
-        "//ledare/signoff:report_py_pb2",
-    ],
-)
-
-# The tap contacts' check of cells drawn with the rows and the layout's own
-# API on both PDKs, each region's taps' contacts against its channels, the
-# sign-off checks' report of them, and the sign-off test's verdict on it.
-py_test(
-    name = "tap_contacts_test",
-    size = "small",
-    srcs = ["tap_contacts_test.py"],
-    deps = [
-        "//ledare:exceptions_py_pb2",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout",
-        "//ledare/layout:cells",
-        "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_signoff",
-        "//ledare/pdk:pdk_py_pb2",
-        "//ledare/pdk:signoff",
-        "//ledare/pdk:signoff_py_pb2",
-        "//ledare/pdk:sky130A_signoff",
-        "//ledare/signoff",
-        "//ledare/signoff:answers_reading",
-        "//ledare/signoff:diagrams",
-        "//ledare/signoff:estimated",
-        "//ledare/signoff:measuring",
-        "//ledare/signoff:report_py_pb2",
-    ],
-)
-
-# The tap contacts' check in Rust (tap_contacts.rs), which tap_contacts.py
-# calls through the sign-off report's extension.
+# The tap contacts' check in Rust (tap_contacts.rs), which the sign-off
+# program runs on a cell's fingers and taps (signoff/cells).
 rust_library(
     name = "tap_contacts_rust",
     srcs = [
@@ -77,4 +35,101 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":tap_contacts_rust",
+)
+
+# The inverter of Ledare's layout tests on both PDKs, and cells made for
+# the check, that its tests read, and the program's reports of them
+# (tap_contacts_fixtures.py).
+py_binary(
+    name = "tap_contacts_fixtures",
+    testonly = True,
+    srcs = ["tap_contacts_fixtures.py"],
+    visibility = ["//visibility:private"],
+    deps = [
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/pdk",
+        "//ledare/pdk:signoff",
+        "//ledare/pdk:signoff_py_pb2",
+        "//ledare/schematic",
+        "//ledare/signoff:diagrams",
+        "//ledare/signoff:fixture_files",
+    ],
+)
+
+check_fixtures(
+    name = "fixtures",
+    catalogues = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+    check = "tap_contacts",
+    drawn = {
+        "contact_rows_1": [
+            "gf180mcuD",
+            "sky130A",
+        ],
+        "contact_rows_2": [
+            "gf180mcuD",
+            "sky130A",
+        ],
+        "contact_rows_3": [
+            "gf180mcuD",
+            "sky130A",
+        ],
+        "inverter": [
+            "gf180mcuD",
+            "sky130A",
+        ],
+        "placed": ["gf180mcuD"],
+        "split": ["gf180mcuD"],
+        "stripped": ["gf180mcuD"],
+    },
+    generator = ":tap_contacts_fixtures",
+    # The check's run by each PDK's figure or Ledare's estimate: on
+    # gf180mcuD, which answers LU.7, its worst region; on sky130A, which
+    # answers the hazard unchecked, every region against the estimate. A
+    # circuit whose fingers the cell doesn't draw, each check's error that
+    # reads them. And the inverter held to 99 %, which the sign-off test's
+    # verdict reads.
+    reports = [
+        "inverter_gf180mcuD",
+        "inverter_sky130A",
+        "unrecognised_gf180mcuD",
+        "lu7_gf180mcuD",
+    ],
+)
+
+# The check on the fixtures, read as the sign-off program reads them.
+rust_test(
+    name = "tap_contacts_fixtures_test",
+    size = "small",
+    srcs = ["tap_contacts_fixtures_test.rs"],
+    args = ["--test-threads=1"],
+    data = [":fixtures"],
+    deps = [
+        "//ledare/layout:geometry_rust",
+        "//ledare/layout/rows/taps:taps_rust",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/pdk:signoff_rust_proto",
+        "//ledare/signoff:fixture_reading_rust",
+        "//ledare/signoff:items_rust",
+        "//ledare/signoff:report_rust_proto",
+    ],
+)
+
+# The sign-off test's verdict on the report of the inverter held to 99 % of
+# its channels' area, where both its regions fall short.
+py_test(
+    name = "tap_contacts_test",
+    size = "small",
+    srcs = ["tap_contacts_test.py"],
+    data = ["fixtures/lu7_gf180mcuD.report.binpb"],
+    deps = [
+        "//ledare:exceptions_py_pb2",
+        "//ledare/pdk:gf180mcuD_signoff",
+        "//ledare/signoff:answers_reading",
+        "//ledare/signoff:report_py_pb2",
+        "@rules_python//python/runfiles",
+    ],
 )

@@ -1035,7 +1035,15 @@ Each MR's hand-in bar, for its review's findings:
       fixtures of data, the cells' messages that the tests' Python writes and
       the reports that they must give, run through the program; the bindings and
       the Python checks are deleted, but matching's, whose program swaps in 16g,
-      which deletes its bridge. An MR a few packages, smallest first.
+      which deletes its bridge. An MR a few packages, smallest first. The first,
+      the taps' (the tap distance, the tap contacts and the butted taps), made
+      the fixtures' means, which the others reuse (verification.md, "A sign-off
+      check's tests read fixtures that a test-only generator of its package
+      writes as a build's action, ..."): a package's generator
+      (signoff/fixture_files.py, signoff/check_fixtures.bzl), its Rust tests'
+      reading of the fixtures (signoff/fixture_reading.rs), and the golden test
+      of its checks' part of the reports (signoff/report_goldens.py). The tests
+      of the extension's `Cells` stay until the last MR deletes `_report`.
 
 16. **The checks that read simulations.** The pool's planning, its benches and
     the reading of its results stay ledare/spec's and ledare/sim's Python
@@ -1214,6 +1222,13 @@ is an MR of its own, at the point that it names.
   limit of 300 levels: 354 MiB at 299 levels of 8 KiB names, no device emitted
   (!1294's re-check). A binding as a prefix's offset and a borrowed net name,
   made a string only where a device is emitted; with 16h's next MR or alone.
+- **The layout's taps.py after the taps' checks' Python** (15j's first MR):
+  `measure`, `limit` and `Measured` have no caller but tests (taps_test.py,
+  tap_checks_test.py), and its docstrings name the deleted
+  signoff/tap_distance/tap_distance.py and tap_contacts.py. An edit of it reruns
+  every block's layout, so the next MR that edits it, or core_extension.rs'
+  `tap_limit` and `tap_describe_space`, removes them with their bindings, the
+  tests of `limit` moving to the crate `taps`.
 - **The rows' result message serialized at each placing again**
   (`Layout._place_again`, about 2.8 ms a draw on buck_stage, !1266): gone with
   step 8, as the program makes the message itself.

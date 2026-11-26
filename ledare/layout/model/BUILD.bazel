@@ -95,9 +95,12 @@ rust_library(
         "cell_tree_tests.rs",
     ],
     crate_name = "cell_tree",
-    # Sign-off's records and checks read the cells' message as a tree (15g).
+    # Sign-off's records and checks read the cells' message as a tree (15g),
+    # and the checks' tests their fixtures' (//ledare/signoff:
+    # fixture_reading_rust, 15j).
     visibility = [
         ":users",
+        "//ledare/signoff:__pkg__",
         "//ledare/signoff/cells:__pkg__",
         "//ledare/signoff/drc:__pkg__",
         "//ledare/signoff/high_voltage_wells:__pkg__",

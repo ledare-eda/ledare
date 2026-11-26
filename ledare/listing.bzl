@@ -112,7 +112,7 @@ CHECKS = {
     # A device at a row's outer end, its source on its body's net, which no
     # tap butts there, a hazard of the catalogue that Ledare's check
     # answers by the PDK's rule, which states no figure (ledare/signoff/butted_taps/
-    # butted_taps.py, GF180MCU's LU.8): an item is a device of the
+    # butted_taps.rs, GF180MCU's LU.8): an item is a device of the
     # block's own cell, "M3". A cell without such a device has nothing to
     # butt, which no opt-out needs to say. A guideline, so a listed
     # shortfall is a trade-off.
@@ -470,7 +470,7 @@ CHECKS = {
     ),
     # Each region's tap contacts against its channels, a hazard of the
     # catalogue that Ledare's check answers with the PDK's figure, a least
-    # (ledare/signoff/tap_contacts/tap_contacts.py, GF180MCU's LU.7): an item is
+    # (ledare/signoff/tap_contacts/tap_contacts.rs, GF180MCU's LU.7): an item is
     # a region, the substrate or an n-well by the first of its devices, by
     # the figure's worst ratio to its value. A cell without a transistor has
     # no channel, which no opt-out needs to say. A guideline, which no

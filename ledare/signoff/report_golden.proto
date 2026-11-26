@@ -1,0 +1,23 @@
+// The sign-off reports that the checks' fixtures must give, a golden file
+// of a check's package (report_goldens.py): each report that the sign-off
+// program wrote of a fixture, by the fixture's name, as its tests read
+// them before the checks' Python was deleted (proposals/layout_in_rust.md,
+// step 15j).
+
+syntax = "proto3";
+
+package ledare;
+
+import "ledare/signoff/report.proto";
+
+// A package's fixtures' reports, in the order that its test gives them.
+message ReportGoldens {
+  repeated ReportGolden reports = 1;
+}
+
+// A fixture's report: the fixture's name, "<case>_<pdk>", and the report
+// that the program wrote of it.
+message ReportGolden {
+  string name = 1;
+  SignoffReport report = 2;
+}

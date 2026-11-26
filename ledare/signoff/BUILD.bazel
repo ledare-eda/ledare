@@ -642,11 +642,9 @@ pyo3_module(
         "//ledare/layout:tech_rust",
         "//ledare/layout/devices:devices_rust",
         "//ledare/layout/rows:rows_rust",
-        "//ledare/layout/rows/taps:taps_rust",
         "//ledare/pdk:model_bins_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
         "//ledare/pdk:signoff_rust_proto",
-        "//ledare/signoff/butted_taps:butted_taps_rust",
         "//ledare/signoff/cells:cells_rust",
         "//ledare/signoff/contact_coverage:contact_coverage_rust",
         "//ledare/signoff/device_sizes:device_sizes_rust",
@@ -658,8 +656,6 @@ pyo3_module(
         "//ledare/signoff/resistor_routing:resistor_routing_rust",
         "//ledare/signoff/source_taps:source_taps_rust",
         "//ledare/signoff/speed_critical_fanout:speed_critical_fanout_rust",
-        "//ledare/signoff/tap_contacts:tap_contacts_rust",
-        "//ledare/signoff/tap_distance:tap_distance_rust",
         "//ledare/signoff/u_shaped_diffusion:u_shaped_diffusion_rust",
         "//ledare/signoff/well_bias:well_bias_rust",
         "@crates//:buffa",
@@ -694,7 +690,6 @@ py_library(
         "//ledare/pdk:model_bins_py_pb2",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:signoff_py_pb2",
-        "//ledare/signoff/butted_taps",
         "//ledare/signoff/contact_coverage",
         "//ledare/signoff/device_sizes",
         "//ledare/signoff/guard_rings",
@@ -704,8 +699,6 @@ py_library(
         "//ledare/signoff/resistor_routing",
         "//ledare/signoff/source_taps",
         "//ledare/signoff/speed_critical_fanout",
-        "//ledare/signoff/tap_contacts",
-        "//ledare/signoff/tap_distance",
         "//ledare/signoff/u_shaped_diffusion",
         "//ledare/signoff/well_bias",
     ],
@@ -734,8 +727,9 @@ py_test(
     ],
 )
 
-# The taps' checks through the sign-off program's extension, of what the
-# Python before the crates raised that their own tests don't reach.
+# The Rust path that the sign-off program reads the taps' checks through,
+# as the extension binds it (`_report.Cells`): what it takes exactly, a
+# failed check released on another thread, and a missing rule.
 py_test(
     name = "tap_checks_test",
     size = "small",
@@ -748,9 +742,6 @@ py_test(
         "//ledare/pdk:gf180mcuD",
         "//ledare/pdk:signoff_py_pb2",
         "//ledare/signoff:report_extension",
-        "//ledare/signoff/butted_taps",
-        "//ledare/signoff/tap_contacts",
-        "//ledare/signoff/tap_distance",
     ],
 )
 
@@ -1802,6 +1793,103 @@ py_library(
         "//ledare/pdk",
         "//ledare/schematic",
         "@rules_python//python/runfiles",
+    ],
+)
+
+# The files of a check's fixtures, which a test-only generator of its
+# package writes as a build's action, its cells drawn in Python and the
+# reports that the sign-off program writes of them, for its Rust tests, its
+# golden test and its judging tests (fixture_files.py; proposals/
+# layout_in_rust.md, step 15j).
+py_library(
+    name = "fixture_files",
+    testonly = True,
+    srcs = ["fixture_files.py"],
+    deps = [
+        ":estimated",
+        ":measuring",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_signoff",
+        "//ledare/pdk:signoff",
+        "//ledare/pdk:signoff_py_pb2",
+        "//ledare/pdk:sky130A_signoff",
+    ],
+)
+
+# A check's fixtures as its Rust tests read them, from their runfiles
+# (fixture_reading.rs).
+rust_library(
+    name = "fixture_reading_rust",
+    testonly = True,
+    srcs = ["fixture_reading.rs"],
+    crate_name = "signoff_fixtures",
+    deps = [
+        ":report_rust_proto",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout:geometry_rust",
+        "//ledare/layout/model:cell_tree_rust",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/pdk:signoff_rust_proto",
+        "//ledare/signoff/cells:cells_rust",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# The golden file of a check's fixtures' reports (report_goldens.py).
+proto_library(
+    name = "report_golden_proto",
+    srcs = ["report_golden.proto"],
+    deps = [":report_proto"],
+)
+
+py_proto_library(
+    name = "report_golden_py_pb2",
+    deps = [":report_golden_proto"],
+)
+
+# The golden test of the part of a check's fixtures' reports that its
+# checks write, which each check's package runs on its own
+# (report_goldens.py, check_fixtures.bzl).
+exports_files(
+    ["report_goldens.py"],
+    visibility = ["//ledare/signoff:__subpackages__"],
+)
+
+# It judges the program's output against what a package expects: tagged
+# `judges` and listed in //ledare:judges, so that no action's program may
+# contain it, as no fixtures' generator does (`fixtures_judging_imports_test`).
+py_library(
+    name = "report_goldens",
+    srcs = ["report_goldens.py"],
+    tags = ["judges"],
+    deps = [
+        ":hazards",
+        ":report_golden_py_pb2",
+        ":report_py_pb2",
+        "//ledare/layout:golden",
+        "//ledare/pdk:signoff_py_pb2",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# The golden runner on reports made up for it: a report that `--update`
+# wrote passes on the same input, NaNs of any sign and payload among its
+# figures; a field of the report that it doesn't classify, a list of strings
+# or a singular field, is refused; and a hazard or a record that isn't one
+# of the catalogue's or the report's is refused.
+py_test(
+    name = "report_goldens_test",
+    size = "small",
+    srcs = ["report_goldens_test.py"],
+    deps = [
+        ":report_golden_py_pb2",
+        ":report_goldens",
+        ":report_py_pb2",
+        "//tools/python:protobuf",
     ],
 )
 

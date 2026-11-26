@@ -207,6 +207,57 @@ its edit, which nothing reminds its author of); the inventory alone, without the
 tag (a judging library's tag sits beside its comment, and the scan finds a
 tagged library that the inventory misses).
 
+**A sign-off check's tests read fixtures that a test-only generator of its
+package writes as a build's action: its Rust tests read the fixtures' cells as
+the program does, the part of the program's reports of them that its checks
+write is a golden file of the package, and a test of a verdict reads a fixture's
+report.** A check's crate is in Rust, and the cells that its tests need are
+drawn by Ledare's Python API, the layout's (proposals/layout_in_rust.md, step
+15j). The package's generator, a `testonly` py_binary, draws them and writes, as
+a genrule's outputs, each fixture's cells, circuit and descriptor, the PDKs'
+catalogues, and the reports that the sign-off program writes of them
+(signoff/fixture_files.py, signoff/check_fixtures.bzl). The check's Rust tests
+read them through `signoff_cells::Cells` (signoff/fixture_reading.rs), and
+compute what they hold the check to apart from it, through the crates that
+measure (`taps`); they read the whole reports too, where a test held what the
+program writes of several checks, as each check that reads the fingers errs on a
+cell whose fingers aren't the circuit's. The golden test
+(`<check>_reports_golden_test`, signoff/report_goldens.py, tagged
+`layout_golden`) holds each report's part that the package's checks write to
+`testdata/<check>_reports_golden.txtpb`, message by message: the fixture's cell
+and PDK; of each list whose messages name a hazard (the findings, the unchecked
+hazards, the errors, the estimates) and of the hazards that ran, those of the
+package's hazards, each one of the catalogue's; and the report's records that
+its checks write, each named (`records`), one of the runner's classified
+records, whole, as the report's own structure gives them, nothing of another
+check. A field of the report that the runner doesn't classify is refused, so
+that what a check's new field holds is never left out of a golden file unseen.
+The file and the reports are compared as protobuf's text format writes them, as
+the file holds them, so that a report that `--update` wrote passes on the same
+input, a NaN of any sign or payload among its figures. `--update` writes the
+file, so that a change of what the program writes of the check shows as that
+file's diff in its MR; a change of another check's output leaves it as it is.
+The runner judges the program's output against what a package expects, so it is
+tagged `judges` and listed in //ledare:judges. The program's test holds the
+whole reports of the conformance fixtures, which run every check
+(signoff/program/program_test.py). A test of the sign-off test's verdict, which
+stays Python, reads a fixture's report, without drawing or measuring. A fixture
+is a build's output: a change of the drawing, or of the program, writes it
+again, and no file goes stale unseen. The generator is an action's program, so
+it may contain no judging code, which `<name>_judging_imports_test` holds. The
+generator and its genrule are `testonly` and private to their package:
+`testonly` alone lets any test-only target depend on a fixture, a block's
+sign-off report among them. *Rejected:* whole reports in each package's golden
+file (each would hold every check's findings of its fixtures, so that a change
+of one check would rewrite every package's golden file, and fail their tests,
+for changes not theirs, drowning a review in diffs that aren't its MR's);
+fixtures checked in as binary files (a change of the drawing would leave them
+stale without a failure; signoff/program/testdata holds main.py's reports as
+fixed values for another purpose, the program's parity); expected values written
+by the generator (its action would hold the test's expectations); the tests
+drawing and running the program in their own process, as they did (each test's
+program carried the drawing and the measuring).
+
 **The tests of a layout's checks whose verdicts read the PDK's sign-off answers
 have a program of their own, which the other tests' doesn't contain.** The DRC
 test tells a hazard's rules from DRC's own by the PDK's answers
@@ -5952,10 +6003,10 @@ GF180MCU's LU.7 asks that the "total equivalent contact area to the channel area
 generating substrate current (Poly2 intersecting COMP)" be more than 3 %, a
 guideline that its deck doesn't code (drm_16), which the PDK's answer gives
 (pdks_and_tools.md, "A PDK's tap contacts figure is a least fraction of the
-channels' area, ..."). ledare/signoff/ tap_contacts/tap_contacts.py, in the
-sign-off checks' action ("The sign-off checks that read the cell or the circuit
-are one action a layout, ..."), reads the cell flat, as the tap distance does,
-so that every tap counts, its children's too:
+channels' area, ..."). The crate ledare/signoff/tap_contacts/tap_contacts.rs, in
+the sign-off checks' action ("The sign-off checks that read the cell or the
+circuit are one action a layout, ..."), reads the cell flat, as the tap distance
+does, so that every tap counts, its children's too:
 
 - a region and the contacts on its taps are layout/rows/taps/taps.py's
   (`Drawing`, `Distances.region`), so that the two checks of the taps read them
@@ -6355,47 +6406,47 @@ device that it leaves unbutted, with its own reason.** GF180MCU's LU.8, "Butted
 substrate contact to source is always the best for latch-up immunity wherever
 possible", and its 14.3.4 item 3, "Use butted source and substrate contacts as
 much as possible", are guidelines that its deck doesn't code (drm_16), without a
-figure. ledare/signoff/butted_taps/butted_taps.py, in the sign-off checks'
-action, reads "wherever possible" as wherever the rows can butt a tap (rows.md,
-"A row states its butted taps, ..."): at a row's outer ends, a row being the
-block's own fingers whose channels overlap across it. It holds the device
-nearest each outer end, past any dummies, whose source, by the circuit, is on
-its body's net, whichever of its terminals stands there now, as the rows turn a
-butted row to put its sources at its outer ends: a mirrored row's devices of one
-finger, whose sources the rows share at the axis unbutted, are held at its outer
-ends, where butting turns them. A source between gates, or at a mirrored row's
-axis, the rows can't butt, and the check holds none there. Frames side by side
-in one band are read as one row, their inner ends not held. A device falls short
-where no tap on its body's net abuts the row's diffusion at its end; its finding
-names the device and its ends, with value, limit and ratio 0, as the well bias's
-does, and the block declines it in its exceptions file (`guideline_decline`)
-with its own reason, as any guideline's. It holds the block's own fingers, not
-its placed blocks', whose rows their own layouts draw and their own sign-off
-holds, as a child's layout never depends on its parent. `Layout.finish` holds
-the rows' taps to their statements (`techniques.unbutted`), each outside its end
-region's outer edge, so a device in a row stated butted never falls short here.
-gf180mcuD answers the hazard by its rule (`ButtedTaps.limits`), sky130A
-unchecked, as SkyWater's latch-up rules are under NDA; a rough estimate of
-GF180MCU's rule, as its LU.7's is on sky130A, would be no figure to hold, and
-the rows draw butted taps there all the same. G3 measured each block on
-gf180mcuD: the Miller OTA's load and driver, which butting cost nothing at the
-block's sizes, it butts; the others its blocks decline in their exceptions
-files, each device with what butting cost where it drew, the cell's area or a
-matched group's rule (the double tail's latch, the preamplifier's load), or what
-stands in its way, a neighbouring row of its implant, a picture's shared
-columns, or the OTA's layout at one more finger of its load. *Rejected:* holding
-every source on its body at an end of a run of diffusion, as it first did (a
-mirrored row's sources shared at the axis, which butting would turn outwards,
-went unheld, and a source at the axis, which the rows can't butt, was held);
-holding every source on its body, at an end or not (a source between gates can't
-be butted); the placed blocks' sources too (a parent can't butt its child's
-rows, and the child's sign-off holds them); the finding where a row states
-nothing, rated Unchecked, as G28's are (the guideline asks for butting where the
-block could, and a block states why it doesn't); one reason for every block's
-declines (each block's constraint and cost are its own, and unchanged results of
-a spec say nothing of latch-up, which no simulation models); sky130A held to
-GF180MCU's rule as an estimate (no figure to estimate, and SkyWater's practice
-is unknown).
+figure. The crate ledare/signoff/butted_taps/butted_taps.rs, in the sign-off
+checks' action, reads "wherever possible" as wherever the rows can butt a tap
+(rows.md, "A row states its butted taps, ..."): at a row's outer ends, a row
+being the block's own fingers whose channels overlap across it. It holds the
+device nearest each outer end, past any dummies, whose source, by the circuit,
+is on its body's net, whichever of its terminals stands there now, as the rows
+turn a butted row to put its sources at its outer ends: a mirrored row's devices
+of one finger, whose sources the rows share at the axis unbutted, are held at
+its outer ends, where butting turns them. A source between gates, or at a
+mirrored row's axis, the rows can't butt, and the check holds none there. Frames
+side by side in one band are read as one row, their inner ends not held. A
+device falls short where no tap on its body's net abuts the row's diffusion at
+its end; its finding names the device and its ends, with value, limit and ratio
+0, as the well bias's does, and the block declines it in its exceptions file
+(`guideline_decline`) with its own reason, as any guideline's. It holds the
+block's own fingers, not its placed blocks', whose rows their own layouts draw
+and their own sign-off holds, as a child's layout never depends on its parent.
+`Layout.finish` holds the rows' taps to their statements
+(`techniques.unbutted`), each outside its end region's outer edge, so a device
+in a row stated butted never falls short here. gf180mcuD answers the hazard by
+its rule (`ButtedTaps.limits`), sky130A unchecked, as SkyWater's latch-up rules
+are under NDA; a rough estimate of GF180MCU's rule, as its LU.7's is on sky130A,
+would be no figure to hold, and the rows draw butted taps there all the same. G3
+measured each block on gf180mcuD: the Miller OTA's load and driver, which
+butting cost nothing at the block's sizes, it butts; the others its blocks
+decline in their exceptions files, each device with what butting cost where it
+drew, the cell's area or a matched group's rule (the double tail's latch, the
+preamplifier's load), or what stands in its way, a neighbouring row of its
+implant, a picture's shared columns, or the OTA's layout at one more finger of
+its load. *Rejected:* holding every source on its body at an end of a run of
+diffusion, as it first did (a mirrored row's sources shared at the axis, which
+butting would turn outwards, went unheld, and a source at the axis, which the
+rows can't butt, was held); holding every source on its body, at an end or not
+(a source between gates can't be butted); the placed blocks' sources too (a
+parent can't butt its child's rows, and the child's sign-off holds them); the
+finding where a row states nothing, rated Unchecked, as G28's are (the guideline
+asks for butting where the block could, and a block states why it doesn't); one
+reason for every block's declines (each block's constraint and cost are its own,
+and unchanged results of a spec say nothing of latch-up, which no simulation
+models); sky130A held to GF180MCU's rule as an estimate (no figure to estimate,
+and SkyWater's practice is unknown).
 
 ## The source's distance to its taps
 

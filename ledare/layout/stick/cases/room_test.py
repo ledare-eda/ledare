@@ -69,10 +69,9 @@ from ledare.layout.stick.cases.case_drawing import (
 )
 from ledare.layout.stick.cases.cases_pb2 import CaseParameters
 from ledare.layout.stick.expansion import expansion_pb2
-from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdks
 from ledare.schematic.schematic import Netlist, generator, ground, inout
-from ledare.signoff.tap_distance import tap_distance as signoff
+from ledare.signoff import measuring
 from tools.python import sharded_unittest
 
 _PDKS = ("gf180mcuD", "sky130A")
@@ -785,9 +784,13 @@ class TwoTapRowsTest(unittest.TestCase):
                 layout = _between_taps(name, on=varied).layout
                 assert layout.native_rows is not None
                 self.assertEqual(_gaps(layout.native_rows), _gaps(wide))
-                found = signoff.findings(
-                    layout.cell, layout.schematic.package, Tech(varied)
+                # The tap distance's findings as the sign-off program
+                # reports them on the varied rules.
+                report = measuring.measure(
+                    layout.cell.library(varied.name), layout.schematic.package, varied
                 )
+                self.assertNotIn("tap_distance", [e.hazard for e in report.errors])
+                found = [f for f in report.findings if f.hazard == "tap_distance"]
                 self.assertLessEqual(max(f.ratio for f in found), 1)
                 for less in (1, grid):
                     with self.subTest(less=less):

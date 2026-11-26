@@ -116,11 +116,16 @@ py_test(
     deps = [
         ":inverter",
         ":inverter_parameters",
+        "//ledare/layout",
         "//ledare/layout/stick:diagram",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:gf180mcuD_signoff",
         "//ledare/pdk:sky130A_descriptor",
-        "//ledare/signoff",
+        "//ledare/pdk:sky130A_signoff",
+        "//ledare/signoff:estimated",
+        "//ledare/signoff:measuring",
+        "//ledare/signoff:report_py_pb2",
         "@rules_python//python/runfiles",
     ],
 )

@@ -89,7 +89,6 @@ from ledare.layout.tech import Tech
 from ledare.pdk import pdk_pb2
 from ledare.signoff import _report, items, report_pb2
 from ledare.signoff.cell_tree import rect as box
-from ledare.signoff.tap_distance import tap_distance
 
 HAZARD = "matched_cuts"
 
@@ -250,7 +249,7 @@ def _cuts(
             for f in fingers
             if not f.dummy and f.device in matched.get(f.module, frozenset())
         ),
-        key=lambda f: _natural(tap_distance.item(f)),
+        key=lambda f: _natural(_item(f)),
     )
     # The poly's nets as text, as the Python's `pieces` read them before the
     # resistors' heads: a lone surrogate refused there, in its words.
@@ -268,7 +267,7 @@ def _cuts(
     # on, as a cut's stack climbs to it.
     straps = tech.conductors[: tech.conductors.index(STRAPS_TOP)]
     # Each land's device, a device's fingers each a land of one device.
-    items_of = [tap_distance.item(f) for f in held] + [item for item, _ in heads]
+    items_of = [_item(f) for f in held] + [item for item, _ in heads]
     devices = list(dict.fromkeys(items_of))
     place = {device: k for k, device in enumerate(devices)}
     found = _report.matched_cuts_cuts(
@@ -384,6 +383,14 @@ def _resistor_heads(
     if missing:
         raise StripError(cell.name, missing)
     return sorted(found.items(), key=lambda entry: _natural(entry[0]))
+
+
+def _item(finger: fingers_lib.Finger) -> str:
+    """The device of `finger` as a block lists it (`items.device`): "M3",
+    or, of a block placed in it, its instances' path, as `Cell.flat` joins
+    it, and the device, "XC:M3", "X1/X3:M3", as the tap distance names it
+    (signoff_items' `flat_device`)."""
+    return items.device(finger.path.split("/") if finger.path else (), finger.device)
 
 
 def _natural(item: str) -> list[tuple[int, str]]:
