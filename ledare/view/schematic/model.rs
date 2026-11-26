@@ -19,6 +19,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use declarations_rust_proto::ledare::procedural::{Declarations, DeclaredIntent};
 use scene_rust_proto::ledare::schematic::{LabelKind, PortDirection, Scene, ScenePart};
 use schematic_format::{Intent, IntentKind, Spanned};
+use symbol_rust_proto::ledare::schematic::GridBox;
 
 /// One grid step in the drawing's SVG user units.
 const PITCH: f64 = schematic_svg::GRID_PITCH;
@@ -72,6 +73,9 @@ pub struct Part {
     pub line: u32,
     /// Its box in the drawing's user units: left, top, right, bottom.
     pub frame: [f64; 4],
+    /// Its box and the room of its name and size together, which an
+    /// intent's mark goes around, so that the mark crosses neither text.
+    pub marked: [f64; 4],
 }
 
 /// What a net is to the block.
@@ -249,12 +253,22 @@ pub(crate) fn line_and_column(text: &str, offset: usize) -> (u32, u32) {
 fn part(scene: &Scene, part: &ScenePart) -> Part {
     let size = schematic_svg::part_size(scene, part);
     let formula = part.size_formula.trim();
-    let frame = part.r#box.as_option().map_or([0.0; 4], |b| {
+    let to_units = |b: &GridBox| -> [f64; 4] {
         [
             f64::from(b.min_x) * PITCH,
             f64::from(b.min_y) * PITCH,
             f64::from(b.max_x) * PITCH,
             f64::from(b.max_y) * PITCH,
+        ]
+    };
+    let frame = part.r#box.as_option().map_or([0.0; 4], to_units);
+    let marked = part.text_room.as_option().map_or(frame, |room| {
+        let [x0, y0, x1, y1] = to_units(room);
+        [
+            frame[0].min(x0),
+            frame[1].min(y0),
+            frame[2].max(x1),
+            frame[3].max(y1),
         ]
     });
     Part {
@@ -278,6 +292,7 @@ fn part(scene: &Scene, part: &ScenePart) -> Part {
             .collect(),
         line: part.source.as_option().map_or(0, |span| span.line),
         frame,
+        marked,
     }
 }
 
@@ -497,8 +512,9 @@ fn intent(
         .filter_map(|name| parts.get(name.as_str()).map(|part| part.frame))
         .collect();
     let margin = BOX_MARGIN * PITCH;
-    let boxes = frames
+    let boxes = marked_parts
         .iter()
+        .filter_map(|name| parts.get(name.as_str()).map(|part| part.marked))
         .map(|[x0, y0, x1, y1]| {
             [
                 x0 - margin,

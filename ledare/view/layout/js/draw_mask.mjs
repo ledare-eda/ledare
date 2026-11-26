@@ -9,7 +9,13 @@ import {
   nonDegenerateBox,
 } from "./decode.mjs";
 import { worldToDevice } from "./camera.mjs";
-import { activeFocus, shapeRelation, statementHasTarget } from "./labels.mjs";
+import {
+  FOCUS_GOLD,
+  activeFocus,
+  focusColor,
+  shapeRelation,
+  statementHasTarget,
+} from "./labels.mjs";
 import { loopsBounds, traceShapeLoops, useMergedShapes } from "./union.mjs";
 import { drawOverlays } from "./draw_overlays.mjs";
 
@@ -248,13 +254,7 @@ export function drawMaskFocus(view, focus) {
   // 3. Crisp semantic outlines over the lifted visible polygons.
   strokeMaskItems(view, nbrItems, "#fde68a", 1.4, null);
   strokeMaskItems(view, mateItems, "#93c5fd", 1.6, null);
-  strokeMaskItems(
-    view,
-    hiItems,
-    focus.kind === "entity" ? "#ffffff" : "#facc15",
-    1.5,
-    null,
-  );
+  strokeMaskItems(view, hiItems, focusColor(focus), 1.5, null);
   if (anyMatched) return;
 
   // 4. Bounding-box fallback only when focus had zero polygons in the scene
@@ -303,9 +303,13 @@ export function drawMaskFocus(view, focus) {
     if (ent && nonDegenerateBox(ent.pBox)) boxes.push(ent.pBox);
   }
   if (boxes.length === 0) return;
+  const boxColor = focusColor(focus);
   context.save();
-  context.strokeStyle = "#facc15";
-  context.fillStyle = "rgba(250, 204, 21, 0.14)";
+  context.strokeStyle = boxColor;
+  context.fillStyle =
+    boxColor === FOCUS_GOLD
+      ? "rgba(250, 204, 21, 0.14)"
+      : "rgba(255, 255, 255, 0.14)";
   context.lineWidth = Math.max(2, 2 * view.ratio);
   for (const box of boxes) {
     const [sx0, sy1] = worldToDevice(view, box[0], box[1]);

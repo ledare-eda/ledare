@@ -93,6 +93,35 @@ export function repelLabels(items, canvasW, canvasH, ratio) {
   return placed;
 }
 
+// The colour that marks what is focused, the same in every mode: gold for a
+// net, a device or a statement, and white for a routing item (a track, a
+// column, a row, a via), whose order-only limits are amber (`#fde68a`), a
+// colour too near gold to tell apart at a glance.
+export const FOCUS_GOLD = "#facc15";
+export const FOCUS_WHITE = "#ffffff";
+
+export function focusColor(focus) {
+  return focus && focus.kind === "entity" ? FOCUS_WHITE : FOCUS_GOLD;
+}
+
+// The tone of a focused item's tag (draw_overlays.mjs, `overlayTagColors`),
+// in its focus colour.
+export function focusTone(focus) {
+  return focus && focus.kind === "entity" ? "focusWhite" : "focusGold";
+}
+
+// Whether `net` is among what the focus marks: the focused net, or one of a
+// focused statement's nets, as `shapeRelation` marks their shapes.
+export function netInFocus(net, focus, data) {
+  if (!focus || net === null || net === undefined) return false;
+  if (focus.kind === "net") return net === focus.index;
+  if (focus.kind === "statement") {
+    const st = data.statements[focus.index];
+    return Boolean(st && (st.nets || []).includes(net));
+  }
+  return false;
+}
+
 export function activeFocus(view) {
   if (view.hover) return view.hover;
   if (view.focusedLayer !== null) {
@@ -117,8 +146,21 @@ export function entityRelation(entityIdx, focus, data) {
     return null;
   }
   if (focus.kind === "statement") {
+    // A statement marks its entities, and those on its nets or devices, as
+    // `shapeRelation` marks their shapes.
     const st = data.statements[focus.index];
-    if (st && st.entities.includes(entityIdx)) return "hi";
+    if (!st) return null;
+    if ((st.entities || []).includes(entityIdx)) return "hi";
+    const ent = data.entities[entityIdx];
+    if (!ent) return null;
+    if (netInFocus(ent.net, focus, data)) return "hi";
+    if (
+      ent.device !== null &&
+      ent.device !== undefined &&
+      (st.devices || []).includes(ent.device)
+    ) {
+      return "hi";
+    }
     return null;
   }
   if (focus.kind === "net") {
@@ -168,8 +210,13 @@ export function shapeRelation(item, focus, data) {
   return "hi";
 }
 
-export function labelColorForRel(rel, hasFocus, baseColor) {
-  if (rel === "hi") return "#ffffff";
+export function labelColorForRel(
+  rel,
+  hasFocus,
+  baseColor,
+  hiColor = FOCUS_WHITE,
+) {
+  if (rel === "hi") return hiColor;
   if (rel === "mate") return "#e0f2fe";
   if (rel === "nbr") return "#fde68a";
   if (rel === "unord") return "#7f8899";
@@ -201,10 +248,10 @@ export function drawPillBadge(ctx, x, y, w, h, text, style, r) {
   ctx.fillText(text, x + w * 0.5, y + h * 0.5 + 0.4 * r);
 }
 
-export function badgeStyleFor(kind, rel) {
+export function badgeStyleFor(kind, rel, hiColor = FOCUS_WHITE) {
   const base = BADGE_STYLE[kind] || BADGE_STYLE.other;
   if (rel === "hi") {
-    return { fill: base.fill, stroke: "#ffffff", text: "#ffffff" };
+    return { fill: base.fill, stroke: hiColor, text: hiColor };
   }
   if (rel === "mate") {
     return { fill: base.fill, stroke: "#93c5fd", text: "#e0f2fe" };
@@ -215,12 +262,19 @@ export function badgeStyleFor(kind, rel) {
   return base;
 }
 
-// Draw a focus-styled leader line (white solid for focused, sky-blue dashed
-// for symmetry mate, amber dashed for an order-only limit, faint slate
-// dotted when idle).
-export function strokeRailLeader(ctx, rel, hasFocus, r, idleAlpha) {
+// Draw a focus-styled leader line (solid in the focus's colour for focused,
+// sky-blue dashed for symmetry mate, amber dashed for an order-only limit,
+// faint slate dotted when idle).
+export function strokeRailLeader(
+  ctx,
+  rel,
+  hasFocus,
+  r,
+  idleAlpha,
+  hiColor = FOCUS_WHITE,
+) {
   if (rel === "hi") {
-    ctx.strokeStyle = "#ffffff";
+    ctx.strokeStyle = hiColor;
     ctx.lineWidth = 1.2 * r;
     ctx.setLineDash([]);
   } else if (rel === "mate") {

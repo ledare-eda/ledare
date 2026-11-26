@@ -83,11 +83,6 @@ pub(super) fn build(ctx: &SceneInput<'_>, netlist: &mut NetlistData) -> SceneGeo
         .first()
         .map(|f| f.name.clone())
         .unwrap_or_default();
-    let last_frame_key = logical
-        .frames
-        .last()
-        .map(|f| f.name.clone())
-        .unwrap_or_default();
 
     let mut frames: Vec<FrameBox> = Vec::new();
     let mut frame_p_by_key: BTreeMap<String, [f64; 4]> = BTreeMap::new();
@@ -297,7 +292,8 @@ pub(super) fn build(ctx: &SceneInput<'_>, netlist: &mut NetlistData) -> SceneGeo
             p_env,
             nwell_rects_p,
         );
-        let on_right_margin = !multi_frame || lrow.frame == last_frame_key;
+        // Every frame's rows are labelled in the right margin, from their
+        // frame's right edge (the user's decision of 2026-11-26).
         let frame_l_box = frame_l_by_key.get(&lrow.frame).copied().unwrap_or(cell_l);
         let frame_p_box = frame_p_by_key.get(&lrow.frame).copied().unwrap_or(cell_p);
         row_headers.push(RowHeaderItem {
@@ -306,21 +302,10 @@ pub(super) fn build(ctx: &SceneInput<'_>, netlist: &mut NetlistData) -> SceneGeo
             pin: lrow.pinned,
             badge: badge.to_owned(),
             badge_kind: badge_kind.to_owned(),
-            margin: on_right_margin,
-            lx: if on_right_margin {
-                frame_l_box[2]
-            } else {
-                l_env[0]
-            },
+            lx: frame_l_box[2],
             ly: (l_env[1] + l_env[3]) * 0.5,
-            px: if on_right_margin {
-                frame_p_box[2]
-            } else {
-                p_env[0]
-            },
+            px: frame_p_box[2],
             py: (p_env[1] + p_env[3]) * 0.5,
-            l_top: l_env[3],
-            p_top: p_env[3],
         });
 
         // Draw row shapes per kind.

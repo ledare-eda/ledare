@@ -129,13 +129,10 @@ function sampleSceneData() {
         pin: false,
         badge: "N",
         badgeKind: "nmos",
-        margin: true,
         lx: 100,
         ly: 30,
         px: 3000,
         py: 900,
-        lTop: 50,
-        pTop: 1500,
       },
     ],
     gapLabels: [],
@@ -883,6 +880,350 @@ test("column headers hide consistently when below or above viewport; docked icon
   assert.ok(
     strokes.includes("#fde68a"),
     `docked order-only limit track must draw yellow leader line (saw: ${strokes.join(", ")})`,
+  );
+});
+
+test("Logical marks a focused net in Mask's gold, and a focused track in white beside its amber order-only limits", async () => {
+  const scene = sampleSceneData();
+  scene.entities[1].nbrs = [2];
+  const { root } = await mountFixture(1000, 600, scene);
+  const api = root._layoutView;
+  const ctx = root.querySelector("canvas").getContext("2d");
+  const strokes = [];
+  const origStroke = ctx.stroke.bind(ctx);
+  ctx.stroke = (...args) => {
+    strokes.push(String(ctx.strokeStyle).toLowerCase());
+    return origStroke(...args);
+  };
+
+  // A net: its shapes and its tracks' leaders in gold, as Mask strokes them.
+  api.pin({ kind: "net", index: 0 });
+  assert.ok(
+    strokes.includes("#facc15"),
+    `a focused net is stroked in gold (saw: ${strokes.join(", ")})`,
+  );
+
+  // A track: white, so that its amber order-only limit stays apart from it.
+  strokes.length = 0;
+  api.pin({ kind: "entity", index: 1 });
+  assert.ok(
+    strokes.includes("#ffffff") && strokes.includes("#fde68a"),
+    `a focused track is white and its order-only limit amber (saw: ${strokes.join(", ")})`,
+  );
+  assert.ok(
+    !strokes.includes("#facc15"),
+    `nothing is gold beside an amber limit (saw: ${strokes.join(", ")})`,
+  );
+
+  // Each glyph and label, not only some stroke: the net's via outlined in
+  // gold at full opacity and its track's and column's labels gold; a
+  // focused track's label white and its order-only column's amber.
+  const rec = recordCanvas(root);
+  api.pin({ kind: "net", index: 0 });
+  assert.ok(
+    rec.rects.some((r) => r.style === "#facc15" && r.alpha === 1),
+    "the net's via is gold",
+  );
+  for (const name of ["t_x", "x_col"]) {
+    const label = rec.texts.find((t) => t.text.startsWith(name));
+    assert.equal(label?.style, "#facc15", `${name}'s label is gold`);
+  }
+  rec.clear();
+  api.pin({ kind: "entity", index: 1 });
+  assert.equal(
+    rec.texts.find((t) => t.text.startsWith("t_x"))?.style,
+    "#ffffff",
+    "the focused track's label is white",
+  );
+  assert.equal(
+    rec.texts.find((t) => t.text.startsWith("x_col"))?.style,
+    "#fde68a",
+    "its order-only column's label is amber",
+  );
+  assert.ok(
+    !rec.texts.some((t) => t.style === "#facc15") &&
+      !rec.rects.some((r) => r.style === "#facc15"),
+    "no glyph or label is gold",
+  );
+});
+
+test("the row margin labels a row only where the row is in the viewport, or where it is the focus", async () => {
+  const { root } = await mountFixture(1000, 600, sampleSceneData());
+  const api = root._layoutView;
+  const rowLabels = () =>
+    api.view.hitTargets.filter(
+      (ht) => ht.kind === "entity" && ht.index === 0 && ht.priority !== 10,
+    );
+  assert.ok(rowLabels().length > 0, "at Fit, row `pair` is labelled");
+
+  // Zoom in on track `t_x` (y = 90), above row `pair` (y 10 to 50).
+  api.zoom(8, api.view.x, api.view.y - 92 * api.view.scale);
+  const rowTopPx = api.view.y - 50 * api.view.scale;
+  assert.ok(rowTopPx > api.view.canvas.height, "row `pair` is out of view");
+  assert.equal(rowLabels().length, 0, "a row out of view draws no label");
+
+  // Two rows a few pixels above the viewport, so close that spreading their
+  // labels would push one into it: neither is labelled. Row `t_x`'s track
+  // (y 85 to 95) is in view and keeps its own label.
+  const d = api.view.data;
+  const unit = 1 / api.view.scale;
+  const topY = api.view.y * unit;
+  const added = [];
+  for (const [name, y] of [
+    ["above_a", topY + 9 * unit],
+    ["above_b", topY + 8.5 * unit],
+  ]) {
+    const entity = d.entities.length;
+    d.entities.push({
+      ...d.entities[0],
+      name,
+      lBox: [-80, y - 2 * unit, 80, y + 2 * unit],
+      pBox: [-80, y - 2 * unit, 80, y + 2 * unit],
+    });
+    d.rowHeaders.push({
+      entity,
+      name,
+      pin: false,
+      badge: "T",
+      badgeKind: "tap",
+      lx: 100,
+      ly: y,
+      px: 100,
+      py: y,
+    });
+    added.push(entity);
+  }
+  api.pin(null);
+  const labelled = new Set(
+    api.view.hitTargets
+      .filter((ht) => ht.kind === "entity")
+      .map((ht) => ht.index),
+  );
+  for (const entity of added) {
+    assert.ok(
+      !labelled.has(entity),
+      `row ${d.entities[entity].name}, above the viewport, draws no label`,
+    );
+  }
+
+  // The focus keeps its label, as a column's does.
+  api.pin({ kind: "entity", index: 0 });
+  assert.ok(
+    rowLabels().length > 0,
+    "a focused row out of view keeps its label",
+  );
+
+  // So does an order-only limit of the focus, as a column's does.
+  api.view.data.entities[1].nbrs = [0];
+  api.pin({ kind: "entity", index: 1 });
+  assert.ok(
+    rowLabels().length > 0,
+    "a focus's order-only limit out of view keeps its label",
+  );
+  api.view.data.entities[1].nbrs = [];
+  api.pin({ kind: "entity", index: 1 });
+  assert.equal(
+    rowLabels().length,
+    0,
+    "a row that is neither in view nor related draws none",
+  );
+});
+
+// Records what the view draws on its canvas: each strokeRect's and stroke's
+// colour with its opacity, each text with its colour, and each moveTo.
+function recordCanvas(root) {
+  const ctx = root.querySelector("canvas").getContext("2d");
+  const rec = { rects: [], strokes: [], texts: [], moves: [] };
+  const wrap = (name, f) => {
+    const orig = ctx[name].bind(ctx);
+    ctx[name] = (...args) => {
+      f(...args);
+      return orig(...args);
+    };
+  };
+  const style = (v) => String(v).toLowerCase();
+  wrap("strokeRect", () =>
+    rec.rects.push({ style: style(ctx.strokeStyle), alpha: ctx.globalAlpha }),
+  );
+  wrap("stroke", () =>
+    rec.strokes.push({ style: style(ctx.strokeStyle), alpha: ctx.globalAlpha }),
+  );
+  wrap("fillText", (text) =>
+    rec.texts.push({ text: String(text), style: style(ctx.fillStyle) }),
+  );
+  wrap("moveTo", (x, y) => rec.moves.push([x, y]));
+  rec.clear = () => {
+    rec.rects.length = 0;
+    rec.strokes.length = 0;
+    rec.texts.length = 0;
+    rec.moves.length = 0;
+  };
+  return rec;
+}
+
+const GOLD = "#facc15";
+
+test("a statement's nets give its vias and rail labels the focus's gold, as they give its shapes", async () => {
+  const scene = sampleSceneData();
+  // A statement of net 0 alone, no entity named: column `x_col` and its via
+  // are on net 0.
+  scene.statements.push({
+    ...scene.statements[0],
+    id: "stmt-nets",
+    title: "single_cuts([x])",
+    nets: [0],
+    entities: [],
+    overlays: [],
+  });
+  const { root } = await mountFixture(1000, 600, scene);
+  const api = root._layoutView;
+  const rec = recordCanvas(root);
+  api.pin({ kind: "statement", index: scene.statements.length - 1 });
+  assert.ok(
+    rec.rects.some((r) => r.style === GOLD && r.alpha === 1),
+    `the statement's via is outlined in gold at full opacity (saw ${JSON.stringify(rec.rects)})`,
+  );
+  const colLabel = rec.texts.find((t) => t.text.startsWith("x_col"));
+  assert.equal(colLabel?.style, GOLD, "its column's label is gold");
+});
+
+test("a focused device's box and name take the focus's gold in Logical and in Mask", async () => {
+  const { root } = await mountFixture(1000, 600, sampleSceneData());
+  const api = root._layoutView;
+  const rec = recordCanvas(root);
+  for (const mode of ["logical", "mask"]) {
+    api.setMode(mode, true);
+    rec.clear();
+    api.pin({ kind: "device", index: 0 });
+    const name = rec.texts.filter((t) => t.text === "M1");
+    assert.ok(name.length > 0, `${mode}: M1's tag is drawn`);
+    for (const t of name) {
+      assert.equal(t.style, GOLD, `${mode}: M1's tag is gold, not green`);
+    }
+    assert.ok(
+      rec.rects.some((r) => r.style === GOLD),
+      `${mode}: M1's box is gold (saw ${JSON.stringify(rec.rects)})`,
+    );
+    assert.ok(
+      !rec.rects.some((r) => r.style === "#ffffff"),
+      `${mode}: no white box beside the gold`,
+    );
+  }
+});
+
+test("Mask's box for a focus without polygons takes the focus colour: white for a routing item", async () => {
+  const { root } = await mountFixture(1000, 600, sampleSceneData());
+  const api = root._layoutView;
+  api.setMode("mask", true);
+  const rec = recordCanvas(root);
+  // The via entity has no polygon of its own, so Mask boxes it.
+  api.pin({ kind: "entity", index: 2 });
+  assert.ok(
+    rec.rects.some((r) => r.style === "#ffffff"),
+    `the via's box is white (saw ${JSON.stringify(rec.rects)})`,
+  );
+  assert.ok(
+    !rec.rects.some((r) => r.style === GOLD),
+    "no gold beside a routing item's amber limits",
+  );
+});
+
+test("docked rail names take the focus colour", async () => {
+  const { root } = await mountFixture(1000, 600, sampleSceneData());
+  const api = root._layoutView;
+  // Zoom in on the column `x_col` (x = -55) so that the rails dock.
+  api.zoom(
+    6,
+    -55 * api.view.scale + api.view.x,
+    api.view.y - 70 * api.view.scale,
+  );
+  const rec = recordCanvas(root);
+  api.pin({ kind: "net", index: 0 });
+  const names = rec.texts.filter(
+    (t) => t.text.startsWith("x_col") || t.text.startsWith("t_x"),
+  );
+  assert.ok(names.length > 0, "the net's docked rail names are drawn");
+  for (const t of names) {
+    assert.equal(t.style, GOLD, `${t.text} is gold`);
+  }
+});
+
+test("a docked row of an inner frame is led to from its frame's edge, focused or not", async () => {
+  const scene = sampleSceneData();
+  scene.frames = [
+    {
+      name: "core",
+      l: [-100, 0, 0, 100],
+      p: [-3000, 0, 0, 3000],
+      lAxis: 0,
+      pAxis: 0,
+    },
+    {
+      name: "comp",
+      l: [0, 0, 100, 100],
+      p: [0, 0, 3000, 3000],
+      lAxis: 0,
+      pAxis: 0,
+    },
+  ];
+  const inner = scene.entities.length;
+  scene.entities.push({
+    ...scene.entities[0],
+    name: "inner_row",
+    lBox: [-90, 60, -10, 70],
+    pBox: [-2700, 1800, -300, 2100],
+    mates: [],
+    nbrs: [],
+    unord: [],
+  });
+  scene.rowHeaders.push({
+    entity: inner,
+    name: "inner_row",
+    pin: false,
+    badge: "P",
+    badgeKind: "pmos",
+    lx: 0,
+    ly: 65,
+    px: 0,
+    py: 1950,
+  });
+  const { root } = await mountFixture(1000, 600, scene);
+  const api = root._layoutView;
+  // Zoom in left of the frames' boundary (x = 0) so that the margin docks
+  // while the inner frame's edge stays in view.
+  api.zoom(
+    6,
+    -5 * api.view.scale + api.view.x,
+    api.view.y - 65 * api.view.scale,
+  );
+  const v = api.view;
+  const r = v.ratio;
+  const edgeX = 0 * v.scale + v.x + 2 * r;
+  const rowY = v.y - 65 * v.scale;
+  assert.ok(
+    edgeX > 0 && edgeX < v.canvas.width - 40 * r,
+    "the frame's edge is in view",
+  );
+  assert.ok(100 * v.scale + v.x > v.canvas.width, "the margin is docked");
+  const rec = recordCanvas(root);
+  const ledFromEdge = () =>
+    rec.moves.some(
+      ([x, y]) => Math.abs(x - edgeX) < 0.5 && Math.abs(y - rowY) < 0.5,
+    );
+  api.pin(null);
+  assert.ok(ledFromEdge(), "the inner frame's row has its leader, docked");
+  rec.clear();
+  api.pin({ kind: "entity", index: inner });
+  assert.ok(
+    ledFromEdge(),
+    "focused, its leader still starts at the frame's edge",
+  );
+  const rowEdgeX = -10 * v.scale + v.x + 3 * r;
+  assert.ok(
+    !rec.moves.some(
+      ([x, y]) => Math.abs(x - rowEdgeX) < 0.5 && Math.abs(y - rowY) < 0.5,
+    ),
+    "not at the row's own edge",
   );
 });
 
@@ -1701,13 +2042,10 @@ test("dense rail labels stay below column headers, right-rail row badges spread 
     pin: false,
     badge: "T",
     badgeKind: "tap",
-    margin: true,
     lx: 100,
     ly: 31,
     px: 3000,
     py: 910,
-    lTop: 32,
-    pTop: 920,
   });
 
   const { window, root } = await mountFixture(700, 560, scene);
@@ -1808,13 +2146,10 @@ test("dense rail labels stay below column headers, right-rail row badges spread 
     pin: false,
     badge: "T",
     badgeKind: "tap",
-    margin: true,
     lx: 100,
     ly: 94,
     px: 3000,
     py: 2850,
-    lTop: 96,
-    pTop: 2900,
   });
   gapScene.gapLabels.push({
     vert: true,

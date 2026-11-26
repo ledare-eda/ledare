@@ -262,8 +262,9 @@ pub struct TrackHeaderItem {
     pub net: Option<usize>,
 }
 
-/// Row margin label with colored polarity/kind badge (outer right margin for
-/// rightmost/single frame; halo-stroked inline for interior frames).
+/// Row margin label with colored polarity/kind badge, in the right margin for
+/// every frame's rows; `lx`/`px` is the right edge of the row's frame, where a
+/// leader to the label starts.
 #[derive(Debug, Clone)]
 pub struct RowHeaderItem {
     pub entity: usize,
@@ -271,13 +272,10 @@ pub struct RowHeaderItem {
     pub pin: bool,
     pub badge: String,
     pub badge_kind: String,
-    pub margin: bool,
     pub lx: f64,
     pub ly: f64,
     pub px: f64,
     pub py: f64,
-    pub l_top: f64,
-    pub p_top: f64,
 }
 
 /// Row gap annotation (`↕ auto` / `gap=0.50 µm`) or inter-frame gap badge.

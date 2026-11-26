@@ -1654,9 +1654,10 @@ file has them, which `read_shape` reads as the formatter does, with no schema,
 after the build has read and typed it. A declaration's place is its entry's, so
 the view joins the two by where an entry's call starts, and an intent whose
 `when` fails in the variant, which has no declaration, is listed apart and marks
-nothing. The scene draws and holds each part's box, which an intent's marks are
-drawn around, so no script measures an element. A script states no drawing, so a
-`.schi.star` block's view fails analysis, saying so
+nothing. The scene draws and holds each part's box and the room of its name and
+size, which an intent's marks are drawn around, so no script measures an element
+("The schematic view marks by colour alone, ...", below). A script states no
+drawing, so a `.schi.star` block's view fails analysis, saying so
 ([../schematic_format.md](../schematic_format.md#the-interactive-view)).
 *Rejected:* reasons in `circuit.proto` (above); a parser of the view's own, as
 the mock's Python over the `intents` list and its regular expressions over the
@@ -1704,3 +1705,20 @@ script has registered it); markup under `x-ignore` that the script releases
 (Alpine runs an added `x-data` again); rewriting the renderer's style in the
 view (the mock's regular expressions); the layout view's canvas (the drawing is
 an SVG, which the browser draws sharp at every zoom).
+
+**The schematic view marks by colour alone, never dimming the rest, and an
+intent's dashed box goes around each part's symbol and the room of its name and
+size, so that the box crosses neither text.** The user's decisions of 2026-11-25
+(!1227) and 2026-11-26. Colour alone: the drawing is lines that overlap, which
+show through each other at an opacity below 1, and the colours, the boxes and a
+pair's axis already say what is marked; a layout differs ("The layout view marks
+what is focused in one colour in every mode, ...", layout_library.md). The box:
+drawn around the symbol alone, it crossed the Miller OTA's "3/0.5 ×8" and ran
+over "M1", where an outside designer reads them. The room is the scene's
+`text_room`, which the renderer lays the texts in, so the view measures nothing
+and the drawing is unchanged. *Rejected:* dimming the rest (above); the texts
+moved clear of the box (the drawing would change with what is marked, and the
+style notes `TEXT_OVER_WIRE` and `TEXT_OVERFLOW` hold the texts where they
+stand); the marks under the drawing, with a halo behind the texts (the dashed
+edge would still run through them, cut by the halo); the texts' boxes measured
+in the page (a script that measures elements, which the entry above rejects).
