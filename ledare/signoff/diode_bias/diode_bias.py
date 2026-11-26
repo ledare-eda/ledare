@@ -224,7 +224,7 @@ def measure_target(
     nothing; an answer or figures that don't hold a diode of the block) is
     the report's `error`."""
     report = diode_bias_report_pb2.DiodeBiasReport(cell=package.top, pdk=pdk.name)
-    pool_measuring.declare_read(report, readings)
+    pool_measuring.declare(report, readings)
     report.diodes = pool_measuring.count(package, (DIODE,))
     report.unchecked = pool_measuring.unchecked(
         report, readings.given, pdk.name, answer, target, report.diodes

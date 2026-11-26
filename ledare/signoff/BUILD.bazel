@@ -914,6 +914,8 @@ py_library(
     name = "pool_readings",
     srcs = ["pool_readings.py"],
     deps = [
+        ":channel_values",
+        ":channels",
         ":pool",
         ":pool_measuring",
         ":pool_simulations",
@@ -929,7 +931,11 @@ py_library(
         "//ledare/signoff/electromigration:at",
         "//ledare/signoff/electromigration:network",
         "//ledare/signoff/electromigration:simulation",
+        "//ledare/signoff/hot_carriers:channel_readings",
+        "//ledare/signoff/hot_carriers:channel_readings_py_pb2",
         "//ledare/spec",
+        "//ledare/spec:preparation",
+        "//ledare/spec:preparation_py_pb2",
     ],
 )
 
@@ -951,6 +957,7 @@ _READING_REPORTS = [
     "//ledare/signoff/diode_bias:diode_bias_main_run",
     "//ledare/signoff/electromigration:main_run",
     "//ledare/signoff/high_voltage_wells:high_voltage_wells_main_run",
+    "//ledare/signoff/hot_carriers:hot_carriers_main_run",
     "//ledare/signoff/poly_currents:poly_currents_main_run",
     "//ledare/signoff/resistor_currents:preferred_resistor_currents_main_run",
     "//ledare/signoff/resistor_currents:resistor_currents_main_run",
@@ -974,7 +981,7 @@ no_dependency_test(
     name = "reports_read_no_benches_found_test",
     size = "small",
     expected = True,
-    forbidden = ["ledare/signoff/electromigration/simulation.py"],
+    forbidden = _BENCHES,
     programs = [":pool_readings_run"],
 )
 
@@ -986,6 +993,7 @@ py_test(
     size = "small",
     srcs = ["readings_test.py"],
     deps = [
+        ":channels",
         ":pool",
         ":pool_readings",
         ":pool_simulations",
@@ -1009,6 +1017,8 @@ py_test(
         "//ledare/signoff/electromigration:simulation",
         "//ledare/signoff/electromigration:testing",
         "//ledare/signoff/electromigration:testing_py_pb2",
+        "//ledare/signoff/hot_carriers:channel_readings",
+        "//ledare/signoff/hot_carriers:channel_readings_py_pb2",
         "//ledare/signoff/voltages",
         "//ledare/spec",
         "//ledare/spec:preparation",
@@ -1143,11 +1153,22 @@ py_proto_library(
 # Each MOSFET's channel current over each activity's period, from a pool
 # of the hot carrier check's own: the electromigration check's transient,
 # saving every device's currents too, so that no other request changes.
+# The hot carrier check's channels as values, and the error of a channel
+# result that the bench can't read, apart from the bench (channel_values.py),
+# which the check's report reads and raises without it.
+py_library(
+    name = "channel_values",
+    srcs = ["channel_values.py"],
+    deps = ["@pypi//numpy"],
+)
+
 py_library(
     name = "channels",
     srcs = ["channels.py"],
     deps = [
+        ":channel_values",
         ":channels_py_pb2",
+        "//ledare/signoff:readings",
         "//ledare/signoff/electromigration:at",
         "//ledare/signoff/electromigration:simulation",
         "//ledare/signoff/symmetry:operating_point",
@@ -1217,11 +1238,14 @@ py_test(
     srcs = ["pool_measuring_test.py"],
     deps = [
         ":pool_measuring",
+        ":pool_readings",
+        ":readings",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:signoff_py_pb2",
         "//ledare/signoff/electromigration:testing",
         "//ledare/signoff/voltages:voltages_report_py_pb2",
+        "//ledare/spec",
     ],
 )
 

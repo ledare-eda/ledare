@@ -939,10 +939,9 @@ def pool_reports(
         found = getattr(report, pooled.check)
         # Its readings, built in process from the variant's pool by the
         # functions that the readings action writes them by
-        # (signoff/pool_readings.py), but of the hot carrier check, which
-        # reads the spec and the pool itself; what fails to build them is
-        # the check's error too.
-        reads = pooled.check in pool_readings.READERS
+        # (signoff/pool_readings.py), the hot carrier check's channels
+        # simulated in process, as a variant has no pool of them; what fails
+        # to build them is the check's error too.
         try:
             given = Given(
                 target=block.label,
@@ -955,11 +954,7 @@ def pool_reports(
                     pdk.name,
                     pooled.check,
                     variant_pool.simulations,
-                )
-                if reads
-                else None,
-                spec=None if reads else instance,
-                simulations=None if reads else variant_pool.simulations,
+                ),
                 # A sweep fills the answers in process, through the same
                 # fill as the answers actions (decisions/pdks_and_tools.md,
                 # "A check's figure that the PDK leaves out is filled from

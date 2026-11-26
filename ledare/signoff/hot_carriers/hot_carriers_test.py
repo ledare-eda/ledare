@@ -13,12 +13,11 @@ from __future__ import annotations
 import math
 import tempfile
 import unittest
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
 import numpy as np
-from google.protobuf import text_format
 
 from ledare import units
 from ledare.circuit import circuit_pb2
@@ -29,7 +28,8 @@ from ledare.pdk import signoff as signoff_lib
 from ledare.quantity.quantity import value_in
 from ledare.schematic.intents import AgingCritical
 from ledare.schematic.schematic import Block, Netlist, ground, inp, out, supply
-from ledare.signoff import channels
+from ledare.signoff import channels, pool_readings
+from ledare.signoff import readings as signoff_readings
 from ledare.signoff.channels import Channels
 from ledare.signoff.channels_pb2 import ActivityChannels
 from ledare.signoff.electromigration import simulation
@@ -44,6 +44,7 @@ from ledare.signoff.electromigration.testing import (
 )
 from ledare.signoff.hot_carriers import hot_carriers, hot_carriers_main
 from ledare.signoff.hot_carriers import hot_carriers_report_pb2 as report_pb2
+from ledare.signoff.hot_carriers.channel_readings import ChannelReadings
 from ledare.signoff.hot_carriers.hot_carriers import Readings
 from ledare.signoff.symmetry import operating_point
 from ledare.sim import rawfile
@@ -65,6 +66,29 @@ SKY130 = pdk_lib.load("sky130A")
 # The activity of the made-up readings, at one condition, and a DC state.
 _AT = At("cycling", "tt")
 _STATE = At("midway", "tt")
+
+
+def _read(
+    spec: Spec[Any, Any] | None,
+    target: str,
+    read: Callable[[Spec[Any, Any], Sequence[Condition]], Readings],
+) -> ChannelReadings:
+    """The check's readings of `spec`, `target`'s, the pool's part what
+    `read` gives, as a test builds them in process
+    (signoff/pool_readings.py's `of_spec`)."""
+    found = pool_readings.of_spec(
+        spec,
+        target,
+        spec.pdk.name if spec is not None else "",
+        "hot_carriers",
+        currents=lambda spec, conditions: dict(read(spec, conditions).currents),
+        voltages=lambda spec, conditions: signoff_readings.VoltageReadings(
+            read(spec, conditions).voltages, {}
+        ),
+        channels=lambda spec, conditions: read(spec, conditions).channels,
+    )
+    assert isinstance(found, ChannelReadings)
+    return found
 
 
 def _filled(pdk: pdk_lib.Pdk) -> check_estimates.Filled[signoff_pb2.Signoff]:
@@ -607,7 +631,7 @@ class MeasureTargetTest(unittest.TestCase):
         report names with how many they held."""
         spec = inverter_spec(cls=LogicSpec)
         report = hot_carriers.measure_target(
-            spec.dut.package, GF180, _filled(GF180), spec, "//t", _made_up
+            spec.dut.package, GF180, _filled(GF180), _read(spec, "//t", _made_up), "//t"
         )
         self.assertEqual(report.error, "")
         self.assertTrue(report.guideline)
@@ -634,7 +658,7 @@ class MeasureTargetTest(unittest.TestCase):
         its b finding is over its figure."""
         spec = _stated_inverter_spec()
         report = hot_carriers.measure_target(
-            spec.dut.package, GF180, _filled(GF180), spec, "//t", _made_up
+            spec.dut.package, GF180, _filled(GF180), _read(spec, "//t", _made_up), "//t"
         )
         self.assertEqual(report.error, "")
         self.assertEqual(list(report.aging_critical), ["MN"])
@@ -659,9 +683,8 @@ class MeasureTargetTest(unittest.TestCase):
             spec.dut.package,
             GF180,
             check_estimates.Filled(answers, ()),
-            spec,
+            _read(spec, "//t", nothing),
             "//t",
-            nothing,
         )
         self.assertEqual(report.unchecked, "gf180mcuD answers it unchecked: r")
 
@@ -677,7 +700,7 @@ class MeasureTargetTest(unittest.TestCase):
             top="t", modules=[circuit_pb2.Module(name="t", netlist={})]
         )
         report = hot_carriers.measure_target(
-            bare, GF180, _filled(GF180), None, "//t", nothing
+            bare, GF180, _filled(GF180), _read(None, "//t", nothing), "//t"
         )
         self.assertEqual((report.mosfets, report.unchecked, report.error), (0, "", ""))
         self.assertTrue(report.source)
@@ -687,7 +710,11 @@ class MeasureTargetTest(unittest.TestCase):
             signoff_pb2.HotCarriers(unchecked=pdk_pb2.Unchecked(reason="r"))
         )
         unanswered = hot_carriers.measure_target(
-            bare, GF180, check_estimates.Filled(answers, ()), None, "//t", nothing
+            bare,
+            GF180,
+            check_estimates.Filled(answers, ()),
+            _read(None, "//t", nothing),
+            "//t",
         )
         self.assertEqual(unanswered.unchecked, "gf180mcuD answers it unchecked: r")
 
@@ -699,9 +726,8 @@ class MeasureTargetTest(unittest.TestCase):
             spec.dut.package,
             GF180,
             check_estimates.Filled(signoff_lib.load(GF180), ()),
-            spec,
+            _read(spec, "//t", _made_up),
             "//t",
-            _made_up,
         )
         self.assertEqual(report.error, "")
         for device in report.devices:
@@ -798,8 +824,8 @@ class SimulatedTest(unittest.TestCase):
 
 class MainTest(unittest.TestCase):
     def test_the_action_on_the_cycling_inverter_simulated(self) -> None:
-        """The action's program, given no pool, simulates the activity in
-        process: the inverter's least-length devices switch across the
+        """The action's program, given its readings, the activity simulated
+        in process: the inverter's least-length devices switch across the
         supply, each conducting at its most V_DS, and its NMOS's current
         reverses only where its output is kicked past a rail."""
         spec = inverter_spec(cls=LogicSpec, scales=(1.0,))
@@ -807,10 +833,15 @@ class MainTest(unittest.TestCase):
             root = Path(directory)
             circuit = root / "circuit.binpb"
             circuit.write_bytes(spec.dut.package.SerializeToString())
-            parameters = root / "parameters.txtpb"
-            parameters.write_text(text_format.MessageToString(spec.parameters))
-            requirements = root / "requirements.txtpb"
-            requirements.write_text(text_format.MessageToString(spec.requirements))
+            # Its readings, the DC state and the channels simulated in
+            # process, as a sweep reads them, written where its action would
+            # read them.
+            found = pool_readings.in_process(
+                spec, "//t", "gf180mcuD", "hot_carriers", None
+            )
+            assert isinstance(found, ChannelReadings)
+            readings = root / "readings.binpb"
+            readings.write_bytes(found.whole().SerializeToString(deterministic=True))
             out = root / "report.binpb"
             code = hot_carriers_main.main(
                 [
@@ -818,10 +849,7 @@ class MainTest(unittest.TestCase):
                     f"--circuit={circuit}",
                     "--pdk=gf180mcuD",
                     "--block=//t",
-                    "--generator=ledare.signoff.electromigration.testing:inverter",
-                    "--spec=ledare.signoff.electromigration.testing:LogicSpec",
-                    f"--parameters-file={parameters}",
-                    f"--requirements-file={requirements}",
+                    f"--readings={readings}",
                     f"--pool-answers={answers_files.path('gf180mcuD', 'pool')}",
                     f"--answers={answers_files.path('gf180mcuD', 'hot_carriers')}",
                     f"--report={out}",

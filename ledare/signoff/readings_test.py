@@ -12,7 +12,7 @@ from __future__ import annotations
 import struct
 import tempfile
 import unittest
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 from unittest import mock
@@ -29,7 +29,7 @@ from ledare.pdk import pdk_pb2
 from ledare.pdk import signoff as signoff_lib
 from ledare.requirements import RequirementError
 from ledare.schematic.schematic import Block
-from ledare.signoff import pool, pool_readings, pool_simulations
+from ledare.signoff import channels, pool, pool_readings, pool_simulations
 from ledare.signoff.diode_bias import diode_bias
 from ledare.signoff.electromigration import simulation
 from ledare.signoff.electromigration.at import At
@@ -52,6 +52,8 @@ from ledare.signoff.electromigration.testing import (
     lifetime,
 )
 from ledare.signoff.electromigration.testing_pb2 import Use
+from ledare.signoff.hot_carriers.channel_readings import ChannelReadings
+from ledare.signoff.hot_carriers.channel_readings_pb2 import HotCarriersReadings
 from ledare.signoff.readings import (
     Readings,
     VoltageReadings,
@@ -90,6 +92,16 @@ def _empty() -> pool.Simulations:
     return pool.Simulations(planned, preparation.Results([], [], planned.combined))
 
 
+def _pool(
+    found: Mapping[str, PoolReadings | HotCarriersReadings], check: str
+) -> PoolReadings:
+    """`check`'s readings of `found`, the action's, of a check but the hot
+    carrier check, which has readings of its own."""
+    message = found[check]
+    assert isinstance(message, PoolReadings)
+    return message
+
+
 class RoundTripTest(unittest.TestCase):
     """The inverter's readings of its DC state at its nominal supply."""
 
@@ -97,6 +109,11 @@ class RoundTripTest(unittest.TestCase):
     def setUpClass(cls) -> None:
         cls.spec = inverter_spec(scales=(1.0,))
         cls.simulations = _pooled(cls.spec)
+        # The pool of channels that the spec's planning plans, of no
+        # activity, which holds nothing.
+        empty = channels.catalog(cls.spec, conditions_of(cls.spec, TECH, TARGET))
+        planned = preparation_pb2.Preparation(identity=empty.identity)
+        cls.channels = pool.Simulations(planned, preparation.Results([], []))
         cls.written = pool_readings.written(
             cls.spec,
             TARGET,
@@ -104,6 +121,9 @@ class RoundTripTest(unittest.TestCase):
             TECH,
             list(pool_readings.READERS),
             cls.simulations,
+            # The spec declares no activity, whose channels the hot carrier
+            # check's pool would hold.
+            channel_simulations=lambda: cls.channels,
         )
 
     def test_the_action_writes_what_a_sweep_reads(self) -> None:
@@ -113,24 +133,40 @@ class RoundTripTest(unittest.TestCase):
         for check, message in self.written.items():
             with self.subTest(check=check):
                 found = pool_readings.in_process(
-                    self.spec, TARGET, GF180.name, check, self.simulations
+                    self.spec,
+                    TARGET,
+                    GF180.name,
+                    check,
+                    self.simulations,
+                    self.channels,
                 )
+                reads = pool_readings.READERS[check]
+                if reads.channels:
+                    # The hot carrier check's own readings, its pool's part
+                    # beside its channels, of which it has none.
+                    assert isinstance(found, ChannelReadings)
+                    assert isinstance(message, HotCarriersReadings)
+                    whole = found.whole()
+                    self.assertEqual(list(message.channels), [])
+                    message = message.pool
+                else:
+                    whole = found.complete()
                 self.assertEqual(
-                    found.complete().SerializeToString(deterministic=True),
-                    message.SerializeToString(deterministic=True),
+                    whole.SerializeToString(deterministic=True),
+                    self.written[check].SerializeToString(deterministic=True),
                 )
+                assert isinstance(message, PoolReadings)
                 self.assertTrue(message.read)
                 self.assertEqual([s.name for s in message.declared.states], ["midway"])
-                reads = pool_readings.READERS[check]
                 self.assertEqual(bool(message.currents), reads.currents)
-                self.assertEqual(bool(message.voltages), not reads.currents)
+                self.assertEqual(bool(message.voltages), reads.voltages)
                 self.assertEqual(message.HasField("dut"), reads.dut)
 
     def test_through_its_file(self) -> None:
         """The voltage check's readings, read from their file, give the
         report that they give in process; and the currents and voltages,
         every double of them, that the pool's readers give."""
-        message = self.written["voltages"]
+        message = _pool(self.written, "voltages")
         path = Path(tempfile.mkdtemp()) / "voltages_readings.binpb"
         path.write_bytes(message.SerializeToString(deterministic=True))
         read = Readings.read(path)
@@ -150,7 +186,7 @@ class RoundTripTest(unittest.TestCase):
         )
         held = simulation.voltages(self.spec, benches)
         self.assertEqual(read.voltages().states, held.states)
-        currents = Readings(self.written["electromigration"]).currents()
+        currents = Readings(_pool(self.written, "electromigration")).currents()
         self.assertEqual(currents, simulation.prepared(self.spec, benches))
 
     def test_every_double_exactly(self) -> None:
@@ -330,13 +366,13 @@ class MissingResultTest(unittest.TestCase):
             spec.dut.package,
             GF180,
             signoff_lib.load(GF180).diode_bias,
-            Readings(written["diode_bias"]),
+            Readings(_pool(written, "diode_bias")),
             TARGET,
         )
         self.assertEqual((report.diodes, report.error, report.unchecked), (0, "", ""))
         with self.assertRaises(type(base)) as failed:
             voltages.measure_target(
-                spec.dut.package, GF180, Readings(written["voltages"]), TARGET
+                spec.dut.package, GF180, Readings(_pool(written, "voltages")), TARGET
             )
         self.assertIs(type(failed.exception), type(base))
         self.assertEqual(str(failed.exception), str(base))
@@ -346,8 +382,8 @@ class MissingResultTest(unittest.TestCase):
         broken, conditions = _lacking(spec, "missing-dc-result")
         self._check(broken, conditions)
         written = pool_readings.written(spec, TARGET, GF180, TECH, ["voltages"], broken)
-        self.assertEqual(written["voltages"].failure_type, "ValueError")
-        self.assertIn("missing-dc-result", written["voltages"].failure)
+        self.assertEqual(_pool(written, "voltages").failure_type, "ValueError")
+        self.assertIn("missing-dc-result", _pool(written, "voltages").failure)
 
     def test_a_result_that_doesnt_parse(self) -> None:
         """protobuf's DecodeError, raised again as itself."""
@@ -357,7 +393,7 @@ class MissingResultTest(unittest.TestCase):
         broken, conditions = _lacking(spec, "malformed-result", directory)
         self._check(broken, conditions)
         written = pool_readings.written(spec, TARGET, GF180, TECH, ["voltages"], broken)
-        self.assertEqual(written["voltages"].failure_type, "DecodeError")
+        self.assertEqual(_pool(written, "voltages").failure_type, "DecodeError")
 
     def test_anything_else_fails_the_readings_action(self) -> None:
         """What `FAILURES` doesn't name isn't deferred to the checks: it
@@ -379,9 +415,10 @@ class EmptyPoolTest(unittest.TestCase):
         """Its refusals, and no conditions or readings; a block without a
         spec has nothing but that."""
         spec = inverter_spec(cls=IdleSpec)
-        found = pool_readings.written(
-            spec, TARGET, GF180, TECH, ["voltages"], _empty()
-        )["voltages"]
+        found = _pool(
+            pool_readings.written(spec, TARGET, GF180, TECH, ["voltages"], _empty()),
+            "voltages",
+        )
         self.assertTrue(found.spec)
         self.assertFalse(found.read)
         self.assertFalse(found.HasField("use"))
@@ -397,9 +434,9 @@ class EmptyPoolTest(unittest.TestCase):
         )
         self.assertIn("its spec declares no DC state and no activity", report.unchecked)
         bare = pool_readings.written(None, TARGET, GF180, TECH, ["voltages"], _empty())
-        self.assertEqual(bare["voltages"], PoolReadings(spec=False))
+        self.assertEqual(_pool(bare, "voltages"), PoolReadings(spec=False))
         report = voltages.measure_target(
-            spec.dut.package, GF180, Readings(bare["voltages"]), TARGET
+            spec.dut.package, GF180, Readings(_pool(bare, "voltages")), TARGET
         )
         self.assertEqual(report.unchecked, f"{TARGET} has no spec")
 
@@ -407,9 +444,10 @@ class EmptyPoolTest(unittest.TestCase):
         """The use's error, which the check reports where it would read the
         conditions, the pool unread."""
         spec = BiasedSpec(inverter_spec().dut, GF180, units.um(2), requirements=Use())
-        found = pool_readings.written(
-            spec, TARGET, GF180, TECH, ["voltages"], _empty()
-        )["voltages"]
+        found = _pool(
+            pool_readings.written(spec, TARGET, GF180, TECH, ["voltages"], _empty()),
+            "voltages",
+        )
         self.assertFalse(found.read)
         self.assertTrue(found.use.HasField("lifetime_error"))
         self.assertIn("lifetime", found.use.lifetime_error)

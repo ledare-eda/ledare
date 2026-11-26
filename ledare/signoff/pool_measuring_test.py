@@ -6,16 +6,30 @@ Each check's own test holds that it passes its report and its answer."""
 from __future__ import annotations
 
 import unittest
+from typing import Any
 
 from ledare.circuit import circuit_pb2
 from ledare.pdk import pdk_pb2, signoff_pb2
-from ledare.signoff import pool_measuring
+from ledare.signoff import pool_measuring, pool_readings
 from ledare.signoff.electromigration.testing import (
     BiasedSpec,
     IdleSpec,
     inverter_spec,
 )
+from ledare.signoff.readings import Readings, VoltageReadings
 from ledare.signoff.voltages import voltages_report_pb2
+from ledare.spec.spec import Spec
+
+
+def _declared(spec: Spec[Any, Any]) -> Readings:
+    """What `spec` declares and refuses, as a check's readings give it."""
+    return pool_readings.of_spec(
+        spec, "//t:a", spec.pdk.name, "voltages", voltages=_unread
+    )
+
+
+def _unread(spec: object, conditions: object) -> VoltageReadings:
+    raise AssertionError("read the pool")
 
 
 class UncheckedTest(unittest.TestCase):
@@ -32,7 +46,7 @@ class UncheckedTest(unittest.TestCase):
             "//t:a has no spec",
         )
         idle = inverter_spec(cls=IdleSpec)
-        pool_measuring.declare(report, type(idle))
+        pool_measuring.declare(report, _declared(idle))
         self.assertEqual(
             (list(report.declared), report.no_activity),
             ([], "a fixture whose input nothing drives"),
@@ -44,7 +58,7 @@ class UncheckedTest(unittest.TestCase):
         )
         report.Clear()
         spec = inverter_spec(cls=BiasedSpec)
-        pool_measuring.declare(report, type(spec))
+        pool_measuring.declare(report, _declared(spec))
         self.assertEqual(list(report.declared), ["the DC state midway"])
         self.assertEqual(
             pool_measuring.unchecked(report, True, "sky130A", figures, "//t:a", 1), ""
@@ -71,7 +85,7 @@ class UncheckedTest(unittest.TestCase):
             pool_measuring.unchecked(report, False, "sky130A", figures, "//t:a", 0), ""
         )
         idle = inverter_spec(cls=IdleSpec)
-        pool_measuring.declare(report, type(idle))
+        pool_measuring.declare(report, _declared(idle))
         self.assertEqual(
             pool_measuring.unchecked(report, True, "sky130A", figures, "//t:a", 0), ""
         )

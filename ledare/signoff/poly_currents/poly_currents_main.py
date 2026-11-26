@@ -74,7 +74,7 @@ def measuring(
             given.pdk,
             hazard,
             answers,
-            given.read(),
+            given.readings,
             given.target,
         )
 

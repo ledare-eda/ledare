@@ -392,28 +392,30 @@ its own beside it (`channels` in `_POOL_CHECKS`). Their actions and tests are
 one pair of rules, `_pool_report` and `_pool_arguments`, by the check's key, and
 `_POOL_CHECKS` (ledare.bzl) holds what differs: each one's report's program, of
 one that plans a pool its planner (`planner`), a program apart, and what it
-reads beside the circuit, the block's spec and the pool. Each but the hot
-carrier check reads the spec and the pool through its readings
-(signoff/readings.proto; proposals/layout_in_rust.md, step 16c): one action of
-the pool's, `name_<pdk>_electromigration_readings` (`_pool_readings`;
+reads beside the circuit, the block's spec and the pool. Each reads the spec and
+the pools through its readings (signoff/readings.proto;
+proposals/layout_in_rust.md, step 16c): one action of the pool's,
+`name_<pdk>_electromigration_readings` (`_pool_readings`;
 signoff/pool_readings.py, a program with the block's code), reads the pool once,
-at the conditions that its planning finds, and writes each check's file of what
-it reads: what the spec declares and refuses, the conditions of the use apart
-from the PDK's limits, which each check holds to its own as `conditions_of`
-does, the spec's block under test where the check reads its devices, the DC
-states' currents or the terminals' voltages, of the DC states alone of a check
-that holds no activity, as the poly checks, and, of the electromigration check,
-its steered states and the children's targets. What fails to bind or read the
-pool is each reader's, raised where it reads the pool, as its own reading failed
-it, so that a check that reads nothing there, of a block without what it holds,
-still reports; what a check reports (pool_measuring.py's `ERRORS`) stays its
-report's error. The report's program carries none of the block's code nor the
-pool's benches (`reports_read_no_benches_test`; the limits that the reports hold
-are signoff/electromigration/limits.py, apart) and reads its file in place of
-the spec and the pool, so that Bazel keys the report on the file's bytes, and an
-edit of the block's code, its spec or the pool's benches that leaves a check's
+and the hot carrier check's pool of channels, at the conditions that their
+planning finds, and writes each check's file of what it reads: what the spec
+declares and refuses, the conditions of the use apart from the PDK's limits,
+which each check holds to its own as `conditions_of` does, the spec's block
+under test where the check reads its devices, the DC states' currents or the
+terminals' voltages, of the DC states alone of a check that holds no activity,
+as the poly checks, of the hot carrier check both, of its DC states alone, and
+its activities' channels, and, of the electromigration check, its steered states
+and the children's targets. What fails to bind or read the pools is each
+reader's, raised where it reads them, as its own reading failed it, so that a
+check that reads nothing there, of a block without what it holds, still reports;
+what a check reports (pool_measuring.py's `ERRORS`) stays its report's error.
+The report's program carries none of the block's code nor the pools' benches
+(`reports_read_no_benches_test`; the limits that the reports hold are
+signoff/electromigration/limits.py, apart) and reads its file in place of the
+spec and the pools, so that Bazel keys the report on the file's bytes, and an
+edit of the block's code, its spec or the pools' benches that leaves a check's
 file the same reruns nothing of that check. A sweep and a test build the same
-readings in process by the same functions (`of_spec`), the pool's part read only
+readings in process by the same functions (`of_spec`), the pools' part read only
 where the check reads it. The seven that read the pool beside the
 electromigration check each define `measure`, their function of what they
 measure from (signoff/pool.py's `Given`), which their command line,

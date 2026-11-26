@@ -140,8 +140,6 @@ class AnswersTest(unittest.TestCase):
                             package=spec.dut.package,
                             cell=None,
                             readings=readings,
-                            spec=None,
-                            simulations=None,
                             answers=None,
                         )
                     )

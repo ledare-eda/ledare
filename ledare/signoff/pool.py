@@ -1,14 +1,13 @@
 """What the programs of the checks that read the electromigration check's
 pool beside it share, the voltage check's, the resistor currents', the
-high-voltage wells' and the poly checks' (their `*_main.py`): what a check
-measures from, the objects (`Given`): the block's target, the circuit that
-the layout action drew, the cells that it drew, where the check reads them,
-and what it reads of the block's spec and the pool, its readings
-(signoff/readings.py), which the pool's readings action writes
-(signoff/pool_readings.py), or, of the hot carrier check, until it reads
-its own (proposals/layout_in_rust.md, step 16c), the block's spec and the
-pool (`Simulations`), which signoff/pool_simulations.py binds to its
-benches, apart, so that a report's program carries none of them; and one
+high-voltage wells', the poly checks' and the hot carrier check's (their
+`*_main.py`): what a check measures from, the objects (`Given`): the
+block's target, the circuit that the layout action drew, the cells that it
+drew, where the check reads them, and what it reads of the block's spec
+and the pools, its readings (signoff/readings.py), which the pool's
+readings action writes (signoff/pool_readings.py); the pool
+(`Simulations`), which signoff/pool_simulations.py binds to its benches,
+apart, so that a report's program carries none of them; and one
 command line (`main`),
 which loads those objects from the files that the action names, and calls
 the check's function of them, its program's `measure`, which a sweep calls
@@ -26,11 +25,10 @@ import argparse
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
 
 from google.protobuf.message import Message
 
-from ledare import arguments, block_spec
+from ledare import arguments
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2
 from ledare.layout.cell import Cell, from_library
@@ -39,7 +37,6 @@ from ledare.pdk import pdk as pdk_lib
 from ledare.signoff.electromigration.limits import Limits, limited, uncovered
 from ledare.signoff.readings import Readings
 from ledare.spec import preparation, preparation_pb2
-from ledare.spec.spec import Spec
 
 
 @dataclass(frozen=True)
@@ -64,14 +61,8 @@ class Given:
     `package`, given only to a check that reads them, None to the others;
     `readings`, what the check reads of the block's spec and the pool
     (signoff/readings.py), as the readings action wrote them or a sweep or
-    a test builds them in process (signoff/pool_readings.py's `of_spec`),
-    None of the hot carrier check, which reads the spec and the pool
-    itself until it reads its own: `spec`, the block's spec, with its
-    schematic under test and its use's requirements, None for a block
-    without one or for a check that reads its readings, and
-    `simulations`, the pool, None where there is none, so that the check
-    simulates in process, as tests and scratch code run it, or finds why it
-    can't measure; and
+    a test builds them in process (signoff/pool_readings.py's `of_spec`);
+    and
     `answers`, the PDK's answers file of the check's set of readers, the
     answers that it reads filled from Ledare's estimates, as its action
     reads them in place of filling them (ledare/pdk/answers.bzl), None for a
@@ -88,18 +79,8 @@ class Given:
     pdk: pdk_lib.Pdk
     package: circuit_pb2.Package
     cell: Cell | None
-    readings: Readings | None
-    spec: Spec[Any, Any] | None
-    simulations: Simulations | None
+    readings: Readings
     answers: Path | None
-
-    def read(self) -> Readings:
-        """The readings, for a check that reads them."""
-        if self.readings is None:
-            raise ValueError(
-                f"the check of {self.target} reads its readings, which it wasn't given"
-            )
-        return self.readings
 
     def drawn(self) -> Cell:
         """The cells, for a check that reads them."""
@@ -117,19 +98,12 @@ Measure = Callable[[Given], Message]
 
 
 def _add_arguments(
-    parser: argparse.ArgumentParser,
-    reads_cells: bool,
-    reads_answers: bool,
-    reads_spec: bool,
+    parser: argparse.ArgumentParser, reads_cells: bool, reads_answers: bool
 ) -> None:
     """The arguments of a check's `report` command: the target, as errors
     name it; the cells that the layout action drew, where the check reads
     them (`reads_cells`), and the circuit; the block's process; the check's
-    readings, or, of a check that reads the spec and the pool itself
-    (`reads_spec`), the block's spec, generator, parameters and
-    requirements and the pool's manifest and results, without which the
-    check simulates in process, as tests and scratch code run it; the PDK's
-    answers file of the pool's programs,
+    readings; the PDK's answers file of the pool's programs,
     its electromigration limits filled from Ledare's estimates that the
     pool's planning reads, as the block takes them (`planned_limits`), and,
     of a check that reads one (`reads_answers`), its own set's
@@ -140,18 +114,7 @@ def _add_arguments(
         parser.add_argument("--cells", required=True)
     parser.add_argument("--circuit", required=True)
     parser.add_argument("--pdk", required=True)
-    if reads_spec:
-        parser.add_argument("--spec")
-        parser.add_argument("--generator", required=True)
-        parser.add_argument("--parameters-file")
-        parser.add_argument("--requirements-file")
-        parser.add_argument("--simulation-manifest")
-        parser.add_argument("--simulation-results", action="append", default=[])
-        parser.add_argument(
-            "--simulation-mismatch-results", action="append", default=[]
-        )
-    else:
-        parser.add_argument("--readings", required=True)
+    parser.add_argument("--readings", required=True)
     parser.add_argument("--pool-answers", required=True)
     if reads_answers:
         parser.add_argument("--answers", required=True)
@@ -223,28 +186,26 @@ def main(
     measure: Measure,
     reads_cells: bool = False,
     reads_answers: bool = False,
-    reads_spec: bool = False,
+    read: Callable[[Path], Readings] = Readings.read,
 ) -> int:
     """A check's command line, whose `report` command is its action: it
     loads what the check measures from, the circuit that the layout action
-    drew, the block's spec and the pool, and with `reads_cells` the cells
+    drew, its readings of the block's spec and the pool (`--readings`), and
+    with `reads_cells` the cells
     that the layout action drew too, from the files that the action names
     by their paths, as Bazel's actions do, and the PDK's limits filled from
     Ledare's estimates that the pool's planning reads, each from its
     library, as the planning fills them, and writes the report that
     `measure`, its program's, gives of them, binary, its error naming the
     column above the PDK's hottest that the block declines where that
-    leaves the use uncovered (`uncovered`). It reads the check's readings
-    file (`--readings`), or, of a check that reads the spec and the pool
-    itself (`reads_spec`), builds the spec from its generator, parameters
-    and requirements (ledare/block_spec.py) and binds the pool. A check
-    that reads answers of its own set (`reads_answers`) is given their
-    file, which `measure` reads (`Given.answers`)."""
+    leaves the use uncovered (`uncovered`), its readings read by `read`, as
+    the hot carrier check's are its own (hot_carriers/channel_readings.py).
+    A check that reads answers of
+    its own set (`reads_answers`) is given their file, which `measure`
+    reads (`Given.answers`)."""
     parser = argparse.ArgumentParser(description=description)
     commands = parser.add_subparsers(dest="command", required=True)
-    _add_arguments(
-        commands.add_parser("report"), reads_cells, reads_answers, reads_spec
-    )
+    _add_arguments(commands.add_parser("report"), reads_cells, reads_answers)
     args = arguments.parse(parser, argv)
     pdk = pdk_lib.load(args.pdk)
     package = _circuit(args)
@@ -254,9 +215,7 @@ def main(
         pdk=covered.pdk,
         package=package,
         cell=_cells(args, package) if reads_cells else None,
-        readings=None if reads_spec else Readings.read(Path(args.readings)),
-        spec=block_spec.from_arguments(args, pdk, package) if reads_spec else None,
-        simulations=simulations_of(args) if reads_spec else None,
+        readings=read(Path(args.readings)),
         answers=Path(args.answers) if reads_answers else None,
     )
     report = measure(given)

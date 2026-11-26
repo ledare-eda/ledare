@@ -28,6 +28,7 @@ py_library(
     name = "hot_carriers",
     srcs = ["hot_carriers.py"],
     deps = [
+        ":channel_readings",
         ":hot_carriers_report_py_pb2",
         "//ledare/circuit",
         "//ledare/circuit:circuit_py_pb2",
@@ -37,12 +38,13 @@ py_library(
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:signoff_py_pb2",
         "//ledare/quantity",
-        "//ledare/signoff:channels",
+        "//ledare/signoff:channel_values",
         "//ledare/signoff:holding",
         "//ledare/signoff:items",
         "//ledare/signoff:pool_measuring",
+        "//ledare/signoff:readings",
         "//ledare/signoff/electromigration:at",
-        "//ledare/signoff/electromigration:simulation",
+        "//ledare/signoff/electromigration:network",
         "//ledare/signoff/symmetry:operating_point",
         "//ledare/sim:tolerances",
         "//ledare/spec",
@@ -57,25 +59,16 @@ py_library(
     name = "hot_carriers_main",
     srcs = ["hot_carriers_main.py"],
     deps = [
+        ":channel_readings",
         ":hot_carriers",
         ":hot_carriers_report_py_pb2",
-        "//ledare:arguments",
-        "//ledare:block_spec",
-        "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
         "//ledare/pdk:check_estimates",
         "//ledare/pdk:estimates_py_pb2",
         "//ledare/pdk:hot_carriers_estimates_listed",
         "//ledare/pdk:signoff",
         "//ledare/pdk:signoff_answers",
-        "//ledare/signoff:channels",
         "//ledare/signoff:pool",
-        "//ledare/signoff:pool_simulations",
-        "//ledare/signoff/electromigration:at",
-        "//ledare/signoff/electromigration:simulation",
-        "//ledare/spec",
-        "//ledare/spec:preparation",
-        "//ledare/spec:preparation_py_pb2",
     ],
 )
 
@@ -139,6 +132,7 @@ py_test(
     size = "small",
     srcs = ["hot_carriers_test.py"],
     deps = [
+        ":channel_readings",
         ":hot_carriers",
         ":hot_carriers_main",
         ":hot_carriers_report_py_pb2",
@@ -161,8 +155,11 @@ py_test(
         "//ledare/pdk:sky130A_signoff",
         "//ledare/quantity",
         "//ledare/schematic",
+        "//ledare/signoff:channel_values",
         "//ledare/signoff:channels",
         "//ledare/signoff:channels_py_pb2",
+        "//ledare/signoff:pool_readings",
+        "//ledare/signoff:readings",
         "//ledare/signoff/electromigration:at",
         "//ledare/signoff/electromigration:simulation",
         "//ledare/signoff/electromigration:simulation_py_pb2",
@@ -214,4 +211,68 @@ no_dependency_test(
         "ledare/signoff/hot_carriers/hot_carriers_main.py",
     ],
     programs = [":hot_carriers_main_run"],
+)
+
+# What the hot carrier check reads of the block's spec and its pools, its
+# readings, which the pool's readings action writes and the report reads
+# in place of them (channel_readings.py), apart from every other check's
+# (ledare/signoff/readings.py), so that what changes of them reruns no other
+# check's actions and no planning.
+proto_library(
+    name = "channel_readings_proto",
+    srcs = ["channel_readings.proto"],
+    deps = ["//ledare/signoff:readings_proto"],
+)
+
+py_proto_library(
+    name = "channel_readings_py_pb2",
+    deps = [":channel_readings_proto"],
+)
+
+py_library(
+    name = "channel_readings",
+    srcs = ["channel_readings.py"],
+    deps = [
+        ":channel_readings_py_pb2",
+        "//ledare/signoff:channel_values",
+        "//ledare/signoff:readings",
+        "//ledare/signoff:readings_py_pb2",
+        "//ledare/signoff/electromigration:at",
+        "//ledare/sim:rawfile",
+        "@pypi//numpy",
+    ],
+)
+
+# The hot carrier check's readings: its channels through a file, a pool of
+# channels that can't be read, each malformation the check's alone, and
+# the pool bound once in process (channel_readings_test.py).
+py_test(
+    name = "channel_readings_test",
+    size = "small",
+    srcs = ["channel_readings_test.py"],
+    deps = [
+        ":channel_readings",
+        ":channel_readings_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/pdk:answers_files",
+        "//ledare/pdk:gf180mcuD",
+        "//ledare/signoff:channel_values",
+        "//ledare/signoff:channels",
+        "//ledare/signoff:pool",
+        "//ledare/signoff:pool_readings",
+        "//ledare/signoff:pool_simulations",
+        "//ledare/signoff:readings",
+        "//ledare/signoff:readings_py_pb2",
+        "//ledare/signoff/electromigration:at",
+        "//ledare/signoff/electromigration:network",
+        "//ledare/signoff/electromigration:simulation",
+        "//ledare/signoff/electromigration:testing",
+        "//ledare/sim:rawfile",
+        "//ledare/sim:session_py_pb2",
+        "//ledare/spec",
+        "//ledare/spec:preparation",
+        "//ledare/spec:preparation_py_pb2",
+        "//tools/python:protobuf",
+        "@pypi//numpy",
+    ],
 )

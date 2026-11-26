@@ -4768,13 +4768,6 @@ def _matching_check(name, block, pdk, deps, drawn):
 # - `signoff`: whether its program loads the PDK's sign-off file, as only
 #   those that read its answers do (decisions/pdks_and_tools.md, "A sign-off
 #   answer is in a file that only its readers load, ...");
-# - `readings`: whether its report reads its readings
-#   (ledare/signoff/readings.proto), its file of what it reads of the block's
-#   spec and the pool, which the pool's readings action writes
-#   (`_pool_readings`), in place of the spec, the block's code and the pool:
-#   every check's but the hot carrier check's, which reads them itself until
-#   its readings hold its channels too (proposals/layout_in_rust.md, step
-#   16c);
 # - `cells`: the cells that the layout action drew;
 # - `children`: the parent's children, by which the action names the child
 #   whose cell holds a shortfall, and what their own targets list, which the
@@ -4809,7 +4802,6 @@ _POOL_CHECKS = {
         planner = "",
         plans = False,
         signoff = True,
-        readings = True,
         cells = False,
         children = False,
         memory = 512,
@@ -4823,7 +4815,6 @@ _POOL_CHECKS = {
         planner = "//ledare/signoff/electromigration:plan",
         plans = True,
         signoff = False,
-        readings = True,
         cells = True,
         children = True,
         # The action's peak in Bazel's execution log, at most 553 MB over
@@ -4839,7 +4830,6 @@ _POOL_CHECKS = {
         planner = "",
         plans = False,
         signoff = True,
-        readings = True,
         cells = True,
         children = False,
         memory = 512,
@@ -4857,7 +4847,6 @@ _POOL_CHECKS = {
         planner = "//ledare/signoff/hot_carriers:hot_carriers_plan",
         plans = False,
         signoff = True,
-        readings = False,
         cells = False,
         children = False,
         memory = 512,
@@ -4874,7 +4863,6 @@ _POOL_CHECKS = {
         planner = "",
         plans = False,
         signoff = True,
-        readings = True,
         cells = True,
         children = False,
         memory = 1024,
@@ -4891,7 +4879,6 @@ _POOL_CHECKS = {
         planner = "",
         plans = False,
         signoff = True,
-        readings = True,
         cells = True,
         children = False,
         memory = 1024,
@@ -4907,7 +4894,6 @@ _POOL_CHECKS = {
         planner = "",
         plans = False,
         signoff = True,
-        readings = True,
         cells = False,
         children = False,
         memory = 512,
@@ -4921,7 +4907,6 @@ _POOL_CHECKS = {
         planner = "",
         plans = False,
         signoff = True,
-        readings = True,
         cells = False,
         children = False,
         memory = 512,
@@ -4935,7 +4920,6 @@ _POOL_CHECKS = {
         planner = "",
         plans = False,
         signoff = False,
-        readings = True,
         cells = False,
         children = False,
         memory = 512,
@@ -5033,18 +5017,7 @@ def _pool_report_impl(ctx):
     info = ctx.attr.block[LedareBlockInfo]
     layout = ctx.attr.layout[LedareLayoutInfo]
     pdk = layout_process(ctx.label, info, layout)
-    if traits.readings != bool(ctx.attr.readings) or traits.readings == bool(ctx.attr.simulations):
-        fail("%s: the %s check reads %s, but readings is %s and simulations %s" % (
-            ctx.label,
-            ctx.attr.check,
-            "its readings" if traits.readings else "the spec and the pool",
-            ctx.attr.readings.label if ctx.attr.readings else "unset",
-            ctx.attr.simulations.label if ctx.attr.simulations else "unset",
-        ))
     cells = [layout.cells] if traits.cells else []
-    files = [layout.circuit, info.parameters_files[pdk]] + (
-        [info.requirements_files[pdk]] if info.spec else []
-    )
 
     report = ctx.actions.declare_file(ctx.label.name + ".binpb")
     pool_answers = [ctx.file.pool_answers] if ctx.file.pool_answers else []
@@ -5068,71 +5041,24 @@ def _pool_report_impl(ctx):
             ctx.attr.pool_answers.label if ctx.attr.pool_answers else "unset",
         ))
 
-    if traits.readings:
-        # What the check reads of the block's spec and the pool, its
-        # readings, in place of them: the report's action reads none of the
-        # block's code, its spec or the pool, so that Bazel keys it on the
-        # readings file's bytes (`_pool_readings`).
-        readings = ctx.attr.readings[LedareReadingsInfo].files[ctx.attr.check]
-        single_cpu_action(
-            ctx,
-            runner = ctx.attr.runner[DefaultInfo].files_to_run,
-            args = ["report"] + ["--cells=" + cell.path for cell in cells] + [
-                       "--circuit=" + layout.circuit.path,
-                       "--pdk=" + pdk,
-                       "--block=" + info.block,
-                   ] + ["--pool-answers=" + f.path for f in pool_answers] +
-                   ["--answers=" + f.path for f in answers] + [
-                "--readings=" + readings.path,
-                "--report=" + report.path,
-            ],
-            inputs = cells + [layout.circuit, readings] + pool_answers + answers,
-            outputs = [report],
-            mnemonic = traits.mnemonic,
-            progress_message = traits.progress_message,
-            memory = traits.memory,
-        )
-        return [DefaultInfo(files = depset([report]), data_runfiles = ctx.runfiles(files = [report]))]
-
-    # A block without a spec declares no DC state or activity and has no
-    # requirements; the check, given no --spec, reports it unchecked. A
-    # spec of data's class is its hooks' file, an input of the action.
-    spec = spec_arguments(info)
-    simulations = ctx.attr.simulations[SimulationsInfo]
-
-    # The check's own pool, where it plans one (`channels`).
-    own = ctx.attr.channels[SimulationsInfo] if ctx.attr.channels else None
-    channels = ([
-        "--channel-manifest=" + own.manifest.path,
-    ] + [
-        "--channel-results=" + result.path
-        for result in own.results
-    ]) if own else []
+    # What the check reads of the block's spec and the pool, its
+    # readings, in place of them: the report's action reads none of the
+    # block's code, its spec or the pool, so that Bazel keys it on the
+    # readings file's bytes (`_pool_readings`).
+    readings = ctx.attr.readings[LedareReadingsInfo].files[ctx.attr.check]
     single_cpu_action(
         ctx,
         runner = ctx.attr.runner[DefaultInfo].files_to_run,
         args = ["report"] + ["--cells=" + cell.path for cell in cells] + [
-                   "--circuit=" + files[0].path,
+                   "--circuit=" + layout.circuit.path,
                    "--pdk=" + pdk,
                    "--block=" + info.block,
-                   "--generator=" + info.generator,
-               ] + spec.args + [
-                   "--parameters-file=" + files[1].path,
-               ] + (["--requirements-file=" + files[2].path] if info.spec else []) +
-               # The PDK's answers filled from Ledare's estimates, as the
-               # block takes those that the pool's planning reads: the
-               # pool's programs', and the check's own.
-               ["--pool-answers=" + f.path for f in pool_answers] +
+               ] + ["--pool-answers=" + f.path for f in pool_answers] +
                ["--answers=" + f.path for f in answers] + [
-            "--simulation-manifest=" + simulations.manifest.path,
-        ] + [
-            "--simulation-results=" + result.path
-            for result in simulations.results
-        ] + [
-            "--simulation-mismatch-results=" + result.path
-            for result in simulations.mismatch_results
-        ] + channels + ["--report=" + report.path],
-        inputs = cells + files + spec.files + pool_answers + answers + [simulations.manifest] + simulations.results + simulations.mismatch_results + ([own.manifest] + own.results if own else []),
+            "--readings=" + readings.path,
+            "--report=" + report.path,
+        ],
+        inputs = cells + [layout.circuit, readings] + pool_answers + answers,
         outputs = [report],
         mnemonic = traits.mnemonic,
         progress_message = traits.progress_message,
@@ -5146,11 +5072,10 @@ def _pool_report_impl(ctx):
 # drew, and its cells where the check reads them, and its process, from the
 # layout's LedareLayoutInfo; with the block's label, from its
 # LedareBlockInfo; and what it reads of the block's spec and the DC states'
-# and the activities' simulations in the electromigration check's pool, its
-# file of the pool's readings (`readings`), or, of a check that reads them
-# itself (`readings` in its traits), the block's generator, spec,
-# parameters and requirements on the process and the pool. Not what the
-# block lists (`known_violations`, `unchecked`), which its test reads.
+# and the activities' simulations in the electromigration check's pool, and
+# of the hot carrier check its own pool's channels, its file of the pools'
+# readings (`readings`). Not what the block lists (`known_violations`,
+# `unchecked`), which its test reads.
 _pool_report = rule(
     implementation = _pool_report_impl,
     attrs = {
@@ -5159,9 +5084,6 @@ _pool_report = rule(
         # estimate that the pool's planning reads (`_planned_answers`).
         "answers": attr.label(allow_single_file = [".binpb"]),
         "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
-        # The check's own pool, `name_<pdk>_<check>_simulations`, where its
-        # traits say that it plans one (`channels`).
-        "channels": attr.label(providers = [SimulationsInfo]),
         # The check's key, one of `_POOL_CHECKS`.
         "check": attr.string(mandatory = True, values = _POOL_CHECKS.keys()),
         # The block's `name_<pdk>_layout`.
@@ -5171,17 +5093,12 @@ _pool_report = rule(
         # (`_planned_answers`); none of the electromigration check, whose
         # own holds the limits.
         "pool_answers": attr.label(allow_single_file = [".binpb"]),
-        # The pool's readings, `name_<pdk>_electromigration_readings`, of a
-        # check that reads them (`readings` in its traits).
-        "readings": attr.label(providers = [LedareReadingsInfo]),
-        # The check's report's program as a binary with its PDK, and, of a
-        # check that reads the spec and the pool itself, the block's code:
-        # ledare/signoff/electromigration/main.py or the check's main module
-        # under ledare/signoff.
+        # The pools' readings, `name_<pdk>_electromigration_readings`.
+        "readings": attr.label(mandatory = True, providers = [LedareReadingsInfo]),
+        # The check's report's program as a binary with its PDK, without
+        # the block's code: ledare/signoff/electromigration/main.py or the
+        # check's main module under ledare/signoff.
         "runner": attr.label(executable = True, cfg = "exec", mandatory = True),
-        # The block's `name_<pdk>_electromigration_simulations`, of a check
-        # that reads the pool itself.
-        "simulations": attr.label(providers = [SimulationsInfo]),
     },
 )
 
@@ -5190,7 +5107,8 @@ def _pool_readings_impl(ctx):
     layout = ctx.attr.layout[LedareLayoutInfo]
     pdk = layout_process(ctx.label, info, layout)
     simulations = ctx.attr.simulations[SimulationsInfo]
-    checks = [check for check, traits in _POOL_CHECKS.items() if traits.readings]
+    checks = list(_POOL_CHECKS)
+    channels = ctx.attr.channels[SimulationsInfo]
     files = {
         check: ctx.actions.declare_file("%s_%s_readings.binpb" % (ctx.attr.prefix, check))
         for check in checks
@@ -5223,10 +5141,15 @@ def _pool_readings_impl(ctx):
             "--simulation-mismatch-results=" + result.path
             for result in simulations.mismatch_results
         ] + [
+            "--channel-manifest=" + channels.manifest.path,
+        ] + [
+            "--channel-results=" + result.path
+            for result in channels.results
+        ] + [
             "--readings=%s=%s" % (check, files[check].path)
             for check in checks
         ],
-        inputs = inputs + spec.files + children.files + [ctx.file.pool_answers, simulations.manifest] + simulations.results + simulations.mismatch_results,
+        inputs = inputs + spec.files + children.files + [ctx.file.pool_answers, simulations.manifest, channels.manifest] + simulations.results + simulations.mismatch_results + channels.results,
         outputs = files.values(),
         mnemonic = "LedarePoolReadings",
         progress_message = "Reading the pool of %{label}",
@@ -5240,15 +5163,16 @@ def _pool_readings_impl(ctx):
     ]
 
 # The readings of a block's pool, `<prefix>_<check>_readings.binpb` of each
-# check of `_POOL_CHECKS` that reads them (`readings` in its traits): one
+# check of `_POOL_CHECKS`: one
 # action (ledare/signoff/pool_readings.py, `runner`, a binary with the
 # block's code) that builds the block's spec from its generator, spec,
 # parameters and requirements on the process, from its LedareBlockInfo, of
 # the circuit that the layout action drew, from the layout's
 # LedareLayoutInfo, reads the pool (`simulations`) at the conditions of the
 # use that the pool's planning finds at the limits of the pool's programs'
-# answers (`pool_answers`), and writes what each check reads, its children
-# too where it reads them. Bazel keys each check's report action on its
+# answers (`pool_answers`), and, of the hot carrier check, its own pool of
+# channels (`channels`), and writes what each check reads, its children too
+# where it reads them. Bazel keys each check's report action on its
 # file's bytes alone of what the spec and the pool give, so that an edit of
 # the block's code, its spec or the pool's benches that leaves a check's
 # file the same reruns nothing of that check.
@@ -5256,6 +5180,9 @@ _pool_readings = rule(
     implementation = _pool_readings_impl,
     attrs = {
         "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
+        # The hot carrier check's own pool of channels,
+        # `name_<pdk>_hot_carriers_simulations`.
+        "channels": attr.label(mandatory = True, providers = [SimulationsInfo]),
         # The block's `name_<pdk>_layout`.
         "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
         # The PDK's answers file of the pool's programs, the block's own
@@ -5402,7 +5329,7 @@ def _pool_check_answers(prefix, pdk, check):
         pool_answers = None if traits.plans else ":%s_pool_answers" % prefix,
     )
 
-def _pool_check(name, check, block, layout, runner, pool, readings, channels = None, answers = None, pool_answers = None):
+def _pool_check(name, check, block, layout, runner, readings, answers = None, pool_answers = None):
     """A check of `_POOL_CHECKS`: its report, its test's arguments and its test.
 
     Args:
@@ -5412,9 +5339,7 @@ def _pool_check(name, check, block, layout, runner, pool, readings, channels = N
       block: The block's `name`, which returns its LedareBlockInfo.
       layout: The block's `name_<pdk>_layout`.
       runner: The check's program.
-      pool: The block's `name_<pdk>_electromigration_simulations`.
-      readings: The pool's readings, `name_<pdk>_electromigration_readings`.
-      channels: The check's own pool, or None for a check that plans none.
+      readings: The pools' readings, `name_<pdk>_electromigration_readings`.
       answers: The PDK's answers file of the check's set of readers, or
         None for a check that reads none.
       pool_answers: The PDK's answers file of the pool's programs, as the
@@ -5428,12 +5353,10 @@ def _pool_check(name, check, block, layout, runner, pool, readings, channels = N
         answers = answers,
         pool_answers = pool_answers,
         block = block,
-        channels = channels,
         check = check,
         layout = layout,
-        readings = readings if _POOL_CHECKS[check].readings else None,
+        readings = readings,
         runner = runner,
-        simulations = None if _POOL_CHECKS[check].readings else pool,
         tags = ["manual"],
         visibility = private,
     )
@@ -5731,9 +5654,9 @@ def _layout_checks(name, block, schematic, pdk, spec_libraries = []):
         planner = target + "_plan_tool"
         programs = [(tool, traits.program)] + ([(planner, traits.planner)] if traits.planner else [])
         for binary, program in programs:
-            # A report that reads its readings carries none of the block's
-            # code, which it doesn't run.
-            block_code = [] if binary == tool and traits.readings else [schematic] + spec_libraries
+            # A report reads its readings, and carries none of the block's
+            # code, which it doesn't run (`_pool_readings`).
+            block_code = [] if binary == tool else [schematic] + spec_libraries
             py_binary(
                 name = binary,
                 testonly = True,
@@ -5778,6 +5701,7 @@ def _layout_checks(name, block, schematic, pdk, spec_libraries = []):
                 name = readings,
                 testonly = True,
                 block = block,
+                channels = ":%s_hot_carriers_simulations" % name,
                 layout = layout,
                 pool_answers = ":%s_pool_answers" % name,
                 prefix = name,
@@ -5786,11 +5710,11 @@ def _layout_checks(name, block, schematic, pdk, spec_libraries = []):
                 tags = ["manual"],
                 visibility = private,
             )
-        own = None
         if getattr(traits, "channels", False):
-            own = target + "_simulations"
+            # Its own pool of channels, which the pool's readings read
+            # (`_pool_readings`).
             channel_simulations(
-                name = own,
+                name = target + "_simulations",
                 testonly = True,
                 answers = ":%s_pool_answers" % name,
                 block = block,
@@ -5801,7 +5725,6 @@ def _layout_checks(name, block, schematic, pdk, spec_libraries = []):
                 tags = ["manual"],
                 visibility = private,
             )
-            own = ":" + own
         chosen = _pool_check_answers(name, pdk, check)
         _pool_check(
             target,
@@ -5809,9 +5732,7 @@ def _layout_checks(name, block, schematic, pdk, spec_libraries = []):
             block,
             layout,
             ":" + tool,
-            ":" + pool,
             ":" + readings,
-            own,
             answers = chosen.answers,
             pool_answers = chosen.pool_answers,
         )

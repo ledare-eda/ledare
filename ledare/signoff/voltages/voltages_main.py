@@ -36,7 +36,9 @@ def measure(given: pool.Given) -> voltages_report_pb2.VoltagesReport:
     Ledare's estimates of those that it leaves out, the descriptor's
     answers filled from them (`pool.filled_descriptor`)."""
     filled = pool.filled_descriptor(given, ESTIMATES)
-    return measure_target(given.package, given.pdk, given.read(), given.target, filled)
+    return measure_target(
+        given.package, given.pdk, given.readings, given.target, filled
+    )
 
 
 def main(argv: Sequence[str]) -> int:

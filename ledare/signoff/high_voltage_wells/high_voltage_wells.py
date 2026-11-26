@@ -333,7 +333,7 @@ def measure_target(
     report = high_voltage_wells_report_pb2.HighVoltageWellsReport(
         cell=package.top, pdk=pdk.name
     )
-    pool_measuring.declare_read(report, readings)
+    pool_measuring.declare(report, readings)
     report.well_count = well_count(cell)
     report.unchecked = pool_measuring.unchecked(
         report, readings.given, pdk.name, answer, target, report.well_count
