@@ -200,3 +200,56 @@ fn fallback_style(name: &str) -> (&'static str, &'static str, Fill) {
         _ => ("#8b949e", "#c9d1d9", Fill::Translucent),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::collections::{BTreeMap, BTreeSet};
+
+    use gds_view::{PdkLayers, lyp};
+
+    use super::resolve;
+
+    #[test]
+    fn fallback_palette_orders_layers_from_bottom_to_top() {
+        let used: BTreeSet<String> = ["m2", "diff", "m1", "poly", "nwell"]
+            .into_iter()
+            .map(str::to_owned)
+            .collect();
+        let palette = resolve(&used, None, None).expect("fallback palette");
+        let names: Vec<&str> = palette
+            .look
+            .layers
+            .iter()
+            .map(|l| l.name.as_str())
+            .collect();
+        assert_eq!(names, ["nwell", "diff", "poly", "m1", "m2"]);
+        for name in &names {
+            let idx = palette.by_name[*name];
+            assert_eq!(palette.logical_names[idx], *name);
+            assert!(palette.look.layers[idx].visible);
+        }
+    }
+
+    #[test]
+    fn pdk_and_lyp_layers_keep_fill_marks_hidden_and_show_active_layers() {
+        let props = lyp::read(
+            "<layer-properties>\
+             <properties><name>met1.drawing</name><fill-color>#0000ff</fill-color><visible>false</visible><source>68/20@1</source></properties>\
+             <properties><name>fill_mark</name><fill-color>#888888</fill-color><visible>true</visible><source>99/0@1</source></properties>\
+             </layer-properties>",
+        )
+        .unwrap();
+        let pdk = PdkLayers {
+            named: BTreeMap::from([("m1".to_owned(), (68, 20)), ("fill".to_owned(), (99, 0))]),
+            fill_marks: BTreeSet::from([(99, 0)]),
+            ..PdkLayers::default()
+        };
+        let used: BTreeSet<String> = ["m1", "fill"].into_iter().map(str::to_owned).collect();
+        let palette = resolve(&used, Some(&pdk), Some(&props)).expect("pdk palette");
+        let m1_idx = palette.by_name["m1"];
+        let fill_idx = palette.by_name["fill"];
+        assert!(palette.look.layers[m1_idx].visible);
+        assert_eq!(palette.look.layers[m1_idx].name, "m1 (met1.drawing)");
+        assert!(!palette.look.layers[fill_idx].visible);
+    }
+}

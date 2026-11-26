@@ -109,3 +109,28 @@ pub fn fragment(json: &str, id: &str, options: &Options) -> String {
 pub fn page(title: &str, fragment: &str) -> String {
     view_common::html::page(title, fragment)
 }
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::{CSS, SCRIPT, default_id, valid_id};
+
+    #[test]
+    fn script_and_css_hold_no_closing_tags_or_html_comments() {
+        assert!(!SCRIPT.to_ascii_lowercase().contains("</script"));
+        assert!(!SCRIPT.contains("<!--"));
+        assert!(!CSS.to_ascii_lowercase().contains("</style"));
+    }
+
+    #[test]
+    fn ids_validate_and_default_from_stem_and_digest() {
+        assert!(valid_id("layout_1-a"));
+        assert!(!valid_id("1layout"));
+        assert!(!valid_id("a b"));
+        assert_eq!(
+            default_id(Path::new("blocks/ota/ota.stk"), "0123456789abcdef"),
+            "layout-view-ota-01234567"
+        );
+    }
+}

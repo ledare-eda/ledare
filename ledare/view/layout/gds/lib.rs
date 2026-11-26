@@ -10,9 +10,6 @@ pub mod html;
 pub mod json;
 pub mod lyp;
 
-#[cfg(test)]
-mod tests;
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
@@ -206,5 +203,79 @@ impl PdkLayers {
             cap_bottom_by_plate,
             layer_properties: pdk.klayout_layer_properties.clone(),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::{Arguments, html::Options, parse};
+
+    fn arguments(values: &[&str]) -> Result<Arguments, String> {
+        parse(values.iter().map(|&value| value.to_owned()))
+    }
+
+    #[test]
+    fn arguments_read_as_the_usage_says() {
+        let read = arguments(&["in/ota.gds", "--output=out.html"]).unwrap();
+        assert_eq!(read.input, Path::new("in/ota.gds"));
+        assert_eq!(read.output, Path::new("out.html"));
+        assert!(!read.fragment);
+        assert_eq!(
+            read.options,
+            Options {
+                id: None,
+                height: 600,
+                style: "klayout".to_owned(),
+            }
+        );
+        let read = arguments(&[
+            "--fragment",
+            "--id=mine",
+            "--height=400",
+            "--style=klayout",
+            "--output=o.html",
+            "a.gds",
+        ])
+        .unwrap();
+        assert!(read.fragment);
+        assert_eq!(
+            read.options,
+            Options {
+                id: Some("mine".to_owned()),
+                height: 400,
+                style: "klayout".to_owned(),
+            }
+        );
+        for wrong in [
+            &["a.gds"][..],
+            &["--output=o.html"],
+            &["a.gds", "b.gds", "--output=o.html"],
+            &["a.gds", "--output=o.html", "--id=1"],
+            &["a.gds", "--output=o.html", "--height=0"],
+            &["a.gds", "--output=o.html", "--height=1.5"],
+            &["a.gds", "--output=o.html", "--style=smooth"],
+            &["a.gds", "--output=o.html", "--zoom"],
+        ] {
+            assert!(arguments(wrong).is_err(), "{wrong:?}");
+        }
+    }
+
+    #[test]
+    fn layer_properties_are_an_argument() {
+        assert_eq!(
+            arguments(&["a.gds", "--output=o.html"])
+                .unwrap()
+                .layer_properties,
+            None
+        );
+        assert_eq!(
+            arguments(&["a.gds", "--output=o.html", "--layer-properties=pdk/x.lyp"])
+                .unwrap()
+                .layer_properties
+                .as_deref(),
+            Some(Path::new("pdk/x.lyp"))
+        );
     }
 }

@@ -643,3 +643,7 @@ fn read_entry(
     });
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "lyp_tests.rs"]
+mod tests;
