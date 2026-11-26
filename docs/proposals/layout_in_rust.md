@@ -1024,8 +1024,11 @@ Each MR's hand-in bar, for its review's findings:
       operand of two equal zeros, and `np.max`'s eight lanes, which give a
       zero's sign and a NaN's bits, the same on every CPU; numpy_test.py holds
       it to NumPy itself where NumPy dispatches those kernels, and fails on
-      another version. pool.py's `main` stays for the poly programs. Gate: each
-      report the same bytes.
+      another version. NumPy's error policy the crates take as its default,
+      which warns of an invalid operation, `inf - inf`, and goes on: a caller's
+      `np.errstate(invalid="raise")`, or warnings made errors, which no test
+      sets around the checks, raises nothing in them. pool.py's `main` stays for
+      the poly programs. Gate: each report the same bytes.
     - **16g. The electromigration check,** in MRs that one train may carry, each
       gated alone: the mesh and the network, integer geometry, the same bytes;
       the solve, by 16a's crate, its figures within the tolerance that the MR

@@ -2,9 +2,12 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 load("//ledare:listing.bzl", "estimates_read_by")
 load("//ledare:threads.bzl", "threads_main")
 load("//ledare/pdk:pdks.bzl", "PDKS")
+load("//tools/buffa:defs.bzl", "buffa_rust_library")
+load("//tools/pyo3:defs.bzl", "pyo3_module")
 
 package(default_visibility = ["//ledare:users"])
 
@@ -24,6 +27,76 @@ py_proto_library(
     deps = [":diode_bias_report_proto"],
 )
 
+# The report in Rust, which the check's crate writes (diode_bias.rs).
+buffa_rust_library(
+    name = "diode_bias_report_rust_proto",
+    proto = ":diode_bias_report_proto",
+    deps = [
+        "//ledare/pdk:estimated_figure_rust_proto",
+        "//ledare/pdk:pdk_rust_proto",
+    ],
+)
+
+# The diode bias's measuring in Rust, the crate `signoff_diode_bias`
+# (diode_bias.rs), which its extension binds for diode_bias.py.
+rust_library(
+    name = "diode_bias_rust",
+    srcs = [
+        "diode_bias.rs",
+        "diode_bias_tests.rs",
+    ],
+    crate_name = "signoff_diode_bias",
+    crate_root = "diode_bias.rs",
+    # And the tests that no test's program links it.
+    visibility = ["//ledare/signoff:__pkg__"],
+    deps = [
+        ":diode_bias_report_rust_proto",
+        "//ledare/circuit:circuit_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:tech_rust",
+        "//ledare/pdk:estimated_figure_rust_proto",
+        "//ledare/pdk:figures_rust",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/pdk:signoff_rust_proto",
+        "//ledare/quantity:quantity_rust",
+        "//ledare/signoff:holding_rust",
+        "//ledare/signoff:items_rust",
+        "//ledare/signoff:numpy_rust",
+        "//ledare/signoff:readings_rust",
+        "//ledare/signoff/voltages:voltages_rust",
+    ],
+)
+
+rust_test(
+    name = "diode_bias_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":diode_bias_rust",
+)
+
+# The crate's binding for diode_bias.py, `ledare.signoff.diode_bias._diode_bias`.
+pyo3_module(
+    name = "diode_bias_extension",
+    srcs = ["diode_bias_extension.rs"],
+    module = "_diode_bias",
+    visibility = ["//visibility:private"],
+    deps = [
+        ":diode_bias_report_rust_proto",
+        ":diode_bias_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/pdk:descriptor_answers_rust_proto",
+        "//ledare/pdk:estimated_figure_rust_proto",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/pdk:signoff_rust_proto",
+        "//ledare/signoff:readings_rust",
+        "//ledare/signoff:readings_rust_proto",
+        "//ledare/signoff/voltages:voltages_rust",
+        "@crates//:buffa",
+    ],
+)
+
 # Every diode reverse-biased: each diode's terminals at the DC states and
 # over the activities' periods, which the electromigration check's pool
 # simulates, against the voltage check's figure of its junction's forward
@@ -32,24 +105,17 @@ py_library(
     name = "diode_bias",
     srcs = ["diode_bias.py"],
     deps = [
+        ":diode_bias_extension",
         ":diode_bias_report_py_pb2",
         "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout:cells",
         "//ledare/pdk",
         "//ledare/pdk:check_estimates",
-        "//ledare/pdk:figures",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:signoff_py_pb2",
         "//ledare/quantity",
-        "//ledare/signoff:holding",
-        "//ledare/signoff:items",
         "//ledare/signoff:pool_measuring",
         "//ledare/signoff:readings",
-        "//ledare/signoff/electromigration:at",
         "//ledare/signoff/voltages",
-        "//ledare/sim:tolerances",
-        "//ledare/spec",
-        "@pypi//numpy",
     ],
 )
 
@@ -107,6 +173,7 @@ py_test(
         ":diode_bias_report_py_pb2",
         "//ledare:listing",
         "//ledare:units",
+        "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout:cells",
         "//ledare/pdk",
         "//ledare/pdk:answers_files",
@@ -124,6 +191,7 @@ py_test(
         "//ledare/signoff:fixtures",
         "//ledare/signoff:pool_readings",
         "//ledare/signoff:readings",
+        "//ledare/signoff:readings_py_pb2",
         "//ledare/signoff/electromigration:at",
         "//ledare/signoff/electromigration:simulation",
         "//ledare/signoff/electromigration:testing",

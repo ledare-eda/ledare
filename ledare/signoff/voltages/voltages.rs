@@ -1191,9 +1191,12 @@ pub fn terminal_findings(
                         .iter()
                         .map(|(name, volts)| {
                             (
-                                name.clone(),
+                                name.to_string(),
                                 Source::Owned(
-                                    volts.iter().map(|(t, &v)| (t.clone(), vec![v])).collect(),
+                                    volts
+                                        .iter()
+                                        .map(|(t, v)| (t.to_string(), vec![v]))
+                                        .collect(),
                                 ),
                             )
                         })
@@ -1372,7 +1375,9 @@ pub struct Filled<'a> {
     pub fills: Vec<&'a EstimatedFigure>,
 }
 
-fn answer_kind(answer: &VoltagesAnswer) -> Option<&'static str> {
+/// The field of `answer`'s oneof that it sets, by its name; None where it
+/// sets none.
+pub fn answer_kind(answer: &VoltagesAnswer) -> Option<&'static str> {
     match &answer.answer {
         Some(Answer::Limits(_)) => Some("limits"),
         Some(Answer::Deck(_)) => Some("deck"),
@@ -1381,31 +1386,68 @@ fn answer_kind(answer: &VoltagesAnswer) -> Option<&'static str> {
     }
 }
 
-fn limits_of(answer: &VoltagesAnswer) -> VoltageFigures {
+/// Whether `limits` sets none of its fields, as `ListFields()` finds none
+/// where figures.py's `required` asks it: fields that the schema lacks, a
+/// newer one's, are unknown to it, and aren't figures. A field added to the
+/// schema fails to compile here until it is judged.
+pub fn no_figures(limits: &VoltageFigures) -> bool {
+    let VoltageFigures {
+        kind,
+        mosfets,
+        resistors,
+        capacitors,
+        diodes,
+        __buffa_unknown_fields: _,
+    } = limits;
+    *kind == VoltageFigures::default().kind
+        && mosfets.is_empty()
+        && resistors.is_empty()
+        && capacitors.is_empty()
+        && diodes.is_empty()
+}
+
+/// `answer.limits`: an empty one where it answers otherwise.
+pub fn limits_of(answer: &VoltagesAnswer) -> VoltageFigures {
     match &answer.answer {
         Some(Answer::Limits(limits)) => (**limits).clone(),
         _ => VoltageFigures::default(),
     }
 }
 
+/// Where a check reads late what voltages.py and diode_bias.py read only
+/// where they measured, as a sweep or a test may build it in process: the
+/// pool's part (`pool`), with what fetches its periods' devices'
+/// waveforms; the block under test (`dut`), at each point where the
+/// Python read the readings' `dut`; and the whole record of the `k`th fill
+/// of `Filled::fills` (`record`), where the Python put it in words
+/// (check_estimates.py's `Fill.record`, which refuses an estimate's words
+/// there). Of a file's readings and answers, each is the file's.
+pub struct Late<P, D, R> {
+    pub pool: P,
+    pub dut: D,
+    pub record: R,
+}
+
 /// The report that `target`'s action writes of the circuit `package`,
-/// whose spec and pool it reads in `readings`, on `pdk`, its pool's part
-/// read where it reads it by `pool`, with what fetches its periods'
-/// devices' waveforms, which the caller gives as it reads them, with what the
-/// descriptor leaves out filled from Ledare's estimates where `filled`
-/// gives them (voltages.py's `measure_target`, whose docstring says what it
-/// records and when). Fails as the Python raised; the pool's own error, as
-/// `pool` gives it.
-pub fn measure_target<E, F>(
+/// whose spec and pool it reads in `readings`, on `pdk`, what it reads
+/// late read where it reads it by `late`, with what the descriptor leaves
+/// out filled from Ledare's estimates where `filled` gives them
+/// (voltages.py's `measure_target`, whose docstring says what it records
+/// and when). Fails as the Python raised; the pool's own error, as `pool`
+/// gives it.
+pub fn measure_target<'d, E, F, P, D, R>(
     package: &Package,
     pdk: &Pdk,
     readings: &PoolReadings,
-    pool: impl FnOnce() -> Result<(PoolPart, F), Fault<E>>,
+    late: Late<P, D, R>,
     target: &str,
     filled: Option<&Filled<'_>>,
 ) -> Result<VoltagesReport, Fault<E>>
 where
     F: Fn(usize, usize) -> Result<Terminals, Fault<E>>,
+    P: FnOnce() -> Result<(PoolPart, F), Fault<E>>,
+    D: Fn() -> Result<Cow<'d, Package>, Fault<E>>,
+    R: Fn(usize) -> Result<EstimatedFigure, Fault<E>>,
 {
     let readings = Readings(readings);
     let mut report = VoltagesReport {
@@ -1426,21 +1468,19 @@ where
         None => own,
         Some(filled) => filled.answers.voltages.as_option().unwrap_or(&empty),
     };
-    report.device_count = pool_measuring::count(package, &DEVICES)? as i32;
-    let fills: Vec<&EstimatedFigure> = filled.map_or(Vec::new(), |f| {
-        f.fills
-            .iter()
-            .copied()
-            .filter(|fill| fill.hazard == HAZARD)
-            .collect()
-    });
-    report.estimated = fills
-        .iter()
-        .map(|fill| EstimatedFigure {
-            held: 0,
-            ..(*fill).clone()
-        })
-        .collect();
+    report.device_count = pool_measuring::count(package, &DEVICES)?.int32()?;
+    // Every estimate's words kept, though nothing is measured, so that a
+    // stale decline or override has a scope.
+    let mut fills: Vec<&EstimatedFigure> = Vec::new();
+    for (k, fill) in filled.map_or(&[][..], |f| &f.fills[..]).iter().enumerate() {
+        if fill.hazard == HAZARD {
+            fills.push(fill);
+            report.estimated.push(EstimatedFigure {
+                held: 0,
+                ..(late.record)(k)?
+            });
+        }
+    }
     let reason = match &answer.answer {
         Some(Answer::Unchecked(u)) => u.reason.as_str(),
         _ => "",
@@ -1452,7 +1492,7 @@ where
         answer_kind(answer),
         reason,
         target,
-        i64::from(report.device_count),
+        report.device_count != 0,
     );
     report.unanswered = unanswered;
     report.unchecked = why;
@@ -1466,7 +1506,8 @@ where
         &mut report,
         pdk,
         &readings,
-        pool,
+        late.pool,
+        &late.dut,
         target,
         &limits,
         own,
@@ -1494,11 +1535,12 @@ where
 
 /// `measure_target`'s measuring, within its `try`, into `report`.
 #[allow(clippy::too_many_arguments)]
-fn measured<E, F>(
+fn measured<'d, E, F>(
     report: &mut VoltagesReport,
     pdk: &Pdk,
     readings: &Readings<'_>,
     pool: impl FnOnce() -> Result<(PoolPart, F), Fault<E>>,
+    dut: &impl Fn() -> Result<Cow<'d, Package>, Fault<E>>,
     target: &str,
     limits: &VoltageFigures,
     own: &VoltagesAnswer,
@@ -1508,8 +1550,7 @@ fn measured<E, F>(
 where
     F: Fn(usize, usize) -> Result<Terminals, Fault<E>>,
 {
-    let empty_limits =
-        answer_kind(answer) == Some("limits") && *limits == VoltageFigures::default();
+    let empty_limits = answer_kind(answer) == Some("limits") && no_figures(limits);
     figures::required(&pdk.name, HAZARD, answer_kind(answer), empty_limits)
         .map_err(Fault::Voltages)?;
     if report.device_count == 0 {
@@ -1538,8 +1579,7 @@ where
         }
     }
     report.supply_v = supply_v;
-    let dut = readings.dut()?;
-    let devices = placed(dut)?;
+    let devices = placed(&*dut()?)?;
     let supplies: Dict<String, f64> = conditions
         .iter()
         .map(|c| (c.described.clone(), c.vdd))
@@ -1551,7 +1591,7 @@ where
         report.states = states.iter().map(|s| s.to_string()).collect();
         let (part, fetch) = pool()?;
         signoff_readings::pool_part(&part)?;
-        Ok((signoff_readings::voltages(&part)?, fetch))
+        Ok((signoff_readings::voltages(part)?, fetch))
     };
     let found = measure_devices(
         &own_limits,
@@ -1574,7 +1614,7 @@ where
         .is_empty()
     {
         report.latchup_marked = true;
-        let mut stated: Vec<(String, String)> = forward_biased(dut)?
+        let mut stated: Vec<(String, String)> = forward_biased(&*dut()?)?
             .iter()
             .map(|(item, why)| (item.clone(), why.clone()))
             .collect();

@@ -229,24 +229,6 @@ impl<K: Eq + Hash + Clone, V> FromIterator<(K, V)> for Dict<K, V> {
     }
 }
 
-/// `dict(zip(keys, values, strict=True))`: a ValueError where they aren't
-/// as many, in zip's words.
-fn zipped<V: Clone>(keys: &[String], values: &[V]) -> Result<Dict<String, V>, Raised> {
-    if values.len() < keys.len() {
-        return Err(Raised::new(
-            Class::ValueError,
-            "zip() argument 2 is shorter than argument 1",
-        ));
-    }
-    if values.len() > keys.len() {
-        return Err(Raised::new(
-            Class::ValueError,
-            "zip() argument 2 is longer than argument 1",
-        ));
-    }
-    Ok(keys.iter().cloned().zip(values.iter().cloned()).collect())
-}
-
 /// What a block's spec class declares that the check reads, for people:
 /// its DC states and its activities, by their methods' names (readings.py's
 /// `declared_names`).
@@ -439,7 +421,7 @@ pub fn held_conditions(
 /// declares, its use and its block under test.
 pub struct Readings<'a>(pub &'a PoolReadings);
 
-impl Readings<'_> {
+impl<'a> Readings<'a> {
     /// Whether the block has a spec.
     pub fn given(&self) -> bool {
         self.0.spec
@@ -493,7 +475,7 @@ impl Readings<'_> {
 
     /// The spec's block under test; a ValueError where the readings have
     /// none.
-    pub fn dut(&self) -> Result<&Package, Raised> {
+    pub fn dut(&self) -> Result<&'a Package, Raised> {
         self.0
             .dut
             .as_option()
@@ -528,12 +510,15 @@ pub struct PartReading {
     pub measured: PartMeasured,
 }
 
-/// What a reading holds: a DC state's values, or a period's times and its
-/// devices' names, in its order, whose waveforms the check fetches by
-/// their indices; or nothing, a DC state of no values.
+/// What a reading holds: a DC state's values, read as each is decoded
+/// (`Voltages::of`), so that no copy of the reading stays beside them, or
+/// what reading them raised, which `voltages` raises in the readings'
+/// order; or a period's times and its devices' names, in its order, whose
+/// waveforms the check fetches by their indices; or nothing, a DC state of
+/// no values.
 #[derive(Clone, Debug, PartialEq)]
 pub enum PartMeasured {
-    Held(Held),
+    Held(Result<Voltages, Raised>),
     Cycled {
         times: Vec<f64>,
         devices: Vec<String>,
@@ -558,7 +543,7 @@ impl PoolPart {
                     state: reading.state.clone(),
                     condition: reading.condition.clone(),
                     measured: match &reading.measured {
-                        Some(Measured::Held(held)) => PartMeasured::Held((**held).clone()),
+                        Some(Measured::Held(held)) => PartMeasured::Held(Voltages::of(held)),
                         Some(Measured::Cycled(cycled)) => PartMeasured::Cycled {
                             times: cycled.times.clone(),
                             devices: cycled.devices.iter().map(|d| d.name.clone()).collect(),
@@ -576,17 +561,17 @@ impl PoolPart {
 /// earlier one's place: the waveforms that `PoolPart::of` leaves in it.
 pub fn device(found: &PoolReadings, reading: usize, device: usize) -> Dict<String, Vec<f64>> {
     match &found.voltages[reading].measured {
-        Some(Measured::Cycled(cycled)) => terminals(&cycled.devices[device]),
+        Some(Measured::Cycled(cycled)) => terminals(cycled.devices[device].clone()),
         _ => Dict::new(),
     }
 }
 
-/// A period's device's waveforms, by terminal.
-pub fn terminals(found: &CycledDevice) -> Dict<String, Vec<f64>> {
+/// A period's device's waveforms, by terminal, moved from `found`.
+pub fn terminals(found: CycledDevice) -> Dict<String, Vec<f64>> {
     found
         .terminals
-        .iter()
-        .map(|t| (t.name.clone(), t.values.clone()))
+        .into_iter()
+        .map(|t| (t.name, t.values))
         .collect()
 }
 
@@ -625,8 +610,154 @@ pub fn pool_part(found: &PoolPart) -> Result<&PoolPart, Failure> {
 }
 
 /// A DC state's voltages: of each terminal of each device of the block, by
-/// the device's name in its flat netlist and the terminal, in volts.
-pub type Voltages = Dict<String, Dict<String, f64>>;
+/// the device's name in its flat netlist and the terminal, in volts, as
+/// readings.py's dict of dicts gave them (`Voltages::of`), a later device
+/// or terminal of a name in an earlier one's place. Kept as one table of
+/// the state's, its names in one string, which holds a block's devices in
+/// a few allocations, not a map of each device's own.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Voltages {
+    /// The devices' and the terminals' names, one after another.
+    text: String,
+    /// Each device, in the order of its name's first place: its name, a
+    /// span of `text`, and its terminals, a span of `terminals`.
+    devices: Vec<(Span, Span)>,
+    /// Each device's terminals in turn: its name, a span of `text`, and
+    /// its value; a later device of an earlier one's name leaves the
+    /// earlier's unread.
+    terminals: Vec<(Span, f64)>,
+    /// The devices' indices, in the order of their names, by which `get`
+    /// finds one.
+    sorted: Vec<usize>,
+}
+
+/// Where a name or a device's terminals are in a `Voltages`' table.
+type Span = (usize, usize);
+
+/// A device's terminals' voltages, of a `Voltages`.
+#[derive(Clone, Copy, Debug)]
+pub struct DeviceVoltages<'a> {
+    text: &'a str,
+    terminals: &'a [(Span, f64)],
+}
+
+impl<'a> DeviceVoltages<'a> {
+    /// `terminal`'s voltage, as `self[terminal]` reads it.
+    pub fn get(&self, terminal: &str) -> Option<f64> {
+        self.iter()
+            .find(|&(name, _)| name == terminal)
+            .map(|(_, v)| v)
+    }
+
+    /// Each terminal and its voltage, in the dict's order.
+    pub fn iter(&self) -> impl Iterator<Item = (&'a str, f64)> + 'a {
+        let text = self.text;
+        self.terminals
+            .iter()
+            .map(move |&((start, end), value)| (&text[start..end], value))
+    }
+}
+
+impl Voltages {
+    /// `found`'s voltages, as readings.py read a DC state's: `{device.name:
+    /// dict(zip(device.terminals, device.values, strict=True))}`, a
+    /// ValueError, zip's, at the first device whose terminals and values
+    /// aren't as many.
+    pub fn of(found: &Held) -> Result<Voltages, Raised> {
+        let mut table = Voltages::default();
+        let mut placed: HashMap<&str, usize> = HashMap::new();
+        for device in &found.devices {
+            let (names, values) = (&device.terminals, &device.values);
+            if values.len() != names.len() {
+                let which = if values.len() < names.len() {
+                    "shorter"
+                } else {
+                    "longer"
+                };
+                return Err(Raised::new(
+                    Class::ValueError,
+                    format!("zip() argument 2 is {which} than argument 1"),
+                ));
+            }
+            let first = table.terminals.len();
+            // Few terminals are found in turn; many by a map of them.
+            let mut many: HashMap<&str, usize> = HashMap::new();
+            for (name, &value) in names.iter().zip(values) {
+                let earlier = if names.len() <= 8 {
+                    table.terminals[first..]
+                        .iter()
+                        .position(|&((start, end), _)| table.text[start..end] == **name)
+                        .map(|k| first + k)
+                } else {
+                    many.get(name.as_str()).copied()
+                };
+                match earlier {
+                    Some(at) => table.terminals[at].1 = value,
+                    None => {
+                        let span = table.push(name);
+                        if names.len() > 8 {
+                            many.insert(name, table.terminals.len());
+                        }
+                        table.terminals.push((span, value));
+                    }
+                }
+            }
+            let terminals = (first, table.terminals.len());
+            match placed.get(device.name.as_str()) {
+                Some(&at) => table.devices[at].1 = terminals,
+                None => {
+                    let span = table.push(&device.name);
+                    placed.insert(&device.name, table.devices.len());
+                    table.devices.push((span, terminals));
+                }
+            }
+        }
+        let mut sorted: Vec<usize> = (0..table.devices.len()).collect();
+        sorted.sort_by(|&x, &y| table.name(x).cmp(table.name(y)));
+        table.sorted = sorted;
+        Ok(table)
+    }
+
+    fn push(&mut self, name: &str) -> Span {
+        let start = self.text.len();
+        self.text.push_str(name);
+        (start, self.text.len())
+    }
+
+    fn name(&self, device: usize) -> &str {
+        let (start, end) = self.devices[device].0;
+        &self.text[start..end]
+    }
+
+    fn device(&self, k: usize) -> DeviceVoltages<'_> {
+        let (start, end) = self.devices[k].1;
+        DeviceVoltages {
+            text: &self.text,
+            terminals: &self.terminals[start..end],
+        }
+    }
+
+    /// The terminals' voltages of the device `name`, as `self.get(name)`.
+    pub fn get(&self, name: &str) -> Option<DeviceVoltages<'_>> {
+        self.sorted
+            .binary_search_by(|&k| self.name(k).cmp(name))
+            .ok()
+            .map(|at| self.device(self.sorted[at]))
+    }
+
+    /// Each device and its terminals' voltages, in the dict's order.
+    pub fn iter(&self) -> impl Iterator<Item = (&str, DeviceVoltages<'_>)> {
+        (0..self.devices.len()).map(|k| (self.name(k), self.device(k)))
+    }
+
+    pub fn len(&self) -> usize {
+        self.devices.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.devices.is_empty()
+    }
+}
 
 /// A device's waveforms over a period: held, by terminal, or where the
 /// check fetches them, by the index of their reading and of their device
@@ -654,40 +785,30 @@ pub struct VoltageReadings {
     pub periods: Dict<At, VoltageWaveforms>,
 }
 
-fn held_values(found: &Held) -> Result<Voltages, Raised> {
-    let mut devices = Dict::new();
-    for device in &found.devices {
-        devices.insert(
-            device.name.clone(),
-            zipped(&device.terminals, &device.values)?,
-        );
-    }
-    Ok(devices)
-}
-
 /// Each DC state's terminals' voltages and each activity's over its period
 /// at each condition, of `part`, the pool's part (`pool_part`), as
 /// readings.py's `Readings.voltages` gives them, a period's devices'
 /// waveforms where the check fetches them: a ValueError where a device's
-/// terminals and values aren't as many.
-pub fn voltages(part: &PoolPart) -> Result<VoltageReadings, Raised> {
+/// terminals and values aren't as many. The part's values and times move
+/// into them, uncopied.
+pub fn voltages(part: PoolPart) -> Result<VoltageReadings, Raised> {
     let mut found = VoltageReadings::default();
-    for (index, reading) in part.voltages.iter().enumerate() {
+    for (index, reading) in part.voltages.into_iter().enumerate() {
         let at = At {
-            state: reading.state.clone(),
-            condition: reading.condition.clone(),
+            state: reading.state,
+            condition: reading.condition,
         };
-        match &reading.measured {
+        match reading.measured {
             PartMeasured::Cycled { times, devices } => found.periods.insert(
                 at,
                 VoltageWaveforms {
-                    times: times.clone(),
+                    times,
                     volts: devices
-                        .iter()
+                        .into_iter()
                         .enumerate()
                         .map(|(k, name)| {
                             (
-                                name.clone(),
+                                name,
                                 Source::At {
                                     reading: index,
                                     device: k,
@@ -697,8 +818,8 @@ pub fn voltages(part: &PoolPart) -> Result<VoltageReadings, Raised> {
                         .collect(),
                 },
             ),
-            PartMeasured::Held(held) => found.states.insert(at, held_values(held)?),
-            PartMeasured::Unset => found.states.insert(at, Dict::new()),
+            PartMeasured::Held(held) => found.states.insert(at, held?),
+            PartMeasured::Unset => found.states.insert(at, Voltages::default()),
         }
     }
     Ok(found)

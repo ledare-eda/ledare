@@ -34,168 +34,35 @@ diode, "D1", a placed block's by its instance's path, "X1:D1"
 which the test holds the target's opt-out to. The test's verdict is
 diode_bias_reading.py's, a library apart; the action's program is
 diode_bias_main.py.
+
+The measuring is Rust's, the crate `signoff_diode_bias` (diode_bias.rs;
+proposals/layout_in_rust.md, step 16d), which reads the readings and each
+diode's junction as the voltage check's crate does, and which this module
+calls through the check's extension, `ledare.signoff.diode_bias._diode_bias`:
+the same report's bytes as this module's Python gave, and what it raised,
+of its class and words, under NumPy's default error policy, which warned
+of an invalid operation and went on: the crate neither warns nor raises
+where a caller's policy would have made one raise (`np.errstate`, or
+warnings as errors), as no test sets one around the checks.
 """
 
 from __future__ import annotations
 
-import math
-from collections.abc import Mapping, Sequence
-
-import numpy as np
-
 from ledare.circuit import circuit_pb2
-from ledare.layout.tech import Tech
 from ledare.pdk import check_estimates, pdk_pb2, signoff_pb2
-from ledare.pdk.figures import required
 from ledare.pdk.pdk import Pdk
-from ledare.quantity import quantity
-from ledare.signoff import holding, items, pool_measuring
-from ledare.signoff.diode_bias import diode_bias_report_pb2
-from ledare.signoff.electromigration.at import At
-from ledare.signoff.holding import VOLTS, tolerance
-from ledare.signoff.readings import Readings, Voltages, VoltageWaveforms, described
-from ledare.signoff.voltages import voltages
-from ledare.sim.tolerances import STATIC_RELTOL, TRANSIENT_RELTOL
+from ledare.signoff.diode_bias import _diode_bias, diode_bias_report_pb2
+from ledare.signoff.readings import Readings
+from ledare.signoff.voltages.voltages import (
+    dut_of,
+    fills_of,
+    from_file,
+    head_of,
+    pool_of,
+)
 
-# The hazard, its field of `Signoff`, and the voltage check's, whose
-# figures hold it.
-HAZARD = "diode_bias"
-FIGURES = voltages.HAZARD
-
-# What the check holds, its field of `Device.kind`: a block without one has
-# nothing at risk.
-DIODE = "pdk_diode"
-
-# The field of the voltage check's figures that holds a junction's forward
-# bias.
-FORWARD_BIAS = voltages.FORWARD_BIAS
-
-
-class DiodeBiasError(ValueError):
-    """A circuit, an answer or a descriptor that the check can't hold a
-    diode by."""
-
-
-def figure(
-    limits: pdk_pb2.VoltageFigures, junction: tuple[str, str]
-) -> pdk_pb2.VoltageFigure:
-    """The forward bias that `limits`, the voltage check's figures, allow
-    `junction`, a MOSFET class and polarity. Raises DiodeBiasError where
-    they give that MOSFET none."""
-    mosfet_class, polarity = junction
-    for mosfets in limits.mosfets:
-        if mosfets.device_class == mosfet_class and mosfets.HasField(polarity):
-            return getattr(mosfets, polarity).forward_bias
-    raise DiodeBiasError(
-        f"the voltage check's figures give no {polarity} of class "
-        f"{mosfet_class}, whose junction's forward bias holds a diode"
-    )
-
-
-def _worst(
-    flat: str,
-    named: str,
-    states: Mapping[At, Voltages],
-    periods: Mapping[At, VoltageWaveforms],
-) -> tuple[float, At, float | None, float]:
-    """The diode `flat`'s anode less its cathode where that is highest, at
-    `states`, each DC state's terminals' voltages at a condition, then
-    over `periods`, each activity's over its period at a condition, the
-    earliest where several are as high: its value, where, how far into its
-    period over an activity, and the most that its forward bias is beyond
-    its tolerance at any time, at the analysis's reltol. `named` names it
-    in an error. Raises DiodeBiasError for a reading without its
-    terminals."""
-    readings: list[tuple[At, np.ndarray, np.ndarray, np.ndarray | None, float]] = []
-    for at, volts in states.items():
-        terminals = volts.get(flat)
-        if terminals is None:
-            raise DiodeBiasError(f"{at.describe()} gives no voltages of {named}")
-        readings.append(
-            (
-                at,
-                np.array([terminals["a"]]),
-                np.array([terminals["c"]]),
-                None,
-                STATIC_RELTOL,
-            )
-        )
-    for at, period in periods.items():
-        terminals = period.volts.get(flat)
-        if terminals is None:
-            raise DiodeBiasError(f"{at.describe()} gives no voltages of {named}")
-        readings.append(
-            (at, terminals["a"], terminals["c"], period.times, TRANSIENT_RELTOL)
-        )
-    worst: tuple[float, At, float | None] | None = None
-    beyond = -math.inf
-    for at, anode, cathode, times, reltol in readings:
-        across = anode - cathode
-        k = int(np.argmax(across))
-        if worst is None or across[k] > worst[0]:
-            into = None if times is None else float(times[k] - times[0])
-            worst = (float(across[k]), at, into)
-        within = tolerance(reltol, VOLTS, anode, cathode)
-        beyond = max(beyond, float(np.max(np.maximum(0.0, across) - within)))
-    if worst is None:
-        raise DiodeBiasError(f"no DC state and no activity gives {named}")
-    return (*worst, beyond)
-
-
-def findings(
-    pdk: Pdk,
-    devices: Sequence[voltages.Placed],
-    limits: pdk_pb2.VoltageFigures,
-    states: Mapping[At, Voltages],
-    periods: Mapping[At, VoltageWaveforms],
-) -> list[diode_bias_report_pb2.DiodeFinding]:
-    """Each diode of `devices` (`voltages.placed`), in their order, its
-    anode less its cathode where highest, at `states` and over `periods`
-    (`_worst`), its forward bias held to the forward bias that `limits`,
-    the voltage check's figures, allow its junction, which `pdk`'s
-    descriptor gives of its class (`voltages.junction`), over it where it
-    is beyond the figure by more than its tolerance at any time
-    (`holding.held`), or unchecked where they give none, with why. Raises
-    VoltagesError for a diode of a class whose junction the descriptor
-    doesn't say."""
-    found: list[diode_bias_report_pb2.DiodeFinding] = []
-    for device in devices:
-        if device.device.WhichOneof("kind") != DIODE:
-            continue
-        named = items.device(device.instances, device.device.name)
-        device_class = device.device.pdk_diode.device_class
-        junction = voltages.junction(pdk, device_class)
-        volts, at, into, beyond = _worst(device.flat, named, states, periods)
-        finding = diode_bias_report_pb2.DiodeFinding(
-            item=named,
-            device_class=device_class,
-            junction=voltages.junction_key(junction),
-            volts=volts,
-            state=at.state,
-            condition=at.condition,
-            beyond_v=beyond,
-        )
-        if into is not None:
-            finding.time_s = into
-        held = figure(limits, junction)
-        if held.HasField("unchecked"):
-            finding.unchecked = held.unchecked.reason
-        elif not held.HasField("at_most"):
-            raise DiodeBiasError(
-                f"the voltage check's figures give no forward bias of "
-                f"{voltages.junction_key(junction)}, nor why"
-            )
-        else:
-            holds = holding.held(
-                max(0.0, volts), quantity.value_in(held.at_most, "V"), beyond
-            )
-            finding.limit_v, finding.ratio, finding.over = (
-                holds.limit,
-                holds.ratio,
-                holds.over,
-            )
-        found.append(finding)
-    return found
+# The voltage check's hazard, whose figures hold a diode.
+FIGURES = "voltages"
 
 
 def measure_target(
@@ -208,72 +75,35 @@ def measure_target(
 ) -> diode_bias_report_pb2.DiodeBiasReport:
     """The report that `target`'s action writes of the circuit `package`,
     whose spec and pool it reads in `readings` (signoff/readings.py), on
-    `pdk`, which
-    answers the hazard by `answer` (`signoff.load`): each diode's worst at
-    the DC states and over the activities' periods that the spec declares,
-    which `readings` give at each condition of the pool (`conditions`),
-    against the voltage check's figure of its junction, the descriptor's,
-    with what it leaves out filled from Ledare's estimates where `filled`
-    gives them (check_estimates.py), each estimate that held a diode named
-    (`estimated`); without what the target lists, which its test reads.
-    Reported as unchecked: a PDK that answers the hazard unchecked, and, of
-    a block with a diode, a block without a spec or a spec that declares no
-    DC state and no activity. A block without a diode measures nothing.
-    What kept it from measuring (a use without a lifetime, or that the
-    electromigration check's limits don't cover, which then simulates
-    nothing; an answer or figures that don't hold a diode of the block) is
-    the report's `error`."""
-    report = diode_bias_report_pb2.DiodeBiasReport(cell=package.top, pdk=pdk.name)
-    pool_measuring.declare(report, readings)
-    report.diodes = pool_measuring.count(package, (DIODE,))
-    report.unchecked = pool_measuring.unchecked(
-        report, readings.given, pdk.name, answer, target, report.diodes
-    )
-    if report.unchecked:
-        return report
-    report.source = answer.source
-    report.guideline = answer.guideline
-    report.rule = answer.limits.rule
-    figures = (
-        pdk.descriptor.signoff.voltages if filled is None else filled.answers.voltages
-    )
-    report.kind = figures.limits.kind
-    report.figures_source = figures.source
-    try:
-        required(answer, HAZARD, pdk=pdk.name, error=DiodeBiasError)
-        required(figures, FIGURES, pdk=pdk.name, error=DiodeBiasError)
-        if not report.diodes:
-            # Nothing at risk, and so nothing to read or simulate, once the
-            # answers are ones that the check can hold.
-            return report
-        report.states.extend(readings.states)
-        report.activities.extend(readings.activities)
-        conditions = readings.conditions(Tech(pdk), target)
-        report.conditions = described(conditions)
-        read = readings.voltages()
-        report.findings.extend(
-            findings(
-                pdk,
-                voltages.placed(readings.dut),
-                figures.limits,
-                read.states,
-                read.periods,
-            )
+    `pdk`, which answers the hazard by `answer` (`signoff.load`): each
+    diode's worst at the DC states and over the activities' periods that
+    the spec declares, which `readings` give at each condition of the pool
+    (`conditions`), against the voltage check's figure of its junction, the
+    descriptor's, with what it leaves out filled from Ledare's estimates
+    where `filled` gives them (check_estimates.py), each estimate that held
+    a diode named (`estimated`); without what the target lists, which its
+    test reads. Reported as unchecked: a PDK that answers the hazard
+    unchecked, and, of a block with a diode, a block without a spec or a
+    spec that declares no DC state and no activity. A block without a diode
+    measures nothing. What kept it from measuring (a use without a
+    lifetime, or that the electromigration check's limits don't cover,
+    which then simulates nothing; an answer or figures that don't hold a
+    diode of the block) is the report's `error`. The pool's part of
+    `readings` is read only where the check reads it, and each device's
+    waveforms of it where the check reads that device's (voltages.py's
+    `pool_of`)."""
+    answers, record = fills_of(filled, FIGURES)
+    return diode_bias_report_pb2.DiodeBiasReport.FromString(
+        _diode_bias.measure(
+            package.SerializeToString(),
+            pdk.descriptor.SerializeToString(),
+            answer.SerializeToString(),
+            head_of(readings),
+            lambda: pool_of(readings),
+            from_file(readings),
+            target,
+            answers,
+            None if from_file(readings) else lambda: dut_of(readings),
+            record,
         )
-        for fill in filled.of(FIGURES) if filled is not None else []:
-            if fill.field != FORWARD_BIAS:
-                continue
-            held = [f for f in report.findings if f.junction == fill.figure]
-            if not held:
-                continue
-            words = fill.words(len(held))
-            report.estimated.append(words)
-            for finding in held:
-                finding.estimate = words.estimate
-    except (*pool_measuring.ERRORS, DiodeBiasError, voltages.VoltagesError) as error:
-        # What the block's use, its circuit or the PDK's answers give the
-        # check that it can't take (`pool_measuring.ERRORS`).
-        del report.findings[:]
-        del report.estimated[:]
-        report.error = str(error)
-    return report
+    )
