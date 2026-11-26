@@ -53,6 +53,21 @@ message Placed {
   repeated string gap_sources = 15;
   // The cell as drawn: its shapes, its instances and its pins.
   ledare.Geometry cell = 16;
+  // The instances that rows of cells placed, by name, each as the cell's
+  // placement of it (`_row_instances`).
+  repeated ledare.Placement instances = 17;
+  // The cells that rows of cells placed, as placed (`_row_cells`).
+  repeated RowCell row_cells = 18;
+}
+
+// A cell that a row of cells placed (layout.py's `_RowCell`): its instance's
+// name, its row's, its shapes at every depth with the layout's nets, in its
+// own coordinates, and its box.
+message RowCell {
+  string name = 1;
+  string row = 2;
+  repeated ledare.Shape shapes = 3;
+  ledare.Rect bbox = 4;
 }
 
 // A count by name.

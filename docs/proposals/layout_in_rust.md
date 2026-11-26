@@ -708,8 +708,11 @@ These depend on no other step, start at once, and run beside Part A.
    `Layout.place_declarations` read it (rows/from_message.rs, rows.md, "A step
    that reads a declarations message whole reads it as ..."), 6b-1, done, rows
    of transistors and passives, the crate `draw_rows`, its drawing's state
-   (`--placed`) held to the Python's field by field, and 6b-2, rows of cells;
-   6c, the lowering; 6d, `finish` and the files written; 6e, a failure in the
+   (`--placed`) held to the Python's field by field, and 6b-2, done, rows of
+   cells: each instance that they place, its block's cells or a subcell's,
+   placed where the placement put it, and the cell as placed, its shapes named
+   as `_flat` names the layout's nets, and its box (`draw_rows::row_cells`); 6c,
+   the lowering; 6d, `finish` and the files written; 6e, a failure in the
    diagram's names: 6e-1, each failure's text and `located` of it, of every
    failure that needs no room, done (`failure_words`, held to the Python on
    seeded failures of every class and on the build's own diagrams' expansions),

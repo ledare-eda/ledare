@@ -51,15 +51,12 @@ mod tests;
 /// `SystemExit`, whose words it printed alone; a ValueError or a
 /// LayoutError, which its `main` printed after its banner; or an error that
 /// it didn't catch, which ended it with a traceback, here the input that
-/// failed, the error's class and its words. Each exits 1. Or what the
-/// program doesn't draw yet, which the Python drew (`NotYet`): rows of
-/// cells, until proposals/layout_in_rust.md's step 6b-2.
+/// failed, the error's class and its words. Each exits 1.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Failure {
     Exit(String),
     Refused(String),
     Unread(String),
-    NotYet(String),
 }
 
 impl From<Refused> for Failure {

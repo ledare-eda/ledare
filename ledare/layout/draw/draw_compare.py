@@ -19,9 +19,7 @@ last line, `draw: <input>: <class>: <words>`, where their statuses, their
 stdout and their stderr before the traceback's own words are the same
 bytes, and the program ends of the same class, and of the same input where
 it is known: an OSError's file, or the one that the caller names, and in
-the same words, as the error's `str()` gave them. What the
-program doesn't draw yet, rows of cells, it refuses, exit status 3
-(`not_yet`), which no comparison takes as alike."""
+the same words, as the error's `str()` gave them."""
 
 from __future__ import annotations
 
@@ -35,7 +33,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from ledare.layout import statements_messages
+from ledare.layout import cell_pb2, statements_messages
 from ledare.layout.draw import placed_pb2, read_pb2
 from ledare.layout.layout import Layout
 from ledare.layout.procedural import script_layout
@@ -84,12 +82,6 @@ class Outcome:
     placed: placed_pb2.Placed | None = None
     # A traceback's words, as its error's `str()` gave them.
     said: str | None = None
-
-
-def not_yet(outcome: Outcome) -> bool:
-    """Whether `outcome` is the program's refusal of what it doesn't draw
-    yet."""
-    return outcome.status == 3 and outcome.stderr.startswith(b"draw: not yet: ")
 
 
 def printed(text: str) -> str:
@@ -244,6 +236,22 @@ def python_placed(argv: list[bytes]) -> Outcome:
         )
 
 
+def _rect(rect: Any) -> cell_pb2.Rect:
+    return cell_pb2.Rect(x0=rect.x0, y0=rect.y0, x1=rect.x1, y1=rect.y1)
+
+
+def _shape(shape: Any) -> cell_pb2.Shape:
+    """`shape`, of cell.py's `Shape`, as cell.proto holds it."""
+    return cell_pb2.Shape(
+        layer=shape.layer,
+        net=shape.net,
+        rect=_rect(shape.rect),
+        source=shape.source,
+        relaxed_strip=shape.relaxed_strip,
+        scope=shape.scope,
+    )
+
+
 def placed_of(layout: Layout) -> placed_pb2.Placed:
     """`layout`'s state once its rows are placed, as placed.proto holds it:
     its cell's whole message (`Cell.proto`), every field of it."""
@@ -270,6 +278,26 @@ def placed_of(layout: Layout) -> placed_pb2.Placed:
         frame_gap_sources=[placed_pb2.Sources(sources=list(g)) for g in gaps],
         gap_sources=list(between),
         cell=drawn,
+        instances=[
+            cell_pb2.Placement(
+                name=name,
+                cell=instance.cell.name,
+                x=instance.transform.x,
+                y=instance.transform.y,
+                rotation=instance.transform.rotation,
+                mirror=instance.transform.mirror,
+            )
+            for name, instance in state._row_instances.items()  # noqa: SLF001
+        ],
+        row_cells=[
+            placed_pb2.RowCell(
+                name=placed.name,
+                row=placed.row,
+                shapes=[_shape(s) for s in placed.shapes],
+                bbox=_rect(placed.bbox),
+            )
+            for placed in state._row_cells  # noqa: SLF001
+        ],
     )
     native = state._native_rows  # noqa: SLF001
     if native is not None and native.placed is not None:

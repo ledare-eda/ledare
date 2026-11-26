@@ -112,6 +112,16 @@ impl Child {
         &self.pdk
     }
 
+    /// The library, as decoded, which a placement's request carries; None
+    /// where its tree was refused, which keeps no library.
+    pub fn library(&self) -> Option<&Library> {
+        match &self.cells {
+            Cells::Read { library, .. } => Some(library),
+            Cells::Made(tree) => Some(tree.library()),
+            Cells::Refused(_) => None,
+        }
+    }
+
     /// The tree of the library, made the first time it is asked: refused as
     /// `from_library` refused the library.
     pub fn tree(&mut self) -> Result<&Tree, Refusal> {
