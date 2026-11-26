@@ -612,17 +612,9 @@ fn blocks_of(package: &Package) -> Result<(), (&'static str, String)> {
 /// `TechError` refused in its words, as `Layout` raised it as a
 /// LayoutError; any other ended the Python in a traceback.
 fn tech_of(arguments: &Arguments, pdk: Pdk) -> Result<Tech, Failure> {
-    Tech::new(pdk).map_err(|error| match error {
-        tech::Error::Rules(words) => Failure::Refused(words),
-        tech::Error::NoGrid => unread(
-            given(arguments, "--pdk-descriptor"),
-            "ZeroDivisionError",
-            error,
-        ),
-        tech::Error::Overflow => {
-            unread(given(arguments, "--pdk-descriptor"), "OverflowError", error)
-        }
-        tech::Error::NoStep => unread(given(arguments, "--pdk-descriptor"), "IndexError", error),
+    Tech::new(pdk).map_err(|error| match error.class() {
+        tech::Class::TechError => Failure::Refused(error.to_string()),
+        class => unread(given(arguments, "--pdk-descriptor"), class.name(), error),
     })
 }
 

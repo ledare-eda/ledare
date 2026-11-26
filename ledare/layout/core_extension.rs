@@ -77,11 +77,12 @@ mod _core {
     /// Python's error for one of the rules': `error`, the caller's
     /// `TechError`, with the rules' words.
     fn raised(error: &Bound<'_, PyType>, failure: Error) -> PyErr {
-        match failure {
-            Error::Rules(message) => PyErr::from_type(error.clone(), message),
-            Error::NoGrid => PyZeroDivisionError::new_err(failure.to_string()),
-            Error::Overflow => PyOverflowError::new_err(failure.to_string()),
-            Error::NoStep => PyIndexError::new_err(failure.to_string()),
+        let words = failure.to_string();
+        match failure.class() {
+            ::tech::Class::TechError => PyErr::from_type(error.clone(), words),
+            ::tech::Class::ZeroDivisionError => PyZeroDivisionError::new_err(words),
+            ::tech::Class::OverflowError => PyOverflowError::new_err(words),
+            ::tech::Class::IndexError => PyIndexError::new_err(words),
         }
     }
 
@@ -14721,13 +14722,15 @@ mod _core {
         };
         match statements::state_problem(&layout, &given, count) {
             Ok(found) => Ok(found.unwrap_or_default()),
-            Err(statements::Raised::Value(failure)) => Err(reraised(failure)),
-            Err(statements::Raised::Rules(failure)) => Err(rules.fail(py, failure)),
-            Err(statements::Raised::Index(words)) => Err(PyIndexError::new_err(words)),
-            Err(statements::Raised::Missing(missing)) => Err(PyKeyError::new_err(missing.0)),
-            Err(statements::Raised::Unsupported(unsupported)) => {
-                Err(PyValueError::new_err(unsupported.0))
-            }
+            // Each as the drawing program words it too (`Raised::raising`).
+            Err(raised) => Err(match raised.raising() {
+                statements::Raising::Type(words) => pyo3::exceptions::PyTypeError::new_err(words),
+                statements::Raising::Value(words) => PyValueError::new_err(words),
+                statements::Raising::Key(key) => PyKeyError::new_err(key),
+                statements::Raising::Index(words) => PyIndexError::new_err(words),
+                statements::Raising::Rules(failure) => rules.fail(py, failure),
+                statements::Raising::Again(error) => reraised(statements::Failure::Raised(error)),
+            }),
         }
     }
 

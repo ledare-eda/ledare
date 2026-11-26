@@ -526,12 +526,7 @@ fn state(
     let now = match statements::stating(&layout, before, call) {
         Ok(Ok(now)) => now,
         Ok(Err(words)) => return Err(Failure::Refused(words)),
-        Err(raised) => {
-            return Err(Failure::Unread(format!(
-                "{}: the statements' check failed: {raised:?}",
-                module.name
-            )));
-        }
+        Err(raised) => return Err(raised_failure(&module.name, raised)),
     };
     let changed = statements::single_nets(&now) != single;
     for statement in now.into_iter().skip(count) {
@@ -546,6 +541,18 @@ fn state(
         replaced(drawing, inputs, module)?;
     }
     Ok(())
+}
+
+/// What the statements' check raised, as `Layout.state` of the layout
+/// `name` raised it and the step says it (`Raising::said`): a ValueError
+/// after its banner, another a traceback naming the layout.
+fn raised_failure(name: &str, raised: statements::Raised) -> Failure {
+    match raised.raising().said() {
+        statements::Said::Refused(words) => Failure::Refused(words),
+        statements::Said::Traceback(class, words) => {
+            Failure::Unread(format!("{name}: {class}: {words}"))
+        }
+    }
 }
 
 /// The statements stated, in their order.

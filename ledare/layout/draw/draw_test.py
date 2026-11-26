@@ -1541,6 +1541,134 @@ class LoweringTest(unittest.TestCase):
         self.assertEqual(draw_compare.differences(expected, found), [], expected)
         return expected
 
+    def given(self, argv: Argv, flag: str) -> Path:
+        """The file that `argv` gives as `--<flag>`."""
+        prefix = f"--{flag}=".encode()
+        return Path(
+            os.fsdecode(next(w[len(prefix) :] for w in argv if w.startswith(prefix)))
+        )
+
+    def test_what_the_statements_check_raises_ends_alike(self) -> None:
+        # transistor.stk on gf180mcuD: what the check of statements raises,
+        # where the rows are placed on the diagram's statements and where
+        # the lowering's step states the expansion's, ends both alike, in
+        # the Python's class and words, where the lowering is compared
+        # (Sol's re-check of !1317 and review of !1329): the circuit's
+        # symmetry of a part that the package lacks, a KeyError, or of a
+        # device of no kind, a ValueError, which the step says after its
+        # banner; a width on a PDK of no metals, an IndexError; and the
+        # matched devices' enclosures on a PDK of no matched cuts' figures,
+        # the rules' TechError, a ValueError too. A statement's value's own
+        # failure no statement of a message's reaches.
+        def missing(package: circuit_pb2.Package) -> None:
+            mirror = package.modules[0].netlist.intents.add().mirrored
+            mirror.a, mirror.b = "M1", "M9"
+
+        def kindless(package: circuit_pb2.Package) -> None:
+            package.modules[0].netlist.devices.add(name="X9")
+            mirror = package.modules[0].netlist.intents.add().mirrored
+            mirror.a, mirror.b = "M1", "X9"
+
+        def no_metals(pdk: pdk_pb2.Pdk) -> None:
+            pdk.layout.ClearField("metals")
+
+        def no_matched_cuts(pdk: pdk_pb2.Pdk) -> None:
+            pdk.signoff.ClearField("matched_cuts")
+
+        def relaxed(stated: Any) -> None:
+            added = stated.statements.add().no_end_pads
+            added.nets.append("d")
+            added.why = "the symmetry read"
+
+        def widened(stated: Any) -> None:
+            added = stated.statements.add().widened
+            added.nets.append("d")
+            added.nm = 400
+            added.layers.append("m2")
+
+        def declined(stated: Any) -> None:
+            added = stated.statements.add().no_matched_enclosures
+            added.devices.append("M1")
+            added.why = "the rules read"
+
+        # The diagram stating nothing, so that the rows are placed on no
+        # statement and the expansion's are the first that the check reads.
+        single = '        single_cuts(["d", "s"]),\n'
+        text = _fixture("transistor").read_text()
+        self.assertIn(single, text)
+        bare = text.replace(single, "")
+        Change = Callable[[Any], None] | None
+        cases: tuple[tuple[str, bool, Change, Change, Change, Change, Any], ...] = (
+            # Each its name, whether the diagram states nothing, its changes
+            # of the circuit, the PDK, the rows' statements and the
+            # expansion, and the Python's traceback, None of a refusal.
+            (
+                "a missing part, rows",
+                False,
+                missing,
+                None,
+                None,
+                None,
+                ("KeyError", None),
+            ),
+            ("a kindless device, rows", False, kindless, None, None, None, None),
+            (
+                "a missing part, expansion",
+                True,
+                missing,
+                None,
+                None,
+                relaxed,
+                ("KeyError", None),
+            ),
+            ("a kindless device, expansion", True, kindless, None, None, relaxed, None),
+            (
+                "no metals, expansion",
+                True,
+                None,
+                no_metals,
+                None,
+                widened,
+                ("IndexError", None),
+            ),
+            (
+                "no matched cuts, rows",
+                True,
+                None,
+                no_matched_cuts,
+                declined,
+                None,
+                None,
+            ),
+        )
+        for name, stating_nothing, circuit, pdk, rows, expansion, failed in cases:
+            with self.subTest(name):
+                argv = (
+                    self.line("bare", bare)
+                    if stating_nothing
+                    else self.line("transistor")
+                )
+                stated = Statements.FromString(
+                    self.given(argv, "statements").read_bytes()
+                )
+                self.assertEqual(not stated.statements, stating_nothing, stated)
+                for flag, kind, change in (
+                    ("circuit-in", circuit_pb2.Package, circuit),
+                    ("pdk-descriptor", pdk_pb2.Pdk, pdk),
+                    ("statements", Statements, rows),
+                ):
+                    if change is not None:
+                        path = self.given(argv, flag)
+                        message = kind.FromString(path.read_bytes())
+                        change(message)
+                        path.write_bytes(message.SerializeToString())
+                if expansion is not None:
+                    self.expansion(expansion)
+                expected = self.assertLoweredAlike(argv)
+                self.assertEqual(
+                    (expected.status, expected.failed), (1, failed), expected
+                )
+
     def test_a_diagram_is_lowered_alike(self) -> None:
         # transistor.stk: each request alike, and the drawing's state once
         # what it drew is applied, field by field; and once with the

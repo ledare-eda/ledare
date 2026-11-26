@@ -286,17 +286,12 @@ fn checked_layout<'a>(
     }
 }
 
-/// What the statements' check raised, which no statement of a script's
-/// reaches but a value's own failure, in its words, else as a fault of
-/// Ledare's.
-fn raised(inputs: &Inputs, raised: statements::Raised) -> String {
-    match raised {
-        statements::Raised::Value(failure) => failure.to_string(),
-        raised => format!(
-            "{}: the statements' check failed, a fault of Ledare's: {raised:?}",
-            inputs.package.top
-        ),
-    }
+/// What the statements' check raised, as `Layout.state` raised it
+/// (`Raising::python`): its class and its words, as a traceback's last line
+/// says them, which the caller says at the call's place.
+fn raised(raised: statements::Raised) -> String {
+    let (class, words) = raised.raising().python();
+    format!("{class}: {words}")
 }
 
 /// The statements of the layout of `inputs` once `call` is stated on it,
@@ -304,8 +299,8 @@ fn raised(inputs: &Inputs, raised: statements::Raised) -> String {
 /// are, and nothing drawn but them (`Layout.state`, `statements::stating`),
 /// with the images' checks where `images` is true, else without them, for
 /// the checks after the run: refused in the words of its check, which name
-/// the block's module, or, where the check fails as Python raised no
-/// refusal of the statements, as a fault of Ledare's.
+/// the block's module, or what the check raised, its class and its words
+/// (`raised`).
 pub(crate) fn stating(
     inputs: &Inputs,
     rows: Option<&[statements::Row]>,
@@ -319,7 +314,7 @@ pub(crate) fn stating(
     } else {
         statements::stating_but_images(&layout, before, call)
     };
-    stated.unwrap_or_else(|failure| Err(raised(inputs, failure)))
+    stated.unwrap_or_else(|failure| Err(raised(failure)))
 }
 
 /// The images' checks of `stated`, every statement of the layout of
@@ -333,7 +328,7 @@ pub(crate) fn images_problem(
     let layout = checked_layout(inputs, rows);
     match statements::images_problem(&layout, &statements::Typed(stated)) {
         Ok(found) => found,
-        Err(failure) => Some((stated.len().saturating_sub(1), raised(inputs, failure))),
+        Err(failure) => Some((stated.len().saturating_sub(1), raised(failure))),
     }
 }
 

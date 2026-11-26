@@ -270,24 +270,23 @@ pub fn place(inputs: &Inputs<'_>, read: Read, carried: Carried) -> Result<Placem
 
 /// The statements of `layout`, `before` and then `call`, as `Layout.state`
 /// states `call` on it (`statements::stating`): refused in the words of
-/// its check (`statements::state_problem`), which name the block's module.
-/// A failure of the check that Python raised as no refusal of the
-/// statements is a fault of Ledare's.
+/// its check (`statements::state_problem`), which name the block's module;
+/// and what the check raises as `Layout.state` raised it
+/// (`Raising::said`): a ValueError the step's refusal, another class a
+/// traceback.
 fn stating(
     layout: &statements::Layout<'_>,
     before: Vec<Stated>,
     call: Vec<Stated>,
 ) -> Result<Vec<Stated>, Failed> {
-    use statements::Raised;
     match statements::stating(layout, before, call) {
         Ok(Ok(stated)) => Ok(stated),
         Ok(Err(words)) => Err(Failed::Refused(words)),
-        Err(Raised::Value(failure)) => Err(Failed::Refused(failure.to_string())),
-        Err(Raised::Index(words)) => Err(Failed::Raised("IndexError", words.to_string())),
-        Err(raised) => Err(Failed::Unreadable(format!(
-            "{}: the statements' check failed: {raised:?}",
-            layout.package.top
-        ))),
+        // As `Layout.state` raised it and the step says it.
+        Err(raised) => Err(match raised.raising().said() {
+            statements::Said::Refused(words) => Failed::Refused(words),
+            statements::Said::Traceback(class, words) => Failed::Raised(class, words),
+        }),
     }
 }
 
