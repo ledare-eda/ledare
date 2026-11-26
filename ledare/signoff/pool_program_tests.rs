@@ -4,6 +4,18 @@
 
 use super::*;
 
+const VOLTAGES: Takes = Takes {
+    answers: true,
+    signoff: false,
+    cells: false,
+};
+
+const DIODE_BIAS: Takes = Takes {
+    answers: true,
+    signoff: true,
+    cells: false,
+};
+
 fn argv(words: &[&str]) -> Vec<OsString> {
     words.iter().map(OsString::from).collect()
 }
@@ -23,7 +35,7 @@ fn the_report_command() {
             "--answers=a.binpb",
             "--report=out.binpb",
         ]),
-        false,
+        VOLTAGES,
     )
     .unwrap();
     assert_eq!(found.circuit, PathBuf::from("c.binpb"));
@@ -43,27 +55,47 @@ fn the_report_command() {
             "--report=o",
         ];
         words.push(part);
-        arguments(&argv(&words), false)
+        arguments(&argv(&words), VOLTAGES)
     };
     assert!(with("--pool-part=deferred").unwrap().deferred);
     assert!(!with("--pool-part=given").unwrap().deferred);
+    // The part read in process, apart, never beside a deferred one.
+    assert_eq!(with("--pool=q").unwrap().pool, Some(PathBuf::from("q")));
+    assert_eq!(with("--pool-part=given").unwrap().pool, None);
+    let mut both = vec![
+        "report",
+        "--block=//b:b",
+        "--circuit=c",
+        "--pdk=p",
+        "--descriptor=d",
+        "--readings=r",
+        "--pool-answers=p",
+        "--answers=a",
+        "--report=o",
+        "--pool-part=deferred",
+    ];
+    both.push("--pool=q");
+    assert_eq!(
+        arguments(&argv(&both), VOLTAGES).unwrap_err().0,
+        "argument --pool: not allowed with argument --pool-part=deferred"
+    );
     assert_eq!(
         with("--pool-part=later").unwrap_err().0,
         "argument --pool-part: invalid choice: 'later' (choose from 'given', 'deferred')"
     );
     assert_eq!(
-        arguments(&argv(&["report", "--block=//b:b"]), false)
+        arguments(&argv(&["report", "--block=//b:b"]), VOLTAGES)
             .unwrap_err()
             .0,
         "the following arguments are required: --circuit, --pdk, --descriptor, --readings, \
          --pool-answers, --answers, --report"
     );
     assert_eq!(
-        arguments(&argv(&["measure"]), false).unwrap_err().0,
+        arguments(&argv(&["measure"]), VOLTAGES).unwrap_err().0,
         "no command 'measure'; the command is report"
     );
     assert_eq!(
-        arguments(&argv(&["report", "--cells=x"]), false)
+        arguments(&argv(&["report", "--cells=x"]), VOLTAGES)
             .unwrap_err()
             .0,
         "unrecognized argument: --cells"
@@ -85,25 +117,25 @@ fn the_diode_bias_requires_its_sign_off_file_and_a_path_is_any_bytes() {
         "--report=o",
     ]);
     assert_eq!(
-        arguments(&words, true).unwrap_err().0,
+        arguments(&words, DIODE_BIAS).unwrap_err().0,
         "the following arguments are required: --signoff"
     );
     // Not the voltage check's, which reads no sign-off file.
     words.push(OsString::from("--signoff=s"));
     assert_eq!(
-        arguments(&words, false).unwrap_err().0,
+        arguments(&words, VOLTAGES).unwrap_err().0,
         "unrecognized argument: --signoff"
     );
     assert_eq!(
-        arguments(&words, true).unwrap().signoff,
+        arguments(&words, DIODE_BIAS).unwrap().signoff,
         Some(PathBuf::from("s"))
     );
     words.push(OsString::from_vec(b"--readings=r\xff".to_vec()));
-    let found = arguments(&words, true).unwrap();
+    let found = arguments(&words, DIODE_BIAS).unwrap();
     assert_eq!(found.readings.as_os_str().as_bytes(), b"r\xff");
     words.push(OsString::from_vec(b"--pdk=p\xff".to_vec()));
     assert_eq!(
-        arguments(&words, true).unwrap_err().0,
+        arguments(&words, DIODE_BIAS).unwrap_err().0,
         "argument --pdk: not UTF-8"
     );
 }
@@ -140,6 +172,32 @@ fn a_declined_column_that_would_cover_the_use() {
         "no source covers x at -5.5 °C; the target declines estimated_electromigration_at_150c, \
          Ledare's estimate of the limits above the PDK's hottest, which would cover it"
     );
+    // Unicode's decimal digits, which Python's `\d` and `float` read: the
+    // Arabic-Indic 2.5 °C, which the column covers.
+    assert_eq!(
+        uncovered(
+            "no source covers mock at \u{662}.\u{665} °C",
+            &declining(&[100.0])
+        )
+        .unwrap(),
+        "no source covers mock at \u{662}.\u{665} °C; the target declines \
+         estimated_electromigration_at_150c, Ledare's estimate of the limits above the PDK's \
+         hottest, which would cover it"
+    );
+    // A superscript two, a digit but no decimal one, which `\d` doesn't
+    // match; and a PDK's name of a separator that `str.isspace` counts a
+    // space, which `\S` doesn't, so that neither says anything.
+    // And digits of several bytes followed by what isn't " °C", which the
+    // regex backs off from a character at a time to no match, cutting no
+    // digit.
+    for error in [
+        "no source covers mock at \u{b2} °C",
+        "no source covers mo\u{1c}ck at 140 °C",
+        "no source covers mock at \u{662}.\u{665}x °C",
+        "no source covers mock at \u{662}\u{665}",
+    ] {
+        assert_eq!(uncovered(error, &declining(&[150.0])).unwrap(), error);
+    }
     // A temperature that Python's float refuses, as its uncovered raised.
     assert_eq!(
         uncovered("no source covers x at 1.2.3 °C", &declining(&[0.0])).unwrap_err(),
@@ -196,4 +254,14 @@ fn the_pools_limits() {
         limited(Pdk::default(), &wrong).unwrap_err().class,
         Class::QuantityError
     );
+}
+
+#[test]
+fn a_bare_stop_iteration_is_its_class_alone() {
+    assert_eq!(
+        failed(&Raised::new(Class::StopIteration, "")),
+        "StopIteration"
+    );
+    assert_eq!(failed(&Raised::new(Class::ValueError, "")), "ValueError: ");
+    assert_eq!(failed(&Raised::key("M1")), "KeyError: 'M1'");
 }

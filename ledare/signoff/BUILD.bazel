@@ -1003,6 +1003,7 @@ py_test(
     deps = [
         ":pool",
         ":pool_program",
+        ":programs",
         ":readings",
         ":readings_py_pb2",
         "//ledare/circuit:circuit_py_pb2",
@@ -1010,9 +1011,14 @@ py_test(
         "//ledare/pdk:gf180mcuD",
         "//ledare/pdk:gf180mcuD_signoff",
         "//ledare/pdk:signoff",
+        "//ledare/pdk:sky130A",
+        "//ledare/pdk:sky130A_signoff",
         "//ledare/signoff/diode_bias",
         "//ledare/signoff/diode_bias:diode_bias_program",
         "//ledare/signoff/electromigration:network",
+        "//ledare/signoff/resistor_currents",
+        "//ledare/signoff/resistor_currents:preferred_resistor_currents_program",
+        "//ledare/signoff/resistor_currents:resistor_currents_program",
         "//ledare/signoff/voltages",
         "//ledare/signoff/voltages:voltages_program",
         "//ledare/spec:conditions",
@@ -1037,6 +1043,42 @@ py_library(
         "//ledare/pdk:descriptor_answers",
         "//ledare/pdk:planned_estimates",
     ],
+)
+
+# What a program that reads a PDK's sign-off file takes of it
+# (signoff_file.rs): the diode bias's and the resistor currents' programs,
+# not the voltage check's, which reads no sign-off file.
+rust_library(
+    name = "signoff_file_rust",
+    srcs = ["signoff_file.rs"],
+    crate_name = "signoff_file",
+    crate_root = "signoff_file.rs",
+    deps = [
+        ":readings_rust",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/pdk:signoff_rust_proto",
+    ],
+)
+
+# Python's arithmetic of ints that the checks' crates do with i128s, its
+# true division rounded once (python_int.rs).
+rust_library(
+    name = "python_int_rust",
+    srcs = [
+        "python_int.rs",
+        "python_int_tests.rs",
+    ],
+    crate_name = "python_int",
+    crate_root = "python_int.rs",
+)
+
+rust_test(
+    name = "python_int_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":python_int_rust",
 )
 
 # A program's paths and files as Python's took them, and the system's
@@ -1075,8 +1117,10 @@ rust_library(
     crate_root = "pool_program.rs",
     visibility = ["//ledare/signoff:__subpackages__"],
     deps = [
+        ":items_rust",
         ":python_os_rust",
         ":readings_rust",
+        ":readings_rust_proto",
         "//ledare/layout:python_format_rust",
         "//ledare/pdk:descriptor_answers_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
@@ -1232,8 +1276,8 @@ _READING_REPORTS = [
     "//ledare/signoff/high_voltage_wells:high_voltage_wells_main_run",
     "//ledare/signoff/hot_carriers:hot_carriers_main_run",
     "//ledare/signoff/poly_currents:poly_currents_main_run",
-    "//ledare/signoff/resistor_currents:preferred_resistor_currents_main_run",
-    "//ledare/signoff/resistor_currents:resistor_currents_main_run",
+    "//ledare/signoff/resistor_currents:preferred_resistor_currents_report",
+    "//ledare/signoff/resistor_currents:resistor_currents_report",
     "//ledare/signoff/voltages:voltages_report",
 ]
 

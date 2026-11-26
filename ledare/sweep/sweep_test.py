@@ -1076,6 +1076,11 @@ class SharedSessionsTest(unittest.TestCase):
 # that the build gives a sweep is one that these tests run: the hot carrier
 # check simulates a pool of its own, its channels, which the variant's pool
 # doesn't hold, where these tests hold that nothing simulates again.
+
+# The checks whose Rust programs read the PDK's sign-off file, which their
+# actions give them (`signoff` of ledare.bzl's _POOL_CHECKS).
+_READS_SIGNOFF = ("diode_bias", "preferred_resistor_currents", "resistor_currents")
+
 _LEFT_OUT = {"hot_carriers": "it simulates its own pool of channels"}
 _POOL_CHECKS = tuple(
     sweep.PoolCheck.parse(argument)
@@ -1261,12 +1266,12 @@ class PoolChecksTest(unittest.TestCase):
         self, path: str, check: str, pdk: str, given: Sequence[str]
     ) -> bytes:
         """The report of the Rust program at `path`, of `check`, run on
-        `given`, its action's arguments, with `pdk`'s descriptor and, of the
-        diode bias, its sign-off file."""
+        `given`, its action's arguments, with `pdk`'s descriptor and, of a
+        check that reads it, its sign-off file."""
         found = pdk_lib.load(pdk)
         files = {"descriptor": found.descriptor.SerializeToString()}
         extra = ["--descriptor={descriptor}"]
-        if check == "diode_bias":
+        if check in _READS_SIGNOFF:
             files["signoff"] = signoff_lib.file_of(found).SerializeToString()
             extra.append("--signoff={signoff}")
         written = programs.run(

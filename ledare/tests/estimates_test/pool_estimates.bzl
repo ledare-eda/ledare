@@ -61,10 +61,14 @@ _CHECKS = {
     "hot_carriers": ("hot_carriers_tool", "LedareHotCarriersReport", "pool"),
     "narrow_poly": ("narrow_poly_tool", "LedareNarrowPolyReport", "pool"),
     "poly_currents": ("poly_currents_tool", "LedarePolyCurrentsReport", "pool"),
-    "preferred_resistor_currents": ("preferred_resistor_currents_tool", "LedarePreferredResistorCurrentsReport", "pool"),
-    "resistor_currents": ("resistor_currents_tool", "LedareResistorCurrentsReport", "pool"),
+    "preferred_resistor_currents": ("//ledare/signoff/resistor_currents:preferred_resistor_currents_report", "LedarePreferredResistorCurrentsReport", "pool"),
+    "resistor_currents": ("//ledare/signoff/resistor_currents:resistor_currents_report", "LedareResistorCurrentsReport", "pool"),
     "voltages": ("//ledare/signoff/voltages:voltages_report", "LedareVoltagesReport", "pool"),
 }
+
+# The checks whose Rust programs read the PDK's sign-off file, which their
+# actions give them (`signoff` of ledare.bzl's _POOL_CHECKS).
+_SIGNOFF = ["diode_bias", "preferred_resistor_currents", "resistor_currents"]
 
 # What no report is given: the pools, the block's code and its spec, which
 # the readings action reads in its place.
@@ -205,7 +209,7 @@ def pool_estimates_tests(name, of, pdk, arguments, absent, declined_estimates = 
             block = ":" + name,
             check = check,
             descriptor = "//ledare/pdk:%s_descriptor_binpb" % pdk if rust else None,
-            signoff = "//ledare/pdk:%s_signoff_binpb" % pdk if rust and check == "diode_bias" else None,
+            signoff = "//ledare/pdk:%s_signoff_binpb" % pdk if rust and check in _SIGNOFF else None,
             layout = layout,
             pool_answers = chosen.pool_answers,
             readings = ":" + readings,

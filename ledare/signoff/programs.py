@@ -89,7 +89,9 @@ def raised(written: str) -> BaseException:
       at their place;
     - of another class whose constructor takes more than words, one made
       bare whose `args` are the words;
-    - any other of its words alone.
+    - any other of its words alone;
+    - of a class alone, as a traceback writes one whose words are empty, a
+      bare StopIteration among them, one of no args.
 
     A ProgramError of what it wrote where the class isn't an exception's
     that Python finds, or where even a bare one can't be made."""
@@ -104,8 +106,15 @@ def raised(written: str) -> BaseException:
         found = getattr(module, class_name)
     except (ImportError, AttributeError, ValueError):
         found = None
-    if not colon or not isinstance(found, type) or not issubclass(found, BaseException):
+    if not isinstance(found, type) or not issubclass(found, BaseException):
         return ProgramError(written)
+    if not colon:
+        # A class alone, as a traceback writes one raised bare, of no
+        # words: made of no args, as a bare StopIteration was.
+        try:
+            return found()
+        except Exception:  # noqa: BLE001 - any class's refusal, in its place.
+            return ProgramError(written)
     if issubclass(found, KeyError):
         try:
             return found(ast.literal_eval(words))

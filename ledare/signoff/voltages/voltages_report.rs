@@ -4,7 +4,11 @@
 //!
 //!     voltages_report report --circuit=<path> --pdk=gf180mcuD
 //!         --descriptor=<path> --block=<label> --readings=<path>
-//!         --pool-answers=<path> --answers=<path> --report=<path> [--pool-part=deferred]
+//!         --pool-answers=<path> --answers=<path> --report=<path>
+//!         [--pool-part=deferred | --pool=<path>] [--pool-error=<path>]
+//!
+//! (the last, of readings built in process: their pool's part deferred,
+//! given apart, or what reading it raised, pool_program.rs's `pool`)
 //!
 //! It reads the circuit that the block's layout action drew, its readings
 //! of the block's spec and of the electromigration check's pool, the PDK's
@@ -22,17 +26,24 @@ use circuit_rust_proto::ledare::Package;
 use descriptor_answers_rust_proto::ledare::DescriptorAnswers;
 use estimated_figure_rust_proto::ledare::EstimatedFigure;
 use signoff_pool_program::{
-    Arguments, arguments, columns, defer, descriptor, fail, limited, message, refuse, refused,
+    Arguments, Pooled, Takes, arguments, columns, descriptor, fail, limited, message, refuse,
     uncovered, write,
 };
-use signoff_readings::{Class, PoolPart, PoolReadings, Raised, Readings};
+use signoff_readings::{Class, PoolReadings, Raised, Readings};
 use signoff_voltages::{Fault, Filled, Late};
+
+/// What the program takes beside what every pool check's does.
+const TAKES: Takes = Takes {
+    signoff: false,
+    answers: true,
+    cells: false,
+};
 
 fn main() {
     let argv: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
-    let given = match arguments(&argv, false) {
+    let given = match arguments(&argv, TAKES) {
         Ok(given) => given,
-        Err(usage) => refuse("voltages_report", false, &usage),
+        Err(usage) => refuse("voltages_report", TAKES, &usage),
     };
     if let Err(raised) = report(&given) {
         fail(&raised);
@@ -54,20 +65,21 @@ fn report(given: &Arguments) -> Result<(), Raised> {
         answers: answers.answers.as_option().unwrap_or(&empty),
         fills: answers.fills.iter().collect(),
     };
-    let pool_error = refused(given)?;
+    // The pool's part, read where the check reads it, as the Python read
+    // it there and nowhere else.
     let pool = || {
-        if given.deferred {
-            defer();
-        }
-        if let Some(words) = &pool_error {
-            // What reading the pool in process raised that the check
-            // reports, as the Python's `except` took it.
-            return Err(Fault::Reported(words.clone()));
-        }
-        let part = PoolPart::of(&readings);
-        let fetch = |reading: usize, device: usize| -> Result<signoff_voltages::Terminals, Fault> {
-            Ok(signoff_readings::device(&readings, reading, device))
+        let (part, source) = match signoff_pool_program::pool(given, &readings)? {
+            Pooled::Refused(words) => {
+                // What reading the pool in process raised that the check
+                // reports, as the Python's `except` took it.
+                return Err(Fault::Reported(words));
+            }
+            Pooled::Read(part, source) => (part, source),
         };
+        let fetch =
+            move |reading: usize, device: usize| -> Result<signoff_voltages::Terminals, Fault> {
+                Ok(signoff_readings::device(&source, reading, device))
+            };
         Ok((part, fetch))
     };
     // A file's readings and answers: its block under test, and its fills'

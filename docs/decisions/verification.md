@@ -145,10 +145,9 @@ adapter signoff/drc/adapt.rs, LVS's signoff/lvs/lvs.py, the sign-off checks'
 Rust program signoff/program, the symmetry check's signoff/symmetry/check.py,
 the matching check's signoff/matching/matching.py, the electromigration check's
 signoff/electromigration/main.py, the voltage check's
-signoff/voltages/voltages_report.rs, the resistor current check's
-signoff/resistor_currents/resistor_currents_main.py, its guideline's
-signoff/resistor_currents/preferred_resistor_currents_main.py, which runs it,
-and the high-voltage wells'
+signoff/voltages/voltages_report.rs, the resistor current check's and its
+guideline's signoff/resistor_currents/resistor_currents_report.rs, each of its
+hazard, and the high-voltage wells'
 signoff/high_voltage_wells/high_voltage_wells_main.py, which hold what measures
 and none of what judges, and the action's report records what a verdict needs of
 the check's code, or a library that both share and that judges nothing holds it,
@@ -335,15 +334,16 @@ signoff/lvs/lvs.py, through signoff/lvs/lvs_check.py, the symmetry check's
 signoff/symmetry/check.py, the matching check's signoff/matching/matching.py,
 the electromigration check's its package's signoff/electromigration/main.py, the
 voltage check's signoff/voltages/voltages_report.rs, the resistor current
-check's signoff/resistor_currents/resistor_currents_main.py, which its
-guideline's runs, the high-voltage wells'
-signoff/high_voltage_wells/high_voltage_wells_main.py, the poly current check's
-signoff/poly_currents/poly_currents_main.py, which narrow poly's runs, and the
-hot carrier check's signoff/hot_carriers/hot_carriers_main.py, and each imports
-its own report's module; the last five share signoff/pool.py, which holds their
-command line, what they measure from and the pool's binding, and no check's
-code. The voltage check reads the electromigration check's pool, through the
-pool's library alone, the electromigration package's `:simulation`
+check's and its guideline's
+signoff/resistor_currents/resistor_currents_report.rs, each of its hazard, the
+high-voltage wells' signoff/high_voltage_wells/high_voltage_wells_main.py, the
+poly current check's signoff/poly_currents/poly_currents_main.py, which narrow
+poly's runs, and the hot carrier check's
+signoff/hot_carriers/hot_carriers_main.py, and each imports its own report's
+module; the last five share signoff/pool.py, which holds their command line,
+what they measure from and the pool's binding, and no check's code. The voltage
+check reads the electromigration check's pool, through the pool's library alone,
+the electromigration package's `:simulation`
 (signoff/electromigration/simulation.py, with the modules that it imports,
 signoff/electromigration/entering.py and signoff/electromigration/shapes.py),
 apart from the rest of that check, whose report it doesn't load ("The voltage
@@ -4223,7 +4223,7 @@ at the DC states of the electromigration check's pool, at every condition of it;
 their peaks over the activities are reported unchecked.** Its action,
 `:<block>_<pdk>_resistor_currents_report`
 (ledare/signoff/resistor_currents/resistor_currents.py; its program
-signoff/resistor_currents/resistor_currents_main.py), which `_layout_checks`
+signoff/resistor_currents/resistor_currents_report.rs), which `_layout_checks`
 makes for every block with a layout beside the voltage check's, with its test,
 `:<block>_<pdk>_resistor_currents`, reads the circuit that the layout action
 drew, the PDK's answer to the hazard (pdks_and_tools.md, "A PDK's resistor
@@ -4276,25 +4276,24 @@ on sky130A, and a resistor is listed as `R1`. Its answer is a `ResistorCurrents`
 of its own, marked `guideline`, of a kind of its own (pdks_and_tools.md, "A
 PDK's resistor current figures are each resistor class's, ..."). Its action,
 `:<block>_<pdk>_preferred_resistor_currents_report`, runs
-signoff/resistor_currents/resistor_currents_main.py given its hazard
-(signoff/resistor_currents/preferred_resistor_currents_main.py), so it measures
-as the figure's does, at the same DC states and conditions, with the peaks over
-the activities unchecked, and writes a `ResistorCurrentsReport` marked a
-guideline (`guideline`); its test, `:<block>_<pdk>_preferred_resistor_currents`,
-judges it by signoff/resistor_currents/resistor_currents_reading.py's verdict
-under its own key. A resistor over it fails as over a rule unless the block
-lists it, `R1` with `at_most` of the guideline's figure, a trade-off, as no
-foundry rejects a guideline; the sign-off table's line, "Preferred resistor
-currents", after the figure's, says that it is one. Its opt-out is the
-electromigration check's, as every check's of the pool is. gf180mcuD answers it
-unchecked. It costs each layout an action and a test more, each reading the pool
-in seconds. *Rejected* (with !306): a second figure of each class in
-`ResistorCurrentFigure`, held by the same check (above); the guideline's
-findings in the resistor current check's report and test, two keys of one
-action, as the symmetry test's drops (that report would hold two answers'
-sources, kinds and findings, where every other check of the pool reports one
-hazard's, to save an action of seconds per layout); a message of its own (the
-same quantity in the same form).
+signoff/resistor_currents/resistor_currents_report.rs built of its hazard
+(`preferred_resistor_currents_report`), so it measures as the figure's does, at
+the same DC states and conditions, with the peaks over the activities unchecked,
+and writes a `ResistorCurrentsReport` marked a guideline (`guideline`); its
+test, `:<block>_<pdk>_preferred_resistor_currents`, judges it by
+signoff/resistor_currents/resistor_currents_reading.py's verdict under its own
+key. A resistor over it fails as over a rule unless the block lists it, `R1`
+with `at_most` of the guideline's figure, a trade-off, as no foundry rejects a
+guideline; the sign-off table's line, "Preferred resistor currents", after the
+figure's, says that it is one. Its opt-out is the electromigration check's, as
+every check's of the pool is. gf180mcuD answers it unchecked. It costs each
+layout an action and a test more, each reading the pool in seconds. *Rejected*
+(with !306): a second figure of each class in `ResistorCurrentFigure`, held by
+the same check (above); the guideline's findings in the resistor current check's
+report and test, two keys of one action, as the symmetry test's drops (that
+report would hold two answers' sources, kinds and findings, where every other
+check of the pool reports one hazard's, to save an action of seconds per
+layout); a message of its own (the same quantity in the same form).
 
 ## The poly checks
 

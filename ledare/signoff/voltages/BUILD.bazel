@@ -36,12 +36,48 @@ buffa_rust_library(
     ],
 )
 
+# The block's devices as the pool's checks read them, the crate
+# `signoff_devices` (devices.rs, series.rs): the devices' walk, a period's
+# NumPy operations and the analyses' tolerances, which the voltage check
+# shares with the resistor currents' and the high-voltage wells' crates
+# without its report's schema, so that an edit of that schema reruns none of
+# their actions
+# (resistor_currents/BUILD.bazel's `resistor_currents_report_crates_test`).
+rust_library(
+    name = "devices_rust",
+    srcs = [
+        "devices.rs",
+        "devices_tests.rs",
+        "series.rs",
+    ],
+    crate_name = "signoff_devices",
+    crate_root = "devices.rs",
+    visibility = ["//ledare/signoff:__subpackages__"],
+    deps = [
+        "//ledare/circuit:circuit_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:python_format_rust",
+        "//ledare/signoff:items_rust",
+        "//ledare/signoff:numpy_rust",
+        "//ledare/signoff:readings_rust",
+    ],
+)
+
+rust_test(
+    name = "devices_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":devices_rust",
+)
+
 # The voltage check's measuring in Rust, the crate `signoff_voltages`
-# (voltages.rs, series.rs), which its extension binds for voltages.py.
+# (voltages.rs), which its extension binds for voltages.py, of the devices'
+# crate (`devices_rust`), which it gives again as its own.
 rust_library(
     name = "voltages_rust",
     srcs = [
-        "series.rs",
         "voltages.rs",
         "voltages_tests.rs",
     ],
@@ -49,6 +85,7 @@ rust_library(
     crate_root = "voltages.rs",
     visibility = ["//ledare/signoff:__subpackages__"],
     deps = [
+        ":devices_rust",
         ":voltages_report_rust_proto",
         "//ledare/circuit:circuit_rust",
         "//ledare/circuit:circuit_rust_proto",

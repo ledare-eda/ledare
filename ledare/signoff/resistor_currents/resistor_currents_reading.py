@@ -11,7 +11,7 @@ resistor that the check holds to a figure (`known_problems`), each item as
 report for people (`summary`). It judges the guideline beside it, the
 current that the PDK prefers (`PREFERRED`), alike, by its own key, whose
 report its own action writes. Apart from the actions' programs,
-resistor_currents_main.py and preferred_resistor_currents_main.py, so that
+resistor_currents_report.rs of each hazard, so that
 an edit of how the test judges reruns no action (decisions/verification.md,
 "No action's program contains a test's judging code")."""
 

@@ -1,0 +1,58 @@
+"""The resistor current check's program as a sweep and a test measure a
+block with it: `measure`, the check's report of what it measures from,
+which its Rust program (resistor_currents_report.rs), the program of a
+block's `:<block>_<pdk>_resistor_currents_report` action, writes, run as a
+process on the files that its action reads (signoff/pool_program.py),
+given the PDK's sign-off file, whose answer to the hazard it holds the
+resistors by. The guideline's program, preferred_resistor_currents_program.py,
+is this one of its own hazard (`measuring`). Its test,
+`:<block>_<pdk>_resistor_currents`, is ledare/signoff/reading.py's
+`resistor_currents`, with resistor_currents_reading.py's verdict, which the
+program doesn't contain."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+
+from ledare.pdk import signoff as signoff_lib
+from ledare.signoff import pool, pool_measuring, pool_program
+from ledare.signoff.resistor_currents import resistor_currents_report_pb2
+from ledare.signoff.resistor_currents.resistor_currents import ResistorCurrentsError
+
+# The hazard, its field of `Signoff`, which names the check in
+# `known_violations` and `unchecked` too.
+HAZARD = "resistor_currents"
+
+# What reading the pool in process raises that the check's Python
+# reported, its report's error (resistor_currents.py's `measure_target`).
+REPORTED = (*pool_measuring.ERRORS, ResistorCurrentsError)
+
+# The program, in the runfiles, as its action builds it.
+PROGRAM = "_main/ledare/signoff/resistor_currents/resistor_currents_report_program"
+
+
+def measuring(
+    program: str,
+) -> Callable[[pool.Given], resistor_currents_report_pb2.ResistorCurrentsReport]:
+    """The check's function of what it measures from, of `program`, the
+    program of a hazard of a `ResistorCurrents` answer, in the runfiles:
+    the report of the block's resistors' currents against the PDK's answer
+    to it, as the program writes it."""
+
+    def measure(
+        given: pool.Given,
+    ) -> resistor_currents_report_pb2.ResistorCurrentsReport:
+        return resistor_currents_report_pb2.ResistorCurrentsReport.FromString(
+            pool_program.run(
+                program,
+                given,
+                None,
+                REPORTED,
+                signoff=signoff_lib.file_of(given.pdk).SerializeToString(),
+            )
+        )
+
+    return measure
+
+
+measure = measuring(PROGRAM)

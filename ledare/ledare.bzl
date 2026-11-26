@@ -2875,7 +2875,7 @@ def ledare_block(
       opt-out it follows, that it is unchecked (see
       ledare/signoff/resistor_currents/resistor_currents.py). It reads the
       ResistorCurrentsReport of `name_<pdk>_resistor_currents_report`, which
-      its own program writes (`name_<pdk>_resistor_currents_tool`), as the
+      its own program writes (ledare/signoff/resistor_currents/resistor_currents_report.rs), as the
       voltage test reads its own.
     * `name_<pdk>_preferred_resistor_currents`: the same test of the
       current per um that the PDK prefers, a guideline
@@ -2885,7 +2885,7 @@ def ledare_block(
       names `electromigration`, whose opt-out it follows, that it is
       unchecked. It reads the ResistorCurrentsReport of
       `name_<pdk>_preferred_resistor_currents_report`, which its own
-      program writes (`name_<pdk>_preferred_resistor_currents_tool`).
+      program writes (resistor_currents_report.rs, of its hazard).
     * `name_<pdk>_high_voltage_wells`: a test that every well on a net above
       the PDK's voltage is covered by its marker (`Signoff.high_voltage_wells`,
       from the PDK's sign-off file), each net's voltage at the DC states and
@@ -4945,7 +4945,8 @@ _POOL_CHECKS = {
     # `resistor_currents`' figure, which the same code holds.
     "preferred_resistor_currents": struct(
         answers = "",
-        program = "//ledare/signoff/resistor_currents:preferred_resistor_currents_main",
+        program = "//ledare/signoff/resistor_currents:preferred_resistor_currents_program",
+        binary = "//ledare/signoff/resistor_currents:preferred_resistor_currents_report",
         planner = "",
         plans = False,
         signoff = True,
@@ -4958,7 +4959,8 @@ _POOL_CHECKS = {
     ),
     "resistor_currents": struct(
         answers = "",
-        program = "//ledare/signoff/resistor_currents:resistor_currents_main",
+        program = "//ledare/signoff/resistor_currents:resistor_currents_program",
+        binary = "//ledare/signoff/resistor_currents:resistor_currents_report",
         planner = "",
         plans = False,
         signoff = True,
