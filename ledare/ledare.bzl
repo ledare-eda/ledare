@@ -6632,7 +6632,7 @@ def _block_checks(
     drawing = [
         "//ledare/layout/routing",
         "//ledare/layout/routing/lowering",
-        "//ledare/layout/routing/lowering:lower",
+        "//ledare/layout/routing/lowering/program:lower",
         # Nor what draws a stick diagram or a procedural layout, the
         # framework's actions' own.
         "//ledare/layout/stick:diagram",

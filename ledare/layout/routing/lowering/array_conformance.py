@@ -21,7 +21,7 @@ def read_arrays(
     """Read both the decks' and the stricter rule's arrays through Rust."""
     files = runfiles.Create()
     binary = (
-        files.Rlocation("mic/ledare/layout/routing/lowering/array_conformance")
+        files.Rlocation("mic/ledare/layout/routing/lowering/program/array_conformance")
         if files is not None
         else None
     )

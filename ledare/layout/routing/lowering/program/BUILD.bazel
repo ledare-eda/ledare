@@ -1,0 +1,365 @@
+load("//ledare/layout/routing/lowering:directories.bzl", "lowering_directory")
+load("//ledare/layout/routing/lowering:rust.bzl", "rust_binary", "rust_library", "rust_test")
+load("//ledare/layout/routing/lowering/testing:request_testing.bzl", "REQUEST_TESTING_DATA", "REQUEST_TESTING_DEPS", "REQUEST_TESTING_ENV")
+load("//third_party/ortools:native.bzl", "NATIVE", "native_binary", "native_clippy", "native_test")
+
+# The lowering's program, last of its directories (directories.bzl;
+# proposals/layout_in_rust.md, step 9): the realization, the assembly and
+# the passes in their order, and the binaries, `lower`, which the drawing
+# runs on each request, and `array_conformance`, which checks the arrays'
+# rule against the decks.
+package(default_visibility = [":users"])
+
+# The lowering as a program (lower.rs; lowering.md, "Lowering a request"),
+# the lowering's interface for every caller, `Layout`'s own process among
+# them, which runs it on each request (routing/lowered.py): `bazel run` with
+# a LoweringRequest's file and the Result's to write. It reads a request,
+# refuses a malformed one in the messages' conversion's words, lowers it
+# (the crate `passes`) and writes its result, the failure that it meets on
+# the way among them, with its trace where it is asked for one. Built in
+# OR-Tools' configuration, as it links the solver.
+rust_binary(
+    name = "lower_binary",
+    srcs = [
+        "lower.rs",
+        "lower_tests.rs",
+    ],
+    crate_name = "lower",
+    crate_root = "lower.rs",
+    tags = ["manual"],
+    target_compatible_with = NATIVE,
+    deps = [
+        ":passes_rust",
+        "//ledare/layout:python_format_rust",
+        "//ledare/layout/routing/lowering:lowering_rust_proto",
+        "//ledare/layout/routing/lowering:trace_rust_proto",
+        "//ledare/layout/routing/lowering/solve:metric_rust",
+        "//ledare/layout/routing/lowering/solve:traces_rust",
+        "//ledare/layout/routing/lowering/values:messages_rust",
+        "//ledare/layout/routing/lowering/values:request_rust",
+        "@crates//:buffa",
+    ],
+)
+
+native_binary(
+    name = "lower",
+    binary = ":lower_binary",
+    visibility = ["//visibility:public"],
+)
+
+# The program's command line, exit statuses and writes (lowering.md,
+# "Lowering a request"), a failure and no room written as results among
+# them, built in OR-Tools' configuration alone, which `lower_rust_test`
+# runs there.
+rust_test(
+    name = "lower_rust_unit_test",
+    size = "small",
+    crate = ":lower_binary",
+    data = [
+        ":lower_binary",
+        "//ledare/layout/routing/lowering:drawing_binpb",
+        "//ledare/layout/routing/lowering:room_request_binpb",
+        "//ledare/pdk:sky130A_descriptor_binpb",
+    ],
+    tags = ["manual"],
+    target_compatible_with = NATIVE,
+    deps = [
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout/routing:graph_rust_proto",
+        "//ledare/layout/rows:placed_rust_proto",
+        "//ledare/pdk:pdk_rust_proto",
+        "@crates//:libc",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+native_test(
+    name = "lower_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    test = ":lower_rust_unit_test",
+)
+
+native_clippy(
+    name = "lower_rust_unit_test_clippy",
+    testonly = True,
+    crate = ":lower_rust_unit_test",
+)
+
+native_clippy(
+    name = "lower_rust_clippy",
+    crate = ":lower_binary",
+)
+
+# The realization from the solved geometry: the fills of the notches that
+# the drawing leaves (`filled`), and what the lowering draws, with its
+# checks (`drawn_graph`), the crate `realization`. What links it builds in
+# OR-Tools' configuration, as its proofs read the crate `constraints`'.
+rust_library(
+    name = "realization_rust",
+    srcs = [
+        "realization.rs",
+        "realization_tests.rs",
+        "//ledare/layout/routing/lowering/testing:request_testing.rs",
+    ],
+    crate_name = "realization",
+    crate_root = "realization.rs",
+    target_compatible_with = NATIVE,
+    deps = [
+        "//ledare/layout:geometry_rust",
+        "//ledare/layout:python_format_rust",
+        "//ledare/layout:spacing_rust",
+        "//ledare/layout:statements_rust",
+        "//ledare/layout:tech_rust",
+        "//ledare/layout/routing:graph_rust_proto",
+        "//ledare/layout/routing/lowering/passes:keep_off_rust",
+        "//ledare/layout/routing/lowering/passes:open_orders_rust",
+        "//ledare/layout/routing/lowering/passes:proofs_rust",
+        "//ledare/layout/routing/lowering/solve:metric_rust",
+        "//ledare/layout/routing/lowering/values:exact_rust",
+        "//ledare/layout/routing/lowering/values:placing_rust",
+        "//ledare/layout/routing/lowering/values:request_rust",
+        "//ledare/layout/routing/lowering/values:results_rust",
+        "//ledare/layout/routing/lowering/values:routing_ir_rust",
+        "//ledare/layout/routing/lowering/values:shapes_rust",
+    ],
+)
+
+# The fills of an access's joins and notches, of the native ends and of two
+# shapes of one conductor, two pads on a run where its wire leaves their gap
+# open among them, at the layer's least width and a grid step narrower, and the
+# refusals of a width past 64 bits and of an access's window that its bar no
+# longer covers. Built in OR-Tools' configuration alone, which
+# `realization_rust_test` runs there.
+rust_test(
+    name = "realization_rust_unit_test",
+    size = "small",
+    crate = ":realization_rust",
+    data = REQUEST_TESTING_DATA,
+    env = REQUEST_TESTING_ENV,
+    tags = ["manual"],
+    target_compatible_with = NATIVE,
+    deps = REQUEST_TESTING_DEPS + ["//ledare/layout/routing/lowering/solve:constraints_rust"],
+)
+
+native_test(
+    name = "realization_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    test = ":realization_rust_unit_test",
+)
+
+native_clippy(
+    name = "realization_rust_unit_test_clippy",
+    testonly = True,
+    crate = ":realization_rust_unit_test",
+)
+
+# One pass of a lowering, its assembly, discovery, solve and realization
+# (`lower`), the crate `assembly`.
+rust_library(
+    name = "assembly_rust",
+    srcs = [
+        "assembly.rs",
+        "assembly_tests.rs",
+        "//ledare/layout/routing/lowering/testing:request_testing.rs",
+    ],
+    crate_name = "assembly",
+    crate_root = "assembly.rs",
+    target_compatible_with = NATIVE,
+    deps = [
+        ":realization_rust",
+        "//ledare/layout:geometry_rust",
+        "//ledare/layout:statements_rust",
+        "//ledare/layout:tech_rust",
+        "//ledare/layout/routing:graph_rust_proto",
+        "//ledare/layout/routing/lowering:trace_rust_proto",
+        "//ledare/layout/routing/lowering/passes:array_rule_rust",
+        "//ledare/layout/routing/lowering/passes:graph_footprints_rust",
+        "//ledare/layout/routing/lowering/passes:graph_order_rust",
+        "//ledare/layout/routing/lowering/passes:graph_rows_rust",
+        "//ledare/layout/routing/lowering/passes:keep_off_rust",
+        "//ledare/layout/routing/lowering/passes:least_gaps_rust",
+        "//ledare/layout/routing/lowering/passes:open_orders_rust",
+        "//ledare/layout/routing/lowering/passes:proofs_rust",
+        "//ledare/layout/routing/lowering/passes:reading_rust",
+        "//ledare/layout/routing/lowering/passes:row_places_rust",
+        "//ledare/layout/routing/lowering/passes:sides_rust",
+        "//ledare/layout/routing/lowering/passes:via_rows_rust",
+        "//ledare/layout/routing/lowering/rules:cuts_rust",
+        "//ledare/layout/routing/lowering/solve:constraints_rust",
+        "//ledare/layout/routing/lowering/solve:metric_rust",
+        "//ledare/layout/routing/lowering/solve:traces_rust",
+        "//ledare/layout/routing/lowering/values:conflicts_rust",
+        "//ledare/layout/routing/lowering/values:exact_rust",
+        "//ledare/layout/routing/lowering/values:failures_rust",
+        "//ledare/layout/routing/lowering/values:lowered_rows_rust",
+        "//ledare/layout/routing/lowering/values:placing_rust",
+        "//ledare/layout/routing/lowering/values:request_rust",
+        "//ledare/layout/routing/lowering/values:results_rust",
+        "//ledare/layout/routing/lowering/values:shapes_rust",
+        "//ledare/layout/routing/lowering/values:work_rust",
+    ],
+)
+
+# One lowering's passes on small requests, whose optima the tests derive.
+# Built in OR-Tools' configuration alone, which `assembly_rust_test` runs
+# there.
+rust_test(
+    name = "assembly_rust_unit_test",
+    size = "small",
+    crate = ":assembly_rust",
+    data = REQUEST_TESTING_DATA,
+    env = REQUEST_TESTING_ENV,
+    tags = ["manual"],
+    target_compatible_with = NATIVE,
+    deps = REQUEST_TESTING_DEPS + [
+        ":passes_rust",
+        "//ledare:parameters_rust_proto",
+        "//ledare/layout/routing/lowering/rules:via_choices_rust",
+        "//ledare/layout/routing/lowering/solve:cpsat_rust",
+        "//ledare/layout/routing/lowering/values:work_rust",
+    ],
+)
+
+native_test(
+    name = "assembly_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    test = ":assembly_rust_unit_test",
+)
+
+native_clippy(
+    name = "assembly_rust_unit_test_clippy",
+    testonly = True,
+    crate = ":assembly_rust_unit_test",
+)
+
+# The lowering's entries (lowering.md, "Lowering a request"): a first
+# request, a drawing request and the rooms, each with its preamble and its
+# passes' reading, assembly, discovery, solve and drawing, whose events and
+# whose metrics' they trace, the crate `passes`.
+rust_library(
+    name = "passes_rust",
+    srcs = [
+        "passes.rs",
+        "passes_tests.rs",
+        "//ledare/layout/routing/lowering/testing:request_testing.rs",
+    ],
+    crate_name = "passes",
+    crate_root = "passes.rs",
+    target_compatible_with = NATIVE,
+    # cuts' own unit tests lower whole requests (rules/cuts_tests.rs), the
+    # one test of a directory before the program that links it.
+    visibility = [
+        ":users",
+        "//ledare/layout/routing/lowering/rules:__pkg__",
+    ],
+    deps = [
+        ":assembly_rust",
+        "//ledare/layout:geometry_rust",
+        "//ledare/layout:python_format_rust",
+        "//ledare/layout:tech_rust",
+        "//ledare/layout/routing:graph_rust_proto",
+        "//ledare/layout/routing/lowering/passes:graph_order_rust",
+        "//ledare/layout/routing/lowering/passes:least_gaps_rust",
+        "//ledare/layout/routing/lowering/passes:open_orders_rust",
+        "//ledare/layout/routing/lowering/passes:proofs_rust",
+        "//ledare/layout/routing/lowering/passes:row_places_rust",
+        "//ledare/layout/routing/lowering/rules:via_choices_rust",
+        "//ledare/layout/routing/lowering/solve:metric_rust",
+        "//ledare/layout/routing/lowering/solve:traces_rust",
+        "//ledare/layout/routing/lowering/values:exact_rust",
+        "//ledare/layout/routing/lowering/values:failures_rust",
+        "//ledare/layout/routing/lowering/values:lowered_rows_rust",
+        "//ledare/layout/routing/lowering/values:request_rust",
+        "//ledare/layout/routing/lowering/values:results_rust",
+        "//ledare/layout/routing/lowering/values:shapes_rust",
+        "//ledare/layout/routing/lowering/values:work_rust",
+    ],
+)
+
+# The passes' entries on small requests, their results, refusals and rooms,
+# and the pairs ruled out that their discovery and their Unproven report,
+# built in OR-Tools' configuration alone, as the crate reads the reading's,
+# which links the solver, which `passes_rust_test` runs there.
+rust_test(
+    name = "passes_rust_unit_test",
+    size = "small",
+    crate = ":passes_rust",
+    data = REQUEST_TESTING_DATA,
+    env = REQUEST_TESTING_ENV,
+    tags = ["manual"],
+    target_compatible_with = NATIVE,
+    deps = REQUEST_TESTING_DEPS + [
+        "//ledare/layout:statements_rust",
+        "//ledare/layout/routing/lowering:trace_rust_proto",
+        "//ledare/layout/routing/lowering/solve:constraints_rust",
+        "//ledare/layout/routing/lowering/solve:cpsat_rust",
+        "//ledare/layout/routing/lowering/values:conflicts_rust",
+        "@crates//:num-bigint",
+    ],
+)
+
+native_test(
+    name = "passes_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    test = ":passes_rust_unit_test",
+)
+
+native_clippy(
+    name = "passes_rust_unit_test_clippy",
+    testonly = True,
+    crate = ":passes_rust_unit_test",
+)
+
+rust_binary(
+    name = "array_conformance_binary",
+    testonly = True,
+    srcs = ["array_conformance.rs"],
+    crate_name = "array_conformance",
+    tags = ["manual"],
+    target_compatible_with = NATIVE,
+    deps = [
+        "//ledare/layout:tech_rust",
+        "//ledare/layout/routing/lowering:array_conformance_rust_proto",
+        "//ledare/layout/routing/lowering/passes:array_rule_rust",
+        "//ledare/layout/routing/lowering/solve:metric_rust",
+        "//ledare/layout/routing/lowering/values:messages_rust",
+        "//ledare/layout/routing/lowering/values:shapes_rust",
+        "@crates//:buffa",
+    ],
+)
+
+native_binary(
+    name = "array_conformance",
+    testonly = True,
+    binary = ":array_conformance_binary",
+)
+
+native_clippy(
+    name = "array_conformance_clippy",
+    testonly = True,
+    crate = ":array_conformance_binary",
+)
+
+# The lowering's fixtures that the requests' tests read (request_testing.bzl).
+# The packages beyond the lowering that run `lower` name it alone, which is
+# public; the program's crates and raw binaries are the lowering's.
+lowering_directory(allow = [
+    "//ledare/layout/routing/lowering:cells_binpb",
+    "//ledare/layout/routing/lowering:drawing_binpb",
+    "//ledare/layout/routing/lowering:mim_cells_binpb",
+    "//ledare/layout/routing/lowering:room_request_binpb",
+    "//ledare/layout/routing/lowering:rows_binpb",
+])

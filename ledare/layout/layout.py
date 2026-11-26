@@ -2064,7 +2064,7 @@ class Layout:
         # (!1239's review): the wires that it ended at the cell's edge and
         # those that may meet a neighbour's; the spacings, widths and
         # statements of the same metal that it kept; why it kept vias at one
-        # cut, by group of mirror images (routing/lowering/passes.rs's
+        # cut, by group of mirror images (routing/lowering/program/passes.rs's
         # `choices_of`), for tests and probes; its choices; its count among
         # the lowerings that drew, the vias that statements of single cuts
         # name and the orders stated that its graph held, and the cuts that
@@ -2192,7 +2192,7 @@ class Layout:
     @property
     def _cuts_kept(self) -> dict[str, str]:
         """Why the routing lowerings that drew kept vias at one cut, by group
-        of mirror images (routing/lowering/passes.rs's `choices_of`). Nothing
+        of mirror images (routing/lowering/program/passes.rs's `choices_of`). Nothing
         in Ledare reads it: it is for tests and probes that look for which
         vias to state, as the check names only the cuts."""
         return self._draw.cuts_kept()

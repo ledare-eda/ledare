@@ -3,7 +3,7 @@
 
 use std::collections::BTreeSet;
 
-#[path = "testing/request_testing.rs"]
+#[path = "../testing/request_testing.rs"]
 mod request_testing;
 
 use graph_rust_proto::ledare::routing::__buffa::oneof::node::Kind;

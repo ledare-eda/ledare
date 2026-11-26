@@ -9,7 +9,7 @@ use placed_rust_proto::ledare::rows as placed;
 use trace_rust_proto::ledare::routing as trace;
 use work::{Limit, Limited, Spent};
 
-#[path = "testing/request_testing.rs"]
+#[path = "../testing/request_testing.rs"]
 mod request_testing;
 
 use request_testing::graph::segment::Direction::{RIGHT, UP};

@@ -147,7 +147,7 @@ py_library(
         "assistance.py",
         "lowered.py",
     ],
-    data = ["//ledare/layout/routing/lowering:lower"],
+    data = ["//ledare/layout/routing/lowering/program:lower"],
     deps = [
         ":ir",
         "//ledare/circuit",
