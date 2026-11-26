@@ -1118,7 +1118,17 @@ Each MR's hand-in bar, for its review's findings:
       figures within its MR's tolerance. Its report's program carries no Python
       SPICE parser, which 16c's still does, through check.py, mirror.py and
       ledare/layout's names.py and parasitics.py: a runfiles test of the actual
-      report binary forbids ledare/circuit/external_spice.py.
+      report binary forbids ledare/circuit/external_spice.py. In four MRs, each
+      in the crate `signoff_symmetry` (ledare/signoff/symmetry): the readings'
+      cards, the names and the capacitances; the networks and their solving; the
+      comparisons and the calibration; the program and its callers. 16h-1, done:
+      the cards as external_spice.py's `Card` and `number` read them, names.py's
+      matching of the extracted devices with the schematic's, its flat walk a
+      loop, and parasitics.py's capacitances, exact, with no caller yet. The
+      walk refuses a hierarchy 300 levels deep, as the drawing program does,
+      where Python's recursion refused one of 495: a band of 301 to 494 levels
+      that Python walked, which no circuit nests; and it walks a module that
+      gave no devices once.
     - **16i. The judges.** Each check's verdict library (the `*_reading.py`,
       electromigration's report.py, pool_reading.py, catalogue.py,
       guidelines.py, report_files.py) a crate, then reading.py and
@@ -1187,6 +1197,13 @@ is an MR of its own, at the point that it names.
   every shape was: 126 ms for 2,000 pins on one layer and net (!1286's
   re-check). A spatial index within each group, its candidates given to
   `rects_cover` in the cell's order, with step 3's `finish/` or alone.
+- **The symmetry names' bound nets, qualified at every level**
+  (`signoff_symmetry`'s `names.rs`): a connection to a parent's own net holds
+  the whole qualified name in each child's frame, so that a deep hierarchy of
+  long instance names holds bytes quadratic in its depth, within the walk's
+  limit of 300 levels: 354 MiB at 299 levels of 8 KiB names, no device emitted
+  (!1294's re-check). A binding as a prefix's offset and a borrowed net name,
+  made a string only where a device is emitted; with 16h's next MR or alone.
 - **The rows' result message serialized at each placing again**
   (`Layout._place_again`, about 2.8 ms a draw on buck_stage, !1266): gone with
   step 8, as the program makes the message itself.

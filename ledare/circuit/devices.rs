@@ -104,6 +104,10 @@ pub struct Facts {
     pub ends: Option<(&'static str, &'static str)>,
     /// Whether it is an ideal element, allowed only in testbenches.
     pub ideal: bool,
+    /// The letters that its cards' names begin with in an extracted
+    /// netlist, a subcircuit's "X", a MOSFET's "M" and a diode's "D"; none of
+    /// an ideal element's.
+    pub extracted_prefixes: &'static str,
 }
 
 /// What `kind` is, as `KINDS` says.
@@ -113,36 +117,43 @@ pub fn facts(kind: Kind) -> Facts {
             terminals: &["d", "g", "s", "b"],
             ends: Some(("d", "s")),
             ideal: false,
+            extracted_prefixes: "XM",
         },
         Kind::PdkResistor => Facts {
             terminals: &["a", "b", "body"],
             ends: Some(("a", "b")),
             ideal: false,
+            extracted_prefixes: "X",
         },
         Kind::PdkCapacitor => Facts {
             terminals: &["a", "b"],
             ends: Some(("a", "b")),
             ideal: false,
+            extracted_prefixes: "X",
         },
         Kind::PdkDiode => Facts {
             terminals: &["a", "c"],
             ends: None,
             ideal: false,
+            extracted_prefixes: "XD",
         },
         Kind::IdealResistor | Kind::IdealCapacitor | Kind::IdealInductor => Facts {
             terminals: &["a", "b"],
             ends: Some(("a", "b")),
             ideal: true,
+            extracted_prefixes: "",
         },
         Kind::VoltageSource | Kind::CurrentSource => Facts {
             terminals: &["p", "n"],
             ends: None,
             ideal: true,
+            extracted_prefixes: "",
         },
         Kind::Vcvs | Kind::Vccs => Facts {
             terminals: &["p", "n", "cp", "cn"],
             ends: None,
             ideal: true,
+            extracted_prefixes: "",
         },
     }
 }

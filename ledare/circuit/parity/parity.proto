@@ -52,6 +52,8 @@ message KindFacts {
   repeated string terminals = 2;
   repeated string ends = 3;
   bool ideal = 4;
+  // The first characters of the extracted netlist's cards of the kind.
+  string extracted_prefixes = 5;
 }
 
 message Made {

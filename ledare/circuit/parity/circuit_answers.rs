@@ -142,6 +142,7 @@ fn kinds() -> Vec<KindFacts> {
                     .map(|(a, b)| vec![a.to_string(), b.to_string()])
                     .unwrap_or_default(),
                 ideal: facts.ideal,
+                extracted_prefixes: facts.extracted_prefixes.to_string(),
                 ..Default::default()
             }
         })
