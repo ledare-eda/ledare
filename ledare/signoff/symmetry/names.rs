@@ -139,12 +139,32 @@ fn recursion() -> Raised {
     Raised::new("RecursionError", "maximum recursion depth exceeded")
 }
 
+/// A net's name in the flat netlist, as the walk holds it: the path's
+/// prefix up to `prefix`, an ancestor's, followed by `net`, its name in that
+/// ancestor's module. It is made a string only where a device names it
+/// (`Binding::flat`), so that a port bound to a parent's own net, at every
+/// level below, holds no copy of the path, which a deep hierarchy of long
+/// instance names would make quadratic in its depth.
+#[derive(Clone, Copy, Debug)]
+struct Binding<'a> {
+    prefix: usize,
+    net: &'a str,
+}
+
+impl Binding<'_> {
+    /// The net's flat name, of `path`, the walk's prefix, which holds its
+    /// ancestor's while the module that binds it is walked.
+    fn flat(self, path: &str) -> String {
+        format!("{}{}", &path[..self.prefix], self.net)
+    }
+}
+
 /// A module of the walk: its message, the length of the prefix of its flat
 /// names, and its ports' nets outside it.
 struct Frame<'a> {
     module: &'a Module,
     prefix: usize,
-    outer: HashMap<String, String>,
+    outer: HashMap<&'a str, Binding<'a>>,
     // The next of its instances to walk.
     next: usize,
     // How many devices the walk had found when it entered the module, and
@@ -177,7 +197,15 @@ pub fn schematic_devices(package: &Package) -> Result<Vec<Device>, Raised> {
     let outer = top
         .ports
         .iter()
-        .map(|p| (p.name.clone(), p.name.clone()))
+        .map(|p| {
+            (
+                p.name.as_str(),
+                Binding {
+                    prefix: 0,
+                    net: &p.name,
+                },
+            )
+        })
         .collect();
     let mut found = Vec::new();
     // The path's prefix, its modules, and of each module whose walk gave no
@@ -209,13 +237,12 @@ pub fn schematic_devices(package: &Package) -> Result<Vec<Device>, Raised> {
                 let cell = cell(device)?;
                 let terminals = devices::terminals(device)
                     .map_err(|unsupported| Raised::new("ValueError", unsupported.0))?;
-                let here = &prefix[..frame.prefix];
                 found.push(Device {
-                    name: format!("{here}{}", device.name),
+                    name: format!("{}{}", &prefix[..frame.prefix], device.name),
                     cell,
                     nets: terminals
                         .iter()
-                        .map(|(_, net)| flat(&frame, here, net))
+                        .map(|(_, net)| bound(&frame, net).flat(&prefix))
                         .collect(),
                     nodes: Vec::new(),
                 });
@@ -256,7 +283,7 @@ pub fn schematic_devices(package: &Package) -> Result<Vec<Device>, Raised> {
         let outer = instance
             .connections
             .iter()
-            .map(|c| (c.port.clone(), flat(frame, &prefix[..frame.prefix], &c.net)))
+            .map(|c| (c.port.as_str(), bound(frame, &c.net)))
             .collect();
         prefix.push_str(&inside(&instance.name, ""));
         entering = Some(Frame {
@@ -270,14 +297,13 @@ pub fn schematic_devices(package: &Package) -> Result<Vec<Device>, Raised> {
     }
 }
 
-/// A net of `frame`'s module in the flat netlist, whose prefix is `here`:
-/// its port's net outside, or its own name flat.
-fn flat(frame: &Frame<'_>, here: &str, net: &str) -> String {
-    frame
-        .outer
-        .get(net)
-        .cloned()
-        .unwrap_or_else(|| format!("{here}{net}"))
+/// A net of `frame`'s module in the flat netlist: its port's net outside,
+/// or its own name after the module's prefix.
+fn bound<'a>(frame: &Frame<'a>, net: &'a str) -> Binding<'a> {
+    frame.outer.get(net).copied().unwrap_or(Binding {
+        prefix: frame.prefix,
+        net,
+    })
 }
 
 /// The nets of the flat netlist of `package`'s top module (names.py's

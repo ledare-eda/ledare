@@ -1280,13 +1280,6 @@ is an MR of its own, at the point that it names.
   finishing.rs, 6d-1, as Sol's review of !1310 found). A spatial index within
   each group, its candidates given to `rects_cover` in the cell's order, with
   step 3's `finish/` or alone, in both.
-- **The symmetry names' bound nets, qualified at every level**
-  (`signoff_symmetry`'s `names.rs`): a connection to a parent's own net holds
-  the whole qualified name in each child's frame, so that a deep hierarchy of
-  long instance names holds bytes quadratic in its depth, within the walk's
-  limit of 300 levels: 354 MiB at 299 levels of 8 KiB names, no device emitted
-  (!1294's re-check). A binding as a prefix's offset and a borrowed net name,
-  made a string only where a device is emitted; alone.
 - **The layout's taps.py after the taps' checks' Python** (15j's first MR):
   `measure`, `limit` and `Measured` have no caller but tests (taps_test.py,
   tap_checks_test.py), and its docstrings name the deleted
