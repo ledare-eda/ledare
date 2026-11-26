@@ -388,6 +388,120 @@ test("pointing at or pinning an intent marks its parts and nets and shows why", 
   window.close();
 });
 
+test("a pinned intent's row is scrolled into view in its list, the list alone", async () => {
+  const { window, root } = await mounted();
+  const panel = sr(root).querySelector(".sidebar > .panel");
+  const rows = [...panel.querySelectorAll(".row-btn[data-intent]")];
+  assert.ok(rows.length >= 2);
+  // jsdom lays nothing out: the list 100 high at the page's top, each row 20
+  // high, the first in view and the last 300 down, below the list's foot.
+  const box = (top, height, left = 0, width = 200) => ({
+    top,
+    bottom: top + height,
+    left,
+    right: left + width,
+    width,
+    height,
+  });
+  panel.getBoundingClientRect = () => box(0, 100);
+  const first = rows[0];
+  const last = rows[rows.length - 1];
+  first.getBoundingClientRect = () => box(10, 20);
+  last.getBoundingClientRect = () => box(300, 20);
+  let scrolledPage = false;
+  last.scrollIntoView = () => {
+    scrolledPage = true;
+  };
+  // Pointing at a row doesn't scroll the list.
+  last.dispatchEvent(new window.MouseEvent("mouseenter"));
+  await tick(window);
+  assert.equal(panel.scrollTop, 0);
+  last.dispatchEvent(new window.MouseEvent("mouseleave"));
+  // Pinning a row that is in view leaves the list where it is.
+  click(window, first);
+  await tick(window);
+  assert.equal(panel.scrollTop, 0);
+  // Pinning one below the list's foot scrolls the list down by as much as
+  // shows the row whole, with a little room: 300 + 20 + 6 - 100.
+  click(window, last);
+  await tick(window);
+  assert.equal(panel.scrollTop, 226);
+  assert.equal(panel.scrollLeft, 0);
+  assert.equal(scrolledPage, false);
+  // Once: the reader scrolls on freely while it stays pinned.
+  panel.scrollTop = 0;
+  first.dispatchEvent(new window.MouseEvent("mouseenter"));
+  await tick(window);
+  assert.equal(panel.scrollTop, 0);
+  // Across, in the narrow layout's strip: a row right of the list's end.
+  click(window, last);
+  await tick(window);
+  last.getBoundingClientRect = () => box(10, 20, 500, 60);
+  click(window, last);
+  await tick(window);
+  assert.equal(panel.scrollLeft, 366);
+  // In a host that draws the view at half its size, the rectangles are half
+  // the list's own pixels, in which its offsets count: a row 220 of the
+  // page's pixels below the list's foot is 440 of the list's.
+  click(window, last);
+  await tick(window);
+  panel.scrollTop = 0;
+  panel.scrollLeft = 0;
+  Object.defineProperty(panel, "offsetWidth", { value: 400 });
+  Object.defineProperty(panel, "offsetHeight", { value: 200 });
+  last.getBoundingClientRect = () => box(300, 20);
+  click(window, last);
+  await tick(window);
+  assert.equal(panel.scrollTop, 446);
+  assert.equal(panel.scrollLeft, 0);
+  // A list that isn't laid out, in a host not shown, has no size: nothing
+  // is scrolled. Its row is revealed when the list gets its size, which a
+  // `ResizeObserver` tells, and not at a later paint: pointing at another
+  // row must not move the list under the pointer.
+  let resized = null;
+  let observed = null;
+  window.ResizeObserver = class {
+    constructor(callback) {
+      resized = callback;
+    }
+    observe(el) {
+      observed = el;
+    }
+    disconnect() {}
+  };
+  click(window, last);
+  await tick(window);
+  panel.scrollTop = 0;
+  panel.getBoundingClientRect = () => box(0, 0, 0, 0);
+  click(window, last);
+  await tick(window);
+  assert.equal(panel.scrollTop, 0);
+  assert.equal(observed, panel);
+  panel.getBoundingClientRect = () => box(0, 100);
+  first.dispatchEvent(new window.MouseEvent("mouseenter"));
+  await tick(window);
+  assert.equal(panel.scrollTop, 0);
+  first.dispatchEvent(new window.MouseEvent("mouseleave"));
+  await tick(window);
+  resized();
+  assert.equal(panel.scrollTop, 446);
+  // Once: a later change of the list's size leaves it to the reader.
+  panel.scrollTop = 0;
+  resized();
+  assert.equal(panel.scrollTop, 0);
+  // A scroll that leaves the row further out of the list, as under a host
+  // that turns the view, is undone.
+  click(window, last);
+  await tick(window);
+  panel.scrollTop = 50;
+  let calls = 0;
+  last.getBoundingClientRect = () => box(calls++ === 0 ? 300 : 900, 20);
+  click(window, last);
+  await tick(window);
+  assert.equal(panel.scrollTop, 50);
+  window.close();
+});
+
 test("inside an intent's boxes the wires take its colour, clipped there, and a net pointed at keeps its own", async () => {
   const { window, root, svg } = await mounted();
   const row = sr(root).querySelector('.sidebar .row-btn[data-intent="0"]');
