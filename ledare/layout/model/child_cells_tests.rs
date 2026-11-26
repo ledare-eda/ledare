@@ -313,8 +313,13 @@ fn many_children_are_kept_and_found_by_their_key() {
     children.of_module("X", "inv", "sky130A").expect("found");
     let compared = COMPARED.with(|compared| compared.get());
     assert_eq!(children.len(), 2 * N);
-    // Each of the library given 5,000 times finds its first, once.
-    assert!((N - 1..2 * N).contains(&compared), "{compared}");
+    // Each of the library given 5,000 times finds its first, once, and
+    // compares with each other key of the hash's tag in its group too: the
+    // hasher's keys are random, each process's own, so that some runs find
+    // one or two such keys there, and each of the 4,999 compares once more
+    // for each (about 5,900 comparisons, else 10,900 or 15,900, in 350
+    // runs). Far below the Python's 12,497,500 at any of them.
+    assert!((N - 1..10 * N).contains(&compared), "{compared}");
 }
 
 #[test]

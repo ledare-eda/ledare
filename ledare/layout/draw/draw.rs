@@ -10,8 +10,8 @@
 //! (`cell_tree`) kept as `ChildCells` kept them (`child_cells`); and it
 //! places the rows on step 5's state, as the Python's step placed them in
 //! its `Layout`, and checks them against the rows that the build placed
-//! (`draw_rows`). It draws nothing else yet, and places no rows of cells,
-//! which it refuses as what it doesn't draw yet, exit status 3.
+//! (`draw_rows`), the cells that its rows of cells place among them. It
+//! draws nothing else yet.
 //!
 //! Two flags of its own write what it holds, which draw_test.py and
 //! draw_comparison.py hold to the Python's on the same command line:
@@ -34,7 +34,8 @@
 use buffa::{Message, MessageField};
 use draw_arguments::Arguments;
 use draw_inputs::{Failure, Inputs, Source, diagram_of};
-use draw_placed_rust_proto::ledare::draw::{Count, Placed, Sources};
+use draw_placed_rust_proto::ledare::draw::{Count, Placed, RowCell, Sources};
+use draw_rows::row_cells::RowCell as RowCell_;
 use draw_rows::{Drawing, Object};
 use draw_state::Held;
 use python_text::printed_os;
@@ -57,7 +58,7 @@ fn main() -> ExitCode {
             return ExitCode::from(refused.status());
         }
     };
-    let inputs = match draw_inputs::read(&arguments) {
+    let mut inputs = match draw_inputs::read(&arguments) {
         Ok(inputs) => inputs,
         Err(failure) => return failed(&arguments, failure),
     };
@@ -66,7 +67,7 @@ fn main() -> ExitCode {
     }
     let block = arguments.printed("--block");
     let rows = arguments.get("--rows").unwrap_or_default();
-    let drawing = match draw_rows::placed(&block, rows, &inputs) {
+    let drawing = match draw_rows::placed(&block, rows, &mut inputs) {
         Ok(drawing) => drawing,
         Err(failure) => return failed(&arguments, failure),
     };
@@ -107,10 +108,6 @@ fn failed(arguments: &Arguments, failure: Failure) -> ExitCode {
         Failure::Unread(words) => {
             eprintln!("draw: {words}");
             ExitCode::from(1)
-        }
-        Failure::NotYet(words) => {
-            eprintln!("draw: not yet: {words}");
-            ExitCode::from(3)
         }
     }
 }
@@ -254,6 +251,43 @@ fn placed_of(drawing: Drawing) -> Result<Placed, buffa::DecodeError> {
             })
             .collect(),
         gap_sources: between.clone(),
+        instances: rows
+            .instances
+            .entries()
+            .iter()
+            .filter_map(|(_, object)| match object {
+                Object::Instance(at) => cell.placements.get(*at).cloned(),
+                _ => None,
+            })
+            .collect(),
+        row_cells: rows
+            .row_cells
+            .into_iter()
+            .filter_map(|object| match object {
+                Object::RowCell(placed) => {
+                    let RowCell_ {
+                        name,
+                        row,
+                        shapes,
+                        bbox,
+                    } = *placed;
+                    Some(RowCell {
+                        name,
+                        row,
+                        shapes,
+                        bbox: MessageField::some(cell_rust_proto::ledare::Rect {
+                            x0: bbox.x0,
+                            y0: bbox.y0,
+                            x1: bbox.x1,
+                            y1: bbox.y1,
+                            ..Default::default()
+                        }),
+                        ..Default::default()
+                    })
+                }
+                _ => None,
+            })
+            .collect(),
         cell: MessageField::some(cell),
         ..Default::default()
     })

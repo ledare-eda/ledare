@@ -9,7 +9,8 @@ use cell_rust_proto::ledare::Rect;
 use circuit_rust_proto::ledare::Mosfet;
 use placed_rust_proto::ledare::rows::Rows as PlacedRows;
 use placement_rust_proto::ledare::rows::{
-    DeclaredFrame, DeclaredRow, FillGroup, Meet, PinSet, PlaceRequest, StatedGap, Taps, stated_gap,
+    DeclaredFrame, DeclaredRow, FillGroup, Meet, PinSet, PlaceRequest, StatedGap, Taps,
+    declared_row, stated_gap,
 };
 use statements_rust_proto::ledare::{Statement, statement};
 
@@ -136,7 +137,8 @@ fn found(declarations: Declarations, placed: Placed, stated: Vec<Stated>) -> Pla
 
 #[test]
 fn the_rows_are_drawn_in_a_cell_of_nothing_drawn_before() {
-    let drawing = drawing(found(declared(), result(), Vec::new())).expect("the rows are drawn");
+    let drawing =
+        drawing(found(declared(), result(), Vec::new()), Vec::new()).expect("the rows are drawn");
     // Each shape as `cell.add` drew it: of its layer, its rect and its net,
     // GENERATED, of the cell's own scope and no relaxed strip.
     let drawn = |layer: &str, net: &str, rect: Inline| Shape {
@@ -206,11 +208,10 @@ fn the_rows_are_drawn_in_a_cell_of_nothing_drawn_before() {
 
 #[test]
 fn a_result_of_no_rows_draws_nothing_but_its_description() {
-    let drawing = drawing(found(
-        Declarations::default(),
-        Placed::default(),
+    let drawing = drawing(
+        found(Declarations::default(), Placed::default(), Vec::new()),
         Vec::new(),
-    ))
+    )
     .expect("nothing is drawn");
     assert!(drawing.cell.shapes.is_empty());
     assert_eq!(drawing.rows.native_at, [0, 0, 0]);
@@ -236,11 +237,10 @@ fn least_widths(nets: &[&str]) -> Stated {
 #[test]
 fn the_statements_are_held_in_their_order_each_with_its_key() {
     let stated = vec![least_widths(&["a"]), least_widths(&["b", "c"])];
-    let drawing = drawing(found(
-        Declarations::default(),
-        Placed::default(),
-        stated.clone(),
-    ))
+    let drawing = drawing(
+        found(Declarations::default(), Placed::default(), stated.clone()),
+        Vec::new(),
+    )
     .expect("the statements are held");
     let records = drawing.statements.records();
     assert_eq!(records.len(), 2);
@@ -332,15 +332,4 @@ fn the_rows_are_checked_against_the_builds_as_the_python_checked_them() {
         words.starts_with(&format!("{}: FileNotFoundError: ", nowhere.display())),
         "{words}"
     );
-}
-
-#[test]
-fn rows_of_cells_are_found_in_any_frame() {
-    assert!(!cells_declared(&declared()));
-    let mut cells = declared();
-    cells.frames[1].rows.push(DeclaredRow {
-        row: Some(declared_row::Row::Instances(Box::default())),
-        ..Default::default()
-    });
-    assert!(cells_declared(&cells));
 }

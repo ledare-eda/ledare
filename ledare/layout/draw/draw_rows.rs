@@ -15,31 +15,42 @@
 //! drawing program draws into the cells file's message, ..."), its shapes
 //! the rows' shapes, each `GENERATED`, as `_draw_native` added them.
 //!
-//! Rows of cells, which place the children's cells and the subcells as
-//! instances, are placed from step 6b-2 on: the program refuses them as
-//! what it doesn't draw yet (`Failure::NotYet`).
+//!
+//! A row of cells places the children's cells and the subcells as
+//! instances of the cell (row_cells.rs), each as the cell that its block's
+//! own layout drew, or its subcell's drawing, found as `_row_children`
+//! found it, and held as placed (`_RowCell`), as `_draw_native` held it.
 
 use buffa::Message;
-use cell_rust_proto::ledare::{Geometry, Shape, shape};
+use cell_rust_proto::ledare::{Geometry, Placement as PlacementMessage, Shape, shape};
 use draw_inputs::{Failure, Inputs, Source, read_bytes, unread};
 use draw_state::{Held, Key, Named, Native, Own, Record, Rows, StatementKey, Statements};
-use placement_rust_proto::ledare::rows::{Count, Declarations, Placed, declared_row};
+use placement_rust_proto::ledare::rows::{Count, Declarations, Placed};
 use python_text::{path as python_path, printed_os};
-use rows_placing::{Carried, Failed, Form, Placement, place, read};
+use rows_placing::{Failed, Form, Placement, place, read, unplaced};
 use statements::{Stated, Value};
 use std::ffi::OsStr;
+
+#[path = "row_cells.rs"]
+pub mod row_cells;
+
+use row_cells::{RowCell, Unplaced};
 
 /// An object of the program's, which step 5's state holds where Python's
 /// `Layout` held a Python object (`draw_state`'s `O`): a statement stated,
 /// as the statements' crate holds it; the rows as placed, by the
 /// declarations that they were placed of, which placing them again places
 /// at the gaps that a lowering found (`_Again.place`); or a message that
-/// the state holds as its bytes (`Held`), which the program reads decoded.
+/// the state holds as its bytes (`Held`), which the program reads decoded;
+/// an instance that a row of cells placed, by its place among the cell's
+/// placements, which placing the rows again moves; or a cell as placed.
 #[derive(Clone, Debug)]
 pub enum Object {
     Stated(Stated),
     Rows(Box<Declarations>),
     Message,
+    Instance(usize),
+    RowCell(Box<RowCell>),
 }
 
 /// The drawing as the program holds it: step 5's state, the statements
@@ -57,17 +68,41 @@ pub struct Drawing {
 
 /// The rows that `inputs` declare placed on a drawing of nothing drawn
 /// yet, as the drawing step placed them, refused in its words of the block
-/// `block`, as its command line gives it, then checked against the rows
-/// that the build placed, the file `rows` (`--rows`): the drawing as the
-/// Python's `Layout` held it then, its cell a subcell's own drawing's where
-/// it is one (`Cell.subcell`). Rows of cells, which are read before they
-/// are refused, so that what refused the statements or the declarations
-/// first still does, aren't drawn yet.
-pub fn placed(block: &str, rows: &OsStr, inputs: &Inputs) -> Result<Drawing, Failure> {
+/// `block`, as its command line gives it: read, their rows of cells' cells
+/// found as `_row_children` found them, placed, and those cells placed in
+/// the cell, then checked against the rows that the build placed, the file
+/// `rows` (`--rows`): the drawing as the Python's `Layout` held it then,
+/// its cell a subcell's own drawing's where it is one (`Cell.subcell`).
+pub fn placed(block: &str, rows: &OsStr, inputs: &mut Inputs) -> Result<Drawing, Failure> {
     let form = match inputs.source {
         Source::Diagram(_) => Form::Diagram,
         Source::Script(_) => Form::Script,
     };
+    let subcell = inputs
+        .part
+        .as_ref()
+        .map(|part| part.name.clone())
+        .filter(|name| !name.is_empty());
+    let refused = |words: &str| Failure::Refused(unplaced(form, block, subcell.as_deref(), words));
+    let failure = |failed: Failed| match failed {
+        Failed::Refused(words) => Failure::Refused(words),
+        Failed::Unreadable(words) => Failure::Unread(words),
+        Failed::Raised(class, words) => Failure::Unread(format!("{block}: {class}: {words}")),
+    };
+    let top = inputs.package.top.clone();
+    let Some(module) = inputs
+        .package
+        .modules
+        .iter()
+        .find(|m| m.name == top)
+        .cloned()
+    else {
+        return Err(Failure::Unread(format!(
+            "the circuit has no module {}, its top",
+            python_format::repr(&top)
+        )));
+    };
+    let pdk = inputs.tech.pdk().name.clone();
     let given = rows_placing::Inputs {
         block,
         parameters: &inputs.parameters,
@@ -78,34 +113,35 @@ pub fn placed(block: &str, rows: &OsStr, inputs: &Inputs) -> Result<Drawing, Fai
         part: inputs.part.as_ref(),
         form,
     };
-    let failure = |failed: Failed| match failed {
-        Failed::Refused(words) => Failure::Refused(words),
-        Failed::Unreadable(words) => Failure::Unread(words),
-        Failed::Raised(class, words) => Failure::Unread(format!("{block}: {class}: {words}")),
-    };
     let read = read(&given).map_err(failure)?;
-    if cells_declared(&read.declarations) {
-        return Err(Failure::NotYet(format!(
-            "{block}: its rows of cells, which the program places from \
-             proposals/layout_in_rust.md's step 6b-2 on"
-        )));
-    }
-    // No row of cells places a cell, so the request carries none, nor the
-    // modules below the schematic's, nor the subcells (`_row_children`).
-    let found = place(&given, read, Carried::default()).map_err(failure)?;
+    let carried = row_cells::carried(
+        &read.declarations,
+        &module,
+        &inputs.children,
+        &inputs.subcells,
+        &pdk,
+    )
+    .map_err(|failed| match failed {
+        Failed::Refused(words) => refused(&words),
+        other => failure(other),
+    })?;
+    let found = place(&given, read, carried).map_err(failure)?;
+    let cells = row_cells::placed_cells(
+        &found.placed,
+        &inputs.package,
+        &module,
+        &mut inputs.children,
+        &found.request.subcells,
+        &pdk,
+    )
+    .map_err(|unplaced| match unplaced {
+        Unplaced::Refused(words) => refused(&words),
+        Unplaced::Raised(class, words) => Failure::Unread(format!("{block}: {class}: {words}")),
+    })?;
     same_rows(form, block, rows, &found.placed)?;
-    let mut drawing = drawing(found)?;
+    let mut drawing = drawing(found, cells)?;
     drawing.cell.subcell = inputs.part.is_some();
     Ok(drawing)
-}
-
-/// Whether `declarations` declare a row of cells.
-fn cells_declared(declarations: &Declarations) -> bool {
-    declarations
-        .frames
-        .iter()
-        .flat_map(|frame| &frame.rows)
-        .any(|row| matches!(row.row, Some(declared_row::Row::Instances(_))))
 }
 
 /// Fails as the Python's step failed, where the rows that `placed` holds
@@ -139,12 +175,15 @@ fn same_rows(form: Form, block: &str, given: &OsStr, placed: &Placed) -> Result<
 }
 
 /// The drawing of the rows that `found` placed, of its declarations as
-/// Python made them of their message: its statements stated; and the rows drawn in a cell of nothing drawn
-/// before them, as `_draw_native` drew them, their shapes, the fingers,
-/// strips, plates and diodes drawn of each device, their dummies and their
-/// description, with the meets, the fill groups and where statements state
-/// the gaps, which placing them again needs, as `_placed_rows` kept them.
-fn drawing(found: Placement) -> Result<Drawing, Failure> {
+/// Python made them of their message: its statements stated; and the rows
+/// drawn in a cell of nothing drawn before them, as `_draw_native` drew
+/// them, their shapes, the cells that their rows of cells placed, each an
+/// instance of the cell and a cell as placed, `cells`, the fingers, strips,
+/// plates and diodes drawn of each device, their dummies and their
+/// description, with what the request carried of the rows of cells, the
+/// meets, the fill groups and where statements state the gaps, which
+/// placing them again needs, as `_placed_rows` kept them.
+fn drawing(found: Placement, cells: Vec<(PlacementMessage, RowCell)>) -> Result<Drawing, Failure> {
     let Placement {
         request,
         placed,
@@ -187,6 +226,17 @@ fn drawing(found: Placement) -> Result<Drawing, Failure> {
             ..Default::default()
         });
     }
+    for (placement, row_cell) in cells {
+        let at = cell.placements.len();
+        state
+            .instances
+            .insert(placement.name.clone(), Object::Instance(at));
+        cell.placements.push(placement);
+        state.row_cells.push(Object::RowCell(Box::new(row_cell)));
+    }
+    state.libraries = held(&request.cells);
+    state.modules = held(&request.modules);
+    state.subcells = held(&request.subcells);
     for counted in [&fingers, &strips, &plates, &diodes] {
         for (device, count) in by_name(counted).entries() {
             drawing
@@ -232,6 +282,14 @@ fn native(declarations: Declarations, placed: Vec<u8>) -> Native<Object> {
         rows: Object::Rows(Box::new(declarations)),
         placed: Some(placed.into()),
     }
+}
+
+/// Each of `messages`, held as its bytes.
+fn held<M: Message>(messages: &[M]) -> Vec<Held<Object, M>> {
+    messages
+        .iter()
+        .map(|message| Held::new(Object::Message, message.encode_to_vec()))
+        .collect()
 }
 
 /// How many shapes, pins and instances `cell` holds (`_drawn_counts`).

@@ -17,6 +17,7 @@ import sys
 import tempfile
 import unicodedata
 import unittest
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -713,16 +714,22 @@ class DrawTest(unittest.TestCase):
             Statements(statements=statements).SerializeToString()
         )
 
-    def placed_rows(self, *, script: bool, part: bool) -> None:
+    def placed_rows(
+        self, *, script: bool, part: bool, children: Sequence[str] = ()
+    ) -> None:
         """Writes the rows that the Python places of the inputs, a script's
-        where `script` is, the subcell's where `part` is, into the rows'
-        file, as the build placed them; or empty bytes where it can't."""
+        where `script` is, the subcell's where `part` is, given the cells of
+        `children`, each `<target>|<path>`, into the rows' file, as the build
+        placed them; or empty bytes where it can't."""
         package = circuit_pb2.Package.FromString(
             (self.work / "circuit.binpb").read_bytes()
         )
         cut = part_pb2.Part.FromString((self.work / "inv.part").read_bytes())
         layout = Layout(
-            Block.of_package(package), self.pdk(), part=cut if part else None
+            Block.of_package(package),
+            self.pdk(),
+            stick_layout.children_of(list(children)),
+            part=cut if part else None,
         )
         parameters = diagram.parameters_of(
             self.work / "descriptors.binpb",
@@ -740,7 +747,7 @@ class DrawTest(unittest.TestCase):
                 Statements.FromString((self.work / "statements.binpb").read_bytes()),
                 "//blocks/b:b",
             )
-        except ValueError:
+        except (ValueError, OverflowError):
             rows = b""
         else:
             rows = diagram.rows_of(placed)
@@ -869,7 +876,12 @@ class DrawTest(unittest.TestCase):
                     ("FileNotFoundError", held(self.at("nowhere"))),
                 )
 
-    def test_rows_of_cells_the_program_refuses_as_not_yet_drawn(self) -> None:
+    def test_rows_of_cells_are_refused_alike_where_the_python_refused_them(
+        self,
+    ) -> None:
+        # A row of cells of an instance that the schematic lacks, refused
+        # by the placement; and before it, a statement of no kind and a row
+        # that its message holds wrong, refused first, as they were.
         self.inverter()
         declared = native.declarations(
             rows_testing.rows_of(rows_testing.INVERTER, "up")
@@ -879,25 +891,280 @@ class DrawTest(unittest.TestCase):
         cells.name.str = "cells"
         self.declare(declared)
         for name, (argv, _, _) in self.forms().items():
-            with self.subTest(name):
-                found = draw_compare.rust_placed(_runfile("DRAW"), argv, self.work)
-                self.assertTrue(draw_compare.not_yet(found), found)
-                self.assertIsNone(found.placed)
-        # What the Python refused before it placed a row of cells, a
-        # statement of no kind and a row that its message holds wrong, are
-        # refused alike, as they were.
+            with self.subTest(name, refused="an instance"):
+                expected, _ = self.assertPlacedAlike(argv)
+                self.assertIn(b"X1 is no instance of the schematic", expected.stderr)
         self.statements(Statement())
         for name, (argv, _, _) in self.forms().items():
             with self.subTest(name, refused="a statement"):
                 expected, _ = self.assertPlacedAlike(argv)
-                self.assertEqual(expected.status, 1, expected)
+                self.assertIn(b"its kind is unset", expected.stderr)
         self.statements()
         declared.frames[0].rows[1].transistors.ClearField("sd")
         self.declare(declared)
         for name, (argv, _, _) in self.forms().items():
             with self.subTest(name, refused="a row"):
                 expected, _ = self.assertPlacedAlike(argv)
-                self.assertEqual(expected.status, 1, expected)
+                self.assertIn(b"sd is None", expected.stderr)
+
+    def cells(self) -> list[str]:
+        """cells_circuit.txtpb's circuit, its top a layout of unit, double,
+        which places unit twice, and wide, and their cells
+        (rows/testdata/cells.txtpb), each block's apart, as its own layout
+        drew them: the `--child-cells` that give them."""
+        self.circuit(
+            circuit_pb2.Package.FromString(Path(_runfile("CELLS_CIRCUIT")).read_bytes())
+        )
+        cells = cell_pb2.Library.FromString(Path(_runfile("CELLS")).read_bytes())
+        given = []
+        for top in ["double", "unit", "wide"]:
+            library = cell_pb2.Library(top=top, pdk=cells.pdk)
+            library.cells.extend(
+                c for c in cells.cells if c.name == top or top == "double"
+            )
+            path = self.work / f"{top}_cells.binpb"
+            path.write_bytes(library.SerializeToString())
+            given.append(f"//blocks/{top}:{top}|{path}")
+        self.statements()
+        part = part_pb2.Part(
+            name="inv", instances=["X1", "X3"], ports=["in", "out", "vdd", "vss"]
+        )
+        (self.work / "inv.part").write_bytes(part.SerializeToString())
+        return given
+
+    def test_rows_of_cells_are_placed_alike(self) -> None:
+        # X1, unit, and X3, double, which places unit twice, as U1 and U2:
+        # each instance of its cell, and each cell as placed, its shapes at
+        # every depth named by the layout's nets.
+        children = self.cells()
+        rows = [
+            native.instances("X1 X3", name="stages"),
+            native.instances("X4", name="wide"),
+        ]
+        self.declare(native.declarations(rows))
+        given = [f"--child-cells={c}" for c in children]
+        for name, (argv, script, part) in self.forms().items():
+            with self.subTest(name):
+                self.placed_rows(script=script, part=part, children=children)
+                expected, _ = self.assertPlacedAlike([*argv, *_words(*given)])
+                placed = expected.placed
+                assert placed is not None, expected
+                self.assertEqual([i.name for i in placed.instances], ["X1", "X3", "X4"])
+                nets = {s.net for c in placed.row_cells for s in c.shapes}
+                self.assertIn("X3/m", nets)
+                self.assertEqual(
+                    [lib.top for lib in placed.libraries], ["unit", "double", "wide"]
+                )
+        # Mirrored, and turned; and the two halves of a row of an axis,
+        # which the schematic doesn't pair, refused alike.
+        for row, placements in {
+            "X1 X2": [("X1", True, 270), ("X2", False, 90)],
+            "X1 | X2": [],
+        }.items():
+            with self.subTest(row):
+                cells = native.instances(
+                    row, name="pair", mirrored=["X1"], turned={"X1": 90, "X2": 90}
+                )
+                self.declare(native.declarations([cells]))
+                argv = [*self.line(), *_words(*given)]
+                self.placed_rows(script=False, part=False, children=children)
+                expected, _ = self.assertPlacedAlike(argv)
+                placed = expected.placed
+                found = [] if placed is None else placed.cell.placements
+                self.assertEqual(
+                    [(p.name, p.mirror, p.rotation) for p in found], placements
+                )
+
+    def test_a_cell_drawn_elsewhere_in_a_row_of_cells_is_refused_alike(self) -> None:
+        # A cell drawn elsewhere, a GDS's cell that states a drawn cell's
+        # shapes of a net as its pins, whose shapes the placement doesn't
+        # read: as a row's cell, X4's, and below one, double's unit in X3's,
+        # refused alike.
+        children = self.cells()
+        for top, row in {"wide": "X4", "double": "X3"}.items():
+            path = self.work / f"{top}_cells.binpb"
+            library = cell_pb2.Library.FromString(path.read_bytes())
+            at, drawn = next(
+                (n, c)
+                for n, c in enumerate(library.cells)
+                if c.name == ("unit" if top == "double" else top)
+            )
+            external = cell_pb2.Cell(name=drawn.name)
+            external.external_gds.gds = b"GDS"
+            external.external_gds.cell = drawn.name
+            for shape in drawn.geometry.shapes:
+                if shape.net:
+                    external.external_gds.pins.add(
+                        net=shape.net, layer=shape.layer, rect=shape.rect
+                    )
+            self.assertTrue(external.external_gds.pins)
+            library.cells[at].CopyFrom(external)
+            path.write_bytes(library.SerializeToString())
+            self.declare(native.declarations([native.instances(row, name="cells")]))
+            given = _words(*(f"--child-cells={c}" for c in children))
+            for name, (argv, script, part) in self.forms().items():
+                if part:
+                    continue
+                with self.subTest(top, form=name):
+                    self.placed_rows(script=script, part=part, children=children)
+                    expected, _ = self.assertPlacedAlike([*argv, *given])
+                    self.assertEqual(expected.status, 1, expected)
+                    self.assertIn(
+                        f"its cell {drawn.name} is drawn elsewhere".encode(),
+                        expected.stderr,
+                    )
+
+    def cell_chain(self, levels: int) -> list[str]:
+        """A circuit whose top places C<levels>, of a chain of blocks within
+        blocks down to C0, each a shape on its net n, and the chain's cells
+        as a child's own layout drew them: the `--child-cells` that give
+        them. The top places each block of the chain too, leaf first, so
+        that `Block.of_package` makes each of blocks made already, and the
+        walk of the cells, not of the circuit, meets the depth."""
+        circuit = circuit_pb2.Package(top="top")
+        top = circuit.modules.add(name="top")
+        library = cell_pb2.Library(top=f"C{levels}", pdk="sky130A")
+        for i in range(levels + 1):
+            module = circuit.modules.add(name=f"C{i}")
+            cell = library.cells.add(name=module.name)
+            rect = cell.geometry.shapes.add(layer="m1", net="n").rect
+            rect.x1 = rect.y1 = 300
+            if i:
+                module.netlist.instances.add(name="inside", module=f"C{i - 1}")
+                cell.geometry.placements.add(name="inside", cell=f"C{i - 1}", x=500)
+            else:
+                module.netlist.nets.append("n")
+            top.netlist.instances.add(name=f"warm{i}", module=module.name)
+        top.netlist.instances.add(name="X0", module=library.top)
+        self.circuit(circuit)
+        path = self.work / "chain_cells.binpb"
+        path.write_bytes(library.SerializeToString())
+        self.statements()
+        part = part_pb2.Part(name="inv", instances=["X0"], ports=[])
+        (self.work / "inv.part").write_bytes(part.SerializeToString())
+        self.declare(native.declarations([native.instances("X0", name="chain")]))
+        return [f"//blocks/chain:chain|{path}"]
+
+    def test_a_hierarchy_of_cells_is_walked_to_the_programs_limit(self) -> None:
+        # A row's cell of cells within cells: placed alike below the
+        # program's limit of levels (row_cells.rs's `LEVELS`, 300); refused
+        # by the program at it, where the Python placed it, a departure that
+        # no block of the build comes near; and past the Python's own
+        # recursion limit, refused alike, a RecursionError of its words.
+        for levels, alike in ((299, True), (300, False), (1100, True)):
+            with self.subTest(levels=levels):
+                children = self.cell_chain(levels)
+                limit = sys.getrecursionlimit()
+                try:
+                    # The rows as the build placed them, whose Python
+                    # places them past its own limit too.
+                    sys.setrecursionlimit(max(limit, 3 * levels))
+                    self.placed_rows(script=False, part=False, children=children)
+                finally:
+                    sys.setrecursionlimit(limit)
+                argv = [
+                    *self.line(),
+                    *_words(*(f"--child-cells={c}" for c in children)),
+                ]
+                if alike:
+                    expected, _ = self.assertPlacedAlike(argv)
+                    if levels < 300:
+                        assert expected.placed is not None, expected
+                        self.assertEqual(len(expected.placed.row_cells), 1)
+                    else:
+                        self.assertEqual(
+                            expected.failed and expected.failed[0], "RecursionError"
+                        )
+                    continue
+                expected = draw_compare.python_placed(argv)
+                self.assertIsNotNone(expected.placed, expected)
+                found = draw_compare.rust_placed(_runfile("DRAW"), argv, self.work)
+                self.assertEqual(found.failed and found.failed[0], "RecursionError")
+                self.assertEqual(found.said, "maximum recursion depth exceeded")
+
+    def test_a_coordinate_past_64_bits_is_refused_alike(self) -> None:
+        # A second cell of unit's name in double's cells, which the drawing
+        # takes, its shape at the far right, which double places further
+        # right: an OverflowError of the same words in both, and, just
+        # inside 64 bits, placed alike.
+        children = self.cells()
+        path = self.work / "double_cells.binpb"
+        double = cell_pb2.Library.FromString(path.read_bytes())
+        unit = next(c for c in double.cells if c.name == "unit")
+        hidden = double.cells.add()
+        hidden.CopyFrom(unit)
+        shape = hidden.geometry.shapes[0]
+        shape.rect.x0 = (1 << 63) - 1000
+        shape.rect.x1 = (1 << 63) - 1
+        self.declare(native.declarations([native.instances("X3", name="overflow")]))
+        argv = [*self.line(), *_words(*(f"--child-cells={c}" for c in children))]
+        for moved, past in ((0, True), (-2500, False)):
+            with self.subTest(past=past):
+                shape.rect.x0 = (1 << 63) - 1000 + moved
+                shape.rect.x1 = (1 << 63) - 1 + moved
+                path.write_bytes(double.SerializeToString())
+                self.placed_rows(script=False, part=False, children=children)
+                expected, _ = self.assertPlacedAlike(argv)
+                if past:
+                    self.assertEqual(
+                        expected.failed and expected.failed[0], "OverflowError"
+                    )
+                else:
+                    self.assertIsNotNone(expected.placed, expected)
+
+    def test_rows_of_cells_refusals_are_alike(self) -> None:
+        children = self.cells()
+        self.declare(native.declarations([native.instances("X1 X3", name="stages")]))
+        unit = self.work / "unit_cells.binpb"
+        other = cell_pb2.Library.FromString(unit.read_bytes())
+        other.cells[0].geometry.shapes.add(layer="m1", net="a").rect.x1 = 2
+        (self.work / "other_unit.binpb").write_bytes(other.SerializeToString())
+        gf180 = cell_pb2.Library()
+        gf180.CopyFrom(other)
+        gf180.pdk = "gf180mcuD"
+        (self.work / "gf180_unit.binpb").write_bytes(gf180.SerializeToString())
+        given = {
+            "no cells of a module": [
+                c for c in children if not c.startswith("//blocks/unit")
+            ],
+            "two cells of a module that differ": [
+                *children,
+                f"//blocks/other:unit|{self.work / 'other_unit.binpb'}",
+            ],
+            "cells drawn on another PDK": [
+                *(c for c in children if not c.startswith("//blocks/unit")),
+                f"//blocks/unit:unit|{self.work / 'gf180_unit.binpb'}",
+            ],
+        }
+        for case, cells in given.items():
+            for name, (argv, _, _) in self.forms().items():
+                with self.subTest(case, form=name):
+                    words = _words(*(f"--child-cells={c}" for c in cells))
+                    expected, _ = self.assertPlacedAlike([*argv, *words])
+                    self.assertEqual(expected.status, 1, expected)
+                    self.assertIn(b"can't be placed", expected.stderr)
+
+    def test_a_subcell_that_stands_alone_among_cells_is_refused_alike(self) -> None:
+        # A subcell of an axis of its own, which stands alone in its row,
+        # beside X1: refused before the placement, alike.
+        children = self.cells()
+        level = self.work / "alone" / "level_1" / "core"
+        level.mkdir(parents=True)
+        core = part_pb2.Part(name="core", axis=True, ports=["in", "out"])
+        (level / "part.binpb").write_bytes(core.SerializeToString())
+        cells = self.work / "alone_cells" / "core"
+        cells.mkdir(parents=True)
+        library = cell_pb2.Library(top="b/core", pdk="sky130A")
+        library.cells.add(name="b/core")
+        (cells / "cells.binpb").write_bytes(library.SerializeToString())
+        self.declare(native.declarations([native.instances("core X1", name="stages")]))
+        argv = self.line(
+            f"--subcells={self.work / 'alone'}",
+            f"--subcell-cells={self.work / 'alone_cells'}",
+            *(f"--child-cells={c}" for c in children),
+        )
+        expected, _ = self.assertPlacedAlike(argv)
+        self.assertIn(b"stands among other cells of the row", expected.stderr)
 
     def test_a_relaxations_vias_are_read_as_the_python_read_them(self) -> None:
         # A least_widths with vias, which only a no_end_pads holds, is the

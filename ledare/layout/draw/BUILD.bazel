@@ -224,16 +224,25 @@ rust_library(
     srcs = [
         "draw_rows.rs",
         "draw_rows_tests.rs",
+        "row_cells.rs",
+        "row_cells_tests.rs",
     ],
     crate_name = "draw_rows",
     deps = [
         ":draw_inputs_rust",
         ":draw_state_rust",
+        "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout:cell_rust_proto",
+        "//ledare/layout:geometry_rust",
+        "//ledare/layout:python_format_rust",
         "//ledare/layout:python_text_rust",
         "//ledare/layout:statements_rust",
+        "//ledare/layout/model:cell_tree_rust",
+        "//ledare/layout/model:child_cells_rust",
+        "//ledare/layout/model:part_rust_proto",
         "//ledare/layout/rows:placement_rust_proto",
         "//ledare/layout/rows:rows_placing_rust",
+        "//ledare/layout/rows:rows_rust",
         "@crates//:buffa",
     ],
 )
@@ -295,6 +304,7 @@ rust_binary(
         ":draw_rows_rust",
         ":draw_state_rust",
         ":read_rust_proto",
+        "//ledare/layout:cell_rust_proto",
         "//ledare/layout:python_text_rust",
         "//ledare/layout:statements_rust",
         "//ledare/layout/model:part_rust_proto",
@@ -313,6 +323,7 @@ py_library(
         ":draw_placed_py_pb2",
         ":read_py_pb2",
         "//ledare/layout",
+        "//ledare/layout:cell_py_pb2",
         "//ledare/layout:statements",
         "//ledare/layout/procedural:script",
         "//ledare/layout/stick:diagram",
@@ -333,9 +344,13 @@ py_test(
     srcs = ["draw_test.py"],
     data = [
         ":draw",
+        "//ledare/layout/rows:testdata/cells.binpb",
+        "//ledare/layout/rows:testdata/cells_circuit.binpb",
         "//ledare/pdk:sky130A_descriptor_binpb",
     ],
     env = {
+        "CELLS": "$(rlocationpath //ledare/layout/rows:testdata/cells.binpb)",
+        "CELLS_CIRCUIT": "$(rlocationpath //ledare/layout/rows:testdata/cells_circuit.binpb)",
         "DRAW": "$(rlocationpath :draw)",
         "PDK": "$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
     },
@@ -370,11 +385,26 @@ py_binary(
     data = [":draw"],
     env = {"DRAW": "$(rlocationpath :draw)"},
     tags = ["manual"],
+    deps = [":draw_comparison_lib"],
+)
+
+# Its main, whose reading of an execution log a test holds.
+py_library(
+    name = "draw_comparison_lib",
+    testonly = True,
+    srcs = ["draw_comparison.py"],
     deps = [
         ":draw_compare",
-        "//ledare/layout/rows:placement_py_pb2",
         "@rules_python//python/runfiles",
     ],
+)
+
+# The comparison's reading of an execution log, a part at a time.
+py_test(
+    name = "draw_comparison_test",
+    size = "small",
+    srcs = ["draw_comparison_test.py"],
+    deps = [":draw_comparison_lib"],
 )
 
 # The lowering's failures' texts, plain and in a diagram's names, as the

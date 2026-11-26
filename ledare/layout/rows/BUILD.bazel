@@ -645,7 +645,8 @@ descriptor_set(
         cmd = "$(execpath @protobuf//:protoc) --descriptor_set_in=$(execpath :cells_fixture_descriptors) " +
               "--encode=%s %s < $(execpath testdata/%s.txtpb) > $@" % (message, proto, name),
         tools = ["@protobuf//:protoc"],
-        visibility = ["//visibility:private"],
+        # And draw_test.py's rows of cells, which the drawing program places.
+        visibility = ["//ledare/layout/draw:__pkg__"],
     )
     for name, message, proto in [
         ("cells", "ledare.Library", "ledare/layout/cell.proto"),
