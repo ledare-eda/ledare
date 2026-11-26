@@ -1530,12 +1530,212 @@ mod _report {
             )),
             Err(Failure::Empty(empty)) => Err(PyValueError::new_err(empty.to_string())),
             Err(Failure::Unread(words)) => Err(PyValueError::new_err(words)),
-            Err(Failure::Tech(failure)) => Err(match failure {
-                tech::Error::Rules(words) => PyErr::from_type(error.clone(), words),
-                tech::Error::NoGrid => PyZeroDivisionError::new_err(failure.to_string()),
-                tech::Error::Overflow => PyOverflowError::new_err(failure.to_string()),
-                tech::Error::NoStep => PyIndexError::new_err(failure.to_string()),
-            }),
+            Err(Failure::Tech(failure)) => Err(rules_error(error, failure)),
+        }
+    }
+
+    /// One of the rules' errors as tech.py raised it: a missing rule
+    /// `error`, the caller's TechError, in the rules' words; the others
+    /// Python's own.
+    fn rules_error(error: &Bound<'_, PyType>, failure: tech::Error) -> PyErr {
+        match failure {
+            tech::Error::Rules(words) => PyErr::from_type(error.clone(), words),
+            tech::Error::NoGrid => PyZeroDivisionError::new_err(failure.to_string()),
+            tech::Error::Overflow => PyOverflowError::new_err(failure.to_string()),
+            tech::Error::NoStep => PyIndexError::new_err(failure.to_string()),
+        }
+    }
+
+    /// `value` as bytes, where it is exactly Python's `bytes`; a TypeError
+    /// naming `what` and its type otherwise, before anything is read of it.
+    fn exact_bytes<'a, 'py>(value: &'a Bound<'py, PyAny>, what: &str) -> PyResult<&'a [u8]> {
+        if !value.is_exact_instance_of::<PyBytes>() {
+            return Err(PyTypeError::new_err(format!(
+                "{what} must be bytes, not {}",
+                value.get_type().name()?
+            )));
+        }
+        Ok(value.cast::<PyBytes>()?.as_bytes())
+    }
+
+    /// The cells of a layout, read once of their message, which the taps'
+    /// checks read (`signoff_cells::Cells`): `library`, `circuit` and
+    /// `descriptor` exactly bytes, a `Library`'s, a `Package`'s and a
+    /// `Pdk`'s, and `error` the class that a missing rule raises, tech.py's
+    /// TechError, which crosses as the class: each method raises it with the
+    /// rules' words, as tech.py's `_core.Tech` does. Each check's findings
+    /// cross back as `SignoffFinding`s' bytes; fingers that aren't the
+    /// circuit's are fingers.py's FingerError, of the top's name and every
+    /// problem.
+    ///
+    /// Frozen, and shared across threads: no method holds a borrow of it
+    /// while it calls Python, as a frozen class has none to hold, and a
+    /// worker's failed check, whose traceback holds the cells, may release
+    /// them on another thread (`cells_binding_test`).
+    #[pyclass(frozen, name = "Cells", module = "ledare.signoff._report")]
+    struct PyCells {
+        cells: ::signoff_cells::Cells,
+        error: Py<PyType>,
+    }
+
+    /// A failure of the cells' checks as the Python raised it, a missing
+    /// rule `error`.
+    fn cells_error(
+        py: Python<'_>,
+        error: &Bound<'_, PyType>,
+        failure: ::signoff_cells::Failure,
+    ) -> PyErr {
+        use ::signoff_cells::Failure;
+        match failure {
+            Failure::Overflow => PyOverflowError::new_err(
+                "a coordinate past the 64 bits that a Rect or a Transform holds",
+            ),
+            Failure::Unread(words) => PyValueError::new_err(words),
+            Failure::Tech(failure) => rules_error(error, failure),
+            Failure::Empty(empty) => PyValueError::new_err(empty.to_string()),
+            Failure::Fingers(found) => {
+                let raised = py
+                    .import("ledare.layout.fingers")
+                    .and_then(|m| m.getattr("FingerError"))
+                    .and_then(|class| class.call1((found.cell, found.problems)));
+                match raised {
+                    Ok(error) => PyErr::from_value(error),
+                    Err(error) => error,
+                }
+            }
+            Failure::Cycle => recursion(),
+            Failure::Missing(path, device) => PyKeyError::new_err(((path, device),)),
+            Failure::NoModule(name) => missing(name),
+            Failure::ZeroDivision => PyZeroDivisionError::new_err("float division by zero"),
+            Failure::NotAnInt(signoff_items::NotAnInt(part)) => not_an_int(py, part),
+        }
+    }
+
+    impl PyCells {
+        fn failed(&self, py: Python<'_>, failure: ::signoff_cells::Failure) -> PyErr {
+            cells_error(py, self.error.bind(py), failure)
+        }
+    }
+
+    #[pymethods]
+    impl PyCells {
+        #[new]
+        fn new(
+            library: &Bound<'_, PyAny>,
+            circuit: &Bound<'_, PyAny>,
+            descriptor: &Bound<'_, PyAny>,
+            error: &Bound<'_, PyAny>,
+        ) -> PyResult<Self> {
+            let py = library.py();
+            let library = exact_bytes(library, "library")?.to_vec();
+            let circuit = exact_bytes(circuit, "circuit")?.to_vec();
+            let descriptor = exact_bytes(descriptor, "descriptor")?;
+            let error = match error.cast::<PyType>() {
+                Ok(class) if class.is_subclass_of::<pyo3::exceptions::PyException>()? => {
+                    class.clone().unbind()
+                }
+                _ => {
+                    return Err(PyTypeError::new_err(format!(
+                        "error must be an exception's class, not {}",
+                        error.get_type().name()?
+                    )));
+                }
+            };
+            match ::signoff_cells::Cells::read(library, circuit, descriptor) {
+                Ok(cells) => Ok(PyCells { cells, error }),
+                Err(failure) => Err(cells_error(py, error.bind(py), failure)),
+            }
+        }
+
+        /// The cell's MOSFET fingers, as fingers.py's `fingers` gives them,
+        /// its `Finger`s, with their `Rect`s and `Edge`s, found once of the
+        /// cells, which the checks here read too; fingers.py's FingerError
+        /// where they aren't the circuit's.
+        fn fingers<'py>(&self, py: Python<'py>) -> PyResult<Vec<Bound<'py, PyAny>>> {
+            use ::signoff_cells::{direction_word, side_word, within_word};
+            let found = self.cells.fingers().map_err(|f| self.failed(py, f))?;
+            let module = py.import("ledare.layout.fingers")?;
+            let (finger, edge) = (module.getattr("Finger")?, module.getattr("Edge")?);
+            let rect_type = py.import("ledare.layout.geometry")?.getattr("Rect")?;
+            let rect = |r: geometry::Rect| rect_type.call1((r.x0, r.y0, r.x1, r.y1));
+            found
+                .iter()
+                .map(|f| {
+                    let wells = f
+                        .wells
+                        .iter()
+                        .map(|e| edge.call1((e.x0, e.y0, e.x1, e.y1)))
+                        .collect::<PyResult<Vec<_>>>()?;
+                    let fields = pyo3::types::PyDict::new(py);
+                    fields.set_item("path", &f.path)?;
+                    fields.set_item("module", &f.module)?;
+                    fields.set_item("device", &f.device)?;
+                    fields.set_item("channel", rect(f.channel)?)?;
+                    fields.set_item("direction", direction_word(f.direction))?;
+                    fields.set_item("source", f.source.map(side_word))?;
+                    fields.set_item("diffusion", rect(f.diffusion)?)?;
+                    fields.set_item("source_diffusion", f.source_diffusion)?;
+                    fields.set_item("drain_diffusion", f.drain_diffusion)?;
+                    fields.set_item("well", within_word(f.well))?;
+                    fields.set_item("region", f.region)?;
+                    fields.set_item("wells", pyo3::types::PyTuple::new(py, wells)?)?;
+                    fields.set_item("dummy", f.dummy)?;
+                    finger.call((), Some(&fields))
+                })
+                .collect()
+        }
+
+        /// The tap distance's findings, by the descriptor's own answer
+        /// (tap_distance.py's `findings`).
+        fn tap_distance<'py>(&self, py: Python<'py>) -> PyResult<Vec<Bound<'py, PyBytes>>> {
+            let found = self.cells.tap_distance().map_err(|f| self.failed(py, f))?;
+            Ok(findings(py, &found))
+        }
+
+        /// The tap contacts' findings by `hazard`, exactly a `TapContacts`'
+        /// bytes, of every region where `every`, exactly a bool
+        /// (tap_contacts.py's `findings`).
+        fn tap_contacts<'py>(
+            &self,
+            py: Python<'py>,
+            hazard: &Bound<'py, PyAny>,
+            every: &Bound<'py, PyAny>,
+        ) -> PyResult<Vec<Bound<'py, PyBytes>>> {
+            let hazard: TapContacts = decoded(exact_bytes(hazard, "hazard")?, "an answer")?;
+            if !every.is_exact_instance_of::<pyo3::types::PyBool>() {
+                return Err(PyTypeError::new_err(format!(
+                    "every must be a bool, not {}",
+                    every.get_type().name()?
+                )));
+            }
+            let digits = PythonDigits::new(py);
+            let found = self
+                .cells
+                .tap_contacts(&hazard, every.is_truthy()?, &digits);
+            digits.raised()?;
+            let found = found.map_err(|f| self.failed(py, f))?;
+            Ok(findings(py, &found))
+        }
+
+        /// The butted taps' findings by `hazard`, exactly a `ButtedTaps`'
+        /// bytes (butted_taps.py's `findings`).
+        fn butted_taps<'py>(
+            &self,
+            py: Python<'py>,
+            hazard: &Bound<'py, PyAny>,
+        ) -> PyResult<Vec<Bound<'py, PyBytes>>> {
+            let hazard: ButtedTaps = decoded(exact_bytes(hazard, "hazard")?, "an answer")?;
+            let found = self
+                .cells
+                .butted_taps(&hazard)
+                .map_err(|f| self.failed(py, f))?;
+            Ok(findings(py, &found))
+        }
+
+        /// How many devices of the block the butted taps hold
+        /// (butted_taps.py's `held`).
+        fn butted_held(&self, py: Python<'_>) -> PyResult<usize> {
+            self.cells.butted_held().map_err(|f| self.failed(py, f))
         }
     }
 }

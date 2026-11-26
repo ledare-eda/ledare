@@ -876,7 +876,15 @@ Each MR's hand-in bar, for its review's findings:
       records.py. Many queries one at a time read a tree of boxes packed once
       (the crate `signoff_boxes`), which the source's taps read too. The
       estimates' records (`record_estimated`) move with the program, which reads
-      the fills as the answers' file keeps them.
+      the fills as the answers' file keeps them. 15g2, the taps' checks onto the
+      cell tree, done: the crate `signoff_cells`, whose `Cells` reads the cells'
+      message, the circuit and the rules once, draws the taps and finds the
+      fingers once (the crates `taps` and `fingers`), and runs the tap distance,
+      the tap contacts and the butted taps on their crates, which main.py calls
+      through `_report.Cells`, the fingers that the other checks read among
+      them, so that a `measure` finds them once; the three modules keep their
+      Python inputs for their own tests until 15j moves them, and the Rust tests
+      hold what those gave as made-up fingers.
     - **15h. Matching's geometric rules** (matching_measures.py,
       matching_passives.py), crates bound by matching's own extension,
       `ledare.signoff.matching._matching`, which matching.py calls. The rules'
