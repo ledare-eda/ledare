@@ -750,11 +750,12 @@ that holds everything that it shows, Alpine included, and loads nothing. With
   selection.
 - **The intents** are listed by kind, each kind in the order of its first in the
   file; a `preset_match` stands with the preset that the variant's level chose.
-  Pointing at one, or clicking it to pin it, marks its parts and nets, a dashed
-  box around each part and a pair's axis, and shows its declaration as the file
-  writes it, without its `doc`, and its reason, the `doc` (and a
-  `forward_biased`'s `why`). An intent whose `when` fails in the variant is
-  listed last, under "Not in this variant", and marks nothing.
+  Pointing at one, or clicking it to pin it, colours its parts and nets, draws a
+  dashed box around each part with its name and size, and a pair's axis, and
+  shows its declaration as the file writes it, without its `doc`, and its
+  reason, the `doc` (and a `forward_biased`'s `why`). An intent whose `when`
+  fails in the variant is listed last, under "Not in this variant", and marks
+  nothing.
 - **Zoom** as in the layout view: pinch on a trackpad or a touch screen, a wheel
   with `Ctrl` or `⌘`, the `−`, `Fit` and `+` buttons, or the keys `+`, `-` and
   `0`. Scroll or drag to pan. At its fit the drawing doesn't scroll, so a wheel

@@ -59,10 +59,10 @@ pub fn render(
     } else {
         24.0
     };
-    let pad_right = if scene.row_headers.iter().any(|r| r.margin) {
-        96.0
-    } else {
+    let pad_right = if scene.row_headers.is_empty() {
         24.0
+    } else {
+        96.0
     };
     let pad_bot = 24.0;
     let avail_w = (w - pad_left - pad_right).max(40.0);
@@ -231,15 +231,15 @@ pub fn render(
         }
     }
 
-    // Margin row & track headers.
+    // Margin row & track headers: every frame's rows at the rightmost
+    // frame's edge.
+    let row_margin_x = scene
+        .row_headers
+        .iter()
+        .map(|rh| if use_prop { rh.px } else { rh.lx })
+        .fold(f64::NEG_INFINITY, f64::max);
     for rh in &scene.row_headers {
-        if !rh.margin {
-            continue;
-        }
-        let (rx, ry) = to_svg(
-            if use_prop { rh.px } else { rh.lx },
-            if use_prop { rh.py } else { rh.ly },
-        );
+        let (rx, ry) = to_svg(row_margin_x, if use_prop { rh.py } else { rh.ly });
         let _ = writeln!(
             out,
             "<text x=\"{:.1}\" y=\"{:.1}\" fill=\"#cbd5e1\" font-family=\"monospace\" font-size=\"9\">{}</text>",

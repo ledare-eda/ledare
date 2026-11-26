@@ -90,6 +90,8 @@ fn mosfet(name: &str, x: i32, drain: &str, line: u32) -> ScenePart {
 pub(crate) fn scene() -> Scene {
     let mut m1 = mosfet("M1", 10, "x", 9);
     m1.doc = "One side.".into();
+    // Its name and size stand right of it, in a room of their own.
+    m1.text_room = MessageField::some(grid_box(11, 9, 14, 11));
     Scene {
         module: "pair".into(),
         doc: "A pair for the view's tests.\n\nIts second paragraph, which the idle inspector \

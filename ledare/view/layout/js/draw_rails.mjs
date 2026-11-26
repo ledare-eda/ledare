@@ -10,13 +10,38 @@ import {
 } from "./camera.mjs";
 import {
   badgeStyleFor,
+  focusColor,
+  focusTone,
   drawPillBadge,
   entityRelation,
   labelColorForRel,
+  netInFocus,
   spreadPositions,
   strokeRailLeader,
 } from "./labels.mjs";
 import { drawOverlayTag } from "./draw_overlays.mjs";
+
+// The leader from an inner frame's row to its label in the right margin,
+// which crosses the frames to its right: over a dark halo, so that it reads
+// over their layers, and the idle line lighter than a plain leader's.
+function strokeFrameLeader(ctx, rel, hasFocus, r, hiCol, points) {
+  const trace = () => {
+    ctx.beginPath();
+    ctx.moveTo(points[0][0], points[0][1]);
+    for (const [x, y] of points.slice(1)) ctx.lineTo(x, y);
+  };
+  ctx.save();
+  ctx.strokeStyle = "rgba(6, 7, 9, 0.8)";
+  ctx.lineWidth = 3 * r;
+  ctx.setLineDash([]);
+  trace();
+  ctx.stroke();
+  strokeRailLeader(ctx, rel, hasFocus, r, 0.9, hiCol);
+  if (!rel) ctx.strokeStyle = "rgba(148, 163, 184, 0.9)";
+  trace();
+  ctx.stroke();
+  ctx.restore();
+}
 
 export function drawRails(view, focus) {
   const ctx = view.context;
@@ -26,6 +51,7 @@ export function drawRails(view, focus) {
   const cw = view.canvas.width;
   const ch = view.canvas.height;
   const hasFocus = focus !== null && focus.kind !== "layer";
+  const hiCol = focusColor(focus);
   const cb = currentCellBox(view);
   const [cellLeftPx, cellBotPx] = worldToDevice(view, cb[0], cb[1]);
   const [cellRightPx, cellTopPx] = worldToDevice(view, cb[2], cb[3]);
@@ -91,13 +117,11 @@ export function drawRails(view, focus) {
     for (const cm of colMeta) {
       const { i, c, cxPx, colTopPx, rel, keepOffscreen, visibleY } = cm;
       if (!visibleY && !keepOffscreen) continue;
-      const active =
-        rel !== null ||
-        (hasFocus && focus.kind === "net" && c.net === focus.index);
+      const active = rel !== null || (hasFocus && netInFocus(c.net, focus, d));
       const txt = c.pin ? `${c.name} · pin` : c.name;
       const glyphCol =
         rel === "hi"
-          ? "#ffffff"
+          ? hiCol
           : rel === "mate"
             ? "#93c5fd"
             : rel === "nbr"
@@ -123,7 +147,7 @@ export function drawRails(view, focus) {
                 : null;
           if (leadEndY !== null) {
             ctx.save();
-            strokeRailLeader(ctx, rel, hasFocus, r, 0.55);
+            strokeRailLeader(ctx, rel, hasFocus, r, 0.55, hiCol);
             ctx.beginPath();
             ctx.moveTo(dxPx, colDockY + 4.5 * r);
             if (colTopPx > colDockY + 10 * r) {
@@ -171,7 +195,7 @@ export function drawRails(view, focus) {
             x: dxPx,
             y: 25 * r,
             text: txt,
-            tone: "info",
+            tone: focusTone(focus),
             align: "mid",
           });
         }
@@ -199,7 +223,7 @@ export function drawRails(view, focus) {
 
       // Dotted leader guide bending from spread header X to true column X.
       ctx.save();
-      strokeRailLeader(ctx, rel, hasFocus, r, hasFocus ? 0.35 : 0.55);
+      strokeRailLeader(ctx, rel, hasFocus, r, hasFocus ? 0.35 : 0.55, hiCol);
       ctx.beginPath();
       ctx.moveTo(lxPx, glyphY + 4.5 * r);
       ctx.lineTo(cxPx, Math.min(colTopPx, cellTopPx - 2 * r));
@@ -241,6 +265,7 @@ export function drawRails(view, focus) {
         rel || (active ? "hi" : null),
         hasFocus,
         "#c6cdd8",
+        hiCol,
       );
 
       if (angled) {
@@ -305,9 +330,7 @@ export function drawRails(view, focus) {
       const tyDraw = spreadYs[i];
       const rel = hasFocus ? entityRelation(tr.entity, focus, d) : null;
       const keepOffscreen = rel === "hi" || rel === "mate" || rel === "nbr";
-      const active =
-        rel !== null ||
-        (hasFocus && focus.kind === "net" && tr.net === focus.index);
+      const active = rel !== null || (hasFocus && netInFocus(tr.net, focus, d));
       const txt = tr.pin ? `${tr.name} · pin` : tr.name;
       const wireLeftPx = worldToDevice(
         view,
@@ -321,7 +344,7 @@ export function drawRails(view, focus) {
         // when focused/mate/order-only limit (matching unzoomed tracklead!).
         if (keepOffscreen && wireLeftPx > 17 * r) {
           ctx.save();
-          strokeRailLeader(ctx, rel, hasFocus, r, 0.52);
+          strokeRailLeader(ctx, rel, hasFocus, r, 0.52, hiCol);
           ctx.beginPath();
           ctx.moveTo(15 * r, tyDraw);
           ctx.lineTo(Math.min(cw, wireLeftPx - 3 * r), tyTrue);
@@ -333,7 +356,7 @@ export function drawRails(view, focus) {
         ctx.fillRect(2 * r, tyDraw - 4 * r, 14 * r, 8 * r);
         const tickCol =
           rel === "hi"
-            ? "#ffffff"
+            ? hiCol
             : rel === "mate"
               ? "#93c5fd"
               : rel === "nbr"
@@ -348,7 +371,7 @@ export function drawRails(view, focus) {
             x: 19 * r,
             y: tyDraw,
             text: txt,
-            tone: "info",
+            tone: focusTone(focus),
             align: "start",
           });
         }
@@ -382,6 +405,7 @@ export function drawRails(view, focus) {
           hasFocus,
           r,
           0.52 * Math.max(visT, shifted ? 0.75 : 0, active ? 0.85 : 0),
+          hiCol,
         );
         ctx.beginPath();
         ctx.moveTo(naturalTrackX + 3 * r, tyDraw);
@@ -395,6 +419,7 @@ export function drawRails(view, focus) {
         rel || (active ? "hi" : null),
         hasFocus,
         "#94a3b8",
+        hiCol,
       );
       ctx.textAlign = "right";
       ctx.textBaseline = "middle";
@@ -428,7 +453,7 @@ export function drawRails(view, focus) {
     ctx.lineWidth = 3 * r;
     ctx.strokeStyle = "#060709";
     ctx.strokeText(txt, fx + 3 * r, fy - 2 * r);
-    ctx.fillStyle = labelColorForRel(rel, hasFocus, "#94a3b8");
+    ctx.fillStyle = labelColorForRel(rel, hasFocus, "#94a3b8", hiCol);
     ctx.fillText(txt, fx + 3 * r, fy - 2 * r);
     const tw = ctx.measureText(txt).width;
     view.hitTargets.push({
@@ -442,8 +467,12 @@ export function drawRails(view, focus) {
     });
   }
 
-  // 3. Right Row Margin (`[P]`/`[N]`/`[T]`/`[C]`/`[R]`/`[D]`/`[X]`/`[·]` badges + names)
-  //    and crisp pill-backed interior-frame row headers.
+  // 3. Right Row Margin (`[P]`/`[N]`/`[T]`/`[C]`/`[R]`/`[D]`/`[X]`/`[·]` badges +
+  //    names), every frame's rows. As the column headers do, a row is
+  //    labelled where its box meets the viewport, or where it is the focus,
+  //    its mate or an order-only limit of it; only those labels are spread.
+  //    A row of a frame left of the rightmost one is led to from its frame's
+  //    right edge, so that its leader says which frame it is in.
   const rowLabelYs = [];
   let topHiddenRowMaxY = -Infinity;
   let botHiddenRowMinY = Infinity;
@@ -452,33 +481,93 @@ export function drawRails(view, focus) {
   const naturalRowX = cellRightPx + 10 * r;
   const rowDockX = cw - 21 * r;
   const rowDocked = naturalRowX > rowDockX;
-  const marginRows = d.rowHeaders.filter((rh) => rh.margin);
-  const innerRows = d.rowHeaders.filter((rh) => !rh.margin);
-  if (marginRows.length > 0) {
-    const rowTrueYs = marginRows.map(
-      (rh) =>
-        worldToDevice(view, lerp(rh.lx, rh.px, t), lerp(rh.ly, rh.py, t))[1],
+  const rowMeta = [];
+  for (const rh of d.rowHeaders) {
+    const rel = hasFocus ? entityRelation(rh.entity, focus, d) : null;
+    const keepOffscreen = rel === "hi" || rel === "mate" || rel === "nbr";
+    const [frameRightPx, ryTrue] = worldToDevice(
+      view,
+      lerp(rh.lx, rh.px, t),
+      lerp(rh.ly, rh.py, t),
     );
+    const ent = d.entities[rh.entity];
+    let inView = ryTrue >= 0 && ryTrue <= ch;
+    if (ent && ent.lBox && ent.pBox) {
+      const [x0, y0] = worldToDevice(
+        view,
+        lerp(ent.lBox[0], ent.pBox[0], t),
+        lerp(ent.lBox[1], ent.pBox[1], t),
+      );
+      const [x1, y1] = worldToDevice(
+        view,
+        lerp(ent.lBox[2], ent.pBox[2], t),
+        lerp(ent.lBox[3], ent.pBox[3], t),
+      );
+      inView =
+        Math.max(x0, x1) >= 0 &&
+        Math.min(x0, x1) <= cw &&
+        Math.max(y0, y1) >= 0 &&
+        Math.min(y0, y1) <= ch;
+    }
+    if (!inView && !keepOffscreen) {
+      // A row out of view frees no room for a gap label beside it.
+      if (ryTrue < 0) topHiddenRowMaxY = Math.max(topHiddenRowMaxY, ryTrue);
+      else botHiddenRowMinY = Math.min(botHiddenRowMinY, ryTrue);
+      continue;
+    }
+    rowMeta.push({ rh, rel, keepOffscreen, ryTrue, frameRightPx });
+  }
+  // A row of the rightmost frame is led to from the cell's edge, as before;
+  // a row of a frame left of it from its own frame's edge.
+  const lastFrameRightPx = Math.max(
+    -Infinity,
+    ...d.rowHeaders.map(
+      (rh) => worldToDevice(view, lerp(rh.lx, rh.px, t), 0)[0],
+    ),
+  );
+  if (rowMeta.length > 0) {
     const rowPitch = 14 * r;
-    const rLo = d.colHeaders.length > 0 ? cellTopPx + 4 * r : cellTopPx - 4 * r;
-    const rNeed = (marginRows.length - 1) * rowPitch;
-    const rHi = Math.max(cellBotPx + 4 * r, rLo + rNeed);
-    const rowSpreadYs = spreadPositions(rowTrueYs, rowPitch, rLo, rHi);
+    const rLo = Math.max(
+      d.colHeaders.length > 0 ? cellTopPx + 4 * r : cellTopPx - 4 * r,
+      (rowDocked ? topSafeY : rowTopClip) + 6 * r,
+    );
+    const rNeed = (rowMeta.length - 1) * rowPitch;
+    // Labels pack upward from the viewport's bottom first, and overflow it
+    // only where the viewport can't hold them all.
+    const rHi = Math.min(
+      Math.max(cellBotPx + 4 * r, rLo + rNeed),
+      Math.max(rLo, rowBotClip - 2 * r),
+    );
+    const rowSpreadYs = spreadPositions(
+      rowMeta.map((m) => m.ryTrue),
+      rowPitch,
+      rLo,
+      rHi,
+    );
 
-    for (let i = 0; i < marginRows.length; i++) {
-      const rh = marginRows[i];
-      const ryTrue = rowTrueYs[i];
+    for (let i = 0; i < rowMeta.length; i++) {
+      const { rh, rel, keepOffscreen, ryTrue, frameRightPx } = rowMeta[i];
+      const inner = frameRightPx < lastFrameRightPx - 1.5 * r;
+      const leadX = inner ? frameRightPx : cellRightPx;
       const ry = rowSpreadYs[i];
-      const rel = hasFocus ? entityRelation(rh.entity, focus, d) : null;
-      const keepOffscreen = rel === "hi" || rel === "mate" || rel === "nbr";
       const txt = rh.pin ? `${rh.name} · pin` : rh.name;
       const badge = rh.badge || "·";
-      const bs = badgeStyleFor(rh.badgeKind, rel);
+      const bs = badgeStyleFor(rh.badgeKind, rel, hiCol);
       if (rowDocked) {
         if (ry < topSafeY || ry > ch - 8 * r) continue;
-        // Connect docked row badge back to the row's right edge when focused.
         const rowEnt = d.entities[rh.entity];
-        if (keepOffscreen && rowEnt && rowEnt.lBox && rowEnt.pBox) {
+        if (inner && frameRightPx < rowDockX - 6 * r) {
+          // A row of an inner frame is led to from its frame's edge, as
+          // where the margin isn't docked, so that its leader says which
+          // frame it is in.
+          strokeFrameLeader(ctx, rel, hasFocus, r, hiCol, [
+            [Math.max(0, frameRightPx + 2 * r), ryTrue],
+            [rowDockX - 12 * r, ryTrue],
+            [rowDockX - 3 * r, ry],
+          ]);
+        } else if (keepOffscreen && rowEnt && rowEnt.lBox && rowEnt.pBox) {
+          // Connect docked row badge back to the row's right edge when
+          // focused.
           const rowRightPx = worldToDevice(
             view,
             lerp(rowEnt.lBox[2], rowEnt.pBox[2], t),
@@ -486,7 +575,7 @@ export function drawRails(view, focus) {
           )[0];
           if (rowRightPx < rowDockX - 6 * r) {
             ctx.save();
-            strokeRailLeader(ctx, rel, hasFocus, r, 0.52);
+            strokeRailLeader(ctx, rel, hasFocus, r, 0.52, hiCol);
             ctx.beginPath();
             ctx.moveTo(Math.max(0, rowRightPx + 3 * r), ryTrue);
             ctx.lineTo(rowDockX - 3 * r, ry);
@@ -509,7 +598,7 @@ export function drawRails(view, focus) {
             x: rowDockX - 5 * r,
             y: ry,
             text: txt,
-            tone: "info",
+            tone: focusTone(focus),
             align: "end",
           });
         }
@@ -525,7 +614,7 @@ export function drawRails(view, focus) {
         continue;
       }
 
-      // Always record every margin row's spread Y so a row hiding at the
+      // Always record every labelled row's spread Y so a row hiding at the
       // viewport edge never frees room for a crowded gap label to pop back
       // in, and track hidden-row thresholds so no gap label above a top-hidden
       // row (or below a bottom-hidden row) can appear.
@@ -541,11 +630,17 @@ export function drawRails(view, focus) {
       if (naturalRowX < -120 * r) {
         continue;
       }
-      if (Math.abs(ry - ryTrue) > 1.5 * r) {
+      if (inner) {
+        strokeFrameLeader(ctx, rel, hasFocus, r, hiCol, [
+          [leadX + 2 * r, ryTrue],
+          [cellRightPx, ryTrue],
+          [naturalRowX - 2 * r, ry],
+        ]);
+      } else if (Math.abs(ry - ryTrue) > 1.5 * r) {
         ctx.save();
-        strokeRailLeader(ctx, rel, hasFocus, r, 0.45);
+        strokeRailLeader(ctx, rel, hasFocus, r, 0.45, hiCol);
         ctx.beginPath();
-        ctx.moveTo(cellRightPx + 2 * r, ryTrue);
+        ctx.moveTo(leadX + 2 * r, ryTrue);
         ctx.lineTo(naturalRowX - 2 * r, ry);
         ctx.stroke();
         ctx.restore();
@@ -560,6 +655,7 @@ export function drawRails(view, focus) {
         rel,
         hasFocus,
         isTap ? "#8b95a5" : "#d8dee9",
+        hiCol,
       );
       ctx.textAlign = "left";
       ctx.textBaseline = "middle";
@@ -575,43 +671,6 @@ export function drawRails(view, focus) {
         priority: 8,
       });
     }
-  }
-  for (const rh of innerRows) {
-    const rel = hasFocus ? entityRelation(rh.entity, focus, d) : null;
-    const txt = rh.pin ? `${rh.name} · pin` : rh.name;
-    const badge = rh.badge || "·";
-    const bs = badgeStyleFor(rh.badgeKind, rel);
-    const [rx, ryTop] = worldToDevice(
-      view,
-      lerp(rh.lx, rh.px, t),
-      lerp(rh.lTop, rh.pTop, t),
-    );
-    if (rx < 0 || ryTop < 4 * r || rx > cw || ryTop > ch) {
-      continue;
-    }
-    let textX = rx + 3 * r;
-    ctx.font = `${rel === "hi" ? "700" : "600"} ${8.5 * r}px ${MONO}`;
-    const tw = ctx.measureText(txt).width;
-    const bw = 13 * r;
-    const bh = 11 * r;
-    const totalW = bw + 3.5 * r + tw + 6 * r;
-    ctx.fillStyle = "rgba(6, 7, 9, 0.84)";
-    ctx.fillRect(rx + 1 * r, ryTop - bh - 3.5 * r, totalW, bh + 2.5 * r);
-    drawPillBadge(ctx, textX, ryTop - bh - 2 * r, bw, bh, badge, bs, r);
-    textX += bw + 3.5 * r;
-    ctx.textAlign = "left";
-    ctx.textBaseline = "bottom";
-    ctx.fillStyle = labelColorForRel(rel, hasFocus, "#e2e8f0");
-    ctx.fillText(txt, textX, ryTop - 2 * r);
-    view.hitTargets.push({
-      kind: "entity",
-      index: rh.entity,
-      x0: rx,
-      y0: ryTop - 15 * r,
-      x1: rx + totalW + 2 * r,
-      y1: ryTop + 1 * r,
-      priority: 8,
-    });
   }
 
   // 4. Row gap annotations (in right margin, scrolling off with row names) &

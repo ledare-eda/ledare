@@ -28,6 +28,12 @@ fn the_model_joins_the_scene_the_declarations_and_the_file() {
     assert_eq!(m1.doc, "One side.");
     assert_eq!(m1.line, 9);
     assert_eq!(m1.frame, [160.0, 160.0, 220.0, 240.0]);
+    // An intent's mark goes around its box and its text's room together.
+    assert_eq!(m1.marked, [160.0, 160.0, 280.0, 240.0]);
+    assert_eq!(
+        model.parts[1].marked, model.parts[1].frame,
+        "a part without a text's room is marked around its box"
+    );
     assert_eq!(m1.pins[0], ("d".to_owned(), "x".to_owned()));
 
     // Nets: the ports first, then grounds, then the rest, by name.
@@ -75,7 +81,11 @@ fn the_model_joins_the_scene_the_declarations_and_the_file() {
     assert_eq!(pair.reason, "The two sides are mirror images.");
     assert_eq!(pair.parts, ["M1", "M2"]);
     assert_eq!(pair.line, 13);
-    assert_eq!(pair.boxes.len(), 2);
+    // A box around each part, its texts' room in it, BOX_MARGIN out.
+    assert_eq!(
+        pair.boxes,
+        [[151.0, 151.0, 138.0, 98.0], [351.0, 151.0, 78.0, 98.0]]
+    );
     // The pair stands side by side: its axis is upright, between them.
     let axis = pair.axis.expect("an axis");
     assert_eq!(axis[0], axis[2]);
@@ -183,4 +193,52 @@ fn declarations_of_another_file_are_refused() {
     );
     let error = model(&scene(), &Declarations::default(), "schematic(", "bad.schi").unwrap_err();
     assert!(error.starts_with("bad.schi doesn't read:"), "{error}");
+}
+
+#[test]
+fn a_mark_takes_in_its_parts_text_room_on_every_side_and_a_passives() {
+    use scene_rust_proto::ledare::schematic::ScenePart;
+    use symbol_rust_proto::ledare::schematic::GridBox;
+
+    let grid_box = |min_x, min_y, max_x, max_y| GridBox {
+        min_x,
+        min_y,
+        max_x,
+        max_y,
+        ..Default::default()
+    };
+    let marked = |kind: &str, body: GridBox, room: GridBox| {
+        let scene_part = ScenePart {
+            name: "P".into(),
+            kind: kind.into(),
+            r#box: MessageField::some(body),
+            text_room: MessageField::some(room),
+            ..Default::default()
+        };
+        super::part(&scene(), &scene_part).marked
+    };
+    // A MOSFET's box, 8..11 by 8..12 grid steps (160..220 by 160..240), with
+    // its texts' room to the left, above and below.
+    let mosfet = grid_box(8, 8, 11, 12);
+    assert_eq!(
+        marked("nmos", mosfet.clone(), grid_box(4, 9, 8, 11)),
+        [80.0, 160.0, 220.0, 240.0],
+        "a room to the left"
+    );
+    assert_eq!(
+        marked("nmos", mosfet.clone(), grid_box(8, 5, 11, 8)),
+        [160.0, 100.0, 220.0, 240.0],
+        "a room above"
+    );
+    assert_eq!(
+        marked("nmos", mosfet.clone(), grid_box(8, 12, 11, 15)),
+        [160.0, 160.0, 220.0, 300.0],
+        "a room below"
+    );
+    // A resistor's narrow box, its texts' room to the right.
+    assert_eq!(
+        marked("resistor", grid_box(8, 8, 10, 12), grid_box(10, 9, 14, 11)),
+        [160.0, 160.0, 280.0, 240.0],
+        "a passive's room"
+    );
 }

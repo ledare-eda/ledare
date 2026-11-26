@@ -4,8 +4,12 @@
 import { MONO, SVG_NS, lerp } from "./constants.mjs";
 import { worldToDevice } from "./camera.mjs";
 import { maskBoxForDevice } from "./decode.mjs";
+import { FOCUS_GOLD, FOCUS_WHITE, focusColor, focusTone } from "./labels.mjs";
 
 export function overlayTagColors(tone) {
+  // A focused item's tag, in its focus colour (labels.mjs, `focusTone`).
+  if (tone === "focusGold") return { stroke: FOCUS_GOLD, fill: FOCUS_GOLD };
+  if (tone === "focusWhite") return { stroke: FOCUS_WHITE, fill: FOCUS_WHITE };
   const stroke =
     tone === "nbr"
       ? "#fde68a"
@@ -794,6 +798,10 @@ export function drawOverlays(view, focus) {
         lerp(ov.l[2], ov.p[2], t),
         lerp(ov.l[3], ov.p[3], t),
       );
+      // A band of the focus itself (a device's box, a statement's) takes the
+      // focus colour; a mate's, a warning's and a clearance's keep theirs.
+      const isFocusBand =
+        ov.tone !== "warn" && ov.tone !== "clear" && ov.tone !== "sym";
       const strokeCol =
         ov.tone === "warn"
           ? "#fbbf24"
@@ -801,13 +809,17 @@ export function drawOverlays(view, focus) {
             ? "#34d399"
             : ov.tone === "sym"
               ? "#93c5fd"
-              : "#ffffff";
+              : focusColor(focus);
       ctx.fillStyle =
         ov.tone === "sym"
           ? "rgba(147, 197, 253, 0.12)"
           : ov.tone === "warn"
             ? "rgba(251, 191, 36, 0.1)"
-            : "rgba(255, 255, 255, 0.1)";
+            : ov.tone === "clear"
+              ? "rgba(255, 255, 255, 0.1)"
+              : focusColor(focus) === FOCUS_GOLD
+                ? "rgba(250, 204, 21, 0.1)"
+                : "rgba(255, 255, 255, 0.1)";
       ctx.fillRect(dx0, dy0, dx1 - dx0, dy1 - dy0);
       ctx.strokeStyle = strokeCol;
       ctx.lineWidth = 1.6 * r;
@@ -823,7 +835,14 @@ export function drawOverlays(view, focus) {
           anchorX: (dx0 + dx1) * 0.5,
           anchorY: dy0,
           text: ov.label,
-          tone: ov.tone === "sym" ? "sym" : ov.tone === "warn" ? "stmt" : "bnd",
+          tone:
+            ov.tone === "sym"
+              ? "sym"
+              : ov.tone === "warn"
+                ? "stmt"
+                : isFocusBand
+                  ? focusTone(focus)
+                  : "bnd",
           align: "mid",
           priority: 10,
           required: true,

@@ -21,7 +21,7 @@ export function marginBox(view) {
   const ch = view.canvas.height / r;
   const hasCols = d.colHeaders.length > 0;
   const hasLeftTracks = d.trackHeaders.some((tr) => tr.margin);
-  const hasRightRows = d.rowHeaders.some((rh) => rh.margin);
+  const hasRightRows = d.rowHeaders.length > 0;
   const hasFrameCaps = d.frames.length > 1;
   const topCss = hasCols
     ? d.colHeaders.length <= 5

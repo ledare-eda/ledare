@@ -7,6 +7,9 @@ import test from "node:test";
 import {
   activeFocus,
   entityRelation,
+  focusColor,
+  focusTone,
+  netInFocus,
   repelLabels,
   spreadPositions,
 } from "./labels.mjs";
@@ -78,4 +81,34 @@ test("activeFocus prefers hover over focusedLayer over pinned and entityRelation
   assert.equal(entityRelation(1, focus, data), "mate");
   assert.equal(entityRelation(2, focus, data), "nbr");
   assert.equal(entityRelation(3, focus, data), "unord");
+});
+
+test("a statement relates the entities on its nets and devices, as it marks their shapes", () => {
+  const data = {
+    statements: [{ nets: [3], devices: [7], entities: [0] }],
+    entities: [
+      { net: null, device: null },
+      { net: 3, device: null },
+      { net: null, device: 7 },
+      { net: 4, device: 8 },
+    ],
+  };
+  const focus = { kind: "statement", index: 0 };
+  assert.deepEqual(
+    [0, 1, 2, 3].map((i) => entityRelation(i, focus, data)),
+    ["hi", "hi", "hi", null],
+  );
+  assert.equal(netInFocus(3, focus, data), true);
+  assert.equal(netInFocus(4, focus, data), false);
+  assert.equal(netInFocus(3, { kind: "net", index: 3 }, data), true);
+  assert.equal(netInFocus(3, { kind: "device", index: 7 }, data), false);
+});
+
+test("the focus colour and tone: gold for a net, a device or a statement, white for a routing item", () => {
+  for (const kind of ["net", "device", "statement"]) {
+    assert.equal(focusColor({ kind, index: 0 }), "#facc15");
+    assert.equal(focusTone({ kind, index: 0 }), "focusGold");
+  }
+  assert.equal(focusColor({ kind: "entity", index: 0 }), "#ffffff");
+  assert.equal(focusTone({ kind: "entity", index: 0 }), "focusWhite");
 });

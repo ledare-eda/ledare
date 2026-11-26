@@ -247,13 +247,10 @@ struct RowHeaderOut<'a> {
     pin: bool,
     badge: &'a str,
     badge_kind: &'a str,
-    margin: bool,
     lx: f64,
     ly: f64,
     px: f64,
     py: f64,
-    l_top: f64,
-    p_top: f64,
 }
 
 impl<'a> From<&'a RowHeaderItem> for RowHeaderOut<'a> {
@@ -264,13 +261,10 @@ impl<'a> From<&'a RowHeaderItem> for RowHeaderOut<'a> {
             pin: rh.pin,
             badge: &rh.badge,
             badge_kind: &rh.badge_kind,
-            margin: rh.margin,
             lx: finite(rh.lx),
             ly: finite(rh.ly),
             px: finite(rh.px),
             py: finite(rh.py),
-            l_top: finite(rh.l_top),
-            p_top: finite(rh.p_top),
         }
     }
 }

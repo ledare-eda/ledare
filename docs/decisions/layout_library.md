@@ -2820,25 +2820,72 @@ of points that no wire joins, which no track entity stands for, is named by its
 node, a via, which the view marks and its arrow reaches. The legend keeps its
 size: "hard limit" (the hatched line) and "order only" (the amber dashed
 emphasis) replace "hard wall" and "coupled free", with no new entry or line
-style. An order-only limit is marked by colour, as a view under `ledare/view`
-marks what is pointed at, never by dimming the rest; a row that is one is marked
-as a track is, the row whose shapes and header take the amber. Whether the limit
-is a row, a column or a track is the inspector's sentence, which says "nearest",
-as the view shows only the nearest limit on each side, not every order: "must
-stay below row `input`, whose gap to row `pair` can still widen (auto)". A
-selected row says in one sentence what its gaps above and below are, pinned or
-able to widen. The plain-text summary lists each row's gaps and each track's
-nearest limits in the same words. *Rejected:* two legend entries for a hard
-limit, one across and one up and down; a ●/◐/○ symbol for a track's freedom up
-and down; a line style for a row's edge apart from a wire's (each a thing more
-to learn in a legend that is tight, where the sentence says what the limit is);
-a row's edge a hard limit wherever no track lies between (the old rule, which
-the gaps that the lowering widens contradict); an outermost row's outward edge
-order only whatever the rows (the bottom row, and any row of one row, never
-moves); every row of a frame but the first movable (the alignment ties each
-frame's aligned row to the first frame's, so a free offset isn't a row that can
-move); a pinned gap given at its stated distance (placement may stand it wider,
-and the lowering pins it as placed).
+style. An order-only limit is marked by its colour, the amber, beside a focus in
+white ("The layout view marks what is focused in one colour in every mode, ...",
+below); a row that is one is marked as a track is, the row whose shapes and
+header take the amber. Whether the limit is a row, a column or a track is the
+inspector's sentence, which says "nearest", as the view shows only the nearest
+limit on each side, not every order: "must stay below row `input`, whose gap to
+row `pair` can still widen (auto)". A selected row says in one sentence what its
+gaps above and below are, pinned or able to widen. The plain-text summary lists
+each row's gaps and each track's nearest limits in the same words. *Rejected:*
+two legend entries for a hard limit, one across and one up and down; a ●/◐/○
+symbol for a track's freedom up and down; a line style for a row's edge apart
+from a wire's (each a thing more to learn in a legend that is tight, where the
+sentence says what the limit is); a row's edge a hard limit wherever no track
+lies between (the old rule, which the gaps that the lowering widens contradict);
+an outermost row's outward edge order only whatever the rows (the bottom row,
+and any row of one row, never moves); every row of a frame but the first movable
+(the alignment ties each frame's aligned row to the first frame's, so a free
+offset isn't a row that can move); a pinned gap given at its stated distance
+(placement may stand it wider, and the lowering pins it as placed).
+
+**The layout view marks what is focused in one colour in every mode, an outline
+of its shapes over the dimmed rest: gold (`#facc15`) for a net, a device or a
+statement, and white for a routing item (a track, a column, a row, a via), whose
+order-only limits are amber.** The user's decision of 2026-11-26, from renders
+of the Miller OTA: Logical and Proportional drew a focused net at full opacity
+in its layers' own colours, with only its labels white, which read less plainly
+than Mask's gold outline ("the mask view's highlight is visually more obvious").
+Now a net reads alike in the three modes: everything of one selection takes its
+colour, by the one function that decides it (js/labels.mjs, `focusColor`): its
+shapes, vias, leaders and labels, docked or not, a device's or a statement's box
+and its name's tag, and the box that Mask draws for a focus without polygons; a
+statement marks the vias and rail labels on its nets and devices as it marks
+their shapes (`entityRelation`, `netInFocus`). The rest stays dimmed
+(`G.HOVER_DIM`): a layout is full of saturated layer colours, so colour alone
+doesn't make a selection stand out, as it does among the schematic view's white
+lines ("The schematic view marks by colour alone, ...", schematics.md). A
+focused routing item stays white, as Mask drew it already: its order-only limits
+are amber (`#fde68a`), which beside gold can't be told apart at a glance. The
+legend keeps its entries and line styles; it names neither focus colour.
+*Rejected:* gold for every focus, its order-only limits in another colour (the
+legend's "order only" is the amber, "The layout view calls a free item's nearest
+limit ...", above); a gold wash over the focus's shapes (it tints the layers'
+colours, which say what each shape is); the focus at full opacity without an
+outline, as Logical drew it (the user found it hard to see); no dimming, as in
+the schematic view (the user kept it in the layout view on 2026-11-26).
+
+**The layout view labels every frame's rows in the right margin, and, as it
+labels columns, only the rows in the viewport, the focus, its mate and its
+order-only limits; a row of a frame left of the rightmost is led to from its own
+frame's right edge.** The user's decision of 2026-11-26, from renders of the
+Miller OTA: the core's row labels stood inside the drawing, over the rows, while
+the compensation's stood in the margin, which the user reads as where row labels
+belong. The leader says which frame a row is in: from its frame's edge across
+the frames to its right, where the margin is docked too, dotted over a dark halo
+so that it reads over their layers, and solid in the focus's colour when the row
+is selected. A label is kept where its row's box meets the viewport, before the
+margin spreads what it keeps, packing them up from the viewport's bottom; the
+margin used to spread every row's label and then hide by where each landed, so
+that a row out of view could keep a label pushed into view and one in view lose
+its own. At the fitted zoom the labels may crowd and overflow: a block with that
+many rows is read zoomed in, where only the rows in view are labelled. A
+one-frame block draws as before. *Rejected:* each frame's labels beside it, with
+room made between the frames for them (the drawing would stand its frames apart
+further than the layout does, and the user named the margin first, as the
+simpler, which the renders bore out); every row's label inside the drawing (over
+the rows, as the core's were); hiding labels by their spread places (above).
 
 ## Golden tests
 

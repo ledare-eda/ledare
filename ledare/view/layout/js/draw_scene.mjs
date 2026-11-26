@@ -7,6 +7,8 @@ import { currentCellBox, visualFromModeT, worldToDevice } from "./camera.mjs";
 import {
   activeFocus,
   entityRelation,
+  focusColor,
+  netInFocus,
   shapeRelation,
   statementHasTarget,
 } from "./labels.mjs";
@@ -193,6 +195,7 @@ export function drawVias(view, focus) {
   const t = view.modeT;
   const r = view.ratio;
   const hasFocus = focus !== null && focus.kind !== "layer";
+  const hiCol = focusColor(focus);
 
   ctx.save();
   for (const v of vias) {
@@ -210,9 +213,10 @@ export function drawVias(view, focus) {
       continue;
     }
 
-    const rel = hasFocus ? entityRelation(v.entity, focus, view.data) : null;
-    const netMatch = hasFocus && focus.kind === "net" && v.net === focus.index;
+    let rel = hasFocus ? entityRelation(v.entity, focus, view.data) : null;
+    const netMatch = hasFocus && netInFocus(v.net, focus, view.data);
     const active = rel !== null || netMatch;
+    if (rel === null && netMatch) rel = "hi";
     ctx.globalAlpha = hasFocus && !active ? 0.42 : 1;
 
     if (v.kind === "via") {
@@ -232,7 +236,7 @@ export function drawVias(view, focus) {
       ctx.fillRect(vx - hs, vy - hs, hs * 2, hs * 2);
 
       if (rel === "hi") {
-        ctx.strokeStyle = "#ffffff";
+        ctx.strokeStyle = hiCol;
         ctx.lineWidth = 1.9 * r;
         ctx.setLineDash([]);
       } else if (rel === "mate") {
@@ -283,7 +287,8 @@ export function drawVias(view, focus) {
       ctx.arc(vx, vy, 3.2 * r, 0, Math.PI * 2);
       ctx.fillStyle = rel === "hi" ? "#334155" : "#0b0d11";
       ctx.fill();
-      ctx.strokeStyle = rel === "mate" ? "#93c5fd" : "#ffffff";
+      ctx.strokeStyle =
+        rel === "mate" ? "#93c5fd" : rel === "hi" ? hiCol : "#ffffff";
       ctx.lineWidth = (rel === "hi" ? 2.2 : 1.4) * r;
       ctx.stroke();
     } else if (v.kind === "top" || v.kind === "bot") {
@@ -293,7 +298,7 @@ export function drawVias(view, focus) {
       ctx.lineTo(vx - 3.6 * r, vy - dir * 2.5 * r);
       ctx.lineTo(vx + 3.6 * r, vy - dir * 2.5 * r);
       ctx.closePath();
-      ctx.fillStyle = rel === "hi" ? "#ffffff" : "#cbd5e1";
+      ctx.fillStyle = rel === "hi" ? hiCol : "#cbd5e1";
       ctx.fill();
     }
 
@@ -423,7 +428,8 @@ export function draw(view) {
   }
 
   // Emphasis strokes for order-only limits (amber), symmetry mates
-  // (sky blue), and primary hovered entity/net (crisp white).
+  // (sky blue), and the focus itself in its colour, as Mask strokes them:
+  // gold for a net, a device or a statement, white for a routing item.
   if (focus.kind !== "layer") {
     drawShapeEmphasis(
       view,
@@ -441,16 +447,14 @@ export function draw(view) {
       null,
       useMerged,
     );
-    if (focus.kind === "entity") {
-      drawShapeEmphasis(
-        view,
-        (item) => shapeRelation(item, focus, data) === "hi",
-        "#ffffff",
-        1.6,
-        null,
-        useMerged,
-      );
-    }
+    drawShapeEmphasis(
+      view,
+      (item) => shapeRelation(item, focus, data) === "hi",
+      focusColor(focus),
+      1.6,
+      null,
+      useMerged,
+    );
   }
 
   // 5. Static vias, header rails, and semantic constraint overlays.
