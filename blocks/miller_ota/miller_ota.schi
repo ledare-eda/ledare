@@ -83,42 +83,62 @@ schematic(
         label("vss", at = (32, 30)),
     ],
     intents = [
-        mirrored("M1", "M2"),
-        mirrored("M3", "M4"),
-        parasitic_symmetry(),
+        mirrored(
+            "M1",
+            "M2",
+            doc = "The input pair sets the offset, so the layout mirrors it about the axis.",
+        ),
+        mirrored(
+            "M3",
+            "M4",
+            doc = """
+                The mirror load sets the offset with the input pair, so the layout mirrors it about
+                the axis too, though its diode, M3, makes the circuit itself asymmetric.
+            """,
+        ),
+        parasitic_symmetry(
+            doc = """
+                The offset also depends on the wiring: the inputs' capacitances and the tail's
+                resistance to each of the pair's sources must match their mirror images.
+            """,
+        ),
         precise_match(
             ["M1", "M2"],
             doc = """
-                The input pair and the mirror precise, as the offset is theirs and its random part
-                alone leaves little of the limit to spare, as in the folded-cascode OTA, which
-                serves the same stage (decided by the user, 2026-11-05; README.md, "Matching").
+                Precise, because the input pair's mismatch sets the amplifier's offset. On sky130A
+                the random part of that offset alone comes close to the limit, which leaves little
+                room for what the level guards against: offset from gradients, metal over the gates
+                and well edges, which the spec doesn't measure. The folded-cascode OTA, which serves
+                the same stage, has its input pair precise too.
             """,
         ),
         precise_match(
             ["M3", "M4"],
             doc = """
-                The input pair and the mirror precise, as the offset is theirs and its random part
-                alone leaves little of the limit to spare, as in the folded-cascode OTA, which
-                serves the same stage (decided by the user, 2026-11-05; README.md, "Matching").
+                Precise, because the mirror load's mismatch sets the amplifier's offset, as the
+                input pair's does. On sky130A the random part of that offset alone comes close to
+                the limit, which leaves little room for what the level guards against: offset from
+                gradients, metal over the gates and well edges, which the spec doesn't measure. The
+                folded-cascode OTA, which serves the same stage, has its mirror precise too.
             """,
         ),
         minimal_match(
             ["M8", "M5"],
             doc = """
-                The bias mirror minimal, as its ratios set currents that both sides share: M8 and
-                the tail M5 at minimal (decided by the user, 2026-11-05; README.md, "Matching").
+                Minimal, because this mirror only sets a current: M5, the tail, copies M8's, and an
+                error in it moves both sides of the input pair alike.
             """,
         ),
         minimal_match(
             ["M8", "M5", "M7"],
             without = ["same_well"],
             doc = """
-                The bias mirror minimal, as its ratios set currents that both sides share: M7 with
-                M8 and the tail M5 drawn of their units, one way and near them, but not held to
-                their n-well, as M7's ratio against M5's moves the offset without mismatch only
-                through the first stage's gain, and on gf180mcuD M7 stands in the second stage's own
-                well, which `stage_gap` keeps from the input pair (decided by the user, 2026-11-05;
-                README.md, "Matching").
+                Minimal, without the same well. M7, the second stage's current source, copies M8 as
+                M5 does, so it is drawn of the same unit devices, its gates in the same direction
+                and near theirs. It needn't share their n-well: without mismatch, M7's ratio to M5
+                affects the input-referred offset only through the first stage's gain. On gf180mcuD
+                M7 stands in the second stage's own well, which `stage_gap` keeps apart from the
+                input pair's.
             """,
         ),
     ],
