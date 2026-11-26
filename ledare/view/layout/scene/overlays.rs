@@ -1,6 +1,8 @@
 //! Phase 5: attaches pre-lowering constraint overlays (`RangeBand`,
-//! `HardWall`, `FreeArrow`, `Mate`) and peer lists (`mates`, `nbrs`, `unord`)
-//! to scene entities.
+//! `HardLimit`, `OrderArrow`, `Mate`) and peer lists (`mates`, `nbrs`,
+//! `unord`) to scene entities: of each free item, its nearest limit on each
+//! side, a hard limit or order only, whose entity, a column, a track or a row,
+//! joins `nbrs` where it is order only.
 
 use std::collections::BTreeMap;
 
@@ -94,7 +96,7 @@ pub(super) fn attach_constraint_overlays(
         let p_hi = resolve_prop_x(&xb.hi.prop_ref, self_px + 600.0);
         let hard_l = match (&xb.hard_lo, &xb.hard_hi) {
             (Some(hlo), Some(hhi))
-                if xb.lo.kind == BoundKind::Free || xb.hi.kind == BoundKind::Free =>
+                if xb.lo.kind == BoundKind::OrderOnly || xb.hi.kind == BoundKind::OrderOnly =>
             {
                 Some([
                     hlo.l_coord.min(hhi.l_coord),
@@ -107,7 +109,7 @@ pub(super) fn attach_constraint_overlays(
         };
         let hard_p = match (&xb.hard_lo, &xb.hard_hi) {
             (Some(hlo), Some(hhi))
-                if xb.lo.kind == BoundKind::Free || xb.hi.kind == BoundKind::Free =>
+                if xb.lo.kind == BoundKind::OrderOnly || xb.hi.kind == BoundKind::OrderOnly =>
             {
                 let ph0 = resolve_prop_x(&hlo.prop_ref, p_lo);
                 let ph1 = resolve_prop_x(&hhi.prop_ref, p_hi);
@@ -387,21 +389,21 @@ fn add_x_bound_side(
     entities: &mut [EntityItem],
 ) {
     match bs.kind {
-        BoundKind::Hard => {
-            entities[ei].overlays.push(OverlayKind::HardWall {
+        BoundKind::HardLimit => {
+            entities[ei].overlays.push(OverlayKind::HardLimit {
                 l: [bs.l_coord, l_y0, bs.l_coord, l_y1],
                 p: [p_coord, p_y0, p_coord, p_y1],
-                label: format!("anchor: {}", bs.label),
+                label: format!("hard limit: {}", bs.label),
                 horizontal: false,
                 side,
             });
         }
-        BoundKind::Free => {
+        BoundKind::OrderOnly => {
             let dir = if side < 0 { "←" } else { "→" };
-            entities[ei].overlays.push(OverlayKind::FreeArrow {
+            entities[ei].overlays.push(OverlayKind::OrderArrow {
                 l: [self_lx, arrow_ly, bs.l_coord, arrow_ly],
                 p: [self_px, arrow_py, p_coord, arrow_py],
-                label: format!("{dir} {} (free)", bs.label),
+                label: format!("{dir} {} (order only)", bs.label),
             });
             if let Some(peer) = &bs.peer_entity
                 && let Some(&pei) = entity_by_name.get(peer)
@@ -410,7 +412,7 @@ fn add_x_bound_side(
                 entities[ei].nbrs.push(pei);
             }
         }
-        BoundKind::None => {}
+        BoundKind::Open => {}
     }
 }
 
@@ -432,21 +434,21 @@ fn add_y_bound_side(
     entities: &mut [EntityItem],
 ) {
     match bs.kind {
-        BoundKind::Hard => {
-            entities[ei].overlays.push(OverlayKind::HardWall {
+        BoundKind::HardLimit => {
+            entities[ei].overlays.push(OverlayKind::HardLimit {
                 l: [l_x0, bs.l_coord, l_x1, bs.l_coord],
                 p: [p_x0, p_coord, p_x1, p_coord],
-                label: format!("anchor: {}", bs.label),
+                label: format!("hard limit: {}", bs.label),
                 horizontal: true,
                 side,
             });
         }
-        BoundKind::Free => {
+        BoundKind::OrderOnly => {
             let dir = if side < 0 { "↑" } else { "↓" };
-            entities[ei].overlays.push(OverlayKind::FreeArrow {
+            entities[ei].overlays.push(OverlayKind::OrderArrow {
                 l: [arrow_lx, self_ly, arrow_lx, bs.l_coord],
                 p: [arrow_px, self_py, arrow_px, p_coord],
-                label: format!("{dir} {} (free)", bs.label),
+                label: format!("{dir} {} (order only)", bs.label),
             });
             if let Some(peer) = &bs.peer_entity
                 && let Some(&pei) = entity_by_name.get(peer)
@@ -455,6 +457,6 @@ fn add_y_bound_side(
                 entities[ei].nbrs.push(pei);
             }
         }
-        BoundKind::None => {}
+        BoundKind::Open => {}
     }
 }

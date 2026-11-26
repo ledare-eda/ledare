@@ -22,6 +22,14 @@ pub(super) struct TracksData {
     pub(super) track_by_name: BTreeMap<String, usize>,
     pub(super) order_of_line: BTreeMap<String, usize>,
     pub(super) kind_of_line: BTreeMap<String, char>,
+    /// Each solo lane's (`'s'`, a procedural layout's lane of points that no
+    /// horizontal wire joins) members: their groups' entities (`G:<rep>`)
+    /// and each group's nodes, which, unlike a wire lane's, no track entity
+    /// stands for.
+    pub(super) solo_lanes: BTreeMap<String, Vec<(String, Vec<String>)>>,
+    /// The entities that each of `above_map`'s pairs of lanes was ordered by,
+    /// upper and lower, before they were resolved to their lanes.
+    pub(super) ordered_by: BTreeMap<(String, String), Vec<(String, String)>>,
 }
 
 pub(super) fn discover(
@@ -72,6 +80,8 @@ pub(super) fn discover(
     let mut pin_anchored_track: BTreeMap<String, (String, f64)> = BTreeMap::new();
     let mut frame_stacks: BTreeMap<String, Vec<(char, String)>> = BTreeMap::new(); // 'R'=rail, 'r'=row, 't'=track, 's'=solo
     let mut placed_rows_by_frame: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let mut solo_lanes: BTreeMap<String, Vec<(String, Vec<String>)>> = BTreeMap::new();
+    let mut ordered_by: BTreeMap<(String, String), Vec<(String, String)>> = BTreeMap::new();
 
     if has_index {
         let mut frame_tracks_map: BTreeMap<String, Vec<String>> = frame_order
@@ -649,6 +659,16 @@ pub(super) fn discover(
                     });
                     st.push(('t', lname));
                 } else {
+                    let members = mems
+                        .iter()
+                        .map(|m| {
+                            (
+                                m.clone(),
+                                grp_nodes.get(&m[2..]).cloned().unwrap_or_default(),
+                            )
+                        })
+                        .collect();
+                    solo_lanes.insert(lname.clone(), members);
                     st.push(('s', lname));
                 }
             }
@@ -667,6 +687,10 @@ pub(super) fn discover(
             for (l, lbl) in nbrs {
                 let rl = resolve_ent(l);
                 if ru != rl {
+                    ordered_by
+                        .entry((ru.clone(), rl.clone()))
+                        .or_default()
+                        .push((u.clone(), l.clone()));
                     above_map
                         .entry(ru.clone())
                         .or_default()
@@ -721,6 +745,8 @@ pub(super) fn discover(
         track_by_name,
         order_of_line,
         kind_of_line,
+        solo_lanes,
+        ordered_by,
     }
 }
 

@@ -6,8 +6,9 @@
 //! - `across` (X) and `upright` (Y) equivalence classes via union-find;
 //! - both `Expanded.frames` (`FrameIndex` for `.stk`) and pure-IR column/lane
 //!   discovery (for `.stk.star` procedural layouts);
-//! - 3-state column freedom (`Anchored` / `Slot` / `Free`), hard-anchor vs.
-//!   coupled-free-neighbor bounds, and unordered peer pairs;
+//! - 3-state column freedom (`Anchored` / `Slot` / `Free`), each free item's
+//!   nearest limits on its two sides, a hard limit or order only, and
+//!   unordered peer pairs;
 //! - symmetric half-DAG longest-path Logical X placement and bottom-aligned
 //!   multi-frame Logical Y placement (Y-up, matching silicon orientation) with
 //!   row-owned track territory grouping.
@@ -64,32 +65,136 @@ impl Freedom {
     }
 }
 
-/// Kind of bound on one side of a free column, track, or via.
+/// What limits a free column, track, or via on one side, by one meaning across
+/// and up and down: a hard limit where the thing that the item is ordered
+/// against can't move before the lowering places the item (across: a contact,
+/// a pin or a row's end, whose x the rows fix; up and down: a row's edge where
+/// the layout pins the gap that it bounds); order only where the lowering
+/// still chooses both places (a neighbouring column or track, or a row's edge
+/// where its gap can still widen); open where nothing is ordered on that side
+/// before the cell's edge.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BoundKind {
-    Hard,
-    Free,
-    None,
+    HardLimit,
+    OrderOnly,
+    Open,
 }
 
 impl BoundKind {
     #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
-            Self::Hard => "hard",
-            Self::Free => "free",
-            Self::None => "none",
+            Self::HardLimit => "hard limit",
+            Self::OrderOnly => "order only",
+            Self::Open => "open",
         }
     }
 }
 
-/// One side (left/right or up/down) of a feasible constraint range.
+/// A gap between two neighbouring rows of a frame: its mode as the layout
+/// states it in the rows' `stated`, which the lowering reads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GapMode {
+    /// Pinned where the rows' placement stands it, `placed` nm from the lower
+    /// row's envelope's top to the upper's bottom, as the lowering pins it
+    /// (and reports it, `GapTaken`), which may be wider than the `stated`
+    /// nm, as placement widens a gap for clearance; `stated` none where the
+    /// rows state no gaps, and `placed` none where an envelope is missing.
+    Pinned {
+        placed: Option<i64>,
+        stated: Option<i64>,
+    },
+    /// At least this many nm, which the lowering may widen (`auto` is 0).
+    AtLeast(i64),
+    /// The rows' statement gives no mode for it.
+    Unstated,
+}
+
+impl GapMode {
+    #[must_use]
+    pub const fn is_pinned(self) -> bool {
+        matches!(self, Self::Pinned { .. })
+    }
+
+    /// The gap's mode as a clause: "is pinned at 160 nm (stated 0 nm)", "can
+    /// still widen (auto)".
+    #[must_use]
+    pub fn clause(self) -> String {
+        match self {
+            Self::Pinned {
+                placed: Some(p),
+                stated: Some(s),
+            } if p != s => format!("is pinned at {p} nm (stated {s} nm)"),
+            Self::Pinned {
+                placed: Some(p),
+                stated: Some(_),
+            } => format!("is pinned at {p} nm"),
+            Self::Pinned {
+                placed: Some(p),
+                stated: None,
+            } => format!("is pinned at {p} nm, where the rows stand (they state no gaps)"),
+            Self::Pinned { placed: None, .. } => "is pinned".to_owned(),
+            Self::AtLeast(0) => "can still widen (auto)".to_owned(),
+            Self::AtLeast(nm) => format!("can still widen (at least {nm} nm)"),
+            Self::Unstated => "has no mode in the rows' statement".to_owned(),
+        }
+    }
+}
+
+/// Whether the lowering can move a row up or down, as its solve frees the
+/// rows' offsets (row_places.rs's `free_rows` and `frames_free`) and pins
+/// their gaps (`stated_gaps`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RowPlace {
+    /// The layout's only row, which the lowering never moves.
+    Only,
+    /// The row that stays where the rows are placed: the bottom row, or with
+    /// frames the first frame's bottom row.
+    Stays,
+    /// Held to row `by`, which stays, by gaps that are all pinned.
+    Held { by: String },
+    /// A row of another frame than row `by`'s, which stays: held level with
+    /// it by the frames' alignment, with every gap between the two and the
+    /// rows that the alignment holds pinned.
+    Aligned { by: String },
+    /// The lowering can move it, for the reason `why`.
+    Moves { why: String },
+    /// The view can't tell, for the reason `why`.
+    Unknown { why: String },
+}
+
+impl RowPlace {
+    /// Whether the row's place is fixed before the lowering places the items
+    /// ordered against it.
+    #[must_use]
+    pub const fn is_fixed(&self) -> bool {
+        matches!(
+            self,
+            Self::Only | Self::Stays | Self::Held { .. } | Self::Aligned { .. }
+        )
+    }
+}
+
+/// The gap on one side of a row: the neighbouring row in its frame, and the
+/// gap's mode.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RowGap {
+    pub row: String,
+    pub mode: GapMode,
+}
+
+/// One side (left/right or up/down) of a feasible constraint range: the
+/// nearest limit on that side in the stated order.
 #[derive(Debug, Clone)]
 pub struct BoundSide {
     pub kind: BoundKind,
     pub label: String,
-    /// Entity name (column or track) when `kind == BoundKind::Free`, for
-    /// coupled-free-neighbor highlighting.
+    /// What the limit is, for the inspector's sentence: "row `input`, whose
+    /// gap to row `pair` can still widen (auto)", "column `c3`, which the
+    /// lowering places too", "the cell's left edge".
+    pub what: String,
+    /// The entity (column, track or row) that the limit is, when it is order
+    /// only, which the view marks as the focused item's neighbour.
     pub peer_entity: Option<String>,
     /// Logical coordinate along this axis.
     pub l_coord: f64,
@@ -99,6 +204,24 @@ pub struct BoundSide {
     pub prop_ref: String,
 }
 
+impl BoundSide {
+    /// The limit on one side as a clause of the inspector's sentence, `side`
+    /// as "on the left" or "above" and `stay` as "right of" or "below": "on
+    /// the left, hard limit: must stay right of `pair left end`, whose x is
+    /// known before the lowering".
+    #[must_use]
+    pub fn describe(&self, side: &str, stay: &str) -> String {
+        match self.kind {
+            BoundKind::HardLimit | BoundKind::OrderOnly => format!(
+                "{side}, {}: must stay {stay} {}",
+                self.kind.as_str(),
+                self.what
+            ),
+            BoundKind::Open => format!("{side}, open to {}", self.what),
+        }
+    }
+}
+
 /// Feasible range along X (columns/vias) or Y (tracks/vias).
 #[derive(Debug, Clone)]
 pub struct AxisBounds {
@@ -106,6 +229,30 @@ pub struct AxisBounds {
     pub hi: BoundSide,
     pub hard_lo: Option<BoundSide>,
     pub hard_hi: Option<BoundSide>,
+}
+
+impl AxisBounds {
+    /// The nearest limits across as a sentence's clauses: "on the left, ...;
+    /// on the right, ...".
+    #[must_use]
+    pub fn describe_x(&self) -> String {
+        format!(
+            "{}; {}",
+            self.lo.describe("on the left", "right of"),
+            self.hi.describe("on the right", "left of")
+        )
+    }
+
+    /// The nearest limits up and down as a sentence's clauses: "above, ...;
+    /// below, ...".
+    #[must_use]
+    pub fn describe_y(&self) -> String {
+        format!(
+            "{}; {}",
+            self.hi.describe("above", "below"),
+            self.lo.describe("below", "above")
+        )
+    }
 }
 
 /// Logical geometry of one frame.
@@ -137,6 +284,9 @@ pub struct LogicalRow {
     pub y1: f64,
     pub pinned: bool,
     pub owned_tracks: Vec<String>,
+    /// The gaps to the neighbouring rows of its frame, above and below.
+    pub gap_above: Option<RowGap>,
+    pub gap_below: Option<RowGap>,
     pub unordered_cols: Vec<String>,
     pub held_by: Vec<String>,
     pub left_open: Vec<String>,
@@ -400,6 +550,11 @@ pub(super) struct PlaceInput<'a> {
     pub(super) seg_by_name: BTreeMap<&'a str, &'a graph_rust_proto::ledare::routing::Segment>,
     pub(super) seg_export_net: BTreeMap<String, String>,
     pub(super) pinned_rows: BTreeSet<String>,
+    /// Each row's gap to the row above it and to the row below it in its frame.
+    pub(super) gap_above: BTreeMap<String, RowGap>,
+    pub(super) gap_below: BTreeMap<String, RowGap>,
+    /// Whether the lowering can move each row up or down.
+    pub(super) row_place: BTreeMap<String, RowPlace>,
     pub(super) has_index: bool,
 }
 
@@ -558,6 +713,8 @@ impl<'a> PlaceInput<'a> {
                 pinned_rows.insert(ci.row.clone());
             }
         }
+        let (gap_above, gap_below) = row_gaps(rows);
+        let row_place = row_places(rows, &gap_below);
         let has_index = expanded
             .frames
             .iter()
@@ -580,9 +737,223 @@ impl<'a> PlaceInput<'a> {
             seg_by_name,
             seg_export_net,
             pinned_rows,
+            gap_above,
+            gap_below,
+            row_place,
             has_index,
         }
     }
+}
+
+/// Each row's gaps to its neighbours in its frame, above and below, as the
+/// lowering reads the rows' statement (row_places.rs's `gaps_taken`): the
+/// neighbours are each two rows in turn of one frame (`Rows.rows`' order, top
+/// to bottom), the k-th such pair's gap is `stated[k]`, and where `stated` is
+/// empty every gap is pinned where the rows stand.
+fn row_gaps(rows: &Rows) -> (BTreeMap<String, RowGap>, BTreeMap<String, RowGap>) {
+    use placed_rust_proto::ledare::rows::gap::Gap;
+    let mut above = BTreeMap::new();
+    let mut below = BTreeMap::new();
+    let pairs = rows.rows.windows(2).filter(|p| p[0].frame == p[1].frame);
+    for (k, pair) in pairs.enumerate() {
+        let (upper, lower) = (&pair[0], &pair[1]);
+        let placed = match (upper.envelope.as_option(), lower.envelope.as_option()) {
+            (Some(u), Some(l)) => Some(u.y0 - l.y1),
+            _ => None,
+        };
+        let mode = if rows.stated.is_empty() {
+            GapMode::Pinned {
+                placed,
+                stated: None,
+            }
+        } else {
+            match rows.stated.get(k).and_then(|g| g.gap.as_ref()) {
+                Some(Gap::Nm(nm)) => GapMode::Pinned {
+                    placed,
+                    stated: Some(*nm),
+                },
+                Some(Gap::AtLeast(nm)) => GapMode::AtLeast(*nm),
+                None => GapMode::Unstated,
+            }
+        };
+        below.insert(
+            upper.name.clone(),
+            RowGap {
+                row: lower.name.clone(),
+                mode,
+            },
+        );
+        above.insert(
+            lower.name.clone(),
+            RowGap {
+                row: upper.name.clone(),
+                mode,
+            },
+        );
+    }
+    (above, below)
+}
+
+/// Each frame's row that the frames' alignment holds level with the first
+/// frame's, by its index in `rows.rows`, frame by frame, left to right, as
+/// the lowering reads it (placed.rs's `aligned`, which row_places.rs's
+/// `frame_rows` ties each to the first frame's): a frame's top row where the
+/// frames are aligned at their tops, its bottom row where at their bottoms,
+/// else the row of it that the alignment names. None where it can't be read,
+/// which the lowering refuses.
+fn aligned_rows(rows: &Rows) -> Option<Vec<usize>> {
+    use placed_rust_proto::ledare::rows::align;
+    let stated = rows.align.as_option()?.align.as_ref()?;
+    let mut found = Vec::with_capacity(rows.frames.len());
+    for (k, frame) in rows.frames.iter().enumerate() {
+        let mut own = rows
+            .rows
+            .iter()
+            .enumerate()
+            .filter(|(_, r)| r.frame == frame.name)
+            .map(|(i, _)| i);
+        found.push(match stated {
+            align::Align::Side(side) => match side.as_known()? {
+                align::Side::TOP => own.next()?,
+                align::Side::BOTTOM => own.next_back()?,
+                _ => return None,
+            },
+            align::Align::Rows(named) => {
+                let name = named.rows.get(k)?;
+                own.find(|&i| &rows.rows[i].name == name)?
+            }
+        });
+    }
+    Some(found)
+}
+
+/// What the gaps between rows `a` and `b` of one frame make of the two, each
+/// two neighbours between them in turn: the first that can still widen
+/// (`open`), and the first whose mode the view can't read, or that leads
+/// nowhere (`unknown`); neither where every gap between them is pinned, or
+/// the two are one row.
+fn between(
+    rows: &Rows,
+    gap_below: &BTreeMap<String, RowGap>,
+    a: usize,
+    b: usize,
+) -> (Option<String>, Option<String>) {
+    let (upper, lower) = (a.min(b), a.max(b));
+    let end = rows.rows[lower].name.as_str();
+    let mut at = rows.rows[upper].name.as_str();
+    let mut open = None;
+    let mut unknown = None;
+    let mut seen = BTreeSet::new();
+    while at != end {
+        if !seen.insert(at) {
+            unknown.get_or_insert_with(|| format!("its gaps don't lead down to row `{end}`"));
+            break;
+        }
+        let Some(g) = gap_below.get(at) else {
+            unknown
+                .get_or_insert_with(|| format!("no gap leads from row `{at}` down to row `{end}`"));
+            break;
+        };
+        match g.mode {
+            GapMode::Pinned { .. } => {}
+            GapMode::AtLeast(_) => {
+                open.get_or_insert_with(|| {
+                    format!("the gap from row `{at}` to row `{}` can still widen", g.row)
+                });
+            }
+            GapMode::Unstated => {
+                unknown.get_or_insert_with(|| {
+                    format!(
+                        "the gap from row `{at}` to row `{}` has no stated mode",
+                        g.row
+                    )
+                });
+            }
+        }
+        at = &g.row;
+    }
+    (open, unknown)
+}
+
+/// Whether the lowering can move each row up or down, from what the
+/// lowering's solve reads (row_places.rs's `free_rows`, `frames_free`,
+/// `stated_gaps` and `frame_rows`): it moves no row of one row, and of more,
+/// every row but the one that stays, the bottom row, or where frames stand
+/// side by side the first frame's bottom row. What holds another row to that
+/// one holds it in place too: within a frame, gaps that are all pinned;
+/// between frames, the alignment, which keeps each frame's aligned row level
+/// with the first frame's, so that a row is held where every gap is pinned
+/// from it to its frame's aligned row, and from the first frame's aligned
+/// row to the row that stays. One gap on that way that can still widen lets
+/// the lowering move the row. The view's rows are the native rows that the
+/// lowering is given (layout.bzl gives the drawing and the view the same
+/// `rows`).
+fn row_places(rows: &Rows, gap_below: &BTreeMap<String, RowGap>) -> BTreeMap<String, RowPlace> {
+    let mut out = BTreeMap::new();
+    if rows.rows.len() == 1 {
+        out.insert(rows.rows[0].name.clone(), RowPlace::Only);
+        return out;
+    }
+    let stays = if rows.frames.is_empty() {
+        rows.rows.len().checked_sub(1)
+    } else {
+        let first = &rows.frames[0].name;
+        rows.rows.iter().rposition(|r| &r.frame == first)
+    };
+    let Some(stays) = stays else {
+        for r in &rows.rows {
+            out.insert(
+                r.name.clone(),
+                RowPlace::Unknown {
+                    why: "the first frame holds no row, which the lowering refuses".to_owned(),
+                },
+            );
+        }
+        return out;
+    };
+    let by = &rows.rows[stays].name;
+    let aligned = aligned_rows(rows);
+    for (i, r) in rows.rows.iter().enumerate() {
+        let same_frame = rows.frames.is_empty() || r.frame == rows.rows[stays].frame;
+        let place = if i == stays {
+            RowPlace::Stays
+        } else if same_frame {
+            match between(rows, gap_below, i, stays) {
+                (Some(why), _) => RowPlace::Moves { why },
+                (None, Some(why)) => RowPlace::Unknown { why },
+                (None, None) => RowPlace::Held { by: by.clone() },
+            }
+        } else {
+            // Its frame's stack is tied to the first frame's at their
+            // aligned rows alone: from the row to its frame's aligned row,
+            // across to the first frame's, and on to the row that stays.
+            let frame = rows.frames.iter().position(|f| f.name == r.frame);
+            match (&aligned, frame) {
+                (Some(aligned), Some(k)) => {
+                    let (open_own, unknown_own) = between(rows, gap_below, i, aligned[k]);
+                    let (open_first, unknown_first) = between(rows, gap_below, aligned[0], stays);
+                    match (open_own.or(open_first), unknown_own.or(unknown_first)) {
+                        (Some(why), _) => RowPlace::Moves {
+                            why: format!(
+                                "{why}, and the frames' alignment holds only row `{}` level with \
+                                 row `{}`",
+                                rows.rows[aligned[k]].name, rows.rows[aligned[0]].name
+                            ),
+                        },
+                        (None, Some(why)) => RowPlace::Unknown { why },
+                        (None, None) => RowPlace::Aligned { by: by.clone() },
+                    }
+                }
+                _ => RowPlace::Unknown {
+                    why: "the frames' alignment, which ties its frame's rows to the first \
+                          frame's, can't be read"
+                        .to_owned(),
+                },
+            }
+        };
+        out.insert(r.name.clone(), place);
+    }
+    out
 }
 
 /// Computes the complete logical placement and constraint/freedom analysis of
@@ -648,4 +1019,371 @@ pub(super) fn pin_row<'a>(
         return contacts.get(&p.source).map(|c| c.row.as_str());
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use buffa::{EnumValue, MessageField};
+    use cell_rust_proto::ledare::Rect;
+    use expansion_rust_proto::ledare::stick::{Expanded, FrameIndex, TrackIndex, WireIndex};
+    use graph_rust_proto::ledare::routing::{Graph, Node, SpatialOrder, Via, node, spatial_order};
+    use placed_rust_proto::ledare::rows::{Align, Gap, Row, Rows, align, gap};
+
+    use super::{BoundKind, GapMode, LogicalLayout, RowPlace, place, row_gaps, row_places};
+
+    /// Track `t` ordered between rows `upper` (2000..3200 nm) and `lower`
+    /// (0..1200 nm), whose gap the rows state as `stated`.
+    fn between_two_rows(stated: Option<gap::Gap>) -> LogicalLayout {
+        between_two_rows_ordered(stated, &["row.upper", "v", "row.lower"])
+    }
+
+    /// Track `t`, through via `v`, ordered by `items` against rows `upper` and
+    /// `lower`, whose gap the rows state as `stated`.
+    fn between_two_rows_ordered(stated: Option<gap::Gap>, items: &[&str]) -> LogicalLayout {
+        let row = |name: &str, y0: i64| Row {
+            name: name.to_owned(),
+            envelope: MessageField::some(Rect {
+                x0: 0,
+                y0,
+                x1: 1000,
+                y1: y0 + 1200,
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let mut rows = Rows::default();
+        rows.rows.push(row("upper", 2000));
+        rows.rows.push(row("lower", 0));
+        if let Some(g) = stated {
+            rows.stated.push(Gap {
+                gap: Some(g),
+                ..Default::default()
+            });
+        }
+        let mut graph = Graph::default();
+        graph.nodes.push(Node {
+            kind: Some(node::Kind::Via(Box::new(Via {
+                name: "v".to_owned(),
+                bottom: "m1".to_owned(),
+                top: "m2".to_owned(),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        });
+        graph.orders.push(SpatialOrder {
+            name: "o".to_owned(),
+            direction: EnumValue::from(spatial_order::Direction::TOP_TO_BOTTOM),
+            items: items.iter().map(|&i| i.to_owned()).collect(),
+            ..Default::default()
+        });
+        let expanded = Expanded {
+            graph: MessageField::some(graph),
+            frames: vec![FrameIndex {
+                tracks: vec![TrackIndex {
+                    label: "t".to_owned(),
+                    wires: vec![WireIndex {
+                        name: "t.a".to_owned(),
+                        net: "a".to_owned(),
+                        layer: "m2".to_owned(),
+                        stops: vec!["v".to_owned()],
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        place(&expanded, &rows, None)
+    }
+
+    #[test]
+    fn a_rows_edge_at_a_pinned_gap_is_a_hard_limit() {
+        let out = between_two_rows(Some(gap::Gap::Nm(800)));
+        let yb = out.tracks["t"].y_bounds.as_ref().expect("bounds");
+        assert_eq!(yb.hi.kind, BoundKind::HardLimit);
+        assert_eq!(yb.lo.kind, BoundKind::HardLimit);
+        assert_eq!(yb.hi.peer_entity, None);
+        assert_eq!(
+            yb.hi.what,
+            "row `upper`, whose gap to row `lower` is pinned at 800 nm"
+        );
+        assert_eq!(yb.hi.prop_ref, "row:upper:y0");
+        assert_eq!(yb.lo.prop_ref, "row:lower:y1");
+        assert!(
+            out.tracks["t"].left_open[0].contains(
+                "above, hard limit: must stay below row `upper`, whose gap to row `lower` is \
+                 pinned at 800 nm"
+            ),
+            "{:?}",
+            out.tracks["t"].left_open
+        );
+    }
+
+    #[test]
+    fn a_rows_edge_at_a_gap_that_can_widen_is_order_only() {
+        for (stated, clause) in [
+            (gap::Gap::AtLeast(0), "can still widen (auto)"),
+            (gap::Gap::AtLeast(300), "can still widen (at least 300 nm)"),
+        ] {
+            let out = between_two_rows(Some(stated));
+            let yb = out.tracks["t"].y_bounds.as_ref().expect("bounds");
+            assert_eq!(yb.hi.kind, BoundKind::OrderOnly);
+            assert_eq!(yb.lo.kind, BoundKind::OrderOnly);
+            // The row is the neighbour that the view marks, as a track is.
+            assert_eq!(yb.hi.peer_entity.as_deref(), Some("upper"));
+            assert_eq!(yb.lo.peer_entity.as_deref(), Some("lower"));
+            assert_eq!(
+                yb.lo.what,
+                format!("row `lower`, whose gap to row `upper` {clause}")
+            );
+            // The limit is still the row's edge, not its middle.
+            assert_eq!(yb.hi.prop_ref, "row:upper:y0");
+        }
+    }
+
+    #[test]
+    fn rows_that_state_no_gaps_pin_each_where_they_stand() {
+        // As the lowering reads an empty `stated` (row_places.rs, `gaps_taken`).
+        let out = between_two_rows(None);
+        let yb = out.tracks["t"].y_bounds.as_ref().expect("bounds");
+        assert_eq!(yb.hi.kind, BoundKind::HardLimit);
+        assert_eq!(
+            out.rows["upper"].gap_below.as_ref().map(|g| g.mode),
+            Some(GapMode::Pinned {
+                placed: Some(800),
+                stated: None
+            })
+        );
+    }
+
+    #[test]
+    fn a_row_says_what_its_gaps_are() {
+        let out = between_two_rows(Some(gap::Gap::AtLeast(0)));
+        assert_eq!(out.rows["upper"].gap_above, None);
+        assert_eq!(
+            out.rows["upper"].left_open,
+            vec![
+                "No row of its frame stands above it; its gap below, to row `lower`, can still \
+                 widen (auto)."
+                    .to_owned()
+            ]
+        );
+        let pinned = between_two_rows(Some(gap::Gap::Nm(800)));
+        assert!(
+            pinned.rows["lower"].held_by.contains(
+                &"Its gap above, to row `upper`, is pinned at 800 nm; no row of its frame \
+                  stands below it."
+                    .to_owned()
+            ),
+            "{:?}",
+            pinned.rows["lower"].held_by
+        );
+    }
+
+    /// Rows `(name, frame)` 1200 nm high, each 2000 nm above the next of its
+    /// frame, with the gaps `stated` and the frames `frames`.
+    fn stack(rows: &[(&str, &str)], stated: &[gap::Gap], frames: &[&str]) -> Rows {
+        let mut out = Rows::default();
+        let n = rows.len() as i64;
+        for (i, &(name, frame)) in rows.iter().enumerate() {
+            let y0 = (n - 1 - i as i64) * 2000;
+            out.rows.push(Row {
+                name: name.to_owned(),
+                frame: frame.to_owned(),
+                envelope: MessageField::some(Rect {
+                    x0: 0,
+                    y0,
+                    x1: 1000,
+                    y1: y0 + 1200,
+                    ..Default::default()
+                }),
+                ..Default::default()
+            });
+        }
+        for g in stated {
+            out.stated.push(Gap {
+                gap: Some(g.clone()),
+                ..Default::default()
+            });
+        }
+        for &f in frames {
+            out.frames.push(placed_rust_proto::ledare::rows::Frame {
+                name: f.to_owned(),
+                ..Default::default()
+            });
+        }
+        out
+    }
+
+    fn places(rows: &Rows) -> std::collections::BTreeMap<String, RowPlace> {
+        let (_, below) = row_gaps(rows);
+        row_places(rows, &below)
+    }
+
+    #[test]
+    fn a_pinned_gap_is_given_as_placed_beside_its_statement() {
+        let rows = stack(&[("a", ""), ("b", "")], &[gap::Gap::Nm(0)], &[]);
+        let (_, below) = row_gaps(&rows);
+        let mode = below["a"].mode;
+        assert_eq!(
+            mode,
+            GapMode::Pinned {
+                placed: Some(800),
+                stated: Some(0)
+            }
+        );
+        assert_eq!(mode.clause(), "is pinned at 800 nm (stated 0 nm)");
+        let same = stack(&[("a", ""), ("b", "")], &[gap::Gap::Nm(800)], &[]);
+        assert_eq!(row_gaps(&same).1["a"].mode.clause(), "is pinned at 800 nm");
+        // No figure where the placed distance can't be read.
+        let unknown = GapMode::Pinned {
+            placed: None,
+            stated: Some(0),
+        };
+        assert_eq!(unknown.clause(), "is pinned");
+    }
+
+    #[test]
+    fn the_lowering_moves_every_row_but_the_bottom_one_unless_pinned_gaps_hold_it() {
+        assert_eq!(places(&stack(&[("r", "")], &[], &[]))["r"], RowPlace::Only);
+        let open = places(&stack(
+            &[("a", ""), ("b", ""), ("c", "")],
+            &[gap::Gap::Nm(800), gap::Gap::AtLeast(0)],
+            &[],
+        ));
+        assert_eq!(open["c"], RowPlace::Stays);
+        assert!(matches!(open["b"], RowPlace::Moves { .. }));
+        // `a` is pinned to `b`, which moves.
+        assert!(matches!(open["a"], RowPlace::Moves { .. }));
+        let pinned = places(&stack(
+            &[("a", ""), ("b", ""), ("c", "")],
+            &[gap::Gap::Nm(800), gap::Gap::Nm(800)],
+            &[],
+        ));
+        assert_eq!(pinned["a"], RowPlace::Held { by: "c".to_owned() });
+        // Rows that state no gaps are pinned where they stand.
+        let unstated = places(&stack(&[("a", ""), ("b", "")], &[], &[]));
+        assert!(unstated["a"].is_fixed());
+    }
+
+    /// `rows` with its frames aligned at `side`.
+    fn aligned_at(mut rows: Rows, side: align::Side) -> Rows {
+        rows.align = MessageField::some(Align {
+            align: Some(align::Align::Side(EnumValue::from(side))),
+            ..Default::default()
+        });
+        rows
+    }
+
+    #[test]
+    fn with_frames_the_alignment_holds_a_frames_rows_to_the_first_frames() {
+        // Frames `f` (a over b) and `g` (c over d), every gap pinned.
+        let pinned = stack(
+            &[("a", "f"), ("b", "f"), ("c", "g"), ("d", "g")],
+            &[gap::Gap::Nm(800), gap::Gap::Nm(800)],
+            &["f", "g"],
+        );
+        let by_b = RowPlace::Aligned { by: "b".to_owned() };
+        for side in [align::Side::BOTTOM, align::Side::TOP] {
+            let p = places(&aligned_at(pinned.clone(), side));
+            assert_eq!(p["b"], RowPlace::Stays);
+            assert_eq!(p["a"], RowPlace::Held { by: "b".to_owned() });
+            // The second frame's aligned row is level with the first's, and
+            // pinned gaps join the rest: no row of it can move.
+            assert_eq!(p["c"], by_b, "{side:?}");
+            assert_eq!(p["d"], by_b, "{side:?}");
+        }
+        // Each frame one row, aligned at their bottoms: the second frame's
+        // row is level with the row that stays.
+        let one_each = aligned_at(
+            stack(&[("a", "f"), ("b", "g")], &[], &["f", "g"]),
+            align::Side::BOTTOM,
+        );
+        let p = places(&one_each);
+        assert_eq!(p["a"], RowPlace::Stays);
+        assert_eq!(p["b"], RowPlace::Aligned { by: "a".to_owned() });
+        // The alignment by the rows that it names, one in each frame.
+        let mut named = pinned.clone();
+        named.align = MessageField::some(Align {
+            align: Some(align::Align::Rows(Box::new(align::Named {
+                rows: vec!["a".to_owned(), "d".to_owned()],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        });
+        assert_eq!(places(&named)["c"], by_b);
+    }
+
+    #[test]
+    fn a_gap_that_can_widen_on_the_way_to_the_row_that_stays_frees_a_frames_row() {
+        // The second frame's gap can widen: aligned at their bottoms, its
+        // bottom row is held and its top row moves; aligned at their tops,
+        // the reverse.
+        let own_open = stack(
+            &[("a", "f"), ("b", "f"), ("c", "g"), ("d", "g")],
+            &[gap::Gap::Nm(800), gap::Gap::AtLeast(0)],
+            &["f", "g"],
+        );
+        let bottom = places(&aligned_at(own_open.clone(), align::Side::BOTTOM));
+        assert!(bottom["d"].is_fixed());
+        assert!(matches!(bottom["c"], RowPlace::Moves { .. }));
+        let top = places(&aligned_at(own_open, align::Side::TOP));
+        assert!(top["c"].is_fixed());
+        assert!(matches!(top["d"], RowPlace::Moves { .. }));
+        // The first frame's gap can widen: aligned at their tops, the
+        // second frame's rows move with the first frame's top row, though
+        // their own gap is pinned; aligned at their bottoms, they are held.
+        let first_open = stack(
+            &[("a", "f"), ("b", "f"), ("c", "g"), ("d", "g")],
+            &[gap::Gap::AtLeast(0), gap::Gap::Nm(800)],
+            &["f", "g"],
+        );
+        let top = places(&aligned_at(first_open.clone(), align::Side::TOP));
+        assert!(matches!(top["a"], RowPlace::Moves { .. }));
+        assert!(matches!(top["c"], RowPlace::Moves { .. }));
+        assert!(matches!(top["d"], RowPlace::Moves { .. }));
+        let bottom = places(&aligned_at(first_open, align::Side::BOTTOM));
+        assert!(bottom["c"].is_fixed());
+        assert!(bottom["d"].is_fixed());
+    }
+
+    #[test]
+    fn frames_whose_alignment_cant_be_read_leave_the_view_unable_to_tell() {
+        // No alignment, which the lowering refuses: never a guessed place.
+        let p = places(&stack(
+            &[("a", "f"), ("b", "f"), ("c", "g"), ("d", "g")],
+            &[gap::Gap::Nm(800), gap::Gap::Nm(800)],
+            &["f", "g"],
+        ));
+        assert_eq!(p["b"], RowPlace::Stays);
+        assert!(p["a"].is_fixed());
+        assert!(matches!(p["c"], RowPlace::Unknown { .. }));
+        assert!(matches!(p["d"], RowPlace::Unknown { .. }));
+        assert!(!p["c"].is_fixed());
+    }
+
+    #[test]
+    fn a_rows_outward_edge_is_a_hard_limit_where_the_row_cant_move() {
+        // A track below the bottom row, which stays.
+        let out =
+            between_two_rows_ordered(Some(gap::Gap::AtLeast(0)), &["row.upper", "row.lower", "v"]);
+        let yb = out.tracks["t"].y_bounds.as_ref().expect("bounds");
+        assert_eq!(yb.hi.kind, BoundKind::HardLimit);
+        assert_eq!(
+            yb.hi.what,
+            "row `lower`, the bottom row of its frame, which stays where the rows are placed"
+        );
+        // A track above the top row, which an open gap frees.
+        let out =
+            between_two_rows_ordered(Some(gap::Gap::AtLeast(0)), &["v", "row.upper", "row.lower"]);
+        let yb = out.tracks["t"].y_bounds.as_ref().expect("bounds");
+        assert_eq!(yb.lo.kind, BoundKind::OrderOnly);
+        assert_eq!(yb.lo.peer_entity.as_deref(), Some("upper"));
+        // ... and which a pinned one holds to the bottom row.
+        let out =
+            between_two_rows_ordered(Some(gap::Gap::Nm(800)), &["v", "row.upper", "row.lower"]);
+        let yb = out.tracks["t"].y_bounds.as_ref().expect("bounds");
+        assert_eq!(yb.lo.kind, BoundKind::HardLimit);
+    }
 }

@@ -190,7 +190,7 @@ export function drawMaskFocus(view, focus) {
   // 1. Unordered peer columns: dashed outline only.
   strokeMaskItems(view, unordItems, "#d1d5db", 1.3, [3.5, 3]);
 
-  // 2. Lift visible primary focus, symmetry mates, and coupled-free
+  // 2. Lift visible primary focus, symmetry mates, and order-only
   //    neighbors at full KLayout brightness in `.lyp` bottom-to-top order.
   const maskLayers = data.mask?.layers || [];
   const maskStipples = data.mask?.stipples || [];

@@ -2785,6 +2785,61 @@ have no font, and none is KLayout's); a comparison blind to stipples' phase (a
 stipple a pixel off is as wrong as a wrong colour, and the window makes the
 phases meet).
 
+**The layout view calls a free item's nearest limit on a side a hard limit only
+where the thing that it is ordered against can't move before the lowering places
+the item, and order only where the lowering still places both, by one meaning
+across and up and down: across, a contact, a pin or a row's end is a hard limit
+and a column order only; up and down, a row's edge that bounds a gap is a hard
+limit only where the layout pins that gap, and order only where it can still
+widen (`auto`, `at_least`), as a neighbouring track is, and a row's outward
+edge, which bounds no gap, is a hard limit where the lowering can't move the row
+and order only where it can.** The user's decision of 2026-11-26, after reading
+the view on a real block: the view called every row's edge a "hard wall", though
+the lowering chooses the gaps between rows unless the layout pins them
+([lowering.md](../lowering.md), the table of choices, "A gap between native
+rows"), so that a track's limit at a row moved as a neighbouring track's does,
+and the view drew the two differently. A gap's mode is the rows' own statement,
+`Rows.stated`, which the view's `--rows` holds and which the view reads as the
+lowering does (row_places.rs's `gaps_taken`): the k-th pair of neighbouring rows
+of one frame has `stated[k]`, and rows that state no gaps pin each where they
+stand. A pinned gap is given at the distance that the rows' placement stands it,
+from the lower row's envelope's top to the upper's bottom, as the lowering pins
+and reports it (`GapTaken`), with the stated distance beside it where placement
+widened it ("pinned at 160 nm (stated 0 nm)"). Which rows the lowering can move
+is what its solve reads (row_places.rs's `free_rows`, `frames_free` and
+`stated_gaps` and `frame_rows`): no row of a layout of one row; of more, every
+row but the bottom one, or where frames stand side by side the first frame's
+bottom row, which stays where the rows are placed, and what holds another row to
+that one holds it in place too: within a frame, gaps that are all pinned, and
+between frames the alignment, which keeps each frame's aligned row level with
+the first frame's, so that a row of another frame stays where every gap is
+pinned from it to its frame's aligned row and from the first frame's aligned row
+to the row that stays. A row whose gaps or whose frames' alignment the view
+can't read is order only, never a guessed hard limit. A procedural layout's lane
+of points that no wire joins, which no track entity stands for, is named by its
+node, a via, which the view marks and its arrow reaches. The legend keeps its
+size: "hard limit" (the hatched line) and "order only" (the amber dashed
+emphasis) replace "hard wall" and "coupled free", with no new entry or line
+style. An order-only limit is marked by colour, as a view under `ledare/view`
+marks what is pointed at, never by dimming the rest; a row that is one is marked
+as a track is, the row whose shapes and header take the amber. Whether the limit
+is a row, a column or a track is the inspector's sentence, which says "nearest",
+as the view shows only the nearest limit on each side, not every order: "must
+stay below row `input`, whose gap to row `pair` can still widen (auto)". A
+selected row says in one sentence what its gaps above and below are, pinned or
+able to widen. The plain-text summary lists each row's gaps and each track's
+nearest limits in the same words. *Rejected:* two legend entries for a hard
+limit, one across and one up and down; a ●/◐/○ symbol for a track's freedom up
+and down; a line style for a row's edge apart from a wire's (each a thing more
+to learn in a legend that is tight, where the sentence says what the limit is);
+a row's edge a hard limit wherever no track lies between (the old rule, which
+the gaps that the lowering widens contradict); an outermost row's outward edge
+order only whatever the rows (the bottom row, and any row of one row, never
+moves); every row of a frame but the first movable (the alignment ties each
+frame's aligned row to the first frame's, so a free offset isn't a row that can
+move); a pinned gap given at its stated distance (placement may stand it wider,
+and the lowering pins it as placed).
+
 ## Golden tests
 
 **Golden hashes pin the blocks' layouts.** So that a change meant to draw the

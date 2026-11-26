@@ -112,7 +112,7 @@ export function drawRails(view, focus) {
           continue;
         }
 
-        // When focused/mate/coupled-free, draw the crisp leader line from the
+        // When focused/mate/order-only limit, draw the crisp leader line from the
         // docked circle down to the column top (matching unzoomed hover!).
         if (keepOffscreen) {
           const leadEndY =
@@ -318,7 +318,7 @@ export function drawRails(view, focus) {
       if (trackDocked) {
         if (tyDraw < topSafeY || tyDraw > ch - 8 * r) continue;
         // Draw white/yellow/blue leader line from docked tick to wire start
-        // when focused/mate/coupled-free (matching unzoomed tracklead!).
+        // when focused/mate/order-only limit (matching unzoomed tracklead!).
         if (keepOffscreen && wireLeftPx > 17 * r) {
           ctx.save();
           strokeRailLeader(ctx, rel, hasFocus, r, 0.52);

@@ -488,28 +488,28 @@ pub(super) fn build(
         let mut abut_overlays = Vec::new();
         for side in &inputs.expanded.abut {
             match side.as_str() {
-                "top" => abut_overlays.push(OverlayKind::HardWall {
+                "top" => abut_overlays.push(OverlayKind::HardLimit {
                     l: [cell_l[0], cell_l[3], cell_l[2], cell_l[3]],
                     p: [cell_p[0], cell_p[3], cell_p[2], cell_p[3]],
                     label: "abut top".to_owned(),
                     horizontal: true,
                     side: -1,
                 }),
-                "bottom" => abut_overlays.push(OverlayKind::HardWall {
+                "bottom" => abut_overlays.push(OverlayKind::HardLimit {
                     l: [cell_l[0], cell_l[1], cell_l[2], cell_l[1]],
                     p: [cell_p[0], cell_p[1], cell_p[2], cell_p[1]],
                     label: "abut bottom".to_owned(),
                     horizontal: true,
                     side: 1,
                 }),
-                "left" => abut_overlays.push(OverlayKind::HardWall {
+                "left" => abut_overlays.push(OverlayKind::HardLimit {
                     l: [cell_l[0], cell_l[1], cell_l[0], cell_l[3]],
                     p: [cell_p[0], cell_p[1], cell_p[0], cell_p[3]],
                     label: "abut left".to_owned(),
                     horizontal: false,
                     side: -1,
                 }),
-                "right" => abut_overlays.push(OverlayKind::HardWall {
+                "right" => abut_overlays.push(OverlayKind::HardLimit {
                     l: [cell_l[2], cell_l[1], cell_l[2], cell_l[3]],
                     p: [cell_p[2], cell_p[1], cell_p[2], cell_p[3]],
                     label: "abut right".to_owned(),
@@ -1026,7 +1026,7 @@ pub(super) fn build(
                         let b2l = entities[e2].l_box;
                         let b1p = entities[e1].p_box;
                         let b2p = entities[e2].p_box;
-                        ord_overlays.push(OverlayKind::FreeArrow {
+                        ord_overlays.push(OverlayKind::OrderArrow {
                             l: [
                                 (b1l[0] + b1l[2]) * 0.5,
                                 (b1l[1] + b1l[3]) * 0.5,
@@ -1516,7 +1516,7 @@ fn statement_from_proto(
                 let b2l = entities[e2].l_box;
                 let b1p = entities[e1].p_box;
                 let b2p = entities[e2].p_box;
-                overlays.push(OverlayKind::FreeArrow {
+                overlays.push(OverlayKind::OrderArrow {
                     l: [
                         (b1l[0] + b1l[2]) * 0.5,
                         (b1l[1] + b1l[3]) * 0.5,

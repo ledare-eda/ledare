@@ -89,8 +89,9 @@ pub struct NetItem {
 /// interactive entity.
 #[derive(Debug, Clone)]
 pub enum OverlayKind {
-    /// Translucent feasible range band (plus optional wider transitive hard
-    /// anchor envelope when an immediate bound is a coupled free neighbor).
+    /// Translucent feasible range band (plus optional wider envelope of the
+    /// nearest hard limits that the order reaches, when an immediate limit is
+    /// order only).
     RangeBand {
         l: [f64; 4],
         p: [f64; 4],
@@ -109,17 +110,20 @@ pub enum OverlayKind {
         p: [f64; 4],
         label: String,
     },
-    /// Hard anchor wall line (`within`, `over`, row/contact anchor) with
+    /// Hard limit line (a contact, a pin or a row's end across; a row's edge
+    /// at a pinned gap up and down; a cell edge that the cell abuts) with
     /// outward diagonal hatch ticks (`side = -1` left/top, `+1` right/bottom).
-    HardWall {
+    HardLimit {
         l: [f64; 4],
         p: [f64; 4],
         label: String,
         horizontal: bool,
         side: i8,
     },
-    /// Free neighbor coupling arrow (`left_of`/`above` between free peers).
-    FreeArrow {
+    /// Order-only arrow: an order whose two ends the lowering both places
+    /// (`left_of`/`above` between free peers, or a free item's nearest limit
+    /// that still moves).
+    OrderArrow {
         l: [f64; 4],
         p: [f64; 4],
         label: String,
@@ -359,6 +363,10 @@ pub struct Scene {
     pub statements: Vec<StatementItem>,
     pub entities: Vec<EntityItem>,
     pub labels: Vec<LabelItem>,
+    /// What limits the items that the lowering places, for the plain-text
+    /// summary: each row's gaps, then each track's nearest limits above and
+    /// below, as the inspector says them.
+    pub limits: Vec<String>,
     pub stats: SummaryStats,
 }
 

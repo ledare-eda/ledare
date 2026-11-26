@@ -55,7 +55,7 @@ export function drawShapeSet(
   return true;
 }
 
-// Draw outline-only emphasis strokes for focused / mate / coupled-free /
+// Draw outline-only emphasis strokes for focused / mate / order-only limit /
 // unordered peer columns and wires (matching the mock's `.bar.hi`,
 // `.bar.hi-mate`, `.bar.hi-nbr`, `.bar.unord` grammar).
 export function drawShapeEmphasis(
@@ -408,7 +408,7 @@ export function draw(view) {
     useMerged,
   );
 
-  // 4. Lifted foreground pass: coupled free neighbors, symmetry mates, and
+  // 4. Lifted foreground pass: order-only limits, symmetry mates, and
   //    primary focus at full KLayout brightness.
   for (let i = 0; i < data.layers.length; i++) {
     drawShapeSet(
@@ -422,7 +422,7 @@ export function draw(view) {
     );
   }
 
-  // Emphasis strokes for coupled free neighbors (amber), symmetry mates
+  // Emphasis strokes for order-only limits (amber), symmetry mates
   // (sky blue), and primary hovered entity/net (crisp white).
   if (focus.kind !== "layer") {
     drawShapeEmphasis(
