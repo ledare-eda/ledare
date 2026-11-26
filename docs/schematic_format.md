@@ -755,7 +755,11 @@ that holds everything that it shows, Alpine included, and loads nothing. With
   take the intent's colour too, and a pair's axis, and shows its declaration as
   the file writes it, without its `doc`, and its reason, the `doc` (and a
   `forward_biased`'s `why`). An intent whose `when` fails in the variant is
-  listed last, under "Not in this variant", and marks nothing.
+  listed last, under "Not in this variant", and marks nothing. In a frame too
+  narrow for the list beside the drawing, the list stands under it and shows
+  some of its rows: an intent that is pinned by a link or a script has its row
+  scrolled into view there, the list alone and never the page that holds the
+  view.
 - **Zoom** as in the layout view: pinch on a trackpad or a touch screen, a wheel
   with `Ctrl` or `⌘`, the `−`, `Fit` and `+` buttons, or the keys `+`, `-` and
   `0`. Scroll or drag to pan. At its fit the drawing doesn't scroll, so a wheel

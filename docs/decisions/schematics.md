@@ -1706,6 +1706,27 @@ script has registered it); markup under `x-ignore` that the script releases
 view (the mock's regular expressions); the layout view's canvas (the drawing is
 an SVG, which the browser draws sharp at every zoom).
 
+**The schematic view scrolls nothing but itself: a pinned intent's row is
+brought into view by its list's own scroll offsets, never by `scrollIntoView`.**
+The view is shown inline in a chat and embedded in other pages, where
+`scrollIntoView` scrolls every scrolling ancestor, the host's page among them,
+and would jump the conversation that holds the view. In a frame narrower than
+860 px the list of intents shows some of its rows, and an intent pinned by a
+link in the inspector or by a script could be out of sight in it (the user,
+2026-11-26, on a screenshot at a chat's 728 px). The row is revealed once, when
+its intent is pinned, as little as shows it whole, so that the reader scrolls on
+freely. The distance is the two bounding rectangles', taken in the list's own
+pixels, in which its offsets count, as a host may scale the view; under a
+transform that is no scale, a turn or a skew, the rectangles don't say where the
+row is, and a scroll that left it further out is undone. A list that isn't laid
+out when its intent is pinned, in a host not shown, has its row revealed when it
+gets its size (a `ResizeObserver` on the list). *Rejected:* `scrollIntoView`,
+with or without `block: "nearest"`, which chooses how far and not what scrolls;
+revealing at every paint (the list would snap back as the reader scrolls it);
+revealing a list that wasn't laid out at the next paint (the pointer on another
+row causes one, and the list moved under it); leaving it to whoever pins (a link
+in the inspector pins too).
+
 **The schematic view marks by colour alone, never dimming the rest, and an
 intent's dashed box goes around each part's symbol and the room of its name and
 size, so that the box crosses neither text; inside the box the wires and their
