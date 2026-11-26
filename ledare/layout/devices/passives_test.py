@@ -371,7 +371,7 @@ class FinishTest(unittest.TestCase):
             pin = next(c.shape for c in native.rows[0].contacts if c.shape.net == net)
             layout.cell.pin(net, pin.layer, pin.rect)
         self.assertEqual(layout.drawn["C"], 2)
-        layout._drawn["C"] = 1
+        layout._draw.set_drawn("C", 1)
         with self.assertRaises(LayoutError) as raised:
             layout.finish()
         # Its problems: the lines after the cell's name, before the rows.

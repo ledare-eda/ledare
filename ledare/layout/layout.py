@@ -966,7 +966,8 @@ class _Again:
 class _Origin:
     """What a snapshot read of its layout's state, which `Layout.apply`
     finds unchanged before it applies what a lowering drew on the snapshot:
-    the layout, by an identity of its own; what was drawn, where it stands
+    the layout, by an identity of its own, a number of its state's
+    (`DrawState.identity`), which `==` compares; what was drawn, where it stands
     (`Layout._drawing`: the shapes, the pins, the blocks placed and the
     passives, with their transforms, and the columns); the native rows (by
     identity), the statements, the edges that abut and the stated pins'
@@ -974,7 +975,7 @@ class _Origin:
     drew in it, which statements of single cuts at vias read and each
     application of a lowering's result adds one to."""
 
-    layout: object
+    layout: int
     drawing: tuple[object, ...]
     rows: NativeRows | None
     stated: tuple[Stated, ...]
@@ -984,25 +985,22 @@ class _Origin:
     lowerings: int
 
     def matches(self, other: _Origin) -> bool:
-        return (
-            self.layout is other.layout
-            and self.rows is other.rows
-            and (
-                self.drawing,
-                self.stated,
-                self.abutting,
-                self.positions,
-                self.frozen,
-                self.lowerings,
-            )
-            == (
-                other.drawing,
-                other.stated,
-                other.abutting,
-                other.positions,
-                other.frozen,
-                other.lowerings,
-            )
+        return self.rows is other.rows and (
+            self.layout,
+            self.drawing,
+            self.stated,
+            self.abutting,
+            self.positions,
+            self.frozen,
+            self.lowerings,
+        ) == (
+            other.layout,
+            other.drawing,
+            other.stated,
+            other.abutting,
+            other.positions,
+            other.frozen,
+            other.lowerings,
         )
 
 
@@ -1278,16 +1276,11 @@ class Layout:
         # A subcell's own drawing's cell, a cut of its block, which its placer
         # places and flattens, and no GDS holds (`gds.library`).
         self.cell.subcell = part is not None
-        # This layout's identity, which a snapshot of it keeps, so that `apply`
-        # takes what a lowering drew on a snapshot of this layout alone.
-        self._identity = object()
         self._ports = (
             tuple(port.name for port in schematic.module.ports)
             if part is None
             else tuple(part.ports)
         )
-        # Fingers drawn of each device; 1 for a drawn passive device.
-        self._drawn: dict[str, int] = {}
         self._descriptions: list[str] = []
         self._native_rows: NativeRows | None = None
         # Where place_rows drew the native rows among the cell's shapes, and
@@ -1329,50 +1322,22 @@ class Layout:
         # The areas that the block states fill-sensitive (`exclude_fill`),
         # over which `finish` draws the PDK's fill exclusions.
         self._fill_exclusions: list[fill_exclusion.FillExclusion] = []
-        # Wires that authored routing ended at the cell's edge (a routing
-        # Boundary, a picture's arrow), as drawn: (name, side, shape), which
-        # `finish` checks still reach it.
-        self._to_edges: list[tuple[str, str, Shape]] = []
-        # Those of them that may meet a neighbour's where the cell abuts it
-        # (exported, or a rail taken to the edge): (side, shape).
-        self._meeting: list[tuple[Edge, Shape]] = []
         # The layout's own state, in Rust (draw/, proposals/layout_in_rust.md,
-        # step 5): the techniques that authored routing on the native rows
-        # states (`state`, `_stated`), which `finish` checks from the drawn
-        # cell.
+        # step 5), read through the properties below: the techniques that
+        # authored routing on the native rows states (`state`, `_stated`),
+        # which `finish` checks from the drawn cell; what the layout states of
+        # itself, the sides at which it abuts (`_abutting`), where its pins
+        # stand (`_positions`) and the fingers drawn of each device
+        # (`_drawn`); what its routing lowerings brought (`apply`); and its
+        # identity, which a snapshot of it keeps, so that `apply` takes what a
+        # lowering drew on a snapshot of this layout alone.
         self._draw = _core.DrawState()
-        # Why the routing lowerings that drew kept vias at one cut, by group
-        # of mirror images (routing/lowering/passes.rs's `choices_of`). Nothing
-        # in Ledare reads it: it is for tests and probes that look for which
-        # vias to state, as the check names only the cuts.
-        self._cuts_kept: dict[str, str] = {}
         # Each routing lowering's open choices' values as it drew them, in the
         # order lowered (`lowered_choices`).
         self._choices: tuple[Choices, ...] = ()
-        # How many routing lowerings drew; the vias that statements of
-        # single cuts name, and the orders stated, that their graphs held;
-        # and the cuts that those vias drew, which `finish` records in the
-        # cell for the redundant cuts' check.
-        self._lowerings = 0
-        self._vias_found: set[str] = set()
-        self._orders_found: set[Ordered] = set()
-        self._named_cuts: list[NamedCut] = []
-        # The pads of the rooms that the lowerings kept for G13's end pads,
-        # each room less what it keeps for a line that G13 widens toward
-        # the pad (`Tech.end_room_growth`): the box that G13 reads holds
-        # them, and so does what a later lowering reads as drawn, on every
-        # side, a boundary's or not (decisions/routing.md, "The
-        # lowering keeps the room of the end pad ...").
-        self._reserved_pads: list[Rect] = []
         # Additions made by G13 after all ordinary drawing is present.
         self._relaxed_lines: list[relaxed_rules.Widening] = []
         self._end_pads: list[relaxed_rules.EndPad] = []
-        # The sides on which the cell abuts its neighbours (`abut`), where
-        # `finish` checks the boundary rule.
-        self._abutting: frozenset[Edge] = frozenset()
-        # Where the pins of ports stand along their edges, as the block's
-        # parameters state (`pins_at`): x or y in nm, by port.
-        self._positions: dict[str, int] = {}
 
     # --- Edges ----------------------------------------------------------
 
@@ -1402,7 +1367,7 @@ class Layout:
                     f"{side!r} is no edge: a cell abuts at its top, bottom, left "
                     "or right"
                 )
-        self._abutting = frozenset(sides)
+        self._draw.abut(list(sides))
 
     @property
     def abutting(self) -> frozenset[Edge]:
@@ -1449,7 +1414,7 @@ class Layout:
             if wrong:
                 raise LayoutError(wrong)
             positions[pin.port] = value
-        self._positions = positions
+        self._draw.set_positions(positions)
 
     @property
     def edges(self) -> dict[str, Edge]:
@@ -1844,7 +1809,7 @@ class Layout:
             *drawn.plates.items(),
             *drawn.diodes.items(),
         ):
-            self._drawn[device] = self._drawn.get(device, 0) + fingers
+            self._draw.add_drawn(device, fingers)
         self._dummies += drawn.dummies
         self._native_at = (start, len(self.cell.shapes), len(self._descriptions))
         self._descriptions.append(drawn.description)
@@ -2053,7 +2018,7 @@ class Layout:
         `apply` finds unchanged before it applies what a lowering drew on
         the snapshot."""
         return _Origin(
-            self._identity,
+            self._draw.identity(),
             self._drawing(),
             self._native_rows,
             tuple(self._stated),
@@ -2093,19 +2058,33 @@ class Layout:
             self._add_generated(shape.layer, shape.rect, shape.net)
         for net, shape in routed.pins:
             self.cell.pin(net, shape.layer, shape.rect)
-        self._to_edges += routed.to_edges
-        self._meeting += routed.meeting
+        # What the lowering brought, which `finish` checks, written in the
+        # order that the fields of a list, a dict and sets were written, so
+        # that a write that fails leaves the writes before it, as they did
+        # (!1239's review): the wires that it ended at the cell's edge and
+        # those that may meet a neighbour's; the spacings, widths and
+        # statements of the same metal that it kept; why it kept vias at one
+        # cut, by group of mirror images (routing/lowering/passes.rs's
+        # `choices_of`), for tests and probes; its choices; its count among
+        # the lowerings that drew, the vias that statements of single cuts
+        # name and the orders stated that its graph held, and the cuts that
+        # those vias drew, which `finish` records in the cell for the
+        # redundant cuts' check.
+        self._draw.took_wires(routed.to_edges, routed.meeting)
         self._keep_routed_spacings(routed.kept)
-        self._cuts_kept.update(routed.cuts_kept)
+        self._draw.took_cuts(routed.cuts_kept)
         self._choices += (routed.choices,)
-        self._lowerings += 1
-        self._vias_found |= routed.vias_found
-        self._orders_found.update(routed.orders_found)
-        self._named_cuts += routed.named_cuts
+        self._draw.took_found(routed.vias_found, routed.orders_found, routed.named_cuts)
+        # The pads of the rooms that the lowering kept for G13's end pads,
+        # each room less what it keeps for a line that G13 widens toward the
+        # pad (`Tech.end_room_growth`): the box that G13 reads holds them,
+        # and so does what a later lowering reads as drawn, on every side, a
+        # boundary's or not (decisions/routing.md, "The lowering keeps the
+        # room of the end pad ...").
         for room in routed.end_rooms:
             by = self.tech.end_room_growth(room.layer)
             r = room.rect
-            self._reserved_pads.append(Rect(r.x0 + by, r.y0 + by, r.x1 - by, r.y1 - by))
+            self._draw.reserve_pad(Rect(r.x0 + by, r.y0 + by, r.x1 - by, r.y1 - by))
 
     def state(self, *statements: Stated) -> None:
         """States techniques of the routing on the native rows
@@ -2182,6 +2161,78 @@ class Layout:
         statement twice where the list holds it twice, as a list assigned
         kept them (`routing.renaming`)."""
         self._draw.set(list(statements))
+
+    # What the layout states of itself and what its routing lowerings
+    # brought, as the layout's own state holds them (`_core.DrawState`): each
+    # read is a value of its own, so that a change to it is no change to the
+    # state, which the methods that state them write.
+
+    @property
+    def _abutting(self) -> frozenset[Edge]:
+        """The sides on which the cell abuts its neighbours (`abut`), where
+        `finish` checks the boundary rule."""
+        return self._draw.abutting()
+
+    @property
+    def _positions(self) -> dict[str, int]:
+        """Where the pins of ports stand along their edges, as the block's
+        parameters state (`pins_at`): x or y in nm, by port."""
+        return self._draw.positions()
+
+    @property
+    def _drawn(self) -> dict[str, int]:
+        """Fingers drawn of each device; 1 for a drawn passive device."""
+        return self._draw.drawn()
+
+    @property
+    def _lowerings(self) -> int:
+        """How many routing lowerings drew (`apply`)."""
+        return self._draw.lowerings()
+
+    @property
+    def _cuts_kept(self) -> dict[str, str]:
+        """Why the routing lowerings that drew kept vias at one cut, by group
+        of mirror images (routing/lowering/passes.rs's `choices_of`). Nothing
+        in Ledare reads it: it is for tests and probes that look for which
+        vias to state, as the check names only the cuts."""
+        return self._draw.cuts_kept()
+
+    @property
+    def _vias_found(self) -> set[str]:
+        """The vias that statements of single cuts name that the lowerings'
+        graphs held."""
+        return self._draw.vias_found()
+
+    @property
+    def _orders_found(self) -> set[Ordered]:
+        """The statements of orders whose two objects the lowerings' graphs
+        held."""
+        return self._draw.orders_found()
+
+    @property
+    def _named_cuts(self) -> list[NamedCut]:
+        """The cuts that the vias that statements of single cuts name drew,
+        which `finish` records in the cell for the redundant cuts' check."""
+        return self._draw.named_cuts()
+
+    @property
+    def _to_edges(self) -> list[tuple[str, str, Shape]]:
+        """Wires that authored routing ended at the cell's edge (a routing
+        Boundary, a picture's arrow), as drawn: (name, side, shape), which
+        `finish` checks still reach it."""
+        return self._draw.to_edges()
+
+    @property
+    def _meeting(self) -> list[tuple[Edge, Shape]]:
+        """Those of them that may meet a neighbour's where the cell abuts it
+        (exported, or a rail taken to the edge): (side, shape)."""
+        return self._draw.meeting()
+
+    @property
+    def _reserved_pads(self) -> list[Rect]:
+        """The pads of the rooms that the lowerings kept for G13's end pads
+        (`apply`)."""
+        return self._draw.reserved_pads()
 
     def _single_nets(self) -> frozenset[str]:
         """The nets whose connections keep single cuts, as the block states
@@ -2925,8 +2976,10 @@ class Layout:
                 f"instance {', '.join(unplaced)} is not placed (in "
                 "a row of cells, or Cell.place)"
             )
+        # The fingers drawn, read once, not once a device (!1239's review).
+        drawn_of = self._drawn
         for device in netlist.devices:
-            drawn = self._drawn.get(device.name, 0)
+            drawn = drawn_of.get(device.name, 0)
             if not self._owns(device.name):
                 if drawn:
                     problems.append(
@@ -3286,7 +3339,7 @@ class Layout:
         for path in subcells_lib.flatten(self.cell, self.schematic.module):
             for device in parts[path].devices:
                 drawn = _fingers(devices[device])
-                self._drawn[device] = self._drawn.get(device, 0) + drawn
+                self._draw.add_drawn(device, drawn)
         # Each n-well on the net of the taps in it, as `connectivity.check`
         # ties it, a flattened subcell's too, which the checks that read a
         # well's net read (the high-voltage wells'); one that no tap ties
@@ -3858,8 +3911,14 @@ class Layout:
         each that names vias or orders, where no lowering drew: a layout
         drawn directly has no routing objects to name."""
         problems = []
-        for ordered in (s for s in self._stated if isinstance(s, Ordered)):
-            if ordered not in self._orders_found:
+        # What the lowerings found and the statements, each read once, not
+        # once a statement or a name (!1239's review).
+        stated = self._stated
+        orders_found = self._orders_found
+        vias_found = self._vias_found
+        lowerings = self._lowerings
+        for ordered in (s for s in stated if isinstance(s, Ordered)):
+            if ordered not in orders_found:
                 problems.append(
                     f"{ordered}: no routing lowering of the layout held both "
                     "objects that it names when it was stated: name them as the "
@@ -3869,14 +3928,14 @@ class Layout:
         for statement in self.single_cuts():
             if not statement.at:
                 continue
-            if not self._lowerings:
+            if not lowerings:
                 problems.append(
                     f"{statement} names vias, but the layout lowers no routing, "
                     "whose vias at names: a layout drawn directly states its "
                     "nets' single cuts whole"
                 )
                 continue
-            missing = [v for v in statement.at if v not in self._vias_found]
+            missing = [v for v in statement.at if v not in vias_found]
             if missing:
                 problems.append(
                     f"{statement}: {' and '.join(missing)} "
@@ -3884,8 +3943,8 @@ class Layout:
                     "of the layout: name the vias as its routing names them, "
                     "and again after an edit renames them"
                 )
-        for two in (s for s in self._stated if isinstance(s, TwoCuts)):
-            missing = [v for v in two.at if v not in self._vias_found]
+        for two in (s for s in stated if isinstance(s, TwoCuts)):
+            missing = [v for v in two.at if v not in vias_found]
             if missing:
                 problems.append(
                     f"{two}: {' and '.join(missing)} "
@@ -3893,8 +3952,8 @@ class Layout:
                     "routing: name the vias as its routing names them, and again "
                     "after an edit renames them"
                 )
-        for pads in (s for s in self._stated if isinstance(s, NoEndPads)):
-            missing = [v for v in pads.at if v not in self._vias_found]
+        for pads in (s for s in stated if isinstance(s, NoEndPads)):
+            missing = [v for v in pads.at if v not in vias_found]
             if missing:
                 problems.append(
                     f"{pads}: {' and '.join(missing)} "
@@ -3902,8 +3961,8 @@ class Layout:
                     "routing: name the vias as its routing names them, and again "
                     "after an edit renames them"
                 )
-        for side in (s for s in self._stated if isinstance(s, Sided)):
-            if side.via not in self._vias_found:
+        for side in (s for s in stated if isinstance(s, Sided)):
+            if side.via not in vias_found:
                 problems.append(
                     f"{side}: {side.via} is no via of the layout's routing: name "
                     "the via as its routing names it, and again after an edit "

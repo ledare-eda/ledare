@@ -1,7 +1,10 @@
 //! `Layout`'s own state, which Python's `Layout` holds
-//! (proposals/layout_in_rust.md, step 5): first, the statements that the
-//! layout states (`Layout.state`), in the order stated, each once, as
-//! layout.py's list and its `in` kept them.
+//! (proposals/layout_in_rust.md, step 5): the statements that the layout
+//! states (`Layout.state`), in the order stated, each once, as layout.py's
+//! list and its `in` kept them; and what the layout states of itself and
+//! what its routing lowerings brought (`Own`), the edges as `Edge`s, values
+//! by name in the order given as a dict kept them (`Named`), and the
+//! caller's objects where they are its own records.
 //!
 //! A statement is held as its caller's object (`O`, Python's statement),
 //! whose equality is its caller's (Python's `==`), with a key of its values
@@ -20,8 +23,9 @@
 //! another key, which could run nothing, is made.
 
 use std::cmp::Ordering;
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
+use geometry::Rect;
 use statements::Kind;
 
 /// A value's key, as Python's `==` tells values apart: a str by its text,
@@ -214,6 +218,186 @@ impl<O> Statements<O> {
         self.keyed.clear();
         self.unkeyed.clear();
         std::mem::take(&mut self.records)
+    }
+}
+
+/// An edge of the cell, at which it may abut its neighbours (cell.py's
+/// `Edge`), in the order that a sorted set of their names keeps.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Edge {
+    Bottom,
+    Left,
+    Right,
+    Top,
+}
+
+impl Edge {
+    /// The edge of `name`, "top", "bottom", "left" or "right"; None of any
+    /// other name.
+    pub fn named(name: &str) -> Option<Edge> {
+        match name {
+            "bottom" => Some(Edge::Bottom),
+            "left" => Some(Edge::Left),
+            "right" => Some(Edge::Right),
+            "top" => Some(Edge::Top),
+            _ => None,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Edge::Bottom => "bottom",
+            Edge::Left => "left",
+            Edge::Right => "right",
+            Edge::Top => "top",
+        }
+    }
+}
+
+/// Values by name, in the order that each name was first given, as a
+/// Python dict keeps them: a name given again keeps its place, its value
+/// replaced.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Named<V> {
+    entries: Vec<(String, V)>,
+    places: HashMap<String, usize>,
+}
+
+impl<V> Default for Named<V> {
+    fn default() -> Self {
+        Named {
+            entries: Vec::new(),
+            places: HashMap::new(),
+        }
+    }
+}
+
+impl<V> Named<V> {
+    /// The entries, in their order.
+    pub fn entries(&self) -> &[(String, V)] {
+        &self.entries
+    }
+
+    pub fn get(&self, name: &str) -> Option<&V> {
+        self.places.get(name).map(|&place| &self.entries[place].1)
+    }
+
+    /// Gives `name` `value`, at its place where it has one, else last.
+    pub fn insert(&mut self, name: String, value: V) {
+        match self.places.get(&name) {
+            Some(&place) => self.entries[place].1 = value,
+            None => {
+                self.places.insert(name.clone(), self.entries.len());
+                self.entries.push((name, value));
+            }
+        }
+    }
+}
+
+impl<V> FromIterator<(String, V)> for Named<V> {
+    fn from_iter<I: IntoIterator<Item = (String, V)>>(entries: I) -> Self {
+        let mut found = Named::default();
+        for (name, value) in entries {
+            found.insert(name, value);
+        }
+        found
+    }
+}
+
+/// What the layout states of itself and what its routing lowerings
+/// brought, beside its statements: the edges at which it abuts
+/// (`Layout.abut`); where its pins stand along their edges, by port
+/// (`pins_at`); the fingers drawn of each device; how many lowerings drew;
+/// why they kept vias at one cut, by group; the vias that statements of
+/// single cuts name that they found; the cuts that those vias drew, the
+/// wires that they ended at the cell's edge and those that may meet a
+/// neighbour's, each its caller's object (`O`), which it holds as given;
+/// and the pads of the rooms that they kept for G13's end pads (`apply`).
+#[derive(Clone, Debug)]
+pub struct Own<O> {
+    pub abutting: BTreeSet<Edge>,
+    pub positions: Named<i64>,
+    pub drawn: Named<i64>,
+    pub lowerings: u64,
+    pub cuts_kept: Named<String>,
+    pub vias_found: BTreeSet<String>,
+    pub named_cuts: Vec<O>,
+    pub to_edges: Vec<O>,
+    pub meeting: Vec<O>,
+    pub reserved_pads: Vec<Rect>,
+}
+
+impl<O> Default for Own<O> {
+    fn default() -> Self {
+        Own {
+            abutting: BTreeSet::new(),
+            positions: Named::default(),
+            drawn: Named::default(),
+            lowerings: 0,
+            cuts_kept: Named::default(),
+            vias_found: BTreeSet::new(),
+            named_cuts: Vec::new(),
+            to_edges: Vec::new(),
+            meeting: Vec::new(),
+            reserved_pads: Vec::new(),
+        }
+    }
+}
+
+/// A count past 64 bits, which Python's int held and the state doesn't.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Past64Bits;
+
+impl<O> Own<O> {
+    /// Adds `fingers` to those drawn of `device`, as `drawn.get(device, 0)
+    /// + fingers` did.
+    pub fn add_drawn(&mut self, device: String, fingers: i64) -> Result<(), Past64Bits> {
+        let sum = self
+            .drawn
+            .get(&device)
+            .copied()
+            .unwrap_or(0)
+            .checked_add(fingers)
+            .ok_or(Past64Bits)?;
+        self.drawn.insert(device, sum);
+        Ok(())
+    }
+
+    /// The wires that a lowering ended at the cell's edge and those that
+    /// may meet a neighbour's, after those before: `apply`'s first writes.
+    pub fn took_wires(&mut self, to_edges: Vec<O>, meeting: Vec<O>) {
+        self.to_edges.extend(to_edges);
+        self.meeting.extend(meeting);
+    }
+
+    /// Why a lowering kept vias at one cut, each by its group, a later
+    /// reason replacing one before, as `dict.update` did.
+    pub fn took_cuts(&mut self, cuts_kept: Vec<(String, String)>) {
+        for (group, why) in cuts_kept {
+            self.cuts_kept.insert(group, why);
+        }
+    }
+
+    /// A lowering counted among those that drew, nothing changed where the
+    /// count would pass 64 bits; `apply` then adds the vias that it found
+    /// and the cuts that its named vias drew, each in turn.
+    pub fn count_lowering(&mut self) -> Result<(), Past64Bits> {
+        self.lowerings = self.lowerings.checked_add(1).ok_or(Past64Bits)?;
+        Ok(())
+    }
+
+    /// A pad of a room that a lowering kept for G13's end pads, after those
+    /// before, each as `apply` computes it.
+    pub fn reserve_pad(&mut self, pad: Rect) {
+        self.reserved_pads.push(pad);
+    }
+
+    /// Every object of the caller's that it holds, in no particular order.
+    pub fn objects(&self) -> impl Iterator<Item = &O> {
+        self.named_cuts
+            .iter()
+            .chain(&self.to_edges)
+            .chain(&self.meeting)
     }
 }
 

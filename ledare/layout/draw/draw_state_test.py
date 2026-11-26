@@ -25,7 +25,9 @@ from google.protobuf import text_format
 from python.runfiles import runfiles
 
 from ledare.layout import _core
+from ledare.layout.cell import NamedCut, Shape
 from ledare.layout.draw import harvested_pb2
+from ledare.layout.geometry import Rect
 from ledare.layout.statements import (
     Alike,
     AllowUnrelatedConductors,
@@ -429,6 +431,196 @@ class LockTest(unittest.TestCase):
         holder = Holder()
         state = _core.DrawState()
         state.add([Cleared(_given((holder,)))])
+        holder.state = state
+        held = weakref.ref(holder)
+        del holder, state
+        gc.collect()
+        self.assertIsNone(held())
+
+
+class OwnTest(unittest.TestCase):
+    """What the layout states of itself and what its routing lowerings
+    brought, as the state holds them: each read a value of its own, in the
+    order that Python's dicts and lists kept; each written whole, read by
+    its exact type first, nothing changed where any of a call's is refused;
+    and the layout's identity, its copy's its own."""
+
+    def test_the_layouts_own_statements(self) -> None:
+        state = _core.DrawState()
+        self.assertEqual(state.abutting(), frozenset())
+        state.abut(["top", "left", "top"])
+        self.assertEqual(state.abutting(), frozenset({"top", "left"}))
+        self.assertIs(type(state.abutting()), frozenset)
+        state.set_positions({"b": 300, "a": -100})
+        self.assertEqual(list(state.positions().items()), [("b", 300), ("a", -100)])
+        state.positions()["c"] = 1
+        self.assertEqual(state.positions(), {"b": 300, "a": -100})
+        state.add_drawn("M2", 2)
+        state.add_drawn("M1", 1)
+        state.add_drawn("M2", 3)
+        self.assertEqual(list(state.drawn().items()), [("M2", 5), ("M1", 1)])
+        state.set_drawn("M2", 1)
+        self.assertEqual(state.drawn(), {"M2": 1, "M1": 1})
+
+    def test_what_is_refused_changes_nothing(self) -> None:
+        state = _core.DrawState()
+        state.abut(["top"])
+        for wrong in (["middle"], [1], "top"):
+            with self.assertRaises((TypeError, ValueError)):
+                state.abut(_given(wrong))
+        self.assertEqual(state.abutting(), frozenset({"top"}))
+        for positions in ({"a": 1.5}, {1: 2}, [("a", 1)], {"a": True}, {"a": 2**64}):
+            with self.assertRaises((TypeError, OverflowError)):
+                state.set_positions(_given(positions))
+        self.assertEqual(state.positions(), {})
+        state.add_drawn("M1", 2**62)
+        with self.assertRaises(OverflowError):
+            state.add_drawn("M1", 2**62 + 2**62)
+        self.assertEqual(state.drawn(), {"M1": 2**62})
+
+    def test_what_a_lowering_brought_adds_up(self) -> None:
+        state = _core.DrawState()
+        cut = Shape("via1", Rect(0, 0, 260, 260), "a")
+        named = NamedCut("v1", cut)
+        to_edge = ("w", "top", cut)
+        meeting = ("top", cut)
+        order = Ordered("a", "b", "above", ("m2",))
+        state.took_wires((to_edge,), (meeting,))
+        state.took_cuts((("g", "no room"),))
+        state.took_found(frozenset({"v1"}), (order,), (named,))
+        state.reserve_pad(Rect(0, 0, 10, 10))
+        state.took_wires((), ())
+        state.took_cuts((("g", "matched"), ("h", "no room")))
+        state.took_found(
+            frozenset({"v1", "v2"}),
+            (Ordered("a", "b", "above", ("m2",)), Ordered("c", "d", "below", ())),
+            (),
+        )
+        self.assertEqual(state.lowerings(), 2)
+        self.assertEqual(
+            list(state.cuts_kept().items()), [("g", "matched"), ("h", "no room")]
+        )
+        self.assertEqual(state.vias_found(), {"v1", "v2"})
+        self.assertIs(type(state.vias_found()), set)
+        # The equal order once, as the set kept it.
+        self.assertEqual(len(state.orders_found()), 2)
+        self.assertIn(order, state.orders_found())
+        (held,) = state.named_cuts()
+        self.assertIs(held, named)
+        self.assertIs(state.to_edges()[0], to_edge)
+        self.assertIs(state.meeting()[0], meeting)
+        self.assertEqual(state.reserved_pads(), [Rect(0, 0, 10, 10)])
+
+    def test_a_refusal_changes_nothing(self) -> None:
+        """Each value read by its exact type before anything of it is read,
+        hashed, compared or changed, a TypeError naming the type otherwise
+        (!1239's review): an int's look-alike's `__index__` never runs, nor
+        does a look-alike statement's `__hash__` or `__eq__`."""
+        state = _core.DrawState()
+        state.took_cuts((("g", "kept"),))
+        state.took_found(frozenset({"v"}), (), ())
+        state.add_drawn("M1", 1)
+        before = state.fields()
+        ran: list[str] = []
+
+        class Index:
+            def __index__(self) -> int:
+                ran.append("__index__")
+                return 1
+
+        class Text(str):
+            def __eq__(self, other: object) -> bool:
+                ran.append("__eq__")
+                raise RuntimeError("compared")
+
+            __hash__ = str.__hash__
+
+        @dataclasses.dataclass(frozen=True)
+        class LookAlike:
+            first: str = "a"
+
+            def __hash__(self) -> int:
+                ran.append("__hash__")
+                return 1
+
+        for name, call in (
+            ("a device not a str", lambda: state.add_drawn(_given(1), _given(Index()))),
+            ("fingers not an int", lambda: state.add_drawn("M1", _given(Index()))),
+            ("fingers a bool", lambda: state.set_drawn("M1", _given(True))),
+            ("a cut not a pair", lambda: state.took_cuts(_given((("g",),)))),
+            ("a cut's reason not a str", lambda: state.took_cuts(_given((("g", 1),)))),
+            ("a pad not a Rect", lambda: state.reserve_pad(_given((0, 0, 1, 1)))),
+            ("wires not a list", lambda: state.took_wires(_given("not a list"), ())),
+        ):
+            with self.subTest(name=name), self.assertRaises(TypeError):
+                call()
+        self.assertEqual(ran, [])
+        self.assertEqual(state.fields(), before)
+        # What a lowering found is written in turn, as `apply` wrote the
+        # Python fields: a refusal of the vias leaves the count, and of an
+        # order the count, the vias and the orders before it, as they did
+        # (!1239's re-check); none of the caller's code runs.
+        first = Ordered("a", "b", "above")
+        for name, vias, orders, kept in (
+            ("vias not a set", _given(["v1"]), (first,), ()),
+            ("vias not strs", _given(frozenset({1})), (first,), ()),
+            (
+                "an order of another class",
+                frozenset({"v"}),
+                (first, _given(Alike((("r1", "r2"), ("r3", "r4")), why="w"))),
+                (first,),
+            ),
+            (
+                "an order not a statement",
+                frozenset({"v"}),
+                (first, _given(LookAlike())),
+                (first,),
+            ),
+            (
+                "an order's field not a str",
+                frozenset({"v"}),
+                (first, Ordered(_given(Text("a")), "b", "above")),
+                (first,),
+            ),
+            (
+                "an order's field unhashable",
+                frozenset({"v"}),
+                (first, Ordered("a", "b", "above", _given(["m2"]))),
+                (first,),
+            ),
+        ):
+            found = _core.DrawState()
+            with self.subTest(name=name), self.assertRaises(TypeError):
+                found.took_found(
+                    vias, orders, (NamedCut("v", Shape("via1", Rect(0, 0, 1, 1))),)
+                )
+            self.assertEqual(found.lowerings(), 1, name)
+            self.assertEqual(found.vias_found(), {"v"} if kept else set(), name)
+            self.assertEqual(found.orders_found(), set(kept), name)
+            self.assertEqual(found.named_cuts(), [], name)
+        self.assertEqual(ran, [])
+
+    def test_a_copy_has_an_identity_and_objects_of_its_own(self) -> None:
+        state = _core.DrawState()
+        other = _core.DrawState()
+        self.assertNotEqual(state.identity(), other.identity())
+        holder = Holder()
+        state.abut(["left"])
+        state.took_wires((), (("left", holder),))
+        state.took_found(frozenset({"v"}), (), ())
+        copied = copy.deepcopy(state)
+        self.assertNotEqual(copied.identity(), state.identity())
+        self.assertEqual(copied.abutting(), frozenset({"left"}))
+        self.assertEqual(copied.vias_found(), {"v"})
+        self.assertEqual(copied.lowerings(), state.lowerings())
+        (meeting,) = copied.meeting()
+        self.assertIsNot(meeting[1], holder)
+        self.assertIsInstance(meeting[1], Holder)
+
+    def test_a_cycle_through_what_it_holds_is_collected(self) -> None:
+        holder = Holder()
+        state = _core.DrawState()
+        state.took_wires((), (("top", holder),))
         holder.state = state
         held = weakref.ref(holder)
         del holder, state

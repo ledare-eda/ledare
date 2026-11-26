@@ -333,39 +333,46 @@ transaction's copy copies the statements deeply, as `deepcopy` copied the list.
 A statement that Rust made is made anew of the crate `statements`' `Written`, an
 object of its class whose fields are set without running its code.
 `Layout._stated` reads them, and its assignment, a list kept whole, sets them.
-Then, as the model holds: `Layout`'s spacing (the clearances), which calls the
-core through the extension until it moves. The routing's lowering moved
-otherwise, once proposals/done/lowering.md's step 11 had made it a pure function
-of a request message (proposals/done/lowering_in_rust.md): whole, as a program
-that reads a request and writes its result, which is the way that Ledare lowers;
-its Rust was written beside the Python, held to it by a comparison of every
-model and result over every request that the blocks and Ledare's tests make, and
-switched to once they agreed, in three MRs (proposals/done/lowering_in_rust.md,
-Decided 02): the helpers that it shares with Python's other callers first, the
-statements' checks, `fingers`, `cut_connections`, `margins`, `cornered` and
-`straight_runs`, each a crate of its own, which those callers call through
-`_core` and the program links; then the callers to the program; then the
-Python's deletion. Its entry is one function of a few coarse requests, with one
-caller, and its modules pass internal values (constraints, footprints) among
-themselves, which a boundary between ported and unported stages would have
-converted across the extension, each stage a change to `_core` and a run of the
-suite; beside the Python, its duplication lasted the port alone, and the
-comparison held the whole function on every request, not a sample of a shared
-piece's inputs. Python's other value types cross the extension as they are,
-their data is in both languages, and a method of theirs is in both only as "A
-value type's data may be in both languages, ..." allows; geometry's algorithms
-over many rectangles (`regions`, `union_area`, `encloses`, ...) move with the
-first piece that reads them. Python retains block APIs, GDS writing and
-external-tool orchestration; the extension includes type stubs for its public
-types. *Rejected:* porting only the rows' placement, with the rules and geometry
-it shares written again in Rust (two implementations of shared rules, which
-tests of a sample of inputs don't hold together); the core ported beside Python
-and switched whole at the end, the lowering aside (each piece would be in both
-languages for the whole port); the lowering in stages behind the extension
-(above); a subprocess for each geometry call (repeats setup on a fine-grained
-API); moving before the model stabilizes (requires porting it twice); staying in
-Python for good (enumeration and a solver need the speed, and Rust's types show
-what Python's don't, such as which stage changes data that other stages read).
+With them, what the layout states of itself (the edges at which it abuts, where
+its pins stand, the fingers drawn of each device) and what its routing lowerings
+brought (their count, why they kept vias at one cut, the vias and the orders
+found, the cuts that the named vias drew, the wires to the edges and those that
+meet, the reserved pads), each read back as a value of its own, and the layout's
+identity, a number of its state's, its copy's its own, which `apply` compares by
+value. Then, as the model holds: `Layout`'s spacing (the clearances), which
+calls the core through the extension until it moves. The routing's lowering
+moved otherwise, once proposals/done/lowering.md's step 11 had made it a pure
+function of a request message (proposals/done/lowering_in_rust.md): whole, as a
+program that reads a request and writes its result, which is the way that Ledare
+lowers; its Rust was written beside the Python, held to it by a comparison of
+every model and result over every request that the blocks and Ledare's tests
+make, and switched to once they agreed, in three MRs
+(proposals/done/lowering_in_rust.md, Decided 02): the helpers that it shares
+with Python's other callers first, the statements' checks, `fingers`,
+`cut_connections`, `margins`, `cornered` and `straight_runs`, each a crate of
+its own, which those callers call through `_core` and the program links; then
+the callers to the program; then the Python's deletion. Its entry is one
+function of a few coarse requests, with one caller, and its modules pass
+internal values (constraints, footprints) among themselves, which a boundary
+between ported and unported stages would have converted across the extension,
+each stage a change to `_core` and a run of the suite; beside the Python, its
+duplication lasted the port alone, and the comparison held the whole function on
+every request, not a sample of a shared piece's inputs. Python's other value
+types cross the extension as they are, their data is in both languages, and a
+method of theirs is in both only as "A value type's data may be in both
+languages, ..." allows; geometry's algorithms over many rectangles (`regions`,
+`union_area`, `encloses`, ...) move with the first piece that reads them. Python
+retains block APIs, GDS writing and external-tool orchestration; the extension
+includes type stubs for its public types. *Rejected:* porting only the rows'
+placement, with the rules and geometry it shares written again in Rust (two
+implementations of shared rules, which tests of a sample of inputs don't hold
+together); the core ported beside Python and switched whole at the end, the
+lowering aside (each piece would be in both languages for the whole port); the
+lowering in stages behind the extension (above); a subprocess for each geometry
+call (repeats setup on a fine-grained API); moving before the model stabilizes
+(requires porting it twice); staying in Python for good (enumeration and a
+solver need the speed, and Rust's types show what Python's don't, such as which
+stage changes data that other stages read).
 
 **A ported piece's Python holds its Rust value and keeps its API: the Rust value
 holds what the PDK's descriptor decides, a layout's own option goes with each

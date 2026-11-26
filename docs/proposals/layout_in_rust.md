@@ -647,13 +647,19 @@ These depend on no other step, start at once, and run beside Part A.
    the transaction and the snapshot, `apply`, and `finish`'s order of checks, as
    a Rust value that Python's `Layout` holds. Python's tests then test it. The
    binding is a scaffold (Decided 6), so it gives Python no more than the tests
-   call. MRs: the state and `state`, in two, the statements (1a) and the rest of
-   the state (1b); the snapshot, `apply` and the transaction; `finish`. 1a is
-   done: the crate `draw_state` in `draw/`, whose `Statements` holds the
-   statements stated, in their order, each once, as the objects that Python
-   stated with keys of their values, and gives each search what Python's `in`
-   compared; `_core.DrawState`, which `Layout` holds, and `Layout._stated` a
-   property over it.
+   call. MRs: the state and `state`, in three, the statements (1a), what the
+   layout states of itself and what its lowerings brought (1b), and the rows
+   placed (1c); the snapshot, `apply` and the transaction; `finish`. 1a is done:
+   the crate `draw_state` in `draw/`, whose `Statements` holds the statements
+   stated, in their order, each once, as the objects that Python stated with
+   keys of their values, and gives each search what Python's `in` compared;
+   `_core.DrawState`, which `Layout` holds, and `Layout._stated` a property over
+   it. 1b is done: what the layout states of itself and what its lowerings
+   brought, and its identity, in `DrawState` too (`draw_state::Own`), `Layout`'s
+   fields of them properties over it. The rows placed follow in 1c, when the
+   rows crate's value can replace `NativeRows`, and `_Origin` keeps comparing
+   values rather than a version, which would refuse an `apply` after a
+   rolled-back statement.
 
 6. **The drawing program,** in `draw/`: a Rust binary that does what
    `stick_layout draw` does, for a diagram and for a script, a block and a

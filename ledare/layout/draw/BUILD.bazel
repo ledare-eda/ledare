@@ -46,7 +46,8 @@ package_group(
 )
 
 # `Layout`'s own state (`DrawState` in the extension): the statements
-# stated, in their order, each once by Python's `==`, found by their keys.
+# stated, in their order, each once by Python's `==`, found by their keys;
+# and what the layout states of itself and what its lowerings brought.
 rust_library(
     name = "draw_state_rust",
     srcs = [
@@ -56,7 +57,10 @@ rust_library(
     crate_name = "draw_state",
     # Overflow checks, as Python's ints don't wrap.
     rustc_flags = ["-Coverflow-checks=on"],
-    deps = ["//ledare/layout:statements_rust"],
+    deps = [
+        "//ledare/layout:geometry_rust",
+        "//ledare/layout:statements_rust",
+    ],
 )
 
 # Each statement stated once, in its order, a tuple apart from a list, and
