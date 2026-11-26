@@ -1,5 +1,7 @@
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("//tools/pyo3:defs.bzl", "pyo3_module")
 
 package(default_visibility = ["//ledare:users"])
 
@@ -7,14 +9,67 @@ py_library(
     name = "guidelines",
     srcs = ["guidelines.py"],
     deps = [
+        ":guidelines_extension",
         "//drc:report_py_pb2",
-        "//drc:rules_py_pb2",
         "//ledare:exceptions_py_pb2",
+        "//ledare:listing",
         "//ledare/layout:cell_py_pb2",
         "//ledare/signoff:report_py_pb2",
         "//ledare/signoff/drc:drc_report_py_pb2",
         "//tools/python:protobuf",
         "@rules_python//python/runfiles",
+    ],
+)
+
+# The package's guideline findings judged by what a block declines, in Rust,
+# the crate `guidelines` (guidelines.rs), a judge's
+# (proposals/layout_in_rust.md, step 16i). The DRC report's own crate is
+# `report_rust_proto`, as the sign-off report's is, so it is named apart.
+rust_library(
+    name = "guidelines_rust",
+    srcs = [
+        "guidelines.rs",
+        "guidelines_tests.rs",
+        "python_casing.rs",
+    ],
+    aliases = {"//drc:report_rust_proto": "drc_proto"},
+    crate_name = "guidelines",
+    crate_root = "guidelines.rs",
+    tags = ["judges"],
+    deps = [
+        "//drc:report_rust_proto",
+        "//ledare:exceptions_rust_proto",
+        "//ledare:listing_rust",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout:python_format_rust",
+        "//ledare/signoff:report_rust_proto",
+        "//ledare/signoff/drc:drc_report_rust_proto",
+    ],
+)
+
+rust_test(
+    name = "guidelines_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":guidelines_rust",
+)
+
+# The crate's binding for guidelines.py, until the tests' program is Rust
+# (proposals/layout_in_rust.md, step 16i-15, where it goes).
+pyo3_module(
+    name = "guidelines_extension",
+    srcs = ["guidelines_extension.rs"],
+    module = "_guidelines",
+    tags = ["judges"],
+    visibility = [
+        "//ledare:__pkg__",
+        "//ledare/signoff/guidelines:__pkg__",
+    ],
+    deps = [
+        ":guidelines_rust",
+        "@crates//:buffa",
     ],
 )
 
@@ -24,9 +79,11 @@ py_test(
     srcs = ["guidelines_test.py"],
     deps = [
         ":guidelines",
+        ":guidelines_extension",
         "//drc:report_py_pb2",
         "//drc:rules_py_pb2",
         "//ledare:exceptions_py_pb2",
+        "//ledare:listing",
         "//ledare/layout:cell_py_pb2",
         "//ledare/signoff:report_py_pb2",
         "//ledare/signoff/drc:drc_report_py_pb2",

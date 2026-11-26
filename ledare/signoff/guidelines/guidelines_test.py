@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import tempfile
 import unittest
+from collections.abc import Iterator
 from pathlib import Path
+from unittest import mock
 
 from drc import report_pb2 as package_report_pb2
 from drc import rules_pb2
@@ -12,7 +14,7 @@ from ledare import exceptions_pb2
 from ledare.layout import cell_pb2
 from ledare.signoff import report_pb2
 from ledare.signoff.drc import drc_report_pb2
-from ledare.signoff.guidelines import guidelines
+from ledare.signoff.guidelines import _guidelines, guidelines
 
 # Of gf180mcuD's, the IDs that its sign-off file names (package_guidelines).
 MATCHED = {"CO.6iii", "V1.3iii", "V1.4iii"}
@@ -596,6 +598,275 @@ class GuidelineGateTest(unittest.TestCase):
                 ValueError, r"corrupt GuidelineDeclines.*corrupt\.binpb"
             ):
                 guidelines.listed_declines([str(corrupt)], locate=Path)
+
+
+class LowerTest(unittest.TestCase):
+    """The crate's lower case of a str, by which it reads a DMF.5 output's
+    cut layer, as `str.lower` gives it, of every code point, by the
+    interpreter's Unicode: where Rust's newer Unicode lower-cases a letter
+    that Python's leaves, the crate leaves it too."""
+
+    def test_every_code_point(self) -> None:
+        differ = [
+            hex(point)
+            for point in range(0x110000)
+            if _guidelines.lower(_code(chr(point) + "X")) != (chr(point) + "X").lower()
+        ]
+        self.assertEqual(differ, [])
+
+    def test_a_final_sigma_by_its_context(self) -> None:
+        for text in ("ΣΑΣ", "Σ", "ΑΣ ΑΣ", "ΑΣ.", "Α\udc80Σ", "\ua7cbΣ", "ΑΣ\u0301"):
+            self.assertEqual(_guidelines.lower(_code(text)), text.lower(), text)
+
+    def test_a_final_sigma_beside_every_code_point(self) -> None:
+        """A capital sigma lowered as Python lowers it beside every code
+        point, before it and after it, alone and past a letter: final where
+        a cased character is before it and none after it, past the
+        case-ignorable ones, by Python 3.12's Unicode."""
+        differ = [
+            (hex(point), text)
+            for point in range(0x110000)
+            for text in (
+                f"A{chr(point)}Σ",
+                f"{chr(point)}Σ",
+                f"AΣ{chr(point)}",
+                f"AΣ{chr(point)}A",
+            )
+            if _guidelines.lower(_code(text)) != text.lower()
+        ]
+        self.assertEqual(differ[:10], [])
+
+    def test_the_crate_s_casing_is_python_s(self) -> None:
+        """The crate's case-ignorable characters, and the cased ones that
+        aren't, are those that Python's lower case of a sigma reads so."""
+
+        def expanded(ranges: list[tuple[int, int]]) -> set[int]:
+            return {p for first, last in ranges for p in range(first, last + 1)}
+
+        ignorable, cased = (expanded(r) for r in _guidelines.casing())
+        found_ignorable, found_cased = set(), {0x3A3}
+        for point in range(0x110000):
+            if point == 0x3A3:
+                continue
+            past = f"A{chr(point)}Σ".lower().endswith("ς")
+            alone = f"{chr(point)}Σ".lower().endswith("ς")
+            if past and not alone:
+                found_ignorable.add(point)
+            elif alone:
+                found_cased.add(point)
+        self.assertEqual(ignorable ^ found_ignorable, set())
+        self.assertEqual(cased ^ found_cased, set())
+
+    def test_a_final_sigma_s_cut_either_way(self) -> None:
+        """A DMF.5 marker's cut layer read as Python lowers it, a final
+        sigma by its context: a blocker recorded at the cut of Python's
+        spelling explains a generated marker, and one at another's
+        doesn't."""
+        report = _report("DMF.5_AΣ\u0897A_Metal1", [cell_pb2.Shape.GENERATED])
+        for layer, explained in (("aς\u0897a", True), ("aσ\u0897a", False)):
+            signoff = report_pb2.SignoffReport(cell="top", pdk="gf180mcuD")
+            signoff.end_pads.add(
+                cell="top",
+                cut=cell_pb2.Shape(
+                    layer=layer, rect=cell_pb2.Rect(x0=0, y0=0, x1=1, y1=1)
+                ),
+                metal="m1",
+                blocker="no room",
+            )
+            problems = " ".join(_problems(report, {}, signoff))
+            self.assertEqual("no recorded blocker" not in problems, explained, layer)
+
+
+def _code(text: str) -> bytes:
+    return text.encode("utf-8", "surrogatepass")
+
+
+class CrossingTest(unittest.TestCase):
+    """What crosses to the binding: every str as its code points, a lone
+    surrogate's among them, and a message as its known fields."""
+
+    def test_a_lone_surrogate_crosses(self) -> None:
+        report = _report("DMF.5_Via1_Metal1", [cell_pb2.Shape.BLOCK])
+        (finding,) = guidelines.grouped(report)["DMF.5"]
+        odd = guidelines.Finding(
+            "DMF.5_V\udc80_Metal1", finding.purposes, finding.violation, 2
+        )
+        self.assertEqual(
+            guidelines.places([odd]),
+            "DMF.5_V\udc80_Metal1: top  polygon: (0,0;0,1;1,1;1,0)",
+        )
+        self.assertEqual(guidelines.output_counts([odd, odd]), {odd.output: 2})
+        self.assertEqual(
+            guidelines.problems(
+                report, {"DMF.5": ({"o\udc80": 1}, "why")}, (), (), None, (), ()
+            ),
+            [
+                "o\udc80 is not an output of DMF.5",
+                "DMF.5: findings differ from the block's pinned output counts "
+                "{'o\\udc80': 1}; found {'DMF.5_Via1_Metal1': 1} at "
+                "DMF.5_Via1_Metal1: top  polygon: (0,0;0,1;1,1;1,0)",
+            ],
+        )
+
+    def test_unknown_fields_are_none(self) -> None:
+        """A field that Python's protobuf keeps as unknown, a varint at a
+        string's number, is none to the binding, as it was none to the
+        Python."""
+        report = _report("DMF.5_Via1_Metal1", [cell_pb2.Shape.BLOCK])
+        report.guidelines[0].violations[0].places[0].MergeFromString(b"\x08\x01")
+        report.MergeFromString(b"\xf8\x3f\x01")
+        self.assertEqual(list(guidelines.grouped(report)), ["DMF.5"])
+        self.assertIn(
+            "DMF.5_Via1_Metal1: top",
+            guidelines.places(guidelines.grouped(report)["DMF.5"]),
+        )
+
+
+class CollectionsTest(unittest.TestCase):
+    """The guideline IDs are taken in the collections that the callers give,
+    the sign-off file's repeated fields, sets, frozensets, tuples and lists,
+    and refused in any other, as a str or an iterator would be read
+    otherwise than `in` read them."""
+
+    def test_the_callers_collections(self) -> None:
+        report = _report("DFM.2_Metal1", [cell_pb2.Shape.BLOCK])
+        repeated = report_pb2.SignoffReport(checked=["DFM.2"]).checked
+        for judged in (
+            {"DFM.2"},
+            frozenset({"DFM.2"}),
+            ("DFM.2",),
+            ["DFM.2"],
+            repeated,
+        ):
+            self.assertEqual(
+                guidelines.problems(report, {}, judged, judged, None, judged, ()), []
+            )
+            self.assertEqual(
+                guidelines.scope(report, report_pb2.SignoffReport(), judged)[0],
+                {"DFM.2": 1},
+            )
+
+    def test_other_collections_are_refused(self) -> None:
+        report = _report("DMF.5_Via1_Metal1", [cell_pb2.Shape.BLOCK])
+        report.MergeFrom(_report("DFM.2_Metal1", [cell_pb2.Shape.BLOCK]))
+        # MergeFrom takes the second's count, 1; the report holds two, so
+        # that without the refusal each collection gives a verdict, not the
+        # report's ValueError.
+        report.guideline_findings = 2
+
+        class Ids(set):
+            pass
+
+        for judged in (
+            iter(["DFM.2"]),
+            "DMF.5",
+            (name for name in ["DFM.2"]),
+            {"DFM.2": 1},
+            Ids({"DFM.2"}),
+            [b"DFM.2"],
+        ):
+            with self.assertRaises(TypeError):
+                guidelines.problems(
+                    report,
+                    {"DMF.5": ({"DMF.5_Via1_Metal1": 1}, "w")},
+                    judged,  # ty: ignore[invalid-argument-type]
+                    (),
+                )
+            with self.assertRaises(TypeError):
+                guidelines.scope(
+                    report,
+                    report_pb2.SignoffReport(),
+                    judged,  # ty: ignore[invalid-argument-type]
+                )
+        for accepted in ([("DMF.5", ({}, "w"))], {"DMF.5": ([("o", 1)], "w")}):
+            with self.assertRaises(TypeError):
+                guidelines.problems(report, accepted, (), ())  # ty: ignore[invalid-argument-type]
+
+    def test_a_refusal_runs_no_hook_and_reads_no_report(self) -> None:
+        """A collection of another type is refused before any of its hooks
+        runs, its metaclass's `__eq__` among them, and before either report
+        is read."""
+        report = _report("DFM.2_Metal1", [cell_pb2.Shape.BLOCK])
+        called: list[str] = []
+
+        class Meta(type):
+            def __eq__(cls, other: object) -> bool:
+                called.append("__eq__")
+                return False
+
+            def __hash__(cls) -> int:
+                return id(cls)
+
+        class Ids(metaclass=Meta):
+            def __iter__(self) -> Iterator[str]:
+                called.append("__iter__")
+                return iter(["DFM.2"])
+
+        def read(message: object) -> bytes:
+            called.append("known_fields")
+            raise AssertionError("a report read before the refusal")
+
+        with mock.patch.object(guidelines.listing, "known_fields", read):
+            for refused in (Ids(), "DFM.2"):
+                with self.assertRaises(TypeError):
+                    guidelines.problems(report, {}, refused, ())  # ty: ignore[invalid-argument-type]
+                with self.assertRaises(TypeError):
+                    guidelines.scope(report, report_pb2.SignoffReport(), refused)  # ty: ignore[invalid-argument-type]
+        self.assertEqual(called, [])
+
+    def test_a_malformed_report_before_a_pin(self) -> None:
+        """A report whose marker has no origin is refused as the Python
+        refused it, before a pin past 64 bits is read."""
+        report = _report("DMF.5_Via1_Metal1", [cell_pb2.Shape.BLOCK])
+        del report.guideline_origins[:]
+        with self.assertRaises(ValueError) as raised:
+            guidelines.problems(report, {"DMF.5": ({"o": 2**63}, "w")}, (), ())
+        self.assertEqual(
+            str(raised.exception), "guideline origins are shorter than findings"
+        )
+
+
+class TypesTest(unittest.TestCase):
+    """The binding reads its arguments as exact lists, tuples, bytes and
+    ints before anything runs: a subclass's hook runs not, and a list of
+    ints is no bytes."""
+
+    def test_arguments_of_other_types_are_refused(self) -> None:
+        called: list[str] = []
+
+        class Listed(list):
+            def __iter__(self):  # noqa: ANN204 - a list's own.
+                called.append("__iter__")
+                return super().__iter__()
+
+        class Text(bytes):
+            pass
+
+        report = _report("DMF.5_Via1_Metal1", [1]).SerializeToString()
+        violation = b""
+        refused = [
+            lambda: _guidelines.grouped(Text(report)),
+            lambda: _guidelines.grouped([1, 2]),
+            lambda: _guidelines.places(Listed([(b"o", violation, 1)])),
+            lambda: _guidelines.places([[b"o", violation, 1]]),
+            lambda: _guidelines.places([(b"o", violation, True)]),
+            lambda: _guidelines.places([(b"o", violation)]),
+            lambda: _guidelines.stated_pad_why((b"o", violation, 1), bytearray()),
+            lambda: _guidelines.unflagged_ends([], b"", "top"),
+            lambda: _guidelines.declines(b"p", b"", (b"x",)),
+            lambda: _guidelines.scope(report, b"", [[1]]),
+            lambda: _guidelines.problems(
+                report, [(b"G", {b"o": 1})], [], [], None, [], []
+            ),
+            lambda: _guidelines.problems(
+                report, [(b"G", [(b"o", 1.0)])], [], [], None, [], []
+            ),
+            lambda: _guidelines.lower("x"),
+        ]
+        for call in refused:
+            with self.assertRaises(TypeError):
+                call()
+        self.assertEqual(called, [])
 
 
 if __name__ == "__main__":

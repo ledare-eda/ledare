@@ -1289,7 +1289,10 @@ Each MR's hand-in bar, for its review's findings:
       and the voltages' words (5b-2), `judge`'s marks replayed as `hold`'s are,
       a finding handed back by its list and place. 16i-6, done: the symmetry
       test's verdict and summary and LVS's words, out of reading.py into the
-      crate `layout_reading`.
+      crate `layout_reading`. 16i-7, in three: the package guidelines' verdict
+      (7a, the crate `guidelines`), its files of declines read in Python; the
+      catalogue (7b); and answers_reading.py's verdicts and words (7c). 7a,
+      done.
     - **16j. The tests move,** as 15j's do.
 
     Which checks are in 15 and which in 16 is settled: 15 has those that read
