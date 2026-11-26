@@ -13,11 +13,13 @@ refuses."""
 
 from __future__ import annotations
 
+import math
 import random
 import sys
 import unittest
 from pathlib import Path
-from typing import Any
+from types import SimpleNamespace
+from typing import Any, cast
 
 from google.protobuf.descriptor import Descriptor, FieldDescriptor
 from google.protobuf.message import DecodeError, Message
@@ -26,9 +28,12 @@ from python.runfiles import runfiles
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2
 from ledare.layout.cell import Cell, CellError, Nets, from_library
+from ledare.layout.child_cells import ChildCell, ChildCells
+from ledare.layout.errors import LayoutError
 from ledare.layout.geometry import Transform
 from ledare.layout.model import _cell_tree_testing
 from ledare.layout.names import flat_name
+from ledare.pdk.pdk import Pdk
 
 Outcome = tuple[Any, ...]
 
@@ -1015,6 +1020,156 @@ def _by_path(path: str, net: str) -> str:
     if not net:
         return ""
     return f"{path}/{net}" if path else net
+
+
+class ChildrenTest(unittest.TestCase):
+    """`child_cells::Children` against child_cells.py's `ChildCells` of
+    cells given by their module alone (`ChildCell.of_library`), and its
+    `of_module`, on seeded children: of libraries that differ, are written
+    alike, or are equal as protobuf compares them but written apart, with
+    unknown fields in another order, or of one field in place of another
+    where upb's sort of them copies one over another, and of a double that
+    is a NaN, -0.0 or 0.0."""
+
+    def test_children_are_found_by_their_module_as_child_cells_py_found_them(
+        self,
+    ) -> None:
+        rng = random.Random(2468)
+        met: dict[str, int] = {}
+        for _ in range(500):
+            given: list[tuple[bytes, str]] = []
+            for _ in range(rng.randrange(0, 6)):
+                top = rng.choice(["inv", "nand", "buf"])
+                cell = cell_pb2.Cell(
+                    name=top,
+                    geometry=cell_pb2.Geometry(
+                        shapes=[
+                            cell_pb2.Shape(
+                                layer="m1",
+                                rect=cell_pb2.Rect(
+                                    x0=0, y0=0, x1=rng.choice([1, 2]), y1=1
+                                ),
+                            )
+                        ]
+                    ),
+                )
+                if rng.random() < 0.3:
+                    cell.geometry.dummies.add().ideal_resistor.ohms = rng.choice(
+                        [math.nan, -0.0, 0.0]
+                    )
+                library = cell_pb2.Library(
+                    cells=[cell],
+                    top=top,
+                    pdk=rng.choice(["sky130A", "sky130A", "gf180mcuD"]),
+                )
+                # Unknown fields of the library, varints, of 1005, 1001 and
+                # 1007, the order of upb's copy, or in any other order.
+                unknown = [(1005, 1), (1001, 2), (1007, rng.choice([3, 4]))]
+                if rng.random() < 0.5:
+                    rng.shuffle(unknown)
+                unknown = unknown[: rng.choice([0, 0, 2, 3])]
+                data = library.SerializeToString() + b"".join(
+                    _varint(number << 3) + _varint(value) for number, value in unknown
+                )
+                given.append((data, rng.choice(["//a:x", "//b:y"])))
+            module = rng.choice(["inv", "nand", "buf", "none"])
+            children = ChildCells(
+                ChildCell.of_library(cell_pb2.Library.FromString(data), source)
+                for data, source in given
+            )
+            pdk = cast(Pdk, SimpleNamespace(name="sky130A"))
+            try:
+                child = children.of_module("X1", module, pdk)
+                expected: tuple[str, ...] = (
+                    "found",
+                    child.source,
+                    child.library.top,
+                    child.library.pdk,
+                )
+            except LayoutError as error:
+                expected = ("refused", str(error))
+            found, kept = _cell_tree_testing.of_module(given, "X1", module, "sky130A")
+            self.assertEqual((tuple(found), kept), (expected, len(children)), given)
+            words = expected[1] if expected[0] == "refused" else ""
+            kind = (
+                "found"
+                if expected[0] == "found"
+                else "differ"
+                if "differ" in words
+                else "another PDK"
+                if "drawn on" in words
+                else "none"
+            )
+            met[kind] = met.get(kind, 0) + 1
+            # Two children kept as one whose bytes differ.
+            if len(children) < len(set(given)):
+                met["equal apart"] = met.get("equal apart", 0) + 1
+        # Each outcome is met: found, none, two different, another PDK, and
+        # children equal whose bytes differ.
+        self.assertGreaterEqual(len(met), 5, met)
+
+
+class UpbTest(unittest.TestCase):
+    """What Python's protobuf compares of two libraries, which
+    library_key.rs keys as it does (decisions/layout_library.md, step 2),
+    pinned, so that an upgrade that changes it fails here first."""
+
+    def test_upbs_sort_of_unknown_fields_copies_one_over_another(self) -> None:
+        # upb's merge sort of 1005, 1001 and 1007 copies 1001 again over
+        # 1007, whose value it never compares; sorted already, they aren't
+        # sorted, and 1007 is compared. An upgrade that fixes the sort fails
+        # the first: drop library_key.rs's copy with it.
+        base = cell_pb2.Library(top="t").SerializeToString()
+
+        def library(*fields: tuple[int, int]) -> cell_pb2.Library:
+            return cell_pb2.Library.FromString(
+                base
+                + b"".join(
+                    _varint(number << 3) + _varint(value) for number, value in fields
+                )
+            )
+
+        self.assertEqual(
+            library((1005, 1), (1001, 2), (1007, 3)),
+            library((1005, 1), (1001, 2), (1007, 4)),
+        )
+        self.assertNotEqual(
+            library((1001, 2), (1005, 1), (1007, 3)),
+            library((1001, 2), (1005, 1), (1007, 4)),
+        )
+
+        # The copy of a group: its fields compared twice, which the key
+        # writes once, the second time empty, so that these two, unequal
+        # here, are one child to child_cells (library_key.rs's departure).
+        def groups(*tags: tuple[int, bool]) -> cell_pb2.Library:
+            data = base
+            for number, holds in tags:
+                data += _varint(number << 3 | 3)
+                data += (_varint(1 << 3) + _varint(1)) if holds else b""
+                data += _varint(number << 3 | 4)
+            return cell_pb2.Library.FromString(data)
+
+        self.assertNotEqual(
+            groups(
+                (1001, False), (1002, False), (1001, False), (1001, True), (1002, False)
+            ),
+            groups(
+                (1001, False), (1001, False), (1002, False), (1004, True), (1001, True)
+            ),
+        )
+        # Unknown fields of two numbers in either order are equal; a double
+        # is compared by its bits.
+        self.assertEqual(library((1000, 1), (1001, 2)), library((1001, 2), (1000, 1)))
+        nan = cell_pb2.Library(top="t")
+        nan.cells.add(name="x").geometry.dummies.add().ideal_resistor.ohms = math.nan
+        self.assertEqual(nan, cell_pb2.Library.FromString(nan.SerializeToString()))
+        zero = cell_pb2.Library()
+        zero.CopyFrom(nan)
+        zero.cells[0].geometry.dummies[0].ideal_resistor.ohms = -0.0
+        other = cell_pb2.Library()
+        other.CopyFrom(nan)
+        other.cells[0].geometry.dummies[0].ideal_resistor.ohms = 0.0
+        self.assertNotEqual(zero, other)
 
 
 class _Wire:

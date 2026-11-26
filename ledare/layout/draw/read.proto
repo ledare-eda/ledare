@@ -1,0 +1,42 @@
+// What the drawing program read of its command line and its inputs
+// (`draw --read=<path>`), which draw_test.py holds to stick_layout.py's
+// reading of the same command line: the step's diagram or script, its
+// subcell, its parameters' message, its circuit's top, its children's cells
+// as it keeps them, and its subcells, in their order.
+
+syntax = "proto3";
+
+package ledare.draw;
+
+message Read {
+  string block = 1;
+  string pdk = 2;
+  string variant = 3;
+  // Whether it draws a procedural layout's script, not a diagram.
+  bool script = 4;
+  // The diagram's or the script's file name: of a directory, its derived
+  // source's.
+  string source = 5;
+  // The subcell's part's name, "" for the block's own layout.
+  string part = 6;
+  // The parameters' message's full name.
+  string parameters = 7;
+  // The circuit's top module.
+  string top = 8;
+  repeated Child children = 9;
+  repeated Subcell subcells = 10;
+
+  // A child's cells, each once, in the order given: what drew them, and
+  // their library's top and PDK.
+  message Child {
+    string source = 1;
+    string top = 2;
+    string pdk = 3;
+  }
+
+  // A subcell, of its part's name and its cells' top.
+  message Subcell {
+    string part = 1;
+    string top = 2;
+  }
+}

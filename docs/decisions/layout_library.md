@@ -178,7 +178,21 @@ reads (a schema-aware reading of the wire, the second decoder again, for what
 only a corrupted file holds); child_cells.py's lookup by a Python generator's
 identity, now (a key that no Rust program has: it moves with step 6's program,
 which takes the same `--child` arguments and finds a child's library by its
-module). Then the tree's nets (`Nets`), as cell.py's `Nets` names them: a placed
+module). Then the children's cells (`child_cells`), two of one source the same
+child where Python's protobuf, 33.4's, holds their libraries equal, by a key
+that equal libraries share: upb compares a double by its bits, and sorts a
+message's unknown fields by a merge sort whose copy, where the first half ends
+first, puts one field in another's place, so that two libraries that differ
+there are equal. The key sorts as it does, and a test pins the copy, so that an
+upgrade that drops it fails there first; once step 7 leaves no Python's
+`ChildCells` to agree with, children compare by their bytes, or by a key that
+sorts correctly. Where the copy puts an unknown group twice, which upb compares
+twice, the key writes it once, so that two libraries that differ in the second
+are one child, which only a corrupted file holds, as buffa's three
+(pdks_and_tools.md). *Rejected:* the group written each time (exponential in
+groups copied within groups); buffa's messages' `==`, which kept each copy of a
+library that holds a NaN, compared with each before it (a NaN is unequal to
+itself). Then the tree's nets (`Nets`), as cell.py's `Nets` names them: a placed
 block's port by the net that its instance joins it to, through its module's
 netlist, its other nets by their path, the last visited of a path naming it, as
 the Python's dict kept it, and a cell whose module the circuit hasn't, or has no

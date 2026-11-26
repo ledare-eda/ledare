@@ -661,6 +661,16 @@ These depend on no other step, start at once, and run beside Part A.
    lowering's program as lowered.py does, a request written and its result read
    (Decided 7). It writes the same files, and a failure in the diagram's names,
    as diagram.py's `located` gives it. Written beside the Python; no caller yet.
+   MRs, each gated against the Python on the fixtures: 6a, its command line and
+   its inputs, done: the binary `draw` takes `stick_layout draw`'s command line,
+   refused as its parser and its `run` refused it (`draw_arguments`), reads each
+   input in the Python's order and words (`draw_inputs`), the children's cells
+   kept as `ChildCells` kept them and found by their module (model/'s
+   `child_cells`), each cell's message kept as the bytes that it was read of
+   (`cell_tree`), and `--read` writes what it read, which draw_test.py holds to
+   the Python's reading of the same command line; 6b, the rows placed on step
+   5's state; 6c, the lowering; 6d, `finish` and the files written; 6e, a
+   failure in the diagram's names; 6f, the subcells.
 
 7. **Compare, then swap.** A target per block, tagged manual, that the build
    rule makes, draws with both programs and compares every output. Run over

@@ -149,6 +149,10 @@ pub struct Made {
 pub struct Tree {
     library: Library,
     made: Vec<Made>,
+    /// The bytes that the library was read of, and where each of its cells'
+    /// messages stands in them, in the library's order.
+    bytes: Vec<u8>,
+    messages: Vec<std::ops::Range<usize>>,
 }
 
 /// A name, as the making looks one up by its hash; a test counts the
@@ -198,15 +202,47 @@ impl Tree {
     /// which protobuf drops. And it reads one that protobuf refuses: a tag
     /// of six to ten bytes whose value holds 32 bits, which it reads as the
     /// tag in its fewest bytes, where protobuf refuses a tag past five.
-    pub fn read(library: &[u8]) -> Result<Tree, Refusal> {
-        let library: Library = DecodeOptions::new()
+    ///
+    /// The tree keeps `bytes` themselves, not a copy (`bytes`).
+    pub fn read(bytes: Vec<u8>) -> Result<Tree, Refusal> {
+        let library = Tree::decoded(&bytes)?;
+        Tree::of(library, bytes)
+    }
+
+    /// The `Library` of `bytes`, as `read` decodes it.
+    pub fn decoded(bytes: &[u8]) -> Result<Library, Refusal> {
+        DecodeOptions::new()
             .with_recursion_limit(DEPTH)
             .with_unknown_field_limit(usize::MAX)
             .with_element_memory_limit(usize::MAX)
-            .decode_from_slice(library)
-            .map_err(|_| Refusal::Decode)?;
+            .decode_from_slice(bytes)
+            .map_err(|_| Refusal::Decode)
+    }
+
+    /// The tree of `library`, which `decoded` decoded of `bytes`, as `read`
+    /// makes it, keeping `bytes`.
+    pub fn of(library: Library, bytes: Vec<u8>) -> Result<Tree, Refusal> {
+        // Each cell's message where it stands, as buffa read it: one of
+        // field 1 each, in their order.
+        let messages = cells_read(&bytes).ok_or(Refusal::Decode)?;
+        if messages.len() != library.cells.len() {
+            return Err(Refusal::Decode);
+        }
         let made = Tree::made(&library)?;
-        Ok(Tree { library, made })
+        Ok(Tree {
+            library,
+            made,
+            bytes,
+            messages,
+        })
+    }
+
+    /// The message of the cell made at `at`, as the library held its bytes,
+    /// unknown fields and all: what a program that places the cell writes
+    /// back as it read it, and fingerprints, never decoded and written
+    /// again (decisions/layout_library.md, the step-2 entry).
+    pub fn bytes(&self, at: usize) -> &[u8] {
+        &self.bytes[self.messages[self.made[at].message].clone()]
     }
 
     /// The cells of `library` that its top places, each made once, in the
@@ -403,6 +439,76 @@ impl Tree {
             held: None,
         }
     }
+}
+
+/// Where each of a library's cells' messages stands in its bytes, field 1
+/// of each, in their order, as buffa read them: a field's tag a varint of
+/// up to ten bytes whose value holds 32 bits, and every other field skipped
+/// by its wire type, a group to its end on a stack of its own, however
+/// deep; None where the bytes aren't so, which buffa wouldn't have read.
+fn cells_read(bytes: &[u8]) -> Option<Vec<std::ops::Range<usize>>> {
+    fn varint(bytes: &[u8], at: &mut usize) -> Option<u64> {
+        let mut value = 0u64;
+        for count in 0..10 {
+            let byte = *bytes.get(*at)?;
+            *at += 1;
+            value |= u64::from(byte & 0x7f) << (7 * count);
+            if byte < 0x80 {
+                return Some(value);
+            }
+        }
+        None
+    }
+    fn tag(bytes: &[u8], at: &mut usize) -> Option<(u64, u64)> {
+        let tag = varint(bytes, at)?;
+        if tag > u64::from(u32::MAX) || tag >> 3 == 0 {
+            return None;
+        }
+        Some((tag >> 3, tag & 7))
+    }
+    fn skip(bytes: &[u8], at: &mut usize, wire: u64) -> Option<()> {
+        match wire {
+            0 => {
+                varint(bytes, at)?;
+            }
+            1 => *at = at.checked_add(8).filter(|&end| end <= bytes.len())?,
+            2 => {
+                let length = usize::try_from(varint(bytes, at)?).ok()?;
+                *at = at.checked_add(length).filter(|&end| end <= bytes.len())?;
+            }
+            5 => *at = at.checked_add(4).filter(|&end| end <= bytes.len())?,
+            _ => return None,
+        }
+        Some(())
+    }
+    let mut found = Vec::new();
+    let mut at = 0;
+    while at < bytes.len() {
+        let (number, wire) = tag(bytes, &mut at)?;
+        if number == 1 && wire == 2 {
+            let length = usize::try_from(varint(bytes, &mut at)?).ok()?;
+            let end = at.checked_add(length).filter(|&end| end <= bytes.len())?;
+            found.push(at..end);
+            at = end;
+        } else if wire == 3 {
+            // A group, of groups to any depth, to the end of its own number.
+            let mut open = vec![number];
+            while let Some(&inner) = open.last() {
+                let (number, wire) = tag(bytes, &mut at)?;
+                match wire {
+                    3 => open.push(number),
+                    4 if number == inner => {
+                        open.pop();
+                    }
+                    4 => return None,
+                    _ => skip(bytes, &mut at, wire)?,
+                }
+            }
+        } else {
+            skip(bytes, &mut at, wire)?;
+        }
+    }
+    Some(found)
 }
 
 /// A rectangle of the message's, as `Rect.of` made it: one of no area is

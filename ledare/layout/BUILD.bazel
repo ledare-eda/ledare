@@ -571,6 +571,32 @@ rust_test(
     crate = ":python_format_rust",
 )
 
+# Python's text of a program's arguments and files, as a Rust program that
+# takes the place of a Python one reads and writes them: the crate
+# `python_text`, of an argument's bytes as Python's str of them, its repr and
+# its printing, `int()`, a decoding's error and `pathlib`'s paths. Apart
+# from `python_format`, which `_core` links, so that its changes rerun
+# nothing of `_core`'s.
+rust_library(
+    name = "python_text_rust",
+    srcs = [
+        "python_text.rs",
+        "python_text_tests.rs",
+    ],
+    crate_name = "python_text",
+    visibility = ["//ledare/layout:__subpackages__"],
+    deps = [":python_format_rust"],
+)
+
+rust_test(
+    name = "python_text_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":python_text_rust",
+)
+
 # Python's hashes of ints, bools and tuples, by which `_core`'s value types
 # hash as their dataclasses did: the crate `python_hash`.
 rust_library(

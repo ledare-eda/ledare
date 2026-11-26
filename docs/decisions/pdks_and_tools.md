@@ -1993,7 +1993,13 @@ the message alone, can't follow the rename. buffa reads protobuf editions, which
 the blocks' parameters and requirements use (blocks.md, "Block parameters and
 requirements use protobuf editions, ..."), and the Stick front end reads them
 dynamically, typed by their own descriptors (proposals/done/stick.md, "The
-protobuf library"). Two of its answers aren't what the descriptor declares: a
+protobuf library"). Every Rust reader of the build's protobuf files differs from
+protobuf in three things that no writer of protobuf writes, as the cell tree's
+does (layout_library.md, step 2), for what only a corrupted file holds: it
+refuses a field of a number that the schema knows in another wire type, which
+protobuf keeps as unknown, and a varint of ten bytes whose last holds bits past
+64, which protobuf drops, and it reads a tag of more than five bytes, which
+protobuf refuses. Two of its answers aren't what the descriptor declares: a
 singular message field marked `LEGACY_REQUIRED` has `Explicit` presence, and an
 unset scalar reads zero, not its `[default = ...]`. A reader that needs what is
 declared reads the raw `FileDescriptorProto`, and tools/buffa/buffa_test.rs pins

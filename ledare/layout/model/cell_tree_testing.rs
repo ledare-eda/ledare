@@ -38,7 +38,7 @@ mod _cell_tree_testing {
         path: &str,
         at: usize,
     ) -> PyResult<Bound<'py, PyTuple>> {
-        let tree = match Tree::read(library) {
+        let tree = match Tree::read(library.to_vec()) {
             Ok(tree) => tree,
             Err(refusal) => return refused(py, &refusal),
         };
@@ -157,7 +157,7 @@ mod _cell_tree_testing {
         asked: Vec<(String, String)>,
         at: usize,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let tree = match Tree::read(library) {
+        let tree = match Tree::read(library.to_vec()) {
             Ok(tree) => tree,
             Err(refusal) => return Ok(refused(py, &refusal)?.into_any()),
         };
@@ -184,7 +184,7 @@ mod _cell_tree_testing {
         path: &str,
         at: usize,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let tree = match Tree::read(library) {
+        let tree = match Tree::read(library.to_vec()) {
             Ok(tree) => tree,
             Err(refusal) => return Ok(refused(py, &refusal)?.into_any()),
         };
@@ -198,6 +198,38 @@ mod _cell_tree_testing {
             }
         }
         Ok(found.into_any())
+    }
+
+    /// `child_cells::Children::of_module` of the children `given`, each a
+    /// library's bytes and its source: `("found", source, top, pdk)` of the
+    /// child found, or `("refused", words)`; and how many children were
+    /// kept.
+    #[pyfunction]
+    fn of_module<'py>(
+        py: Python<'py>,
+        given: Vec<(Vec<u8>, String)>,
+        name: &str,
+        module: &str,
+        pdk: &str,
+    ) -> PyResult<(Bound<'py, PyTuple>, usize)> {
+        let mut children = Vec::new();
+        for (bytes, source) in given {
+            let library = Tree::decoded(&bytes)
+                .map_err(|refusal| PyValueError::new_err(refusal.to_string()))?;
+            children.push(child_cells::Child::new(library, bytes, source.into_bytes()));
+        }
+        let children = child_cells::Children::new(children);
+        let found = match children.of_module(name, module, pdk) {
+            Ok(at) => {
+                let found = children.child(at);
+                PyTuple::new(
+                    py,
+                    ["found", found.source().as_str(), found.top(), found.pdk()],
+                )?
+            }
+            Err(words) => PyTuple::new(py, ["refused", words.as_str()])?,
+        };
+        Ok((found, children.len()))
     }
 
     /// names.py's `flat_name`, as the crate names a placed block's net.

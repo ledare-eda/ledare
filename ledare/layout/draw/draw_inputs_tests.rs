@@ -1,0 +1,395 @@
+// Tests of the crate `draw_inputs`: the readers of what a step is given, a
+// diagram's derived source, children's cells, callees and subcells, the
+// circuit's blocks, each refusal in stick_layout.py's and diagram.py's
+// words, which draw_test.py holds to the Python's own on whole command
+// lines.
+
+use super::*;
+use cell_rust_proto::ledare::Cell;
+use circuit_rust_proto::ledare::Netlist;
+
+/// A new directory of the test's own, `name`, in its temporary directory.
+fn directory(name: &str) -> PathBuf {
+    let base = std::env::var("TEST_TMPDIR").map_or_else(|_| std::env::temp_dir(), PathBuf::from);
+    let found = base.join(name);
+    let _ = std::fs::remove_dir_all(&found);
+    std::fs::create_dir_all(&found).expect("a directory");
+    found
+}
+
+fn library(top: &str) -> Vec<u8> {
+    Library {
+        cells: vec![Cell {
+            name: top.to_string(),
+            ..Default::default()
+        }],
+        top: top.to_string(),
+        pdk: "sky130A".to_string(),
+        ..Default::default()
+    }
+    .encode_to_vec()
+}
+
+fn part(name: &str) -> Vec<u8> {
+    Part {
+        name: name.to_string(),
+        ..Default::default()
+    }
+    .encode_to_vec()
+}
+
+fn os(given: impl AsRef<OsStr>) -> OsString {
+    given.as_ref().to_os_string()
+}
+
+#[test]
+fn a_directory_given_as_the_diagram_is_read_as_its_one_derived_source() {
+    let at = directory("derived");
+    std::fs::write(at.join("layout"), b"").expect("written");
+    assert_eq!(diagram_of(at.as_os_str()), Ok(at.join("layout")));
+    std::fs::write(at.join("other"), b"").expect("written");
+    assert_eq!(
+        diagram_of(at.as_os_str()),
+        Err(Failure::Unread(format!(
+            "{}: ValueError: the block's own layout's derived source is its one file, not 2",
+            at.display()
+        )))
+    );
+    let file = at.join("block.stk");
+    assert_eq!(diagram_of(file.as_os_str()), Ok(file.clone()));
+    // As `pathlib` holds it: a file named with a slash after it is the file.
+    let slashed = os(format!("{}/", file.display()));
+    assert_eq!(diagram_of(&slashed), Ok(file));
+}
+
+#[test]
+fn a_childs_cells_of_no_target_or_no_path_are_refused_in_the_pythons_words() {
+    let at = directory("children");
+    let path = at.join("inv.binpb");
+    std::fs::write(&path, library("inv")).expect("written");
+    let given = os(format!("//b:inv|{}", path.display()));
+    let children = children_of(&[given.clone(), given]).expect("read");
+    let kept: Vec<(String, &str)> = children
+        .iter()
+        .map(|child| (child.source(), child.top()))
+        .collect();
+    assert_eq!(kept, [("//b:inv's layout".to_string(), "inv")]);
+    for argument in ["no-bar", "|path", "target|"] {
+        assert_eq!(
+            children_of(&[os(argument)]).err(),
+            Some(Failure::Refused(format!(
+                "--child-cells={argument}: give a child's target and its cells, <target>|<path>"
+            )))
+        );
+    }
+    // A library that no row places is read, not made: an empty one, or one
+    // whose top isn't there.
+    std::fs::write(at.join("empty.binpb"), b"").expect("written");
+    let empty = os(format!("//e:e|{}", at.join("empty.binpb").display()));
+    assert_eq!(children_of(&[empty]).expect("read").len(), 1);
+    assert_eq!(
+        children_of(&[os(format!("//m:m|{}", at.join("missing").display()))]).err(),
+        Some(Failure::Unread(format!(
+            "{}: FileNotFoundError: No such file or directory (os error 2)",
+            at.join("missing").display()
+        )))
+    );
+}
+
+#[test]
+fn callees_and_subcells_are_read_sorted_by_name_each_refusal_in_the_pythons_words() {
+    let at = directory("callees");
+    for name in ["zeta", "alpha"] {
+        std::fs::write(at.join(format!("{name}.part")), part(name)).expect("written");
+        std::fs::write(at.join(format!("{name}.cells")), library(name)).expect("written");
+    }
+    let callee = |name: &str| os(format!("{0}/{name}.part|{0}/{name}.cells", at.display()));
+    let found = callees_of(&[callee("zeta"), callee("alpha")]).expect("read");
+    let names: Vec<&str> = found.iter().map(name_of).collect();
+    assert_eq!(names, ["alpha", "zeta"]);
+    assert_eq!(
+        callees_of(&[os("only")]).err(),
+        Some(Failure::Refused(
+            "--callee=only: give a callee's part and its cells, <part>|<cells>".to_string()
+        ))
+    );
+    // A directory without `level_1` holds none; a part not named after its
+    // directory is refused, its path as `pathlib` writes it.
+    let parts = directory("parts");
+    let cells = directory("parts_cells");
+    let (given, cells_given) = (os(format!("{}//./", parts.display())), cells.as_os_str());
+    assert!(subcells_of(&given, cells_given).expect("read").is_empty());
+    std::fs::create_dir_all(parts.join("level_1/ring")).expect("made");
+    std::fs::write(parts.join("level_1/ring/part.binpb"), part("rung")).expect("written");
+    assert_eq!(
+        subcells_of(&given, cells_given).err(),
+        Some(Failure::Refused(format!(
+            "{}: the part of 'rung', in ring's directory",
+            parts.join("level_1/ring").display()
+        )))
+    );
+    std::fs::write(parts.join("level_1/ring/part.binpb"), part("ring")).expect("written");
+    std::fs::create_dir_all(cells.join("ring")).expect("made");
+    std::fs::write(cells.join("ring/cells.binpb"), library("ring")).expect("written");
+    let found = subcells_of(&given, cells_given).expect("read");
+    assert_eq!(found.iter().map(name_of).collect::<Vec<_>>(), ["ring"]);
+}
+
+#[test]
+fn a_subcells_callees_must_be_those_that_its_part_names() {
+    let at = directory("given");
+    std::fs::write(at.join("a.part"), part("a")).expect("written");
+    std::fs::write(at.join("a.cells"), library("a")).expect("written");
+    let argv: Vec<OsString> = [
+        "draw".to_string(),
+        format!("--callee={0}/a.part|{0}/a.cells", at.display()),
+        "--part=p".to_string(),
+    ]
+    .into_iter()
+    .chain(
+        [
+            "--block=b",
+            "--variant=v",
+            "--pdk=p",
+            "--descriptors=d",
+            "--pdks=p",
+            "--parameters-text=t",
+            "--parameters=b",
+            "--circuit-in=c",
+            "--pdk-descriptor=d",
+        ]
+        .map(String::from),
+    )
+    .map(OsString::from)
+    .collect();
+    let arguments = draw_arguments::parse(&argv).expect("parsed");
+    let named = Part {
+        name: "outer".to_string(),
+        subcells: vec!["a".to_string(), "b".to_string()],
+        ..Default::default()
+    };
+    assert_eq!(
+        subcells_given(&arguments, Some(&named)).err(),
+        Some(Failure::Exit(
+            "stick_layout draw: the subcell outer calls a, b, whose parts and cells are given a \
+             --callee each, but those given are of a"
+                .to_string()
+        ))
+    );
+    let none = Part {
+        name: "outer".to_string(),
+        ..Default::default()
+    };
+    assert_eq!(
+        subcells_given(&arguments, Some(&none)).err(),
+        Some(Failure::Exit(
+            "stick_layout draw: the subcell outer calls none, whose parts and cells are given a \
+             --callee each, but those given are of a"
+                .to_string()
+        ))
+    );
+}
+
+/// A circuit of top `top` and each module, `(name, the modules that its
+/// instances place)`, a netlist each.
+fn circuit(top: &str, modules: &[(&str, &[&str])]) -> Package {
+    Package {
+        top: top.to_string(),
+        modules: modules
+            .iter()
+            .map(|(name, placed)| Module {
+                name: name.to_string(),
+                body: Some(module::Body::Netlist(Box::new(Netlist {
+                    instances: placed
+                        .iter()
+                        .enumerate()
+                        .map(|(at, module)| Instance {
+                            name: format!("X{at}"),
+                            module: module.to_string(),
+                            ..Default::default()
+                        })
+                        .collect(),
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn a_circuits_blocks_are_made_as_of_package_made_them() {
+    let class = |package: &Package| blocks_of(package).err();
+    assert_eq!(class(&circuit("t", &[("t", &["a"]), ("a", &[])])), None);
+    assert_eq!(
+        class(&circuit("t", &[("u", &[])])),
+        Some(("StopIteration", "no module is the top, 't'".to_string()))
+    );
+    // The first that a closure lacks, as its stack pops them: of `a`, its
+    // last instance's first.
+    assert_eq!(
+        class(&circuit("t", &[("t", &["a"]), ("a", &["m1", "m2"])])),
+        Some(("KeyError", "no module named 'm2'".to_string()))
+    );
+    // Of the top's instances in their order: `b`'s closure lacks none, and
+    // `c`'s lacks `m`.
+    assert_eq!(
+        class(&circuit(
+            "t",
+            &[("t", &["b", "c"]), ("b", &[]), ("c", &["m"])]
+        )),
+        Some(("KeyError", "no module named 'm'".to_string()))
+    );
+    // A block that places itself, at any depth, or the top.
+    assert_eq!(
+        class(&circuit(
+            "t",
+            &[("t", &["a"]), ("a", &["b"]), ("b", &["a"])]
+        ))
+        .map(|(class, _)| class),
+        Some("RecursionError")
+    );
+    assert_eq!(
+        class(&circuit("t", &[("t", &["t"])])).map(|(class, _)| class),
+        Some("RecursionError")
+    );
+    // Blocks that nest past LEVELS, and as deep as it.
+    let chain = |depth: usize| -> Package {
+        let names: Vec<String> = (0..=depth).map(|at| format!("m{at}")).collect();
+        let placed: Vec<Vec<&str>> = (0..=depth)
+            .map(|at| {
+                names
+                    .get(at + 1)
+                    .map(|name| vec![name.as_str()])
+                    .unwrap_or_default()
+            })
+            .collect();
+        let modules: Vec<(&str, &[&str])> = names
+            .iter()
+            .zip(&placed)
+            .map(|(name, placed)| (name.as_str(), placed.as_slice()))
+            .collect();
+        circuit("m0", &modules)
+    };
+    assert_eq!(class(&chain(LEVELS)), None);
+    assert_eq!(
+        class(&chain(LEVELS + 1)).map(|(class, _)| class),
+        Some("RecursionError")
+    );
+    // The last of a name, but the top's first.
+    let mut two = circuit("t", &[("t", &["a"]), ("a", &["m"]), ("a", &[])]);
+    assert_eq!(class(&two), None);
+    two.modules.swap(1, 2);
+    assert_eq!(
+        class(&two),
+        Some(("KeyError", "no module named 'm'".to_string()))
+    );
+}
+
+#[test]
+fn a_wide_circuits_blocks_are_made_reading_each_module_once() {
+    // A top of 2,000 instances, each of its own module, which places one
+    // hub of 2,000 leaves: each closure after the first finds the hub
+    // whole, where of_package's closures read the hub's leaves from each,
+    // 4,000,000 times.
+    const N: usize = 2_000;
+    let names: Vec<String> = (0..N).map(|at| format!("m{at}")).collect();
+    let leaves: Vec<String> = (0..N).map(|at| format!("leaf{at}")).collect();
+    let top: Vec<&str> = names.iter().map(String::as_str).collect();
+    let hub: Vec<&str> = leaves.iter().map(String::as_str).collect();
+    let mut modules: Vec<(&str, &[&str])> = vec![("t", &top), ("hub", &hub)];
+    for name in &names {
+        modules.push((name.as_str(), &["hub"]));
+    }
+    for leaf in &leaves {
+        modules.push((leaf.as_str(), &[]));
+    }
+    let package = circuit("t", &modules);
+    CLOSED.with(|closed| closed.set(0));
+    assert_eq!(blocks_of(&package), Ok(()));
+    assert_eq!(CLOSED.with(|closed| closed.get()), 2 * N + 1);
+}
+
+#[test]
+fn paths_are_joined_as_pathlib_joins_them() {
+    assert_eq!(
+        joined(OsStr::new("a//b/"), &[b"level_1", b"x"]),
+        "a/b/level_1/x"
+    );
+    assert_eq!(joined(OsStr::new("/"), &[b"level_1"]), "/level_1");
+    assert_eq!(joined(OsStr::new(""), &[b"level_1"]), "level_1");
+}
+
+/// A file named `name` that imports `imports`.
+fn file(name: &str, imports: &[&str]) -> FileDescriptorProto {
+    FileDescriptorProto {
+        name: Some(name.to_string()),
+        dependency: imports.iter().map(|import| import.to_string()).collect(),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn a_descriptor_sets_files_are_added_as_get_messages_added_them() {
+    let class = |files: &[FileDescriptorProto]| added_in_order(files).err().map(|(class, _)| class);
+    // Each file's imports first, in any order given.
+    assert_eq!(
+        class(&[file("a", &["b"]), file("b", &["c"]), file("c", &[])]),
+        None
+    );
+    assert_eq!(
+        class(&[file("c", &[]), file("b", &["c"]), file("a", &["b"])]),
+        None
+    );
+    // A cycle, of files that import each other or itself, or a file that
+    // isn't there: a TypeError.
+    assert_eq!(
+        class(&[file("a", &["b"]), file("b", &["a"])]),
+        Some("TypeError")
+    );
+    assert_eq!(class(&[file("a", &["a"])]), Some("TypeError"));
+    assert_eq!(
+        added_in_order(&[file("a", &["nowhere"])]),
+        Err((
+            "TypeError",
+            "Couldn't build proto file into descriptor pool: Depends on file 'nowhere', but it \
+             has not been loaded"
+                .to_string()
+        ))
+    );
+    // A chain of imports as long as IMPORTS, and past it.
+    let chain = |length: usize| -> Vec<FileDescriptorProto> {
+        let names: Vec<String> = (0..length).map(|at| format!("f{at}")).collect();
+        (0..length)
+            .map(|at| match names.get(at + 1) {
+                Some(next) => file(&names[at], &[next.as_str()]),
+                None => file(&names[at], &[]),
+            })
+            .rev()
+            .collect()
+    };
+    assert_eq!(class(&chain(IMPORTS)), None);
+    assert_eq!(class(&chain(IMPORTS + 1)), Some("RecursionError"));
+    // 10,000 files, each importing the fifty before it: each import found by
+    // its name, where scanning the names for each of the 500,000 imports
+    // compared about 2,500,000,000. Timed, as it counts no comparisons: the
+    // scan takes many seconds where this takes milliseconds.
+    let names: Vec<String> = (0..10_000).map(|at| format!("f{at}")).collect();
+    let many: Vec<FileDescriptorProto> = (0..10_000usize)
+        .map(|at| {
+            let imports: Vec<&str> = names[at.saturating_sub(50)..at]
+                .iter()
+                .map(String::as_str)
+                .collect();
+            file(&names[at], &imports)
+        })
+        .collect();
+    let started = std::time::Instant::now();
+    assert_eq!(class(&many), None);
+    assert!(
+        started.elapsed() < std::time::Duration::from_secs(5),
+        "{:?}",
+        started.elapsed()
+    );
+}
