@@ -2,8 +2,10 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//ledare:dependency_test.bzl", "no_dependency_test")
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("//ledare:dependency_test.bzl", "no_dependency_test", "no_target_test")
 load("//ledare:threads.bzl", "threads_main")
+load("//tools/pyo3:defs.bzl", "pyo3_module")
 
 package(default_visibility = ["//ledare:users"])
 
@@ -28,18 +30,57 @@ py_proto_library(
     deps = [":simulation_proto"],
 )
 
-# A cell read flat, each net's resistor network of its drawn metal and cuts,
-# and where each device's terminals enter its nets (shapes.py, mesh.py,
-# network.py and entering.py), apart from what the check simulates, so that
-# the matching test's same wiring, which reads them
-# (ledare/signoff/matching/matching_wiring.py), holds no simulator.
+# A net's mesh and resistor network in Rust (network.rs, mesh.rs), which
+# network.py's `networks` builds through electromigration's own extension
+# (proposals/layout_in_rust.md, step 16g).
+rust_library(
+    name = "network_rust",
+    srcs = [
+        "mesh.rs",
+        "network.rs",
+        "network_tests.rs",
+    ],
+    crate_name = "em_network",
+    crate_root = "network.rs",
+    visibility = ["//visibility:private"],
+    deps = [
+        "//ledare/layout:geometry_rust",
+        "//ledare/layout:python_format_rust",
+        "//ledare/layout:python_hypot_rust",
+    ],
+)
+
+rust_test(
+    name = "network_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":network_rust",
+)
+
+# electromigration's own extension, `_network`, of the crate, which
+# network.py calls.
+pyo3_module(
+    name = "network_extension",
+    srcs = ["network_extension.rs"],
+    module = "_network",
+    visibility = ["//visibility:private"],
+    deps = [
+        ":network_rust",
+        "//ledare/layout:geometry_rust",
+    ],
+)
+
+# A cell read flat, and where each device's terminals enter its nets
+# (shapes.py and entering.py), apart from the network and from what the
+# check simulates, so that the planner of the check's pool, which reads
+# them, carries neither, and an edit of the network reruns no plan.
 py_library(
-    name = "network",
+    name = "entering",
     srcs = [
         "__init__.py",
         "entering.py",
-        "mesh.py",
-        "network.py",
         "shapes.py",
     ],
     deps = [
@@ -48,6 +89,25 @@ py_library(
         "//ledare/layout:fingers",
         "//ledare/layout:names",
         "//ledare/layout:passive_shapes",
+        "@pypi//numpy",
+    ],
+)
+
+# Each net's resistor network of its drawn metal and cuts, the crate's
+# (mesh.py and network.py), apart from what the check simulates, so that
+# the matching test's same wiring, which reads them
+# (ledare/signoff/matching/matching_wiring.py), holds no simulator.
+py_library(
+    name = "network",
+    srcs = [
+        "mesh.py",
+        "network.py",
+    ],
+    deps = [
+        ":entering",
+        ":network_extension",
+        "//ledare/layout:cells",
+        "//ledare/signoff:cell_tree",
         "@pypi//numpy",
         "@pypi//scipy",
     ],
@@ -64,7 +124,7 @@ py_library(
     srcs = ["simulation.py"],
     deps = [
         ":at",
-        ":network",
+        ":entering",
         ":simulation_py_pb2",
         "//ledare:requirements",
         "//ledare/circuit",
@@ -97,7 +157,7 @@ py_library(
     name = "limits",
     srcs = ["limits.py"],
     deps = [
-        ":network",
+        ":entering",
         "//ledare/pdk",
         "//ledare/pdk:check_estimates",
         "//ledare/pdk:estimate_part_py_pb2",
@@ -304,19 +364,6 @@ py_test(
     ],
 )
 
-# The mesh of a net's metal on a layer.
-py_test(
-    name = "mesh_test",
-    # Small: 0.8 s on a quiet machine.
-    size = "small",
-    srcs = ["mesh_test.py"],
-    deps = [
-        ":electromigration",
-        "//ledare/layout:cells",
-        "@pypi//numpy",
-    ],
-)
-
 # A net's network: its cross-sections, cuts, exits, contacts and holders.
 py_test(
     name = "network_test",
@@ -325,6 +372,22 @@ py_test(
     srcs = ["network_test.py"],
     deps = [
         ":electromigration",
+        ":testing",
+        "//ledare/layout:cells",
+        "@pypi//numpy",
+    ],
+)
+
+# A few cells' networks, every field's bits and each error's words, as
+# network.py built them before the crate (proposals/layout_in_rust.md,
+# step 16g).
+py_test(
+    name = "network_golden_test",
+    # Small: 1.5 s on a quiet machine.
+    size = "small",
+    srcs = ["network_golden_test.py"],
+    deps = [
+        ":network",
         ":testing",
         "//ledare/layout:cells",
         "@pypi//numpy",
@@ -564,9 +627,11 @@ no_dependency_test(
     forbidden = [
         "ledare/signoff/electromigration/check.py",
         "ledare/signoff/electromigration/main.py",
+        "ledare/signoff/electromigration/mesh.py",
+        "ledare/signoff/electromigration/network.py",
     ],
     programs = [":plan_run"],
-    why = "The electromigration check's planner is a program of its own, apart from its report's (proposals/layout_in_rust.md, step 16b)",
+    why = "The electromigration check's planner is a program of its own, apart from its report's (proposals/layout_in_rust.md, step 16b), and carries no network, so that an edit of the network reruns no plan (step 16g)",
 )
 
 no_dependency_test(
@@ -576,6 +641,26 @@ no_dependency_test(
     forbidden = [
         "ledare/signoff/electromigration/check.py",
         "ledare/signoff/electromigration/main.py",
+        "ledare/signoff/electromigration/mesh.py",
+        "ledare/signoff/electromigration/network.py",
     ],
+    programs = [":main_run"],
+)
+
+# The network's crate, which the extension links, in the report's program
+# and not in the planner's.
+no_target_test(
+    name = "plan_crates_test",
+    size = "small",
+    forbidden = [":network_rust"],
+    programs = [":plan_run"],
+    why = "The electromigration check's planner links no network, through any extension, so that an edit of the network reruns no plan (proposals/layout_in_rust.md, step 16g)",
+)
+
+no_target_test(
+    name = "plan_crates_found_test",
+    size = "small",
+    expected = True,
+    forbidden = [":network_rust"],
     programs = [":main_run"],
 )
