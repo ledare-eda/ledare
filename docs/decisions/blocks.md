@@ -2628,15 +2628,14 @@ in place of the typical one at every MOSFET corner, so that the spec's tests run
 at it, saves its exact PDK descriptor and also checks endpoint phase margins.
 The selected geometry uses three longer parallel RZ strips: their smaller
 relative head contribution reduces global resistance spread at the desired total
-resistance; parallel strips do not average correlated process errors. The
-compensation stands at least 5 µm from the rows beside it (`compensation_gap`,
-below), which keeps CC's one-sided plate from the matched input wiring. The
-ordinary spec, PDK descriptor and matching waivers stay unchanged. The known
-SKY130 MIM overlap artifact also needs a conservative AC check: the explicit MIM
-model is retained while all extracted capacitance between its plates' nets is
-removed. Three 3.9 µm strips passed the ordinary extraction, but then had only
-59.70° at the high output endpoint; 4.3 µm strips retain margin in this check.
-The block-local tool verifies and saves its source GDS/LVS/netlist, gives the
+resistance; parallel strips do not average correlated process errors. Its
+compensation geometry and `compensation_gap` are decided below. The ordinary
+spec, PDK descriptor and matching waivers stay unchanged. The known SKY130 MIM
+overlap artifact also needs a conservative AC check: the explicit MIM model is
+retained while all extracted capacitance between its plates' nets is removed.
+Three 3.9 µm strips passed the ordinary extraction, but then had only 59.70° at
+the high output endpoint; 4.3 µm strips retain margin in this check. The
+block-local tool verifies and saves its source GDS/LVS/netlist, gives the
 perturbed circuit a different name and removes its extraction-origin marker; its
 reports deliberately make no LVS claim. *Rejected:* accepting the new
 input/output coupling mismatch under an existing group waiver (it is a different
@@ -2668,8 +2667,10 @@ ends, the same metal 85 % of its tolerance apart. And in both cores it states
 each outer track of the inputs' crossing its own mirror image (`mirror_x` within
 `[t3, t3]` and `[t0, t0]`, the step columns left out), which the picture's
 drawing held: without them the inputs' couplings to `out` on sky130A were 94 %
-of the tolerance apart, and to `vss` on gf180mcuD 90 %, where with them they are
-11.6 % and 13.7 % (38.9 % on gf180mcuD at the port, before the lowering kept the
+of the tolerance apart, and to `vss` on gf180mcuD 90 %, where with them they
+were 11.6 % and are 13.7 % (sky130A's two figures as its compensation stood 5 µm
+from the core, and 55.9 % since it stands at the gap that the routing needs,
+decided below; 38.9 % on gf180mcuD at the port, before the lowering kept the
 room of DMF.5's end pads; the picture's 12.5 % and 59 %); orders of the step
 columns and the free ends against `ibias`'s column moved both past their
 tolerance, and a `mirror_x` over all four tracks contradicts the geometry (the
@@ -2696,8 +2697,8 @@ drew otherwise: M8 and M3 are diode-connected in their rows (`ibias.sd+g`,
 `x.sd+g`), so that no column but `y`'s, held on the axis, crosses the mirror;
 and sky130A's `y` lane passes the capacitor's lines as well as the resistor's,
 which orders it left of the capacitor at any resistor length. `stage_gap` keeps
-the wells as far apart as the rows engine's frames did; `compensation_gap` is
-the spacing sweep's least that passes the symmetry test. The README's "Layout"
+the wells as far apart as the rows engine's frames did; sky130A's compensation
+shape and closed `compensation_gap` are decided below. The README's "Layout"
 gives the figures. *Rejected:* one construction for both PDKs (it redraws a
 qualified layout: routing.md's entry above); the paper's access to M8's drain on
 the axis (`draw` can't order its escape against the gates' access); `x`'s column
@@ -2709,6 +2710,23 @@ PDK's implant); a step between the two rails' lines or a `vss` track below them
 (a column shorter than a spacing, or a track's height); `stage_gap` at the rows
 engine's value between envelopes (the wells nearer); `compensation_extra_gap`
 kept as an addition (the lowering derives the room).
+
+**On sky130A the Miller OTA lays RZ across (`turned = {"RZ": 90}`), draws CC
+taller and narrower at 14.615 × 26 µm, and closes `compensation_gap` to 0
+(decided by the user, 2026-11-26).** Laying RZ's three strips across lowers the
+resistor band under CC, letting CC take the freed height at the same capacitance
+(~0.773 pF on the 5 nm grid) and narrowing the compensation frame; closing
+`compensation_gap` to 0 lets routing set the gap, where the inputs' couplings to
+`out` pass the symmetry test. Stopping CC at 26 µm rather than matching the
+core's full height preserves an `m4` lane below the cell's top edge for a
+parent's trunk across the top pins. gf180mcuD keeps `turned = {"RZ": 180}` and
+draws identically. The README's "Layout" and "Results" record the area, spacing
+sweep, passive-corner sweep, overlap check and `m4` clearance. *Rejected:*
+keeping the 19.5 µm square CC over an upright (180°) RZ (wider compensation
+frame, larger cell); keeping the 5 µm `compensation_gap` (costs width when the
+closed gap passes symmetry on today's layout); a 14.115 × 26.915 µm CC as tall
+as the core (saves 0.5 µm of width but leaves too little `m4` clearance below
+the cell's top edge for a parent's trunk).
 
 **On gf180mcuD the Miller OTA's supplies and output are 0.9 µm wide, and the
 rails that carry their current as tall, as electromigration asks of a landing's

@@ -5,7 +5,7 @@ load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_test")
 load("//blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
-load("//ledare:ledare.bzl", "ledare_block", "spec_of_data")
+load("//ledare:ledare.bzl", "ledare_block", "spec_of_data", "swept_pool_check_libraries")
 load("//ledare:threads.bzl", "threads_main")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 
@@ -247,7 +247,24 @@ py_binary(
     args = ["@$(rlocationpath :miller_ota_sweep_arguments)"],
     data = [":miller_ota_sweep_arguments"],
     main_module = "blocks.miller_ota.sky130_passive_sweep_run",
-    deps = [":sky130_passive_sweep_run"],
+    deps = [
+        ":sky130_passive_sweep_run",
+        # The estimates and pooled sign-off programs that `miller_ota_sweep`'s
+        # arguments name, which `sky130_passive_sweep` reuses.
+        "//ledare/pdk:sky130A_estimated_electromigration_at_125c",
+        "//ledare/pdk:sky130A_estimated_gate_body_voltage",
+        "//ledare/pdk:sky130A_estimated_hot_carriers",
+        "//ledare/pdk:sky130A_estimated_hot_carriers_current",
+        "//ledare/pdk:sky130A_estimated_licon_electromigration",
+        "//ledare/pdk:sky130A_estimated_matched_sizes",
+        "//ledare/pdk:sky130A_estimated_mos_capacitor_area",
+        "//ledare/pdk:sky130A_estimated_narrow_poly",
+        "//ledare/pdk:sky130A_estimated_narrow_poly_drop",
+        "//ledare/pdk:sky130A_estimated_poly_currents",
+        "//ledare/pdk:sky130A_estimated_speed_critical_fanout",
+        "//ledare/pdk:sky130A_estimated_tap_contacts",
+        "//ledare/pdk:sky130A_estimated_well_bias",
+    ] + swept_pool_check_libraries(),
 )
 
 py_test(
