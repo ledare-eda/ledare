@@ -3302,7 +3302,7 @@ _CHECK_ROWS = [
             "//ledare/layout/stick/cases:fixture_goldens",
             "//ledare/pdk",
             "//ledare/signoff:answers_reading",
-            "//ledare/signoff:fixtures",
+            "//ledare/signoff:hazard_fixtures",
             "//ledare/signoff:reading",
             "//ledare/signoff:verification_py_pb2",
             "//ledare/signoff/symmetry:calibration",

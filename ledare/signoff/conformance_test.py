@@ -6,7 +6,7 @@ ledare/pdk/signoff.proto) by one of its decks and the rules of it that
 report the hazard, by the figures that Ledare's check reads, or as
 unchecked. A deck's answer is a claim, which nothing else checks: that the
 rules it names catch the hazard. So each hazard that has a fixture
-(fixtures.py), a layout that breaks it drawn from the PDK's rules, is
+(hazard_fixtures.py), a layout that breaks it drawn from the PDK's rules, is
 checked on the PDK as its descriptor answers it, with the decks that the
 layout tests run:
 - by a deck: every rule that the answer names must be one that the deck
@@ -32,24 +32,25 @@ doesn't show is that each named rule catches its part of the hazard: the
 fixture breaks one of them (the antenna's, `m1`'s). A hazard that a deck
 answers needs a fixture, as nothing else checks the claim.
 
-The sign-off report (`_reports`) is the one that the sign-off checks'
-action writes (signoff/measuring.py): the findings of Ledare's checks, the tap
-distance's since step 5a, the well bias's since 8a, the tap contacts'
-and the contact coverage's since 8b-1, the redundant cuts' since 8b-2,
-the matched cuts' since 8c, the device sizes' since G27 of
-proposals/done/pdk_rules.md, the MOS capacitors' since its G19, the
-speed-critical fanout's since its G12 and the routing over resistors'
-since its G4, and the unchecked hazards from the PDK's answers alone, so
-that the unchecked branch holds by
-construction. A step that builds a check of Ledare's adds it to that
-action, and its hazard's fixture here. The voltage check, which reads no
-layout, holds its own fixture's devices and DC states, each beyond a
-figure that it holds, the descriptor's or Ledare's estimate's, which it
-must find every one of
-(`test_the_voltage_check_finds_its_fixture`), and so does the resistor
-current check, which reads no layout either, and its guideline's, the
-current that the PDK prefers, whose fixture exceeds that figure and not
-the one that the resistor current check holds
+The sign-off report of a fixture (`_report`) is the one that the sign-off
+checks' action writes, which the build writes of the suite's fixtures
+(conformance_fixtures.py, step 15j of proposals/layout_in_rust.md), and
+DRC's report of one whose hazard a deck answers is of its layout drawn here
+(`_drc`): the findings of Ledare's checks, the tap distance's since step 5a,
+the well bias's since 8a, the tap contacts' and the contact coverage's since
+8b-1, the redundant cuts' since 8b-2, the matched cuts' since 8c, the device
+sizes' since G27 of proposals/done/pdk_rules.md, the MOS capacitors' since
+its G19, the speed-critical fanout's since its G12 and the routing over
+resistors' since its G4, and the unchecked hazards from the PDK's answers
+alone, so that the unchecked branch holds by construction. A step that
+builds a check of Ledare's adds it to that action, and its hazard's fixture
+to hazard_fixtures.py and conformance_fixtures.py. The voltage check, which
+reads no layout, holds its own fixture's devices and DC states, each beyond
+a figure that it holds, the descriptor's or Ledare's estimate's, which it
+must find every one of (`test_the_voltage_check_finds_its_fixture`), and so
+does the resistor current check, which reads no layout either, and its
+guideline's, the current that the PDK prefers, whose fixture exceeds that
+figure and not the one that the resistor current check holds
 (`test_the_preferred_resistor_current_check_finds_its_fixture`); the
 high-voltage wells' check, which reads the drawn marker, its drawn well
 without it, on a net above the rule's voltage
@@ -68,9 +69,10 @@ from collections.abc import Collection
 from pathlib import Path
 from typing import Any
 
+from python.runfiles import runfiles
+
 from ledare import listing
 from ledare.layout import gds
-from ledare.layout.geometry import Rect
 from ledare.layout.tech import Tech
 from ledare.pdk import (
     check_estimates,
@@ -93,7 +95,7 @@ from ledare.signoff import (
     answers_reading,
     catalogue,
     fixtures,
-    measuring,
+    hazard_fixtures,
     report_pb2,
     verification_pb2,
 )
@@ -190,6 +192,17 @@ def problems(
         if f.hazard == hazard and answers_reading.falls_short(f)
     ]
     return [] if falling_short else ["Ledare's check finds nothing that falls short"]
+
+
+def _fixture_file(name: str) -> bytes:
+    """The file `name` of the suite's fixtures, which the build writes
+    (conformance_fixtures.py)."""
+    rlocation = f"_main/ledare/signoff/fixtures/{name}"
+    files = runfiles.Create()
+    located = files.Rlocation(rlocation) if files is not None else None
+    if located is None or not Path(located).exists():
+        raise FileNotFoundError(f"{rlocation} is not in the runfiles")
+    return Path(located).read_bytes()
 
 
 class ProblemsTest(unittest.TestCase):
@@ -326,41 +339,38 @@ class ConformanceTest(unittest.TestCase):
         ).answers
         self.directory = Path(tempfile.mkdtemp())
 
-    def _reports(
-        self, hazard: str
-    ) -> tuple[verification_pb2.DrcReport, report_pb2.SignoffReport, Path]:
-        """The DRC and sign-off reports of the fixture of `hazard`, and the
-        directory of the decks' files: the sign-off report as the sign-off
-        checks' action writes it (`measuring.measure`), and DRC's where a deck
-        answers the hazard, which no other answer reads."""
-        fixture = fixtures.FIXTURES[hazard](self.pdk)
-        cell = fixture.cell
+    def _report(self, case: str) -> report_pb2.SignoffReport:
+        """The sign-off report of the fixture `case` on the PDK, as the
+        sign-off checks' action writes it, by the PDK's whole catalogue with
+        Ledare's estimates, which the build wrote of the suite's fixtures
+        (conformance_fixtures.py)."""
+        found = _fixture_file(f"{case}_{self.pdk.name}.report.binpb")
+        return report_pb2.SignoffReport.FromString(found)
+
+    def _drc(self, hazard: str) -> tuple[verification_pb2.DrcReport, Path]:
+        """DRC's report of the fixture of `hazard`, drawn here, where a deck
+        answers the hazard, and the directory of the decks' files."""
+        fixture = hazard_fixtures.FIXTURES[hazard](self.pdk)
         workdir = self.directory / hazard
-        signoff = measuring.measure(
-            cell.library(self.pdk.name), fixture.circuit, self.pdk
-        )
-        answer = getattr(self.answers, hazard)
-        if answer.WhichOneof("answer") != "deck":
-            return verification_pb2.DrcReport(cell=cell.name), signoff, workdir
         path = self.directory / f"{hazard}.gds"
-        gds.write(cell, Tech(self.pdk), path)
-        drc = drc_check.drc_report(self.pdk, path, workdir)
-        return drc, signoff, workdir
+        gds.write(fixture.cell, Tech(self.pdk), path)
+        return drc_check.drc_report(self.pdk, path, workdir), workdir
 
     def test_begun_is_the_program_s_beginning(self) -> None:
         """`begun` begins a report as the program does: of the tap
         distance's fixture, the program's report's cell, PDK and unchecked
         hazards, two or more, in the catalogue's order, the whole message
-        that `begun` gives of the same names and catalogue."""
-        fixture = fixtures.FIXTURES["tap_distance"](self.pdk)
-        library = fixture.cell.library(self.pdk.name)
-        found = measuring.measure(library, fixture.circuit, self.pdk)
+        that `begun` gives of the same names and the catalogue that the
+        program read, filled from Ledare's estimates."""
+        found = self._report("tap_distance")
         self.assertGreaterEqual(len(found.unchecked), 2)
         self.assertNotEqual(found.cell, found.pdk)
         program = report_pb2.SignoffReport(
             cell=found.cell, pdk=found.pdk, unchecked=found.unchecked
         )
-        answers = measuring.checked_answers(self.pdk).answers
+        answers = signoff_pb2.Signoff.FromString(
+            _fixture_file(f"{self.pdk.name}.answers.binpb")
+        )
         self.assertEqual(
             begun(found.cell, found.pdk, answers).SerializeToString(),
             program.SerializeToString(),
@@ -372,11 +382,11 @@ class ConformanceTest(unittest.TestCase):
         from its furthest point goes around the well: on gf180mcuD within
         DF.13 and DF.14's 20 um, so that only LU.3's 15 um, by the well
         within 1 um of it, finds it; on sky130A, SkyWater's 6 um."""
-        _, signoff, _ = self._reports("tap_distance")
+        signoff = self._report("tap_distance")
         (finding,) = [f for f in signoff.findings if f.hazard == "tap_distance"]
         self.assertEqual(finding.item, "M1")
         self.assertEqual(finding.limit, {"gf180mcuD": 15, "sky130A": 6}[self.pdk.name])
-        self.assertAlmostEqual(finding.ratio, fixtures.TAP_REACH, delta=0.08)
+        self.assertAlmostEqual(finding.ratio, hazard_fixtures.TAP_REACH, delta=0.08)
         self.assertLess(finding.value, 20)
         if self.pdk.name == "gf180mcuD":
             self.assertLess(finding.well_space_um, 1)
@@ -393,7 +403,7 @@ class ConformanceTest(unittest.TestCase):
         `estimated_well_bias` (ledare/pdk/sky130A_estimates.txtpb). Only a
         catalogue left unchecked with no estimate, which this test doesn't
         read, would find none and list the hazard unchecked."""
-        _, signoff, _ = self._reports("well_bias")
+        signoff = self._report("well_bias")
         found = {f.item: f.context for f in signoff.findings if f.hazard == "well_bias"}
         answer = self.answers.well_bias
         if answer.WhichOneof("answer") != "limits":
@@ -417,7 +427,7 @@ class ConformanceTest(unittest.TestCase):
     def test_the_device_sizes_are_the_nmos_s(self) -> None:
         """The device sizes' fixture falls short by its NMOS, longer than
         its models' bins hold, where the PDK answers its class by them."""
-        _, signoff, _ = self._reports("device_sizes")
+        signoff = self._report("device_sizes")
         found = {
             f.item: f.context for f in signoff.findings if f.hazard == "device_sizes"
         }
@@ -438,7 +448,7 @@ class ConformanceTest(unittest.TestCase):
         contacts about a third of the figure against its NMOS's channel,
         where Ledare's check answers the hazard, gf180mcuD's LU.7; sky130A
         answers it unchecked."""
-        _, signoff, _ = self._reports("tap_contacts")
+        signoff = self._report("tap_contacts")
         found = [f for f in signoff.findings if f.hazard == "tap_contacts"]
         answer = self.answers.tap_contacts
         if answer.WhichOneof("answer") != "limits":
@@ -457,7 +467,7 @@ class ConformanceTest(unittest.TestCase):
         conductor where the answer bounds that conductor, where Ledare's
         check answers the hazard: sky130A's licon.12 and li.2, and gf180mcuD's
         DMF.4 by Ledare's estimate, of the sources and drains alone."""
-        _, signoff, _ = self._reports("contact_coverage")
+        signoff = self._report("contact_coverage")
         found = {
             f.item: f.value
             for f in signoff.findings
@@ -473,9 +483,9 @@ class ConformanceTest(unittest.TestCase):
         self.assertEqual(
             sorted(found), sorted(["b: diff", *([f"b: {lowest}"] if bounded else [])])
         )
-        self.assertGreaterEqual(found["b: diff"], fixtures.UNCONTACTED_NM / 1000)
+        self.assertGreaterEqual(found["b: diff"], hazard_fixtures.UNCONTACTED_NM / 1000)
         if bounded:
-            self.assertGreaterEqual(found[f"b: {lowest}"], fixtures.STUB_WIDTHS)
+            self.assertGreaterEqual(found[f"b: {lowest}"], hazard_fixtures.STUB_WIDTHS)
 
     def test_the_redundant_cuts_are_every_single_cut_s(self) -> None:
         """The redundant cuts' fixture's connections by one cut, where
@@ -486,7 +496,7 @@ class ConformanceTest(unittest.TestCase):
         cuts, passes. A second cut on the pad passes it, and the cell's
         statement that their net keeps single cuts is the answer to them
         all, which the report lists apart, with no finding."""
-        _, signoff, _ = self._reports("redundant_cuts")
+        signoff = self._report("redundant_cuts")
         found = {
             f.item: f.context for f in signoff.findings if f.hazard == "redundant_cuts"
         }
@@ -503,18 +513,12 @@ class ConformanceTest(unittest.TestCase):
         self.assertIn(f"2 connections by one {contact}", found[f"b: {contact}"])
         self.assertEqual(list(signoff.stated), [])
         # The fixture's cell with a second cut on the pad, a pitch in from
-        # its one, and with the statement that b keeps single cuts.
-        fixture = fixtures.redundant_cuts(self.pdk)
-        two, stated = (fixture.cell.library(self.pdk.name) for _ in range(2))
-        (top,) = [c for c in two.cells if c.name == two.top]
-        (cut,) = [s for s in top.geometry.shapes if s.layer == via.name]
-        moved = Rect.of(cut.rect).moved(-(via.size_nm + via.space_nm), 0)
-        top.geometry.shapes.add(layer=via.name, net=cut.net, rect=moved.proto())
-        (top,) = [c for c in stated.cells if c.name == stated.top]
-        top.geometry.single_cuts.add(nets=["b"], why="a test's")
+        # its one, and with the statement that b keeps single cuts
+        # (conformance_fixtures.py's `redundant_cuts_two` and
+        # `redundant_cuts_stated`).
         reports = [
-            measuring.measure(library, fixture.circuit, self.pdk)
-            for library in (two, stated)
+            self._report(case)
+            for case in ("redundant_cuts_two", "redundant_cuts_stated")
         ]
         # With two cuts, the pad's connection passes and the NMOS's are
         # held; stated, none is held, and the report lists each item apart,
@@ -541,7 +545,7 @@ class ConformanceTest(unittest.TestCase):
         CO.6's least, against 0.12 um; on sky130A, TCONOVLP, each device's
         mcons flush with its li, ct.4's 0, against 0.12 um, a ratio without
         end; the same pair unmatched isn't held."""
-        _, signoff, _ = self._reports("matched_cuts")
+        signoff = self._report("matched_cuts")
         found = [f for f in signoff.findings if f.hazard == "matched_cuts"]
         answer = self.answers.matched_cuts
         if answer.WhichOneof("answer") != "limits":
@@ -559,10 +563,7 @@ class ConformanceTest(unittest.TestCase):
             self.assertAlmostEqual(finding.ratio, ratio)
             self.assertTrue(finding.at_least and finding.may_equal)
             self.assertEqual(finding.guideline, answer.guideline)
-        unmatched = fixtures.matched_cuts(self.pdk, matched=False)
-        report = measuring.measure(
-            unmatched.cell.library(self.pdk.name), unmatched.circuit, self.pdk
-        )
+        report = self._report("matched_cuts_unmatched")
         self.assertEqual([f for f in report.findings if f.hazard == "matched_cuts"], [])
         self.assertIn("matched_cuts", report.checked)
 
@@ -570,7 +571,7 @@ class ConformanceTest(unittest.TestCase):
         """The MOS capacitors' fixture falls short by its NMOS, its gate
         area over the figure, where Ledare's check answers the hazard: on
         both PDKs, by Ledare's estimate, which the finding names."""
-        _, signoff, _ = self._reports("mos_capacitor_area")
+        signoff = self._report("mos_capacitor_area")
         found = [f for f in signoff.findings if f.hazard == "mos_capacitor_area"]
         answer = self.answers.mos_capacitor_area
         if answer.WhichOneof("answer") != "limits":
@@ -580,9 +581,9 @@ class ConformanceTest(unittest.TestCase):
         (finding,) = found
         self.assertEqual(finding.item, "MOS capacitors")
         area = (
-            fixtures.MOS_CAPACITOR_FINGERS
-            * fixtures.MOS_CAPACITOR_WIDTH_NM
-            * fixtures.MOS_CAPACITOR_LENGTH_NM
+            hazard_fixtures.MOS_CAPACITOR_FINGERS
+            * hazard_fixtures.MOS_CAPACITOR_WIDTH_NM
+            * hazard_fixtures.MOS_CAPACITOR_LENGTH_NM
             / 1e6
         )
         self.assertAlmostEqual(finding.value, area, places=6)
@@ -595,7 +596,7 @@ class ConformanceTest(unittest.TestCase):
         net, one device over the figure, where Ledare's check answers the
         hazard: gf180mcuD's by GF180MCU's 14.1.4.1 c, sky130A's by Ledare's
         estimate of it, which the finding names."""
-        _, signoff, _ = self._reports("speed_critical_fanout")
+        signoff = self._report("speed_critical_fanout")
         found = [f for f in signoff.findings if f.hazard == "speed_critical_fanout"]
         answer = self.answers.speed_critical_fanout
         if answer.WhichOneof("answer") != "limits":
@@ -606,7 +607,7 @@ class ConformanceTest(unittest.TestCase):
             return
         (finding,) = found
         self.assertEqual(finding.item, "g")
-        self.assertEqual(finding.value, fixtures.FANOUT_DEVICES)
+        self.assertEqual(finding.value, hazard_fixtures.FANOUT_DEVICES)
         self.assertEqual(finding.limit, answer.limits.at_most)
         self.assertGreater(finding.ratio, 1)
         filled = signoff_lib.load(self.pdk).speed_critical_fanout
@@ -620,7 +621,7 @@ class ConformanceTest(unittest.TestCase):
         under x's m3 wire, where Ledare's check answers the hazard, sky130A's
         rcx.rst; gf180mcuD answers it unchecked, as GF180MCU asks it of
         matched resistors alone, which the matching test holds."""
-        _, signoff, _ = self._reports("routing_over_resistors")
+        signoff = self._report("routing_over_resistors")
         found = [f for f in signoff.findings if f.hazard == "routing_over_resistors"]
         answer = self.answers.routing_over_resistors
         if answer.WhichOneof("answer") != "limits":
@@ -637,16 +638,27 @@ class ConformanceTest(unittest.TestCase):
         self.assertIn("routing_over_resistors", signoff.checked)
 
     def test_each_fixture_is_caught_as_its_hazard_is_answered(self) -> None:
-        for hazard in fixtures.FIXTURES:
+        """Each fixture, as its hazard is answered: by Ledare's check or as
+        unchecked, the program's report of it; by a deck, DRC's of it, drawn
+        here, beside the program's report of it."""
+        for hazard in hazard_fixtures.FIXTURES:
             with self.subTest(hazard=hazard):
                 answer = getattr(self.answers, hazard)
-                drc, signoff, workdir = self._reports(hazard)
+                if answer.WhichOneof("answer") != "deck":
+                    signoff = self._report(hazard)
+                    drc = verification_pb2.DrcReport(cell=signoff.cell)
+                    self.assertEqual(problems(hazard, answer, drc, signoff), [])
+                    continue
+                drc, workdir = self._drc(hazard)
+                # The program's report of it too, which the deck's verdict
+                # doesn't read: the program measures the fixture without
+                # failing, as the suite ran it on every fixture.
+                signoff = self._report(hazard)
                 # KLayout's report lists every rule that its deck checked.
                 lyrdb = workdir / "klayout_drc" / "drc.lyrdb"
                 checked = (
                     klayout_report.read_klayout_categories(lyrdb)
-                    if answer.WhichOneof("answer") == "deck"
-                    and answer.deck.deck == pdk_pb2.DeckRules.KLAYOUT_DRC
+                    if answer.deck.deck == pdk_pb2.DeckRules.KLAYOUT_DRC
                     else None
                 )
                 self.assertEqual(
@@ -661,13 +673,12 @@ class ConformanceTest(unittest.TestCase):
         places: each deck credits the diode's area, in its cell's
         hierarchy too; and Ledare's sign-off checks measure it without
         error."""
-        before, _, _ = self._reports("antenna")
+        before, _ = self._drc("antenna")
         self.assertGreater(before.violations, 0)
         for name, in_child in (("in_cell", False), ("in_child", True)):
             with self.subTest(name):
-                fixture = fixtures.repaired_antenna(self.pdk, in_child)
-                library = fixture.cell.library(self.pdk.name)
-                signoff = measuring.measure(library, fixture.circuit, self.pdk)
+                fixture = hazard_fixtures.repaired_antenna(self.pdk, in_child)
+                signoff = self._report(f"repaired_{name}")
                 self.assertEqual(list(signoff.errors), [])
                 path = self.directory / f"repaired_{name}.gds"
                 gds.write(fixture.cell, Tech(self.pdk), path)
@@ -681,7 +692,7 @@ class ConformanceTest(unittest.TestCase):
         for hazard, answer in catalogue.hazards(self.answers):
             if answer is not None and answer.WhichOneof("answer") == "deck":
                 with self.subTest(hazard=hazard):
-                    self.assertIn(hazard, fixtures.FIXTURES)
+                    self.assertIn(hazard, hazard_fixtures.FIXTURES)
 
     def test_the_matched_sizes_are_the_fixture_s(self) -> None:
         """The matched sizes' fixture, a moderate pair of the least NMOS,
@@ -689,7 +700,7 @@ class ConformanceTest(unittest.TestCase):
         states a multiple of the least, gf180mcuD's MP.9, by its length, or
         Ledare estimates one, sky130A's by GF180MCU's; a PDK that answers it
         unchecked, with no estimate, has no such rule in its report."""
-        fixture = fixtures.matched_sizes(self.pdk)
+        fixture = hazard_fixtures.matched_sizes(self.pdk)
         sizes = matching.Sizes.of(self.pdk, self.answers.matching.sizes)
         report = matching.report(
             fixture.cell, fixture.circuit, self.pdk.name, sizes=sizes

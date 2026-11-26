@@ -100,7 +100,7 @@ py_test(
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_signoff",
         "//ledare/pdk:pdk_py_pb2",
-        "//ledare/signoff:fixtures",
+        "//ledare/signoff:hazard_fixtures",
         "@rules_python//python/runfiles",
     ],
 )

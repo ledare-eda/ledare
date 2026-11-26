@@ -1,0 +1,4898 @@
+# proto-file: ledare/signoff/report_golden.proto
+# proto-message: ledare.ReportGoldens
+#
+# The part of the sign-off reports of the fixtures of
+#   //ledare/signoff:conformance_reports_golden_test
+# that its checks write, as the sign-off program wrote them. After a change
+# that is meant to change them, update this file with
+#   bazel run //ledare/signoff:conformance_reports_golden_test -- --update
+reports {
+  name: "contact_coverage_gf180mcuD"
+  report {
+    cell: "contact_coverage_2d015e682bad"
+    pdk: "gf180mcuD"
+    findings {
+      hazard: "tap_distance"
+      item: "M1"
+      x_um: -0.58
+      y_um: 1.11
+      value: 0.8530093786119822
+      limit: 20.0
+      ratio: 0.042650468930599116
+      unit: "um"
+      source: "GF180MCU design manual, 7.5 (DF.13 and DF.14) and 14.3.1 (LU.3 and LU.4)"
+      context: "no n-well near n-diffusion within 50 um"
+      well_space_um: inf
+    }
+    findings {
+      hazard: "well_bias"
+      item: "M1"
+      source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
+      guideline: true
+      context: "its body, the substrate, on b, no port; LU.10 asks for a GROUND port\'s net"
+    }
+    findings {
+      hazard: "tap_contacts"
+      item: "substrate"
+      value: 96.03174603174604
+      limit: 3.0
+      ratio: 0.0312396694214876
+      unit: "%"
+      source: "GF180MCU design manual, 14.3.1 (LU.7)"
+      guideline: true
+      context: "2 contacts of 0.0968 um^2 on its taps, against 0.1008 um^2 of channels"
+      at_least: true
+    }
+    findings {
+      hazard: "contact_coverage"
+      item: "b: diff"
+      x_um: -0.415
+      y_um: 6.075
+      value: 10.07
+      limit: 0.305
+      ratio: 33.016393442622956
+      unit: "um"
+      source: "GF180MCU design manual, 5.2 (DMF.4 and DFM.10)"
+      guideline: true
+      estimate: "estimated_contact_coverage"
+    }
+    findings {
+      hazard: "redundant_cuts"
+      item: "b: contact"
+      x_um: -0.4
+      y_um: 0.93
+      source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
+      guideline: true
+      context: "2 connections by one contact, between diff or tap or poly and m1"
+    }
+    findings {
+      hazard: "mos_capacitor_area"
+      item: "MOS capacitors"
+      value: 0.1008
+      limit: 10000.0
+      ratio: 1.008e-05
+      unit: "um^2"
+      source: "GF180MCU design manual, 5.3 item 5"
+      guideline: true
+      context: "1 MOSFET wired as a capacitor, M1, 0.1008 um^2"
+      estimate: "estimated_mos_capacitor_area"
+    }
+    unchecked {
+      hazard: "routing_over_resistors"
+      reason: "GF180MCU asks it of matched resistors alone, in 10.6.2\'s MP.10 and 5.4 item 3, which the matching test holds by intent"
+    }
+    checked: "tap_distance"
+    checked: "well_bias"
+    checked: "tap_contacts"
+    checked: "contact_coverage"
+    checked: "redundant_cuts"
+    checked: "matched_cuts"
+    checked: "device_sizes"
+    checked: "mos_capacitor_area"
+    checked: "speed_critical_fanout"
+    estimated {
+      hazard: "contact_coverage"
+      estimate: "estimated_contact_coverage"
+      phrase: "contact coverage"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "the same PDK\'s figure"
+      source: "GF180MCU\'s CO.4, CO.1 and CO.2a, a centred column of contacts at CO.2a\'s space"
+      missing: "GF180MCU\'s DMF.4 ranks a column of contacts across a source or drain best and a contact at its corner worst, and its DFM.10 warns that a corner contact raises a drain\'s resistance, guidelines without a figure that its deck doesn\'t code; its contact rules, CO.1 to CO.11, bound no diffusion that a contact doesn\'t cover"
+      held: 1
+    }
+    estimated {
+      hazard: "mos_capacitor_area"
+      estimate: "estimated_mos_capacitor_area"
+      phrase: "MOS capacitors\' gate area"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "a rule of thumb"
+      source: "a gate oxide\'s defect density, 0.1 a cm^2, at a yield loss of Ledare\'s"
+      missing: "GF180MCU\'s 5.3 item 5 asks to avoid large gate oxide areas as decoupling capacitors, with no figure of large, and its documents give no defect density of its gate oxide"
+      held: 1
+    }
+  }
+}
+reports {
+  name: "contact_coverage_sky130A"
+  report {
+    cell: "contact_coverage_7fcbb4aa32e3"
+    pdk: "sky130A"
+    findings {
+      hazard: "tap_distance"
+      item: "M1"
+      x_um: -0.34
+      y_um: 0.86
+      value: 0.7356119901143537
+      limit: 6.0
+      ratio: 0.12260199835239229
+      unit: "um"
+      source: "SkyWater\'s layer table, areaid.ld (81:14): 6 um outside it"
+    }
+    findings {
+      hazard: "well_bias"
+      item: "M1"
+      source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
+      guideline: true
+      context: "its body, the substrate, on b, no port; LU.10 asks for a GROUND port\'s net"
+      estimate: "estimated_well_bias"
+    }
+    findings {
+      hazard: "tap_contacts"
+      item: "substrate"
+      value: 45.87301587301587
+      limit: 3.0
+      ratio: 0.06539792387543253
+      unit: "%"
+      source: "GF180MCU design manual, 14.3.1 (LU.7)"
+      guideline: true
+      context: "1 contact of 0.0289 um^2 on its taps, against 0.063 um^2 of channels"
+      at_least: true
+      estimate: "estimated_tap_contacts"
+    }
+    findings {
+      hazard: "contact_coverage"
+      item: "b: diff"
+      x_um: -0.23625
+      y_um: 5.7975
+      value: 10.125
+      limit: 5.7
+      ratio: 1.776315789473684
+      unit: "um"
+      source: "SkyWater\'s periphery rules, licon.12 and li.2"
+      guideline: true
+    }
+    findings {
+      hazard: "contact_coverage"
+      item: "b: li"
+      x_um: 2.045
+      y_um: 0.085
+      value: 20.941176470588236
+      limit: 10.0
+      ratio: 2.0941176470588236
+      unit: "squares"
+      source: "SkyWater\'s periphery rules, licon.12 and li.2"
+      guideline: true
+      context: "over the li\'s width"
+    }
+    findings {
+      hazard: "redundant_cuts"
+      item: "b: mcon"
+      x_um: -0.215
+      y_um: 0.65
+      source: "SkyWater\'s periphery rules, x.18"
+      guideline: true
+      context: "2 connections by one mcon, between li and m1"
+    }
+    findings {
+      hazard: "mos_capacitor_area"
+      item: "MOS capacitors"
+      value: 0.063
+      limit: 10000.0
+      ratio: 6.3e-06
+      unit: "um^2"
+      source: "GF180MCU design manual, 5.3 item 5"
+      guideline: true
+      context: "1 MOSFET wired as a capacitor, M1, 0.063 um^2"
+      estimate: "estimated_mos_capacitor_area"
+    }
+    checked: "tap_distance"
+    checked: "well_bias"
+    checked: "tap_contacts"
+    checked: "contact_coverage"
+    checked: "redundant_cuts"
+    checked: "matched_cuts"
+    checked: "routing_over_resistors"
+    checked: "device_sizes"
+    checked: "mos_capacitor_area"
+    checked: "speed_critical_fanout"
+    estimated {
+      hazard: "well_bias"
+      estimate: "estimated_well_bias"
+      phrase: "well bias"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s rule"
+      source: "GF180MCU\'s LU.9 and LU.10"
+      missing: "SkyWater\'s latch-up rules are under NDA (known_issues, \"Latchup and soft design rules\")"
+      held: 1
+    }
+    estimated {
+      hazard: "tap_contacts"
+      estimate: "estimated_tap_contacts"
+      phrase: "tap contacts"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s rule"
+      source: "GF180MCU\'s LU.7"
+      missing: "SkyWater publishes no guideline on a tap\'s contacts: its latch-up rules beyond the tap distance are under NDA (known_issues, \"Latchup and soft design rules\")"
+      held: 1
+    }
+    estimated {
+      hazard: "mos_capacitor_area"
+      estimate: "estimated_mos_capacitor_area"
+      phrase: "MOS capacitors\' gate area"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "a rule of thumb"
+      source: "a gate oxide\'s defect density, 0.1 a cm^2, at a yield loss of Ledare\'s"
+      missing: "SkyWater gives no guideline on a MOS capacitor\'s gate area, nor a defect density of its gate oxide"
+      held: 1
+    }
+    estimated {
+      hazard: "speed_critical_fanout"
+      estimate: "estimated_speed_critical_fanout"
+      phrase: "speed-critical fanout"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s rule"
+      source: "GF180MCU\'s 14.1.4.1 c"
+      missing: "SkyWater gives no guideline on a net\'s fanout, nor on hot carriers"
+    }
+  }
+}
+reports {
+  name: "device_sizes_gf180mcuD"
+  report {
+    cell: "device_sizes_2d8a05cf2759"
+    pdk: "gf180mcuD"
+    findings {
+      hazard: "tap_distance"
+      item: "M1"
+      x_um: 25.445
+      y_um: 1.11
+      value: 0.8466136447444059
+      limit: 20.0
+      ratio: 0.0423306822372203
+      unit: "um"
+      source: "GF180MCU design manual, 7.5 (DF.13 and DF.14) and 14.3.1 (LU.3 and LU.4)"
+      context: "no n-well near n-diffusion within 50 um"
+      well_space_um: inf
+    }
+    findings {
+      hazard: "well_bias"
+      item: "M1"
+      source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
+      guideline: true
+      context: "its body, the substrate, on b, no port; LU.10 asks for a GROUND port\'s net"
+    }
+    findings {
+      hazard: "tap_contacts"
+      item: "substrate"
+      value: 29.03709629037096
+      limit: 3.0
+      ratio: 0.10331611570247934
+      unit: "%"
+      source: "GF180MCU design manual, 14.3.1 (LU.7)"
+      guideline: true
+      context: "108 contacts of 5.227 um^2 on its taps, against 18 um^2 of channels"
+      at_least: true
+    }
+    findings {
+      hazard: "contact_coverage"
+      item: "b: diff"
+      x_um: -25.22
+      y_um: 0.785
+      value: 0.07
+      limit: 0.305
+      ratio: 0.2295081967213115
+      unit: "um"
+      source: "GF180MCU design manual, 5.2 (DMF.4 and DFM.10)"
+      guideline: true
+      estimate: "estimated_contact_coverage"
+    }
+    findings {
+      hazard: "redundant_cuts"
+      item: "b: contact"
+      x_um: -25.26
+      y_um: 0.93
+      source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
+      guideline: true
+      context: "2 connections by one contact, between diff or tap or poly and m1"
+    }
+    findings {
+      hazard: "device_sizes"
+      item: "M1"
+      source: "GF180MCU\'s models: the bins of the cells\' models"
+      context: "its fingers, 0.36 um wide and 50.005 um long, are in no bin of nfet_03v3\'s models, whose 16 bins hold fingers from 0.22 um to 100.001 um wide and from 0.28 um to 50.001 um long"
+    }
+    findings {
+      hazard: "mos_capacitor_area"
+      item: "MOS capacitors"
+      value: 18.0018
+      limit: 10000.0
+      ratio: 0.00180018
+      unit: "um^2"
+      source: "GF180MCU design manual, 5.3 item 5"
+      guideline: true
+      context: "1 MOSFET wired as a capacitor, M1, 18 um^2"
+      estimate: "estimated_mos_capacitor_area"
+    }
+    unchecked {
+      hazard: "routing_over_resistors"
+      reason: "GF180MCU asks it of matched resistors alone, in 10.6.2\'s MP.10 and 5.4 item 3, which the matching test holds by intent"
+    }
+    checked: "tap_distance"
+    checked: "well_bias"
+    checked: "tap_contacts"
+    checked: "contact_coverage"
+    checked: "redundant_cuts"
+    checked: "matched_cuts"
+    checked: "device_sizes"
+    checked: "mos_capacitor_area"
+    checked: "speed_critical_fanout"
+    estimated {
+      hazard: "contact_coverage"
+      estimate: "estimated_contact_coverage"
+      phrase: "contact coverage"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "the same PDK\'s figure"
+      source: "GF180MCU\'s CO.4, CO.1 and CO.2a, a centred column of contacts at CO.2a\'s space"
+      missing: "GF180MCU\'s DMF.4 ranks a column of contacts across a source or drain best and a contact at its corner worst, and its DFM.10 warns that a corner contact raises a drain\'s resistance, guidelines without a figure that its deck doesn\'t code; its contact rules, CO.1 to CO.11, bound no diffusion that a contact doesn\'t cover"
+      held: 1
+    }
+    estimated {
+      hazard: "mos_capacitor_area"
+      estimate: "estimated_mos_capacitor_area"
+      phrase: "MOS capacitors\' gate area"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "a rule of thumb"
+      source: "a gate oxide\'s defect density, 0.1 a cm^2, at a yield loss of Ledare\'s"
+      missing: "GF180MCU\'s 5.3 item 5 asks to avoid large gate oxide areas as decoupling capacitors, with no figure of large, and its documents give no defect density of its gate oxide"
+      held: 1
+    }
+  }
+}
+reports {
+  name: "device_sizes_sky130A"
+  report {
+    cell: "device_sizes_2ad47f0b05ff"
+    pdk: "sky130A"
+    findings {
+      hazard: "tap_distance"
+      item: "M1"
+      x_um: -50.265
+      y_um: 0.86
+      value: 0.723035011593991
+      limit: 6.0
+      ratio: 0.12050583526566515
+      unit: "um"
+      source: "SkyWater\'s layer table, areaid.ld (81:14): 6 um outside it"
+    }
+    findings {
+      hazard: "well_bias"
+      item: "M1"
+      source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
+      guideline: true
+      context: "its body, the substrate, on b, no port; LU.10 asks for a GROUND port\'s net"
+      estimate: "estimated_well_bias"
+    }
+    findings {
+      hazard: "tap_contacts"
+      item: "substrate"
+      value: 20.298809523809524
+      limit: 3.0
+      ratio: 0.14779191836255937
+      unit: "%"
+      source: "GF180MCU design manual, 14.3.1 (LU.7)"
+      guideline: true
+      context: "295 contacts of 8.525 um^2 on its taps, against 42 um^2 of channels"
+      at_least: true
+      estimate: "estimated_tap_contacts"
+    }
+    findings {
+      hazard: "contact_coverage"
+      item: "b: diff"
+      x_um: -50.1325
+      y_um: 0.5025
+      value: 0.125
+      limit: 5.7
+      ratio: 0.021929824561403508
+      unit: "um"
+      source: "SkyWater\'s periphery rules, licon.12 and li.2"
+      guideline: true
+    }
+    findings {
+      hazard: "contact_coverage"
+      item: "b: li"
+      x_um: -49.13
+      y_um: 0.085
+      value: 1.0
+      limit: 10.0
+      ratio: 0.1
+      unit: "squares"
+      source: "SkyWater\'s periphery rules, licon.12 and li.2"
+      guideline: true
+      context: "over the li\'s width"
+    }
+    findings {
+      hazard: "redundant_cuts"
+      item: "b: mcon"
+      x_um: -50.14
+      y_um: 0.65
+      source: "SkyWater\'s periphery rules, x.18"
+      guideline: true
+      context: "2 connections by one mcon, between li and m1"
+    }
+    findings {
+      hazard: "device_sizes"
+      item: "M1"
+      source: "SkyWater\'s models: the bins of the cells\' models"
+      context: "its fingers, 0.42 um wide and 100 um long, are in no bin of sky130_fd_pr__nfet_01v8\'s models, whose 180 bins hold fingers from 0.36 um to 99.999 um wide and from 0.15 um to 99.999 um long"
+    }
+    findings {
+      hazard: "mos_capacitor_area"
+      item: "MOS capacitors"
+      value: 42.0
+      limit: 10000.0
+      ratio: 0.0042
+      unit: "um^2"
+      source: "GF180MCU design manual, 5.3 item 5"
+      guideline: true
+      context: "1 MOSFET wired as a capacitor, M1, 42 um^2"
+      estimate: "estimated_mos_capacitor_area"
+    }
+    checked: "tap_distance"
+    checked: "well_bias"
+    checked: "tap_contacts"
+    checked: "contact_coverage"
+    checked: "redundant_cuts"
+    checked: "matched_cuts"
+    checked: "routing_over_resistors"
+    checked: "device_sizes"
+    checked: "mos_capacitor_area"
+    checked: "speed_critical_fanout"
+    estimated {
+      hazard: "well_bias"
+      estimate: "estimated_well_bias"
+      phrase: "well bias"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s rule"
+      source: "GF180MCU\'s LU.9 and LU.10"
+      missing: "SkyWater\'s latch-up rules are under NDA (known_issues, \"Latchup and soft design rules\")"
+      held: 1
+    }
+    estimated {
+      hazard: "tap_contacts"
+      estimate: "estimated_tap_contacts"
+      phrase: "tap contacts"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s rule"
+      source: "GF180MCU\'s LU.7"
+      missing: "SkyWater publishes no guideline on a tap\'s contacts: its latch-up rules beyond the tap distance are under NDA (known_issues, \"Latchup and soft design rules\")"
+      held: 1
+    }
+    estimated {
+      hazard: "mos_capacitor_area"
+      estimate: "estimated_mos_capacitor_area"
+      phrase: "MOS capacitors\' gate area"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "a rule of thumb"
+      source: "a gate oxide\'s defect density, 0.1 a cm^2, at a yield loss of Ledare\'s"
+      missing: "SkyWater gives no guideline on a MOS capacitor\'s gate area, nor a defect density of its gate oxide"
+      held: 1
+    }
+    estimated {
+      hazard: "speed_critical_fanout"
+      estimate: "estimated_speed_critical_fanout"
+      phrase: "speed-critical fanout"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s rule"
+      source: "GF180MCU\'s 14.1.4.1 c"
+      missing: "SkyWater gives no guideline on a net\'s fanout, nor on hot carriers"
+    }
+  }
+}
+reports {
+  name: "matched_cuts_gf180mcuD"
+  report {
+    cell: "matched_cuts_b8c0c1f7cd2f"
+    pdk: "gf180mcuD"
+    findings {
+      hazard: "tap_distance"
+      item: "M1"
+      x_um: -0.98
+      y_um: 1.11
+      value: 0.8364358911476719
+      limit: 20.0
+      ratio: 0.04182179455738359
+      unit: "um"
+      source: "GF180MCU design manual, 7.5 (DF.13 and DF.14) and 14.3.1 (LU.3 and LU.4)"
+      context: "no n-well near n-diffusion within 50 um"
+      well_space_um: inf
+    }
+    findings {
+      hazard: "well_bias"
+      item: "M1"
+      source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
+      guideline: true
+      context: "its body, the substrate, on b, no port; LU.10 asks for a GROUND port\'s net"
+    }
+    findings {
+      hazard: "well_bias"
+      item: "M2"
+      source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
+      guideline: true
+      context: "its body, the substrate, on b, no port; LU.10 asks for a GROUND port\'s net"
+    }
+    findings {
+      hazard: "tap_contacts"
+      item: "substrate"
+      value: 96.03174603174604
+      limit: 3.0
+      ratio: 0.0312396694214876
+      unit: "%"
+      source: "GF180MCU design manual, 14.3.1 (LU.7)"
+      guideline: true
+      context: "4 contacts of 0.1936 um^2 on its taps, against 0.2016 um^2 of channels"
+      at_least: true
+    }
+    findings {
+      hazard: "contact_coverage"
+      item: "b: diff"
+      x_um: 0.0
+      y_um: 0.785
+      value: 0.07
+      limit: 0.305
+      ratio: 0.2295081967213115
+      unit: "um"
+      source: "GF180MCU design manual, 5.2 (DMF.4 and DFM.10)"
+      guideline: true
+      estimate: "estimated_contact_coverage"
+    }
+    findings {
+      hazard: "contact_coverage"
+      item: "d1: diff"
+      x_um: -0.76
+      y_um: 0.785
+      value: 0.07
+      limit: 0.305
+      ratio: 0.2295081967213115
+      unit: "um"
+      source: "GF180MCU design manual, 5.2 (DMF.4 and DFM.10)"
+      guideline: true
+      estimate: "estimated_contact_coverage"
+    }
+    findings {
+      hazard: "contact_coverage"
+      item: "d2: diff"
+      x_um: 0.76
+      y_um: 0.785
+      value: 0.07
+      limit: 0.305
+      ratio: 0.2295081967213115
+      unit: "um"
+      source: "GF180MCU design manual, 5.2 (DMF.4 and DFM.10)"
+      guideline: true
+      estimate: "estimated_contact_coverage"
+    }
+    findings {
+      hazard: "redundant_cuts"
+      item: "b: contact"
+      x_um: 0.0
+      y_um: 0.93
+      source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
+      guideline: true
+      context: "a connection by one contact, between diff or tap or poly and m1"
+    }
+    findings {
+      hazard: "redundant_cuts"
+      item: "d1: contact"
+      x_um: -0.8
+      y_um: 0.93
+      source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
+      guideline: true
+      context: "a connection by one contact, between diff or tap or poly and m1"
+    }
+    findings {
+      hazard: "redundant_cuts"
+      item: "d2: contact"
+      x_um: 0.8
+      y_um: 0.93
+      source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
+      guideline: true
+      context: "a connection by one contact, between diff or tap or poly and m1"
+    }
+    findings {
+      hazard: "matched_cuts"
+      item: "M1: contact"
+      x_um: -0.4
+      y_um: 1.485
+      value: 0.005
+      limit: 0.12
+      ratio: 24.0
+      unit: "um"
+      source: "GF180MCU design manual, 7.12 (CO.6iii) and 7.14 (Vn.3iii and Vn.4iii, of Via1, the first via above a matched device\'s Metal1)"
+      guideline: true
+      context: "m1 reaches 0.005 um past a contact on its narrowest side"
+      at_least: true
+      may_equal: true
+    }
+    findings {
+      hazard: "matched_cuts"
+      item: "M2: contact"
+      x_um: 0.4
+      y_um: 1.485
+      value: 0.005
+      limit: 0.12
+      ratio: 24.0
+      unit: "um"
+      source: "GF180MCU design manual, 7.12 (CO.6iii) and 7.14 (Vn.3iii and Vn.4iii, of Via1, the first via above a matched device\'s Metal1)"
+      guideline: true
+      context: "m1 reaches 0.005 um past a contact on its narrowest side"
+      at_least: true
+      may_equal: true
+    }
+    unchecked {
+      hazard: "routing_over_resistors"
+      reason: "GF180MCU asks it of matched resistors alone, in 10.6.2\'s MP.10 and 5.4 item 3, which the matching test holds by intent"
+    }
+    checked: "tap_distance"
+    checked: "well_bias"
+    checked: "tap_contacts"
+    checked: "contact_coverage"
+    checked: "redundant_cuts"
+    checked: "matched_cuts"
+    checked: "device_sizes"
+    checked: "mos_capacitor_area"
+    checked: "speed_critical_fanout"
+    estimated {
+      hazard: "contact_coverage"
+      estimate: "estimated_contact_coverage"
+      phrase: "contact coverage"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "the same PDK\'s figure"
+      source: "GF180MCU\'s CO.4, CO.1 and CO.2a, a centred column of contacts at CO.2a\'s space"
+      missing: "GF180MCU\'s DMF.4 ranks a column of contacts across a source or drain best and a contact at its corner worst, and its DFM.10 warns that a corner contact raises a drain\'s resistance, guidelines without a figure that its deck doesn\'t code; its contact rules, CO.1 to CO.11, bound no diffusion that a contact doesn\'t cover"
+      held: 3
+    }
+    estimated {
+      hazard: "mos_capacitor_area"
+      estimate: "estimated_mos_capacitor_area"
+      phrase: "MOS capacitors\' gate area"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "a rule of thumb"
+      source: "a gate oxide\'s defect density, 0.1 a cm^2, at a yield loss of Ledare\'s"
+      missing: "GF180MCU\'s 5.3 item 5 asks to avoid large gate oxide areas as decoupling capacitors, with no figure of large, and its documents give no defect density of its gate oxide"
+    }
+    matched_cut_guidelines {
+      device: "M1"
+      output: "CO.6iii"
+      cut {
+        x0: -910
+        y0: 820
+        x1: -690
+        y1: 1040
+      }
+      enclosure_nm: 20
+      required_nm: 120
+    }
+    matched_cut_guidelines {
+      device: "M1"
+      output: "CO.6iii"
+      cut {
+        x0: -110
+        y0: 820
+        x1: 110
+        y1: 1040
+      }
+      enclosure_nm: 20
+      required_nm: 120
+    }
+    matched_cut_guidelines {
+      device: "M1"
+      output: "CO.6iii"
+      cut {
+        x0: -510
+        y0: 1375
+        x1: -290
+        y1: 1595
+      }
+      enclosure_nm: 5
+      required_nm: 120
+    }
+    matched_cut_guidelines {
+      device: "M1"
+      output: "CO.6iii"
+      cut {
+        x0: -510
+        y0: 1845
+        x1: -290
+        y1: 2065
+      }
+      enclosure_nm: 5
+      required_nm: 120
+    }
+    matched_cut_guidelines {
+      device: "M2"
+      output: "CO.6iii"
+      cut {
+        x0: 690
+        y0: 820
+        x1: 910
+        y1: 1040
+      }
+      enclosure_nm: 20
+      required_nm: 120
+    }
+    matched_cut_guidelines {
+      device: "M2"
+      output: "CO.6iii"
+      cut {
+        x0: 290
+        y0: 1375
+        x1: 510
+        y1: 1595
+      }
+      enclosure_nm: 5
+      required_nm: 120
+    }
+    matched_cut_guidelines {
+      device: "M2"
+      output: "CO.6iii"
+      cut {
+        x0: 290
+        y0: 1845
+        x1: 510
+        y1: 2065
+      }
+      enclosure_nm: 5
+      required_nm: 120
+    }
+  }
+}
+reports {
+  name: "matched_cuts_sky130A"
+  report {
+    cell: "matched_cuts_ed2283e02f2a"
+    pdk: "sky130A"
+    findings {
+      hazard: "tap_distance"
+      item: "M1"
+      x_um: -0.61
+      y_um: 0.86
+      value: 0.714370352128362
+      limit: 6.0
+      ratio: 0.119061725354727
+      unit: "um"
+      source: "SkyWater\'s layer table, areaid.ld (81:14): 6 um outside it"
+    }
+    findings {
+      hazard: "well_bias"
+      item: "M1"
+      source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
+      guideline: true
+      context: "its body, the substrate, on b, no port; LU.10 asks for a GROUND port\'s net"
+      estimate: "estimated_well_bias"
+    }
+    findings {
+      hazard: "well_bias"
+      item: "M2"
+      source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
+      guideline: true
+      context: "its body, the substrate, on b, no port; LU.10 asks for a GROUND port\'s net"
+      estimate: "estimated_well_bias"
+    }
+    findings {
+      hazard: "tap_contacts"
+      item: "substrate"
+      value: 68.80952380952381
+      limit: 3.0
+      ratio: 0.04359861591695502
+      unit: "%"
+      source: "GF180MCU design manual, 14.3.1 (LU.7)"
+      guideline: true
+      context: "3 contacts of 0.0867 um^2 on its taps, against 0.126 um^2 of channels"
+      at_least: true
+      estimate: "estimated_tap_contacts"
+    }
+    findings {
+      hazard: "contact_coverage"
+      item: "b: diff"
+      x_um: 0.0
+      y_um: 0.5025
+      value: 0.125
+      limit: 5.7
+      ratio: 0.021929824561403508
+      unit: "um"
+      source: "SkyWater\'s periphery rules, licon.12 and li.2"
+      guideline: true
+    }
+    findings {
+      hazard: "contact_coverage"
+      item: "b: li"
+      x_um: -0.17
+      y_um: 0.085
+      value: 1.0
+      limit: 10.0
+      ratio: 0.1
+      unit: "squares"
+      source: "SkyWater\'s periphery rules, licon.12 and li.2"
+      guideline: true
+      context: "over the li\'s width"
+    }
+    findings {
+      hazard: "redundant_cuts"
+      item: "b: mcon"
+      x_um: 0.0
+      y_um: 0.65
+      source: "SkyWater\'s periphery rules, x.18"
+      guideline: true
+      context: "a connection by one mcon, between li and m1"
+    }
+    findings {
+      hazard: "redundant_cuts"
+      item: "d1: mcon"
+      x_um: -0.485
+      y_um: 0.65
+      source: "SkyWater\'s periphery rules, x.18"
+      guideline: true
+      context: "a connection by one mcon, between li and m1"
+    }
+    findings {
+      hazard: "redundant_cuts"
+      item: "d2: mcon"
+      x_um: 0.485
+      y_um: 0.65
+      source: "SkyWater\'s periphery rules, x.18"
+      guideline: true
+      context: "a connection by one mcon, between li and m1"
+    }
+    findings {
+      hazard: "matched_cuts"
+      item: "M1: mcon"
+      x_um: -0.485
+      y_um: 0.65
+      limit: 0.12
+      ratio: inf
+      unit: "um"
+      source: "SkyWater\'s criteria page, Table 4, \"Physical Criteria\" (assumptions/04-physical.csv, line 45): TCONOVLP, of the mcons between a matched device\'s li and its m1"
+      guideline: true
+      context: "li reaches 0 um past a mcon on its narrowest side"
+      at_least: true
+      may_equal: true
+    }
+    findings {
+      hazard: "matched_cuts"
+      item: "M2: mcon"
+      x_um: 0.485
+      y_um: 0.65
+      limit: 0.12
+      ratio: inf
+      unit: "um"
+      source: "SkyWater\'s criteria page, Table 4, \"Physical Criteria\" (assumptions/04-physical.csv, line 45): TCONOVLP, of the mcons between a matched device\'s li and its m1"
+      guideline: true
+      context: "li reaches 0 um past a mcon on its narrowest side"
+      at_least: true
+      may_equal: true
+    }
+    checked: "tap_distance"
+    checked: "well_bias"
+    checked: "tap_contacts"
+    checked: "contact_coverage"
+    checked: "redundant_cuts"
+    checked: "matched_cuts"
+    checked: "routing_over_resistors"
+    checked: "device_sizes"
+    checked: "mos_capacitor_area"
+    checked: "speed_critical_fanout"
+    estimated {
+      hazard: "well_bias"
+      estimate: "estimated_well_bias"
+      phrase: "well bias"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s rule"
+      source: "GF180MCU\'s LU.9 and LU.10"
+      missing: "SkyWater\'s latch-up rules are under NDA (known_issues, \"Latchup and soft design rules\")"
+      held: 2
+    }
+    estimated {
+      hazard: "tap_contacts"
+      estimate: "estimated_tap_contacts"
+      phrase: "tap contacts"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s rule"
+      source: "GF180MCU\'s LU.7"
+      missing: "SkyWater publishes no guideline on a tap\'s contacts: its latch-up rules beyond the tap distance are under NDA (known_issues, \"Latchup and soft design rules\")"
+      held: 1
+    }
+    estimated {
+      hazard: "mos_capacitor_area"
+      estimate: "estimated_mos_capacitor_area"
+      phrase: "MOS capacitors\' gate area"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "a rule of thumb"
+      source: "a gate oxide\'s defect density, 0.1 a cm^2, at a yield loss of Ledare\'s"
+      missing: "SkyWater gives no guideline on a MOS capacitor\'s gate area, nor a defect density of its gate oxide"
+    }
+    estimated {
+      hazard: "speed_critical_fanout"
+      estimate: "estimated_speed_critical_fanout"
+      phrase: "speed-critical fanout"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s rule"
+      source: "GF180MCU\'s 14.1.4.1 c"
+      missing: "SkyWater gives no guideline on a net\'s fanout, nor on hot carriers"
+    }
+  }
+}
+reports {
+  name: "mos_capacitor_area_gf180mcuD"
+  report {
+    cell: "mos_capacitors_7f8fb5497125"
+    pdk: "gf180mcuD"
+    findings {
+      hazard: "tap_distance"
+      item: "M1"
+      x_um: -606.42
+      y_um: 10.75
+      value: 10.467863360380857
+      limit: 20.0
+      ratio: 0.5233931680190429
+      unit: "um"
+      source: "GF180MCU design manual, 7.5 (DF.13 and DF.14) and 14.3.1 (LU.3 and LU.4)"
+      context: "no n-well near n-diffusion within 50 um"
+      well_space_um: inf
+    }
+    findings {
+      hazard: "well_bias"
+      item: "M1"
+      source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
+      guideline: true
+      context: "its body, the substrate, on b, no port; LU.10 asks for a GROUND port\'s net"
+    }
+    findings {
+      hazard: "tap_contacts"
+      item: "substrate"
+      value: 1.0406
+      limit: 3.0
+      ratio: 2.882952142994426
+      unit: "%"
+      source: "GF180MCU design manual, 14.3.1 (LU.7)"
+      guideline: true
+      context: "2580 contacts of 124.9 um^2 on its taps, against 1.2e+04 um^2 of channels"
+      at_least: true
+    }
+    findings {
+      hazard: "contact_coverage"
+      item: "b: diff"
+      x_um: -606.2
+      y_um: 1.285
+      value: 0.25
+      limit: 0.305
+      ratio: 0.819672131147541
+      unit: "um"
+      source: "GF180MCU design manual, 5.2 (DMF.4 and DFM.10)"
+      guideline: true
+      estimate: "estimated_contact_coverage"
+    }
+    findings {
+      hazard: "mos_capacitor_area"
+      item: "MOS capacitors"
+      value: 12000.0
+      limit: 10000.0
+      ratio: 1.2
+      unit: "um^2"
+      source: "GF180MCU design manual, 5.3 item 5"
+      guideline: true
+      context: "1 MOSFET wired as a capacitor, M1, 12000 um^2"
+      estimate: "estimated_mos_capacitor_area"
+    }
+    unchecked {
+      hazard: "routing_over_resistors"
+      reason: "GF180MCU asks it of matched resistors alone, in 10.6.2\'s MP.10 and 5.4 item 3, which the matching test holds by intent"
+    }
+    checked: "tap_distance"
+    checked: "well_bias"
+    checked: "tap_contacts"
+    checked: "contact_coverage"
+    checked: "redundant_cuts"
+    checked: "matched_cuts"
+    checked: "device_sizes"
+    checked: "mos_capacitor_area"
+    checked: "speed_critical_fanout"
+    estimated {
+      hazard: "contact_coverage"
+      estimate: "estimated_contact_coverage"
+      phrase: "contact coverage"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "the same PDK\'s figure"
+      source: "GF180MCU\'s CO.4, CO.1 and CO.2a, a centred column of contacts at CO.2a\'s space"
+      missing: "GF180MCU\'s DMF.4 ranks a column of contacts across a source or drain best and a contact at its corner worst, and its DFM.10 warns that a corner contact raises a drain\'s resistance, guidelines without a figure that its deck doesn\'t code; its contact rules, CO.1 to CO.11, bound no diffusion that a contact doesn\'t cover"
+      held: 1
+    }
+    estimated {
+      hazard: "mos_capacitor_area"
+      estimate: "estimated_mos_capacitor_area"
+      phrase: "MOS capacitors\' gate area"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "a rule of thumb"
+      source: "a gate oxide\'s defect density, 0.1 a cm^2, at a yield loss of Ledare\'s"
+      missing: "GF180MCU\'s 5.3 item 5 asks to avoid large gate oxide areas as decoupling capacitors, with no figure of large, and its documents give no defect density of its gate oxide"
+      held: 1
+    }
+  }
+}
+reports {
+  name: "mos_capacitor_area_sky130A"
+  report {
+    cell: "mos_capacitors_ce3370e150fc"
+    pdk: "sky130A"
+    findings {
+      hazard: "tap_distance"
+      item: "M1"
+      x_um: -603.485
+      y_um: 10.44
+      value: 10.276878190027622
+      limit: 6.0
+      ratio: 1.7128130316712704
+      unit: "um"
+      source: "SkyWater\'s layer table, areaid.ld (81:14): 6 um outside it"
+    }
+    findings {
+      hazard: "well_bias"
+      item: "M1"
+      source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
+      guideline: true
+      context: "its body, the substrate, on b, no port; LU.10 asks for a GROUND port\'s net"
+      estimate: "estimated_well_bias"
+    }
+    findings {
+      hazard: "tap_contacts"
+      item: "substrate"
+      value: 0.8547175
+      limit: 3.0
+      ratio: 3.509931644081231
+      unit: "%"
+      source: "GF180MCU design manual, 14.3.1 (LU.7)"
+      guideline: true
+      context: "3549 contacts of 102.6 um^2 on its taps, against 1.2e+04 um^2 of channels"
+      at_least: true
+      estimate: "estimated_tap_contacts"
+    }
+    findings {
+      hazard: "contact_coverage"
+      item: "b: diff"
+      x_um: -603.3525
+      y_um: 0.85
+      value: 0.17
+      limit: 5.7
+      ratio: 0.029824561403508774
+      unit: "um"
+      source: "SkyWater\'s periphery rules, licon.12 and li.2"
+      guideline: true
+    }
+    findings {
+      hazard: "contact_coverage"
+      item: "b: li"
+      x_um: -603.375
+      y_um: 0.085
+      value: 1.2941176470588236
+      limit: 10.0
+      ratio: 0.12941176470588237
+      unit: "squares"
+      source: "SkyWater\'s periphery rules, licon.12 and li.2"
+      guideline: true
+      context: "over the li\'s width"
+    }
+    findings {
+      hazard: "mos_capacitor_area"
+      item: "MOS capacitors"
+      value: 12000.0
+      limit: 10000.0
+      ratio: 1.2
+      unit: "um^2"
+      source: "GF180MCU design manual, 5.3 item 5"
+      guideline: true
+      context: "1 MOSFET wired as a capacitor, M1, 12000 um^2"
+      estimate: "estimated_mos_capacitor_area"
+    }
+    checked: "tap_distance"
+    checked: "well_bias"
+    checked: "tap_contacts"
+    checked: "contact_coverage"
+    checked: "redundant_cuts"
+    checked: "matched_cuts"
+    checked: "routing_over_resistors"
+    checked: "device_sizes"
+    checked: "mos_capacitor_area"
+    checked: "speed_critical_fanout"
+    estimated {
+      hazard: "well_bias"
+      estimate: "estimated_well_bias"
+      phrase: "well bias"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s rule"
+      source: "GF180MCU\'s LU.9 and LU.10"
+      missing: "SkyWater\'s latch-up rules are under NDA (known_issues, \"Latchup and soft design rules\")"
+      held: 1
+    }
+    estimated {
+      hazard: "tap_contacts"
+      estimate: "estimated_tap_contacts"
+      phrase: "tap contacts"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s rule"
+      source: "GF180MCU\'s LU.7"
+      missing: "SkyWater publishes no guideline on a tap\'s contacts: its latch-up rules beyond the tap distance are under NDA (known_issues, \"Latchup and soft design rules\")"
+      held: 1
+    }
+    estimated {
+      hazard: "mos_capacitor_area"
+      estimate: "estimated_mos_capacitor_area"
+      phrase: "MOS capacitors\' gate area"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "a rule of thumb"
+      source: "a gate oxide\'s defect density, 0.1 a cm^2, at a yield loss of Ledare\'s"
+      missing: "SkyWater gives no guideline on a MOS capacitor\'s gate area, nor a defect density of its gate oxide"
+      held: 1
+    }
+    estimated {
+      hazard: "speed_critical_fanout"
+      estimate: "estimated_speed_critical_fanout"
+      phrase: "speed-critical fanout"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s rule"
+      source: "GF180MCU\'s 14.1.4.1 c"
+      missing: "SkyWater gives no guideline on a net\'s fanout, nor on hot carriers"
+    }
+  }
+}
+reports {
+  name: "redundant_cuts_gf180mcuD"
+  report {
+    cell: "redundant_cuts_2d015e682bad"
+    pdk: "gf180mcuD"
+    findings {
+      hazard: "tap_distance"
+      item: "M1"
+      x_um: -0.58
+      y_um: 1.11
+      value: 0.8530093786119822
+      limit: 20.0
+      ratio: 0.042650468930599116
+      unit: "um"
+      source: "GF180MCU design manual, 7.5 (DF.13 and DF.14) and 14.3.1 (LU.3 and LU.4)"
+      context: "no n-well near n-diffusion within 50 um"
+      well_space_um: inf
+    }
+    findings {
+      hazard: "well_bias"
+      item: "M1"
+      source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
+      guideline: true
+      context: "its body, the substrate, on b, no port; LU.10 asks for a GROUND port\'s net"
+    }
+    findings {
+      hazard: "tap_contacts"
+      item: "substrate"
+      value: 96.03174603174604
+      limit: 3.0
+      ratio: 0.0312396694214876
+      unit: "%"
+      source: "GF180MCU design manual, 14.3.1 (LU.7)"
+      guideline: true
+      context: "2 contacts of 0.0968 um^2 on its taps, against 0.1008 um^2 of channels"
+      at_least: true
+    }
+    findings {
+      hazard: "contact_coverage"
+      item: "b: diff"
+      x_um: -0.36
+      y_um: 0.785
+      value: 0.07
+      limit: 0.305
+      ratio: 0.2295081967213115
+      unit: "um"
+      source: "GF180MCU design manual, 5.2 (DMF.4 and DFM.10)"
+      guideline: true
+      estimate: "estimated_contact_coverage"
+    }
+    findings {
+      hazard: "redundant_cuts"
+      item: "b: contact"
+      x_um: -0.4
+      y_um: 0.93
+      source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
+      guideline: true
+      context: "2 connections by one contact, between diff or tap or poly and m1"
+    }
+    findings {
+      hazard: "redundant_cuts"
+      item: "b: via1"
+      x_um: 2.33
+      y_um: 0.18
+      source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
+      guideline: true
+      context: "a connection by one via1, between m1 and m2"
+    }
+    findings {
+      hazard: "mos_capacitor_area"
+      item: "MOS capacitors"
+      value: 0.1008
+      limit: 10000.0
+      ratio: 1.008e-05
+      unit: "um^2"
+      source: "GF180MCU design manual, 5.3 item 5"
+      guideline: true
+      context: "1 MOSFET wired as a capacitor, M1, 0.1008 um^2"
+      estimate: "estimated_mos_capacitor_area"
+    }
+    unchecked {
+      hazard: "routing_over_resistors"
+      reason: "GF180MCU asks it of matched resistors alone, in 10.6.2\'s MP.10 and 5.4 item 3, which the matching test holds by intent"
+    }
+    checked: "tap_distance"
+    checked: "well_bias"
+    checked: "tap_contacts"
+    checked: "contact_coverage"
+    checked: "redundant_cuts"
+    checked: "matched_cuts"
+    checked: "device_sizes"
+    checked: "mos_capacitor_area"
+    checked: "speed_critical_fanout"
+    estimated {
+      hazard: "contact_coverage"
+      estimate: "estimated_contact_coverage"
+      phrase: "contact coverage"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "the same PDK\'s figure"
+      source: "GF180MCU\'s CO.4, CO.1 and CO.2a, a centred column of contacts at CO.2a\'s space"
+      missing: "GF180MCU\'s DMF.4 ranks a column of contacts across a source or drain best and a contact at its corner worst, and its DFM.10 warns that a corner contact raises a drain\'s resistance, guidelines without a figure that its deck doesn\'t code; its contact rules, CO.1 to CO.11, bound no diffusion that a contact doesn\'t cover"
+      held: 1
+    }
+    estimated {
+      hazard: "mos_capacitor_area"
+      estimate: "estimated_mos_capacitor_area"
+      phrase: "MOS capacitors\' gate area"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "a rule of thumb"
+      source: "a gate oxide\'s defect density, 0.1 a cm^2, at a yield loss of Ledare\'s"
+      missing: "GF180MCU\'s 5.3 item 5 asks to avoid large gate oxide areas as decoupling capacitors, with no figure of large, and its documents give no defect density of its gate oxide"
+      held: 1
+    }
+  }
+}
+reports {
+  name: "redundant_cuts_sky130A"
+  report {
+    cell: "redundant_cuts_7fcbb4aa32e3"
+    pdk: "sky130A"
+    findings {
+      hazard: "tap_distance"
+      item: "M1"
+      x_um: -0.34
+      y_um: 0.86
+      value: 0.7356119901143537
+      limit: 6.0
+      ratio: 0.12260199835239229
+      unit: "um"
+      source: "SkyWater\'s layer table, areaid.ld (81:14): 6 um outside it"
+    }
+    findings {
+      hazard: "well_bias"
+      item: "M1"
+      source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
+      guideline: true
+      context: "its body, the substrate, on b, no port; LU.10 asks for a GROUND port\'s net"
+      estimate: "estimated_well_bias"
+    }
+    findings {
+      hazard: "tap_contacts"
+      item: "substrate"
+      value: 45.87301587301587
+      limit: 3.0
+      ratio: 0.06539792387543253
+      unit: "%"
+      source: "GF180MCU design manual, 14.3.1 (LU.7)"
+      guideline: true
+      context: "1 contact of 0.0289 um^2 on its taps, against 0.063 um^2 of channels"
+      at_least: true
+      estimate: "estimated_tap_contacts"
+    }
+    findings {
+      hazard: "contact_coverage"
+      item: "b: diff"
+      x_um: -0.2075
+      y_um: 0.5025
+      value: 0.125
+      limit: 5.7
+      ratio: 0.021929824561403508
+      unit: "um"
+      source: "SkyWater\'s periphery rules, licon.12 and li.2"
+      guideline: true
+    }
+    findings {
+      hazard: "contact_coverage"
+      item: "g: li"
+      x_um: 0.0
+      y_um: 1.35
+      value: 0.5151515151515151
+      limit: 10.0
+      ratio: 0.051515151515151514
+      unit: "squares"
+      source: "SkyWater\'s periphery rules, licon.12 and li.2"
+      guideline: true
+      context: "over the li\'s width"
+    }
+    findings {
+      hazard: "redundant_cuts"
+      item: "b: mcon"
+      x_um: -0.215
+      y_um: 0.65
+      source: "SkyWater\'s periphery rules, x.18"
+      guideline: true
+      context: "2 connections by one mcon, between li and m1"
+    }
+    findings {
+      hazard: "redundant_cuts"
+      item: "b: via1"
+      x_um: 1.46
+      y_um: 0.085
+      source: "SkyWater\'s periphery rules, x.18"
+      guideline: true
+      context: "a connection by one via1, between m1 and m2"
+    }
+    findings {
+      hazard: "mos_capacitor_area"
+      item: "MOS capacitors"
+      value: 0.063
+      limit: 10000.0
+      ratio: 6.3e-06
+      unit: "um^2"
+      source: "GF180MCU design manual, 5.3 item 5"
+      guideline: true
+      context: "1 MOSFET wired as a capacitor, M1, 0.063 um^2"
+      estimate: "estimated_mos_capacitor_area"
+    }
+    checked: "tap_distance"
+    checked: "well_bias"
+    checked: "tap_contacts"
+    checked: "contact_coverage"
+    checked: "redundant_cuts"
+    checked: "matched_cuts"
+    checked: "routing_over_resistors"
+    checked: "device_sizes"
+    checked: "mos_capacitor_area"
+    checked: "speed_critical_fanout"
+    estimated {
+      hazard: "well_bias"
+      estimate: "estimated_well_bias"
+      phrase: "well bias"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s rule"
+      source: "GF180MCU\'s LU.9 and LU.10"
+      missing: "SkyWater\'s latch-up rules are under NDA (known_issues, \"Latchup and soft design rules\")"
+      held: 1
+    }
+    estimated {
+      hazard: "tap_contacts"
+      estimate: "estimated_tap_contacts"
+      phrase: "tap contacts"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s rule"
+      source: "GF180MCU\'s LU.7"
+      missing: "SkyWater publishes no guideline on a tap\'s contacts: its latch-up rules beyond the tap distance are under NDA (known_issues, \"Latchup and soft design rules\")"
+      held: 1
+    }
+    estimated {
+      hazard: "mos_capacitor_area"
+      estimate: "estimated_mos_capacitor_area"
+      phrase: "MOS capacitors\' gate area"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "a rule of thumb"
+      source: "a gate oxide\'s defect density, 0.1 a cm^2, at a yield loss of Ledare\'s"
+      missing: "SkyWater gives no guideline on a MOS capacitor\'s gate area, nor a defect density of its gate oxide"
+      held: 1
+    }
+    estimated {
+      hazard: "speed_critical_fanout"
+      estimate: "estimated_speed_critical_fanout"
+      phrase: "speed-critical fanout"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s rule"
+      source: "GF180MCU\'s 14.1.4.1 c"
+      missing: "SkyWater gives no guideline on a net\'s fanout, nor on hot carriers"
+    }
+  }
+}
+reports {
+  name: "routing_over_resistors_gf180mcuD"
+  report {
+    cell: "routing_over_resistors_b81c0d85cbbc"
+    pdk: "gf180mcuD"
+    unchecked {
+      hazard: "routing_over_resistors"
+      reason: "GF180MCU asks it of matched resistors alone, in 10.6.2\'s MP.10 and 5.4 item 3, which the matching test holds by intent"
+    }
+    checked: "tap_distance"
+    checked: "well_bias"
+    checked: "tap_contacts"
+    checked: "contact_coverage"
+    checked: "redundant_cuts"
+    checked: "matched_cuts"
+    checked: "device_sizes"
+    checked: "mos_capacitor_area"
+    checked: "speed_critical_fanout"
+    estimated {
+      hazard: "contact_coverage"
+      estimate: "estimated_contact_coverage"
+      phrase: "contact coverage"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "the same PDK\'s figure"
+      source: "GF180MCU\'s CO.4, CO.1 and CO.2a, a centred column of contacts at CO.2a\'s space"
+      missing: "GF180MCU\'s DMF.4 ranks a column of contacts across a source or drain best and a contact at its corner worst, and its DFM.10 warns that a corner contact raises a drain\'s resistance, guidelines without a figure that its deck doesn\'t code; its contact rules, CO.1 to CO.11, bound no diffusion that a contact doesn\'t cover"
+    }
+    estimated {
+      hazard: "mos_capacitor_area"
+      estimate: "estimated_mos_capacitor_area"
+      phrase: "MOS capacitors\' gate area"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "a rule of thumb"
+      source: "a gate oxide\'s defect density, 0.1 a cm^2, at a yield loss of Ledare\'s"
+      missing: "GF180MCU\'s 5.3 item 5 asks to avoid large gate oxide areas as decoupling capacitors, with no figure of large, and its documents give no defect density of its gate oxide"
+    }
+  }
+}
+reports {
+  name: "routing_over_resistors_sky130A"
+  report {
+    cell: "routing_over_resistors_dbbe3c92e189"
+    pdk: "sky130A"
+    findings {
+      hazard: "contact_coverage"
+      item: "a: li"
+      x_um: 0.175
+      y_um: 9.96
+      value: 0.42105263157894735
+      limit: 10.0
+      ratio: 0.042105263157894736
+      unit: "squares"
+      source: "SkyWater\'s periphery rules, licon.12 and li.2"
+      guideline: true
+      context: "over the li\'s width"
+    }
+    findings {
+      hazard: "routing_over_resistors"
+      item: "R"
+      x_um: 0.175
+      y_um: 5.0
+      source: "SkyWater\'s rules on parasitic extraction, rcx.rst"
+      guideline: true
+      context: "3 % of a strip\'s body under m3 of x"
+    }
+    checked: "tap_distance"
+    checked: "well_bias"
+    checked: "tap_contacts"
+    checked: "contact_coverage"
+    checked: "redundant_cuts"
+    checked: "matched_cuts"
+    checked: "routing_over_resistors"
+    checked: "device_sizes"
+    checked: "mos_capacitor_area"
+    checked: "speed_critical_fanout"
+    estimated {
+      hazard: "well_bias"
+      estimate: "estimated_well_bias"
+      phrase: "well bias"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s rule"
+      source: "GF180MCU\'s LU.9 and LU.10"
+      missing: "SkyWater\'s latch-up rules are under NDA (known_issues, \"Latchup and soft design rules\")"
+      held: 2
+    }
+    estimated {
+      hazard: "tap_contacts"
+      estimate: "estimated_tap_contacts"
+      phrase: "tap contacts"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s rule"
+      source: "GF180MCU\'s LU.7"
+      missing: "SkyWater publishes no guideline on a tap\'s contacts: its latch-up rules beyond the tap distance are under NDA (known_issues, \"Latchup and soft design rules\")"
+    }
+    estimated {
+      hazard: "mos_capacitor_area"
+      estimate: "estimated_mos_capacitor_area"
+      phrase: "MOS capacitors\' gate area"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "a rule of thumb"
+      source: "a gate oxide\'s defect density, 0.1 a cm^2, at a yield loss of Ledare\'s"
+      missing: "SkyWater gives no guideline on a MOS capacitor\'s gate area, nor a defect density of its gate oxide"
+    }
+    estimated {
+      hazard: "speed_critical_fanout"
+      estimate: "estimated_speed_critical_fanout"
+      phrase: "speed-critical fanout"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s rule"
+      source: "GF180MCU\'s 14.1.4.1 c"
+      missing: "SkyWater gives no guideline on a net\'s fanout, nor on hot carriers"
+    }
+  }
+}
+reports {
+  name: "speed_critical_fanout_gf180mcuD"
+  report {
+    cell: "speed_critical_fanout_1b24a8e4aefc"
+    pdk: "gf180mcuD"
+    findings {
+      hazard: "tap_distance"
+      item: "M1"
+      x_um: -4.58
+      y_um: 1.11
+      value: 0.8544003745317531
+      limit: 20.0
+      ratio: 0.04272001872658766
+      unit: "um"
+      source: "GF180MCU design manual, 7.5 (DF.13 and DF.14) and 14.3.1 (LU.3 and LU.4)"
+      context: "no n-well near n-diffusion within 50 um"
+      well_space_um: inf
+    }
+    findings {
+      hazard: "well_bias"
+      item: "M1"
+      source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
+      guideline: true
+      context: "its body, the substrate, on b, no port; LU.10 asks for a GROUND port\'s net"
+    }
+    findings {
+      hazard: "well_bias"
+      item: "M10"
+      source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
+      guideline: true
+      context: "its body, the substrate, on b, no port; LU.10 asks for a GROUND port\'s net"
+    }
+    findings {
+      hazard: "well_bias"
+      item: "M11"
+      source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
+      guideline: true
+      context: "its body, the substrate, on b, no port; LU.10 asks for a GROUND port\'s net"
+    }
+    findings {
+      hazard: "well_bias"
+      item: "M2"
+      source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
+      guideline: true
+      context: "its body, the substrate, on b, no port; LU.10 asks for a GROUND port\'s net"
+    }
+    findings {
+      hazard: "well_bias"
+      item: "M3"
+      source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
+      guideline: true
+      context: "its body, the substrate, on b, no port; LU.10 asks for a GROUND port\'s net"
+    }
+    findings {
+      hazard: "well_bias"
+      item: "M4"
+      source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
+      guideline: true
+      context: "its body, the substrate, on b, no port; LU.10 asks for a GROUND port\'s net"
+    }
+    findings {
+      hazard: "well_bias"
+      item: "M5"
+      source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
+      guideline: true
+      context: "its body, the substrate, on b, no port; LU.10 asks for a GROUND port\'s net"
+    }
+    findings {
+      hazard: "well_bias"
+      item: "M6"
+      source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
+      guideline: true
+      context: "its body, the substrate, on b, no port; LU.10 asks for a GROUND port\'s net"
+    }
+    findings {
+      hazard: "well_bias"
+      item: "M7"
+      source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
+      guideline: true
+      context: "its body, the substrate, on b, no port; LU.10 asks for a GROUND port\'s net"
+    }
+    findings {
+      hazard: "well_bias"
+      item: "M8"
+      source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
+      guideline: true
+      context: "its body, the substrate, on b, no port; LU.10 asks for a GROUND port\'s net"
+    }
+    findings {
+      hazard: "well_bias"
+      item: "M9"
+      source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
+      guideline: true
+      context: "its body, the substrate, on b, no port; LU.10 asks for a GROUND port\'s net"
+    }
+    findings {
+      hazard: "tap_contacts"
+      item: "substrate"
+      value: 82.93650793650794
+      limit: 3.0
+      ratio: 0.036172248803827745
+      unit: "%"
+      source: "GF180MCU design manual, 14.3.1 (LU.7)"
+      guideline: true
+      context: "19 contacts of 0.9196 um^2 on its taps, against 1.109 um^2 of channels"
+      at_least: true
+    }
+    findings {
+      hazard: "contact_coverage"
+      item: "b: diff"
+      x_um: -4.36
+      y_um: 0.785
+      value: 0.07
+      limit: 0.305
+      ratio: 0.2295081967213115
+      unit: "um"
+      source: "GF180MCU design manual, 5.2 (DMF.4 and DFM.10)"
+      guideline: true
+      estimate: "estimated_contact_coverage"
+    }
+    findings {
+      hazard: "contact_coverage"
+      item: "n10: diff"
+      x_um: 3.6
+      y_um: 0.785
+      value: 0.07
+      limit: 0.305
+      ratio: 0.2295081967213115
+      unit: "um"
+      source: "GF180MCU design manual, 5.2 (DMF.4 and DFM.10)"
+      guideline: true
+      estimate: "estimated_contact_coverage"
+    }
+    findings {
+      hazard: "contact_coverage"
+      item: "n1: diff"
+      x_um: -3.6
+      y_um: 0.785
+      value: 0.07
+      limit: 0.305
+      ratio: 0.2295081967213115
+      unit: "um"
+      source: "GF180MCU design manual, 5.2 (DMF.4 and DFM.10)"
+      guideline: true
+      estimate: "estimated_contact_coverage"
+    }
+    findings {
+      hazard: "contact_coverage"
+      item: "n2: diff"
+      x_um: -2.8
+      y_um: 0.785
+      value: 0.07
+      limit: 0.305
+      ratio: 0.2295081967213115
+      unit: "um"
+      source: "GF180MCU design manual, 5.2 (DMF.4 and DFM.10)"
+      guideline: true
+      estimate: "estimated_contact_coverage"
+    }
+    findings {
+      hazard: "contact_coverage"
+      item: "n3: diff"
+      x_um: -2.0
+      y_um: 0.785
+      value: 0.07
+      limit: 0.305
+      ratio: 0.2295081967213115
+      unit: "um"
+      source: "GF180MCU design manual, 5.2 (DMF.4 and DFM.10)"
+      guideline: true
+      estimate: "estimated_contact_coverage"
+    }
+    findings {
+      hazard: "contact_coverage"
+      item: "n4: diff"
+      x_um: -1.2
+      y_um: 0.785
+      value: 0.07
+      limit: 0.305
+      ratio: 0.2295081967213115
+      unit: "um"
+      source: "GF180MCU design manual, 5.2 (DMF.4 and DFM.10)"
+      guideline: true
+      estimate: "estimated_contact_coverage"
+    }
+    findings {
+      hazard: "contact_coverage"
+      item: "n5: diff"
+      x_um: -0.4
+      y_um: 0.785
+      value: 0.07
+      limit: 0.305
+      ratio: 0.2295081967213115
+      unit: "um"
+      source: "GF180MCU design manual, 5.2 (DMF.4 and DFM.10)"
+      guideline: true
+      estimate: "estimated_contact_coverage"
+    }
+    findings {
+      hazard: "contact_coverage"
+      item: "n6: diff"
+      x_um: 0.4
+      y_um: 0.785
+      value: 0.07
+      limit: 0.305
+      ratio: 0.2295081967213115
+      unit: "um"
+      source: "GF180MCU design manual, 5.2 (DMF.4 and DFM.10)"
+      guideline: true
+      estimate: "estimated_contact_coverage"
+    }
+    findings {
+      hazard: "contact_coverage"
+      item: "n7: diff"
+      x_um: 1.2
+      y_um: 0.785
+      value: 0.07
+      limit: 0.305
+      ratio: 0.2295081967213115
+      unit: "um"
+      source: "GF180MCU design manual, 5.2 (DMF.4 and DFM.10)"
+      guideline: true
+      estimate: "estimated_contact_coverage"
+    }
+    findings {
+      hazard: "contact_coverage"
+      item: "n8: diff"
+      x_um: 2.0
+      y_um: 0.785
+      value: 0.07
+      limit: 0.305
+      ratio: 0.2295081967213115
+      unit: "um"
+      source: "GF180MCU design manual, 5.2 (DMF.4 and DFM.10)"
+      guideline: true
+      estimate: "estimated_contact_coverage"
+    }
+    findings {
+      hazard: "contact_coverage"
+      item: "n9: diff"
+      x_um: 2.8
+      y_um: 0.785
+      value: 0.07
+      limit: 0.305
+      ratio: 0.2295081967213115
+      unit: "um"
+      source: "GF180MCU design manual, 5.2 (DMF.4 and DFM.10)"
+      guideline: true
+      estimate: "estimated_contact_coverage"
+    }
+    findings {
+      hazard: "redundant_cuts"
+      item: "b: contact"
+      x_um: -4.4
+      y_um: 0.93
+      source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
+      guideline: true
+      context: "2 connections by one contact, between diff or tap or poly and m1"
+    }
+    findings {
+      hazard: "redundant_cuts"
+      item: "n10: contact"
+      x_um: 3.6
+      y_um: 0.93
+      source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
+      guideline: true
+      context: "a connection by one contact, between diff or tap or poly and m1"
+    }
+    findings {
+      hazard: "redundant_cuts"
+      item: "n1: contact"
+      x_um: -3.6
+      y_um: 0.93
+      source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
+      guideline: true
+      context: "a connection by one contact, between diff or tap or poly and m1"
+    }
+    findings {
+      hazard: "redundant_cuts"
+      item: "n2: contact"
+      x_um: -2.8
+      y_um: 0.93
+      source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
+      guideline: true
+      context: "a connection by one contact, between diff or tap or poly and m1"
+    }
+    findings {
+      hazard: "redundant_cuts"
+      item: "n3: contact"
+      x_um: -2.0
+      y_um: 0.93
+      source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
+      guideline: true
+      context: "a connection by one contact, between diff or tap or poly and m1"
+    }
+    findings {
+      hazard: "redundant_cuts"
+      item: "n4: contact"
+      x_um: -1.2
+      y_um: 0.93
+      source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
+      guideline: true
+      context: "a connection by one contact, between diff or tap or poly and m1"
+    }
+    findings {
+      hazard: "redundant_cuts"
+      item: "n5: contact"
+      x_um: -0.4
+      y_um: 0.93
+      source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
+      guideline: true
+      context: "a connection by one contact, between diff or tap or poly and m1"
+    }
+    findings {
+      hazard: "redundant_cuts"
+      item: "n6: contact"
+      x_um: 0.4
+      y_um: 0.93
+      source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
+      guideline: true
+      context: "a connection by one contact, between diff or tap or poly and m1"
+    }
+    findings {
+      hazard: "redundant_cuts"
+      item: "n7: contact"
+      x_um: 1.2
+      y_um: 0.93
+      source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
+      guideline: true
+      context: "a connection by one contact, between diff or tap or poly and m1"
+    }
+    findings {
+      hazard: "redundant_cuts"
+      item: "n8: contact"
+      x_um: 2.0
+      y_um: 0.93
+      source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
+      guideline: true
+      context: "a connection by one contact, between diff or tap or poly and m1"
+    }
+    findings {
+      hazard: "redundant_cuts"
+      item: "n9: contact"
+      x_um: 2.8
+      y_um: 0.93
+      source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
+      guideline: true
+      context: "a connection by one contact, between diff or tap or poly and m1"
+    }
+    findings {
+      hazard: "speed_critical_fanout"
+      item: "g"
+      value: 11.0
+      limit: 10.0
+      ratio: 1.1
+      unit: "devices"
+      source: "GF180MCU design manual, 14.1.4.1 c"
+      guideline: true
+      context: "M1, M2, M3 and 8 more"
+    }
+    unchecked {
+      hazard: "routing_over_resistors"
+      reason: "GF180MCU asks it of matched resistors alone, in 10.6.2\'s MP.10 and 5.4 item 3, which the matching test holds by intent"
+    }
+    checked: "tap_distance"
+    checked: "well_bias"
+    checked: "tap_contacts"
+    checked: "contact_coverage"
+    checked: "redundant_cuts"
+    checked: "matched_cuts"
+    checked: "device_sizes"
+    checked: "mos_capacitor_area"
+    checked: "speed_critical_fanout"
+    estimated {
+      hazard: "contact_coverage"
+      estimate: "estimated_contact_coverage"
+      phrase: "contact coverage"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "the same PDK\'s figure"
+      source: "GF180MCU\'s CO.4, CO.1 and CO.2a, a centred column of contacts at CO.2a\'s space"
+      missing: "GF180MCU\'s DMF.4 ranks a column of contacts across a source or drain best and a contact at its corner worst, and its DFM.10 warns that a corner contact raises a drain\'s resistance, guidelines without a figure that its deck doesn\'t code; its contact rules, CO.1 to CO.11, bound no diffusion that a contact doesn\'t cover"
+      held: 11
+    }
+    estimated {
+      hazard: "mos_capacitor_area"
+      estimate: "estimated_mos_capacitor_area"
+      phrase: "MOS capacitors\' gate area"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "a rule of thumb"
+      source: "a gate oxide\'s defect density, 0.1 a cm^2, at a yield loss of Ledare\'s"
+      missing: "GF180MCU\'s 5.3 item 5 asks to avoid large gate oxide areas as decoupling capacitors, with no figure of large, and its documents give no defect density of its gate oxide"
+    }
+  }
+}
+reports {
+  name: "speed_critical_fanout_sky130A"
+  report {
+    cell: "speed_critical_fanout_2d1e844c7599"
+    pdk: "sky130A"
+    findings {
+      hazard: "tap_distance"
+      item: "M1"
+      x_um: -2.49
+      y_um: 0.86
+      value: 0.7184010022264724
+      limit: 6.0
+      ratio: 0.11973350037107874
+      unit: "um"
+      source: "SkyWater\'s layer table, areaid.ld (81:14): 6 um outside it"
+    }
+    findings {
+      hazard: "well_bias"
+      item: "M1"
+      source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
+      guideline: true
+      context: "its body, the substrate, on b, no port; LU.10 asks for a GROUND port\'s net"
+      estimate: "estimated_well_bias"
+    }
+    findings {
+      hazard: "well_bias"
+      item: "M10"
+      source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
+      guideline: true
+      context: "its body, the substrate, on b, no port; LU.10 asks for a GROUND port\'s net"
+      estimate: "estimated_well_bias"
+    }
+    findings {
+      hazard: "well_bias"
+      item: "M11"
+      source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
+      guideline: true
+      context: "its body, the substrate, on b, no port; LU.10 asks for a GROUND port\'s net"
+      estimate: "estimated_well_bias"
+    }
+    findings {
+      hazard: "well_bias"
+      item: "M2"
+      source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
+      guideline: true
+      context: "its body, the substrate, on b, no port; LU.10 asks for a GROUND port\'s net"
+      estimate: "estimated_well_bias"
+    }
+    findings {
+      hazard: "well_bias"
+      item: "M3"
+      source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
+      guideline: true
+      context: "its body, the substrate, on b, no port; LU.10 asks for a GROUND port\'s net"
+      estimate: "estimated_well_bias"
+    }
+    findings {
+      hazard: "well_bias"
+      item: "M4"
+      source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
+      guideline: true
+      context: "its body, the substrate, on b, no port; LU.10 asks for a GROUND port\'s net"
+      estimate: "estimated_well_bias"
+    }
+    findings {
+      hazard: "well_bias"
+      item: "M5"
+      source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
+      guideline: true
+      context: "its body, the substrate, on b, no port; LU.10 asks for a GROUND port\'s net"
+      estimate: "estimated_well_bias"
+    }
+    findings {
+      hazard: "well_bias"
+      item: "M6"
+      source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
+      guideline: true
+      context: "its body, the substrate, on b, no port; LU.10 asks for a GROUND port\'s net"
+      estimate: "estimated_well_bias"
+    }
+    findings {
+      hazard: "well_bias"
+      item: "M7"
+      source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
+      guideline: true
+      context: "its body, the substrate, on b, no port; LU.10 asks for a GROUND port\'s net"
+      estimate: "estimated_well_bias"
+    }
+    findings {
+      hazard: "well_bias"
+      item: "M8"
+      source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
+      guideline: true
+      context: "its body, the substrate, on b, no port; LU.10 asks for a GROUND port\'s net"
+      estimate: "estimated_well_bias"
+    }
+    findings {
+      hazard: "well_bias"
+      item: "M9"
+      source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
+      guideline: true
+      context: "its body, the substrate, on b, no port; LU.10 asks for a GROUND port\'s net"
+      estimate: "estimated_well_bias"
+    }
+    findings {
+      hazard: "tap_contacts"
+      item: "substrate"
+      value: 58.38383838383838
+      limit: 3.0
+      ratio: 0.051384083044982695
+      unit: "%"
+      source: "GF180MCU design manual, 14.3.1 (LU.7)"
+      guideline: true
+      context: "14 contacts of 0.4046 um^2 on its taps, against 0.693 um^2 of channels"
+      at_least: true
+      estimate: "estimated_tap_contacts"
+    }
+    findings {
+      hazard: "contact_coverage"
+      item: "b: diff"
+      x_um: -2.3575
+      y_um: 0.5025
+      value: 0.125
+      limit: 5.7
+      ratio: 0.021929824561403508
+      unit: "um"
+      source: "SkyWater\'s periphery rules, licon.12 and li.2"
+      guideline: true
+    }
+    findings {
+      hazard: "contact_coverage"
+      item: "b: li"
+      x_um: 0.0
+      y_um: 0.085
+      value: 1.0
+      limit: 10.0
+      ratio: 0.1
+      unit: "squares"
+      source: "SkyWater\'s periphery rules, licon.12 and li.2"
+      guideline: true
+      context: "over the li\'s width"
+    }
+    findings {
+      hazard: "redundant_cuts"
+      item: "b: mcon"
+      x_um: -2.365
+      y_um: 0.65
+      source: "SkyWater\'s periphery rules, x.18"
+      guideline: true
+      context: "2 connections by one mcon, between li and m1"
+    }
+    findings {
+      hazard: "redundant_cuts"
+      item: "n10: mcon"
+      x_um: 1.935
+      y_um: 0.65
+      source: "SkyWater\'s periphery rules, x.18"
+      guideline: true
+      context: "a connection by one mcon, between li and m1"
+    }
+    findings {
+      hazard: "redundant_cuts"
+      item: "n1: mcon"
+      x_um: -1.935
+      y_um: 0.65
+      source: "SkyWater\'s periphery rules, x.18"
+      guideline: true
+      context: "a connection by one mcon, between li and m1"
+    }
+    findings {
+      hazard: "redundant_cuts"
+      item: "n2: mcon"
+      x_um: -1.505
+      y_um: 0.65
+      source: "SkyWater\'s periphery rules, x.18"
+      guideline: true
+      context: "a connection by one mcon, between li and m1"
+    }
+    findings {
+      hazard: "redundant_cuts"
+      item: "n3: mcon"
+      x_um: -1.075
+      y_um: 0.65
+      source: "SkyWater\'s periphery rules, x.18"
+      guideline: true
+      context: "a connection by one mcon, between li and m1"
+    }
+    findings {
+      hazard: "redundant_cuts"
+      item: "n4: mcon"
+      x_um: -0.645
+      y_um: 0.65
+      source: "SkyWater\'s periphery rules, x.18"
+      guideline: true
+      context: "a connection by one mcon, between li and m1"
+    }
+    findings {
+      hazard: "redundant_cuts"
+      item: "n5: mcon"
+      x_um: -0.215
+      y_um: 0.65
+      source: "SkyWater\'s periphery rules, x.18"
+      guideline: true
+      context: "a connection by one mcon, between li and m1"
+    }
+    findings {
+      hazard: "redundant_cuts"
+      item: "n6: mcon"
+      x_um: 0.215
+      y_um: 0.65
+      source: "SkyWater\'s periphery rules, x.18"
+      guideline: true
+      context: "a connection by one mcon, between li and m1"
+    }
+    findings {
+      hazard: "redundant_cuts"
+      item: "n7: mcon"
+      x_um: 0.645
+      y_um: 0.65
+      source: "SkyWater\'s periphery rules, x.18"
+      guideline: true
+      context: "a connection by one mcon, between li and m1"
+    }
+    findings {
+      hazard: "redundant_cuts"
+      item: "n8: mcon"
+      x_um: 1.075
+      y_um: 0.65
+      source: "SkyWater\'s periphery rules, x.18"
+      guideline: true
+      context: "a connection by one mcon, between li and m1"
+    }
+    findings {
+      hazard: "redundant_cuts"
+      item: "n9: mcon"
+      x_um: 1.505
+      y_um: 0.65
+      source: "SkyWater\'s periphery rules, x.18"
+      guideline: true
+      context: "a connection by one mcon, between li and m1"
+    }
+    findings {
+      hazard: "speed_critical_fanout"
+      item: "g"
+      value: 11.0
+      limit: 10.0
+      ratio: 1.1
+      unit: "devices"
+      source: "GF180MCU design manual, 14.1.4.1 c"
+      guideline: true
+      context: "M1, M2, M3 and 8 more"
+      estimate: "estimated_speed_critical_fanout"
+    }
+    checked: "tap_distance"
+    checked: "well_bias"
+    checked: "tap_contacts"
+    checked: "contact_coverage"
+    checked: "redundant_cuts"
+    checked: "matched_cuts"
+    checked: "routing_over_resistors"
+    checked: "device_sizes"
+    checked: "mos_capacitor_area"
+    checked: "speed_critical_fanout"
+    estimated {
+      hazard: "well_bias"
+      estimate: "estimated_well_bias"
+      phrase: "well bias"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s rule"
+      source: "GF180MCU\'s LU.9 and LU.10"
+      missing: "SkyWater\'s latch-up rules are under NDA (known_issues, \"Latchup and soft design rules\")"
+      held: 11
+    }
+    estimated {
+      hazard: "tap_contacts"
+      estimate: "estimated_tap_contacts"
+      phrase: "tap contacts"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s rule"
+      source: "GF180MCU\'s LU.7"
+      missing: "SkyWater publishes no guideline on a tap\'s contacts: its latch-up rules beyond the tap distance are under NDA (known_issues, \"Latchup and soft design rules\")"
+      held: 1
+    }
+    estimated {
+      hazard: "mos_capacitor_area"
+      estimate: "estimated_mos_capacitor_area"
+      phrase: "MOS capacitors\' gate area"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "a rule of thumb"
+      source: "a gate oxide\'s defect density, 0.1 a cm^2, at a yield loss of Ledare\'s"
+      missing: "SkyWater gives no guideline on a MOS capacitor\'s gate area, nor a defect density of its gate oxide"
+    }
+    estimated {
+      hazard: "speed_critical_fanout"
+      estimate: "estimated_speed_critical_fanout"
+      phrase: "speed-critical fanout"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s rule"
+      source: "GF180MCU\'s 14.1.4.1 c"
+      missing: "SkyWater gives no guideline on a net\'s fanout, nor on hot carriers"
+      held: 1
+    }
+  }
+}
+reports {
+  name: "tap_contacts_gf180mcuD"
+  report {
+    cell: "tap_contacts_06ddff896869"
+    pdk: "gf180mcuD"
+    findings {
+      hazard: "tap_distance"
+      item: "M1"
+      x_um: -4.64
+      y_um: 11.55
+      value: 11.266751972063643
+      limit: 20.0
+      ratio: 0.5633375986031821
+      unit: "um"
+      source: "GF180MCU design manual, 7.5 (DF.13 and DF.14) and 14.3.1 (LU.3 and LU.4)"
+      context: "no n-well near n-diffusion within 50 um"
+      well_space_um: inf
+    }
+    findings {
+      hazard: "well_bias"
+      item: "M1"
+      source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
+      guideline: true
+      context: "its body, the substrate, on b, no port; LU.10 asks for a GROUND port\'s net"
+    }
+    findings {
+      hazard: "tap_contacts"
+      item: "substrate"
+      value: 1.013668430335097
+      limit: 3.0
+      ratio: 2.959547629404089
+      unit: "%"
+      source: "GF180MCU design manual, 14.3.1 (LU.7)"
+      guideline: true
+      context: "19 contacts of 0.9196 um^2 on its taps, against 90.72 um^2 of channels"
+      at_least: true
+    }
+    findings {
+      hazard: "contact_coverage"
+      item: "b: diff"
+      x_um: -4.42
+      y_um: 1.215
+      value: 0.25
+      limit: 0.305
+      ratio: 0.819672131147541
+      unit: "um"
+      source: "GF180MCU design manual, 5.2 (DMF.4 and DFM.10)"
+      guideline: true
+      estimate: "estimated_contact_coverage"
+    }
+    findings {
+      hazard: "mos_capacitor_area"
+      item: "MOS capacitors"
+      value: 90.72
+      limit: 10000.0
+      ratio: 0.009072
+      unit: "um^2"
+      source: "GF180MCU design manual, 5.3 item 5"
+      guideline: true
+      context: "1 MOSFET wired as a capacitor, M1, 90.72 um^2"
+      estimate: "estimated_mos_capacitor_area"
+    }
+    unchecked {
+      hazard: "routing_over_resistors"
+      reason: "GF180MCU asks it of matched resistors alone, in 10.6.2\'s MP.10 and 5.4 item 3, which the matching test holds by intent"
+    }
+    checked: "tap_distance"
+    checked: "well_bias"
+    checked: "tap_contacts"
+    checked: "contact_coverage"
+    checked: "redundant_cuts"
+    checked: "matched_cuts"
+    checked: "device_sizes"
+    checked: "mos_capacitor_area"
+    checked: "speed_critical_fanout"
+    estimated {
+      hazard: "contact_coverage"
+      estimate: "estimated_contact_coverage"
+      phrase: "contact coverage"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "the same PDK\'s figure"
+      source: "GF180MCU\'s CO.4, CO.1 and CO.2a, a centred column of contacts at CO.2a\'s space"
+      missing: "GF180MCU\'s DMF.4 ranks a column of contacts across a source or drain best and a contact at its corner worst, and its DFM.10 warns that a corner contact raises a drain\'s resistance, guidelines without a figure that its deck doesn\'t code; its contact rules, CO.1 to CO.11, bound no diffusion that a contact doesn\'t cover"
+      held: 1
+    }
+    estimated {
+      hazard: "mos_capacitor_area"
+      estimate: "estimated_mos_capacitor_area"
+      phrase: "MOS capacitors\' gate area"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "a rule of thumb"
+      source: "a gate oxide\'s defect density, 0.1 a cm^2, at a yield loss of Ledare\'s"
+      missing: "GF180MCU\'s 5.3 item 5 asks to avoid large gate oxide areas as decoupling capacitors, with no figure of large, and its documents give no defect density of its gate oxide"
+      held: 1
+    }
+  }
+}
+reports {
+  name: "tap_contacts_sky130A"
+  report {
+    cell: "tap_contacts_64f3e0380e88"
+    pdk: "sky130A"
+    findings {
+      hazard: "tap_distance"
+      item: "M1"
+      x_um: -2.515
+      y_um: 13.04
+      value: 12.875425781794558
+      limit: 6.0
+      ratio: 2.14590429696576
+      unit: "um"
+      source: "SkyWater\'s layer table, areaid.ld (81:14): 6 um outside it"
+    }
+    findings {
+      hazard: "well_bias"
+      item: "M1"
+      source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
+      guideline: true
+      context: "its body, the substrate, on b, no port; LU.10 asks for a GROUND port\'s net"
+      estimate: "estimated_well_bias"
+    }
+    findings {
+      hazard: "tap_contacts"
+      item: "substrate"
+      value: 0.7135802469135802
+      limit: 3.0
+      ratio: 4.204152249134948
+      unit: "%"
+      source: "GF180MCU design manual, 14.3.1 (LU.7)"
+      guideline: true
+      context: "14 contacts of 0.4046 um^2 on its taps, against 56.7 um^2 of channels"
+      at_least: true
+      estimate: "estimated_tap_contacts"
+    }
+    findings {
+      hazard: "contact_coverage"
+      item: "b: diff"
+      x_um: -2.3825
+      y_um: 0.79
+      value: 0.17
+      limit: 5.7
+      ratio: 0.029824561403508774
+      unit: "um"
+      source: "SkyWater\'s periphery rules, licon.12 and li.2"
+      guideline: true
+    }
+    findings {
+      hazard: "contact_coverage"
+      item: "b: li"
+      x_um: 0.0
+      y_um: 0.085
+      value: 1.0
+      limit: 10.0
+      ratio: 0.1
+      unit: "squares"
+      source: "SkyWater\'s periphery rules, licon.12 and li.2"
+      guideline: true
+      context: "over the li\'s width"
+    }
+    findings {
+      hazard: "mos_capacitor_area"
+      item: "MOS capacitors"
+      value: 56.7
+      limit: 10000.0
+      ratio: 0.0056700000000000006
+      unit: "um^2"
+      source: "GF180MCU design manual, 5.3 item 5"
+      guideline: true
+      context: "1 MOSFET wired as a capacitor, M1, 56.7 um^2"
+      estimate: "estimated_mos_capacitor_area"
+    }
+    checked: "tap_distance"
+    checked: "well_bias"
+    checked: "tap_contacts"
+    checked: "contact_coverage"
+    checked: "redundant_cuts"
+    checked: "matched_cuts"
+    checked: "routing_over_resistors"
+    checked: "device_sizes"
+    checked: "mos_capacitor_area"
+    checked: "speed_critical_fanout"
+    estimated {
+      hazard: "well_bias"
+      estimate: "estimated_well_bias"
+      phrase: "well bias"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s rule"
+      source: "GF180MCU\'s LU.9 and LU.10"
+      missing: "SkyWater\'s latch-up rules are under NDA (known_issues, \"Latchup and soft design rules\")"
+      held: 1
+    }
+    estimated {
+      hazard: "tap_contacts"
+      estimate: "estimated_tap_contacts"
+      phrase: "tap contacts"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s rule"
+      source: "GF180MCU\'s LU.7"
+      missing: "SkyWater publishes no guideline on a tap\'s contacts: its latch-up rules beyond the tap distance are under NDA (known_issues, \"Latchup and soft design rules\")"
+      held: 1
+    }
+    estimated {
+      hazard: "mos_capacitor_area"
+      estimate: "estimated_mos_capacitor_area"
+      phrase: "MOS capacitors\' gate area"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "a rule of thumb"
+      source: "a gate oxide\'s defect density, 0.1 a cm^2, at a yield loss of Ledare\'s"
+      missing: "SkyWater gives no guideline on a MOS capacitor\'s gate area, nor a defect density of its gate oxide"
+      held: 1
+    }
+    estimated {
+      hazard: "speed_critical_fanout"
+      estimate: "estimated_speed_critical_fanout"
+      phrase: "speed-critical fanout"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s rule"
+      source: "GF180MCU\'s 14.1.4.1 c"
+      missing: "SkyWater gives no guideline on a net\'s fanout, nor on hot carriers"
+    }
+  }
+}
+reports {
+  name: "tap_distance_gf180mcuD"
+  report {
+    cell: "tap_distance_2d015e682bad"
+    pdk: "gf180mcuD"
+    findings {
+      hazard: "tap_distance"
+      item: "M1"
+      x_um: -0.00453125
+      y_um: 3.9471875
+      value: 17.42672986427352
+      limit: 15.0
+      ratio: 1.1617819909515679
+      unit: "um"
+      source: "GF180MCU design manual, 7.5 (DF.13 and DF.14) and 14.3.1 (LU.3 and LU.4)"
+      context: "n-well 0.60 um from n-diffusion"
+      well_space_um: 0.6
+    }
+    findings {
+      hazard: "well_bias"
+      item: "M1"
+      source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
+      guideline: true
+      context: "its body, the substrate, on b, no port; LU.10 asks for a GROUND port\'s net"
+    }
+    findings {
+      hazard: "tap_contacts"
+      item: "substrate"
+      value: 96.03174603174604
+      limit: 3.0
+      ratio: 0.0312396694214876
+      unit: "%"
+      source: "GF180MCU design manual, 14.3.1 (LU.7)"
+      guideline: true
+      context: "2 contacts of 0.0968 um^2 on its taps, against 0.1008 um^2 of channels"
+      at_least: true
+    }
+    findings {
+      hazard: "contact_coverage"
+      item: "b: diff"
+      x_um: -0.36
+      y_um: 3.625
+      value: 0.07
+      limit: 0.305
+      ratio: 0.2295081967213115
+      unit: "um"
+      source: "GF180MCU design manual, 5.2 (DMF.4 and DFM.10)"
+      guideline: true
+      estimate: "estimated_contact_coverage"
+    }
+    findings {
+      hazard: "redundant_cuts"
+      item: "b: contact"
+      x_um: -0.4
+      y_um: 3.77
+      source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
+      guideline: true
+      context: "2 connections by one contact, between diff or tap or poly and m1"
+    }
+    findings {
+      hazard: "mos_capacitor_area"
+      item: "MOS capacitors"
+      value: 0.1008
+      limit: 10000.0
+      ratio: 1.008e-05
+      unit: "um^2"
+      source: "GF180MCU design manual, 5.3 item 5"
+      guideline: true
+      context: "1 MOSFET wired as a capacitor, M1, 0.1008 um^2"
+      estimate: "estimated_mos_capacitor_area"
+    }
+    unchecked {
+      hazard: "routing_over_resistors"
+      reason: "GF180MCU asks it of matched resistors alone, in 10.6.2\'s MP.10 and 5.4 item 3, which the matching test holds by intent"
+    }
+    checked: "tap_distance"
+    checked: "well_bias"
+    checked: "tap_contacts"
+    checked: "contact_coverage"
+    checked: "redundant_cuts"
+    checked: "matched_cuts"
+    checked: "device_sizes"
+    checked: "mos_capacitor_area"
+    checked: "speed_critical_fanout"
+    estimated {
+      hazard: "contact_coverage"
+      estimate: "estimated_contact_coverage"
+      phrase: "contact coverage"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "the same PDK\'s figure"
+      source: "GF180MCU\'s CO.4, CO.1 and CO.2a, a centred column of contacts at CO.2a\'s space"
+      missing: "GF180MCU\'s DMF.4 ranks a column of contacts across a source or drain best and a contact at its corner worst, and its DFM.10 warns that a corner contact raises a drain\'s resistance, guidelines without a figure that its deck doesn\'t code; its contact rules, CO.1 to CO.11, bound no diffusion that a contact doesn\'t cover"
+      held: 1
+    }
+    estimated {
+      hazard: "mos_capacitor_area"
+      estimate: "estimated_mos_capacitor_area"
+      phrase: "MOS capacitors\' gate area"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "a rule of thumb"
+      source: "a gate oxide\'s defect density, 0.1 a cm^2, at a yield loss of Ledare\'s"
+      missing: "GF180MCU\'s 5.3 item 5 asks to avoid large gate oxide areas as decoupling capacitors, with no figure of large, and its documents give no defect density of its gate oxide"
+      held: 1
+    }
+  }
+}
+reports {
+  name: "tap_distance_sky130A"
+  report {
+    cell: "tap_distance_7fcbb4aa32e3"
+    pdk: "sky130A"
+    findings {
+      hazard: "tap_distance"
+      item: "M1"
+      x_um: -0.00265625
+      y_um: 3.79171875
+      value: 6.909678836192476
+      limit: 6.0
+      ratio: 1.1516131393654125
+      unit: "um"
+      source: "SkyWater\'s layer table, areaid.ld (81:14): 6 um outside it"
+    }
+    findings {
+      hazard: "well_bias"
+      item: "M1"
+      source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
+      guideline: true
+      context: "its body, the substrate, on b, no port; LU.10 asks for a GROUND port\'s net"
+      estimate: "estimated_well_bias"
+    }
+    findings {
+      hazard: "tap_contacts"
+      item: "substrate"
+      value: 45.87301587301587
+      limit: 3.0
+      ratio: 0.06539792387543253
+      unit: "%"
+      source: "GF180MCU design manual, 14.3.1 (LU.7)"
+      guideline: true
+      context: "1 contact of 0.0289 um^2 on its taps, against 0.063 um^2 of channels"
+      at_least: true
+      estimate: "estimated_tap_contacts"
+    }
+    findings {
+      hazard: "contact_coverage"
+      item: "b: diff"
+      x_um: -0.2075
+      y_um: 3.4375
+      value: 0.125
+      limit: 5.7
+      ratio: 0.021929824561403508
+      unit: "um"
+      source: "SkyWater\'s periphery rules, licon.12 and li.2"
+      guideline: true
+    }
+    findings {
+      hazard: "contact_coverage"
+      item: "g: li"
+      x_um: 0.0
+      y_um: 4.285
+      value: 0.5151515151515151
+      limit: 10.0
+      ratio: 0.051515151515151514
+      unit: "squares"
+      source: "SkyWater\'s periphery rules, licon.12 and li.2"
+      guideline: true
+      context: "over the li\'s width"
+    }
+    findings {
+      hazard: "redundant_cuts"
+      item: "b: mcon"
+      x_um: -0.215
+      y_um: 3.585
+      source: "SkyWater\'s periphery rules, x.18"
+      guideline: true
+      context: "2 connections by one mcon, between li and m1"
+    }
+    findings {
+      hazard: "mos_capacitor_area"
+      item: "MOS capacitors"
+      value: 0.063
+      limit: 10000.0
+      ratio: 6.3e-06
+      unit: "um^2"
+      source: "GF180MCU design manual, 5.3 item 5"
+      guideline: true
+      context: "1 MOSFET wired as a capacitor, M1, 0.063 um^2"
+      estimate: "estimated_mos_capacitor_area"
+    }
+    checked: "tap_distance"
+    checked: "well_bias"
+    checked: "tap_contacts"
+    checked: "contact_coverage"
+    checked: "redundant_cuts"
+    checked: "matched_cuts"
+    checked: "routing_over_resistors"
+    checked: "device_sizes"
+    checked: "mos_capacitor_area"
+    checked: "speed_critical_fanout"
+    estimated {
+      hazard: "well_bias"
+      estimate: "estimated_well_bias"
+      phrase: "well bias"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s rule"
+      source: "GF180MCU\'s LU.9 and LU.10"
+      missing: "SkyWater\'s latch-up rules are under NDA (known_issues, \"Latchup and soft design rules\")"
+      held: 1
+    }
+    estimated {
+      hazard: "tap_contacts"
+      estimate: "estimated_tap_contacts"
+      phrase: "tap contacts"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s rule"
+      source: "GF180MCU\'s LU.7"
+      missing: "SkyWater publishes no guideline on a tap\'s contacts: its latch-up rules beyond the tap distance are under NDA (known_issues, \"Latchup and soft design rules\")"
+      held: 1
+    }
+    estimated {
+      hazard: "mos_capacitor_area"
+      estimate: "estimated_mos_capacitor_area"
+      phrase: "MOS capacitors\' gate area"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "a rule of thumb"
+      source: "a gate oxide\'s defect density, 0.1 a cm^2, at a yield loss of Ledare\'s"
+      missing: "SkyWater gives no guideline on a MOS capacitor\'s gate area, nor a defect density of its gate oxide"
+      held: 1
+    }
+    estimated {
+      hazard: "speed_critical_fanout"
+      estimate: "estimated_speed_critical_fanout"
+      phrase: "speed-critical fanout"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s rule"
+      source: "GF180MCU\'s 14.1.4.1 c"
+      missing: "SkyWater gives no guideline on a net\'s fanout, nor on hot carriers"
+    }
+  }
+}
+reports {
+  name: "well_bias_gf180mcuD"
+  report {
+    cell: "well_bias_86302aac2a64"
+    pdk: "gf180mcuD"
+    findings {
+      hazard: "tap_distance"
+      item: "M1"
+      x_um: -0.58
+      y_um: 3.4
+      value: 0.8530093786119822
+      limit: 20.0
+      ratio: 0.042650468930599116
+      unit: "um"
+      source: "GF180MCU design manual, 7.5 (DF.13 and DF.14) and 14.3.1 (LU.3 and LU.4)"
+      context: "n-well 1.63 um from n-diffusion"
+      well_space_um: 1.63
+    }
+    findings {
+      hazard: "well_bias"
+      item: "D1"
+      source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
+      guideline: true
+      context: "its body, an n-well, on vb, a BIAS port; LU.9 asks for a SUPPLY port\'s net"
+    }
+    findings {
+      hazard: "well_bias"
+      item: "D2"
+      source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
+      guideline: true
+      context: "its body, the substrate, on vdd, a SUPPLY port; LU.10 asks for a GROUND port\'s net"
+    }
+    findings {
+      hazard: "well_bias"
+      item: "M1"
+      source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
+      guideline: true
+      context: "its body, an n-well, on w, a SIGNAL port; LU.9 asks for a SUPPLY port\'s net"
+    }
+    findings {
+      hazard: "well_bias"
+      item: "M2"
+      source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
+      guideline: true
+      context: "its body, the substrate, on vdd, a SUPPLY port; LU.10 asks for a GROUND port\'s net"
+    }
+    findings {
+      hazard: "tap_contacts"
+      item: "n-well of M1"
+      x_um: 0.0
+      y_um: 3.58
+      value: 96.03174603174604
+      limit: 3.0
+      ratio: 0.0312396694214876
+      unit: "%"
+      source: "GF180MCU design manual, 14.3.1 (LU.7)"
+      guideline: true
+      context: "2 contacts of 0.0968 um^2 on its taps, against 0.1008 um^2 of channels"
+      at_least: true
+    }
+    findings {
+      hazard: "contact_coverage"
+      item: "da: diff"
+      x_um: 4.635
+      y_um: 1.0475
+      value: 0.115
+      limit: 0.305
+      ratio: 0.3770491803278689
+      unit: "um"
+      source: "GF180MCU design manual, 5.2 (DMF.4 and DFM.10)"
+      guideline: true
+      estimate: "estimated_contact_coverage"
+    }
+    findings {
+      hazard: "contact_coverage"
+      item: "dc: diff"
+      x_um: 2.125
+      y_um: 1.0475
+      value: 0.115
+      limit: 0.305
+      ratio: 0.3770491803278689
+      unit: "um"
+      source: "GF180MCU design manual, 5.2 (DMF.4 and DFM.10)"
+      guideline: true
+      estimate: "estimated_contact_coverage"
+    }
+    findings {
+      hazard: "contact_coverage"
+      item: "vdd: diff"
+      x_um: -0.36
+      y_um: 0.785
+      value: 0.07
+      limit: 0.305
+      ratio: 0.2295081967213115
+      unit: "um"
+      source: "GF180MCU design manual, 5.2 (DMF.4 and DFM.10)"
+      guideline: true
+      estimate: "estimated_contact_coverage"
+    }
+    findings {
+      hazard: "contact_coverage"
+      item: "w: diff"
+      x_um: -0.36
+      y_um: 3.435
+      value: 0.07
+      limit: 0.305
+      ratio: 0.2295081967213115
+      unit: "um"
+      source: "GF180MCU design manual, 5.2 (DMF.4 and DFM.10)"
+      guideline: true
+      estimate: "estimated_contact_coverage"
+    }
+    findings {
+      hazard: "redundant_cuts"
+      item: "da: contact"
+      x_um: 4.635
+      y_um: 1.215
+      source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
+      guideline: true
+      context: "a connection by one contact, between diff or tap or poly and m1"
+    }
+    findings {
+      hazard: "redundant_cuts"
+      item: "dc: contact"
+      x_um: 2.125
+      y_um: 1.215
+      source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
+      guideline: true
+      context: "a connection by one contact, between diff or tap or poly and m1"
+    }
+    findings {
+      hazard: "redundant_cuts"
+      item: "vb: contact"
+      x_um: 4.63
+      y_um: 0.33
+      source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
+      guideline: true
+      context: "a connection by one contact, between diff or tap or poly and m1"
+    }
+    findings {
+      hazard: "redundant_cuts"
+      item: "vdd: contact"
+      x_um: 2.12
+      y_um: 0.33
+      source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
+      guideline: true
+      context: "3 connections by one contact, between diff or tap or poly and m1"
+    }
+    findings {
+      hazard: "redundant_cuts"
+      item: "w: contact"
+      x_um: -0.4
+      y_um: 3.58
+      source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
+      guideline: true
+      context: "2 connections by one contact, between diff or tap or poly and m1"
+    }
+    findings {
+      hazard: "mos_capacitor_area"
+      item: "MOS capacitors"
+      value: 0.2016
+      limit: 10000.0
+      ratio: 2.016e-05
+      unit: "um^2"
+      source: "GF180MCU design manual, 5.3 item 5"
+      guideline: true
+      context: "2 MOSFETs wired as capacitors, the largest M1, 0.1008 um^2"
+      estimate: "estimated_mos_capacitor_area"
+    }
+    unchecked {
+      hazard: "routing_over_resistors"
+      reason: "GF180MCU asks it of matched resistors alone, in 10.6.2\'s MP.10 and 5.4 item 3, which the matching test holds by intent"
+    }
+    checked: "tap_distance"
+    checked: "well_bias"
+    checked: "tap_contacts"
+    checked: "contact_coverage"
+    checked: "redundant_cuts"
+    checked: "matched_cuts"
+    checked: "device_sizes"
+    checked: "mos_capacitor_area"
+    checked: "speed_critical_fanout"
+    estimated {
+      hazard: "contact_coverage"
+      estimate: "estimated_contact_coverage"
+      phrase: "contact coverage"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "the same PDK\'s figure"
+      source: "GF180MCU\'s CO.4, CO.1 and CO.2a, a centred column of contacts at CO.2a\'s space"
+      missing: "GF180MCU\'s DMF.4 ranks a column of contacts across a source or drain best and a contact at its corner worst, and its DFM.10 warns that a corner contact raises a drain\'s resistance, guidelines without a figure that its deck doesn\'t code; its contact rules, CO.1 to CO.11, bound no diffusion that a contact doesn\'t cover"
+      held: 4
+    }
+    estimated {
+      hazard: "mos_capacitor_area"
+      estimate: "estimated_mos_capacitor_area"
+      phrase: "MOS capacitors\' gate area"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "a rule of thumb"
+      source: "a gate oxide\'s defect density, 0.1 a cm^2, at a yield loss of Ledare\'s"
+      missing: "GF180MCU\'s 5.3 item 5 asks to avoid large gate oxide areas as decoupling capacitors, with no figure of large, and its documents give no defect density of its gate oxide"
+      held: 2
+    }
+  }
+}
+reports {
+  name: "well_bias_sky130A"
+  report {
+    cell: "well_bias_6a5139b037da"
+    pdk: "sky130A"
+    findings {
+      hazard: "tap_distance"
+      item: "M1"
+      x_um: -0.34
+      y_um: 2.82
+      value: 0.7356119901143537
+      limit: 6.0
+      ratio: 0.12260199835239229
+      unit: "um"
+      source: "SkyWater\'s layer table, areaid.ld (81:14): 6 um outside it"
+    }
+    findings {
+      hazard: "well_bias"
+      item: "D1"
+      source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
+      guideline: true
+      context: "its body, an n-well, on vb, a BIAS port; LU.9 asks for a SUPPLY port\'s net"
+      estimate: "estimated_well_bias"
+    }
+    findings {
+      hazard: "well_bias"
+      item: "D2"
+      source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
+      guideline: true
+      context: "its body, the substrate, on vdd, a SUPPLY port; LU.10 asks for a GROUND port\'s net"
+      estimate: "estimated_well_bias"
+    }
+    findings {
+      hazard: "well_bias"
+      item: "M1"
+      source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
+      guideline: true
+      context: "its body, an n-well, on w, a SIGNAL port; LU.9 asks for a SUPPLY port\'s net"
+      estimate: "estimated_well_bias"
+    }
+    findings {
+      hazard: "well_bias"
+      item: "M2"
+      source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
+      guideline: true
+      context: "its body, the substrate, on vdd, a SUPPLY port; LU.10 asks for a GROUND port\'s net"
+      estimate: "estimated_well_bias"
+    }
+    findings {
+      hazard: "tap_contacts"
+      item: "n-well of M1"
+      x_um: 0.0
+      y_um: 3.03
+      value: 45.87301587301587
+      limit: 3.0
+      ratio: 0.06539792387543253
+      unit: "%"
+      source: "GF180MCU design manual, 14.3.1 (LU.7)"
+      guideline: true
+      context: "1 contact of 0.0289 um^2 on its taps, against 0.063 um^2 of channels"
+      at_least: true
+      estimate: "estimated_tap_contacts"
+    }
+    findings {
+      hazard: "tap_contacts"
+      item: "substrate"
+      value: 183.4920634920635
+      limit: 3.0
+      ratio: 0.016349480968858132
+      unit: "%"
+      source: "GF180MCU design manual, 14.3.1 (LU.7)"
+      guideline: true
+      context: "4 contacts of 0.1156 um^2 on its taps, against 0.063 um^2 of channels"
+      at_least: true
+      estimate: "estimated_tap_contacts"
+    }
+    findings {
+      hazard: "contact_coverage"
+      item: "da: diff"
+      x_um: 4.115
+      y_um: 0.615
+      value: 0.14
+      limit: 5.7
+      ratio: 0.02456140350877193
+      unit: "um"
+      source: "SkyWater\'s periphery rules, licon.12 and li.2"
+      guideline: true
+    }
+    findings {
+      hazard: "contact_coverage"
+      item: "vdd: li"
+      x_um: 1.08
+      y_um: 0.135
+      value: 1.2941176470588236
+      limit: 10.0
+      ratio: 0.12941176470588237
+      unit: "squares"
+      source: "SkyWater\'s periphery rules, licon.12 and li.2"
+      guideline: true
+      context: "over the li\'s width"
+    }
+    findings {
+      hazard: "redundant_cuts"
+      item: "da: mcon"
+      x_um: 4.115
+      y_um: 0.77
+      source: "SkyWater\'s periphery rules, x.18"
+      guideline: true
+      context: "a connection by one mcon, between li and m1"
+    }
+    findings {
+      hazard: "redundant_cuts"
+      item: "dc: mcon"
+      x_um: 1.635
+      y_um: 0.715
+      source: "SkyWater\'s periphery rules, x.18"
+      guideline: true
+      context: "a connection by one mcon, between li and m1"
+    }
+    findings {
+      hazard: "redundant_cuts"
+      item: "vb: mcon"
+      x_um: 4.115
+      y_um: 0.19
+      source: "SkyWater\'s periphery rules, x.18"
+      guideline: true
+      context: "a connection by one mcon, between li and m1"
+    }
+    findings {
+      hazard: "redundant_cuts"
+      item: "vdd: mcon"
+      x_um: -0.215
+      y_um: 0.65
+      source: "SkyWater\'s periphery rules, x.18"
+      guideline: true
+      context: "2 connections by one mcon, between li and m1"
+    }
+    findings {
+      hazard: "redundant_cuts"
+      item: "w: mcon"
+      x_um: -0.215
+      y_um: 3.03
+      source: "SkyWater\'s periphery rules, x.18"
+      guideline: true
+      context: "2 connections by one mcon, between li and m1"
+    }
+    findings {
+      hazard: "mos_capacitor_area"
+      item: "MOS capacitors"
+      value: 0.126
+      limit: 10000.0
+      ratio: 1.26e-05
+      unit: "um^2"
+      source: "GF180MCU design manual, 5.3 item 5"
+      guideline: true
+      context: "2 MOSFETs wired as capacitors, the largest M1, 0.063 um^2"
+      estimate: "estimated_mos_capacitor_area"
+    }
+    checked: "tap_distance"
+    checked: "well_bias"
+    checked: "tap_contacts"
+    checked: "contact_coverage"
+    checked: "redundant_cuts"
+    checked: "matched_cuts"
+    checked: "routing_over_resistors"
+    checked: "device_sizes"
+    checked: "mos_capacitor_area"
+    checked: "speed_critical_fanout"
+    estimated {
+      hazard: "well_bias"
+      estimate: "estimated_well_bias"
+      phrase: "well bias"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s rule"
+      source: "GF180MCU\'s LU.9 and LU.10"
+      missing: "SkyWater\'s latch-up rules are under NDA (known_issues, \"Latchup and soft design rules\")"
+      held: 4
+    }
+    estimated {
+      hazard: "tap_contacts"
+      estimate: "estimated_tap_contacts"
+      phrase: "tap contacts"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s rule"
+      source: "GF180MCU\'s LU.7"
+      missing: "SkyWater publishes no guideline on a tap\'s contacts: its latch-up rules beyond the tap distance are under NDA (known_issues, \"Latchup and soft design rules\")"
+      held: 2
+    }
+    estimated {
+      hazard: "mos_capacitor_area"
+      estimate: "estimated_mos_capacitor_area"
+      phrase: "MOS capacitors\' gate area"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "a rule of thumb"
+      source: "a gate oxide\'s defect density, 0.1 a cm^2, at a yield loss of Ledare\'s"
+      missing: "SkyWater gives no guideline on a MOS capacitor\'s gate area, nor a defect density of its gate oxide"
+      held: 2
+    }
+    estimated {
+      hazard: "speed_critical_fanout"
+      estimate: "estimated_speed_critical_fanout"
+      phrase: "speed-critical fanout"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s rule"
+      source: "GF180MCU\'s 14.1.4.1 c"
+      missing: "SkyWater gives no guideline on a net\'s fanout, nor on hot carriers"
+    }
+  }
+}
+reports {
+  name: "antenna_gf180mcuD"
+  report {
+    cell: "antenna_928fbc1839f8"
+    pdk: "gf180mcuD"
+    findings {
+      hazard: "tap_distance"
+      item: "X1:M1"
+      x_um: -10.58
+      y_um: 4.71
+      value: 4.426242763337773
+      limit: 20.0
+      ratio: 0.22131213816688863
+      unit: "um"
+      source: "GF180MCU design manual, 7.5 (DF.13 and DF.14) and 14.3.1 (LU.3 and LU.4)"
+      context: "no n-well near n-diffusion within 50 um"
+      well_space_um: inf
+    }
+    findings {
+      hazard: "well_bias"
+      item: "M1"
+      source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
+      guideline: true
+      context: "its body, the substrate, on b, no port; LU.10 asks for a GROUND port\'s net"
+    }
+    findings {
+      hazard: "well_bias"
+      item: "X1:M1"
+      source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
+      guideline: true
+      context: "its body, the substrate, on b, no port; LU.10 asks for a GROUND port\'s net"
+    }
+    findings {
+      hazard: "tap_contacts"
+      item: "substrate"
+      value: 16.005291005291006
+      limit: 3.0
+      ratio: 0.1874380165289256
+      unit: "%"
+      source: "GF180MCU design manual, 14.3.1 (LU.7)"
+      guideline: true
+      context: "4 contacts of 0.1936 um^2 on its taps, against 1.21 um^2 of channels"
+      at_least: true
+    }
+    findings {
+      hazard: "contact_coverage"
+      item: "b: diff"
+      x_um: -10.36
+      y_um: 1.32
+      value: 0.25
+      limit: 0.305
+      ratio: 0.819672131147541
+      unit: "um"
+      source: "GF180MCU design manual, 5.2 (DMF.4 and DFM.10)"
+      guideline: true
+      estimate: "estimated_contact_coverage"
+    }
+    findings {
+      hazard: "redundant_cuts"
+      item: "b: contact"
+      x_um: -0.4
+      y_um: 0.93
+      source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
+      guideline: true
+      context: "2 connections by one contact, between diff or tap or poly and m1"
+    }
+    findings {
+      hazard: "redundant_cuts"
+      item: "g: via1"
+      x_um: 2.0
+      y_um: 2.595
+      source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
+      guideline: true
+      context: "2 connections by one via1, between m1 and m2"
+    }
+    findings {
+      hazard: "redundant_cuts"
+      item: "g: via2"
+      x_um: 2.0
+      y_um: 2.595
+      source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
+      guideline: true
+      context: "2 connections by one via2, between m2 and m3"
+    }
+    findings {
+      hazard: "mos_capacitor_area"
+      item: "MOS capacitors"
+      value: 1.2096
+      limit: 10000.0
+      ratio: 0.00012096000000000001
+      unit: "um^2"
+      source: "GF180MCU design manual, 5.3 item 5"
+      guideline: true
+      context: "2 MOSFETs wired as capacitors, the largest X1:M1, 1.109 um^2"
+      estimate: "estimated_mos_capacitor_area"
+    }
+    unchecked {
+      hazard: "routing_over_resistors"
+      reason: "GF180MCU asks it of matched resistors alone, in 10.6.2\'s MP.10 and 5.4 item 3, which the matching test holds by intent"
+    }
+    checked: "tap_distance"
+    checked: "well_bias"
+    checked: "tap_contacts"
+    checked: "contact_coverage"
+    checked: "redundant_cuts"
+    checked: "matched_cuts"
+    checked: "device_sizes"
+    checked: "mos_capacitor_area"
+    checked: "speed_critical_fanout"
+    estimated {
+      hazard: "contact_coverage"
+      estimate: "estimated_contact_coverage"
+      phrase: "contact coverage"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "the same PDK\'s figure"
+      source: "GF180MCU\'s CO.4, CO.1 and CO.2a, a centred column of contacts at CO.2a\'s space"
+      missing: "GF180MCU\'s DMF.4 ranks a column of contacts across a source or drain best and a contact at its corner worst, and its DFM.10 warns that a corner contact raises a drain\'s resistance, guidelines without a figure that its deck doesn\'t code; its contact rules, CO.1 to CO.11, bound no diffusion that a contact doesn\'t cover"
+      held: 1
+    }
+    estimated {
+      hazard: "mos_capacitor_area"
+      estimate: "estimated_mos_capacitor_area"
+      phrase: "MOS capacitors\' gate area"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "a rule of thumb"
+      source: "a gate oxide\'s defect density, 0.1 a cm^2, at a yield loss of Ledare\'s"
+      missing: "GF180MCU\'s 5.3 item 5 asks to avoid large gate oxide areas as decoupling capacitors, with no figure of large, and its documents give no defect density of its gate oxide"
+      held: 2
+    }
+  }
+}
+reports {
+  name: "antenna_sky130A"
+  report {
+    cell: "antenna_158c7964b5d3"
+    pdk: "sky130A"
+    findings {
+      hazard: "tap_distance"
+      item: "X1:M1"
+      x_um: -10.34
+      y_um: 5.06
+      value: 4.896644259081928
+      limit: 6.0
+      ratio: 0.8161073765136546
+      unit: "um"
+      source: "SkyWater\'s layer table, areaid.ld (81:14): 6 um outside it"
+    }
+    findings {
+      hazard: "well_bias"
+      item: "M1"
+      source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
+      guideline: true
+      context: "its body, the substrate, on b, no port; LU.10 asks for a GROUND port\'s net"
+      estimate: "estimated_well_bias"
+    }
+    findings {
+      hazard: "well_bias"
+      item: "X1:M1"
+      source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
+      guideline: true
+      context: "its body, the substrate, on b, no port; LU.10 asks for a GROUND port\'s net"
+      estimate: "estimated_well_bias"
+    }
+    findings {
+      hazard: "tap_contacts"
+      item: "substrate"
+      value: 7.645502645502646
+      limit: 3.0
+      ratio: 0.3923875432525951
+      unit: "%"
+      source: "GF180MCU design manual, 14.3.1 (LU.7)"
+      guideline: true
+      context: "2 contacts of 0.0578 um^2 on its taps, against 0.756 um^2 of channels"
+      at_least: true
+      estimate: "estimated_tap_contacts"
+    }
+    findings {
+      hazard: "contact_coverage"
+      item: "b: diff"
+      x_um: -10.2075
+      y_um: 0.5325
+      value: 0.185
+      limit: 5.7
+      ratio: 0.03245614035087719
+      unit: "um"
+      source: "SkyWater\'s periphery rules, licon.12 and li.2"
+      guideline: true
+    }
+    findings {
+      hazard: "contact_coverage"
+      item: "b: li"
+      x_um: -10.215
+      y_um: 0.91
+      value: 0.6470588235294118
+      limit: 10.0
+      ratio: 0.06470588235294118
+      unit: "squares"
+      source: "SkyWater\'s periphery rules, licon.12 and li.2"
+      guideline: true
+      context: "over the li\'s width"
+    }
+    findings {
+      hazard: "redundant_cuts"
+      item: "b: mcon"
+      x_um: -0.215
+      y_um: 0.65
+      source: "SkyWater\'s periphery rules, x.18"
+      guideline: true
+      context: "2 connections by one mcon, between li and m1"
+    }
+    findings {
+      hazard: "redundant_cuts"
+      item: "g: via1"
+      x_um: 2.0
+      y_um: 1.985
+      source: "SkyWater\'s periphery rules, x.18"
+      guideline: true
+      context: "2 connections by one via1, between m1 and m2"
+    }
+    findings {
+      hazard: "redundant_cuts"
+      item: "g: via2"
+      x_um: 2.0
+      y_um: 1.985
+      source: "SkyWater\'s periphery rules, x.18"
+      guideline: true
+      context: "2 connections by one via2, between m2 and m3"
+    }
+    findings {
+      hazard: "mos_capacitor_area"
+      item: "MOS capacitors"
+      value: 0.756
+      limit: 10000.0
+      ratio: 7.56e-05
+      unit: "um^2"
+      source: "GF180MCU design manual, 5.3 item 5"
+      guideline: true
+      context: "2 MOSFETs wired as capacitors, the largest X1:M1, 0.693 um^2"
+      estimate: "estimated_mos_capacitor_area"
+    }
+    checked: "tap_distance"
+    checked: "well_bias"
+    checked: "tap_contacts"
+    checked: "contact_coverage"
+    checked: "redundant_cuts"
+    checked: "matched_cuts"
+    checked: "routing_over_resistors"
+    checked: "device_sizes"
+    checked: "mos_capacitor_area"
+    checked: "speed_critical_fanout"
+    estimated {
+      hazard: "well_bias"
+      estimate: "estimated_well_bias"
+      phrase: "well bias"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s rule"
+      source: "GF180MCU\'s LU.9 and LU.10"
+      missing: "SkyWater\'s latch-up rules are under NDA (known_issues, \"Latchup and soft design rules\")"
+      held: 2
+    }
+    estimated {
+      hazard: "tap_contacts"
+      estimate: "estimated_tap_contacts"
+      phrase: "tap contacts"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s rule"
+      source: "GF180MCU\'s LU.7"
+      missing: "SkyWater publishes no guideline on a tap\'s contacts: its latch-up rules beyond the tap distance are under NDA (known_issues, \"Latchup and soft design rules\")"
+      held: 1
+    }
+    estimated {
+      hazard: "mos_capacitor_area"
+      estimate: "estimated_mos_capacitor_area"
+      phrase: "MOS capacitors\' gate area"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "a rule of thumb"
+      source: "a gate oxide\'s defect density, 0.1 a cm^2, at a yield loss of Ledare\'s"
+      missing: "SkyWater gives no guideline on a MOS capacitor\'s gate area, nor a defect density of its gate oxide"
+      held: 2
+    }
+    estimated {
+      hazard: "speed_critical_fanout"
+      estimate: "estimated_speed_critical_fanout"
+      phrase: "speed-critical fanout"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s rule"
+      source: "GF180MCU\'s 14.1.4.1 c"
+      missing: "SkyWater gives no guideline on a net\'s fanout, nor on hot carriers"
+    }
+  }
+}
+reports {
+  name: "matched_cuts_unmatched_gf180mcuD"
+  report {
+    cell: "unmatched_cuts_6c5fa59d8519"
+    pdk: "gf180mcuD"
+    findings {
+      hazard: "tap_distance"
+      item: "M1"
+      x_um: -0.98
+      y_um: 1.11
+      value: 0.8364358911476719
+      limit: 20.0
+      ratio: 0.04182179455738359
+      unit: "um"
+      source: "GF180MCU design manual, 7.5 (DF.13 and DF.14) and 14.3.1 (LU.3 and LU.4)"
+      context: "no n-well near n-diffusion within 50 um"
+      well_space_um: inf
+    }
+    findings {
+      hazard: "well_bias"
+      item: "M1"
+      source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
+      guideline: true
+      context: "its body, the substrate, on b, no port; LU.10 asks for a GROUND port\'s net"
+    }
+    findings {
+      hazard: "well_bias"
+      item: "M2"
+      source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
+      guideline: true
+      context: "its body, the substrate, on b, no port; LU.10 asks for a GROUND port\'s net"
+    }
+    findings {
+      hazard: "tap_contacts"
+      item: "substrate"
+      value: 96.03174603174604
+      limit: 3.0
+      ratio: 0.0312396694214876
+      unit: "%"
+      source: "GF180MCU design manual, 14.3.1 (LU.7)"
+      guideline: true
+      context: "4 contacts of 0.1936 um^2 on its taps, against 0.2016 um^2 of channels"
+      at_least: true
+    }
+    findings {
+      hazard: "contact_coverage"
+      item: "b: diff"
+      x_um: 0.0
+      y_um: 0.785
+      value: 0.07
+      limit: 0.305
+      ratio: 0.2295081967213115
+      unit: "um"
+      source: "GF180MCU design manual, 5.2 (DMF.4 and DFM.10)"
+      guideline: true
+      estimate: "estimated_contact_coverage"
+    }
+    findings {
+      hazard: "contact_coverage"
+      item: "d1: diff"
+      x_um: -0.76
+      y_um: 0.785
+      value: 0.07
+      limit: 0.305
+      ratio: 0.2295081967213115
+      unit: "um"
+      source: "GF180MCU design manual, 5.2 (DMF.4 and DFM.10)"
+      guideline: true
+      estimate: "estimated_contact_coverage"
+    }
+    findings {
+      hazard: "contact_coverage"
+      item: "d2: diff"
+      x_um: 0.76
+      y_um: 0.785
+      value: 0.07
+      limit: 0.305
+      ratio: 0.2295081967213115
+      unit: "um"
+      source: "GF180MCU design manual, 5.2 (DMF.4 and DFM.10)"
+      guideline: true
+      estimate: "estimated_contact_coverage"
+    }
+    findings {
+      hazard: "redundant_cuts"
+      item: "b: contact"
+      x_um: 0.0
+      y_um: 0.93
+      source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
+      guideline: true
+      context: "a connection by one contact, between diff or tap or poly and m1"
+    }
+    findings {
+      hazard: "redundant_cuts"
+      item: "d1: contact"
+      x_um: -0.8
+      y_um: 0.93
+      source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
+      guideline: true
+      context: "a connection by one contact, between diff or tap or poly and m1"
+    }
+    findings {
+      hazard: "redundant_cuts"
+      item: "d2: contact"
+      x_um: 0.8
+      y_um: 0.93
+      source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
+      guideline: true
+      context: "a connection by one contact, between diff or tap or poly and m1"
+    }
+    unchecked {
+      hazard: "routing_over_resistors"
+      reason: "GF180MCU asks it of matched resistors alone, in 10.6.2\'s MP.10 and 5.4 item 3, which the matching test holds by intent"
+    }
+    checked: "tap_distance"
+    checked: "well_bias"
+    checked: "tap_contacts"
+    checked: "contact_coverage"
+    checked: "redundant_cuts"
+    checked: "matched_cuts"
+    checked: "device_sizes"
+    checked: "mos_capacitor_area"
+    checked: "speed_critical_fanout"
+    estimated {
+      hazard: "contact_coverage"
+      estimate: "estimated_contact_coverage"
+      phrase: "contact coverage"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "the same PDK\'s figure"
+      source: "GF180MCU\'s CO.4, CO.1 and CO.2a, a centred column of contacts at CO.2a\'s space"
+      missing: "GF180MCU\'s DMF.4 ranks a column of contacts across a source or drain best and a contact at its corner worst, and its DFM.10 warns that a corner contact raises a drain\'s resistance, guidelines without a figure that its deck doesn\'t code; its contact rules, CO.1 to CO.11, bound no diffusion that a contact doesn\'t cover"
+      held: 3
+    }
+    estimated {
+      hazard: "mos_capacitor_area"
+      estimate: "estimated_mos_capacitor_area"
+      phrase: "MOS capacitors\' gate area"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "a rule of thumb"
+      source: "a gate oxide\'s defect density, 0.1 a cm^2, at a yield loss of Ledare\'s"
+      missing: "GF180MCU\'s 5.3 item 5 asks to avoid large gate oxide areas as decoupling capacitors, with no figure of large, and its documents give no defect density of its gate oxide"
+    }
+  }
+}
+reports {
+  name: "matched_cuts_unmatched_sky130A"
+  report {
+    cell: "unmatched_cuts_df311157984d"
+    pdk: "sky130A"
+    findings {
+      hazard: "tap_distance"
+      item: "M1"
+      x_um: -0.61
+      y_um: 0.86
+      value: 0.714370352128362
+      limit: 6.0
+      ratio: 0.119061725354727
+      unit: "um"
+      source: "SkyWater\'s layer table, areaid.ld (81:14): 6 um outside it"
+    }
+    findings {
+      hazard: "well_bias"
+      item: "M1"
+      source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
+      guideline: true
+      context: "its body, the substrate, on b, no port; LU.10 asks for a GROUND port\'s net"
+      estimate: "estimated_well_bias"
+    }
+    findings {
+      hazard: "well_bias"
+      item: "M2"
+      source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
+      guideline: true
+      context: "its body, the substrate, on b, no port; LU.10 asks for a GROUND port\'s net"
+      estimate: "estimated_well_bias"
+    }
+    findings {
+      hazard: "tap_contacts"
+      item: "substrate"
+      value: 68.80952380952381
+      limit: 3.0
+      ratio: 0.04359861591695502
+      unit: "%"
+      source: "GF180MCU design manual, 14.3.1 (LU.7)"
+      guideline: true
+      context: "3 contacts of 0.0867 um^2 on its taps, against 0.126 um^2 of channels"
+      at_least: true
+      estimate: "estimated_tap_contacts"
+    }
+    findings {
+      hazard: "contact_coverage"
+      item: "b: diff"
+      x_um: 0.0
+      y_um: 0.5025
+      value: 0.125
+      limit: 5.7
+      ratio: 0.021929824561403508
+      unit: "um"
+      source: "SkyWater\'s periphery rules, licon.12 and li.2"
+      guideline: true
+    }
+    findings {
+      hazard: "contact_coverage"
+      item: "b: li"
+      x_um: -0.17
+      y_um: 0.085
+      value: 1.0
+      limit: 10.0
+      ratio: 0.1
+      unit: "squares"
+      source: "SkyWater\'s periphery rules, licon.12 and li.2"
+      guideline: true
+      context: "over the li\'s width"
+    }
+    findings {
+      hazard: "redundant_cuts"
+      item: "b: mcon"
+      x_um: 0.0
+      y_um: 0.65
+      source: "SkyWater\'s periphery rules, x.18"
+      guideline: true
+      context: "a connection by one mcon, between li and m1"
+    }
+    findings {
+      hazard: "redundant_cuts"
+      item: "d1: mcon"
+      x_um: -0.485
+      y_um: 0.65
+      source: "SkyWater\'s periphery rules, x.18"
+      guideline: true
+      context: "a connection by one mcon, between li and m1"
+    }
+    findings {
+      hazard: "redundant_cuts"
+      item: "d2: mcon"
+      x_um: 0.485
+      y_um: 0.65
+      source: "SkyWater\'s periphery rules, x.18"
+      guideline: true
+      context: "a connection by one mcon, between li and m1"
+    }
+    checked: "tap_distance"
+    checked: "well_bias"
+    checked: "tap_contacts"
+    checked: "contact_coverage"
+    checked: "redundant_cuts"
+    checked: "matched_cuts"
+    checked: "routing_over_resistors"
+    checked: "device_sizes"
+    checked: "mos_capacitor_area"
+    checked: "speed_critical_fanout"
+    estimated {
+      hazard: "well_bias"
+      estimate: "estimated_well_bias"
+      phrase: "well bias"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s rule"
+      source: "GF180MCU\'s LU.9 and LU.10"
+      missing: "SkyWater\'s latch-up rules are under NDA (known_issues, \"Latchup and soft design rules\")"
+      held: 2
+    }
+    estimated {
+      hazard: "tap_contacts"
+      estimate: "estimated_tap_contacts"
+      phrase: "tap contacts"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s rule"
+      source: "GF180MCU\'s LU.7"
+      missing: "SkyWater publishes no guideline on a tap\'s contacts: its latch-up rules beyond the tap distance are under NDA (known_issues, \"Latchup and soft design rules\")"
+      held: 1
+    }
+    estimated {
+      hazard: "mos_capacitor_area"
+      estimate: "estimated_mos_capacitor_area"
+      phrase: "MOS capacitors\' gate area"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "a rule of thumb"
+      source: "a gate oxide\'s defect density, 0.1 a cm^2, at a yield loss of Ledare\'s"
+      missing: "SkyWater gives no guideline on a MOS capacitor\'s gate area, nor a defect density of its gate oxide"
+    }
+    estimated {
+      hazard: "speed_critical_fanout"
+      estimate: "estimated_speed_critical_fanout"
+      phrase: "speed-critical fanout"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s rule"
+      source: "GF180MCU\'s 14.1.4.1 c"
+      missing: "SkyWater gives no guideline on a net\'s fanout, nor on hot carriers"
+    }
+  }
+}
+reports {
+  name: "redundant_cuts_stated_gf180mcuD"
+  report {
+    cell: "redundant_cuts_2d015e682bad"
+    pdk: "gf180mcuD"
+    findings {
+      hazard: "tap_distance"
+      item: "M1"
+      x_um: -0.58
+      y_um: 1.11
+      value: 0.8530093786119822
+      limit: 20.0
+      ratio: 0.042650468930599116
+      unit: "um"
+      source: "GF180MCU design manual, 7.5 (DF.13 and DF.14) and 14.3.1 (LU.3 and LU.4)"
+      context: "no n-well near n-diffusion within 50 um"
+      well_space_um: inf
+    }
+    findings {
+      hazard: "well_bias"
+      item: "M1"
+      source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
+      guideline: true
+      context: "its body, the substrate, on b, no port; LU.10 asks for a GROUND port\'s net"
+    }
+    findings {
+      hazard: "tap_contacts"
+      item: "substrate"
+      value: 96.03174603174604
+      limit: 3.0
+      ratio: 0.0312396694214876
+      unit: "%"
+      source: "GF180MCU design manual, 14.3.1 (LU.7)"
+      guideline: true
+      context: "2 contacts of 0.0968 um^2 on its taps, against 0.1008 um^2 of channels"
+      at_least: true
+    }
+    findings {
+      hazard: "contact_coverage"
+      item: "b: diff"
+      x_um: -0.36
+      y_um: 0.785
+      value: 0.07
+      limit: 0.305
+      ratio: 0.2295081967213115
+      unit: "um"
+      source: "GF180MCU design manual, 5.2 (DMF.4 and DFM.10)"
+      guideline: true
+      estimate: "estimated_contact_coverage"
+    }
+    findings {
+      hazard: "mos_capacitor_area"
+      item: "MOS capacitors"
+      value: 0.1008
+      limit: 10000.0
+      ratio: 1.008e-05
+      unit: "um^2"
+      source: "GF180MCU design manual, 5.3 item 5"
+      guideline: true
+      context: "1 MOSFET wired as a capacitor, M1, 0.1008 um^2"
+      estimate: "estimated_mos_capacitor_area"
+    }
+    unchecked {
+      hazard: "routing_over_resistors"
+      reason: "GF180MCU asks it of matched resistors alone, in 10.6.2\'s MP.10 and 5.4 item 3, which the matching test holds by intent"
+    }
+    checked: "tap_distance"
+    checked: "well_bias"
+    checked: "tap_contacts"
+    checked: "contact_coverage"
+    checked: "redundant_cuts"
+    checked: "matched_cuts"
+    checked: "device_sizes"
+    checked: "mos_capacitor_area"
+    checked: "speed_critical_fanout"
+    stated {
+      item: "b: contact"
+      cuts: 2
+      why: "a test\'s"
+    }
+    stated {
+      item: "b: via1"
+      cuts: 1
+      why: "a test\'s"
+    }
+    estimated {
+      hazard: "contact_coverage"
+      estimate: "estimated_contact_coverage"
+      phrase: "contact coverage"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "the same PDK\'s figure"
+      source: "GF180MCU\'s CO.4, CO.1 and CO.2a, a centred column of contacts at CO.2a\'s space"
+      missing: "GF180MCU\'s DMF.4 ranks a column of contacts across a source or drain best and a contact at its corner worst, and its DFM.10 warns that a corner contact raises a drain\'s resistance, guidelines without a figure that its deck doesn\'t code; its contact rules, CO.1 to CO.11, bound no diffusion that a contact doesn\'t cover"
+      held: 1
+    }
+    estimated {
+      hazard: "mos_capacitor_area"
+      estimate: "estimated_mos_capacitor_area"
+      phrase: "MOS capacitors\' gate area"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "a rule of thumb"
+      source: "a gate oxide\'s defect density, 0.1 a cm^2, at a yield loss of Ledare\'s"
+      missing: "GF180MCU\'s 5.3 item 5 asks to avoid large gate oxide areas as decoupling capacitors, with no figure of large, and its documents give no defect density of its gate oxide"
+      held: 1
+    }
+  }
+}
+reports {
+  name: "redundant_cuts_stated_sky130A"
+  report {
+    cell: "redundant_cuts_7fcbb4aa32e3"
+    pdk: "sky130A"
+    findings {
+      hazard: "tap_distance"
+      item: "M1"
+      x_um: -0.34
+      y_um: 0.86
+      value: 0.7356119901143537
+      limit: 6.0
+      ratio: 0.12260199835239229
+      unit: "um"
+      source: "SkyWater\'s layer table, areaid.ld (81:14): 6 um outside it"
+    }
+    findings {
+      hazard: "well_bias"
+      item: "M1"
+      source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
+      guideline: true
+      context: "its body, the substrate, on b, no port; LU.10 asks for a GROUND port\'s net"
+      estimate: "estimated_well_bias"
+    }
+    findings {
+      hazard: "tap_contacts"
+      item: "substrate"
+      value: 45.87301587301587
+      limit: 3.0
+      ratio: 0.06539792387543253
+      unit: "%"
+      source: "GF180MCU design manual, 14.3.1 (LU.7)"
+      guideline: true
+      context: "1 contact of 0.0289 um^2 on its taps, against 0.063 um^2 of channels"
+      at_least: true
+      estimate: "estimated_tap_contacts"
+    }
+    findings {
+      hazard: "contact_coverage"
+      item: "b: diff"
+      x_um: -0.2075
+      y_um: 0.5025
+      value: 0.125
+      limit: 5.7
+      ratio: 0.021929824561403508
+      unit: "um"
+      source: "SkyWater\'s periphery rules, licon.12 and li.2"
+      guideline: true
+    }
+    findings {
+      hazard: "contact_coverage"
+      item: "g: li"
+      x_um: 0.0
+      y_um: 1.35
+      value: 0.5151515151515151
+      limit: 10.0
+      ratio: 0.051515151515151514
+      unit: "squares"
+      source: "SkyWater\'s periphery rules, licon.12 and li.2"
+      guideline: true
+      context: "over the li\'s width"
+    }
+    findings {
+      hazard: "mos_capacitor_area"
+      item: "MOS capacitors"
+      value: 0.063
+      limit: 10000.0
+      ratio: 6.3e-06
+      unit: "um^2"
+      source: "GF180MCU design manual, 5.3 item 5"
+      guideline: true
+      context: "1 MOSFET wired as a capacitor, M1, 0.063 um^2"
+      estimate: "estimated_mos_capacitor_area"
+    }
+    checked: "tap_distance"
+    checked: "well_bias"
+    checked: "tap_contacts"
+    checked: "contact_coverage"
+    checked: "redundant_cuts"
+    checked: "matched_cuts"
+    checked: "routing_over_resistors"
+    checked: "device_sizes"
+    checked: "mos_capacitor_area"
+    checked: "speed_critical_fanout"
+    stated {
+      item: "b: mcon"
+      cuts: 2
+      why: "a test\'s"
+    }
+    stated {
+      item: "b: via1"
+      cuts: 1
+      why: "a test\'s"
+    }
+    estimated {
+      hazard: "well_bias"
+      estimate: "estimated_well_bias"
+      phrase: "well bias"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s rule"
+      source: "GF180MCU\'s LU.9 and LU.10"
+      missing: "SkyWater\'s latch-up rules are under NDA (known_issues, \"Latchup and soft design rules\")"
+      held: 1
+    }
+    estimated {
+      hazard: "tap_contacts"
+      estimate: "estimated_tap_contacts"
+      phrase: "tap contacts"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s rule"
+      source: "GF180MCU\'s LU.7"
+      missing: "SkyWater publishes no guideline on a tap\'s contacts: its latch-up rules beyond the tap distance are under NDA (known_issues, \"Latchup and soft design rules\")"
+      held: 1
+    }
+    estimated {
+      hazard: "mos_capacitor_area"
+      estimate: "estimated_mos_capacitor_area"
+      phrase: "MOS capacitors\' gate area"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "a rule of thumb"
+      source: "a gate oxide\'s defect density, 0.1 a cm^2, at a yield loss of Ledare\'s"
+      missing: "SkyWater gives no guideline on a MOS capacitor\'s gate area, nor a defect density of its gate oxide"
+      held: 1
+    }
+    estimated {
+      hazard: "speed_critical_fanout"
+      estimate: "estimated_speed_critical_fanout"
+      phrase: "speed-critical fanout"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s rule"
+      source: "GF180MCU\'s 14.1.4.1 c"
+      missing: "SkyWater gives no guideline on a net\'s fanout, nor on hot carriers"
+    }
+  }
+}
+reports {
+  name: "redundant_cuts_two_gf180mcuD"
+  report {
+    cell: "redundant_cuts_2d015e682bad"
+    pdk: "gf180mcuD"
+    findings {
+      hazard: "tap_distance"
+      item: "M1"
+      x_um: -0.58
+      y_um: 1.11
+      value: 0.8530093786119822
+      limit: 20.0
+      ratio: 0.042650468930599116
+      unit: "um"
+      source: "GF180MCU design manual, 7.5 (DF.13 and DF.14) and 14.3.1 (LU.3 and LU.4)"
+      context: "no n-well near n-diffusion within 50 um"
+      well_space_um: inf
+    }
+    findings {
+      hazard: "well_bias"
+      item: "M1"
+      source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
+      guideline: true
+      context: "its body, the substrate, on b, no port; LU.10 asks for a GROUND port\'s net"
+    }
+    findings {
+      hazard: "tap_contacts"
+      item: "substrate"
+      value: 96.03174603174604
+      limit: 3.0
+      ratio: 0.0312396694214876
+      unit: "%"
+      source: "GF180MCU design manual, 14.3.1 (LU.7)"
+      guideline: true
+      context: "2 contacts of 0.0968 um^2 on its taps, against 0.1008 um^2 of channels"
+      at_least: true
+    }
+    findings {
+      hazard: "contact_coverage"
+      item: "b: diff"
+      x_um: -0.36
+      y_um: 0.785
+      value: 0.07
+      limit: 0.305
+      ratio: 0.2295081967213115
+      unit: "um"
+      source: "GF180MCU design manual, 5.2 (DMF.4 and DFM.10)"
+      guideline: true
+      estimate: "estimated_contact_coverage"
+    }
+    findings {
+      hazard: "redundant_cuts"
+      item: "b: contact"
+      x_um: -0.4
+      y_um: 0.93
+      source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
+      guideline: true
+      context: "2 connections by one contact, between diff or tap or poly and m1"
+    }
+    findings {
+      hazard: "mos_capacitor_area"
+      item: "MOS capacitors"
+      value: 0.1008
+      limit: 10000.0
+      ratio: 1.008e-05
+      unit: "um^2"
+      source: "GF180MCU design manual, 5.3 item 5"
+      guideline: true
+      context: "1 MOSFET wired as a capacitor, M1, 0.1008 um^2"
+      estimate: "estimated_mos_capacitor_area"
+    }
+    unchecked {
+      hazard: "routing_over_resistors"
+      reason: "GF180MCU asks it of matched resistors alone, in 10.6.2\'s MP.10 and 5.4 item 3, which the matching test holds by intent"
+    }
+    checked: "tap_distance"
+    checked: "well_bias"
+    checked: "tap_contacts"
+    checked: "contact_coverage"
+    checked: "redundant_cuts"
+    checked: "matched_cuts"
+    checked: "device_sizes"
+    checked: "mos_capacitor_area"
+    checked: "speed_critical_fanout"
+    estimated {
+      hazard: "contact_coverage"
+      estimate: "estimated_contact_coverage"
+      phrase: "contact coverage"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "the same PDK\'s figure"
+      source: "GF180MCU\'s CO.4, CO.1 and CO.2a, a centred column of contacts at CO.2a\'s space"
+      missing: "GF180MCU\'s DMF.4 ranks a column of contacts across a source or drain best and a contact at its corner worst, and its DFM.10 warns that a corner contact raises a drain\'s resistance, guidelines without a figure that its deck doesn\'t code; its contact rules, CO.1 to CO.11, bound no diffusion that a contact doesn\'t cover"
+      held: 1
+    }
+    estimated {
+      hazard: "mos_capacitor_area"
+      estimate: "estimated_mos_capacitor_area"
+      phrase: "MOS capacitors\' gate area"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "a rule of thumb"
+      source: "a gate oxide\'s defect density, 0.1 a cm^2, at a yield loss of Ledare\'s"
+      missing: "GF180MCU\'s 5.3 item 5 asks to avoid large gate oxide areas as decoupling capacitors, with no figure of large, and its documents give no defect density of its gate oxide"
+      held: 1
+    }
+  }
+}
+reports {
+  name: "redundant_cuts_two_sky130A"
+  report {
+    cell: "redundant_cuts_7fcbb4aa32e3"
+    pdk: "sky130A"
+    findings {
+      hazard: "tap_distance"
+      item: "M1"
+      x_um: -0.34
+      y_um: 0.86
+      value: 0.7356119901143537
+      limit: 6.0
+      ratio: 0.12260199835239229
+      unit: "um"
+      source: "SkyWater\'s layer table, areaid.ld (81:14): 6 um outside it"
+    }
+    findings {
+      hazard: "well_bias"
+      item: "M1"
+      source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
+      guideline: true
+      context: "its body, the substrate, on b, no port; LU.10 asks for a GROUND port\'s net"
+      estimate: "estimated_well_bias"
+    }
+    findings {
+      hazard: "tap_contacts"
+      item: "substrate"
+      value: 45.87301587301587
+      limit: 3.0
+      ratio: 0.06539792387543253
+      unit: "%"
+      source: "GF180MCU design manual, 14.3.1 (LU.7)"
+      guideline: true
+      context: "1 contact of 0.0289 um^2 on its taps, against 0.063 um^2 of channels"
+      at_least: true
+      estimate: "estimated_tap_contacts"
+    }
+    findings {
+      hazard: "contact_coverage"
+      item: "b: diff"
+      x_um: -0.2075
+      y_um: 0.5025
+      value: 0.125
+      limit: 5.7
+      ratio: 0.021929824561403508
+      unit: "um"
+      source: "SkyWater\'s periphery rules, licon.12 and li.2"
+      guideline: true
+    }
+    findings {
+      hazard: "contact_coverage"
+      item: "g: li"
+      x_um: 0.0
+      y_um: 1.35
+      value: 0.5151515151515151
+      limit: 10.0
+      ratio: 0.051515151515151514
+      unit: "squares"
+      source: "SkyWater\'s periphery rules, licon.12 and li.2"
+      guideline: true
+      context: "over the li\'s width"
+    }
+    findings {
+      hazard: "redundant_cuts"
+      item: "b: mcon"
+      x_um: -0.215
+      y_um: 0.65
+      source: "SkyWater\'s periphery rules, x.18"
+      guideline: true
+      context: "2 connections by one mcon, between li and m1"
+    }
+    findings {
+      hazard: "mos_capacitor_area"
+      item: "MOS capacitors"
+      value: 0.063
+      limit: 10000.0
+      ratio: 6.3e-06
+      unit: "um^2"
+      source: "GF180MCU design manual, 5.3 item 5"
+      guideline: true
+      context: "1 MOSFET wired as a capacitor, M1, 0.063 um^2"
+      estimate: "estimated_mos_capacitor_area"
+    }
+    checked: "tap_distance"
+    checked: "well_bias"
+    checked: "tap_contacts"
+    checked: "contact_coverage"
+    checked: "redundant_cuts"
+    checked: "matched_cuts"
+    checked: "routing_over_resistors"
+    checked: "device_sizes"
+    checked: "mos_capacitor_area"
+    checked: "speed_critical_fanout"
+    estimated {
+      hazard: "well_bias"
+      estimate: "estimated_well_bias"
+      phrase: "well bias"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s rule"
+      source: "GF180MCU\'s LU.9 and LU.10"
+      missing: "SkyWater\'s latch-up rules are under NDA (known_issues, \"Latchup and soft design rules\")"
+      held: 1
+    }
+    estimated {
+      hazard: "tap_contacts"
+      estimate: "estimated_tap_contacts"
+      phrase: "tap contacts"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s rule"
+      source: "GF180MCU\'s LU.7"
+      missing: "SkyWater publishes no guideline on a tap\'s contacts: its latch-up rules beyond the tap distance are under NDA (known_issues, \"Latchup and soft design rules\")"
+      held: 1
+    }
+    estimated {
+      hazard: "mos_capacitor_area"
+      estimate: "estimated_mos_capacitor_area"
+      phrase: "MOS capacitors\' gate area"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "a rule of thumb"
+      source: "a gate oxide\'s defect density, 0.1 a cm^2, at a yield loss of Ledare\'s"
+      missing: "SkyWater gives no guideline on a MOS capacitor\'s gate area, nor a defect density of its gate oxide"
+      held: 1
+    }
+    estimated {
+      hazard: "speed_critical_fanout"
+      estimate: "estimated_speed_critical_fanout"
+      phrase: "speed-critical fanout"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s rule"
+      source: "GF180MCU\'s 14.1.4.1 c"
+      missing: "SkyWater gives no guideline on a net\'s fanout, nor on hot carriers"
+    }
+  }
+}
+reports {
+  name: "repaired_in_cell_gf180mcuD"
+  report {
+    cell: "antenna_fb86d9e41f68"
+    pdk: "gf180mcuD"
+    findings {
+      hazard: "tap_distance"
+      item: "X1:M1"
+      x_um: -10.58
+      y_um: 4.71
+      value: 4.426242763337773
+      limit: 20.0
+      ratio: 0.22131213816688863
+      unit: "um"
+      source: "GF180MCU design manual, 7.5 (DF.13 and DF.14) and 14.3.1 (LU.3 and LU.4)"
+      context: "no n-well near n-diffusion within 50 um"
+      well_space_um: inf
+    }
+    findings {
+      hazard: "well_bias"
+      item: "D1"
+      source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
+      guideline: true
+      context: "its body, the substrate, on b, no port; LU.10 asks for a GROUND port\'s net"
+    }
+    findings {
+      hazard: "well_bias"
+      item: "M1"
+      source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
+      guideline: true
+      context: "its body, the substrate, on b, no port; LU.10 asks for a GROUND port\'s net"
+    }
+    findings {
+      hazard: "well_bias"
+      item: "X1:M1"
+      source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
+      guideline: true
+      context: "its body, the substrate, on b, no port; LU.10 asks for a GROUND port\'s net"
+    }
+    findings {
+      hazard: "tap_contacts"
+      item: "substrate"
+      value: 32.01058201058201
+      limit: 3.0
+      ratio: 0.0937190082644628
+      unit: "%"
+      source: "GF180MCU design manual, 14.3.1 (LU.7)"
+      guideline: true
+      context: "8 contacts of 0.3872 um^2 on its taps, against 1.21 um^2 of channels"
+      at_least: true
+    }
+    findings {
+      hazard: "contact_coverage"
+      item: "g: diff"
+      x_um: 2.9
+      y_um: 1.34
+      value: 0.28
+      limit: 0.305
+      ratio: 0.918032786885246
+      unit: "um"
+      source: "GF180MCU design manual, 5.2 (DMF.4 and DFM.10)"
+      guideline: true
+      estimate: "estimated_contact_coverage"
+    }
+    findings {
+      hazard: "contact_coverage"
+      item: "b: diff"
+      x_um: -10.36
+      y_um: 1.32
+      value: 0.25
+      limit: 0.305
+      ratio: 0.819672131147541
+      unit: "um"
+      source: "GF180MCU design manual, 5.2 (DMF.4 and DFM.10)"
+      guideline: true
+      estimate: "estimated_contact_coverage"
+    }
+    findings {
+      hazard: "redundant_cuts"
+      item: "b: contact"
+      x_um: -0.4
+      y_um: 0.93
+      source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
+      guideline: true
+      context: "2 connections by one contact, between diff or tap or poly and m1"
+    }
+    findings {
+      hazard: "redundant_cuts"
+      item: "g: via1"
+      x_um: 2.0
+      y_um: 2.595
+      source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
+      guideline: true
+      context: "2 connections by one via1, between m1 and m2"
+    }
+    findings {
+      hazard: "redundant_cuts"
+      item: "g: via2"
+      x_um: 2.0
+      y_um: 2.595
+      source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
+      guideline: true
+      context: "2 connections by one via2, between m2 and m3"
+    }
+    findings {
+      hazard: "mos_capacitor_area"
+      item: "MOS capacitors"
+      value: 1.2096
+      limit: 10000.0
+      ratio: 0.00012096000000000001
+      unit: "um^2"
+      source: "GF180MCU design manual, 5.3 item 5"
+      guideline: true
+      context: "2 MOSFETs wired as capacitors, the largest X1:M1, 1.109 um^2"
+      estimate: "estimated_mos_capacitor_area"
+    }
+    unchecked {
+      hazard: "routing_over_resistors"
+      reason: "GF180MCU asks it of matched resistors alone, in 10.6.2\'s MP.10 and 5.4 item 3, which the matching test holds by intent"
+    }
+    checked: "tap_distance"
+    checked: "well_bias"
+    checked: "tap_contacts"
+    checked: "contact_coverage"
+    checked: "redundant_cuts"
+    checked: "matched_cuts"
+    checked: "device_sizes"
+    checked: "mos_capacitor_area"
+    checked: "speed_critical_fanout"
+    estimated {
+      hazard: "contact_coverage"
+      estimate: "estimated_contact_coverage"
+      phrase: "contact coverage"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "the same PDK\'s figure"
+      source: "GF180MCU\'s CO.4, CO.1 and CO.2a, a centred column of contacts at CO.2a\'s space"
+      missing: "GF180MCU\'s DMF.4 ranks a column of contacts across a source or drain best and a contact at its corner worst, and its DFM.10 warns that a corner contact raises a drain\'s resistance, guidelines without a figure that its deck doesn\'t code; its contact rules, CO.1 to CO.11, bound no diffusion that a contact doesn\'t cover"
+      held: 2
+    }
+    estimated {
+      hazard: "mos_capacitor_area"
+      estimate: "estimated_mos_capacitor_area"
+      phrase: "MOS capacitors\' gate area"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "a rule of thumb"
+      source: "a gate oxide\'s defect density, 0.1 a cm^2, at a yield loss of Ledare\'s"
+      missing: "GF180MCU\'s 5.3 item 5 asks to avoid large gate oxide areas as decoupling capacitors, with no figure of large, and its documents give no defect density of its gate oxide"
+      held: 2
+    }
+  }
+}
+reports {
+  name: "repaired_in_cell_sky130A"
+  report {
+    cell: "antenna_b0a6a136d33b"
+    pdk: "sky130A"
+    findings {
+      hazard: "tap_distance"
+      item: "X1:M1"
+      x_um: -10.34
+      y_um: 5.06
+      value: 4.896644259081928
+      limit: 6.0
+      ratio: 0.8161073765136546
+      unit: "um"
+      source: "SkyWater\'s layer table, areaid.ld (81:14): 6 um outside it"
+    }
+    findings {
+      hazard: "well_bias"
+      item: "D1"
+      source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
+      guideline: true
+      context: "its body, the substrate, on b, no port; LU.10 asks for a GROUND port\'s net"
+      estimate: "estimated_well_bias"
+    }
+    findings {
+      hazard: "well_bias"
+      item: "M1"
+      source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
+      guideline: true
+      context: "its body, the substrate, on b, no port; LU.10 asks for a GROUND port\'s net"
+      estimate: "estimated_well_bias"
+    }
+    findings {
+      hazard: "well_bias"
+      item: "X1:M1"
+      source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
+      guideline: true
+      context: "its body, the substrate, on b, no port; LU.10 asks for a GROUND port\'s net"
+      estimate: "estimated_well_bias"
+    }
+    findings {
+      hazard: "tap_contacts"
+      item: "substrate"
+      value: 38.22751322751323
+      limit: 3.0
+      ratio: 0.07847750865051903
+      unit: "%"
+      source: "GF180MCU design manual, 14.3.1 (LU.7)"
+      guideline: true
+      context: "10 contacts of 0.289 um^2 on its taps, against 0.756 um^2 of channels"
+      at_least: true
+      estimate: "estimated_tap_contacts"
+    }
+    findings {
+      hazard: "contact_coverage"
+      item: "b: diff"
+      x_um: -10.2075
+      y_um: 0.5325
+      value: 0.185
+      limit: 5.7
+      ratio: 0.03245614035087719
+      unit: "um"
+      source: "SkyWater\'s periphery rules, licon.12 and li.2"
+      guideline: true
+    }
+    findings {
+      hazard: "contact_coverage"
+      item: "b: li"
+      x_um: 2.41
+      y_um: 0.085
+      value: 1.0
+      limit: 10.0
+      ratio: 0.1
+      unit: "squares"
+      source: "SkyWater\'s periphery rules, licon.12 and li.2"
+      guideline: true
+      context: "over the li\'s width"
+    }
+    findings {
+      hazard: "redundant_cuts"
+      item: "b: mcon"
+      x_um: -0.215
+      y_um: 0.65
+      source: "SkyWater\'s periphery rules, x.18"
+      guideline: true
+      context: "2 connections by one mcon, between li and m1"
+    }
+    findings {
+      hazard: "redundant_cuts"
+      item: "g: via1"
+      x_um: 2.0
+      y_um: 1.985
+      source: "SkyWater\'s periphery rules, x.18"
+      guideline: true
+      context: "2 connections by one via1, between m1 and m2"
+    }
+    findings {
+      hazard: "redundant_cuts"
+      item: "g: via2"
+      x_um: 2.0
+      y_um: 1.985
+      source: "SkyWater\'s periphery rules, x.18"
+      guideline: true
+      context: "2 connections by one via2, between m2 and m3"
+    }
+    findings {
+      hazard: "mos_capacitor_area"
+      item: "MOS capacitors"
+      value: 0.756
+      limit: 10000.0
+      ratio: 7.56e-05
+      unit: "um^2"
+      source: "GF180MCU design manual, 5.3 item 5"
+      guideline: true
+      context: "2 MOSFETs wired as capacitors, the largest X1:M1, 0.693 um^2"
+      estimate: "estimated_mos_capacitor_area"
+    }
+    checked: "tap_distance"
+    checked: "well_bias"
+    checked: "tap_contacts"
+    checked: "contact_coverage"
+    checked: "redundant_cuts"
+    checked: "matched_cuts"
+    checked: "routing_over_resistors"
+    checked: "device_sizes"
+    checked: "mos_capacitor_area"
+    checked: "speed_critical_fanout"
+    estimated {
+      hazard: "well_bias"
+      estimate: "estimated_well_bias"
+      phrase: "well bias"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s rule"
+      source: "GF180MCU\'s LU.9 and LU.10"
+      missing: "SkyWater\'s latch-up rules are under NDA (known_issues, \"Latchup and soft design rules\")"
+      held: 3
+    }
+    estimated {
+      hazard: "tap_contacts"
+      estimate: "estimated_tap_contacts"
+      phrase: "tap contacts"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s rule"
+      source: "GF180MCU\'s LU.7"
+      missing: "SkyWater publishes no guideline on a tap\'s contacts: its latch-up rules beyond the tap distance are under NDA (known_issues, \"Latchup and soft design rules\")"
+      held: 1
+    }
+    estimated {
+      hazard: "mos_capacitor_area"
+      estimate: "estimated_mos_capacitor_area"
+      phrase: "MOS capacitors\' gate area"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "a rule of thumb"
+      source: "a gate oxide\'s defect density, 0.1 a cm^2, at a yield loss of Ledare\'s"
+      missing: "SkyWater gives no guideline on a MOS capacitor\'s gate area, nor a defect density of its gate oxide"
+      held: 2
+    }
+    estimated {
+      hazard: "speed_critical_fanout"
+      estimate: "estimated_speed_critical_fanout"
+      phrase: "speed-critical fanout"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s rule"
+      source: "GF180MCU\'s 14.1.4.1 c"
+      missing: "SkyWater gives no guideline on a net\'s fanout, nor on hot carriers"
+    }
+  }
+}
+reports {
+  name: "repaired_in_child_gf180mcuD"
+  report {
+    cell: "antenna_0901a98d6869"
+    pdk: "gf180mcuD"
+    findings {
+      hazard: "tap_distance"
+      item: "X1:M1"
+      x_um: -10.58
+      y_um: 4.71
+      value: 4.426242763337773
+      limit: 20.0
+      ratio: 0.22131213816688863
+      unit: "um"
+      source: "GF180MCU design manual, 7.5 (DF.13 and DF.14) and 14.3.1 (LU.3 and LU.4)"
+      context: "no n-well near n-diffusion within 50 um"
+      well_space_um: inf
+    }
+    findings {
+      hazard: "well_bias"
+      item: "M1"
+      source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
+      guideline: true
+      context: "its body, the substrate, on b, no port; LU.10 asks for a GROUND port\'s net"
+    }
+    findings {
+      hazard: "well_bias"
+      item: "X1:M1"
+      source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
+      guideline: true
+      context: "its body, the substrate, on b, no port; LU.10 asks for a GROUND port\'s net"
+    }
+    findings {
+      hazard: "well_bias"
+      item: "X2:D1"
+      source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
+      guideline: true
+      context: "its body, the substrate, on b, no port; LU.10 asks for a GROUND port\'s net"
+    }
+    findings {
+      hazard: "tap_contacts"
+      item: "substrate"
+      value: 32.01058201058201
+      limit: 3.0
+      ratio: 0.0937190082644628
+      unit: "%"
+      source: "GF180MCU design manual, 14.3.1 (LU.7)"
+      guideline: true
+      context: "8 contacts of 0.3872 um^2 on its taps, against 1.21 um^2 of channels"
+      at_least: true
+    }
+    findings {
+      hazard: "contact_coverage"
+      item: "g: diff"
+      x_um: 2.44
+      y_um: 1.34
+      value: 0.28
+      limit: 0.305
+      ratio: 0.918032786885246
+      unit: "um"
+      source: "GF180MCU design manual, 5.2 (DMF.4 and DFM.10)"
+      guideline: true
+      estimate: "estimated_contact_coverage"
+    }
+    findings {
+      hazard: "contact_coverage"
+      item: "b: diff"
+      x_um: -10.36
+      y_um: 1.32
+      value: 0.25
+      limit: 0.305
+      ratio: 0.819672131147541
+      unit: "um"
+      source: "GF180MCU design manual, 5.2 (DMF.4 and DFM.10)"
+      guideline: true
+      estimate: "estimated_contact_coverage"
+    }
+    findings {
+      hazard: "redundant_cuts"
+      item: "b: contact"
+      x_um: -0.4
+      y_um: 0.93
+      source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
+      guideline: true
+      context: "2 connections by one contact, between diff or tap or poly and m1"
+    }
+    findings {
+      hazard: "redundant_cuts"
+      item: "g: via1"
+      x_um: 2.0
+      y_um: 2.595
+      source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
+      guideline: true
+      context: "2 connections by one via1, between m1 and m2"
+    }
+    findings {
+      hazard: "redundant_cuts"
+      item: "g: via2"
+      x_um: 2.0
+      y_um: 2.595
+      source: "GF180MCU design manual, 7.12 (note 2) and 7.14 (note 3)"
+      guideline: true
+      context: "2 connections by one via2, between m2 and m3"
+    }
+    findings {
+      hazard: "mos_capacitor_area"
+      item: "MOS capacitors"
+      value: 1.2096
+      limit: 10000.0
+      ratio: 0.00012096000000000001
+      unit: "um^2"
+      source: "GF180MCU design manual, 5.3 item 5"
+      guideline: true
+      context: "2 MOSFETs wired as capacitors, the largest X1:M1, 1.109 um^2"
+      estimate: "estimated_mos_capacitor_area"
+    }
+    unchecked {
+      hazard: "routing_over_resistors"
+      reason: "GF180MCU asks it of matched resistors alone, in 10.6.2\'s MP.10 and 5.4 item 3, which the matching test holds by intent"
+    }
+    checked: "tap_distance"
+    checked: "well_bias"
+    checked: "tap_contacts"
+    checked: "contact_coverage"
+    checked: "redundant_cuts"
+    checked: "matched_cuts"
+    checked: "device_sizes"
+    checked: "mos_capacitor_area"
+    checked: "speed_critical_fanout"
+    estimated {
+      hazard: "contact_coverage"
+      estimate: "estimated_contact_coverage"
+      phrase: "contact coverage"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "the same PDK\'s figure"
+      source: "GF180MCU\'s CO.4, CO.1 and CO.2a, a centred column of contacts at CO.2a\'s space"
+      missing: "GF180MCU\'s DMF.4 ranks a column of contacts across a source or drain best and a contact at its corner worst, and its DFM.10 warns that a corner contact raises a drain\'s resistance, guidelines without a figure that its deck doesn\'t code; its contact rules, CO.1 to CO.11, bound no diffusion that a contact doesn\'t cover"
+      held: 2
+    }
+    estimated {
+      hazard: "mos_capacitor_area"
+      estimate: "estimated_mos_capacitor_area"
+      phrase: "MOS capacitors\' gate area"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "a rule of thumb"
+      source: "a gate oxide\'s defect density, 0.1 a cm^2, at a yield loss of Ledare\'s"
+      missing: "GF180MCU\'s 5.3 item 5 asks to avoid large gate oxide areas as decoupling capacitors, with no figure of large, and its documents give no defect density of its gate oxide"
+      held: 2
+    }
+  }
+}
+reports {
+  name: "repaired_in_child_sky130A"
+  report {
+    cell: "antenna_b7a6ad5c241c"
+    pdk: "sky130A"
+    findings {
+      hazard: "tap_distance"
+      item: "X1:M1"
+      x_um: -10.34
+      y_um: 5.06
+      value: 4.896644259081928
+      limit: 6.0
+      ratio: 0.8161073765136546
+      unit: "um"
+      source: "SkyWater\'s layer table, areaid.ld (81:14): 6 um outside it"
+    }
+    findings {
+      hazard: "well_bias"
+      item: "M1"
+      source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
+      guideline: true
+      context: "its body, the substrate, on b, no port; LU.10 asks for a GROUND port\'s net"
+      estimate: "estimated_well_bias"
+    }
+    findings {
+      hazard: "well_bias"
+      item: "X1:M1"
+      source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
+      guideline: true
+      context: "its body, the substrate, on b, no port; LU.10 asks for a GROUND port\'s net"
+      estimate: "estimated_well_bias"
+    }
+    findings {
+      hazard: "well_bias"
+      item: "X2:D1"
+      source: "GF180MCU design manual, 14.3.1 (LU.9 and LU.10)"
+      guideline: true
+      context: "its body, the substrate, on b, no port; LU.10 asks for a GROUND port\'s net"
+      estimate: "estimated_well_bias"
+    }
+    findings {
+      hazard: "tap_contacts"
+      item: "substrate"
+      value: 38.22751322751323
+      limit: 3.0
+      ratio: 0.07847750865051903
+      unit: "%"
+      source: "GF180MCU design manual, 14.3.1 (LU.7)"
+      guideline: true
+      context: "10 contacts of 0.289 um^2 on its taps, against 0.756 um^2 of channels"
+      at_least: true
+      estimate: "estimated_tap_contacts"
+    }
+    findings {
+      hazard: "contact_coverage"
+      item: "b: diff"
+      x_um: -10.2075
+      y_um: 0.5325
+      value: 0.185
+      limit: 5.7
+      ratio: 0.03245614035087719
+      unit: "um"
+      source: "SkyWater\'s periphery rules, licon.12 and li.2"
+      guideline: true
+    }
+    findings {
+      hazard: "contact_coverage"
+      item: "b: li"
+      x_um: 2.41
+      y_um: 0.085
+      value: 1.0
+      limit: 10.0
+      ratio: 0.1
+      unit: "squares"
+      source: "SkyWater\'s periphery rules, licon.12 and li.2"
+      guideline: true
+      context: "over the li\'s width"
+    }
+    findings {
+      hazard: "redundant_cuts"
+      item: "b: mcon"
+      x_um: -0.215
+      y_um: 0.65
+      source: "SkyWater\'s periphery rules, x.18"
+      guideline: true
+      context: "2 connections by one mcon, between li and m1"
+    }
+    findings {
+      hazard: "redundant_cuts"
+      item: "g: via1"
+      x_um: 2.0
+      y_um: 1.985
+      source: "SkyWater\'s periphery rules, x.18"
+      guideline: true
+      context: "2 connections by one via1, between m1 and m2"
+    }
+    findings {
+      hazard: "redundant_cuts"
+      item: "g: via2"
+      x_um: 2.0
+      y_um: 1.985
+      source: "SkyWater\'s periphery rules, x.18"
+      guideline: true
+      context: "2 connections by one via2, between m2 and m3"
+    }
+    findings {
+      hazard: "mos_capacitor_area"
+      item: "MOS capacitors"
+      value: 0.756
+      limit: 10000.0
+      ratio: 7.56e-05
+      unit: "um^2"
+      source: "GF180MCU design manual, 5.3 item 5"
+      guideline: true
+      context: "2 MOSFETs wired as capacitors, the largest X1:M1, 0.693 um^2"
+      estimate: "estimated_mos_capacitor_area"
+    }
+    checked: "tap_distance"
+    checked: "well_bias"
+    checked: "tap_contacts"
+    checked: "contact_coverage"
+    checked: "redundant_cuts"
+    checked: "matched_cuts"
+    checked: "routing_over_resistors"
+    checked: "device_sizes"
+    checked: "mos_capacitor_area"
+    checked: "speed_critical_fanout"
+    estimated {
+      hazard: "well_bias"
+      estimate: "estimated_well_bias"
+      phrase: "well bias"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s rule"
+      source: "GF180MCU\'s LU.9 and LU.10"
+      missing: "SkyWater\'s latch-up rules are under NDA (known_issues, \"Latchup and soft design rules\")"
+      held: 3
+    }
+    estimated {
+      hazard: "tap_contacts"
+      estimate: "estimated_tap_contacts"
+      phrase: "tap contacts"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s rule"
+      source: "GF180MCU\'s LU.7"
+      missing: "SkyWater publishes no guideline on a tap\'s contacts: its latch-up rules beyond the tap distance are under NDA (known_issues, \"Latchup and soft design rules\")"
+      held: 1
+    }
+    estimated {
+      hazard: "mos_capacitor_area"
+      estimate: "estimated_mos_capacitor_area"
+      phrase: "MOS capacitors\' gate area"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "a rule of thumb"
+      source: "a gate oxide\'s defect density, 0.1 a cm^2, at a yield loss of Ledare\'s"
+      missing: "SkyWater gives no guideline on a MOS capacitor\'s gate area, nor a defect density of its gate oxide"
+      held: 2
+    }
+    estimated {
+      hazard: "speed_critical_fanout"
+      estimate: "estimated_speed_critical_fanout"
+      phrase: "speed-critical fanout"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s rule"
+      source: "GF180MCU\'s 14.1.4.1 c"
+      missing: "SkyWater gives no guideline on a net\'s fanout, nor on hot carriers"
+    }
+  }
+}

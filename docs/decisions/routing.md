@@ -1968,12 +1968,12 @@ library's drawing into its cell (Decided 5), as the conformance suite's repaired
 antenna fixture does (`passives.diode`), and the fixtures that drew one by
 `Layout.diode` are diagrams (the repo owner's choice of 2026-11-24):
 ledare/tests/passives_fixture's `diode`, `diode.stk`, and the rows of
-ledare/signoff/fixtures.py's well bias, `testdata/well_bias.stk`. Ledare's case
-family `diodes` (ledare/layout/stick/cases) holds a row of an N+ diode alone,
-one of a P+ diode above it and one below an NMOS row and its tap, through DRC,
-LVS and the extraction's names, areas and perimeters on both PDKs, and
-`//ledare/tests/script_layout_test:diode_row` draws a script's row of a diode
-through the build's actions, DRC and LVS. *Rejected,* by the repo owner: a
+ledare/signoff/hazard_fixtures.py's well bias, `testdata/well_bias.stk`.
+Ledare's case family `diodes` (ledare/layout/stick/cases) holds a row of an N+
+diode alone, one of a P+ diode above it and one below an NMOS row and its tap,
+through DRC, LVS and the extraction's names, areas and perimeters on both PDKs,
+and `//ledare/tests/script_layout_test:diode_row` draws a script's row of a
+diode through the build's actions, DRC and LVS. *Rejected,* by the repo owner: a
 test-only cell fixture, Python of the tests' own that writes a diode's shapes,
 as Decided 5 allows where neither a diagram nor a script can state them (each
 fixture would copy the drawing that `passives::diode` holds through DRC and both

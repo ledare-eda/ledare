@@ -1562,7 +1562,7 @@ script, `diode("D1", "ndiode", a = "vss", c = "g", w = 2000, l = 2000)`.
   takes the anode from the holes of the p-taps around it; a wire leaves the
   diffusion upward over the ring's other sides.
 - The conformance suite's repaired antenna fixture (`repaired_antenna` in
-  ledare/signoff/fixtures.py) writes the device library's drawing of one
+  ledare/signoff/hazard_fixtures.py) writes the device library's drawing of one
   (`passives.diode`), 2 µm square, into its cell beside a gate whose m1 wire is
   about eight times each PDK's limit, which then breaks no rule, in its cell or
   in a cell of its own.

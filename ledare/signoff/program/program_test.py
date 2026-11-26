@@ -26,7 +26,7 @@ from python.runfiles import runfiles
 from ledare.circuit import circuit_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2
-from ledare.signoff import fixtures
+from ledare.signoff import hazard_fixtures
 
 PDKS = ("gf180mcuD", "sky130A")
 
@@ -128,7 +128,7 @@ class ProgramTest(unittest.TestCase):
         self.where = Path(tempfile.mkdtemp(dir=os.environ.get("TEST_TMPDIR")))
         self.addCleanup(shutil.rmtree, self.where)
         self.pdk = pdk_lib.load("gf180mcuD")
-        self.fixture = fixtures.FIXTURES["tap_distance"](self.pdk)
+        self.fixture = hazard_fixtures.FIXTURES["tap_distance"](self.pdk)
 
     def _argv(
         self,
@@ -448,7 +448,7 @@ class ProgramTest(unittest.TestCase):
         protobuf decodes the same message, of which main.py wrote its
         report, the descriptor's own, on a fixture of resistors, whose check
         reads the rules."""
-        resistor = fixtures.FIXTURES["routing_over_resistors"](self.pdk)
+        resistor = hazard_fixtures.FIXTURES["routing_over_resistors"](self.pdk)
         descriptor = pdk_pb2.Pdk()
         descriptor.CopyFrom(self.pdk.descriptor)
         rule = _number(pdk_pb2.LayoutRules, "relaxed_line_width_percent")
