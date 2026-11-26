@@ -1115,22 +1115,45 @@ def _layout_drc_impl(ctx):
     layout = ctx.attr.layout[LedareLayoutInfo]
     report = ctx.outputs.report
     files = ctx.actions.declare_directory(ctx.attr.files)
+
+    # The run of the decks, the DRC package's own (`//drc:check`), its top the
+    # GDS's one; its report and its native databases, as the package names
+    # them, which the adapting step reads.
+    run = ctx.actions.declare_file(ctx.label.name + "_run.binpb")
+    run_files = ctx.actions.declare_directory(ctx.label.name + "_run_files")
     single_cpu_action(
         ctx,
-        runner = ctx.attr._drc[DefaultInfo].files_to_run,
+        runner = ctx.attr._check[DefaultInfo].files_to_run,
         args = [
-            "drc-report",
-            "--gds=" + layout.gds.path,
-            "--cells=" + layout.cells.path,
             "--pdk=" + layout.pdk,
-            "--report=" + report.path,
-            "--files=" + files.path,
+            "--gds=" + layout.gds.path,
+            "--report=" + run.path,
+            "--files=" + run_files.path,
         ],
-        inputs = [layout.gds, layout.cells],
-        outputs = [report, files],
+        inputs = [layout.gds],
+        outputs = [run, run_files],
         use_default_shell_env = True,
         mnemonic = "LedareDrc",
         progress_message = "Checking the layout of %{label} by its PDK's DRC decks",
+    )
+
+    # The run's report adapted for Ledare, with the cells, and its native
+    # databases published in Ledare's names (drc_adapt, adapter.rs): an edit
+    # of the adapter reruns this step alone.
+    single_cpu_action(
+        ctx,
+        runner = ctx.attr._adapt[DefaultInfo].files_to_run,
+        args = [
+            "--report=" + run.path,
+            "--cells=" + layout.cells.path,
+            "--drc=" + report.path,
+            "--run-files=" + run_files.path,
+            "--files=" + files.path,
+        ],
+        inputs = [run, run_files, layout.cells],
+        outputs = [report, files],
+        mnemonic = "LedareDrcAdapt",
+        progress_message = "Adapting the DRC report of %{label}",
     )
     return [
         DefaultInfo(
@@ -1141,12 +1164,13 @@ def _layout_drc_impl(ctx):
     ]
 
 # DRC of a layout with the decks that drc configures,
-# `name_<pdk>_drc_report` (`drc-report` of ledare/signoff/drc/drc_check.py): a
-# build action, which writes its report whether or not the layout passes,
-# and fails, with the decks' logs, where a deck does; the DRC test reads the
-# report, and so can any other target. On one CPU, as Ledare's actions are,
-# KLayout's deck on one thread. Its tools carry the files of the PDKs that
-# they read, every PDK's, as LVS's do.
+# `name_<pdk>_drc_report`: two build actions, the DRC package's run of its
+# decks (`//drc:check`), and the adapting of its report for Ledare
+# (ledare/signoff/drc's `drc_adapt`), which writes the report whether or not
+# the layout passes; the run fails, with the decks' logs, where a deck does.
+# The DRC test reads the report, and so can any other target. On one CPU, as
+# Ledare's actions are, KLayout's deck on one thread. The run's tools carry
+# the files of the PDKs that they read, every PDK's, as LVS's do.
 layout_drc = rule(
     implementation = _layout_drc_impl,
     attrs = {
@@ -1156,7 +1180,8 @@ layout_drc = rule(
         # The layout's `name_<pdk>_layout`.
         "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
         "report": attr.output(mandatory = True),
-        "_drc": attr.label(default = "//ledare/signoff/drc:drc", executable = True, cfg = "exec"),
+        "_adapt": attr.label(default = "//ledare/signoff/drc:drc_adapt", executable = True, cfg = "exec"),
+        "_check": attr.label(default = "//drc:check", executable = True, cfg = "exec"),
     },
 )
 

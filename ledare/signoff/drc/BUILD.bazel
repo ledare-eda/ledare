@@ -1,8 +1,10 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
-load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//ledare/signoff:program.bzl", "exec_program")
+load("//tools/buffa:defs.bzl", "buffa_rust_library")
 
 package(default_visibility = ["//ledare:users"])
 
@@ -20,24 +22,23 @@ py_test(
     deps = [":klayout_report"],
 )
 
-# DRC of a block's layout, DRC's report action's program (`:drc`), and what
-# a sweep and tests run DRC with: without the other checks' code or
-# reports, so that a change to them reruns no DRC.
+# DRC of a block's layout as its action checks it, what a sweep and tests
+# run DRC with: the package's decks in process, then the action's adapter as
+# a process; without the other checks' code or reports, so that a change to
+# them reruns no DRC.
 py_library(
     name = "drc_check",
     srcs = ["drc_check.py"],
+    data = [":drc_adapt_program"],
     deps = [
         ":drc_report_py_pb2",
-        "//drc:decks_py_pb2",
         "//drc:report_py_pb2",
         "//drc:resources",
-        "//drc:rules_py_pb2",
         "//drc:runner",
-        "//ledare:arguments",
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
         "//ledare/pdk",
-        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/signoff:programs",
     ],
 )
 
@@ -47,21 +48,23 @@ py_test(
     srcs = ["drc_check_test.py"],
     deps = [
         ":drc_check",
+        ":klayout_report",
+        "//drc:check",
         "//drc:report_py_pb2",
         "//drc:rules_py_pb2",
         "//ledare/layout:cell_py_pb2",
+        "//ledare/signoff:programs",
+        "@pypi//gdstk",
     ],
 )
 
-# DRC of a block's layout through drc, `<block>_<pdk>_drc_report`
-# (`drc_check drc-report`), and LVS, `<block>_<pdk>_lvs_report`: build actions,
-# whose reports the block's DRC and LVS tests read (layout.bzl).
-py_binary(
-    name = "drc",
-    main_module = "ledare.signoff.drc.drc_check",
-    deps = [
-        ":drc_check",
-    ],
+# The wrapper with its own dependencies alone, as a caller that depends on it
+# alone runs it: the errors' classes reach it.
+py_test(
+    name = "drc_check_wrapper_test",
+    size = "small",
+    srcs = ["drc_check_wrapper_test.py"],
+    deps = [":drc_check"],
 )
 
 proto_library(
@@ -77,4 +80,71 @@ proto_library(
 py_proto_library(
     name = "drc_report_py_pb2",
     deps = [":drc_report_proto"],
+)
+
+# DRC's report in Rust, which the adapter writes (adapter.rs).
+buffa_rust_library(
+    name = "drc_report_rust_proto",
+    proto = ":drc_report_proto",
+    deps = [
+        "//drc:report_rust_proto",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/pdk:pdk_rust_proto",
+    ],
+)
+
+# DRC's report adapted for Ledare, of the DRC package's report of a run of
+# its decks and the layout's cells, in Rust (adapter.rs,
+# proposals/layout_in_rust.md, step 15i).
+rust_library(
+    name = "adapter_rust",
+    srcs = [
+        "adapter.rs",
+        "adapter_tests.rs",
+    ],
+    crate_name = "drc_adapter",
+    crate_root = "adapter.rs",
+    rustc_flags = ["-Coverflow-checks=on"],
+    deps = [
+        ":drc_report_rust_proto",
+        "//drc:decks_rust_proto",
+        "//drc:report_rust_proto",
+        "//drc:rules_rust_proto",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout:geometry_rust",
+        "//ledare/layout/model:cell_tree_rust",
+        "//ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+rust_test(
+    name = "adapter_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":adapter_rust",
+)
+
+# The program of a layout's DRC report action's adapting step (adapt.rs):
+# the DRC package's report and the layout's cells in, Ledare's report and its
+# published native databases out.
+rust_binary(
+    name = "drc_adapt",
+    srcs = ["adapt.rs"],
+    deps = [
+        ":adapter_rust",
+        "//drc:report_rust_proto",
+        "//ledare/layout/model:cell_tree_rust",
+        "//ledare/signoff:python_os_rust",
+        "@crates//:buffa",
+    ],
+)
+
+# The adapter as the action builds it, optimized, for the Python that runs it
+# as a process, the tests and the sweep (drc_check.py's `drc_report`).
+exec_program(
+    name = "drc_adapt_program",
+    program = ":drc_adapt",
 )

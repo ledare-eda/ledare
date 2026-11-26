@@ -854,30 +854,53 @@ layout_action_test(
     tools = {"--magic": "+http_archive+magic/magic"},
 )
 
-# DRC, a build action as LVS is, of the layout's GDS with the decks of its
-# process, on one CPU, writing its report and the decks' files.
+# DRC, two build actions as LVS is one, on one CPU each. The run of the
+# layout's GDS with the decks of its process, the DRC package's own
+# (`//drc:check`), its top the GDS's one, writing the package's report and
+# its decks' files, and reading no cells.
 layout_action_test(
     name = "unfinished_drc_report_test",
     absent = [
+        "--top",
+        "--cells",
         "--magic",
         "--klayout",
     ],
-    arguments = [
-        "drc-report",
-        "--pdk=gf180mcuD",
-    ],
+    arguments = ["--pdk=gf180mcuD"],
     environment = SINGLE_CPU_ENV | {"PATH": "/bin:/usr/bin:/usr/local/bin"},
-    executable = "ledare/signoff/drc/drc",
+    executable = "drc/check",
     inputs = {
-        "--cells": "ledare/tests/known_failure_test/unfinished_gf180mcuD_cells.binpb",
         "--gds": "ledare/tests/known_failure_test/unfinished_gf180mcuD.gds",
     },
     mnemonic = "LedareDrc",
     outputs = {
-        "--files": "ledare/tests/known_failure_test/unfinished_gf180mcuD_drc_files",
-        "--report": "ledare/tests/known_failure_test/unfinished_gf180mcuD_drc_report.binpb",
+        "--files": "ledare/tests/known_failure_test/unfinished_gf180mcuD_drc_report_run_files",
+        "--report": "ledare/tests/known_failure_test/unfinished_gf180mcuD_drc_report_run.binpb",
     },
     target_under_test = ":unfinished_gf180mcuD_drc_report",
+    unread = ["ledare/tests/known_failure_test/unfinished_gf180mcuD_cells.binpb"],
+)
+
+# And the adapting of the run's report for Ledare, with the cells
+# (`drc_adapt`), writing Ledare's report and the decks' files as Ledare names
+# them, which the DRC test reads.
+layout_action_test(
+    name = "unfinished_drc_adapt_test",
+    arguments = [],
+    environment = SINGLE_CPU_ENV,
+    executable = "ledare/signoff/drc/drc_adapt",
+    inputs = {
+        "--cells": "ledare/tests/known_failure_test/unfinished_gf180mcuD_cells.binpb",
+        "--report": "ledare/tests/known_failure_test/unfinished_gf180mcuD_drc_report_run.binpb",
+        "--run-files": "ledare/tests/known_failure_test/unfinished_gf180mcuD_drc_report_run_files",
+    },
+    mnemonic = "LedareDrcAdapt",
+    outputs = {
+        "--drc": "ledare/tests/known_failure_test/unfinished_gf180mcuD_drc_report.binpb",
+        "--files": "ledare/tests/known_failure_test/unfinished_gf180mcuD_drc_files",
+    },
+    target_under_test = ":unfinished_gf180mcuD_drc_report",
+    unread = ["ledare/tests/known_failure_test/unfinished_gf180mcuD.gds"],
 )
 
 # The DRC and LVS tests' arguments, from DRC's and LVS's providers: their

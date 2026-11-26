@@ -1775,17 +1775,18 @@ Each check below `finish`, DRC and LVS, sign-off, matching, symmetry,
 electromigration, the voltages, the resistors' currents, the poly's currents and
 the high-voltage wells, is a build action that writes its report, whether or not
 the layout passes, `<block>_<pdk>_<check>_report.binpb` in `bazel-bin`
-(`:<block>_<pdk>_drc_report`, ...), and a small test that reads it and judges it
-by what the block lists, so that a change to what the block lists reruns only
-the test; the test prints what the report says and writes it as textproto to its
-outputs, `<check>_report.txtpb` in
-`bazel-testlogs/<package>/<test>/test.outputs/`, marked with what the block
-lists (the DRC test prints it beside each rule instead). An action that can't
-run its check, a DRC deck that fails, say, fails the build with the check's
-error. The block's sign-off table, which `bazel run :<name>_signoff_table`
-renders, reads every one of these reports, a line per check on each PDK but
-those that the PDK can't support in the block, rated OK, Not OK, Not followed,
-Unchecked or Unsupported (see
+(`:<block>_<pdk>_drc_report`, ...), DRC's two, the DRC package's run of its
+decks and Ledare's adapting of its report, so that an edit of the adapting
+reruns no deck, and a small test that reads it and judges it by what the block
+lists, so that a change to what the block lists reruns only the test; the test
+prints what the report says and writes it as textproto to its outputs,
+`<check>_report.txtpb` in `bazel-testlogs/<package>/<test>/test.outputs/`,
+marked with what the block lists (the DRC test prints it beside each rule
+instead). An action that can't run its check, a DRC deck that fails, say, fails
+the build with the check's error. The block's sign-off table, which
+`bazel run :<name>_signoff_table` renders, reads every one of these reports, a
+line per check on each PDK but those that the PDK can't support in the block,
+rated OK, Not OK, Not followed, Unchecked or Unsupported (see
 [writing_a_block.md](writing_a_block.md#sign-off-tables)); rendered before and
 after a change, it shows what the change moves of what a check reports, or of
 what the block lists.

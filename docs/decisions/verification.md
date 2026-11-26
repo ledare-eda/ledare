@@ -140,10 +140,10 @@ the signoff package's signoff/voltages/voltages_reading.py,
 signoff/resistor_currents/resistor_currents_reading.py,
 signoff/high_voltage_wells/high_voltage_wells_reading.py and
 signoff/pool_reading.py, which the four share, libraries that no action's
-program depends on: DRC's action runs signoff/drc/drc_check.py, LVS's
-signoff/lvs/lvs.py, the sign-off checks' Rust program signoff/program, the
-symmetry check's signoff/symmetry/check.py, the matching check's
-signoff/matching/matching.py, the electromigration check's
+program depends on: DRC's actions run the DRC package's `//drc:check` and the
+adapter signoff/drc/adapt.rs, LVS's signoff/lvs/lvs.py, the sign-off checks'
+Rust program signoff/program, the symmetry check's signoff/symmetry/check.py,
+the matching check's signoff/matching/matching.py, the electromigration check's
 signoff/electromigration/main.py, the voltage check's
 signoff/voltages/voltages_report.rs, the resistor current check's
 signoff/resistor_currents/resistor_currents_main.py, its guideline's
@@ -329,21 +329,21 @@ reports import; each measurement at its condition against its limit is
 measurement.proto's, which spec_report.proto imports, so that a field of the
 report, as `ChosenMismatch`'s, reruns no layout and no check of one (!322), and
 block code carries neither, as it carries no spec library. Each check's program
-loads its own report alone and holds no other check's code: DRC's action runs
-signoff/drc/drc_check.py, LVS's signoff/lvs/lvs.py, through
-signoff/lvs/lvs_check.py, the symmetry check's signoff/symmetry/check.py, the
-matching check's signoff/matching/matching.py, the electromigration check's its
-package's signoff/electromigration/main.py, the voltage check's
-signoff/voltages/voltages_report.rs, the resistor current check's
-signoff/resistor_currents/resistor_currents_main.py, which its guideline's runs,
-the high-voltage wells' signoff/high_voltage_wells/high_voltage_wells_main.py,
-the poly current check's signoff/poly_currents/poly_currents_main.py, which
-narrow poly's runs, and the hot carrier check's
-signoff/hot_carriers/hot_carriers_main.py, and each imports its own report's
-module; the last five share signoff/pool.py, which holds their command line,
-what they measure from and the pool's binding, and no check's code. The voltage
-check reads the electromigration check's pool, through the pool's library alone,
-the electromigration package's `:simulation`
+loads its own report alone and holds no other check's code: DRC's actions run
+the DRC package's `//drc:check` and the adapter signoff/drc/adapt.rs, LVS's
+signoff/lvs/lvs.py, through signoff/lvs/lvs_check.py, the symmetry check's
+signoff/symmetry/check.py, the matching check's signoff/matching/matching.py,
+the electromigration check's its package's signoff/electromigration/main.py, the
+voltage check's signoff/voltages/voltages_report.rs, the resistor current
+check's signoff/resistor_currents/resistor_currents_main.py, which its
+guideline's runs, the high-voltage wells'
+signoff/high_voltage_wells/high_voltage_wells_main.py, the poly current check's
+signoff/poly_currents/poly_currents_main.py, which narrow poly's runs, and the
+hot carrier check's signoff/hot_carriers/hot_carriers_main.py, and each imports
+its own report's module; the last five share signoff/pool.py, which holds their
+command line, what they measure from and the pool's binding, and no check's
+code. The voltage check reads the electromigration check's pool, through the
+pool's library alone, the electromigration package's `:simulation`
 (signoff/electromigration/simulation.py, with the modules that it imports,
 signoff/electromigration/entering.py and signoff/electromigration/shapes.py),
 apart from the rest of that check, whose report it doesn't load ("The voltage
@@ -731,6 +731,21 @@ NPC that Ledare draws at that figure. Magic still extracts and does LVS on both.
 layout, including their own PDK-specific readings of rules missing from the
 supplied decks.
 
+**DRC of a layout is two actions: the DRC package's run of its decks
+(`//drc:check`), and Ledare's adapting of its report with the cells
+(`drc_adapt`, signoff/drc/adapter.rs).** The run is the package's own program,
+its top the GDS's one (drc/docs/decisions.md), so its native databases keep the
+package's names, `klayout_drc.lyrdb`; the adapter writes Ledare's DrcReport, as
+drc_check.py's `adapt` did (proposals/layout_in_rust.md, step 15i), and
+publishes the databases in Ledare's names, `drc.lyrdb`, which the DRC test and
+the table read. An edit of the adapter reruns it alone, never the decks. A sweep
+and the tests run the decks in process and the adapter as a process
+(drc_check.py's `drc_report`). *Rejected:* one action, which reran every block's
+decks on any edit of Ledare's reading of their report; a run program of Ledare's
+calling the package's runner, which kept Ledare's Python in the build's path;
+the layout's top written to a file for the package's rule to read, glue for
+nothing.
+
 **KLayout DRC leaves out the density rules, and counts the report's items.**
 GF180MCU's density rules (COMP, Poly2 and metal coverage: `DCF.1b`, `DCF.1d`,
 `PL.8`, `M1.4` to `MT.3`, `MT30.7`) are for whole dies, which fill shapes bring
@@ -740,7 +755,9 @@ not it finds violations (its own `exit` on failure is commented out), so
 violations are the items of the report it writes, and a failing run (nonzero
 exit, no report, or a report without rules, as when the options select none) is
 an error. A violation in a subcell is one item, however often the cell is used.
-Ledare passes the top cell, after checking there is exactly one.
+The DRC package's program checks the GDS's one top cell, which Ledare doesn't
+name, as its rule's attributes can't hold the name that the layout action makes,
+and refuses a GDS of none or several (drc/docs/decisions.md).
 
 **SKY130's antenna hazard is checked by the package's own KLayout Table Ig
 deck.** It measures each connected gate at the process stage that makes a
@@ -887,33 +904,33 @@ test's from what the block lists for the checks that it reads (`--listed` and
 `--listed-guidelines`, from its LedareBlockInfo), with the files that they name
 in their runfiles; the tests, py_tests of ledare/signoff/answers_reading.py and
 signoff/reading.py, get `@<its path in the runfiles>`. The tools that the
-actions run (signoff/drc/drc_check.py's `drc-report`, signoff/lvs/lvs.py,
-extract.py, Magic, KLayout, netgen) are the rules' own attributes, alike on
-every process, and carry the files of the PDKs that they read, so no PDK's files
-come with the block or reach what depends on it. What is chosen when BUILD files
-load stays there: whether the block has a layout, which decides whether these
-targets exist; the targets' names and their outputs', which other targets name
-as files (the spec check after layout and the render; the symmetry check names
-the layout and the extraction, below); the tests' sizes and dependencies, the
-DRC test's PDK's descriptor among them ("The DRC test reads `drc` and each
-hazard that a deck answers, ..."); and the processes that the target states in
-`unfinished`, which `name_<pdk>_gds` fails with, naming its exceptions file, and
-which tags it manual. So a block's layout targets can be made in any package
-from the block's target alone, as a variant's are (blocks.md, "A variant is made
-from its block's target, ..."), at the cost of a target of arguments per test.
-*Rejected:* genrules whose commands the macro formats, as they were (a variant's
-would name its block's layout generator, a target private to the block's
-package, and its entry point, which only the block's sources say); the layout's
-files in LedareBlockInfo (the block's `name` would draw its layouts with its own
-provider's generator, and a variant's `name` would have to draw its own); checks
-that take the block and the process and find the layout's files by their names
-(each would repeat what the layout states, and could name another process's
-files); outputs that the rules declare from their own names (the targets that
-name the files as labels, the spec check after layout and the render, would have
-to read them from the providers instead); the DRC and LVS tests' arguments in
-their `args`, from the files' labels (they would name the layout's files by the
-macro's names for them rather than by the layout that they check, and a block's
-checks would get their arguments two ways).
+actions run (the DRC package's `//drc:check`, signoff/drc/adapt.rs's
+`drc_adapt`, signoff/lvs/lvs.py, extract.py, Magic, KLayout, netgen) are the
+rules' own attributes, alike on every process, and carry the files of the PDKs
+that they read, so no PDK's files come with the block or reach what depends on
+it. What is chosen when BUILD files load stays there: whether the block has a
+layout, which decides whether these targets exist; the targets' names and their
+outputs', which other targets name as files (the spec check after layout and the
+render; the symmetry check names the layout and the extraction, below); the
+tests' sizes and dependencies, the DRC test's PDK's descriptor among them ("The
+DRC test reads `drc` and each hazard that a deck answers, ..."); and the
+processes that the target states in `unfinished`, which `name_<pdk>_gds` fails
+with, naming its exceptions file, and which tags it manual. So a block's layout
+targets can be made in any package from the block's target alone, as a variant's
+are (blocks.md, "A variant is made from its block's target, ..."), at the cost
+of a target of arguments per test. *Rejected:* genrules whose commands the macro
+formats, as they were (a variant's would name its block's layout generator, a
+target private to the block's package, and its entry point, which only the
+block's sources say); the layout's files in LedareBlockInfo (the block's `name`
+would draw its layouts with its own provider's generator, and a variant's `name`
+would have to draw its own); checks that take the block and the process and find
+the layout's files by their names (each would repeat what the layout states, and
+could name another process's files); outputs that the rules declare from their
+own names (the targets that name the files as labels, the spec check after
+layout and the render, would have to read them from the providers instead); the
+DRC and LVS tests' arguments in their `args`, from the files' labels (they would
+name the layout's files by the macro's names for them rather than by the layout
+that they check, and a block's checks would get their arguments two ways).
 
 **The symmetry, matching and electromigration checks' simulations, reports and
 arguments are rules that read the block's LedareBlockInfo and its layout's.**

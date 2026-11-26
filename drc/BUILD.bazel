@@ -136,6 +136,16 @@ buffa_rust_library(
     ],
 )
 
+# A run's report in Rust, for users that read it in Rust, as their Python's.
+buffa_rust_library(
+    name = "report_rust_proto",
+    proto = ":report_proto",
+    deps = [
+        ":decks_rust_proto",
+        ":rules_rust_proto",
+    ],
+)
+
 py_proto_library(
     name = "rules_py_pb2",
     deps = [":rules_proto"],

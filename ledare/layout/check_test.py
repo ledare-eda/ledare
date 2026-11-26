@@ -23,6 +23,7 @@ import numpy as np
 from google.protobuf import text_format
 from python.runfiles import runfiles
 
+from drc import check as drc_program
 from drc import report_pb2, rules_pb2
 from drc.resources import configuration
 from ledare import block_spec, exceptions_pb2, units, units_pb2
@@ -60,7 +61,13 @@ from ledare.schematic.schematic import (
     no_connect,
     out,
 )
-from ledare.signoff import answers_reading, fixtures, reading, verification_pb2
+from ledare.signoff import (
+    answers_reading,
+    fixtures,
+    programs,
+    reading,
+    verification_pb2,
+)
 from ledare.signoff.drc import drc_check
 from ledare.signoff.symmetry import calibration, check, mirror, operating_point, read
 from ledare.sim import spice_writer
@@ -495,21 +502,45 @@ class CheckTest(unittest.TestCase):
                 result = self._drc(self._write(dirty, f"narrow_{layer}.gds"))
                 self.assertGreater(result.violations, 0)
 
+    def _drc_run(self, gds: Path, name: str) -> tuple[int, Path, Path]:
+        """The package's run of its decks on `gds`, as DRC's build action
+        runs it (`//drc:check`): its status, its report and its native
+        databases."""
+        run = self.directory / f"{name}_run.binpb"
+        run_files = self.directory / f"{name}_run_files"
+        with (
+            contextlib.redirect_stdout(io.StringIO()),
+            contextlib.redirect_stderr(io.StringIO()),
+        ):
+            code = drc_program.main(
+                [
+                    f"--pdk={self.pdk.name}",
+                    f"--gds={gds}",
+                    f"--report={run}",
+                    f"--files={run_files}",
+                ]
+            )
+        return code, run, run_files
+
     def _drc_action(self, gds: Path, name: str) -> tuple[Path, Path]:
-        """DRC of `gds` as its build action runs it: the report and the
+        """DRC of `gds` as its build action runs it, the package's run of its
+        decks and the adapter (layout.bzl's `layout_drc`): the report and the
         directory of KLayout's report that it writes."""
+        code, run, run_files = self._drc_run(gds, name)
+        self.assertEqual(code, 0)
         report = self.directory / f"{name}.binpb"
         files = self.directory / f"{name}_files"
-        code = drc_check.main(
+        programs.run(
+            drc_check.ADAPTER,
             [
-                "drc-report",
-                f"--gds={gds}",
-                f"--pdk={self.pdk.name}",
-                f"--report={report}",
+                f"--report={run}",
+                f"--drc={report}",
+                f"--run-files={run_files}",
                 f"--files={files}",
-            ]
+            ],
+            {},
+            [],
         )
-        self.assertEqual(code, 0)
         return report, files
 
     def _drc_test(self, report: Path, files: Path, *known: str) -> tuple[int, str]:
@@ -662,17 +693,8 @@ class CheckTest(unittest.TestCase):
             library.new_cell(name).add(gdstk.rectangle((0, 0), (1, 1), layer=1))
         two = self.directory / "two.gds"
         library.write_gds(str(two))
-        report = self.directory / "two.binpb"
-        with self.assertRaisesRegex(ValueError, "one top cell"):
-            drc_check.main(
-                [
-                    "drc-report",
-                    f"--gds={two}",
-                    f"--pdk={self.pdk.name}",
-                    f"--report={report}",
-                    f"--files={self.directory / 'two_files'}",
-                ]
-            )
+        code, report, _ = self._drc_run(two, "two")
+        self.assertEqual(code, 2)
         self.assertFalse(report.exists())
         report.write_bytes(b"")
         with self.assertRaisesRegex(ValueError, "is no DrcReport: it names no cell"):

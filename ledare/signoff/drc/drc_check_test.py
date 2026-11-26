@@ -1,12 +1,27 @@
-"""Guideline landing attribution uses recorded shape provenance."""
+"""Tests DRC's adapter, the Rust program `drc_adapt` that the action runs
+after the package's run of its decks (adapter.rs), through drc_check.py: a
+report's guideline findings kept apart from its rules, with the provenance of
+each landing's conductor; an error as Python raised it; and the run's native
+databases published in Ledare's names, Ledare's `drc.lyrdb` the package's
+`klayout_drc.lyrdb`, compared on a layout with violations. Each landing's
+provenance is held case by case in adapter_tests.rs."""
 
 from __future__ import annotations
 
+import contextlib
+import io
+import os
+import tempfile
 import unittest
+from pathlib import Path
 
-from drc import report_pb2, rules_pb2
+import gdstk
+from google.protobuf.message import DecodeError
+
+from drc import check, report_pb2, rules_pb2
 from ledare.layout import cell_pb2
-from ledare.signoff.drc import drc_check
+from ledare.signoff import programs
+from ledare.signoff.drc import drc_check, klayout_report
 
 
 def _landing(x1: int = 260) -> report_pb2.Violation:
@@ -20,28 +35,26 @@ def _landing(x1: int = 260) -> report_pb2.Violation:
     )
 
 
-def _shape(layer: str, source: cell_pb2.Shape.Source) -> cell_pb2.Shape:
-    return cell_pb2.Shape(
-        layer=layer,
-        rect=cell_pb2.Rect(x0=0, y0=0, x1=260, y1=260),
-        source=source,
-    )
-
-
-class OriginTest(unittest.TestCase):
+class AdaptTest(unittest.TestCase):
     def test_report_keeps_guidelines_and_provenance_separate(self) -> None:
         package = report_pb2.Report(cell="top", pdk="gf180mcuD", guideline_findings=1)
         deck = package.decks.add()
         deck.configuration.id = "guidelines"
         output = deck.rules.add(name="DMF.5_Via1_Metal1", kind=rules_pb2.guideline)
-        output.violations.add().CopyFrom(_landing())
+        output.violations.add().CopyFrom(_landing(261))
         cells = cell_pb2.Library(
             top="top",
             cells=[
                 cell_pb2.Cell(
                     name="top",
                     geometry=cell_pb2.Geometry(
-                        shapes=[_shape("m1", cell_pb2.Shape.GENERATED)]
+                        shapes=[
+                            cell_pb2.Shape(
+                                layer="m1",
+                                rect=cell_pb2.Rect(x0=0, y0=0, x1=260, y1=260),
+                                source=cell_pb2.Shape.GENERATED,
+                            )
+                        ]
                     ),
                 )
             ],
@@ -49,77 +62,88 @@ class OriginTest(unittest.TestCase):
         found = drc_check.adapt(package, cells)
         self.assertEqual(found.violations, 0)
         self.assertEqual(found.guideline_findings, 1)
-        self.assertEqual(found.guideline_origins[0].source, cell_pb2.Shape.GENERATED)
-
-    def test_split_output_matches_the_checked_conductor_and_rounding(self) -> None:
-        shapes = {"top": [_shape("m1", cell_pb2.Shape.GENERATED)]}
+        self.assertEqual(list(found.guidelines), list(package.decks[0].rules))
         self.assertEqual(
-            drc_check._origin("DMF.5_Via1_Metal1", _landing(261), shapes),
-            cell_pb2.Shape.GENERATED,
+            [origin.source for origin in found.guideline_origins],
+            [cell_pb2.Shape.GENERATED],
         )
+        # Without the cells, no landing's provenance is known.
+        alone = drc_check.adapt(package)
         self.assertEqual(
-            drc_check._origin("DMF.5_Via1_Metal2", _landing(), shapes),
-            cell_pb2.Shape.UNKNOWN,
-        )
-
-    def test_hand_drawn_shape_takes_responsibility_for_an_overlap(self) -> None:
-        shapes = {
-            "top": [
-                _shape("m1", cell_pb2.Shape.GENERATED),
-                _shape("m1", cell_pb2.Shape.BLOCK),
-            ]
-        }
-        self.assertEqual(
-            drc_check._origin("DMF.5_Via1_Metal1", _landing(), shapes),
-            cell_pb2.Shape.BLOCK,
+            [origin.source for origin in alone.guideline_origins],
+            [cell_pb2.Shape.UNKNOWN],
         )
 
-    def test_two_generated_shapes_jointly_cover_a_landing(self) -> None:
-        shapes = {
-            "top": [
-                cell_pb2.Shape(
-                    layer="m1",
-                    rect=cell_pb2.Rect(x0=0, y0=0, x1=130, y1=260),
-                    source=cell_pb2.Shape.GENERATED,
-                ),
-                cell_pb2.Shape(
-                    layer="m1",
-                    rect=cell_pb2.Rect(x0=130, y0=0, x1=260, y1=260),
-                    source=cell_pb2.Shape.GENERATED,
-                ),
-            ]
-        }
+    def test_an_error_crosses_as_python_raised_it(self) -> None:
+        package = report_pb2.Report(cell="top", pdk="gf180mcuD")
+        package.decks.add().configuration.id = "mystery"
+        with self.assertRaises(ValueError) as raised:
+            drc_check.adapt(package)
+        self.assertEqual(str(raised.exception), "unknown DRC deck id: mystery")
+        # Cells whose bytes don't decode, as `Library.FromString` refused them.
+        with self.assertRaises(DecodeError) as undecoded:
+            drc_check.adapt(report_pb2.Report(), b"\x0a")
         self.assertEqual(
-            drc_check._origin("DMF.5_Via1_Metal1", _landing(), shapes),
-            cell_pb2.Shape.GENERATED,
-        )
-        shapes["top"][1].source = cell_pb2.Shape.BLOCK
-        self.assertEqual(
-            drc_check._origin("DMF.5_Via1_Metal1", _landing(), shapes),
-            cell_pb2.Shape.BLOCK,
+            str(undecoded.exception), "Error parsing message with type 'ledare.Library'"
         )
 
-    def test_poly2_output_reads_recorded_poly_source(self) -> None:
-        shapes = {"top": [_shape("poly", cell_pb2.Shape.GENERATED)]}
-        self.assertEqual(
-            drc_check._origin("DMF.5_Contact_Poly2", _landing(), shapes),
-            cell_pb2.Shape.GENERATED,
-        )
 
-    def test_every_landing_output_has_its_provenance_whatever_its_id(self) -> None:
-        """Provenance is the deck's output's, a cut's landing on a
-        conductor, whatever guideline names it: the readers judge by it the
-        PDK's end pads' guideline. An output of a line, which names no cut,
-        has none."""
-        shapes = {"top": [_shape("m1", cell_pb2.Shape.GENERATED)]}
-        self.assertEqual(
-            drc_check._origin("XP.5_Via1_Metal1", _landing(), shapes),
-            cell_pb2.Shape.GENERATED,
+class DatabasesTest(unittest.TestCase):
+    def test_ledare_s_databases_are_the_package_s(self) -> None:
+        """A wire too narrow, run as the action runs it: the package's
+        program, then the adapter, whose `drc.lyrdb` is the package's
+        `klayout_drc.lyrdb`, its findings the same, and each other database
+        under its own name."""
+        where = Path(tempfile.mkdtemp(dir=os.environ.get("TEST_TMPDIR")))
+        library = gdstk.Library()
+        library.new_cell("narrow").add(
+            gdstk.rectangle((0, 0), (0.1, 2), layer=68, datatype=20)
         )
-        self.assertEqual(
-            drc_check._origin("DFM.2_Metal1", _landing(), shapes),
-            cell_pb2.Shape.UNKNOWN,
+        gds = where / "narrow.gds"
+        library.write_gds(str(gds))
+        run, run_files = where / "run.binpb", where / "run_files"
+        with contextlib.redirect_stdout(io.StringIO()):
+            status = check.main(
+                [
+                    "--pdk=sky130A",
+                    f"--gds={gds}",
+                    f"--report={run}",
+                    f"--files={run_files}",
+                ]
+            )
+        self.assertEqual(status, 0)
+        files = where / "files"
+        programs.run(
+            drc_check.ADAPTER,
+            [
+                f"--report={run}",
+                f"--drc={where / 'drc.binpb'}",
+                f"--run-files={run_files}",
+                f"--files={files}",
+            ],
+            {},
+            [],
         )
+        package = run_files / "klayout_drc.lyrdb"
+        ledare = files / "drc.lyrdb"
+        self.assertEqual(ledare.read_bytes(), package.read_bytes())
+        self.assertEqual(
+            klayout_report.read_klayout_categories(ledare),
+            klayout_report.read_klayout_categories(package),
+        )
+        found = report_pb2.Report.FromString(run.read_bytes())
+        self.assertGreater(found.violations, 0)
+        published = sorted(p.name for p in files.iterdir())
+        expected = sorted(
+            "drc.lyrdb" if p.name == "klayout_drc.lyrdb" else p.name
+            for p in run_files.iterdir()
+        )
+        self.assertEqual(published, expected)
+        for name in published:
+            source = "klayout_drc.lyrdb" if name == "drc.lyrdb" else name
+            self.assertEqual(
+                (files / name).read_bytes(), (run_files / source).read_bytes()
+            )
 
 
 if __name__ == "__main__":
