@@ -1,20 +1,30 @@
 //! HTML generation for the layout view using `maud` and [`view_common::html`]:
 //! one self-contained Declarative Shadow DOM fragment (combining shared
 //! [`view_common::html::CHROME_CSS`] with `layout_view.css`) and a standalone
-//! page wrapper around it.
+//! page wrapper that embeds Alpine once after the fragment.
+//!
+//! The Canvas 2D stage, zoom/pan/fit controls, coordinate readout, and mode
+//! switcher run in plain script so headless PNG rendering and hosts without
+//! Alpine still draw and navigate the layout. The interactive chrome (the
+//! 4-tab sidebar, 2-column inspector, compact swatch tooltip, and
+//! `ledare:select` cross-probing) waits in a `<template class="chrome">` inside
+//! the Shadow Root that the script mounts once Alpine is available.
 
 use std::path::Path;
 
-use maud::{PreEscaped, html};
+use maud::{Markup, PreEscaped, html};
 
 /// Esbuild-bundled inline browser IIFE script that draws Logical /
 /// Proportional / Mask Canvas 2D scenes, animates morphs, renders margin
-/// headers, vias, constraint overlays, and runs the 4-tab + 2-column inspector.
+/// headers, vias, constraint overlays, and mounts the Alpine chrome.
 pub const SCRIPT: &str = include_str!(env!("LAYOUT_VIEW_SCRIPT"));
 
 /// Layout-view-specific Shadow DOM stylesheet layered on top of
 /// [`view_common::html::CHROME_CSS`].
 pub const CSS: &str = include_str!("layout_view.css");
+
+/// Alpine's self-contained build for a standalone page (`ledare/view/alpine`).
+pub const ALPINE: &str = view_common::html::ALPINE;
 
 /// Fragment options: optional explicit root id and height in CSS pixels.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -39,10 +49,156 @@ pub fn valid_id(id: &str) -> bool {
     view_common::html::valid_id(id)
 }
 
+/// Declarative Alpine template for the inspector, 4-tab sidebar, and compact
+/// swatch tooltip, mounted once Alpine is ready on the host page.
+fn chrome_template() -> Markup {
+    html! {
+        template.chrome {
+            div.chrome x-data="$el.ledareLayoutChrome()" {
+                div.inspector aria-live="polite" {
+                    div.head {
+                        span.title x-text="insp.title" {}
+                        template x-for="(tag, ti) in insp.tags" x-bind:key="ti" {
+                            span.tag x-text="tag" {}
+                        }
+                        template x-if="insp.netChips.length > 0" {
+                            span.net-chips {
+                                template x-for="chip in insp.netChips" x-bind:key="chip.index" {
+                                    button.net-jump type="button"
+                                        x-bind:title="'Jump to net ' + chip.name"
+                                        x-text="chip.name"
+                                        x-on:click="jumpNet(chip.index)" {}
+                                }
+                            }
+                        }
+                        template x-if="insp.loc" {
+                            span.loc x-text="insp.loc" {}
+                        }
+                        template x-if="insp.pinned" {
+                            button.unpin type="button" x-on:click="unpin()" { "Unpin (Esc)" }
+                        }
+                    }
+                    template x-if="insp.iconKey.length > 0" {
+                        div.icon-key {
+                            template x-for="item in insp.iconKey" x-bind:key="item.key" {
+                                span x-effect="mountIconKey($el, item)" {}
+                            }
+                        }
+                    }
+                    template x-if="insp.cols" {
+                        div.cols {
+                            div {
+                                div.col-k { "Held by" }
+                                ul {
+                                    template x-for="(item, hi) in insp.cols.heldBy" x-bind:key="hi" {
+                                        li x-effect="mountFormatted($el, item)" {}
+                                    }
+                                }
+                            }
+                            div {
+                                div.col-k { "Left open" }
+                                ul {
+                                    template x-for="(item, oi) in insp.cols.leftOpen" x-bind:key="oi" {
+                                        li x-effect="mountFormatted($el, item)" {}
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    template x-if="insp.desc" {
+                        div.desc x-effect="mountFormatted($el, insp.desc)" {}
+                    }
+                    template x-if="insp.why" {
+                        div.why x-effect="mountFormatted($el, insp.why)" {}
+                    }
+                }
+                div.sidebar {
+                    div.tabs role="tablist" {
+                        template x-for="tab in tabs" x-bind:key="tab.id" {
+                            button.tab type="button" role="tab"
+                                x-bind:data-tab="tab.id"
+                                x-bind:class="{ active: activeTab === tab.id, hidden: tab.hidden }"
+                                x-text="tab.label"
+                                x-on:click="setTab(tab.id)" {}
+                        }
+                    }
+                    ul.panel
+                        x-on:mouseleave="onPanelLeave()"
+                        x-on:scroll="hideTip()" {
+                        template x-for="entry in (activeTab === 'layers' ? layerEntries : [])" x-bind:key="entry.key" {
+                            li x-bind:class="entry.groupHeading ? 'layer-group' : (entry.grouped ? 'layer-member' : '')" {
+                                template x-if="entry.groupHeading" {
+                                    span x-text="entry.label" {}
+                                }
+                                template x-if="!entry.groupHeading" {
+                                    label.layer-row
+                                        x-bind:class="{ empty: entry.layer.empty, hidden: entry.layer.empty || !isLayerVisible(entry.index) }"
+                                        x-bind:title="compact ? null : entry.tipLabel"
+                                        x-on:mousedown="$event.preventDefault()"
+                                        x-on:click="onLayerClick($event, $el)"
+                                        x-on:mouseenter="onLayerEnter($el, entry.index)"
+                                        x-on:mouseleave="onLayerLeave($el, entry.index)" {
+                                        input type="checkbox"
+                                            x-bind:aria-label="entry.tipLabel"
+                                            x-bind:checked="isLayerVisible(entry.index) && !entry.layer.empty"
+                                            x-bind:disabled="entry.layer.empty"
+                                            x-on:change="onLayerChange($event, $el.parentElement, entry.index)"
+                                            x-on:focus="onLayerFocus($event.target, $el.parentElement, entry.index)"
+                                            x-on:blur="onLayerBlur($el.parentElement, entry.index)";
+                                        span.swatch x-effect="mountSwatch($el, entry.swatchKey, entry.layer)" {}
+                                        span.name x-text="entry.layer.name" {}
+                                        template x-if="entry.layer.empty" {
+                                            span.empty-tag { "empty" }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        template x-for="item in (activeTab === 'layers' ? [] : listItems)" x-bind:key="item.key" {
+                            li {
+                                button.row-btn type="button"
+                                    x-bind:data-kind="item.kind"
+                                    x-bind:data-index="item.index"
+                                    x-bind:class="rowBtnClass(item)"
+                                    x-bind:title="item.title"
+                                    x-on:mouseenter="onItemEnter(item.kind, item.index)"
+                                    x-on:mouseleave="onItemLeave(item.kind, item.index)"
+                                    x-on:click="onItemClick(item.kind, item.index)" {
+                                    template x-if="item.dotColor" {
+                                        span.dot x-bind:style="{ background: item.dotColor }" {}
+                                    }
+                                    template x-if="item.badge" {
+                                        span.pill x-text="item.badge" {}
+                                    }
+                                    span.main-lbl x-text="item.mainText" {}
+                                    template x-if="item.subText" {
+                                        span.sub x-text="item.subText" {}
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                div.swatch-tip role="tooltip"
+                    x-bind:class="{ visible: tip.visible && compact, hidden: tip.dimmed }"
+                    x-bind:aria-hidden="tip.visible && compact ? 'false' : 'true'"
+                    x-bind:style="{ left: tip.left + 'px', top: tip.top + 'px' }" {
+                    template x-if="tip.visible && compact" {
+                        span.tip-name x-text="tip.name" {}
+                    }
+                    template x-if="tip.visible && compact && tip.tag" {
+                        span.tip-tag x-text="tip.tag" {}
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// Renders the self-contained layout view fragment with Declarative Shadow DOM
 /// style encapsulation and zero globals.
 #[must_use]
-pub fn fragment(json: &str, id: &str, options: &Options) -> String {
+pub fn fragment(json: &str, id: &str, probe_group: &str, options: &Options) -> String {
     let legend_html = concat!(
         "<span><svg viewBox=\"0 0 12 12\" aria-hidden=\"true\"><circle cx=\"6\" cy=\"6\" r=\"3.4\" fill=\"currentColor\"/></svg>anchored</span>",
         "<span><svg viewBox=\"0 0 12 12\" aria-hidden=\"true\"><circle cx=\"6\" cy=\"6\" r=\"3.4\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.2\"/><path d=\"M6 2.6 A3.4 3.4 0 0 0 6 9.4 Z\" fill=\"currentColor\"/></svg>slot</span>",
@@ -69,31 +225,20 @@ pub fn fragment(json: &str, id: &str, options: &Options) -> String {
             }
         }
         div.body {
-            div.stage-col {
-                div.frame {
-                    canvas {}
-                    div.scroller {
-                        div.spacer {}
-                    }
+            div.frame {
+                canvas {}
+                div.scroller {
+                    div.spacer {}
                 }
-                div.legend { (PreEscaped(legend_html)) }
-                div.inspector {}
             }
-            div.sidebar {
-                div.tabs role="tablist" {
-                    button.tab.active type="button" role="tab" data-tab="layers" { "Layers" }
-                    button.tab type="button" role="tab" data-tab="devices" { "Devices" }
-                    button.tab type="button" role="tab" data-tab="nets" { "Nets" }
-                    button.tab type="button" role="tab" data-tab="statements" { "Stmts" }
-                }
-                ul.panel {}
-            }
-            div.swatch-tip role="tooltip" aria-hidden="true" {}
+            div.legend { (PreEscaped(legend_html)) }
+            (chrome_template())
         }
     };
     view_common::html::shadow_fragment(
         id,
         "layout-view",
+        probe_group,
         options.height,
         CSS,
         shadow_body,
@@ -102,23 +247,25 @@ pub fn fragment(json: &str, id: &str, options: &Options) -> String {
     )
 }
 
-/// Wraps `fragment` in a standalone HTML5 page.
+/// Wraps `fragment` in a standalone HTML5 page that embeds Alpine once after
+/// the fragment.
 #[must_use]
 pub fn page(title: &str, fragment: &str) -> String {
-    view_common::html::page(title, fragment)
+    view_common::html::page_with_alpine(title, fragment)
 }
 
 #[cfg(test)]
 mod tests {
     use std::path::Path;
 
-    use super::{CSS, SCRIPT, default_id, valid_id};
+    use super::{ALPINE, CSS, SCRIPT, default_id, valid_id};
 
     #[test]
-    fn script_and_css_hold_no_closing_tags_or_html_comments() {
+    fn script_css_and_alpine_hold_no_closing_tags_or_html_comments() {
         assert!(!SCRIPT.to_ascii_lowercase().contains("</script"));
         assert!(!SCRIPT.contains("<!--"));
         assert!(!CSS.to_ascii_lowercase().contains("</style"));
+        assert!(!ALPINE.contains("</script"));
     }
 
     #[test]

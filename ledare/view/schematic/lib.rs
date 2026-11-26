@@ -38,6 +38,10 @@ pub struct Arguments {
     pub title: Option<String>,
     /// The process, which the badge names.
     pub pdk: String,
+    /// Optional explicit cross-probing group (`data-probe-group`), overriding
+    /// the `<title>@<pdk>` fallback so Bazel targets with the same short name
+    /// in different packages stay isolated.
+    pub probe_group: Option<String>,
     /// Where the HTML goes.
     pub output: PathBuf,
     /// Whether to write the view alone, for a host page to hold.
@@ -49,7 +53,7 @@ pub struct Arguments {
 /// How the program is run.
 pub const USAGE: &str = "usage: schematic_view --scene=<scene.binpb> \
     --declarations=<declarations.binpb> --schematic=<block.schi> --output=<view.html> \
-    [--title=<name>] [--pdk=<name>] [--fragment] [--id=<id>] [--height=<px>]";
+    [--title=<name>] [--pdk=<name>] [--probe-group=<group>] [--fragment] [--id=<id>] [--height=<px>]";
 
 /// Reads the program's arguments, without its own name.
 ///
@@ -63,6 +67,7 @@ pub fn parse(arguments: impl IntoIterator<Item = String>) -> Result<Arguments, S
     let mut schematic = None;
     let mut title = None;
     let mut pdk = String::new();
+    let mut probe_group = None;
     let mut output = None;
     let mut fragment = false;
     let mut options = html::Options::default();
@@ -77,6 +82,8 @@ pub fn parse(arguments: impl IntoIterator<Item = String>) -> Result<Arguments, S
             title = Some(value.to_owned());
         } else if let Some(value) = argument.strip_prefix("--pdk=") {
             value.clone_into(&mut pdk);
+        } else if let Some(value) = argument.strip_prefix("--probe-group=") {
+            probe_group = Some(value.to_owned());
         } else if let Some(value) = argument.strip_prefix("--output=") {
             output = Some(PathBuf::from(value));
         } else if argument == "--fragment" {
@@ -105,6 +112,7 @@ pub fn parse(arguments: impl IntoIterator<Item = String>) -> Result<Arguments, S
         schematic: schematic.ok_or_else(|| missing("schematic"))?,
         title,
         pdk,
+        probe_group,
         output: output.ok_or_else(|| missing("output"))?,
         fragment,
         options,
@@ -123,6 +131,9 @@ pub struct Inputs<'a> {
     pub file_name: &'a str,
     /// The block or variant and the process.
     pub heading: html::Heading,
+    /// Optional explicit cross-probing group (`data-probe-group`), overriding
+    /// the `<title>@<pdk>` fallback.
+    pub probe_group: Option<&'a str>,
 }
 
 /// The view's HTML: a whole page, or the fragment alone.
@@ -142,14 +153,19 @@ pub fn render(
         .map_err(|error| format!("declarations: {error:?}"))?;
     let model = model::model(&scene, &declarations, inputs.text, inputs.file_name)?;
     let id = options.id.clone().unwrap_or_else(|| {
-        let digest = html::digest(&[
+        let height_bytes = options.height.to_le_bytes();
+        let mut parts: Vec<&[u8]> = vec![
             inputs.scene,
             inputs.declarations,
             inputs.text.as_bytes(),
             inputs.heading.title.as_bytes(),
             inputs.heading.pdk.as_bytes(),
-            &options.height.to_le_bytes(),
-        ]);
+            &height_bytes,
+        ];
+        if let Some(group) = inputs.probe_group {
+            parts.push(group.as_bytes());
+        }
+        let digest = html::digest(&parts);
         html::default_id(&inputs.heading.title, &digest)
     });
     // The drawing lives inside the view's Shadow Root; scoping its rules to
@@ -160,6 +176,7 @@ pub fn render(
     let view = html::fragment(
         &model,
         &inputs.heading,
+        inputs.probe_group,
         &drawing.svg,
         drawing.view_box,
         &id,
@@ -195,6 +212,7 @@ mod tests {
                 "--id=v",
                 "--height=300",
                 "--pdk=sky130A",
+                "--probe-group=//a:ota@sky130A",
             ]
             .map(String::from),
         )
@@ -203,6 +221,7 @@ mod tests {
         assert_eq!(parsed.options.id.as_deref(), Some("v"));
         assert_eq!(parsed.options.height, 300);
         assert_eq!(parsed.pdk, "sky130A");
+        assert_eq!(parsed.probe_group.as_deref(), Some("//a:ota@sky130A"));
         for bad in [
             vec!["--scene=s"],
             vec![

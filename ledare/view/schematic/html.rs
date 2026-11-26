@@ -78,10 +78,16 @@ pub fn valid_id(id: &str) -> bool {
 
 /// The Declarative Shadow DOM fragment of `model`, whose drawing is `svg`
 /// (`schematic_svg::render_embedded`) showing `view_box`.
+///
+/// When `probe_group` is `Some`, it is written verbatim to `data-probe-group`
+/// (allowing Bazel rules to supply a package-qualified identity independently
+/// of the display title); otherwise it defaults to
+/// [`view_common::html::probe_group`] of `heading.title` and `heading.pdk`.
 #[must_use]
 pub fn fragment(
     model: &Model,
     heading: &Heading,
+    probe_group: Option<&str>,
     svg: &str,
     view_box: [f64; 4],
     id: &str,
@@ -149,9 +155,13 @@ pub fn fragment(
             }
         }
     };
+    let group = probe_group
+        .map(str::to_owned)
+        .unwrap_or_else(|| view_common::html::probe_group(&heading.title, &heading.pdk));
     view_common::html::shadow_fragment(
         id,
         "schematic-view",
+        &group,
         height,
         CSS,
         shadow_body,

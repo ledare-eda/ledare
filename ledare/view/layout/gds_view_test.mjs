@@ -69,12 +69,17 @@ function recordingContext(canvas, apart) {
   return { context, calls };
 }
 
+// Waits for Alpine's microtask queue (startup and reactive DOM updates).
+function tick(window) {
+  return new Promise((resolve) => window.setTimeout(resolve, 0));
+}
+
 // The page `name`, loaded with its scripts run, every canvas's 2D context a
 // recording one, at the screen's pixel density given.
 // With `densities`, the window's media queries are recorded there, each
 // query's listeners, which a test calls as a change of the screen's pixel
 // density would. A canvas apart from the page reads as `apart`.
-function load(
+async function load(
   name,
   ratio = 1,
   densities = null,
@@ -119,6 +124,7 @@ function load(
       };
     },
   });
+  await tick(dom.window);
   const views = [...dom.window.document.querySelectorAll(".layout-view")].map(
     (root) => {
       const sr = root.shadowRoot || root;
@@ -206,8 +212,8 @@ function colours(view) {
 // pixels: 28 pixels a µm, the square from x 60 to 340 and y 10 to 290,
 // each edge a row up, as KLayout draws it, and on its line's middle, for a
 // frame a pixel wide.
-test("draws each shown layer's shapes in the layers' order where the fit puts them", () => {
-  const { views } = load("square.html");
+test("draws each shown layer's shapes in the layers' order where the fit puts them", async () => {
+  const { views } = await load("square.html");
   const [view] = views;
   assert.equal(view.canvas.width, 400);
   assert.equal(view.canvas.height, 300);
@@ -230,7 +236,7 @@ test("draws each shown layer's shapes in the layers' order where the fit puts th
 });
 
 test("draws nothing of a hidden layer", async () => {
-  const { window, views } = load("square.html");
+  const { window, views } = await load("square.html");
   const [view] = views;
   const box = view.sr.querySelectorAll(".panel input")[1];
   box.checked = false;
@@ -244,8 +250,8 @@ test("draws nothing of a hidden layer", async () => {
   );
 });
 
-test("draws at the screen's pixel density, outlines a pixel wide", () => {
-  const { views } = load("square.html", 2);
+test("draws at the screen's pixel density, outlines a pixel wide", async () => {
+  const { views } = await load("square.html", 2);
   const [view] = views;
   assert.equal(view.canvas.width, 800);
   assert.equal(view.canvas.height, 600);
@@ -258,7 +264,7 @@ test("draws at the screen's pixel density, outlines a pixel wide", () => {
 });
 
 test("zooms at the pointer, which stays on the layout's point under it", async () => {
-  const { window, views } = load("square.html");
+  const { window, views } = await load("square.html");
   const [view] = views;
   const move = (x, y) =>
     view.canvas.dispatchEvent(
@@ -291,7 +297,7 @@ test("zooms at the pointer, which stays on the layout's point under it", async (
 });
 
 test("native scroll overlay is inert at fit, overflows only axes larger than the viewport, and never hijacks plain wheel", async () => {
-  const { window, views } = load("square.html");
+  const { window, views } = await load("square.html");
   const [view] = views;
   const scroller = view.sr.querySelector(".scroller");
   const spacer = view.sr.querySelector(".spacer");
@@ -356,7 +362,7 @@ test("native scroll overlay is inert at fit, overflows only axes larger than the
 });
 
 test("cannot zoom out past fit via pinch or zoom-out button", async () => {
-  const { window, views } = load("square.html");
+  const { window, views } = await load("square.html");
   const [view] = views;
   const zoomOut = view.sr.querySelector(".zoom-out");
   assert.equal(zoomOut.disabled, true);
@@ -413,7 +419,7 @@ test("cannot zoom out past fit via pinch or zoom-out button", async () => {
 });
 
 test("pans by dragging when zoomed in, and a fit shows the whole layout again", async () => {
-  const { window, views } = load("square.html");
+  const { window, views } = await load("square.html");
   const [view] = views;
   const mouse = (type, x, y, target = view.canvas) =>
     target.dispatchEvent(
@@ -456,7 +462,7 @@ test("pans by dragging when zoomed in, and a fit shows the whole layout again", 
 });
 
 test("scrolling and dragging stay strictly within the design's margins and keep scroll state synced", async () => {
-  const { window, views } = load("square.html");
+  const { window, views } = await load("square.html");
   const [view] = views;
   const scroller = view.sr.querySelector(".scroller");
   const spacer = view.sr.querySelector(".spacer");
@@ -531,7 +537,7 @@ test("scrolling and dragging stay strictly within the design's margins and keep 
 });
 
 test("two views in one page each draw their own and answer to their own", async () => {
-  const { window, views } = load("two_views.html");
+  const { window, views } = await load("two_views.html");
   assert.deepEqual(
     views.map((view) => view.root.id),
     ["first", "second"],
@@ -631,8 +637,8 @@ function layerPath(calls, index) {
 
 // transforms.html shows testdata/transforms.gds, 13 by 15 µm, fitted at
 // 18.67 pixels a µm, its origin at (78.7, 290).
-test("shapes of one layer that overlap fill where they overlap, whichever way they wind", () => {
-  const { views } = load("transforms.html");
+test("shapes of one layer that overlap fill where they overlap, whichever way they wind", async () => {
+  const { views } = await load("transforms.html");
   const path = layerPath(views[0].recording.calls, 1);
   // The 4 µm square, and the triangle inside it, counterclockwise in the
   // layout, which the screen's flipped y turns the other way.
@@ -653,8 +659,8 @@ test("shapes of one layer that overlap fill where they overlap, whichever way th
   assert.notEqual(windingAt(path, 85.5, 220.5), 0);
 });
 
-test("draws a reflected, magnified, turned array's members where they go", () => {
-  const { views } = load("transforms.html");
+test("draws a reflected, magnified, turned array's members where they go", async () => {
+  const { views } = await load("transforms.html");
   // The unit, 1 by 0.5 µm, reflected, twice its size and turned a quarter,
   // at (10, 10) µm: 1 µm across and 2 up, each 2 µm right and 3 µm up of
   // the last.
@@ -673,7 +679,7 @@ test("draws a reflected, magnified, turned array's members where they go", () =>
 });
 
 test("the readout reads the layout under the pointer as it drags", async () => {
-  const { window, views } = load("square.html");
+  const { window, views } = await load("square.html");
   const [view] = views;
   // Zoom in 2x at the centre so dragging pans within the design's bounds.
   view.canvas.dispatchEvent(
@@ -698,7 +704,7 @@ test("the readout reads the layout under the pointer as it drags", async () => {
 
 test("a change of the screen's pixel density sizes the canvas again", async () => {
   const densities = [];
-  const { window, views } = load("square.html", 1, densities);
+  const { window, views } = await load("square.html", 1, densities);
   assert.equal(views[0].canvas.width, 400);
   assert.equal(densities.length, 1);
   assert.equal(densities[0].query, "(resolution: 1dppx)");
@@ -714,8 +720,8 @@ test("a change of the screen's pixel density sizes the canvas again", async () =
   ]);
 });
 
-test("draws through a chain of 6,500 placements", () => {
-  const { views } = load("deep.html");
+test("draws through a chain of 6,500 placements", async () => {
+  const { views } = await load("deep.html");
   assert.deepEqual(
     layersDrawn(views[0].recording.calls)[0].rectangles.length,
     1,
@@ -723,7 +729,7 @@ test("draws through a chain of 6,500 placements", () => {
 });
 
 test("draws an array of 56 million members, at a fit and zoomed in, in few calls", async () => {
-  const { window, views } = load("array.html");
+  const { window, views } = await load("array.html");
   const [view] = views;
   // Too small to tell apart at the fit: the whole array as one box.
   assert.equal(layersDrawn(view.recording.calls)[0].rectangles.length, 1);
@@ -763,7 +769,7 @@ test("draws an array of 56 million members, at a fit and zoomed in, in few calls
 });
 
 test("a member whose stroke reaches the canvas's edge is drawn", async () => {
-  const { window, views } = load("transforms.html");
+  const { window, views } = await load("transforms.html");
   const [view] = views;
   // A zoom at (300, 85) that puts the first column's right edge, at 284,
   // a quarter pixel left of the canvas: its frame, snapped, paints the
@@ -785,8 +791,8 @@ test("a member whose stroke reaches the canvas's edge is drawn", async () => {
   );
 });
 
-test("an array of labels alone draws each label", () => {
-  const { views } = load("labels.html");
+test("an array of labels alone draws each label", async () => {
+  const { views } = await load("labels.html");
   // Nine placements of a structure whose box is a point at every zoom.
   assert.deepEqual(
     labelsDrawn(views[0].recording.calls).map(({ text }) => text),
@@ -800,7 +806,7 @@ function fillStyles(calls) {
 }
 
 test("fills a layer by its .lyp stipple, the same on screen at every zoom", async () => {
-  const { window, views } = load("square_lyp.html");
+  const { window, views } = await load("square_lyp.html");
   const [view] = views;
   const patterns = view.recording.calls.filter(([n]) => n === "createPattern");
   assert.deepEqual(
@@ -854,7 +860,7 @@ test("fills a layer by its .lyp stipple, the same on screen at every zoom", asyn
 });
 
 test("a dashed frame zoomed in draws the dashes that the canvas shows alone", async () => {
-  const { window, views } = load("square_lyp.html");
+  const { window, views } = await load("square_lyp.html");
   const [view] = views;
   // A zoom by about 1,100 at the square's corner, (60, 290): its edges
   // 300,000 pixels long, 75,000 dashes each, but the canvas's own, a
@@ -875,8 +881,8 @@ test("a dashed frame zoomed in draws the dashes that the canvas shows alone", as
   assert.ok(runs.length > 50 && runs.length < 500, `${runs.length}`);
 });
 
-test("a stipple's bit is a CSS pixel at the screen's pixel density", () => {
-  const { views } = load("square_lyp.html", 2);
+test("a stipple's bit is a CSS pixel at the screen's pixel density", async () => {
+  const { views } = await load("square_lyp.html", 2);
   const [[, pattern]] = views[0].recording.calls.filter(
     ([n]) => n === "createPattern",
   );
@@ -886,8 +892,8 @@ test("a stipple's bit is a CSS pixel at the screen's pixel density", () => {
   assert.deepEqual([a, d], [2, 2]);
 });
 
-test("a stipple keeps its size at a fractional pixel density", () => {
-  const { views } = load("square_lyp.html", 1.25);
+test("a stipple keeps its size at a fractional pixel density", async () => {
+  const { views } = await load("square_lyp.html", 1.25);
   const [[, pattern]] = views[0].recording.calls.filter(
     ([n]) => n === "createPattern",
   );
@@ -905,7 +911,7 @@ test("a stipple keeps its size at a fractional pixel density", () => {
 });
 
 test("a layer that the .lyp hides isn't drawn until it is shown, and ORs with what is under it", async () => {
-  const { window, views, recordings } = load("square_lyp.html");
+  const { window, views, recordings } = await load("square_lyp.html");
   const [view] = views;
   // 1/0 twice: "outer", its frame a pixel wide, and "outer again", two.
   const drawn = layersDrawn(view.recording.calls);
@@ -973,7 +979,7 @@ test("a layer that the .lyp hides isn't drawn until it is shown, and ORs with wh
 });
 
 test("a turned rectangle of a crossed layer is crossed through its corners", async () => {
-  const { window, views, recordings } = load("turned_lyp.html");
+  const { window, views, recordings } = await load("turned_lyp.html");
   const [view] = views;
   // turned.gds's one layer, 2/0, "inner", hidden, crossed, transparent.
   const [box] = view.sr.querySelectorAll(".panel input");
@@ -1011,8 +1017,8 @@ function lineWidthsOf(calls) {
   return calls.filter(([n]) => n === "lineWidth=").map(([, w]) => w);
 }
 
-test("the list shows the .lyp's names under its groups", () => {
-  const { views } = load("square_lyp.html");
+test("the list shows the .lyp's names under its groups", async () => {
+  const { views } = await load("square_lyp.html");
   const items = [...views[0].sr.querySelectorAll(".panel li")].map((item) => [
     item.className,
     item.textContent,
@@ -1031,7 +1037,7 @@ test("the list shows the .lyp's names under its groups", () => {
 });
 
 test("layer swatches render stipple, xfill, frame and hidden state, and sidebar collapses to compact bar on narrow views", async () => {
-  const { window, views } = load("square_lyp.html");
+  const { window, views } = await load("square_lyp.html");
   const [view] = views;
   const labels = [...view.sr.querySelectorAll(".panel label")];
   // outer (visible, stipple + dashed frame), inner (hidden, crossed + 2px frame),
@@ -1058,6 +1064,7 @@ test("layer swatches render stipple, xfill, frame and hidden state, and sidebar 
   const innerBox = labels[1].querySelector("input");
   innerBox.checked = true;
   innerBox.dispatchEvent(new window.Event("change"));
+  await tick(window);
   assert.equal(labels[1].classList.contains("hidden"), false);
   // pins is hollow (no stipple path, frame only).
   const pinsSvg = labels[2].querySelector(".swatch svg");
@@ -1085,9 +1092,11 @@ test("layer swatches render stipple, xfill, frame and hidden state, and sidebar 
   await frame(window);
   assert.equal(view.root.classList.contains("compact"), true);
   labels[0].dispatchEvent(new window.MouseEvent("mouseenter"));
+  await tick(window);
   assert.equal(tip.classList.contains("visible"), true);
   assert.equal(tip.textContent, "outer");
   labels[0].dispatchEvent(new window.MouseEvent("mouseleave"));
+  await tick(window);
   assert.equal(tip.classList.contains("visible"), false);
 
   width = 1000;
@@ -1096,16 +1105,22 @@ test("layer swatches render stipple, xfill, frame and hidden state, and sidebar 
   assert.equal(view.root.classList.contains("compact"), false);
 });
 
-test("swatch xfill uses the frame width and dash style, and omits diagonals when width is 0", () => {
-  const { views } = load("square_lyp.html", 1, null, undefined, (data) => {
-    // Layer 0: xfill with width 2 and "*." dash -> diagonals dashed "2 2".
-    data.layers[0][7] = 2;
-    data.layers[0][8] = "*.";
-    data.layers[0][10] = 1;
-    // Layer 1: xfill with width 0 -> no frame rect and no xfill diagonals.
-    data.layers[1][7] = 0;
-    data.layers[1][10] = 1;
-  });
+test("swatch xfill uses the frame width and dash style, and omits diagonals when width is 0", async () => {
+  const { views } = await load(
+    "square_lyp.html",
+    1,
+    null,
+    undefined,
+    (data) => {
+      // Layer 0: xfill with width 2 and "*." dash -> diagonals dashed "2 2".
+      data.layers[0][7] = 2;
+      data.layers[0][8] = "*.";
+      data.layers[0][10] = 1;
+      // Layer 1: xfill with width 0 -> no frame rect and no xfill diagonals.
+      data.layers[1][7] = 0;
+      data.layers[1][10] = 1;
+    },
+  );
   const [view] = views;
   const labels = [...view.sr.querySelectorAll(".panel label")];
 
@@ -1126,7 +1141,7 @@ test("swatch xfill uses the frame width and dash style, and omits diagonals when
 });
 
 test("hovering a visible layer dims the rest gently and draws it on top, while hovering a hidden layer does not dim", async () => {
-  const { window, views } = load("square.html");
+  const { window, views } = await load("square.html");
   const [view] = views;
   const labels = [...view.sr.querySelectorAll(".panel label")];
 
@@ -1267,6 +1282,7 @@ test("hovering a visible layer dims the rest gently and draws it on top, while h
   // clears keyboard highlight cleanly.
   firstBox.checked = false;
   firstBox.dispatchEvent(new window.Event("change"));
+  await tick(window);
   assert.equal(labels[0].classList.contains("hidden"), true);
   from = view.recording.calls.length;
   firstBox.blur();
@@ -1288,7 +1304,7 @@ test("hovering a visible layer dims the rest gently and draws it on top, while h
 });
 
 test("a stipple moves with the shapes as the view pans, and keeps its size as it zooms", async () => {
-  const { window, views } = load("square_lyp.html");
+  const { window, views } = await load("square_lyp.html");
   const [view] = views;
   const scroller = view.sr.querySelector(".scroller");
   const [[, pattern]] = view.recording.calls.filter(
@@ -1368,7 +1384,7 @@ test("a stipple moves with the shapes as the view pans, and keeps its size as it
 });
 
 test("two-finger touch pinch keeps the midpoint anchored near fitted bounds", async () => {
-  const { window, views } = load("square.html");
+  const { window, views } = await load("square.html");
   const [view] = views;
   const scroller = view.sr.querySelector(".scroller");
   const touch = (type, points) => {
@@ -1423,7 +1439,7 @@ test("two-finger touch pinch keeps the midpoint anchored near fitted bounds", as
 });
 
 test("coordinate readout refreshes on scroll, zoom and fit without another mousemove", async () => {
-  const { window, views } = load("square.html");
+  const { window, views } = await load("square.html");
   const [view] = views;
   const scroller = view.sr.querySelector(".scroller");
 
@@ -1461,7 +1477,7 @@ test("coordinate readout refreshes on scroll, zoom and fit without another mouse
 });
 
 test("scroll overlay allows two-axis overscroll chaining and forces LTR scrolling in RTL hosts", async () => {
-  const { window, views } = load("square.html");
+  const { window, views } = await load("square.html");
   const [view] = views;
   window.document.documentElement.dir = "rtl";
   const scroller = view.sr.querySelector(".scroller");
@@ -1489,7 +1505,7 @@ test("scroll overlay allows two-axis overscroll chaining and forces LTR scrollin
 });
 
 test("zooming in caps at a finite scale, disables +, keeps coordinates finite, and recovers to fit", async () => {
-  const { window, views } = load("square.html");
+  const { window, views } = await load("square.html");
   const [view] = views;
   const zoomOut = view.sr.querySelector(".zoom-out");
   const fitButton = view.sr.querySelector(".fit");
@@ -1556,7 +1572,7 @@ test("zooming in caps at a finite scale, disables +, keeps coordinates finite, a
 
 test("a transparent layer's partly covered pixel takes the OR in part", async () => {
   // What the layer draws apart covers each pixel by half.
-  const { window, views } = load(
+  const { window, views } = await load(
     "square_lyp.html",
     1,
     null,
@@ -1576,8 +1592,8 @@ test("a transparent layer's partly covered pixel takes the OR in part", async ()
   assert.deepEqual([...image.data.slice(0, 4)], [0xc0, 0xa0, 0x80, 0xff]);
 });
 
-test("bare GDS compact CSS keeps the tab bar hidden", () => {
-  const { window, views } = load("square.html");
+test("bare GDS compact CSS keeps the tab bar hidden", async () => {
+  const { window, views } = await load("square.html");
   const [view] = views;
   // Trigger compact width (< 860px) on a bare GDS view (`no-tabs`).
   Object.defineProperty(view.root, "clientWidth", {
@@ -1592,7 +1608,7 @@ test("bare GDS compact CSS keeps the tab bar hidden", () => {
 });
 
 test("pressing 0 in one embedded fragment does not reset the other fragment", async () => {
-  const { window, views } = load("two_views.html");
+  const { window, views } = await load("two_views.html");
   const [first, second] = views;
   const firstFit = first.sr.querySelector(".fit");
   const secondFit = second.sr.querySelector(".fit");

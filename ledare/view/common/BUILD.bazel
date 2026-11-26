@@ -32,12 +32,15 @@ rust_test(
     crate = ":view_common",
 )
 
-# Shared browser ES modules (Declarative Shadow DOM upgrade, listener bag,
-# viewport/keyboard helpers) bundled into every viewer's inline script.
+# Shared browser ES modules (Alpine Shadow DOM lifecycle, cross-probing,
+# Declarative Shadow DOM upgrade, listener bag, viewport/keyboard helpers)
+# bundled into every viewer's inline script.
 js_library(
     name = "common_js",
     srcs = [
+        "js/alpine.mjs",
         "js/listeners.mjs",
+        "js/probe.mjs",
         "js/shadow.mjs",
         "js/viewport.mjs",
     ],

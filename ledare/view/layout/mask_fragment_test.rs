@@ -33,18 +33,24 @@ fn fragment_encapsulates_css_in_declarative_shadow_dom() {
     assert!(frag.contains("tiny\\u003c/script>"));
     assert!(!frag.contains("tiny</script>"));
 
-    // Fragment uses Declarative Shadow DOM with inline height on the host.
+    // Fragment uses Declarative Shadow DOM with inline height and probe group on the host.
     assert!(frag.starts_with(
-        r#"<div id="rv-test-one" class="ledare-view layout-view" tabindex="-1" style="display:block;height:520px"><template shadowrootmode="open"><style>"#
+        r#"<div id="rv-test-one" class="ledare-view layout-view" tabindex="-1" style="display:block;height:520px" data-probe-group="tiny&lt;/script&gt;@demo"><template shadowrootmode="open"><style>"#
     ));
     assert!(frag.contains(r#"</style><div class="shell">"#));
-    let tpl_end = frag.find("</template>").expect("closing shadow template");
+    let tpl_end = frag.rfind("</template>").expect("closing shadow template");
     assert_eq!(frag[..tpl_end].matches("<style>").count(), 1);
     assert_eq!(
         frag[tpl_end..].matches("<style>").count(),
         0,
         "no light-DOM style may leak outside shadow root"
     );
+    assert!(
+        !frag.contains("Alpine has already been initialized"),
+        "fragments must never embed Alpine themselves"
+    );
+    assert_eq!(frag.matches(r#"<template class="chrome">"#).count(), 1);
+    assert!(frag.contains(r#"x-data="$el.ledareLayoutChrome()""#));
 
     let start = frag.find("<style>").expect("style tag") + "<style>".len();
     let end = frag[start..].find("</style>").expect("closing style") + start;
@@ -53,7 +59,7 @@ fn fragment_encapsulates_css_in_declarative_shadow_dom() {
     // Mode segmented buttons and sidebar tabs must not let `:hover` override
     // `.active` while the cursor stays over the newly clicked button.
     assert!(css.contains(".bar > .seg > button:hover:not(:disabled):not(.active)"));
-    assert!(css.contains(".body > .sidebar > .tabs > button:hover:not(.active)"));
+    assert!(css.contains(".sidebar > .tabs > button:hover:not(.active)"));
 }
 
 #[test]
@@ -406,6 +412,11 @@ fn mask_fragment_isolation_page_skeleton_default_ids_and_invalid_lyp() {
         ),
         "{frag}"
     );
+    let host_open_tag = &frag[..frag.find('>').expect("host opening tag")];
+    assert!(
+        !host_open_tag.contains("data-probe-group"),
+        "bare GDS without circuit metadata must not emit a probe group: {host_open_tag}"
+    );
     assert!(frag.ends_with("</script></div>"));
     let lower = frag.to_ascii_lowercase();
     for tag in ["<html", "<head", "<body", "<!doctype", "<link", " src="] {
@@ -415,9 +426,10 @@ fn mask_fragment_isolation_page_skeleton_default_ids_and_invalid_lyp() {
         layout_view_testing::html_attributes(&frag, "id"),
         ["view-a"]
     );
-    let tpl_end = frag.find("</template>").expect("closing shadow template");
+    let tpl_end = frag.rfind("</template>").expect("closing shadow template");
     assert_eq!(frag[..tpl_end].matches("<style>").count(), 1);
     assert_eq!(frag[tpl_end..].matches("<style>").count(), 0);
+    assert!(!frag.contains("Alpine has already been initialized"));
     assert!(frag.contains("direction: ltr;"));
     assert!(frag.contains("overscroll-behavior: auto;"));
     assert!(frag.contains("input:focus-visible + .swatch {"));
@@ -464,6 +476,18 @@ fn mask_fragment_isolation_page_skeleton_default_ids_and_invalid_lyp() {
     assert_eq!(sq_page.matches(&sq_frag).count(), 1);
     assert!(sq_page.ends_with("</body></html>"));
     assert_eq!(sq_page.matches("<style>").count(), 2);
+    assert_eq!(
+        sq_page
+            .matches("Alpine has already been initialized")
+            .count(),
+        1
+    );
+    let at_frag = sq_page.find("id=\"gds-view-square\"").unwrap();
+    let at_alpine = sq_page.find("Alpine has already been initialized").unwrap();
+    assert!(
+        at_frag < at_alpine,
+        "standalone page must load Alpine after its fragment"
+    );
 
     // 3. Default IDs distinguish same file at two heights and two files of one name,
     //    while identical inputs produce the exact same ID.
@@ -519,4 +543,33 @@ fn mask_fragment_isolation_page_skeleton_default_ids_and_invalid_lyp() {
     )
     .unwrap_err();
     assert!(err.starts_with("layer properties: "), "{err}");
+
+    // 5. Explicit `--probe-group` separates same-named blocks from different packages.
+    let pkg_frag = |group: &str| {
+        layout_view::render(
+            &layout_view::RawInputs {
+                title: "ota",
+                pdk_name: "sky130A",
+                probe_group: Some(group),
+                gds: Some(square_gds),
+                mask_only: true,
+                ..Default::default()
+            },
+            Path::new("ota.gds"),
+            true,
+            &layout_view::html::Options {
+                id: None,
+                height: 600,
+            },
+        )
+        .expect("package-qualified fragment renders")
+    };
+    let frag_a = pkg_frag("//a:ota@sky130A");
+    let frag_b = pkg_frag("//b:ota@sky130A");
+    assert!(frag_a.contains(r#"data-probe-group="//a:ota@sky130A""#));
+    assert!(frag_b.contains(r#"data-probe-group="//b:ota@sky130A""#));
+    assert_ne!(
+        layout_view_testing::html_attributes(&frag_a, "id"),
+        layout_view_testing::html_attributes(&frag_b, "id"),
+    );
 }

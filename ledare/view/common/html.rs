@@ -13,11 +13,15 @@
 //! resolves the host reliably. When a fragment is embedded statically in HTML,
 //! modern browsers attach the Declarative Shadow Root and run the inline
 //! script automatically. When a host inserts a fragment dynamically via
-//! `innerHTML`, HTML5 leaves `<script>` elements inert and does not parse
-//! `<template shadowrootmode>`, so the host must replace/re-insert the
-//! fragment's `<script>` child to execute it (which upgrades
+//! `innerHTML` into light DOM, HTML5 leaves `<script>` elements inert and does
+//! not parse `<template shadowrootmode>`, so the host replaces the fragment's
+//! executable `<script>` child with a fresh `<script>` element (which upgrades
 //! `<template shadowrootmode="open">` into an open Shadow Root and mounts the
-//! viewer).
+//! viewer). When a host activates a fragment inside an outer Shadow Root
+//! (where HTML5 sets `document.currentScript` to `null`), the host can pass a
+//! distinct `--id` or invoke the script bound to the exact host element via
+//! `new Function(script.textContent).call(host)` so even identical copies in
+//! separate Shadow Roots bind unambiguously without globals.
 
 use maud::{DOCTYPE, Markup, PreEscaped, html};
 use sha2::{Digest, Sha256};
@@ -72,6 +76,22 @@ pub fn valid_id(id: &str) -> bool {
         })
 }
 
+/// Derives the cross-probing group identifier shared by views of the same
+/// block/variant and process (`"<identity>@<pdk>"` when both are non-empty,
+/// `"<identity>"` when only `identity` is given, or empty when ungrouped).
+///
+/// Bazel rules pass the canonical block or variant label (such as
+/// `"//blocks/ota:ota"`) as `identity` so same-named targets in different
+/// packages (`//a:ota` vs `//b:ota`) never collide.
+#[must_use]
+pub fn probe_group(identity: &str, pdk: &str) -> String {
+    match (identity.trim(), pdk.trim()) {
+        ("", _) => String::new(),
+        (id, "") => id.to_owned(),
+        (id, p) => format!("{id}@{p}"),
+    }
+}
+
 /// Renders the shared `− / Fit / +` segmented zoom control.
 #[must_use]
 pub fn zoom_controls() -> Markup {
@@ -94,11 +114,15 @@ pub fn zoom_controls() -> Markup {
 /// The host `<div id="..." class="ledare-view <view_class>" tabindex="-1"
 /// style="display:block;height:<height>px">` carries the inline box height so
 /// stylesheets stay static, while `.shell` inside the Shadow Root owns the
-/// flex column layout shielded from light-DOM host resets.
+/// flex column layout shielded from light-DOM host resets. When `probe_group`
+/// is non-empty, `data-probe-group` is written on the host element to scope
+/// `ledare:select` cross-probing to sibling views of the same circuit.
 #[must_use]
+#[allow(clippy::too_many_arguments)]
 pub fn shadow_fragment(
     id: &str,
     view_class: &str,
+    probe_group: &str,
     height: u32,
     extra_css: &str,
     shadow_body: Markup,
@@ -109,8 +133,10 @@ pub fn shadow_fragment(
     debug_assert!(!script.contains("</script"), "script would end itself");
     let classes = format!("ledare-view {view_class}");
     let host_style = format!("display:block;height:{height}px");
+    let group_attr = (!probe_group.is_empty()).then_some(probe_group);
+    let host_id_json = crate::json::to_script_json(id);
     html! {
-        div id=(id) class=(classes) tabindex="-1" style=(host_style) {
+        div id=(id) class=(classes) tabindex="-1" style=(host_style) data-probe-group=[group_attr] {
             template shadowrootmode="open" {
                 style {
                     (PreEscaped(CHROME_CSS))
@@ -124,7 +150,13 @@ pub fn shadow_fragment(
                 }
             }
             script type="application/json" { (PreEscaped(json)) }
-            script { (PreEscaped(script)) }
+            script {
+                (PreEscaped("(function(__ledareHost,__ledareHostId){"))
+                (PreEscaped(script))
+                (PreEscaped("\n})(this&&this.nodeType===1?this:null,"))
+                (PreEscaped(host_id_json))
+                (PreEscaped(");"))
+            }
         }
     }
     .into_string()
@@ -209,9 +241,18 @@ mod tests {
 
     #[test]
     fn shadow_fragment_encapsulates_styles_and_scripts() {
+        assert_eq!(
+            probe_group("//blocks/ota:ota", "sky130A"),
+            "//blocks/ota:ota@sky130A"
+        );
+        assert_eq!(probe_group("ota", "sky130A"), "ota@sky130A");
+        assert_eq!(probe_group("ota", ""), "ota");
+        assert_eq!(probe_group("", "sky130A"), "");
+
         let frag = shadow_fragment(
             "demo-1",
             "layout-view",
+            "//blocks/ota:ota@sky130A",
             640,
             ".extra{color:red}",
             html! { div.bar { (zoom_controls()) } },
@@ -219,13 +260,15 @@ mod tests {
             "(()=>{})();",
         );
         assert!(frag.starts_with(
-            r#"<div id="demo-1" class="ledare-view layout-view" tabindex="-1" style="display:block;height:640px">"#
+            r#"<div id="demo-1" class="ledare-view layout-view" tabindex="-1" style="display:block;height:640px" data-probe-group="//blocks/ota:ota@sky130A">"#
         ));
         assert!(frag.contains(r#"<template shadowrootmode="open"><style>"#));
         assert!(frag.contains(r#"</style><div class="shell"><div class="bar">"#));
         assert!(frag.contains(".extra{color:red}"));
         assert!(frag.contains(r#"<script type="application/json">{"ok":true}</script>"#));
-        assert!(frag.ends_with(r#"<script>(()=>{})();</script></div>"#));
+        assert!(frag.ends_with(
+            "<script>(function(__ledareHost,__ledareHostId){(()=>{})();\n})(this&&this.nodeType===1?this:null,\"demo-1\");</script></div>"
+        ));
     }
 
     #[test]
@@ -233,12 +276,14 @@ mod tests {
         let frag = shadow_fragment(
             "v1",
             "schematic-view",
+            "",
             480,
             "",
             html! {},
             "{}",
             "(()=>{})();",
         );
+        assert!(!frag.contains("data-probe-group"));
         let plain = page("Demo", &frag);
         assert!(plain.starts_with("<!DOCTYPE html>"));
         assert!(!plain.contains("Alpine has already been initialized"));

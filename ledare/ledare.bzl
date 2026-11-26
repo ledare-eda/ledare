@@ -915,12 +915,14 @@ def _schematic_view_impl(ctx):
     page = ctx.actions.declare_file(stem + ".html")
     fragment = ctx.actions.declare_file(stem + "_fragment.html")
     title = info.block.rpartition(":")[2] or info.block
+    probe_group = "%s@%s" % (info.block, circ.pdk) if circ.pdk else info.block
     args = [
         "--scene=" + circ.scene.path,
         "--declarations=" + circ.declarations.path,
         "--schematic=" + info.script.file.path,
         "--title=" + title,
         "--pdk=" + circ.pdk,
+        "--probe-group=" + probe_group,
     ]
     inputs = [circ.scene, circ.declarations, info.script.file]
     for out, extra in [(page, []), (fragment, ["--fragment"])]:

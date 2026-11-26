@@ -1,10 +1,11 @@
-// Node unit tests for `layout_view.js` under jsdom + @napi-rs/canvas:
+// Node unit tests for `layout_view.bundle.js` under jsdom + @napi-rs/canvas:
 // verifies Canvas 2D KLayout rendering, Logical <-> Proportional morphing,
 // screen-space label collision repulsion, zoom/pinch/scroll/readout, responsive
 // compact mode, and 4-tab hover/pin interactions.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
+import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import process from "node:process";
@@ -14,6 +15,32 @@ import { JSDOM } from "jsdom";
 
 const scriptPath = path.join(import.meta.dirname, "layout_view.bundle.js");
 const scriptSource = fs.readFileSync(scriptPath, "utf8");
+const ALPINE = fs.readFileSync(
+  createRequire(import.meta.url).resolve("alpinejs/dist/cdn.min.js"),
+  "utf8",
+);
+// Extract the production Rust-generated Shadow DOM `<style>` + `.shell`
+// (including `<template class="chrome">`) directly from `square.html` so these
+// tests exercise the real template instead of a hand-maintained copy.
+const squarePageHtml = fs.readFileSync(
+  path.join(import.meta.dirname, "square.html"),
+  "utf8",
+);
+const squareDom = new JSDOM(squarePageHtml);
+const squareShadowTpl = squareDom.window.document.querySelector(
+  'template[shadowrootmode="open"]',
+);
+assert.ok(
+  squareShadowTpl,
+  "square.html exposes the production Declarative Shadow DOM template",
+);
+const PROD_SHADOW_INNER = squareShadowTpl.innerHTML;
+const PROD_SHELL_HTML =
+  squareShadowTpl.content.querySelector(".shell").outerHTML;
+squareDom.window.close();
+
+const tick = (window) =>
+  new Promise((resolve) => window.setTimeout(resolve, 0));
 
 function sampleSceneData() {
   return {
@@ -311,43 +338,23 @@ function sampleSceneData() {
   };
 }
 
-function viewerMarkup(id, data) {
-  return `<div id="${id}" class="layout-view">
-      <div class="bar">
-        <div class="seg mode">
-          <button class="mode-logical active" type="button" data-mode="logical">Logical</button>
-          <button class="mode-prop" type="button" data-mode="prop">Proportional</button>
-          <button class="mode-mask" type="button" data-mode="mask">Mask</button>
-        </div>
-        <div class="seg zoom">
-          <button class="zoom-out" type="button">−</button>
-          <button class="fit" type="button">Fit</button>
-          <button class="zoom-in" type="button">+</button>
-        </div>
-        <div class="meta">
-          <span class="badge title-badge"></span>
-          <span class="readout"></span>
-        </div>
-      </div>
-      <div class="body">
-        <div class="stage-col">
-          <div class="frame">
-            <canvas></canvas>
-            <div class="scroller"><div class="spacer"></div></div>
-          </div>
-          <div class="legend"></div>
-          <div class="inspector"></div>
-        </div>
-        <div class="sidebar">
-          <div class="tabs">
-            <button class="tab active" type="button" data-tab="layers">Layers</button>
-            <button class="tab" type="button" data-tab="devices">Devices</button>
-            <button class="tab" type="button" data-tab="nets">Nets</button>
-            <button class="tab" type="button" data-tab="statements">Stmts</button>
-          </div>
-          <ul class="panel"></ul>
-        </div>
-      </div>
+function defaultProbeGroup(data) {
+  const hasCircuit =
+    data.hasLogical !== false ||
+    (Array.isArray(data.devices) && data.devices.length > 0) ||
+    (Array.isArray(data.nets) && data.nets.length > 0);
+  if (!hasCircuit || !data.title) return "";
+  return data.pdk ? `${data.title}@${data.pdk}` : data.title;
+}
+
+function viewerMarkup(
+  id,
+  data,
+  { shadow = false, probeGroup = defaultProbeGroup(data), height = 600 } = {},
+) {
+  const groupAttr = probeGroup ? ` data-probe-group="${probeGroup}"` : "";
+  return `<div id="${id}" class="ledare-view layout-view" tabindex="-1" style="display:block;height:${height}px"${groupAttr}>
+      ${shadow ? `<template shadowrootmode="open">${PROD_SHADOW_INNER}</template>` : PROD_SHELL_HTML}
       <script type="application/json">${JSON.stringify(data)}</script>
     </div>`;
 }
@@ -395,10 +402,15 @@ function attachCanvas(el, w, h, clientW = w, clientH = h) {
   });
 }
 
-function mountFixture(width = 1000, height = 600, customData = null) {
+async function mountFixture(
+  width = 1000,
+  height = 600,
+  customData = null,
+  { alpine = true, shadow = false, probeGroup } = {},
+) {
   const data = customData || sampleSceneData();
   const html = `<!doctype html><html><body>
-    ${viewerMarkup("rv-test", data)}
+    ${viewerMarkup("rv-test", data, { shadow, probeGroup, height })}
   </body></html>`;
   const dom = new JSDOM(html, { runScripts: "outside-only" });
   const { window } = dom;
@@ -419,13 +431,11 @@ function mountFixture(width = 1000, height = 600, customData = null) {
     value: width,
     configurable: true,
   });
-  attachCanvas(
-    root.querySelector("canvas"),
-    width,
-    height,
-    width - 280,
-    height - 130,
-  );
+  const tpl = root.querySelector(":scope > template[shadowrootmode]");
+  const canvas = tpl
+    ? tpl.content.querySelector("canvas")
+    : root.querySelector("canvas");
+  attachCanvas(canvas, width, height, width - 280, height - 130);
 
   // Run the inline script as last child of root.
   const script = document.createElement("script");
@@ -434,11 +444,15 @@ function mountFixture(width = 1000, height = 600, customData = null) {
   window.eval(
     `(function(){ Object.defineProperty(document, "currentScript", { value: document.querySelector("#rv-test > script:last-of-type"), configurable: true }); ${scriptSource} })()`,
   );
-  return { dom, window, document, root };
+  if (alpine) {
+    window.eval(ALPINE);
+    await tick(window);
+  }
+  return { dom, window, document, root, sr: root.shadowRoot || root };
 }
 
-test("mounts cleanly, renders pixels, and switches across all 4 tabs and Logical/Proportional", () => {
-  const { root } = mountFixture(1000, 600);
+test("mounts cleanly, renders pixels, and switches across all 4 tabs and Logical/Proportional", async () => {
+  const { window, root } = await mountFixture(1000, 600);
   const api = root._layoutView;
   assert.ok(api, "routing view mounted");
 
@@ -464,6 +478,7 @@ test("mounts cleanly, renders pixels, and switches across all 4 tabs and Logical
     ["statements", 1],
   ]) {
     root.querySelector(`.tabs button[data-tab="${tab}"]`).click();
+    await tick(window);
     assert.equal(
       root.querySelectorAll(".panel .row-btn").length,
       expectedCount,
@@ -473,13 +488,14 @@ test("mounts cleanly, renders pixels, and switches across all 4 tabs and Logical
 
   // Toggle to Proportional mode (instant) and verify state updates.
   api.setMode("prop", true);
+  await tick(window);
   assert.equal(api.view.modeT, 1);
   assert.ok(root.querySelector(".mode-prop").classList.contains("active"));
   assert.match(root.querySelector(".readout").textContent, /Proportional/);
 });
 
-test("compact mode engages below 860px and zoom controls cap cleanly", () => {
-  const { root } = mountFixture(700, 560);
+test("compact mode engages below 860px and zoom controls cap cleanly", async () => {
+  const { root } = await mountFixture(700, 560);
   assert.ok(root.classList.contains("compact"), "narrow view toggles .compact");
 
   const zoomOut = root.querySelector(".zoom-out");
@@ -502,8 +518,8 @@ test("compact mode engages below 860px and zoom controls cap cleanly", () => {
   assert.equal(zoomIn.disabled, false);
 });
 
-test("screen-space label repulsion eliminates overlaps on clustered via badges", () => {
-  const { root } = mountFixture(1000, 600);
+test("screen-space label repulsion eliminates overlaps on clustered via badges", async () => {
+  const { root } = await mountFixture(1000, 600);
   const { repelLabels } = root._layoutView;
   // Five labels stacked on the exact same pixel!
   const clustered = Array.from({ length: 5 }, (_, i) => ({
@@ -529,8 +545,8 @@ test("screen-space label repulsion eliminates overlaps on clustered via badges",
   }
 });
 
-test("Mask mode renders GDS layers, preserves Proportional camera, and supports keyboard shortcuts", () => {
-  const { window, root } = mountFixture(1000, 600);
+test("Mask mode renders GDS layers, preserves Proportional camera, and supports keyboard shortcuts", async () => {
+  const { window, root } = await mountFixture(1000, 600);
   const api = root._layoutView;
   const canvas = root.querySelector("canvas");
   const ctx = canvas.getContext("2d");
@@ -546,6 +562,7 @@ test("Mask mode renders GDS layers, preserves Proportional camera, and supports 
 
   // Toggle to Mask mode: exact camera preserved, mask layer list shown, pixels drawn.
   api.setMode("mask", true);
+  await tick(window);
   assert.equal(api.view.mode, "mask");
   assert.ok(root.querySelector(".mode-mask").classList.contains("active"));
   assert.equal(api.view.scale, propScale);
@@ -583,8 +600,8 @@ test("Mask mode renders GDS layers, preserves Proportional camera, and supports 
   assert.equal(api.view.mode, "logical");
 });
 
-test("pinning a free column renders constraint overlays and 2-column Held by / Left open inspector", () => {
-  const { root } = mountFixture(1000, 600);
+test("pinning a free column renders constraint overlays and 2-column Held by / Left open inspector", async () => {
+  const { window, root } = await mountFixture(1000, 600);
   const api = root._layoutView;
   assert.ok(
     api.view.hitTargets.length >= 3,
@@ -593,6 +610,7 @@ test("pinning a free column renders constraint overlays and 2-column Held by / L
 
   // Pin free column entity #2.
   api.pin({ kind: "entity", index: 2 });
+  await tick(window);
   const inspector = root.querySelector(".inspector");
   const headings = [...inspector.querySelectorAll(".col-k")].map(
     (n) => n.textContent,
@@ -603,11 +621,12 @@ test("pinning a free column renders constraint overlays and 2-column Held by / L
 
   // Switching to Proportional appends lowered silicon coordinates to Left open.
   api.setMode("prop", true);
+  await tick(window);
   assert.match(inspector.textContent, /Lowered X = -1\.350/);
 });
 
-test("in-diagram row/column/track bodies are not hover targets; only headers, docked icons, and vias hit", () => {
-  const { root } = mountFixture(1000, 600);
+test("in-diagram row/column/track bodies are not hover targets; only headers, docked icons, and vias hit", async () => {
+  const { root } = await mountFixture(1000, 600);
   const api = root._layoutView;
   const v = api.view;
 
@@ -653,7 +672,7 @@ test("in-diagram row/column/track bodies are not hover targets; only headers, do
   );
 });
 
-test("zooming in lets off-screen columns overflow and docks only compact edge icons; narrow viewport enables horizontal scroll", () => {
+test("zooming in lets off-screen columns overflow and docks only compact edge icons; narrow viewport enables horizontal scroll", async () => {
   // Build a dense 20-column scene like StrongARM.
   const dense = sampleSceneData();
   dense.colHeaders = Array.from({ length: 20 }, (_, i) => ({
@@ -672,7 +691,7 @@ test("zooming in lets off-screen columns overflow and docks only compact edge ic
   }));
 
   // Narrow viewport (600px total -> 320px canvas).
-  const { root } = mountFixture(600, 520, dense);
+  const { root } = await mountFixture(600, 520, dense);
   const api = root._layoutView;
   const bFit = api.panBounds();
   assert.ok(
@@ -705,8 +724,8 @@ test("zooming in lets off-screen columns overflow and docks only compact edge ic
   assert.ok(dockedTracks.length > 0, "visible tracks dock as left-edge ticks");
 });
 
-test("no default device/contact text labels draw over the diagram; device focus draws only one label", () => {
-  const { root } = mountFixture(1000, 600);
+test("no default device/contact text labels draw over the diagram; device focus draws only one label", async () => {
+  const { root } = await mountFixture(1000, 600);
   const canvas = root.querySelector("canvas");
   const ctx = canvas.getContext("2d");
   const drawn = [];
@@ -744,7 +763,7 @@ test("no default device/contact text labels draw over the diagram; device focus 
   );
 });
 
-test("column headers hide consistently when below or above viewport; docked icons preserve white/yellow focus lines", () => {
+test("column headers hide consistently when below or above viewport; docked icons preserve white/yellow focus lines", async () => {
   const scene = sampleSceneData();
   // Add one top-only column and one bottom-only column, plus a coupled-free track neighbor.
   scene.colHeaders = [
@@ -809,7 +828,7 @@ test("column headers hide consistently when below or above viewport; docked icon
   scene.entities[1].lBox = [20, 48, 80, 52];
   scene.entities[1].pBox = [600, 1440, 2400, 1560];
 
-  const { root } = mountFixture(1000, 600, scene);
+  const { root } = await mountFixture(1000, 600, scene);
   const api = root._layoutView;
   const canvas = root.querySelector("canvas");
 
@@ -867,7 +886,7 @@ test("column headers hide consistently when below or above viewport; docked icon
   );
 });
 
-test("overlay tags never overlap on opposing vertical arrows or dense open-order statements", () => {
+test("overlay tags never overlap on opposing vertical arrows or dense open-order statements", async () => {
   const scene = sampleSceneData();
   // Opposing vertical arrows like `t_outp_outn_pmos`.
   scene.entities[1].overlays = [
@@ -915,7 +934,7 @@ test("overlay tags never overlap on opposing vertical arrows or dense open-order
     })),
   });
 
-  const { root } = mountFixture(1000, 600, scene);
+  const { window, root } = await mountFixture(1000, 600, scene);
   const api = root._layoutView;
   const assertNoOverlaps = (tags, label) => {
     for (let i = 0; i < tags.length; i++) {
@@ -940,6 +959,7 @@ test("overlay tags never overlap on opposing vertical arrows or dense open-order
   // 2. Dense 40-arrow statement: renders compact visual icon pills with zero
   // overlaps and an icon key in the inspector below.
   api.pin({ kind: "statement", index: 1 });
+  await tick(window);
   assert.ok(
     api.view.lastOverlayTags.length > 0,
     `dense statement places compact icon pills (got ${api.view.lastOverlayTags.length})`,
@@ -955,12 +975,13 @@ test("overlay tags never overlap on opposing vertical arrows or dense open-order
   assert.deepEqual(keyItems, ["left_of", "below"]);
 });
 
-test("Mask -> Logical jumps without animation, compact statement buttons use pill-only class, and 1-finger touches leave vertical scroll native", () => {
-  const { window, root } = mountFixture(700, 560);
+test("Mask -> Logical jumps without animation, compact statement buttons use pill-only class, and 1-finger touches leave vertical scroll native", async () => {
+  const { window, root } = await mountFixture(700, 560);
   const api = root._layoutView;
 
   // Compact mode statement chips get `.stmt-btn` so CSS hides the long title.
   root.querySelector('.tabs button[data-tab="statements"]').click();
+  await tick(window);
   const stmtBtns = root.querySelectorAll(".panel .row-btn.stmt-btn");
   assert.equal(stmtBtns.length, 1, "statement chip carries .stmt-btn class");
 
@@ -1033,7 +1054,7 @@ test("Mask -> Logical jumps without animation, compact statement buttons use pil
   );
 });
 
-test("empty layers are hidden, disabled, and tagged 'empty' in Logical/Prop and Mask modes", () => {
+test("empty layers are hidden, disabled, and tagged 'empty' in Logical/Prop and Mask modes", async () => {
   const scene = sampleSceneData();
   // Add an unused layer (index 3) with zero geometry in Logical/Prop.
   scene.layers.push([
@@ -1070,7 +1091,7 @@ test("empty layers are hidden, disabled, and tagged 'empty' in Logical/Prop and 
     1,
   ]);
 
-  const { window, root } = mountFixture(1000, 600, scene);
+  const { window, root } = await mountFixture(1000, 600, scene);
   const api = root._layoutView;
   const rows = [...root.querySelectorAll(".panel .layer-row")];
   assert.equal(rows.length, 4);
@@ -1089,10 +1110,12 @@ test("empty layers are hidden, disabled, and tagged 'empty' in Logical/Prop and 
   // Attempting to change an empty layer cannot make it visible.
   cb.checked = true;
   cb.dispatchEvent(new window.Event("change"));
+  await tick(window);
   assert.equal(api.view.data.layers[3].visible, false);
 
   // Hovering the empty layer explains why in the inspector.
   emptyRow.dispatchEvent(new window.Event("mouseenter"));
+  await tick(window);
   assert.match(root.querySelector(".inspector").textContent, /empty/i);
   assert.match(
     root.querySelector(".inspector").textContent,
@@ -1101,6 +1124,7 @@ test("empty layers are hidden, disabled, and tagged 'empty' in Logical/Prop and 
 
   // Switching to Mask mode marks the unused mask label layer as empty too.
   api.setMode("mask", true);
+  await tick(window);
   const maskRows = [...root.querySelectorAll(".panel .layer-row")];
   assert.equal(maskRows.length, 2);
   assert.equal(maskRows[0].classList.contains("empty"), false);
@@ -1108,7 +1132,7 @@ test("empty layers are hidden, disabled, and tagged 'empty' in Logical/Prop and 
   assert.equal(maskRows[1].querySelector("input").disabled, true);
 });
 
-test("Mask mode highlights full net polygons (including shared-track wires) and net-only statements like single_cuts and pins_at", () => {
+test("Mask mode highlights full net polygons (including shared-track wires) and net-only statements like single_cuts and pins_at", async () => {
   const scene = sampleSceneData();
   // Shared multi-net track (`ent.net = null`, matching StrongARM's `t_outp_outn`):
   // `t_x` carries net 0 on the left half and symmetry mate net 1 (`out`) on the right.
@@ -1172,7 +1196,7 @@ test("Mask mode highlights full net polygons (including shared-track wires) and 
     },
   );
 
-  const { root } = mountFixture(1000, 600, scene);
+  const { root } = await mountFixture(1000, 600, scene);
   const api = root._layoutView;
   api.setMode("mask", true);
 
@@ -1230,7 +1254,7 @@ test("Mask mode highlights full net polygons (including shared-track wires) and 
   assert.equal(api.view.lastOverlayTags[0].text, "x=-0.65 µm");
 });
 
-test("Proportional <-> Mask preserves exact camera without vertical shift and via hover keeps nearby traces seamless", () => {
+test("Proportional <-> Mask preserves exact camera without vertical shift and via hover keeps nearby traces seamless", async () => {
   const scene = sampleSceneData();
   // Add a nearby trace on net 1 split across two abutting entities in `pPolys`
   // (seam at x = 500) that is seamlessly merged in `pMerged`.
@@ -1293,7 +1317,7 @@ test("Proportional <-> Mask preserves exact camera without vertical shift and vi
     [2, [[-1000, 1800, 1500, 1800, 1500, 2100, -1000, 2100]], 1, null, null],
   ];
 
-  const { root } = mountFixture(1000, 600, scene);
+  const { root } = await mountFixture(1000, 600, scene);
   const api = root._layoutView;
   const legend = root.querySelector(".legend");
 
@@ -1349,11 +1373,11 @@ test("Proportional <-> Mask preserves exact camera without vertical shift and vi
   );
 });
 
-test("Mask Fit matches Proportional Fit 1:1 and switching Logical <-> Proportional <-> Mask preserves zoom and position", () => {
+test("Mask Fit matches Proportional Fit 1:1 and switching Logical <-> Proportional <-> Mask preserves zoom and position", async () => {
   const scene = sampleSceneData();
   // Mirror real blocks where mask.extent sits tightly inside padded pExtent.
   scene.mask.extent = [-3000, 0, 3000, 3000];
-  const { window, root } = mountFixture(1000, 600, scene);
+  const { window, root } = await mountFixture(1000, 600, scene);
   const api = root._layoutView;
 
   // 1. At Fit, Proportional and Mask share exact scale, x, y, and fitScale.
@@ -1478,7 +1502,7 @@ test("Mask Fit matches Proportional Fit 1:1 and switching Logical <-> Proportion
   );
 });
 
-test("horizontal compact layer swatches show instant hover labels with empty/hidden state and stay hidden in vertical mode", () => {
+test("horizontal compact layer swatches show instant hover labels with empty/hidden state and stay hidden in vertical mode", async () => {
   const scene = sampleSceneData();
   // Add an unused layer so empty-layer hover tag is exercised too.
   scene.layers.push([
@@ -1499,7 +1523,7 @@ test("horizontal compact layer swatches show instant hover labels with empty/hid
   ]);
 
   // Compact (horizontal strip) viewport: 700px < 860px.
-  const { window, root } = mountFixture(700, 560, scene);
+  const { window, root } = await mountFixture(700, 560, scene);
   assert.ok(root.classList.contains("compact"));
   const tip = root.querySelector(".swatch-tip");
   assert.ok(tip, "floating swatch tooltip exists");
@@ -1510,6 +1534,7 @@ test("horizontal compact layer swatches show instant hover labels with empty/hid
 
   // Hover visible layer swatch -> instant visible label with layer name, no native title.
   rows[1].dispatchEvent(new window.MouseEvent("mouseenter"));
+  await tick(window);
   assert.equal(tip.classList.contains("visible"), true);
   assert.equal(tip.getAttribute("aria-hidden"), "false");
   assert.equal(tip.querySelector(".tip-name").textContent, "m1");
@@ -1520,16 +1545,19 @@ test("horizontal compact layer swatches show instant hover labels with empty/hid
   const box = rows[1].querySelector("input");
   box.checked = false;
   box.dispatchEvent(new window.Event("change"));
+  await tick(window);
   assert.equal(tip.classList.contains("hidden"), true);
   assert.equal(tip.querySelector(".tip-tag").textContent, "hidden");
 
   // Leaving hides the tooltip.
   rows[1].dispatchEvent(new window.MouseEvent("mouseleave"));
+  await tick(window);
   assert.equal(tip.classList.contains("visible"), false);
   assert.equal(tip.getAttribute("aria-hidden"), "true");
 
   // Hovering an empty layer swatch shows its name + `empty` tag.
   rows[3].dispatchEvent(new window.MouseEvent("mouseenter"));
+  await tick(window);
   assert.equal(tip.classList.contains("visible"), true);
   assert.equal(
     tip.querySelector(".tip-name").textContent,
@@ -1539,21 +1567,23 @@ test("horizontal compact layer swatches show instant hover labels with empty/hid
 
   // Switching tabs hides the tooltip.
   root.querySelector('.tabs button[data-tab="devices"]').click();
+  await tick(window);
   assert.equal(tip.classList.contains("visible"), false);
 
   // Wide (vertical list) viewport: hovering a layer row does NOT activate the
   // horizontal hover tooltip because names are already visible inline.
-  const wide = mountFixture(1000, 600, scene);
+  const wide = await mountFixture(1000, 600, scene);
   assert.equal(wide.root.classList.contains("compact"), false);
   const wideRow = wide.root.querySelector(".panel .layer-row");
   wideRow.dispatchEvent(new wide.window.MouseEvent("mouseenter"));
+  await tick(wide.window);
   assert.equal(
     wide.root.querySelector(".swatch-tip").classList.contains("visible"),
     false,
   );
 });
 
-test("mid-morph Logical <-> Proportional animation unions abutting same-net metal segments with zero interior seams", () => {
+test("mid-morph Logical <-> Proportional animation unions abutting same-net metal segments with zero interior seams", async () => {
   const scene = sampleSceneData();
   // Replace morph rects with a two-piece abutting horizontal M2 trace (seam at
   // x=0 in Logical and x=0 in Proportional) on net 0, group 10000, so mid-morph
@@ -1572,7 +1602,7 @@ test("mid-morph Logical <-> Proportional animation unions abutting same-net meta
   scene.trackHeaders = [];
   scene.rowHeaders = [];
 
-  const { window, root } = mountFixture(1000, 600, scene);
+  const { window, root } = await mountFixture(1000, 600, scene);
   const api = root._layoutView;
   const rafQueue = [];
   window.requestAnimationFrame = (cb) => {
@@ -1607,7 +1637,7 @@ test("mid-morph Logical <-> Proportional animation unions abutting same-net meta
   );
 });
 
-test("dense rail labels stay below column headers, right-rail row badges spread without overlap, and morph easing is screen-space symmetric", () => {
+test("dense rail labels stay below column headers, right-rail row badges spread without overlap, and morph easing is screen-space symmetric", async () => {
   const scene = sampleSceneData();
   // Create 45 dense left-rail tracks + 2 nearly overlapping right-rail tap rows.
   scene.trackHeaders = [];
@@ -1680,7 +1710,7 @@ test("dense rail labels stay below column headers, right-rail row badges spread 
     pTop: 920,
   });
 
-  const { window, root } = mountFixture(700, 560, scene);
+  const { window, root } = await mountFixture(700, 560, scene);
   const api = root._layoutView;
   const cellTopPx = api.view.y - scene.cellL[3] * api.view.scale;
   const trackTargets = api.view.hitTargets.filter(
@@ -1796,7 +1826,7 @@ test("dense rail labels stay below column headers, right-rail row badges spread 
     lText: "↕ auto",
     pText: "↕ auto",
   });
-  const gapMount = mountFixture(1000, 600, gapScene);
+  const gapMount = await mountFixture(1000, 600, gapScene);
   const gApi = gapMount.root._layoutView;
   const gCtx = gapMount.root.querySelector("canvas").getContext("2d");
   // Zoom in 2x and pan down so column headers dock (`topSafeY = 24`) and
@@ -1824,7 +1854,7 @@ test("dense rail labels stay below column headers, right-rail row badges spread 
   );
 });
 
-test("mask-only bare GDS mode hides mode bar, legend, tabs, and inspector and renders .lyp groups via shared gds_render", () => {
+test("mask-only bare GDS mode hides mode bar, legend, tabs, and inspector and renders .lyp groups via shared gds_render", async () => {
   const bareMask = {
     title: "bare_gds",
     pdk: "",
@@ -1912,7 +1942,7 @@ test("mask-only bare GDS mode hides mode bar, legend, tabs, and inspector and re
     },
   };
 
-  const { window, root } = mountFixture(1000, 600, bareMask);
+  const { window, root } = await mountFixture(1000, 600, bareMask);
   const api = root._layoutView;
   assert.equal(api.view.mode, "mask");
   assert.equal(root.classList.contains("mask-only"), true);
@@ -1950,7 +1980,7 @@ test("mask-only bare GDS mode hides mode bar, legend, tabs, and inspector and re
   // Idle readout shows physical dimensions.
   assert.equal(root.querySelector(".readout").textContent, "10.00 × 10.00 µm");
 
-  // Canvas drew non-black pixels via shared gds_render.js.
+  // Canvas drew non-black pixels via shared gds_render.mjs.
   const canvas = root.querySelector("canvas");
   const data = canvas
     .getContext("2d")
@@ -1963,7 +1993,7 @@ test("mask-only bare GDS mode hides mode bar, legend, tabs, and inspector and re
   assert.equal(api.view.mode, "mask");
 });
 
-test("mask-only mode with devices and nets shows Layers/Devices/Nets tabs and highlights shapes", () => {
+test("mask-only mode with devices and nets shows Layers/Devices/Nets tabs and highlights shapes", async () => {
   const richMask = {
     title: "inv",
     pdk: "sky130A",
@@ -2063,7 +2093,7 @@ test("mask-only mode with devices and nets shows Layers/Devices/Nets tabs and hi
     },
   };
 
-  const { root } = mountFixture(1000, 600, richMask);
+  const { window, root } = await mountFixture(1000, 600, richMask);
   const api = root._layoutView;
   assert.equal(api.view.mode, "mask");
   assert.equal(root.classList.contains("mask-only"), true);
@@ -2090,17 +2120,19 @@ test("mask-only mode with devices and nets shows Layers/Devices/Nets tabs and hi
 
   // Pin device M1, verify inspector has net jump chip, click it to jump to net `out`.
   api.pin({ kind: "device", index: 0 });
+  await tick(window);
   const jumpBtn = root.querySelector(".inspector .net-jump");
   assert.ok(jumpBtn, "device inspector exposes clickable net jump chip");
   assert.equal(jumpBtn.textContent, "out");
   jumpBtn.click();
+  await tick(window);
   assert.equal(api.view.pinned.kind, "net");
   assert.equal(api.view.pinned.index, 0);
   assert.equal(api.view.activeTab, "nets");
   assert.ok(root.querySelector(".inspector").textContent.includes("Net out"));
 });
 
-test("mask highlights suppress hidden geometry under wildcard .lyp entries without fallback box", () => {
+test("mask highlights suppress hidden geometry under wildcard .lyp entries without fallback box", async () => {
   // Mask `.lyp` entry 0 uses representative `68/5` (wildcard `68/*`) while
   // `maskKeyLayers` maps `"68/20"` to `[0]`. Hiding entry 0 must suppress
   // highlighting net `out` on `68/20` (and NOT draw a yellow fallback box).
@@ -2212,7 +2244,7 @@ test("mask highlights suppress hidden geometry under wildcard .lyp entries witho
     },
   };
 
-  const { window, root } = mountFixture(800, 500, wildcardMask);
+  const { window, root } = await mountFixture(800, 500, wildcardMask);
   const api = root._layoutView;
   const canvas = root.querySelector("canvas");
   const hasLitPixels = () =>
@@ -2230,6 +2262,7 @@ test("mask highlights suppress hidden geometry under wildcard .lyp entries witho
   const cb = root.querySelector(".panel input[type=checkbox]");
   cb.checked = false;
   cb.dispatchEvent(new window.Event("change"));
+  await tick(window);
   assert.equal(
     hasLitPixels(),
     false,
@@ -2239,6 +2272,7 @@ test("mask highlights suppress hidden geometry under wildcard .lyp entries witho
   // Pinning a device with ambiguous/empty geometry shows clear inspector notice
   // and draws no degenerate origin fallback box.
   api.pin({ kind: "device", index: 0 });
+  await tick(window);
   assert.match(
     root.querySelector(".inspector").textContent,
     /geometry unavailable/i,
@@ -2246,19 +2280,22 @@ test("mask highlights suppress hidden geometry under wildcard .lyp entries witho
   assert.equal(hasLitPixels(), false);
 });
 
-test("sidebar click keeps DOM stable and clears stale hover before net-chip jump", () => {
-  const { window, root } = mountFixture(1000, 600);
+test("sidebar click keeps DOM stable and clears stale hover before net-chip jump", async () => {
+  const { window, root } = await mountFixture(1000, 600);
   const api = root._layoutView;
   const devTab = root.querySelector('.tabs button[data-tab="devices"]');
   devTab.click();
+  await tick(window);
 
   const btn = root.querySelector(".panel .row-btn");
   assert.ok(btn, "device button rendered");
   // Simulate hovering the device button, clicking it, leaving the panel, then
   // clicking its net-jump chip in the inspector.
   btn.dispatchEvent(new window.MouseEvent("mouseenter"));
+  await tick(window);
   assert.equal(api.view.hover.kind, "device");
   btn.click();
+  await tick(window);
   // Button DOM node stays stable (not torn down by click) and marked pinned.
   assert.equal(root.querySelector(".panel .row-btn"), btn);
   assert.equal(btn.classList.contains("pinned"), true);
@@ -2266,6 +2303,7 @@ test("sidebar click keeps DOM stable and clears stale hover before net-chip jump
   root
     .querySelector(".panel")
     .dispatchEvent(new window.MouseEvent("mouseleave"));
+  await tick(window);
   assert.equal(
     api.view.hover,
     null,
@@ -2276,6 +2314,7 @@ test("sidebar click keeps DOM stable and clears stale hover before net-chip jump
   assert.ok(jump, "device inspector has net chip");
   const netName = jump.textContent;
   jump.click();
+  await tick(window);
   assert.equal(api.view.hover, null);
   assert.equal(api.view.pinned.kind, "net");
   assert.match(
@@ -2287,12 +2326,15 @@ test("sidebar click keeps DOM stable and clears stale hover before net-chip jump
   // clear hover AND refresh the inspector so the old device does not linger.
   api.pin(null);
   devTab.click();
+  await tick(window);
   const devBtn2 = root.querySelector(".panel .row-btn");
   devBtn2.dispatchEvent(new window.MouseEvent("mouseenter"));
+  await tick(window);
   assert.equal(api.view.hover.kind, "device");
   assert.match(root.querySelector(".inspector").textContent, /M1/);
   const netsTab = root.querySelector('.tabs button[data-tab="nets"]');
   netsTab.click();
+  await tick(window);
   assert.equal(api.view.hover, null);
   assert.doesNotMatch(
     root.querySelector(".inspector").textContent,
@@ -2301,7 +2343,7 @@ test("sidebar click keeps DOM stable and clears stale hover before net-chip jump
   );
 });
 
-test("multi-fragment keyboard shortcuts are scoped to focused viewer and destroy tears down cleanly", () => {
+test("multi-fragment keyboard shortcuts are scoped to focused viewer and destroy tears down cleanly", async () => {
   const scene1 = sampleSceneData();
   const scene2 = sampleSceneData();
   const dom = new JSDOM(
@@ -2355,6 +2397,8 @@ test("multi-fragment keyboard shortcuts are scoped to focused viewer and destroy
 
   const root1 = mountOne("rv-one");
   const root2 = mountOne("rv-two");
+  window.eval(ALPINE);
+  await tick(window);
   const api1 = root1._layoutView;
   const api2 = root2._layoutView;
 
@@ -2380,6 +2424,8 @@ test("multi-fragment keyboard shortcuts are scoped to focused viewer and destroy
   const yBefore = view1.y;
   const modeBefore = view1.mode;
   const tabBefore = view1.activeTab;
+  const netsTab1 = root1.querySelector('.tabs button[data-tab="nets"]');
+  assert.ok(netsTab1, "Alpine rendered tab buttons before destroy");
   api1.destroy();
   assert.equal(root1._layoutView, undefined);
   assert.equal(roDisconnected, 1);
@@ -2389,7 +2435,7 @@ test("multi-fragment keyboard shortcuts are scoped to focused viewer and destroy
   root1.querySelector(".zoom-out").click();
   root1.querySelector(".fit").click();
   root1.querySelector(".mode-mask").click();
-  root1.querySelector('.tabs button[data-tab="nets"]').click();
+  netsTab1.click();
   root1
     .querySelector("canvas")
     .dispatchEvent(
@@ -2518,7 +2564,7 @@ test("render_png rejects unavailable modes instead of substituting another mode"
   fs.rmSync(tmpDir, { recursive: true, force: true });
 });
 
-test("Mask mode derives device band from maskPolys and never draws stale pBox bands or device-only statement fallbacks", () => {
+test("Mask mode derives device band from maskPolys and never draws stale pBox bands or device-only statement fallbacks", async () => {
   const scene = sampleSceneData();
   scene.pExtent = [0, 0, 10000, 50000];
   scene.cellP = [0, 0, 10000, 50000];
@@ -2613,9 +2659,10 @@ test("Mask mode derives device band from maskPolys and never draws stale pBox ba
     },
   ];
 
-  const { root } = mountFixture(1000, 600, scene);
+  const { window, root } = await mountFixture(1000, 600, scene);
   const api = root._layoutView;
   api.setMode("mask", true);
+  await tick(window);
   const canvas = root.querySelector("canvas");
   const ctx = canvas.getContext("2d");
 
@@ -2663,6 +2710,7 @@ test("Mask mode derives device band from maskPolys and never draws stale pBox ba
   // 2. Pinning C_unavail reports geometry unavailable and draws NO band at its
   //    stale pBox y=5000..10000.
   api.pin({ kind: "device", index: 1 });
+  await tick(window);
   assert.match(
     root.querySelector(".inspector").textContent,
     /geometry unavailable/i,
@@ -2728,10 +2776,15 @@ test("Mask mode derives device band from maskPolys and never draws stale pBox ba
   const noCellsScene = JSON.parse(JSON.stringify(scene));
   noCellsScene.hasMaskGeometry = false;
   noCellsScene.maskPolys = [];
-  const { root: noCellsRoot } = mountFixture(1000, 600, noCellsScene);
+  const { window: noCellsWindow, root: noCellsRoot } = await mountFixture(
+    1000,
+    600,
+    noCellsScene,
+  );
   const noCellsApi = noCellsRoot._layoutView;
   noCellsApi.setMode("mask", true);
   noCellsApi.pin({ kind: "device", index: 0 });
+  await tick(noCellsWindow);
   assert.match(
     noCellsRoot.querySelector(".inspector").textContent,
     /geometry unavailable/i,
@@ -2741,4 +2794,770 @@ test("Mask mode derives device band from maskPolys and never draws stale pBox ba
     0,
     "no-cells Mask mode must draw NO stale pBox device band",
   );
+});
+
+test("Shadow DOM fragment mounts Alpine chrome once whether Alpine starts before, unstarted, or after", async () => {
+  const setupDom = (bodyHtml = "") => {
+    const dom = new JSDOM(
+      `<!DOCTYPE html><html><head></head><body>${bodyHtml}</body></html>`,
+      { runScripts: "dangerously", pretendToBeVisual: true },
+    );
+    const { window } = dom;
+    const { document } = window;
+    window.DOMMatrix = DOMMatrix;
+    const origCreate = document.createElement.bind(document);
+    document.createElement = (tag) => {
+      const el = origCreate(tag);
+      if (String(tag).toLowerCase() === "canvas") attachCanvas(el, 600, 400);
+      return el;
+    };
+    return { dom, window, document };
+  };
+
+  const runScript = (window, text, parent = window.document.body) => {
+    const s = window.document.createElement("script");
+    s.textContent = text;
+    parent.appendChild(s);
+    return s;
+  };
+
+  const insertFragment = (window, parent = window.document.body) => {
+    const holder = window.document.createElement("div");
+    holder.innerHTML = viewerMarkup("rv-sd", sampleSceneData(), {
+      shadow: true,
+    });
+    const root = holder.firstElementChild;
+    Object.defineProperty(root, "clientWidth", {
+      value: 1000,
+      configurable: true,
+    });
+    const tpl = root.querySelector(":scope > template[shadowrootmode]");
+    attachCanvas(tpl.content.querySelector("canvas"), 600, 400);
+    parent.appendChild(root);
+    runScript(window, scriptSource, root);
+    return root;
+  };
+
+  // 1. Alpine started BEFORE fragment mounts.
+  {
+    const { window } = setupDom();
+    runScript(window, ALPINE);
+    await tick(window);
+    assert.ok(window.Alpine);
+    const root = insertFragment(window);
+    await tick(window);
+    assert.ok(root.shadowRoot, "open Shadow Root attached");
+    const chromes = root.shadowRoot.querySelectorAll(".body > div.chrome");
+    assert.equal(chromes.length, 1);
+    assert.equal(root.shadowRoot.querySelector("template.chrome"), null);
+    assert.ok(chromes[0]._x_dataStack, "Alpine initialized Shadow DOM chrome");
+    assert.equal(
+      root.shadowRoot.querySelectorAll(".panel .swatch svg").length,
+      3,
+    );
+    window.close();
+  }
+
+  // 2. Fragment mounts BEFORE Alpine loads.
+  {
+    const { window } = setupDom();
+    const root = insertFragment(window);
+    assert.ok(root.shadowRoot.querySelector("template.chrome"));
+    assert.equal(
+      root.shadowRoot.querySelectorAll(".body > div.chrome").length,
+      0,
+    );
+    runScript(window, ALPINE);
+    await tick(window);
+    const chromes = root.shadowRoot.querySelectorAll(".body > div.chrome");
+    assert.equal(chromes.length, 1);
+    assert.ok(chromes[0]._x_dataStack);
+    assert.equal(
+      root.shadowRoot.querySelectorAll(".panel .swatch svg").length,
+      3,
+    );
+    window.close();
+  }
+
+  // 3. Alpine loaded but NOT yet started, then fragment, then Alpine.start().
+  {
+    const { window } = setupDom();
+    const unstarted = ALPINE.replace(
+      /queueMicrotask\(\(\)=>\{\w+\.start\(\)\}\)/,
+      "",
+    );
+    assert.notEqual(
+      unstarted,
+      ALPINE,
+      "Alpine starts itself via queueMicrotask",
+    );
+    runScript(window, unstarted);
+    assert.ok(window.Alpine);
+    const root = insertFragment(window);
+    assert.equal(
+      root.shadowRoot.querySelectorAll(".body > div.chrome").length,
+      1,
+    );
+    window.Alpine.start();
+    await tick(window);
+    const chromes = root.shadowRoot.querySelectorAll(".body > div.chrome");
+    assert.equal(chromes.length, 1);
+    assert.ok(chromes[0]._x_dataStack);
+    window.close();
+  }
+});
+
+test("without Alpine, canvas draws pixels and zoom, fit, and mode switching still work", async () => {
+  const { root, sr } = await mountFixture(1000, 600, null, {
+    alpine: false,
+    shadow: true,
+  });
+  const api = root._layoutView;
+  assert.ok(api);
+  assert.ok(
+    sr.querySelector("template.chrome"),
+    "chrome template waits for Alpine",
+  );
+  assert.equal(sr.querySelector(".body > div.chrome"), null);
+  assert.equal(root.classList.contains("chrome-ready"), false);
+
+  const canvas = sr.querySelector("canvas");
+  const pixels = canvas
+    .getContext("2d")
+    .getImageData(0, 0, canvas.width, canvas.height).data;
+  assert.ok(
+    pixels.some((v, idx) => idx % 4 !== 3 && v > 0),
+    "canvas draws pixels without Alpine",
+  );
+
+  sr.querySelector(".zoom-in").click();
+  assert.equal(api.view.fitted, false);
+  sr.querySelector(".fit").click();
+  assert.equal(api.view.fitted, true);
+  sr.querySelector(".mode-mask").click();
+  assert.equal(api.view.mode, "mask");
+  sr.querySelector(".mode-prop").click();
+  assert.equal(api.view.mode, "prop");
+});
+
+test("fragment inside a host Alpine component keeps its chrome state isolated", async () => {
+  const dom = new JSDOM(
+    `<!DOCTYPE html><html><head></head><body><div id="host" x-data="{ mode: 'host-mode', activeTab: 'host-tab', version: 99 }"></div></body></html>`,
+    { runScripts: "dangerously", pretendToBeVisual: true },
+  );
+  const { window } = dom;
+  const { document } = window;
+  window.DOMMatrix = DOMMatrix;
+  const origCreate = document.createElement.bind(document);
+  document.createElement = (tag) => {
+    const el = origCreate(tag);
+    if (String(tag).toLowerCase() === "canvas") attachCanvas(el, 600, 400);
+    return el;
+  };
+  const s = document.createElement("script");
+  s.textContent = ALPINE;
+  document.body.appendChild(s);
+  await tick(window);
+
+  const host = document.getElementById("host");
+  const holder = document.createElement("div");
+  holder.innerHTML = viewerMarkup("rv-nested", sampleSceneData(), {
+    shadow: true,
+  });
+  const root = holder.firstElementChild;
+  Object.defineProperty(root, "clientWidth", {
+    value: 1000,
+    configurable: true,
+  });
+  const tpl = root.querySelector(":scope > template[shadowrootmode]");
+  attachCanvas(tpl.content.querySelector("canvas"), 600, 400);
+  host.appendChild(root);
+  const vs = document.createElement("script");
+  vs.textContent = scriptSource;
+  root.appendChild(vs);
+  await tick(window);
+
+  const sr = root.shadowRoot;
+  sr.querySelector('.tabs button[data-tab="devices"]').click();
+  await tick(window);
+  sr.querySelector(".panel .row-btn").click();
+  await tick(window);
+
+  const hostData = window.Alpine.$data(host);
+  assert.equal(hostData.mode, "host-mode");
+  assert.equal(hostData.activeTab, "host-tab");
+  assert.equal(hostData.version, 99);
+  window.close();
+});
+
+test("bidirectional ledare:select cross-probing announces pins and follows sibling view selections", async () => {
+  const { window, root, sr } = await mountFixture(1000, 600, null, {
+    alpine: true,
+    shadow: true,
+  });
+  const api = root._layoutView;
+  const announced = [];
+  window.addEventListener("ledare:select", (event) => {
+    announced.push({ ...event.detail });
+  });
+
+  // 1. Clicking a device in the sidebar announces `{ kind: "part", name, source, group }`.
+  sr.querySelector('.tabs button[data-tab="devices"]').click();
+  await tick(window);
+  sr.querySelector(".panel .row-btn").click();
+  await tick(window);
+  assert.deepEqual(announced.at(-1), {
+    kind: "part",
+    name: "M1",
+    source: root.id,
+    group: "ota@demo",
+  });
+
+  // 2. Clicking a net jump chip in the inspector announces `{ kind: "net", name, source, group }`.
+  sr.querySelector(".inspector .net-jump").click();
+  await tick(window);
+  assert.deepEqual(announced.at(-1), {
+    kind: "net",
+    name: "x",
+    source: root.id,
+    group: "ota@demo",
+  });
+
+  // 3. Clicking Unpin announces clearance `{ kind: null, name: null, source, group }`.
+  sr.querySelector(".inspector .unpin").click();
+  await tick(window);
+  assert.deepEqual(announced.at(-1), {
+    kind: null,
+    name: null,
+    source: root.id,
+    group: "ota@demo",
+  });
+
+  // 4. Following an incoming `ledare:select` from a sibling view in the same group.
+  const tell = (detail) =>
+    window.dispatchEvent(new window.CustomEvent("ledare:select", { detail }));
+  const pinOf = () => (api.view.pinned ? { ...api.view.pinned } : null);
+  const beforeFollow = announced.length;
+  tell({
+    kind: "part",
+    name: "M1",
+    source: "schematic-view-ota",
+    group: "ota@demo",
+  });
+  await tick(window);
+  assert.deepEqual(pinOf(), { kind: "device", index: 0 });
+  assert.match(sr.querySelector(".inspector").textContent, /M1/);
+  assert.equal(
+    announced.length,
+    beforeFollow + 1,
+    "following a sibling selection must not echo a second ledare:select",
+  );
+
+  // Events from a different probe group or with no group are ignored (including clears).
+  tell({
+    kind: "net",
+    name: "x",
+    source: "schematic-view-inv",
+    group: "inv@demo",
+  });
+  await tick(window);
+  assert.deepEqual(pinOf(), { kind: "device", index: 0 });
+  tell({ kind: "net", name: "x", source: "schematic-view-ungrouped" });
+  await tick(window);
+  assert.deepEqual(pinOf(), { kind: "device", index: 0 });
+  tell({
+    kind: null,
+    name: null,
+    source: "schematic-view-inv",
+    group: "inv@demo",
+  });
+  await tick(window);
+  assert.deepEqual(pinOf(), { kind: "device", index: 0 });
+
+  // Unknown part leaves current pin untouched.
+  tell({
+    kind: "part",
+    name: "NO_SUCH_PART",
+    source: "schematic-view-ota",
+    group: "ota@demo",
+  });
+  await tick(window);
+  assert.deepEqual(pinOf(), { kind: "device", index: 0 });
+
+  // Incoming net selection switches pin to that net.
+  tell({
+    kind: "net",
+    name: "x",
+    source: "schematic-view-ota",
+    group: "ota@demo",
+  });
+  await tick(window);
+  assert.deepEqual(pinOf(), { kind: "net", index: 0 });
+  assert.match(sr.querySelector(".inspector").textContent, /Net x/);
+
+  // Incoming clearance clears a pinned net/device.
+  tell({
+    kind: null,
+    name: null,
+    source: "schematic-view-ota",
+    group: "ota@demo",
+  });
+  await tick(window);
+  assert.equal(api.view.pinned, null);
+
+  // Incoming clearance preserves a layout-only pinned entity (matching schematic_view's intent rule).
+  api.pin({ kind: "entity", index: 2 });
+  tell({
+    kind: null,
+    name: null,
+    source: "schematic-view-ota",
+    group: "ota@demo",
+  });
+  await tick(window);
+  assert.deepEqual(pinOf(), { kind: "entity", index: 2 });
+
+  // Own Escape key clears the pin and announces null.
+  root.focus();
+  window.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape" }));
+  await tick(window);
+  assert.equal(api.view.pinned, null);
+  assert.deepEqual(announced.at(-1), {
+    kind: null,
+    name: null,
+    source: root.id,
+    group: "ota@demo",
+  });
+});
+
+test("host reset `div { display: block !important }` does not collapse the shadow .shell flex column", async () => {
+  const dom = new JSDOM(
+    `<!DOCTYPE html><html><head><style>div { display: block !important; }</style></head><body>${viewerMarkup("rv-reset", sampleSceneData(), { shadow: true })}</body></html>`,
+    { runScripts: "outside-only", pretendToBeVisual: true },
+  );
+  const { window } = dom;
+  const { document } = window;
+  window.DOMMatrix = DOMMatrix;
+  const origCreate = document.createElement.bind(document);
+  document.createElement = (tag) => {
+    const el = origCreate(tag);
+    if (String(tag).toLowerCase() === "canvas") attachCanvas(el, 1000, 600);
+    return el;
+  };
+  const root = document.getElementById("rv-reset");
+  const tpl = root.querySelector(":scope > template[shadowrootmode]");
+  attachCanvas(tpl.content.querySelector("canvas"), 1000, 600);
+  const s = document.createElement("script");
+  s.textContent = scriptSource;
+  root.appendChild(s);
+  window.eval(
+    `(function(){ Object.defineProperty(document, "currentScript", { value: document.querySelector("#rv-reset > script:last-of-type"), configurable: true }); ${scriptSource} })()`,
+  );
+  window.eval(ALPINE);
+  await tick(window);
+
+  assert.equal(window.getComputedStyle(root).display, "block");
+  assert.equal(root.style.height, "600px");
+  const shell = root.shadowRoot.querySelector(".shell");
+  assert.ok(shell, "shadow root wraps viewer markup in .shell");
+  assert.equal(shell.parentNode, root.shadowRoot);
+  const styleText = root.shadowRoot.querySelector("style").textContent;
+  assert.match(styleText, /\.shell\s*\{[^}]*display:\s*flex;/);
+  assert.match(styleText, /\.shell\s*\{[^}]*flex-direction:\s*column;/);
+  assert.match(styleText, /\.shell\s*\{[^}]*height:\s*100%;/);
+  window.close();
+});
+
+test("dynamic innerHTML embed upgrades shadow DOM and mounts chrome once its script child is re-inserted", async () => {
+  const dom = new JSDOM(
+    `<!DOCTYPE html><html><head></head><body></body></html>`,
+    {
+      runScripts: "dangerously",
+      pretendToBeVisual: true,
+    },
+  );
+  const { window } = dom;
+  const { document } = window;
+  window.DOMMatrix = DOMMatrix;
+  const origCreate = document.createElement.bind(document);
+  document.createElement = (tag) => {
+    const el = origCreate(tag);
+    if (String(tag).toLowerCase() === "canvas") attachCanvas(el, 600, 400);
+    return el;
+  };
+  const alpineScript = document.createElement("script");
+  alpineScript.textContent = ALPINE;
+  document.body.appendChild(alpineScript);
+  await tick(window);
+
+  // Build a complete fragment (including its inline viewer `<script>`), just as
+  // `layout_view --fragment` writes.
+  const fragment = viewerMarkup("rv-innerhtml", sampleSceneData(), {
+    shadow: true,
+  }).replace(/<\/div>\s*$/, `<script>${scriptSource}</script></div>`);
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  container.innerHTML = fragment;
+
+  const root = document.getElementById("rv-innerhtml");
+  assert.equal(
+    root.shadowRoot,
+    null,
+    "HTML5 innerHTML leaves declarative shadow template and script inert until activated",
+  );
+  assert.equal(root._layoutView, undefined);
+
+  // Documented host insertion step: re-insert executable `<script>` children.
+  Object.defineProperty(root, "clientWidth", {
+    value: 1000,
+    configurable: true,
+  });
+  const tpl = root.querySelector(":scope > template[shadowrootmode]");
+  attachCanvas(tpl.content.querySelector("canvas"), 600, 400);
+  for (const oldScript of [...root.querySelectorAll("script")]) {
+    if (oldScript.type === "application/json") continue;
+    const fresh = document.createElement("script");
+    fresh.textContent = oldScript.textContent;
+    oldScript.replaceWith(fresh);
+  }
+  await tick(window);
+
+  assert.ok(root.shadowRoot, "re-inserted script upgraded Shadow Root");
+  assert.ok(root._layoutView, "layout view mounted");
+  assert.equal(
+    root.shadowRoot.querySelectorAll(".body > div.chrome").length,
+    1,
+  );
+  assert.ok(root.shadowRoot.querySelector(".body > div.chrome")._x_dataStack);
+  const canvas = root.shadowRoot.querySelector("canvas");
+  const pixels = canvas
+    .getContext("2d")
+    .getImageData(0, 0, canvas.width, canvas.height).data;
+  assert.ok(pixels.some((v, idx) => idx % 4 !== 3 && v > 0));
+  window.close();
+});
+
+test("x-ignore on a host ancestor (direct or across an outer Shadow Root) leaves chrome unmounted in both Alpine load orders", async () => {
+  for (const nestedInOuterShadow of [false, true]) {
+    for (const alpineFirst of [true, false]) {
+      const dom = new JSDOM(
+        `<!DOCTYPE html><html><head></head><body><main id="host" x-data="{}" x-ignore></main></body></html>`,
+        { runScripts: "dangerously", pretendToBeVisual: true },
+      );
+      const { window } = dom;
+      const { document } = window;
+      window.DOMMatrix = DOMMatrix;
+      const origCreate = document.createElement.bind(document);
+      document.createElement = (tag) => {
+        const el = origCreate(tag);
+        if (String(tag).toLowerCase() === "canvas") attachCanvas(el, 600, 400);
+        return el;
+      };
+      const runScript = (text, parent = document.body) => {
+        const s = document.createElement("script");
+        s.textContent = text;
+        parent.appendChild(s);
+      };
+      if (alpineFirst) {
+        runScript(ALPINE);
+        await tick(window);
+      }
+      const host = document.getElementById("host");
+      let mountPoint = host;
+      if (nestedInOuterShadow) {
+        const card = document.createElement("div");
+        host.appendChild(card);
+        mountPoint = card.attachShadow({ mode: "open" });
+      }
+      const holder = document.createElement("div");
+      holder.innerHTML = viewerMarkup("rv-xignore", sampleSceneData(), {
+        shadow: true,
+      });
+      const root = holder.firstElementChild;
+      Object.defineProperty(root, "clientWidth", {
+        value: 1000,
+        configurable: true,
+      });
+      const tpl = root.querySelector(":scope > template[shadowrootmode]");
+      attachCanvas(tpl.content.querySelector("canvas"), 600, 400);
+      mountPoint.appendChild(root);
+      runScript(
+        `(function(__ledareHost,__ledareHostId){${scriptSource}\n})(this&&this.nodeType===1?this:null,${JSON.stringify("rv-xignore")});`,
+        root,
+      );
+      if (!alpineFirst) {
+        runScript(ALPINE);
+      }
+      await tick(window);
+
+      const label = `nestedInOuterShadow=${nestedInOuterShadow}, alpineFirst=${alpineFirst}`;
+      const sr = root.shadowRoot;
+      assert.ok(sr.querySelector("template.chrome"), label);
+      assert.equal(sr.querySelector(".body > div.chrome"), null, label);
+      assert.equal(root.classList.contains("chrome-ready"), false, label);
+      sr.querySelector(".zoom-in").click();
+      assert.equal(root._layoutView.view.fitted, false, label);
+      sr.querySelector(".mode-mask").click();
+      assert.equal(root._layoutView.view.mode, "mask", label);
+      window.close();
+    }
+  }
+});
+
+test("same-named targets from different packages stay isolated for cross-probing and mixed-view/shadow keyboard focus", async () => {
+  const mkOta = () => {
+    const data = sampleSceneData();
+    data.title = "ota";
+    data.pdk = "sky130A";
+    data.nets[0].name = "vdd";
+    return data;
+  };
+  const dom = new JSDOM(
+    `<!DOCTYPE html><html><head></head><body><div id="sv-other" class="ledare-view schematic-view" tabindex="-1"></div></body></html>`,
+    { runScripts: "dangerously", pretendToBeVisual: true },
+  );
+  const { window } = dom;
+  const { document } = window;
+  window.DOMMatrix = DOMMatrix;
+  const origCreate = document.createElement.bind(document);
+  document.createElement = (tag) => {
+    const el = origCreate(tag);
+    if (String(tag).toLowerCase() === "canvas") attachCanvas(el, 600, 400);
+    return el;
+  };
+  const alpineScript = document.createElement("script");
+  alpineScript.textContent = ALPINE;
+  document.body.appendChild(alpineScript);
+  await tick(window);
+
+  const mountOne = (id, probeGroup, parent = document.body) => {
+    const holder = document.createElement("div");
+    holder.innerHTML = viewerMarkup(id, mkOta(), {
+      shadow: true,
+      probeGroup,
+    });
+    const root = holder.firstElementChild;
+    Object.defineProperty(root, "clientWidth", {
+      value: 1000,
+      configurable: true,
+    });
+    const tpl = root.querySelector(":scope > template[shadowrootmode]");
+    attachCanvas(tpl.content.querySelector("canvas"), 600, 400);
+    parent.appendChild(root);
+    const s = document.createElement("script");
+    s.textContent = `(function(__ledareHost,__ledareHostId){${scriptSource}\n})(this&&this.nodeType===1?this:null,${JSON.stringify(id)});`;
+    root.appendChild(s);
+    return root;
+  };
+
+  // Both circuits share display title `ota` and PDK `sky130A`, distinguished by
+  // canonical package-qualified probe groups `//a:ota@sky130A` vs `//b:ota@sky130A`.
+  const outerCardA = document.createElement("div");
+  document.body.appendChild(outerCardA);
+  const outerSrA = outerCardA.attachShadow({ mode: "open" });
+  const otaA = mountOne("rv-a-ota", "//a:ota@sky130A", outerSrA);
+  const outerCardB = document.createElement("div");
+  document.body.appendChild(outerCardB);
+  const outerSrB = outerCardB.attachShadow({ mode: "open" });
+  const otaB = mountOne("rv-b-ota", "//b:ota@sky130A", outerSrB);
+  await tick(window);
+
+  const announced = [];
+  window.addEventListener("ledare:select", (event) => {
+    announced.push({ ...event.detail });
+  });
+  const tell = (detail) =>
+    window.dispatchEvent(new window.CustomEvent("ledare:select", { detail }));
+
+  // Selecting `vdd` in `//a:ota` selects `vdd` only in `rv-a-ota`, never `rv-b-ota`.
+  tell({
+    kind: "net",
+    name: "vdd",
+    source: "sv-a-ota",
+    group: "//a:ota@sky130A",
+  });
+  await tick(window);
+  assert.deepEqual(
+    { ...otaA._layoutView.view.pinned },
+    { kind: "net", index: 0 },
+  );
+  assert.equal(otaB._layoutView.view.pinned, null);
+
+  // Clicking `M1` in `//b:ota` announces `//b:ota@sky130A` and leaves `//a:ota` alone.
+  otaB.shadowRoot.querySelector('.tabs button[data-tab="devices"]').click();
+  await tick(window);
+  otaB.shadowRoot.querySelector(".panel .row-btn").click();
+  await tick(window);
+  assert.deepEqual(announced.at(-1), {
+    kind: "part",
+    name: "M1",
+    source: "rv-b-ota",
+    group: "//b:ota@sky130A",
+  });
+  assert.deepEqual(
+    { ...otaB._layoutView.view.pinned },
+    { kind: "device", index: 0 },
+  );
+  assert.deepEqual(
+    { ...otaA._layoutView.view.pinned },
+    { kind: "net", index: 0 },
+  );
+
+  // Clearing `//a:ota` clears only `rv-a-ota`, never `rv-b-ota`.
+  tell({
+    kind: null,
+    name: null,
+    source: "sv-a-ota",
+    group: "//a:ota@sky130A",
+  });
+  await tick(window);
+  assert.equal(otaA._layoutView.view.pinned, null);
+  assert.deepEqual(
+    { ...otaB._layoutView.view.pinned },
+    { kind: "device", index: 0 },
+  );
+
+  // Keyboard ownership across an outer Shadow Root: zoom both viewers in, focus
+  // `rv-b-ota` inside `outerCard.shadowRoot`, and press `0` -> only `rv-b-ota`
+  // resets to fit while `rv-a-ota` stays zoomed in.
+  otaA.shadowRoot.querySelector(".zoom-in").click();
+  otaB.shadowRoot.querySelector(".zoom-in").click();
+  assert.equal(otaA._layoutView.view.fitted, false);
+  assert.equal(otaB._layoutView.view.fitted, false);
+  otaB.focus();
+  otaB.dispatchEvent(
+    new window.KeyboardEvent("keydown", {
+      key: "0",
+      bubbles: true,
+      composed: true,
+    }),
+  );
+  assert.equal(otaB._layoutView.view.fitted, true);
+  assert.equal(otaA._layoutView.view.fitted, false);
+
+  // Focusing a button outside both separate Shadow Roots and pressing `0` must
+  // NOT reset either viewer.
+  otaB.shadowRoot.querySelector(".zoom-in").click();
+  assert.equal(otaB._layoutView.view.fitted, false);
+  const outsideBtn = document.createElement("button");
+  document.body.appendChild(outsideBtn);
+  outsideBtn.focus();
+  outsideBtn.dispatchEvent(
+    new window.KeyboardEvent("keydown", {
+      key: "0",
+      bubbles: true,
+      composed: true,
+    }),
+  );
+  assert.equal(otaA._layoutView.view.fitted, false);
+  assert.equal(otaB._layoutView.view.fitted, false);
+
+  // Pressing Escape while a sibling `.schematic-view` holds focus must not clear
+  // any layout view's pin.
+  otaA._layoutView.pin({ kind: "entity", index: 2 });
+  const schematicView = document.getElementById("sv-other");
+  schematicView.focus();
+  assert.equal(document.activeElement, schematicView);
+  window.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape" }));
+  await tick(window);
+  assert.deepEqual(
+    { ...otaA._layoutView.view.pinned },
+    { kind: "entity", index: 2 },
+  );
+  assert.deepEqual(
+    { ...otaB._layoutView.view.pinned },
+    { kind: "device", index: 0 },
+  );
+  window.close();
+});
+
+test("activating the second of two identical layout fragments in separate or shared Shadow Roots never mounts the first", async () => {
+  for (const sharedShadow of [false, true]) {
+    const dom = new JSDOM(
+      `<!DOCTYPE html><html><head></head><body></body></html>`,
+      {
+        runScripts: "dangerously",
+        pretendToBeVisual: true,
+      },
+    );
+    const { window } = dom;
+    const { document } = window;
+    window.DOMMatrix = DOMMatrix;
+    const origCreate = document.createElement.bind(document);
+    document.createElement = (tag) => {
+      const el = origCreate(tag);
+      if (String(tag).toLowerCase() === "canvas") attachCanvas(el, 600, 400);
+      return el;
+    };
+    const boundScript = `(function(__ledareHost,__ledareHostId){${scriptSource}\n})(this&&this.nodeType===1?this:null,${JSON.stringify("rv-dup")});`;
+    const fragmentHtml = viewerMarkup("rv-dup", sampleSceneData(), {
+      shadow: true,
+    }).replace(/<\/div>\s*$/, `<script>${boundScript}</script></div>`);
+
+    let first;
+    let second;
+    if (sharedShadow) {
+      const card = document.createElement("div");
+      const cardSr = card.attachShadow({ mode: "open" });
+      cardSr.innerHTML = fragmentHtml + fragmentHtml;
+      document.body.appendChild(card);
+      [first, second] = cardSr.querySelectorAll(".ledare-view.layout-view");
+      for (const r of [first, second]) {
+        const tpl = r.querySelector(":scope > template[shadowrootmode]");
+        attachCanvas(tpl.content.querySelector("canvas"), 600, 400);
+      }
+    } else {
+      const embedInert = () => {
+        const card = document.createElement("div");
+        const cardSr = card.attachShadow({ mode: "open" });
+        cardSr.innerHTML = fragmentHtml;
+        const root = cardSr.firstElementChild;
+        const tpl = root.querySelector(":scope > template[shadowrootmode]");
+        attachCanvas(tpl.content.querySelector("canvas"), 600, 400);
+        document.body.appendChild(card);
+        return root;
+      };
+      first = embedInert();
+      second = embedInert();
+    }
+    const label = `sharedShadow=${sharedShadow}`;
+    assert.equal(first.id, second.id, label);
+
+    // Bare replacement on duplicate-ID copies refuses to mount `first`.
+    const old = second.querySelector(":scope > script:not([type])");
+    const scriptText = old.textContent;
+    const fresh = document.createElement("script");
+    fresh.textContent = scriptText;
+    old.replaceWith(fresh);
+    await tick(window);
+    assert.equal(first.shadowRoot, null, label);
+    assert.equal(first._layoutView, undefined, label);
+
+    // Host-bound activation (`new Function(text).call(second)`) mounts ONLY `second`.
+    new window.Function(scriptText).call(second);
+    await tick(window);
+    assert.equal(first.shadowRoot, null, label);
+    assert.equal(first._layoutView, undefined, label);
+    assert.ok(second.shadowRoot, label);
+    assert.ok(second._layoutView, label);
+
+    // Repeat activation on already-mounted `second` (host-bound, bare script
+    // replacement, AND `<script type="text/javascript">` replacement) must
+    // never mount `first`.
+    const secondView = second._layoutView;
+    new window.Function(scriptText).call(second);
+    for (const mime of ["", "text/javascript"]) {
+      const cur = second.querySelector(
+        ':scope > script:not([type="application/json"])',
+      );
+      const next = document.createElement("script");
+      if (mime) next.type = mime;
+      next.textContent = scriptText;
+      cur.replaceWith(next);
+    }
+    await tick(window);
+    assert.equal(first.shadowRoot, null, label);
+    assert.equal(first._layoutView, undefined, label);
+    assert.equal(second._layoutView, secondView, label);
+    window.close();
+  }
 });
