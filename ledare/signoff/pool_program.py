@@ -61,12 +61,12 @@ DEFERRED = 3
 
 @dataclass
 class _Shared:
-    """The readings written within `sharing`: their directory, and each
-    readings' file, by the readings, which it keeps, so that no other's id
-    takes their place."""
+    """The files written within `sharing`: their directory, and each
+    readings' file and each cell's, by the readings or the cell, which it
+    keeps, so that no other's id takes their place."""
 
     directory: Path
-    files: dict[tuple[int, str], tuple[Readings, Path]]
+    files: dict[tuple[int, str], tuple[object, Path]]
 
 
 _shared: contextvars.ContextVar[_Shared | None] = contextvars.ContextVar(
@@ -101,18 +101,16 @@ def _unread(readings: Readings) -> bool:
     return readings._pool is not None and readings._read is None
 
 
-def _file(
-    shared: _Shared, readings: Readings, kind: str, data: Callable[[], bytes]
-) -> Path:
-    """The file of `readings`' `kind` ("readings", their message, or
-    "pool", their pool's part read in process), written of `data()` once in
-    `shared`'s directory, its bytes then dropped, for every check given
-    them."""
-    key = (id(readings), kind)
+def _file(shared: _Shared, of: object, kind: str, data: Callable[[], bytes]) -> Path:
+    """The file of `of`'s `kind` (of readings, "readings", their message,
+    or "pool", their pool's part read in process; of a cell, "cells", its
+    library), written of `data()` once in `shared`'s directory, its bytes
+    then dropped, for every check given them."""
+    key = (id(of), kind)
     if key not in shared.files:
         path = shared.directory / f"{kind}_{len(shared.files)}.binpb"
         path.write_bytes(data())
-        shared.files[key] = (readings, path)
+        shared.files[key] = (of, path)
     return shared.files[key][1]
 
 
@@ -141,16 +139,21 @@ def run(
     | None,
     reported: tuple[type[BaseException], ...],
     signoff: bytes | None = None,
+    cells: bool = False,
 ) -> bytes:
     """The report's bytes that the program at `name`, a path in the
     runfiles, writes of `given`, the check's answers filled from Ledare's
     estimates that `listing` gives where `given` names no answers file, of
     a check that reads answers of its own set (None of one that reads
     none), given the PDK's sign-off file, its bytes, where it reads it
-    (`signoff`); run first without the pool's part of readings still to
-    read, which it reads only where the program's check reads it; what
-    reading the pool raises of `reported` the report's error. Raises what
-    the program failed with, as its Python raised it."""
+    (`signoff`), and the cells that the layout action drew, its library, of
+    a check that reads them (`cells`, `Given.drawn`); run first without the
+    pool's part of readings still to read, which it reads only where the
+    program's check reads it; what reading the pool raises of `reported`
+    the report's error. Raises what the program failed with, as its Python
+    raised it."""
+    # The cells first, as the Python's `measure` asked for them.
+    drawn = given.drawn() if cells else None
     own = check_estimates.Filled(given.pdk.descriptor.signoff, ())
     pool_answers = descriptor_answers.record(planned_estimates.Taken(own, {}, {}))
     # The target and the PDK as literal words, their braces escaped, as
@@ -181,6 +184,12 @@ def run(
                 tempfile.TemporaryDirectory(dir=os.environ.get("TEST_TMPDIR"))
             )
             shared = _Shared(Path(directory), {})
+        if drawn is not None:
+            cell, pdk = drawn, given.pdk.name
+            arguments.append("--cells={cells}")
+            inputs["cells"] = _file(
+                shared, cell, "cells", lambda: cell._library_bytes(pdk)
+            )
         readings = given.readings
         inputs["readings"] = _file(
             shared, readings, "readings", readings.message.SerializeToString

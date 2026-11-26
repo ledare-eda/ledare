@@ -2897,8 +2897,9 @@ def ledare_block(
       opt-out it follows, that it is unchecked (see
       ledare/signoff/high_voltage_wells/high_voltage_wells.py). It reads the
       HighVoltageWellsReport of `name_<pdk>_high_voltage_wells_report`, which
-      its own program writes (`name_<pdk>_high_voltage_wells_tool`), from the
-      layout's cells too.
+      its own program writes
+      (ledare/signoff/high_voltage_wells/high_voltage_wells_report.rs), from
+      the layout's cells too.
     * `name_<pdk>_poly_currents`: a test that each run of poly's current per
       um of its width is within the PDK's figure (`Signoff.poly_currents`,
       from the PDK's sign-off file), at each DC state that the spec
@@ -4881,7 +4882,8 @@ _POOL_CHECKS = {
     ),
     "high_voltage_wells": struct(
         answers = "",
-        program = "//ledare/signoff/high_voltage_wells:high_voltage_wells_main",
+        program = "//ledare/signoff/high_voltage_wells:high_voltage_wells_program",
+        binary = "//ledare/signoff/high_voltage_wells:high_voltage_wells_report",
         planner = "",
         plans = False,
         signoff = True,

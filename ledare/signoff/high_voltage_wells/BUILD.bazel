@@ -2,7 +2,10 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//ledare:threads.bzl", "threads_main")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//ledare/signoff:program.bzl", "exec_program")
+load("//tools/buffa:defs.bzl", "buffa_rust_library")
+load("//tools/pyo3:defs.bzl", "pyo3_module")
 
 package(default_visibility = ["//ledare:users"])
 
@@ -19,6 +22,77 @@ py_proto_library(
     deps = [":high_voltage_wells_report_proto"],
 )
 
+buffa_rust_library(
+    name = "high_voltage_wells_report_rust_proto",
+    proto = ":high_voltage_wells_report_proto",
+    deps = ["//ledare/pdk:high_voltage_well_rule_rust_proto"],
+)
+
+# The check's measuring in Rust, the crate `signoff_high_voltage_wells`
+# (high_voltage_wells.rs), which its extension binds for
+# high_voltage_wells.py and its program runs.
+rust_library(
+    name = "high_voltage_wells_rust",
+    srcs = [
+        "high_voltage_wells.rs",
+        "high_voltage_wells_tests.rs",
+    ],
+    crate_name = "signoff_high_voltage_wells",
+    crate_root = "high_voltage_wells.rs",
+    visibility = ["//visibility:private"],
+    deps = [
+        ":high_voltage_wells_report_rust_proto",
+        "//ledare/circuit:circuit_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout:geometry_rust",
+        "//ledare/layout:python_format_rust",
+        "//ledare/layout:tech_rust",
+        "//ledare/layout/model:cell_tree_rust",
+        "//ledare/pdk:figures_rust",
+        "//ledare/pdk:high_voltage_well_rule_rust_proto",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/pdk:signoff_rust_proto",
+        "//ledare/quantity:quantity_rust",
+        "//ledare/quantity:quantity_rust_proto",
+        "//ledare/signoff:holding_rust",
+        "//ledare/signoff:python_int_rust",
+        "//ledare/signoff:readings_rust",
+        "//ledare/signoff/voltages:devices_rust",
+        "@crates//:buffa",
+    ],
+)
+
+rust_test(
+    name = "high_voltage_wells_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":high_voltage_wells_rust",
+)
+
+# `ledare.signoff.high_voltage_wells._high_voltage_wells`, the crate's
+# binding for high_voltage_wells.py.
+pyo3_module(
+    name = "high_voltage_wells_extension",
+    srcs = ["high_voltage_wells_extension.rs"],
+    module = "_high_voltage_wells",
+    visibility = ["//visibility:private"],
+    deps = [
+        ":high_voltage_wells_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:geometry_rust",
+        "//ledare/pdk:high_voltage_well_rule_rust_proto",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/pdk:signoff_rust_proto",
+        "//ledare/signoff:readings_rust",
+        "//ledare/signoff:readings_rust_proto",
+        "//ledare/signoff/voltages:devices_rust",
+        "@crates//:buffa",
+    ],
+)
+
 # Every well on a net above the PDK's voltage under its marker: each well's
 # net's voltage at the DC states at the use's nominal supply, which the
 # electromigration check's pool simulates, and the drawn marker. A library of
@@ -27,46 +101,67 @@ py_library(
     name = "high_voltage_wells",
     srcs = ["high_voltage_wells.py"],
     deps = [
+        ":high_voltage_wells_extension",
         ":high_voltage_wells_report_py_pb2",
-        "//ledare/circuit",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout:cells",
         "//ledare/pdk",
-        "//ledare/pdk:figures",
         "//ledare/pdk:high_voltage_well_rule_py_pb2",
-        "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:signoff_py_pb2",
-        "//ledare/quantity",
-        "//ledare/signoff:holding",
+        # The errors that the check reports of reading its pool in process,
+        # which its extension takes as the Python did.
         "//ledare/signoff:pool_measuring",
         "//ledare/signoff:readings",
+        "//ledare/signoff:readings_py_pb2",
         "//ledare/signoff/electromigration:at",
-        "//ledare/signoff/symmetry:operating_point",
-        "//ledare/sim:tolerances",
+        "//ledare/signoff/voltages",
         "//ledare/spec",
-        "@pypi//numpy",
     ],
 )
 
-# The high-voltage wells' check's command line, the program of blocks'
-# `<block>_<pdk>_high_voltage_wells_report` actions.
+# The check's program, of blocks' `<block>_<pdk>_high_voltage_wells_report`
+# actions (see `_layout_checks` in ledare/ledare.bzl), one for every block
+# and PDK.
+rust_binary(
+    name = "high_voltage_wells_report",
+    srcs = ["high_voltage_wells_report.rs"],
+    crate_root = "high_voltage_wells_report.rs",
+    deps = [
+        ":high_voltage_wells_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout/model:cell_tree_rust",
+        "//ledare/pdk:descriptor_answers_rust_proto",
+        "//ledare/pdk:signoff_rust_proto",
+        "//ledare/signoff:pool_program_rust",
+        "//ledare/signoff:python_os_rust",
+        "//ledare/signoff:readings_rust",
+        "//ledare/signoff:signoff_file_rust",
+        "//ledare/signoff/voltages:devices_rust",
+        "@crates//:buffa",
+    ],
+)
+
+# The program as its action builds it, which a sweep and a test run
+# (ledare/signoff/program.bzl).
+exec_program(
+    name = "high_voltage_wells_report_program",
+    program = ":high_voltage_wells_report",
+)
+
+# The program as a sweep and a test measure a block with it, run as a
+# process on the files that its action reads.
 py_library(
-    name = "high_voltage_wells_main",
-    srcs = ["high_voltage_wells_main.py"],
+    name = "high_voltage_wells_program",
+    srcs = ["high_voltage_wells_program.py"],
+    data = [":high_voltage_wells_report_program"],
     deps = [
         ":high_voltage_wells",
         ":high_voltage_wells_report_py_pb2",
         "//ledare/pdk:signoff",
         "//ledare/signoff:pool",
+        "//ledare/signoff:pool_measuring",
+        "//ledare/signoff:pool_program",
     ],
-)
-
-# Its binaries' main module, which holds BLAS and OpenMP to one thread
-# before it loads, wherever it runs (ledare/threads.bzl).
-threads_main(
-    name = "high_voltage_wells_main_run",
-    module = "ledare.signoff.high_voltage_wells.high_voltage_wells_main",
-    program = ":high_voltage_wells_main",
 )
 
 # The high-voltage wells' test's verdict on its check's report, apart from
@@ -97,7 +192,7 @@ py_test(
     srcs = ["high_voltage_wells_test.py"],
     deps = [
         ":high_voltage_wells",
-        ":high_voltage_wells_main",
+        ":high_voltage_wells_program",
         ":high_voltage_wells_report_py_pb2",
         "//ledare:units",
         "//ledare/circuit:circuit_py_pb2",
@@ -115,8 +210,11 @@ py_test(
         "//ledare/signoff:estimated",
         "//ledare/signoff:fixtures",
         "//ledare/signoff:planned",
+        "//ledare/signoff:pool",
         "//ledare/signoff:pool_readings",
+        "//ledare/signoff:programs",
         "//ledare/signoff:readings",
+        "//ledare/signoff:readings_py_pb2",
         "//ledare/signoff/electromigration:at",
         "//ledare/signoff/electromigration:simulation",
         "//ledare/signoff/electromigration:testing",

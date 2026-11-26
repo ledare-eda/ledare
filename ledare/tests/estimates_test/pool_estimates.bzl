@@ -57,7 +57,7 @@ pool_actions_test = analysistest.make(
 _CHECKS = {
     "diode_bias": ("//ledare/signoff/diode_bias:diode_bias_report", "LedareDiodeBiasReport", "pool"),
     "electromigration": ("electromigration_tool", "LedareElectromigrationReport", "electromigration"),
-    "high_voltage_wells": ("high_voltage_wells_tool", "LedareHighVoltageWellsReport", "pool"),
+    "high_voltage_wells": ("//ledare/signoff/high_voltage_wells:high_voltage_wells_report", "LedareHighVoltageWellsReport", "pool"),
     "hot_carriers": ("hot_carriers_tool", "LedareHotCarriersReport", "pool"),
     "narrow_poly": ("narrow_poly_tool", "LedareNarrowPolyReport", "pool"),
     "poly_currents": ("poly_currents_tool", "LedarePolyCurrentsReport", "pool"),
@@ -68,7 +68,7 @@ _CHECKS = {
 
 # The checks whose Rust programs read the PDK's sign-off file, which their
 # actions give them (`signoff` of ledare.bzl's _POOL_CHECKS).
-_SIGNOFF = ["diode_bias", "preferred_resistor_currents", "resistor_currents"]
+_SIGNOFF = ["diode_bias", "high_voltage_wells", "preferred_resistor_currents", "resistor_currents"]
 
 # What no report is given: the pools, the block's code and its spec, which
 # the readings action reads in its place.

@@ -100,6 +100,7 @@ rust_library(
         ":users",
         "//ledare/signoff/cells:__pkg__",
         "//ledare/signoff/drc:__pkg__",
+        "//ledare/signoff/high_voltage_wells:__pkg__",
         "//ledare/signoff/program:__pkg__",
         "//ledare/signoff/records:__pkg__",
     ],

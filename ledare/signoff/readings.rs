@@ -42,6 +42,9 @@ pub enum Class {
     PdkError,
     /// ledare/quantity/quantity.py's `QuantityError`.
     QuantityError,
+    /// ledare/layout/cell.py's `CellError`, of a library that
+    /// `from_library` refused.
+    CellError,
     ZeroDivisionError,
     OverflowError,
     RecursionError,
@@ -64,6 +67,7 @@ impl Class {
             Class::DecodeError => "DecodeError",
             Class::PdkError => "PdkError",
             Class::QuantityError => "QuantityError",
+            Class::CellError => "CellError",
             Class::ZeroDivisionError => "ZeroDivisionError",
             Class::OverflowError => "OverflowError",
             Class::RecursionError => "RecursionError",
@@ -81,6 +85,7 @@ impl Class {
             Class::DecodeError => "google.protobuf.message.",
             Class::PdkError => "ledare.pdk.pdk.",
             Class::QuantityError => "ledare.quantity.quantity.",
+            Class::CellError => "ledare.layout.cell.",
             _ => "",
         };
         format!("{module}{}", self.name())
@@ -290,6 +295,8 @@ pub struct Condition {
     pub corner: String,
     pub passive_corner: String,
     pub temperature_c: f64,
+    /// Its supply's scale of the use's nominal, as the use states it.
+    pub supply_scale: f64,
     pub vdd: f64,
     pub described: String,
 }
@@ -433,6 +440,7 @@ pub fn held_conditions(
             corner: stated.corner.clone(),
             passive_corner: stated.passive_corner.clone(),
             temperature_c: stated.temperature_c,
+            supply_scale: stated.supply_scale,
             vdd,
             described,
         });

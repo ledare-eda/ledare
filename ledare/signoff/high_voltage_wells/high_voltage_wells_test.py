@@ -4,15 +4,15 @@ whether a marker covers them, each net's voltage from the
 devices' terminals at a DC state and over an activity's period, each net
 against the rule, and the report of a target, with voltages made up for it
 and with an activity simulated in process; and the action's program
-(high_voltage_wells_main.py), on the inverter of Ledare's electromigration
-tests on sky130A, simulated in process."""
+(high_voltage_wells_report.rs, through programs.py), on the inverter of
+Ledare's electromigration tests on sky130A, simulated in process, and on
+the cells of another top."""
 
 from __future__ import annotations
 
-import tempfile
 import unittest
-from collections.abc import Callable, Mapping, Sequence
-from pathlib import Path
+import unittest.mock
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from typing import Any
 
 import numpy as np
@@ -26,7 +26,8 @@ from ledare.layout.tech import Tech
 from ledare.pdk import answers_files, pdk_pb2, signoff_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
-from ledare.signoff import fixtures, pool_readings
+from ledare.pdk.pdk import PdkError
+from ledare.signoff import fixtures, pool, pool_readings, programs
 from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.simulation import (
     VoltageReadings,
@@ -42,10 +43,11 @@ from ledare.signoff.electromigration.testing import (
 )
 from ledare.signoff.high_voltage_wells import (
     high_voltage_wells,
-    high_voltage_wells_main,
+    high_voltage_wells_program,
     high_voltage_wells_report_pb2,
 )
 from ledare.signoff.readings import Readings
+from ledare.signoff.readings_pb2 import PoolReadings
 from ledare.signoff.symmetry import operating_point
 from ledare.spec.conditions import Condition
 from ledare.spec.spec import Spec
@@ -195,6 +197,25 @@ class WellsTest(unittest.TestCase):
         inverter, _ = _inverter()
         self.assertEqual(high_voltage_wells.well_count(inverter), 1)
 
+    def test_a_live_cell_of_two_cells_of_one_name(self) -> None:
+        """Two different cells of one name, each with a well, placed in the
+        live cell: each well counted, as `Cell.flat` gives their shapes,
+        though no library could hold both."""
+        top = Cell("t")
+        for index in range(2):
+            child = Cell("child")
+            child.add("nwell", Rect(0, 0, 10 + index, 10), "w")
+            child.freeze()
+            top.place(f"X{index}", child).move(100 * index, 0)
+        self.assertEqual(high_voltage_wells.well_count(top), 2)
+
+
+class AtScaleTest(unittest.TestCase):
+    def test_no_conditions_read_no_scale(self) -> None:
+        """Of no conditions, none, whatever the scale, as the Python read
+        none to compare."""
+        self.assertEqual(high_voltage_wells.at_scale([], 10**400), [])
+
 
 class CoveredTest(unittest.TestCase):
     def test_a_well_is_covered_where_the_markers_cover_every_shape(self) -> None:
@@ -209,6 +230,39 @@ class CoveredTest(unittest.TestCase):
         )
         self.assertFalse(high_voltage_wells.covered(well, [Rect(0, 0, 1990, 1000)]))
         self.assertFalse(high_voltage_wells.covered(well, []))
+
+    def test_markers_pulled_until_the_well_is_covered(self) -> None:
+        """No marker is pulled once the well is covered, as the Python's
+        loop returned first: one that would raise is never reached."""
+        well = high_voltage_wells.Well((Rect(0, 0, 20, 20),), "w")
+
+        def markers() -> Iterator[Rect]:
+            yield Rect(0, 0, 20, 20)
+            raise ValueError("past the covering marker")
+
+        self.assertTrue(high_voltage_wells.covered(well, markers()))
+
+    def test_markers_iterated_once(self) -> None:
+        """The markers' `__iter__` is called once, as the Python's `for`
+        called it, of an iterator whose own counts."""
+        well = high_voltage_wells.Well((Rect(0, 0, 20, 20),), "w")
+        calls: list[int] = []
+
+        class Counted:
+            def __init__(self) -> None:
+                self.left = [Rect(0, 0, 10, 20), Rect(10, 0, 20, 20)]
+
+            def __iter__(self) -> Counted:
+                calls.append(1)
+                return self
+
+            def __next__(self) -> Rect:
+                if not self.left:
+                    raise StopIteration
+                return self.left.pop(0)
+
+        self.assertTrue(high_voltage_wells.covered(well, Counted()))
+        self.assertEqual(len(calls), 1)
 
 
 def _at_nets(volts: Mapping[str, float]) -> dict[At, dict[str, float]]:
@@ -567,6 +621,39 @@ class MeasureTargetTest(unittest.TestCase):
         self.assertIn("signoff.high_voltage_wells) is answered by a deck", report.error)
 
 
+def _run(
+    cells: bytes, circuit: bytes, readings: bytes
+) -> high_voltage_wells_report_pb2.HighVoltageWellsReport:
+    """The report that the action's program writes of `cells`, `circuit`
+    and `readings` on sky130A, run as the action runs it (programs.py)."""
+    found = programs.run(
+        high_voltage_wells_program.PROGRAM,
+        [
+            "report",
+            "--cells={cells}",
+            "--circuit={circuit}",
+            "--pdk=sky130A",
+            "--descriptor={descriptor}",
+            "--signoff={signoff}",
+            "--block=//t",
+            "--readings={readings}",
+            f"--pool-answers={answers_files.path('sky130A', 'pool')}",
+            "--report={report}",
+        ],
+        {
+            "cells": cells,
+            "circuit": circuit,
+            "descriptor": SKY130.descriptor.SerializeToString(),
+            "signoff": signoff_lib.file_of(SKY130).SerializeToString(),
+            "readings": readings,
+        },
+        ["report"],
+    )
+    return high_voltage_wells_report_pb2.HighVoltageWellsReport.FromString(
+        found["report"]
+    )
+
+
 class MainTest(unittest.TestCase):
     def test_the_action_on_the_inverter_simulated(self) -> None:
         """The action's program, given no pool, simulates the DC state in
@@ -574,43 +661,48 @@ class MainTest(unittest.TestCase):
         1.8 V, within the rule."""
         spec = inverter_spec(celsius=90, pdk=SKY130, scales=(1.0,))
         drawn = inverter_layout.draw(units.um(2), SKY130)
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            cells = root / "cells.binpb"
-            cells.write_bytes(drawn.cell.library("sky130A").SerializeToString())
-            circuit = root / "circuit.binpb"
-            circuit.write_bytes(spec.dut.package.SerializeToString())
-            # Its readings, simulated in process, as a sweep reads them,
-            # written where its action would read them.
-            readings = root / "readings.binpb"
-            readings.write_bytes(
-                pool_readings.in_process(
-                    spec, "//t", "sky130A", "high_voltage_wells", None
-                )
-                .complete()
-                .SerializeToString(deterministic=True)
-            )
-            out = root / "report.binpb"
-            code = high_voltage_wells_main.main(
-                [
-                    "report",
-                    f"--cells={cells}",
-                    f"--circuit={circuit}",
-                    "--pdk=sky130A",
-                    "--block=//t",
-                    f"--readings={readings}",
-                    f"--pool-answers={answers_files.path('sky130A', 'pool')}",
-                    f"--report={out}",
-                ]
-            )
-            self.assertEqual(code, 0)
-            report = high_voltage_wells_report_pb2.HighVoltageWellsReport.FromString(
-                out.read_bytes()
-            )
+        # Its readings, simulated in process, as a sweep reads them,
+        # written where its action would read them.
+        readings = (
+            pool_readings.in_process(spec, "//t", "sky130A", "high_voltage_wells", None)
+            .complete()
+            .SerializeToString(deterministic=True)
+        )
+        report = _run(
+            drawn.cell.library("sky130A").SerializeToString(),
+            spec.dut.package.SerializeToString(),
+            readings,
+        )
         self.assertEqual(report.error, "")
         (vdd,) = report.wells
         self.assertEqual((vdd.item, vdd.falls_short), ("vdd", False))
         self.assertAlmostEqual(vdd.volts, 1.8, places=4)
+
+    def test_the_cells_of_another_top(self) -> None:
+        """Cells of another top than the circuit's are refused, as pool.py's
+        `_cells` refused them, before the readings are read."""
+        cell = Cell("t")
+        cell.add("nwell", Rect(0, 0, 1000, 1000), "a")
+        package = circuit_pb2.Package(top="t")
+        library = cell.library("sky130A")
+        library.top = "other"
+        with self.assertRaisesRegex(
+            ValueError, r"/cells has the cells of other, not of t$"
+        ):
+            _run(library.SerializeToString(), package.SerializeToString(), b"\xff")
+
+    def test_the_sign_off_file_before_the_cells(self) -> None:
+        """A sweep's measure loads the PDK's sign-off file before it asks
+        for the cells, as the Python's `measure` loaded its answer first:
+        its refusal, not the missing cells'."""
+        package = circuit_pb2.Package(top="t")
+        given = pool.Given("//t", SKY130, package, None, Readings(PoolReadings()), None)
+        refusal = PdkError("the sign-off file is refused")
+        with (
+            unittest.mock.patch.object(signoff_lib, "load", side_effect=refusal),
+            self.assertRaisesRegex(PdkError, "the sign-off file is refused"),
+        ):
+            high_voltage_wells_program.measure(given)
 
 
 if __name__ == "__main__":

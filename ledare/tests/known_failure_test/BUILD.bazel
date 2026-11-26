@@ -1520,11 +1520,13 @@ layout_action_test(
         "--block=//ledare/tests/known_failure_test:mismatched",
     ],
     environment = SINGLE_CPU_ENV,
-    executable = "ledare/tests/known_failure_test/mismatched_gf180mcuD_high_voltage_wells_tool",
+    executable = "ledare/signoff/high_voltage_wells/high_voltage_wells_report",
     inputs = {
         "--cells": "ledare/tests/known_failure_test/mismatched_gf180mcuD_cells.binpb",
         "--circuit": "ledare/tests/known_failure_test/mismatched_gf180mcuD_circuit.binpb",
+        "--descriptor": "ledare/pdk/gf180mcuD.binpb",
         "--readings": "ledare/tests/known_failure_test/mismatched_gf180mcuD_high_voltage_wells_readings.binpb",
+        "--signoff": "ledare/pdk/gf180mcuD_signoff.binpb",
     },
     mnemonic = "LedareHighVoltageWellsReport",
     outputs = {"--report": "ledare/tests/known_failure_test/mismatched_gf180mcuD_high_voltage_wells_report.binpb"},
@@ -2040,7 +2042,7 @@ check_arguments_test(
         # cells. A check that joins `_POOL_CHECKS` adds its line here, and
         # in mismatched_parent_sweep_arguments_test.
         "--pool-check=diode_bias|ledare.signoff.diode_bias.diode_bias_program|ledare.signoff.shortfalls:diode_bias|",
-        "--pool-check=high_voltage_wells|ledare.signoff.high_voltage_wells.high_voltage_wells_main|ledare.signoff.shortfalls:high_voltage_wells|cells",
+        "--pool-check=high_voltage_wells|ledare.signoff.high_voltage_wells.high_voltage_wells_program|ledare.signoff.shortfalls:high_voltage_wells|cells",
         "--pool-check=hot_carriers|ledare.signoff.hot_carriers.hot_carriers_main|ledare.signoff.shortfalls:hot_carriers|",
         "--pool-check=narrow_poly|ledare.signoff.narrow_poly_main|ledare.signoff.shortfalls:poly_currents|cells",
         "--pool-check=poly_currents|ledare.signoff.poly_currents.poly_currents_main|ledare.signoff.shortfalls:poly_currents|cells",
@@ -2267,7 +2269,7 @@ check_arguments_test(
         # The checks that read the electromigration check's pool beside it, as
         # every block with a layout has them (unfinished_sweep_arguments_test).
         "--pool-check=diode_bias|ledare.signoff.diode_bias.diode_bias_program|ledare.signoff.shortfalls:diode_bias|",
-        "--pool-check=high_voltage_wells|ledare.signoff.high_voltage_wells.high_voltage_wells_main|ledare.signoff.shortfalls:high_voltage_wells|cells",
+        "--pool-check=high_voltage_wells|ledare.signoff.high_voltage_wells.high_voltage_wells_program|ledare.signoff.shortfalls:high_voltage_wells|cells",
         "--pool-check=hot_carriers|ledare.signoff.hot_carriers.hot_carriers_main|ledare.signoff.shortfalls:hot_carriers|",
         "--pool-check=narrow_poly|ledare.signoff.narrow_poly_main|ledare.signoff.shortfalls:poly_currents|cells",
         "--pool-check=poly_currents|ledare.signoff.poly_currents.poly_currents_main|ledare.signoff.shortfalls:poly_currents|cells",
