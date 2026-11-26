@@ -1281,44 +1281,13 @@ class Layout:
             if part is None
             else tuple(part.ports)
         )
-        self._descriptions: list[str] = []
-        self._native_rows: NativeRows | None = None
-        # Where place_rows drew the native rows among the cell's shapes, and
-        # their description among the descriptions, for placing them again
-        # wider (_widened); and how much was drawn once they were.
-        self._native_at: tuple[int, int, int] = (0, 0, 0)
-        self._before_rows: tuple[int, ...] = ()
-        self._after_rows: tuple[int, ...] = ()
-        # What rows of cells place: the Libraries of their cells and the
-        # modules below the schematic's, which the placement's request
-        # carries; and the cells that they placed, as instances of the
-        # cell, and as a snapshot moves them (_RowCell).
-        self._row_libraries: tuple[cell_pb2.Library, ...] = ()
-        self._row_subcells: tuple[rows_placement_pb2.Subcell, ...] = ()
-        self._row_modules: tuple[circuit_pb2.Module, ...] = ()
-        # The meets between rows of cells that the rows are placed with,
-        # which only a stick diagram's declarations state
-        # (`place_declarations`).
-        self._row_meets: tuple[rows_declarations_pb2.Meet, ...] = ()
-        # Those of the call of `place_declarations` that is placing its
-        # rows, which its `place_rows` or `place_frames` places with.
-        self._candidate_meets: tuple[rows_declarations_pb2.Meet, ...] = ()
-        # The groups of rows of cells' instances whose fill exclusions
-        # merge, which the rows are placed with, and the candidates, as the
-        # meets are kept.
-        self._row_fill_groups: tuple[rows_declarations_pb2.FillGroup, ...] = ()
-        self._candidate_fill_groups: tuple[rows_declarations_pb2.FillGroup, ...] = ()
-        # Where the layout's statements state the rows' gaps
-        # (`StatedGap.source`), which only a stick diagram's declarations
-        # hold, and the candidates, as the meets are kept: the placement
-        # refuses a stated gap at its statement.
-        self._row_gap_sources: rows_inputs.GapSources = ((), ())
-        self._candidate_gap_sources: rows_inputs.GapSources = ((), ())
-        self._row_instances: dict[str, Instance] = {}
-        self._row_cells: tuple[_RowCell, ...] = ()
-        # The dummy transistors that the rows drew (`Transistors.dummies`),
-        # which `finish` names and reports in the cell.
-        self._dummies: list[circuit_pb2.Mosfet] = []
+        # The native rows as placed and what placing them again needs, in
+        # Rust (draw/, proposals/layout_in_rust.md, step 5), read through the
+        # properties below (`_native_rows` and those after it): here, before
+        # the fields after it, so that a copy of the layout (`transaction`)
+        # copies the instances, the cells and the dummies that it holds
+        # before them, as it copied the fields that held them.
+        self._rows = _core.DrawRows()
         # The areas that the block states fill-sensitive (`exclude_fill`),
         # over which `finish` draws the PDK's fill exclusions.
         self._fill_exclusions: list[fill_exclusion.FillExclusion] = []
@@ -1800,7 +1769,7 @@ class Layout:
             instance = self.cell.place(name, cell)
             instance.orient(transform.rotation, transform.mirror)
             instance.move(transform.x, transform.y)
-            self._row_instances[name] = instance
+            self._rows.set_row_instance(name, instance)
             cells.append(_RowCell(name, rows[name], shapes, cell.bbox))
         self._row_cells = tuple(cells)
         for device, fingers in (
@@ -1810,9 +1779,9 @@ class Layout:
             *drawn.diodes.items(),
         ):
             self._draw.add_drawn(device, fingers)
-        self._dummies += drawn.dummies
+        self._rows.add_dummies(drawn.dummies)
         self._native_at = (start, len(self.cell.shapes), len(self._descriptions))
-        self._descriptions.append(drawn.description)
+        self._rows.describe(drawn.description)
         self._native_rows = drawn
         self._after_rows = self._drawn_counts()
         return drawn
@@ -1889,7 +1858,7 @@ class Layout:
             instance.transform = at[name]
         self._native_at = (start, start + len(moved.shapes), description)
         self._after_rows = self._drawn_counts()
-        self._descriptions[description] = moved.description
+        self._rows.redescribe(description, moved.description)
         self._native_rows = moved
 
     @contextlib.contextmanager
@@ -1950,12 +1919,15 @@ class Layout:
         schematic, each of which may hold a cache that reading it fills, and
         which no draw's failure need undo; each child's cells as given
         (`ChildCell`), by whose identity the children find the cells that
-        they made of it; the part, the subcells and the rows' messages; and
-        the rows as placed (a `NativeRows`, which placing again replaces,
-        never changes). No cell: every cell is the copy's own, so that no
-        write of a draw's reaches one that another layout reads, and so are
-        the children (`ChildCells`), whose cells made once are the copy's
-        own too, the same as those that the copy places."""
+        they made of it; the part and the subcells; and the rows as placed
+        (a `NativeRows`, which placing again replaces, never changes), in
+        the memo before any field is copied, so that any field that holds
+        them holds them in the copy too, as the layout's own state does
+        (`DrawRows.__deepcopy__`, which shares them and the rows'
+        messages). No cell: every cell is the copy's own, so
+        that no write of a draw's reaches one that another layout reads, and
+        so are the children (`ChildCells`), whose cells made once are the
+        copy's own too, the same as those that the copy places."""
         return [
             self.pdk,
             self.schematic,
@@ -1963,13 +1935,6 @@ class Layout:
             self.part,
             self.subcells,
             self._native_rows,
-            self._row_libraries,
-            self._row_subcells,
-            self._row_modules,
-            self._row_meets,
-            self._candidate_meets,
-            self._row_fill_groups,
-            self._candidate_fill_groups,
         ]
 
     def _take(self, drawing: Layout) -> None:
@@ -2233,6 +2198,176 @@ class Layout:
         """The pads of the rooms that the lowerings kept for G13's end pads
         (`apply`)."""
         return self._draw.reserved_pads()
+
+    # The native rows as placed and what placing them again needs, as the
+    # layout's own state holds them (`_core.DrawRows`): each read a value of
+    # its own, each object in it the one given, the rows and each message
+    # among them, and each written through the state, as `_draw_native`,
+    # `_place_again`, `_row_children` and `place_declarations` wrote the
+    # fields, in their order.
+
+    @property
+    def _native_rows(self) -> NativeRows | None:
+        """The rows as placed (`native_rows`), None before any are."""
+        return self._rows.native_rows()
+
+    @_native_rows.setter
+    def _native_rows(self, rows: NativeRows) -> None:
+        self._rows.set_native_rows(rows)
+
+    @property
+    def _native_at(self) -> tuple[int, int, int]:
+        """Where place_rows drew the native rows among the cell's shapes,
+        and their description among the descriptions, for placing them
+        again wider (_widened)."""
+        return self._rows.native_at()
+
+    @_native_at.setter
+    def _native_at(self, at: tuple[int, int, int]) -> None:
+        start, end, description = at
+        self._rows.set_native_at(start, end, description)
+
+    @property
+    def _before_rows(self) -> tuple[int, ...]:
+        """How much was drawn before the rows were (`_drawn_counts`), empty
+        before they are."""
+        return self._rows.before_rows()
+
+    @_before_rows.setter
+    def _before_rows(self, counts: tuple[int, ...]) -> None:
+        self._rows.set_before_rows(counts)
+
+    @property
+    def _after_rows(self) -> tuple[int, ...]:
+        """How much was drawn once the rows were, empty before they are."""
+        return self._rows.after_rows()
+
+    @_after_rows.setter
+    def _after_rows(self, counts: tuple[int, ...]) -> None:
+        self._rows.set_after_rows(counts)
+
+    @property
+    def _descriptions(self) -> list[str]:
+        """What has been drawn, for people (`describe`), each set of rows'
+        description, which the state adds (`DrawRows.describe`)."""
+        return self._rows.descriptions()
+
+    @property
+    def _dummies(self) -> list[circuit_pb2.Mosfet]:
+        """The dummy transistors that the rows drew (`Transistors.dummies`),
+        which `finish` names and reports in the cell, and which the state
+        adds (`DrawRows.add_dummies`)."""
+        return self._rows.dummies()
+
+    # What rows of cells place: the Libraries of their cells, the modules
+    # below the schematic's and the subcells, which the placement's request
+    # carries.
+
+    @property
+    def _row_libraries(self) -> tuple[cell_pb2.Library, ...]:
+        return self._rows.row_libraries()
+
+    @_row_libraries.setter
+    def _row_libraries(self, libraries: tuple[cell_pb2.Library, ...]) -> None:
+        self._rows.set_row_libraries(libraries)
+
+    @property
+    def _row_modules(self) -> tuple[circuit_pb2.Module, ...]:
+        return self._rows.row_modules()
+
+    @_row_modules.setter
+    def _row_modules(self, modules: tuple[circuit_pb2.Module, ...]) -> None:
+        self._rows.set_row_modules(modules)
+
+    @property
+    def _row_subcells(self) -> tuple[rows_placement_pb2.Subcell, ...]:
+        return self._rows.row_subcells()
+
+    @_row_subcells.setter
+    def _row_subcells(self, subcells: tuple[rows_placement_pb2.Subcell, ...]) -> None:
+        self._rows.set_row_subcells(subcells)
+
+    @property
+    def _row_meets(self) -> tuple[rows_declarations_pb2.Meet, ...]:
+        """The meets between rows of cells that the rows are placed with,
+        which only a stick diagram's declarations state
+        (`place_declarations`)."""
+        return self._rows.row_meets()
+
+    @_row_meets.setter
+    def _row_meets(self, meets: tuple[rows_declarations_pb2.Meet, ...]) -> None:
+        self._rows.set_row_meets(meets)
+
+    @property
+    def _candidate_meets(self) -> tuple[rows_declarations_pb2.Meet, ...]:
+        """Those of the call of `place_declarations` that is placing its
+        rows, which its `place_rows` or `place_frames` places with."""
+        return self._rows.candidate_meets()
+
+    @_candidate_meets.setter
+    def _candidate_meets(self, meets: tuple[rows_declarations_pb2.Meet, ...]) -> None:
+        self._rows.set_candidate_meets(meets)
+
+    @property
+    def _row_fill_groups(self) -> tuple[rows_declarations_pb2.FillGroup, ...]:
+        """The groups of rows of cells' instances whose fill exclusions
+        merge, which the rows are placed with, kept as the meets are."""
+        return self._rows.row_fill_groups()
+
+    @_row_fill_groups.setter
+    def _row_fill_groups(
+        self, groups: tuple[rows_declarations_pb2.FillGroup, ...]
+    ) -> None:
+        self._rows.set_row_fill_groups(groups)
+
+    @property
+    def _candidate_fill_groups(self) -> tuple[rows_declarations_pb2.FillGroup, ...]:
+        """Those of the call of `place_declarations` that is placing its
+        rows, as `_candidate_meets`."""
+        return self._rows.candidate_fill_groups()
+
+    @_candidate_fill_groups.setter
+    def _candidate_fill_groups(
+        self, groups: tuple[rows_declarations_pb2.FillGroup, ...]
+    ) -> None:
+        self._rows.set_candidate_fill_groups(groups)
+
+    @property
+    def _row_gap_sources(self) -> rows_inputs.GapSources:
+        """Where the layout's statements state the rows' gaps
+        (`StatedGap.source`), which only a stick diagram's declarations
+        hold, kept as the meets are: the placement refuses a stated gap at
+        its statement."""
+        return self._rows.row_gap_sources()
+
+    @_row_gap_sources.setter
+    def _row_gap_sources(self, sources: rows_inputs.GapSources) -> None:
+        self._rows.set_row_gap_sources(sources)
+
+    @property
+    def _candidate_gap_sources(self) -> rows_inputs.GapSources:
+        """Those of the call of `place_declarations` that is placing its
+        rows, as `_candidate_meets`."""
+        return self._rows.candidate_gap_sources()
+
+    @_candidate_gap_sources.setter
+    def _candidate_gap_sources(self, sources: rows_inputs.GapSources) -> None:
+        self._rows.set_candidate_gap_sources(sources)
+
+    @property
+    def _row_instances(self) -> dict[str, Instance]:
+        """The cells that rows of cells placed, as instances of the cell, by
+        name, which the state gives each (`DrawRows.set_row_instance`)."""
+        return self._rows.row_instances()
+
+    @property
+    def _row_cells(self) -> tuple[_RowCell, ...]:
+        """The cells that rows of cells placed, as a snapshot moves them."""
+        return self._rows.row_cells()
+
+    @_row_cells.setter
+    def _row_cells(self, cells: tuple[_RowCell, ...]) -> None:
+        self._rows.set_row_cells(cells)
 
     def _single_nets(self) -> frozenset[str]:
         """The nets whose connections keep single cuts, as the block states
