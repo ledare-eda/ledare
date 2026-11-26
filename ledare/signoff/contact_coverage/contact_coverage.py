@@ -42,19 +42,28 @@ worst, and its DFM.10 warns that a corner contact raises a drain's
 resistance, without a figure; Ledare estimates one in DMF.4's form, the
 sources' and drains' alone (ledare/pdk/gf180mcuD_estimates.txtpb),
 which the sign-off checks' action fills the answer from
-(ledare/pdk/check_estimates.py)."""
+(ledare/pdk/check_estimates.py).
+
+The check is the crate `contact_coverage`'s (contact_coverage.rs), which
+this module calls through the sign-off report's extension,
+`ledare.signoff._report` (proposals/layout_in_rust.md, step 15d), with each
+layer's items, each net as the cell's `Nets` name it, which stay Python
+until the Rust cell tree reads them, its shapes, cuts and channels as
+plain data, a layer at a time; the items cross as their text's
+"surrogatepass" bytes and come back with their widest runs, which this
+module ranks and words, a layer at a time, as before."""
 
 from __future__ import annotations
 
-import heapq
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
 from ledare.circuit import circuit_pb2
 from ledare.layout.cell import Cell, Nets, Shape
 from ledare.layout.geometry import Rect
 from ledare.pdk import pdk_pb2, signoff_pb2
-from ledare.signoff import report_pb2
+from ledare.signoff import _report, report_pb2
+from ledare.signoff.cell_tree import rect
 
 HAZARD = "contact_coverage"
 
@@ -62,19 +71,7 @@ HAZARD = "contact_coverage"
 # its channel without (cell.proto).
 DIFFUSION = "diff"
 
-
-def _gate_along_y(shape: Rect, channels: Sequence[Rect]) -> bool:
-    """Whether the gate of the source or drain `shape` runs along y: a
-    channel touches its left or right side; else along x, where one touches
-    its bottom or top; else its longer side's axis."""
-    for c in channels:
-        beside_y = c.y0 < shape.y1 and shape.y0 < c.y1
-        beside_x = c.x0 < shape.x1 and shape.x0 < c.x1
-        if beside_y and (c.x1 == shape.x0 or c.x0 == shape.x1):
-            return True
-        if beside_x and (c.y1 == shape.y0 or c.y0 == shape.y1):
-            return False
-    return shape.height >= shape.width
+_Box = tuple[int, int, int, int]
 
 
 @dataclass(frozen=True)
@@ -104,115 +101,14 @@ def runs(
     where `by_squares`, else in length, which is the whole shape for one
     that no cut reaches. A piece's squares are its length over its shape's
     width across its axis."""
-    spans: list[list[tuple[float, float]]] = []
-    for r, y in zip(shapes, along_y, strict=True):
-        low, high = (r.y0, r.y1) if y else (r.x0, r.x1)
-        reached: list[tuple[float, float]] = []
-        for c in sorted(
-            ((c.y0, c.y1) if y else (c.x0, c.x1)) for c in cuts if c.overlaps(r)
-        ):
-            a, b = max(c[0], low), min(c[1], high)
-            if reached and a <= reached[-1][1]:
-                reached[-1] = (reached[-1][0], max(reached[-1][1], b))
-            else:
-                reached.append((a, b))
-        spans.append(reached)
-
-    def position(i: int, x: float, y: float) -> float:
-        r = shapes[i]
-        return min(max(y, r.y0), r.y1) if along_y[i] else min(max(x, r.x0), r.x1)
-
-    def reached(i: int, p: float) -> bool:
-        return any(a < p < b for a, b in spans[i])
-
-    points: list[set[float]] = [set() for _ in shapes]
-    joins: list[tuple[tuple[int, float], tuple[int, float]]] = []
-    for i, a in enumerate(shapes):
-        for j in range(i):
-            b = shapes[j]
-            if not a.touches(b):
-                continue
-            x = (max(a.x0, b.x0) + min(a.x1, b.x1)) / 2
-            y = (max(a.y0, b.y0) + min(a.y1, b.y1)) / 2
-            pi, pj = position(i, x, y), position(j, x, y)
-            if reached(i, pi) or reached(j, pj):
-                continue
-            points[i].add(pi)
-            points[j].add(pj)
-            joins.append(((i, pi), (j, pj)))
-    ids: dict[tuple[int, float], int] = {}
-    where: list[tuple[float, float]] = []
-    edges: list[list[tuple[int, float, float]]] = []
-
-    def node(i: int, p: float) -> int:
-        if (i, p) not in ids:
-            r = shapes[i]
-            ids[i, p] = len(where)
-            middle = (r.x0 + r.x1) / 2 if along_y[i] else (r.y0 + r.y1) / 2
-            where.append((middle, p) if along_y[i] else (p, middle))
-            edges.append([])
-        return ids[i, p]
-
-    def link(u: int, v: int, length: float, squares: float) -> None:
-        edges[u].append((v, length, squares))
-        edges[v].append((u, length, squares))
-
-    for i, r in enumerate(shapes):
-        low, high = (r.y0, r.y1) if along_y[i] else (r.x0, r.x1)
-        width = r.width if along_y[i] else r.height
-        start = low
-        for a, b in [*spans[i], (high, high)]:
-            if a > start:
-                stops = sorted({start, a} | {p for p in points[i] if start < p < a})
-                for p, q in zip(stops, stops[1:], strict=False):
-                    link(node(i, p), node(i, q), q - p, (q - p) / width)
-            start = max(start, b)
-    for (i, pi), (j, pj) in joins:
-        link(node(i, pi), node(j, pj), 0.0, 0.0)
-    found: list[Run] = []
-    seen: set[int] = set()
-    for first in range(len(where)):
-        if first in seen:
-            continue
-        part = {first}
-        queue = [first]
-        while queue:
-            for v, _, _ in edges[queue.pop()]:
-                if v not in part:
-                    part.add(v)
-                    queue.append(v)
-        seen |= part
-        best = (-1.0, 0.0, 0.0, first, first)
-        for u in sorted(part):
-            for v, (length, squares) in _farthest(u, edges, by_squares).items():
-                key = squares if by_squares else length
-                if key > best[0]:
-                    best = (key, length, squares, u, v)
-        _, length, squares, u, v = best
-        (xu, yu), (xv, yv) = where[u], where[v]
-        found.append(Run(length, squares, (xu + xv) / 2, (yu + yv) / 2))
-    return found
-
-
-def _farthest(
-    start: int,
-    edges: Sequence[Sequence[tuple[int, float, float]]],
-    by_squares: bool,
-) -> dict[int, tuple[float, float]]:
-    """Each node's length and squares from `start` along its shortest path,
-    in squares where `by_squares`, else in length, in its run of `edges`."""
-    done: dict[int, tuple[float, float]] = {}
-    queue = [(0.0, 0.0, 0.0, start)]
-    while queue:
-        _, length, squares, u = heapq.heappop(queue)
-        if u in done:
-            continue
-        done[u] = (length, squares)
-        for v, dl, ds in edges[u]:
-            if v not in done:
-                key = squares + ds if by_squares else length + dl
-                heapq.heappush(queue, (key, length + dl, squares + ds, v))
-    return done
+    paired = list(zip(shapes, along_y, strict=True))
+    found = _report.contact_coverage_runs(
+        [rect(r) for r, _ in paired],
+        [rect(c) for c in cuts],
+        [bool(y) for _, y in paired],
+        by_squares,
+    )
+    return [Run(length, squares, x, y) for length, squares, x, y in found]
 
 
 def findings(
@@ -237,21 +133,16 @@ def findings(
     for path, shape in cell.flat():
         by_layer.setdefault(shape.layer, []).append((path, shape))
 
-    def rects(layers: Iterable[str]) -> list[Rect]:
-        return [s.rect for layer in layers for _, s in by_layer.get(layer, [])]
+    def rects(layers: Iterable[str]) -> list[_Box]:
+        return [rect(s.rect) for layer in layers for _, s in by_layer.get(layer, [])]
 
     found: list[report_pb2.SignoffFinding] = []
     diffusion = [(p, s) for p, s in by_layer.get(DIFFUSION, []) if s.net]
     if diffusion:
-        channels = [s.rect for _, s in by_layer.get(DIFFUSION, []) if not s.net]
+        channels = [rect(s.rect) for _, s in by_layer.get(DIFFUSION, []) if not s.net]
         cuts = rects(c.name for c in descriptor.layout.cuts if DIFFUSION in c.below)
         measured = _measure(
-            nets,
-            DIFFUSION,
-            diffusion,
-            cuts,
-            lambda r: _gate_along_y(r, channels),
-            by_squares=False,
+            nets, DIFFUSION, diffusion, cuts, channels, by_squares=False
         )
         found += _ranked(
             {item: (run, run.length / 1000) for item, run in measured.items()},
@@ -272,7 +163,7 @@ def findings(
             conductor.layer,
             by_layer.get(conductor.layer, []),
             cuts,
-            lambda r: r.height >= r.width,
+            None,
             by_squares=True,
         )
         found += _ranked(
@@ -290,25 +181,21 @@ def _measure(
     nets: Nets,
     layer: str,
     shapes: Sequence[tuple[str, Shape]],
-    cuts: Sequence[Rect],
-    along_y: Callable[[Rect], bool],
+    cuts: list[_Box],
+    channels: list[_Box] | None,
     by_squares: bool,
 ) -> dict[str, Run]:
     """The widest run without a cut (`runs`) of each net's `shapes` on
     `layer`, flat, each with the path of the cell that holds it, by the net
-    and the layer as an item names them."""
-    by_item: dict[str, list[Rect]] = {}
-    for path, shape in shapes:
-        item = f"{nets.net(path, shape.net)}: {layer}"
-        by_item.setdefault(item, []).append(shape.rect)
-    measured: dict[str, Run] = {}
-    for item, rects in by_item.items():
-        found = runs(rects, cuts, [along_y(r) for r in rects], by_squares)
-        if found:
-            measured[item] = max(
-                found, key=lambda run: run.squares if by_squares else run.length
-            )
-    return measured
+    and the layer as an item names them, of the crate, its axis by
+    `channels` where given, else its longer side."""
+    found = _report.contact_coverage_measured(
+        _items(nets, layer, shapes), cuts, channels, by_squares
+    )
+    return {
+        item.decode("utf-8", "surrogatepass"): Run(length, squares, x, y)
+        for item, length, squares, x, y in found
+    }
 
 
 def _ranked(
@@ -345,3 +232,19 @@ def _ranked(
         return ranked
     falling = [f for f in ranked if f.ratio > 1]
     return falling or ranked[:1]
+
+
+def _items(
+    nets: Nets, layer: str, shapes: Sequence[tuple[str, Shape]]
+) -> list[tuple[bytes, list[_Box]]]:
+    """Each net's `shapes` on `layer`, flat, each with the path of the cell
+    that holds it, by the net and the layer as an item names them, in the
+    order of their first, each item as its text's "surrogatepass" bytes."""
+    by_item: dict[str, list[_Box]] = {}
+    for path, shape in shapes:
+        item = f"{nets.net(path, shape.net)}: {layer}"
+        by_item.setdefault(item, []).append(rect(shape.rect))
+    return [
+        (item.encode("utf-8", "surrogatepass"), boxes)
+        for item, boxes in by_item.items()
+    ]

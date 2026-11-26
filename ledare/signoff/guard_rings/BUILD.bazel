@@ -1,5 +1,6 @@
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 
 package(default_visibility = ["//ledare:users"])
 
@@ -11,6 +12,8 @@ py_library(
         "//ledare/layout:cells",
         "//ledare/layout/devices",
         "//ledare/pdk:signoff_py_pb2",
+        "//ledare/signoff:cell_tree",
+        "//ledare/signoff:report_extension",
         "//ledare/signoff:report_py_pb2",
     ],
 )
@@ -37,4 +40,30 @@ py_test(
         "//ledare/signoff:estimated",
         "//ledare/signoff:main",
     ],
+)
+
+# The guard rings' check in Rust (guard_rings.rs), which guard_rings.py
+# calls through the sign-off report's extension.
+rust_library(
+    name = "guard_rings_rust",
+    srcs = [
+        "guard_rings.rs",
+        "guard_rings_tests.rs",
+    ],
+    crate_name = "guard_rings",
+    crate_root = "guard_rings.rs",
+    rustc_flags = ["-Coverflow-checks=on"],
+    deps = [
+        "//ledare/layout:geometry_rust",
+        "//ledare/layout/finish:meeting_rust",
+    ],
+)
+
+rust_test(
+    name = "guard_rings_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":guard_rings_rust",
 )

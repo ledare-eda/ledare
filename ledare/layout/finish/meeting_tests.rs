@@ -80,6 +80,38 @@ fn each_hands_over_the_pairs_of_meeting() {
     }
 }
 
+/// A box taken at its first pair has no other visited, and every box
+/// not taken has each of its pairs visited, as `each` visits them.
+#[test]
+fn each_taking_stops_at_a_taken_box() {
+    let mut seeded = Seeded(1248);
+    for round in 0..100 {
+        let a: Vec<Rect> = (0..seeded.next(40)).map(|_| seeded.rect()).collect();
+        let b: Vec<Rect> = (0..seeded.next(40)).map(|_| seeded.rect()).collect();
+        let reach = [0, 1, 140][round % 3];
+        // Boxes of even index taken at their first pair.
+        let mut seen = vec![0usize; a.len()];
+        let mut odd = Vec::new();
+        each_taking(&a, &b, reach, |i, j| {
+            seen[i] += 1;
+            if i % 2 == 1 {
+                odd.push((i, j));
+            }
+            i % 2 == 0
+        });
+        let pairs = meeting(&a, &b, reach);
+        for (i, &n) in seen.iter().enumerate() {
+            let all = pairs.iter().filter(|p| p.0 == i).count();
+            if i % 2 == 0 {
+                assert_eq!(n, all.min(1), "round {round}, box {i}");
+            }
+        }
+        odd.sort_unstable();
+        let expected: Vec<(usize, usize)> = pairs.into_iter().filter(|p| p.0 % 2 == 1).collect();
+        assert_eq!(odd, expected, "round {round}");
+    }
+}
+
 #[test]
 fn edges_that_touch_and_a_reach_met_exactly_meet() {
     let a = [Rect::new(0, 0, 10, 10)];
