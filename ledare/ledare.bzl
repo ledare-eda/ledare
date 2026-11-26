@@ -4371,6 +4371,9 @@ def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, u
         tags = ["manual"],
         visibility = private,
     )
+
+    # framework_tests reads every block's view, whose regions it holds
+    # (framework_tests/layout_view_regions_test.py).
     layout_view(
         name = name + "_view",
         html = name + "_view.html",
@@ -4379,7 +4382,7 @@ def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, u
         pdk_descriptor = "//ledare/pdk:%s_descriptor_binpb" % pdk,
         summary = name + "_view_summary.txt",
         tags = ["manual"],
-        visibility = private,
+        visibility = ["//framework_tests:__pkg__"],
     )
     layout_gds(
         name = name + "_gds",

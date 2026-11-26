@@ -2908,6 +2908,46 @@ further than the layout does, and the user named the margin first, as the
 simpler, which the renders bore out); every row's label inside the drawing (over
 the rows, as the core's were); hiding labels by their spread places (above).
 
+**The layout view draws where a free item may stand, as far as its nearest
+limits say, with no edge that means nothing: free in one direction, a strip from
+one limit to the other as wide as the item, capped at each limit; free in both,
+one rectangle whose four edges are its four limits, outlined; fixed in a
+direction, nothing for it, the inspector saying what fixes it.** The user's
+decision of 2026-11-26, from a mock, after a selected via: each direction drew a
+band of its own, one dimension its range and the other a pad (24 logical units
+or 650 nm either side of a node, 8 or 200 nm past a track), so that a via free
+up and down only had a grey box whose width meant nothing, and a via free both
+ways two boxes that crossed. Now each item has one region (scene/overlays.rs,
+`range_region`), its other extent the item's own: a via's box, a column's
+height, a track's length, which a strip never drawn narrower than a via's glyph
+keeps visible. The region is the box of the nearest limits as the lowering
+orders against them, where the item's point may stand: a necessary bound, as a
+wire's width, its space, its end pads and orders that tie the two directions can
+leave the item less room. A row's limit is its bound, the object `row.<name>`
+that the lowering orders a track's wire against (its active rectangle), and its
+envelope only where the rows give the row no bound; a row's end, a contact and a
+pin are the objects that the rows give them, a track its placed line, a node its
+lowered point and the cell its edge. So an item stands within its region as the
+lowering placed it, in Proportional and in Mask, which
+framework_tests/layout_view_regions_test.py holds on every block's view. *Known
+defect:* in Logical, the view's own placement across can still stand an item
+outside its region, as it estimates a place before it orders the places and
+splits them about a symmetry axis by that estimate. The wider span across to the
+hard limits beyond an order-only neighbour is drawn over the region's own extent
+up and down. A hard limit's line spans the region's other range where the item
+is free both ways, the edge that it bounds, and otherwise the length that it
+had. An arrow stands where it stood, and across a strip's narrow dimension it is
+kept on the screen by the viewport while the item is, not by the strip's width.
+A fixed direction already said what fixes it ("Across: stands on …", "Up/down:
+on …", "At the cell's … edge"), so the inspector is unchanged. *Rejected:* a
+band per direction with its pad (the user's question, what the left and right
+edges mean); the pad kept only for the strip (an edge that means nothing,
+however thin); a rectangle in Logical alone (Proportional and Mask draw the same
+overlay); the region called an outer bound with its item outside it (an outer
+bound can't exclude where the item stands); a row's limit at its envelope (it
+reaches past what the lowering orders against, and stood items outside their own
+regions).
+
 ## Golden tests
 
 **Golden hashes pin the blocks' layouts.** So that a change meant to draw the

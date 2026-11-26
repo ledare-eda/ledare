@@ -1236,6 +1236,152 @@ test("a docked row of an inner frame is led to from its frame's edge, focused or
   );
 });
 
+test("a range is drawn where the item may stand: a capped strip for one direction, one outlined rectangle for both", async () => {
+  const scene = sampleSceneData();
+  const { root } = await mountFixture(1000, 600, scene);
+  const api = root._layoutView;
+  const v = api.view;
+  const r = v.ratio;
+  const ctx = root.querySelector("canvas").getContext("2d");
+  const fills = [];
+  const outlines = [];
+  const caps = [];
+  const isRange = (style) => /rgba\(255, ?255, ?255, ?0\.09\)/.test(style);
+  const origFill = ctx.fillRect.bind(ctx);
+  ctx.fillRect = (x, y, w, h) => {
+    if (isRange(String(ctx.fillStyle))) fills.push([x, y, w, h]);
+    return origFill(x, y, w, h);
+  };
+  const origStrokeRect = ctx.strokeRect.bind(ctx);
+  ctx.strokeRect = (x, y, w, h) => {
+    if (/rgba\(255, ?255, ?255, ?0\.32\)/.test(String(ctx.strokeStyle))) {
+      outlines.push([x, y, w, h]);
+    }
+    return origStrokeRect(x, y, w, h);
+  };
+  const origStroke = ctx.stroke.bind(ctx);
+  ctx.stroke = (...args) => {
+    if (/rgba\(255, ?255, ?255, ?0\.7\)/.test(String(ctx.strokeStyle))) {
+      caps.push(1);
+    }
+    return origStroke(...args);
+  };
+  const ent = v.data.entities[2];
+
+  // Free up and down only: one strip, as wide as the item (or its glyph),
+  // capped at its limits, never an arbitrary pad across.
+  ent.overlays = [
+    {
+      k: "range",
+      axes: "y",
+      l: [-60, 20, -50, 80],
+      p: [-1500, 600, -1200, 2400],
+    },
+  ];
+  api.pin({ kind: "entity", index: 2 });
+  assert.equal(fills.length, 1, `one strip (saw ${JSON.stringify(fills)})`);
+  const width = Math.max(10 * v.scale, 8 * r);
+  assert.ok(
+    Math.abs(fills[0][2] - width) < 0.5,
+    `the strip is as wide as the item: ${fills[0][2]} vs ${width}`,
+  );
+  assert.ok(
+    Math.abs(fills[0][3] - 60 * v.scale) < 0.5,
+    "and as tall as its range",
+  );
+  assert.equal(caps.length, 1, "its two caps, in one path");
+  assert.equal(outlines.length, 0, "no outline on a strip");
+
+  // Free both ways: one rectangle, its edges the four limits, outlined.
+  fills.length = 0;
+  caps.length = 0;
+  ent.overlays = [
+    {
+      k: "range",
+      axes: "xy",
+      l: [-80, 20, 40, 80],
+      p: [-2400, 600, 1200, 2400],
+    },
+  ];
+  api.pin(null);
+  api.pin({ kind: "entity", index: 2 });
+  assert.equal(fills.length, 1, "one rectangle, never two crossing bands");
+  const [x, y, w, h] = fills[0];
+  assert.ok(Math.abs(x - (-80 * v.scale + v.x)) < 0.5, "its left edge");
+  assert.ok(Math.abs(w - 120 * v.scale) < 0.5, "its right edge");
+  assert.ok(Math.abs(y - (v.y - 80 * v.scale)) < 0.5, "its top edge");
+  assert.ok(Math.abs(h - 60 * v.scale) < 0.5, "its bottom edge");
+  assert.equal(outlines.length, 1, "outlined, so that it reads on black");
+  assert.equal(caps.length, 0, "no caps on a rectangle");
+});
+
+test("a via near the viewport's edge keeps both arrows and their labels, though its strip is narrow", async () => {
+  // The review's case: a via free up and down only, its strip as wide as
+  // itself, its arrows beside it; zoomed in and panned until the via's
+  // centre stands 16 px from the left edge, so that its upper arrow falls
+  // off the screen unless the view keeps it there.
+  const { root } = await mountFixture(1000, 600, sampleSceneData());
+  const api = root._layoutView;
+  const v = api.view;
+  const r = v.ratio;
+  const via = v.data.entities[2];
+  via.lBox = [-60, 85, -50, 95];
+  via.overlays = [
+    {
+      k: "range",
+      axes: "y",
+      l: [-60, 80, -50, 100],
+      p: [-1500, 2400, -1200, 2900],
+    },
+    {
+      k: "arrow",
+      l: [-61, 90, -61, 100],
+      p: [-1380, 2650, -1380, 2900],
+      label: "↑ row upper (order only)",
+    },
+    {
+      k: "arrow",
+      l: [-49, 90, -49, 80],
+      p: [-1320, 2650, -1320, 2400],
+      label: "↓ row lower (order only)",
+    },
+  ];
+  // 5 px a unit, as in the review: the 10-unit strip is 50 px wide, too
+  // narrow to hold an arrow 6 units beside the via's centre.
+  api.zoom((5 * r) / v.scale, -55 * v.scale + v.x, v.y - 90 * v.scale);
+  api.translate(16 * r - (-55 * v.scale + v.x), 0);
+  const centre = -55 * v.scale + v.x;
+  assert.ok(Math.abs(centre - 16 * r) < 1, `the via at 16 px (${centre})`);
+  assert.ok(-61 * v.scale + v.x < 0, "its upper arrow off the screen");
+  // Where each arrow is drawn: its dashed line's start, in the arrows'
+  // amber.
+  const ctx = v.canvas.getContext("2d");
+  const starts = [];
+  const origMove = ctx.moveTo.bind(ctx);
+  ctx.moveTo = (x, y) => {
+    if (String(ctx.strokeStyle).toLowerCase() === "#fde68a") starts.push(x);
+    return origMove(x, y);
+  };
+  api.pin({ kind: "entity", index: 2 });
+  assert.ok(starts.length >= 2, `both arrows drawn (${starts})`);
+  for (const x of starts) {
+    assert.ok(x >= 0 && x <= v.canvas.width, `an arrow on the screen (${x})`);
+  }
+  const labels = v.lastOverlayTags.map((tag) => tag.text);
+  for (const label of [
+    "↑ row upper (order only)",
+    "↓ row lower (order only)",
+  ]) {
+    assert.ok(labels.includes(label), `${label} is drawn (saw ${labels})`);
+  }
+  for (const tag of v.lastOverlayTags) {
+    assert.ok(
+      tag.x >= 0 && tag.x <= v.canvas.width,
+      `${tag.text} on the screen`,
+    );
+  }
+});
+
 test("overlay tags never overlap on opposing vertical arrows or dense open-order statements", async () => {
   const scene = sampleSceneData();
   // Opposing vertical arrows like `t_outp_outn_pmos`.

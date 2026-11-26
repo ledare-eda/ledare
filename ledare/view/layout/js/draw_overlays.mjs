@@ -426,30 +426,40 @@ export function drawOverlays(view, focus) {
 
   // Compute visible device span of the focused entity's range box so zoomed-in
   // horizontal/vertical constraint arrows stay visible on-screen.
+  // A strip's narrow dimension is the item's own, too narrow to hold its
+  // arrows, which stand beside the item: across it, an arrow is kept on the
+  // screen while the item is, by the viewport (`stripAxes`, `itemDev`).
   let entityRangeDev = null;
+  let stripAxes = null;
+  let itemDev = null;
+  const devBox = (boxL, boxP) => {
+    const [rx0, ry1] = worldToDevice(
+      view,
+      lerp(boxL[0], boxP[0], t),
+      lerp(boxL[1], boxP[1], t),
+    );
+    const [rx1, ry0] = worldToDevice(
+      view,
+      lerp(boxL[2], boxP[2], t),
+      lerp(boxL[3], boxP[3], t),
+    );
+    return [
+      Math.min(rx0, rx1),
+      Math.min(ry0, ry1),
+      Math.max(rx0, rx1),
+      Math.max(ry0, ry1),
+    ];
+  };
   if (isEntityFocus) {
     const rangeOv = overlays.find((ov) => ov.k === "range");
     const ent = view.data.entities[focus.index];
     const boxL = rangeOv ? rangeOv.l : ent?.lBox;
     const boxP = rangeOv ? rangeOv.p : ent?.pBox;
-    if (boxL && boxP) {
-      const [rx0, ry1] = worldToDevice(
-        view,
-        lerp(boxL[0], boxP[0], t),
-        lerp(boxL[1], boxP[1], t),
-      );
-      const [rx1, ry0] = worldToDevice(
-        view,
-        lerp(boxL[2], boxP[2], t),
-        lerp(boxL[3], boxP[3], t),
-      );
-      entityRangeDev = [
-        Math.min(rx0, rx1),
-        Math.min(ry0, ry1),
-        Math.max(rx0, rx1),
-        Math.max(ry0, ry1),
-      ];
+    if (boxL && boxP) entityRangeDev = devBox(boxL, boxP);
+    if (rangeOv && (rangeOv.axes === "x" || rangeOv.axes === "y")) {
+      stripAxes = rangeOv.axes;
     }
+    if (ent?.lBox && ent?.pBox) itemDev = devBox(ent.lBox, ent.pBox);
   }
 
   const tagCandidates = [];
@@ -460,65 +470,83 @@ export function drawOverlays(view, focus) {
   ctx.save();
   for (const ov of overlays) {
     if (ov.k === "range") {
-      // Optional wider transitive hard-anchor dashed envelope.
+      // Where the item may stand, as far as its nearest limits say: a strip
+      // along the one direction in which it is free, as wide as the item and
+      // capped at each limit, or one rectangle for both directions, outlined
+      // so that it reads against the black. Its other extent is the item's
+      // own, never a pad that means nothing.
+      const box = (l, p) => {
+        const [x0, y1] = worldToDevice(
+          view,
+          lerp(l[0], p[0], t),
+          lerp(l[1], p[1], t),
+        );
+        const [x1, y0] = worldToDevice(
+          view,
+          lerp(l[2], p[2], t),
+          lerp(l[3], p[3], t),
+        );
+        return [
+          Math.min(x0, x1),
+          Math.min(y0, y1),
+          Math.max(x0, x1),
+          Math.max(y0, y1),
+        ];
+      };
+      // A strip is at least as wide as the item's glyph on the screen.
+      const minAcross = 8 * r;
+      const widen = ([x0, y0, x1, y1]) => {
+        if (ov.axes === "y" && x1 - x0 < minAcross) {
+          const cx = (x0 + x1) * 0.5;
+          return [cx - minAcross / 2, y0, cx + minAcross / 2, y1];
+        }
+        if (ov.axes === "x" && y1 - y0 < minAcross) {
+          const cy = (y0 + y1) * 0.5;
+          return [x0, cy - minAcross / 2, x1, cy + minAcross / 2];
+        }
+        return [x0, y0, x1, y1];
+      };
+      const [rx0, ry0, rx1, ry1] = widen(box(ov.l, ov.p));
+      // Optional wider span across to the hard limits beyond an order-only
+      // neighbour, over the region's own extent up and down.
       if (ov.hardL && ov.hardP) {
-        const [hx0, hy1] = worldToDevice(
-          view,
-          lerp(ov.hardL[0], ov.hardP[0], t),
-          lerp(ov.hardL[1], ov.hardP[1], t),
-        );
-        const [hx1, hy0] = worldToDevice(
-          view,
-          lerp(ov.hardL[2], ov.hardP[2], t),
-          lerp(ov.hardL[3], ov.hardP[3], t),
-        );
-        const [rx0] = worldToDevice(
-          view,
-          lerp(ov.l[0], ov.p[0], t),
-          lerp(ov.l[1], ov.p[1], t),
-        );
-        const [rx1] = worldToDevice(
-          view,
-          lerp(ov.l[2], ov.p[2], t),
-          lerp(ov.l[3], ov.p[3], t),
-        );
-        if (Math.abs(hx1 - hx0) > Math.abs(rx1 - rx0) + 4 * r) {
+        const [hx0, , hx1] = box(ov.hardL, ov.hardP);
+        if (hx1 - hx0 > rx1 - rx0 + 4 * r) {
           ctx.fillStyle = "rgba(255, 255, 255, 0.045)";
-          ctx.fillRect(
-            Math.min(hx0, hx1),
-            Math.min(hy0, hy1),
-            Math.abs(hx1 - hx0),
-            Math.abs(hy1 - hy0),
-          );
+          ctx.fillRect(hx0, ry0, hx1 - hx0, ry1 - ry0);
           ctx.strokeStyle = "rgba(255, 255, 255, 0.25)";
           ctx.lineWidth = 0.9 * r;
           ctx.setLineDash([2 * r, 3 * r]);
-          ctx.strokeRect(
-            Math.min(hx0, hx1),
-            Math.min(hy0, hy1),
-            Math.abs(hx1 - hx0),
-            Math.abs(hy1 - hy0),
-          );
+          ctx.strokeRect(hx0, ry0, hx1 - hx0, ry1 - ry0);
           ctx.setLineDash([]);
         }
       }
-      const [dx0, dy1] = worldToDevice(
-        view,
-        lerp(ov.l[0], ov.p[0], t),
-        lerp(ov.l[1], ov.p[1], t),
-      );
-      const [dx1, dy0] = worldToDevice(
-        view,
-        lerp(ov.l[2], ov.p[2], t),
-        lerp(ov.l[3], ov.p[3], t),
-      );
       ctx.fillStyle = "rgba(255, 255, 255, 0.09)";
-      ctx.fillRect(
-        Math.min(dx0, dx1),
-        Math.min(dy0, dy1),
-        Math.abs(dx1 - dx0),
-        Math.abs(dy1 - dy0),
-      );
+      ctx.fillRect(rx0, ry0, rx1 - rx0, ry1 - ry0);
+      ctx.setLineDash([]);
+      if (ov.axes === "xy") {
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.32)";
+        ctx.lineWidth = 1 * r;
+        ctx.strokeRect(rx0, ry0, rx1 - rx0, ry1 - ry0);
+      } else {
+        // A cap at each limit, a little wider than the strip.
+        const cap = 3 * r;
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.7)";
+        ctx.lineWidth = 1.2 * r;
+        ctx.beginPath();
+        if (ov.axes === "y") {
+          for (const y of [ry0, ry1]) {
+            ctx.moveTo(rx0 - cap, y);
+            ctx.lineTo(rx1 + cap, y);
+          }
+        } else {
+          for (const x of [rx0, rx1]) {
+            ctx.moveTo(x, ry0 - cap);
+            ctx.lineTo(x, ry1 + cap);
+          }
+        }
+        ctx.stroke();
+      }
     } else if (ov.k === "axis") {
       const [x0, y0] = worldToDevice(
         view,
@@ -678,8 +706,15 @@ export function drawOverlays(view, focus) {
         const [rL, rT, rR, rB] = entityRangeDev;
         if (Math.abs(y1 - y0) < 0.5 * r) {
           if (y0 < 28 * r || y0 > ch - 20 * r) {
-            const visT = Math.max(rT + 14 * r, 34 * r);
-            const visB = Math.min(rB - 14 * r, ch - 20 * r);
+            const acrossStrip =
+              stripAxes === "x" &&
+              itemDev &&
+              itemDev[3] >= 0 &&
+              itemDev[1] <= ch;
+            const visT = acrossStrip ? 34 * r : Math.max(rT + 14 * r, 34 * r);
+            const visB = acrossStrip
+              ? ch - 20 * r
+              : Math.min(rB - 14 * r, ch - 20 * r);
             if (visT <= visB) {
               const base = Math.max(visT, Math.min(visB, y0));
               const shift = clampedHorizArrows * 18 * r;
@@ -694,8 +729,15 @@ export function drawOverlays(view, focus) {
           }
         } else if (Math.abs(x1 - x0) < 0.5 * r) {
           if (x0 < 28 * r || x0 > cw - 28 * r) {
-            const visL = Math.max(rL + 18 * r, 34 * r);
-            const visR = Math.min(rR - 18 * r, cw - 34 * r);
+            const acrossStrip =
+              stripAxes === "y" &&
+              itemDev &&
+              itemDev[2] >= 0 &&
+              itemDev[0] <= cw;
+            const visL = acrossStrip ? 34 * r : Math.max(rL + 18 * r, 34 * r);
+            const visR = acrossStrip
+              ? cw - 34 * r
+              : Math.min(rR - 18 * r, cw - 34 * r);
             if (visL <= visR) {
               const base = Math.max(visL, Math.min(visR, x0));
               const shift = clampedVertArrows * 28 * r;
