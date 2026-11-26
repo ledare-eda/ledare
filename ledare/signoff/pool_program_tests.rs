@@ -346,7 +346,7 @@ fn a_sweeps_run_and_its_unmade_records() {
     words.push(OsString::from("--in-process"));
     let found = arguments(&words, VOLTAGES).unwrap();
     assert!(found.in_process);
-    // The records made, all of them or each before the first unmade.
+    // The records made, all of them, or all but those named.
     let found = arguments(&words, HOT_CARRIERS).unwrap();
     assert_eq!(unrecorded(&found, 7).unwrap(), None);
     words.push(OsString::from("--unrecorded=2"));
@@ -354,30 +354,43 @@ fn a_sweeps_run_and_its_unmade_records() {
         arguments(&words, VOLTAGES).unwrap_err().0,
         "unrecognized argument: --unrecorded"
     );
+    words.push(OsString::from("--unrecorded=5"));
     let found = arguments(&words, HOT_CARRIERS).unwrap();
-    assert_eq!(found.unrecorded, Some(2));
+    assert_eq!(found.unrecorded, vec![2, 5]);
+    // A fill past an unmade one made, as a check that skips a fill asks
+    // for a later one.
     assert_eq!(unrecorded(&found, 1).unwrap(), None);
-    // What making the first unmade raised that the check reports, its
-    // words, read where the check asks for it, empty or not.
+    assert_eq!(unrecorded(&found, 3).unwrap(), None);
+    // What making one raised that the check reports, its words, read
+    // where the check asks for it, empty or not; of a path holding a
+    // colon too.
     let dir = std::env::var("TEST_TMPDIR").unwrap_or_else(|_| "/tmp".to_string());
-    let path = PathBuf::from(dir).join("unrecorded_words");
+    let path = PathBuf::from(dir).join("unrecorded:words");
     std::fs::write(&path, b"").unwrap();
     words.push(OsString::from(format!(
-        "--unrecorded-error={}",
+        "--unrecorded-error=5:{}",
         path.display()
     )));
     let found = arguments(&words, HOT_CARRIERS).unwrap();
-    assert_eq!(unrecorded(&found, 1).unwrap(), None);
-    assert_eq!(unrecorded(&found, 2).unwrap(), Some(String::new()));
-    // Its words without the fill: refused.
-    words.retain(|w| w != "--unrecorded=2");
+    assert_eq!(found.unrecorded_error, vec![(5, path.clone())]);
+    assert_eq!(unrecorded(&found, 5).unwrap(), Some(String::new()));
+    // Its words without its fill named unmade, or without a fill: refused.
+    words.retain(|w| w != "--unrecorded=5");
     assert_eq!(
         arguments(&words, HOT_CARRIERS).unwrap_err().0,
-        "argument --unrecorded-error: not allowed without argument --unrecorded"
+        "argument --unrecorded-error: not allowed without argument --unrecorded=5"
     );
+    words.pop();
+    words.push(OsString::from("--unrecorded-error=x"));
+    assert_eq!(
+        arguments(&words, HOT_CARRIERS).unwrap_err().0,
+        "argument --unrecorded-error: not <fill>:<path>: x"
+    );
+    words.pop();
     words.push(OsString::from("--unrecorded=two"));
     assert_eq!(
         arguments(&words, HOT_CARRIERS).unwrap_err().0,
         "argument --unrecorded: invalid int value: 'two'"
     );
+    assert_eq!(unrecorded_line(4), "unrecorded fill 4");
 }

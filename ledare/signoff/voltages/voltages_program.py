@@ -28,5 +28,13 @@ def measure(given: pool.Given) -> voltages_report_pb2.VoltagesReport:
     Ledare's estimates of those that it leaves out, as the program writes
     it."""
     return voltages_report_pb2.VoltagesReport.FromString(
-        pool_program.run(PROGRAM, given, ESTIMATES, REPORTED)
+        pool_program.run(
+            PROGRAM,
+            given,
+            ESTIMATES,
+            REPORTED,
+            # Its fills' records made before its `try`, as the Python made
+            # them: what making one raised raised, never reported.
+            records_reported=(),
+        )
     )

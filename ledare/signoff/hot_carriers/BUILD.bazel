@@ -194,7 +194,6 @@ py_library(
         ":hot_carriers_report_py_pb2",
         "//ledare/pdk",
         "//ledare/pdk:check_estimates",
-        "//ledare/pdk:estimated_figure_py_pb2",
         "//ledare/pdk:estimates_py_pb2",
         "//ledare/pdk:hot_carriers_estimates_listed",
         "//ledare/pdk:signoff",
