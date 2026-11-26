@@ -42,12 +42,12 @@ from ledare.layout.layout import (
     allow_unrelated_conductors,
     same_metal,
 )
+from ledare.layout.model import part_pb2
 from ledare.layout.routing import graph as core
 from ledare.layout.routing import graph_texts
 from ledare.layout.routing.lowered import apply_lowering, objects_of
 from ledare.layout.rows import placement_pb2
 from ledare.layout.stick.cases import case_drawing
-from ledare.layout.stick.frontend import part_pb2
 from ledare.pdk import pdk as pdks
 from ledare.schematic.intents import moderate_match, precise_match
 

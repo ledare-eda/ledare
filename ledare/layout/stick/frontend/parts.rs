@@ -52,7 +52,7 @@ use crate::facts::Facts;
 use crate::variant::{self, Def, StatementKind, Variant};
 
 /// A subcell's part in a variant: a cut of its block's circuit
-/// (`ledare.stick.Part`, expansion/part.proto).
+/// (`ledare.stick.Part`, model/part.proto).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Part {
     /// The subcell's name, its `def`'s.

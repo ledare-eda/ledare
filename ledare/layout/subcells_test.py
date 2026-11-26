@@ -76,12 +76,12 @@ from ledare.layout.devices import primitives
 from ledare.layout.errors import LayoutError
 from ledare.layout.geometry import Rect, Transform
 from ledare.layout.layout import Layout, NativeRows, least_spaces, no_end_pads
+from ledare.layout.model import part_pb2
 from ledare.layout.routing import lowered
 from ledare.layout.routing.graph import Graph
 from ledare.layout.rows import placement_pb2
 from ledare.layout.rows.declarations_pb2 import DeclaredRow
 from ledare.layout.stick.cases import case_drawing, fixture_goldens, script_rows
-from ledare.layout.stick.frontend import part_pb2
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic.schematic import (

@@ -19,8 +19,8 @@ from google.protobuf import text_format
 
 from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2
+from ledare.layout.model import part_pb2
 from ledare.layout.rows import inputs, native, placement_pb2
-from ledare.layout.stick.frontend import part_pb2
 from ledare.layout.tech import Tech
 
 _TESTDATA = Path(__file__).parent / "testdata"

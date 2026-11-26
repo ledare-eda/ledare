@@ -129,7 +129,7 @@ proto_library(
         ":placed_proto",
         "//ledare/circuit:circuit_proto",
         "//ledare/layout:cell_proto",
-        "//ledare/layout/stick/frontend:part_proto",
+        "//ledare/layout/model:part_proto",
         "//ledare/pdk:pdk_proto",
     ],
 )
@@ -146,7 +146,7 @@ buffa_rust_library(
         ":placed_rust_proto",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout:cell_rust_proto",
-        "//ledare/layout/stick/frontend:part_rust_proto",
+        "//ledare/layout/model:part_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
     ],
 )
@@ -399,7 +399,7 @@ py_library(
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
-        "//ledare/layout/stick/frontend:part_py_pb2",
+        "//ledare/layout/model:part_py_pb2",
         "//tools/python:protobuf",
     ],
 )
@@ -451,7 +451,7 @@ py_test(
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
         "//ledare/layout:fingers",
-        "//ledare/layout/stick/frontend:part_py_pb2",
+        "//ledare/layout/model:part_py_pb2",
         "//tools/python:protobuf",
     ],
 )
@@ -663,7 +663,7 @@ rust_test(
         for pdk in PDKS
     } | _CELLS_ENV,
     deps = [
-        "//ledare/layout/stick/frontend:part_rust_proto",
+        "//ledare/layout/model:part_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
         "@crates//:buffa",
         # Python's random's seeding of a str, for the random pictures and
@@ -697,7 +697,7 @@ rust_library(
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout:python_format_rust",
         "//ledare/layout:statements_rust",
-        "//ledare/layout/stick/frontend:part_rust_proto",
+        "//ledare/layout/model:part_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
         "@crates//:buffa",
     ],
@@ -779,7 +779,7 @@ rust_binary(
         "//ledare/layout:statements_rust",
         "//ledare/layout:statements_rust_proto",
         "//ledare/layout:tech_rust",
-        "//ledare/layout/stick/frontend:part_rust_proto",
+        "//ledare/layout/model:part_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
         "@crates//:buffa",
         "@crates//:buffa-descriptor",

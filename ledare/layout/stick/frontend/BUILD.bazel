@@ -1,7 +1,5 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
-load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
-load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load(":stick.bzl", "descriptor_set")
 
 package(default_visibility = ["//ledare:users"])
@@ -32,7 +30,7 @@ rust_library(
         "variant.rs",
     ],
     deps = [
-        ":part_rust_proto",
+        "//ledare/layout/model:part_rust_proto",
         "//ledare/circuit:circuit_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/circuit:net_images_rust_proto",
@@ -48,27 +46,6 @@ rust_library(
         "@crates//:ruff_python_parser",
         "@crates//:ruff_text_size",
     ],
-)
-
-# A subcell's part in a variant, a cut of its block's circuit
-# (part.proto, `ledare.stick.Part`), which the front end finds and
-# `stick_declarations` writes.
-proto_library(
-    name = "part_proto",
-    srcs = ["part.proto"],
-)
-
-buffa_rust_library(
-    name = "part_rust_proto",
-    proto = ":part_proto",
-)
-
-# A subcell's part in Python, which a parent's drawing step reads beside its
-# cells, as the rows' placement's request carries them (rows/placement.proto,
-# `Subcell`).
-py_proto_library(
-    name = "part_py_pb2",
-    deps = [":part_proto"],
 )
 
 # The parameters that the fixtures' formulas read.

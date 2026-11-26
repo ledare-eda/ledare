@@ -302,13 +302,13 @@ ledare/layout/
   gds/          GDS files, on a crate from crates.io: read, written and
                 checked; knows nothing of Ledare's cells
   model/        what a layout is: geometry, cells and their library, children's
-                cells as data, the rules (tech), spacing, the index, a cell
-                as GDS
+                cells as data, a subcell's part (part.proto), the rules
+                (tech), spacing, the index, a cell as GDS
   devices/      transistors, passives, contacts and vias; fingers, dummies,
                 the passives' shapes, turned passives
   statements/   the statements, their checks and their messages; the choices
   rows/         the rows' placement; the tap distance; intervening rows
-  subcells/     a subcell's part (part.proto), the cuts' rules, the flatten
+  subcells/     the cuts' rules, the flatten
 
   stick/        the diagram language alone
     frontend/
@@ -360,11 +360,11 @@ of each module's docstring.
 | Directory | From the root, unless said |
 | -- | -- |
 | `gds/` | new: nothing of today's moves here |
-| `model/` | geometry, cell (with cell.proto), child_cells, tech, spacing, indexing, errors, abutment, gds |
+| `model/` | geometry, cell (with cell.proto), child_cells, tech, spacing, indexing, errors, abutment, gds; part.proto, from `stick/frontend` (step 9) |
 | `devices/` | its own files; fingers, dummies, reported_dummies, passive_shapes, turned |
-| `statements/` | statements (with statements.proto), state, statements_messages, choices |
+| `statements/` | statements (with statements.proto), state, statements_messages, choices; its Python-visible protos (statements.proto) wait for statements.py's port, as `ledare.layout.statements` is that module until then |
 | `rows/` | its own files; `taps/`, intervening_rows |
-| `subcells/` | `cuts/`; part.proto, from `stick/frontend`; subcells |
+| `subcells/` | `cuts/`; subcells |
 | `routing/graph/` | graph, graph_messages, orders, transforms, straight_runs, assistance, from `routing/` |
 | `finish/` | connectivity, pinning, techniques, latchup, relaxed_rules, joined, end_pads, cornered, margins, cut_connections, placed_gates; fill_exclusion, from `fill/` |
 | `draw/` | layout, layout_state, generate, references, native_ports; diagram, stick_layout and diagram_choices, from `stick/`; script_layout, from `procedural/`; lowered, from `routing/` |
@@ -373,9 +373,14 @@ of each module's docstring.
 | `view/` | new: the GDS view and the layer properties' reader; render, profile, places; inspection, from `routing/` |
 | `compat/` | python_float, python_format, python_printable, mirrored, core_extension, rust_sources.bzl |
 
-Moving part.proto to `subcells/` removes the cycle between `rows` and Stick's
-front end, and moving the drivers to `draw/` the one between `stick` and
-`procedural`.
+Moving part.proto to `model/` removes the cycle between `rows` and Stick's front
+end, and moving the drivers to `draw/` the one between `stick` and `procedural`.
+A subcell's part says which devices, instances, subcells and nets a subcell's
+cell owns: data about a cell's hierarchy, near children's cells as data. In
+`model/` it comes before every reader (`stick/frontend`, `rows/`, `subcells/`),
+so that `rows/` reaches no directory after it, and its Python binding has no
+name to clash with; in `statements/` its module would clash with statements.py,
+which stands at the package root until its port (step 9).
 
 **The lowering's directories**, settled when their moves were taken (step 9),
 each a package under the lowering's, in this order (routing/lowering's

@@ -30,6 +30,7 @@ from ledare.layout import cell_pb2
 from ledare.layout import fingers as fingers_lib
 from ledare.layout.cell import Cell, Nets, from_library
 from ledare.layout.geometry import Rect, Transform
+from ledare.layout.model import part_pb2
 from ledare.layout.rows import (
     declarations_pb2,
     from_message,
@@ -41,7 +42,6 @@ from ledare.layout.rows import (
 )
 from ledare.layout.rows.declarations import RowsError, row, tap
 from ledare.layout.rows.placed import Gap
-from ledare.layout.stick.frontend import part_pb2
 from ledare.layout.tech import Tech
 
 _TESTDATA = os.path.join(os.path.dirname(__file__), "testdata")

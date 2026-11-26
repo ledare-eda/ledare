@@ -31,7 +31,7 @@
 //!   declarations and statements, whose sources name the subcell and a
 //!   line of its derived source, "compensation:4";
 //! - `part.binpb`, its part, a binary `ledare.stick.Part`
-//!   (frontend/part.proto);
+//!   (model/part.proto);
 //! - an empty `call.<callee>` for each subcell that it calls, whose files
 //!   stand at the level below, which the build reads its inputs by, as a
 //!   template sees the files' names and not their contents.

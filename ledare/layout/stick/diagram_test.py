@@ -68,6 +68,7 @@ from ledare.layout.errors import LayoutError
 from ledare.layout.geometry import Transform
 from ledare.layout.layout import Layout
 from ledare.layout.layout_test_pb2 import Pinned, Stated, TwicePinned
+from ledare.layout.model.part_pb2 import Part
 from ledare.layout.routing import lowered
 from ledare.layout.routing.graph import Graph
 from ledare.layout.routing.lowering import messages
@@ -90,7 +91,6 @@ from ledare.layout.rows.native import NativeRows
 from ledare.layout.statements_pb2 import Statements
 from ledare.layout.stick import diagram
 from ledare.layout.stick.expansion.expansion_pb2 import Expanded
-from ledare.layout.stick.frontend.part_pb2 import Part
 from ledare.parameters_pb2 import EdgePin, NoParameters, SingleCuts
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk.pdk import Pdk

@@ -7739,7 +7739,7 @@ subcell has the same part, of the same message, its cut read from its
 declarations rather than its metal ("A script's subcell is a call of a top-level
 function that a row of cells places, ...", under Procedural layouts).
 
-- **The part** (`stick_frontend::Part`, frontend/part.proto) is found from the
+- **The part** (`stick_frontend::Part`, model/part.proto) is found from the
   whole call tree's drawings in the variant, each subcell's after those that it
   calls: it owns the devices in its subcell's rows and the instances in its rows
   of cells, and what its callees own, and its ports are each net that something
@@ -7887,9 +7887,10 @@ check read what each placed part owns, at every level); a placer's waiver of a
 group that its callee draws (the callee is another solve, whose geometry the
 waiver's drawing didn't see); part.proto in the expansion's package (the front
 end finds the part, and `stick_check`, a front end's tool, reads it, where the
-expansion's targets are invisible to the front end); merging a subcell's waiver
-into the block's by device names (it would excuse the parent's geometry over the
-subcell's gates, which the subcell never saw).
+expansion's targets are invisible to the front end; it is model/part.proto,
+before every reader); merging a subcell's waiver into the block's by device
+names (it would excuse the parent's geometry over the subcell's gates, which the
+subcell never saw).
 
 **The rules that hold a call tree of subcells together are one crate's, `cuts`
 (ledare/layout/cuts), over a neutral summary of each cut that each front end
