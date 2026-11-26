@@ -1708,17 +1708,41 @@ an SVG, which the browser draws sharp at every zoom).
 
 **The schematic view marks by colour alone, never dimming the rest, and an
 intent's dashed box goes around each part's symbol and the room of its name and
-size, so that the box crosses neither text.** The user's decisions of 2026-11-25
-(!1227) and 2026-11-26. Colour alone: the drawing is lines that overlap, which
-show through each other at an opacity below 1, and the colours, the boxes and a
-pair's axis already say what is marked; a layout differs ("The layout view marks
-what is focused in one colour in every mode, ...", layout_library.md). The box:
-drawn around the symbol alone, it crossed the Miller OTA's "3/0.5 ×8" and ran
-over "M1", where an outside designer reads them. The room is the scene's
-`text_room`, which the renderer lays the texts in, so the view measures nothing
-and the drawing is unchanged. *Rejected:* dimming the rest (above); the texts
-moved clear of the box (the drawing would change with what is marked, and the
-style notes `TEXT_OVER_WIRE` and `TEXT_OVERFLOW` hold the texts where they
-stand); the marks under the drawing, with a halo behind the texts (the dashed
-edge would still run through them, cut by the halo); the texts' boxes measured
-in the page (a script that measures elements, which the entry above rejects).
+size, so that the box crosses neither text; inside the box the wires and their
+junctions take the intent's colour too, so that all within the dashed line is
+one colour.** The user's decisions of 2026-11-25 (!1227) and 2026-11-26. Colour
+alone: the drawing is lines that overlap, which show through each other at an
+opacity below 1, and the colours, the boxes and a pair's axis already say what
+is marked; a layout differs ("The layout view marks what is focused in one
+colour in every mode, ...", layout_library.md). The box: drawn around the symbol
+alone, it crossed the Miller OTA's "3/0.5 ×8" and ran over "M1", where an
+outside designer reads them. The room is the scene's `text_room`, which the
+renderer lays the texts in, so the view measures nothing and the drawing is
+unchanged. The wires: a wire that reaches a part's lead kept the drawing's
+colour inside the box, between its edge and the lead, so the box's colour
+stopped short of its line. The marks draw the drawing's wires and junctions
+again, in the intents' colour, clipped to the boxes of the intents that are
+shown (`frame-wires`, filled once by the script from the drawing itself), so
+that no geometry is computed and the colour changes exactly at the dashed line.
+One set of copies serves every intent, its clip the boxes that are shown, so
+that a wire is drawn once where two shown intents' boxes overlap, a pinned
+intent's and one pointed at. The drawing's own wires are hidden there, by a mask
+whose holes are the same boxes: a copy drawn over its wire, or over another
+copy, let a soft edge show around it, a greyer or a heavier line than the part's
+leads beside it. A net's label or a port's flag inside a box keeps its colour:
+it names the net, not the part. No drawn block's schematic runs another net's
+wire through a box (each part's text room is kept clear), so the copies are
+every wire's, not only the part's own. A net that is selected or pointed at
+keeps its own colour inside the box too, its copies hidden while it is, so that
+the whole net shows. *Rejected:* dimming the rest (above); the box pulled in to
+the pins' ends (the user's other option, declined: the box is drawn to hold the
+part's name and size clear of its edge, above); the texts moved clear of the box
+(the drawing would change with what is marked, and the style notes
+`TEXT_OVER_WIRE` and `TEXT_OVERFLOW` hold the texts where they stand); the marks
+under the drawing, with a halo behind the texts (the dashed edge would still run
+through them, cut by the halo); the texts' boxes measured in the page (a script
+that measures elements, which the entry above rejects); the copies over their
+wires on a ground of the page's colour (the frame's ground is the host's, which
+may be translucent, so no colour paints the wire out); a set of copies for each
+intent (two shown at once drew a wire twice where their boxes overlap, and a
+schematic of fifteen intents with boxes held each wire fifteen times).

@@ -388,6 +388,101 @@ test("pointing at or pinning an intent marks its parts and nets and shows why", 
   window.close();
 });
 
+test("inside an intent's boxes the wires take its colour, clipped there, and a net pointed at keeps its own", async () => {
+  const { window, root, svg } = await mounted();
+  const row = sr(root).querySelector('.sidebar .row-btn[data-intent="0"]');
+  const mark = sr(root).querySelector('svg.marks > g[data-intent="0"]');
+  const group = sr(root).querySelector("svg.marks > g.frame-wires");
+  // One copy of each of the drawing's wires and junctions, for every intent,
+  // in a group clipped to the boxes of the intents that are shown: a clip
+  // path's rects, with no group among them, each shown with its intent.
+  const originals = svg.querySelectorAll(
+    ".wire[data-net], .junction[data-net]",
+  );
+  assert.ok(originals.length > 0);
+  assert.equal(group.children.length, originals.length);
+  const clip = sr(root).querySelector("svg.marks > clipPath.inside");
+  assert.equal(group.getAttribute("clip-path"), `url(#${clip.id})`);
+  assert.equal(clip.querySelectorAll(":scope > *:not(rect)").length, 0);
+  const boxes = [...clip.querySelectorAll(':scope > rect[data-intent="0"]')];
+  assert.equal(boxes.length, 2);
+  const lit = (els) => els.filter((el) => el.classList.contains("on")).length;
+  // The drawing's own wires are masked outside the shown intents' boxes, so
+  // that a copy isn't drawn over its wire; a copy carries no mask, or it
+  // would be hidden with its wire.
+  const outside = sr(root).querySelector("svg.marks > mask.outside");
+  const hole = outside.querySelector(':scope > g.hole[data-intent="0"]');
+  assert.equal(hole.querySelectorAll("rect").length, 2);
+  for (const el of originals) {
+    assert.equal(el.getAttribute("mask"), `url(#${outside.id})`);
+  }
+  for (const el of group.children) assert.equal(el.getAttribute("mask"), null);
+  // Shown only with its intent: the mark, copies and all, is hidden else,
+  // and its boxes are a hole in the mask only then.
+  assert.ok(!mark.classList.contains("on"));
+  assert.ok(!hole.classList.contains("on"));
+  assert.equal(lit([...clip.children]), 0);
+  click(window, row);
+  await tick(window);
+  assert.ok(mark.classList.contains("on"));
+  assert.ok(hole.classList.contains("on"));
+  assert.equal(lit(boxes), 2);
+  assert.equal(lit([...clip.children]), 2);
+  // A second intent pointed at beside the pinned one: its boxes join the
+  // clip and the mask, and the copies are still one of each wire, so that
+  // where the two intents' boxes overlap a wire is drawn once.
+  const other = [...clip.children]
+    .map((el) => el.dataset.intent)
+    .find((index) => index !== "0");
+  assert.ok(other, "a second intent with boxes");
+  const otherRow = sr(root).querySelector(
+    `.sidebar .row-btn[data-intent="${other}"]`,
+  );
+  const otherBoxes = [
+    ...clip.querySelectorAll(`:scope > rect[data-intent="${other}"]`),
+  ];
+  otherRow.dispatchEvent(new window.MouseEvent("mouseenter"));
+  await tick(window);
+  assert.equal(lit(boxes), 2);
+  assert.equal(lit(otherBoxes), otherBoxes.length);
+  assert.ok(
+    outside
+      .querySelector(`:scope > g.hole[data-intent="${other}"]`)
+      .classList.contains("on"),
+  );
+  assert.equal(group.children.length, originals.length);
+  otherRow.dispatchEvent(new window.MouseEvent("mouseleave"));
+  await tick(window);
+  assert.equal(lit(otherBoxes), 0);
+  assert.equal(lit(boxes), 2);
+  // Nothing outside the boxes changes: a net that isn't the intent's keeps
+  // its wires as drawn.
+  assert.ok(!wire(root, "outp").classList.contains("is-intent"));
+  // A net pointed at keeps its own colour inside the boxes too: its copies
+  // yield, the others stay.
+  over(window, wire(root, "outp"));
+  await tick(window);
+  assert.ok(wire(root, "outp").classList.contains("is-hover"));
+  const copies = [...group.children];
+  const of = (net) => copies.filter((el) => el.dataset.net === net);
+  assert.ok(of("outp").length > 0);
+  assert.ok(of("outp").every((el) => el.classList.contains("yields")));
+  assert.ok(
+    copies
+      .filter((el) => el.dataset.net !== "outp")
+      .every((el) => !el.classList.contains("yields")),
+  );
+  // The intent unpinned: its boxes are no hole any more, and the drawing's
+  // wires are whole.
+  click(window, row);
+  svg.dispatchEvent(new window.PointerEvent("pointerleave"));
+  await tick(window);
+  assert.ok(!mark.classList.contains("on"));
+  assert.ok(!hole.classList.contains("on"));
+  assert.equal(lit([...clip.children]), 0);
+  window.close();
+});
+
 test("an intent that the variant lacks marks nothing", async () => {
   const { window, root, svg } = await mounted(SHORT);
   const row = sr(root).querySelector('.sidebar .row-btn[data-intent="7"]');

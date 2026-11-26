@@ -112,7 +112,7 @@ pub fn fragment(
                 div.scroller {
                     div.content {
                         (PreEscaped(svg))
-                        (marks(model, view_box))
+                        (marks(model, view_box, id))
                     }
                 }
             }
@@ -178,19 +178,61 @@ pub fn page(title: &str, fragment: &str) -> String {
 
 /// The marks of each intent over the drawing: a dashed box around each of
 /// its parts and a pair's axis, which the script shows for the intent that
-/// is pointed at or pinned.
-fn marks(model: &Model, view_box: [f64; 4]) -> Markup {
+/// is pointed at or pinned. Inside the boxes of the intents that are shown,
+/// the drawing's wires and their junctions are drawn again in the intents'
+/// colour, so that all within a dashed line is one colour: one group,
+/// `frame-wires`, which the script fills with the drawing's wires once,
+/// clipped to the clip path `inside`, whose rects are every intent's boxes,
+/// each shown with its intent. One group for every intent, so that where two
+/// shown intents' boxes overlap a wire is still drawn once. And so that a
+/// copy isn't drawn over its wire, whose soft edge would show around it, the
+/// same boxes are holes in the mask `outside`, which the script gives the
+/// drawing's wires: inside a shown intent's boxes the copy alone is drawn.
+fn marks(model: &Model, view_box: [f64; 4], id: &str) -> Markup {
     let [x, y, w, h] = view_box;
+    let whole = [x, y, w, h].map(number);
     let view_box = format!("{x} {y} {w} {h}");
+    let rect = |[bx, by, bw, bh]: [f64; 4]| {
+        html! {
+            rect x=(number(bx)) y=(number(by)) width=(number(bw)) height=(number(bh)) rx="6" {}
+        }
+    };
+    let boxed = || {
+        model
+            .intents
+            .iter()
+            .enumerate()
+            .filter(|(_, intent)| !intent.boxes.is_empty())
+    };
     html! {
         svg.marks xmlns="http://www.w3.org/2000/svg" viewBox=(view_box) aria-hidden="true" {
+            @if boxed().next().is_some() {
+                @let inside = format!("{id}-inside");
+                mask.outside id=(format!("{id}-outside")) maskUnits="userSpaceOnUse"
+                    x=(whole[0]) y=(whole[1]) width=(whole[2]) height=(whole[3]) {
+                    rect.whole x=(whole[0]) y=(whole[1]) width=(whole[2]) height=(whole[3]) {}
+                    @for (index, intent) in boxed() {
+                        g.hole data-intent=(index) {
+                            @for b in &intent.boxes { (rect(*b)) }
+                        }
+                    }
+                }
+                // A clip path holds shapes alone, no groups: each box is
+                // shown by itself.
+                clipPath.inside id=(inside) {
+                    @for (index, intent) in boxed() {
+                        @for [bx, by, bw, bh] in &intent.boxes {
+                            rect data-intent=(index) x=(number(*bx)) y=(number(*by))
+                                width=(number(*bw)) height=(number(*bh)) rx="6" {}
+                        }
+                    }
+                }
+                g.frame-wires clip-path=(format!("url(#{inside})")) {}
+            }
             @for (index, intent) in model.intents.iter().enumerate() {
                 @if !intent.boxes.is_empty() || intent.axis.is_some() {
                     g data-intent=(index) {
-                        @for [bx, by, bw, bh] in &intent.boxes {
-                            rect x=(number(*bx)) y=(number(*by)) width=(number(*bw))
-                                height=(number(*bh)) rx="6" {}
-                        }
+                        @for b in &intent.boxes { (rect(*b)) }
                         @if let Some([x1, y1, x2, y2]) = intent.axis {
                             line x1=(number(x1)) y1=(number(y1)) x2=(number(x2)) y2=(number(y2)) {}
                         }

@@ -59,10 +59,39 @@ function linked(el) {
   return null;
 }
 
+// Fills the marks' `frame-wires`, clipped to the boxes of the intents that are
+// shown, with a copy of each of the drawing's wires and junctions, so that
+// inside a dashed box the wires take the intent's colour as its parts do.
+// Returns the copies of each net.
+function copyWires(svg, marks) {
+  const copies = new Map();
+  const group = marks && marks.querySelector(":scope > g.frame-wires");
+  if (!group) return copies;
+  const originals = svg.querySelectorAll(
+    ".wire[data-net], .junction[data-net]",
+  );
+  for (const el of originals) {
+    const copy = el.cloneNode(false);
+    group.appendChild(copy);
+    if (!copies.has(el.dataset.net)) copies.set(el.dataset.net, []);
+    copies.get(el.dataset.net).push(copy);
+  }
+  // The drawing's own wires are hidden inside the boxes of the intents that
+  // are shown, where their copies stand for them: a copy drawn over its wire
+  // would show the wire's soft edge around it. Masked after they are copied,
+  // as a copy that carried the mask would be hidden with its wire.
+  const outside = marks.querySelector(":scope > mask.outside");
+  if (outside) {
+    for (const el of originals) el.setAttribute("mask", `url(#${outside.id})`);
+  }
+  return copies;
+}
+
 export function component(view) {
   const { svg, root, sr, win, data } = view;
   const marks = sr.querySelector("svg.marks");
   const index = indexDrawing(svg);
+  const copies = copyWires(svg, marks);
   const cleanups = [];
   let marked = [];
   let shownMarks = [];
@@ -198,7 +227,7 @@ export function component(view) {
       const hover = this.hover;
       const peeked = this.peeked;
       for (const el of marked) {
-        el.classList.remove("is-sel", "is-hover", "is-intent");
+        el.classList.remove("is-sel", "is-hover", "is-intent", "yields");
       }
       for (const el of shownMarks) el.classList.remove("on");
       marked = [];
@@ -221,6 +250,18 @@ export function component(view) {
           g.classList.add("on");
           shownMarks.push(g);
         }
+        // Its boxes: holes in the mask of the drawing's wires, and shown in
+        // the clip path of their copies.
+        const boxes = marks
+          ? marks.querySelectorAll(
+              `:scope > mask.outside > g[data-intent="${Number(name)}"], ` +
+                `:scope > clipPath.inside > rect[data-intent="${Number(name)}"]`,
+            )
+          : [];
+        for (const el of boxes) {
+          el.classList.add("on");
+          shownMarks.push(el);
+        }
       };
       if (sel) {
         if (sel.kind === "part") mark(index.parts.get(sel.name), "is-sel");
@@ -232,6 +273,12 @@ export function component(view) {
         if (it.kind === "intent") intent(it.name);
         else if (it.kind === "part") mark(index.parts.get(it.name), "is-hover");
         else if (it.kind === "net") mark(index.nets.get(it.name), "is-hover");
+      }
+      // A net that is selected or pointed at keeps its own colour inside an
+      // intent's boxes too: its copies there yield to it, so the whole net
+      // shows.
+      for (const it of [sel, hover, peeked]) {
+        if (it && it.kind === "net") mark(copies.get(it.name), "yields");
       }
     },
   };

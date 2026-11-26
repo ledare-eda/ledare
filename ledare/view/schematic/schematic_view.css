@@ -97,6 +97,72 @@ svg.marks rect {
   vector-effect: non-scaling-stroke;
 }
 
+/* The drawing's wires and junctions again, in the intents' colour, clipped
+ * to the boxes of the intents that are shown: all within a dashed box is one
+ * colour. One group for every intent, so that a wire is drawn once where two
+ * shown intents' boxes overlap; its clip path's rects are each shown with its
+ * intent. A net that is selected or pointed at keeps its own (`yields`). */
+
+svg.marks > g.frame-wires {
+  display: inline;
+}
+
+svg.marks clipPath.inside rect {
+  display: none;
+}
+
+svg.marks clipPath.inside rect.on {
+  display: inline;
+}
+
+svg.marks .frame-wires .wire {
+  fill: none;
+  stroke: var(--sv-intent);
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+svg.marks .frame-wires .junction {
+  fill: var(--sv-intent);
+  stroke: none;
+}
+
+svg.marks .frame-wires .yields {
+  display: none;
+}
+
+/* The mask of the drawing's wires: all of the drawing but the boxes of the
+ * intents that are shown, where the copies above stand for them. A copy drawn
+ * over its wire would show the wire's soft edge around it. */
+
+svg.marks mask.outside rect {
+  stroke: none;
+}
+
+svg.marks mask.outside .whole {
+  fill: #fff;
+}
+
+svg.marks mask.outside .hole {
+  display: none;
+}
+
+svg.marks mask.outside .hole.on {
+  display: inline;
+}
+
+svg.marks mask.outside .hole rect {
+  fill: #000;
+}
+
+/* A net in a colour of its own, selected, pointed at or the intent's, is
+ * drawn whole: it has no copies inside the boxes, or they are as it is. */
+
+svg.schematic :is(.wire, .junction):is(.is-sel, .is-hover, .is-intent) {
+  mask: none;
+}
+
 svg.marks line {
   stroke: var(--sv-intent);
   stroke-width: 1.3;

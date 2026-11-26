@@ -55,10 +55,12 @@ fn the_fragment_is_scoped_to_its_root_and_holds_no_alpine() {
         }
     }
     assert!(!html.contains("Alpine has already been initialized"));
-    // Nothing that a page loads from elsewhere.
-    for loads in [" src=", " href=", "@import", "url("] {
+    // Nothing that a page loads from elsewhere: a `url(` names an element of
+    // the fragment's own, an intent's clip path, never a resource.
+    for loads in [" src=", " href=", "@import"] {
         assert!(!html.contains(loads), "{loads}");
     }
+    assert_eq!(html.matches("url(").count(), html.matches("url(#").count());
     // The panel waits in a template, which the script mounts.
     assert_eq!(html.matches("<template class=\"panes\">").count(), 1);
     assert!(html.contains(r#"x-data="$el.ledareSchematicView()""#));
@@ -82,18 +84,59 @@ fn the_fragment_is_scoped_to_its_root_and_holds_no_alpine() {
     assert!(html.contains(
         "<div class=\"why\">The pair moderate.</div><div class=\"why\">A second paragraph.</div>"
     ));
-    // A mark of each present intent with parts, none of an absent one.
-    assert!(html.contains(r#"<g data-intent="0"><rect "#));
-    // Each of its elements closed, as no SVG element is void in HTML.
+    // A mark of each present intent with parts, none of an absent one: its
+    // boxes and a pair's axis, each element closed, as no SVG element is void
+    // in HTML.
     let mark = html.split(r#"<g data-intent="0">"#).nth(1).unwrap();
-    let mark = mark.split("</g>").next().unwrap();
+    let mark = mark.split("</line></g>").next().unwrap();
+    assert!(mark.starts_with("<rect "), "{mark}");
     assert_eq!(
         mark.matches("<rect ").count(),
         mark.matches("</rect>").count()
     );
     assert_eq!(mark.matches("<rect ").count(), 2);
     assert_eq!(mark.matches("<line ").count(), 1);
-    assert_eq!(mark.matches("</line>").count(), 1);
+    // One group for the drawing's wires, which the script fills, clipped to
+    // the boxes of every such intent: a clip path's rects, with no group
+    // among them, each shown with its intent.
+    let clip = html
+        .split(r#"<clipPath class="inside" id=""#)
+        .nth(1)
+        .unwrap();
+    let (clip_id, clip) = clip.split_once('"').unwrap();
+    assert!(clip_id.ends_with("-inside"), "{clip_id}");
+    let (clip, after) = clip.split_once("</clipPath>").unwrap();
+    assert_eq!(clip.matches(r#"<rect data-intent="0" "#).count(), 2);
+    assert!(!clip.contains("<g"), "{clip}");
+    assert!(!clip.contains(r#"data-intent="3""#), "{clip}");
+    assert!(
+        after.starts_with(&format!(
+            r#"<g class="frame-wires" clip-path="url(#{clip_id})"></g>"#
+        )),
+        "{after}"
+    );
+    assert_eq!(html.matches(r#"class="frame-wires""#).count(), 1);
+    // The mask of the drawing's wires: the whole drawing, and a hole of each
+    // such intent's boxes, which the script opens with the mark.
+    let mask = html.split(r#"<mask class="outside" id=""#).nth(1).unwrap();
+    let mask = mask.split("</mask>").next().unwrap();
+    assert!(
+        mask.contains(
+            r#"-outside" maskUnits="userSpaceOnUse" x="0" y="0" width="600" height="300">"#
+        ),
+        "{mask}"
+    );
+    assert!(
+        mask.contains(r#"<rect class="whole" x="0" y="0" width="600" height="300"></rect>"#),
+        "{mask}"
+    );
+    let hole = mask
+        .split(r#"<g class="hole" data-intent="0">"#)
+        .nth(1)
+        .unwrap();
+    let hole = hole.split("</g>").next().unwrap();
+    assert_eq!(hole.matches("<rect ").count(), 2);
+    assert!(!mask.contains(r#"data-intent="3""#));
     assert!(!html.contains(r#"<g data-intent="3">"#));
     assert!(html.contains(r#"<svg class="marks" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 300" aria-hidden="true">"#));
 }

@@ -134,8 +134,13 @@ class SchematicViewTest(unittest.TestCase):
             if alpine >= 0:
                 start = view.rindex("<script>", 0, alpine)
                 own_text = view[:start] + view[view.index("</script>", alpine) :]
-            for loads in (" src=", " href=", "@import", "url(", "https://"):
+            for loads in (" src=", " href=", "@import", "https://"):
                 self.assertNotIn(loads, own_text, f"{flag}: {loads}")
+            # A `url(` names an element of the fragment's own, an intent's
+            # clip path, never a resource.
+            self.assertEqual(
+                own_text.count("url("), own_text.count("url(#"), f"{flag}: url("
+            )
 
     def test_the_intents_are_grouped_with_their_reasons(self) -> None:
         latch = _read("latch_fragment")
@@ -201,11 +206,19 @@ class SchematicViewTest(unittest.TestCase):
         # The ports first, in their flags' order, then the rest.
         self.assertEqual(nets[:4], ["inp", "inn", "outp", "outn"])
         self.assertIn("M1.s", nets)
-        # A mark of each present intent with parts, and a pair's axis.
+        # A mark of each present intent with parts: its boxes and a pair's
+        # axis. And one group that the script fills with the drawing's wires,
+        # clipped to every such intent's boxes, each shown with its intent.
         view = _read("latch_fragment")
-        self.assertIn('<g data-intent="0"><rect', view)
         self.assertRegex(
-            view, r'<g data-intent="0">(<rect [^>]*></rect>){2}<line [^>]*></line></g>'
+            view,
+            r'<g data-intent="0">(<rect [^>]*></rect>){2}<line [^>]*></line></g>',
+        )
+        self.assertRegex(
+            view,
+            r'<clipPath class="inside" id="[^"]+-inside">'
+            r'(<rect data-intent="\d+" [^>]*></rect>)+</clipPath>'
+            r'<g class="frame-wires" clip-path="url\(#[^"]+-inside\)"></g>',
         )
         self.assertNotIn('<g data-intent="7">', _read("short_fragment"))
 
