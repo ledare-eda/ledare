@@ -7,6 +7,7 @@ figures."""
 
 from __future__ import annotations
 
+import dataclasses
 import math
 import unittest
 from collections.abc import Mapping, Sequence
@@ -23,6 +24,7 @@ from ledare.layout.cell import Cell, Nets
 from ledare.layout.geometry import Rect
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import pdk_pb2
 from ledare.schematic.schematic import Netlist, generator, ground, inp, out, supply
 from ledare.signoff import verification_pb2
 from ledare.signoff.electromigration.at import At
@@ -31,13 +33,11 @@ from ledare.signoff.electromigration.figures import over_period
 from ledare.signoff.electromigration.inlets import inlets
 from ledare.signoff.electromigration.measure import (
     Units,
-    _by_region,
-    _contactless,
     measure,
     measure_entering,
     unbalanced,
 )
-from ledare.signoff.electromigration.network import Cut, Network, Section, networks
+from ledare.signoff.electromigration.network import Cut, Network, Section
 from ledare.signoff.electromigration.report import known_problems, summary
 from ledare.signoff.electromigration.shapes import ElectromigrationError, Flat
 from ledare.signoff.electromigration.testing import (
@@ -81,6 +81,13 @@ def _measured(
     for condition, at in (conditions or {}).items():
         found |= {At(name, condition): _state(a) for name, a in at.items()}
     return measure_entering(cell, TECH, 125, found)
+
+
+def _contactless(cell: Cell, at: At, found: Entering) -> list[str]:
+    """The problems of what enters diffusion, a tap or poly that no contact
+    joins to metal, at `at`, of what enters `cell`'s regions, `found`."""
+    _, problems = measure_entering(cell, TECH, 125, {at: found})
+    return [p for p in problems if p.endswith("which no contact joins to metal")]
 
 
 def _cycle(times: Sequence[float], into_y: Sequence[float]) -> Waveforms:
@@ -836,6 +843,39 @@ class ActivityTest(unittest.TestCase):
         self.assertIn("rms", figures)
 
 
+class RulesTest(unittest.TestCase):
+    """The rules that the measuring holds a cell to."""
+
+    def test_the_rules_are_those_that_tech_read(self) -> None:
+        """A change to the descriptor after its `Tech` was made reaches no
+        figure: the measuring reads the descriptor's bytes that `Tech` read
+        (`Tech.descriptor_bytes`)."""
+        descriptor = pdk_pb2.Pdk()
+        descriptor.CopyFrom(GF180.descriptor)
+        tech = Tech(dataclasses.replace(GF180, descriptor=descriptor))
+        cell = Cell("wire")
+        wired(cell, [Rect(0, 0, 5000, 400)], [Rect(4600, 0, 5000, 400)])
+        states = {At("on", TT): _state({0: MA})}
+        before, _ = measure_entering(cell, tech, 125, states)
+        for column in descriptor.signoff.electromigration.limits.columns:
+            for limit in column.limits:
+                limit.unidirectional.value /= 2
+        after, _ = measure_entering(cell, tech, 125, states)
+        self.assertEqual(after, before)
+
+    def test_the_header_names_the_column_that_tech_read(self) -> None:
+        """The report's column of limits is the one whose figures it holds,
+        that `Tech` read, though its descriptor's column changes after."""
+        descriptor = pdk_pb2.Pdk()
+        descriptor.CopyFrom(GF180.descriptor)
+        tech = Tech(dataclasses.replace(GF180, descriptor=descriptor))
+        tech.limit_column(125).temperature.value = 135
+        cell = Cell("wire")
+        wired(cell, [Rect(0, 0, 5000, 400)], [Rect(4600, 0, 5000, 400)])
+        report, _ = measure_entering(cell, tech, 125, {At("on", TT): _state({0: MA})})
+        self.assertEqual(report.limits_c, 125)
+
+
 class PartsTest(unittest.TestCase):
     """What the measurement holds currents that don't balance to, and the
     units of its figures."""
@@ -878,12 +918,6 @@ class PartsTest(unittest.TestCase):
             unbalanced(np.array([1.2e-12, 0.0]), np.array([1.2e-12, 0.0]), 4e-13)
         )
 
-    def test_what_enters_each_region_at_each_time(self) -> None:
-        times = np.arange(3.0)
-        found = _by_region({1: 2.0, 3: np.array([1.0, 2.0, 3.0])}, [1, 2, 3], times)
-        self.assertEqual(found.tolist(), [[2, 2, 2], [0, 0, 0], [1, 2, 3]])
-        self.assertEqual(_by_region({}, [], times).shape, (0, 3))
-
     def test_the_units_of_cross_sections_and_cuts(self) -> None:
         """A cross-section's current in mA per um of its length, and a cut's
         in mA a cut, from below."""
@@ -918,18 +952,33 @@ class PartsTest(unittest.TestCase):
         wired(cell, [Rect(0, 0, 400, 400), Rect(0, 0, 5000, 400)], [])
         loose = len(cell.shapes)
         cell.add("diff", Rect(0, 5000, 400, 5400), "b")
-        built = networks(cell, TECH)
         at = At("on", TT)
         found = Entering({0: MA, loose: MA}, {0: MA, loose: MA})
         self.assertEqual(
-            _contactless(cell, at, found, built),
+            _contactless(cell, at, found),
             [
                 f"on at {TT}: 1000 uA enters b's diff at (0, 5)-(0.4, 5.4) um, "
                 "which no contact joins to metal"
             ],
         )
         series = Entering({0: MA, loose: 0.0}, {0: MA, loose: 2 * MA})
-        self.assertEqual(_contactless(cell, at, series, built), [])
+        self.assertEqual(_contactless(cell, at, series), [])
+
+    def test_a_constant_current_over_a_period_of_no_time(self) -> None:
+        """A current into diffusion that no contact joins, constant over an
+        activity's period of no time, is one value, as NumPy broadcasts it
+        against the others, and fails as it would at a DC state."""
+        cell = Cell("loose")
+        cell.add("diff", Rect(0, 5000, 400, 5400), "b")
+        at = At("on", TT)
+        found = Entering({0: MA}, {0: MA}, np.array([]))
+        self.assertEqual(
+            _contactless(cell, at, found),
+            [
+                f"on at {TT}: 1000 uA enters b's diff at (0, 5)-(0.4, 5.4) um, "
+                "which no contact joins to metal"
+            ],
+        )
 
     def test_what_the_floor_leaves_out_of_diffusion_that_no_contact_joins(
         self,
@@ -942,7 +991,6 @@ class PartsTest(unittest.TestCase):
         wired(cell, [Rect(0, 0, 400, 400), Rect(0, 0, 5000, 400)], [])
         loose = len(cell.shapes)
         cell.add("diff", Rect(0, 5000, 400, 5400), "b")
-        built = networks(cell, TECH)
         at = At("on", TT)
 
         def entering(
@@ -957,11 +1005,9 @@ class PartsTest(unittest.TestCase):
             )
 
         for period in (None, np.array([0.0, 1.0])):
+            self.assertEqual(_contactless(cell, at, entering(1.2e-12, period)), [])
             self.assertEqual(
-                _contactless(cell, at, entering(1.2e-12, period), built), []
-            )
-            self.assertEqual(
-                _contactless(cell, at, entering(5e-12, period), built),
+                _contactless(cell, at, entering(5e-12, period)),
                 [
                     f"on at {TT}: 5e-06 uA enters b's diff at (0, 5)-(0.4, 5.4) um, "
                     "which no contact joins to metal"
@@ -978,7 +1024,7 @@ class PartsTest(unittest.TestCase):
             {loose: np.array([4e-13, 2e-13])},
         )
         self.assertEqual(
-            _contactless(cell, at, cycling, built),
+            _contactless(cell, at, cycling),
             [
                 f"on at {TT}: 1.3e-06 uA enters b's diff at (0, 5)-(0.4, 5.4) um, "
                 "which no contact joins to metal"
@@ -992,7 +1038,7 @@ class PartsTest(unittest.TestCase):
             times,
             {loose: np.full(2, 4e-13)},
         )
-        self.assertEqual(_contactless(cell, at, alone, built), [])
+        self.assertEqual(_contactless(cell, at, alone), [])
 
 
 if __name__ == "__main__":

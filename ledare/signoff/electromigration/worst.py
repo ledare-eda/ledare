@@ -1,14 +1,16 @@
 """The worst of a net's currents, cross-section by cross-section and cut
 by cut (`Worst`): the most of its limit that a state or an activity at a
 condition, a set of resistances, an exit and a figure put through each,
-the first of those as near kept (`record`); and, for each layer, its worst
-and every wire or cut over its limit, a wire a straight run of
-cross-sections, as the report gives them (`layers`).
+the first of those as near kept (`record`); and a layer's cross-sections
+by wire, a straight run of them (`wires`), as the poly checks read them
+(poly.py). Each layer's worst and every wire or cut over its limit, as the
+electromigration report gives them, are the crate's (measuring.rs's
+`layers`).
 
 What is judged and what is named are apart (decisions/verification.md,
 "Of tied places, the first is named"). The figures that the report's
 verdicts and its judges read are kept as they always were (`record`'s
-keys, `_first_worst`), within `_ROUNDING` of the figure itself. Which
+keys), within `_ROUNDING` of the figure itself. Which
 place, state, condition, set of resistances, exit and figure the report
 names is chosen apart, once every figure is in, the first of those tied
 with the most (`TIES`, `Names`): a solver's last bits name no other. A
@@ -27,7 +29,7 @@ import numpy.typing as npt
 
 from ledare.layout.geometry import Rect
 from ledare.layout.indexing import Index, Sets
-from ledare.signoff.electromigration import _network, electromigration_report_pb2, ties
+from ledare.signoff.electromigration import _network
 from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.mesh import Axis
 from ledare.signoff.electromigration.network import Network
@@ -155,12 +157,6 @@ def _kept(array: object, dtype: type[np.generic], rows: int) -> None:
                 f"{dtype.__name__}s"
             )
         )
-
-
-def _over(key: float, limit: float) -> bool:
-    """Whether a figure against its limit, `key`, is over it: a limit of 0
-    is of a layer that no source limits, never over."""
-    return bool(limit > 0 and key > 1)
 
 
 @dataclass
@@ -341,126 +337,6 @@ def _contracted(kinds: Sequence[_Kind], first: int) -> None:
                 raise ValueError(_contract("the kept figures must share no memory"))
 
 
-def layers(
-    network: Network, worst: Worst
-) -> dict[str, electromigration_report_pb2.LayerCurrent]:
-    """Each layer's worst cross-section or cut, and every wire or cut over
-    its limit, a wire at its worst cross-section (`wires`): judged as
-    `_first_worst` judges them, and each named as the first of the places of
-    its verdict tied with the most (`_first_named`), the wires listed from
-    the worst down, each next the first of those tied with the worst left
-    (`ordered`)."""
-    section_zero = worst.section_names.zero()
-    cut_zero = worst.cut_names.zero()
-    found: dict[str, electromigration_report_pb2.LayerCurrent] = {}
-    by_layer: dict[str, list[int]] = defaultdict(list)
-    for k, section in enumerate(network.sections):
-        if worst.section_key[k] >= 0:
-            by_layer[section.layer].append(k)
-    for layer, ks in by_layer.items():
-        k = _first_worst(ks, worst.section_key, worst.section_limit)
-        measured = electromigration_report_pb2.LayerCurrent(layer=layer)
-        named = _first_named(
-            ks,
-            k,
-            worst.section_key,
-            worst.section_value,
-            worst.section_limit,
-            section_zero,
-        )
-        measured.worst.CopyFrom(_section(network, worst, named, k, section_zero))
-        over = [
-            k for k in ks if worst.section_limit[k] > 0 and worst.section_key[k] > 1
-        ]
-        worsts = {}
-        for wire in wires(network, over):
-            judged = _first_worst(wire, worst.section_key, worst.section_limit)
-            named = _first_named(
-                wire,
-                judged,
-                worst.section_key,
-                worst.section_value,
-                worst.section_limit,
-                section_zero,
-            )
-            worsts[named] = judged
-        listed = ties.ordered(list(worsts), _keyed(worsts, worst.section_key), 0.0)
-        measured.over.extend(
-            _section(network, worst, k, worsts[k], section_zero) for k in listed
-        )
-        found[layer] = measured
-    cuts_by_layer: dict[str, list[int]] = defaultdict(list)
-    for k, cut in enumerate(network.cuts):
-        if worst.cut_key[k] >= 0:
-            cuts_by_layer[cut.layer].append(k)
-    for layer, ks in cuts_by_layer.items():
-        k = _first_worst(ks, worst.cut_key, worst.cut_limit)
-        measured = electromigration_report_pb2.LayerCurrent(layer=layer)
-        named = _first_named(
-            ks, k, worst.cut_key, worst.cut_value, worst.cut_limit, cut_zero
-        )
-        measured.worst.CopyFrom(_cut(network, worst, named, k, cut_zero))
-        over = [k for k in ks if worst.cut_limit[k] > 0 and worst.cut_key[k] > 1]
-        measured.over.extend(
-            _cut(network, worst, k, k, cut_zero)
-            for k in ties.ordered(over, worst.cut_key, 0.0)
-        )
-        found[layer] = measured
-    return found
-
-
-def _first_worst(
-    ks: Sequence[int],
-    key: npt.NDArray[np.float64],
-    limit: npt.NDArray[np.float64],
-) -> int:
-    """The first location within rounding of the largest figure, keeping
-    an over-limit location when the largest exceeds its limit."""
-    largest = max(ks, key=lambda k: key[k])
-    exceeds = limit[largest] > 0 and key[largest] > 1
-    return min(
-        k
-        for k in ks
-        if key[k] * (1 + _ROUNDING) >= key[largest]
-        and (not exceeds or (limit[k] > 0 and key[k] > 1))
-    )
-
-
-def _first_named(
-    ks: Sequence[int],
-    judged: int,
-    key: npt.NDArray[np.float64],
-    value: npt.NDArray[np.float64],
-    limit: npt.NDArray[np.float64],
-    zero: float,
-) -> int:
-    """The place that names what `_first_worst` judged at `judged`: the
-    first of `ks` of its verdict, over its limit or not, tied with it
-    (`tied`), by its figure against its limit, or both within `zero` of
-    nought by their values."""
-    over = limit[judged] > 0 and key[judged] > 1
-    return min(
-        k
-        for k in ks
-        if (limit[k] > 0 and key[k] > 1) == over
-        and (
-            ties.tied(float(key[k]), float(key[judged]), 0.0)
-            or (abs(value[k]) <= zero and abs(value[judged]) <= zero)
-        )
-    )
-
-
-def _keyed(
-    places: dict[int, int], key: npt.NDArray[np.float64]
-) -> npt.NDArray[np.float64]:
-    """The judged figure of each named place of `places`, by the named
-    place's position, for `ordered`."""
-    found = np.full(len(key), -np.inf)
-    for named, judged in places.items():
-        found[named] = key[judged]
-    return found
-
-
 def wires(network: Network, ks: Sequence[int]) -> list[list[int]]:
     """The cross-sections `ks` of a layer of `network` by wire: a straight
     run of metal, the cross-sections on one axis whose spans overlap with
@@ -530,118 +406,3 @@ def _covered(
             if not any(c[0] <= x <= c[2] and c[1] <= y <= c[3] for c in clipped):
                 return False
     return True
-
-
-def _naming(
-    names: Names, worst: Worst, k: int, zero: float, value: float, limit: float, by: int
-) -> tuple[float, float, int]:
-    """The figures that name place `k`, its value, its limit and which of
-    `worst.by` put it there, of its judged verdict (`Names.named`); the
-    judged where none does."""
-    section = names is worst.section_names
-    judged = worst.section_key if section else worst.cut_key
-    over = _over(judged[k], (worst.section_limit if section else worst.cut_limit)[k])
-    named = names.named(k, zero, over)
-    # A figure that isn't finite names itself, as it was judged.
-    if named is None or not math.isfinite(named.key) or not math.isfinite(judged[k]):
-        return value, limit, by
-    return named.value, named.limit, named.by
-
-
-def _judged(
-    wire: electromigration_report_pb2.WireCurrent, value: float, limit: float
-) -> None:
-    """Gives `wire` the judged figures, `value` against `limit`, where its
-    own aren't them, which its verdicts read (`judged_of`)."""
-    ratio = value / limit if limit else 0.0
-    if (wire.value_ma, wire.limit_ma, wire.ratio) != (value, limit, ratio):
-        wire.judged_value_ma = value
-        wire.judged_limit_ma = limit
-        wire.judged_ratio = ratio
-
-
-def _section(
-    network: Network, worst: Worst, k: int, judged: int, zero: float
-) -> electromigration_report_pb2.WireCurrent:
-    """Cross-section `k` named, by its own figures, with what was judged at
-    cross-section `judged`."""
-    section = network.sections[k]
-    value, limit, by = _naming(
-        worst.section_names,
-        worst,
-        k,
-        zero,
-        float(worst.section_value[k]),
-        float(worst.section_limit[k]),
-        int(worst.section_by[k]),
-    )
-    at, resistances, exit, figure = worst.by[by]
-    x, y = section.middle
-    instance, instance_net = network.holder(section)
-    wire = electromigration_report_pb2.WireCurrent(
-        value_ma=value,
-        limit_ma=limit,
-        ratio=value / limit if limit else 0.0,
-        figure=figure,
-        width_um=section.length_nm / 1000,
-        x_um=x / 1000,
-        y_um=y / 1000,
-        state=at.state,
-        condition=at.condition,
-        resistances=resistances,
-        exit=exit,
-        shapes=[str(r) for r in network.crossed(section)],
-        instance=instance,
-        instance_net=instance_net,
-    )
-    _judged(
-        wire, float(worst.section_value[judged]), float(worst.section_limit[judged])
-    )
-    return wire
-
-
-def _cut(
-    network: Network, worst: Worst, k: int, judged: int, zero: float
-) -> electromigration_report_pb2.WireCurrent:
-    """Cut `k` named, by its own figures, with what was judged at cut
-    `judged`."""
-    cut = network.cuts[k]
-    value, limit, by = _naming(
-        worst.cut_names,
-        worst,
-        k,
-        zero,
-        float(worst.cut_value[k]),
-        float(worst.cut_limit[k]),
-        int(worst.cut_by[k]),
-    )
-    at, resistances, exit, figure = worst.by[by]
-    wire = electromigration_report_pb2.WireCurrent(
-        value_ma=value,
-        limit_ma=limit,
-        ratio=value / limit if limit else 0.0,
-        figure=figure,
-        cuts=cut.cuts,
-        below=cut.below,
-        x_um=cut.x_nm / 1000,
-        y_um=cut.y_nm / 1000,
-        state=at.state,
-        condition=at.condition,
-        resistances=resistances,
-        exit=exit,
-        instance=cut.held[0],
-        instance_net=cut.held[1],
-    )
-    _judged(wire, float(worst.cut_value[judged]), float(worst.cut_limit[judged]))
-    return wire
-
-
-def judged_of(
-    wire: electromigration_report_pb2.WireCurrent,
-) -> tuple[float, float, float]:
-    """The figures that a wire's verdicts read: its value, its limit and its
-    ratio, as the check judged them, which are its own unless the report
-    gives them apart (`judged_*`)."""
-    if wire.HasField("judged_value_ma"):
-        return wire.judged_value_ma, wire.judged_limit_ma, wire.judged_ratio
-    return wire.value_ma, wire.limit_ma, wire.ratio

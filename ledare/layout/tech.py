@@ -89,7 +89,8 @@ class Tech:
         self.rules: pdk_pb2.LayoutRules = pdk.descriptor.layout
         # The rules, in Rust, which read a copy of the descriptor: a change
         # to `pdk.descriptor` after this reaches none of them.
-        core = self._core = _core.Tech(pdk.descriptor.SerializeToString(), TechError)
+        self._descriptor = pdk.descriptor.SerializeToString()
+        core = self._core = _core.Tech(self._descriptor, TechError)
         self.metals: tuple[str, ...] = tuple(self.rules.metals)
         # The messages that the rules name by their index.
         layers, cuts = tuple(self.rules.layers), tuple(self.rules.cuts)
@@ -271,6 +272,13 @@ class Tech:
         increase, rounded up to the grid; 0 where the PDK gives no relaxed
         width. A cell's box holds the room less this."""
         return self._core.end_room_growth(layer)
+
+    @property
+    def descriptor_bytes(self) -> bytes:
+        """The descriptor's bytes that the rules were made of, for a crate
+        that reads them as these rules do, whatever the descriptor became
+        after."""
+        return self._descriptor
 
     def is_cut(self, layer: str) -> bool:
         return self._is_cut[layer]
