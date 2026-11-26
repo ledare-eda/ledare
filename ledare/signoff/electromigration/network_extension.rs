@@ -669,6 +669,91 @@ mod _network {
         Ok((buffer.to_vec(py)?, rows, columns))
     }
 
+    /// figures.py's `over_periods` (figures.rs): the `FIGURES` of the
+    /// current through each cross-section or cut, `response` a float64
+    /// matrix of a row each and a column for each region, over each of
+    /// `periods`, exactly a list of exactly tuples of what enters each
+    /// region, a float64 matrix of a row each, and the times, a float64
+    /// vector, as many as its columns: a buffer each, of four figures a
+    /// row. Raises a ValueError for arrays of other shapes or kinds, and an
+    /// IndexError for a period of no time, as NumPy did.
+    #[pyfunction]
+    fn over_periods(
+        py: Python<'_>,
+        response: &Bound<'_, PyAny>,
+        periods: &Bound<'_, PyAny>,
+    ) -> PyResult<Vec<Py<Buffer>>> {
+        let (response, rows, regions) = matrix_of(py, response, "response")?;
+        let mut read = Vec::new();
+        for item in list_of(periods, "periods")? {
+            let pair = tuple_of(&item, 2, "a period")?;
+            let (w, w_rows, w_columns) = matrix_of(py, &pair[0], "a period's currents")?;
+            let times = vector::<f64>(&pair[1], "a period's times")?.to_vec(py)?;
+            if times.is_empty() {
+                return Err(PyIndexError::new_err(
+                    "index -1 is out of bounds for axis 0 with size 0",
+                ));
+            }
+            if w_rows != regions || w_columns != times.len() {
+                return Err(PyValueError::new_err(format!(
+                    "a period's currents of shape ({w_rows}, {w_columns}) for {regions} regions \
+                     and {} times",
+                    times.len()
+                )));
+            }
+            read.push((w, w_rows, w_columns, times));
+        }
+        let periods: Vec<em_network::figures::Period<'_>> = (read.iter())
+            .map(|(w, rows, columns, times)| em_network::figures::Period {
+                w: em_network::worst::Matrix {
+                    values: w,
+                    rows: *rows,
+                    columns: *columns,
+                },
+                times,
+            })
+            .collect();
+        let response = em_network::worst::Matrix {
+            values: &response,
+            rows,
+            columns: regions,
+        };
+        (em_network::figures::over_periods(response, &periods).into_iter())
+            .map(|figures| Py::new(py, Buffer::of(floats(&figures).collect())))
+            .collect()
+    }
+
+    /// figures.py's `period_carried` (figures.rs): what a net carries over
+    /// a period, of what enters its regions, `w`, a float64 matrix of a row
+    /// each, at each of `times`, a float64 vector: its average and its
+    /// most.
+    #[pyfunction]
+    fn period_carried(
+        py: Python<'_>,
+        times: &Bound<'_, PyAny>,
+        w: &Bound<'_, PyAny>,
+    ) -> PyResult<(f64, f64)> {
+        let times = vector::<f64>(times, "times")?.to_vec(py)?;
+        let (w, rows, columns) = matrix_of(py, w, "w")?;
+        if rows == 0 {
+            return Ok((0.0, 0.0));
+        }
+        if times.is_empty() || columns != times.len() {
+            return Err(PyValueError::new_err(format!(
+                "currents of {columns} times at {} times",
+                times.len()
+            )));
+        }
+        Ok(em_network::figures::period_carried(
+            &times,
+            em_network::worst::Matrix {
+                values: &w,
+                rows,
+                columns,
+            },
+        ))
+    }
+
     /// worst.py's `Names` (worst.rs): for each row, a cross-section or a
     /// cut, the figures that may name it, chosen once every figure is in.
     #[pyclass(name = "Names")]

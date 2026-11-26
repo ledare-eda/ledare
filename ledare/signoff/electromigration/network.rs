@@ -16,6 +16,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use geometry::Rect;
 
 pub mod entering;
+pub mod figures;
 pub mod mesh;
 pub mod solve;
 pub mod worst;
