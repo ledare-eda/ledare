@@ -1240,7 +1240,22 @@ Each MR's hand-in bar, for its review's findings:
       table read (Decided 18): the pool checks' shortfalls, which shortfalls.py
       counts today and which moves here, and each test's structured result.
       Gate: every check test's verdict and words the same; a sweep's columns and
-      the sign-off tables' lines the same; reruns every check's test.
+      the sign-off tables' lines the same; reruns every check's test. Each crate
+      first behind a binding of its own, which its Python gives, so that the
+      tests, the sweep and the table call it as they call the Python; the
+      bindings are temporary, and go in 16i-15, when the table and the sweep
+      read the programs' results. Each crate MR's gates: every check test's log
+      and outputs the same, the tables the same, a sweep's columns where it
+      reads the crate, and a parity probe of base's Python against the binding
+      on every block's and fixture's inputs and mutations of them. 16i-1, done:
+      listing.py's reading of what a block lists (the crate `listing`), Python's
+      `float` of a str (`python_float`) and pool_reading.py's verdicts on an
+      opt-out (`pool_reading`), each a judge's, with its binding; a str as its
+      code points, `encode("utf-8", "surrogatepass")`, so that every lone
+      surrogate crosses whatever the filesystem's encoding; each refusal raised
+      by the Python, of the binding's parts, so that its chain is Python's own;
+      and the Python reading a report as it did, branch by branch, the crate
+      writing the words.
     - **16j. The tests move,** as 15j's do.
 
     Which checks are in 15 and which in 16 is settled: 15 has those that read
@@ -1340,6 +1355,13 @@ is an MR of its own, at the point that it names.
   placement extension reruns every block's layout, so the next MR that edits it
   removes them, mos_test's drawing again of a planned row moving to the rows'
   crate's tests.
+- **Python's `float` of a str, read twice** (16i-1): pool_program.rs's
+  `python_float`, of the temperature in a check's error that no limits cover,
+  reads digits, points and a leading minus alone, where the crate `python_float`
+  reads all of `float`. On every input that its caller gives, the text that
+  limits.py's pattern `-?[\d.]+` finds, the two agree, as `float` refuses what
+  the narrower one refuses ("." and "1.2.3"); pool_program takes the crate's
+  with the next MR that reruns the pool's reports.
 - **The rows' result message serialized at each placing again**
   (`Layout._place_again`, about 2.8 ms a draw on buck_stage, !1266): gone with
   step 8, as the program makes the message itself.

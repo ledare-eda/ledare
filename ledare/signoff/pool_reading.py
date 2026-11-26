@@ -9,7 +9,12 @@ the block has what the check holds (`opt_out_problem`); and the verdict
 where the opt-out or the block's want of what the check holds decides it
 (`opt_out_verdict`). Apart from the actions' programs, as each test's
 verdict is (decisions/verification.md, "No action's program contains a
-test's judging code")."""
+test's judging code"). The verdicts are the crate `pool_reading`'s
+(pool_reading.rs), through its binding, `ledare.signoff._pool_reading`,
+which this module gives until the tests' program is Rust
+(proposals/layout_in_rust.md, step 16i-15): this module reads the report
+as its verdicts did, branch by branch, and sets its `unchecked` and reads
+it back before the words, and the binding writes the words."""
 
 from __future__ import annotations
 
@@ -17,6 +22,7 @@ from collections.abc import Sequence
 from typing import Protocol
 
 from ledare import listing
+from ledare.signoff import _pool_reading
 
 # The check whose `unchecked` entry is the opt-out of every check that
 # reads its pool, its own and each other's that follows it
@@ -65,12 +71,9 @@ class Declared(Protocol):
     unchecked: str
 
 
-# What an opt-out's refusal asks of the target's exceptions file, which
-# several targets may share, an entry without `target` being each of theirs.
-_REMOVE = (
-    "remove it from its exceptions file, or, where the file's other targets "
-    "keep it, narrow its entry's `target` to them"
-)
+def _code(text: str) -> bytes:
+    """`text`'s code points, as the binding takes a str."""
+    return text.encode("utf-8", "surrogatepass")
 
 
 def opt_out_problem(
@@ -106,37 +109,18 @@ def opt_out_problem(
     stay for the others."""
     if absent:
         return None
-    # The name by which the target's exceptions file names it, "block"
-    # of "//t:block", and "t" of "//t".
-    name = target.rpartition(":" if ":" in target else "/")[2]
     hooks = list(report.declared)
-    own = check == OPT_OUT
     if hooks and no_check:
-        follows = "" if own else f", which the {check} check follows"
-        reader = "the check" if own else f"the {check} check"
-        return (
-            f"{target}'s unchecked names {OPT_OUT} ({no_check!r}){follows}, but "
-            f"its spec declares {', '.join(hooks)}, at which {reader} reads "
-            f"{reads}: " + _REMOVE
+        return _pool_reading.declared_problem(
+            _code(target), check, reads, no_check, hooks
         )
     if not hooks and not no_check and not unanswered:
-        why = (
-            "has a spec that declares no DC state and no activity "
-            f"(no_operating_point={report.no_operating_point!r}, "
-            f"no_activity={report.no_activity!r})"
+        refused = (
+            (report.no_operating_point, report.no_activity)
             if report.no_operating_point or report.no_activity
-            else "has no spec"
+            else None
         )
-        follows = (
-            ""
-            if own
-            else f", by the {OPT_OUT} check's opt-out, which the {check} check follows"
-        )
-        return (
-            f"{target} {why}, so the {check} check has nothing to read: its "
-            f"target says so, with why, in its exceptions file{follows}: "
-            f'unchecked {{ check: "{OPT_OUT}" target: "{name}" why: "<why>" }}'
-        )
+        return _pool_reading.undeclared_problem(_code(target), check, refused)
     return None
 
 
@@ -166,8 +150,9 @@ def opt_out_verdict(
     check's findings decide it."""
     if absent:
         return [
-            f"the target lists {item} for {check}, but {report.cell} has no "
-            f"{absent} on {report.pdk}: remove it"
+            _pool_reading.absent_problem(
+                _code(item), check, report.cell, absent, report.pdk
+            )
             for item in listed
         ]
     problem = opt_out_problem(
@@ -184,8 +169,7 @@ def opt_out_verdict(
         report.unchecked = no_check
     if report.unchecked:
         return [
-            f"known_violations lists {item}, which the check doesn't measure "
-            f"on {report.pdk}: {report.unchecked}"
+            _pool_reading.unmeasured_problem(_code(item), report.pdk, report.unchecked)
             for item in listed
         ]
     return None

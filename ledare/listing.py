@@ -22,19 +22,28 @@ arguments, which BUILD writes from the block's LedareBlockInfo:
 A test names the checks that it reads, and refuses a line of another. Each
 check's test parses its items in its own form, as its failures name a
 shortfall: the electromigration test a net and a layer, "vdd: m3"
-(ledare/signoff/electromigration/report.py, `known_wires`)."""
+(ledare/signoff/electromigration/report.py, `known_wires`).
+
+The reading is the crate `listing`'s (listing.rs), through its binding,
+`ledare._listing`, which this module gives until the tests' program is
+Rust (proposals/layout_in_rust.md, step 16i-15): each str goes to it as
+`str.encode("utf-8", "surrogatepass")` writes it, and comes back decoded
+so, so that its code points, a lone surrogate's among them, are kept
+whatever the filesystem's encoding. Its refusals come back as values,
+which this module raises (`_raised`), so that each is raised, and chained,
+as this module raised it."""
 
 from __future__ import annotations
 
-from collections import defaultdict
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from google.protobuf.message import DecodeError
 from python.runfiles import runfiles
 
-from ledare import exceptions_pb2
+from ledare import _listing
 
 
 @dataclass(frozen=True)
@@ -47,14 +56,6 @@ class Entry:
     at_most: float | None = None
 
 
-def _check(flag: str, argument: str, check: str, checks: Collection[str]) -> None:
-    if check not in checks:
-        raise ValueError(
-            f"{flag}={argument} names {check!r}, which this test doesn't read: "
-            f"it reads {', '.join(sorted(checks))}"
-        )
-
-
 def _runfile(rlocation: str) -> Path:
     files = runfiles.Create()
     located = files.Rlocation(rlocation) if files is not None else None
@@ -63,26 +64,63 @@ def _runfile(rlocation: str) -> Path:
     return Path(located)
 
 
-def _read_check_exceptions(
-    rlocation: str,
-    check: str,
+def _code(text: str) -> bytes:
+    """`text`'s code points, as the binding takes a str."""
+    return text.encode("utf-8", "surrogatepass")
+
+
+def _encoded(arguments: Sequence[str]) -> list[bytes]:
+    return [_code(argument) for argument in arguments]
+
+
+def _reader(
     locate: Callable[[str], Path],
-) -> exceptions_pb2.CheckExceptions:
-    message = exceptions_pb2.CheckExceptions()
+) -> Callable[[bytes], tuple[Path, bytes]]:
+    """The crate's reader of the file at an rlocation: its path, which is
+    named only where its bytes don't decode, as this module named it, and
+    its bytes; or the OSError of `locate` or of reading it."""
+
+    def read(rlocation: bytes) -> tuple[Path, bytes]:
+        path = locate(rlocation.decode("utf-8", "surrogatepass"))
+        return path, path.read_bytes()
+
+    return read
+
+
+def _raised(found: tuple[Any, ...]) -> tuple[Any, ...]:
+    """What the binding found, but its refusal raised, as this module
+    raised it: a ValueError of its words; of a file that couldn't be read,
+    from its OSError, raised again in a handler of it, so that the chain is
+    the one that the read's `except` made; of a file that doesn't decode,
+    from protobuf's DecodeError, raised so."""
+    kind = found[0]
+    if kind == "ok":
+        return found[1:]
+    if kind == "value":
+        raise ValueError(found[1])
+    if kind == "unreadable":
+        _, error, check, rlocation = found
+        # Raised again for its handler, its own context kept: the error that
+        # it was raised in handling, which raising it again would replace.
+        context, suppressed = error.__context__, error.__suppress_context__
+        try:
+            raise error
+        except OSError as unread:
+            unread.__context__, unread.__suppress_context__ = context, suppressed
+            raise ValueError(
+                f"cannot read CheckExceptions for {check} from {rlocation}: {unread}"
+            ) from unread
+    _, decode, check, path = found
     try:
-        path = locate(rlocation)
-        raw = path.read_bytes()
-    except OSError as error:
-        raise ValueError(
-            f"cannot read CheckExceptions for {check} from {rlocation}: {error}"
-        ) from error
-    try:
-        message.ParseFromString(raw)
+        raise DecodeError(decode)
     except DecodeError as error:
         raise ValueError(
             f"corrupt CheckExceptions for {check} in {path}: {error}"
         ) from error
-    return message
+
+
+def _entries(found: dict[str, tuple[str, float | None]]) -> dict[str, Entry]:
+    return {name: Entry(why, at_most) for name, (why, at_most) in found.items()}
 
 
 def listed(
@@ -95,34 +133,11 @@ def listed(
     `CheckExceptions` binary file for one check. Returns `(entries, unchecked)`
     with a key in `entries` for each check in `checks` (empty when absent) and
     `unchecked` mapping checks that opted out to their reason."""
-    entries: dict[str, dict[str, Entry]] = {check: {} for check in checks}
-    opted_out: dict[str, str] = {}
-    seen: set[str] = set()
-    for argument in arguments:
-        check, separator, rlocation = argument.partition("|")
-        if not separator or not rlocation:
-            raise ValueError(f"--listed={argument} isn't <check>|<rlocation>")
-        _check("--listed", argument, check, checks)
-        if check in seen:
-            raise ValueError(f"--listed names {check} twice")
-        seen.add(check)
-        message = _read_check_exceptions(rlocation, check, locate)
-        if message.check != check:
-            raise ValueError(
-                f"--listed={argument} names {check}, but {rlocation} is for "
-                f"{message.check!r}"
-            )
-        for item in message.items:
-            if item.name in entries[check]:
-                raise ValueError(
-                    f"--listed={argument} lists {check}'s {item.name} twice"
-                )
-            entries[check][item.name] = Entry(
-                item.why, item.at_most if item.HasField("at_most") else None
-            )
-        if message.HasField("unchecked_why"):
-            opted_out[check] = message.unchecked_why
-    return entries, opted_out
+    names = list(checks)
+    entries, unchecked = _raised(
+        _listing.listed(_encoded(arguments), names, _reader(locate))
+    )
+    return {check: _entries(found) for check, found in entries.items()}, unchecked
 
 
 def listed_children(
@@ -134,35 +149,20 @@ def listed_children(
     """`--listed-child` arguments, "<target>|<check>|<rlocation>", a parent's
     children's extracted `CheckExceptions` binary files, by the child's target:
     returns `(entries_by_target, unchecked_by_target)`."""
-    by_target: dict[str, list[str]] = defaultdict(list)
-    for argument in arguments:
-        target, separator, rest = argument.partition("|")
-        if not separator or not target:
-            raise ValueError(
-                f"--listed-child={argument} isn't <target>|<check>|<rlocation>"
-            )
-        by_target[target].append(rest)
-    entries_by_target: dict[str, dict[str, dict[str, Entry]]] = {}
-    unchecked_by_target: dict[str, dict[str, str]] = {}
-    for target, rest in by_target.items():
-        target_entries, target_unchecked = listed(rest, checks, locate=locate)
-        entries_by_target[target] = target_entries
-        if target_unchecked:
-            unchecked_by_target[target] = target_unchecked
-    return entries_by_target, unchecked_by_target
+    encoded = _encoded(arguments)
+    entries, unchecked = _raised(
+        _listing.listed_children(encoded, list(checks), _reader(locate))
+    )
+    return {
+        target: {check: _entries(found) for check, found in by_check.items()}
+        for target, by_check in entries.items()
+    }, unchecked
 
 
 def declined(arguments: Sequence[str]) -> dict[str, str]:
     """`--declined-estimate` arguments, "<estimate>|<why>", why the block
     declines each of Ledare's estimates that it declines, by estimate."""
-    found: dict[str, str] = {}
-    for argument in arguments:
-        estimate, separator, why = argument.partition("|")
-        if not separator or not estimate:
-            raise ValueError(f"--declined-estimate={argument} isn't <estimate>|<why>")
-        if estimate in found:
-            raise ValueError(f"--declined-estimate names {estimate} twice")
-        found[estimate] = why
+    (found,) = _raised(_listing.declined(_encoded(arguments)))
     return found
 
 
@@ -170,18 +170,8 @@ def overridden(arguments: Sequence[str]) -> dict[str, dict[str, str]]:
     """`--estimate-override` arguments, "<pdk>|<estimate>|<why>", why the
     block gives its own figure in place of each of Ledare's estimates that
     it overrides, by PDK, then estimate."""
-    found: dict[str, dict[str, str]] = defaultdict(dict)
-    for argument in arguments:
-        fields = argument.split("|", 2)
-        if len(fields) != 3 or not fields[0] or not fields[1]:
-            raise ValueError(
-                f"--estimate-override={argument} isn't <pdk>|<estimate>|<why>"
-            )
-        pdk, estimate, why = fields
-        if estimate in found[pdk]:
-            raise ValueError(f"--estimate-override names {estimate} on {pdk} twice")
-        found[pdk][estimate] = why
-    return dict(found)
+    (found,) = _raised(_listing.overridden(_encoded(arguments)))
+    return found
 
 
 @dataclass(frozen=True)
@@ -231,23 +221,8 @@ def figures(arguments: Sequence[str]) -> dict[str, dict[str, dict[str, float]]]:
     the block's own figures in place of Ledare's estimates of a check's
     figures, by PDK, then estimate, then figure, "" of an estimate that has
     one."""
-    found: dict[str, dict[str, dict[str, float]]] = defaultdict(
-        lambda: defaultdict(dict)
-    )
-    for argument in arguments:
-        fields = argument.split("|")
-        if len(fields) != 4 or not fields[0] or not fields[1]:
-            raise ValueError(
-                f"--estimate-figure={argument} isn't <pdk>|<estimate>|<figure>|<value>"
-            )
-        pdk, estimate, figure, value = fields
-        if figure in found[pdk][estimate]:
-            raise ValueError(
-                f"--estimate-figure names {estimate}'s {figure or 'figure'} on "
-                f"{pdk} twice"
-            )
-        found[pdk][estimate][figure] = float(value)
-    return {pdk: dict(by) for pdk, by in found.items()}
+    (found,) = _raised(_listing.figures(_encoded(arguments)))
+    return found
 
 
 def stale(taken: Taken, held: Mapping[str, int], check: str, pdk: str) -> list[str]:
@@ -257,20 +232,16 @@ def stale(taken: Taken, held: Mapping[str, int], check: str, pdk: str) -> list[s
     check held nothing to, or that it didn't hold at all, as nothing in the
     block rests on it (decisions/blocks.md, "A block declines one of
     Ledare's estimates ...")."""
-    problems = []
-    for name in sorted({**taken.declined, **taken.overridden}):
-        how = "declines" if name in taken.declined else "overrides"
-        if name not in held:
-            problems.append(
-                f"the target {how} {name} on {pdk}, which the {check} check didn't "
-                "hold: remove it"
-            )
-        elif not held[name]:
-            problems.append(
-                f"the target {how} {name} on {pdk}, but the {check} check held "
-                "nothing in the block to it: remove it"
-            )
-    return problems
+    names = {**taken.declined, **taken.overridden}
+    counted = {name: bool(held[name]) for name in sorted(names) if name in held}
+    return _listing.stale(
+        _encoded(list(taken.declined)),
+        _encoded(list(taken.overridden)),
+        _encoded(list(counted)),
+        list(counted.values()),
+        _code(check),
+        _code(pdk),
+    )
 
 
 @dataclass(frozen=True)
@@ -293,15 +264,12 @@ def transient_figures(
     """`--transient-figure` arguments, "<pdk>|<class>|<peak>|<duty>|<why>",
     the block's own figures for its devices' transients, by PDK, then device
     class."""
-    found: dict[str, dict[str, TransientFigure]] = defaultdict(dict)
-    for argument in arguments:
-        fields = argument.split("|", 4)
-        if len(fields) != 5 or not fields[0] or not fields[1]:
-            raise ValueError(
-                f"--transient-figure={argument} isn't <pdk>|<class>|<peak>|<duty>|<why>"
-            )
-        pdk, device_class, peak, duty, why = fields
-        if device_class in found[pdk]:
-            raise ValueError(f"--transient-figure names {device_class} on {pdk} twice")
-        found[pdk][device_class] = TransientFigure(float(peak), float(duty), why)
-    return dict(found)
+    return {
+        pdk: {
+            device_class: TransientFigure(peak, duty, why)
+            for device_class, (peak, duty, why) in by.items()
+        }
+        for pdk, by in _raised(_listing.transient_figures(_encoded(arguments)))[
+            0
+        ].items()
+    }

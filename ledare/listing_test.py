@@ -6,7 +6,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from ledare import exceptions_pb2
+from google.protobuf.message import DecodeError
+
+from ledare import _listing, exceptions_pb2
 from ledare.listing import (
     Entry,
     TransientFigure,
@@ -287,6 +289,120 @@ class ListedChildrenTest(unittest.TestCase):
                     ("electromigration",),
                     locate=Path,
                 )
+
+
+class BoundaryTest(unittest.TestCase):
+    """What crosses to the crate and back: each str's code points as they
+    are, the types read before anything runs, and each refusal raised and
+    chained as listing.py raised it."""
+
+    def test_a_str_s_code_points_cross_whole(self) -> None:
+        """Of a filesystem whose encoding isn't UTF-8, Python's argv holds a
+        surrogate of each byte, "\\udcc3\\udca9" of "é"'s two; and a lone
+        surrogate past those that `os.fsencode` encodes is a str too."""
+        for value in ("\udcc3\udca9\udcff", "\ud800", "é\udcff", "\U0001f600"):
+            self.assertEqual(declined([f"e|{value}"]), {"e": value})
+        with self.assertRaises(ValueError) as raised:
+            declined(["\udcc3|x", "\udcc3|y"])
+        self.assertEqual(
+            str(raised.exception), "--declined-estimate names \udcc3 twice"
+        )
+
+    def test_types_are_read_before_anything_runs(self) -> None:
+        """The binding takes an exact list of exact bytes, not a list of
+        ints; and `checks` is read before `arguments`, as listing.py read
+        them."""
+        with self.assertRaises(TypeError):
+            _listing.declined([[97, 124, 98]])
+        iterated: list[str] = []
+
+        class Arguments(list[str]):
+            def __iter__(self):  # noqa: ANN204 - a list's own.
+                iterated.append("arguments")
+                return super().__iter__()
+
+        with self.assertRaises(TypeError):
+            listed(Arguments(["x|y"]), 3)  # ty: ignore[invalid-argument-type]
+        self.assertEqual(iterated, [])
+
+    def test_a_refusal_s_chain_is_listing_py_s(self) -> None:
+        """A file that doesn't decode is refused from protobuf's DecodeError,
+        itself raised while the caller's handler handled its own; and an
+        OSError whose words fail fails with that."""
+        with tempfile.TemporaryDirectory() as directory:
+            bad = Path(directory) / "bad.binpb"
+            bad.write_bytes(b"\xff")
+            outer = LookupError("outer")
+            try:
+                raise outer
+            except LookupError:
+                with self.assertRaises(ValueError) as raised:
+                    listed(["drops|bad"], ["drops"], locate=lambda _: bad)
+            cause = raised.exception.__cause__
+            self.assertIsInstance(cause, DecodeError)
+            assert cause is not None
+            self.assertIs(cause.__context__, outer)
+            self.assertIs(raised.exception.__context__, cause)
+
+        class Unspeakable(OSError):
+            def __str__(self) -> str:
+                raise KeyError("its words")
+
+        def locate(_: str) -> Path:
+            raise Unspeakable()
+
+        with self.assertRaises(KeyError) as raised_key:
+            listed(["drops|x"], ["drops"], locate=locate)
+        self.assertIsInstance(raised_key.exception.__context__, Unspeakable)
+
+    def test_an_unread_file_s_error_keeps_its_own_context(self) -> None:
+        """An OSError that `locate` raised while it handled a KeyError keeps
+        that KeyError as its context, inside a caller's own handler."""
+
+        def locate(_: str) -> Path:
+            try:
+                raise KeyError("looked up")
+            except KeyError:
+                raise FileNotFoundError("not there") from None
+
+        try:
+            raise LookupError("outer")
+        except LookupError:
+            with self.assertRaises(ValueError) as raised:
+                listed(["drops|x"], ["drops"], locate=locate)
+        unread = raised.exception.__cause__
+        self.assertIsInstance(unread, FileNotFoundError)
+        assert unread is not None
+        self.assertIsInstance(unread.__context__, KeyError)
+        self.assertTrue(unread.__suppress_context__)
+
+    def test_a_path_is_named_only_where_its_bytes_don_t_decode(self) -> None:
+        """A path whose words fail but whose bytes read is read, as
+        listing.py named a path only in a corrupt file's refusal."""
+        with tempfile.TemporaryDirectory() as directory:
+            good = Path(directory) / "good.binpb"
+            good.write_bytes(
+                exceptions_pb2.CheckExceptions(check="drops").SerializeToString()
+            )
+
+            class Unnamed:
+                """A path whose bytes read and whose words fail."""
+
+                def read_bytes(self) -> bytes:
+                    return good.read_bytes()
+
+                def __str__(self) -> str:
+                    raise KeyError("its words")
+
+            unnamed = Unnamed()
+            self.assertEqual(
+                listed(
+                    ["drops|g"],
+                    ["drops"],
+                    locate=lambda _: unnamed,  # ty: ignore[invalid-argument-type]
+                ),
+                ({"drops": {}}, {}),
+            )
 
 
 if __name__ == "__main__":
