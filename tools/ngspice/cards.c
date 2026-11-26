@@ -41,6 +41,13 @@
 // Its own names follow Google's C++ style guide, as far as C takes it;
 // ngspice's, and those of the two functions that keep_lines.patch declares,
 // stay ngspice's.
+//
+// main's start of ngspice's front end (ivars, the cp_in, cp_out and cp_err
+// streams, SIMinit and cp_program) is excerpted from ngspice 47's src/main.c,
+// Copyright 1990 Regents of the University of California, All rights
+// reserved; under ngspice's Modified BSD licence, as
+// third_party/licenses/README.md says. Changed: its other steps left out, and
+// SIMinit's failure returned as a status rather than shutting down.
 
 #define INP_KEEP_LINES
 #include "frontend/inpcom.c"

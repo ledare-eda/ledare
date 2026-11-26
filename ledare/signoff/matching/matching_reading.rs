@@ -10,6 +10,13 @@
 //!
 //! What marks the report comes back as its marks, which the binding gives
 //! back for the Python's own message, as the Python marked it.
+//!
+//! `fill` is derived from CPython 3.12's Lib/textwrap.py
+//! (`TextWrapper._munge_whitespace`, `_split`, `_wrap_chunks`,
+//! `_handle_long_word`), Copyright (C) 1999-2001 Gregory P. Ward,
+//! Copyright (C) 2002, 2003 Python Software Foundation, as the file says,
+//! and Copyright (c) 2001 Python Software Foundation; All Rights Reserved;
+//! under the PSF License Agreement, as third_party/licenses/README.md says.
 
 use std::collections::{HashMap, HashSet};
 

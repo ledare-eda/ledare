@@ -43,6 +43,11 @@
 //! (`signoff_items::Placements`) and its name there, so that the walk, with a
 //! stack of its own, copies no path; a capacitor's item is made of its
 //! placement's path alone.
+//!
+//! `builtin_sum` is derived from CPython 3.12's Python/bltinmodule.c
+//! (`builtin_sum_impl`), Copyright (c) 2001 Python Software Foundation; All
+//! Rights Reserved; under the PSF License Agreement, as
+//! third_party/licenses/README.md says.
 
 use std::cmp::Ordering;
 use std::collections::HashMap;

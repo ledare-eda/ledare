@@ -6,6 +6,17 @@
 //! gives a test the cases that it gives in Python, in the same order, one
 //! generator for every crate's tests. Testonly: no lowering draws a random
 //! number.
+//!
+//! The Mersenne Twister (`new`'s `init_genrand` and `init_by_array`,
+//! `word` and `random`) is derived from CPython 3.12's
+//! Modules/_randommodule.c, whose MT19937 is Copyright (C) 1997 - 2002,
+//! Makoto Matsumoto and Takuji Nishimura, All rights reserved, under the
+//! licence in third_party/licenses/MT19937-LICENSE.txt; its seeding by an
+//! int (`random_seed`) and `getrandbits` from the same file, and
+//! `randrange`, `randint` and `below` from Lib/random.py
+//! (`_randbelow_with_getrandbits`), Copyright (c) 2001 Python Software
+//! Foundation; All Rights Reserved; under the PSF License Agreement; as
+//! third_party/licenses/README.md says.
 
 /// The words of the Mersenne Twister's state.
 const WORDS: usize = 624;

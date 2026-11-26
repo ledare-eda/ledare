@@ -30,6 +30,11 @@
 //! Every other operation that the checks take of NumPy, an element's
 //! difference, product, quotient, magnitude or negation, is one IEEE
 //! operation of each element, the same as Rust's.
+//!
+//! Derived from NumPy 1.26.4's numpy/core/src/umath/loops_utils.h.src
+//! (`pairwise_sum`) and loops_minmax.dispatch.c.src (the AVX-512 max
+//! reduction), Copyright (c) 2005-2023, NumPy Developers; under NumPy's
+//! BSD-3-Clause licence, as third_party/licenses/README.md says.
 
 /// The elements of a ufunc's buffer, `np.getbufsize()`'s default, by which
 /// NumPy reduces an array in blocks.

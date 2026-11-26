@@ -51,6 +51,12 @@
 //! than the file's polygons have, `most`, which gdstk cut into pieces. And
 //! the placements that arrays are written as, where they are, may take at
 //! most `EXPANDED` bytes of the file (gdstk wrote them all).
+//!
+//! `references`' choice of an AREF or each placement an SREF, by whether
+//! the array's vectors lie along the placed cell's axes (`normalized`,
+//! `along`, `ALONG`), is derived from gdstk 0.9.62's src/reference.cpp
+//! (`Reference::to_gds`), Copyright 2020 Lucas Heitzmann Gabrielli; under
+//! the Boost Software License 1.0, as third_party/licenses/README.md says.
 
 use super::{DATES, PRECISION, Refusal, UNIT};
 use cell_rust_proto::ledare::{ExternalGds, Library, cell};

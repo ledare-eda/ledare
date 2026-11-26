@@ -7,6 +7,10 @@
 //! the figures that may name the row once every figure is in (`Names`),
 //! which the report names it by (decisions/verification.md, "Of tied
 //! places, the first is named, apart from what is judged").
+//!
+//! `size_to_string` is derived from NumPy 1.26.4's numpy/core/_exceptions.py
+//! (`_size_to_string`), Copyright (c) 2005-2023, NumPy Developers; under
+//! NumPy's BSD-3-Clause licence, as third_party/licenses/README.md says.
 
 use crate::Raised;
 use signoff_numpy::{max, maximum};

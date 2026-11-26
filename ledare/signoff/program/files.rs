@@ -3,6 +3,16 @@
 //! (`os.fsdecode`), an error of the system's in the class and the words
 //! that Python raised, and a file of the program's runfiles, as pdk.py's
 //! `_runfile` found it by rules_python's runfiles library.
+//!
+//! `manifest`, `linked` and `runfile`'s check that a path is normalized
+//! are derived from rules_python 1.7.0's python/runfiles/runfiles.py
+//! (`_ManifestBased._LoadRunfiles` and `RlocationChecked`,
+//! `Runfiles.Rlocation`), Copyright 2018 The Bazel Authors. All rights
+//! reserved; under the Apache License, Version 2.0, as
+//! third_party/licenses/README.md says. Changed: translated into Rust, of
+//! a path's bytes; the manifest's lines decoded a chunk at a time as
+//! `io.TextIOWrapper` decodes them, with CPython's errors; a source
+//! repository's mapping left out.
 
 use std::collections::HashMap;
 use std::ffi::{OsStr, OsString};

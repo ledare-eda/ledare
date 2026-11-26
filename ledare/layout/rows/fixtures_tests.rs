@@ -5,6 +5,17 @@
 //! compare drawn shapes with, Python's random numbers, as CPython draws
 //! them, and the cells and modules that rows of cells place
 //! (testdata/cells.txtpb, latch.txtpb, half.txtpb and cells_circuit.txtpb).
+//!
+//! `PyRandom`'s Mersenne Twister (`init_genrand`, `init_by_array`, `next`
+//! and `random`) is derived from CPython 3.12's Modules/_randommodule.c,
+//! whose MT19937 is Copyright (C) 1997 - 2002, Makoto Matsumoto and Takuji
+//! Nishimura, All rights reserved, under the licence in
+//! third_party/licenses/MT19937-LICENSE.txt; its seeding by a str's SHA-512
+//! (`seed`, version 2), `randrange`, `randint`, `choice` and `below`
+//! (`_randbelow_with_getrandbits`) from Lib/random.py, and its `bits` from
+//! _randommodule.c's `getrandbits`, Copyright (c) 2001 Python Software
+//! Foundation; All Rights Reserved; under the PSF License Agreement; as
+//! third_party/licenses/README.md says.
 
 use std::collections::BTreeMap;
 use std::collections::BTreeSet;

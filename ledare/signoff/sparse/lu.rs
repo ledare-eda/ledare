@@ -2,6 +2,36 @@
 //! column order postordered by the column elimination tree as SuperLU's
 //! `sp_preorder` does, and arrays reserved fallibly, so that a matrix too
 //! large for memory is an error, not an abort.
+//!
+//! `column_tree` and `postorder` are derived from SuperLU's
+//! SRC/sp_coletree.c (`sp_coletree`, `TreePostorder`, `nr_etdfs`), as
+//! SciPy 1.16.1 ships it: Copyright (c) 2003, The Regents of the
+//! University of California, through Lawrence Berkeley National Laboratory
+//! (subject to receipt of any required approvals from U.S. Dept. of
+//! Energy), All rights reserved; under the BSD licence in
+//! third_party/licenses/SuperLU-License.txt, as
+//! third_party/licenses/README.md says. And, as the file carries it:
+//!
+//!   -- SuperLU routine (version 3.1) --
+//!   Univ. of California Berkeley, Xerox Palo Alto Research Center,
+//!   and Lawrence Berkeley National Lab.
+//!   August 1, 2008
+//!
+//!   Copyright (c) 1994 by Xerox Corporation.  All rights reserved.
+//!
+//!   THIS MATERIAL IS PROVIDED AS IS, WITH ABSOLUTELY NO WARRANTY
+//!   EXPRESSED OR IMPLIED.  ANY USE IS AT YOUR OWN RISK.
+//!
+//!   Permission is hereby granted to use or copy this program for any
+//!   purpose, provided the above notices are retained on all copies.
+//!   Permission to modify the code and to distribute modified code is
+//!   granted, provided the above notices are retained, and a notice that
+//!   the code was modified is included with the above copyright notice.
+//!
+//! Modified: translated into Rust, of a column order `order` of a matrix
+//! whose columns hold both triangles, its arrays reserved fallibly; the
+//! disjoint sets' path halving written as a loop, and the postorder's
+//! depth-first walk on a stack of its own; the parent of a root `n`.
 
 use crate::Error;
 

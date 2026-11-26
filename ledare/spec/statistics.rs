@@ -8,6 +8,14 @@
 //! Python's `math.sqrt` and numpy's take, and scipy's quantiles, which the
 //! crate holds (`quantiles`). And Python's own `sum` of floats, which a
 //! spec's `sum(...)` adds by (`builtin_sum`).
+//!
+//! `builtin_sum` is derived from CPython 3.12's Python/bltinmodule.c
+//! (`builtin_sum_impl`), Copyright (c) 2001 Python Software Foundation; All
+//! Rights Reserved; under the PSF License Agreement, as
+//! third_party/licenses/README.md says. `pairwise` is derived from NumPy
+//! 1.26.4's numpy/core/src/umath/loops_utils.h.src (`pairwise_sum`, of
+//! doubles), Copyright (c) 2005-2023, NumPy Developers; under NumPy's
+//! BSD-3-Clause licence, as third_party/licenses/README.md says.
 
 use expectations_rust_proto::ledare::Statistic;
 use quantity_rust_proto::ledare::Quantity;
