@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import math
 import unittest
+from typing import Any
 
 import numpy as np
 
@@ -17,6 +18,7 @@ from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.network import networks
 from ledare.signoff.electromigration.testing import TECH, TT, contacted, wired
 from ledare.signoff.electromigration.worst import (
+    Names,
     Worst,
     _covered,
     _first_named,
@@ -365,6 +367,168 @@ class LayersTest(unittest.TestCase):
         for k, rect in enumerate(gapped):
             index.add(k, rect)
         self.assertFalse(_covered(gapped, index, "x", 500, 1500, 0, 200))
+
+
+class ContractTest(unittest.TestCase):
+    """What the worst's crate takes, held before anything is kept: where
+    the Python's raise is cheap to give, its; else a ValueError that names
+    the crate's contract, never another result."""
+
+    def _record(self, worst: Worst, value: np.ndarray, limits: np.ndarray) -> None:
+        record(
+            worst,
+            value,
+            np.zeros((0, value.shape[1])),
+            limits,
+            np.zeros((0, 1)),
+            _by(*(str(c) for c in range(value.shape[1]))),
+        )
+
+    def test_kept_figures_that_share_memory_are_refused(self) -> None:
+        """Kept vectors that overlap, or figures that are a kept vector's
+        view, are refused, unkept: the Python kept them in its order of
+        writes, which another order would change."""
+        worst = _empty(2, 0)
+        backing = np.full(3, -1.0)
+        worst.section_key, worst.section_value = backing[1:], backing[:2]
+        with self.assertRaisesRegex(ValueError, "share no memory"):
+            self._record(worst, np.array([[2.0], [0.0]]), np.ones((2, 1)))
+        np.testing.assert_array_equal(backing, [-1.0, -1.0, -1.0])
+        worst = _empty(1, 0)
+        worst.section_limit[0] = 4.0
+        with self.assertRaisesRegex(ValueError, "share no memory"):
+            self._record(worst, np.array([[2.0]]), worst.section_limit.reshape(1, 1))
+        self.assertEqual(worst.section_key.tolist(), [-1.0])
+
+    def test_figures_of_no_column_and_limits_of_none(self) -> None:
+        """A row of figures of no column is NumPy's ValueError, rows of none
+        nothing; limits of no column the Python's ZeroDivisionError."""
+        worst = _empty(1, 0)
+        with self.assertRaisesRegex(
+            ValueError,
+            "^zero-size array to reduction operation maximum which has no identity$",
+        ):
+            self._record(worst, np.zeros((1, 0)), np.ones((1, 1)))
+        self._record(_empty(0, 0), np.zeros((0, 0)), np.ones((0, 1)))
+        with self.assertRaisesRegex(ZeroDivisionError, "modulo by zero"):
+            self._record(worst, np.ones((1, 1)), np.zeros((1, 0)))
+        self.assertEqual(worst.section_key.tolist(), [-1.0])
+
+    def test_other_kinds_are_refused_unkept(self) -> None:
+        """Figures of another type than float64, whose arithmetic NumPy did
+        in their own, kept vectors strided, of another type or read-only,
+        are refused before anything is kept, as the Python kept the key and
+        the value before it met a read-only limit."""
+        for change in (
+            lambda w: setattr(w, "section_value", np.zeros(4)[::2]),
+            lambda w: setattr(w, "section_key", w.section_key.astype(np.float32)),
+            lambda w: setattr(w, "section_by", w.section_by.astype(np.int32)),
+            lambda w: w.section_limit.setflags(write=False),
+        ):
+            worst = _empty(2, 0)
+            change(worst)
+            with (
+                self.subTest(change),
+                self.assertRaisesRegex(ValueError, "contract|takes"),
+            ):
+                self._record(worst, np.array([[2.0], [3.0]]), np.ones((2, 1)))
+            self.assertEqual(worst.section_key.tolist(), [-1.0, -1.0])
+        for kind in (np.float32, np.float16):
+            with self.subTest(kind), self.assertRaisesRegex(ValueError, "float64"):
+                self._record(
+                    _empty(1, 0), np.array([[1.0, 2.0]], kind), np.ones((1, 1), kind)
+                )
+
+    def test_rows_of_the_names(self) -> None:
+        """A name's rows are int64, each given once, 0 or more: a row past
+        the last is NumPy's IndexError; -1, which NumPy read as the last, a
+        row given twice, a float or an int32 are refused."""
+        figures = np.array([[2.0]])
+        names = Names(1)
+        with self.assertRaisesRegex(
+            IndexError, "^index 1 is out of bounds for axis 0 with size 1$"
+        ):
+            names.add(np.array([1]), figures, figures, np.zeros((1, 1)), 0)
+        # Of kinds that the signature refuses, given anyway.
+        wrong: tuple[Any, ...] = (
+            np.array([-1]),
+            np.array([0.9]),
+            np.array([0], np.int32),
+        )
+        for rows in wrong:
+            with self.subTest(rows=rows), self.assertRaises(ValueError):
+                names.add(rows, figures, figures, np.zeros((1, 1)), 0)
+        twice = np.array([[2.0], [1.0]])
+        with self.assertRaisesRegex(ValueError, "once"):
+            names.add(np.array([0, 0]), twice, twice, np.zeros((2, 1)), 0)
+        self.assertIsNone(names.named(0, 0.0, False))
+
+    def test_names_of_a_size(self) -> None:
+        """Negative names are NumPy's ValueError, as are names past its
+        bound on an array's bytes; those within it too many to hold its
+        MemoryError; each before anything is made."""
+        with self.assertRaisesRegex(
+            ValueError, "^negative dimensions are not allowed$"
+        ):
+            Names(-1)
+        with self.assertRaisesRegex(ValueError, "^array is too big;"):
+            Names(2**62)
+        with self.assertRaisesRegex(MemoryError, "^Unable to allocate 8.00 EiB"):
+            Names(2**60 - 1)
+
+    def test_columns_past_an_int64(self) -> None:
+        """Columns past what an int64 names from the first are refused,
+        where NumPy's wrapped and named none."""
+        names = Names(1)
+        figures = np.array([[np.nan, 1.0]])
+        with self.assertRaisesRegex(ValueError, "int64"):
+            names.add(np.array([0]), figures, figures, np.zeros((1, 2)), 2**63 - 1)
+        self.assertIsNone(names.named(0, 0.0, False))
+
+    def test_both_kinds_are_held_before_either_is_kept(self) -> None:
+        """The cross-sections and the cuts are held to the contract whole
+        before either is kept or the worst's states extended: an unaligned
+        cut vector, names of the cuts of fewer rows, NumPy's IndexError, and
+        a cut vector sharing a cross-section's memory."""
+
+        def unaligned(worst: Worst) -> None:
+            worst.cut_key = np.frombuffer(bytearray(9), np.float64, count=1, offset=1)
+
+        def fewer(worst: Worst) -> None:
+            worst.cut_names = Names(0)
+
+        def shared(worst: Worst) -> None:
+            worst.cut_key = worst.section_key
+
+        for change, error, words in (
+            (unaligned, ValueError, "aligned"),
+            (fewer, IndexError, "^index 0 is out of bounds for axis 0 with size 0$"),
+            (shared, ValueError, "share no memory"),
+        ):
+            worst = _empty(1, 1)
+            change(worst)
+            with self.subTest(words):
+                with self.assertRaisesRegex(error, words):
+                    record(
+                        worst,
+                        np.array([[2.0]]),
+                        np.array([[3.0]]),
+                        np.ones((1, 1)),
+                        np.ones((1, 1)),
+                        _by("s"),
+                    )
+                self.assertEqual(worst.section_key.tolist(), [-1.0])
+                self.assertEqual(worst.by, [])
+
+    def test_the_floor_keeps_a_nan_s_payload(self) -> None:
+        payload = np.array([0x7FF8000000000042], np.uint64).view(np.float64)
+        names = Names(1)
+        names.add(
+            np.array([0]), np.array([[2.0]]), payload.reshape(1, 1), np.zeros((1, 1)), 0
+        )
+        self.assertEqual(
+            np.array([names.zero()]).view(np.uint64)[0], 0x7FF8000000000042
+        )
 
 
 if __name__ == "__main__":

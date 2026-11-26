@@ -18,6 +18,7 @@ use geometry::Rect;
 pub mod entering;
 pub mod mesh;
 pub mod solve;
+pub mod worst;
 
 pub use mesh::{Axis, MOST_CELLS, Mesh, meshed};
 

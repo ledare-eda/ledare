@@ -27,7 +27,7 @@ import numpy.typing as npt
 
 from ledare.layout.geometry import Rect
 from ledare.layout.indexing import Index, Sets
-from ledare.signoff.electromigration import electromigration_report_pb2, ties
+from ledare.signoff.electromigration import _network, electromigration_report_pb2, ties
 from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.mesh import Axis
 from ledare.signoff.electromigration.network import Network
@@ -49,31 +49,15 @@ class Names:
     it, so that its name is chosen once every figure is in (`named`): its
     first figure, which names a row that carries only its net's rounding;
     and those that were the most yet when they came, while they are tied
-    with the most (`tied`), the first of which names any other row. Kept in
-    arrays of a row each, so that a record of many rows is read at once."""
+    with the most (`tied`), the first of which names any other row. Kept by
+    the crate `em_network` (worst.rs), as the Python kept them."""
 
     def __init__(self, rows: int) -> None:
-        self.first_key = np.full(rows, np.nan)
-        self.first_value = np.zeros(rows)
-        self.first_limit = np.zeros(rows)
-        self.first_by = np.full(rows, -1, dtype=np.int64)
-        self.most = np.full(rows, -np.inf)
-        self.largest = np.zeros(rows)
-        self.capacity = 2
-        self.key = np.zeros((rows, self.capacity))
-        self.value = np.zeros((rows, self.capacity))
-        self.limit = np.zeros((rows, self.capacity))
-        self.by = np.zeros((rows, self.capacity), dtype=np.int64)
-        self.start = np.zeros(rows, dtype=np.int64)
-        self.count = np.zeros(rows, dtype=np.int64)
-
-    def _grow(self) -> None:
-        self.capacity *= 2
-        for name in ("key", "value", "limit", "by"):
-            old = getattr(self, name)
-            grown = np.zeros((old.shape[0], self.capacity), dtype=old.dtype)
-            grown[:, : old.shape[1]] = old
-            setattr(self, name, grown)
+        if rows < 0:
+            # NumPy's words of the Python's first array.
+            raise ValueError("negative dimensions are not allowed")
+        self.rows = rows
+        self._names = _network.Names(rows)
 
     def add(
         self,
@@ -86,50 +70,36 @@ class Names:
         """The figures of `rows`, a row of `current` (each against its
         limit, or the value, without one; -inf where it doesn't apply),
         `value` and `limit` each, a column for each of `Worst.by` from
-        `first` on."""
-        finite = np.isfinite(current)
-        none = self.first_by[rows] < 0
-        have = finite.any(axis=1)
-        new = none & have
-        if new.any():
-            column = np.argmax(finite[new], axis=1)
-            at = rows[new]
-            picked = np.arange(len(at))
-            self.first_key[at] = current[new][picked, column]
-            self.first_value[at] = value[new][picked, column]
-            self.first_limit[at] = limit[new][picked, column]
-            self.first_by[at] = first + column
-        sizes = np.where(finite, np.abs(value), 0.0)
-        if sizes.size:
-            self.largest[rows] = np.maximum(self.largest[rows], sizes.max(axis=1))
-        # Each column's figures that are the most yet of their rows.
-        prior = np.concatenate(
-            [self.most[rows][:, None], np.where(finite, current, -np.inf)], axis=1
+        `first` on. Its contract, which the crate reads by, is held before
+        anything is kept (`_contract`): `rows` an int64 vector of rows each
+        given once and in range, an IndexError in NumPy's words past the
+        last; the figures float64 matrices of a row for each; `first` 0 or
+        more."""
+        if not (
+            isinstance(rows, np.ndarray) and rows.dtype == np.int64 and rows.ndim == 1
+        ):
+            raise ValueError(_contract("rows must be an int64 vector"))
+        if (rows < 0).any() or len(np.unique(rows)) != len(rows):
+            raise ValueError(_contract("rows must be given once each, 0 or more"))
+        past = rows[rows >= self.rows]
+        if len(past):
+            raise IndexError(
+                f"index {past[0]} is out of bounds for axis 0 with size {self.rows}"
+            )
+        if first < 0:
+            raise ValueError(_contract("the first column must be 0 or more"))
+        shapes = {_figures(m, "figures").shape for m in (current, value, limit)}
+        if len(shapes) != 1 or next(iter(shapes))[0] != len(rows):
+            raise ValueError(_contract("figures must be alike, a row for each row"))
+        if first + next(iter(shapes))[1] - 1 > _LAST_COLUMN:
+            raise ValueError(_contract("columns past what an int64 names"))
+        self._names.add(
+            np.ascontiguousarray(rows),
+            np.ascontiguousarray(current),
+            np.ascontiguousarray(value),
+            np.ascontiguousarray(limit),
+            first,
         )
-        running = np.maximum.accumulate(prior, axis=1)
-        breaks = finite & (current > running[:, :-1])
-        for column in np.flatnonzero(breaks.any(axis=0)):
-            hit = np.flatnonzero(breaks[:, column])
-            at = rows[hit]
-            while (self.count[at] >= self.capacity).any():
-                self._grow()
-            slot = self.count[at]
-            self.key[at, slot] = current[hit, column]
-            self.value[at, slot] = value[hit, column]
-            self.limit[at, slot] = limit[hit, column]
-            self.by[at, slot] = first + column
-            self.count[at] += 1
-            self.most[at] = current[hit, column]
-            # Those no longer tied with the most, from the first on.
-            while True:
-                front = self.key[at, self.start[at]]
-                most = self.most[at]
-                gone = (self.start[at] < self.count[at] - 1) & (
-                    most - front > ties.TIES * np.maximum(np.abs(front), np.abs(most))
-                )
-                if not gone.any():
-                    break
-                self.start[at[gone]] += 1
 
     def named(self, row: int, zero: float, over: bool) -> Named | None:
         """The figure that names `row`, of its judged verdict, `over` its
@@ -138,32 +108,53 @@ class Names:
         first of those tied with its most. None where no figure of it is
         finite, or where that figure's verdict isn't `over`'s, which only
         the judged figure then names."""
-        if self.first_by[row] < 0:
-            return None
-        if self.largest[row] <= zero:
-            found = Named(
-                float(self.first_key[row]),
-                float(self.first_value[row]),
-                float(self.first_limit[row]),
-                int(self.first_by[row]),
-            )
-            return found if _over(found.key, found.limit) == over else None
-        # The tied, from the first: the first of the judged verdict.
-        for at in range(int(self.start[row]), int(self.count[row])):
-            found = Named(
-                float(self.key[row, at]),
-                float(self.value[row, at]),
-                float(self.limit[row, at]),
-                int(self.by[row, at]),
-            )
-            if _over(found.key, found.limit) == over:
-                return found
-        return None
+        found = self._names.named(row, zero, over)
+        return None if found is None else Named(*found)
 
     def zero(self) -> float:
         """The floor of nought: the noise of the largest figure of the rows
         (`ties.noise`)."""
-        return ties.noise(float(self.largest.max())) if len(self.largest) else 0.0
+        return self._names.zero()
+
+
+def _contract(words: str) -> str:
+    """A refusal of what the crate's contract doesn't take, in `words`."""
+    return (
+        f"{words}: the worst's crate takes float64 figures, int64 rows given "
+        "once each, and the kept figures' writable contiguous vectors, apart"
+    )
+
+
+def _figures(array: object, what: str) -> npt.NDArray[np.float64]:
+    """`array`, a float64 matrix, which the crate reads copied whole, so
+    that its strides and its flags change nothing; another kind refused,
+    whose arithmetic NumPy did in its own type."""
+    if not (
+        isinstance(array, np.ndarray) and array.dtype == np.float64 and array.ndim == 2
+    ):
+        raise ValueError(_contract(f"{what} must be float64 matrices"))
+    return array
+
+
+def _kept(array: object, dtype: type[np.generic], rows: int) -> None:
+    """Refuses `array` unless it is a writable, aligned, contiguous vector of
+    `dtype` of `rows`, which the crate writes in place, as `Worst.of`
+    makes them."""
+    if not (
+        isinstance(array, np.ndarray)
+        and array.dtype == dtype
+        and array.ndim == 1
+        and len(array) == rows
+        and array.flags.c_contiguous
+        and array.flags.aligned
+        and array.flags.writeable
+    ):
+        raise ValueError(
+            _contract(
+                f"the kept figures must be writable, aligned, contiguous "
+                f"{dtype.__name__}s"
+            )
+        )
 
 
 def _over(key: float, limit: float) -> bool:
@@ -214,7 +205,8 @@ class Worst:
 
 
 # How much larger a current must be than another to be another's worst,
-# which the verdicts read, as a fraction: more than the rounding of the solutions' arithmetic, so that
+# which the verdicts read, as a fraction: more than the rounding of the
+# solutions' arithmetic, so that
 # in a tree, where every set of resistances gives the same, the typical
 # one is named, and where every corner gives the same, as through a
 # resistor, which the MOSFET corners don't vary, or through a block
@@ -239,13 +231,13 @@ def record(
     layer that no source limits, whose values are compared; NaN is of a
     figure that doesn't apply. The limits have a column for each of `by`,
     or for each of its figures, repeated for each of its states. Every
-    figure is kept apart too, for the names (`Names`)."""
+    figure is kept apart too, for the names (`Names`). The crate
+    `em_network` keeps them in place (worst.rs's `record`), as the Python
+    kept them, bit for bit."""
     assert section_value.shape[1] == cut_value.shape[1] == len(by), (
         "a column of values for each of `by`"
     )
-    first = len(worst.by)
-    worst.by.extend(by)
-    for value, limits, key, kept, kept_limit, kept_by, names in (
+    kinds: list[_Kind] = [
         (
             section_value,
             section_limits,
@@ -264,28 +256,89 @@ def record(
             worst.cut_by,
             worst.cut_names,
         ),
-    ):
+    ]
+    # The contract, held for both kinds whole before anything is kept or
+    # `worst.by` extended: where the Python raised after it kept the
+    # cross-sections, this raises first.
+    first = len(worst.by)
+    _contracted(kinds, first)
+    worst.by.extend(by)
+    for value, limits, key, kept, kept_limit, kept_by, names in kinds:
         if not len(value):
             continue
-        limit = np.broadcast_to(
-            np.tile(limits, (1, value.shape[1] // limits.shape[1])), value.shape
+        _network.record(
+            key,
+            kept,
+            kept_limit,
+            kept_by,
+            names._names,
+            np.ascontiguousarray(value),
+            np.ascontiguousarray(limits),
+            first,
         )
-        with np.errstate(invalid="ignore", divide="ignore"):
-            current = np.where(
-                limit > 0,
-                value / np.where(limit > 0, limit, 1),
-                np.where(limit == 0, value, -np.inf),
+
+
+# The largest column that an int64 holds, which names one (`Worst.by`).
+_LAST_COLUMN = np.iinfo(np.int64).max
+
+
+# One kind of row that `record` keeps: its figures and limits, its kept
+# key, value, limit and by, and its names.
+_Kind = tuple[
+    npt.NDArray[np.float64],
+    npt.NDArray[np.float64],
+    npt.NDArray[np.float64],
+    npt.NDArray[np.float64],
+    npt.NDArray[np.float64],
+    npt.NDArray[np.int64],
+    Names,
+]
+
+
+def _contracted(kinds: Sequence[_Kind], first: int) -> None:
+    """Refuses what `record` can't keep of `kinds`, the cross-sections and
+    the cuts, as the Python kept them, before anything is kept of either:
+    as the Python, limits of no column (a ZeroDivisionError), figures of
+    none on a row (NumPy's ValueError) and names of fewer rows than the
+    figures (NumPy's IndexError); by the crate's contract (`_contract`),
+    other kinds and shapes, kept figures that aren't writable, aligned,
+    contiguous vectors of a row each, columns past what an int64 names
+    from `first`, and any kept vector sharing memory with another, of
+    either kind, or with any of the figures."""
+    held: list[npt.NDArray[np.generic]] = []
+    figures: list[npt.NDArray[np.float64]] = []
+    for value, limits, key, kept, kept_limit, kept_by, names in kinds:
+        if not len(value):
+            continue
+        value, limits = _figures(value, "figures"), _figures(limits, "limits")
+        rows, columns = value.shape
+        if not limits.shape[1]:
+            raise ZeroDivisionError("integer division or modulo by zero")
+        if columns % limits.shape[1] or limits.shape[0] not in (1, rows):
+            raise ValueError(
+                _contract("the limits' columns must repeat across the figures'")
             )
-        most = current.max(axis=1)
-        column = np.argmax(current * (1 + _ROUNDING) >= most[:, None], axis=1)
-        rows = np.arange(len(value))
-        chosen, measured = current[rows, column], value[rows, column]
-        better = (chosen > key * (1 + _ROUNDING)) & (measured > 0)
-        key[better] = chosen[better]
-        kept[better] = measured[better]
-        kept_limit[better] = limit[rows, column][better]
-        kept_by[better] = first + column[better]
-        names.add(np.arange(len(value)), current, value, np.asarray(limit), first)
+        if not columns:
+            raise ValueError(
+                "zero-size array to reduction operation maximum which has no identity"
+            )
+        if first + columns - 1 > _LAST_COLUMN:
+            raise ValueError(_contract("columns past what an int64 names"))
+        vectors = (key, kept, kept_limit, kept_by)
+        for array, dtype in zip(
+            vectors, (np.float64, np.float64, np.float64, np.int64)
+        ):
+            _kept(array, dtype, rows)
+        if names.rows < rows:
+            raise IndexError(
+                f"index {names.rows} is out of bounds for axis 0 with size {names.rows}"
+            )
+        held.extend(vectors)
+        figures.extend((value, limits))
+    for i, array in enumerate(held):
+        for other in (*held[i + 1 :], *figures):
+            if np.shares_memory(array, other):
+                raise ValueError(_contract("the kept figures must share no memory"))
 
 
 def layers(
