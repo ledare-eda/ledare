@@ -2,13 +2,13 @@
 //! width, each PDK's figures and the guideline's, of their sign-off files
 //! as the build compiles them, a current held to its figure, each
 //! resistor's worst at the DC states and its peak over the activities, of
-//! the readings as the extension and the programs read them, and a block
-//! under test without its top module, which the program fails with; and
-//! what the Python reached only with care: a width that two roundings would
-//! change, Python's `max` of a NaN, a resistor of no width, a period's NaN,
-//! equal peaks the first's, and the refusals' words. resistor_currents_test.py
-//! holds what the extension binds, `measure_target` on the loaded inverter
-//! in process, and the action's programs.
+//! the readings as the programs read them, and a block under test without
+//! its top module, which the program fails with; and what the Python
+//! reached only with care: a width that two roundings would change,
+//! Python's `max` of a NaN, a resistor of no width, a period's NaN, equal
+//! peaks the first's, and the refusals' words. What the programs write of
+//! the check's fixtures, the loaded inverter's among them, is
+//! resistor_currents_fixtures_test.rs's.
 
 use super::*;
 
@@ -199,7 +199,7 @@ fn period(state: &str, condition: &str, times: &[f64], devices: Vec<CycledDevice
     }
 }
 
-/// The DC states' currents of `read`, as the extension gives them to
+/// The DC states' currents of `read`, as `measure_target` gives them to
 /// `state_findings`.
 fn held_states(read: &Dict<At, Currents>) -> Vec<(&At, &Voltages)> {
     read.iter()
@@ -273,8 +273,8 @@ fn a_figure_that_the_answer_gives_none_of() {
 /// Each resistor class's figure in each PDK's sign-off file, as its source
 /// gives it, and the kind: HRES.11's 1 mA per um, a limit for its life, on
 /// gf180mcuD; res_high_po's 500 uA, where its models are valid, on sky130A;
-/// and a class of neither refused, naming the hazard, which
-/// resistor_currents.py raises as a ResistorCurrentsError.
+/// and a class of neither refused, naming the hazard, which the report
+/// records as its error.
 #[test]
 fn each_pdks_figures() {
     for (pdk, ma, kind) in [
@@ -398,7 +398,7 @@ fn each_resistors_worst_at_the_states() {
 }
 
 /// A DC state that gives no currents of a resistor is refused, naming it,
-/// which the extension raises as a ResistorCurrentsError.
+/// which the report records as its error.
 #[test]
 fn a_state_without_a_resistors_currents_is_an_error() {
     let part = PoolReadings {
@@ -422,8 +422,8 @@ fn a_state_without_a_resistors_currents_is_an_error() {
 }
 
 /// Each resistor's peak over the activities' periods, of their devices'
-/// currents fetched where the check reads them, as the extension and the
-/// programs fetch them: 0.7 mA in 0.7 um, 1 mA per um, unchecked, as no
+/// currents fetched where the check reads them, as the programs fetch
+/// them: 0.7 mA in 0.7 um, 1 mA per um, unchecked, as no
 /// figure holds it, and so not over one.
 #[test]
 fn each_resistors_peak_over_the_activities_unchecked() {
@@ -616,8 +616,7 @@ fn block(top: &str) -> Package {
 /// operating_point.py's `flat_devices` raised it, not its report's error.
 /// The program writes it bare (pool_program_tests.rs, `failed`), and
 /// programs.py raises it again bare (programs_test.py), as the Python
-/// raised it; resistor_currents_test.py holds it in process, through the
-/// extension.
+/// raised it.
 #[test]
 fn a_block_under_test_without_its_top_module() {
     let readings = PoolReadings {

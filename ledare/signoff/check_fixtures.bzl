@@ -1,16 +1,46 @@
-"""A check's fixtures (fixture_files.py; proposals/layout_in_rust.md, step
-15j): the files that its package's test-only generator writes as a build's
-action, the test that holds the generator's program to contain no test's
-judging code, and the golden test of the reports that the sign-off program
-writes of them (report_goldens.py)."""
+"""A check's fixtures (fixture_files.py; proposals/layout_in_rust.md, steps
+15j and 16j): the files that its package's test-only generator writes as a
+build's action, the test that holds the generator's program to contain no
+test's judging code, and the golden tests of the reports that the sign-off
+program, or a pool check's own program, writes of them (report_goldens.py)."""
 
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:dependency_test.bzl", "no_judging_test")
+load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV")
 load("//ledare:users.bzl", "USERS")
 
 visibility(USERS)
 
 _DRAWN = ("cells", "circuit", "descriptor")
+
+# The files of a pool check's fixture that its programs read.
+_POOLED = ("circuit", "descriptor", "readings", "signoff_file")
+
+def _golden_test(name, package, golden, args, files):
+    """A golden test of a check's reports (report_goldens.py).
+
+    Args:
+      name: the test's name.
+      package: the package that declares it.
+      golden: the golden file, of the package, that it holds them to.
+      args: its arguments beside the golden file, its source and its label.
+      files: the reports, which it reads.
+    """
+    target = "//%s:%s" % (package, name)
+    py_test(
+        name = name,
+        size = "small",
+        srcs = ["//ledare/signoff:report_goldens.py"],
+        main = "//ledare/signoff:report_goldens.py",
+        args = [
+            "--golden=$(rlocationpath %s)" % golden,
+            "--source=%s/%s" % (package, golden),
+            "--target=" + target,
+        ] + args,
+        data = [golden] + files,
+        tags = ["layout_golden"],
+        deps = ["//ledare/signoff:report_goldens"],
+    )
 
 def check_fixtures(
         name,
@@ -25,12 +55,17 @@ def check_fixtures(
         descriptors = [],
         answers = [],
         hazards = None,
-        records = []):
+        records = [],
+        pooled = {},
+        pool_reports = {},
+        message = None):
     """A check's fixtures, with their generator's test and their reports'.
 
     The fixtures of the check `check`, its package's name, which the
     test-only py_binary `generator`, private to the package, writes
-    (fixture_files.py), in a genrule private to the package.
+    (fixture_files.py), in a genrule private to the package, which keeps to
+    one CPU as every action does, as a pool check's generator may simulate
+    in its process.
 
     Args:
       name: the genrule's name, whose files are `fixtures/<file>`.
@@ -61,6 +96,19 @@ def check_fixtures(
         default `check`.
       records: the fields of the report that the package's checks write,
         which the golden test holds whole.
+      pooled: by each case of a pool check's fixture, the PDKs on which the
+        files that its programs read are written, its circuit, descriptor,
+        readings and the PDK's sign-off file that it is measured by,
+        `fixtures/<case>_<pdk>.<part>.binpb`.
+      pool_reports: by each hazard of a pool check whose program the
+        generator runs, the fixtures, `<case>_<pdk>`, whose reports it
+        writes, `fixtures/<case>_<pdk>.<hazard>_report.binpb`, each of
+        which the golden test `<check>_pool_reports_golden_test` holds
+        whole to `testdata/<check>_pool_reports_golden.txtpb`, the
+        hazards in their order and each one's fixtures in theirs.
+      message: the type of `pool_reports`, its full name, which every
+        program of them writes, of a field of report_golden.proto's
+        `ReportGolden`.
     """
     package = native.package_name()
     outs = ["fixtures/%s_%s.%s.binpb" % (case, pdk, part) for case, pdks in drawn.items() for pdk in pdks for part in _DRAWN]
@@ -71,11 +119,18 @@ def check_fixtures(
     outs += ["fixtures/%s.bins.binpb" % pdk for pdk in bins]
     outs += ["fixtures/%s.pdk.binpb" % pdk for pdk in descriptors]
     outs += ["fixtures/%s.answers.binpb" % pdk for pdk in answers]
+    outs += ["fixtures/%s_%s.%s.binpb" % (case, pdk, part) for case, pdks in pooled.items() for pdk in pdks for part in _POOLED]
+    pool_files = ["fixtures/%s.%s_report.binpb" % (fixture, hazard) for hazard, fixtures in pool_reports.items() for fixture in fixtures]
+    outs += pool_files
+    if pool_reports and not message:
+        fail("check_fixtures: the pool reports' type, `message`, is required with `pool_reports`")
     native.genrule(
         name = name,
         testonly = True,
         outs = outs,
-        cmd = "$(execpath %s) $(OUTS)" % generator,
+        cmd = " ".join(["%s=%s" % item for item in sorted(SINGLE_CPU_ENV.items())] + [
+            "$(execpath %s) $(OUTS)" % generator,
+        ]),
         tools = [generator],
         # The package's own: `testonly` alone lets any test-only target
         # depend on a fixture, a block's sign-off report among them.
@@ -90,30 +145,33 @@ def check_fixtures(
         size = "small",
         actions = [":" + name],
     )
+    if pool_files:
+        names = ["%s:%s" % (fixture, hazard) for hazard, fixtures in pool_reports.items() for fixture in fixtures]
+        _golden_test(
+            name = check + "_pool_reports_golden_test",
+            package = package,
+            golden = "testdata/%s_pool_reports_golden.txtpb" % check,
+            args = ["--message=" + message] + [
+                "--report=%s=$(rlocationpath %s)" % (report, file)
+                for report, file in zip(names, pool_files)
+            ],
+            files = pool_files,
+        )
     files = ["fixtures/%s.report.binpb" % report for report in reports]
     files += ["fixtures/%s.circuit_report.binpb" % report for report in circuit_reports]
     names = reports + ["%s:circuit" % report for report in circuit_reports]
     if not files:
         return
-    golden = "testdata/%s_reports_golden.txtpb" % check
-    target = "//%s:%s_reports_golden_test" % (package, check)
-    py_test(
+    _golden_test(
         name = check + "_reports_golden_test",
-        size = "small",
-        srcs = ["//ledare/signoff:report_goldens.py"],
-        main = "//ledare/signoff:report_goldens.py",
-        args = [
-            "--golden=$(rlocationpath %s)" % golden,
-            "--source=%s/%s" % (package, golden),
-            "--target=" + target,
-        ] + ["--hazard=" + hazard for hazard in (hazards or [check])] + [
+        package = package,
+        golden = "testdata/%s_reports_golden.txtpb" % check,
+        args = ["--hazard=" + hazard for hazard in (hazards or [check])] + [
             "--record=" + record
             for record in records
         ] + [
             "--report=%s=$(rlocationpath %s)" % (report, file)
             for report, file in zip(names, files)
         ],
-        data = [golden] + files,
-        tags = ["layout_golden"],
-        deps = ["//ledare/signoff:report_goldens"],
+        files = files,
     )

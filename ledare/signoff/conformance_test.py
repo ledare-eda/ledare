@@ -51,7 +51,9 @@ must find every one of (`test_the_voltage_check_finds_its_fixture`), and so
 does the resistor current check, which reads no layout either, and its
 guideline's, the current that the PDK prefers, whose fixture exceeds that
 figure and not the one that the resistor current check holds
-(`test_the_preferred_resistor_current_check_finds_its_fixture`); the
+(`test_the_preferred_resistor_current_check_finds_its_fixture`), each the
+report that its program writes of the suite's fixture, which the build
+writes too (`_resistor_currents`, conformance_fixtures.py, step 16j); the
 high-voltage wells' check, which reads the drawn marker, its drawn well
 without it, on a net above the rule's voltage
 (`test_the_high_voltage_wells_check_finds_its_fixture`).
@@ -108,8 +110,7 @@ from ledare.signoff.hazards import hazards
 from ledare.signoff.high_voltage_wells import high_voltage_wells
 from ledare.signoff.matching import matching
 from ledare.signoff.poly_currents import poly_currents
-from ledare.signoff.resistor_currents import resistor_currents
-from ledare.signoff.symmetry import operating_point
+from ledare.signoff.resistor_currents import resistor_currents_report_pb2
 from ledare.signoff.voltages import voltages, voltages_reading, voltages_report_pb2
 
 PDK = ""
@@ -355,6 +356,30 @@ class ConformanceTest(unittest.TestCase):
         path = self.directory / f"{hazard}.gds"
         gds.write(fixture.cell, Tech(self.pdk), path)
         return drc_check.drc_report(self.pdk, path, workdir), workdir
+
+    def _resistor_currents(
+        self, case: str, hazard: str
+    ) -> resistor_currents_report_pb2.ResistorCurrentsReport:
+        """The report that the program of `hazard`, the resistor current
+        check's or its guideline's, writes of the fixture `case` on the PDK,
+        as its action writes it, which the build wrote of the suite's
+        fixtures (conformance_fixtures.py)."""
+        found = _fixture_file(f"{case}_{self.pdk.name}.{hazard}_report.binpb")
+        return resistor_currents_report_pb2.ResistorCurrentsReport.FromString(found)
+
+    def _answered_unchecked(
+        self, case: str, hazard: str, answer: signoff_pb2.ResistorCurrents
+    ) -> None:
+        """That the program of `hazard` reports the fixture `case` unchecked
+        where the PDK answers the hazard so, by the answer's reason."""
+        if answer.WhichOneof("answer") != "unchecked":
+            return
+        report = self._resistor_currents(case, hazard)
+        self.assertEqual(
+            report.unchecked,
+            f"{self.pdk.name} answers it unchecked: {answer.unchecked.reason}",
+        )
+        self.assertEqual(list(report.resistors), [])
 
     def test_begun_is_the_program_s_beginning(self) -> None:
         """`begun` begins a report as the program does: of the tap
@@ -893,15 +918,9 @@ class ConformanceTest(unittest.TestCase):
         answer = self.answers.resistor_currents
         signoff = begun("resistor_currents", self.pdk.name, self.answers)
         if answer.WhichOneof("answer") == "limits":
-            fixture = fixtures.resistor_fixture(
-                self.pdk, answer.limits, "resistor_currents"
-            )
-            found = resistor_currents.state_findings(
-                answer.limits,
-                operating_point.flat_devices(fixture.block),
-                fixture.states,
-                "resistor_currents",
-            )
+            report = self._resistor_currents("resistors", "resistor_currents")
+            self.assertEqual(report.error, "")
+            found = list(report.resistors)
             self.assertTrue(found)
             within = [f.item for f in found if not f.unchecked and not f.over]
             self.assertEqual(within, [], "figures that the check holds no current to")
@@ -920,6 +939,8 @@ class ConformanceTest(unittest.TestCase):
                 for f in found
                 if not f.unchecked
             )
+        else:
+            self._answered_unchecked("resistors", "resistor_currents", answer)
         self.assertEqual(
             problems(
                 "resistor_currents", answer, verification_pb2.DrcReport(), signoff
@@ -937,24 +958,17 @@ class ConformanceTest(unittest.TestCase):
         signoff = begun(hazard, self.pdk.name, self.answers)
         if answer.WhichOneof("answer") == "limits":
             self.assertTrue(answer.guideline)
-            fixture = fixtures.resistor_fixture(self.pdk, answer.limits, hazard)
-            devices = operating_point.flat_devices(fixture.block)
-            found = resistor_currents.state_findings(
-                answer.limits, devices, fixture.states, hazard
-            )
+            report = self._resistor_currents("preferred_resistors", hazard)
+            self.assertEqual(report.error, "")
+            found = list(report.resistors)
             self.assertTrue(found)
             within = [f.item for f in found if not f.unchecked and not f.over]
             self.assertEqual(within, [], "figures that the check holds no current to")
             # Over what the PDK prefers, and within its figure: a case that
             # the guideline alone finds.
-            limits = self.answers.resistor_currents.limits
-            over = [
-                f.item
-                for f in resistor_currents.state_findings(
-                    limits, devices, fixture.states, "resistor_currents"
-                )
-                if f.over
-            ]
+            higher = self._resistor_currents("preferred_resistors", "resistor_currents")
+            self.assertEqual(higher.error, "")
+            over = [f.item for f in higher.resistors if f.over]
             self.assertEqual(over, [], "the fixture exceeds the higher figure too")
             signoff.findings.extend(
                 report_pb2.SignoffFinding(
@@ -972,6 +986,8 @@ class ConformanceTest(unittest.TestCase):
                 for f in found
                 if not f.unchecked
             )
+        else:
+            self._answered_unchecked("preferred_resistors", hazard, answer)
         self.assertEqual(
             problems(hazard, answer, verification_pb2.DrcReport(), signoff), []
         )

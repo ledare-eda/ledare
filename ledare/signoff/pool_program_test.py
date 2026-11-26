@@ -22,14 +22,13 @@ from ledare.circuit import circuit_pb2
 from ledare.pdk import check_estimates
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
-from ledare.signoff import pool, pool_program, programs
+from ledare.signoff import fixture_files, pool, pool_program, programs
 from ledare.signoff.diode_bias import diode_bias, diode_bias_program
 from ledare.signoff.electromigration.shapes import ElectromigrationError
 from ledare.signoff.readings import Readings
 from ledare.signoff.readings_pb2 import PoolReadings
 from ledare.signoff.resistor_currents import (
     preferred_resistor_currents_program,
-    resistor_currents,
     resistor_currents_program,
 )
 from ledare.signoff.voltages import voltages, voltages_program
@@ -250,17 +249,36 @@ def _currents(message: PoolReadings, read: bool) -> PoolReadings:
     return part
 
 
+def _written(message: PoolReadings, part: PoolReadings) -> PoolReadings:
+    """The readings as the readings action writes them where it reads the
+    pool, whose part `part` stands for in process: `message`'s own fields
+    but the pool's, which `part` holds in their place, read
+    (pool_readings.py's `_part`)."""
+    found = PoolReadings()
+    found.CopyFrom(message)
+    for field in ("read", "currents", "voltages", "error", "failure", "failure_type"):
+        found.ClearField(field)
+    found.MergeFrom(part)
+    found.read = True
+    return found
+
+
 class PartTest(unittest.TestCase):
     """The pool's part read in process stands for the readings' own whole,
     as readings.py's `_pool_part` read it: each program's report the bytes
-    that its check's binding writes in process of the same readings."""
+    that its check's binding writes in process of the same readings, or,
+    of a check whose binding is gone, the resistor currents', that the
+    program writes of the readings' file whose part it stands for
+    (`_written`), run directly as its action runs it
+    (fixture_files.py's `pool_report`)."""
 
     def _cases(
         self, stale: bool, read: bool
     ) -> list[tuple[str, Callable[[], tuple[bytes, bytes]]]]:
-        """Each program's report and its binding's, of readings whose part
-        is `read` or not, and whose message holds readings of its own where
-        `stale`, which an empty part stands for."""
+        """Each program's report and its binding's, or the program's of the
+        readings' file, of readings whose part is `read` or not, and whose
+        message holds readings of its own where `stale`, which an empty part
+        stands for."""
         cases: list[tuple[str, Callable[[], tuple[bytes, bytes]]]] = []
         package, message = _block(diode=True)
         held = _part(message)
@@ -314,17 +332,19 @@ class PartTest(unittest.TestCase):
                     readings=Readings(message, lambda: part),
                     answers=None,
                 )
-                expected = resistor_currents.measure_target(
-                    package,
-                    SKY130,
+                found = program.measure(given).SerializeToString()
+                # The program run directly on the readings' file, as its
+                # action runs it, apart from the sweep's Python that the
+                # other side runs it through (!1350's review).
+                fixture = fixture_files.PoolFixture(
+                    package, SKY130, _written(message, part), target="//t:b"
+                )
+                expected = fixture_files.pool_report(
                     program.HAZARD,
-                    getattr(signoff_lib.load(SKY130), program.HAZARD),
-                    Readings(message, lambda: part),
-                    "//t:b",
+                    fixture,
+                    fixture_files.Program(program.PROGRAM, signoff=True),
                 )
-                return program.measure(given).SerializeToString(), (
-                    expected.SerializeToString()
-                )
+                return found, expected
 
             cases.append((program.__name__, run_resistor))
         return cases

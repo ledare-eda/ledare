@@ -1,0 +1,168 @@
+# proto-file: ledare/signoff/report_golden.proto
+# proto-message: ledare.ReportGoldens
+#
+# The reports of the fixtures of
+#   //ledare/signoff:conformance_pool_reports_golden_test
+# whole, as their checks' programs wrote them. After a change that is meant
+# to change them, update this file with
+#   bazel run //ledare/signoff:conformance_pool_reports_golden_test -- --update
+reports {
+  name: "preferred_resistors_gf180mcuD:preferred_resistor_currents"
+  resistor_currents {
+    cell: "resistor_currents_f08c8b60952a"
+    pdk: "gf180mcuD"
+    declared: "the DC state held"
+    no_activity: "the fixture\'s resistors, held at DC"
+    unchecked: "gf180mcuD answers it unchecked: GF180MCU\'s design manual states no preferred current for its resistors, only PRES.8\'s and HRES.11\'s limit of 1 mA per um, which the resistor current line holds"
+    resistor_count: 2
+    unanswered: true
+  }
+}
+reports {
+  name: "preferred_resistors_sky130A:preferred_resistor_currents"
+  resistor_currents {
+    cell: "resistor_currents_fe6b8c8224e9"
+    pdk: "sky130A"
+    declared: "the DC state R0"
+    no_activity: "the fixture\'s resistors, held at DC"
+    kind: PREFERRED_USE
+    source: "SkyWater\'s device details, res_high_po: its preferred use"
+    conditions: "tt, passives tt, 90 °C, vdd 1.8 V"
+    states: "R0"
+    resistors {
+      item: "R0"
+      device_class: "poly_high"
+      width_um: 0.35
+      ma: 0.042
+      ma_per_um: 0.12000000000000001
+      state: "R0"
+      condition: "tt, 90 °C, vdd 1.8 V"
+      limit_ma_per_um: 0.1
+      ratio: 1.2
+      over: true
+    }
+    guideline: true
+    resistor_count: 1
+  }
+}
+reports {
+  name: "preferred_resistors_gf180mcuD:resistor_currents"
+  resistor_currents {
+    cell: "resistor_currents_f08c8b60952a"
+    pdk: "gf180mcuD"
+    declared: "the DC state held"
+    no_activity: "the fixture\'s resistors, held at DC"
+    kind: RELIABILITY
+    source: "GF180MCU design manual, 10.1 (PRES.8) and 10.3 (HRES.11)"
+    conditions: "tt, passives tt, 90 °C, vdd 3.3 V"
+    states: "held"
+    resistors {
+      item: "R0"
+      device_class: "poly_high"
+      width_um: 1.0
+      state: "held"
+      condition: "tt, 90 °C, vdd 3.3 V"
+      limit_ma_per_um: 1.0
+    }
+    resistors {
+      item: "R1"
+      device_class: "poly_p"
+      width_um: 0.8
+      state: "held"
+      condition: "tt, 90 °C, vdd 3.3 V"
+      limit_ma_per_um: 1.0
+    }
+    resistor_count: 2
+  }
+}
+reports {
+  name: "preferred_resistors_sky130A:resistor_currents"
+  resistor_currents {
+    cell: "resistor_currents_fe6b8c8224e9"
+    pdk: "sky130A"
+    declared: "the DC state R0"
+    no_activity: "the fixture\'s resistors, held at DC"
+    kind: MODEL_VALIDITY
+    source: "SkyWater\'s device details, res_high_po: the currents where the SPICE models are valid"
+    conditions: "tt, passives tt, 90 °C, vdd 1.8 V"
+    states: "R0"
+    resistors {
+      item: "R0"
+      device_class: "poly_high"
+      width_um: 0.35
+      ma: 0.042
+      ma_per_um: 0.12000000000000001
+      state: "R0"
+      condition: "tt, 90 °C, vdd 1.8 V"
+      limit_ma_per_um: 0.5
+      ratio: 0.24000000000000002
+    }
+    resistor_count: 1
+  }
+}
+reports {
+  name: "resistors_gf180mcuD:resistor_currents"
+  resistor_currents {
+    cell: "resistor_currents_f08c8b60952a"
+    pdk: "gf180mcuD"
+    declared: "the DC state R0"
+    declared: "the DC state R1"
+    no_activity: "the fixture\'s resistors, held at DC"
+    kind: RELIABILITY
+    source: "GF180MCU design manual, 10.1 (PRES.8) and 10.3 (HRES.11)"
+    conditions: "tt, passives tt, 90 °C, vdd 3.3 V"
+    states: "R0"
+    states: "R1"
+    resistors {
+      item: "R0"
+      device_class: "poly_high"
+      width_um: 1.0
+      ma: 1.11
+      ma_per_um: 1.11
+      state: "R0"
+      condition: "tt, 90 °C, vdd 3.3 V"
+      limit_ma_per_um: 1.0
+      ratio: 1.11
+      over: true
+    }
+    resistors {
+      item: "R1"
+      device_class: "poly_p"
+      width_um: 0.8
+      ma: 0.8880000000000001
+      ma_per_um: 1.11
+      state: "R1"
+      condition: "tt, 90 °C, vdd 3.3 V"
+      limit_ma_per_um: 1.0
+      ratio: 1.11
+      over: true
+    }
+    resistor_count: 2
+  }
+}
+reports {
+  name: "resistors_sky130A:resistor_currents"
+  resistor_currents {
+    cell: "resistor_currents_fe6b8c8224e9"
+    pdk: "sky130A"
+    declared: "the DC state R0"
+    no_activity: "the fixture\'s resistors, held at DC"
+    kind: MODEL_VALIDITY
+    source: "SkyWater\'s device details, res_high_po: the currents where the SPICE models are valid"
+    conditions: "tt, passives tt, 90 °C, vdd 1.8 V"
+    states: "R0"
+    resistors {
+      item: "R0"
+      device_class: "poly_high"
+      width_um: 0.35
+      ma: 0.196
+      ma_per_um: 0.56
+      state: "R0"
+      condition: "tt, 90 °C, vdd 1.8 V"
+      limit_ma_per_um: 0.5
+      ratio: 1.12
+      over: true
+    }
+    resistor_count: 1
+  }
+}

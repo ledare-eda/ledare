@@ -1,9 +1,11 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare:dependency_test.bzl", "no_target_test")
+load("//ledare/signoff:check_fixtures.bzl", "check_fixtures")
 load("//ledare/signoff:program.bzl", "exec_program")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load("//tools/pyo3:defs.bzl", "pyo3_module")
@@ -30,8 +32,7 @@ buffa_rust_library(
 )
 
 # The checks' measuring in Rust, the crate `signoff_resistor_currents`
-# (resistor_currents.rs), which its extension binds for
-# resistor_currents.py.
+# (resistor_currents.rs), which the checks' programs run.
 rust_library(
     name = "resistor_currents_rust",
     srcs = [
@@ -85,51 +86,6 @@ rust_test(
         "//ledare/signoff:readings_rust_proto",
         "@crates//:buffa",
         "@rules_rust//rust/runfiles",
-    ],
-)
-
-# `ledare.signoff.resistor_currents._resistor_currents`, the crate's
-# binding for resistor_currents.py.
-pyo3_module(
-    name = "resistor_currents_extension",
-    srcs = ["resistor_currents_extension.rs"],
-    module = "_resistor_currents",
-    visibility = ["//visibility:private"],
-    deps = [
-        ":resistor_currents_report_rust_proto",
-        ":resistor_currents_rust",
-        "//ledare/circuit:circuit_rust_proto",
-        "//ledare/pdk:pdk_rust_proto",
-        "//ledare/pdk:signoff_rust_proto",
-        "//ledare/signoff:items_rust",
-        "//ledare/signoff:readings_rust",
-        "//ledare/signoff:readings_rust_proto",
-        "//ledare/signoff/voltages:devices_rust",
-        "@crates//:buffa",
-    ],
-)
-
-# Each resistor's current per um of its width against the PDK's figure, at
-# the DC states that the electromigration check's pool simulates, which it
-# reads with that pool's code alone, and its peak over the activities,
-# unchecked. A library of its own, as the voltage check is.
-py_library(
-    name = "resistor_currents",
-    srcs = ["resistor_currents.py"],
-    deps = [
-        ":resistor_currents_extension",
-        ":resistor_currents_report_py_pb2",
-        "//ledare/circuit:circuit_py_pb2",
-        "//ledare/pdk",
-        "//ledare/pdk:signoff_py_pb2",
-        # The errors that the check reports of reading its pool in process,
-        # which its extension takes as the Python did.
-        "//ledare/signoff:pool_measuring",
-        "//ledare/signoff:readings",
-        "//ledare/signoff:readings_py_pb2",
-        "//ledare/signoff/electromigration:at",
-        "//ledare/signoff/electromigration:network",
-        "//ledare/signoff/voltages",
     ],
 )
 
@@ -204,7 +160,6 @@ py_library(
     srcs = ["resistor_currents_program.py"],
     data = [":resistor_currents_report_program"],
     deps = [
-        ":resistor_currents",
         ":resistor_currents_report_py_pb2",
         "//ledare/pdk:signoff",
         "//ledare/signoff:pool",
@@ -278,41 +233,112 @@ pyo3_module(
     ],
 )
 
-# The check through its extension, a resistor's current and the report of
-# a target on gf180mcuD, with currents made up for it, and the action's
-# programs on the loaded inverter, simulated in process at its nominal
-# supply. Small: a few seconds.
-py_test(
-    name = "resistor_currents_test",
-    size = "small",
-    srcs = ["resistor_currents_test.py"],
+# The resistor currents' fixtures, the loaded inverter's readings on
+# gf180mcuD, made up or simulated in process, and an inverter of no
+# resistor's, and the programs' reports of them
+# (resistor_currents_fixtures.py), which the generator writes running the
+# programs as their actions do.
+py_binary(
+    name = "resistor_currents_fixtures",
+    testonly = True,
+    srcs = ["resistor_currents_fixtures.py"],
+    visibility = ["//visibility:private"],
     deps = [
         ":preferred_resistor_currents_program",
-        ":resistor_currents",
         ":resistor_currents_program",
-        ":resistor_currents_report_py_pb2",
-        "//ledare/circuit:circuit_py_pb2",
+        "//ledare:units",
+        "//ledare:units_py_pb2",
         "//ledare/pdk",
-        "//ledare/pdk:answers_files",
         "//ledare/pdk:gf180mcuD",
         "//ledare/pdk:gf180mcuD_signoff",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:signoff",
         "//ledare/pdk:signoff_py_pb2",
-        "//ledare/pdk:sky130A_signoff",
         "//ledare/quantity",
-        "//ledare/signoff:estimated",
-        "//ledare/signoff:pool",
+        "//ledare/schematic",
+        "//ledare/signoff:fixture_files",
         "//ledare/signoff:pool_readings",
-        "//ledare/signoff:programs",
-        "//ledare/signoff:readings",
         "//ledare/signoff:testing",
         "//ledare/signoff/electromigration:at",
+        "//ledare/signoff/electromigration:entering",
+        # The pool's benches, which the simulated inverter's readings are
+        # simulated by in the generator's process, as a sweep reads them.
         "//ledare/signoff/electromigration:simulation",
-        "//ledare/signoff/electromigration:testing",
         "//ledare/signoff/symmetry:operating_point",
         "//ledare/spec",
-        "//tools/python:protobuf",
+    ],
+)
+
+# The fixtures, each on gf180mcuD, as resistor_currents_test.py measured
+# them, by the hazard whose program reports them: the resistor current
+# check's, and its guideline's by an answer made up, a guideline's or a
+# deck's, and by the PDK's own, on the simulated inverter.
+_REPORTED = {
+    "preferred_resistor_currents": [
+        "decked",
+        "guideline",
+        "simulated",
+    ],
+    "resistor_currents": [
+        "loaded",
+        "no_lifetime",
+        "simulated",
+        "unanswered",
+        "unloaded",
+        "unloaded_bare",
+    ],
+}
+
+check_fixtures(
+    name = "fixtures",
+    check = "resistor_currents",
+    generator = ":resistor_currents_fixtures",
+    message = "ledare.ResistorCurrentsReport",
+    pool_reports = {
+        hazard: ["%s_gf180mcuD" % case for case in cases]
+        for hazard, cases in _REPORTED.items()
+    },
+    pooled = {
+        case: ["gf180mcuD"]
+        for cases in _REPORTED.values()
+        for case in cases
+    },
+)
+
+# The programs' reports of the fixtures, each held to what
+# resistor_currents_test.py held the check to in process, and the
+# programs on the simulated inverter.
+rust_test(
+    name = "resistor_currents_fixtures_test",
+    size = "small",
+    srcs = ["resistor_currents_fixtures_test.rs"],
+    args = ["--test-threads=1"],
+    data = [":fixtures"],
+    deps = [
+        ":resistor_currents_report_rust_proto",
+        "//ledare/pdk:signoff_rust_proto",
+        "//ledare/signoff:fixture_reading_rust",
+    ],
+)
+
+# The program as a sweep runs it, of readings built in process whose block
+# under test names no module of it.
+py_test(
+    name = "resistor_currents_test",
+    size = "small",
+    srcs = ["resistor_currents_test.py"],
+    deps = [
+        ":resistor_currents_program",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD",
+        "//ledare/pdk:gf180mcuD_signoff",
+        "//ledare/signoff:pool",
+        "//ledare/signoff:pool_readings",
+        "//ledare/signoff:testing",
+        "//ledare/signoff/electromigration:at",
+        "//ledare/signoff/electromigration:entering",
+        "//ledare/signoff/symmetry:operating_point",
+        "//ledare/spec",
     ],
 )
 

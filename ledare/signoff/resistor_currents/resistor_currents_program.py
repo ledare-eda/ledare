@@ -17,15 +17,10 @@ from collections.abc import Callable
 from ledare.pdk import signoff as signoff_lib
 from ledare.signoff import pool, pool_measuring, pool_program
 from ledare.signoff.resistor_currents import resistor_currents_report_pb2
-from ledare.signoff.resistor_currents.resistor_currents import ResistorCurrentsError
 
 # The hazard, its field of `Signoff`, which names the check in
 # `known_violations` and `unchecked` too.
 HAZARD = "resistor_currents"
-
-# What reading the pool in process raises that the check's Python
-# reported, its report's error (resistor_currents.py's `measure_target`).
-REPORTED = (*pool_measuring.ERRORS, ResistorCurrentsError)
 
 # The program, in the runfiles, as its action builds it.
 PROGRAM = "_main/ledare/signoff/resistor_currents/resistor_currents_report_program"
@@ -47,7 +42,11 @@ def measuring(
                 program,
                 given,
                 None,
-                REPORTED,
+                # What reading the pool in process raises that the check
+                # reports, its report's error: pool_measuring.py's, as the
+                # check's own refusals are the program's, which reading the
+                # pool never raises.
+                pool_measuring.ERRORS,
                 signoff=signoff_lib.file_of(given.pdk).SerializeToString(),
             )
         )

@@ -3,12 +3,12 @@
 hazard_fixtures.py's. The voltage check, which reads no layout, has a
 fixture of its own (`voltage_fixture`): devices and their DC states'
 voltages, and their activities' periods, beyond each figure that the check
-holds, the descriptor's and Ledare's estimates of what it leaves out; and so
-has the resistor current check (`resistor_fixture`), a resistor of each
-class and its DC states' currents beyond each figure; the high-voltage
-wells' check (`high_voltage_well`), a well that a tap ties to a net, drawn
-without the marker, and a DC state that puts the net above the rule's
-voltage; and the electromigration check (`electromigration_fixture`), an
+holds, the descriptor's and Ledare's estimates of what it leaves out (the
+resistor current check's, a resistor of each class and its DC states'
+currents beyond each figure, is conformance_fixtures.py's, which its
+programs report); the high-voltage wells' check (`high_voltage_well`), a
+well that a tap ties to a net, drawn without the marker, and a DC state
+that puts the net above the rule's voltage; and the electromigration check (`electromigration_fixture`), an
 inverter of Ledare's own drawn on the PDK and a DC state whose current from
 vdd to vss, at every column of the limits, the PDK's and Ledare's estimates'
 of those that it leaves out, puts a wire or a cut over its limit, and each
@@ -40,7 +40,7 @@ from ledare.layout.devices import primitives
 from ledare.layout.geometry import Rect
 from ledare.layout.layout import Layout
 from ledare.layout.tech import Tech
-from ledare.pdk import high_voltage_well_rule_pb2, pdk_pb2, signoff_pb2
+from ledare.pdk import high_voltage_well_rule_pb2, pdk_pb2
 from ledare.pdk.pdk import Pdk
 from ledare.quantity.quantity import value_in
 from ledare.schematic.parts import Part
@@ -60,7 +60,6 @@ from ledare.signoff.electromigration.entering import Currents, Entering
 from ledare.signoff.electromigration.testing import inverter_layout, through_inverter
 from ledare.signoff.hazard_fixtures import strapped
 from ledare.signoff.readings import Voltages, VoltageWaveforms
-from ledare.signoff.resistor_currents import resistor_currents
 from ledare.signoff.symmetry import operating_point
 from ledare.signoff.voltages import voltages
 
@@ -202,57 +201,6 @@ def voltage_fixture(pdk: Pdk, held: pdk_pb2.VoltageFigures) -> VoltageFixture:
     return VoltageFixture(
         block, states, periods, _BEYOND * max(bounded, default=0.0) + _BEYOND_V
     )
-
-
-# How far beyond a resistor's figure the resistor fixture puts its current,
-# beside `_BEYOND`, so that a figure of 0 is exceeded too: 10 uA per um.
-_BEYOND_MA_PER_UM = 0.01
-
-
-@dataclass(frozen=True)
-class ResistorFixture:
-    """The resistor current check's fixture on a PDK (`resistor_fixture`): a
-    block of resistors, and the DC states of their terminals' currents, as
-    the electromigration check's pool gives them."""
-
-    block: Block
-    states: Mapping[At, Currents]
-
-
-def resistor_fixture(
-    pdk: Pdk, limits: signoff_pb2.ResistorCurrentFigures, hazard: str
-) -> ResistorFixture:
-    """A resistor of the least length of each resistor class of the PDK,
-    each on ports of its own, and for each that `limits`, the PDK's answer
-    to `hazard`, give a figure of,
-    a DC state that puts its current beyond it, `_BEYOND`, every other's at
-    0. Drawn from the figures, as the other fixtures from the PDK's rules, so
-    that it serves every PDK whose answer gives them, and Ledare's check
-    finds each of them exceeded."""
-    netlist = Netlist()
-    for k, resistor_class in enumerate(pdk.descriptor.resistor_classes):
-        resistor = pdk.resistor_class(resistor_class.name).resistor(
-            l=resistor_class.min_length_nm
-        )
-        netlist.add(f"R{k}", resistor, a=f"ra{k}", b=f"rb{k}", body=f"rbody{k}")
-    block = fragment(netlist, "resistor_currents", inp)
-    devices = resistor_currents.resistors(operating_point.flat_devices(block))
-    rest = {flat: {"a": 0.0, "b": 0.0, "body": 0.0} for flat, _, _ in devices}
-    states: dict[At, Currents] = {}
-    for flat, item, device in devices:
-        held = resistor_currents.figure(
-            limits, device.pdk_resistor.device_class, hazard
-        )
-        if held.WhichOneof("figure") != "at_most":
-            continue
-        width = resistor_currents.width_um(device.pdk_resistor)
-        ma_per_um = _BEYOND * value_in(held.at_most, "mA/um") + _BEYOND_MA_PER_UM
-        amperes = ma_per_um * width * 1e-3
-        states[At(item, pdk.name)] = {
-            **rest,
-            flat: {"a": amperes, "b": -amperes, "body": 0.0},
-        }
-    return ResistorFixture(block, states)
 
 
 @dataclass(frozen=True)

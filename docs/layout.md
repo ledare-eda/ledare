@@ -2372,7 +2372,7 @@ none of the layout but its circuit: the voltages across each device's terminals
 at the DC states, from the electromigration check's simulations, and the use's
 highest supply against each class of its devices, held to the PDK's figures. So
 does the resistor current check, `:<block>_<pdk>_resistor_currents_report`
-(`ledare/signoff/resistor_currents/resistor_currents.py`): each resistor's
+(`ledare/signoff/resistor_currents/resistor_currents.rs`): each resistor's
 current per µm of its width at the DC states; and its guideline's,
 `:<block>_<pdk>_preferred_resistor_currents_report`, the same currents against
 the current that the PDK prefers. The poly current check,

@@ -1,7 +1,9 @@
 """Tests what the fixtures' files refuse (fixture_files.py): a circuit's
 report of a case that gives bins of its own, which the program's report of
 the circuit alone wouldn't hold (!1303's review), and a file that names no
-case or no part."""
+case or no part; and a pool check's fixture's files, the report that its
+check's program writes of them, and a fixture whose readings defer their
+pool's part refused where the check reads it."""
 
 from __future__ import annotations
 
@@ -12,8 +14,21 @@ from pathlib import Path
 from ledare.circuit import circuit_pb2
 from ledare.pdk import model_bins_pb2
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import signoff as signoff_lib
 from ledare.signoff import fixture_files
-from ledare.signoff.fixture_files import Fixture
+from ledare.signoff.fixture_files import Fixture, PoolFixture, Program
+from ledare.signoff.readings import condition_part
+from ledare.signoff.readings_pb2 import PoolReadings
+from ledare.signoff.resistor_currents import (
+    resistor_currents_program,
+    resistor_currents_report_pb2,
+)
+from ledare.spec.conditions import Condition
+
+# The resistor current check's program, which reads the sign-off file.
+_PROGRAMS = {
+    "resistor_currents": Program(resistor_currents_program.PROGRAM, signoff=True)
+}
 
 
 def _binned(name: str) -> Fixture:
@@ -21,6 +36,37 @@ def _binned(name: str) -> Fixture:
     return Fixture(
         None, circuit_pb2.Package(), pdk_lib.load(name), bins=model_bins_pb2.ModelBins()
     )
+
+
+def _resistor(deferred: bool) -> fixture_files.Case:
+    """A block of one high-resistance poly resistor, R1, 350 nm wide, its
+    spec declaring a DC state, held, at one condition, at which 0.1 mA runs
+    through it, or, where `deferred`, its readings without the pool's
+    part."""
+
+    def case(name: str) -> PoolFixture:
+        pdk = pdk_lib.load(name)
+        package = circuit_pb2.Package(top="top")
+        package.modules.add(name="top").netlist.devices.add(
+            name="R1",
+            pdk_resistor=circuit_pb2.PdkResistor(
+                a="a", b="b", device_class="poly_high", width_nm=350, multiplier=1
+            ),
+        )
+        condition = condition_part(Condition(pdk=pdk, temperature_c=27))
+        readings = PoolReadings(spec=True, dut=package)
+        readings.declared.states.add(name="held")
+        readings.declared.no_activity = "held"
+        readings.use.temperature_c = 27
+        readings.use.conditions.append(condition)
+        if not deferred:
+            readings.read = True
+            readings.currents.add(
+                state="held", condition=condition.described
+            ).held.devices.add(name="R1", terminals=("a", "b"), values=(1e-4, -1e-4))
+        return PoolFixture(package, pdk, readings, deferred=deferred)
+
+    return case
 
 
 class RefusedTest(unittest.TestCase):
@@ -47,6 +93,51 @@ class RefusedTest(unittest.TestCase):
                     fixture_files.write(
                         [str(self.directory / name)], {"binned": _binned}
                     )
+
+
+class PoolTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.cases = {"held": _resistor(False), "deferred": _resistor(True)}
+
+    def _written(self, name: str) -> bytes:
+        path = self.directory / name
+        fixture_files.write([str(path)], self.cases, _PROGRAMS)
+        return path.read_bytes()
+
+    def test_a_pool_fixture_s_files(self) -> None:
+        """Its circuit, its descriptor, its readings and the PDK's own
+        sign-off file, as their messages serialize them."""
+        fixture = _resistor(False)("sky130A")
+        assert isinstance(fixture, PoolFixture)
+        for part, expected in (
+            ("circuit", fixture.circuit.SerializeToString()),
+            ("descriptor", fixture.pdk.descriptor.SerializeToString()),
+            ("readings", fixture.readings.SerializeToString(deterministic=True)),
+            ("signoff_file", signoff_lib.file_of(fixture.pdk).SerializeToString()),
+        ):
+            with self.subTest(part):
+                self.assertEqual(self._written(f"held_sky130A.{part}.binpb"), expected)
+
+    def test_the_check_s_report(self) -> None:
+        """The report that the check's program writes of it, as its action
+        writes it: R1's 0.1 mA in 0.35 um."""
+        report = resistor_currents_report_pb2.ResistorCurrentsReport.FromString(
+            self._written("held_sky130A.resistor_currents_report.binpb")
+        )
+        self.assertEqual(report.error, "")
+        self.assertEqual([f.item for f in report.resistors], ["R1"])
+        self.assertAlmostEqual(report.resistors[0].ma_per_um, 0.1 / 0.35)
+
+    def test_a_deferred_pool_that_the_check_reads(self) -> None:
+        """A fixture's readings that defer their pool's part, which its
+        check reads: refused, as the program asks for it."""
+        with self.assertRaisesRegex(ValueError, "reads the pool"):
+            self._written("deferred_sky130A.resistor_currents_report.binpb")
+
+    def test_a_report_of_no_program(self) -> None:
+        with self.assertRaisesRegex(ValueError, "resistor_currents_report"):
+            self._written("held_sky130A.voltages_report.binpb")
 
 
 if __name__ == "__main__":
