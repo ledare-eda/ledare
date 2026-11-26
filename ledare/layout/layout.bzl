@@ -1365,6 +1365,7 @@ def _layout_view_impl(ctx):
     if pdk_root == None:
         fail("no PDK_ROOT among %s" % ctx.attr.layer_files.label)
     title = view.block.rpartition(":")[2] or view.block
+    probe_group = "%s@%s" % (view.block, view.pdk) if view.pdk else view.block
     mask_only = ctx.attr.mask_only or view.expanded == None
     args = [
         "--circuit=" + view.circuit.path,
@@ -1374,6 +1375,7 @@ def _layout_view_impl(ctx):
         "--pdk-root=" + pdk_root,
         "--title=" + title,
         "--pdk=" + view.pdk,
+        "--probe-group=" + probe_group,
         "--output=" + html.path,
     ]
     inputs = [

@@ -48,6 +48,7 @@ pub struct Arguments {
     pub layer_properties: Option<PathBuf>,
     pub title: Option<String>,
     pub pdk_name: Option<String>,
+    pub probe_group: Option<String>,
     pub output: Option<PathBuf>,
     pub summary: Option<PathBuf>,
     pub svg: Option<PathBuf>,
@@ -65,7 +66,7 @@ pub const USAGE: &str = "usage: layout_view [--expanded=<expanded.binpb> --rows=
     [--circuit=<circuit.binpb>] [--cells=<cells.binpb>] [--gds=<filled.gds>] \
     [--source=<diagram.stk>] [--pdk-descriptor=<pdk.binpb> [--pdk-root=<dir>]] \
     [--layer-properties=<file.lyp>] [--title=<name>] [--pdk=<name>] \
-    [--fragment] [--id=<id>] [--height=<px>]";
+    [--probe-group=<group>] [--fragment] [--id=<id>] [--height=<px>]";
 
 /// Parses CLI arguments (excluding argv[0]).
 ///
@@ -89,6 +90,7 @@ pub fn parse(arguments: impl IntoIterator<Item = String>) -> Result<Arguments, S
     let mut layer_properties = None;
     let mut title = None;
     let mut pdk_name = None;
+    let mut probe_group = None;
     let mut output = None;
     let mut summary = None;
     let mut svg = None;
@@ -129,6 +131,8 @@ pub fn parse(arguments: impl IntoIterator<Item = String>) -> Result<Arguments, S
             title = Some(v.to_owned());
         } else if let Some(v) = arg.strip_prefix("--pdk=") {
             pdk_name = Some(v.to_owned());
+        } else if let Some(v) = arg.strip_prefix("--probe-group=") {
+            probe_group = Some(v.to_owned());
         } else if let Some(v) = arg.strip_prefix("--output=") {
             output = Some(PathBuf::from(v));
         } else if let Some(v) = arg.strip_prefix("--summary=") {
@@ -192,6 +196,7 @@ pub fn parse(arguments: impl IntoIterator<Item = String>) -> Result<Arguments, S
         layer_properties,
         title,
         pdk_name,
+        probe_group,
         output,
         summary,
         svg,
@@ -208,6 +213,10 @@ pub fn parse(arguments: impl IntoIterator<Item = String>) -> Result<Arguments, S
 pub struct RawInputs<'a> {
     pub title: &'a str,
     pub pdk_name: &'a str,
+    /// Optional explicit cross-probing group (`data-probe-group`), overriding
+    /// the `<title>@<pdk>` fallback so same-named Bazel targets in different
+    /// packages stay isolated.
+    pub probe_group: Option<&'a str>,
     pub expanded: Option<&'a [u8]>,
     pub rows_initial: Option<&'a [u8]>,
     pub rows_lowered: Option<&'a [u8]>,
@@ -362,14 +371,25 @@ pub fn render_all(
     let data_json = json::json(&built, mask_json.as_deref(), mask_key_layers.as_ref());
     let id = options.id.clone().unwrap_or_else(|| {
         let height_bytes = options.height.to_le_bytes();
-        let digest = gds_view::html::digest(&[data_json.as_bytes(), &height_bytes]);
+        let mut parts: Vec<&[u8]> = vec![data_json.as_bytes(), &height_bytes];
+        if let Some(group) = raw.probe_group {
+            parts.push(group.as_bytes());
+        }
+        let digest = gds_view::html::digest(&parts);
         if built.has_logical {
             html::default_id(path_hint, &digest)
         } else {
             gds_view::html::default_id(path_hint, &digest)
         }
     });
-    let frag = html::fragment(&data_json, &id, options);
+    let probe_group = if let Some(explicit) = raw.probe_group {
+        explicit.to_owned()
+    } else if built.has_logical || !built.devices.is_empty() || !built.nets.is_empty() {
+        view_common::html::probe_group(&built.title, &built.pdk)
+    } else {
+        String::new()
+    };
+    let frag = html::fragment(&data_json, &id, &probe_group, options);
     let html_out = if fragment {
         frag
     } else {
@@ -427,12 +447,14 @@ mod tests {
             "--fragment".to_owned(),
             "--id=view_1".to_owned(),
             "--height=480".to_owned(),
+            "--probe-group=//a:ota@sky130A".to_owned(),
         ])
         .expect("valid args");
         assert!(parsed.fragment);
         assert!(parsed.svg_proportional);
         assert_eq!(parsed.options.height, 480);
         assert_eq!(parsed.options.id.as_deref(), Some("view_1"));
+        assert_eq!(parsed.probe_group.as_deref(), Some("//a:ota@sky130A"));
         assert_eq!(parsed.gds.as_deref(), Some(Path::new("filled.gds")));
         assert_eq!(parsed.summary.as_deref(), Some(Path::new("out.txt")));
         assert_eq!(parsed.svg.as_deref(), Some(Path::new("out.svg")));

@@ -12,6 +12,7 @@ fn sample_fragment(id: &str) -> String {
             title: "pair".into(),
             pdk: "sky130A".into(),
         },
+        None,
         "<svg class=\"schematic\" viewBox=\"0 0 600 300\"></svg>",
         [0.0, 0.0, 600.0, 300.0],
         id,
@@ -23,7 +24,7 @@ fn sample_fragment(id: &str) -> String {
 fn the_fragment_is_scoped_to_its_root_and_holds_no_alpine() {
     let html = sample_fragment("view-1");
     assert!(html.starts_with(
-        r#"<div id="view-1" class="ledare-view schematic-view" tabindex="-1" style="display:block;height:480px"><template shadowrootmode="open"><style>"#
+        r#"<div id="view-1" class="ledare-view schematic-view" tabindex="-1" style="display:block;height:480px" data-probe-group="pair@sky130A"><template shadowrootmode="open"><style>"#
     ));
     assert!(html.contains(r#"</style><div class="shell">"#));
     let tpl_end = html.find("</template>").expect("closing shadow template");
@@ -114,6 +115,48 @@ fn the_page_holds_alpine_once_after_its_fragment() {
     );
     assert!(page.contains("color-scheme:light dark"));
     assert!(!ALPINE.contains("</script"));
+}
+
+#[test]
+fn explicit_probe_group_distinguishes_same_title_targets_across_packages() {
+    use buffa::Message;
+    use declarations_rust_proto::ledare::procedural::Declarations;
+    use scene_rust_proto::ledare::schematic::Scene;
+
+    let scene_bytes = Scene::default().encode_to_vec();
+    let decl_bytes = Declarations::default().encode_to_vec();
+    let render_for = |group: &str| {
+        crate::render(
+            &crate::Inputs {
+                scene: &scene_bytes,
+                declarations: &decl_bytes,
+                text: "schematic(ports = [], parts = {})",
+                file_name: "ota.schi",
+                heading: Heading {
+                    title: "ota".into(),
+                    pdk: "sky130A".into(),
+                },
+                probe_group: Some(group),
+            },
+            true,
+            &crate::html::Options::default(),
+        )
+        .expect("fragment renders")
+    };
+    let frag_a = render_for("//a:ota@sky130A");
+    let frag_b = render_for("//b:ota@sky130A");
+    assert!(frag_a.contains(r#"data-probe-group="//a:ota@sky130A""#));
+    assert!(frag_b.contains(r#"data-probe-group="//b:ota@sky130A""#));
+    assert!(frag_a.contains("ota \u{b7} sky130A"));
+    assert!(frag_b.contains("ota \u{b7} sky130A"));
+    let id_of = |frag: &str| {
+        frag.split("id=\"")
+            .nth(1)
+            .and_then(|s| s.split('"').next())
+            .expect("id attribute")
+            .to_owned()
+    };
+    assert_ne!(id_of(&frag_a), id_of(&frag_b));
 }
 
 #[test]

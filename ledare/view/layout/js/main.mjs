@@ -1,9 +1,16 @@
 // Entry point for Ledare's unified interactive layout viewer
 // (Logical / Proportional / Mask), bundled by esbuild into one inline
 // zero-global browser IIFE.
+//
+// Canvas 2D rendering, zoom/pan/fit, readout, and Logical/Proportional/Mask
+// mode switching run in plain script so headless PNG rendering and hosts
+// without Alpine work untouched. The 4-tab sidebar, 2-column inspector,
+// compact swatch tooltip, and `ledare:select` cross-probing live in an Alpine
+// component mounted from `<template class="chrome">` once Alpine is present.
 
+import { mountAlpineTemplate } from "../../common/js/alpine.mjs";
 import { addListener, clearListeners } from "../../common/js/listeners.mjs";
-import { attachShadow } from "../../common/js/shadow.mjs";
+import { attachShadow, findMountHost } from "../../common/js/shadow.mjs";
 import {
   BUTTON_ZOOM,
   focusHostWithoutScroll,
@@ -28,14 +35,13 @@ import {
 import { repelLabels } from "./labels.mjs";
 import { draw, hitTest, requestDraw } from "./draw_scene.mjs";
 import {
+  announceSelection,
+  chromeComponent,
   devicePoint,
   hideSwatchTip,
-  isSidebarHover,
-  renderTab,
   resize,
   setMode,
-  syncPinnedButtons,
-  updateInspector,
+  syncChrome,
 } from "./chrome.mjs";
 
 function mount(root) {
@@ -48,21 +54,10 @@ function mount(root) {
   if (!dataNode) return;
   const data = decode(JSON.parse(dataNode.textContent || "{}"));
   const body = sr.querySelector(".body");
-  const sidebar = sr.querySelector(".sidebar");
-  let swatchTip = sr.querySelector(".swatch-tip");
-  if (!swatchTip && body) {
-    swatchTip = doc.createElement("div");
-    swatchTip.className = "swatch-tip";
-    swatchTip.setAttribute("role", "tooltip");
-    swatchTip.setAttribute("aria-hidden", "true");
-    body.append(swatchTip);
-  }
   const canvas = sr.querySelector("canvas");
   const scroller = sr.querySelector(".scroller");
   const spacer = sr.querySelector(".spacer");
   const legend = sr.querySelector(".legend");
-  const inspector = sr.querySelector(".inspector");
-  const panel = sr.querySelector(".panel");
   const titleBadge = sr.querySelector(".title-badge");
   const readout = sr.querySelector(".readout");
   const btnLogical = sr.querySelector(".mode-logical");
@@ -81,13 +76,6 @@ function mount(root) {
   const maskOnly = !data.hasLogical && !data.hasProp && Boolean(data.mask);
   if (maskOnly) {
     root.classList.add("mask-only");
-    const hideEmptyTab = (tabName, empty) => {
-      const btn = sr.querySelector(`.tabs>button[data-tab="${tabName}"]`);
-      if (btn && empty) btn.classList.add("hidden");
-    };
-    hideEmptyTab("devices", data.devices.length === 0);
-    hideEmptyTab("nets", data.nets.length === 0);
-    hideEmptyTab("statements", data.statements.length === 0);
     if (
       data.devices.length === 0 &&
       data.nets.length === 0 &&
@@ -124,8 +112,9 @@ function mount(root) {
     root,
     sr,
     body,
-    sidebar,
-    swatchTip,
+    sidebar: null,
+    swatchTip: null,
+    chrome: null,
     tipTarget: null,
     tipLayer: null,
     window: win,
@@ -135,8 +124,6 @@ function mount(root) {
     scroller,
     spacer,
     legend,
-    inspector,
-    panel,
     readout,
     btnLogical,
     btnProp,
@@ -160,8 +147,6 @@ function mount(root) {
     drawRafId: null,
     destroyed: false,
     destroy: null,
-    panelCleanups: [],
-    inspectorCleanups: [],
     scale: 1,
     fitScale: 1,
     x: 0,
@@ -199,8 +184,7 @@ function mount(root) {
     pin: (focus) => {
       if (view.destroyed) return;
       view.pinned = focus;
-      syncPinnedButtons(view);
-      updateInspector(view);
+      syncChrome(view);
       draw(view);
     },
     panBounds: () => panBounds(view),
@@ -256,32 +240,6 @@ function mount(root) {
   if (fitBtn) {
     addListener(cleanups, fitBtn, "click", () => {
       if (applyFit(view)) requestDraw(view);
-    });
-  }
-
-  sr.querySelectorAll(".tabs>button").forEach((tabBtn) => {
-    addListener(cleanups, tabBtn, "click", () => {
-      const next = tabBtn.dataset.tab;
-      if (!next) return;
-      view.activeTab = next;
-      sr.querySelectorAll(".tabs>button").forEach((b) => {
-        b.classList.toggle("active", b.dataset.tab === next);
-      });
-      renderTab(view);
-    });
-  });
-
-  if (panel) {
-    addListener(cleanups, panel, "mouseleave", () => {
-      hideSwatchTip(view);
-      if (isSidebarHover(view.hover)) {
-        view.hover = null;
-        updateInspector(view);
-        requestDraw(view);
-      }
-    });
-    addListener(cleanups, panel, "scroll", () => hideSwatchTip(view), {
-      passive: true,
     });
   }
 
@@ -380,8 +338,8 @@ function mount(root) {
     } else {
       view.pinned = hit;
     }
-    syncPinnedButtons(view);
-    updateInspector(view);
+    syncChrome(view);
+    announceSelection(view);
     requestDraw(view);
   };
 
@@ -478,7 +436,7 @@ function mount(root) {
     if (view.hover && view.hover.kind === "layer") {
       view.hover = null;
       hideSwatchTip(view);
-      updateInspector(view);
+      syncChrome(view);
       requestDraw(view);
     }
   };
@@ -491,7 +449,7 @@ function mount(root) {
       view.hoverHit = false;
       if (view.hover && view.hover.kind === "entity") {
         view.hover = null;
-        updateInspector(view);
+        syncChrome(view);
         requestDraw(view);
       }
       syncControls(view);
@@ -509,7 +467,7 @@ function mount(root) {
         hit.index === view.hover.index);
     if (!same) {
       view.hover = hit;
-      updateInspector(view);
+      syncChrome(view);
       requestDraw(view);
     }
   };
@@ -520,7 +478,7 @@ function mount(root) {
     syncControls(view);
     if (view.hover && view.hover.kind === "entity") {
       view.hover = null;
-      updateInspector(view);
+      syncChrome(view);
       requestDraw(view);
     }
   };
@@ -560,8 +518,8 @@ function mount(root) {
     if (!ownsKeyEvent(event, root, doc)) return;
     if (event.key === "Escape" && view.pinned) {
       view.pinned = null;
-      syncPinnedButtons(view);
-      updateInspector(view);
+      syncChrome(view);
+      announceSelection(view);
       requestDraw(view);
     } else if (event.key === "1" && data.hasLogical) {
       setMode(view, "logical", false);
@@ -611,6 +569,24 @@ function mount(root) {
   };
   watchDensity();
 
+  const alpine = mountAlpineTemplate({
+    root,
+    sr,
+    doc,
+    win,
+    cleanups,
+    selector: ".body > template.chrome",
+    attach: (chromeEl) => {
+      // Bound on the element itself so no global name is leaked.
+      chromeEl.ledareLayoutChrome = () => chromeComponent(view);
+    },
+    onMounted: (chromeEl) => {
+      root.classList.add("chrome-ready");
+      view.sidebar = chromeEl.querySelector(".sidebar");
+      view.swatchTip = chromeEl.querySelector(".swatch-tip");
+    },
+  });
+
   function destroy() {
     if (view.destroyed) return;
     view.destroyed = true;
@@ -626,8 +602,10 @@ function mount(root) {
     view.animRafId = null;
     hideSwatchTip(view);
     clearListeners(cleanups);
-    clearListeners(view.panelCleanups);
-    clearListeners(view.inspectorCleanups);
+    alpine.destroy();
+    view.chrome = null;
+    view.sidebar = null;
+    view.swatchTip = null;
     if (ro) {
       ro.disconnect();
       ro = null;
@@ -644,14 +622,20 @@ function mount(root) {
   view.destroy = destroy;
 
   resize(view);
-  renderTab(view);
-  updateInspector(view);
   applyFit(view);
   draw(view);
 }
 
-const current = document.currentScript;
-const root = current && current.parentElement;
-if (root && root.classList.contains("layout-view")) {
+/* global __ledareHost, __ledareHostId */
+const explicitHost = typeof __ledareHost !== "undefined" ? __ledareHost : null;
+const hostId = typeof __ledareHostId === "string" ? __ledareHostId : null;
+const root = findMountHost(
+  document,
+  "layout-view",
+  "_layoutView",
+  explicitHost,
+  hostId,
+);
+if (root) {
   mount(root);
 }

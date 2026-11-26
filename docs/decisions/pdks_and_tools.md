@@ -1843,14 +1843,20 @@ has pnpm resolve no version younger than two weeks; that guards a fresh
 resolution only, as a relock keeps a younger version that the lockfile already
 holds, so a relock's versions are checked for their age too. package.json,
 pnpm-lock.yaml and pnpm-workspace.yaml are npm's and pnpm's own files, not
-formats of Ledare's (AGENTS.md, "Conventions"). `//:format` gives JavaScript and
-the JSON that rules_lint counts with it, package.json among them, to Prettier,
-in its default style, reading no configuration file or .editorconfig, so that
-none outside the repository changes it. `--config=lint` runs ESLint's
-recommended rules on each `js_library`'s sources (//:eslint.config.mjs), every
-warning an error: a `.js` file as a browser script, a `.mjs` file as a module.
-rules_lint 2.9.0's ESLint report needs chalk, which ESLint 10 no longer brings,
-so tools/lint/rules_lint_eslint_10.patch backports rules_lint's own fix until a
+formats of Ledare's (AGENTS.md, "Conventions"). `//:format` gives JavaScript,
+CSS (`ledare/view/**/*.css`), and the JSON that rules_lint counts with it,
+package.json among them, to Prettier, in its default style, reading no
+configuration file or .editorconfig, so that none outside the repository changes
+it. `--config=lint` runs ESLint's recommended rules on each `js_library`'s
+sources (//:eslint.config.mjs), every warning an error: a `.js` file as a
+browser script, a `.mjs` file as a Node module (or browser ES module under
+`ledare/view/**/js/` and `ledare/view/layout/gds/`). Interactive viewer ES
+modules are bundled hermetically at build time into one self-contained inline
+IIFE per view by pinned `esbuild` (`ledare/view/bundle.bzl`), whose
+platform-specific native binaries install via optional dependencies with no
+install scripts (just like `@napi-rs/canvas`). rules_lint 2.9.0's ESLint report
+needs chalk, which ESLint 10 no longer brings, so
+tools/lint/rules_lint_eslint_10.patch backports rules_lint's own fix until a
 release has it. *Rejected:* Biome (formats and lints as one binary without Node,
 but needs Starlark of Ledare's own and runs no test); Oxlint through a newer
 rules_lint (one binary too, whose aspect loads rules_js's Starlark all the same,
@@ -1955,22 +1961,23 @@ to it, or upgraded, reruns every simulation: it uses std where a crate would
 save a few lines, as for its session's directory. Within a crate repository,
 each crate is built once per platform with the union of the features that its
 users ask for. So a large dependency that one program alone uses, such as the
-schematic host's `starlark`, gets a repository of its own (`@starlark_crates`,
-its lockfiles in //third_party/rust/starlark), and its features change nothing
-that the solver kernel, the lowering or Stick link; a crate in both repositories
-builds once for each. Its `use_extension` is isolated, as a `crate.spec` that
-names no repository applies to every repository of its usage. *Rejected:* one
-shared repository (adding `starlark` to `@crates` changed the features of libc,
-which the kernel links on ARM64 Macs through `cpufeatures`, so that every
-simulation there would rerun, and rebuilt the lowering and Stick's front end);
-one usage whose specs each name their repository (a spec that forgot would enter
-both); a SHA-256 of Ledare's own (a few dozen lines, checkable against the
-standard's vectors, but cryptographic code to review and keep, and a portable
-one several times slower than the SHA instructions); the crates' sources
-vendored into the repository (`crates_vendor`: thousands of lines of others'
-code in review, for what a checksum pins as well); OpenSSL or BoringSSL built by
-Bazel (a large C library for one hash); rules_rust_prost's crate repository (it
-has no SHA-256).
+schematic host's `starlark` (`@starlark_crates`, lockfiles in
+`//third_party/rust/starlark`) or the interactive viewers' `maud`, `serde`, and
+`serde_json` (`@view_crates`, lockfiles in `//third_party/rust/view`), gets a
+repository of its own, and its features change nothing that the solver kernel,
+the lowering or Stick link; a crate in both repositories builds once for each.
+Its `use_extension` is isolated, as a `crate.spec` that names no repository
+applies to every repository of its usage. *Rejected:* one shared repository
+(adding `starlark` to `@crates` changed the features of libc, which the kernel
+links on ARM64 Macs through `cpufeatures`, so that every simulation there would
+rerun, and rebuilt the lowering and Stick's front end); one usage whose specs
+each name their repository (a spec that forgot would enter both); a SHA-256 of
+Ledare's own (a few dozen lines, checkable against the standard's vectors, but
+cryptographic code to review and keep, and a portable one several times slower
+than the SHA instructions); the crates' sources vendored into the repository
+(`crates_vendor`: thousands of lines of others' code in review, for what a
+checksum pins as well); OpenSSL or BoringSSL built by Bazel (a large C library
+for one hash); rules_rust_prost's crate repository (it has no SHA-256).
 
 **Ledare's Rust reads and writes protobuf with buffa, but the solver kernel and
 the merge tool, which keep prost, and the cell model's library, which writes and

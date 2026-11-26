@@ -1,4 +1,4 @@
-// Node tests of the schematic view's script, schematic_view.js, with Alpine
+// Node tests of the schematic view's bundled script (`js/*.mjs`) with Alpine
 // in jsdom, on the views that the build writes of the fixture
 // ledare/tests/schematic_view_test: the panel mounts once whether Alpine
 // starts before or after the fragment's script, and not at all without
@@ -284,12 +284,22 @@ test("clicking a part selects it, tells the page, and Escape lets it go", async 
   // The rest stays as it is drawn, at full opacity.
   assert.ok(!part(root, "R1").classList.contains("is-sel"));
   assert.equal(opaque(window, svg), true);
-  assert.deepEqual(told.at(-1), { kind: "part", name: "M3", source: root.id });
+  assert.deepEqual(told.at(-1), {
+    kind: "part",
+    name: "M3",
+    source: root.id,
+    group: "//ledare/tests/schematic_view_test:latch@sky130A",
+  });
   // Again, nothing.
   click(window, part(root, "M3").querySelector(".part-hit"));
   await tick(window);
   assert.deepEqual(shown(root), ["idle:"]);
-  assert.deepEqual(told.at(-1), { kind: null, name: null, source: root.id });
+  assert.deepEqual(told.at(-1), {
+    kind: null,
+    name: null,
+    source: root.id,
+    group: "//ledare/tests/schematic_view_test:latch@sky130A",
+  });
   // A net, then Escape.
   click(
     window,
@@ -431,24 +441,269 @@ test("the inspector's links mark the drawing and select, and the inspector stays
   window.close();
 });
 
-test("another view's selection is followed where the drawing has it", async () => {
+test("another view's selection is followed only within the same probe group", async () => {
   const { window, root } = await mounted();
+  const group = "//ledare/tests/schematic_view_test:latch@sky130A";
   const tell = (detail) =>
     window.dispatchEvent(new window.CustomEvent("ledare:select", { detail }));
+  // Different group or missing group must be ignored.
+  tell({
+    kind: "net",
+    name: "outp",
+    source: "layout",
+    group: "//other:latch@sky130A",
+  });
   tell({ kind: "net", name: "outp", source: "layout" });
   await tick(window);
+  assert.deepEqual(shown(root), ["idle:"]);
+
+  // Matching group is followed.
+  tell({ kind: "net", name: "outp", source: "layout", group });
+  await tick(window);
   assert.deepEqual(shown(root), ["net:outp"]);
-  tell({ kind: "part", name: "NOPE", source: "layout" });
+  tell({
+    kind: "part",
+    name: "NOPE",
+    source: "layout",
+    group,
+  });
   await tick(window);
   assert.deepEqual(
     shown(root),
     ["net:outp"],
     "a name that it lacks changes nothing",
   );
-  tell({ kind: null, name: null, source: "layout" });
+  // A clear from another package with the same short name must NOT clear this view.
+  tell({
+    kind: null,
+    name: null,
+    source: "layout",
+    group: "//other:latch@sky130A",
+  });
+  await tick(window);
+  assert.deepEqual(shown(root), ["net:outp"]);
+  // A clear from the matching group clears it.
+  tell({ kind: null, name: null, source: "layout", group });
   await tick(window);
   assert.deepEqual(shown(root), ["idle:"]);
   window.close();
+});
+
+test("two unrelated schematic fragments on one page never cross-select or clear each other", async () => {
+  const dom = page("");
+  const { window } = dom;
+  run(window, ALPINE);
+  await tick(window);
+  const latch = insert(window, FRAGMENT);
+  const short = insert(window, SHORT);
+  await tick(window);
+  assert.equal(
+    latch.dataset.probeGroup,
+    "//ledare/tests/schematic_view_test:latch@sky130A",
+  );
+  assert.equal(
+    short.dataset.probeGroup,
+    "//ledare/tests/schematic_view_test:latch_short@sky130A",
+  );
+
+  // Select M1 in `short` first; clicking `M1` or clearing in `latch` must not touch `short`.
+  click(window, part(short, "M1").querySelector(".part-hit"));
+  await tick(window);
+  assert.deepEqual(shown(short), ["part:M1"]);
+  assert.deepEqual(shown(latch), ["idle:"]);
+
+  click(window, part(latch, "M3").querySelector(".part-hit"));
+  await tick(window);
+  assert.deepEqual(shown(latch), ["part:M3"]);
+  assert.deepEqual(shown(short), ["part:M1"]);
+
+  // Clearing `latch` leaves `short` pinned.
+  click(window, part(latch, "M3").querySelector(".part-hit"));
+  await tick(window);
+  assert.deepEqual(shown(latch), ["idle:"]);
+  assert.deepEqual(shown(short), ["part:M1"]);
+  window.close();
+});
+
+test("a focused viewer inside an outer Shadow Root does not leak keyboard shortcuts to a document schematic", async () => {
+  const { window, root } = await mounted();
+  const zoom = layOut(window, root, 600, 300);
+  click(window, sr(root).querySelector(".zoom-in"));
+  assert.equal(zoom.state.fitted, false, "schematic is zoomed in before test");
+
+  // Mount a sibling layout-view host inside a host component's Shadow Root and focus it.
+  const hostCard = window.document.createElement("div");
+  const cardSr = hostCard.attachShadow({ mode: "open" });
+  const nestedLayout = window.document.createElement("div");
+  nestedLayout.className = "ledare-view layout-view";
+  nestedLayout.tabIndex = -1;
+  cardSr.appendChild(nestedLayout);
+  window.document.body.appendChild(hostCard);
+  nestedLayout.focus();
+
+  // Dispatching `0` from the focused nested viewer (retargeted to `hostCard` on
+  // window) must not reset the document schematic's zoom.
+  nestedLayout.dispatchEvent(
+    new window.KeyboardEvent("keydown", {
+      key: "0",
+      bubbles: true,
+      composed: true,
+    }),
+  );
+  assert.equal(
+    zoom.state.fitted,
+    false,
+    "composed keydown stays in nested view",
+  );
+
+  // Synthetic window `0` keydown must also follow `shadowRoot.activeElement`.
+  window.dispatchEvent(new window.KeyboardEvent("keydown", { key: "0" }));
+  assert.equal(
+    zoom.state.fitted,
+    false,
+    "window keydown respects focus inside outer Shadow Root",
+  );
+  window.close();
+});
+
+test("activating the second of two fragments in separate Shadow Roots leaves the first inert", async () => {
+  const dom = page("");
+  const { window } = dom;
+  const { document } = window;
+  run(window, ALPINE);
+  await tick(window);
+
+  const stageInShadow = (html) => {
+    const card = document.createElement("div");
+    const cardSr = card.attachShadow({ mode: "open" });
+    const holder = document.createElement("div");
+    holder.innerHTML = html;
+    const root = holder.firstElementChild;
+    const scripts = [...root.querySelectorAll(":scope > script:not([type])")];
+    for (const s of scripts) s.remove();
+    cardSr.appendChild(root);
+    document.body.appendChild(card);
+    return { root, scripts };
+  };
+
+  const first = stageInShadow(FRAGMENT);
+  const second = stageInShadow(SHORT);
+
+  // Activate ONLY the second fragment's inline script (inside its Shadow Root,
+  // where HTML5 sets `document.currentScript === null`).
+  for (const old of second.scripts) run(window, old.textContent, second.root);
+  await tick(window);
+
+  assert.equal(
+    first.root.shadowRoot,
+    null,
+    "first fragment must stay completely inert",
+  );
+  assert.equal(first.root._schematicView, undefined);
+  assert.ok(second.root.shadowRoot, "second fragment upgraded its Shadow Root");
+  assert.ok(second.root._schematicView, "second fragment mounted cleanly");
+
+  // Now activate the first fragment too and verify an outside focused button's
+  // `0` keypress does not reset either zoomed-in viewer across separate Shadow Roots.
+  for (const old of first.scripts) run(window, old.textContent, first.root);
+  await tick(window);
+  assert.ok(first.root._schematicView);
+  const z1 = layOut(window, first.root, 600, 300);
+  const z2 = layOut(window, second.root, 600, 300);
+  click(window, sr(first.root).querySelector(".zoom-in"));
+  click(window, sr(second.root).querySelector(".zoom-in"));
+  assert.equal(z1.state.fitted, false);
+  assert.equal(z2.state.fitted, false);
+
+  const outsideBtn = document.createElement("button");
+  document.body.appendChild(outsideBtn);
+  outsideBtn.focus();
+  outsideBtn.dispatchEvent(
+    new window.KeyboardEvent("keydown", {
+      key: "0",
+      bubbles: true,
+      composed: true,
+    }),
+  );
+  assert.equal(z1.state.fitted, false, "outside keypress must not reset first");
+  assert.equal(
+    z2.state.fitted,
+    false,
+    "outside keypress must not reset second",
+  );
+  window.close();
+});
+
+test("two identical copies of the same generated fragment in separate or shared Shadow Roots never mount the wrong host", async () => {
+  for (const sharedShadow of [false, true]) {
+    const dom = page("");
+    const { window } = dom;
+    const { document } = window;
+    run(window, ALPINE);
+    await tick(window);
+
+    let first;
+    let second;
+    if (sharedShadow) {
+      const card = document.createElement("div");
+      const cardSr = card.attachShadow({ mode: "open" });
+      cardSr.innerHTML = FRAGMENT + FRAGMENT;
+      document.body.appendChild(card);
+      [first, second] = cardSr.querySelectorAll(".ledare-view.schematic-view");
+    } else {
+      const embedInert = () => {
+        const card = document.createElement("div");
+        const cardSr = card.attachShadow({ mode: "open" });
+        cardSr.innerHTML = FRAGMENT;
+        document.body.appendChild(card);
+        return cardSr.firstElementChild;
+      };
+      first = embedInert();
+      second = embedInert();
+    }
+    const label = `sharedShadow=${sharedShadow}`;
+    assert.equal(first.id, second.id, label);
+
+    // 1. Bare script replacement on `second` alone is ambiguous with duplicate
+    //    IDs, so it must NOT mount `first`.
+    const oldScript = second.querySelector(":scope > script:not([type])");
+    const scriptText = oldScript.textContent;
+    const fresh = document.createElement("script");
+    fresh.textContent = scriptText;
+    oldScript.replaceWith(fresh);
+    await tick(window);
+    assert.equal(first.shadowRoot, null, label);
+    assert.equal(first._schematicView, undefined, label);
+
+    // 2. Host-bound activation (`new Function(text).call(second)`) mounts ONLY
+    //    `second` while leaving `first` completely inert.
+    new window.Function(scriptText).call(second);
+    await tick(window);
+    assert.equal(first.shadowRoot, null, label);
+    assert.equal(first._schematicView, undefined, label);
+    assert.ok(second.shadowRoot, label);
+    assert.ok(second._schematicView, label);
+
+    // 3. Repeat activation on already-mounted `second` (host-bound, bare script
+    //    replacement, AND `<script type="text/javascript">` replacement) must
+    //    never mount `first`.
+    const secondView = second._schematicView;
+    new window.Function(scriptText).call(second);
+    for (const mime of ["", "text/javascript"]) {
+      const cur = second.querySelector(
+        ':scope > script:not([type="application/json"])',
+      );
+      const next = document.createElement("script");
+      if (mime) next.type = mime;
+      next.textContent = scriptText;
+      cur.replaceWith(next);
+    }
+    await tick(window);
+    assert.equal(first.shadowRoot, null, label);
+    assert.equal(first._schematicView, undefined, label);
+    assert.equal(second._schematicView, secondView, label);
+    window.close();
+  }
 });
 
 // The frame's size, its content's and its scroll, as a browser lays them out,

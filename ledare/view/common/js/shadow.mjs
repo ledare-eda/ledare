@@ -90,3 +90,60 @@ export function hasMultipleMatchesAcrossShadows(doc, selector) {
   }
   return false;
 }
+
+/**
+ * Resolves the exact host element to mount for a viewer's inline `<script>`.
+ *
+ * Resolution order:
+ * 1. Explicit element binding (`explicitHost`, passed when a host activates a
+ *    fragment via `new Function(script.textContent).call(host)`).
+ * 2. Light-DOM `document.currentScript.parentElement`.
+ * 3. Inside an outer Shadow Root where HTML5 sets `document.currentScript` to
+ *    `null`, an unambiguous unique match for `hostId` across `doc` and all open
+ *    Shadow Roots (including already-mounted hosts and duplicate IDs inside a
+ *    single Shadow Root). If more than one copy shares `hostId`, returns `null`
+ *    rather than guessing; duplicate copies require explicit host binding.
+ */
+export function findMountHost(
+  doc,
+  viewClass,
+  mountedProp,
+  explicitHost = null,
+  hostId = null,
+) {
+  if (explicitHost) {
+    return explicitHost.classList &&
+      explicitHost.classList.contains(viewClass) &&
+      !explicitHost[mountedProp]
+      ? explicitHost
+      : null;
+  }
+  const current = doc && doc.currentScript;
+  if (current) {
+    const parent = current.parentElement;
+    return parent &&
+      parent.classList &&
+      parent.classList.contains(viewClass) &&
+      !parent[mountedProp]
+      ? parent
+      : null;
+  }
+  if (!hostId || !doc) return null;
+  const selector = `.ledare-view.${viewClass}`;
+  let match = null;
+  const queue = [doc];
+  while (queue.length > 0) {
+    const node = queue.shift();
+    if (!node || typeof node.querySelectorAll !== "function") continue;
+    for (const candidate of node.querySelectorAll(selector)) {
+      if (candidate.id === hostId) {
+        if (match && match !== candidate) return null;
+        match = candidate;
+      }
+    }
+    for (const el of node.querySelectorAll("*")) {
+      if (el.shadowRoot) queue.push(el.shadowRoot);
+    }
+  }
+  return match && !match[mountedProp] ? match : null;
+}

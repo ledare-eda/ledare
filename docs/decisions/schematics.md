@@ -1669,23 +1669,38 @@ and zoom are plain script, and its panel an Alpine component that it mounts when
 Alpine is there; a whole page holds Alpine once, after its fragment.** The
 user's decisions of 2026-11-25: Alpine for the view's interaction, pinned in
 `package.json` and checked by its integrity in `pnpm-lock.yaml`, which the build
-embeds (ledare/view/alpine, which the views under ledare/view share), never a
-CDN; zoom and pan as the layout view's; the layout view's look. The panel is a
-`<template>` that the fragment's script mounts at once where `window.Alpine` is,
-else on `alpine:init`, so Alpine initializes it once whether it starts before or
-after the script, and a host without Alpine still shows a drawing to pan and
-zoom. Its `x-data` calls a function on its own element, so the fragment names
-nothing global, and its component declares every property, so that a host's
-component around it shares none. The zoom scales by exp(−deltaY × 0.005) on a
+embeds (`ledare/view/alpine`, shared by all views under `ledare/view`), never a
+CDN; zoom and pan as the layout view's; shared chrome styles, Declarative Shadow
+DOM encapsulation (`chrome.css` + `schematic_view.css`), `serde_json` payload
+serialization, and `esbuild`-bundled browser ES modules (`ledare/view/common`,
+`ledare/view/schematic/js/*.mjs`). The panel is a `<template>` inside the open
+Shadow Root (wrapped in `.shell` so host `div { display: block }` resets never
+collapse the flex layout) that `common/js/alpine.mjs` mounts at once where
+`window.Alpine` is, else on `alpine:init`, calling `Alpine.initTree` directly
+(since Alpine's `document.body` observer does not walk Shadow Roots) and
+honoring any `x-ignore` host ancestor (walking across outer Shadow Roots too)
+consistently regardless of load order, so Alpine initializes it once whether it
+starts before or after the script, and a host without Alpine still shows a
+drawing to pan and zoom. Its `x-data` calls a function on its own element, so
+the fragment names nothing global, and its component declares every property, so
+that a host's component around it shares none. Both schematic and layout views
+scope keyboard shortcuts across all `.ledare-view` elements (traversing
+`composedPath()` and `shadowRoot.activeElement`) and cross-probe parts and nets
+via `ledare:select` on `window` gated by a matching `data-probe-group`
+(`<block>@<pdk>` from Bazel rules so same-named targets in different packages
+stay isolated, defaulting to `<title>@<pdk>`) so unrelated circuits on one page
+never select or clear each other. The zoom scales by exp(−deltaY × 0.005) on a
 Ctrl or ⌘ wheel, as the layout view's, about the pointer, and pans by the
 frame's native scroll. The drawing is the renderer's for a page
-(`schematic_svg::render_embedded`): the file's drawing with its rules under the
-view's element, in the host's theme's CSS variables with fallbacks of the
+(`schematic_svg::render_embedded`): the file's drawing with its rules inside the
+view's Shadow Root, in the host's theme's CSS variables with fallbacks of the
 system's colours, and targets for a pointer; a file's output is unchanged, so
 the golden SVGs hold it. *Rejected:* Alpine in each fragment (a page of two
-would start two); a component registered by name with `Alpine.data` (a name that
-every fragment shares, and markup with directives that a started Alpine
-initializes before the script has registered it); markup under `x-ignore` that
-the script releases (Alpine runs an added `x-data` again); rewriting the
-renderer's style in the view (the mock's regular expressions); the layout view's
-canvas (the drawing is an SVG, which the browser draws sharp at every zoom).
+would start two); `#id`-prefixed inline Rust CSS `format!` strings (no CSS
+tooling/formatting and weaker isolation than Declarative Shadow DOM); a
+component registered by name with `Alpine.data` (a name that every fragment
+shares, and markup with directives that a started Alpine initializes before the
+script has registered it); markup under `x-ignore` that the script releases
+(Alpine runs an added `x-data` again); rewriting the renderer's style in the
+view (the mock's regular expressions); the layout view's canvas (the drawing is
+an SVG, which the browser draws sharp at every zoom).

@@ -15,7 +15,6 @@ genrule(
     srcs = ["//:node_modules/alpinejs/dir"],
     outs = ["alpine.min.js"],
     cmd = "cp $(execpath //:node_modules/alpinejs/dir)/dist/cdn.min.js $@",
-    visibility = ["//visibility:private"],
 )
 
 # The crate `alpine_js`: that file's text, which a whole page holds once and

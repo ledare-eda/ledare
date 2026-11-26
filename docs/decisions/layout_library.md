@@ -2541,33 +2541,54 @@ layout view, libpng or Python); a test that writes the image to its outputs (a
 render is not a check, and tests are for checks).
 
 **A GDS file is shown by Ledare's unified layout viewer (`layout_view` +
-`gds_render.js`), used by `<block>_<pdk>_view`, `<block>_<pdk>_gds_view`, and
+`gds_render.mjs`), used by `<block>_<pdk>_view`, `<block>_<pdk>_gds_view`, and
 the standalone `//ledare/view/layout:gds_view` CLI.** Interactive viewers live
 together under top-level `ledare/view/` (as leaf consumers of domain protos,
-ready to share shell, styling and script primitives across layout, schematic,
-bench, spec and code viewers). Every GDS view shares one HTML/JS shell
-(`ledare/view/layout/layout_view.js`) and one KLayout-accurate Canvas 2D
-renderer (`ledare/view/layout/gds/gds_render.js`), fed by the GDS/KLayout
-foundation crate (`ledare/view/layout/gds:gds_view_library`, which reads GDS
-files through `ledare/layout/gds` alone). Each block's `<block>_<pdk>_gds_view`,
-tagged manual as the render is, runs the viewer in Mask-only mode
-(`--mask-only`) on the block's filled GDS together with its `cells` and
-`circuit` metadata, hiding Logical/Proportional controls, legend, and empty tabs
-while keeping **Devices** and **Nets** highlighting (including nets routed
-inside placed child blocks). `bazel run //ledare/view/layout:gds_view` invokes
-the same unified viewer in Mask-only mode on any bare GDS file, hiding the tab
-bar and inspector as well when no metadata is supplied. The full layout view
+sharing `ledare/view/common` for Declarative Shadow DOM fragments, shared
+Prettier-formatted `chrome.css`, `serde_json` inline-script serialization, and
+shared browser ES modules under `ledare/view/common/js/`). Every GDS view shares
+one `esbuild`-bundled inline IIFE (`ledare/view/layout/js/*.mjs`, importing the
+KLayout-accurate Canvas 2D renderer `ledare/view/layout/gds/gds_render.mjs`),
+fed by the GDS/KLayout foundation crate
+(`ledare/view/layout/gds:gds_view_library`, which reads GDS files through
+`ledare/layout/gds` alone). Each block's `<block>_<pdk>_gds_view`, tagged manual
+as the render is, runs the viewer in Mask-only mode (`--mask-only`) on the
+block's filled GDS together with its `cells` and `circuit` metadata, hiding
+Logical/Proportional controls, legend, and empty tabs while keeping **Devices**
+and **Nets** highlighting (including nets routed inside placed child blocks).
+`bazel run //ledare/view/layout:gds_view` invokes the same unified viewer in
+Mask-only mode on any bare GDS file, hiding the tab bar and inspector as well
+when no metadata is supplied. The full layout view
 ([routing_view.md](../proposals/routing_view.md)), `<block>_<pdk>_view`, adds
-Logical and Proportional modes over the same Mask renderer. Every page holds its
-style, data and script inline and loads nothing, so it opens from `bazel-bin`
-and shows in a T3 Code reply. With `--fragment` it writes the view alone, one
-element for another page to embed. The whole page is that fragment in a
-skeleton, so there is one view. The fragment names nothing globally: its style
-applies under its root element, whose id is `--id`'s or the file's name and a
-hash of its data and height, so that two views of one file at two heights, or of
-two files of one name, don't restyle each other; its script finds that root from
-where it stands and defines no global; and it sets nothing on the host's `html`
-or `body`.
+Logical and Proportional modes over the same Mask renderer. Every standalone
+page holds its style, data, bundled script, and Alpine (once, after the
+fragment) inline and loads nothing, so it opens from `bazel-bin` and shows in a
+T3 Code reply. With `--fragment` it writes the view alone, one element for
+another page to embed, without Alpine. The fragment names nothing globally: its
+static `.css` (`chrome.css` + `layout_view.css`) and markup live inside an open
+Declarative Shadow DOM (`<template shadowrootmode="open">`, with a `.shell` flex
+container inside the shadow root so host resets such as `div { display: block }`
+cannot collapse the stage) so viewer styles never leak out and host resets never
+leak in while `:root` theme CSS variables inherit across the shadow boundary;
+dynamic `innerHTML` embeds in light DOM re-insert the fragment's `<script>`
+child to execute it and upgrade the shadow template (`common/js/shadow.mjs`),
+while embeds inside an outer Shadow Root (where HTML5 sets
+`document.currentScript` to `null`) either pass distinct `--id`s or invoke the
+script bound to the exact host (`new Function(script.textContent).call(host)`);
+its root id is `--id`'s or the file's name and a hash of its data and height;
+its script finds that root from where it stands and defines no global; and it
+sets nothing on the host's `html` or `body`. Canvas 2D drawing, zoom/pan/fit,
+coordinate readout, and mode switching run in plain script so headless PNG
+rendering (`render_png.mjs`) and hosts without Alpine (or inside an `x-ignore`
+ancestor — walking across outer Shadow Roots too — honored consistently
+regardless of Alpine load order) still work; the 4-tab sidebar, 2-column
+inspector, compact swatch tooltip, and bidirectional `ledare:select`
+cross-probing (scoped by `data-probe-group`, which Bazel rules set to
+`<block>@<pdk>` — e.g. `//blocks/ota:ota@sky130A` — so same-named targets in
+different packages never collide, matching `schematic_view`) are an Alpine
+component mounted once from `<template class="chrome">` when Alpine is present,
+with every reactive property declared on the component so an enclosing host
+Alpine component shares none.
 
 - **The data:** each structure once, with its placements, arrays included, which
   the script draws through (proposals/layout_in_rust.md, Decided 14). Geometry
@@ -2582,9 +2603,15 @@ or `body`.
   scales, is its spine and its outline's offsets, which the script outlines at
   the magnification that it is drawn at; its reach is a margin of the bounds, in
   units that no magnification scales.
-- **Its encoding:** JSON of arrays in an element of the page, which only the
-  page's own script reads (ledare/view/layout/gds/json.rs). It is no file format
-  of Ledare's (AGENTS.md, "Conventions").
+- **Its encoding:** `serde_json` via `view_common::json::to_script_json`
+  (escaping `<`, U+2028, and U+2029 so embedded JSON can never terminate
+  `<script>`, and sanitizing non-finite geometry floats to `0` via
+  `view_common::json::finite`), writing compact JSON in an element of the page
+  that only the page's own script reads (`ledare/view/layout/gds/json.rs`,
+  `ledare/view/layout/json.rs`). It is no file format of Ledare's (AGENTS.md,
+  "Conventions"). *Rejected:* protobuf JSON (heavyweight schema overhead for
+  internal canvas draw-list tuples); hand-written JSON formatters (error-prone
+  escaping and duplication).
 - **The script:** it draws on a canvas at the screen's pixel density, again at
   each pan and zoom (Decided 13). How an edge, a line, a fill and a label look
   is a style, which the data names (`--style`) and the script reads in one

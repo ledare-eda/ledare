@@ -1,8 +1,14 @@
-// Viewer chrome: 2-column inspector, 4-tab sidebar (Layers / Devices /
-// Nets / Statements), compact swatch tooltip, resize, and mode switching.
+// Viewer chrome: Alpine component for the 2-column inspector, 4-tab sidebar
+// (Layers / Devices / Nets / Statements), compact swatch tooltip, and
+// `ledare:select` cross-probing, plus resize and mode switching.
 
 import * as G from "../gds/gds_render.mjs";
 import { addListener, clearListeners } from "../../common/js/listeners.mjs";
+import {
+  announceProbe,
+  matchesProbe,
+  probeGroupOf,
+} from "../../common/js/probe.mjs";
 import {
   ANIM_MS,
   BG,
@@ -50,284 +56,6 @@ export function appendFormatted(doc, parent, text) {
   }
 }
 
-export function updateInspector(view) {
-  if (view.destroyed) return;
-  const box = view.inspector;
-  if (!box) return;
-  clearListeners(view.inspectorCleanups);
-  const doc = box.ownerDocument;
-  box.textContent = "";
-  const focus = activeFocus(view);
-  const isPinned =
-    view.pinned !== null &&
-    focus !== null &&
-    view.pinned.kind === focus.kind &&
-    view.pinned.index === focus.index;
-
-  const makeHead = (title, tags, loc, extraEl) => {
-    const head = doc.createElement("div");
-    head.className = "head";
-    const tEl = doc.createElement("span");
-    tEl.className = "title";
-    tEl.textContent = title;
-    head.append(tEl);
-    for (const tag of tags) {
-      if (!tag) continue;
-      const s = doc.createElement("span");
-      s.className = "tag";
-      s.textContent = tag;
-      head.append(s);
-    }
-    if (extraEl) head.append(extraEl);
-    if (loc) {
-      const lEl = doc.createElement("span");
-      lEl.className = "loc";
-      lEl.textContent = loc;
-      head.append(lEl);
-    }
-    if (isPinned) {
-      const btn = doc.createElement("button");
-      btn.type = "button";
-      btn.className = "unpin";
-      btn.textContent = "Unpin (Esc)";
-      addListener(view.inspectorCleanups, btn, "click", () => {
-        view.pinned = null;
-        syncPinnedButtons(view);
-        updateInspector(view);
-        requestDraw(view);
-      });
-      head.append(btn);
-    }
-    box.append(head);
-  };
-
-  const addLine = (cls, text) => {
-    if (!text) return;
-    const p = doc.createElement("div");
-    p.className = cls;
-    appendFormatted(doc, p, text);
-    box.append(p);
-  };
-
-  if (!focus) {
-    const d = view.data;
-    if (!d.hasLogical && !d.hasProp) {
-      const [x0, y0, x1, y1] = physicalExtent(view);
-      const u = d.unit;
-      const tags = [
-        `${((x1 - x0) * u).toFixed(2)} × ${((y1 - y0) * u).toFixed(2)} µm`,
-      ];
-      if (d.devices.length > 0) tags.push(`${d.devices.length} devices`);
-      if (d.nets.length > 0) tags.push(`${d.nets.length} nets`);
-      makeHead(`${d.title}${d.pdk ? ` (${d.pdk})` : ""}`, tags, "", null);
-      addLine(
-        "desc",
-        "Hover or click any layer, device, or net in the sidebar to highlight it on the mask. Click a device's net chip to jump to that net.",
-      );
-      return;
-    }
-    makeHead(
-      `${d.title}${d.pdk ? ` (${d.pdk})` : ""}`,
-      [
-        `${d.frames.length} frame${d.frames.length === 1 ? "" : "s"}`,
-        `${d.colHeaders.length} cols`,
-        `${d.trackHeaders.length} tracks`,
-        `${d.devices.length} devices`,
-        `${d.nets.length} nets`,
-      ],
-      "",
-      null,
-    );
-    addLine(
-      "desc",
-      "Hover or click any column header (● anchored / ◐ slot / ○ free), track or row margin badge, via, or sidebar device, net, or statement to inspect what holds it vs. what stays open for lowering.",
-    );
-    return;
-  }
-
-  if (focus.kind === "layer") {
-    const layer = activeLayers(view)[focus.index];
-    if (!layer) return;
-    makeHead(
-      layer.name,
-      [
-        `GDS ${layer.layer}/${layer.datatype}`,
-        layer.empty ? "empty" : layer.visible ? "visible" : "hidden",
-      ],
-      "",
-      null,
-    );
-    if (layer.empty) {
-      addLine(
-        "desc",
-        view.mode === "mask"
-          ? "No polygon geometry on this layer in the GDS (cannot be shown)."
-          : view.data.mask
-            ? "No geometry on this layer in Logical / Proportional view (switch to Mask to inspect full GDS mask layers)."
-            : "No geometry on this layer in this view.",
-      );
-    } else {
-      addLine(
-        "desc",
-        "Click to toggle layer visibility. Hovering gently highlights shapes on this layer.",
-      );
-    }
-  } else if (focus.kind === "device") {
-    const dev = view.data.devices[focus.index];
-    if (!dev) return;
-    const chips = doc.createElement("span");
-    chips.className = "net-chips";
-    for (const nname of dev.nets || []) {
-      const ni = view.data.nets.findIndex((n) => n.name === nname);
-      if (ni < 0) continue;
-      const btn = doc.createElement("button");
-      btn.type = "button";
-      btn.className = "net-jump";
-      btn.textContent = nname;
-      btn.title = `Jump to net ${nname}`;
-      addListener(view.inspectorCleanups, btn, "click", () => {
-        view.hover = null;
-        view.pinned = { kind: "net", index: ni };
-        view.activeTab = "nets";
-        view.sr.querySelectorAll(".tabs>button").forEach((b) => {
-          b.classList.toggle("active", b.dataset.tab === "nets");
-        });
-        renderTab(view);
-        updateInspector(view);
-        requestDraw(view);
-      });
-      chips.append(btn);
-    }
-    const noMaskGeom =
-      view.mode === "mask" && !deviceHasMaskGeometry(view, focus.index);
-    makeHead(
-      dev.name,
-      [
-        dev.kind,
-        dev.row ? `row: ${dev.row}` : "",
-        dev.matched ? "matched" : "",
-        dev.mate ? `mate: ${dev.mate}` : "",
-        noMaskGeom ? "geometry unavailable" : "",
-      ],
-      "",
-      chips.childNodes.length > 0 ? chips : null,
-    );
-    addLine(
-      "desc",
-      noMaskGeom
-        ? `${dev.detail} Device geometry is unavailable or ambiguous from cell metadata alone; use the net chips above to highlight its nets.`
-        : dev.detail,
-    );
-  } else if (focus.kind === "net") {
-    const net = view.data.nets[focus.index];
-    if (!net) return;
-    makeHead(
-      `Net ${net.name}`,
-      [
-        net.role,
-        net.dir,
-        net.edge ? `edge: ${net.edge}` : "",
-        net.mate ? `mate: ${net.mate}` : "",
-      ],
-      "",
-      null,
-    );
-    const parts = [];
-    if (net.devices.length > 0) {
-      parts.push(`Devices: ${net.devices.join(", ")}.`);
-    }
-    if (net.rules.length > 0) {
-      parts.push(`Rules: ${net.rules.join("; ")}.`);
-    }
-    addLine(
-      "desc",
-      parts.length > 0 ? parts.join(" ") : "Connected routing net.",
-    );
-  } else if (focus.kind === "statement") {
-    const st = view.data.statements[focus.index];
-    if (!st) return;
-    makeHead(st.title, [st.badge, st.kind], st.source, null);
-    const seenIcons = new Map();
-    for (const ov of st.overlays || []) {
-      if (!ov.label) continue;
-      const spec = OVERLAY_ICON_SPEC[ov.label];
-      if (!spec || seenIcons.has(spec.key)) continue;
-      const tone =
-        ov.k === "arrow" ? "nbr" : ov.tone === "warn" ? "stmt" : "sym";
-      seenIcons.set(spec.key, { ...spec, tone });
-    }
-    if (seenIcons.size > 0) {
-      const keyBar = doc.createElement("div");
-      keyBar.className = "icon-key";
-      const items = [...seenIcons.values()].sort((a, b) => a.order - b.order);
-      for (const item of items) {
-        const span = doc.createElement("span");
-        span.append(
-          overlayIconSvg(doc, item.key, item.tone),
-          doc.createTextNode(item.label),
-        );
-        keyBar.append(span);
-      }
-      box.append(keyBar);
-    }
-    addLine("desc", st.detail);
-    if (st.why) addLine("why", `why: ${st.why}`);
-  } else if (focus.kind === "entity") {
-    const ent = view.data.entities[focus.index];
-    if (!ent) return;
-    const tags = [ent.kind];
-    if (ent.freedom) tags.push(ent.freedom);
-    else if (ent.anchored === true) tags.push("anchored");
-    else if (ent.anchored === false) tags.push("free");
-    if (ent.net !== null && view.data.nets[ent.net]) {
-      tags.push(`net: ${view.data.nets[ent.net].name}`);
-    }
-    makeHead(ent.title, tags, ent.source, null);
-
-    const hasCols =
-      (ent.heldBy && ent.heldBy.length > 0) ||
-      (ent.leftOpen && ent.leftOpen.length > 0);
-    if (hasCols) {
-      const cols = doc.createElement("div");
-      cols.className = "cols";
-
-      const makeCol = (heading, items) => {
-        const col = doc.createElement("div");
-        const k = doc.createElement("div");
-        k.className = "col-k";
-        k.textContent = heading;
-        col.append(k);
-        const ul = doc.createElement("ul");
-        for (const item of items) {
-          const li = doc.createElement("li");
-          appendFormatted(doc, li, item);
-          ul.append(li);
-        }
-        col.append(ul);
-        return col;
-      };
-
-      const openItems = [...(ent.leftOpen || [])];
-      if (view.modeT > 0.5 && ent.propNote) {
-        openItems.push(ent.propNote);
-      }
-      cols.append(
-        makeCol(
-          "Held by",
-          ent.heldBy.length > 0 ? ent.heldBy : ["No direct anchor."],
-        ),
-        makeCol(
-          "Left open",
-          openItems.length > 0 ? openItems : ["Fully anchored."],
-        ),
-      );
-      box.append(cols);
-    } else {
-      addLine("desc", ent.detail);
-    }
-  }
-}
-
 export function accentClassForDevice(kind) {
   if (kind === "PMOS") return "acc-pmos";
   if (kind === "NMOS") return "acc-nmos";
@@ -369,64 +97,6 @@ export function accentClassForStatement(kind) {
   return "acc-rule";
 }
 
-export function hideSwatchTip(view) {
-  view.tipTarget = null;
-  view.tipLayer = null;
-  if (!view.swatchTip) return;
-  view.swatchTip.classList.remove("visible", "hidden");
-  view.swatchTip.setAttribute("aria-hidden", "true");
-}
-
-export function showSwatchTip(view, target, layer) {
-  if (
-    !view.swatchTip ||
-    !view.body ||
-    !view.root ||
-    !view.root.classList.contains("compact")
-  ) {
-    hideSwatchTip(view);
-    return;
-  }
-  view.tipTarget = target;
-  view.tipLayer = layer;
-  // Suppress the delayed native browser tooltip while the instant floating
-  // label is shown in horizontal compact mode.
-  target.removeAttribute("title");
-  const tip = view.swatchTip;
-  const doc = tip.ownerDocument;
-  tip.textContent = "";
-  const nameEl = doc.createElement("span");
-  nameEl.className = "tip-name";
-  nameEl.textContent = layer.name;
-  tip.append(nameEl);
-  if (layer.empty || !layer.visible) {
-    const tag = doc.createElement("span");
-    tag.className = "tip-tag";
-    tag.textContent = layer.empty ? "empty" : "hidden";
-    tip.append(tag);
-  }
-  tip.classList.toggle("hidden", Boolean(layer.empty || !layer.visible));
-  tip.classList.add("visible");
-  tip.setAttribute("aria-hidden", "false");
-
-  const bodyBox = view.body.getBoundingClientRect();
-  const targetBox = target.getBoundingClientRect();
-  const sidebarBox = view.sidebar
-    ? view.sidebar.getBoundingClientRect()
-    : targetBox;
-  const tipW = tip.offsetWidth || 0;
-  const bodyW = view.body.clientWidth || bodyBox.width || 0;
-  const centerX = targetBox.left - bodyBox.left + targetBox.width * 0.5;
-  const maxLeft = Math.max(4, bodyW - tipW - 4);
-  const left = Math.max(4, Math.min(maxLeft, centerX - tipW * 0.5));
-  const top = Math.max(
-    0,
-    Math.max(targetBox.bottom, sidebarBox.bottom) - bodyBox.top + 3,
-  );
-  tip.style.left = `${Math.round(left)}px`;
-  tip.style.top = `${Math.round(top)}px`;
-}
-
 export function isSidebarHover(hover) {
   return Boolean(
     hover &&
@@ -437,279 +107,731 @@ export function isSidebarHover(hover) {
   );
 }
 
-// Updates `.pinned` classes on existing sidebar item buttons in place so
-// clicking a button never tears down the hovered DOM node (preserving
-// `mouseleave` delivery, keyboard focus, and sidebar scroll position).
-export function syncPinnedButtons(view) {
-  if (!view.panel) return;
-  view.panel.querySelectorAll(".row-btn").forEach((btn) => {
-    const active = Boolean(
-      view.pinned &&
-      btn.dataset.kind === view.pinned.kind &&
-      Number(btn.dataset.index) === view.pinned.index,
-    );
-    btn.classList.toggle("pinned", active);
+// Builds the plain view-model rendered by the declarative `.inspector` markup.
+export function buildInspectorModel(view) {
+  const focus = activeFocus(view);
+  const pinned =
+    view.pinned !== null &&
+    focus !== null &&
+    view.pinned.kind === focus.kind &&
+    view.pinned.index === focus.index;
+  const empty = {
+    title: "",
+    tags: [],
+    netChips: [],
+    loc: "",
+    pinned,
+    iconKey: [],
+    cols: null,
+    desc: "",
+    why: "",
+  };
+
+  if (!focus) {
+    const d = view.data;
+    const title = `${d.title}${d.pdk ? ` (${d.pdk})` : ""}`;
+    if (!d.hasLogical && !d.hasProp) {
+      const [x0, y0, x1, y1] = physicalExtent(view);
+      const u = d.unit;
+      const tags = [
+        `${((x1 - x0) * u).toFixed(2)} × ${((y1 - y0) * u).toFixed(2)} µm`,
+      ];
+      if (d.devices.length > 0) tags.push(`${d.devices.length} devices`);
+      if (d.nets.length > 0) tags.push(`${d.nets.length} nets`);
+      return {
+        ...empty,
+        title,
+        tags,
+        desc: "Hover or click any layer, device, or net in the sidebar to highlight it on the mask. Click a device's net chip to jump to that net.",
+      };
+    }
+    return {
+      ...empty,
+      title,
+      tags: [
+        `${d.frames.length} frame${d.frames.length === 1 ? "" : "s"}`,
+        `${d.colHeaders.length} cols`,
+        `${d.trackHeaders.length} tracks`,
+        `${d.devices.length} devices`,
+        `${d.nets.length} nets`,
+      ],
+      desc: "Hover or click any column header (● anchored / ◐ slot / ○ free), track or row margin badge, via, or sidebar device, net, or statement to inspect what holds it vs. what stays open for lowering.",
+    };
+  }
+
+  if (focus.kind === "layer") {
+    const layer = activeLayers(view)[focus.index];
+    if (!layer) return empty;
+    return {
+      ...empty,
+      title: layer.name,
+      tags: [
+        `GDS ${layer.layer}/${layer.datatype}`,
+        layer.empty ? "empty" : layer.visible ? "visible" : "hidden",
+      ],
+      desc: layer.empty
+        ? view.mode === "mask"
+          ? "No polygon geometry on this layer in the GDS (cannot be shown)."
+          : view.data.mask
+            ? "No geometry on this layer in Logical / Proportional view (switch to Mask to inspect full GDS mask layers)."
+            : "No geometry on this layer in this view."
+        : "Click to toggle layer visibility. Hovering gently highlights shapes on this layer.",
+    };
+  }
+
+  if (focus.kind === "device") {
+    const dev = view.data.devices[focus.index];
+    if (!dev) return empty;
+    const netChips = [];
+    for (const nname of dev.nets || []) {
+      const ni = view.data.nets.findIndex((n) => n.name === nname);
+      if (ni >= 0) netChips.push({ name: nname, index: ni });
+    }
+    const noMaskGeom =
+      view.mode === "mask" && !deviceHasMaskGeometry(view, focus.index);
+    return {
+      ...empty,
+      title: dev.name,
+      tags: [
+        dev.kind,
+        dev.row ? `row: ${dev.row}` : "",
+        dev.matched ? "matched" : "",
+        dev.mate ? `mate: ${dev.mate}` : "",
+        noMaskGeom ? "geometry unavailable" : "",
+      ].filter(Boolean),
+      netChips,
+      desc: noMaskGeom
+        ? `${dev.detail} Device geometry is unavailable or ambiguous from cell metadata alone; use the net chips above to highlight its nets.`
+        : dev.detail,
+    };
+  }
+
+  if (focus.kind === "net") {
+    const net = view.data.nets[focus.index];
+    if (!net) return empty;
+    const parts = [];
+    if (net.devices.length > 0) {
+      parts.push(`Devices: ${net.devices.join(", ")}.`);
+    }
+    if (net.rules.length > 0) {
+      parts.push(`Rules: ${net.rules.join("; ")}.`);
+    }
+    return {
+      ...empty,
+      title: `Net ${net.name}`,
+      tags: [
+        net.role,
+        net.dir,
+        net.edge ? `edge: ${net.edge}` : "",
+        net.mate ? `mate: ${net.mate}` : "",
+      ].filter(Boolean),
+      desc: parts.length > 0 ? parts.join(" ") : "Connected routing net.",
+    };
+  }
+
+  if (focus.kind === "statement") {
+    const st = view.data.statements[focus.index];
+    if (!st) return empty;
+    const seenIcons = new Map();
+    for (const ov of st.overlays || []) {
+      if (!ov.label) continue;
+      const spec = OVERLAY_ICON_SPEC[ov.label];
+      if (!spec || seenIcons.has(spec.key)) continue;
+      const tone =
+        ov.k === "arrow" ? "nbr" : ov.tone === "warn" ? "stmt" : "sym";
+      seenIcons.set(spec.key, { ...spec, tone });
+    }
+    const iconKey = [...seenIcons.values()].sort((a, b) => a.order - b.order);
+    return {
+      ...empty,
+      title: st.title,
+      tags: [st.badge, st.kind].filter(Boolean),
+      loc: st.source || "",
+      iconKey,
+      desc: st.detail || "",
+      why: st.why ? `why: ${st.why}` : "",
+    };
+  }
+
+  if (focus.kind === "entity") {
+    const ent = view.data.entities[focus.index];
+    if (!ent) return empty;
+    const tags = [ent.kind];
+    if (ent.freedom) tags.push(ent.freedom);
+    else if (ent.anchored === true) tags.push("anchored");
+    else if (ent.anchored === false) tags.push("free");
+    if (ent.net !== null && view.data.nets[ent.net]) {
+      tags.push(`net: ${view.data.nets[ent.net].name}`);
+    }
+    const hasCols =
+      (ent.heldBy && ent.heldBy.length > 0) ||
+      (ent.leftOpen && ent.leftOpen.length > 0);
+    if (hasCols) {
+      const openItems = [...(ent.leftOpen || [])];
+      if (view.modeT > 0.5 && ent.propNote) {
+        openItems.push(ent.propNote);
+      }
+      return {
+        ...empty,
+        title: ent.title,
+        tags: tags.filter(Boolean),
+        loc: ent.source || "",
+        cols: {
+          heldBy: ent.heldBy.length > 0 ? ent.heldBy : ["No direct anchor."],
+          leftOpen: openItems.length > 0 ? openItems : ["Fully anchored."],
+        },
+      };
+    }
+    return {
+      ...empty,
+      title: ent.title,
+      tags: tags.filter(Boolean),
+      loc: ent.source || "",
+      desc: ent.detail || "",
+    };
+  }
+
+  return empty;
+}
+
+// Builds keyed layer entries (including `.lyp` group headers) for the Layers
+// tab. Keys are prefixed by mode bucket (`m` vs `l`) so switching to or from
+// Mask remounts swatches cleanly while checkbox toggles reuse existing DOM.
+export function buildLayerEntries(view) {
+  const modeKey = view.mode === "mask" ? "m" : "l";
+  const groups = activeGroups(view);
+  const layers = activeLayers(view);
+  const entries = [];
+  let prevGroup = null;
+  layers.forEach((layer, index) => {
+    if (
+      layer.group !== null &&
+      layer.group !== undefined &&
+      layer.group !== prevGroup
+    ) {
+      const groupName = groups[layer.group];
+      if (groupName) {
+        entries.push({
+          key: `${modeKey}:g:${layer.group}:${index}`,
+          groupHeading: true,
+          label: groupName,
+          grouped: false,
+          index: -1,
+          layer: null,
+          tipLabel: "",
+          swatchKey: "",
+        });
+      }
+    }
+    prevGroup = layer.group;
+    entries.push({
+      key: `${modeKey}:r:${index}`,
+      groupHeading: false,
+      label: layer.name,
+      grouped: layer.group !== null && layer.group !== undefined,
+      index,
+      layer,
+      tipLabel: layer.empty ? `${layer.name} (empty in this view)` : layer.name,
+      swatchKey: `${modeKey}:${index}`,
+    });
+  });
+  return entries;
+}
+
+// Builds keyed sidebar items for Devices, Nets, or Statements tabs.
+export function buildListItems(view, tab) {
+  if (tab === "devices") {
+    return view.data.devices.map((dev, index) => ({
+      key: `device:${index}`,
+      kind: "device",
+      index,
+      badge: dev.kind,
+      mainText: dev.name,
+      subText: dev.summary || "",
+      dotColor: "",
+      accent: accentClassForDevice(dev.kind),
+      stmtBtn: false,
+      title: dev.summary ? `${dev.name} — ${dev.summary}` : dev.name,
+    }));
+  }
+  if (tab === "nets") {
+    return view.data.nets.map((net, index) => {
+      const subText = net.mate ? `↔ ${net.mate}` : net.dir || "";
+      return {
+        key: `net:${index}`,
+        kind: "net",
+        index,
+        badge: net.role,
+        mainText: net.name,
+        subText,
+        dotColor: net.color || "",
+        accent: "",
+        stmtBtn: false,
+        title: subText ? `${net.name} — ${subText}` : net.name,
+      };
+    });
+  }
+  if (tab === "statements") {
+    return view.data.statements.map((st, index) => ({
+      key: `statement:${index}`,
+      kind: "statement",
+      index,
+      badge: st.badge || "",
+      mainText: st.title,
+      subText: st.source || "",
+      dotColor: "",
+      accent: accentClassForStatement(st.kind),
+      stmtBtn: Boolean(st.badge),
+      title: st.source ? `${st.title} — ${st.source}` : st.title,
+    }));
+  }
+  return [];
+}
+
+function computeTipPosition(view, target) {
+  if (!view.body || !target) return { left: 0, top: 0 };
+  const bodyBox = view.body.getBoundingClientRect();
+  const targetBox = target.getBoundingClientRect();
+  const sidebarBox = view.sidebar
+    ? view.sidebar.getBoundingClientRect()
+    : targetBox;
+  const tipW = view.swatchTip ? view.swatchTip.offsetWidth || 0 : 0;
+  const bodyW = view.body.clientWidth || bodyBox.width || 0;
+  const centerX = targetBox.left - bodyBox.left + targetBox.width * 0.5;
+  const maxLeft = Math.max(4, bodyW - tipW - 4);
+  const left = Math.round(Math.max(4, Math.min(maxLeft, centerX - tipW * 0.5)));
+  const top = Math.round(
+    Math.max(
+      0,
+      Math.max(targetBox.bottom, sidebarBox.bottom) - bodyBox.top + 3,
+    ),
+  );
+  return { left, top };
+}
+
+export function syncChrome(view) {
+  const c = view.chrome;
+  if (!c || view.destroyed) return;
+  c.mode = view.mode;
+  c.modeT = view.modeT;
+  c.activeTab = view.activeTab;
+  c.compact = Boolean(view.root && view.root.classList.contains("compact"));
+  c.version += 1;
+}
+
+export function hideSwatchTip(view) {
+  view.tipTarget = null;
+  view.tipLayer = null;
+  if (!view.chrome) return;
+  if (view.chrome.tip.visible) {
+    view.chrome.tip = {
+      visible: false,
+      name: "",
+      tag: "",
+      dimmed: false,
+      left: 0,
+      top: 0,
+    };
+  }
+}
+
+export function showSwatchTip(view, target, layer) {
+  if (
+    !view.chrome ||
+    !view.body ||
+    !view.root ||
+    !view.root.classList.contains("compact")
+  ) {
+    hideSwatchTip(view);
+    return;
+  }
+  view.tipTarget = target;
+  view.tipLayer = layer;
+  const tag = layer.empty ? "empty" : !layer.visible ? "hidden" : "";
+  const pos = computeTipPosition(view, target);
+  view.chrome.tip = {
+    visible: true,
+    name: layer.name,
+    tag,
+    dimmed: Boolean(layer.empty || !layer.visible),
+    left: pos.left,
+    top: pos.top,
+  };
+  if (typeof view.chrome.$nextTick === "function") {
+    view.chrome.$nextTick(() => {
+      if (view.destroyed || !view.chrome || view.tipTarget !== target) return;
+      const refined = computeTipPosition(view, target);
+      if (
+        refined.left !== view.chrome.tip.left ||
+        refined.top !== view.chrome.tip.top
+      ) {
+        view.chrome.tip = {
+          ...view.chrome.tip,
+          left: refined.left,
+          top: refined.top,
+        };
+      }
+    });
+  }
+}
+
+function layoutProbeGroup(view) {
+  const d = view.data;
+  const fallback =
+    d.hasLogical || d.devices.length > 0 || d.nets.length > 0
+      ? d.title
+        ? d.pdk
+          ? `${d.title}@${d.pdk}`
+          : d.title
+        : ""
+      : "";
+  return probeGroupOf(view.root, fallback);
+}
+
+// Announces the pinned device ("part") or net ("net") — or clearance (null) —
+// to sibling views in the same probe group via `ledare:select` on window.
+export function announceSelection(view) {
+  if (view.destroyed) return;
+  const { pinned, data, root, window: win } = view;
+  let kind = null;
+  let name = null;
+  if (pinned && pinned.kind === "device" && data.devices[pinned.index]) {
+    kind = "part";
+    name = data.devices[pinned.index].name;
+  } else if (pinned && pinned.kind === "net" && data.nets[pinned.index]) {
+    kind = "net";
+    name = data.nets[pinned.index].name;
+  }
+  announceProbe(win, root, {
+    kind,
+    name,
+    group: layoutProbeGroup(view),
   });
 }
 
-export function renderTab(view) {
-  if (view.destroyed) return;
-  const list = view.panel;
-  if (!list) return;
-  clearListeners(view.panelCleanups);
-  hideSwatchTip(view);
-  let focusChanged = false;
-  if (isSidebarHover(view.hover)) {
-    view.hover = null;
-    focusChanged = true;
-  }
-  if (view.activeTab !== "layers" && view.focusedLayer !== null) {
-    view.focusedLayer = null;
-    focusChanged = true;
-  }
-  const doc = list.ownerDocument;
-  list.textContent = "";
-
-  const isPinned = (kind, index) =>
-    view.pinned && view.pinned.kind === kind && view.pinned.index === index;
-
-  if (view.activeTab === "layers") {
-    const compact = Boolean(
-      view.root && view.root.classList.contains("compact"),
-    );
-    const groups = activeGroups(view);
-    const stipples = activeStipples(view);
-    let prevGroup = null;
-    activeLayers(view).forEach((layer, index) => {
-      if (
-        layer.group !== null &&
-        layer.group !== undefined &&
-        layer.group !== prevGroup
-      ) {
-        const groupName = groups[layer.group];
-        if (groupName) {
-          const heading = doc.createElement("li");
-          heading.className = "layer-group";
-          heading.textContent = groupName;
-          list.append(heading);
-        }
-      }
-      prevGroup = layer.group;
-      const li = doc.createElement("li");
-      if (layer.group !== null && layer.group !== undefined) {
-        li.className = "layer-member";
-      }
-      const label = doc.createElement("label");
-      label.className = layer.empty ? "layer-row empty hidden" : "layer-row";
-      const tipLabel = layer.empty
-        ? `${layer.name} (empty in this view)`
-        : layer.name;
-      if (!compact) label.title = tipLabel;
-      if (!layer.visible) label.classList.add("hidden");
-      const box = doc.createElement("input");
-      box.type = "checkbox";
-      box.setAttribute("aria-label", tipLabel);
-      box.checked = Boolean(layer.visible && !layer.empty);
-      box.disabled = Boolean(layer.empty);
-      addListener(view.panelCleanups, box, "change", () => {
-        if (layer.empty) {
-          box.checked = false;
-          return;
-        }
-        layer.visible = box.checked;
-        label.classList.toggle("hidden", !layer.visible);
-        if (view.tipTarget === label) showSwatchTip(view, label, layer);
-        updateInspector(view);
-        requestDraw(view);
-      });
-      addListener(view.panelCleanups, box, "focus", () => {
-        let visible = false;
-        try {
-          visible = box.matches(":focus-visible");
-        } catch {
-          // Ignore selector errors in environments without :focus-visible.
-        }
-        if (visible) {
-          view.focusedLayer = index;
-          showSwatchTip(view, label, layer);
-          updateInspector(view);
-          requestDraw(view);
-        }
-      });
-      addListener(view.panelCleanups, box, "blur", () => {
-        if (view.tipTarget === label) hideSwatchTip(view);
-        if (view.focusedLayer === index) {
-          view.focusedLayer = null;
-          updateInspector(view);
-          requestDraw(view);
-        }
-      });
-      const swatch = doc.createElement("span");
-      swatch.className = "swatch";
-      swatch.append(G.swatchSvg(doc, layer, stipples, BG));
-      const name = doc.createElement("span");
-      name.className = "name";
-      name.textContent = layer.name;
-      label.append(box, swatch, name);
-      if (layer.empty) {
-        const emptyTag = doc.createElement("span");
-        emptyTag.className = "empty-tag";
-        emptyTag.textContent = "empty";
-        label.append(emptyTag);
-      }
-      addListener(view.panelCleanups, label, "mousedown", (e) =>
-        e.preventDefault(),
-      );
-      addListener(view.panelCleanups, label, "click", (e) => {
-        if (e.detail > 0) {
-          box.blur();
-          const focused = view.sr.activeElement || doc.activeElement;
-          if (view.sidebar && focused && view.sidebar.contains(focused)) {
-            focused.blur();
-          }
-        }
-      });
-      addListener(view.panelCleanups, label, "mouseenter", () => {
-        view.hover = { kind: "layer", index };
-        showSwatchTip(view, label, layer);
-        updateInspector(view);
-        requestDraw(view);
-      });
-      addListener(view.panelCleanups, label, "mouseleave", () => {
-        if (view.tipTarget === label) hideSwatchTip(view);
-        if (
-          view.hover &&
-          view.hover.kind === "layer" &&
-          view.hover.index === index
-        ) {
-          view.hover = null;
-          updateInspector(view);
-          requestDraw(view);
-        }
-      });
-      li.append(label);
-      list.append(li);
-    });
-    if (focusChanged) {
-      updateInspector(view);
+// Follows another view's `ledare:select` event within the same probe group
+// when this layout carries that device or net.
+export function followSelection(view, detail) {
+  if (
+    view.destroyed ||
+    !matchesProbe(view.root, detail, layoutProbeGroup(view))
+  )
+    return;
+  if (!detail.kind) {
+    if (
+      view.pinned &&
+      (view.pinned.kind === "device" || view.pinned.kind === "net")
+    ) {
+      view.pinned = null;
+      syncChrome(view);
       requestDraw(view);
     }
     return;
   }
-
-  const addItemButton = (
-    kind,
-    index,
-    badge,
-    mainText,
-    subText,
-    dotColor,
-    accentCls,
-  ) => {
-    const li = doc.createElement("li");
-    const btn = doc.createElement("button");
-    btn.type = "button";
-    btn.dataset.kind = kind;
-    btn.dataset.index = String(index);
-    const cls = ["row-btn"];
-    if (accentCls) cls.push(accentCls);
-    if (kind === "statement" && badge) cls.push("stmt-btn");
-    btn.className = cls.join(" ");
-    if (isPinned(kind, index)) btn.classList.add("pinned");
-    btn.title = subText ? `${mainText} — ${subText}` : mainText;
-    if (dotColor) {
-      const dot = doc.createElement("span");
-      dot.className = "dot";
-      dot.style.background = dotColor;
-      btn.append(dot);
-    }
-    if (badge) {
-      const pill = doc.createElement("span");
-      pill.className = "pill";
-      pill.textContent = badge;
-      btn.append(pill);
-    }
-    const lbl = doc.createElement("span");
-    lbl.className = "main-lbl";
-    lbl.textContent = mainText;
-    btn.append(lbl);
-    if (subText) {
-      const sub = doc.createElement("span");
-      sub.className = "sub";
-      sub.textContent = subText;
-      btn.append(sub);
-    }
-    addListener(view.panelCleanups, btn, "mouseenter", () => {
-      view.hover = { kind, index };
-      updateInspector(view);
+  if (detail.kind === "part") {
+    const index = view.data.devices.findIndex((d) => d.name === detail.name);
+    if (index >= 0) {
+      view.hover = null;
+      view.pinned = { kind: "device", index };
+      syncChrome(view);
       requestDraw(view);
-    });
-    addListener(view.panelCleanups, btn, "mouseleave", () => {
+    }
+  } else if (detail.kind === "net") {
+    const index = view.data.nets.findIndex((n) => n.name === detail.name);
+    if (index >= 0) {
+      view.hover = null;
+      view.pinned = { kind: "net", index };
+      syncChrome(view);
+      requestDraw(view);
+    }
+  }
+}
+
+// Alpine component for `.chrome`. Every property is declared explicitly so a
+// host page's enclosing `x-data` component never leaks into or shares state
+// with this fragment.
+export function chromeComponent(view) {
+  const { data, root, window: win } = view;
+  const maskOnly = !data.hasLogical && !data.hasProp && Boolean(data.mask);
+  const tabs = [
+    { id: "layers", label: "Layers", hidden: false },
+    {
+      id: "devices",
+      label: "Devices",
+      hidden: maskOnly && data.devices.length === 0,
+    },
+    {
+      id: "nets",
+      label: "Nets",
+      hidden: maskOnly && data.nets.length === 0,
+    },
+    {
+      id: "statements",
+      label: "Stmts",
+      hidden: maskOnly && data.statements.length === 0,
+    },
+  ];
+  const cleanups = [];
+
+  return {
+    version: 0,
+    mode: view.mode,
+    modeT: view.modeT,
+    activeTab: view.activeTab,
+    compact: Boolean(root && root.classList.contains("compact")),
+    tip: {
+      visible: false,
+      name: "",
+      tag: "",
+      dimmed: false,
+      left: 0,
+      top: 0,
+    },
+    tabs,
+
+    init() {
+      view.chrome = this;
+      addListener(cleanups, win, "ledare:select", (event) =>
+        followSelection(view, event.detail),
+      );
+    },
+
+    destroy() {
+      clearListeners(cleanups);
+      if (view.chrome === this) view.chrome = null;
+    },
+
+    get insp() {
+      void this.version;
+      void this.mode;
+      void this.modeT;
+      return buildInspectorModel(view);
+    },
+
+    get layerEntries() {
+      // Only rebuild the layer list when switching between Mask and
+      // Logical/Proportional; visibility toggles update existing rows in place.
+      const isMask = this.mode === "mask";
+      void isMask;
+      return buildLayerEntries(view);
+    },
+
+    get listItems() {
+      return buildListItems(view, this.activeTab);
+    },
+
+    isLayerVisible(index) {
+      void this.version;
+      const layer = activeLayers(view)[index];
+      return Boolean(layer && layer.visible);
+    },
+
+    isPinned(kind, index) {
+      void this.version;
+      return Boolean(
+        view.pinned && view.pinned.kind === kind && view.pinned.index === index,
+      );
+    },
+
+    rowBtnClass(item) {
+      const cls = [];
+      if (item.accent) cls.push(item.accent);
+      if (item.stmtBtn) cls.push("stmt-btn");
+      if (this.isPinned(item.kind, item.index)) cls.push("pinned");
+      return cls.join(" ");
+    },
+
+    mountSwatch(el, swatchKey, layer) {
+      if (!el || !layer || el._swatchKey === swatchKey) return;
+      el._swatchKey = swatchKey;
+      el.textContent = "";
+      el.append(G.swatchSvg(el.ownerDocument, layer, activeStipples(view), BG));
+    },
+
+    mountIconKey(el, item) {
+      if (!el || !item) return;
+      const doc = el.ownerDocument;
+      el.textContent = "";
+      el.append(
+        overlayIconSvg(doc, item.key, item.tone),
+        doc.createTextNode(item.label),
+      );
+    },
+
+    mountFormatted(el, text) {
+      if (!el) return;
+      el.textContent = "";
+      if (text) appendFormatted(el.ownerDocument, el, text);
+    },
+
+    setTab(next) {
+      if (view.destroyed || !next) return;
+      view.activeTab = next;
+      this.activeTab = next;
+      hideSwatchTip(view);
+      let focusChanged = false;
+      if (isSidebarHover(view.hover)) {
+        view.hover = null;
+        focusChanged = true;
+      }
+      if (next !== "layers" && view.focusedLayer !== null) {
+        view.focusedLayer = null;
+        focusChanged = true;
+      }
+      this.version += 1;
+      if (focusChanged) requestDraw(view);
+    },
+
+    hideTip() {
+      hideSwatchTip(view);
+    },
+
+    onPanelLeave() {
+      if (view.destroyed) return;
+      hideSwatchTip(view);
+      if (isSidebarHover(view.hover)) {
+        view.hover = null;
+        this.version += 1;
+        requestDraw(view);
+      }
+    },
+
+    onLayerChange(event, labelEl, index) {
+      if (view.destroyed) return;
+      const layer = activeLayers(view)[index];
+      if (!layer) return;
+      const box = event.target;
+      if (layer.empty) {
+        box.checked = false;
+        return;
+      }
+      layer.visible = box.checked;
+      this.version += 1;
+      if (view.tipTarget === labelEl) showSwatchTip(view, labelEl, layer);
+      requestDraw(view);
+    },
+
+    onLayerFocus(box, labelEl, index) {
+      if (view.destroyed) return;
+      const layer = activeLayers(view)[index];
+      if (!layer) return;
+      let visible = false;
+      try {
+        visible = box.matches(":focus-visible");
+      } catch {
+        // Ignore selector errors in environments without :focus-visible.
+      }
+      if (visible) {
+        view.focusedLayer = index;
+        showSwatchTip(view, labelEl, layer);
+        this.version += 1;
+        requestDraw(view);
+      }
+    },
+
+    onLayerBlur(labelEl, index) {
+      if (view.destroyed) return;
+      if (view.tipTarget === labelEl) hideSwatchTip(view);
+      if (view.focusedLayer === index) {
+        view.focusedLayer = null;
+        this.version += 1;
+        requestDraw(view);
+      }
+    },
+
+    onLayerClick(event, labelEl) {
+      if (view.destroyed) return;
+      if (event.detail > 0) {
+        const box = labelEl && labelEl.querySelector("input");
+        if (box) box.blur();
+        const doc = labelEl.ownerDocument;
+        const focused = view.sr.activeElement || doc.activeElement;
+        if (view.sidebar && focused && view.sidebar.contains(focused)) {
+          focused.blur();
+        }
+      }
+    },
+
+    onLayerEnter(labelEl, index) {
+      if (view.destroyed) return;
+      const layer = activeLayers(view)[index];
+      if (!layer) return;
+      view.hover = { kind: "layer", index };
+      showSwatchTip(view, labelEl, layer);
+      this.version += 1;
+      requestDraw(view);
+    },
+
+    onLayerLeave(labelEl, index) {
+      if (view.destroyed) return;
+      if (view.tipTarget === labelEl) hideSwatchTip(view);
+      if (
+        view.hover &&
+        view.hover.kind === "layer" &&
+        view.hover.index === index
+      ) {
+        view.hover = null;
+        this.version += 1;
+        requestDraw(view);
+      }
+    },
+
+    onItemEnter(kind, index) {
+      if (view.destroyed) return;
+      view.hover = { kind, index };
+      this.version += 1;
+      requestDraw(view);
+    },
+
+    onItemLeave(kind, index) {
+      if (view.destroyed) return;
       if (
         view.hover &&
         view.hover.kind === kind &&
         view.hover.index === index
       ) {
         view.hover = null;
-        updateInspector(view);
+        this.version += 1;
         requestDraw(view);
       }
-    });
-    addListener(view.panelCleanups, btn, "click", () => {
-      if (isPinned(kind, index)) {
+    },
+
+    onItemClick(kind, index) {
+      if (view.destroyed) return;
+      if (
+        view.pinned &&
+        view.pinned.kind === kind &&
+        view.pinned.index === index
+      ) {
         view.pinned = null;
       } else {
         view.pinned = { kind, index };
       }
-      syncPinnedButtons(view);
-      updateInspector(view);
+      this.version += 1;
+      announceSelection(view);
       requestDraw(view);
-    });
-    li.append(btn);
-    list.append(li);
-  };
+    },
 
-  if (view.activeTab === "devices") {
-    view.data.devices.forEach((dev, i) => {
-      addItemButton(
-        "device",
-        i,
-        dev.kind,
-        dev.name,
-        dev.summary,
-        null,
-        accentClassForDevice(dev.kind),
-      );
-    });
-  } else if (view.activeTab === "nets") {
-    view.data.nets.forEach((net, i) => {
-      addItemButton(
-        "net",
-        i,
-        net.role,
-        net.name,
-        net.mate ? `↔ ${net.mate}` : net.dir,
-        net.color,
-        "",
-      );
-    });
-  } else if (view.activeTab === "statements") {
-    view.data.statements.forEach((st, i) => {
-      addItemButton(
-        "statement",
-        i,
-        st.badge,
-        st.title,
-        st.source,
-        null,
-        accentClassForStatement(st.kind),
-      );
-    });
-  }
-  if (focusChanged) {
-    updateInspector(view);
-    requestDraw(view);
-  }
+    jumpNet(netIndex) {
+      if (view.destroyed) return;
+      view.hover = null;
+      view.pinned = { kind: "net", index: netIndex };
+      view.activeTab = "nets";
+      this.activeTab = "nets";
+      hideSwatchTip(view);
+      this.version += 1;
+      announceSelection(view);
+      requestDraw(view);
+    },
+
+    unpin() {
+      if (view.destroyed) return;
+      view.pinned = null;
+      this.version += 1;
+      announceSelection(view);
+      requestDraw(view);
+    },
+  };
 }
 
 export function resize(view) {
@@ -717,6 +839,7 @@ export function resize(view) {
     const rootW = view.root.clientWidth;
     const isCompact = rootW > 0 && rootW < COMPACT_WIDTH;
     view.root.classList.toggle("compact", isCompact);
+    syncChrome(view);
     if (!isCompact) {
       hideSwatchTip(view);
     } else if (view.tipTarget && view.tipLayer) {
@@ -805,8 +928,6 @@ export function setMode(view, mode, instant) {
     view.hover = null;
     view.focusedLayer = null;
     if (view.pinned && view.pinned.kind === "layer") view.pinned = null;
-    if (view.activeTab === "layers") renderTab(view);
-    updateInspector(view);
   }
 
   const preservePhysicalCamera = () => {
@@ -858,6 +979,7 @@ export function setMode(view, mode, instant) {
     } else {
       applyCamera(view, cam);
     }
+    syncChrome(view);
     draw(view);
     return;
   }
@@ -871,7 +993,7 @@ export function setMode(view, mode, instant) {
     } else {
       applyFit(view);
     }
-    updateInspector(view);
+    syncChrome(view);
     draw(view);
     return;
   }
@@ -885,17 +1007,18 @@ export function setMode(view, mode, instant) {
     view.modeT = view.targetT;
     view.animStart = null;
     applyCamera(view, cam);
-    updateInspector(view);
+    syncChrome(view);
     draw(view);
     return;
   }
   if (Math.abs(view.modeT - view.targetT) < 1e-4) {
     view.animStart = null;
     applyCamera(view, cam);
-    updateInspector(view);
+    syncChrome(view);
     draw(view);
     return;
   }
+  syncChrome(view);
   view.animFrom = visualFromModeT(view, view.modeT);
   view.animStart = null;
   view.animating = true;
@@ -919,7 +1042,7 @@ export function setMode(view, mode, instant) {
       view.animStart = null;
       view.animating = false;
       view.animCam = null;
-      updateInspector(view);
+      syncChrome(view);
       refreshReadout(view);
     }
   };

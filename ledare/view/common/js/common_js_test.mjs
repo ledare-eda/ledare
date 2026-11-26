@@ -3,11 +3,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { mountAlpineTemplate } from "./alpine.mjs";
 import { addListener, clearListeners } from "./listeners.mjs";
+import { announceProbe, matchesProbe, probeGroupOf } from "./probe.mjs";
 import {
   closestAcrossShadows,
   containsAcrossShadows,
   deepActiveElement,
+  findMountHost,
   hasMultipleMatchesAcrossShadows,
 } from "./shadow.mjs";
 import {
@@ -281,4 +284,385 @@ test("focusHostWithoutScroll preserves focus inside deeper nested Shadow Roots",
   assert.equal(containsAcrossShadows(viewerHost, doc.activeElement), false);
   focusHostWithoutScroll(viewerHost, doc);
   assert.equal(focusedHost, 1);
+});
+
+test("findMountHost binds activation to the exact host across separate or shared Shadow Roots and never guesses among duplicate IDs", () => {
+  const mkHost = (id) => ({
+    id,
+    classList: { contains: (c) => c === "schematic-view" },
+  });
+  const first = mkHost("view-1");
+  const second = mkHost("view-2");
+  const sr1 = {
+    querySelectorAll: (sel) =>
+      sel === ".ledare-view.schematic-view" ? [first] : [],
+  };
+  const sr2 = {
+    querySelectorAll: (sel) =>
+      sel === ".ledare-view.schematic-view" ? [second] : [],
+  };
+  const doc = {
+    currentScript: null,
+    querySelectorAll: (sel) =>
+      sel === "*" ? [{ shadowRoot: sr1 }, { shadowRoot: sr2 }] : [],
+  };
+
+  // Distinct hostIds: activating only the second mounts ONLY `second`, never `first`.
+  assert.equal(
+    findMountHost(doc, "schematic-view", "_schematicView", null, "view-2"),
+    second,
+  );
+  // Missing hostId refuses to guess when `document.currentScript` is null.
+  assert.equal(
+    findMountHost(doc, "schematic-view", "_schematicView", null, null),
+    null,
+  );
+
+  // Two identical copies with the SAME deterministic `id` in separate Shadow Roots,
+  // and also inside ONE shared Shadow Root: bare hostId ALWAYS refuses to guess,
+  // regardless of mounted state or script tags.
+  const dup1 = mkHost("same-id");
+  const dup2 = mkHost("same-id");
+  const separateDupDoc = {
+    currentScript: null,
+    querySelectorAll: (sel) =>
+      sel === "*"
+        ? [
+            {
+              shadowRoot: {
+                querySelectorAll: (s) =>
+                  s === ".ledare-view.schematic-view" ? [dup1] : [],
+              },
+            },
+            {
+              shadowRoot: {
+                querySelectorAll: (s) =>
+                  s === ".ledare-view.schematic-view" ? [dup2] : [],
+              },
+            },
+          ]
+        : [],
+  };
+  const sharedDupDoc = {
+    currentScript: null,
+    querySelectorAll: (sel) =>
+      sel === "*"
+        ? [
+            {
+              shadowRoot: {
+                querySelectorAll: (s) =>
+                  s === ".ledare-view.schematic-view" ? [dup1, dup2] : [],
+              },
+            },
+          ]
+        : [],
+  };
+  for (const dupDoc of [separateDupDoc, sharedDupDoc]) {
+    delete dup2._schematicView;
+    assert.equal(
+      findMountHost(
+        dupDoc,
+        "schematic-view",
+        "_schematicView",
+        null,
+        "same-id",
+      ),
+      null,
+    );
+    // Explicit host binding (`new Function(...).call(dup2)`) mounts ONLY `dup2`.
+    assert.equal(
+      findMountHost(
+        dupDoc,
+        "schematic-view",
+        "_schematicView",
+        dup2,
+        "same-id",
+      ),
+      dup2,
+    );
+    // Repeat activation after `dup2` is mounted is a no-op under both paths.
+    dup2._schematicView = {};
+    assert.equal(
+      findMountHost(
+        dupDoc,
+        "schematic-view",
+        "_schematicView",
+        dup2,
+        "same-id",
+      ),
+      null,
+    );
+    assert.equal(
+      findMountHost(
+        dupDoc,
+        "schematic-view",
+        "_schematicView",
+        null,
+        "same-id",
+      ),
+      null,
+    );
+  }
+
+  // Light-DOM `document.currentScript` returns its direct parentElement once.
+  doc.currentScript = { parentElement: first };
+  assert.equal(
+    findMountHost(doc, "schematic-view", "_schematicView", null, "view-2"),
+    first,
+  );
+  first._schematicView = {};
+  assert.equal(
+    findMountHost(doc, "schematic-view", "_schematicView", null, "view-2"),
+    null,
+  );
+});
+
+test("mountAlpineTemplate handles Alpine-before, Alpine-after, x-ignore, and destroy", () => {
+  const makeStub = (alpineReady, alpineStarted, ignored = false) => {
+    const events = [];
+    const docListeners = new Map();
+    const doc = {
+      importNode: (content) => content,
+      addEventListener: (type, fn) => {
+        if (!docListeners.has(type)) docListeners.set(type, []);
+        docListeners.get(type).push(fn);
+      },
+      removeEventListener: (type, fn) => {
+        const list = docListeners.get(type) || [];
+        const i = list.indexOf(fn);
+        if (i >= 0) list.splice(i, 1);
+      },
+      emit: (type) => {
+        for (const fn of [...(docListeners.get(type) || [])]) fn();
+      },
+    };
+    const child = { _x_dataStack: null };
+    let replaced = false;
+    const template = {
+      content: { firstElementChild: child },
+      replaceWith: () => {
+        replaced = true;
+        events.push("replace");
+      },
+    };
+    const sr = {
+      querySelector: () => (replaced ? null : template),
+    };
+    const win = {};
+    const makeAlpine = (started) => ({
+      initTree: (el) => {
+        events.push(`initTree:${started}`);
+        if (started) el._x_dataStack = [{}];
+      },
+      destroyTree: () => {
+        events.push("destroyTree");
+      },
+    });
+    if (alpineReady) win.Alpine = makeAlpine(alpineStarted);
+    const root = {
+      isConnected: true,
+      closest: (sel) => (ignored && sel === "[x-ignore]" ? {} : null),
+    };
+    const cleanups = [];
+    const ctrl = mountAlpineTemplate({
+      root,
+      sr,
+      doc,
+      win,
+      cleanups,
+      selector: "template.chrome",
+      attach: (el) => {
+        el.attached = true;
+        events.push("attach");
+      },
+      onMounted: () => events.push("mounted"),
+    });
+    return { events, doc, win, child, cleanups, ctrl, makeAlpine };
+  };
+
+  // Case 1: Alpine already started -> mounts and initializes once immediately.
+  {
+    const s = makeStub(true, true);
+    assert.deepEqual(s.events, [
+      "attach",
+      "replace",
+      "mounted",
+      "initTree:true",
+    ]);
+    assert.equal(s.ctrl.el, s.child);
+    s.ctrl.destroy();
+    assert.deepEqual(s.events.at(-1), "destroyTree");
+  }
+
+  // Case 2: Alpine loaded but not yet started -> mounts now, initializes on alpine:init.
+  {
+    const s = makeStub(true, false);
+    assert.deepEqual(s.events, [
+      "attach",
+      "replace",
+      "mounted",
+      "initTree:false",
+    ]);
+    s.win.Alpine = s.makeAlpine(true);
+    s.doc.emit("alpine:init");
+    assert.deepEqual(s.events, [
+      "attach",
+      "replace",
+      "mounted",
+      "initTree:false",
+      "initTree:true",
+    ]);
+  }
+
+  // Case 3: Alpine arrives later -> waits for alpine:init, then mounts once.
+  {
+    const s = makeStub(false, false);
+    assert.deepEqual(s.events, []);
+    assert.equal(s.ctrl.el, null);
+    s.win.Alpine = s.makeAlpine(true);
+    s.doc.emit("alpine:init");
+    assert.deepEqual(s.events, [
+      "attach",
+      "replace",
+      "mounted",
+      "initTree:true",
+    ]);
+  }
+
+  // Case 4: x-ignore ancestor (direct or across an outer Shadow Root) -> template left untouched in BOTH Alpine orders.
+  for (const [ready, started] of [
+    [true, true],
+    [false, false],
+  ]) {
+    const s = makeStub(ready, started, true);
+    s.win.Alpine = s.makeAlpine(true);
+    s.doc.emit("alpine:init");
+    assert.deepEqual(s.events, []);
+    assert.equal(s.ctrl.el, null);
+
+    // Outer shadow host carrying `x-ignore`.
+    const outerHost = {
+      closest: (sel) => (sel === "[x-ignore]" ? outerHost : null),
+    };
+    const events = [];
+    const docListeners = new Map();
+    const doc = {
+      importNode: (c) => c,
+      addEventListener: (t, fn) => {
+        if (!docListeners.has(t)) docListeners.set(t, []);
+        docListeners.get(t).push(fn);
+      },
+      removeEventListener: () => {},
+    };
+    const win = ready ? { Alpine: s.makeAlpine(started) } : {};
+    const ctrl = mountAlpineTemplate({
+      root: {
+        isConnected: true,
+        closest: () => null,
+        getRootNode: () => ({ host: outerHost }),
+      },
+      sr: {
+        querySelector: () => ({
+          content: { firstElementChild: {} },
+          replaceWith: () => events.push("replace"),
+        }),
+      },
+      doc,
+      win,
+      cleanups: [],
+      selector: "template.chrome",
+      attach: () => events.push("attach"),
+    });
+    win.Alpine = s.makeAlpine(true);
+    for (const fn of docListeners.get("alpine:init") || []) fn();
+    assert.deepEqual(events, []);
+    assert.equal(ctrl.el, null);
+  }
+});
+
+test("probe helpers require matching non-empty group and distinct source", () => {
+  const root = { id: "v1", dataset: { probeGroup: "//a:ota@sky130A" } };
+  assert.equal(probeGroupOf(root), "//a:ota@sky130A");
+  assert.equal(
+    probeGroupOf(
+      {
+        id: "v2",
+        dataset: {},
+        closest: () => ({ dataset: { probeGroup: "host-grp" } }),
+      },
+      "fallback",
+    ),
+    "host-grp",
+  );
+  // Also resolves `[data-probe-group]` across an outer Shadow Root.
+  assert.equal(
+    probeGroupOf(
+      {
+        id: "v2b",
+        dataset: {},
+        closest: () => null,
+        getRootNode: () => ({
+          host: { closest: () => ({ dataset: { probeGroup: "outer-grp" } }) },
+        }),
+      },
+      "fallback",
+    ),
+    "outer-grp",
+  );
+  assert.equal(probeGroupOf({ id: "v3", dataset: {} }, "fb"), "fb");
+
+  const sent = [];
+  const win = {
+    CustomEvent: class {
+      constructor(type, init) {
+        this.type = type;
+        this.detail = init.detail;
+      }
+    },
+    dispatchEvent: (ev) => sent.push(ev),
+  };
+  announceProbe(win, root, {
+    kind: "net",
+    name: "vdd",
+    group: "//a:ota@sky130A",
+  });
+  assert.equal(sent.length, 1);
+  assert.deepEqual(sent[0].detail, {
+    kind: "net",
+    name: "vdd",
+    source: "v1",
+    group: "//a:ota@sky130A",
+  });
+  // Ungrouped views never broadcast.
+  announceProbe(win, root, { kind: "net", name: "vdd", group: "" });
+  assert.equal(sent.length, 1);
+
+  assert.equal(
+    matchesProbe(
+      root,
+      { source: "v2", group: "//a:ota@sky130A", kind: "net" },
+      "//a:ota@sky130A",
+    ),
+    true,
+  );
+  assert.equal(
+    matchesProbe(
+      root,
+      { source: "v1", group: "//a:ota@sky130A", kind: "net" },
+      "//a:ota@sky130A",
+    ),
+    false,
+  );
+  assert.equal(
+    matchesProbe(
+      root,
+      { source: "v2", group: "//b:ota@sky130A", kind: "net" },
+      "//a:ota@sky130A",
+    ),
+    false,
+  );
+  assert.equal(
+    matchesProbe(root, { source: "v2", group: "", kind: "net" }, ""),
+    false,
+  );
 });

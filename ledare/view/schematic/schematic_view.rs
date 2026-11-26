@@ -46,6 +46,7 @@ fn run() -> Result<(), String> {
                 title,
                 pdk: arguments.pdk.clone(),
             },
+            probe_group: arguments.probe_group.as_deref(),
         },
         arguments.fragment,
         &arguments.options,

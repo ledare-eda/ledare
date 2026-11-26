@@ -7,14 +7,23 @@
 // at once where `window.Alpine` is, else on `alpine:init`, so that Alpine
 // initializes it once, whether it starts before or after this script runs.
 
-import { addListener, clearListeners } from "../../common/js/listeners.mjs";
-import { attachShadow } from "../../common/js/shadow.mjs";
+import { mountAlpineTemplate } from "../../common/js/alpine.mjs";
+import { clearListeners } from "../../common/js/listeners.mjs";
+import { attachShadow, findMountHost } from "../../common/js/shadow.mjs";
 import { component } from "./panel.mjs";
 import { zoomer } from "./zoom.mjs";
 
-const current = document.currentScript;
-const host = current && current.parentElement;
-if (host && host.classList.contains("schematic-view")) mount(host);
+/* global __ledareHost, __ledareHostId */
+const explicitHost = typeof __ledareHost !== "undefined" ? __ledareHost : null;
+const hostId = typeof __ledareHostId === "string" ? __ledareHostId : null;
+const host = findMountHost(
+  document,
+  "schematic-view",
+  "_schematicView",
+  explicitHost,
+  hostId,
+);
+if (host) mount(host);
 
 function mount(root) {
   const doc = root.ownerDocument;
@@ -42,58 +51,29 @@ function mount(root) {
     destroyed: false,
   };
   view.zoom = zoomer(view);
+  const alpine = mountAlpineTemplate({
+    root,
+    sr,
+    doc,
+    win,
+    cleanups: view.cleanups,
+    selector: ".body > template.panes",
+    attach: (panes) => {
+      // What the panel's `x-data` calls: no global name, a property of its
+      // own element. Inside a Shadow Root, Alpine's body observer doesn't
+      // walk the shadow tree automatically, so `mountAlpineTemplate` calls
+      // `initTree` directly.
+      panes.ledareSchematicView = () => component(view);
+      view.panel = panes;
+    },
+  });
   view.destroy = () => {
     if (view.destroyed) return;
     view.destroyed = true;
     clearListeners(view.cleanups);
-    if (
-      view.panel &&
-      win.Alpine &&
-      typeof win.Alpine.destroyTree === "function"
-    ) {
-      win.Alpine.destroyTree(view.panel);
-    }
+    alpine.destroy();
+    view.panel = null;
     view.zoom.destroy();
   };
   root._schematicView = view;
-
-  const initPanel = () => {
-    if (!view.panel || view.destroyed || !root.isConnected) return;
-    if (
-      !view.panel._x_dataStack &&
-      win.Alpine &&
-      typeof win.Alpine.initTree === "function"
-    ) {
-      win.Alpine.initTree(view.panel);
-    }
-  };
-  const mountPanel = () => {
-    if (view.destroyed || !root.isConnected) return;
-    if (!view.panel) {
-      const template = sr.querySelector(".body > template.panes");
-      if (!template) return;
-      const content = doc.importNode(template.content, true);
-      const panes = content.querySelector(".panes");
-      if (!panes) return;
-      // What the panel's `x-data` calls: no global name, a property of its
-      // own element. Inside a Shadow Root, Alpine's body observer doesn't
-      // walk the shadow tree automatically, so we call `initTree` directly.
-      panes.ledareSchematicView = () => component(view);
-      view.panel = panes;
-      template.replaceWith(content);
-    }
-    initPanel();
-  };
-  if (win.Alpine) {
-    mountPanel();
-    if (view.panel && !view.panel._x_dataStack) {
-      addListener(view.cleanups, doc, "alpine:init", initPanel, {
-        once: true,
-      });
-    }
-  } else {
-    addListener(view.cleanups, doc, "alpine:init", mountPanel, {
-      once: true,
-    });
-  }
 }

@@ -14,12 +14,16 @@ from pathlib import Path
 from python.runfiles import Runfiles
 
 
-def _load_scene_json(rlocation: str) -> dict[str, object]:
+def _load_html(rlocation: str) -> str:
     runfiles = Runfiles.Create()
     assert runfiles is not None
     resolved = runfiles.Rlocation(rlocation)
     assert resolved is not None, f"missing runfile {rlocation}"
-    html = Path(resolved).read_text(encoding="utf-8")
+    return Path(resolved).read_text(encoding="utf-8")
+
+
+def _load_scene_json(rlocation: str) -> dict[str, object]:
+    html = _load_html(rlocation)
     match = re.search(
         r'<script type="application/json">(.*?)</script>', html, re.DOTALL
     )
@@ -140,6 +144,23 @@ class LayoutViewBlocksTest(unittest.TestCase):
         assert isinstance(entities, list)
         t_vdd = next(e for e in entities if e["name"] == "t_vdd")
         self.assertEqual(t_vdd["source"], "layout:17")
+
+    def test_views_emit_package_qualified_probe_groups(self) -> None:
+        expected = {
+            "vd_view": "//blocks/voltage_divider:voltage_divider@sky130A",
+            "vd_gds_view": "//blocks/voltage_divider:voltage_divider@sky130A",
+            "cdac_view": "//blocks/cdac:cdac@sky130A",
+            "cdac_gds_view": "//blocks/cdac:cdac@sky130A",
+            "dc_view": "//blocks/dac_comparator:dac_comparator@sky130A",
+            "dc_gds_view": "//blocks/dac_comparator:dac_comparator@sky130A",
+        }
+        for key, group in expected.items():
+            html = _load_html(self._paths[key])
+            self.assertIn(
+                f'data-probe-group="{group}"',
+                html,
+                f"{key} missing package-qualified probe group {group}",
+            )
 
 
 if __name__ == "__main__":

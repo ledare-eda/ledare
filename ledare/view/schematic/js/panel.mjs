@@ -5,6 +5,11 @@
 // component holds shares any property that it doesn't declare.
 
 import { addListener, clearListeners } from "../../common/js/listeners.mjs";
+import {
+  announceProbe,
+  matchesProbe,
+  probeGroupOf,
+} from "../../common/js/probe.mjs";
 
 // The part or net that a drawing's element names, nearest it.
 function named(svg, target) {
@@ -159,25 +164,21 @@ export function component(view) {
       if (!same(it, this.peeked)) this.peeked = it;
     },
 
-    // Tells the page's other views what is selected, as `ledare:select`
-    // on the window, a part's or a net's name, or nothing.
+    // Tells the page's other views in the same probe group what is selected,
+    // as `ledare:select` on the window: a part's or a net's name, or nothing.
     announce() {
       const sel = this.sel && this.sel.kind !== "intent" ? this.sel : null;
-      win.dispatchEvent(
-        new win.CustomEvent("ledare:select", {
-          detail: {
-            kind: sel ? sel.kind : null,
-            name: sel ? sel.name : null,
-            source: root.id,
-          },
-        }),
-      );
+      announceProbe(win, root, {
+        kind: sel ? sel.kind : null,
+        name: sel ? sel.name : null,
+        group: probeGroupOf(root),
+      });
     },
 
-    // Follows another view's selection, where this drawing has what it
-    // names.
+    // Follows another view's selection within the same probe group, where
+    // this drawing has what it names.
     follow(detail) {
-      if (!detail || detail.source === root.id) return;
+      if (!matchesProbe(root, detail, probeGroupOf(root))) return;
       if (!detail.kind) {
         if (this.sel && this.sel.kind !== "intent") this.sel = null;
         return;

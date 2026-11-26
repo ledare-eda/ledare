@@ -767,16 +767,21 @@ A view takes its container's width and 560 pixels of height. Its program,
 (`bazel aquery 'mnemonic(LedareSchematicView, //blocks/<block>:<block>_<pdk>_schematic_view)'`
 prints them), and `--height=<px>`, `--id=<id>` and `--fragment`.
 
-A fragment is one element, its style under its root's id and its colours the
-host page's theme, its CSS variables (`--foreground`, `--background`,
-`--muted-foreground`, `--primary`, `--warning`, `--border`, `--card`,
-`--font-sans` and others) with fallbacks of the system's colours, so it follows
-a light or dark host. It holds no Alpine: the page that holds it includes Alpine
-once, as `window.Alpine`, before or after the fragment, which mounts its panel
-when Alpine is there. Without Alpine the drawing still pans and zooms. When a
-part or a net is selected, the view dispatches `ledare:select` on `window`, with
-`{kind, name, source}` (`source` the view's id), and follows one that another
-view dispatches, where its drawing has what it names.
+A fragment is one element, its styles and markup encapsulated inside an open
+Declarative Shadow Root and its colours the host page's theme, its CSS variables
+(`--foreground`, `--background`, `--muted-foreground`, `--primary`, `--warning`,
+`--border`, `--card`, `--font-sans` and others) with fallbacks of the system's
+colours, so it follows a light or dark host. It holds no Alpine: the page that
+holds it includes Alpine once, as `window.Alpine`, before or after the fragment,
+which mounts its panel when Alpine is there (and honours any `x-ignore`
+ancestor). Without Alpine the drawing still pans and zooms. When inserted
+dynamically via `innerHTML`, the host re-inserts the fragment's `<script>` so it
+executes and upgrades the Shadow Root. When a part or a net is selected, the
+view dispatches `ledare:select` on `window`, with `{kind, name, source, group}`
+(`source` the view's id and `group` its `data-probe-group`, which Bazel rules
+set to `<block>@<pdk>` — e.g. `//blocks/ota:ota@sky130A` — and standalone CLI
+invocations default to `<title>@<pdk>`), and follows one that another view in
+the same probe group dispatches, where its drawing has what it names.
 
 A script, `.schi.star`, states no drawing, so its block has no view: its
 `<block>_<pdk>_schematic_view` fails analysis, saying so, and its

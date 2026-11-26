@@ -182,6 +182,9 @@ async function draw(name, change = () => {}, pan = 0, hover = null) {
     },
   });
   const { window } = dom;
+  // Let Alpine's microtask startup mount `.chrome` before inspecting or
+  // hovering `.panel label`.
+  await new Promise((resolve) => window.setTimeout(resolve, 0));
   const host = window.document.querySelector(".layout-view");
   const sr = host.shadowRoot || host;
   const element = sr.querySelector("canvas");

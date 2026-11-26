@@ -117,6 +117,7 @@ fn run() -> Result<(), String> {
         &layout_view::RawInputs {
             title: &title,
             pdk_name: &pdk_name,
+            probe_group: args.probe_group.as_deref(),
             expanded: expanded.as_deref(),
             rows_initial: rows_initial.as_deref(),
             rows_lowered: rows_lowered.as_deref(),
