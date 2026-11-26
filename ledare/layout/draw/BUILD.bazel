@@ -4,6 +4,7 @@ load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load("//tools/pyo3:defs.bzl", "pyo3_module")
 
@@ -306,6 +307,48 @@ rust_library(
     ],
 )
 
+# choices.proto's descriptors, which the crate `draw_choices` compiles in to
+# write the choices in protobuf's text format (the crate `reports`).
+descriptor_set(
+    name = "choices_descriptors",
+    visibility = ["//visibility:private"],
+    deps = ["//ledare/layout/stick:choices_proto"],
+)
+
+# What a stick diagram's lowering chose, in the diagram's names, which the
+# drawing program writes beside the cell (`--choices`; diagram_choices.py;
+# proposals/layout_in_rust.md, step 6d-4c).
+rust_library(
+    name = "draw_choices_rust",
+    srcs = [
+        "choices.rs",
+        "choices_tests.rs",
+    ],
+    compile_data = [":choices_descriptors"],
+    crate_name = "draw_choices",
+    crate_root = "choices.rs",
+    rustc_env = {
+        "CHOICES_DESCRIPTORS": "$(execpath :choices_descriptors)",
+    },
+    deps = [
+        "//ledare/layout:python_format_rust",
+        "//ledare/layout:python_text_rust",
+        "//ledare/layout/routing/lowering:lowering_rust_proto",
+        "//ledare/layout/stick:choices_rust_proto",
+        "//ledare/layout/stick/expansion:expansion_rust_proto",
+        "//ledare/spec:reports_rust",
+        "@crates//:buffa",
+        "@crates//:buffa-descriptor",
+    ],
+)
+
+# Each of the Python's patterns, written by hand, and the text's header.
+rust_test(
+    name = "draw_choices_rust_test",
+    size = "small",
+    crate = ":draw_choices_rust",
+)
+
 # The drawing program's `finish` (proposals/layout_in_rust.md, step 6d):
 # `Layout.finish`'s checks over step 5's state in `finish_order`'s order,
 # each `_Finishing`'s step, on the drawn cell and the trees of the cells
@@ -453,6 +496,7 @@ rust_binary(
     data = ["//ledare/layout/routing/lowering/program:lower"],
     deps = [
         ":draw_arguments_rust",
+        ":draw_choices_rust",
         ":draw_finishing_rust",
         ":draw_inputs_rust",
         ":draw_lowering_rust",

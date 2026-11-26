@@ -4,7 +4,10 @@
 //! (cell.proto), as protobuf writes them deterministically, which cell.py's
 //! `Cell._records` writes while Python draws; and the cells of a library
 //! that another layout drew, a child's, written back as they were read,
-//! never decoded and written again.
+//! never decoded and written again, but for a cell where the library's
+//! merge changes a shape's source, even of two shapes within the cell, which
+//! the drawing program writes again with the merged sources, its records by
+//! `records` (draw's finishing_files.rs, `library`).
 //!
 //! buffa writes a message's fields in their numbers' order, each set field
 //! once, a repeated scalar packed, a double by its bits, a message present

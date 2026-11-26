@@ -336,9 +336,19 @@ class _Checking:
 
 # The files that `draw` writes that the comparison holds to the Python's,
 # byte for byte, by their flags: the cells, the Drawing and, of a block's
-# own layout, the circuit as drawn and the circuit (generate.py). The GDS is
-# step 6d-4d's, and `--choices`, `--drawn` and `--lowered-rows` 6d-4c's.
-WRITTEN = ("--cells", "--drawing", "--drawn-circuit", "--circuit")
+# own layout, the circuit as drawn and the circuit (generate.py); what its
+# lowering chose, in the diagram's names (`--choices`); and what the
+# lowering drew and the rows that it drew on (`--drawn`,
+# `--lowered-rows`). The GDS is step 6d-4d's.
+WRITTEN = (
+    "--cells",
+    "--drawing",
+    "--drawn-circuit",
+    "--circuit",
+    "--choices",
+    "--drawn",
+    "--lowered-rows",
+)
 
 # The flags of every file that the step writes, which a comparison's run
 # writes into a directory of its own, never where the build wrote them.
@@ -433,9 +443,10 @@ def rust_written(
 
 
 # The files of `WRITTEN` that a successful run writes wherever its command
-# line names them: the block's own; `--drawn` and `--lowered-rows` only where
-# there is a lowering and rows to write.
-_REQUIRED = ("--cells", "--drawing", "--drawn-circuit", "--circuit")
+# line names them: the block's own, and a diagram's choices (a script's run
+# refuses `--choices`); `--drawn` and `--lowered-rows` only of the block's
+# own layout, where there is a lowering and rows to write.
+_REQUIRED = ("--cells", "--drawing", "--drawn-circuit", "--circuit", "--choices")
 
 
 def written_differences(

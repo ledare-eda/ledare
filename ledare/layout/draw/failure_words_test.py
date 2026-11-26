@@ -535,6 +535,30 @@ class FailureWordsTest(unittest.TestCase):
         ]
         self.assertEqual(wrong, [])
 
+    def test_identifiers_are_pythons(self) -> None:
+        # Over every character, as a first character and after one, its
+        # `str.isidentifier` by the interpreter's Unicode, which unicode-ident's
+        # newer tables and python_text's table of where they part give.
+        def ranges(found: list[int]) -> list[tuple[str, str]]:
+            spans: list[tuple[int, int]] = []
+            for c in found:
+                if spans and spans[-1][1] == c - 1:
+                    spans[-1] = (spans[-1][0], c)
+                else:
+                    spans.append((c, c))
+            return [(f"{a:#X}", f"{b:#X}") for a, b in spans]
+
+        every = [c for c in range(0x110000) if not 0xD800 <= c < 0xE000]
+        first = [
+            c for c in every if chr(c).isidentifier() != rust.is_identifier(chr(c))
+        ]
+        after = [
+            c
+            for c in every
+            if ("a" + chr(c)).isidentifier() != rust.is_identifier("a" + chr(c))
+        ]
+        self.assertEqual((ranges(first), ranges(after)), ([], []))
+
 
 if __name__ == "__main__":
     unittest.main(argv=sys.argv[:1])

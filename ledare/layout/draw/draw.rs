@@ -19,7 +19,11 @@
 //! its rows of cells (`draw_lowering::applied`); then it runs `finish`,
 //! refusing the layout in `finish`'s words where a check finds a problem,
 //! and else writing its records into the cell, its subcells flattened into
-//! it (`draw_finishing`). It writes no file yet.
+//! it (`draw_finishing`). Then it writes the files that `generate.write`
+//! writes of the cell, but the GDS, which is step 6d-4d's (`draw_finishing`'s
+//! `files`); what its lowering chose, in the diagram's names (`--choices`,
+//! `draw_choices`); and, of the block's own layout, what the lowering drew
+//! and the rows that it drew on (`--drawn`, `--lowered-rows`).
 //!
 //! Four flags of its own write what it holds, which draw_test.py and
 //! draw_comparison.py hold to the Python's on the same command line:
@@ -200,6 +204,61 @@ fn main() -> ExitCode {
         }
         if let Some(failure) = written.failure {
             return failed(&arguments, failure);
+        }
+    }
+    // What its lowering chose, in the diagram's names (`_choices`), then,
+    // of the block's own layout, what the lowering drew and the rows that it
+    // drew on (`_lowering_snapshot`), which no subcell's drawing writes.
+    if let Some(path) = arguments.get("--choices") {
+        let text = match std::fs::read(inputs.source.path()) {
+            Ok(text) => text,
+            Err(error) => {
+                eprintln!(
+                    "draw: {}: {error}",
+                    printed_os(inputs.source.path().as_os_str())
+                );
+                return ExitCode::from(1);
+            }
+        };
+        let subcell = inputs.part.as_ref().map_or("", |part| part.name.as_str());
+        // A place that the diagram's text doesn't decode to, a ValueError
+        // of `_choices`, refused after the step's banner.
+        let found = match draw_choices::reported(&lowered.choices, &expanded, &name, &text, subcell)
+        {
+            Ok(found) => found,
+            Err(draw_choices::Undecoded(words)) => {
+                return failed(&arguments, Failure::Refused(words));
+            }
+        };
+        let wrote = files_written(path, draw_choices::text_of(&found).as_bytes());
+        if wrote != ExitCode::SUCCESS {
+            return wrote;
+        }
+    }
+    if inputs.part.is_some() {
+        return ExitCode::SUCCESS;
+    }
+    if let Some(path) = arguments.get("--drawn") {
+        // Written again of its values, as `message_of` writes it, not as
+        // the lowering wrote it.
+        let wrote = files_written(path, &lowered.drawn.encode_to_vec());
+        if wrote != ExitCode::SUCCESS {
+            return wrote;
+        }
+    }
+    if let Some(path) = arguments.get("--lowered-rows")
+        && let Some(native) = drawing.rows.native.as_ref()
+    {
+        let rows = match native.placed() {
+            Some(Ok(placed)) => placed.rows.as_option().map(|rows| rows.encode_to_vec()),
+            Some(Err(error)) => {
+                eprintln!("draw: the rows placed: {error}");
+                return ExitCode::from(1);
+            }
+            None => None,
+        };
+        if let Some(rows) = rows {
+            return files_written(path, &rows);
         }
     }
     ExitCode::SUCCESS

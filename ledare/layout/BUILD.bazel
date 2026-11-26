@@ -604,7 +604,10 @@ rust_library(
     ],
     crate_name = "python_text",
     visibility = ["//ledare/layout:__subpackages__"],
-    deps = [":python_format_rust"],
+    deps = [
+        ":python_format_rust",
+        "@crates//:unicode-ident",
+    ],
 )
 
 rust_test(

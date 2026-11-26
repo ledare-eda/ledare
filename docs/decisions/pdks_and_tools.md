@@ -2054,21 +2054,21 @@ the drawing of a cell's message, `Geometry`'s first fields, and reads it back,
 by hand, as protobuf writes and reads proto3: the records after it are
 cell.py's, protobuf's while Python draws, and the drawing program's, buffa's
 (`cell_records`), as protobuf writes them deterministically; the program writes
-a child's cells back as read, never decoded and written again, but for one whose
-shapes' sources the library merges (layout_library.md, step 2). *Rejected:*
-prost for all of Ledare's Rust (prost-build, 0.13.1 in rules_rust_prost and on
-its master, fails on edition 2023 with "unknown syntax: editions", and
-prost-reflect, 0.16.5, panics while it builds that error); the schemas moved to
-proto3, for prost (every block's parameters would change, with what editions say
-of presence); Google's Rust protobuf (it documents no reflection); buffa's
-protoc plugin run by the rule through protoc (its files are one per proto and
-per package, which the rule would declare before it knows the packages, where
-the generator writes one file); one crate for a `proto_library` and every file
-that it imports (each importer would hold its own copy of units.proto's types,
-which wouldn't be one another's); extern paths by package (the importing file's
-own types of the same package would be named as the other crate's); the kernel
-and the merge tool on buffa too (every simulation would rerun, and again at each
-upgrade of buffa).
+a child's cells back as read, never decoded and written again, but for one where
+the library's merge changes a shape's source (layout_library.md, step 2).
+*Rejected:* prost for all of Ledare's Rust (prost-build, 0.13.1 in
+rules_rust_prost and on its master, fails on edition 2023 with "unknown syntax:
+editions", and prost-reflect, 0.16.5, panics while it builds that error); the
+schemas moved to proto3, for prost (every block's parameters would change, with
+what editions say of presence); Google's Rust protobuf (it documents no
+reflection); buffa's protoc plugin run by the rule through protoc (its files are
+one per proto and per package, which the rule would declare before it knows the
+packages, where the generator writes one file); one crate for a `proto_library`
+and every file that it imports (each importer would hold its own copy of
+units.proto's types, which wouldn't be one another's); extern paths by package
+(the importing file's own types of the same package would be named as the other
+crate's); the kernel and the merge tool on buffa too (every simulation would
+rerun, and again at each upgrade of buffa).
 
 **Ledare's Rust reaches Python through PyO3 extensions, which rules_rust_pyo3
 builds optimized for the hermetic Python, with the stubs that its stubgen writes
