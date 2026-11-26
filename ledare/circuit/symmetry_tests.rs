@@ -748,6 +748,68 @@ fn the_search_for_a_symmetry_gives_up_as_the_pythons_does() {
 }
 
 #[test]
+fn a_failed_guess_leaves_none_of_what_it_paired() {
+    // Every part has two mirror images at first, so the search guesses A0,
+    // the first: A1 first, which pairs x0 with x1 and so leaves B0 one
+    // image, B1, which the call pairs in place, with u0 and u1; then B2 has
+    // none, itself (x0 to x0) nor B0. Its next guess, A0 on the axis, pairs
+    // B0 with B2, and u0 with u2: neither map keeps the first guess's
+    // pairs.
+    let parts = package(vec![module(
+        "guessed",
+        &["vss"],
+        vec![
+            nmos("A0", ["x0", "ga", "vss", "vss"]),
+            nmos("A1", ["x1", "ga", "vss", "vss"]),
+            nmos("B0", ["u0", "x0", "vss", "vss"]),
+            nmos("B1", ["u1", "x1", "vss", "vss"]),
+            nmos("B2", ["u2", "x0", "vss", "vss"]),
+        ],
+        vec![],
+        vec![],
+    )]);
+    let modules = Modules::of(&parts);
+    let options = choices(&[
+        ("A0", &["A1", "A0"]),
+        ("A1", &["A1", "A0"]),
+        ("B0", &["B1", "B2"]),
+        ("B1", &["B1", "B0"]),
+        ("B2", &["B2", "B0"]),
+    ]);
+    // Three calls: the first, which guesses; the first guess's, which
+    // fails; the second's, which succeeds.
+    assert_eq!(
+        run(&modules, |mirrors| search(
+            mirrors, "guessed", &options, false, 2
+        )),
+        Ok(None)
+    );
+    assert_eq!(
+        run(&modules, |mirrors| search(
+            mirrors, "guessed", &options, false, 3
+        )),
+        Ok(Some((
+            map(&[
+                ("A0", "A0"),
+                ("A1", "A1"),
+                ("B0", "B2"),
+                ("B1", "B1"),
+                ("B2", "B0"),
+            ]),
+            map(&[
+                ("ga", "ga"),
+                ("u0", "u2"),
+                ("u1", "u1"),
+                ("u2", "u0"),
+                ("vss", "vss"),
+                ("x0", "x0"),
+                ("x1", "x1"),
+            ]),
+        )))
+    );
+}
+
+#[test]
 fn the_search_for_a_symmetry_gives_up_at_its_budget_as_the_pythons_does() {
     // The parity's `unpaired`, the review's case: MA's ends go from l to r
     // and from r to l, so either way round fits. Straight, tried first,
@@ -991,5 +1053,53 @@ fn a_cycle_of_blocks_on_their_axes_is_unsupported() {
             mirror(&modules, name),
             Err(Failure::Unsupported(_))
         ));
+    }
+}
+
+#[test]
+fn many_pairs_each_of_one_mirror_image_are_mapped_in_one_pass() {
+    // 1,000 disjoint pairs, each part's one mirror image forced, set in the
+    // search's own maps and the paired parts skipped: each net to its
+    // image, as a pair of each gives it (!1299's review measured 3,000 at
+    // 1.71 s, where the search copied its maps for each pair).
+    let count = 1000;
+    let mut devices = Vec::new();
+    let mut intents = Vec::new();
+    for k in 0..count {
+        devices.push(nmos(
+            &format!("Ma{k}"),
+            [
+                &format!("xa{k}"),
+                &format!("ga{k}"),
+                &format!("s{k}"),
+                "vss",
+            ],
+        ));
+        devices.push(nmos(
+            &format!("Mb{k}"),
+            [
+                &format!("xb{k}"),
+                &format!("gb{k}"),
+                &format!("s{k}"),
+                "vss",
+            ],
+        ));
+        intents.push(sym(&format!("Ma{k}"), &format!("Mb{k}")));
+    }
+    let found = mirror(
+        &Modules::of(&package(vec![module(
+            "top",
+            &[],
+            devices,
+            Vec::new(),
+            intents,
+        )])),
+        "top",
+    )
+    .unwrap();
+    for k in 0..count {
+        assert_eq!(found[&format!("xa{k}")], format!("xb{k}"));
+        assert_eq!(found[&format!("gb{k}")], format!("ga{k}"));
+        assert_eq!(found[&format!("s{k}")], format!("s{k}"));
     }
 }

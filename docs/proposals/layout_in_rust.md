@@ -1274,13 +1274,6 @@ is an MR of its own, at the point that it names.
   signoff/redundant_cuts/redundant_cuts.py and its test. An edit of any reruns
   every block's layout, so the next MR that edits it names the crate in their
   place.
-- **The circuit library's mirror map on large flat circuits**
-  (`ledare/circuit/symmetry.rs`'s search): quadratic in the parts, as the
-  Python's is, but slower, 1.71 s against 0.34 s for 3,000 disjoint pairs
-  (!1299's review). The forced pairs' maps updated in place, and the sorted
-  search advanced past its resolved prefix; an MR of its own on main, as an edit
-  of the circuit crate reruns nearly every action, to ride with a train that
-  reruns everything.
 - **The hot carriers' frontier's arrays** (`signoff_hot_carriers`' `frontier`),
   each of NumPy's steps an array of its own, as base's were, and each conducting
   sample's rows taken as arrays of their own: a file of four million samples

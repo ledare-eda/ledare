@@ -676,9 +676,27 @@ impl<'s> Search<'s> {
         if searched.tries < 0 {
             return Ok(Started::Ended(None));
         }
+        // A part with one mirror image left gets it in the call's own pairing
+        // and images, which it owns, as the Python's copies replaced them;
+        // and each scan begins past the sorted parts that are paired
+        // already, which it would skip. Where the paired parts are a prefix
+        // of the sorted, as of many parts that each have one mirror image
+        // and are paired in their order, the search is then near linear in
+        // them, not quadratic. Unpaired parts before those that a scan
+        // pairs, as parts on the axis whose ends stay undecided, are scanned
+        // again after each pair, as before.
+        let sorted: Vec<&'s str> = self.parts.sorted().collect();
+        // The first of the sorted parts that may be unpaired.
+        let mut first = 0;
         loop {
+            while sorted
+                .get(first)
+                .is_some_and(|part| pairing.contains_key(*part))
+            {
+                first += 1;
+            }
             let mut best: Option<(&'s str, Vec<(String, Way)>)> = None;
-            for part in self.parts.sorted() {
+            for &part in &sorted[first..] {
                 if pairing.contains_key(part) {
                     continue;
                 }
@@ -707,8 +725,12 @@ impl<'s> Search<'s> {
                 }));
             }
             if let Some((other, way)) = possible.pop() {
-                pairing = paired(&pairing, part, &other);
-                images = with(&images, &way);
+                pairing.insert(part.to_string(), other.clone());
+                pairing.insert(other, part.to_string());
+                for (net, image) in way {
+                    images.insert(net.clone(), image.clone());
+                    images.insert(image, net);
+                }
             }
         }
     }
