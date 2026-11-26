@@ -1068,18 +1068,24 @@ Each MR's hand-in bar, for its review's findings:
       pool.py's `main` stays for the poly programs. Gate: each report the same
       bytes.
     - **16g. The electromigration check,** in MRs that one train may carry, each
-      gated alone: the mesh and the network, integer geometry, the same bytes;
-      the solve, by 16a's crate, its figures within the tolerance that the MR
-      states (Decided 8); its program; then the poly currents and narrow poly,
-      which read its network, whose programs swap last, pool.py's `main` gone
-      with them. Then matching's wiring, which reads the same network, its
-      sparse solve and the dense inverse after it compared end to end,
-      resistances and verdicts; then matching's program, which reads the block's
-      schematic origins as data where it imports the block's generator today,
-      with the mode without the build's attestations of the children that the
-      sweep runs, its callers moved to the program and its bridge deleted. Gate:
-      every block's matching report the same bytes, and a sweep of a block with
-      children through that mode, its `matching` column the same.
+      gated alone: the mesh and the network, integer geometry, the same bytes,
+      the crate `em_network` through electromigration's own extension, the cell
+      read in Python until the program's MR, which reads the cells' message:
+      until then its callers, measure.py, poly.py and matching's wiring, hold
+      Python cells, and the cell crosses once to the crate, as the plain data
+      that network.py reads of it, its arrays coming back as NumPy's views of
+      the crate's memory; the solve, by 16a's crate, its figures within the
+      tolerance that the MR states (Decided 8); its program; then the poly
+      currents and narrow poly, which read its network, whose programs swap
+      last, pool.py's `main` gone with them. Then matching's wiring, which reads
+      the same network, its sparse solve and the dense inverse after it compared
+      end to end, resistances and verdicts; then matching's program, which reads
+      the block's schematic origins as data where it imports the block's
+      generator today, with the mode without the build's attestations of the
+      children that the sweep runs, its callers moved to the program and its
+      bridge deleted. Gate: every block's matching report the same bytes, and a
+      sweep of a block with children through that mode, its `matching` column
+      the same.
     - **16h. The symmetry check,** its resistor networks from the readings'
       cards, solved by 16a's crate, its calibration from the readings; its
       figures within its MR's tolerance. Its report's program carries no Python

@@ -1,6 +1,6 @@
 """A net's resistor network, built from a cell's shapes and pins
 (`networks`, `Network`): each piece of its metal on each layer meshed on
-its own edges and its cuts' (`meshed`), each face between two cells an
+its own edges and its cuts' (mesh.rs's `meshed`), each face between two cells an
 edge of the layer's resistance per square times its geometry; each cut,
 or compact array of cuts, a resistor (`Cut`); the nodes where currents
 enter, the contacts on diffusion, taps and poly by their region and the
@@ -11,10 +11,10 @@ each pin (`Exit`).
 Each piece consists of shapes that overlap or share a stretch of edge.
 Its mesh keeps every shape's and cut's edges, so no cell straddles one,
 each piece of metal counts once however its shapes were drawn, and each
-cut covers whole cells (`mesh.meshed`, `MESH_SIZE`, `MESH_ASPECT`).
+cut covers whole cells (mesh.rs's `meshed`, `MESH_SIZE`, `MESH_ASPECT`).
 Neighbouring cells are joined by the layer's resistance per square times
 the distance between their centres over their shared edge's length.
-Narrow corner overlaps are refused (`mesh.narrow_corners`): the metal
+Narrow corner overlaps are refused (network.rs's `narrow_corner`): the metal
 narrows along a diagonal that no cross-section crosses.
 
 A cut or contact joins the cells under it as one node on each layer.
@@ -35,37 +35,37 @@ the check holds to the metal's limit per um of drawn width: for a straight
 wire, its current over its width. A wire's cross-sections are the spans
 across it, on the lines of either axis. The density at a point isn't
 checked: at an inside corner it peaks higher the finer the mesh, which
-the limits don't mean. Cuts are held to their limit per cut."""
+the limits don't mean. Cuts are held to their limit per cut.
+
+The crate `em_network` builds it (network.rs, mesh.rs), through
+electromigration's extension `_network`, each float the one that the
+Python computed (proposals/layout_in_rust.md, step 16g): the cell crosses
+once, as plain data that this module reads of it, which a Rust reading of
+the cell will build in its place with the check's program; each network
+crosses back as it is built; and its arrays are NumPy's views of the
+crate's memory, writable, as the arrays that the Python made were, but an
+empty one, which is NumPy's own, as theirs was."""
 
 from __future__ import annotations
 
-import math
-from collections import defaultdict
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
+from typing import cast
 
 import numpy as np
 import numpy.typing as npt
 from scipy import sparse
 
-from ledare.layout.cell import Cell, Pin, Shape
+from ledare.layout.cell import Cell, Shape
 from ledare.layout.geometry import Rect
-from ledare.layout.geometry import regions as touching
-from ledare.layout.indexing import Index, Sets
 from ledare.layout.tech import NODE_LAYERS, Resistances, Tech
-from ledare.signoff.electromigration.mesh import (
-    MESH_ASPECT,
-    MESH_SIZE,
-    Axis,
-    Mesh,
-    meshed,
-    narrow_corners,
-)
+from ledare.signoff.cell_tree import rect
+from ledare.signoff.electromigration import _network
+from ledare.signoff.electromigration.mesh import MESH_ASPECT, MESH_SIZE, Axis
 from ledare.signoff.electromigration.shapes import (
     ElectromigrationError,
     Face,
     plates,
-    regions,
 )
 
 
@@ -237,427 +237,166 @@ def networks(
     of `entries` enters its cells (`inlets_of`'s `poly`); given `nets`, only
     theirs are built. Raises
     ElectromigrationError for a cell that places others, for two shapes of
-    a net's metal that overlap only at a corner, narrowly (`narrow_corners`), and
+    a net's metal that overlap only at a corner, narrowly (network.rs's
+    `narrow_corner`), and
     for a pin whose middle or ends, where the current leaves it, aren't
-    over metal of its net."""
+    over metal of its net; past 2^53 nm, where a mesh's grid lines round
+    together, the OverflowError, ValueError or IndexError that the
+    Python's arithmetic raised; and a MemoryError for a count past the
+    crate's bounds (mesh.rs's), where the Python would have run out of
+    memory."""
     if cell.instances:
         raise ElectromigrationError(
             f"{cell.name} places other cells "
             f"({', '.join(i.name for i in cell.instances)}): measure it flat (Flat)"
         )
     shapes = list(cell.shapes)
-    region_of = regions(shapes)
     faces = [face for pair in plates(shapes, tech) for face in pair] + list(entries)
     owners = list(held) or [("", "")] * len(shapes)
-    by_net: dict[str, list[int]] = defaultdict(list)
-    for k, shape in enumerate(shapes):
-        if shape.net and (nets is None or shape.net in nets):
-            by_net[shape.net].append(k)
-    implants = Index()
-    implant_shapes = [
-        k for k, s in enumerate(shapes) if s.layer in ("nplus", "pplus") and not s.net
+    sheets = {"poly": poly} if poly is not None else {}
+    # The cell's own strings of its layers and nets, which each network's
+    # names are, as the Python's were, rather than a copy each.
+    names = {name: name for s in shapes for name in (s.layer, s.net)}
+    found: dict[str, Network] = {}
+
+    def convert(built: _network.Built) -> None:
+        # Each crate network as it is built, so that the crate holds one at
+        # a time.
+        network = _network_of(built, shapes, owners, sheets, names)
+        found[network.net] = network
+
+    _network.networks(
+        ((s.layer, rect(s.rect), s.net) for s in shapes),
+        ((pin.net, pin.layer, rect(pin.rect)) for pin in cell.pins),
+        ((f.key, f.plate, f.layer, rect(f.rect)) for f in faces),
+        _rules(tech, shapes, poly is not None),
+        size,
+        aspect,
+        None if nets is None else set(nets),
+        ElectromigrationError,
+        convert,
+    )
+    return found
+
+
+Rules = tuple[
+    list[str],
+    list[str],
+    list[tuple[str, list[str], str, int, int]],
+    list[tuple[str, int]],
+]
+
+
+def _rules(tech: Tech, shapes: Sequence[Shape], poly: bool) -> Rules:
+    """The PDK's rules that the network reads, as the crate takes them: the
+    wire layers, poly among them where it is meshed, the node layers, the
+    cut layers of `shapes` with a net, each its layers below and above and
+    its spaces, and each wire layer's least width."""
+    wires = list(tech.wires) + (["poly"] if poly and "poly" not in tech.wires else [])
+    cuts = []
+    for layer in sorted({s.layer for s in shapes if s.net}):
+        if tech.is_cut(layer):
+            cut = tech.cut(layer)
+            cuts.append(
+                (layer, list(cut.below), cut.above, cut.space_nm, cut.array_space_nm)
+            )
+    widths = [(layer, tech.layer(layer).min_width_nm) for layer in wires]
+    return wires, list(NODE_LAYERS), cuts, widths
+
+
+def _holder(owners: Sequence[tuple[str, str]], ks: Sequence[int]) -> tuple[str, str]:
+    """The instance that draws every one of shapes `ks`, as `owners` says,
+    "" and "" where they are of more than one."""
+    holders = {owners[k] for k in ks}
+    return holders.pop() if len(holders) == 1 else ("", "")
+
+
+def _share(cuts: int | None, area: float | None) -> float:
+    """A node's share of its region's current: a contact's cuts, an int, or
+    a plate's area under a cell, an int where the cell's edges it took were
+    the face's, else NumPy's float, as the Python computed it."""
+    if area is not None:
+        return cast(float, np.float64(area))
+    assert cuts is not None
+    return cuts
+
+
+def _view(
+    buffer: _network.Buffer, dtype: type, count: int, offset: int
+) -> npt.NDArray[np.int64] | npt.NDArray[np.float64]:
+    """`count` elements of `dtype` at element `offset` of the crate's
+    `buffer`, NumPy's view of its memory; an empty array as network.py made
+    one, of its own, as a view of nothing would be (its strides and its
+    `resize` differ)."""
+    if not count:
+        return np.array([], dtype=dtype)
+    return np.frombuffer(buffer, dtype=dtype, count=count, offset=8 * offset)
+
+
+def _network_of(
+    built: _network.Built,
+    shapes: Sequence[Shape],
+    owners: Sequence[tuple[str, str]],
+    sheets: dict[str, Mapping[Resistances, float]],
+    names: Mapping[str, str],
+) -> Network:
+    """The crate's network `built` as a `Network`: its arrays NumPy's views
+    of its memory, a cross-section's span and a plate's area NumPy's floats,
+    a shape its cell's own `Rect` and a layer's or net's name the cell's own
+    string (`names`), as the Python held them."""
+
+    def name(of: str) -> str:
+        return names.get(of, of)
+
+    # A span's ends were NumPy's floats, of the mesh's arrays.
+    sections = [
+        Section(
+            name(layer),
+            "x" if axis == "x" else "y",
+            at,
+            cast(float, np.float64(low)),
+            cast(float, np.float64(high)),
+        )
+        for layer, axis, at, low, high in built.sections
     ]
-    for k in implant_shapes:
-        implants.add(k, shapes[k].rect)
-    pins: dict[str, list[Pin]] = defaultdict(list)
-    for pin in cell.pins:
-        pins[pin.net].append(pin)
-    return {
-        net: _Builder(
-            net,
-            shapes,
-            members,
-            region_of,
-            pins.get(net, []),
-            tech,
-            implants,
-            size,
-            aspect,
-            [face for face in faces if shapes[face.plate].net == net],
-            owners,
-            poly,
-        ).build()
-        for net, members in sorted(by_net.items())
-    }
-
-
-def _pieces(rects: Sequence[Rect]) -> list[list[Rect]]:
-    """`rects` by piece of metal: those that overlap or share a stretch of
-    edge are one (`Rect.touches`, `geometry.regions`), as those that touch
-    only at a corner share no face of a mesh; each piece's in their
-    order."""
-    return [[rects[k] for k in group] for group in touching(rects)]
-
-
-class _Builder:
-    """Builds one net's network."""
-
-    def __init__(
-        self,
-        net: str,
-        shapes: Sequence[Shape],
-        members: Sequence[int],
-        region_of: Mapping[int, int],
-        pins: Sequence[Pin],
-        tech: Tech,
-        implants: Index,
-        size: float,
-        aspect: float,
-        faces: Sequence[Face],
-        owners: Sequence[tuple[str, str]],
-        poly: Mapping[Resistances, float] | None = None,
-    ) -> None:
-        self.net = net
-        self.shapes = shapes
-        self.members = members
-        self.region_of = region_of
-        self.pins = pins
-        self.tech = tech
-        self.implants = implants
-        self.faces = faces
-        self.owners = owners
-        self.index: dict[str, Index] = defaultdict(Index)
-        for k in members:
-            self.index[shapes[k].layer].add(k, shapes[k].rect)
-        wires = set(tech.wires) | ({"poly"} if poly is not None else set())
-        # The conductors on which a contact is a node of its own, where its
-        # share of what enters the region enters.
-        self.node_layers = tuple(layer for layer in NODE_LAYERS if layer not in wires)
-        self.sheets = {"poly": poly} if poly is not None else {}
-        self.rects: dict[str, list[Rect]] = defaultdict(list)
-        self.held: dict[str, list[tuple[str, str]]] = defaultdict(list)
-        for k in members:
-            if shapes[k].layer in wires:
-                self.rects[shapes[k].layer].append(shapes[k].rect)
-                self.held[shapes[k].layer].append(owners[k])
-        self.nodes = Sets()
-        # Each layer's meshes, one for each piece of the net's metal there
-        # (`_pieces`), each with the node of its first cell: a cell's node
-        # is the first's plus its index; and the pieces by where they are.
-        self.meshes: dict[str, list[tuple[Mesh, int]]] = {}
-        self.where: dict[str, Index] = defaultdict(Index)
-        for layer, rects in sorted(self.rects.items()):
-            for a, b, overlap in narrow_corners(rects):
-                raise ElectromigrationError(
-                    f"{net}'s {layer} shapes {a} and {b} overlap only at a "
-                    f"corner, over {overlap}, where the metal narrows to "
-                    f"{math.hypot(overlap.width, overlap.height) / 1000:.3g} um "
-                    "across the overlap's diagonal, narrower than either, "
-                    "which the check's cross-sections don't measure: draw "
-                    "them to overlap across one's whole width"
-                )
-            least = tech.layer(layer).min_width_nm or min(
-                min(r.width, r.height) for r in rects
-            )
-            joining = Index()
-            cuts = self._joining(layer)
-            for k, cut in enumerate(cuts):
-                joining.add(k, cut)
-            self.meshes[layer] = []
-            for piece in _pieces(rects):
-                under = {
-                    k for r in piece for k in joining.near(r) if cuts[k].overlaps(r)
-                }
-                mesh = meshed(
-                    piece, least * size, aspect, [cuts[k] for k in sorted(under)]
-                )
-                first = [self.nodes.new() for _ in mesh.cells][0]
-                self.where[layer].add(len(self.meshes[layer]), Rect.bounding(piece))
-                self.meshes[layer].append((mesh, first))
-        self.cuts: list[Cut] = []
-        self.ends: list[tuple[int, int]] = []
-        self.contacts: dict[int, list[tuple[int, float]]] = defaultdict(list)
-
-    def _joining(self, layer: str) -> list[Rect]:
-        """The net's cuts that join wire layer `layer` to another, whose
-        edges are grid lines of its mesh, so that each covers whole cells
-        and joins only those under it."""
-        found: list[Rect] = []
-        for k in self.members:
-            layer_of = self.shapes[k].layer
-            if self.tech.is_cut(layer_of):
-                cut = self.tech.cut(layer_of)
-                if layer == cut.above or layer in cut.below:
-                    found.append(self.shapes[k].rect)
-        return found
-
-    def _joined(self, nodes: Sequence[int]) -> int | None:
-        """One node for the cells' `nodes`, joined; None for none."""
-        if not nodes:
-            return None
-        for node in nodes[1:]:
-            self.nodes.union(nodes[0], node)
-        return nodes[0]
-
-    def _near(self, layer: str, rect: Rect) -> list[tuple[Mesh, int]]:
-        """The meshes of wire layer `layer`'s pieces near `rect`, with the
-        node of each one's first cell."""
-        meshes = self.meshes.get(layer, [])
-        return (
-            [meshes[k] for k in sorted(self.where[layer].near(rect))] if meshes else []
-        )
-
-    def _at(self, layer: str, x: float, y: float) -> list[int]:
-        """The nodes of the cells of wire layer `layer`'s meshes whose closed
-        rectangles hold (x, y)."""
-        x0, y0 = math.floor(x), math.floor(y)
-        near = Rect(x0, y0, x0 + 1, y0 + 1)
-        return [
-            first + k for mesh, first in self._near(layer, near) for k in mesh.at(x, y)
-        ]
-
-    def _under(self, layer: str, rect: Rect) -> list[int]:
-        """The nodes of the cells of wire layer `layer`'s meshes that `rect`
-        overlaps."""
-        return [
-            first + k
-            for mesh, first in self._near(layer, rect)
-            for k in mesh.over(rect)
-        ]
-
-    def point(self, layer: str, x: float, y: float) -> int | None:
-        """A node joining the cells of wire layer `layer`'s meshes that hold
-        (x, y); None if none does."""
-        return self._joined(self._at(layer, x, y))
-
-    def build(self) -> Network:
-        self._cuts()
-        self._faces()
-        exits = [self._pin(pin) for pin in self.pins]
-        numbers: dict[int, int] = {}
-
-        def number(node: int) -> int:
-            return numbers.setdefault(self.nodes.find(node), len(numbers))
-
-        a = [number(below) for below, _ in self.ends]
-        b = [number(above) for _, above in self.ends]
-        layers: list[str] = []
-        face_layer: list[int] = []
-        factors: list[float] = []
-        sections: list[Section] = []
-        rows: list[int] = []
-        columns: list[int] = []
-        signs: list[float] = []
-        for layer, pieces in self.meshes.items():
-            layers.append(layer)
-            # The layer's cross-sections, its pieces' together, in the order
-            # of their lines and their places along them, as one mesh of the
-            # layer would give them.
-            found: list[tuple[Axis, float, float, float, list[int]]] = []
-            for mesh, first in pieces:
-                offset = len(face_layer)
-                face_layer += [len(layers) - 1] * len(mesh.a)
-                factors += mesh.factor
-                a += [number(first + k) for k in mesh.a]
-                b += [number(first + k) for k in mesh.b]
-                found += [
-                    (axis, at, low, high, [offset + face for face in faces])
-                    for axis, at, low, high, faces in mesh.sections
-                ]
-            for axis, at, low, high, faces in sorted(found, key=lambda s: s[:3]):
-                rows += [len(sections)] * len(faces)
-                columns += faces
-                signs += [1.0] * len(faces)
-                sections.append(Section(layer, axis, at, low, high))
-        crossing = sparse.csr_matrix(
-            (signs, (rows, columns)), shape=(len(sections), len(face_layer))
-        )
-
-        def renumbered(e: Exit) -> Exit:
-            return Exit(tuple(number(n) for n in e.nodes), e.name)
-
-        pins = [(renumbered(m), renumbered(a), renumbered(b)) for m, a, b in exits]
-        contacts = {
-            region: [(number(node), cuts) for node, cuts in found]
-            for region, found in self.contacts.items()
-        }
-        return Network(
-            self.net,
-            len(numbers),
-            np.array(a, dtype=np.int64),
-            np.array(b, dtype=np.int64),
-            self.cuts,
-            layers,
-            np.array(face_layer, dtype=np.int64),
-            np.array(factors, dtype=float),
-            sections,
-            crossing,
-            dict(self.rects),
-            pins,
-            contacts,
-            dict(self.held),
-            dict(self.sheets),
-        )
-
-    def _faces(self) -> None:
-        """Where a capacitor's current enters each of its plates of the net:
-        the cells of the plate's mesh over the area where it faces the other
-        plate, each a share of it by its area there."""
-        for face in self.faces:
-            r = face.rect
-            for mesh, first in self._near(face.layer, r):
-                for k in mesh.over(r):
-                    x0, y0, x1, y1 = mesh.cells[k]
-                    area = (min(x1, r.x1) - max(x0, r.x0)) * (
-                        min(y1, r.y1) - max(y0, r.y0)
-                    )
-                    self.contacts[face.key].append((first + k, area))
-
-    def _over(self, k: int, layers: Sequence[str]) -> list[int]:
-        """The net's shapes on `layers` that cut `k` overlaps."""
-        rect = self.shapes[k].rect
-        return [
-            j
-            for layer in layers
-            for j in sorted(self.index[layer].near(rect))
-            if self.shapes[j].rect.overlaps(rect)
-        ]
-
-    def _implant(self, k: int) -> str:
-        """The implant of the diffusion or tap under contact `k`."""
-        rect = self.shapes[k].rect
-        found = {
-            self.shapes[j].layer
-            for j in self.implants.near(rect)
-            if self.shapes[j].rect.overlaps(rect)
-        }
-        if len(found) != 1:
-            raise ElectromigrationError(
-                f"the contact of {self.net} at {rect} is on diffusion with "
-                f"{' and '.join(sorted(found)) or 'no implant'}, not one"
-            )
-        return found.pop()
-
-    def _cuts(self) -> None:
-        """A resistor for each cut, or each compact array of cuts."""
-        by_layer: dict[tuple[str, str], list[int]] = defaultdict(list)
-        lows: dict[int, int] = {}
-        for k in self.members:
-            layer = self.shapes[k].layer
-            if not self.tech.is_cut(layer):
-                continue
-            cut = self.tech.cut(layer)
-            below = self._over(k, cut.below)
-            above = self._over(k, [cut.above])
-            if not below or not above:
-                continue
-            low = [j for j in below if self.shapes[j].layer in self.node_layers]
-            if low:
-                lows[k] = self.region_of[low[0]]
-                key = f"region {lows[k]}"
-            else:
-                key = self.shapes[below[0]].layer
-            by_layer[(layer, key)].append(k)
-        for (layer, _), ks in sorted(by_layer.items()):
-            cut = self.tech.cut(layer)
-            gap = max(cut.space_nm, cut.array_space_nm)
-            arrays = Sets()
-            for _ in ks:
-                arrays.new()
-            position = {k: i for i, k in enumerate(ks)}
-            index = Index()
-            for k in ks:
-                index.add(k, self.shapes[k].rect)
-            for k in ks:
-                for other in sorted(index.near(self.shapes[k].rect.grown(gap))):
-                    if (
-                        other > k
-                        and self.shapes[k].rect.distance(self.shapes[other].rect) <= gap
-                    ):
-                        arrays.union(position[k], position[other])
-            clusters: dict[int, list[int]] = defaultdict(list)
-            for k in ks:
-                clusters[arrays.find(position[k])].append(k)
-            for cluster in clusters.values():
-                for array in self._compact(cluster, cut.below, cut.above):
-                    self._array(layer, array, lows)
-
-    def _compact(
-        self, cluster: list[int], below: Sequence[str], above: str
-    ) -> list[list[int]]:
-        """`cluster` as one array, if it is no longer than the widest
-        conductor that it joins is wide; else each cut alone."""
-        box = Rect.bounding(self.shapes[k].rect for k in cluster)
-        widest = max(
-            min(self.shapes[j].rect.width, self.shapes[j].rect.height)
-            for k in cluster
-            for j in self._over(k, [*below, above])
-        )
-        if max(box.width, box.height) <= widest:
-            return [cluster]
-        return [[k] for k in cluster]
-
-    def _side(self, layer: str, array: list[int]) -> int:
-        """One node on wire layer `layer` for `array`: the cells of its
-        meshes that its cuts overlap, joined."""
-        cells = sorted(
-            {c for k in array for c in self._under(layer, self.shapes[k].rect)}
-        )
-        node = self._joined(cells)
-        assert node is not None, (
-            f"{self.net}'s cuts at {self.shapes[array[0]].rect} are on no {layer}"
-        )
-        return node
-
-    def _array(self, layer: str, array: list[int], lows: Mapping[int, int]) -> None:
-        cut = self.tech.cut(layer)
-        first = array[0]
-        below_layer = self.shapes[self._over(first, cut.below)[0]].layer
-        implant = ""
-        if first in lows:
-            low = [
-                j
-                for j in self._over(first, cut.below)
-                if self.shapes[j].layer in self.node_layers
-            ]
-            below_layer = self.shapes[low[0]].layer
-            below = self.nodes.new()
-            self.contacts[lows[first]].append((below, len(array)))
-            if below_layer != "poly":
-                implant = self._implant(first)
-        else:
-            below = self._side(below_layer, array)
-        above = self._side(cut.above, array)
-        box = Rect.bounding(self.shapes[k].rect for k in array)
-        self.ends.append((below, above))
-        holders = {self.owners[k] for k in array}
-        self.cuts.append(
+    edges, faces, entries = built.edges, built.faces, built.entries
+    rows = _view(built.crossing, np.int64, entries, 0)
+    columns = _view(built.crossing, np.int64, entries, entries)
+    face_layer = cast(
+        npt.NDArray[np.int64], _view(built.arrays, np.int64, faces, 2 * edges)
+    )
+    crossing = sparse.csr_matrix(
+        ([1.0] * len(rows), (rows, columns)), shape=(len(sections), faces)
+    )
+    shaped = [(name(layer), ks) for layer, ks in built.shapes]
+    return Network(
+        name(built.net),
+        built.nodes,
+        cast(npt.NDArray[np.int64], _view(built.arrays, np.int64, edges, 0)),
+        cast(npt.NDArray[np.int64], _view(built.arrays, np.int64, edges, edges)),
+        [
             Cut(
-                layer,
-                len(array),
-                below_layer,
-                implant,
-                (box.x0 + box.x1) / 2,
-                (box.y0 + box.y1) / 2,
-                holders.pop() if len(holders) == 1 else ("", ""),
+                name(layer), cuts, name(below), name(implant), x, y, _holder(owners, ks)
             )
-        )
-
-    def _pin(self, pin: Pin) -> tuple[Exit, Exit, Exit]:
-        """A pin's exits: its middle, and either end of its shape, as far in
-        as half its width, each the cells of its metal that hold the point,
-        joined, rather than every cell under the pin, which would short a
-        strap that a pin covers."""
-        r = pin.rect
-        x, y = (r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2
-        half = min(r.width, r.height) / 2
-        if r.width >= r.height:
-            ends = [((r.x0 + half, y), "left end"), ((r.x1 - half, y), "right end")]
-        else:
-            ends = [((x, r.y0 + half), "lower end"), ((x, r.y1 - half), "upper end")]
-        where = f"pin {pin.layer} {r}"
-        if not self._under(pin.layer, r):
-            raise ElectromigrationError(
-                f"the {where} of {self.net} has no {pin.layer} of its net under it"
-            )
-        found: list[Exit] = []
-        for (px, py), name in [((x, y), "middle"), *ends]:
-            node = self.point(pin.layer, px, py)
-            if node is None:
-                raise ElectromigrationError(
-                    f"the {where} of {self.net}: its {name}, at "
-                    f"({px / 1000:.4g}, {py / 1000:.4g}) um, where the check has "
-                    f"the current leave it, is over none of its net's {pin.layer}"
-                )
-            found.append(Exit((node,), f"{where} alone, at its {name}"))
-        return found[0], found[1], found[2]
+            for layer, cuts, below, implant, x, y, ks in built.cuts
+        ],
+        [name(layer) for layer in built.layers],
+        face_layer,
+        cast(
+            npt.NDArray[np.float64],
+            _view(built.arrays, np.float64, faces, 2 * edges + faces),
+        ),
+        sections,
+        crossing,
+        {layer: [shapes[k].rect for k in ks] for layer, ks in shaped},
+        [
+            (Exit(tuple(m[0]), m[1]), Exit(tuple(a[0]), a[1]), Exit(tuple(b[0]), b[1]))
+            for m, a, b in built.pins
+        ],
+        {
+            region: [(node, _share(cuts, area)) for node, cuts, area in shares]
+            for region, shares in built.contacts
+        },
+        {layer: [owners[k] for k in ks] for layer, ks in shaped},
+        dict(sheets),
+    )
