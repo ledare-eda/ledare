@@ -1143,7 +1143,8 @@ class FlattenTest(unittest.TestCase):
         # of X1's pin on it, keep their drawings as its shapes do: its
         # own the subcell's path, the copy's X1's, a block that it places,
         # which stands at its own path in the cell, so that the sign-off
-        # reports both (signoff/main.py's `record_g13_lines`).
+        # reports both (signoff/records/records.rs'
+        # `record_g13_lines`).
         block = Cell("unit")
         block.add("m2", Rect(0, 0, 500, 500), "q")
         block.freeze()

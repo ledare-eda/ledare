@@ -1,0 +1,55 @@
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+
+package(default_visibility = ["//ledare:users"])
+
+# What the sign-off report records of a layout's cells, which main.py and
+# the tests of the end pads' records call through the sign-off report's
+# extension, with the cells' message and the PDK's descriptor.
+py_library(
+    name = "records",
+    srcs = ["records.py"],
+    deps = [
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/signoff:report_extension",
+        "//ledare/signoff:report_py_pb2",
+    ],
+)
+
+# The records read of the cells' message as a tree (records.rs): main.py's
+# records in Rust (proposals/layout_in_rust.md, step 15g1).
+rust_library(
+    name = "records_rust",
+    srcs = [
+        "records.rs",
+        "records_tests.rs",
+    ],
+    crate_name = "signoff_records",
+    crate_root = "records.rs",
+    rustc_flags = ["-Coverflow-checks=on"],
+    deps = [
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout:end_pads_rust",
+        "//ledare/layout:geometry_rust",
+        "//ledare/layout:tech_rust",
+        "//ledare/layout/finish:relaxed_fill_rust",
+        "//ledare/layout/model:cell_tree_rust",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/signoff:boxes_rust",
+        "//ledare/signoff:report_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+rust_test(
+    name = "records_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":records_rust",
+    data = ["//ledare/pdk:gf180mcuD_descriptor_binpb"],
+    env = {"GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)"},
+    deps = ["@rules_rust//rust/runfiles"],
+)

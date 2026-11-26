@@ -61,6 +61,7 @@ rust_library(
     deps = [
         "//ledare/layout:geometry_rust",
         "//ledare/layout/model:meeting_rust",
+        "//ledare/signoff:boxes_rust",
         "//ledare/signoff:exact_rust",
         "@crates//:num-bigint",
     ],

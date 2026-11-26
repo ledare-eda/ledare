@@ -866,6 +866,17 @@ Each MR's hand-in bar, for its review's findings:
       MR (g13_findings_test.py and excepted_end_pads_test.py), as 15j moves the
       others. Gate: every block's and fixture's report the same bytes, and a
       sweep's `signoff` column the same, a schematic-only sweep's among them.
+      15g1, main.py's own part, done: the crate `signoff_records`, which reads
+      the cells' message as a tree (`cell_tree::Tree`) and records the
+      statements of the rows' least figures and of gaps alike, the G13 findings,
+      the least-width lines and the end pads, which main.py calls through
+      records.py with the cells' message and the PDK's descriptor; the unit
+      tests of the two files moved to its Rust tests, the cases that a
+      guideline's reader reads staying in excepted_end_pads_test.py, through
+      records.py. Many queries one at a time read a tree of boxes packed once
+      (the crate `signoff_boxes`), which the source's taps read too. The
+      estimates' records (`record_estimated`) move with the program, which reads
+      the fills as the answers' file keeps them.
     - **15h. Matching's geometric rules** (matching_measures.py,
       matching_passives.py), crates bound by matching's own extension,
       `ledare.signoff.matching._matching`, which matching.py calls. The rules'

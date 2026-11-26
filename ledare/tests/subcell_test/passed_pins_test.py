@@ -11,7 +11,7 @@ pin, generated, never the passing block's own intervention.
   of bias, which the block passes in turn: every copy of it and every pin
   of it keeps the drawing that drew it, `both/load`, not the drawing that
   passed it last, so that the sign-off reads one drawing's line there
-  (`main.least_width_lines`)."""
+  (signoff/records/records.rs' `least_width_lines`)."""
 
 from __future__ import annotations
 
@@ -25,10 +25,12 @@ from python.runfiles import runfiles
 from drc import report_pb2, rules_pb2
 from ledare.layout import cell_pb2
 from ledare.layout.cell import Cell, Shape, from_library
+from ledare.layout.geometry import Rect
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
-from ledare.signoff import main
+from ledare.signoff import report_pb2 as signoff_report_pb2
 from ledare.signoff.drc import drc_check
+from ledare.signoff.records import records
 
 _CELLS: dict[tuple[str, str], Path] = {}
 _PDKS = ("gf180mcuD", "sky130A")
@@ -121,7 +123,7 @@ class NestedTest(unittest.TestCase):
     def test_a_pin_passed_twice_keeps_the_drawing_that_drew_it(self) -> None:
         for pdk in _PDKS:
             with self.subTest(pdk=pdk):
-                _, cell = _cells("cut_paired_nested", pdk)
+                library, cell = _cells("cut_paired_nested", pdk)
                 pins = [p for p in cell.pins if p.net == "bias"]
                 self.assertTrue(pins)
                 self.assertEqual({p.scope for p in pins}, {"both/load"})
@@ -135,11 +137,16 @@ class NestedTest(unittest.TestCase):
                 # that `load` drew.
                 self.assertGreaterEqual(len(copies), 2)
                 self.assertEqual({s.scope for s in copies}, {"both/load"})
-                tech = Tech(pdk_lib.load(pdk))
+                found = signoff_report_pb2.SignoffReport()
+                records.record(found, Tech(pdk_lib.load(pdk)), library)
                 drawers = {
-                    scope
-                    for net, layer, rect, scope, _ in main.least_width_lines(tech, cell)
-                    if (layer, rect) in places
+                    line.scope
+                    for line in (
+                        *found.stated_least_widths,
+                        *found.unstated_least_widths,
+                    )
+                    if line.cell == cell.name
+                    and (line.layer, Rect.of(line.line)) in places
                 }
                 # gf180mcuD draws the line at m3's least width, which the
                 # sign-off reads as `load`'s alone; sky130A draws it wider.
