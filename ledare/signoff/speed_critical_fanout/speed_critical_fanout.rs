@@ -1,18 +1,48 @@
-//! The speed-critical fanout check of a block's circuit, as
-//! speed_critical_fanout.py holds it (proposals/layout_in_rust.md, step
-//! 15a): the devices whose gates each net that a module states
-//! speed-critical drives, against the PDK's figure (docs/proposals/done/
-//! pdk_rules.md, G12), which speed_critical_fanout.py calls through the
-//! sign-off report's extension, `ledare.signoff._report`.
+//! The speed-critical fanout check of a block's circuit: the devices whose
+//! gates each net that the block states speed-critical drives, against a
+//! figure, in the sign-off report's findings (docs/proposals/done/pdk_rules.md,
+//! G12). The sign-off program runs it on a block's circuit; its tests of
+//! circuits read this package's fixtures
+//! (speed_critical_fanout_fixtures_test.rs; proposals/layout_in_rust.md, step
+//! 15j).
+//!
+//! GF180MCU's 14.1.4.1 c reads: "In the event of high fanout (>10),
+//! speed-critical circuits should preferably be partitioned so that each driver
+//! has smaller number of fanouts." Which nets are speed-critical is the block's
+//! to say, as only its use knows which edges it needs fast: a net that the
+//! block's module states so (`SpeedCritical` in ledare/schematic/intents.py),
+//! which validation holds to a signal net of the module (circuit/validate.py).
+//! A net's fanout is the devices whose gates are on it, each once, as a logic
+//! gate's input counts once however many fingers or copies its transistors
+//! have: a MOSFET of several fingers, or a multiplier, is one device. It counts
+//! through the hierarchy: a module that the block places, at every level, whose
+//! port is on the net, adds the devices whose gates are on that port's net
+//! within it. A device whose source or drain alone is on the net, or a resistor
+//! or a capacitor, is no fanout.
+//!
+//! It reads the circuit, as the well bias's check does (the crate `well_bias`):
+//! each module's statements, the block's own and those of the modules that it
+//! places, at every level, each where it is placed, each net's devices within
+//! the module that states it, whatever the module that places it joins to the
+//! net, as a child's intents stay local to it (decisions/schematics.md,
+//! "Coupling classifications use the typed intents API ..."). A module of SPICE
+//! text, whose devices it can't see, is its error. Its items are the stated
+//! nets, as the block lists them: the block's own by its name, "clk", and a
+//! placed block's by the path of its instances, "X1/clk", as the well bias
+//! names a placed block's other nets; its value the net's fanout, against the
+//! figure, which it must not exceed; its `context` names the devices, "M0, M7,
+//! M8 and 2 more". A circuit that states no net has no finding. The answer says
+//! whether it runs: by its figure (`limits`); one that is unchecked the report
+//! lists without a finding.
 //!
 //! A net's fanout is the devices whose gates are on it, each once, of its
-//! module and, through each port of a module that it places on the net,
-//! that module's on the port's net, at every level. Each module states its
-//! own nets, where it is placed, and a placed module's are named by the
-//! path of its instances, "X1/clk". The walks keep explicit stacks, and
-//! each module's gates and connections are indexed by their nets once, so
-//! that a net's walk costs the devices and the connections on it, not every
-//! device of the modules that it reaches (`each_gate_is_compared_once`).
+//! module and, through each port of a module that it places on the net, that
+//! module's on the port's net, at every level. Each module states its own nets,
+//! where it is placed, and a placed module's are named by the path of its
+//! instances, "X1/clk". The walks keep explicit stacks, and each module's gates
+//! and connections are indexed by their nets once, so that a net's walk costs
+//! the devices and the connections on it, not every device of the modules that
+//! it reaches (`each_gate_is_compared_once`).
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 

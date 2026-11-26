@@ -1,9 +1,8 @@
 //! The tap distance's runs and their least class, a device's worst run,
 //! the ranking, the classes of the cells' devices and dummies, the errors
 //! in the Python's order, and a deep hierarchy on a small stack, on fingers
-//! and measures made up for them. tap_distance_test holds the rest, through
-//! the binding, on cells that the layout draws, !1217's tie under hash
-//! seeds among them.
+//! and measures made up for them. tap_distance_fixtures_test holds the
+//! rest, on cells that the layout draws.
 
 use std::convert::Infallible;
 

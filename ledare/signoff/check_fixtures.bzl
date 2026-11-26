@@ -12,7 +12,19 @@ visibility(USERS)
 
 _DRAWN = ("cells", "circuit", "descriptor")
 
-def check_fixtures(name, check, generator, drawn = {}, reports = [], catalogues = [], hazards = None, records = []):
+def check_fixtures(
+        name,
+        check,
+        generator,
+        drawn = {},
+        circuits = {},
+        reports = [],
+        circuit_reports = [],
+        catalogues = [],
+        bins = [],
+        descriptors = [],
+        hazards = None,
+        records = []):
     """A check's fixtures, with their generator's test and their reports'.
 
     The fixtures of the check `check`, its package's name, which the
@@ -25,13 +37,22 @@ def check_fixtures(name, check, generator, drawn = {}, reports = [], catalogues 
       generator: the generator's label.
       drawn: by each case, the PDKs on which its cells, circuit and
         descriptor are written, `fixtures/<case>_<pdk>.<part>.binpb`.
+      circuits: by each case of a circuit alone, the PDKs on which its
+        circuit is written, `fixtures/<case>_<pdk>.circuit.binpb`.
       reports: the fixtures, `<case>_<pdk>`, whose reports the program
         writes, `fixtures/<case>_<pdk>.report.binpb`, the part of which that
         the package's checks write the golden test
         `<check>_reports_golden_test` holds to
         `testdata/<check>_reports_golden.txtpb`, in this order.
+      circuit_reports: the fixtures whose circuits' reports the program
+        writes, `fixtures/<case>_<pdk>.circuit_report.binpb`, which the
+        golden test holds as `<case>_<pdk>:circuit`, after `reports`.
       catalogues: the PDKs whose catalogues of sign-off answers are written,
         `fixtures/<pdk>.signoff.binpb`.
+      bins: the PDKs whose models' bins are written,
+        `fixtures/<pdk>.bins.binpb`.
+      descriptors: the PDKs whose descriptors are written,
+        `fixtures/<pdk>.pdk.binpb`.
       hazards: the hazards of the package's checks, by their fields of
         `Signoff`, whose part of each report the golden test holds; by
         default `check`.
@@ -40,8 +61,12 @@ def check_fixtures(name, check, generator, drawn = {}, reports = [], catalogues 
     """
     package = native.package_name()
     outs = ["fixtures/%s_%s.%s.binpb" % (case, pdk, part) for case, pdks in drawn.items() for pdk in pdks for part in _DRAWN]
+    outs += ["fixtures/%s_%s.circuit.binpb" % (case, pdk) for case, pdks in circuits.items() for pdk in pdks]
     outs += ["fixtures/%s.report.binpb" % report for report in reports]
+    outs += ["fixtures/%s.circuit_report.binpb" % report for report in circuit_reports]
     outs += ["fixtures/%s.signoff.binpb" % pdk for pdk in catalogues]
+    outs += ["fixtures/%s.bins.binpb" % pdk for pdk in bins]
+    outs += ["fixtures/%s.pdk.binpb" % pdk for pdk in descriptors]
     native.genrule(
         name = name,
         testonly = True,
@@ -61,7 +86,10 @@ def check_fixtures(name, check, generator, drawn = {}, reports = [], catalogues 
         size = "small",
         actions = [":" + name],
     )
-    if not reports:
+    files = ["fixtures/%s.report.binpb" % report for report in reports]
+    files += ["fixtures/%s.circuit_report.binpb" % report for report in circuit_reports]
+    names = reports + ["%s:circuit" % report for report in circuit_reports]
+    if not files:
         return
     golden = "testdata/%s_reports_golden.txtpb" % check
     target = "//%s:%s_reports_golden_test" % (package, check)
@@ -78,10 +106,10 @@ def check_fixtures(name, check, generator, drawn = {}, reports = [], catalogues 
             "--record=" + record
             for record in records
         ] + [
-            "--report=%s=$(rlocationpath fixtures/%s.report.binpb)" % (report, report)
-            for report in reports
+            "--report=%s=$(rlocationpath %s)" % (report, file)
+            for report, file in zip(names, files)
         ],
-        data = [golden] + ["fixtures/%s.report.binpb" % report for report in reports],
+        data = [golden] + files,
         tags = ["layout_golden"],
         deps = ["//ledare/signoff:report_goldens"],
     )

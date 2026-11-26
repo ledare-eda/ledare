@@ -1,7 +1,7 @@
 //! The fanout's walk on circuits made up for it, its words, its errors in
 //! the Python's order, the work that a net's walk costs, and a deep
-//! hierarchy on a small stack. speed_critical_fanout_test holds the rest,
-//! through the binding, on circuits that the schematic API builds.
+//! hierarchy on a small stack. speed_critical_fanout_fixtures_test holds the
+//! rest, on circuits that the schematic API builds.
 
 use circuit_rust_proto::ledare::{
     Connection, Device, Instance, Intent, Module, Mosfet, Netlist, Package, SpeedCritical, device,
@@ -406,6 +406,34 @@ fn a_run_of_digits_past_pythons_limit() {
     assert_eq!(
         nets(&package("top", vec![top]), &signoff_items::Ascii).map(|n| n.len()),
         Ok(1)
+    );
+}
+
+/// By the program's own digits, Unicode's: superscript two after a number,
+/// a part of its own, which Python's `str.isdigit` read as a digit and its
+/// `int` refused, the check's error; and a name where it is no part of its
+/// own, `M²`, read as text, the net's device by its name.
+#[test]
+fn a_part_of_digits_that_arent_decimal() {
+    let of = |name: &str| {
+        let top = netlist(
+            "top",
+            vec![mosfet(name, "clk")],
+            vec![],
+            vec![stated("clk")],
+        );
+        package("top", vec![top])
+    };
+    assert_eq!(
+        nets(&of("M1\u{b2}"), &signoff_items::Unicode),
+        Err(Error::NotAnInt("\u{b2}".to_owned()))
+    );
+    assert_eq!(
+        nets(&of("M\u{b2}"), &signoff_items::Unicode),
+        Ok(vec![Net {
+            item: "clk".to_owned(),
+            devices: vec!["M\u{b2}".to_owned()],
+        }])
     );
 }
 

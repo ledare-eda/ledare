@@ -5820,7 +5820,7 @@ taps on the highest potential and the substrate on the lowest, guidelines that
 its deck doesn't code (drm_16), which the PDK's answer names (pdks_and_tools.md,
 "A PDK's well bias is its rules by their names, ...");
 proposals/done/signoff.md's decision 6 checks them in this static form rather
-than leaving them as words. ledare/signoff/well_bias/well_bias.py, in the
+than leaving them as words. ledare/signoff/well_bias/well_bias.rs, in the
 sign-off checks' action ("The sign-off checks that read the cell or the circuit
 are one action a layout, ..."):
 
@@ -5934,7 +5934,7 @@ no figure, its generator's limit; a device that its class doesn't allow breaks
 the rule, named by its path, and a listed one marks the block unfinished.** The
 first part of G27 of proposals/done/pdk_rules.md, which
 proposals/done/drc_package.md's decision 3 makes Ledare's.
-ledare/signoff/device_sizes/device_sizes.py, in the sign-off checks' action
+ledare/signoff/device_sizes/device_sizes.rs, in the sign-off checks' action
 ("The sign-off checks that read the cell or the circuit are one action a layout,
 ..."):
 
@@ -6859,7 +6859,7 @@ or replaces, with why.** GF180MCU's 5.3 item 5 reads: "Since thin-gate-oxide
 integrity is driven by random process defects, avoid using large gate oxide
 areas as decoupling capacitors", with no figure of large, and SkyWater gives no
 such guideline (proposals/done/pdk_rules.md, G19).
-ledare/signoff/mos_capacitors/mos_capacitors.py, in the sign-off checks' action:
+ledare/signoff/mos_capacitors/mos_capacitors.rs, in the sign-off checks' action:
 
 - The total, not each device: a random defect fails the oxide wherever it lands,
   so the yield that the capacitors cost grows with their area together, and a
@@ -6920,7 +6920,7 @@ states no net, a line rated OK.** GF180MCU's 14.1.4.1 c reads: "In the event of
 high fanout (>10), speed-critical circuits should preferably be partitioned so
 that each driver has smaller number of fanouts", among its guidelines on hot
 carriers (proposals/done/pdk_rules.md, G12). ledare/signoff/
-speed_critical_fanout/speed_critical_fanout.py, in the sign-off checks' action:
+speed_critical_fanout/speed_critical_fanout.rs, in the sign-off checks' action:
 
 - The nets are the block's statement (schematics.md, "A block states its
   speed-critical nets, ..."): which edges its use needs fast is the block's to

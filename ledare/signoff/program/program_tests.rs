@@ -137,7 +137,7 @@ fn a_hazard_answered_twice_is_its_last_answer() {
 }
 
 /// Each cell's dummies by its name, its module's, as main.py's `dummies`
-/// read them of every cell of the library (mos_capacitors_test.py's
+/// read them of every cell of the library (the MOS capacitors' Python test's
 /// `DummiesTest`, moved): a cell without any, or drawn elsewhere, has none.
 #[test]
 fn a_library_s_dummies_by_their_module() {

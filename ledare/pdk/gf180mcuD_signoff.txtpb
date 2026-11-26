@@ -66,7 +66,7 @@ antenna {
 # LU.9 and LU.10 (14.3.1), guidelines that the deck doesn't code
 # (drm_16): n-well taps on the highest potential, the substrate on the
 # lowest, which Ledare's check holds by the roles of a block's ports
-# (ledare/signoff/well_bias/well_bias.py). So it covers the
+# (ledare/signoff/well_bias/well_bias.rs). So it covers the
 # n-well-to-substrate junction too, which is no device of the circuit, and
 # for which the manual gives no figure: kept so, the junction is
 # reverse-biased at DC.
@@ -220,7 +220,7 @@ redundant_cuts {
   limits { cuts: [ "contact", "via1", "via2", "via3", "via4", "capm_via" ] }
 }
 # Each device's sizes against what its class allows, from the circuit
-# (ledare/signoff/device_sizes/device_sizes.py): each transistor's finger
+# (ledare/signoff/device_sizes/device_sizes.rs): each transistor's finger
 # width
 # and length within a bin of its cell's models, as the corners load them
 # (gf180mcuD_model_bins.binpb), where ngspice finds a model; a resistor or a
@@ -304,7 +304,7 @@ device_sizes {
 # Ledare's check holds a block's MOSFETs wired as capacitors, their gate
 # area together, against its estimate of a figure
 # (gf180mcuD_estimates.txtpb;
-# ledare/signoff/mos_capacitors/mos_capacitors.py).
+# ledare/signoff/mos_capacitors/mos_capacitors.rs).
 mos_capacitor_area {
   unchecked {
     reason: "GF180MCU's 5.3 item 5 asks to avoid large gate oxide areas as "
@@ -347,7 +347,7 @@ hot_carriers {
 # each driver has smaller number of fanouts." Ledare's check holds each net
 # that a block states speed-critical, the devices whose gates it drives,
 # its own and its placed blocks', each device once
-# (ledare/signoff/speed_critical_fanout/speed_critical_fanout.py).
+# (ledare/signoff/speed_critical_fanout/speed_critical_fanout.rs).
 speed_critical_fanout {
   source: "GF180MCU design manual, 14.1.4.1 c"
   guideline: true

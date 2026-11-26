@@ -3,7 +3,7 @@
 //! step 15g5): the guard rings (guard_rings.py), each ring's checks asked in
 //! turn of the cell's shapes flat, each net as `Nets` names it, and of the
 //! rules that `Cells` holds, where the Python first asked for them; the well
-//! bias's second rings (well_bias.py's `ring_findings` and `second_rings`),
+//! bias's second rings (`well_bias::ring_findings` and `second_rings`),
 //! of what each cell records of its rings; and the U-shaped diffusion
 //! (u_shaped_diffusion.py), of the top's own COMP and fingers.
 
@@ -567,8 +567,8 @@ impl Cells {
         boxes
     }
 
-    /// What each cell made records of its guard rings, as well_bias.py's
-    /// `_cells` gives them: its name, its own rings, its subcells' by their
+    /// What each cell made records of its guard rings, as the well bias's Python
+    /// `_cells` gave them: its name, its own rings, its subcells' by their
     /// paths, and its instances by the cells' places.
     fn bias_cells(&self) -> Vec<well_bias::Cell> {
         let ring = |r: &GuardRing| well_bias::GuardRing {
@@ -598,7 +598,7 @@ impl Cells {
             .collect()
     }
 
-    /// The well bias's findings of the second rings (well_bias.py's
+    /// The well bias's findings of the second rings (the crate's
     /// `ring_findings`) by `hazard`; none where the PDK doesn't answer the
     /// hazard by its rules.
     pub fn well_bias_rings(&self, hazard: &WellBias) -> Result<Vec<SignoffFinding>, Failure> {
@@ -610,7 +610,7 @@ impl Cells {
         well_bias::ring_findings(&self.bias_cells(), package, hazard).map_err(Failure::Bias)
     }
 
-    /// How many second rings the well bias holds (well_bias.py's
+    /// How many second rings the well bias holds (the crate's
     /// `second_rings`), of the circuit's modules by their names, the last
     /// of a name.
     pub fn second_rings(&self) -> Result<usize, Failure> {

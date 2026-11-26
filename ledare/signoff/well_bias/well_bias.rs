@@ -1,19 +1,52 @@
-//! The well bias's check of a block's circuit, as well_bias.py holds it
-//! (proposals/layout_in_rust.md, step 15a): each body on a net of a port
-//! whose role the PDK's rule asks for (docs/proposals/done/signoff.md, "Well
-//! bias"), and each second ring around a stated forward-biased junction's
-//! ring, which well_bias.py calls through the sign-off report's extension,
-//! `ledare.signoff._report`.
+//! The well bias's check of a block's circuit: each body on a net of a port
+//! whose role the PDK's rule asks for, in the sign-off report's findings
+//! (docs/proposals/done/signoff.md, "Well bias"), and each second ring around a
+//! stated forward-biased junction's ring. The sign-off program runs it on a
+//! block's circuit, and on the second rings that its cells record
+//! (signoff/cells, `Cells::well_bias_rings`); its tests read this package's
+//! fixtures (well_bias_fixtures_test.rs; proposals/layout_in_rust.md, step
+//! 15j).
 //!
-//! A body that is an n-well, a PMOS's or a P+ diode's cathode, must be on a
-//! net of a `SUPPLY` port, and one that is the substrate, an NMOS's, a
-//! resistor's or an N+ diode's anode, on a net of a `GROUND` port, each net
-//! as the block's own module connects it. A second ring's taps are held so,
-//! from what the cells record of their guard rings (`Cells`), which
-//! well_bias.py gives from the drawn cells and a Rust program will read
-//! from the cells' message. Each net is its placement's
-//! (`signoff_items::Placements`) and its name there; the walks keep stacks
-//! of their own.
+//! GF180MCU's LU.9 and LU.10 put n-well taps on the highest potential and the
+//! substrate on the lowest. The check holds them in their static form, by the
+//! roles of the block's ports (decision 6): a body that is an n-well on a net
+//! of a `SUPPLY` port, and one that is the substrate on a net of a `GROUND`
+//! port. Ledare draws no isolated p-well, and a resistor's body is the
+//! substrate under it (`ResistorLayout` in ledare/pdk/pdk.proto), so a PMOS's
+//! body is an n-well, and an NMOS's or a resistor's is the substrate; so is a
+//! diode's, by its class's junction (`DiodeClass.junction`): the n-well of P+
+//! diffusion in one, its cathode, and the substrate of N+ diffusion in it, its
+//! anode.
+//!
+//! It holds each second ring so too (`ring_findings`), a ring of the other
+//! region's taps around a stated forward-biased junction's ring (cell.proto's
+//! `GuardRing.around`), whose taps tie an n-well or the substrate that no
+//! device's body names: a well's taps' second ring on a net of a `SUPPLY` port,
+//! GF180MCU's IO.1 (a2) "connected to the most positive supply", and a
+//! substrate's on a net of a `GROUND` port, IO.3 (a2)'s "lowest potential",
+//! read as LU.9 and LU.10 are, from the cells that the layout draws, each
+//! ring's net as the block's module connects it.
+//!
+//! It reads the circuit alone, flat: the block's own module and the modules
+//! that it places, at every level, each body's net as the block's module
+//! connects it, so that a child's body on its own port is held where its parent
+//! joins that port. A module of SPICE text, whose bodies it can't see, is its
+//! error. Its item is the device, by its path as every item that names a device
+//! names it (`items.device`: "M3", "X1:M3"). The rule states no figure, so a
+//! finding has value, limit and ratio 0, and every one falls short; its
+//! `context` says where the body is and what the rule asks for. The
+//! descriptor's answer says whether it runs: by its rules (`limits`), which
+//! name the source's rule for each body; a hazard that a deck answers is DRC's,
+//! and one that is unchecked the report lists without a finding.
+//!
+//! A body that is an n-well, a PMOS's or a P+ diode's cathode, must be on a net
+//! of a `SUPPLY` port, and one that is the substrate, an NMOS's, a resistor's
+//! or an N+ diode's anode, on a net of a `GROUND` port, each net as the block's
+//! own module connects it. A second ring's taps are held so, from what the
+//! cells record of their guard rings (`Cells`), which the program reads from
+//! the cells' message. Each net is its placement's
+//! (`signoff_items::Placements`) and its name there; the walks keep stacks of
+//! their own.
 
 use std::collections::HashMap;
 

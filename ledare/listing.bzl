@@ -145,7 +145,7 @@ CHECKS = {
     # Each device's sizes against what its class allows, a hazard of the
     # catalogue that Ledare's check answers by the classes' sizes, which
     # state no figure that a ratio could hold (ledare/signoff/
-    # device_sizes/device_sizes.py): a transistor's fingers within its models' bins,
+    # device_sizes/device_sizes.rs): a transistor's fingers within its models' bins,
     # SKY130's poly.X.1, a resistor's or a capacitor's within what its
     # source allows. An item is a device. It reads the circuit alone, but in
     # a layout's sign-off action, as the well bias does. A circuit without
@@ -301,7 +301,7 @@ CHECKS = {
     # The gate area of a block's MOSFETs wired as capacitors, together, a
     # hazard of the catalogue that Ledare's check answers with a figure, on
     # both PDKs Ledare's estimate (ledare/signoff/
-    # mos_capacitors/mos_capacitors.py, GF180MCU's 5.3 item 5): its one item, "MOS
+    # mos_capacitors/mos_capacitors.rs, GF180MCU's 5.3 item 5): its one item, "MOS
     # capacitors", by the ratio of their area to the figure. It reads the
     # circuit alone, but in a layout's sign-off action, as the well bias
     # does. A circuit without one has nothing at risk, which no opt-out
@@ -441,7 +441,7 @@ CHECKS = {
     # intents.py), its own and its placed blocks', a hazard of the
     # catalogue that Ledare's check answers with a figure, on gf180mcuD
     # GF180MCU's 14.1.4.1 c's and on sky130A Ledare's estimate of it
-    # (ledare/signoff/speed_critical_fanout/speed_critical_fanout.py): an item is a
+    # (ledare/signoff/speed_critical_fanout/speed_critical_fanout.rs): an item is a
     # stated net, a placed block's by its path, by the ratio of its
     # fanout to the figure. It reads the circuit alone, but in a layout's
     # sign-off action, as the well bias does. A block that states no net
@@ -537,7 +537,7 @@ CHECKS = {
     ),
     # The well bias, a hazard of the catalogue that Ledare's check answers
     # by the PDK's rules, which state no figure (ledare/signoff/
-    # well_bias/well_bias.py): an item is a device whose body, an n-well or the
+    # well_bias/well_bias.rs): an item is a device whose body, an n-well or the
     # substrate, isn't on a net of a port of the role that they ask for,
     # SUPPLY or GROUND. It reads the circuit alone, but in a layout's
     # sign-off action, so a block without a layout has no test that would
