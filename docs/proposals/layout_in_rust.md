@@ -1183,6 +1183,14 @@ Each MR's hand-in bar, for its review's findings:
       its own and refused 300 levels deep as the names' walk is, every name,
       count and order mirror.py's, the capacitances exact and the resistances
       within 16h-2's tolerance, no verdict changed on any block's readings.
+      16h-3b, done: mirror.py's `compare_groups`, at the readings' calibration,
+      its units' spreads looked up by buffa's encoding of the units as Python's
+      dicts by their serializations, every group's name, grade, rules,
+      comparisons, limits and shortfalls mirror.py's, its sums Python's
+      compensated `sum`, the exact figures (capacitances, the calibration's, the
+      limits) the same bits and the solved within 16h-2's tolerance, no verdict
+      changed on any block's readings (`//ledare/signoff/symmetry:gate`, which
+      states each check's least margin, of every comparison and of the solved).
     - **16i. The judges.** Each check's verdict library (the `*_reading.py`,
       electromigration's report.py, pool_reading.py, catalogue.py,
       guidelines.py, report_files.py) a crate, then reading.py and
