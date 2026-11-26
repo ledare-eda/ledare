@@ -911,6 +911,16 @@ py_library(
     ],
 )
 
+# What a test's code prints in fresh processes, each drawing its own
+# order of protobuf's maps, by which the readings' tests hold their bytes
+# the same in every process (fresh_processes.py).
+py_library(
+    name = "fresh_processes",
+    testonly = True,
+    srcs = ["fresh_processes.py"],
+    visibility = ["//ledare/signoff:__subpackages__"],
+)
+
 # The readings of each check that reads the pool, from the block's spec and
 # its pool, as the readings action writes them and a sweep and a test build
 # them in process (pool_readings.py), and the action's program, which
@@ -999,6 +1009,7 @@ py_test(
     srcs = ["readings_test.py"],
     deps = [
         ":channels",
+        ":fresh_processes",
         ":pool",
         ":pool_readings",
         ":pool_simulations",
@@ -1020,6 +1031,7 @@ py_test(
         "//ledare/signoff/electromigration:at",
         "//ledare/signoff/electromigration:network",
         "//ledare/signoff/electromigration:simulation",
+        "//ledare/signoff/electromigration:simulation_py_pb2",
         "//ledare/signoff/electromigration:testing",
         "//ledare/signoff/electromigration:testing_py_pb2",
         "//ledare/signoff/hot_carriers:channel_readings",

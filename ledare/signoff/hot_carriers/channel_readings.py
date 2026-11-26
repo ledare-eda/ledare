@@ -44,14 +44,24 @@ ChannelsPart = Callable[[], Mapping[At, Channels]]
 
 
 def channels_part(found: Mapping[At, Channels]) -> list[PoolReadings.Reading]:
-    """The channels as the readings record them, in their order: of each
-    MOSFET its channel's current, "id", then its terminals' voltages, "d"
-    and "s"."""
+    """The channels as the readings record them, in their periods' order,
+    each period's MOSFETs sorted by name: of each its channel's current,
+    "id", then its terminals' voltages, sorted by name, "d" and "s". The
+    channels are read of a protobuf map (channels.proto's `channels`), whose
+    order is protobuf's in each process, and the readings must be the same
+    bytes of the same channels in every process; the check looks each up by
+    name."""
     found_readings = []
     for at, period in found.items():
         values = {
-            device: {"id": amperes, **period.volts[device]}
-            for device, amperes in period.amperes.items()
+            device: {
+                "id": period.amperes[device],
+                **{
+                    terminal: period.volts[device][terminal]
+                    for terminal in sorted(period.volts[device])
+                },
+            }
+            for device in sorted(period.amperes)
         }
         found_readings.append(
             PoolReadings.Reading(

@@ -58,30 +58,78 @@ py_test(
 )
 
 # The symmetry check of a block's layout: its report, which its action
-# writes, and what a sweep measures with.
+# writes from its readings, and what a sweep measures with, carrying none of
+# the calibration's benches (`report_reads_no_benches_test`).
 py_library(
     name = "check",
     srcs = ["check.py"],
     deps = [
+        ":mirror",
+        ":symmetry_readings",
+        ":symmetry_report_py_pb2",
+        "//ledare:arguments",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/circuit:external_spice",
+        "//ledare/layout:eda",
+        "//ledare/pdk",
+        "//ledare/spec",
+    ],
+)
+
+# What the symmetry check reads of the block's spec, its extracted netlist
+# and its pool, its readings, apart from the other checks' readings
+# (ledare/signoff/readings.proto), which other planners carry.
+proto_library(
+    name = "symmetry_readings_proto",
+    srcs = ["symmetry_readings.proto"],
+)
+
+py_proto_library(
+    name = "symmetry_readings_py_pb2",
+    deps = [":symmetry_readings_proto"],
+)
+
+# What the symmetry check reads of the block's spec, its extracted netlist
+# and its pool, as its report reads its readings and the calibration reduces
+# its result (symmetry_readings.py): no bench.
+py_library(
+    name = "symmetry_readings",
+    srcs = ["symmetry_readings.py"],
+    deps = [
+        ":mirror",
+        ":symmetry_readings_py_pb2",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/circuit:external_spice",
+        "//ledare/spec",
+    ],
+)
+
+# The program of a block's symmetry readings action (read.py), which
+# blocks' `<block>_<pdk>_symmetry_readings_tool` runs with the block's code.
+py_library(
+    name = "read",
+    srcs = ["read.py"],
+    deps = [
         ":calibration",
         ":mirror",
-        ":operating_point",
-        ":symmetry_report_py_pb2",
+        ":symmetry_readings",
+        ":symmetry_readings_py_pb2",
         ":taken",
         "//ledare:arguments",
         "//ledare:block_spec",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/circuit:external_spice",
-        "//ledare/layout:eda",
         "//ledare/layout:extracted_marks",
         "//ledare/pdk",
-        "//ledare/pdk:estimate_part_py_pb2",
-        "//ledare/pdk:estimates",
-        "//ledare/pdk:mismatch_estimates",
-        "//ledare/spec",
         "//ledare/spec:preparation",
         "//ledare/spec:preparation_py_pb2",
     ],
+)
+
+threads_main(
+    name = "read_run",
+    module = "ledare.signoff.symmetry.read",
+    program = ":read",
 )
 
 # Its binaries' main module, which holds BLAS and OpenMP to one thread
@@ -227,6 +275,7 @@ py_library(
         ":calibration_py_pb2",
         ":mirror",
         ":operating_point",
+        ":symmetry_readings",
         "//ledare/circuit",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/circuit:external_spice",
@@ -296,4 +345,67 @@ no_dependency_test(
         "ledare/signoff/symmetry/symmetry_report_pb2.py",
     ],
     programs = [":check_run"],
+)
+
+# The report's program carries none of the calibration's benches nor the
+# readings' program, which reads the pool, so that Bazel keys the report on
+# its readings and an edit of the benches that leaves them the same reruns
+# no report (proposals/layout_in_rust.md, step 16c); and the readings'
+# program carries them, so that the test can tell. The report's program
+# still carries the SPICE parser (ledare/circuit/external_spice.py),
+# through check.py's in-process `symmetry_report` and mirror.py, and
+# through ledare/layout's names.py and parasitics.py, which read the
+# parsed cards' types and numbers of it: an edit of the parser alone reruns
+# every symmetry report, until the report is a Rust program that reads the
+# readings' cards (the proposal's step 16h), whose own test forbids it.
+no_dependency_test(
+    name = "report_reads_no_benches_test",
+    size = "small",
+    forbidden = [
+        "ledare/signoff/electromigration/simulation.py",
+        "ledare/signoff/symmetry/calibration.py",
+        "ledare/signoff/symmetry/operating_point.py",
+        "ledare/signoff/symmetry/read.py",
+    ],
+    programs = [":check_run"],
+    why = "The symmetry report reads its readings, which the pool's readings action writes, and no bench (proposals/layout_in_rust.md, step 16c)",
+)
+
+no_dependency_test(
+    name = "report_reads_no_benches_found_test",
+    size = "small",
+    expected = True,
+    forbidden = [
+        "ledare/signoff/symmetry/calibration.py",
+        "ledare/signoff/symmetry/operating_point.py",
+        "ledare/signoff/symmetry/read.py",
+    ],
+    programs = [":read_run"],
+)
+
+# The symmetry check's readings: the netlist and the calibration through
+# their file, what the spec declares, and a netlist's naming error refused
+# by the readings' program (symmetry_readings_test.py).
+py_test(
+    name = "symmetry_readings_test",
+    size = "small",
+    srcs = ["symmetry_readings_test.py"],
+    deps = [
+        ":calibration",
+        ":calibration_py_pb2",
+        ":check",
+        ":mirror",
+        ":operating_point",
+        ":read",
+        ":symmetry_readings",
+        ":symmetry_readings_py_pb2",
+        "//ledare/circuit",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/circuit:external_spice",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD",
+        "//ledare/signoff:fresh_processes",
+        "//ledare/spec",
+        "//ledare/spec:preparation_py_pb2",
+    ],
 )

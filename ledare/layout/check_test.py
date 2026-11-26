@@ -6,6 +6,7 @@ Usage: check_test.py <pdk> <magic rlocation> <netgen rlocation>
 from __future__ import annotations
 
 import contextlib
+import functools
 import io
 import os
 import re
@@ -24,7 +25,7 @@ from python.runfiles import runfiles
 
 from drc import report_pb2, rules_pb2
 from drc.resources import configuration
-from ledare import exceptions_pb2, units, units_pb2
+from ledare import block_spec, exceptions_pb2, units, units_pb2
 from ledare.circuit import circuit_pb2, external_spice
 from ledare.layout import (
     cell_pb2,
@@ -61,8 +62,9 @@ from ledare.schematic.schematic import (
 )
 from ledare.signoff import answers_reading, fixtures, reading, verification_pb2
 from ledare.signoff.drc import drc_check
-from ledare.signoff.symmetry import check, mirror, operating_point
+from ledare.signoff.symmetry import calibration, check, mirror, operating_point, read
 from ledare.sim import spice_writer
+from ledare.spec import preparation
 from ledare.spec import spec as spec_lib
 from ledare.spec.conditions import Condition, nominal
 from ledare.spec.spec import Spec
@@ -1324,32 +1326,72 @@ ext2spice -o small.spice small
         params.write_text("")
         outputs = self.directory / "outputs"
         outputs.mkdir()
-        measure = operating_point.measure
-
-        def fewer_samples(spec: Spec) -> mirror.OperatingPoint | None:
-            # Fewer than the symmetry test's 100: on SKY130, a hundred take
-            # most of a minute.
-            return measure(spec, samples=10)
+        # Fewer samples than the symmetry test's 100: on SKY130, a hundred
+        # take most of a minute.
+        fewer_samples = functools.partial(calibration.plan, samples=10)
 
         measured = self.directory / "symmetry_report.binpb"
+        readings = self.directory / "symmetry_readings.binpb"
 
         def symmetry(
             spec: str, *listed: str, package: circuit_pb2.Package = block.package
         ) -> tuple[int, str, verification_pb2.SymmetryReport]:
             circuit.write_bytes(package.SerializeToString())
-            with mock.patch.object(operating_point, "measure", fewer_samples):
-                action = check.main(
-                    [
-                        "symmetry-report",
-                        f"--pdk={self.pdk.name}",
-                        f"--extracted={extracted}",
-                        f"--circuit={circuit}",
-                        f"--generator={__name__}:grouped_mirror",
-                        f"--spec={__name__}:{spec}",
-                        f"--parameters-file={params}",
-                        f"--report={measured}",
-                    ]
+            spice = extracted.read_text()
+            with mock.patch.object(calibration, "plan", fewer_samples):
+                # The calibration's pool, planned and simulated in process as
+                # the pool's actions do, which the readings' program reads.
+                instance = block_spec.built(
+                    self.pdk,
+                    package,
+                    generator=f"{__name__}:grouped_mirror",
+                    spec=f"{__name__}:{spec}",
+                    parameters_file=str(params),
+                    requirements_file=None,
+                    spec_first=True,
                 )
+                found = calibration.catalog(
+                    self.pdk,
+                    package,
+                    spice,
+                    instance if mirror.needs_operating_point(package) else None,
+                )
+                pooled = Path(tempfile.mkdtemp(dir=self.directory))
+                planned, results = preparation.local(found, pooled)
+                manifest = pooled / "manifest.binpb"
+                manifest.write_bytes(planned.SerializeToString())
+                self.assertEqual(
+                    read.main(
+                        [
+                            f"--pdk={self.pdk.name}",
+                            f"--extracted={extracted}",
+                            f"--circuit={circuit}",
+                            f"--generator={__name__}:grouped_mirror",
+                            f"--spec={__name__}:{spec}",
+                            f"--parameters-file={params}",
+                            f"--simulation-manifest={manifest}",
+                            *(
+                                f"--simulation-results={path}"
+                                for path in results.directories
+                            ),
+                            *(
+                                f"--simulation-mismatch-results={path}"
+                                for path in results.mismatch_directories
+                            ),
+                            f"--readings={readings}",
+                        ]
+                    ),
+                    0,
+                )
+            action = check.main(
+                [
+                    "symmetry-report",
+                    f"--pdk={self.pdk.name}",
+                    f"--circuit={circuit}",
+                    f"--readings={readings}",
+                    f"--report={measured}",
+                ]
+            )
             self.assertEqual(action, 0)
             # The action measures without what the block lists.
             written = verification_pb2.SymmetryReport.FromString(measured.read_bytes())

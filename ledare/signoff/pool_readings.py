@@ -64,6 +64,7 @@ from ledare.signoff.readings import (
     FAILURES,
     Readings,
     VoltageReadings,
+    VoltageWaveforms,
     currents_part,
     stated_conditions,
     voltages_part,
@@ -81,6 +82,7 @@ from ledare.spec.spec import (
 )
 
 T = TypeVar("T")
+V = TypeVar("V")
 
 
 @dataclass(frozen=True)
@@ -294,12 +296,50 @@ def _kept(
                 for at, values in measured.items()
                 if not isinstance(values, Waveforms)
             }
-        found.currents.extend(currents_part(measured))
+        found.currents.extend(
+            currents_part(
+                {
+                    at: (
+                        Waveforms(values.times, by_name(values.currents))
+                        if isinstance(values, Waveforms)
+                        else by_name(values)
+                    )
+                    for at, values in measured.items()
+                }
+            )
+        )
     if reads.voltages:
         terminals = held()
-        if not reads.periods:
-            terminals = VoltageReadings(terminals.states, {})
-        found.voltages.extend(voltages_part(terminals))
+        found.voltages.extend(
+            voltages_part(
+                VoltageReadings(
+                    {at: by_name(state) for at, state in terminals.states.items()},
+                    {
+                        at: VoltageWaveforms(period.times, by_name(period.volts))
+                        for at, period in terminals.periods.items()
+                    }
+                    if reads.periods
+                    else {},
+                )
+            )
+        )
+
+
+def by_name(values: Mapping[str, Mapping[str, V]]) -> dict[str, dict[str, V]]:
+    """`values`, of each device of the block, by its name and then its
+    terminal's, each sorted by name, as the readings record them: the pool's
+    results give them of protobuf's maps (electromigration/simulation.proto's
+    `currents` and `voltages`, channels.proto's `channels`), whose order is
+    protobuf's in each process, and a block's readings must be the same
+    bytes of the same pool in every process, as an action's key holds them.
+    A check looks each value up by its names, so that the order is the
+    readings' alone."""
+    return {
+        device: {
+            terminal: values[device][terminal] for terminal in sorted(values[device])
+        }
+        for device in sorted(values)
+    }
 
 
 # What a check reads of the pool at the conditions that it gives: the

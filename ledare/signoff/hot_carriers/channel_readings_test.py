@@ -23,7 +23,13 @@ from google.protobuf.message import DecodeError
 
 from ledare.layout.tech import Tech
 from ledare.pdk import answers_files
-from ledare.signoff import channels, pool, pool_readings, pool_simulations
+from ledare.signoff import (
+    channels,
+    fresh_processes,
+    pool,
+    pool_readings,
+    pool_simulations,
+)
 from ledare.signoff.channel_values import Channels, ChannelsError
 from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.entering import Waveforms
@@ -84,7 +90,8 @@ class EncodingTest(unittest.TestCase):
         self.assertEqual(list(read.currents()), [at])
         self.assertEqual(read.voltages().periods, {})
         (found,) = read.channels().values()
-        self.assertEqual(list(found.amperes), ["MP", "MN"])
+        # By name, whatever the order that the channels gave them in.
+        self.assertEqual(list(found.amperes), ["MN", "MP"])
         self.assertEqual(
             [_bits(v) for v in found.amperes["MN"]], [_bits(v) for v in _AWKWARD[4:]]
         )
@@ -331,6 +338,46 @@ class InProcessTest(unittest.TestCase):
             readings.channels()
         self.assertEqual(bound.call_count, 1)
         self.assertEqual(conditions, bound.call_args.args[2])
+
+
+# A child process's code: an activity's channels read of a channel result's
+# map, as signoff/channels.py reads them, through the readings' encoding;
+# it prints the readings' digest.
+_CHANNELS_IN_A_PROCESS = """
+import hashlib
+import numpy as np
+from ledare.signoff import channels_pb2
+from ledare.signoff.channel_values import Channels
+from ledare.signoff.electromigration.at import At
+from ledare.signoff.hot_carriers.channel_readings import channels_part
+from ledare.signoff.hot_carriers.channel_readings_pb2 import HotCarriersReadings
+written = channels_pb2.ActivityChannels(times=[0.0, 1e-9])
+for device in range(40):
+    channel = written.channels[f"M{device}"]
+    channel.amperes[:] = [0.0, device]
+    channel.drain_volts[:] = [device, 0.0]
+    channel.source_volts[:] = [0.0, -device]
+result = channels_pb2.ActivityChannels.FromString(written.SerializeToString())
+period = Channels(
+    np.array(result.times),
+    {name: np.array(c.amperes) for name, c in result.channels.items()},
+    {
+        name: {"s": np.array(c.source_volts), "d": np.array(c.drain_volts)}
+        for name, c in result.channels.items()
+    },
+)
+found = HotCarriersReadings(channels=channels_part({At("cycling", "tt"): period}))
+print(hashlib.sha256(found.SerializeToString(deterministic=True)).hexdigest())
+"""
+
+
+class OrderTest(unittest.TestCase):
+    def test_the_same_bytes_in_every_process(self) -> None:
+        """An activity's channels, which the channels' results give of a
+        map, whose order protobuf draws in each process, are the same
+        readings' bytes in every process, each MOSFET by its name, its
+        current first and then its terminals by theirs."""
+        self.assertEqual(len(set(fresh_processes.printed(_CHANNELS_IN_A_PROCESS))), 1)
 
 
 if __name__ == "__main__":

@@ -22,6 +22,11 @@ from ledare.pdk import pdk as pdk_lib
 from ledare.quantity.quantity import Quantity
 from ledare.schematic.schematic import Block
 from ledare.signoff.symmetry import calibration_pb2, mirror, operating_point
+from ledare.signoff.symmetry.symmetry_readings import (
+    Calibration,
+    operating_of,
+    units_of,
+)
 from ledare.sim.mismatch import Estimated
 from ledare.sim.simulator import Op
 from ledare.spec import preparation
@@ -207,7 +212,23 @@ def collect(
     package: circuit_pb2.Package,
     spice: str,
 ) -> Calibrated:
-    """Validate complete ownership and reduce the original ordered populations."""
+    """Validate complete ownership and reduce the original ordered
+    populations (`reduce`), as the symmetry test compares the groups with
+    them (symmetry_readings.py's `operating_of` and `units_of`)."""
+    found = reduce(plan, batches, pdk, package, spice)
+    return Calibrated(operating_of(found), units_of(found))
+
+
+def reduce(
+    plan: calibration_pb2.CalibrationPlan,
+    batches: Sequence[calibration_pb2.CalibrationBatch],
+    pdk: pdk_lib.Pdk,
+    package: circuit_pb2.Package,
+    spice: str,
+) -> Calibration:
+    """Validate complete ownership and reduce the original ordered
+    populations to each MOSFET unit's and passive unit's spread, beside the
+    plan's operating point, as the symmetry check's readings record them."""
     if plan.identity_digest != identity(pdk, package, spice):
         raise ValueError("calibration plan belongs to another circuit or PDK")
     if plan.samples < 2 or not batches or batches[0].batch_count < 1:
@@ -267,31 +288,16 @@ def collect(
                 [Quantity(value=d.volts, unit="V") for d in population]
             ).lower
 
-    def lower(unit: circuit_pb2.Mosfet, amperes: float) -> float:
-        return sigmas[unit.SerializeToString(deterministic=True), amperes]
-
-    def unit_spread(unit: circuit_pb2.Device) -> mirror.PassiveUnit:
-        key = unit.SerializeToString(deterministic=True)
-        if key not in units:
-            raise ValueError(f"the calibration has no units of {unit.name}")
-        return units[key]
-
-    operating = (
-        mirror.OperatingPoint(
-            {
-                device: dict(terminals.amperes)
-                for device, terminals in plan.currents.items()
-            },
-            lower,
-            {
-                device: dict(terminals.volts)
-                for device, terminals in plan.voltages.items()
-            },
-        )
-        if plan.has_operating_point
-        else None
+    return Calibration(
+        plan.has_operating_point,
+        {
+            device: dict(terminals.amperes)
+            for device, terminals in plan.currents.items()
+        },
+        {device: dict(terminals.volts) for device, terminals in plan.voltages.items()},
+        sigmas,
+        units,
     )
-    return Calibrated(operating, unit_spread)
 
 
 class _CalibrationBench(Bench):
@@ -462,6 +468,17 @@ def collected(
     `package` laid out on `pdk` and extracted as `spice`, reduced to what
     the symmetry test compares the groups with (`collect`)."""
     return collect(found.plan, [found.batch], pdk, package, spice)
+
+
+def reduced(
+    found: calibration_pb2.CalibrationState,
+    pdk: pdk_lib.Pdk,
+    package: circuit_pb2.Package,
+    spice: str,
+) -> Calibration:
+    """What the calibration's measurement gives, `found`, reduced as the
+    symmetry check's readings record it (`reduce`)."""
+    return reduce(found.plan, [found.batch], pdk, package, spice)
 
 
 def catalog(

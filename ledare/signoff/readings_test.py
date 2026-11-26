@@ -4,8 +4,9 @@ the same bytes, round-tripped through their file with the report that a
 check writes of them; the readings of an empty pool, of a spec that
 declares nothing and of a use without a lifetime, which plans nothing; of
 a spec that refuses a hook; the conditions as the pool's planning holds
-them, its errors in its order; and the pool's part, read only where a check
-reads it."""
+them, its errors in its order; the pool's part, read only where a check
+reads it; and the pool's values, read of protobuf's maps, the same bytes in
+every process."""
 
 from __future__ import annotations
 
@@ -29,7 +30,13 @@ from ledare.pdk import pdk_pb2
 from ledare.pdk import signoff as signoff_lib
 from ledare.requirements import RequirementError
 from ledare.schematic.schematic import Block
-from ledare.signoff import channels, pool, pool_readings, pool_simulations
+from ledare.signoff import (
+    channels,
+    fresh_processes,
+    pool,
+    pool_readings,
+    pool_simulations,
+)
 from ledare.signoff.diode_bias import diode_bias
 from ledare.signoff.electromigration import simulation
 from ledare.signoff.electromigration.at import At
@@ -572,6 +579,67 @@ class LazyTest(unittest.TestCase):
             pool_readings.of_spec(None, TARGET, GF180.name, "electromigration")
         with self.assertRaisesRegex(ValueError, "no check that reads the pool"):
             pool_readings.base(None, TARGET, GF180.name, "symmetry")
+
+
+# A child process's code: a DC state's and an activity's currents and
+# voltages read of the pool's results' maps, as simulation.py reads them,
+# through the readings' encoding; it prints the readings' digest.
+_POOL_IN_A_PROCESS = """
+import hashlib
+import numpy as np
+from ledare.signoff import pool_readings
+from ledare.signoff.electromigration import simulation_pb2
+from ledare.signoff.electromigration.at import At
+from ledare.signoff.electromigration.entering import Waveforms
+from ledare.signoff.readings import VoltageReadings, VoltageWaveforms
+state = simulation_pb2.DcTerminalsState()
+period = simulation_pb2.ActivityTerminals(times=[0.0, 1e-9])
+for device in range(40):
+    for number, terminal in enumerate("dgsb"):
+        state.currents[f"M{device}"].amperes[terminal] = device + number / 8
+        state.voltages[f"M{device}"].volts[terminal] = device - number / 8
+        period.currents[f"M{device}"].terminals[terminal].amperes[:] = [0.0, number]
+        period.voltages[f"M{device}"].terminals[terminal].volts[:] = [number, 0.0]
+state = simulation_pb2.DcTerminalsState.FromString(state.SerializeToString())
+period = simulation_pb2.ActivityTerminals.FromString(period.SerializeToString())
+times = np.array(period.times)
+held = {d: dict(t.amperes) for d, t in state.currents.items()}
+volts = {d: dict(t.volts) for d, t in state.voltages.items()}
+cycled = {
+    d: {t: np.array(v.amperes) for t, v in c.terminals.items()}
+    for d, c in period.currents.items()
+}
+swinging = {
+    d: {t: np.array(v.volts) for t, v in c.terminals.items()}
+    for d, c in period.voltages.items()
+}
+found = pool_readings._part(
+    pool_readings.Reads(currents=True, voltages=True),
+    lambda: {At("fed", "tt"): held, At("cycling", "tt"): Waveforms(times, cycled)},
+    lambda: VoltageReadings(
+        {At("fed", "tt"): volts},
+        {At("cycling", "tt"): VoltageWaveforms(times, swinging)},
+    ),
+)
+print(hashlib.sha256(found.SerializeToString(deterministic=True)).hexdigest())
+"""
+
+
+class OrderTest(unittest.TestCase):
+    def test_the_same_bytes_in_every_process(self) -> None:
+        """A DC state's and an activity's currents and voltages, which the
+        pool's results give of maps, whose order protobuf draws in each
+        process, are the same readings' bytes in every process, each
+        device and terminal by its name."""
+        self.assertEqual(len(set(fresh_processes.printed(_POOL_IN_A_PROCESS))), 1)
+        self.assertEqual(
+            pool_readings.by_name({"M2": {"s": 1, "d": 2}, "M1": {}}),
+            {"M1": {}, "M2": {"d": 2, "s": 1}},
+        )
+        self.assertEqual(
+            list(pool_readings.by_name({"M2": {"s": 1, "d": 2}, "M1": {}})["M2"]),
+            ["d", "s"],
+        )
 
 
 if __name__ == "__main__":

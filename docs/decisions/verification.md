@@ -86,46 +86,47 @@ the test holds the opt-out (`opt_out_problem`), and what is wrong with its
 steered states (`steering`, from `steering_problem`), as its action finds them,
 from the spec's class and the circuit; and the symmetry test holds the drops'
 opt-out to its report's `typical_state` and `no_operating_point`
-(`drops_opt_out_problem`), which its action records from the spec's class
-(`check.symmetry_report`). The action measures what the spec declares, as the
-pool has simulated it, also where the steered states are wrong, which fails the
-test alone. An action does take what isn't a listing but a fact of the build:
-which cells blocks' own tests check and whose code each module is (the matching
-action's `--tested` and `--other`), and a parent's children (the
-electromigration action's `--child`, by which it names the child whose cell
-holds a wire over its limit, `WireCurrent.child`, which the test marks `inner`
-where that child lists it). What a block takes of Ledare's estimates of a
-model's data, or of a figure that planning reads, is no check's listing
-(blocks.md, "A block declines one of Ledare's estimates ..."), and reaches the
-spec checks' planning and reports, as `unsimulated`'s kinds do (below), or, of a
-column of the electromigration limits above the PDK's hottest, which the pool's
-planning reads, that planning and the actions of the checks that read the pool,
-which find the use's temperature covered by it: the names that it declines and
-the figures that it gives in their place, as `--declined-estimate` and
-`--estimate-override` (`estimate_arguments` and `planned_estimate_arguments` in
-ledare/listing.bzl), as the samples must deal them so, or the pool's conditions
-and the check's limits follow them; their reasons reach the tests and tables
-alone (proposals/done/estimates.md, "A model's data" and "A check's figure").
-What a block takes of Ledare's estimates of a check's figure is a listing as any
-other: the names, the reasons and the block's own figures reach the check's test
-and the table alone (`--declined-estimate`, `--estimate-override`,
-`--estimate-figure`), as the action measured against every estimate and its
-report keeps each item's value where an estimate holds it, so that a decline or
-an override reruns no check (pdks_and_tools.md, "A check's figure that the PDK
-leaves out is filled from Ledare's estimate ..."). A block's own figure for its
-devices' transients reaches the block's sweep too, never an action ("A block may
-hold its devices' transients to a figure of its own, ..."; specs.md, "A sweep
-has two sign-off columns, ..."). *Rejected:* the listing in the action (each
-edit would rerun the check, an activity's minutes, and step 2d would rerun every
-check); simulating every block with and without each estimate, so that a decline
-reached the tests alone (twice the Monte Carlo work for what few blocks
-decline); the reasons of a decline or an override in the planning's arguments
-(an edit of a reason would rerun every Monte Carlo sample whose plan changed);
-an action that judges and writes its verdict in the report (the report would say
-what the block lists rather than what the layout is; the sign-off table reads
-the listing from the block's LedareBlockInfo beside it); the electromigration
-test importing the block's spec to judge its declarations (a test that reads a
-report would need the block's code, and an edit of it would rerun the test).
+(`drops_opt_out_problem`), which its action records from the spec's class, as
+its readings give it (`check.report_of`; signoff/symmetry/read.py). The action
+measures what the spec declares, as the pool has simulated it, also where the
+steered states are wrong, which fails the test alone. An action does take what
+isn't a listing but a fact of the build: which cells blocks' own tests check and
+whose code each module is (the matching action's `--tested` and `--other`), and
+a parent's children (the electromigration action's `--child`, by which it names
+the child whose cell holds a wire over its limit, `WireCurrent.child`, which the
+test marks `inner` where that child lists it). What a block takes of Ledare's
+estimates of a model's data, or of a figure that planning reads, is no check's
+listing (blocks.md, "A block declines one of Ledare's estimates ..."), and
+reaches the spec checks' planning and reports, as `unsimulated`'s kinds do
+(below), or, of a column of the electromigration limits above the PDK's hottest,
+which the pool's planning reads, that planning and the actions of the checks
+that read the pool, which find the use's temperature covered by it: the names
+that it declines and the figures that it gives in their place, as
+`--declined-estimate` and `--estimate-override` (`estimate_arguments` and
+`planned_estimate_arguments` in ledare/listing.bzl), as the samples must deal
+them so, or the pool's conditions and the check's limits follow them; their
+reasons reach the tests and tables alone (proposals/done/estimates.md, "A
+model's data" and "A check's figure"). What a block takes of Ledare's estimates
+of a check's figure is a listing as any other: the names, the reasons and the
+block's own figures reach the check's test and the table alone
+(`--declined-estimate`, `--estimate-override`, `--estimate-figure`), as the
+action measured against every estimate and its report keeps each item's value
+where an estimate holds it, so that a decline or an override reruns no check
+(pdks_and_tools.md, "A check's figure that the PDK leaves out is filled from
+Ledare's estimate ..."). A block's own figure for its devices' transients
+reaches the block's sweep too, never an action ("A block may hold its devices'
+transients to a figure of its own, ..."; specs.md, "A sweep has two sign-off
+columns, ..."). *Rejected:* the listing in the action (each edit would rerun the
+check, an activity's minutes, and step 2d would rerun every check); simulating
+every block with and without each estimate, so that a decline reached the tests
+alone (twice the Monte Carlo work for what few blocks decline); the reasons of a
+decline or an override in the planning's arguments (an edit of a reason would
+rerun every Monte Carlo sample whose plan changed); an action that judges and
+writes its verdict in the report (the report would say what the block lists
+rather than what the layout is; the sign-off table reads the listing from the
+block's LedareBlockInfo beside it); the electromigration test importing the
+block's spec to judge its declarations (a test that reads a report would need
+the block's code, and an edit of it would rerun the test).
 
 **No action's program contains a test's judging code.** The tests of a layout's
 checks run ledare/signoff/reading.py, or signoff/answers_reading.py for those
@@ -929,30 +930,41 @@ block's layout code is apart from its other code, ...") and its PDK's
 descriptor, which the macro makes beside the test and the pool takes as its
 runner, as a spec check's pool takes its program (netlists_and_simulation.md, "A
 spec check's simulations and reports are rules that read the block's
-LedareBlockInfo, ..."); the report, `name_<pdk>_symmetry_report`, takes another,
-`name_<pdk>_symmetry_tool`, signoff/symmetry/check.py, which holds none of the
-planning's command line, as the planner holds neither the report's entry point
-nor its report's message (`plan_imports_test`), so that the report's program can
-move to Rust while the planning stays Python (proposals/layout_in_rust.md, step
-16b). Both carry the comparison of the matched groups
-(signoff/symmetry/mirror.py's `compare_groups`), which the planner's calibration
-runs, its comparisons thrown away, to find which simulations they will ask for:
-what the report's comparisons read, the planner must still plan once they are
-Rust (step 16h). The electromigration check's pool and the hot carrier check's
-are planned alike, by `name_<pdk>_electromigration_plan_tool`
-(electromigration/plan.py) and `name_<pdk>_hot_carriers_plan_tool`
-(hot_carriers/hot_carriers_plan.py), apart from their reports' programs,
-`name_<pdk>_<check>_tool`, as are the programs of the pool's other checks; and
-the matching check's program, `name_<pdk>_matching_tool`,
-signoff/matching/matching.py with the block, all its code, as it finds the
-block's schematic generator through its layout's reference, and its PDK's
-descriptor. The report rules (`_symmetry_report`, `_matching_report`,
-`_pool_report`) give their actions the files by their paths, from the same
-providers and the pools, and nothing that the block lists ("A check's action
-measures, and its test judges by what the block lists"). The matching report's
-arguments include, as `--cells`, the cells that the layout action drew, from the
-layout's LedareLayoutInfo, which the action reads; as `--tested`, the cells that
-the layout actions of the blocks that it places, at any depth, drew at their
+LedareBlockInfo, ..."); the readings, `name_<pdk>_symmetry_readings`
+(`_symmetry_readings`), take a third, `name_<pdk>_symmetry_readings_tool`,
+signoff/symmetry/read.py with the block's code, which reads the extracted
+netlist, the spec and the pool, refuses a netlist that doesn't name its nets as
+the schematic does, and writes what the report reads (SymmetryReadings in
+signoff/symmetry/symmetry_readings.proto; proposals/layout_in_rust.md, step
+16c): the netlist as `external_spice.parse` gives it, what the spec says of its
+typical DC state, and the calibration reduced (calibration.py's `reduce`); the
+report, `name_<pdk>_symmetry_report`, takes another, `name_<pdk>_symmetry_tool`,
+signoff/symmetry/check.py with its PDK's descriptor alone, which reads the
+readings and the circuit and carries none of the block's code nor the
+calibration's benches (`report_reads_no_benches_test`), so that Bazel keys it on
+its readings' bytes; and it holds none of the planning's command line, as the
+planner holds neither the report's entry point nor its report's message
+(`plan_imports_test`), so that the report's program can move to Rust while the
+planning stays Python (proposals/layout_in_rust.md, step 16b). Both carry the
+comparison of the matched groups (signoff/symmetry/mirror.py's
+`compare_groups`), which the planner's calibration runs, its comparisons thrown
+away, to find which simulations they will ask for: what the report's comparisons
+read, the planner must still plan once they are Rust (step 16h). The
+electromigration check's pool and the hot carrier check's are planned alike, by
+`name_<pdk>_electromigration_plan_tool` (electromigration/plan.py) and
+`name_<pdk>_hot_carriers_plan_tool` (hot_carriers/hot_carriers_plan.py), apart
+from their reports' programs, `name_<pdk>_<check>_tool`, as are the programs of
+the pool's other checks; and the matching check's program,
+`name_<pdk>_matching_tool`, signoff/matching/matching.py with the block, all its
+code, as it finds the block's schematic generator through its layout's
+reference, and its PDK's descriptor. The report rules (`_symmetry_readings` and
+`_symmetry_report`, `_matching_report`, `_pool_readings` and `_pool_report`)
+give their actions the files by their paths, from the same providers and the
+pools, and nothing that the block lists ("A check's action measures, and its
+test judges by what the block lists"). The matching report's arguments include,
+as `--cells`, the cells that the layout action drew, from the layout's
+LedareLayoutInfo, which the action reads; as `--tested`, the cells that the
+layout actions of the blocks that it places, at any depth, drew at their
 targets' parameters, from the children in its LedareBlockInfo (`_tested_cells`),
 which the action reads rather than drawing those blocks again (see "A placed
 block's groups are measured in the parent"); and, as `--other`, the declared

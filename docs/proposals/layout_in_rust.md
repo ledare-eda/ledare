@@ -976,7 +976,10 @@ Each MR's hand-in bar, for its review's findings:
       children through that mode, its `matching` column the same.
     - **16h. The symmetry check,** its resistor networks from the readings'
       cards, solved by 16a's crate, its calibration from the readings; its
-      figures within its MR's tolerance.
+      figures within its MR's tolerance. Its report's program carries no Python
+      SPICE parser, which 16c's still does, through check.py, mirror.py and
+      ledare/layout's names.py and parasitics.py: a runfiles test of the actual
+      report binary forbids ledare/circuit/external_spice.py.
     - **16i. The judges.** Each check's verdict library (the `*_reading.py`,
       electromigration's report.py, pool_reading.py, catalogue.py,
       guidelines.py, report_files.py) a crate, then reading.py and
