@@ -1,0 +1,327 @@
+//! The symmetry verdict and summary and LVS's words held to reading.py's;
+//! mirror_test.py holds the binding to them, and the parity probe to
+//! base's.
+
+use symmetry_report_rust_proto::ledare::{MirrorComparison, SymmetryMismatch};
+
+use super::*;
+
+/// Python's limit of an int's digits by default.
+const MOST: usize = matching_rules::DEFAULT_MAX_DIGITS;
+
+fn words(all: &[Bytes]) -> Vec<String> {
+    all.iter()
+        .map(|w| String::from_utf8(w.clone()).unwrap())
+        .collect()
+}
+
+fn rule(name: &str, shortfalls: usize) -> Rule {
+    Rule {
+        rule: name.into(),
+        compared: 2,
+        shortfalls: vec![Comparison::default(); shortfalls],
+        ..Default::default()
+    }
+}
+
+fn report() -> Report {
+    Report {
+        cell: "pair".into(),
+        pdk: "sky130A".into(),
+        symmetric: true,
+        compared: 3,
+        mismatches: vec![SymmetryMismatch {
+            quantity: "capacitance between M1.d and vss".into(),
+            mirror: "capacitance between M2.d and vss".into(),
+            value: 1.5e-15,
+            mirror_value: 1.2e-15,
+            unit: "F".into(),
+            ..Default::default()
+        }],
+        comparisons: vec![MirrorComparison {
+            quantity: "resistance of M1.s".into(),
+            mirror: "resistance of M2.s".into(),
+            value: 10.0,
+            mirror_value: 10.5,
+            unit: "Ohm".into(),
+            limit: 1.0,
+            ..Default::default()
+        }],
+        groups: vec![Group {
+            group: "M1/M2".into(),
+            level: "moderate".into(),
+            rules: vec![rule(COUPLING, 1), rule(DROPS, 0)],
+            ..Default::default()
+        }],
+        typical_state: "typical".into(),
+        ..Default::default()
+    }
+}
+
+fn pairs(all: &[(&str, &str)]) -> Vec<(Bytes, Bytes)> {
+    all.iter()
+        .map(|(a, b)| (a.as_bytes().to_vec(), b.as_bytes().to_vec()))
+        .collect()
+}
+
+#[test]
+fn a_group_s_name_keeps_its_path() {
+    assert_eq!(group_name(b"X1:M2/M1", MOST), Ok(b"X1:M1/M2".to_vec()));
+    assert_eq!(group_name(b"M10/M9", MOST), Ok(b"M9/M10".to_vec()));
+    // A colon before no path stays, as `rpartition` keeps it.
+    assert_eq!(group_name(b":M2/M1", MOST), Ok(b":M1/M2".to_vec()));
+    assert_eq!(
+        group_name("M1/\u{b2}".as_bytes(), MOST),
+        Err("invalid literal for int() with base 10: '\u{b2}'"
+            .as_bytes()
+            .to_vec())
+    );
+}
+
+/// A member's number is read within Python's limit as it is set: of 641
+/// digits, refused at 640; of 4,301, read with no limit, 0.
+#[test]
+fn a_group_s_name_within_python_s_limit() {
+    let long = |n: usize| format!("M{}/M2", "1".repeat(n)).into_bytes();
+    assert!(group_name(&long(640), 640).is_ok());
+    assert_eq!(
+        group_name(&long(641), 640).unwrap_err(),
+        b"Exceeds the limit (640 digits) for integer string conversion: value has 641 digits; \
+          use sys.set_int_max_str_digits() to increase the limit"
+            .to_vec()
+    );
+    assert!(group_name(&long(4301), MOST).is_err());
+    assert_eq!(
+        group_name(&long(4301), 0),
+        Ok(format!("M2/M{}", "1".repeat(4301)).into_bytes())
+    );
+}
+
+#[test]
+fn a_listing_by_parasitic_rule_and_drops() {
+    let found = listing_of(
+        &pairs(&[
+            ("capacitance between M1.d and vss", "a"),
+            ("M2/M1: same coupling", "b"),
+        ]),
+        &pairs(&[("M2/M1", "c")]),
+        MOST,
+    )
+    .unwrap();
+    assert_eq!(
+        found.parasitics,
+        pairs(&[("capacitance between M1.d and vss", "a")])
+    );
+    assert_eq!(
+        found.rules,
+        [(
+            (b"M1/M2".to_vec(), b"same coupling".to_vec()),
+            b"b".to_vec()
+        )]
+    );
+    assert_eq!(found.drops, pairs(&[("M1/M2", "c")]));
+    assert_eq!(
+        listing_of(&[], &pairs(&[("M2/M1", "c"), ("M1/M2", "d")]), MOST),
+        Err(b"drops lists M1/M2 twice".to_vec())
+    );
+}
+
+#[test]
+fn the_parasitics_their_marks_and_stale_entries() {
+    let mut marks = Vec::new();
+    let found = parasitic_problems(
+        &report(),
+        &pairs(&[
+            ("capacitance between M1.d and vss", "known"),
+            ("resistance of M1.s", "x"),
+            ("resistance of M2.s", "y"),
+            ("nowhere", "z"),
+        ]),
+        &mut marks,
+    );
+    assert_eq!(
+        marks,
+        [Mark::Mismatch {
+            at: 0,
+            why: b"known".to_vec()
+        }]
+    );
+    assert_eq!(
+        words(&found),
+        [
+            "known_violations lists nowhere for symmetry, which names no parasitic that the \
+             check compares with its mirror image's in pair",
+            "known_violations lists resistance of M1.s for symmetry, which is within its limit \
+             of its mirror image's: remove it from the list",
+            "known_violations lists resistance of M2.s for symmetry, the mirror image of \
+             resistance of M1.s, by which the check names their comparison",
+        ]
+    );
+}
+
+#[test]
+fn the_rules_their_marks_and_their_refusals() {
+    let listed = |rule: &str| vec![((b"M2/M1".to_vec(), rule.as_bytes().to_vec()), b"w".to_vec())];
+    let mut marks = Vec::new();
+    assert_eq!(
+        rule_problems(&report(), &listed(COUPLING), MOST, &mut marks),
+        Ok(Vec::new())
+    );
+    assert_eq!(
+        marks,
+        [Mark::Rule {
+            group: 0,
+            rule: 0,
+            why: b"w".to_vec()
+        }]
+    );
+    let refused = |rule: &str| {
+        words(&rule_problems(&report(), &listed(rule), MOST, &mut Vec::new()).unwrap())
+    };
+    assert_eq!(
+        refused("dummies")[0],
+        "known_violations lists M1/M2: dummies for symmetry, but dummies is a geometric rule, \
+         which the matching test measures: list it under matching"
+    );
+    assert_eq!(
+        refused("bogus")[0],
+        "known_violations lists M1/M2: bogus for symmetry, but 'bogus' is no parasitic rule of \
+         a group's (see mirror_rules.RULES, and matching_rules.RULES for the matching test's)"
+    );
+    assert_eq!(
+        refused(DROPS)[0],
+        "known_violations lists M1/M2: same drops for symmetry, but the drops are a check of \
+         their own: list M1/M2 under drops"
+    );
+    // Unlisted, the coupling falls short.
+    assert_eq!(
+        words(&rule_problems(&report(), &[], MOST, &mut Vec::new()).unwrap()),
+        [
+            "M1/M2: same coupling falls short, which known_violations doesn't list for symmetry on \
+          sky130A"
+        ]
+    );
+}
+
+#[test]
+fn the_drops_opt_out_and_its_marks() {
+    let mut marks = Vec::new();
+    let found = drops_problems(&report(), &[], b"logic", MOST, &mut marks).unwrap();
+    assert_eq!(
+        words(&found),
+        [
+            "unchecked names drops ('logic'), but the block's spec declares typical, at which the \
+          check takes the drops: remove it from the target's exceptions file, or, where the \
+          file's other targets keep it, narrow its entry's `target` to them"
+        ]
+    );
+    let mut stateless = report();
+    stateless.typical_state.clear();
+    let mut marks = Vec::new();
+    let found = drops_problems(
+        &stateless,
+        &pairs(&[("M2/M1", "w")]),
+        b"no DC state",
+        MOST,
+        &mut marks,
+    )
+    .unwrap();
+    assert_eq!(marks, [Mark::DropsUnchecked(b"no DC state".to_vec())]);
+    assert_eq!(
+        words(&found),
+        [
+            "known_violations lists M1/M2 for drops, but unchecked says that the drops have nothing \
+          to read"
+        ]
+    );
+}
+
+#[test]
+fn the_summary_and_its_division_by_zero() {
+    let mut found = report();
+    found.mismatches.clear();
+    let text = summary(&found).unwrap();
+    assert!(
+        text.contains(
+            "  The nearest its limit, resistance of M1.s: 10 Ohm, and resistance of M2.s: 10.5 \
+             Ohm, 0.5 Ohm apart (limit 1 Ohm)"
+        ),
+        "{text}"
+    );
+    assert!(text.contains(
+        "Matched groups of pair on sky130A: 1 of the 1 compared fall short of their declared \
+         electrical intents"
+    ));
+    found.comparisons[0].limit = 0.0;
+    assert_eq!(summary(&found), Err(DivisionByZero));
+}
+
+#[test]
+fn lvs_s_words() {
+    let report = LvsReport {
+        cell: "pair".into(),
+        pdk: "sky130A".into(),
+        result: "mismatch".into(),
+        netlists_match: true,
+        unlike_sizes: vec!["M1 w".into()],
+        ..Default::default()
+    };
+    assert_eq!(
+        lvs_lines(&report),
+        (
+            vec![
+                "LVS of pair on sky130A: mismatch".to_string(),
+                "Device sizes differ".to_string(),
+                "  M1 w".to_string(),
+                "See netgen's report, lvs.report in the test's outputs".to_string(),
+            ],
+            false
+        )
+    );
+}
+
+/// A parasitic that differs where it is unlisted fails once, however many
+/// mismatches name it; a mirror that a comparison and a mismatch share
+/// names the mismatch's quantity, as the mismatches' images come last.
+#[test]
+fn a_parasitic_fails_once_and_a_mismatch_names_its_image() {
+    let mut found = report();
+    found.mismatches.push(found.mismatches[0].clone());
+    found.comparisons[0].mirror = found.mismatches[0].mirror.clone();
+    let mut marks = Vec::new();
+    let words_of = words(&parasitic_problems(
+        &found,
+        &pairs(&[("capacitance between M2.d and vss", "w")]),
+        &mut marks,
+    ));
+    assert_eq!(words_of.len(), 2, "{words_of:?}");
+    assert!(words_of[0].starts_with("capacitance between M1.d and vss differs"));
+    assert!(
+        words_of[1].contains("the mirror image of capacitance between M1.d and vss,"),
+        "{words_of:?}"
+    );
+}
+
+/// A group that isn't compared has no rule measured, whatever its rules.
+#[test]
+fn a_group_that_isn_t_compared_has_no_rule_measured() {
+    let mut found = report();
+    found.groups[0].not_checked = "of instances".into();
+    assert!(measured_rules(&found.groups[0]).is_empty());
+    assert_eq!(measured_rules(&report().groups[0]), [0, 1]);
+}
+
+/// Of two comparisons as near their limits, the first is the nearest.
+#[test]
+fn the_first_of_the_nearest() {
+    let mut found = report();
+    found.mismatches.clear();
+    let mut second = found.comparisons[0].clone();
+    second.quantity = "resistance of M3.s".into();
+    found.comparisons.push(second);
+    let text = summary(&found).unwrap();
+    assert!(
+        text.contains("  The nearest its limit, resistance of M1.s:"),
+        "{text}"
+    );
+}

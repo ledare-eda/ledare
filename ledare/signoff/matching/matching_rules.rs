@@ -10,6 +10,9 @@
 //! the test's Python gives it (listing.rs).
 
 use listing::Bytes;
+/// Python's limit of an int's digits by default, which no environment of
+/// Ledare's sets otherwise.
+pub use signoff_items::DEFAULT_MAX_DIGITS;
 use signoff_items::{Digits, Unicode};
 
 /// A matched group's level of geometric matching, lowest first (`LEVELS`).
@@ -171,9 +174,11 @@ fn other_digit(p: u32) -> bool {
 /// `[(int(part), "") if part.isdigit() else (-1, part) for part in
 /// re.split(r"(\d+)", name) if part]` keys the str of its code points
 /// (`natural`): the words of the ValueError that `int` raises of a run of
-/// decimal digits past its limit, or of a run of other characters that
-/// are all digits, whose `repr` CPython writes to 200 characters (`%.200R`).
-pub fn natural(name: &[u8]) -> Result<Vec<Part>, Bytes> {
+/// decimal digits past `max_digits`, Python's limit
+/// (`sys.get_int_max_str_digits()`, 0 for none), or of a run of other
+/// characters that are all digits, whose `repr` CPython writes to 200
+/// characters (`%.200R`).
+pub fn natural(name: &[u8], max_digits: usize) -> Result<Vec<Part>, Bytes> {
     let points = listing::code_points(name);
     let mut parts = Vec::new();
     let mut at = 0;
@@ -186,11 +191,10 @@ pub fn natural(name: &[u8]) -> Result<Vec<Part>, Bytes> {
                 .count();
         let run = &points[at..end];
         if digits {
-            if run.len() > Unicode.max_digits() {
+            if max_digits > 0 && run.len() > max_digits {
                 return Err(format!(
-                    "Exceeds the limit ({} digits) for integer string conversion: value has {} \
-                     digits; use sys.set_int_max_str_digits() to increase the limit",
-                    Unicode.max_digits(),
+                    "Exceeds the limit ({max_digits} digits) for integer string conversion: value \
+                     has {} digits; use sys.set_int_max_str_digits() to increase the limit",
                     run.len()
                 )
                 .into_bytes());
@@ -216,11 +220,12 @@ pub fn natural(name: &[u8]) -> Result<Vec<Part>, Bytes> {
 /// letters and numbers, after its instance's path and ":" for a group of a
 /// placed block (`group_name`), each the code points of a str; a
 /// ValueError's words of the first member, in their order, whose key
-/// Python's `int` refuses, as `sorted` keys them all first.
-pub fn group_name(path: &[u8], members: &[&[u8]]) -> Result<Bytes, Bytes> {
+/// Python's `int` refuses, of `max_digits` (`natural`), as `sorted` keys
+/// them all first.
+pub fn group_name(path: &[u8], members: &[&[u8]], max_digits: usize) -> Result<Bytes, Bytes> {
     let mut keyed = members
         .iter()
-        .map(|&m| Ok((natural(m)?, m)))
+        .map(|&m| Ok((natural(m, max_digits)?, m)))
         .collect::<Result<Vec<_>, Bytes>>()?;
     // Stable, as `sorted` is.
     keyed.sort_by(|a, b| a.0.cmp(&b.0));
@@ -237,13 +242,18 @@ pub fn group_name(path: &[u8], members: &[&[u8]]) -> Result<Bytes, Bytes> {
 }
 
 /// The name of the group that `name` names, its members in any order:
-/// "M6/M5" is "M5/M6", "X1:M2/M1" is "X1:M1/M2" (`normal_name`).
-pub fn normal_name(name: &[u8]) -> Result<Bytes, Bytes> {
+/// "M6/M5" is "M5/M6", "X1:M2/M1" is "X1:M1/M2" (`normal_name`), of
+/// `max_digits` (`natural`).
+pub fn normal_name(name: &[u8], max_digits: usize) -> Result<Bytes, Bytes> {
     let (path, members) = match name.iter().rposition(|&b| b == b':') {
         Some(at) => (&name[..at], &name[at + 1..]),
         None => (&name[..0], name),
     };
-    group_name(path, &members.split(|&b| b == b'/').collect::<Vec<_>>())
+    group_name(
+        path,
+        &members.split(|&b| b == b'/').collect::<Vec<_>>(),
+        max_digits,
+    )
 }
 
 /// `value` to three significant digits, without an exponent or trailing

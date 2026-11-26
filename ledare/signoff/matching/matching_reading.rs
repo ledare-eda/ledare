@@ -66,8 +66,8 @@ fn rfind(haystack: &[u8], needle: &[u8]) -> Option<usize> {
 /// Matching entries, each its item and why, by normalized group name, then
 /// rule (`rules_of`): a ValueError's words of an item that isn't a group
 /// and a rule, a group's rule listed twice, or a member's name whose key
-/// Python's `int` refuses.
-pub fn rules_of(entries: &[(Bytes, Bytes)]) -> Result<Rules, Bytes> {
+/// Python's `int` refuses, of `max_digits` (`matching_rules::natural`).
+pub fn rules_of(entries: &[(Bytes, Bytes)], max_digits: usize) -> Result<Rules, Bytes> {
     let mut known: Rules = Vec::new();
     let mut at: HashMap<Bytes, usize> = HashMap::new();
     let mut listed_rules: Vec<HashSet<Bytes>> = Vec::new();
@@ -81,7 +81,7 @@ pub fn rules_of(entries: &[(Bytes, Bytes)]) -> Result<Rules, Bytes> {
             ]));
         };
         let rule = &listed[split + 2..];
-        let group = normal_name(&listed[..split])?;
+        let group = normal_name(&listed[..split], max_digits)?;
         let k = *at.entry(group.clone()).or_insert_with(|| {
             known.push((group.clone(), Vec::new()));
             listed_rules.push(HashSet::new());
@@ -127,8 +127,13 @@ fn blank(text: &[u8]) -> bool {
 
 /// The rules that `known` lists in `report`, by group, its members in any
 /// order, then rule, each the code points of a str, and the entries that
-/// name nothing measured (`mark_known`).
-pub fn mark_known(report: &Report, known: &[(Bytes, Vec<(Bytes, Bytes)>)]) -> Known {
+/// name nothing measured (`mark_known`); `int`'s limit `max_digits`
+/// (`matching_rules::natural`).
+pub fn mark_known(
+    report: &Report,
+    known: &[(Bytes, Vec<(Bytes, Bytes)>)],
+    max_digits: usize,
+) -> Known {
     let mut out = Known::default();
     // The last group of a name, as a dict of them keeps it.
     let entries: HashMap<&[u8], usize> = report
@@ -140,7 +145,7 @@ pub fn mark_known(report: &Report, known: &[(Bytes, Vec<(Bytes, Bytes)>)]) -> Kn
     let mut names: Vec<&(Bytes, Vec<(Bytes, Bytes)>)> = known.iter().collect();
     names.sort_by_cached_key(|(name, _)| listing::code_points(name));
     for (name, rules) in names {
-        let group = match normal_name(name) {
+        let group = match normal_name(name, max_digits) {
             Ok(group) => group,
             Err(words) => {
                 out.error = Some(words);
