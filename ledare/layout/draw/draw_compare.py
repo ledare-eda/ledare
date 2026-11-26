@@ -261,7 +261,8 @@ def python_placed(argv: list[bytes]) -> Outcome:
 Ran = tuple[int, bytes, bytes]
 
 
-# `finish`'s records, in `finish_order`'s order, which `_Checking` stops at.
+# `finish`'s records, in `finish_order`'s order, which `_Checking` runs
+# without keeping what they return, none.
 _RECORDS = frozenset(
     (
         "named_dummies",
@@ -295,9 +296,9 @@ def _text(words: str) -> bytes:
 class _Checking:
     """`finish`'s steps (`_Finishing`), as `_core.finish` runs them, each
     check's problems kept in `found`, and the step at which they stopped:
-    where the records would begin, or where the checks refuse the layout,
-    its words kept; or a check that fails at once, which fails the step as
-    it fails it."""
+    the last record, where every check passed; where the checks refuse the
+    layout, its words kept; or a check or a record that fails, which fails
+    the step as it fails it."""
 
     def __init__(self, steps: object, found: placed_pb2.Placed) -> None:
         self._steps = steps
@@ -318,11 +319,11 @@ class _Checking:
             return refused
         if name in _RECORDS:
 
-            def stopped() -> None:
+            def recorded() -> object:
                 found.terminal = name
-                raise _Stop
+                return method()
 
-            return stopped
+            return recorded
 
         def run() -> object:
             found.terminal = name
@@ -334,12 +335,12 @@ class _Checking:
 
 
 def python_checked(argv: list[bytes], runs: dict[bytes, Ran]) -> Outcome:
-    """`python_lowered`, its `Layout` run on through `finish`'s checks
-    (`_core.finish` with `_Finishing`), stopped where the records would
-    begin, or where the checks refuse the layout: its state
-    then, with each check's problems, the refusal's words and the step at
-    which they stopped; or, where a check failed at once, its failure, with
-    that state then."""
+    """`python_lowered`, its `Layout` run on through `finish`
+    (`_core.finish` with `_Finishing`), its checks and, where they pass, its
+    records, stopped before it writes its files, or where the checks refuse
+    the layout: its state then, with each check's problems, the refusal's
+    words and the step at which they stopped; or, where a check or a record
+    failed, its failure, with that state then."""
     return python_lowered(argv, runs, checked=True)
 
 
@@ -399,7 +400,7 @@ def python_lowered(
     found = placed_pb2.Placed()
     finish = layout_module._core.finish  # noqa: SLF001
 
-    # Whether a check failed at once, after which the state then is the
+    # Whether a check or a record failed, after which the state then is the
     # outcome's, as the program writes it as it ends.
     unchecked: list[bool] = []
 
@@ -412,6 +413,8 @@ def python_lowered(
         except BaseException:
             unchecked.append(True)
             raise
+        # The cell finished: stopped before its files are written.
+        raise _Stop
 
     def checked_state() -> placed_pb2.Placed:
         placed = placed_of(layouts[-1])

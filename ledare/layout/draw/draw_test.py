@@ -1443,6 +1443,129 @@ class LoweringTest(unittest.TestCase):
         ]
         return [os.fsencode(word) for word in words]
 
+    def subcells_line(
+        self, fixture: str, depth: int, pdk_name: str = "gf180mcuD"
+    ) -> tuple[Argv, Path]:
+        """The block's own `draw` step's command line of fixtures/<fixture>.stk,
+        whose subcells, `depth` levels of them, are drawn first, each level's
+        as the build's template draws it (`diagram.drawn_with_subcells`); and
+        the directory of the level-1 subcells' cells that it reads, for a
+        test to seed."""
+        work = self.work
+        pdk = pdk_lib.load(pdk_name)
+        block = drawn(_DRAWN, pdk)
+        descriptors = Path(_runfile("DRAWN_DESCRIPTORS"))
+        diagram_ = diagram.Diagram(
+            _fixture(fixture),
+            descriptors,
+            (pdk_name,),
+            "//ledare/tests/stick_block_test:drawn",
+        )
+        programs = diagram.Programs(
+            Path(_runfile("STICK_DECLARATIONS")),
+            Path(_runfile("STICK_EXPAND")),
+            Path(_runfile("PDK_DESCRIPTORS")),
+        )
+        variant = diagram.variant_files(block, pdk, _DRAWN, work, drawn.name)
+        text = work / "parameters.txtpb"
+        text.write_text(
+            f"# proto-message: {variant.message}\n"
+            + text_format.MessageToString(_DRAWN)
+        )
+        diagram.drawn_with_subcells(
+            programs, diagram_, variant, block, pdk, None, _DRAWN, work, depth
+        )
+        words = [
+            "draw",
+            f"--block={diagram_.block}",
+            f"--variant={drawn.name}",
+            f"--pdk={pdk_name}",
+            f"--descriptors={descriptors}",
+            f"--pdks={pdk_name}",
+            f"--parameters-text={text}",
+            f"--parameters={variant.parameters}",
+            f"--circuit-in={variant.circuit}",
+            f"--pdk-descriptor={variant.descriptor}",
+            f"--diagram={work / 'source'}",
+            f"--pdk-descriptors={programs.pdk_descriptors}",
+            f"--images={variant.images}",
+            f"--declarations={work / 'declarations.binpb'}",
+            f"--statements={work / 'statements.binpb'}",
+            f"--rows={work / 'rows.binpb'}",
+            f"--expanded={work / 'expanded.binpb'}",
+            f"--subcells={work / 'parts'}",
+            f"--subcell-cells={work / 'level_1_cells'}",
+            f"--gds={work / 'out.gds'}",
+            f"--cells={work / 'out_cells.binpb'}",
+            f"--drawing={work / 'out_drawing.binpb'}",
+            f"--spice={work / 'out.spice'}",
+            f"--circuit={work / 'out_circuit.binpb'}",
+        ]
+        return [os.fsencode(word) for word in words], work / "level_1_cells"
+
+    def test_subcells_are_flattened_alike(self) -> None:
+        # nested.stk on gf180mcuD, its transistor two levels deep: the
+        # block's own layout flattening `held`, which flattened `single`
+        # before, alike through `finish`, its records and scopes; and with
+        # `held`'s own records seeded, as its library holds them: a quarter
+        # and a half turn, a statement of matched enclosures without its
+        # `why`, two dummies of one kind, which join, and its scope of
+        # `single` turned a quarter, whose place composes with `held`'s
+        # (Opus's review of !1334). A partial same metal of a subcell's the
+        # block's own checks refuse here, the block stating no group whole,
+        # so finishing_tests.rs holds its scope.
+        argv, cells = self.subcells_line("nested", 2)
+        expected = self.assertCheckedAlike(argv)
+        self.assertEqual(expected.status, 0, expected)
+        assert expected.placed is not None, expected
+        self.assertEqual(expected.placed.terminal, "freeze")
+        self.assertTrue(expected.placed.cell.subcells, expected.placed.cell)
+        held = cells / "held" / "cells.binpb"
+        drawn_library = cell_pb2.Library.FromString(held.read_bytes())
+
+        def seeded(change: Callable[[Any], None]) -> None:
+            library = cell_pb2.Library()
+            library.CopyFrom(drawn_library)
+            top = next(c for c in library.cells if c.name == library.top)
+            change(top.geometry)
+            held.write_bytes(library.SerializeToString(deterministic=True))
+
+        def records(geometry: Any) -> None:
+            for device, rotation in (("C9", 90), ("C8", 180)):
+                plate = geometry.turned.add(
+                    device=device, rotation=rotation
+                ).plates.add()
+                plate.x0, plate.y0, plate.x1, plate.y1 = 0, 0, 10, 20
+            geometry.no_matched_enclosures.add(devices=["M1"])
+            for _ in range(2):
+                dummy = geometry.dummies.add(name="dummy7")
+                dummy.mosfet.CopyFrom(
+                    circuit_pb2.Mosfet(
+                        d="s", g="s", s="s", b="s", cell="nfet_03v3", fingers=1
+                    )
+                )
+            self.assertTrue(geometry.subcells, geometry)
+            geometry.subcells[0].rotation = 90
+
+        seeded(records)
+        expected = self.assertCheckedAlike(argv)
+        assert expected.placed is not None, expected
+        self.assertEqual(expected.placed.terminal, "freeze", expected.placed.refusal)
+        cell = expected.placed.cell if expected.placed else cell_pb2.Geometry()
+        self.assertEqual([t.device for t in cell.turned], ["C9"])
+        self.assertEqual([d.mosfet.fingers for d in cell.dummies], [2])
+
+        # A turn of none of the four, which both refuse at the flatten.
+        def unturned(geometry: Any) -> None:
+            geometry.turned.add(device="C7", rotation=1)
+
+        seeded(unturned)
+        expected = self.assertCheckedAlike(argv)
+        self.assertEqual(expected.status, 1, expected)
+        self.assertIn(
+            "rotation must be a multiple of 90, not 1", expected.stderr.decode()
+        )
+
     def dac_line(self) -> tuple[Argv, Any]:
         """The `draw` step's command line of the rows' fixture's DAC
         (`_DAC`), its blocks each of its module alone and its children's
@@ -2185,6 +2308,72 @@ class LoweringTest(unittest.TestCase):
                 assert expected.placed is not None, expected
                 steps = [c.step for c in expected.placed.checked]
                 self.assertIn(step, steps, expected.stderr)
+
+    def test_finishs_records_are_written_alike(self) -> None:
+        # transistor.stk on sky130A and on gf180mcuD: every check passed,
+        # each of `finish`'s records written into the cell alike, the
+        # named dummies, the rows' records and the single cuts that it
+        # states among them, and the step at which both stopped the last,
+        # `freeze`.
+        for pdk_name in ("sky130A", "gf180mcuD"):
+            with self.subTest(pdk_name):
+                argv = self.line("transistor", pdk_name=pdk_name)
+                expected = self.assertCheckedAlike(argv)
+                self.assertEqual(expected.status, 0, expected)
+                assert expected.placed is not None, expected
+                self.assertEqual(expected.placed.terminal, "freeze")
+                cell = expected.placed.cell
+                self.assertTrue(cell.transistor_rows, cell)
+                self.assertTrue(cell.single_cuts, cell)
+
+    def test_what_the_layout_states_is_recorded_alike(self) -> None:
+        # transistor.stk on gf180mcuD, each statement that a record carries
+        # stated: the record written alike.
+        argv = self.line("transistor")
+
+        def relaxed(kind: str, **fields: Any) -> Callable[[Any], None]:
+            def stated(expanded: Any) -> None:
+                added = getattr(expanded.statements.add(), kind)
+                for name, value in fields.items():
+                    if isinstance(value, list):
+                        getattr(added, name).extend(value)
+                    else:
+                        setattr(added, name, value)
+
+            return stated
+
+        original = (self.work / "expanded.binpb").read_bytes()
+        for change, record in (
+            (
+                relaxed("least_widths", nets=["d"], layers=["m1"], why="w"),
+                "least_widths",
+            ),
+            (relaxed("no_end_pads", nets=["d"], why="p"), "no_end_pads"),
+        ):
+            with self.subTest(record):
+                (self.work / "expanded.binpb").write_bytes(original)
+                self.expansion(change)
+                expected = self.assertCheckedAlike(argv)
+                assert expected.placed is not None, expected
+                self.assertEqual(expected.placed.terminal, "freeze", expected.stderr)
+                self.assertTrue(
+                    getattr(expected.placed.cell, record), expected.placed.cell
+                )
+        # The rows' least figures, which the diagram states before the rows
+        # are drawn.
+        least = (
+            _fixture("transistor")
+            .read_text()
+            .replace(
+                '        single_cuts(["d", "s"]),\n',
+                '        single_cuts(["d", "s"]),\n'
+                '        least_spaces(layers = ["poly"], why = "the rows\' least"),\n',
+            )
+        )
+        expected = self.assertCheckedAlike(self.line("least", least))
+        assert expected.placed is not None, expected
+        self.assertEqual(expected.placed.terminal, "freeze", expected.stderr)
+        self.assertTrue(expected.placed.cell.least_rows, expected.placed.cell)
 
     def test_finishs_checks_find_alike(self) -> None:
         # transistor.stk on sky130A: each of `finish`'s checks, in its

@@ -1,0 +1,1534 @@
+//! `finish`'s records (proposals/layout_in_rust.md, step 6d-3), each of
+//! `_Finishing`'s steps once every check has passed, in `finish_order`'s
+//! order: what the cell records of the layout, in its `Geometry`, as
+//! cell.py's `_records` writes the Python's records; the subcells that it
+//! places flattened into it (subcells.py's `flatten`, its moves the crate
+//! `flatten`'s); its n-wells' nets; and the cell finished.
+
+use std::collections::{BTreeSet, HashMap, HashSet};
+
+use buffa::{EnumValue, Message, MessageField};
+use cell_rust_proto::ledare::{
+    AllowUnrelatedConductors, EndPadOutcome, G13Line, G13Outcome, GapAlike, GapsAlike, Geometry,
+    GuardRing, NamedCut, PartialSameMetal, Placement, RelaxationStatement, RowGroup,
+    SameMetalGroup, Shape, SubcellScope, TapRow, TransistorRow, TurnedDevice,
+};
+use cell_tree::Tree;
+use circuit_rust_proto::ledare::{Device, device, intent, port};
+use draw_inputs::Failure;
+use draw_rows::Object;
+use geometry::{Rect, Transform};
+use parameters_rust_proto::ledare::{NoMatchedEnclosures, SingleCuts};
+use placement_rust_proto::ledare::rows::PlannedGroup;
+use rows::declarations::CellRow;
+use rows::native::Native;
+use statements::{Relaxation, Relaxed, Stated};
+
+use crate::cells::within;
+use crate::checks::{RowView, RowsView};
+use crate::relaxed::rect_message;
+use crate::techniques_checks::int_of;
+use crate::{Finishing, Stop, fingers_of, instances, intents};
+
+/// A rectangle as cell.proto holds it, an element of a list.
+fn rect_of(r: &Rect) -> cell_rust_proto::ledare::Rect {
+    cell_rust_proto::ledare::Rect {
+        x0: r.x0,
+        y0: r.y0,
+        x1: r.x1,
+        y1: r.y1,
+        ..Default::default()
+    }
+}
+
+/// A value that a field of the cell's message can't hold, refused as
+/// protobuf refuses it, a ValueError, which `stick_layout` reports as it
+/// reports a refusal. The Python refuses it where it writes the cell, the
+/// program where it records it; no drawing reaches either.
+fn out_of_range(value: i128) -> Stop {
+    Stop::Failed(Failure::Refused(format!("Value out of range: {value}")))
+}
+
+/// `value` in a field of 32 bits.
+fn int32(value: i64) -> Result<i32, Stop> {
+    i32::try_from(value).map_err(|_| out_of_range(i128::from(value)))
+}
+
+/// `value`, exact, in a field of 32 bits.
+fn int32_wide(value: i128) -> Result<i32, Stop> {
+    i32::try_from(value).map_err(|_| out_of_range(value))
+}
+
+/// `value`, exact, in a field of 64 bits.
+fn int64(value: i128) -> Result<i64, Stop> {
+    i64::try_from(value).map_err(|_| out_of_range(value))
+}
+
+/// A plan's groups as a cell records them (layout.py's `_transistor_rows`).
+fn row_groups(planned: &[PlannedGroup]) -> Result<Vec<RowGroup>, Stop> {
+    planned
+        .iter()
+        .map(|g| {
+            Ok(RowGroup {
+                device: g.device.clone(),
+                fingers: int32(g.fingers)?,
+                flipped: g.flipped,
+                matched: g.matched,
+                ..Default::default()
+            })
+        })
+        .collect()
+}
+
+/// A statement of nets and layers as a cell records it, its vias where
+/// `at` (`RelaxationStatement`).
+fn relaxation(s: &Relaxation, at: bool) -> RelaxationStatement {
+    RelaxationStatement {
+        nets: s.nets.clone(),
+        layers: s.layers.clone(),
+        why: s.why.clone(),
+        at: if at { s.at.clone() } else { Vec::new() },
+        ..Default::default()
+    }
+}
+
+/// A row's declaration, of transistors or taps, as the rows' crate reads
+/// it; None of another row.
+fn cell_row(row: &RowView) -> Option<CellRow> {
+    match rows::messages::native_of(row.declaration.as_ref()?) {
+        Native::Cell(cell) => Some(cell),
+        _ => None,
+    }
+}
+
+/// What makes two dummies one (subcells.py's `_key`): the MOSFET but its
+/// fingers, as protobuf writes it.
+pub(crate) fn dummy_key(device: &Device) -> Vec<u8> {
+    let mut key = match &device.kind {
+        Some(device::Kind::Mosfet(m)) => (**m).clone(),
+        _ => circuit_rust_proto::ledare::Mosfet::default(),
+    };
+    key.fingers = 0;
+    key.encode_to_vec()
+}
+
+/// What tells one end's outcome from another's (subcells.py's `_end`): its
+/// cut's layer and rectangle, its metal and its direction.
+type End = (String, Rect, String, String);
+
+fn end_of(o: &EndPadOutcome) -> End {
+    let cut = o.cut.as_option();
+    (
+        cut.map(|c| c.layer.clone()).unwrap_or_default(),
+        cell_tree::rect(cut.and_then(|c| c.rect.as_option())),
+        o.metal.clone(),
+        o.along.clone(),
+    )
+}
+
+/// A statement of matched enclosures by its value, as a set of the
+/// Python's dataclasses holds it.
+fn enclosure_of(s: &NoMatchedEnclosures) -> (Vec<String>, String) {
+    (s.devices.clone(), s.why.clone().unwrap_or_default())
+}
+
+/// Why a cell has no box: a cell, the given or one placed in it, of
+/// nothing drawn, by its name; or a cell placed past 64 bits.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Boxless {
+    Empty(String),
+    Overflow,
+}
+
+/// The box of the cell made at `at` of `tree`, as `Cell.bbox` gives it
+/// (`PyCellBase::bounds`): its shapes', its pins' and the cells' that it
+/// places, where they stand, each cell's box found once; refused of a cell
+/// of none, whichever it is, as `CellError` refuses it. A walk of a stack,
+/// as the extension's.
+pub(crate) fn cell_box(tree: &Tree, at: usize) -> Result<Rect, Boxless> {
+    struct Frame {
+        at: usize,
+        next: usize,
+        rects: Vec<Rect>,
+    }
+    let begun = |at: usize| {
+        let mut rects = tree.cells()[at].rects.clone();
+        rects.extend(
+            crate::cells::pins(tree, at)
+                .iter()
+                .map(|pin| cell_tree::rect(pin.rect.as_option())),
+        );
+        Frame { at, next: 0, rects }
+    };
+    let mut found: HashMap<usize, Rect> = HashMap::new();
+    let mut stack = vec![begun(at)];
+    while let Some(frame) = stack.last_mut() {
+        if let Some(instance) = tree.cells()[frame.at].instances.get(frame.next) {
+            match found.get(&instance.cell) {
+                Some(inner) => {
+                    let moved = instance
+                        .transform
+                        .checked_rect(inner)
+                        .ok_or(Boxless::Overflow)?;
+                    frame.rects.push(moved);
+                    frame.next += 1;
+                }
+                None => {
+                    let child = begun(instance.cell);
+                    stack.push(child);
+                }
+            }
+            continue;
+        }
+        let Some(ended) = stack.pop() else { break };
+        let bounds = Rect::bounding(ended.rects)
+            .ok_or_else(|| Boxless::Empty(tree.name(ended.at).to_string()))?;
+        found.insert(ended.at, bounds);
+    }
+    found.get(&at).copied().ok_or(Boxless::Overflow)
+}
+
+/// A rectangle's message as Python's `Rect.of` reads it and `Rect.proto`
+/// writes it again: present, of its four corners.
+fn rect_again(
+    rect: &MessageField<
+        cell_rust_proto::ledare::Rect,
+        buffa::Inline<cell_rust_proto::ledare::Rect>,
+    >,
+) -> MessageField<cell_rust_proto::ledare::Rect, buffa::Inline<cell_rust_proto::ledare::Rect>> {
+    rect_message(&cell_tree::rect(rect.as_option()))
+}
+
+/// A shape of a record as cell.py writes it: its layer, net and rectangle,
+/// and its scope where `scoped`, nothing else.
+fn shape_again(shape: Option<&Shape>, scoped: bool) -> Shape {
+    let shape = shape.cloned().unwrap_or_default();
+    Shape {
+        layer: shape.layer,
+        net: shape.net,
+        rect: rect_again(&shape.rect),
+        scope: if scoped { shape.scope } else { String::new() },
+        ..Default::default()
+    }
+}
+
+fn relaxation_again(s: &RelaxationStatement) -> RelaxationStatement {
+    RelaxationStatement {
+        nets: s.nets.clone(),
+        layers: s.layers.clone(),
+        why: s.why.clone(),
+        at: s.at.clone(),
+        ..Default::default()
+    }
+}
+
+fn single_cuts_again(s: &SingleCuts) -> SingleCuts {
+    SingleCuts {
+        nets: s.nets.clone(),
+        why: Some(s.why.clone().unwrap_or_default()),
+        at: s.at.clone(),
+        ..Default::default()
+    }
+}
+
+fn allowed_again(s: &AllowUnrelatedConductors) -> AllowUnrelatedConductors {
+    AllowUnrelatedConductors {
+        members: s.members.clone(),
+        why: s.why.clone(),
+        ..Default::default()
+    }
+}
+
+fn gaps_again(s: &GapsAlike) -> GapsAlike {
+    GapsAlike {
+        gaps: s
+            .gaps
+            .iter()
+            .map(|g| GapAlike {
+                upper: g.upper.clone(),
+                lower: g.lower.clone(),
+                width: g.width,
+                ..Default::default()
+            })
+            .collect(),
+        why: s.why.clone(),
+        ..Default::default()
+    }
+}
+
+fn named_again(n: &cell_rust_proto::ledare::NamedCut) -> cell_rust_proto::ledare::NamedCut {
+    cell_rust_proto::ledare::NamedCut {
+        via: n.via.clone(),
+        cut: MessageField::some(shape_again(n.cut.as_option(), false)),
+        ..Default::default()
+    }
+}
+
+fn group_again(g: &RowGroup) -> RowGroup {
+    RowGroup {
+        device: g.device.clone(),
+        fingers: g.fingers,
+        flipped: g.flipped,
+        matched: g.matched,
+        ..Default::default()
+    }
+}
+
+fn transistor_row_again(r: &TransistorRow) -> TransistorRow {
+    TransistorRow {
+        active: rect_again(&r.active),
+        groups: r.groups.iter().map(group_again).collect(),
+        symmetric: r.symmetric,
+        images: r.images.iter().map(group_again).collect(),
+        up: r.up,
+        dummies: r.dummies,
+        butted: r.butted,
+        marks: r.marks.clone(),
+        ..Default::default()
+    }
+}
+
+fn tap_row_again(r: &TapRow) -> TapRow {
+    TapRow {
+        tap: rect_again(&r.tap),
+        contact_rows: r.contact_rows,
+        rail_height_nm: r.rail_height_nm,
+        ..Default::default()
+    }
+}
+
+fn ring_again(r: &GuardRing) -> GuardRing {
+    GuardRing {
+        name: r.name.clone(),
+        net: r.net.clone(),
+        well: r.well,
+        devices: r.devices.clone(),
+        top: rect_again(&r.top),
+        bottom: rect_again(&r.bottom),
+        left: rect_again(&r.left),
+        right: rect_again(&r.right),
+        contact_rows: r.contact_rows,
+        around: r.around.clone(),
+        ..Default::default()
+    }
+}
+
+/// A subcell's records as the Python holds them: read from its library
+/// into cell.py's records (`_read_records`, `_scope_record`) and written
+/// again (`_records`, `_scope_proto`), each message built fresh of the
+/// fields that a record keeps, so that what it drops drops (an unknown
+/// field, a G13 outcome's line's or an end pad's cut's scope and source, a
+/// G13 line's source) and a statement's `why` of parameters.proto is
+/// written, "" where it was left out. A scope's turn of none of the four
+/// refused as Python's `Transform` refuses it.
+pub(crate) fn as_python_writes(sub: &Geometry) -> Result<Geometry, geometry::Unturned> {
+    let mut subcells = Vec::with_capacity(sub.subcells.len());
+    for scope in &sub.subcells {
+        Transform::checked(scope.x, scope.y, i64::from(scope.rotation), scope.mirror)?;
+        subcells.push(SubcellScope {
+            path: scope.path.clone(),
+            x: scope.x,
+            y: scope.y,
+            rotation: scope.rotation,
+            mirror: scope.mirror,
+            r#box: rect_again(&scope.r#box),
+            transistor_rows: scope
+                .transistor_rows
+                .iter()
+                .map(transistor_row_again)
+                .collect(),
+            tap_rows: scope.tap_rows.iter().map(tap_row_again).collect(),
+            guard_rings: scope.guard_rings.iter().map(ring_again).collect(),
+            least_rows: scope.least_rows.iter().map(relaxation_again).collect(),
+            gaps_alike: scope.gaps_alike.iter().map(gaps_again).collect(),
+            single_cuts: scope.single_cuts.iter().map(single_cuts_again).collect(),
+            no_end_pads: scope.no_end_pads.iter().map(relaxation_again).collect(),
+            least_widths: scope.least_widths.iter().map(relaxation_again).collect(),
+            named_cuts: scope.named_cuts.iter().map(named_again).collect(),
+            allow_unrelated_conductors: scope
+                .allow_unrelated_conductors
+                .iter()
+                .map(allowed_again)
+                .collect(),
+            instances: scope.instances.clone(),
+            ..Default::default()
+        });
+    }
+    Ok(Geometry {
+        turned: sub
+            .turned
+            .iter()
+            .map(|r| TurnedDevice {
+                device: r.device.clone(),
+                rotation: r.rotation,
+                mirror: r.mirror,
+                plates: r
+                    .plates
+                    .iter()
+                    .map(|p| rect_of(&cell_tree::rect(Some(p))))
+                    .collect(),
+                ..Default::default()
+            })
+            .collect(),
+        single_cuts: sub.single_cuts.iter().map(single_cuts_again).collect(),
+        no_matched_enclosures: sub
+            .no_matched_enclosures
+            .iter()
+            .map(|s| NoMatchedEnclosures {
+                devices: s.devices.clone(),
+                why: Some(s.why.clone().unwrap_or_default()),
+                ..Default::default()
+            })
+            .collect(),
+        allow_unrelated_conductors: sub
+            .allow_unrelated_conductors
+            .iter()
+            .map(allowed_again)
+            .collect(),
+        partial_same_metal: sub
+            .partial_same_metal
+            .iter()
+            .map(|s| PartialSameMetal {
+                members: s.members.clone(),
+                scope: s.scope.clone(),
+                eligible: s
+                    .eligible
+                    .iter()
+                    .map(|g| SameMetalGroup {
+                        members: g.members.clone(),
+                        ..Default::default()
+                    })
+                    .collect(),
+                ..Default::default()
+            })
+            .collect(),
+        gaps_alike: sub.gaps_alike.iter().map(gaps_again).collect(),
+        least_widths: sub.least_widths.iter().map(relaxation_again).collect(),
+        no_end_pads: sub.no_end_pads.iter().map(relaxation_again).collect(),
+        least_rows: sub.least_rows.iter().map(relaxation_again).collect(),
+        g13_lines: sub
+            .g13_lines
+            .iter()
+            .map(|f| G13Line {
+                line: MessageField::some(shape_again(f.line.as_option(), true)),
+                target_width_nm: f.target_width_nm,
+                drawn_width_nm: f.drawn_width_nm,
+                statement: f.statement.clone(),
+                why: f.why.clone(),
+                kind: f.kind.clone(),
+                ..Default::default()
+            })
+            .collect(),
+        guard_rings: sub.guard_rings.iter().map(ring_again).collect(),
+        tap_rows: sub.tap_rows.iter().map(tap_row_again).collect(),
+        transistor_rows: sub
+            .transistor_rows
+            .iter()
+            .map(transistor_row_again)
+            .collect(),
+        g13_outcomes: sub
+            .g13_outcomes
+            .iter()
+            .map(|o| G13Outcome {
+                line: MessageField::some(shape_again(o.line.as_option(), false)),
+                reason: o.reason.clone(),
+                ..Default::default()
+            })
+            .collect(),
+        end_pad_outcomes: sub
+            .end_pad_outcomes
+            .iter()
+            .map(|o| EndPadOutcome {
+                cut: MessageField::some(shape_again(o.cut.as_option(), false)),
+                metal: o.metal.clone(),
+                drawn: o.drawn,
+                blocker: o.blocker.clone(),
+                statement_why: o.statement_why.clone(),
+                along: o.along.clone(),
+                scope: o.scope.clone(),
+                ..Default::default()
+            })
+            .collect(),
+        named_cuts: sub.named_cuts.iter().map(named_again).collect(),
+        subcells,
+        ..Default::default()
+    })
+}
+
+/// The rows' instances that a flatten moves, each by its name: placed by
+/// the cell's placements `old` before it, its new place among them once
+/// those of `removed` are taken out; of one taken out, its placement as it
+/// stood (`Object::Flattened`), as the Python's `_row_instances` keeps the
+/// instance that the cell no longer places.
+pub(crate) fn instances_moved(
+    instances: &[(String, Object)],
+    old: &[Placement],
+    removed: &HashSet<usize>,
+) -> Vec<(String, Object)> {
+    let mut now: Vec<Option<usize>> = Vec::with_capacity(old.len());
+    let mut kept = 0;
+    for k in 0..old.len() {
+        if removed.contains(&k) {
+            now.push(None);
+        } else {
+            now.push(Some(kept));
+            kept += 1;
+        }
+    }
+    instances
+        .iter()
+        .filter_map(|(name, object)| match object {
+            Object::Instance(at) => match (now.get(*at), old.get(*at)) {
+                (Some(Some(k)), _) => Some((name.clone(), Object::Instance(*k))),
+                (Some(None), Some(p)) => {
+                    Some((name.clone(), Object::Flattened(Box::new(p.clone()))))
+                }
+                _ => None,
+            },
+            _ => None,
+        })
+        .collect()
+}
+
+/// Why a subcell's record can't stand where its placement puts it: a turn
+/// of none of the four, as Python's `Transform` refuses it, or a corner
+/// past 64 bits.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Unmoved {
+    Unturned(geometry::Unturned),
+    Overflow,
+}
+
+/// A subcell's records of its passives' turns where its placement `t`
+/// stands them (`_turned`): each one's turn followed by `t`'s, its plates
+/// where `t` puts them, sorted; kept in a placer that is a subcell itself,
+/// `subcell`, whose own placer composes them again, and else where turned
+/// a quarter; the list made whole before it is added.
+pub(crate) fn turned_moved(
+    records: &[TurnedDevice],
+    t: &Transform,
+    subcell: bool,
+) -> Result<Vec<TurnedDevice>, Unmoved> {
+    let mut turned = Vec::with_capacity(records.len());
+    for record in records {
+        let turn = Transform::checked(0, 0, i64::from(record.rotation), record.mirror)
+            .map_err(Unmoved::Unturned)?
+            .checked_then(&Transform {
+                x: 0,
+                y: 0,
+                rotation: t.rotation,
+                mirror: t.mirror,
+            })
+            .ok_or(Unmoved::Overflow)?;
+        let mut plates = Vec::with_capacity(record.plates.len());
+        for plate in &record.plates {
+            plates.push(
+                t.checked_rect(&cell_tree::rect(Some(plate)))
+                    .ok_or(Unmoved::Overflow)?,
+            );
+        }
+        plates.sort();
+        if subcell || turn.rotation % 180 != 0 {
+            turned.push(TurnedDevice {
+                device: record.device.clone(),
+                rotation: turn.rotation,
+                mirror: turn.mirror,
+                plates: plates.iter().map(rect_of).collect(),
+                ..Default::default()
+            });
+        }
+    }
+    Ok(turned)
+}
+
+/// A subcell's outcome of an end pad where its placement `t` stands it, of
+/// its path `path` in the placer (`_end_pad_outcome`): its direction as the
+/// placer reads it, turned with a quarter turn, its cut where `t` puts it,
+/// and its scope the placer's name of it; None past 64 bits.
+pub(crate) fn end_pad_moved(
+    outcome: &EndPadOutcome,
+    t: &Transform,
+    path: &str,
+) -> Option<EndPadOutcome> {
+    let mut held = outcome.clone();
+    if !outcome.along.is_empty() && t.rotation % 180 != 0 {
+        held.along = if outcome.along == "y" { "x" } else { "y" }.to_string();
+    }
+    let cut = outcome.cut.as_option().cloned().unwrap_or_default();
+    let rect = t.checked_rect(&cell_tree::rect(cut.rect.as_option()))?;
+    held.cut = MessageField::some(Shape {
+        rect: rect_message(&rect),
+        ..cut
+    });
+    held.scope = within(path, &outcome.scope);
+    Some(held)
+}
+
+/// The names of the blocks that a subcell places, as its scope holds
+/// them: sorted, as Python sorts strs.
+pub(crate) fn sorted_names<'a>(names: impl Iterator<Item = &'a str>) -> Vec<String> {
+    let mut found: Vec<String> = names.map(str::to_string).collect();
+    found.sort();
+    found
+}
+
+/// Each n-well of `shapes` on the net that `nets` names of its rectangle,
+/// as `connectivity` found its taps tying it, a flattened subcell's among
+/// them; one that none ties on none, whatever net its drawing gave it
+/// (`well_nets`).
+pub(crate) fn wells_named(shapes: &mut [Shape], nets: &[(Rect, String)]) {
+    let nets: HashMap<&Rect, &String> = nets.iter().map(|(r, net)| (r, net)).collect();
+    for shape in shapes {
+        if shape.layer == connectivity::NWELL {
+            let rect = cell_tree::rect(shape.rect.as_option());
+            shape.net = nets
+                .get(&rect)
+                .map(|net| (*net).clone())
+                .unwrap_or_default();
+        }
+    }
+}
+
+/// A subcell's statements of the same metal over part of a matched
+/// group, each of its drawing's path composed with the subcell's, `path`.
+pub(crate) fn partials_moved(statements: &[PartialSameMetal], path: &str) -> Vec<PartialSameMetal> {
+    statements
+        .iter()
+        .map(|s| PartialSameMetal {
+            scope: within(path, &s.scope),
+            ..s.clone()
+        })
+        .collect()
+}
+
+/// The names of `count` dummies, `dummy1`, `dummy2`, ..., in turn, by the
+/// numbers that `taken`, the module's devices' and instances' names, don't
+/// have (`_named_dummies`).
+pub(crate) fn dummy_names(taken: &HashSet<&str>, count: usize) -> Vec<String> {
+    let mut number: u64 = 0;
+    let mut found = Vec::with_capacity(count);
+    while found.len() < count {
+        number += 1;
+        let name = format!("dummy{number}");
+        if !taken.contains(name.as_str()) {
+            found.push(name);
+        }
+    }
+    found
+}
+
+/// The scopes of the subcells that a subcell flattened in turn, where its
+/// placement `t` stands them: each one's path within the subcell's,
+/// `path`, and its transform followed by `t`'s (`scope.transform.then(t)`);
+/// None past 64 bits.
+pub(crate) fn scopes_moved(
+    scopes: &[SubcellScope],
+    t: &Transform,
+    path: &str,
+) -> Option<Vec<SubcellScope>> {
+    let mut found = Vec::with_capacity(scopes.len());
+    for scope in scopes {
+        let composed = Transform {
+            x: scope.x,
+            y: scope.y,
+            rotation: scope.rotation,
+            mirror: scope.mirror,
+        }
+        .checked_then(t)?;
+        found.push(SubcellScope {
+            path: within(path, &scope.path),
+            x: composed.x,
+            y: composed.y,
+            rotation: composed.rotation,
+            mirror: composed.mirror,
+            ..scope.clone()
+        });
+    }
+    Some(found)
+}
+
+/// What the flatten keeps from one subcell to the next (subcells.py's
+/// `flatten` and `_Records`): the names of the cell's instances, the plan
+/// of its dummies, the ends whose outcomes it holds, its statements of
+/// matched enclosures, and the blocks that its subcells place, placed
+/// again, in turn.
+struct Flattening {
+    names: flatten::Names<Vec<u8>>,
+    dummies: flatten::Dummies<Vec<u8>>,
+    ends: HashSet<End>,
+    enclosures: HashSet<(Vec<String>, String)>,
+    placed: Vec<Placement>,
+}
+
+impl<'t> Finishing<'_, 't> {
+    /// The record `step`, `_Finishing`'s method of its name.
+    pub(crate) fn record(&mut self, step: &str) -> Result<(), Stop> {
+        match step {
+            "named_dummies" => self.named_dummies(),
+            "turned" => {
+                let found = self.turned_devices()?;
+                self.drawing.cell.turned = found;
+                Ok(())
+            }
+            "single_cuts" => {
+                let found: Vec<SingleCuts> = self
+                    .stated()
+                    .filter_map(|s| match s {
+                        Stated::SingleCuts(c) => Some(SingleCuts {
+                            nets: c.nets.clone(),
+                            why: Some(c.why.clone()),
+                            at: c.at.clone(),
+                            ..Default::default()
+                        }),
+                        _ => None,
+                    })
+                    .collect();
+                self.drawing.cell.single_cuts = found;
+                Ok(())
+            }
+            "guard_rings" => {
+                let found = self.guard_rings()?;
+                self.drawing.cell.guard_rings = found;
+                Ok(())
+            }
+            "tap_rows" => {
+                let found = self.tap_rows()?;
+                self.drawing.cell.tap_rows = found;
+                Ok(())
+            }
+            "transistor_rows" => {
+                let found = self.transistor_rows()?;
+                self.drawing.cell.transistor_rows = found;
+                Ok(())
+            }
+            "least_widths" => {
+                let found = self.relaxation_records(Relaxed::LeastWidths, false);
+                self.drawing.cell.least_widths = found;
+                Ok(())
+            }
+            "no_matched_enclosures" => {
+                let found: Vec<NoMatchedEnclosures> = self
+                    .stated()
+                    .filter_map(|s| match s {
+                        Stated::NoMatchedEnclosures(n) => Some(NoMatchedEnclosures {
+                            devices: n.devices.clone(),
+                            why: Some(n.why.clone()),
+                            ..Default::default()
+                        }),
+                        _ => None,
+                    })
+                    .collect();
+                self.drawing.cell.no_matched_enclosures = found;
+                Ok(())
+            }
+            "allow_unrelated_conductors" => {
+                let found: Vec<AllowUnrelatedConductors> = self
+                    .stated()
+                    .filter_map(|s| match s {
+                        Stated::AllowUnrelatedConductors(a) => Some(AllowUnrelatedConductors {
+                            members: a.members.clone(),
+                            why: a.why.clone(),
+                            ..Default::default()
+                        }),
+                        _ => None,
+                    })
+                    .collect();
+                self.drawing.cell.allow_unrelated_conductors = found;
+                Ok(())
+            }
+            "partial_same_metal" => {
+                let found = self.partial_same_metal()?;
+                self.drawing.cell.partial_same_metal = found;
+                Ok(())
+            }
+            "gaps_alike" => {
+                let found = self.gaps_alike()?;
+                self.drawing.cell.gaps_alike = found;
+                Ok(())
+            }
+            "no_end_pads" => {
+                let found = self.relaxation_records(Relaxed::NoEndPads, true);
+                self.drawing.cell.no_end_pads = found;
+                Ok(())
+            }
+            "least_rows" => {
+                let found: Vec<RelaxationStatement> = self
+                    .stated()
+                    .filter_map(|s| match s {
+                        Stated::Relaxation(r)
+                            if r.kind == Relaxed::LeastSpaces
+                                && r.layers.iter().any(|l| l == "poly" || l == "diff") =>
+                        {
+                            Some(relaxation(r, false))
+                        }
+                        _ => None,
+                    })
+                    .collect();
+                self.drawing.cell.least_rows = found;
+                Ok(())
+            }
+            "named_cuts" => {
+                let found = self.named_cuts()?;
+                self.drawing.cell.named_cuts = found;
+                Ok(())
+            }
+            "abutting" => {
+                // In `_SIDES`' order, as `_records` writes them.
+                let named: HashSet<&str> =
+                    self.drawing.own.abutting.iter().map(|e| e.name()).collect();
+                let found: Vec<EnumValue<port::Edge>> = [
+                    ("top", port::Edge::TOP),
+                    ("bottom", port::Edge::BOTTOM),
+                    ("left", port::Edge::LEFT),
+                    ("right", port::Edge::RIGHT),
+                ]
+                .into_iter()
+                .filter(|(side, _)| named.contains(side))
+                .map(|(_, edge)| EnumValue::from(edge))
+                .collect();
+                self.drawing.cell.abutting = found;
+                Ok(())
+            }
+            "flatten" => self.flatten(),
+            "well_nets" => {
+                // Each n-well on the net that `connectivity` found tying
+                // it, a flattened subcell's among them; one that none ties
+                // on none.
+                wells_named(&mut self.drawing.cell.shapes, &self.well_nets);
+                Ok(())
+            }
+            // The cell takes no write after it, and the program writes
+            // none (`Cell.freeze`).
+            "freeze" => Ok(()),
+            other => Err(Stop::Failed(Failure::Unread(format!(
+                "no record of finish's is named {other}"
+            )))),
+        }
+    }
+
+    /// The statements of `kind`, in their order, as the cell records them.
+    fn relaxation_records(&self, kind: Relaxed, at: bool) -> Vec<RelaxationStatement> {
+        self.stated()
+            .filter_map(|s| match s {
+                Stated::Relaxation(r) if r.kind == kind => Some(relaxation(r, at)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// The dummies that the rows drew, each named `dummy1`, `dummy2`, ...,
+    /// in turn, by the numbers that the module's devices and instances
+    /// don't have as names, reported in the cell (`_named_dummies`).
+    fn named_dummies(&mut self) -> Result<(), Stop> {
+        let module = self.module;
+        let taken: HashSet<&str> = crate::devices(module)
+            .iter()
+            .map(|d| d.name.as_str())
+            .chain(instances(module).iter().map(|i| i.name.as_str()))
+            .collect();
+        let names = dummy_names(&taken, self.drawing.rows.dummies.len());
+        let mut named = Vec::with_capacity(self.drawing.rows.dummies.len());
+        for (held, name) in self.drawing.rows.dummies.iter().zip(names) {
+            let mosfet = held
+                .decoded()
+                .map_err(|error| Failure::Unread(format!("a dummy: {error}")))?;
+            named.push(Device {
+                name,
+                kind: Some(device::Kind::Mosfet(Box::new(mosfet))),
+                ..Default::default()
+            });
+        }
+        self.drawing.cell.dummies.extend(named);
+        Ok(())
+    }
+
+    /// The MIM capacitors and resistors whose drawing the layout turns a
+    /// quarter, each once, in the order drawn, with the top plates of a
+    /// capacitor's units that are turned; in a subcell's drawing every one
+    /// that it draws, whatever its turn (`_turned_devices`).
+    fn turned_devices(&self) -> Result<Vec<TurnedDevice>, Stop> {
+        let Some(view) = RowsView::of(self)? else {
+            return Ok(Vec::new());
+        };
+        let named: HashSet<&str> = crate::devices(self.module)
+            .iter()
+            .map(|d| d.name.as_str())
+            .collect();
+        let plate_layers: HashSet<&str> = self
+            .rules()
+            .capacitors
+            .iter()
+            .map(|c| c.plate.as_str())
+            .collect();
+        let every = self.part().is_some();
+        // Each device's first turn, in the order turned, and every plate
+        // of its, as the Python's dicts held them.
+        let mut turns: Vec<(String, i64, Vec<Rect>)> = Vec::new();
+        let mut at: HashMap<String, usize> = HashMap::new();
+        let mut turn = |name: &str, rotation: i64, own: Vec<Rect>| {
+            let k = *at.entry(name.to_string()).or_insert_with(|| {
+                turns.push((name.to_string(), rotation, Vec::new()));
+                turns.len() - 1
+            });
+            turns[k].2.extend(own);
+        };
+        // A row's own shapes on the plates' layers, in the order that the
+        // rows' dict of them holds them.
+        let plates_of = |row: &str| -> Vec<Rect> {
+            view.owners
+                .iter()
+                .filter(|(_, owner)| owner == row)
+                .map(|(k, _)| &view.shapes[*k])
+                .filter(|(layer, _, _)| plate_layers.contains(layer.as_str()))
+                .map(|(_, rect, _)| *rect)
+                .collect()
+        };
+        let none = placed_rust_proto::ledare::rows::Rows::default();
+        let placed_rows = view.placed.rows.as_option().unwrap_or(&none);
+        for (k, row) in view.rows.iter().enumerate() {
+            let Some(declared) = row.declaration.as_ref() else {
+                continue;
+            };
+            match rows::messages::native_of(declared) {
+                Native::CapacitorUnits(units) => {
+                    // Each capacitor's units by their pads, which stand
+                    // over their top plates.
+                    let own = plates_of(&row.name);
+                    let angles: HashMap<&str, i64> =
+                        units.turned.iter().map(|(n, a)| (n.as_str(), *a)).collect();
+                    let contacts = placed_rows
+                        .rows
+                        .get(k)
+                        .map(|r| &r.contacts[..])
+                        .unwrap_or(&[]);
+                    for name in units.names() {
+                        let angle = angles.get(name.as_str()).copied().unwrap_or(0);
+                        if !named.contains(name.as_str()) || !(angle % 180 != 0 || every) {
+                            continue;
+                        }
+                        let prefix = format!("{}.{name}.a.", row.name);
+                        let pads: Vec<Rect> = contacts
+                            .iter()
+                            .filter(|c| c.name.starts_with(&prefix))
+                            .map(|c| {
+                                cell_tree::rect(
+                                    c.shape.as_option().and_then(|s| s.rect.as_option()),
+                                )
+                            })
+                            .collect();
+                        let over: Vec<Rect> = own
+                            .iter()
+                            .copied()
+                            .filter(|r| pads.iter().any(|p| r.overlaps(p)))
+                            .collect();
+                        turn(&name, angle, over);
+                    }
+                }
+                native @ (Native::Resistors(_) | Native::Capacitors(_)) => {
+                    let (turned, drawn, capacitors) = match &native {
+                        Native::Capacitors(c) => (&c.turned, c.names.clone(), true),
+                        Native::Resistors(r) => (
+                            &r.turned,
+                            r.left
+                                .iter()
+                                .chain(r.right.iter().flatten())
+                                .cloned()
+                                .collect(),
+                            false,
+                        ),
+                        _ => continue,
+                    };
+                    let mut angles: HashMap<&str, i64> =
+                        turned.iter().map(|(n, a)| (n.as_str(), *a)).collect();
+                    // A resistor's half turn is its row's `flipped`.
+                    if let Native::Resistors(r) = &native {
+                        for name in &r.flipped_names {
+                            angles.entry(name.as_str()).or_insert(180);
+                        }
+                    }
+                    let mut seen: HashSet<&str> = HashSet::new();
+                    for name in &drawn {
+                        if !seen.insert(name.as_str()) {
+                            continue;
+                        }
+                        let angle = angles.get(name.as_str()).copied().unwrap_or(0);
+                        if named.contains(name.as_str()) && (angle % 180 != 0 || every) {
+                            let own = if capacitors {
+                                plates_of(&row.name)
+                            } else {
+                                Vec::new()
+                            };
+                            turn(name, angle, own);
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        turns
+            .into_iter()
+            .map(|(device, rotation, mut plates)| {
+                plates.sort();
+                plates.dedup();
+                Ok(TurnedDevice {
+                    device,
+                    rotation: int32(rotation)?,
+                    mirror: false,
+                    plates: plates.iter().map(rect_of).collect(),
+                    ..Default::default()
+                })
+            })
+            .collect()
+    }
+
+    /// The guard rings as the rows finally stand (`_guard_rings`): each
+    /// ring's devices, those of the rows of transistors that it surrounds,
+    /// and its sides' taps, its tap rows' and its columns' between them.
+    fn guard_rings(&self) -> Result<Vec<GuardRing>, Stop> {
+        let Some(view) = RowsView::of(self)? else {
+            return Ok(Vec::new());
+        };
+        let by_name: HashMap<&str, &RowView> =
+            view.rows.iter().map(|r| (r.name.as_str(), r)).collect();
+        let row = |name: &str| {
+            by_name
+                .get(name)
+                .copied()
+                .ok_or_else(|| self.raised("KeyError", &python_format::repr(name)))
+        };
+        let mut found = Vec::with_capacity(view.placed.rings.len());
+        for ring in &view.placed.rings {
+            let top_row = row(&ring.top)?;
+            let (top, bottom) = (top_row.active, row(&ring.bottom)?.active);
+            let Some(CellRow::Taps(taps)) = cell_row(top_row) else {
+                return Err(self.raised("AssertionError", ""));
+            };
+            let mut devices: BTreeSet<String> = BTreeSet::new();
+            for name in &ring.rows {
+                if let Some(CellRow::Transistors(t)) = cell_row(row(name)?) {
+                    devices.extend(t.names().cloned());
+                }
+            }
+            let column = |c: Rect| {
+                MessageField::some(cell_rust_proto::ledare::Rect {
+                    x0: c.x0,
+                    y0: bottom.y1,
+                    x1: c.x1,
+                    y1: top.y0,
+                    ..Default::default()
+                })
+            };
+            found.push(GuardRing {
+                name: ring.name.clone(),
+                net: ring.net.clone(),
+                well: ring.kind == "ntap",
+                devices: devices.into_iter().collect(),
+                top: rect_message(&top),
+                bottom: rect_message(&bottom),
+                left: column(cell_tree::rect(ring.left.as_option())),
+                right: column(cell_tree::rect(ring.right.as_option())),
+                contact_rows: int32(int_of(&taps.contact_rows))?,
+                around: ring.around.clone(),
+                ..Default::default()
+            });
+        }
+        Ok(found)
+    }
+
+    /// The tap rows as the rows finally stand (`_tap_rows`): each one's
+    /// tap, its rows of contacts, as many as it states or as fit in its
+    /// width, and its rail's height.
+    fn tap_rows(&self) -> Result<Vec<TapRow>, Stop> {
+        let Some(view) = RowsView::of(self)? else {
+            return Ok(Vec::new());
+        };
+        let tech = &self.inputs.tech;
+        let none = placed_rust_proto::ledare::rows::Rows::default();
+        let placed_rows = view.placed.rows.as_option().unwrap_or(&none);
+        let mut found = Vec::new();
+        for (k, row) in view.rows.iter().enumerate() {
+            let Some(CellRow::Taps(taps)) = cell_row(row) else {
+                continue;
+            };
+            let Some(rail) = placed_rows.rows.get(k).and_then(|r| r.rail.as_option()) else {
+                continue;
+            };
+            let mut count = int_of(&taps.contact_rows);
+            let width = rows::native::tap_width(tech, &taps.width, !taps.around.is_empty());
+            if width != 0 {
+                let fit = devices::mos::contact_rows_within(tech, width)
+                    .map_err(|e| self.devices_failed(e))?;
+                count = count.max(fit);
+            }
+            let r = cell_tree::rect(rail.shape.as_option().and_then(|s| s.rect.as_option()));
+            found.push(TapRow {
+                tap: rect_message(&row.active),
+                contact_rows: int32(count)?,
+                rail_height_nm: int64(i128::from(r.y1) - i128::from(r.y0))?,
+                ..Default::default()
+            });
+        }
+        Ok(found)
+    }
+
+    /// The transistor rows as the rows finally stand, each its diffusion
+    /// and its plan (`_transistor_rows`).
+    fn transistor_rows(&self) -> Result<Vec<TransistorRow>, Stop> {
+        let Some(view) = RowsView::of(self)? else {
+            return Ok(Vec::new());
+        };
+        let mut found = Vec::new();
+        for (extra, row) in view.placed.placed_rows.iter().zip(&view.rows) {
+            let Some(plan) = extra.plan.as_option() else {
+                continue;
+            };
+            found.push(TransistorRow {
+                active: rect_message(&row.active),
+                groups: row_groups(&plan.groups)?,
+                symmetric: plan.symmetric,
+                images: row_groups(&plan.images)?,
+                up: plan.up,
+                dummies: int32(plan.dummies)?,
+                butted: plan.butted,
+                marks: plan.marks.clone(),
+                ..Default::default()
+            });
+        }
+        Ok(found)
+    }
+
+    /// The cuts that the routing's named vias drew, as the cell records
+    /// them: each via's name and its cut's layer, net and rectangle.
+    fn named_cuts(&self) -> Result<Vec<NamedCut>, Stop> {
+        let mut found = Vec::with_capacity(self.drawing.own.named_cuts.len());
+        for object in &self.drawing.own.named_cuts {
+            let Object::Lowered(bytes) = object else {
+                continue;
+            };
+            let named = NamedCut::decode_from_slice(bytes)
+                .map_err(|error| Failure::Unread(format!("a named cut: {error}")))?;
+            let cut = named.cut.as_option().cloned().unwrap_or_default();
+            found.push(NamedCut {
+                via: named.via,
+                cut: MessageField::some(Shape {
+                    layer: cut.layer,
+                    net: cut.net,
+                    rect: rect_message(&cell_tree::rect(cut.rect.as_option())),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            });
+        }
+        Ok(found)
+    }
+
+    /// The layout's statements of the same metal over part of a matched
+    /// group, each once, with the groups that it may mean
+    /// (`_partial_same_metal`, `_eligible`).
+    fn partial_same_metal(&self) -> Result<Vec<PartialSameMetal>, Stop> {
+        let equal = circuit_rust_proto::ledare::match_group::Geometry::EQUAL_METAL_COVERAGE as i32;
+        let matched: Vec<(Vec<String>, bool)> = intents(self.module)
+            .iter()
+            .filter_map(|i| match &i.kind {
+                Some(intent::Kind::Match(group)) => Some((
+                    group.members.clone(),
+                    group.geometry.iter().any(|g| g.to_i32() == equal),
+                )),
+                _ => None,
+            })
+            .collect();
+        let whole: Vec<BTreeSet<&str>> = matched
+            .iter()
+            .filter(|(_, same)| *same)
+            .map(|(members, _)| members.iter().map(String::as_str).collect())
+            .collect();
+        let mut found: Vec<&statements::SameMetal> = Vec::new();
+        for s in self.stated() {
+            let Stated::SameMetal(s) = s else { continue };
+            let members: BTreeSet<&str> = s.members.iter().map(String::as_str).collect();
+            if !s.members.iter().any(|m| statements::by_path(m))
+                && !whole.contains(&members)
+                && found.iter().all(|f| f.members != s.members)
+            {
+                found.push(s);
+            }
+        }
+        if found.is_empty() {
+            return Ok(Vec::new());
+        }
+        // The devices that the drawing's own rows of transistors draw.
+        let mut own: BTreeSet<String> = BTreeSet::new();
+        if let Some(view) = RowsView::of(self)? {
+            for plan in view
+                .placed
+                .placed_rows
+                .iter()
+                .filter_map(|r| r.plan.as_option())
+            {
+                for g in plan.groups.iter().chain(&plan.images) {
+                    if !g.device.is_empty() {
+                        own.insert(g.device.clone());
+                    }
+                }
+            }
+        }
+        let own: BTreeSet<&str> = own.iter().map(String::as_str).collect();
+        let groups: Vec<cuts::MatchedGroup> = matched
+            .iter()
+            .map(|(members, same)| cuts::MatchedGroup {
+                members: members.iter().map(String::as_str).collect(),
+                same_metal: *same,
+            })
+            .collect();
+        Ok(found
+            .into_iter()
+            .map(|s| {
+                let members: BTreeSet<&str> = s.members.iter().map(String::as_str).collect();
+                let eligible = match cuts::same_metal_group(&members, &groups, true, true) {
+                    cuts::Meant::Part(part) => cuts::eligible_groups(&members, &part, &own)
+                        .into_iter()
+                        .map(|g| SameMetalGroup {
+                            members: g.iter().map(|m| m.to_string()).collect(),
+                            ..Default::default()
+                        })
+                        .collect(),
+                    _ => Vec::new(),
+                };
+                PartialSameMetal {
+                    members: s.members.clone(),
+                    scope: String::new(),
+                    eligible,
+                    ..Default::default()
+                }
+            })
+            .collect())
+    }
+
+    /// Each statement that gaps between the rows are held equal, each gap
+    /// measured between its rows' envelopes as the rows finally stand
+    /// (`_gaps_alike`).
+    fn gaps_alike(&self) -> Result<Vec<GapsAlike>, Stop> {
+        let Some(view) = RowsView::of(self)? else {
+            return Ok(Vec::new());
+        };
+        let none = placed_rust_proto::ledare::rows::Rows::default();
+        let placed_rows = view.placed.rows.as_option().unwrap_or(&none);
+        let envelopes: HashMap<&str, Rect> = placed_rows
+            .rows
+            .iter()
+            .map(|r| (r.name.as_str(), cell_tree::rect(r.envelope.as_option())))
+            .collect();
+        let envelope = |name: &str| {
+            envelopes
+                .get(name)
+                .copied()
+                .ok_or_else(|| self.raised("KeyError", &python_format::repr(name)))
+        };
+        let mut found = Vec::new();
+        for s in self.stated() {
+            let Stated::Alike(alike) = s else { continue };
+            let mut gaps = Vec::with_capacity(alike.gaps.len());
+            for (upper, lower) in &alike.gaps {
+                let width = i128::from(envelope(upper)?.y0) - i128::from(envelope(lower)?.y1);
+                gaps.push(GapAlike {
+                    upper: upper.clone(),
+                    lower: lower.clone(),
+                    width: int64(width)?,
+                    ..Default::default()
+                });
+            }
+            found.push(GapsAlike {
+                gaps,
+                why: alike.why.clone(),
+                ..Default::default()
+            });
+        }
+        Ok(found)
+    }
+
+    /// Each subcell that the cell places flattened into it, its checks
+    /// passed, in their names' order (subcells.py's `flatten`); its
+    /// instance removed, however the flatten ends; then what each one's
+    /// drawing drew of each device that its part owns counted as drawn
+    /// (`_Finishing.flatten`).
+    fn flatten(&mut self) -> Result<(), Stop> {
+        let subcells: Vec<usize> = (0..self.placed.len())
+            .filter(|&k| self.placed[k].subcell())
+            .collect();
+        let order: Vec<usize> = {
+            let keys: Vec<&[u8]> = subcells
+                .iter()
+                .map(|&k| self.placed[k].name.as_bytes())
+                .collect();
+            flatten::order(&keys)
+                .into_iter()
+                .map(|at| subcells[at])
+                .collect()
+        };
+        if order.is_empty() {
+            return Ok(());
+        }
+        let module = self.module;
+        let cell = &self.drawing.cell;
+        let mut taken: HashSet<Vec<u8>> = crate::devices(module)
+            .iter()
+            .map(|d| d.name.clone().into_bytes())
+            .chain(
+                instances(module)
+                    .iter()
+                    .map(|i| i.name.clone().into_bytes()),
+            )
+            .collect();
+        taken.extend(cell.dummies.iter().map(|d| d.name.clone().into_bytes()));
+        let mut flattening = Flattening {
+            names: flatten::Names::new(cell.placements.iter().map(|p| p.name.clone().into_bytes())),
+            dummies: flatten::Dummies::new(
+                cell.dummies.iter().map(dummy_key).collect::<Vec<_>>(),
+                taken,
+            ),
+            ends: cell.end_pad_outcomes.iter().map(end_of).collect(),
+            enclosures: cell
+                .no_matched_enclosures
+                .iter()
+                .map(enclosure_of)
+                .collect(),
+            placed: Vec::new(),
+        };
+        let mut moved = 0;
+        let mut ended = Ok(());
+        for &k in &order {
+            moved += 1;
+            if let Err(stop) = self.flatten_one(k, &mut flattening) {
+                ended = Err(stop);
+                break;
+            }
+        }
+        // The subcells' instances that it took removed, however it ends,
+        // the blocks that they place placed after the cell's own, as
+        // `Cell.place` appended them.
+        let taken_out: HashSet<usize> = order[..moved].iter().copied().collect();
+        let old = std::mem::take(&mut self.drawing.cell.placements);
+        let mut placements: Vec<Placement> = old
+            .iter()
+            .enumerate()
+            .filter(|(k, _)| !taken_out.contains(k))
+            .map(|(_, p)| p.clone())
+            .collect();
+        placements.extend(flattening.placed);
+        self.drawing.cell.placements = placements;
+        let placed_again = instances_moved(self.drawing.rows.instances.entries(), &old, &taken_out);
+        for (name, object) in placed_again {
+            self.drawing.rows.instances.insert(name, object);
+        }
+        ended?;
+        let by_name: HashMap<&str, &Device> = crate::devices(module)
+            .iter()
+            .map(|d| (d.name.as_str(), d))
+            .collect();
+        for &k in &order {
+            let Some(part) = self.placed[k].part else {
+                continue;
+            };
+            for device in &part.devices {
+                let drawn = by_name
+                    .get(device.as_str())
+                    .map(|d| fingers_of(d))
+                    .ok_or_else(|| self.raised("KeyError", &python_format::repr(device)))?;
+                self.drawing
+                    .own
+                    .add_drawn(device.clone(), drawn)
+                    .map_err(|_| self.raised("OverflowError", "fingers past 64 bits"))?;
+            }
+        }
+        Ok(())
+    }
+
+    /// The subcell placed at `k` among the cell's placements moved into the
+    /// cell (the crate's `move`): its shapes where it stands, each of the
+    /// scope of its drawing's path, or of a block that it places its own;
+    /// the blocks that it places placed again; its dummies joined to the
+    /// cell's (`_join_dummies`); and its records added (`_Records.add`),
+    /// each list made whole before it is added.
+    fn flatten_one(&mut self, k: usize, f: &mut Flattening) -> Result<(), Stop> {
+        let tree: &'t Tree = self.placed[k].tree;
+        let t = self.placed[k].transform;
+        let path = self.placed[k].name.clone();
+        let made = &tree.cells()[0];
+        let drawn = tree.geometry(0);
+        // Its records as the Python holds them, read and written again.
+        let sub = &as_python_writes(drawn)
+            .map_err(|unturned| Stop::Failed(Failure::Refused(unturned.to_string())))?;
+        f.names.remove(&path.clone().into_bytes());
+        let blocks: HashSet<&[u8]> = made.instances.iter().map(|i| i.name.as_bytes()).collect();
+        let scoped = |scope: &str| {
+            if blocks.contains(flatten::head(scope.as_bytes())) {
+                scope.to_string()
+            } else {
+                within(&path, scope)
+            }
+        };
+        let name = self.name.clone();
+        let overflow = || crate::overflow_in(&name);
+        let moved = |rect: &Rect| t.checked_rect(rect).ok_or_else(overflow);
+        let mut shapes = Vec::with_capacity(drawn.shapes.len());
+        for (shape, rect) in drawn.shapes.iter().zip(&made.rects) {
+            shapes.push(Shape {
+                layer: shape.layer.clone(),
+                net: shape.net.clone(),
+                rect: rect_message(&moved(rect)?),
+                source: shape.source,
+                relaxed_strip: shape.relaxed_strip,
+                scope: scoped(&shape.scope),
+                ..Default::default()
+            });
+        }
+        self.drawing.cell.shapes.extend(shapes);
+        for child in &made.instances {
+            let composed = child
+                .transform
+                .checked_then(&t)
+                .ok_or_else(|| self.overflow())?;
+            if !f.names.place(child.name.clone().into_bytes()) {
+                return Err(Stop::Failed(Failure::Refused(format!(
+                    "{} already has an instance {}",
+                    self.cell_name(),
+                    child.name
+                ))));
+            }
+            f.placed.push(Placement {
+                name: child.name.clone(),
+                cell: tree.name(child.cell).to_string(),
+                x: composed.x,
+                y: composed.y,
+                rotation: composed.rotation,
+                mirror: composed.mirror,
+                ..Default::default()
+            });
+        }
+        // Its dummies, each joined to the cell's first of its key, its
+        // fingers added, or a copy under the next free name.
+        let planned: Vec<flatten::Dummy> = drawn
+            .dummies
+            .iter()
+            .map(|d| f.dummies.place(dummy_key(d)))
+            .collect();
+        for (dummy, plan) in drawn.dummies.iter().zip(planned) {
+            match plan {
+                flatten::Dummy::Joined(at) => {
+                    let theirs = match &dummy.kind {
+                        Some(device::Kind::Mosfet(m)) => m.fingers,
+                        _ => 0,
+                    };
+                    if let Some(device::Kind::Mosfet(m)) = &mut self.drawing.cell.dummies[at].kind {
+                        m.fingers = int32_wide(i128::from(m.fingers) + i128::from(theirs))?;
+                    }
+                }
+                flatten::Dummy::New(number) => {
+                    let mut renamed = dummy.clone();
+                    renamed.name = format!("dummy{number}");
+                    if !matches!(renamed.kind, Some(device::Kind::Mosfet(_))) {
+                        return Err(Stop::Failed(Failure::Refused(format!(
+                            "dummy {} of {} is not a MOSFET",
+                            renamed.name,
+                            self.cell_name()
+                        ))));
+                    }
+                    self.drawing.cell.dummies.push(renamed);
+                }
+            }
+        }
+        // Its records of its passives' turns, composed with its placement:
+        // kept in a cell that is a subcell itself, and else where turned a
+        // quarter.
+        let turned =
+            turned_moved(&sub.turned, &t, self.drawing.cell.subcell).map_err(|unmoved| {
+                match unmoved {
+                    Unmoved::Unturned(unturned) => {
+                        Stop::Failed(Failure::Refused(unturned.to_string()))
+                    }
+                    Unmoved::Overflow => self.overflow(),
+                }
+            })?;
+        self.drawing.cell.turned.extend(turned);
+        // G13's findings, each line where it stands, of its drawing's scope;
+        // and its outcomes, each line where it stands.
+        let mut lines = Vec::with_capacity(sub.g13_lines.len());
+        for finding in &sub.g13_lines {
+            let line = finding.line.as_option().cloned().unwrap_or_default();
+            let rect = moved(&cell_tree::rect(line.rect.as_option()))?;
+            let mut held = finding.clone();
+            held.line = MessageField::some(Shape {
+                rect: rect_message(&rect),
+                scope: scoped(&line.scope),
+                ..line
+            });
+            lines.push(held);
+        }
+        self.drawing.cell.g13_lines.extend(lines);
+        let mut outcomes = Vec::with_capacity(sub.g13_outcomes.len());
+        for outcome in &sub.g13_outcomes {
+            let line = outcome.line.as_option().cloned().unwrap_or_default();
+            let rect = moved(&cell_tree::rect(line.rect.as_option()))?;
+            let mut held = outcome.clone();
+            held.line = MessageField::some(Shape {
+                rect: rect_message(&rect),
+                ..line
+            });
+            outcomes.push(held);
+        }
+        self.drawing.cell.g13_outcomes.extend(outcomes);
+        // One outcome an end, of those that stood before this subcell's:
+        // each where it stands, its direction as the cell reads it, of its
+        // drawing's scope (`_end_pad_outcome`).
+        let mut added = Vec::new();
+        for outcome in &sub.end_pad_outcomes {
+            let held = end_pad_moved(outcome, &t, &path).ok_or_else(|| self.overflow())?;
+            if !f.ends.contains(&end_of(&held)) {
+                added.push(held);
+            }
+        }
+        f.ends.extend(added.iter().map(end_of));
+        self.drawing.cell.end_pad_outcomes.extend(added);
+        // Its statements of matched enclosures, once in the cell.
+        let stated: Vec<NoMatchedEnclosures> = sub
+            .no_matched_enclosures
+            .iter()
+            .filter(|s| !f.enclosures.contains(&enclosure_of(s)))
+            .cloned()
+            .collect();
+        f.enclosures.extend(stated.iter().map(enclosure_of));
+        self.drawing.cell.no_matched_enclosures.extend(stated);
+        let partial = partials_moved(&sub.partial_same_metal, &path);
+        self.drawing.cell.partial_same_metal.extend(partial);
+        // Its scope, in its frame, and those of the subcells that it
+        // flattened in turn, their paths and transforms composed with its.
+        let bbox = cell_box(tree, 0).map_err(|boxless| match boxless {
+            Boxless::Empty(name) => Stop::Failed(Failure::Refused(format!("{name} is empty"))),
+            Boxless::Overflow => self.overflow(),
+        })?;
+        let children = sorted_names(made.instances.iter().map(|i| i.name.as_str()));
+        let mut scopes = vec![SubcellScope {
+            path: path.clone(),
+            x: t.x,
+            y: t.y,
+            rotation: t.rotation,
+            mirror: t.mirror,
+            r#box: rect_message(&bbox),
+            transistor_rows: sub.transistor_rows.clone(),
+            tap_rows: sub.tap_rows.clone(),
+            guard_rings: sub.guard_rings.clone(),
+            least_rows: sub.least_rows.clone(),
+            gaps_alike: sub.gaps_alike.clone(),
+            single_cuts: sub.single_cuts.clone(),
+            no_end_pads: sub.no_end_pads.clone(),
+            least_widths: sub.least_widths.clone(),
+            named_cuts: sub.named_cuts.clone(),
+            allow_unrelated_conductors: sub.allow_unrelated_conductors.clone(),
+            instances: children,
+            ..Default::default()
+        }];
+        scopes.extend(scopes_moved(&sub.subcells, &t, &path).ok_or_else(|| self.overflow())?);
+        self.drawing.cell.subcells.extend(scopes);
+        Ok(())
+    }
+}

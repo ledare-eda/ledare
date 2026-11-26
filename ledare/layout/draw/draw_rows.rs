@@ -43,15 +43,18 @@ use row_cells::{RowCell, Unplaced};
 /// at the gaps that a lowering found (`_Again.place`); or a message that
 /// the state holds as its bytes (`Held`), which the program reads decoded;
 /// an instance that a row of cells placed, by its place among the cell's
-/// placements, which placing the rows again moves; a cell as placed; or a
-/// record of what a lowering drew, a wire, a meeting or a named cut, as
-/// its message's bytes.
+/// placements, which placing the rows again moves, or, once `finish` has
+/// flattened the subcell that it places, which the cell no longer places,
+/// its placement as it stood, as the Python's instance kept it; a cell as
+/// placed; or a record of what a lowering drew, a wire, a meeting or a
+/// named cut, as its message's bytes.
 #[derive(Clone, Debug)]
 pub enum Object {
     Stated(Stated),
     Rows(Box<Declarations>),
     Message,
     Instance(usize),
+    Flattened(Box<PlacementMessage>),
     RowCell(Box<RowCell>),
     Lowered(Vec<u8>),
 }

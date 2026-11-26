@@ -111,7 +111,7 @@ fn shape_message(
     }
 }
 
-fn rect_message(
+pub(crate) fn rect_message(
     r: &Rect,
 ) -> buffa::MessageField<cell_rust_proto::ledare::Rect, buffa::Inline<cell_rust_proto::ledare::Rect>>
 {
