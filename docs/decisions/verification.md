@@ -2126,11 +2126,15 @@ The same factorization solves the electromigration check's mesh of a net's drawn
 metal and matching's wiring. As those checks move to Rust
 (proposals/layout_in_rust.md, Decided 8 and step 16a), they factor with faer, a
 crate from crates.io, through `//ledare/signoff/sparse`, the only crate that
-names it. That crate uses faer's sparse Cholesky, since a grounded Laplacian is
-symmetric positive definite, in its simplicial form, ordered by approximate
-minimum degree, on one thread, and without faer's default features (no rayon). A
-trial chose it (step 16a). It recorded once, from the Python, every system that
-the electromigration, symmetry and matching reports of every block give `splu`:
+names it. That crate factors each matrix as `P A Q = L U` with faer's simplicial
+LU, on one thread, and without faer's default features (no rayon): its rows
+pivoted by the largest magnitude of each column, its columns in the order that
+SciPy's SuperLU gives them by default, COLAMD's, its dense rows and columns
+those past SuperLU's cutoff, max(16, 10 √n), postordered by the column
+elimination tree. A trial chose faer (step 16a), and its sparse Cholesky first,
+since a grounded Laplacian is symmetric positive definite; the LU replaced it,
+below. It recorded once, from the Python, every system that the
+electromigration, symmetry and matching reports of every block give `splu`:
 2,838 matrices that differ, 2,835 of them solved, with their right-hand sides
 and SciPy's solutions (`record_systems.py`; 10 GB, so not kept in the tree).
 
@@ -2153,6 +2157,83 @@ another. The simplicial form has no such kernel, and on these matrices faer's
 own heuristic chooses it anyway (the same bits on all 2,835). `sparse_test` pins
 one mesh's solution to its bits, so a change of the crate that moves them fails
 there first.
+
+The LU replaced the Cholesky factor, as the ports' reviews found that its square
+roots cost digits that SuperLU's divisions keep, on networks that the
+extraction's grammar writes and Magic gives. With 1e6 ohms to the ground and
+0.001001 on, SciPy's figures are 1.5e-9 from the exact ones, by fractions, and
+the Cholesky factor's 2.3e-7; with 3.56671e12 and 0.00146892 ohms, 15.4 decades,
+rounding leaves the Cholesky factor no positive pivot, where SciPy solved, and
+so of a chain alternating 1e12 and 1e-12 siemens and of a negative conductance.
+The LU solves each. Its arithmetic is scalar, so its bits are the same in every
+run and on every machine, and `sparse_test` pins them.
+
+**A network of positive conductances is solved where SciPy solved it.** A
+structurally grounded network of positive, finite conductances is nonsingular,
+so a pivot of exactly zero, or one whose reciprocal overflows (faer multiplies
+by it, where SuperLU's triangular solve divides), is rounding's or the scale's,
+not the network's. Where the LU meets one on such a matrix, a grounded Laplacian
+of positive conductances, each off-diagonal entry negative and each diagonal one
+at least its row's off-diagonal magnitudes but for an epsilon a term of
+rounding, which the crate checks, the matrix is factored again equilibrated,
+`D^-1/2 A D^-1/2` of D its diagonal, and its solutions scaled back:
+`[1e-310] x = [1e-310]` and a grounded Laplacian at that scale are solved, as
+SciPy solved them. Only where that attempt fails too is the matrix refused: as
+singular where a pivot is exactly zero (`Error::Singular`, which the checks
+raise as SciPy's `RuntimeError: Factor is exactly singular`), as not finite
+where a pivot isn't, and as out of memory where an array of the factor doesn't
+fit (`Error::OutOfMemory`, which the checks raise as a MemoryError), each apart.
+The order of pivoting decides, on networks some 14 decades apart, which pivots
+round to zero, and faer's, the first of equals, isn't SuperLU's, which prefers
+the diagonal on a tie: so a port solves some networks where SciPy refused one
+(46 of 4,000 two-resistor chains of 14.5 to 16.8 decades), a report where base
+raised, from rounding alone, which is accepted as a departure.
+
+On the corpus that the reviews measured, 4,318 ill-conditioned networks held
+against their exact figures (by GMP) under the tolerance below:
+
+| Family | Beyond the tolerance | Refused where SciPy solved | Solved where SciPy refused |
+| -- | -- | -- | -- |
+| 1e6/0.001001, the breakdown, the alternating chain, an indefinite network, a canceled self-loop, 11 ratios of 1e5 to 1e6, a weak ground | 0 | 0 | 0 |
+| 4,000 two-resistor chains, 14.5 to 16.8 decades | 124 | 0 | 46 |
+| 100 random networks, 1e12 beside 1e-12 ohms | 22 | 0 | 0 |
+| 200 random networks, 1e-3 to 1e6 ohms | 0 | 0 | 0 |
+
+Of the 146 beyond, SciPy's own figures are at least 1e-3 from the exact ones in
+133, relative to the largest exact figure of the network's inverse, between 1e-7
+and 1e-3 in 12, and within 1e-7 in one. Its cost, against the Cholesky factor's
+and SciPy's:
+
+| System, factor and solve, one thread | faer LU | faer Cholesky | SciPy |
+| -- | -- | -- | -- |
+| current_dac's vss, symmetry, 2,850 unknowns, 63 columns | 0.015 s, 11 MB | 0.005 s, 10 MB | 0.012-0.019 s, 56 MB |
+| buck_stage's largest electromigration system, 445,914 unknowns, 8 columns | 0.73 s, 410 MB | 0.47-0.76 s, 334 MB | 0.55 s, 433 MB |
+| A chain of 10^5 | 0.05 s, 58 MB | 0.03 s, 38 MB | 0.04 s, 102 MB |
+| A grid of 316 by 316 | 1.35-1.45 s, 224 MB | 0.24 s, 99 MB | 0.35 s, 215 MB |
+
+(The electromigration system's LU and SciPy the best of three each, at a load of
+about 5 on 32 cores, where a loaded host gave the LU 1.4 s; the memory is each
+process's peak, its reading of the matrix with it; the grid is synthetic.) Its
+figures are within 4.8e-11 of SciPy's on the electromigration system, and
+4.2e-12 on current_dac's, as the Cholesky factor's are, though not the same
+bits: SuperLU's supernodes order the arithmetic otherwise. COLAMD with SuperLU's
+cutoff orders a hub of 65,536 nodes, a star with a ring through its spokes, in 9
+ms, where faer's default cutoff took 1.27 s. *Rejected:*
+
+- The Cholesky factor with the LU only where it breaks down: it stays 2.3e-7
+  from the exact figure where it doesn't.
+- The Cholesky factor refined by a step of iterative refinement, with the LU
+  where it breaks down: faster than SciPy, 0.38 s on the electromigration
+  system, but beyond the tolerance on 1,463 of the networks.
+- Equilibrating first, then the matrix as it is: beyond on 1,715.
+- An LU of the crate's own, which divides where a reciprocal overflows and
+  prefers the diagonal on a tie, as SuperLU does: beyond on 19, at the same
+  cost, but a solver of Ledare's own, which Decided 08 of
+  proposals/layout_in_rust.md rules out (the repo owner's choice).
+- LDLᵀ, which no square root costs: a factor without pivoting, which isn't
+  SuperLU's arithmetic either.
+- faer's supernodal LU: its dense kernels are chosen by the processor as it
+  runs, and could change a figure's bits from one machine to another.
 
 What `//ledare/signoff/sparse` factors is the matrix's alone, not its form: the
 lower triangle of its nonzeros, whether a caller gives it whole or as either
@@ -2178,7 +2259,7 @@ check's port passes its ground connections from its own assembly, which knows
 which nodes it joined to ground, never from the matrix. The recorded systems
 carry no such list, so the trial's harness named as ground the rows whose values
 show a conductance to ground clearly above rounding: none was refused, and the
-crate gives each the bits that faer's simplicial Cholesky gave it in the trial,
+crate gave each the bits that faer's simplicial Cholesky gave it in the trial,
 all 2,835. Its checks of the form and of ground take time: it solved them in
 0.54 of SciPy's time under the same load (44 s against 81 s, 0.57 s against 0.69
 s for the largest), against 0.28 for faer alone. SciPy itself gives other bits
@@ -2186,7 +2267,8 @@ for 662 of the systems when their right-hand sides are solved one at a time
 rather than together, as the checks solve them.
 
 **The tolerance that a port starts from:** a figure from a sparse solve is held
-within 1e-7 of its group's reference, where:
+within 1e-7 of its group's reference, or no farther from the exact figure than
+base's is, where:
 
 - A group is the figures of one kind from one solve's system: the currents of
   one net's mesh at one condition, the resistances of one matched group, the
@@ -2195,6 +2277,10 @@ within 1e-7 of its group's reference, where:
   the Python's that the port replaces.
 - A group whose base figures are all zero holds its port's figures to exactly
   zero, as a network that carries nothing gives zero in both.
+- The exact figure is the network's, by Python's fractions, which a port's probe
+  computes on small networks where base's own error passes 1e-7: an
+  ill-conditioned network, where no solver short of SuperLU's own bits agrees
+  with base more closely than base agrees with the exact figure.
 
 The 1e-7 is about 23 times the largest difference that the trial measured, but
 that was on the solution vectors, each node's potential. A figure that a check
@@ -2208,11 +2294,13 @@ or fail, must be the same, and no difference lets one change
 (proposals/layout_in_rust.md, Decided 8). The comparison is of the figures as
 numbers, not of the reports' text, which prints more digits than the tolerance.
 
-*Rejected* (their numbers from the same systems, six trials at once, against
-SciPy's under the same load):
+*Rejected by the original trial* (their numbers from the same systems, six
+trials at once, against SciPy's under the same load), which chose the Cholesky
+factor that the LU later replaced, above:
 
-- faer's LU: 0.91 of SciPy's time alone, 729 MB, as deterministic. The matrices
-  need no pivoting, and its LU takes three times the Cholesky's time.
+- faer's LU: 0.91 of SciPy's time alone, 729 MB, as deterministic; the trial
+  judged that the matrices need no pivoting, and its LU took three times the
+  Cholesky's time. The ports' reviews then took it, for its accuracy.
 - faer's supernodal Cholesky: its dispatched kernels.
 - rsparse (a CSparse port): its Cholesky took 0.92 of SciPy's time and its LU
   1.14, and both give other bits when the entries come in another order, which
