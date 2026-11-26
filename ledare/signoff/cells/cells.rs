@@ -1,21 +1,24 @@
 //! The sign-off checks of a layout's cells read of the cells' message as a
 //! tree (`cell_tree::Tree`), with no Python, each on the crates that its
-//! module calls (proposals/layout_in_rust.md, step 15g2): the taps' checks,
-//! the tap distance, the tap contacts and the butted taps, which share the
-//! cell's MOSFET fingers (the crate `fingers`) and its taps' drawing (the
-//! crate `taps`). main.py calls them through the sign-off report's
-//! extension, `ledare.signoff._report`'s `Cells`, and reads the fingers
-//! there for the other checks too, so that a `measure` finds them once, as
-//! 15g's program will call them itself; the checks' modules keep their
-//! Python inputs, which their own tests give, until the tests run the
-//! program.
+//! module calls (proposals/layout_in_rust.md, steps 15g2 and 15g3): the
+//! taps' checks, the tap distance, the tap contacts and the butted taps,
+//! which share the cell's MOSFET fingers (the crate `fingers`) and its taps'
+//! drawing (the crate `taps`); and the checks of its conductors, the contact
+//! coverage and the redundant cuts, which read its shapes by layer, its nets
+//! as cell.py's `Nets` names them and the descriptor's cuts. main.py calls
+//! them through the sign-off report's extension, `ledare.signoff._report`'s
+//! `Cells`, and reads the fingers there for the other checks too, so that a
+//! `measure` finds them once, as 15g's program will call them itself; the
+//! checks' modules keep their Python inputs, which their own tests give,
+//! until the tests run the program.
 //!
-//! `Cells` reads what main.py's `measure` read where it read it: the cells,
-//! the circuit and the rules when made, with the taps' drawing of the
-//! cell's every shape, as main.py drew it before it found the fingers, a
-//! shape moved past 64 bits refused there; the fingers when a check first
-//! asks for them, once. Each check then reads as its module's `findings`
-//! read: its answer first, then the fingers, then its own inputs, each
+//! `Cells` reads what main.py's `measure` read where it read it: the cells
+//! and the rules when made, with the taps' drawing of the cell's every
+//! shape, as main.py drew it before it found the fingers, a shape moved
+//! past 64 bits refused there; the circuit, then the fingers, when a check
+//! first asks for them, once, as fingers.py read them; the cell's shapes by
+//! layer when a check of its conductors first asks. Each check then reads
+//! as its module's `findings` read: its answer first, then its inputs, each
 //! refused as the Python refused it (`Failure`).
 //!
 //! What the modules took from the caller is read here from the tree as the
@@ -23,20 +26,23 @@
 //! cells as `Cell.walk` give them, as fingers.py hands them to the crate
 //! `fingers` (core_extension.rs' `fingers_reading`); each cell's dummies
 //! and instances as cell_tree.py's `indexed` gives them to the tap
-//! distance; and the top's own taps as butted_taps.py's `_taps`.
+//! distance; the top's own taps as butted_taps.py's `_taps`; and the cells'
+//! statements of single cuts, and the cuts that their named vias drew, as
+//! redundant_cuts.py's `_stated` walked them.
 
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::sync::{Arc, Mutex, OnceLock};
 
 use buffa::{DecodeOptions, Message};
-use cell_tree::{Overflow, Tree};
+use cell_tree::{Nets, Overflow, Tree};
 use circuit_rust_proto::ledare::{Mosfet, Package, device, module};
 use fingers::Found;
 use geometry::{Empty, Rect};
 use pdk_rust_proto::ledare::{Pdk, tap_distance as tap_answer};
-use report_rust_proto::ledare::SignoffFinding;
+use report_rust_proto::ledare::{SignoffFinding, StatedSingleCuts};
 use signoff_items::{Digits, NotAnInt};
-use signoff_rust_proto::ledare::{ButtedTaps, TapContacts};
+use signoff_rust_proto::ledare::{ButtedTaps, ContactCoverage, RedundantCuts, TapContacts};
 use taps::{Distances, Drawing};
 use tech::{TapError, Tech};
 
@@ -140,6 +146,25 @@ pub struct Cells {
     fingers: OnceLock<Result<Vec<Found>, Failure>>,
 }
 
+/// The numbers of a `SignoffReport`'s findings and stated single cuts
+/// (report.proto).
+const FINDINGS_FIELD: u64 = 3;
+const STATED_FIELD: u64 = 8;
+
+/// `message` written to `out` as protobuf writes an element of a repeated
+/// field of number `field`: its tag, its length and its bytes.
+fn written(out: &mut Vec<u8>, field: u64, message: &impl Message) {
+    let bytes = message.encode_to_vec();
+    for mut value in [(field << 3) | 2, bytes.len() as u64] {
+        while value >= 0x80 {
+            out.push((value as u8) | 0x80);
+            value >>= 7;
+        }
+        out.push(value as u8);
+    }
+    out.extend(bytes);
+}
+
 /// `bytes` decoded as `M`, `what`'s, whose repeated fields may hold as many
 /// elements as a block has.
 fn decoded<M: Message>(bytes: &[u8], what: &str) -> Result<M, Failure> {
@@ -171,8 +196,7 @@ impl Cells {
     pub fn of(tree: Tree, circuit: Vec<u8>, tech: Tech) -> Result<Cells, Failure> {
         let mut flat = Vec::new();
         let mut drawn: Vec<(taps::Layer, Rect)> = Vec::new();
-        // The path of the last shape, held once for the shapes of its cell.
-        let mut held: Option<(std::rc::Rc<str>, Arc<str>)> = None;
+        let mut paths = Paths::default();
         for (index, shape) in tree.flat(0).enumerate() {
             let shape = shape?;
             let message = shape.message(&tree);
@@ -182,14 +206,7 @@ impl Cells {
             let Some(layer) = read_layer(&message.layer) else {
                 continue;
             };
-            let path = match &held {
-                Some((of, path)) if std::rc::Rc::ptr_eq(of, &shape.path) => path.clone(),
-                _ => {
-                    let path: Arc<str> = Arc::from(&*shape.path);
-                    held = Some((shape.path.clone(), path.clone()));
-                    path
-                }
-            };
+            let path = paths.of(&shape.path);
             // The nets of diffusion and poly, and the scopes of diffusion,
             // are read; no other.
             flat.push(FlatShape {
@@ -607,4 +624,630 @@ pub fn tap_distance_of(
         tap_distance::Error::Measure(TapError::Tech(error)) => Failure::Tech(error),
         tap_distance::Error::Measure(TapError::WellSpace(empty)) => Failure::Empty(empty),
     })
+}
+
+/// The contact coverage's figure of a layer, against which its items'
+/// values are ranked, with its unit and its words.
+struct Ranking<'h> {
+    limit: f64,
+    unit: &'static str,
+    context: String,
+    hazard: &'h ContactCoverage,
+}
+
+/// The findings of `measured`, each item's widest stretch and its value,
+/// against `ranking`'s limit (contact_coverage.py's `_ranked`): those that
+/// fall short, worst first, or the one that comes nearest, or, with
+/// `every`, each, worst first. A limit of 0 is the Python's float division
+/// by zero, where an item is measured. Ranked by ratio, the greatest first,
+/// then by item, as Python's sort of `(-ratio, item)` ranks them: of a NaN
+/// limit, which makes every ratio NaN, each before none, in the items'
+/// order, as Python's comparisons of NaNs, all false, keep it.
+fn ranked(
+    measured: Vec<(contact_coverage::Text, contact_coverage::Run, f64)>,
+    ranking: &Ranking<'_>,
+    every: bool,
+) -> Result<Vec<SignoffFinding>, Failure> {
+    if !measured.is_empty() && ranking.limit == 0.0 {
+        return Err(Failure::ZeroDivision);
+    }
+    let mut found: Vec<SignoffFinding> = measured
+        .into_iter()
+        .map(|(item, run, value)| SignoffFinding {
+            hazard: "contact_coverage".to_string(),
+            item: String::from_utf8_lossy(&item).into_owned(),
+            x_um: Some(run.x / 1000.0),
+            y_um: Some(run.y / 1000.0),
+            value,
+            limit: ranking.limit,
+            ratio: value / ranking.limit,
+            unit: ranking.unit.to_string(),
+            source: ranking.hazard.source.clone(),
+            guideline: ranking.hazard.guideline,
+            context: ranking.context.clone(),
+            ..Default::default()
+        })
+        .collect();
+    found.sort_by(|a, b| {
+        if a.ratio.is_nan() || b.ratio.is_nan() {
+            return std::cmp::Ordering::Equal;
+        }
+        (-a.ratio)
+            .partial_cmp(&-b.ratio)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then_with(|| a.item.cmp(&b.item))
+    });
+    if every {
+        return Ok(found);
+    }
+    let falling: Vec<SignoffFinding> = found.iter().filter(|f| f.ratio > 1.0).cloned().collect();
+    if falling.is_empty() {
+        found.truncate(1);
+        Ok(found)
+    } else {
+        Ok(falling)
+    }
+}
+
+/// What the cells' drawings state of single cuts, as the crate
+/// `redundant_cuts` reads it (redundant_cuts.py's `_stated`).
+type Said = redundant_cuts::Statements;
+
+/// A visit of the statements' walk: its cell, the instance that placed it,
+/// by its parent's place and its own among the parent's instances, and its
+/// transform, none at the top; its next instance; whether its path is
+/// empty; and whether its path may be another visit's, as a name on it
+/// holds a "/" or it is empty below the top.
+struct Visit {
+    cell: usize,
+    name: Option<(usize, usize)>,
+    transform: Option<geometry::Transform>,
+    next: usize,
+    empty: bool,
+    shared: bool,
+}
+
+/// The paths of shapes flat, each held once for the shapes that share its
+/// text, as `Cell.flat` gives them in runs, the top's own "" among them.
+#[derive(Default)]
+struct Paths {
+    last: Option<(std::rc::Rc<str>, Arc<str>)>,
+}
+
+impl Paths {
+    fn of(&mut self, path: &std::rc::Rc<str>) -> Arc<str> {
+        if let Some((of, held)) = &self.last
+            && (std::rc::Rc::ptr_eq(of, path) || **of == **path)
+        {
+            return held.clone();
+        }
+        #[cfg(test)]
+        PATHS.with(|made| made.set(made.get() + 1));
+        let held: Arc<str> = Arc::from(&**path);
+        self.last = Some((path.clone(), held.clone()));
+        held
+    }
+}
+
+#[cfg(test)]
+thread_local! {
+    /// The paths that the walks of the shapes made, the shapes that a check
+    /// of the conductors kept, and the bytes of the paths that the
+    /// statements' walk made, for the count tests.
+    static PATHS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    static KEPT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    static PATH_BYTES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// A shape of the cell flat, as `Cell.flat` gives it: its path, its cell's
+/// place among the cells made and its shape's among the cell's, and its
+/// rectangle where it is.
+struct Placed {
+    path: Arc<str>,
+    cell: usize,
+    shape: usize,
+    rect: Rect,
+}
+
+impl Placed {
+    fn message<'t>(&self, tree: &'t Tree) -> &'t cell_rust_proto::ledare::Shape {
+        &tree.geometry(self.cell).shapes[self.shape]
+    }
+}
+
+/// The cell's shapes flat on the layers that a check reads, and each
+/// layer's, by their places among them, in their order, as the contact
+/// coverage and the redundant cuts read `Cell.flat` by layer.
+struct Shapes {
+    flat: Vec<Placed>,
+    by_layer: HashMap<String, Vec<usize>>,
+}
+
+/// What a check of the cells' conductors reads: the tree, its shapes flat
+/// and its nets as cell.py's `Nets` names them, made for the check, as its
+/// module made them.
+struct Reading<'c> {
+    tree: &'c Tree,
+    shapes: Shapes,
+    nets: Nets,
+}
+
+impl Reading<'_> {
+    /// The places among the flat shapes of `layer`'s, in their order.
+    fn on(&self, layer: &str) -> &[usize] {
+        self.shapes.by_layer.get(layer).map_or(&[], Vec::as_slice)
+    }
+
+    fn shape(&self, k: usize) -> &Placed {
+        &self.shapes.flat[k]
+    }
+
+    /// The rectangles of the layers of `cuts`, each cut's in the
+    /// descriptor's order, each layer's in the flat order.
+    fn cut_rects<'c>(&self, cuts: impl Iterator<Item = &'c str>) -> Vec<Rect> {
+        cuts.flat_map(|name| self.on(name).iter().map(|&k| self.shape(k).rect))
+            .collect()
+    }
+
+    /// Each net's shapes of `shapes`, places among the flat shapes, on
+    /// `layer`, by the net and the layer as an item names them, in the order
+    /// of their first (contact_coverage.py's `_items`).
+    fn items(
+        &self,
+        layer: &str,
+        shapes: impl Iterator<Item = usize>,
+    ) -> Vec<(contact_coverage::Text, Vec<Rect>)> {
+        let mut at: HashMap<String, usize> = HashMap::new();
+        let mut found: Vec<(contact_coverage::Text, Vec<Rect>)> = Vec::new();
+        for k in shapes {
+            let shape = self.shape(k);
+            let item = format!(
+                "{}: {layer}",
+                self.nets.net(&shape.path, &shape.message(self.tree).net)
+            );
+            let place = *at.entry(item.clone()).or_insert_with(|| {
+                found.push((item.into_bytes(), Vec::new()));
+                found.len() - 1
+            });
+            found[place].1.push(shape.rect);
+        }
+        found
+    }
+
+    /// What the crate `redundant_cuts` reads of each cut layer of `held`
+    /// (redundant_cuts.py's `_layers`): its name, the layers that it joins
+    /// below and above, its cuts, each by its path, its drawing's scope, its
+    /// rectangle and its net as its cell names it and as the nets name it,
+    /// and, where any is drawn, the conductors of each layer below and
+    /// above; a cut layer that the rules don't have refused at its turn.
+    fn cut_layers(
+        &self,
+        tech: &Tech,
+        held: &[String],
+    ) -> Result<Vec<redundant_cuts::Layer>, Failure> {
+        let nets = &self.nets;
+        let shapes = |layer: &str| -> Vec<(Rect, Vec<u8>)> {
+            self.on(layer)
+                .iter()
+                .map(|&k| {
+                    let shape = self.shape(k);
+                    let net = &shape.message(self.tree).net;
+                    let named = if net.is_empty() {
+                        Vec::new()
+                    } else {
+                        nets.net(&shape.path, net).into_bytes()
+                    };
+                    (shape.rect, named)
+                })
+                .collect()
+        };
+        let mut layers = Vec::new();
+        for name in held {
+            let cut = tech.cut(name)?;
+            let drawn = self.on(name);
+            let cuts = drawn
+                .iter()
+                .map(|&k| {
+                    let shape = self.shape(k);
+                    let message = shape.message(self.tree);
+                    redundant_cuts::Cut {
+                        path: shape.path.as_bytes().to_vec(),
+                        scope: message.scope.as_bytes().to_vec(),
+                        rect: shape.rect,
+                        net: message.net.as_bytes().to_vec(),
+                        named: nets.net(&shape.path, &message.net).into_bytes(),
+                    }
+                })
+                .collect();
+            let (lows, highs) = if drawn.is_empty() {
+                (Vec::new(), Vec::new())
+            } else {
+                (
+                    cut.below.iter().map(|l| (l.clone(), shapes(l))).collect(),
+                    shapes(&cut.above),
+                )
+            };
+            layers.push(redundant_cuts::Layer {
+                name: name.clone(),
+                below: cut.below.clone(),
+                above: cut.above.clone(),
+                cuts,
+                lows,
+                highs,
+            });
+        }
+        Ok(layers)
+    }
+}
+
+impl Cells {
+    /// The cell's shapes flat on `layers`, by layer, read for a check of
+    /// its conductors, by their places among themselves, each layer's in the
+    /// flat order, as its module read `Cell.flat` by layer: no other layer's
+    /// kept, nor kept past the check.
+    fn shapes_of(&self, layers: &HashSet<&str>) -> Result<Shapes, Failure> {
+        let mut flat = Vec::new();
+        let mut by_layer: HashMap<String, Vec<usize>> = HashMap::new();
+        let mut paths = Paths::default();
+        for shape in self.tree.flat(0) {
+            let shape = shape?;
+            let layer = &shape.message(&self.tree).layer;
+            if !layers.contains(layer.as_str()) {
+                continue;
+            }
+            by_layer.entry(layer.clone()).or_default().push(flat.len());
+            flat.push(Placed {
+                path: paths.of(&shape.path),
+                cell: shape.cell,
+                shape: shape.shape,
+                rect: shape.rect,
+            });
+        }
+        #[cfg(test)]
+        KEPT.with(|kept| kept.set(flat.len()));
+        Ok(Shapes { flat, by_layer })
+    }
+
+    /// What a check of the conductors reads of `layers`, its nets made for
+    /// it.
+    fn reading(&self, layers: &HashSet<&str>) -> Result<Reading<'_>, Failure> {
+        let package = self.package()?;
+        Ok(Reading {
+            tree: &self.tree,
+            shapes: self.shapes_of(layers)?,
+            nets: Nets::new(&self.tree, 0, package),
+        })
+    }
+}
+
+impl Cells {
+    /// The contact coverage's findings (contact_coverage.py's `findings`)
+    /// by `hazard`, on the descriptor's cuts: of the sources and drains,
+    /// then of each conductor that the figures name; of every item with
+    /// `every`.
+    pub fn contact_coverage(
+        &self,
+        hazard: &ContactCoverage,
+        every: bool,
+    ) -> Result<Vec<SignoffFinding>, Failure> {
+        use signoff_rust_proto::ledare::contact_coverage::Answer;
+        let Some(Answer::Limits(rules)) = &hazard.answer else {
+            return Ok(Vec::new());
+        };
+        let cuts = &self.tech.pdk().layout.cuts;
+        // Diffusion and its contacts, and each conductor that the figures
+        // name and the cuts below and above it.
+        let mut layers: HashSet<&str> = HashSet::from(["diff"]);
+        for cut in cuts {
+            let touches = |layer: &str| cut.below.iter().any(|b| b == layer) || cut.above == layer;
+            if cut.below.iter().any(|b| b == "diff")
+                || rules.conductors.iter().any(|c| touches(&c.layer))
+            {
+                layers.insert(&cut.name);
+            }
+        }
+        layers.extend(rules.conductors.iter().map(|c| c.layer.as_str()));
+        let reading = self.reading(&layers)?;
+        let mut found = Vec::new();
+        let diff = reading.on("diff");
+        let net_of = |k: usize| reading.shape(k).message(&self.tree).net.is_empty();
+        let sources: Vec<usize> = diff.iter().copied().filter(|&k| !net_of(k)).collect();
+        if !sources.is_empty() {
+            let channels: Vec<Rect> = diff
+                .iter()
+                .copied()
+                .filter(|&k| net_of(k))
+                .map(|k| reading.shape(k).rect)
+                .collect();
+            let layer = contact_coverage::Layer {
+                items: reading.items("diff", sources.into_iter()),
+                cuts: reading.cut_rects(
+                    cuts.iter()
+                        .filter(|c| c.below.iter().any(|b| b == "diff"))
+                        .map(|c| c.name.as_str()),
+                ),
+                channels: Some(channels),
+                by_squares: false,
+            };
+            let ranking = Ranking {
+                limit: python_format::true_divide(rules.diffusion_without_contact_nm, 1000),
+                unit: "um",
+                context: String::new(),
+                hazard,
+            };
+            found.extend(ranked(contact_coverage::measured(&layer), &ranking, every)?);
+        }
+        for conductor in &rules.conductors {
+            let name = conductor.layer.as_str();
+            let layer = contact_coverage::Layer {
+                items: reading.items(name, reading.on(name).iter().copied()),
+                cuts: reading.cut_rects(
+                    cuts.iter()
+                        .filter(|c| c.below.iter().any(|b| b == name) || c.above == name)
+                        .map(|c| c.name.as_str()),
+                ),
+                channels: None,
+                by_squares: true,
+            };
+            let ranking = Ranking {
+                limit: conductor.at_most_squares,
+                unit: "squares",
+                context: format!("over the {name}'s width"),
+                hazard,
+            };
+            found.extend(ranked(contact_coverage::measured(&layer), &ranking, every)?);
+        }
+        Ok(found)
+    }
+
+    /// What the cells' drawings state of single cuts (redundant_cuts.py's
+    /// `_stated`): by each cell's path and each drawing's scope, the nets
+    /// that the drawing states keep single cuts at every connection, each
+    /// with the statement's reason; and the cuts that the vias that its
+    /// statements name drew, where they are in the top, each moved by its
+    /// drawing's frame and then by each placement from its own cell's up,
+    /// as `Cell.flat` moves a shape, a move past 64 bits refused there; the
+    /// cells walked from the top down, depth first, on a stack of their own.
+    ///
+    /// A drawing that states none is kept as none, where the Python kept an
+    /// empty dict, as a cut's path and scope that hold none read as none;
+    /// but it clears what an earlier visit of the same path stated, as the
+    /// Python's later dict replaced the earlier. A frame holds no path: a
+    /// path's text is made only where a drawing states one, a named via's
+    /// cut needs it, or the path may be another visit's, so that a deep
+    /// chain that states nothing makes none.
+    fn statements(&self) -> Result<Said, Failure> {
+        let mut said = Said::default();
+        let mut frames = vec![Visit {
+            cell: 0,
+            name: None,
+            transform: None,
+            next: 0,
+            empty: true,
+            shared: false,
+        }];
+        // The paths of what visits that may share a path stated, each of
+        // which a later visit of that path may clear.
+        let mut shared: HashSet<Vec<u8>> = HashSet::new();
+        self.say(&mut said, &frames, &mut shared)?;
+        while let Some(frame) = frames.last_mut() {
+            let Some(instance) = self.tree.cells()[frame.cell].instances.get(frame.next) else {
+                frames.pop();
+                continue;
+            };
+            let (parent, at) = (frame.cell, frame.next);
+            frame.next += 1;
+            let (empty, sharing) = (frame.empty, frame.shared);
+            let name = &instance.name;
+            // A path is empty where its parent's is and its name is; it may
+            // be another visit's where a name on it holds a "/", or it is
+            // empty below the top, as "" is the top's.
+            let empty = empty && name.is_empty();
+            frames.push(Visit {
+                cell: instance.cell,
+                name: Some((parent, at)),
+                transform: Some(instance.transform),
+                next: 0,
+                empty,
+                shared: sharing || name.contains('/') || empty,
+            });
+            self.say(&mut said, &frames, &mut shared)?;
+        }
+        Ok(said)
+    }
+
+    /// The path of the last of `frames`, as `Cell.flat` names it, made of
+    /// its instances' names.
+    fn path_of(&self, frames: &[Visit]) -> String {
+        let mut path = String::new();
+        for (parent, at) in frames.iter().filter_map(|f| f.name) {
+            let name = &self.tree.cells()[parent].instances[at].name;
+            if !path.is_empty() {
+                path.push('/');
+            }
+            path.push_str(name);
+        }
+        #[cfg(test)]
+        PATH_BYTES.with(|made| made.set(made.get() + path.len()));
+        path
+    }
+
+    /// What the drawings of the cell of the last of `frames` state, the
+    /// cell's own then each subcell's, placed by the transforms of `frames`,
+    /// the walk's down to it; `shared` the paths of what visits that may
+    /// share a path stated.
+    fn say(
+        &self,
+        said: &mut Said,
+        frames: &[Visit],
+        shared: &mut HashSet<Vec<u8>>,
+    ) -> Result<(), Failure> {
+        let visit = &frames[frames.len() - 1];
+        let geometry = self.tree.geometry(visit.cell);
+        let identity = geometry::Transform {
+            x: 0,
+            y: 0,
+            rotation: 0,
+            mirror: false,
+        };
+        let mut drawings = vec![("", &geometry.single_cuts, &geometry.named_cuts, identity)];
+        for scope in &geometry.subcells {
+            // The tree refused every turn of none of the four.
+            let frame = geometry::Transform::checked(
+                scope.x,
+                scope.y,
+                i64::from(scope.rotation),
+                scope.mirror,
+            )
+            .unwrap_or(identity);
+            drawings.push((&scope.path, &scope.single_cuts, &scope.named_cuts, frame));
+        }
+        let mut path: Option<Vec<u8>> = None;
+        let mut path_of = |cells: &Cells| -> Vec<u8> {
+            path.get_or_insert_with(|| cells.path_of(frames).into_bytes())
+                .clone()
+        };
+        for (scope, statements, cuts, frame) in drawings {
+            let mut whole: HashMap<Vec<u8>, Vec<u8>> = HashMap::new();
+            for stated in statements.iter().filter(|s| s.at.is_empty()) {
+                for net in &stated.nets {
+                    whole.insert(
+                        net.as_bytes().to_vec(),
+                        stated.why.as_deref().unwrap_or("").as_bytes().to_vec(),
+                    );
+                }
+            }
+            if !whole.is_empty() {
+                let key = (path_of(self), scope.as_bytes().to_vec());
+                if visit.shared {
+                    shared.insert(key.0.clone());
+                }
+                said.stated.insert(key, whole);
+            } else if visit.shared || !shared.is_empty() {
+                let at = path_of(self);
+                if visit.shared || shared.contains(&at) {
+                    said.stated.remove(&(at, scope.as_bytes().to_vec()));
+                }
+            }
+            let mut why: HashMap<&str, &str> = HashMap::new();
+            for stated in statements {
+                for via in &stated.at {
+                    why.insert(via, stated.why.as_deref().unwrap_or(""));
+                }
+            }
+            for named in cuts {
+                let Some(reason) = why.get(named.via.as_str()) else {
+                    continue;
+                };
+                let cut = named.cut.as_option();
+                let mut at = frame
+                    .checked_rect(&cell_tree::rect(cut.and_then(|c| c.rect.as_option())))
+                    .ok_or(Failure::Overflow)?;
+                for placed in frames.iter().rev().filter_map(|f| f.transform) {
+                    at = placed.checked_rect(&at).ok_or(Failure::Overflow)?;
+                }
+                let layer = cut.map_or("", |c| c.layer.as_str());
+                let shown = if scope.is_empty() {
+                    named.via.clone()
+                } else {
+                    format!("{scope}/{}", named.via)
+                };
+                said.named
+                    .entry((
+                        path_of(self),
+                        scope.as_bytes().to_vec(),
+                        layer.as_bytes().to_vec(),
+                        at,
+                    ))
+                    .or_insert((shown.into_bytes(), reason.as_bytes().to_vec()));
+            }
+        }
+        Ok(())
+    }
+
+    /// The redundant cuts' findings (redundant_cuts.py's `findings`) by
+    /// `hazard`, read as the Python read them, the nets, the statements, then
+    /// the shapes: each net and cut layer with a connection by one cut, and
+    /// apart, the items whose single cuts their cells state keep them.
+    pub fn redundant_cuts(
+        &self,
+        hazard: &RedundantCuts,
+    ) -> Result<(Vec<SignoffFinding>, Vec<StatedSingleCuts>), Failure> {
+        let mut findings = Vec::new();
+        let mut stated = Vec::new();
+        self.each_redundant(hazard, |f| findings.push(f), |s| stated.push(s))?;
+        Ok((findings, stated))
+    }
+
+    /// `redundant_cuts`' findings and stated single cuts as the bytes of a
+    /// `SignoffReport` that holds them alone, each written as it is made,
+    /// none held but in the bytes.
+    pub fn redundant_cuts_report(&self, hazard: &RedundantCuts) -> Result<Vec<u8>, Failure> {
+        let mut findings = Vec::new();
+        let mut stated = Vec::new();
+        self.each_redundant(
+            hazard,
+            |f| written(&mut findings, FINDINGS_FIELD, &f),
+            |s| written(&mut stated, STATED_FIELD, &s),
+        )?;
+        findings.extend(stated);
+        Ok(findings)
+    }
+
+    /// `redundant_cuts`, each finding handed to `finding` and each stated
+    /// single cut to `said` as it is made, the crate's inputs released
+    /// before.
+    fn each_redundant(
+        &self,
+        hazard: &RedundantCuts,
+        mut finding: impl FnMut(SignoffFinding),
+        mut said: impl FnMut(StatedSingleCuts),
+    ) -> Result<(), Failure> {
+        use signoff_rust_proto::ledare::redundant_cuts::Answer;
+        let Some(Answer::Limits(limits)) = &hazard.answer else {
+            return Ok(());
+        };
+        let (found, answers) = {
+            // Each held cut layer and the conductors that it joins, of those
+            // that the rules have; one that they don't is refused at its
+            // turn.
+            let mut layers: HashSet<&str> = HashSet::new();
+            for name in &limits.cuts {
+                layers.insert(name);
+                if let Ok(cut) = self.tech.cut(name) {
+                    layers.extend(cut.below.iter().map(String::as_str));
+                    layers.insert(&cut.above);
+                }
+            }
+            let reading = self.reading(&layers)?;
+            let stated = self.statements()?;
+            let layers = reading.cut_layers(&self.tech, &limits.cuts)?;
+            redundant_cuts::findings(&layers, &stated)
+        };
+        let words = |text: Vec<u8>| String::from_utf8_lossy(&text).into_owned();
+        for f in found {
+            finding(SignoffFinding {
+                hazard: redundant_cuts::HAZARD.to_string(),
+                item: words(f.item),
+                x_um: Some(f.x_um),
+                y_um: Some(f.y_um),
+                source: hazard.source.clone(),
+                guideline: hazard.guideline,
+                context: f.context,
+                ..Default::default()
+            });
+        }
+        for a in answers {
+            let cuts = i32::try_from(a.cuts)
+                .map_err(|_| Failure::Unread(format!("Value out of range: {}", a.cuts)))?;
+            said(StatedSingleCuts {
+                item: words(a.item),
+                cuts,
+                why: words(a.why),
+                at: a.at.into_iter().map(words).collect(),
+                ..Default::default()
+            });
+        }
+        Ok(())
+    }
 }

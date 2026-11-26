@@ -424,3 +424,350 @@ fn the_recognition_keeps_its_own_shapes_until_it_reads_them() {
     assert_eq!(read.kept(), 0);
     assert_eq!(read.butted_held(), Ok(1));
 }
+
+fn single_cuts(nets: &[&str], why: &str, at: &[&str]) -> parameters_rust_proto::ledare::SingleCuts {
+    parameters_rust_proto::ledare::SingleCuts {
+        nets: nets.iter().map(|n| n.to_string()).collect(),
+        why: Some(why.to_string()),
+        at: at.iter().map(|n| n.to_string()).collect(),
+        ..Default::default()
+    }
+}
+
+fn redundant_hazard(cuts: &[&str]) -> RedundantCuts {
+    use signoff_rust_proto::ledare::{RedundantCutRules, redundant_cuts as answer};
+    RedundantCuts {
+        answer: Some(answer::Answer::Limits(Box::new(RedundantCutRules {
+            cuts: cuts.iter().map(|c| c.to_string()).collect(),
+            ..Default::default()
+        }))),
+        source: "a test's".to_string(),
+        ..Default::default()
+    }
+}
+
+/// A via1 between m1 and m2 of net a, alone, whose cell states that a keeps
+/// single cuts: the stated single cut is its answer, by item and reason; and
+/// a cut layer that the rules don't have is refused in the rules' words.
+#[test]
+fn a_stated_single_cut_is_its_answer() {
+    let shapes = vec![
+        shape("m1", rect(0, 0, 1000, 1000), "a"),
+        shape("via1", rect(370, 370, 630, 630), "a"),
+        shape("m2", rect(0, 0, 1000, 1000), "a"),
+    ];
+    let library = Library {
+        top: "top".to_string(),
+        cells: vec![CellMessage {
+            name: "top".to_string(),
+            body: Some(cell::Body::Geometry(Box::new(Geometry {
+                shapes,
+                single_cuts: vec![single_cuts(&["a"], "a test's reason", &[])],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let read = Cells::read(
+        library.encode_to_vec(),
+        package(vec![("top", vec![])]).encode_to_vec(),
+        &gf180().encode_to_vec(),
+    )
+    .expect("the cells read");
+    let (found, stated) = read.redundant_cuts(&redundant_hazard(&["via1"])).unwrap();
+    assert!(found.is_empty());
+    assert_eq!(stated.len(), 1);
+    assert_eq!(
+        (
+            stated[0].item.as_str(),
+            stated[0].cuts,
+            stated[0].why.as_str()
+        ),
+        ("a: via1", 1, "a test's reason")
+    );
+    assert_eq!(
+        read.redundant_cuts(&redundant_hazard(&["via1", "no_such_cut"])),
+        Err(Failure::Tech(tech::Error::Rules(
+            "gf180mcuD has no cut layer 'no_such_cut'".to_string()
+        )))
+    );
+    assert_eq!(
+        read.redundant_cuts(&RedundantCuts::default()),
+        Ok((vec![], vec![]))
+    );
+}
+
+/// A leaf whose named via's cut its placement in a middle cell moves past
+/// 64 bits, though the middle cell's placement in the top brings it back:
+/// refused, as `Cell.flat` moves a shape a level at a time, where composing
+/// the placements first would not have been.
+#[test]
+fn a_named_cut_moved_past_64_bits_at_a_level_is_refused() {
+    let far = i64::MAX - 5;
+    let leaf = CellMessage {
+        name: "leaf".to_string(),
+        body: Some(cell::Body::Geometry(Box::new(Geometry {
+            single_cuts: vec![single_cuts(&[], "named", &["va"])],
+            named_cuts: vec![cell_rust_proto::ledare::NamedCut {
+                via: "va".to_string(),
+                cut: MessageField::some(shape("via1", rect(10, 0, 270, 260), "a")),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let placed = |name: &str, cell: &str, x: i64| cell_rust_proto::ledare::Placement {
+        name: name.to_string(),
+        cell: cell.to_string(),
+        x,
+        ..Default::default()
+    };
+    let geometry = |placements| {
+        Some(cell::Body::Geometry(Box::new(Geometry {
+            placements,
+            ..Default::default()
+        })))
+    };
+    let library = Library {
+        top: "top".to_string(),
+        cells: vec![
+            CellMessage {
+                name: "top".to_string(),
+                body: geometry(vec![placed("X1", "mid", -far)]),
+                ..Default::default()
+            },
+            CellMessage {
+                name: "mid".to_string(),
+                body: geometry(vec![placed("X2", "leaf", far)]),
+                ..Default::default()
+            },
+            leaf,
+        ],
+        ..Default::default()
+    };
+    let read = Cells::read(
+        library.encode_to_vec(),
+        package(vec![]).encode_to_vec(),
+        &gf180().encode_to_vec(),
+    )
+    .expect("the cells read");
+    assert_eq!(
+        read.redundant_cuts(&redundant_hazard(&["via1"])),
+        Err(Failure::Overflow)
+    );
+}
+
+fn coverage(limit: f64) -> Ranking<'static> {
+    static HAZARD: std::sync::OnceLock<ContactCoverage> = std::sync::OnceLock::new();
+    Ranking {
+        limit,
+        unit: "squares",
+        context: String::new(),
+        hazard: HAZARD.get_or_init(ContactCoverage::default),
+    }
+}
+
+fn run(x: f64) -> contact_coverage::Run {
+    contact_coverage::Run {
+        length: 0.0,
+        squares: 0.0,
+        x,
+        y: 0.0,
+    }
+}
+
+/// The contact coverage's ranking of items' values against a figure, given
+/// as data: the worst first and then by item; a figure of 0 the Python's
+/// float division by zero where an item is measured, and none where none
+/// is; a NaN figure, which makes every ratio NaN, keeping the items' order,
+/// as Python's comparisons of NaNs, all false, keep it.
+#[test]
+fn the_contact_coverage_ranks_as_python_sorts() {
+    let measured = || {
+        vec![
+            (b"c: m1".to_vec(), run(1.0), 2.0),
+            (b"a: m1".to_vec(), run(2.0), 3.0),
+            (b"b: m1".to_vec(), run(3.0), 2.0),
+        ]
+    };
+    let items = |found: Vec<SignoffFinding>| found.into_iter().map(|f| f.item).collect::<Vec<_>>();
+    assert_eq!(
+        items(ranked(measured(), &coverage(1.0), true).unwrap()),
+        ["a: m1", "b: m1", "c: m1"]
+    );
+    assert_eq!(
+        items(ranked(measured(), &coverage(2.5), false).unwrap()),
+        ["a: m1"]
+    );
+    assert_eq!(
+        items(ranked(measured(), &coverage(10.0), false).unwrap()),
+        ["a: m1"]
+    );
+    assert_eq!(
+        ranked(measured(), &coverage(0.0), true),
+        Err(Failure::ZeroDivision)
+    );
+    assert_eq!(
+        ranked(measured(), &coverage(-0.0), true),
+        Err(Failure::ZeroDivision)
+    );
+    assert_eq!(ranked(vec![], &coverage(0.0), true), Ok(vec![]));
+    assert_eq!(
+        items(ranked(measured(), &coverage(f64::NAN), true).unwrap()),
+        ["c: m1", "a: m1", "b: m1"]
+    );
+    assert_eq!(
+        items(ranked(measured(), &coverage(f64::NAN), false).unwrap()),
+        ["c: m1"]
+    );
+    let found = ranked(measured(), &coverage(f64::INFINITY), true).unwrap();
+    assert_eq!(items(found.clone()), ["a: m1", "b: m1", "c: m1"]);
+    assert!(found.iter().all(|f| f.ratio == 0.0));
+    assert_eq!(found[0].x_um, Some(0.002));
+}
+
+fn geometry_cell(name: &str, geometry: Geometry) -> CellMessage {
+    CellMessage {
+        name: name.to_string(),
+        body: Some(cell::Body::Geometry(Box::new(geometry))),
+        ..Default::default()
+    }
+}
+
+fn placing(name: &str, cell: &str) -> cell_rust_proto::ledare::Placement {
+    cell_rust_proto::ledare::Placement {
+        name: name.to_string(),
+        cell: cell.to_string(),
+        ..Default::default()
+    }
+}
+
+fn cells_of(cells: Vec<CellMessage>) -> Cells {
+    let library = Library {
+        top: cells[0].name.clone(),
+        cells,
+        ..Default::default()
+    };
+    Cells::read(
+        library.encode_to_vec(),
+        package(vec![("top", vec![])]).encode_to_vec(),
+        &gf180().encode_to_vec(),
+    )
+    .expect("the cells read")
+}
+
+/// A chain of 2,000 cells, each placing the next, none stating single cuts:
+/// the statements' walk keeps none and makes no path's text, where holding
+/// each frame's path and each visit's empty statement held paths whose
+/// lengths add up as the square of the chain's depth.
+#[test]
+fn a_deep_chain_that_states_nothing_makes_no_path() {
+    let depth = 2000;
+    let mut chain = vec![geometry_cell(
+        "top",
+        Geometry {
+            placements: vec![placing("abcdefgh", "c0")],
+            ..Default::default()
+        },
+    )];
+    for k in 0..depth {
+        let placements = if k + 1 < depth {
+            vec![placing("abcdefgh", &format!("c{}", k + 1))]
+        } else {
+            vec![]
+        };
+        chain.push(geometry_cell(
+            &format!("c{k}"),
+            Geometry {
+                placements,
+                ..Default::default()
+            },
+        ));
+    }
+    let read = cells_of(chain);
+    PATH_BYTES.with(|made| made.set(0));
+    let said = read.statements().unwrap();
+    assert!(said.stated.is_empty() && said.named.is_empty());
+    assert_eq!(PATH_BYTES.with(std::cell::Cell::get), 0);
+}
+
+/// A statement of a cell at the path "a/b", and a later visit of that path,
+/// "a" placing "b", that states none: the later clears it, as the Python's
+/// later dict replaced the earlier; in the other order the statement stands.
+#[test]
+fn a_later_visit_of_a_path_clears_what_it_stated() {
+    let stating = geometry_cell(
+        "stating",
+        Geometry {
+            single_cuts: vec![single_cuts(&["a"], "kept", &[])],
+            ..Default::default()
+        },
+    );
+    let quiet = geometry_cell("quiet", Geometry::default());
+    let a = geometry_cell(
+        "a",
+        Geometry {
+            placements: vec![placing("b", "quiet")],
+            ..Default::default()
+        },
+    );
+    for (order, stands) in [(["a/b", "a"], false), (["a", "a/b"], true)] {
+        let placements = order
+            .iter()
+            .map(|name| placing(name, if *name == "a" { "a" } else { "stating" }))
+            .collect();
+        let top = geometry_cell(
+            "top",
+            Geometry {
+                placements,
+                ..Default::default()
+            },
+        );
+        let read = cells_of(vec![top, a.clone(), stating.clone(), quiet.clone()]);
+        let said = read.statements().unwrap();
+        let key = (b"a/b".to_vec(), Vec::new());
+        assert_eq!(said.stated.contains_key(&key), stands, "{order:?}");
+    }
+}
+
+/// A thousand shapes of the top's own on a layer that the contact coverage
+/// doesn't read, beside an m1 line: the check keeps the line alone, and one
+/// path for all of the top's own shapes, where keeping every shape flat
+/// kept the thousand, each with its own empty path.
+#[test]
+fn a_check_of_the_conductors_keeps_its_own_layers() {
+    use signoff_rust_proto::ledare::{
+        ConductorSquares, ContactCoverageRules, contact_coverage as answer,
+    };
+    let mut shapes: Vec<ShapeMessage> = (0..1000)
+        .map(|i| shape("m5", rect(i * 1000, 5000, i * 1000 + 500, 5500), "w"))
+        .collect();
+    shapes.push(shape("m1", rect(0, 0, 280, 3000), "n"));
+    shapes.push(shape("m1", rect(1000, 0, 1280, 3000), "n"));
+    let read = cells_of(vec![geometry_cell(
+        "top",
+        Geometry {
+            shapes,
+            ..Default::default()
+        },
+    )]);
+    let hazard = ContactCoverage {
+        answer: Some(answer::Answer::Limits(Box::new(ContactCoverageRules {
+            diffusion_without_contact_nm: 1000,
+            conductors: vec![ConductorSquares {
+                layer: "m1".to_string(),
+                at_most_squares: 3.0,
+                ..Default::default()
+            }],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    PATHS.with(|made| made.set(0));
+    let found = read.contact_coverage(&hazard, true).unwrap();
+    assert_eq!(found.len(), 1);
+    assert_eq!(KEPT.with(std::cell::Cell::get), 2);
+    assert_eq!(PATHS.with(std::cell::Cell::get), 1);
+}

@@ -19,6 +19,7 @@ rust_library(
         "//ledare/layout:cell_rust_proto",
         "//ledare/layout:fingers_rust",
         "//ledare/layout:geometry_rust",
+        "//ledare/layout:python_format_rust",
         "//ledare/layout:tech_rust",
         "//ledare/layout/model:cell_tree_rust",
         "//ledare/layout/taps:taps_rust",
@@ -27,6 +28,8 @@ rust_library(
         "//ledare/signoff:items_rust",
         "//ledare/signoff:report_rust_proto",
         "//ledare/signoff/butted_taps:butted_taps_rust",
+        "//ledare/signoff/contact_coverage:contact_coverage_rust",
+        "//ledare/signoff/redundant_cuts:redundant_cuts_rust",
         "//ledare/signoff/tap_contacts:tap_contacts_rust",
         "//ledare/signoff/tap_distance:tap_distance_rust",
         "@crates//:buffa",
@@ -42,5 +45,8 @@ rust_test(
     crate = ":cells_rust",
     data = ["//ledare/pdk:gf180mcuD_descriptor_binpb"],
     env = {"GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)"},
-    deps = ["@rules_rust//rust/runfiles"],
+    deps = [
+        "//ledare:parameters_rust_proto",
+        "@rules_rust//rust/runfiles",
+    ],
 )
