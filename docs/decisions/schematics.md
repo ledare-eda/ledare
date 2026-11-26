@@ -1433,11 +1433,11 @@ build ([../schematic_format.md](../schematic_format.md);
 [../schematic_symbols.md](../schematic_symbols.md);
 [../proposals/done/schematic_format.md](../proposals/done/schematic_format.md);
 [../proposals/done/schematic_geometry.md](../proposals/done/schematic_geometry.md)).
-A change to a `.schi` file, to its front end, ledare/schematic/format/, or to
-its interactive view, ledare/view/schematic/, reads this section, and the
-entries of "Scripts" that it cites: the front end writes a script's
-declarations, and the finish, the generated module and the build are the
-scripts'.
+A change to a `.schi` file, to its front end, ledare/schematic/format/, to its
+renderer, ledare/schematic/render/, or to its interactive view,
+ledare/view/schematic/, reads this section, and the entries of "Scripts" that it
+cites: the front end writes a script's declarations, and the finish, the
+generated module and the build are the scripts'.
 
 **A drawn schematic is a file, `<block>.schi`, that a Rust front end reads in a
 build action; it writes the declarations that a script's host writes, plus its
@@ -1607,6 +1607,24 @@ a canonical `ledare.schematic.Scene` protobuf, which `schematic_svg`,
 `schematic_png`, and any future viewer read without reparsing `.schi` files;
 every part, pin, wire, flag, and label carries the same names as the compiled
 circuit.
+
+**A symbol's bodies are hollow: a block's outline, a port flag and an inversion
+bubble fill with nothing, so a drawing may not count on a body to hide what is
+under it.** The user's request of 2026-11-26: filled with the page's colour,
+they showed as patches of it where the drawing stands on a panel of its own
+colour, as the specs view's grey. The fill hid nothing in any drawing of the
+repository when it was removed (!1356 counts them): the picture checks keep
+flags and other parts out of a part's box and wires out of it but for the way to
+a pin, the built-in artwork's stubs end at a body's edge, a bubble stands past
+its outline's tip, and what a built-in symbol draws inside its outline, its
+signs, pins' names and marks, is drawn after it. The checks don't hold that for
+every symbol: a custom symbol with a pin inside its outline has its wire drawn
+across the outline's inside, and its shapes are drawn in the order they are
+declared; hollow, such a symbol shows that wire. A body takes the pointer over
+its inside all the same (`pointer-events: all`), as a flag has no target of its
+own. *Rejected:* a fill of the panel's colour, which each host would set (one
+panel of several colours, or a grid behind the drawing, would still show
+patches).
 
 **A check of the picture refuses; a style note reports.** Hard geometric and
 electrical invariants (connectivity, nets' rule, valid coordinates/transforms,

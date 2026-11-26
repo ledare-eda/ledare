@@ -206,6 +206,14 @@ impl std::error::Error for RenderError {}
 /// The CSS of the single `<style>` element of every rendered SVG, each
 /// `{token}` in it a colour or the font of a [`Palette`]: a file's are fixed
 /// ([`FILE_PALETTE`]), a page's the host's ([`PAGE_PALETTE`]).
+///
+/// A block's outline, a port flag and an inversion bubble (`inst-body`,
+/// `flag-body`, `mark-bubble`) are hollow, so that whatever is behind the
+/// drawing shows through them, as a panel of a colour of its own does; no
+/// drawing counts on a body to hide what is under it (a wire to a pin
+/// that a custom symbol puts inside its outline shows across it). They
+/// take the pointer over their insides all the same, as a flag has no
+/// target of its own.
 const SVG_STYLESHEET: &str = "\
 .bg { fill: {paper}; }
 .grid-minor { fill: none; stroke: {grid-minor}; stroke-width: 0.75; }
@@ -214,12 +222,12 @@ const SVG_STYLESHEET: &str = "\
 .wire { fill: none; stroke: {ink}; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 .junction { fill: {ink}; stroke: none; }
 .outline { fill: none; stroke: {ink}; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
-.inst-body { fill: {paper}; stroke: {ink}; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.inst-body { fill: none; stroke: {ink}; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; pointer-events: all; }
 .pin { fill: none; stroke: {ink}; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 .thin { fill: none; stroke: {ink}; stroke-width: 1.25; stroke-linecap: round; stroke-linejoin: round; }
 .fill { fill: {ink}; stroke: {ink}; stroke-width: 0.6; stroke-linejoin: round; }
 .mark { fill: none; stroke: {ink}; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
-.mark-bubble { fill: {paper}; stroke: {ink}; stroke-width: 1.75; }
+.mark-bubble { fill: none; stroke: {ink}; stroke-width: 1.75; pointer-events: all; }
 .mark-text { fill: {ink}; stroke: none; font-family: {font}; font-size: 13px; font-weight: 700; }
 .art-label { fill: {ink}; stroke: none; font-family: {font}; font-size: 12.5px; font-weight: 700; }
 .pin-label { fill: {soft}; stroke: none; font-family: {font}; font-size: 10px; font-weight: 400; }
@@ -236,7 +244,7 @@ const SVG_STYLESHEET: &str = "\
 .ground-stem { fill: none; stroke: {ink}; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 .ground-bar { fill: none; stroke: {ink}; stroke-width: 1.8; stroke-linecap: round; }
 .ground-text { fill: {dim}; stroke: none; font-family: {font}; font-size: 9.5px; font-weight: 400; }
-.flag-body { fill: {paper}; stroke: {ink}; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.flag-body { fill: none; stroke: {ink}; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; pointer-events: all; }
 .flag-text { fill: {ink}; stroke: none; font-family: {font}; font-size: 11.5px; font-weight: 700; }
 .legend-text { fill: {muted}; stroke: none; font-family: {font}; font-size: 9.5px; font-weight: 400; }
 .ta-start { text-anchor: start; }
@@ -251,8 +259,7 @@ const EMBEDDED_STYLESHEET: &str = "\
 
 /// The colours and the font that [`SVG_STYLESHEET`]'s tokens stand for.
 struct Palette {
-    /// What a filled body hides the wires behind it with, and a file's
-    /// background.
+    /// A file's background, which a page doesn't draw.
     paper: &'static str,
     /// Lines, fills and most text.
     ink: &'static str,
@@ -3183,7 +3190,7 @@ mod tests {
             assert_eq!(rule.matches('#').count(), 1, "fixed colour in `{rule}`");
         }
         assert!(style.contains("stroke: var(--foreground, CanvasText)"));
-        assert!(style.contains("fill: var(--background, Canvas)"));
+        assert!(style.contains("#view-1 .flag-body { fill: none;"));
         assert!(style.contains("font-family: var(--font-sans, system-ui, sans-serif)"));
         assert!(style.contains("#view-1 .wire-hit {"));
         assert!(style.contains("#view-1 .part-hit {"));
@@ -3230,6 +3237,29 @@ mod tests {
             assert!(!sheet.contains(token), "{token} left in the sheet");
         }
         assert!(!sheet.contains(".wire-hit"));
+    }
+
+    /// A body painted in the page's colour shows as a patch of it on a
+    /// panel of another colour, as the specs view's grey.
+    #[test]
+    fn bodies_are_hollow_and_only_a_file_s_background_is_paper() {
+        let painted: Vec<&str> = SVG_STYLESHEET
+            .lines()
+            .filter(|rule| rule.contains("fill: {paper}"))
+            .collect();
+        assert_eq!(painted, [".bg { fill: {paper}; }"]);
+        for (palette, scope) in [(&FILE_PALETTE, None), (&PAGE_PALETTE, Some("#v"))] {
+            let sheet = stylesheet(palette, scope);
+            for body in ["inst-body", "flag-body", "mark-bubble"] {
+                let rule = sheet
+                    .lines()
+                    .find(|rule| rule.contains(&format!(".{body} {{")))
+                    .unwrap_or_else(|| panic!("no rule for .{body}"));
+                assert!(rule.contains(&format!(".{body} {{ fill: none;")), "{rule}");
+                // Hollow, it would take the pointer on its stroke alone.
+                assert!(rule.contains("pointer-events: all;"), "{rule}");
+            }
+        }
     }
 
     #[test]
