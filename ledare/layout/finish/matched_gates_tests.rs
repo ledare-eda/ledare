@@ -7,7 +7,7 @@ use std::cell::Cell as Counted;
 use std::convert::Infallible;
 
 use super::*;
-use crate::index::READ;
+use crate::index::{READ, UNIONED};
 
 type Edges = (i64, i64, i64, i64);
 type Given = (&'static str, Edges, &'static str);
@@ -149,6 +149,7 @@ fn a_shape_reads_the_gates_near_it_alone() {
     // times the gates read about four times as much, where clipping every
     // strap against every gate read sixteen times as much.
     let mut reads = Vec::new();
+    let mut unioned = Vec::new();
     for n in [500, 2000] {
         let gates: Vec<Rect> = (0..n)
             .map(|k| Rect::new(k * 1000, 0, k * 1000 + 150, 1000))
@@ -168,6 +169,7 @@ fn a_shape_reads_the_gates_near_it_alone() {
             coverage: "none".to_owned(),
         };
         READ.with(|r| r.set(0));
+        UNIONED.with(|u| u.set(0));
         let found = covered_gates::<Infallible>(
             &[],
             &straps,
@@ -184,8 +186,18 @@ fn a_shape_reads_the_gates_near_it_alone() {
             ])
         );
         reads.push(READ.with(std::cell::Cell::get));
+        unioned.push(UNIONED.with(std::cell::Cell::get));
     }
     assert!(reads[0] > 0, "the gates' work is counted");
+    // The union's own, apart, which the rest of the index's work could
+    // hide.
+    assert!(unioned[0] > 0, "the union's work is counted");
+    assert!(
+        unioned[1] <= 5 * unioned[0],
+        "{} of the union's steps of 2,000 gates against {} of 500",
+        unioned[1],
+        unioned[0]
+    );
     assert!(
         reads[1] <= 5 * reads[0],
         "{} read of 2,000 gates against {} of 500",

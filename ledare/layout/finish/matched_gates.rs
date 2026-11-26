@@ -264,9 +264,13 @@ pub fn covered_gates<E>(
                 if covered.is_empty() {
                     continue;
                 }
-                let union = index::union_area(&covered).ok_or(Refusal::Arithmetic(
-                    Arithmetic::Overflow("an area past 128 bits"),
-                ))?;
+                // The union's sweep counted as the index's work, and apart,
+                // for the crate's tests.
+                let (union, steps) = geometry::union_area_steps(&covered);
+                index::count_union(steps);
+                let union = union.ok_or(Refusal::Arithmetic(Arithmetic::Overflow(
+                    "an area past 128 bits",
+                )))?;
                 let share = statements::checked_quotient(&BigInt::from(union), &area)
                     .map_err(Refusal::Arithmetic)?
                     * 100.0;

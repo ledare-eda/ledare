@@ -1258,11 +1258,6 @@ is an MR of its own, at the point that it names.
   (!1271). Alone, rerunning the rows step.
 - **The matched cuts measured twice** in `signoff_cells`, for their findings and
   for their judgements, as base measured them (!1277): once, with 15j or before.
-- **The guideline landings' union of rectangles** (`geometry::union_area`, which
-  DRC's adapter calls for each landing, as `_origin` did): a scan of every pair
-  of edges, quadratic in a landing's shapes, as base's was. An O(n log n) sweep
-  exists in `finish/index.rs`; moving it into the geometry crate, for every
-  caller, is an MR of its own (!1287's review).
 - **The pins' cover within one layer and net** (layout.py's `pins_on_metal`,
   which `finish` runs): the shapes are grouped by layer and net once, but each
   pin scans every shape of its group, quadratic within one, as base's scan of

@@ -255,6 +255,90 @@ fn union_area_counts_each_point_once() {
     );
 }
 
+/// A seeded generator of numbers, as the union's tests need no more.
+struct Seeded(u64);
+
+impl Seeded {
+    fn next(&mut self, below: i64) -> i64 {
+        self.0 = self
+            .0
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        ((self.0 >> 33) % below as u64) as i64
+    }
+
+    /// A rectangle of one of several sizes, empty or inverted in x or in y
+    /// where `odd`, as `Rect::new` makes them.
+    fn rect(&mut self, odd: bool) -> Rect {
+        let size = [1, 10, 150, 2000, 132_000][self.next(5) as usize];
+        let (x, y) = (self.next(40_000) - 20_000, self.next(40_000) - 20_000);
+        let (w, h) = (1 + self.next(size), 1 + self.next(size));
+        match if odd { self.next(5) } else { 0 } {
+            1 => Rect::new(x, y, x, y + h),
+            2 => Rect::new(x, y, x + w, y),
+            3 => Rect::new(x + w, y, x, y + h),
+            4 => Rect::new(x, y + h, x + w, y),
+            _ => Rect::new(x, y, x + w, y + h),
+        }
+    }
+}
+
+#[test]
+fn the_unions_area_is_the_scans() {
+    // Seeded rectangles, the sweep's area against the scan's, bit for bit;
+    // of rectangles empty or inverted too, as `Rect::new` makes them.
+    let mut seeded = Seeded(1215);
+    for round in 0..600 {
+        let odd = round % 2 == 1;
+        let rects: Vec<Rect> = (0..seeded.next(60)).map(|_| seeded.rect(odd)).collect();
+        assert_eq!(
+            union_area(&rects),
+            scanned_union_area(&rects),
+            "round {round}"
+        );
+    }
+    // At and past 128 bits, of one rectangle and of several, None where
+    // the scan's was.
+    let max = i64::MAX;
+    for rects in [
+        vec![r(i64::MIN, i64::MIN, max, max)],
+        vec![r(0, 0, max, max)],
+        vec![r(0, 0, max, max), r(-max, 0, 0, max)],
+        vec![r(0, 0, max, max), r(-max, 0, 0, max), r(-max, -max, max, 0)],
+        vec![r(i64::MIN, 0, max, 1), r(i64::MIN, 1, max, max)],
+        vec![r(0, 0, 0, max), r(5, max, 0, 0)],
+    ] {
+        assert_eq!(union_area(&rects), scanned_union_area(&rects), "{rects:?}");
+    }
+    assert_eq!(union_area(&[]), Some(0));
+}
+
+#[test]
+fn the_unions_area_is_read_in_n_log_n() {
+    // n rectangles each over every stretch in x of the others, where a scan
+    // of every rectangle for each stretch read n² of them.
+    let steps = |n: i64| {
+        let rects: Vec<Rect> = (0..n)
+            .map(|k| Rect::new(k, k, 10 * n + k, 10 * n + k))
+            .collect();
+        let (area, steps) = union_area_steps(&rects);
+        assert!(area.is_some());
+        steps
+    };
+    // Of rectangles of which one is inverted in y, the scan's n², saturated
+    // past the count's bits.
+    let inverted = [r(0, 1, 1, 0), r(0, 0, 2, 2)];
+    assert_eq!(union_area_steps(&inverted).1, 4);
+    assert_eq!(scan_steps(usize::MAX), usize::MAX);
+    assert_eq!(scan_steps(1 << 32), usize::MAX);
+    let (fewer, more) = (steps(500), steps(2000));
+    assert!(fewer > 0, "the union's work is counted");
+    assert!(
+        more <= 5 * fewer,
+        "{more} steps of 2,000 against {fewer} of 500"
+    );
+}
+
 #[test]
 fn covered_reads_no_further_than_its_answer() {
     let rect = r(0, 0, 100, 100);
