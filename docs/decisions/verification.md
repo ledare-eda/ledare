@@ -64,15 +64,16 @@ did, so making a check an action changes no verdict. As of a spec check,
 calls the functions that the actions call, `drc_check.drc_report`,
 `verified.extract_verified` (LVS and the extraction), `check.symmetry_report`,
 given the spec's class, `matching.report`, `measure_layout` and the sign-off
-checks' `measure` (signoff/main.py), and the `measure` of each program of the
-checks that read the electromigration check's pool beside it, which its `main`
-calls, given the variant's pool, without what the block lists, as before
-(specs.md, "A sweep has two sign-off columns, ..."). *Rejected:* the checks in
-their tests, writing to the undeclared outputs (no other target can read a
-test's outputs, so the table could be checked only by hand, from
-`bazel-testlogs`, which keeps the last report that passed); a test that measures
-again what the action measured (each check twice); textproto reports (LVS's are
-binary, as programs read them; people read the test's).
+checks' `measure` (signoff/main.py, which the action's Rust program
+signoff/program replaced, until the sweep runs that program), and the `measure`
+of each program of the checks that read the electromigration check's pool beside
+it, which its `main` calls, given the variant's pool, without what the block
+lists, as before (specs.md, "A sweep has two sign-off columns, ...").
+*Rejected:* the checks in their tests, writing to the undeclared outputs (no
+other target can read a test's outputs, so the table could be checked only by
+hand, from `bazel-testlogs`, which keeps the last report that passed); a test
+that measures again what the action measured (each check twice); textproto
+reports (LVS's are binary, as programs read them; people read the test's).
 
 **A check's action measures, and its test judges by what the block lists.** What
 the block lists, and what its children list (in their exceptions files), reaches
@@ -140,10 +141,11 @@ signoff/resistor_currents/resistor_currents_reading.py,
 signoff/high_voltage_wells/high_voltage_wells_reading.py and
 signoff/pool_reading.py, which the four share, libraries that no action's
 program depends on: DRC's action runs signoff/drc/drc_check.py, LVS's
-signoff/lvs/lvs.py, the sign-off checks' signoff/main.py, the symmetry check's
-signoff/symmetry/check.py, the matching check's signoff/matching/matching.py,
-the electromigration check's signoff/electromigration/main.py, the voltage
-check's signoff/voltages/voltages_main.py, the resistor current check's
+signoff/lvs/lvs.py, the sign-off checks' Rust program signoff/program, the
+symmetry check's signoff/symmetry/check.py, the matching check's
+signoff/matching/matching.py, the electromigration check's
+signoff/electromigration/main.py, the voltage check's
+signoff/voltages/voltages_main.py, the resistor current check's
 signoff/resistor_currents/resistor_currents_main.py, its guideline's
 signoff/resistor_currents/preferred_resistor_currents_main.py, which runs it,
 and the high-voltage wells'

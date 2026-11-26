@@ -1,0 +1,137 @@
+//! The program's reading of what main.py read in Python: each hazard's
+//! answer of the catalogue as report.py's `answered` read it, the fills
+//! that a hazard has, and an estimate's record as `record_estimated` wrote
+//! it.
+
+use pdk_rust_proto::ledare::Unchecked;
+use signoff_rust_proto::ledare::{GuardRings, guard_rings};
+
+use report_rust_proto::ledare::SignoffFinding;
+
+use super::*;
+
+fn filled(answers: Signoff, fills: Vec<EstimatedFigure>) -> Filled {
+    let file = SignoffAnswers {
+        answers: buffa::MessageField::some(answers),
+        fills,
+        ..Default::default()
+    };
+    Filled::read(&file.encode_to_vec()).expect("the answers read")
+}
+
+/// A hazard answered as unchecked, with its reason, and one by its rules:
+/// the first unchecked with its reason, the second run; a hazard left out,
+/// neither.
+#[test]
+fn the_catalogue_s_answers_are_read_of_its_bytes() {
+    let mut answers = Signoff {
+        guard_rings: buffa::MessageField::some(GuardRings {
+            answer: Some(guard_rings::Answer::Unchecked(Box::new(Unchecked {
+                reason: "a test's".to_string(),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    answers.u_shaped_diffusion.get_or_insert_default().answer =
+        Some(signoff_rust_proto::ledare::u_shaped_diffusion::Answer::Limits(Box::default()));
+    let read = filled(answers, Vec::new());
+    assert!(!read.runs("guard_rings"));
+    assert!(read.runs("u_shaped_diffusion"));
+    assert!(!read.runs("tap_contacts"));
+    let report = signoff_report::report("top", "gf180mcuD", &read.answered);
+    let unchecked: Vec<(&str, &str)> = report
+        .unchecked
+        .iter()
+        .map(|u| (u.hazard.as_str(), u.reason.as_str()))
+        .collect();
+    assert_eq!(unchecked, [("guard_rings", "a test's")]);
+}
+
+/// Two fills of one hazard, of which it ran and held three items, and a
+/// fill of a hazard that didn't run: the first two recorded with what it
+/// held, in the catalogue's order, and its findings named by the last's
+/// estimate.
+#[test]
+fn the_estimates_held_are_recorded() {
+    let mut answers = Signoff::default();
+    answers.tap_contacts.get_or_insert_default().answer = Some(
+        signoff_rust_proto::ledare::tap_contacts::Answer::Limits(Box::default()),
+    );
+    let fill = |hazard: &str, estimate: &str| EstimatedFigure {
+        hazard: hazard.to_string(),
+        estimate: estimate.to_string(),
+        ..Default::default()
+    };
+    let read = filled(
+        answers,
+        vec![
+            fill("tap_contacts", "first"),
+            fill("tap_contacts", "second"),
+            fill("guard_rings", "other"),
+        ],
+    );
+    let mut w = begun("top", "gf180mcuD", &read);
+    w.found.findings.push(SignoffFinding {
+        hazard: "tap_contacts".to_string(),
+        ..Default::default()
+    });
+    w.checked("tap_contacts");
+    w.checked("guard_rings");
+    w.held.insert("tap_contacts", 3);
+    record_estimated(&mut w);
+    let recorded: Vec<(&str, i64)> = w
+        .found
+        .estimated
+        .iter()
+        .map(|e| (e.estimate.as_str(), i64::from(e.held)))
+        .collect();
+    assert_eq!(recorded, [("first", 3), ("second", 3)]);
+    assert_eq!(w.found.findings[0].estimate, "second");
+}
+
+/// A catalogue whose bytes set a hazard's answer twice, as protobuf merges
+/// a message that its bytes give twice: the last member set, and of two
+/// unchecked answers the last's reason; an unknown group among its fields
+/// read past.
+#[test]
+fn a_hazard_answered_twice_is_its_last_answer() {
+    let unchecked = |reason: &str| {
+        Signoff {
+            guard_rings: buffa::MessageField::some(GuardRings {
+                answer: Some(guard_rings::Answer::Unchecked(Box::new(Unchecked {
+                    reason: reason.to_string(),
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }
+        .encode_to_vec()
+    };
+    let mut limits = Signoff::default();
+    limits.guard_rings.get_or_insert_default().answer =
+        Some(guard_rings::Answer::Limits(Box::default()));
+    let of = |bytes: Vec<u8>| -> (Option<String>, String) {
+        let read = signoff_hazards::answered(&bytes).expect("the catalogue reads");
+        let answer = read
+            .into_iter()
+            .find(|a| a.hazard == "guard_rings")
+            .expect("the guard rings are a hazard");
+        (answer.member, answer.reason)
+    };
+    let group = [0xa3, 0x06, 0x08, 0x01, 0xa4, 0x06];
+    assert_eq!(
+        of([unchecked("a"), limits.encode_to_vec()].concat()),
+        (Some("limits".to_string()), String::new())
+    );
+    assert_eq!(
+        of([unchecked("a"), group.to_vec(), unchecked("b")].concat()),
+        (Some("unchecked".to_string()), "b".to_string())
+    );
+    assert_eq!(of(Vec::new()), (None, String::new()));
+    assert_eq!(signoff_hazards::field_index("antenna"), Some(0));
+    assert_eq!(signoff_hazards::field_index("tap_distance"), Some(1));
+    assert_eq!(signoff_hazards::field_index("no such field"), None);
+}

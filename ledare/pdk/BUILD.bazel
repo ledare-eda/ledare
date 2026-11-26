@@ -523,10 +523,7 @@ no_dependency_test(
     size = "small",
     expected = True,
     forbidden = ["ledare/pdk/signoff_pb2.py"],
-    programs = [
-        ":signoff_compiler",
-        "//ledare/signoff:report",
-    ],
+    programs = [":signoff_compiler"],
 )
 
 # A PDK's whole catalogue, its descriptor's answers with its sign-off
@@ -1050,10 +1047,7 @@ no_dependency_test(
     size = "small",
     expected = True,
     forbidden = ["ledare/pdk/estimates_pb2.py"],
-    programs = [
-        ":estimates_compiler",
-        "//ledare/signoff:report",
-    ],
+    programs = [":estimates_compiler"],
 )
 
 # That the programs that load an estimate but no sign-off file, the copy of
@@ -1556,6 +1550,15 @@ proto_library(
 py_proto_library(
     name = "signoff_answers_py_pb2",
     deps = [":signoff_answers_proto"],
+)
+
+buffa_rust_library(
+    name = "signoff_answers_rust_proto",
+    proto = ":signoff_answers_proto",
+    deps = [
+        ":estimated_figure_rust_proto",
+        ":signoff_rust_proto",
+    ],
 )
 
 proto_library(

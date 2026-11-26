@@ -1,5 +1,8 @@
-"""The sign-off checks' command line, the main module of a layout's
-`:<block>_<pdk>_signoff_report` action (ledare/layout/layout.bzl):
+"""The sign-off checks' command line in Python, which a layout's
+`:<block>_<pdk>_signoff_report` action (ledare/layout/layout.bzl) ran until
+the Rust program `signoff` (signoff/program) replaced it, and whose
+`measure` and `measure_circuit` the checks' tests and the sweep call until
+step 15g6b of proposals/layout_in_rust.md runs them through that program:
 
     signoff report --cells=<path> --circuit=<path> --pdk=gf180mcuD
         --answers=<path> --report=<path>
