@@ -8,6 +8,7 @@
 //! Each refusal is Python's, by its class and its words (`Raised`).
 
 pub mod cards;
+pub mod compare;
 pub mod names;
 pub mod networks;
 pub mod parasitics;

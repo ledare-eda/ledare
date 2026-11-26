@@ -1,8 +1,9 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare:dependency_test.bzl", "no_dependency_test")
 load("//ledare:parallel.bzl", "parallel_py_test")
 load("//ledare:threads.bzl", "threads_main")
@@ -106,6 +107,8 @@ rust_library(
     name = "symmetry_rust",
     srcs = [
         "cards.rs",
+        "compare.rs",
+        "compare_tests.rs",
         "names.rs",
         "networks.rs",
         "networks_fixture.rs",
@@ -149,6 +152,41 @@ py_library(
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/circuit:external_spice",
         "//ledare/spec",
+    ],
+)
+
+# The symmetry check's gate (gate.py), a tool run by hand: `signoff_symmetry`
+# (gate.rs) held to mirror.py on every block's readings, with the check's
+# least margin. Its invocation is gate.py's docstring; it has no test.
+rust_binary(
+    name = "gate_rust",
+    srcs = ["gate.rs"],
+    tags = ["manual"],
+    deps = [
+        ":symmetry_readings_rust_proto",
+        ":symmetry_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+py_binary(
+    name = "gate",
+    srcs = ["gate.py"],
+    data = [
+        ":gate_rust",
+        "//ledare/pdk:gf180mcuD_descriptor_binpb",
+        "//ledare/pdk:sky130A_descriptor_binpb",
+    ],
+    tags = ["manual"],
+    deps = [
+        ":mirror",
+        ":symmetry_readings",
+        ":symmetry_readings_py_pb2",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout:eda",
+        "//ledare/pdk",
+        "@rules_python//python/runfiles",
     ],
 )
 

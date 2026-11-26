@@ -1,0 +1,604 @@
+//! The symmetry check's comparison of the pairs: each net's capacitances and
+//! the resistances in its network, of the extracted netlist, with its
+//! mirror image's, through the mirror images that the top module's symmetric
+//! and mirrored pairs give, where its explicit intents ask for them, as
+//! mirror.py's `compare` gives it (see mirror.py's docstring), with
+//! `flat_mirror`, `_mirrors`, `_required`, `_extracted_terminals` and
+//! `symmetric`.
+//!
+//! The capacitances are parasitics.py's, exact; the resistances are solved
+//! (`networks`), within 16h-2's tolerance of mirror.py's; each count, name,
+//! order and refusal is mirror.py's.
+
+use std::collections::{BTreeSet, HashMap, HashSet};
+use std::rc::Rc;
+
+use circuit::electrical::{self, Comparison as Kind};
+use circuit::modules::Modules;
+use circuit::symmetry::{self, Failure, Map};
+use circuit_rust_proto::ledare::{Intent, Module, Package, intent, module::Body};
+
+use crate::Raised;
+use crate::cards::Card;
+use crate::names::{self, LEVELS};
+use crate::networks;
+use crate::parasitics;
+
+#[cfg(test)]
+#[path = "compare_tests.rs"]
+mod tests;
+
+/// A value matches its mirror image's if they differ by at most the
+/// absolute tolerance plus the relative tolerance of the larger
+/// (mirror.py's): of capacitances in fF, of resistances in ohms.
+pub const CAPACITANCE_TOLERANCE: (f64, f64) = (0.01, 0.01);
+pub const RESISTANCE_TOLERANCE: (f64, f64) = (1.0, 0.02);
+
+/// A parasitic of the layout that differs from its mirror image's
+/// (`Mismatch`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Mismatch {
+    pub quantity: Rc<str>,
+    pub mirror: Rc<str>,
+    pub value: f64,
+    pub mirror_value: f64,
+    pub unit: &'static str,
+}
+
+/// A parasitic of the layout compared with its mirror image's, and the most
+/// by which the two may differ (`Compared`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Compared {
+    pub quantity: Rc<str>,
+    pub mirror: Rc<str>,
+    pub value: f64,
+    pub mirror_value: f64,
+    pub unit: &'static str,
+    pub limit: f64,
+}
+
+/// How many parasitics were compared, those that differ, the nets that the
+/// mirrored pairs give no mirror image, sorted, and each value compared
+/// within a limit (`Comparison`).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Comparison {
+    pub compared: usize,
+    pub mismatches: Vec<Mismatch>,
+    pub unmirrored: Vec<String>,
+    pub comparisons: Vec<Compared>,
+}
+
+/// The mirror images of the nets and devices of a flat netlist, by their
+/// flat names, and the nets that have none (`FlatMirror`).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct FlatMirror {
+    pub nets: HashMap<String, String>,
+    pub devices: HashMap<String, String>,
+    pub unmirrored: BTreeSet<String>,
+}
+
+impl FlatMirror {
+    /// The mirror image of `net`, itself where the map has none.
+    pub fn net<'a>(&'a self, net: &'a str) -> &'a str {
+        self.nets.get(net).map_or(net, String::as_str)
+    }
+
+    /// The mirror image of `device`, itself where the map has none.
+    pub fn device<'a>(&'a self, device: &'a str) -> &'a str {
+        self.devices.get(device).map_or(device, String::as_str)
+    }
+}
+
+/// The symmetry's failure as the Python raised it: a `SymmetryError` in its
+/// words; a lookup's `KeyError` in the words of Python's, the key's repr,
+/// which the library writes after what it looked up ("part 'M3'", "module
+/// 'leaf'", "terminal 'b'"); and an input's `ValueError`, which a validated
+/// circuit never gives, in the library's words.
+pub fn failed(failure: Failure) -> Raised {
+    match failure {
+        Failure::Symmetry(words) => Raised::new("ledare.circuit.symmetry.SymmetryError", words),
+        Failure::Missing(missing) => {
+            let words = ["part ", "module ", "terminal "]
+                .iter()
+                .find_map(|what| missing.0.strip_prefix(what))
+                .unwrap_or(&missing.0);
+            Raised::new("KeyError", words)
+        }
+        Failure::Unsupported(unsupported) => Raised::new("ValueError", unsupported.0),
+    }
+}
+
+/// `package`'s top module, as `next` finds it: a StopIteration where it has
+/// none (`_top`).
+pub fn top(package: &Package) -> Result<&Module, Raised> {
+    package
+        .modules
+        .iter()
+        .find(|m| m.name == package.top)
+        .ok_or_else(|| Raised::new("StopIteration", ""))
+}
+
+/// The intents of `module`'s netlist, none where it has no netlist, as
+/// protobuf reads an unset message's.
+pub fn intents(module: &Module) -> &[Intent] {
+    match &module.body {
+        Some(Body::Netlist(netlist)) => &netlist.intents,
+        _ => &[],
+    }
+}
+
+/// A module of the walk of `flat_mirror`: its name, the prefixes of its
+/// flat names and of their mirror images', whether it is its own mirror
+/// image, and how deep it is.
+struct Frame {
+    name: String,
+    path: String,
+    mirror_path: String,
+    own: bool,
+    level: usize,
+}
+
+/// The mirror image of each net and each device of the flat netlist of
+/// `package`'s top module (mirror.py's `flat_mirror`): with `mirrored`, its
+/// mirrored pairs are pairs too, so that some of its nets may have none;
+/// without, the mirrored parts are their own mirror images. Inside an
+/// instance that is its own mirror image, nets and devices map by its
+/// module's symmetry; inside one of a pair, to the same in the other. The
+/// walk is the Python's, depth first in the instances' order, on a stack of
+/// its own, refused `LEVELS` deep as the names' walk is.
+pub fn flat_mirror(package: &Package, mirrored: bool) -> Result<FlatMirror, Raised> {
+    let modules = Modules::of(package);
+    let mut found = FlatMirror::default();
+    let mut stack = vec![Frame {
+        name: package.top.clone(),
+        path: String::new(),
+        mirror_path: String::new(),
+        own: true,
+        level: 0,
+    }];
+    while let Some(frame) = stack.pop() {
+        if frame.level >= LEVELS {
+            return Err(Raised::new(
+                "RecursionError",
+                "maximum recursion depth exceeded",
+            ));
+        }
+        let module = modules
+            .get(&frame.name)
+            .ok_or_else(|| Raised::new("KeyError", python_format::repr(&frame.name)))?;
+        let top = frame.name == package.top;
+        let (local_nets, local_parts): (Map, Map) = if top && mirrored {
+            let nets = symmetry::partial(&modules, &frame.name).map_err(failed)?;
+            let mut parts = symmetry::pairs(module).map_err(failed)?;
+            parts.extend(symmetry::mirrored(module).map_err(failed)?);
+            (nets, parts)
+        } else if frame.own {
+            let nets = symmetry::mirror(&modules, &frame.name).map_err(failed)?;
+            (nets, symmetry::pairs(module).map_err(failed)?)
+        } else {
+            (Map::new(), Map::new())
+        };
+        let ports: HashSet<&str> = if top {
+            HashSet::new()
+        } else {
+            module.ports.iter().map(|p| p.name.as_str()).collect()
+        };
+        let Some(Body::Netlist(netlist)) = &module.body else {
+            continue;
+        };
+        for net in &netlist.nets {
+            if top && !local_nets.contains_key(net) {
+                found.unmirrored.insert(net.clone());
+            } else if !ports.contains(net.as_str()) {
+                let image = local_nets.get(net).unwrap_or(net);
+                found.nets.insert(
+                    format!("{}{net}", frame.path),
+                    format!("{}{image}", frame.mirror_path),
+                );
+            }
+        }
+        for device in &netlist.devices {
+            let image = local_parts.get(&device.name).unwrap_or(&device.name);
+            found.devices.insert(
+                format!("{}{}", frame.path, device.name),
+                format!("{}{image}", frame.mirror_path),
+            );
+        }
+        // Pushed last first, so that they are walked in their order.
+        for instance in netlist.instances.iter().rev() {
+            let other = local_parts.get(&instance.name).unwrap_or(&instance.name);
+            stack.push(Frame {
+                name: instance.module.clone(),
+                path: format!("{}{}", frame.path, names::inside(&instance.name, "")),
+                mirror_path: format!("{}{}", frame.mirror_path, names::inside(other, "")),
+                own: frame.own && *other == instance.name,
+                level: frame.level + 1,
+            });
+        }
+    }
+    Ok(found)
+}
+
+/// The mirror images of the symmetric and the mirrored pairs, and, where
+/// they give some net none and the top module has symmetric pairs, those of
+/// the symmetric pairs alone (`_mirrors`).
+pub struct Mirrors {
+    pub flat: FlatMirror,
+    symmetric: Option<FlatMirror>,
+}
+
+impl Mirrors {
+    pub fn of(package: &Package) -> Result<Mirrors, Raised> {
+        let flat = flat_mirror(package, true)?;
+        let symmetric = if !flat.unmirrored.is_empty()
+            && !symmetry::pairs(top(package)?).map_err(failed)?.is_empty()
+        {
+            Some(flat_mirror(package, false)?)
+        } else {
+            None
+        };
+        Ok(Mirrors { flat, symmetric })
+    }
+
+    /// The mirror images through which a parasitic of `nets` is compared:
+    /// the pairs', unless they give one of the nets none, and then the
+    /// symmetric pairs', if any; None if there are none (`through`).
+    pub fn through<'a>(&'a self, nets: &[&str]) -> Option<&'a FlatMirror> {
+        if nets.iter().any(|net| self.flat.unmirrored.contains(*net)) {
+            self.symmetric.as_ref()
+        } else {
+            Some(&self.flat)
+        }
+    }
+}
+
+/// Whether an explicit intent of `package`'s top module asks for the
+/// comparison of `kind` between `pair` and `image`, each of one net or two,
+/// a set (`_required`).
+pub fn required(
+    package: &Package,
+    kind: Kind,
+    pair: &[&str],
+    image: &[&str],
+) -> Result<bool, Raised> {
+    // A set of one net is the pair of it twice, which an exclusion is only
+    // where both its ends are the net, as Python's frozensets compare.
+    let two =
+        |nets: &[&str]| -> [String; 2] { [nets[0].to_string(), nets[nets.len() - 1].to_string()] };
+    let (pair, image) = (two(pair), two(image));
+    Ok(intents(top(package)?)
+        .iter()
+        .any(|intent| match &intent.kind {
+            Some(intent::Kind::MirrorParasitics(value)) => {
+                electrical::covers(value, kind, [&pair[0], &pair[1]], [&image[0], &image[1]])
+            }
+            _ => false,
+        }))
+}
+
+/// A terminal of an extracted device that is a schematic device: its
+/// label, its node and its net.
+pub type Terminal = (String, String, String);
+
+/// Each device of the extracted netlist that is a schematic device: the
+/// schematic device's name, and each of its terminals' label, node and net,
+/// but a MOSFET's bulk; devices in parallel, which can't be told apart, are
+/// one, named `M1a+M1b` (`_extracted_terminals`).
+pub fn extracted_terminals(
+    cards: &[Card<'_>],
+    package: &Package,
+    cells: &HashMap<String, String>,
+) -> Result<Vec<(String, Vec<Terminal>)>, Raised> {
+    let mosfets = names::mosfet_cells(package);
+    let diodes = names::diode_cells(package);
+    let mut found = Vec::new();
+    for (extracted, devices) in names::matched(cards, package, cells)? {
+        let device = &devices[0];
+        let mut sorted: Vec<&str> = devices.iter().map(|d| d.name.as_str()).collect();
+        sorted.sort_unstable();
+        let name = sorted.join("+");
+        let (mut labels, ends): (Vec<&str>, Option<(usize, usize)>) =
+            if mosfets.contains(&device.cell) && device.nets.len() == 4 {
+                (vec!["d", "g", "s", ""], Some((0, 2)))
+            } else if diodes.contains(&device.cell) {
+                // Its anode and cathode, in order, which `matched` holds.
+                (vec!["a", "c"], None)
+            } else {
+                let all = ["a", "b", "body"];
+                (all[..device.nets.len().min(3)].to_vec(), Some((0, 1)))
+            };
+        // Magic writes the ends (a MOSFET's source and drain) either way
+        // round.
+        if let Some((first, second)) = ends {
+            let index = || Raised::new("IndexError", "list index out of range");
+            let (Some(at), Some(schematic)) = (extracted.nets.get(first), device.nets.get(first))
+            else {
+                return Err(index());
+            };
+            if at != schematic {
+                if second >= labels.len() {
+                    return Err(index());
+                }
+                labels.swap(first, second);
+            }
+        }
+        let terminals = labels
+            .iter()
+            .zip(&extracted.nodes)
+            .zip(&extracted.nets)
+            .filter(|((label, _), _)| !label.is_empty())
+            .map(|((label, node), net)| (label.to_string(), node.clone(), net.clone()))
+            .collect();
+        found.push((name, terminals));
+    }
+    Ok(found)
+}
+
+/// A terminal as the comparison of resistances names it: its device's name,
+/// or "pin", and its label, borrowed from the terminals' list.
+type Named<'a> = (&'a str, &'a str);
+
+/// The terminal that is compared with its mirror image as one with another:
+/// a part's two ends, which may be either way round in its mirror image
+/// (`_end`).
+fn end<'a>((device, label): Named<'a>) -> Named<'a> {
+    let label = match label {
+        "d" | "s" => "d/s",
+        "a" | "b" => "a/b",
+        other => other,
+    };
+    (device, label)
+}
+
+/// A terminal as a quantity names it (`_terminal`).
+fn terminal((device, label): Named<'_>) -> String {
+    if device == "pin" {
+        "the pin".to_string()
+    } else {
+        format!("{device}.{label}")
+    }
+}
+
+/// The resistances between two terminals of a net, with a part's ends as
+/// one: the net and the two, in order, each borrowed, as Python's tuples
+/// share their strings.
+type Key<'a> = (&'a str, Named<'a>, Named<'a>);
+
+/// `a` and `b` in order, as Python's `sorted` of two gives them.
+fn sorted<T: Ord>(a: T, b: T) -> (T, T) {
+    if b < a { (b, a) } else { (a, b) }
+}
+
+/// Python's `max` of two floats: the first, unless the second is greater.
+fn python_max(a: f64, b: f64) -> f64 {
+    if b > a { b } else { a }
+}
+
+/// Counts a comparison of `value` with its mirror image's, `other`, within
+/// the absolute tolerance plus the relative of the larger; a mismatch where
+/// they differ by more (`compare`'s `check`). The names are shared, as the
+/// Python's strings are, by every comparison of a group.
+fn check(
+    found: &mut Comparison,
+    quantity: &Rc<str>,
+    mirror: &Rc<str>,
+    (value, other): (f64, f64),
+    unit: &'static str,
+    (absolute, relative): (f64, f64),
+) {
+    found.compared += 1;
+    let limit = absolute + relative * python_max(value, other);
+    if (value - other).abs() > limit {
+        found.mismatches.push(Mismatch {
+            quantity: Rc::clone(quantity),
+            mirror: Rc::clone(mirror),
+            value,
+            mirror_value: other,
+            unit,
+        });
+    }
+    found.comparisons.push(Compared {
+        quantity: Rc::clone(quantity),
+        mirror: Rc::clone(mirror),
+        value,
+        mirror_value: other,
+        unit,
+        limit,
+    });
+}
+
+/// Compares the parasitics of the extracted netlist's `cards` of
+/// `package`'s top module with those of their mirror images, where they
+/// have one; `cells` maps the cells that Magic extracts devices as to the
+/// schematic's (mirror.py's `compare`).
+pub fn compare(
+    cards: &[Card<'_>],
+    package: &Package,
+    cells: &HashMap<String, String>,
+) -> Result<Comparison, Raised> {
+    let mirrors = Mirrors::of(package)?;
+    let known = names::flat_nets(package)?;
+    let mut found = Comparison::default();
+    let capacitance = |pair: &BTreeSet<String>| -> Rc<str> {
+        let nets: Vec<&str> = pair.iter().map(String::as_str).collect();
+        format!("capacitance between {}", nets.join(" and ")).into()
+    };
+
+    // Each pair's capacitance in fF, as mirror.py's `_capacitances` divides
+    // parasitics.py's farads.
+    let capacitances: HashMap<BTreeSet<String>, f64> = parasitics::capacitances(cards, &known)?
+        .into_iter()
+        .map(|(pair, farads)| (pair, farads / 1e-15))
+        .collect();
+    let mut pairs: Vec<&BTreeSet<String>> = capacitances.keys().collect();
+    pairs.sort();
+    let mut done: HashSet<BTreeSet<String>> = HashSet::new();
+    for pair in pairs {
+        let nets: Vec<&str> = pair.iter().map(String::as_str).collect();
+        let Some(mirrored) = mirrors.through(&nets) else {
+            continue;
+        };
+        let image: BTreeSet<String> = nets
+            .iter()
+            .map(|net| mirrored.net(net).to_string())
+            .collect();
+        if image == *pair || done.contains(pair) {
+            continue;
+        }
+        let imaged: Vec<&str> = image.iter().map(String::as_str).collect();
+        if !required(package, Kind::Capacitance, &nets, &imaged)? {
+            continue;
+        }
+        let values = (
+            capacitances[pair],
+            capacitances.get(&image).copied().unwrap_or(0.0),
+        );
+        let (quantity, mirror) = (capacitance(pair), capacitance(&image));
+        done.insert(image);
+        check(
+            &mut found,
+            &quantity,
+            &mirror,
+            values,
+            "fF",
+            CAPACITANCE_TOLERANCE,
+        );
+    }
+
+    let top = top(package)?;
+    let ports: HashSet<&str> = top.ports.iter().map(|p| p.name.as_str()).collect();
+    // The terminals on each net, the nets in the order first met: the
+    // schematic device's name and terminal, and the node.
+    let extracted = extracted_terminals(cards, package, cells)?;
+    let mut terminals: Vec<(&str, Vec<(Named<'_>, &str)>)> = Vec::new();
+    let mut at: HashMap<&str, usize> = HashMap::new();
+    for (name, on_nets) in &extracted {
+        for (label, node, net) in on_nets {
+            let k = *at.entry(net).or_insert_with(|| {
+                terminals.push((net, Vec::new()));
+                terminals.len() - 1
+            });
+            terminals[k].1.push(((name, label), node));
+        }
+    }
+    let networks = networks::networks(cards, &known)?;
+    let none = Vec::new();
+    // The resistances between the terminals of two devices (or a pin), by
+    // net and the two terminals, with a part's ends as one, and the group's
+    // description, by the terminals first met.
+    let mut groups: HashMap<Key<'_>, (Vec<f64>, Rc<str>)> = HashMap::new();
+    for (net, on_net) in &terminals {
+        let Some(mirrored) = mirrors.through(&[net]) else {
+            continue;
+        };
+        if !required(package, Kind::Resistance, &[net], &[mirrored.net(net)])? {
+            continue;
+        }
+        let mut points: Vec<(Named<'_>, &str)> = on_net.clone();
+        if ports.contains(net) && mirrored.net(net) != *net {
+            points.push((("pin", ""), net));
+        }
+        if points.len() < 2 {
+            continue;
+        }
+        let nodes: Vec<&str> = points.iter().map(|&(_, node)| node).collect();
+        let ohms = networks::resistances(net, networks.get(*net).unwrap_or(&none), &nodes)?;
+        for i in 0..points.len() {
+            for j in i + 1..points.len() {
+                let (a, b) = sorted(points[i].0, points[j].0);
+                let (ea, eb) = sorted(end(a), end(b));
+                groups
+                    .entry((net, ea, eb))
+                    .or_insert_with(|| {
+                        let words = format!(
+                            "resistance on {net} between {} and {}",
+                            terminal(a),
+                            terminal(b)
+                        );
+                        (Vec::new(), words.into())
+                    })
+                    .0
+                    .push(ohms[i][j]);
+            }
+        }
+    }
+    for (values, _) in groups.values_mut() {
+        values.sort_by(f64::total_cmp);
+    }
+
+    let describe = |net: &str, a: Named<'_>, b: Named<'_>| -> String {
+        format!(
+            "resistance on {net} between {} and {}",
+            terminal(a),
+            terminal(b)
+        )
+    };
+    // The groups' devices' names, which an image's must be to be a group's.
+    let seen: HashSet<&str> = groups.keys().flat_map(|(_, a, b)| [a.0, b.0]).collect();
+    let mut keys: Vec<&Key<'_>> = groups.keys().collect();
+    keys.sort();
+    // The groups compared as another's image, by the map's own keys.
+    let mut compared_groups: HashSet<&Key<'_>> = HashSet::new();
+    for key in keys {
+        let (net, a, b) = *key;
+        let mirrored = mirrors
+            .through(&[net])
+            .expect("only nets that have mirror images have groups");
+        // A terminal's devices' mirror images, sorted, its label the same.
+        let mirror_devices = |group: &str| -> String {
+            let mut images: Vec<&str> = group.split('+').map(|d| mirrored.device(d)).collect();
+            images.sort_unstable();
+            images.join("+")
+        };
+        let (ia, ib) = (mirror_devices(a.0), mirror_devices(b.0));
+        let (ma, mb) = sorted((ia.as_str(), a.1), (ib.as_str(), b.1));
+        let image_net = mirrored.net(net);
+        // The image as a group's key, where its names are the groups'.
+        let stored = match (seen.get(ma.0), seen.get(mb.0)) {
+            (Some(&da), Some(&db)) => groups.get_key_value(&(image_net, (da, ma.1), (db, mb.1))),
+            _ => None,
+        };
+        if stored.is_some_and(|(k, _)| k == key) || compared_groups.contains(key) {
+            continue;
+        }
+        let (values, quantity) = &groups[key];
+        let (others, mirror): (&[f64], Rc<str>) = match stored {
+            Some((k, (others, mirror))) => {
+                compared_groups.insert(k);
+                (others, Rc::clone(mirror))
+            }
+            None => (&[], describe(image_net, ma, mb).into()),
+        };
+        if values.len() != others.len() {
+            found.compared += 1;
+            found.mismatches.push(Mismatch {
+                quantity: format!("{quantity} ({} paths)", values.len()).into(),
+                mirror: format!("{mirror} ({} paths)", others.len()).into(),
+                value: values.last().copied().unwrap_or(0.0),
+                mirror_value: others.last().copied().unwrap_or(0.0),
+                unit: "ohm",
+            });
+            continue;
+        }
+        for (&value, &other) in values.iter().zip(others) {
+            check(
+                &mut found,
+                quantity,
+                &mirror,
+                (value, other),
+                "ohm",
+                RESISTANCE_TOLERANCE,
+            );
+        }
+    }
+    found.unmirrored = mirrors.flat.unmirrored.iter().cloned().collect();
+    Ok(found)
+}
+
+/// Whether `package`'s top module has symmetric or mirrored pairs, whose
+/// mirror images to compare (`symmetric`).
+pub fn symmetric(package: &Package) -> Result<bool, Raised> {
+    let top = top(package)?;
+    Ok(!symmetry::pairs(top).map_err(failed)?.is_empty()
+        || !symmetry::mirrored(top).map_err(failed)?.is_empty())
+}
