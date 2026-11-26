@@ -414,5 +414,38 @@ class OptOutTest(unittest.TestCase):
         )
 
 
+class ReplayTest(unittest.TestCase):
+    """The crate's marks are made on the caller's message one at a time, in
+    the Python's order, each as the Python made it, so that a str that the
+    message refuses leaves it as the Python's did."""
+
+    def test_a_refused_entry_leaves_what_follows_unmarked(self) -> None:
+        """In the entries' order, "M1: V_DS", then "M1: aging-critical",
+        whose why the message refuses, then "M1: bidirectional": the first
+        is marked, the refused one keeps its fields, its why's and its
+        pin's alike, as the Python set its why first, and the last is
+        untouched."""
+        report = _stated()
+        with self.assertRaises(UnicodeEncodeError):
+            reading.judge(
+                report,
+                "//t",
+                "",
+                {
+                    "M1: V_DS": listing.Entry("needed", 1.66),
+                    "M1: aging-critical": listing.Entry("\ud800", 1.5),
+                    "M1: bidirectional": listing.Entry("needed", 1.38),
+                },
+            )
+        device = report.devices[0]
+        self.assertEqual((device.drain.known, device.drain.at_most), ("needed", 1.66))
+        self.assertEqual(
+            (device.aging_critical.known, device.aging_critical.at_most), ("", 0.0)
+        )
+        self.assertEqual(
+            (device.bidirectional.known, device.bidirectional.at_most), ("", 0.0)
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
