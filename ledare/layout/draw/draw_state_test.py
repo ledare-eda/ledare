@@ -31,7 +31,7 @@ from ledare.layout import _core, cell_pb2
 from ledare.layout.cell import Cell, NamedCut, Shape
 from ledare.layout.draw import harvested_pb2
 from ledare.layout.geometry import Rect, Transform
-from ledare.layout.layout import _Applying
+from ledare.layout.layout import _Applying, _Finishing
 from ledare.layout.rows import declarations_pb2, placement_pb2
 from ledare.layout.rows.native import NativeRows
 from ledare.layout.statements import (
@@ -1212,6 +1212,207 @@ class ApplyTest(unittest.TestCase):
             ):
                 _core.apply(Steps())
             self.assertEqual(tuple(ran), self.STEPS[: k + 1])
+
+
+_CHECKS = (
+    ("owned", ()),
+    ("cells", ()),
+    ("excluded_areas", ()),
+    ("crowded", ()),
+    ("unringed_junctions", ("forward_biased",)),
+    ("latchup_marks", ("forward_biased", "latchup_mark")),
+    ("second_rings", ("forward_biased", "second_ring")),
+    ("near_taps", ("second_ring", "latchup_mark", "draws_mark")),
+    ("coincident_cuts", ()),
+    ("relax", ("relaxed",)),
+    ("ports_pinned", ()),
+    ("instances_placed", ()),
+    ("fingers", ()),
+    ("pins_on_metal", ()),
+    ("off_grid", ()),
+    ("unexcluded", ()),
+    ("blocks_fill", ()),
+    ("intervening", ("intervening",)),
+    ("plates", ("no_straddle",)),
+    ("wide_stubs", ("wide_stubs",)),
+    ("unfound_names", ()),
+    ("unreached", ("block",)),
+    ("short_of_edges", ()),
+    ("misplaced", ("block",)),
+    ("abutment", ("abutting",)),
+    ("rows_techniques", ("native_rows",)),
+    ("stated_techniques", ("native_rows", "stated")),
+    ("spaced", ("spaced",)),
+    ("widened", ("widened",)),
+    ("covered", ("same_metal",)),
+    ("unstated_partials", ()),
+    ("dummy_switches", ("switches",)),
+)
+_RECORDS = (
+    "named_dummies",
+    "turned",
+    "single_cuts",
+    "guard_rings",
+    "tap_rows",
+    "transistor_rows",
+    "least_widths",
+    "no_matched_enclosures",
+    "allow_unrelated_conductors",
+    "partial_same_metal",
+    "gaps_alike",
+    "no_end_pads",
+    "least_rows",
+    "named_cuts",
+    "abutting",
+    "flatten",
+    "well_nets",
+    "freeze",
+)
+
+
+class _Logged:
+    """`finish`'s steps that log what they are asked: each fact holding
+    where `facts` names it, each step finding the problems that `found`
+    gives it."""
+
+    def __init__(
+        self, facts: set[str], found: dict[str, list[Any]] | None = None
+    ) -> None:
+        self.facts = facts
+        self.found = found or {}
+        self.log: list[str] = []
+
+    def __getattr__(self, name: str) -> Callable[..., Any]:
+        if name.startswith("has_"):
+
+            def fact() -> object:
+                self.log.append(name)
+                return name[4:] in self.facts
+
+            return fact
+
+        def step() -> object:
+            self.log.append(name)
+            return self.found.get(name, [])
+
+        return step
+
+    def description(self) -> str:
+        self.log.append("description")
+        return "rows here"
+
+    def refuse(self, text: str) -> None:
+        raise ValueError(text)
+
+
+class FinishTest(unittest.TestCase):
+    """`Layout.finish`'s order (`_core.finish`, draw/'s `finish_order`):
+    each check where its facts hold, read in turn when it is reached; the
+    problems kept in their order; connectivity only where none was found;
+    the refusal in `finish`'s words; then the records; and `_Finishing`
+    holding each step and fact."""
+
+    def test_every_fact_runs_every_check_then_the_records(self) -> None:
+        facts = {fact for _, needed in _CHECKS for fact in needed}
+        steps = _Logged(facts)
+        _core.finish("cell", steps)
+        expected: list[str] = []
+        for step, needed in _CHECKS:
+            expected += [f"has_{fact}" for fact in needed]
+            expected.append(step)
+        expected += ["connectivity", *_RECORDS]
+        self.assertEqual(steps.log, expected)
+
+    def test_no_fact_runs_the_checks_that_always_run(self) -> None:
+        steps = _Logged(set())
+        _core.finish("cell", steps)
+        ran = [s for s in steps.log if not s.startswith("has_")]
+        always = [step for step, needed in _CHECKS if not needed]
+        self.assertEqual(ran, [*always, "connectivity", *_RECORDS])
+        # Each condition's first fact alone, read where its check stands.
+        read = [s for s in steps.log if s.startswith("has_")]
+        self.assertEqual(read, [f"has_{needed[0]}" for _, needed in _CHECKS if needed])
+
+    def test_problems_refuse_the_layout_in_finishs_words(self) -> None:
+        steps = _Logged(
+            set(),
+            {"ports_pinned": ["port a has no pin"], "fingers": ["M1 off", "M2 off"]},
+        )
+        with self.assertRaises(ValueError) as raised:
+            _core.finish("inv", steps)
+        self.assertEqual(
+            str(raised.exception),
+            "inv:\n  port a has no pin\n  M1 off\n  M2 off\n\nRows:\nrows here",
+        )
+        self.assertNotIn("connectivity", steps.log)
+        self.assertEqual(steps.log[-1], "description")
+        self.assertFalse(set(_RECORDS) & set(steps.log))
+
+    def test_a_lone_surrogate_reaches_the_refusal(self) -> None:
+        """A problem, a name and a description that hold a lone surrogate,
+        which no Rust `str` can: the refusal's words are Python's join of
+        them (Sol's review of !1286)."""
+
+        class Lone(_Logged):
+            def description(self) -> str:
+                return "rows\ud800"
+
+        steps = Lone(set(), {"pins_on_metal": ["pin a at m1\ud800"]})
+        with self.assertRaises(ValueError) as raised:
+            _core.finish("in\ud800", steps)
+        self.assertEqual(
+            str(raised.exception), "in\ud800:\n  pin a at m1\ud800\n\nRows:\nrows\ud800"
+        )
+
+    def test_a_step_that_raises_stops_the_rest(self) -> None:
+        class Raising(_Logged):
+            def coincident_cuts(self) -> list[str]:
+                self.log.append("coincident_cuts")
+                raise RuntimeError("two cuts")
+
+        steps = Raising(set())
+        with self.assertRaisesRegex(RuntimeError, "two cuts"):
+            _core.finish("cell", steps)
+        self.assertEqual(steps.log[-1], "coincident_cuts")
+        self.assertNotIn("relax", steps.log)
+
+    def test_values_of_other_types_are_refused(self) -> None:
+        for name, found, words in (
+            (
+                "a fact not a bool",
+                {"has": 1},
+                "has_forward_biased must give a bool, not int",
+            ),
+            (
+                "problems not a list",
+                {"step": "x"},
+                "owned must be a list or a tuple, not str",
+            ),
+            (
+                "a problem not a str",
+                {"problem": [1]},
+                "a problem must be a str, not int",
+            ),
+        ):
+
+            class Given(_Logged):
+                def has_forward_biased(self) -> object:
+                    return found.get("has", False)
+
+                def owned(self) -> object:
+                    if "step" in found:
+                        return found["step"]
+                    return found.get("problem", [])
+
+            with self.subTest(name=name), self.assertRaisesRegex(TypeError, words):
+                _core.finish("cell", Given(set()))
+
+    def test_finishing_has_each_step_and_fact(self) -> None:
+        names = {step for step, _ in _CHECKS} | {"connectivity", *_RECORDS}
+        names |= {f"has_{fact}" for _, needed in _CHECKS for fact in needed}
+        names |= {"description", "refuse"}
+        for name in sorted(names):
+            self.assertTrue(callable(getattr(_Finishing, name, None)), name)
 
 
 def _in_small_stack(run: Callable[[], object], size: int) -> list[object]:

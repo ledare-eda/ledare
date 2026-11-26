@@ -16400,6 +16400,90 @@ mod _core {
         ::draw_state::apply(&mut Steps(steps))
     }
 
+    /// `value`, exactly a str, as `finish_order::Text`: its UTF-8 bytes, a
+    /// lone surrogate passed through as its own three bytes, as
+    /// `str.encode("utf-8", "surrogatepass")` gives them (Sol's review of
+    /// !1286), so that the text reaches the refusal as Python joined it; a
+    /// TypeError naming its type where it is no exact str.
+    fn finish_text(value: &Bound<'_, PyAny>, what: &str) -> PyResult<::finish_order::Text> {
+        if !value.is_exact_instance_of::<PyString>() {
+            return Err(PyTypeError::new_err(format!(
+                "{what} must be a str, not {}",
+                type_name(value)?
+            )));
+        }
+        let py = value.py();
+        let bytes = value.call_method1(
+            intern!(py, "encode"),
+            (intern!(py, "utf-8"), intern!(py, "surrogatepass")),
+        )?;
+        Ok(bytes.cast::<pyo3::types::PyBytes>()?.as_bytes().to_vec())
+    }
+
+    /// Runs `Layout.finish` of the layout `name`, a str, through `steps`
+    /// (`finish_order::finish`): each fact read by `steps`' method of its
+    /// name, `has_` before it, exactly a bool; each step its method of the
+    /// step's name, giving its problems, a list or a tuple of strs, in their
+    /// order; `description()`, a str; and where a problem was found,
+    /// `refuse(text)`, which raises. Each text is read as its UTF-8 bytes,
+    /// a lone surrogate among them, and the refusal's decoded so, as Python
+    /// joined the strs (`finish_text`). What a method raises raises,
+    /// stopping the rest; a value of another type is a TypeError that names
+    /// it.
+    #[pyfunction]
+    fn finish(name: &Bound<'_, PyAny>, steps: &Bound<'_, PyAny>) -> PyResult<()> {
+        /// Python's steps, each a method of `steps`.
+        struct Steps<'a, 'py>(&'a Bound<'py, PyAny>);
+
+        impl ::finish_order::Finish for Steps<'_, '_> {
+            type Error = PyErr;
+
+            fn holds(&mut self, fact: ::finish_order::Fact) -> PyResult<bool> {
+                let method = format!("has_{}", fact.name());
+                let held = self.0.call_method0(method.as_str())?;
+                if !held.is_exact_instance_of::<PyBool>() {
+                    return Err(PyTypeError::new_err(format!(
+                        "{method} must give a bool, not {}",
+                        type_name(&held)?
+                    )));
+                }
+                held.extract::<bool>()
+            }
+
+            fn run(&mut self, step: ::finish_order::Step) -> PyResult<Vec<::finish_order::Text>> {
+                let found = self.0.call_method0(step.0)?;
+                listed(&found, step.0)?
+                    .iter()
+                    .map(|problem| finish_text(problem, "a problem"))
+                    .collect()
+            }
+
+            fn description(&mut self) -> PyResult<::finish_order::Text> {
+                let description = self.0.call_method0(intern!(self.0.py(), "description"))?;
+                finish_text(&description, "a description")
+            }
+
+            fn refuse(&mut self, text: ::finish_order::Text) -> PyErr {
+                let py = self.0.py();
+                let words = pyo3::types::PyBytes::new(py, &text).call_method1(
+                    intern!(py, "decode"),
+                    (intern!(py, "utf-8"), intern!(py, "surrogatepass")),
+                );
+                let refused = match words {
+                    Ok(words) => self.0.call_method1(intern!(py, "refuse"), (words,)),
+                    Err(error) => return error,
+                };
+                match refused {
+                    Err(error) => error,
+                    Ok(_) => PyRuntimeError::new_err("refuse must raise"),
+                }
+            }
+        }
+
+        let name = finish_text(name, "a layout's name")?;
+        ::finish_order::finish(&name, &mut Steps(steps))
+    }
+
     /// The readers of `DrawState`: a statement as the state holds it, and a
     /// typed record made a statement.
     mod draw_state_reading {

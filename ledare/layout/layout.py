@@ -115,6 +115,7 @@ from ledare.layout.cell import (
     RelaxationStatement,
     RowGroupRecord,
     Shape,
+    Shapes,
     SingleCutsStatement,
     TapRowRecord,
     TransistorRowRecord,
@@ -1247,6 +1248,743 @@ class _Applying:
             by = layout.tech.end_room_growth(room.layer)
             r = room.rect
             layout._draw.reserve_pad(Rect(r.x0 + by, r.y0 + by, r.x1 - by, r.y1 - by))
+
+
+class _Finishing:
+    """`Layout.finish`'s steps, run in the order of the state's crate
+    (`_core.finish`, draw/'s `finish_order`), which reads the facts that a
+    check runs on (`has_...`) when the check is reached, keeps the problems
+    that the checks give in their order, runs connectivity only where none
+    was found before it, and refuses the layout (`refuse`) in `finish`'s
+    words where any was; else runs the records. Each step is `finish`'s own
+    code for it, reading the layout as it stands when the step runs; what
+    later steps read of earlier ones is held here: what the subcells own,
+    the areas excluded from fill, the junctions stated forward-biased, the
+    cell assembled with its subcells, the rows' stacks and the n-wells'
+    nets."""
+
+    def __init__(self, layout: Layout) -> None:
+        self._layout = layout
+        self._name = layout.schematic.name
+        self._elsewhere: dict[str, str] = {}
+        self._areas: list[tuple[fill_exclusion.FillExclusion, Rect]] = []
+        self._junctions: set[str] | None = None
+        self._assembled: Cell | None = None
+        self._stacks: list[
+            tuple[list[CellRow], list[Shape], Rect, list[int], int | None]
+        ] = []
+        self._well_nets: dict[Rect, str] = {}
+
+    # --- Facts, read when the check that runs on them is reached ----------
+
+    def _stated_junctions(self) -> set[str]:
+        """The junctions that the block states forward-biased, of those that
+        the cell owns and no subcell does."""
+        if self._junctions is None:
+            layout = self._layout
+            self._junctions = {
+                d
+                for d, _ in circuit_intents.forward_biased(layout.schematic.module)
+                if d not in self._elsewhere and layout._owns(d)
+            }
+        return self._junctions
+
+    def has_forward_biased(self) -> bool:
+        return bool(self._stated_junctions())
+
+    # The near taps' check asks for a second ring, then the marker, then
+    # whether the cell draws it, as base's condition read its operands; base
+    # read the marker into a local before that, which these leave to its
+    # place among them. Each is a plain read of a field of the PDK's rules
+    # message (`Tech.rules`, an attribute), which can't raise or change
+    # between reads, so which is read first changes no outcome (Sol's review
+    # of !1286).
+
+    def has_latchup_mark(self) -> bool:
+        return bool(self._layout.tech.rules.latchup_mark)
+
+    def has_second_ring(self) -> bool:
+        return self._layout.tech.rules.HasField("second_ring")
+
+    def has_draws_mark(self) -> bool:
+        layout = self._layout
+        return _draws(layout.cell, layout.tech.rules.latchup_mark)
+
+    def has_relaxed(self) -> bool:
+        return self._layout.tech.rules.HasField("relaxed_line_width_percent")
+
+    def has_intervening(self) -> bool:
+        return bool(self._layout.tech.rules.intervening_rows.markers)
+
+    def has_no_straddle(self) -> bool:
+        return any(c.no_straddle for c in self._layout.tech.rules.capacitors)
+
+    def has_wide_stubs(self) -> bool:
+        return any(layer.wide_stubs for layer in self._layout.tech.rules.layers)
+
+    def has_block(self) -> bool:
+        return self._layout.part is None
+
+    def has_abutting(self) -> bool:
+        return bool(self._layout._abutting)
+
+    def has_native_rows(self) -> bool:
+        return self._layout._native_rows is not None
+
+    def has_stated(self) -> bool:
+        return bool(self._layout._stated)
+
+    def has_spaced(self) -> bool:
+        return any(isinstance(s, Spaced) for s in self._layout._stated)
+
+    def has_widened(self) -> bool:
+        return any(isinstance(s, Widened) for s in self._layout._stated)
+
+    def has_same_metal(self) -> bool:
+        return any(isinstance(s, SameMetal) for s in self._layout._stated)
+
+    def has_switches(self) -> bool:
+        return bool(self._switches())
+
+    def _switches(self) -> list[circuit_pb2.DummySwitch]:
+        """The dummy switches that the schematic states, of a subcell's own
+        drawing those whose dummy and switch it both owns."""
+        layout = self._layout
+        return [
+            intent.dummy_switch
+            for intent in layout.schematic.module.netlist.intents
+            if intent.HasField("dummy_switch")
+            and layout._owns(intent.dummy_switch.dummy)
+            and layout._owns(intent.dummy_switch.switch)
+        ]
+
+    def _drawn(self) -> list[Shape] | Shapes:
+        """The cell's shapes, and the placed blocks' where it places any:
+        their metal over the rows, or beside a column, is the cell's."""
+        layout = self._layout
+        return (
+            list(_flat(layout.cell, layout.schematic, "", {}))
+            if layout.cell.instances
+            else layout.cell.shapes
+        )
+
+    # --- The checks, in `_core.finish`'s order ----------------------------
+
+    def owned(self) -> list[str]:
+        # What the subcells that the cell places own, each drawn and checked
+        # by its own drawing (`part`), which this layout holds placed through
+        # its checks, transparent (`_flattened`).
+        self._elsewhere = self._layout._owned_by_subcells()
+        return []
+
+    def cells(self) -> list[str]:
+        layout = self._layout
+        try:
+            cells = layout.cell.cells()
+        except CellError as error:
+            raise LayoutError(f"{self._name}: {error}") from error
+        # Share equal children within this hierarchy without changing the
+        # frozen cells in layouts' caches.
+        for instance in layout.cell.instances:
+            instance.cell = cells[instance.cell.name]
+        return []
+
+    def excluded_areas(self) -> list[str]:
+        # The fill exclusions over the stated areas, where every member is
+        # placed, before G13, which reads none of them.
+        layout = self._layout
+        areas, problems = layout._excluded_areas()
+        self._areas = areas
+        for _, area in areas:
+            for layer in (
+                layout.tech.rules.fill_exclusion,
+                *layout.tech.rules.stated_fill_exclusions,
+            ):
+                if layer:
+                    layout.cell.add(layer, area, "", cell_pb2.Shape.GENERATED)
+        return problems
+
+    def crowded(self) -> list[str]:
+        # The fill exclusion that the cell and its blocks draw, merged,
+        # keeps its space, notches included; a block drawn elsewhere's is
+        # left to DRC.
+        layout = self._layout
+        return fill_exclusion.crowded(
+            list(layout.cell.flat()), self._areas, layout.tech.rules
+        )
+
+    def unringed_junctions(self) -> list[str]:
+        # The junctions that the block states forward-biased: a guard ring
+        # around their rows, the PDK's marker over their diffusion, and a
+        # second ring where the PDK gives its figures.
+        return latchup.unringed(self._layout._native_rows, self._stated_junctions())
+
+    def latchup_marks(self) -> list[str]:
+        layout = self._layout
+        for mark in latchup.marks(
+            layout.cell.shapes,
+            layout._mosfets(),
+            self._stated_junctions(),
+            layout.tech.rules.latchup_mark,
+        ):
+            layout.cell.add(mark.layer, mark.rect, "", cell_pb2.Shape.GENERATED)
+        return []
+
+    def second_rings(self) -> list[str]:
+        layout = self._layout
+        return latchup.second_rings(
+            layout.cell.shapes,
+            layout._native_rows,
+            layout._mosfets(),
+            self._stated_junctions(),
+            layout.tech.rules.second_ring,
+        )
+
+    def near_taps(self) -> list[str]:
+        # The tap distance near a marked diffusion, on the assembled cell,
+        # whose children's markers and rows it reads too, whoever states
+        # the junction; flattened only where the cell or a child draws the
+        # marker, so that an unmarked hierarchy pays nothing.
+        layout = self._layout
+        return latchup.near_taps(
+            list(_flat(layout.cell, layout.schematic, "", {})),
+            layout.tech.rules.latchup_mark,
+            layout.tech.rules.second_ring,
+        )
+
+    def coincident_cuts(self) -> list[str]:
+        # A cut is one drawing's, before G13's finishing reads the cuts by
+        # where they stand.
+        coincident = self._layout._coincident_cuts()
+        if coincident:
+            raise LayoutError(f"{self._name}: " + "; ".join(coincident))
+        return []
+
+    def relax(self) -> list[str]:
+        self._layout._relax()
+        return []
+
+    def ports_pinned(self) -> list[str]:
+        layout = self._layout
+        pinned = {pin.net for pin in layout.cell.pins}
+        missing = [port for port in layout._ports if port not in pinned]
+        return [f"port {', '.join(missing)} has no pin"] if missing else []
+
+    def instances_placed(self) -> list[str]:
+        # A subcell that the cell places places what its part owns, and
+        # draws what it owns, as its own drawing checked. An instance is
+        # placed once, by the cell or by a subcell, and a subcell's own
+        # drawing places only what its part owns.
+        layout = self._layout
+        elsewhere = self._elsewhere
+        netlist = layout.schematic.module.netlist
+        problems: list[str] = []
+        direct = {i.name for i in layout.cell.instances if not i.cell.subcell}
+        twice = sorted(direct & set(elsewhere))
+        if twice:
+            owners = ", ".join(sorted({elsewhere[n] for n in twice}))
+            problems.append(
+                f"instance {', '.join(twice)} is placed both by the cell and by "
+                f"the subcell {owners}, whose part owns it"
+            )
+        unowned = sorted(n for n in direct if not layout._owns(n))
+        if unowned:
+            problems.append(
+                f"instance {', '.join(unowned)} is placed, but the part of the "
+                f"subcell {layout.cell.name} doesn't own it"
+            )
+        unplaced = sorted(
+            {i.name for i in netlist.instances if layout._owns(i.name)}
+            - direct
+            - set(elsewhere)
+        )
+        if unplaced:
+            problems.append(
+                f"instance {', '.join(unplaced)} is not placed (in "
+                "a row of cells, or Cell.place)"
+            )
+        return problems
+
+    def fingers(self) -> list[str]:
+        layout = self._layout
+        problems: list[str] = []
+        # The fingers drawn, read once, not once a device (!1239's review).
+        drawn_of = layout._drawn
+        for device in layout.schematic.module.netlist.devices:
+            drawn = drawn_of.get(device.name, 0)
+            if not layout._owns(device.name):
+                if drawn:
+                    problems.append(
+                        f"{device.name} is drawn, but the part of the subcell "
+                        f"{layout.cell.name} doesn't own it"
+                    )
+                continue
+            expected = _fingers(device)
+            if device.name in self._elsewhere:
+                drawn += expected
+            if drawn != expected:
+                what = "fingers" if device.WhichOneof("kind") == "mosfet" else "devices"
+                problems.append(
+                    f"{device.name} has {expected} {what} in the schematic but "
+                    f"{drawn} in the layout"
+                )
+        return problems
+
+    def pins_on_metal(self) -> list[str]:
+        # A pin is on its net's metal, which may be several shapes: a tap
+        # row's rail exported to both edges is one pin over the pieces to
+        # the edges and the rail between. The shapes are grouped by layer
+        # and net once, each group in the cell's order, so that a pin reads
+        # its own group alone, not every shape (Sol's review of !1286: base
+        # read every shape for every pin), and covers its rect with the
+        # same rects, in the same order, as base did.
+        layout = self._layout
+        problems: list[str] = []
+        metal: dict[tuple[str, str], list[Rect]] = {}
+        for s in layout.cell.shapes:
+            metal.setdefault((s.layer, s.net), []).append(s.rect)
+        for pin in layout.cell.pins:
+            if not rects_cover(
+                pin.rect,
+                [
+                    r
+                    for r in metal.get((pin.layer, pin.net), ())
+                    if r.overlaps(pin.rect)
+                ],
+            ):
+                problems.append(
+                    f"pin {pin.net} at {pin.layer} {pin.rect} is not on a shape of "
+                    "its net"
+                )
+        return problems
+
+    def off_grid(self) -> list[str]:
+        return self._layout._off_grid()
+
+    def unexcluded(self) -> list[str]:
+        layout = self._layout
+        return fill_exclusion.unexcluded(
+            layout.cell.shapes, layout.tech.rules, self._areas
+        )
+
+    def blocks_fill(self) -> list[str]:
+        # The fill's checks of the blocks placed, over the cell assembled with
+        # the subcells that it places: a subcell has no fill of its own, as
+        # its shapes are the block's, and the blocks that it places are the
+        # block's, which its shapes and the cell's must leave alone.
+        layout = self._layout
+        rings = {
+            f.layer: f.edge_nm for f in layout.pdk.descriptor.verification.fill.layers
+        }
+        assembled = layout._assembled()
+        self._assembled = assembled
+        return [
+            *fill_exclusion.over_reserved(assembled, rings),
+            *fill_exclusion.open_over_blocks(assembled, rings),
+            *fill_exclusion.reaching_fill(
+                self._areas, assembled.instances, layout.tech.rules, rings
+            ),
+        ]
+
+    def intervening(self) -> list[str]:
+        # Every channel, a subcell's among them (`_flattened`), as a marker
+        # of the cell's own may stand near one across its cut; `_row_of`
+        # names the cell's own rows.
+        layout = self._layout
+        return intervening_rows.unprotected(
+            self._name,
+            list(_flat(layout.cell, layout.schematic, "", {})),
+            layout.tech.rules,
+            layout._row_of,
+        )
+
+    def plates(self) -> list[str]:
+        layout = self._layout
+        return _plate_problems(
+            layout.tech, list(_flat(layout.cell, layout.schematic, "", {}))
+        )
+
+    def wide_stubs(self) -> list[str]:
+        # A stub of a wide plate, on a layer whose decks hold it to the wide
+        # metal's space, within a halo or whole, nearer another shape than
+        # that, which the routing's lowering keeps or refuses of what it
+        # draws and other drawers may not: the cell's and its blocks' metal.
+        layout = self._layout
+        return _wide_stub_problems(
+            layout.tech, list(_flat(layout.cell, layout.schematic, "", {}))
+        )
+
+    def unfound_names(self) -> list[str]:
+        return self._layout._unfound_names()
+
+    def unreached(self) -> list[str]:
+        # A subcell's pins stand at no edge of the block's.
+        layout = self._layout
+        return pinning.unreached(layout.cell.pins, layout.cell.bbox, layout.edges)
+
+    def short_of_edges(self) -> list[str]:
+        return self._layout._short_of_edges()
+
+    def misplaced(self) -> list[str]:
+        layout = self._layout
+        return pinning.misplaced(
+            layout.cell.pins, layout.cell.bbox, layout.edges, layout._positions
+        )
+
+    def abutment(self) -> list[str]:
+        layout = self._layout
+        allowed = abutment.edge_shapes(layout._meeting, layout.cell.pins, layout.edges)
+        return abutment.crowded(
+            layout.tech,
+            list(_flat(layout.cell, layout.schematic, "", {})),
+            layout.cell.bbox,
+            layout._abutting,
+            allowed,
+        )
+
+    def rows_techniques(self) -> list[str]:
+        layout = self._layout
+        native = layout._native_rows
+        assert native is not None
+        problems: list[str] = []
+        # The rows of transistors and taps, which the checks find by their
+        # diffusion and taps, without the passive rows' shapes, a resistor
+        # row's tap among them; each frame's on its own, where frames stand
+        # side by side, its rows found among its own shapes.
+        passive_rows = {
+            r.declaration.name
+            for r in native.rows
+            if isinstance(r.declaration, PassiveRow)
+        }
+        passive = {s for s, owner in native.owners.items() if owner in passive_rows}
+        problems += techniques.unringed(
+            [s for s in layout.cell.shapes if s not in passive], native
+        )
+        shapes = techniques.without_columns(
+            [s for s in layout.cell.shapes if s not in passive], native
+        )
+        stacks = self._stacks
+        for frame_index, placed in enumerate(native.frames or (None,)):
+            own = (
+                {(s.layer, s.rect) for s in placed.shapes}
+                if placed is not None
+                else None
+            )
+            # Number each frame's rows before filtering passives, as
+            # place_rows/place_frames took them. Band matching still uses
+            # only the rows of transistors and taps.
+            indexed = [
+                (k, r.declaration)
+                for k, r in enumerate(
+                    r for r in native.rows if placed is None or r.frame == placed.name
+                )
+                if isinstance(r.declaration, Transistors | Taps)
+            ]
+            if placed is None and not native.shapes:
+                # Rows of cells alone draw no shapes of their own, and hold
+                # no transistors or taps for these checks.
+                continue
+            stacks.append(
+                (
+                    [r for _, r in indexed],
+                    shapes
+                    if own is None
+                    else [s for s in shapes if (s.layer, s.rect) in own],
+                    native.bbox if placed is None else placed.envelope,
+                    [k for k, _ in indexed],
+                    None if placed is None else frame_index,
+                )
+            )
+        for cells, own_shapes, box, indices, frame_index in stacks:
+            problems += techniques.undummied(
+                own_shapes,
+                box,
+                cells,
+                layout._mosfets(),
+                indices=indices,
+                frame=frame_index,
+            )
+            problems += techniques.unmarked_sharing(
+                layout.tech,
+                own_shapes,
+                box,
+                cells,
+                layout._mosfets(),
+                indices=indices,
+                frame=frame_index,
+            )
+            problems += techniques.unbutted(
+                own_shapes,
+                box,
+                cells,
+                layout._mosfets(),
+                indices=indices,
+                frame=frame_index,
+            )
+        return problems
+
+    def stated_techniques(self) -> list[str]:
+        layout = self._layout
+        problems: list[str] = []
+        drawn = self._drawn()
+        cleared = [s for s in layout._stated if isinstance(s, Cleared)]
+        for cells, own_shapes, box, _, _ in self._stacks:
+            names = {r.name for r in cells}
+            # A frame that states no clearance has nothing to check, which
+            # costs nothing (!1205's review).
+            kept = [s for s in cleared if s.rows[0] in names]
+            if kept:
+                problems += techniques.uncleared_rows(
+                    own_shapes,
+                    box,
+                    cells,
+                    kept,
+                    layout._mosfets(),
+                    layout.tech.conductors,
+                    drawn,
+                )
+        problems += techniques.unshielded_columns(
+            layout.tech,
+            [s for s in drawn if not s.relaxed_strip],
+            layout.cell.pins,
+            [s for s in layout._stated if isinstance(s, Shielded)],
+        )
+        return problems
+
+    def spaced(self) -> list[str]:
+        # Spacings, stated or kept by the routing lowering (graph.Spacing),
+        # on native rows or not, with the placed blocks' metal.
+        layout = self._layout
+        spaced = [s for s in layout._stated if isinstance(s, Spaced)]
+        return techniques.unspaced_nets(layout.tech, self._drawn(), spaced)
+
+    def widened(self) -> list[str]:
+        # Widths, stated or drawn by the routing lowering (graph.Width).
+        layout = self._layout
+        widened = [s for s in layout._stated if isinstance(s, Widened)]
+        return techniques.narrow_wires(layout.tech, layout.cell.shapes, widened)
+
+    def covered(self) -> list[str]:
+        # The same metal over matched devices' gates, stated or kept by the
+        # routing lowering (graph.SameMetal): the gates that the cell's own
+        # drawings draw, its own and its subcells', each recognised in the
+        # drawing that drew it (`_drawings`), or, of a placed block's group
+        # that it names by its members' paths, those that the rows record or
+        # its cell gives (`_placed_groups`), under every drawing's metal, the
+        # placed blocks' among it, as the finished group holds it.
+        layout = self._layout
+        covered = [s for s in layout._stated if isinstance(s, SameMetal)]
+        drawn = self._drawn()
+        placed = (
+            layout._placed_groups().gates()
+            if any(by_path(s.members) for s in covered)
+            else {}
+        )
+        return techniques.covered_gates(
+            _drawings(layout.cell), drawn, covered, layout._mosfets(), placed
+        )
+
+    def unstated_partials(self) -> list[str]:
+        # A subcell's statement of the same metal over part of a group, which
+        # the block's own layout states whole at coverage "none".
+        return self._layout._unstated_partials()
+
+    def dummy_switches(self) -> list[str]:
+        # The dummy switches that the schematic states, each beside its
+        # switch, whatever drew them, across a subcell's cut too, on the cell
+        # assembled with its subcells.
+        assert self._assembled is not None
+        return techniques.stray_dummy_switches(
+            self._assembled.shapes, self._switches(), self._layout._mosfets()
+        )
+
+    def connectivity(self) -> list[str]:
+        # The net of each n-well, as the cell names it, its subcells' and its
+        # blocks' with its own, which the cell's own n-wells take as its last
+        # step.
+        layout = self._layout
+        flat = list(_flattened(layout.cell, layout.schematic, "", {}))
+        shapes = [s for s in flat if isinstance(s, Shape)]
+        self._well_nets = connectivity.well_nets(shapes)
+        placed = [p for p in flat if isinstance(p, PlacedPin)]
+        # A subcell's port in pieces is joined by its placer, where each
+        # piece reaches a pin of it; the block's own connectivity is strict.
+        exports = layout.cell.pins if layout.part is not None else ()
+        problems = [p.message for p in connectivity.check(shapes, layout.tech, exports)]
+        problems += [
+            p.message
+            for p in connectivity.floating(
+                shapes, layout.tech, layout.cell.pins, placed
+            )
+        ]
+        problems += [p.message for p in connectivity.notches(shapes, layout.tech)]
+        problems += outside_tied_wells(layout.cell, self._well_nets)
+        return problems
+
+    def description(self) -> str:
+        return self._layout.describe()
+
+    def refuse(self, text: str) -> NoReturn:
+        raise LayoutError(text)
+
+    # --- The records, once every check has passed --------------------------
+
+    def named_dummies(self) -> list[str]:
+        layout = self._layout
+        for device in layout._named_dummies():
+            layout.cell.dummy(device)
+        return []
+
+    def turned(self) -> list[str]:
+        self._layout.cell.turned = self._layout._turned_devices()
+        return []
+
+    def single_cuts(self) -> list[str]:
+        # What the block states keeps single cuts, and the cuts of the vias
+        # that it names, which the redundant cuts' check reads in the cell.
+        layout = self._layout
+        layout.cell.single_cuts = [
+            SingleCutsStatement(s.nets, s.why, s.at) for s in layout.single_cuts()
+        ]
+        return []
+
+    def guard_rings(self) -> list[str]:
+        # The guard rings, as the rows finally stand, which the guard rings'
+        # check reads in the cell.
+        layout = self._layout
+        native = layout._native_rows
+        layout.cell.guard_rings = _guard_rings(native) if native is not None else []
+        return []
+
+    def tap_rows(self) -> list[str]:
+        # The tap rows and the transistor rows, as the rows finally stand,
+        # which the source's distance to its taps' check draws again.
+        layout = self._layout
+        native = layout._native_rows
+        layout.cell.tap_rows = (
+            _tap_rows(layout.tech, native) if native is not None else []
+        )
+        return []
+
+    def transistor_rows(self) -> list[str]:
+        layout = self._layout
+        native = layout._native_rows
+        layout.cell.transistor_rows = (
+            _transistor_rows(native) if native is not None else []
+        )
+        return []
+
+    def least_widths(self) -> list[str]:
+        layout = self._layout
+        layout.cell.least_widths = [
+            RelaxationStatement(s.nets, s.layers, s.why)
+            for s in layout._stated
+            if isinstance(s, LeastWidths)
+        ]
+        return []
+
+    def no_matched_enclosures(self) -> list[str]:
+        # The matched devices whose cuts keep their layers' own least
+        # enclosures, which the matched cuts' check reads in the cell.
+        layout = self._layout
+        layout.cell.no_matched_enclosures = [
+            NoMatchedEnclosuresStatement(s.devices, s.why)
+            for s in layout.no_matched_enclosures()
+        ]
+        return []
+
+    def allow_unrelated_conductors(self) -> list[str]:
+        # The matched groups over whose gates the layout allows other nets'
+        # conductors, which the matching test reports with the group.
+        layout = self._layout
+        layout.cell.allow_unrelated_conductors = [
+            AllowUnrelatedStatement(s.members, s.why)
+            for s in layout.allowed_unrelated()
+        ]
+        return []
+
+    def partial_same_metal(self) -> list[str]:
+        # A subcell's statements of the same metal over part of a matched
+        # group, which its block's own `finish` holds to the block's
+        # statement of the whole group; the flatten adds those of the
+        # subcells that it places.
+        layout = self._layout
+        layout.cell.partial_same_metal = [
+            PartialSameMetalStatement(s.members, "", layout._eligible(s))
+            for s in layout._partial_same_metal()
+        ]
+        return []
+
+    def gaps_alike(self) -> list[str]:
+        # The gaps between the rows held equal, each measured as the rows
+        # finally stand, which the sign-off table names.
+        layout = self._layout
+        layout.cell.gaps_alike = _gaps_alike(layout.native_rows, layout._stated)
+        return []
+
+    def no_end_pads(self) -> list[str]:
+        layout = self._layout
+        layout.cell.no_end_pads = [
+            RelaxationStatement(s.nets, s.layers, s.why, s.at)
+            for s in layout._stated
+            if isinstance(s, NoEndPads)
+        ]
+        return []
+
+    def least_rows(self) -> list[str]:
+        # The rows' figures that the block keeps at the PDK's least, which
+        # the sign-off table names.
+        layout = self._layout
+        layout.cell.least_rows = [
+            RelaxationStatement(s.nets, s.layers, s.why)
+            for s in layout._stated
+            if isinstance(s, LeastSpaces) and {"poly", "diff"} & set(s.layers)
+        ]
+        return []
+
+    def named_cuts(self) -> list[str]:
+        self._layout.cell.named_cuts = list(self._layout._named_cuts)
+        return []
+
+    def abutting(self) -> list[str]:
+        # The edges at which the cell abuts its neighbours, which a parent
+        # that places it reads in its library.
+        self._layout.cell.abutting = self._layout._abutting
+        return []
+
+    def flatten(self) -> list[str]:
+        # The subcells that the cell places, their checks passed, flattened
+        # into it, its last step (subcells.py), and what their drawings drew
+        # of each device that their parts own counted as drawn in it.
+        layout = self._layout
+        parts = {s.part.name: s.part for s in layout.subcells}
+        devices = {d.name: d for d in layout.schematic.module.netlist.devices}
+        for path in subcells_lib.flatten(layout.cell, layout.schematic.module):
+            for device in parts[path].devices:
+                drawn = _fingers(devices[device])
+                layout._draw.add_drawn(device, drawn)
+        return []
+
+    def well_nets(self) -> list[str]:
+        # Each n-well on the net of the taps in it, as `connectivity.check`
+        # ties it, a flattened subcell's too, which the checks that read a
+        # well's net read (the high-voltage wells'); one that no tap ties
+        # carries none, whatever net its drawing gave it, so that no net
+        # stands in for a missing tap. The GDS labels metal alone, so the net
+        # reaches no label, and the extraction reads no net of the cell's.
+        layout = self._layout
+        well_nets = self._well_nets
+        layout.cell.shapes = [
+            s.replace(net=well_nets.get(s.rect, ""))
+            if s.layer == connectivity.NWELL
+            else s
+            for s in layout.cell.shapes
+        ]
+        return []
+
+    def freeze(self) -> list[str]:
+        self._layout.cell.freeze()
+        return []
 
 
 class _Committed:
@@ -2993,490 +3731,15 @@ class Layout:
         cell's native rows leave it out, as they leave out passive rows,
         and `_row_of` names none of its rows, but the intervening rows' and
         the dummy switches' checks read it, across its cut; and the block's
-        connectivity is strict (stick_format.md, "Subcells")."""
-        name = self.schematic.name
-        # What the subcells that the cell places own, each drawn and checked
-        # by its own drawing (`part`), which this layout holds placed through
-        # its checks, transparent (`_flattened`).
-        elsewhere = self._owned_by_subcells()
-        try:
-            cells = self.cell.cells()
-        except CellError as error:
-            raise LayoutError(f"{name}: {error}") from error
-        # Share equal children within this hierarchy without changing the
-        # frozen cells in layouts' caches.
-        for instance in self.cell.instances:
-            instance.cell = cells[instance.cell.name]
-        # The fill exclusions over the stated areas, where every member is
-        # placed, before G13, which reads none of them.
-        areas, problems = self._excluded_areas()
-        for _, area in areas:
-            for layer in (
-                self.tech.rules.fill_exclusion,
-                *self.tech.rules.stated_fill_exclusions,
-            ):
-                if layer:
-                    self.cell.add(layer, area, "", cell_pb2.Shape.GENERATED)
-        # The fill exclusion that the cell and its blocks draw, merged,
-        # keeps its space, notches included; a block drawn elsewhere's is
-        # left to DRC.
-        problems += fill_exclusion.crowded(
-            list(self.cell.flat()), areas, self.tech.rules
-        )
-        # The junctions that the block states forward-biased: the PDK's
-        # marker over their diffusion, and a guard ring around their rows,
-        # in a second ring where the PDK gives its figures.
-        stated = {
-            d
-            for d, _ in circuit_intents.forward_biased(self.schematic.module)
-            if d not in elsewhere and self._owns(d)
-        }
-        if stated:
-            problems += latchup.unringed(self._native_rows, stated)
-            if self.tech.rules.latchup_mark:
-                for mark in latchup.marks(
-                    self.cell.shapes,
-                    self._mosfets(),
-                    stated,
-                    self.tech.rules.latchup_mark,
-                ):
-                    self.cell.add(mark.layer, mark.rect, "", cell_pb2.Shape.GENERATED)
-            if self.tech.rules.HasField("second_ring"):
-                problems += latchup.second_rings(
-                    self.cell.shapes,
-                    self._native_rows,
-                    self._mosfets(),
-                    stated,
-                    self.tech.rules.second_ring,
-                )
-        # The tap distance near a marked diffusion, on the assembled cell,
-        # whose children's markers and rows it reads too, whoever states
-        # the junction; flattened only where the cell or a child draws the
-        # marker, so that an unmarked hierarchy pays nothing.
-        mark = self.tech.rules.latchup_mark
-        if self.tech.rules.HasField("second_ring") and mark and _draws(self.cell, mark):
-            problems += latchup.near_taps(
-                list(_flat(self.cell, self.schematic, "", {})),
-                self.tech.rules.latchup_mark,
-                self.tech.rules.second_ring,
-            )
-        # A cut is one drawing's, before G13's finishing reads the cuts by
-        # where they stand.
-        coincident = self._coincident_cuts()
-        if coincident:
-            raise LayoutError(f"{name}: " + "; ".join(coincident))
-        if self.tech.rules.HasField("relaxed_line_width_percent"):
-            self._relax()
-        pinned = {pin.net for pin in self.cell.pins}
-        missing = [port for port in self._ports if port not in pinned]
-        if missing:
-            problems.append(f"port {', '.join(missing)} has no pin")
-        netlist = self.schematic.module.netlist
-        # A subcell that the cell places places what its part owns, and
-        # draws what it owns, as its own drawing checked. An instance is
-        # placed once, by the cell or by a subcell, and a subcell's own
-        # drawing places only what its part owns.
-        direct = {i.name for i in self.cell.instances if not i.cell.subcell}
-        twice = sorted(direct & set(elsewhere))
-        if twice:
-            owners = ", ".join(sorted({elsewhere[n] for n in twice}))
-            problems.append(
-                f"instance {', '.join(twice)} is placed both by the cell and by "
-                f"the subcell {owners}, whose part owns it"
-            )
-        unowned = sorted(n for n in direct if not self._owns(n))
-        if unowned:
-            problems.append(
-                f"instance {', '.join(unowned)} is placed, but the part of the "
-                f"subcell {self.cell.name} doesn't own it"
-            )
-        unplaced = sorted(
-            {i.name for i in netlist.instances if self._owns(i.name)}
-            - direct
-            - set(elsewhere)
-        )
-        if unplaced:
-            problems.append(
-                f"instance {', '.join(unplaced)} is not placed (in "
-                "a row of cells, or Cell.place)"
-            )
-        # The fingers drawn, read once, not once a device (!1239's review).
-        drawn_of = self._drawn
-        for device in netlist.devices:
-            drawn = drawn_of.get(device.name, 0)
-            if not self._owns(device.name):
-                if drawn:
-                    problems.append(
-                        f"{device.name} is drawn, but the part of the subcell "
-                        f"{self.cell.name} doesn't own it"
-                    )
-                continue
-            expected = _fingers(device)
-            if device.name in elsewhere:
-                drawn += expected
-            if drawn != expected:
-                what = "fingers" if device.WhichOneof("kind") == "mosfet" else "devices"
-                problems.append(
-                    f"{device.name} has {expected} {what} in the schematic but "
-                    f"{drawn} in the layout"
-                )
-        # A pin is on its net's metal, which may be several shapes: a tap
-        # row's rail exported to both edges is one pin over the pieces to
-        # the edges and the rail between.
-        for pin in self.cell.pins:
-            if not rects_cover(
-                pin.rect,
-                [
-                    s.rect
-                    for s in self.cell.shapes
-                    if s.layer == pin.layer
-                    and s.net == pin.net
-                    and s.rect.overlaps(pin.rect)
-                ],
-            ):
-                problems.append(
-                    f"pin {pin.net} at {pin.layer} {pin.rect} is not on a shape of "
-                    "its net"
-                )
-        problems += self._off_grid()
-        problems += fill_exclusion.unexcluded(self.cell.shapes, self.tech.rules, areas)
-        rings = {
-            f.layer: f.edge_nm for f in self.pdk.descriptor.verification.fill.layers
-        }
-        # The fill's checks of the blocks placed, over the cell assembled with
-        # the subcells that it places: a subcell has no fill of its own, as
-        # its shapes are the block's, and the blocks that it places are the
-        # block's, which its shapes and the cell's must leave alone.
-        assembled = self._assembled()
-        problems += fill_exclusion.over_reserved(assembled, rings)
-        problems += fill_exclusion.open_over_blocks(assembled, rings)
-        problems += fill_exclusion.reaching_fill(
-            areas, assembled.instances, self.tech.rules, rings
-        )
-        if self.tech.rules.intervening_rows.markers:
-            # Every channel, a subcell's among them (`_flattened`), as a
-            # marker of the cell's own may stand near one across its cut;
-            # `_row_of` names the cell's own rows.
-            problems += intervening_rows.unprotected(
-                name,
-                list(_flat(self.cell, self.schematic, "", {})),
-                self.tech.rules,
-                self._row_of,
-            )
-        if any(c.no_straddle for c in self.tech.rules.capacitors):
-            problems += _plate_problems(
-                self.tech, list(_flat(self.cell, self.schematic, "", {}))
-            )
-        # A stub of a wide plate, on a layer whose decks hold it to the wide
-        # metal's space, within a halo or whole, nearer another shape than
-        # that, which the routing's lowering keeps or refuses of what it
-        # draws and other drawers may not: the cell's and its blocks' metal.
-        if any(layer.wide_stubs for layer in self.tech.rules.layers):
-            problems += _wide_stub_problems(
-                self.tech, list(_flat(self.cell, self.schematic, "", {}))
-            )
-        problems += self._unfound_names()
-        # A subcell's pins stand at no edge of the block's.
-        if self.part is None:
-            problems += pinning.unreached(self.cell.pins, self.cell.bbox, self.edges)
-        problems += self._short_of_edges()
-        if self.part is None:
-            problems += pinning.misplaced(
-                self.cell.pins, self.cell.bbox, self.edges, self._positions
-            )
-        if self._abutting:
-            allowed = abutment.edge_shapes(self._meeting, self.cell.pins, self.edges)
-            problems += abutment.crowded(
-                self.tech,
-                list(_flat(self.cell, self.schematic, "", {})),
-                self.cell.bbox,
-                self._abutting,
-                allowed,
-            )
-        if self._native_rows is not None:
-            native = self._native_rows
-            # The rows of transistors and taps, which the checks find by
-            # their diffusion and taps, without the passive rows' shapes, a
-            # resistor row's tap among them; each frame's on its own, where
-            # frames stand side by side, its rows found among its own shapes.
-            passive_rows = {
-                r.declaration.name
-                for r in native.rows
-                if isinstance(r.declaration, PassiveRow)
-            }
-            passive = {s for s, owner in native.owners.items() if owner in passive_rows}
-            problems += techniques.unringed(
-                [s for s in self.cell.shapes if s not in passive], native
-            )
-            shapes = techniques.without_columns(
-                [s for s in self.cell.shapes if s not in passive], native
-            )
-            stacks: list[
-                tuple[list[CellRow], list[Shape], Rect, list[int], int | None]
-            ] = []
-            for frame_index, placed in enumerate(native.frames or (None,)):
-                own = (
-                    {(s.layer, s.rect) for s in placed.shapes}
-                    if placed is not None
-                    else None
-                )
-                # Number each frame's rows before filtering passives, as
-                # place_rows/place_frames took them. Band matching still
-                # uses only the rows of transistors and taps.
-                indexed = [
-                    (k, r.declaration)
-                    for k, r in enumerate(
-                        r
-                        for r in native.rows
-                        if placed is None or r.frame == placed.name
-                    )
-                    if isinstance(r.declaration, Transistors | Taps)
-                ]
-                if placed is None and not native.shapes:
-                    # Rows of cells alone draw no shapes of their own, and
-                    # hold no transistors or taps for these checks.
-                    continue
-                stacks.append(
-                    (
-                        [r for _, r in indexed],
-                        shapes
-                        if own is None
-                        else [s for s in shapes if (s.layer, s.rect) in own],
-                        native.bbox if placed is None else placed.envelope,
-                        [k for k, _ in indexed],
-                        None if placed is None else frame_index,
-                    )
-                )
-            for cells, own_shapes, box, indices, frame_index in stacks:
-                problems += techniques.undummied(
-                    own_shapes,
-                    box,
-                    cells,
-                    self._mosfets(),
-                    indices=indices,
-                    frame=frame_index,
-                )
-                problems += techniques.unmarked_sharing(
-                    self.tech,
-                    own_shapes,
-                    box,
-                    cells,
-                    self._mosfets(),
-                    indices=indices,
-                    frame=frame_index,
-                )
-                problems += techniques.unbutted(
-                    own_shapes,
-                    box,
-                    cells,
-                    self._mosfets(),
-                    indices=indices,
-                    frame=frame_index,
-                )
-            if self._stated:
-                # The blocks placed in the cell too: their metal over the
-                # rows, or beside a column, is the cell's.
-                drawn = (
-                    list(_flat(self.cell, self.schematic, "", {}))
-                    if self.cell.instances
-                    else self.cell.shapes
-                )
-                cleared = [s for s in self._stated if isinstance(s, Cleared)]
-                for cells, own_shapes, box, _, _ in stacks:
-                    names = {r.name for r in cells}
-                    # A frame that states no clearance has nothing to check,
-                    # which costs nothing (!1205's review).
-                    kept = [s for s in cleared if s.rows[0] in names]
-                    if kept:
-                        problems += techniques.uncleared_rows(
-                            own_shapes,
-                            box,
-                            cells,
-                            kept,
-                            self._mosfets(),
-                            self.tech.conductors,
-                            drawn,
-                        )
-                problems += techniques.unshielded_columns(
-                    self.tech,
-                    [s for s in drawn if not s.relaxed_strip],
-                    self.cell.pins,
-                    [s for s in self._stated if isinstance(s, Shielded)],
-                )
-        # Spacings, stated or kept by the routing lowering (graph.Spacing),
-        # on native rows or not, with the placed blocks' metal.
-        spaced = [s for s in self._stated if isinstance(s, Spaced)]
-        if spaced:
-            drawn = (
-                list(_flat(self.cell, self.schematic, "", {}))
-                if self.cell.instances
-                else self.cell.shapes
-            )
-            problems += techniques.unspaced_nets(self.tech, drawn, spaced)
-        # Widths, stated or drawn by the routing lowering (graph.Width).
-        widened = [s for s in self._stated if isinstance(s, Widened)]
-        if widened:
-            problems += techniques.narrow_wires(self.tech, self.cell.shapes, widened)
-        # The same metal over matched devices' gates, stated or kept by
-        # the routing lowering (graph.SameMetal): the gates that the cell's
-        # own drawings draw, its own and its subcells', each recognised in
-        # the drawing that drew it (`_drawings`), or, of a placed block's
-        # group that it names by its members' paths, those that the rows
-        # record or its cell gives (`_placed_groups`), under every
-        # drawing's metal, the placed blocks' among it, as the finished
-        # group holds it.
-        covered = [s for s in self._stated if isinstance(s, SameMetal)]
-        if covered:
-            drawn = (
-                list(_flat(self.cell, self.schematic, "", {}))
-                if self.cell.instances
-                else self.cell.shapes
-            )
-            placed = (
-                self._placed_groups().gates()
-                if any(by_path(s.members) for s in covered)
-                else {}
-            )
-            problems += techniques.covered_gates(
-                _drawings(self.cell), drawn, covered, self._mosfets(), placed
-            )
-        # A subcell's statement of the same metal over part of a group, which
-        # the block's own layout states whole at coverage "none".
-        problems += self._unstated_partials()
-        # The dummy switches that the schematic states, each beside its
-        # switch, whatever drew them, across a subcell's cut too, on the cell
-        # assembled with its subcells; of a subcell's own drawing, those
-        # whose dummy and switch it both owns.
-        switches = [
-            intent.dummy_switch
-            for intent in self.schematic.module.netlist.intents
-            if intent.HasField("dummy_switch")
-            and self._owns(intent.dummy_switch.dummy)
-            and self._owns(intent.dummy_switch.switch)
-        ]
-        if switches:
-            problems += techniques.stray_dummy_switches(
-                assembled.shapes, switches, self._mosfets()
-            )
-        # The net of each n-well, as the cell names it, its subcells' and its
-        # blocks' with its own, which the cell's own n-wells take as its last
-        # step.
-        well_nets: dict[Rect, str] = {}
-        if not problems:
-            flat = list(_flattened(self.cell, self.schematic, "", {}))
-            shapes = [s for s in flat if isinstance(s, Shape)]
-            well_nets = connectivity.well_nets(shapes)
-            placed = [p for p in flat if isinstance(p, PlacedPin)]
-            # A subcell's port in pieces is joined by its placer, where each
-            # piece reaches a pin of it; the block's own connectivity is
-            # strict.
-            exports = self.cell.pins if self.part is not None else ()
-            problems += [
-                p.message for p in connectivity.check(shapes, self.tech, exports)
-            ]
-            problems += [
-                p.message
-                for p in connectivity.floating(
-                    shapes, self.tech, self.cell.pins, placed
-                )
-            ]
-            problems += [p.message for p in connectivity.notches(shapes, self.tech)]
-            problems += outside_tied_wells(self.cell, well_nets)
-        if problems:
-            description = self.describe()
-            raise LayoutError(
-                f"{name}:\n  "
-                + "\n  ".join(problems)
-                + (f"\n\nRows:\n{description}" if description else "")
-            )
-        for device in self._named_dummies():
-            self.cell.dummy(device)
-        self.cell.turned = self._turned_devices()
-        # What the block states keeps single cuts, and the cuts of the vias
-        # that it names, which the redundant cuts' check reads in the cell.
-        self.cell.single_cuts = [
-            SingleCutsStatement(s.nets, s.why, s.at) for s in self.single_cuts()
-        ]
-        # The guard rings, as the rows finally stand, which the guard rings'
-        # check reads in the cell.
-        self.cell.guard_rings = (
-            _guard_rings(self._native_rows) if self._native_rows is not None else []
-        )
-        # The tap rows and the transistor rows, as the rows finally stand,
-        # which the source's distance to its taps' check draws again.
-        self.cell.tap_rows = (
-            _tap_rows(self.tech, self._native_rows)
-            if self._native_rows is not None
-            else []
-        )
-        self.cell.transistor_rows = (
-            _transistor_rows(self._native_rows) if self._native_rows is not None else []
-        )
-        self.cell.least_widths = [
-            RelaxationStatement(s.nets, s.layers, s.why)
-            for s in self._stated
-            if isinstance(s, LeastWidths)
-        ]
-        # The matched devices whose cuts keep their layers' own least
-        # enclosures, which the matched cuts' check reads in the cell.
-        self.cell.no_matched_enclosures = [
-            NoMatchedEnclosuresStatement(s.devices, s.why)
-            for s in self.no_matched_enclosures()
-        ]
-        # The matched groups over whose gates the layout allows other nets'
-        # conductors, which the matching test reports with the group.
-        self.cell.allow_unrelated_conductors = [
-            AllowUnrelatedStatement(s.members, s.why) for s in self.allowed_unrelated()
-        ]
-        # A subcell's statements of the same metal over part of a matched
-        # group, which its block's own `finish` holds to the block's
-        # statement of the whole group; the flatten adds those of the
-        # subcells that it places.
-        self.cell.partial_same_metal = [
-            PartialSameMetalStatement(s.members, "", self._eligible(s))
-            for s in self._partial_same_metal()
-        ]
-        # The gaps between the rows held equal, each measured as the rows
-        # finally stand, which the sign-off table names.
-        self.cell.gaps_alike = _gaps_alike(self.native_rows, self._stated)
-        self.cell.no_end_pads = [
-            RelaxationStatement(s.nets, s.layers, s.why, s.at)
-            for s in self._stated
-            if isinstance(s, NoEndPads)
-        ]
-        # The rows' figures that the block keeps at the PDK's least, which
-        # the sign-off table names.
-        self.cell.least_rows = [
-            RelaxationStatement(s.nets, s.layers, s.why)
-            for s in self._stated
-            if isinstance(s, LeastSpaces) and {"poly", "diff"} & set(s.layers)
-        ]
-        self.cell.named_cuts = list(self._named_cuts)
-        # The edges at which the cell abuts its neighbours, which a parent
-        # that places it reads in its library.
-        self.cell.abutting = self._abutting
-        # The subcells that the cell places, their checks passed, flattened
-        # into it, its last step (subcells.py), and what their drawings drew
-        # of each device that their parts own counted as drawn in it.
-        parts = {s.part.name: s.part for s in self.subcells}
-        devices = {d.name: d for d in self.schematic.module.netlist.devices}
-        for path in subcells_lib.flatten(self.cell, self.schematic.module):
-            for device in parts[path].devices:
-                drawn = _fingers(devices[device])
-                self._draw.add_drawn(device, drawn)
-        # Each n-well on the net of the taps in it, as `connectivity.check`
-        # ties it, a flattened subcell's too, which the checks that read a
-        # well's net read (the high-voltage wells'); one that no tap ties
-        # carries none, whatever net its drawing gave it, so that no net
-        # stands in for a missing tap. The GDS labels metal alone, so the net
-        # reaches no label, and the extraction reads no net of the cell's.
-        self.cell.shapes = [
-            s.replace(net=well_nets.get(s.rect, ""))
-            if s.layer == connectivity.NWELL
-            else s
-            for s in self.cell.shapes
-        ]
-        self.cell.freeze()
+        connectivity is strict (stick_format.md, "Subcells").
+
+        Its checks and records run in the order of the state's crate
+        (`_core.finish`, draw/'s `finish_order`), each a step of
+        `_Finishing`, `finish`'s own code for it; the crate reads the facts
+        that a check runs on when the check is reached, keeps the problems
+        in their order, runs connectivity only where none was found before
+        it, and words the refusal."""
+        _core.finish(self.schematic.name, _Finishing(self))
         return self.cell
 
     def _relax(self) -> None:
@@ -3696,7 +3959,8 @@ class Layout:
         # direction of its line, as the pass tells two ends of one cut on
         # one metal apart (subcells.py); and so does each where the pass
         # judged two ends of one cut on one metal, which a reader of the
-        # outcomes can't tell apart otherwise (signoff/main.py), or an end
+        # outcomes can't tell apart otherwise (signoff/records, the crate
+        # `signoff_records`'s `record_end_pads`), or an end
         # that another drawing draws (`relaxed_rules.Landings`), whose end the
         # sign-off can't find by the cell's own metal. Elsewhere the
         # sign-off gives an outcome the direction of the one end that the

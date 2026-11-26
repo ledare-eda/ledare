@@ -72,6 +72,30 @@ rust_library(
     ],
 )
 
+# `Layout.finish`'s order of checks and records, as data: each check with
+# the facts that it runs on, read when it is reached; the problems kept in
+# their order; connectivity only where none was found; the refusal in
+# `finish`'s words; then the records (proposals/layout_in_rust.md, step 5).
+rust_library(
+    name = "finish_order_rust",
+    srcs = [
+        "finish_order.rs",
+        "finish_order_tests.rs",
+    ],
+    crate_name = "finish_order",
+)
+
+# The order, each condition's facts read in turn, the problems and the
+# refusal's words, against a caller that logs what it is asked.
+rust_test(
+    name = "finish_order_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":finish_order_rust",
+)
+
 # Each statement stated once, in its order, a tuple apart from a list, and
 # the count of comparisons by key. draw_state_test.py tests the state
 # through `Layout`.

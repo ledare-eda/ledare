@@ -253,7 +253,8 @@ class G13Line:
     """A minimum-width line, a gate's least end cap or a cut's least
     enclosure that has room for the PDK's relaxed figure; its `line`
     keeps the drawing that drew it (`Shape.scope`), so that two drawings'
-    findings at one line stay two (signoff/main.py's `record_g13_lines`)."""
+    findings at one line stay two (the crate `signoff_records`'s
+    `record_g13_lines`, signoff/records)."""
 
     line: Shape
     target_width_nm: int
