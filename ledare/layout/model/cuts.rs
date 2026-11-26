@@ -55,6 +55,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 #[cfg(test)]
+#[path = "cuts_tests.rs"]
 mod tests;
 
 /// A name and its place: a device's, an instance's or a net's, where a row

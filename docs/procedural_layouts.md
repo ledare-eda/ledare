@@ -569,25 +569,25 @@ def layout():
   cut waits for a script whose subcell must carry one.
 
 - **The call tree is held together** by the rules that hold a diagram's, one
-  crate's (`ledare/layout/cuts`), each refusal at the script's line: a subcell
-  is placed once, a call placed twice refused at the second, naming the first's
-  line, alone in its row of cells where it has an axis or draws a member of a
-  pair, while calls of one function with other arguments stand anywhere in the
-  tree; no subcell places itself, or one that places it, and no function a call
-  of itself, directly or through others, whatever its arguments; the block's
-  layout and its subcells draw each device and place each instance once between
-  them, and one that none draws is refused at `def layout():`; no pair of the
-  schematic's is split between two layouts; a subcell that draws a pair, itself
-  or through those that it places, has a real axis at its x = 0, a row whose
-  pattern has a `|` or a row of cells that places a subcell with one, turned no
-  quarter, and is turned no quarter itself; a subcell is named after no device
-  or instance of the circuit, states no `pins_at`, as its pins are its placer's
-  to join, at no edge of the block's, waives (`allow_unrelated_conductors`) only
-  a matched group that it draws whole itself, and states the same metal
-  (`same_metal`) of its own rows' devices alone, of the devices that it names
-  directly, where the block's own layout may name any: of a group whole, or, at
-  `"none"`, of every member that its rows draw of a group that other layouts
-  draw too, as a diagram's subcell may
+  crate's (`ledare/layout/model/cuts.rs`), each refusal at the script's line: a
+  subcell is placed once, a call placed twice refused at the second, naming the
+  first's line, alone in its row of cells where it has an axis or draws a member
+  of a pair, while calls of one function with other arguments stand anywhere in
+  the tree; no subcell places itself, or one that places it, and no function a
+  call of itself, directly or through others, whatever its arguments; the
+  block's layout and its subcells draw each device and place each instance once
+  between them, and one that none draws is refused at `def layout():`; no pair
+  of the schematic's is split between two layouts; a subcell that draws a pair,
+  itself or through those that it places, has a real axis at its x = 0, a row
+  whose pattern has a `|` or a row of cells that places a subcell with one,
+  turned no quarter, and is turned no quarter itself; a subcell is named after
+  no device or instance of the circuit, states no `pins_at`, as its pins are its
+  placer's to join, at no edge of the block's, waives
+  (`allow_unrelated_conductors`) only a matched group that it draws whole
+  itself, and states the same metal (`same_metal`) of its own rows' devices
+  alone, of the devices that it names directly, where the block's own layout may
+  name any: of a group whole, or, at `"none"`, of every member that its rows
+  draw of a group that other layouts draw too, as a diagram's subcell may
   ([stick_format.md, Subcells](stick_format.md#subcells)); a part at `"equal"`
   is refused at its statement, and one that leaves out a member that its rows
   draw after its run. A subcell's run doesn't see the block's own layout's

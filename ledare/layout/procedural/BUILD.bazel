@@ -82,7 +82,7 @@ rust_library(
         "//ledare/layout:statements_rust",
         "//ledare/layout:statements_rust_proto",
         "//ledare/layout:tech_rust",
-        "//ledare/layout/cuts",
+        "//ledare/layout/model:cuts_rust",
         "//ledare/layout/model:part_rust_proto",
         "//ledare/layout/routing:graph_rust_proto",
         "//ledare/layout/routing:straight_runs_rust",
