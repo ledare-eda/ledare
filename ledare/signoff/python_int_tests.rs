@@ -38,3 +38,29 @@ fn a_quotient_rounded_once_as_python_rounds_it() {
     let n: i128 = (1 << 53) + 3;
     assert_ne!(true_division(n, 1000), n as f64 / 1000.0);
 }
+
+#[test]
+fn a_quotient_of_any_divisor_as_python_rounds_it() {
+    // (n, d, n / d in Python, as its bits): divisors past 2**53, negative
+    // ones, and a zero's sign of a negative divisor.
+    let cases: &[(i128, i128, u64)] = &[
+        (1152921504606846976001, 280, 0x43cc924924924925),
+        (
+            42535295865117307932921825928971026431,
+            -9223372036854775807,
+            0xc3d0000000000000,
+        ),
+        (1, 9223372036854775807, 0x3c00000000000000),
+        (-7, 3, 0xc002aaaaaaaaaaab),
+        (9007199254740993, 9007199254740995, 0x3feffffffffffffe),
+        (0, -5, 0x8000000000000000),
+        (
+            10000000000000000000000000000000000000,
+            999999999999,
+            0x45208b2a2c2814c1,
+        ),
+    ];
+    for &(n, d, bits) in cases {
+        assert_eq!(true_division_by(n, d).to_bits(), bits, "{n} / {d}");
+    }
+}

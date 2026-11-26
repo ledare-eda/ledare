@@ -36,6 +36,7 @@ pub enum Class {
     ValueError,
     KeyError,
     IndexError,
+    TypeError,
     /// google.protobuf.message's `DecodeError`.
     DecodeError,
     /// ledare/pdk/pdk.py's `PdkError`.
@@ -45,6 +46,12 @@ pub enum Class {
     /// ledare/layout/cell.py's `CellError`, of a library that
     /// `from_library` refused.
     CellError,
+    /// ledare/signoff/channel_values.py's `ChannelsError`, of a channel
+    /// result that the hot carriers' bench can't read.
+    ChannelsError,
+    /// ledare/sim/rawfile.py's `RawFileError`, of waveforms that don't
+    /// parse.
+    RawFileError,
     ZeroDivisionError,
     OverflowError,
     RecursionError,
@@ -64,10 +71,13 @@ impl Class {
             Class::ValueError => "ValueError",
             Class::KeyError => "KeyError",
             Class::IndexError => "IndexError",
+            Class::TypeError => "TypeError",
             Class::DecodeError => "DecodeError",
             Class::PdkError => "PdkError",
             Class::QuantityError => "QuantityError",
             Class::CellError => "CellError",
+            Class::ChannelsError => "ChannelsError",
+            Class::RawFileError => "RawFileError",
             Class::ZeroDivisionError => "ZeroDivisionError",
             Class::OverflowError => "OverflowError",
             Class::RecursionError => "RecursionError",
@@ -86,6 +96,8 @@ impl Class {
             Class::PdkError => "ledare.pdk.pdk.",
             Class::QuantityError => "ledare.quantity.quantity.",
             Class::CellError => "ledare.layout.cell.",
+            Class::ChannelsError => "ledare.signoff.channel_values.",
+            Class::RawFileError => "ledare.sim.rawfile.",
             _ => "",
         };
         format!("{module}{}", self.name())
@@ -244,6 +256,16 @@ impl<K: Eq + Hash + Clone, V> Dict<K, V> {
 
     pub fn values(&self) -> impl Iterator<Item = &V> {
         self.entries.iter().map(|(_, v)| v)
+    }
+}
+
+impl<K: Eq + Hash + Clone, V> IntoIterator for Dict<K, V> {
+    type Item = (K, V);
+    type IntoIter = std::vec::IntoIter<(K, V)>;
+
+    /// The items, moved out, in the dict's order.
+    fn into_iter(self) -> Self::IntoIter {
+        self.entries.into_iter()
     }
 }
 
