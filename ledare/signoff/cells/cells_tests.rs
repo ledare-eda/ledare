@@ -771,3 +771,182 @@ fn a_check_of_the_conductors_keeps_its_own_layers() {
     assert_eq!(KEPT.with(std::cell::Cell::get), 2);
     assert_eq!(PATHS.with(std::cell::Cell::get), 1);
 }
+
+/// A group of an unknown field, 100, that holds a varint of field 1, as a
+/// serializer keeps one that it read: its start, its field and its end.
+const GROUP: [u8; 6] = [0xa3, 0x06, 0x08, 0x01, 0xa4, 0x06];
+
+/// A descriptor whose unknown fields hold a group, after its layout rules
+/// or before them, one within another among them, reads its rules as the
+/// passives' units read them of `tech.rules` (!1267's review); and a group
+/// that its fields don't close, or close by another's number, which no
+/// serializer writes, reads none.
+#[test]
+fn a_group_beside_the_layout_rules_keeps_them_read() {
+    let descriptor = gf180().encode_to_vec();
+    assert!(rules_read(&descriptor));
+    let after = [&descriptor[..], &GROUP].concat();
+    assert!(rules_read(&after));
+    let nested = [0xa3, 0x06, 0xab, 0x06, 0x08, 0x01, 0xac, 0x06, 0xa4, 0x06];
+    let before = [&nested[..], &descriptor].concat();
+    assert!(rules_read(&before));
+    assert!(!rules_read(&[&descriptor[..], &GROUP[..2]].concat()));
+    assert!(!rules_read(
+        &[&descriptor[..], &[0xa3, 0x06, 0xac, 0x06]].concat()
+    ));
+}
+
+/// Whether layout rules that hold a group read, as buffa reads them.
+const RULES_WITH_A_GROUP: bool = true;
+
+/// A group within the layout rules, which the passives' units read as
+/// `tech.rules.SerializeToString()` kept it: read as their binding read it.
+#[test]
+fn a_group_within_the_layout_rules_reads_as_the_binding_read_it() {
+    let mut pdk = gf180();
+    let layout = [&pdk.layout.encode_to_vec()[..], &GROUP].concat();
+    pdk.layout = MessageField::none();
+    let mut descriptor = pdk.encode_to_vec();
+    descriptor.push(((LAYOUT_FIELD << 3) | 2) as u8);
+    let mut length = layout.len();
+    while length >= 0x80 {
+        descriptor.push((length as u8) | 0x80);
+        length >>= 7;
+    }
+    descriptor.push(length as u8);
+    descriptor.extend(&layout);
+    assert_eq!(rules_read(&descriptor), RULES_WITH_A_GROUP);
+}
+
+/// A matched NMOS finger along y, `name`, at `x`, its source's contacts,
+/// the upper drawn first, each in m1 that reaches 10 nm past it.
+fn matched_finger(name: &str, x: i64) -> Vec<ShapeMessage> {
+    let net = |terminal: &str| format!("{terminal}_{name}");
+    let mut drawn = vec![
+        shape("diff", rect(x, 0, x + 500, 1000), &net("s")),
+        shape("diff", rect(x + 500, 0, x + 700, 1000), ""),
+        shape("diff", rect(x + 700, 0, x + 1200, 1000), &net("d")),
+        shape("poly", rect(x + 500, -300, x + 700, 1300), &net("g")),
+        shape("nplus", rect(x - 100, -100, x + 1300, 1100), ""),
+    ];
+    for y in [600, 100] {
+        drawn.push(shape(
+            "contact",
+            rect(x + 140, y, x + 360, y + 220),
+            &net("s"),
+        ));
+        drawn.push(shape(
+            "m1",
+            rect(x + 130, y - 10, x + 370, y + 230),
+            &net("s"),
+        ));
+    }
+    drawn
+}
+
+/// The matched cuts' ranking through `Cells` (!1267's review): M2, M10 and
+/// M3, matched, each with two contacts whose m1 reaches 10 nm past them
+/// against a figure of 50, M3 declined. Each item's finding is its cut from
+/// the bottom left, its lower, among the equally bad, though drawn second;
+/// the items are in their names' natural order, M2 before M10, as their
+/// ratios are equal; and the statement's answer counts M3's two cuts.
+#[test]
+fn the_matched_cuts_rank_by_ratio_then_by_the_items_natural_order() {
+    use circuit_rust_proto::ledare::{Intent, MatchGroup, intent};
+    use parameters_rust_proto::ledare::NoMatchedEnclosures;
+    use pdk_rust_proto::ledare::{
+        CutEnclosure, MatchedCutRules, MatchedCuts, matched_cuts as answer,
+    };
+    use report_rust_proto::ledare::StatedMatchedCuts;
+    let devices: Vec<Device> = ["M2", "M10", "M3"]
+        .iter()
+        .map(|name| Device {
+            name: name.to_string(),
+            kind: Some(device::Kind::Mosfet(Box::new(Mosfet {
+                d: format!("d_{name}"),
+                g: format!("g_{name}"),
+                s: format!("s_{name}"),
+                b: "b".to_string(),
+                device_class: "core".to_string(),
+                finger_width_nm: 1000,
+                length_nm: 200,
+                fingers: 1,
+                multiplier: 1,
+                ..Default::default()
+            }))),
+            ..Default::default()
+        })
+        .collect();
+    let mut circuit = package(vec![("top", devices)]);
+    if let Some(module::Body::Netlist(netlist)) = &mut circuit.modules[0].body {
+        netlist.intents.push(Intent {
+            kind: Some(intent::Kind::Match(Box::new(MatchGroup {
+                members: vec!["M10".to_string(), "M2".to_string(), "M3".to_string()],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        });
+    }
+    let mut shapes = matched_finger("M2", 0);
+    shapes.extend(matched_finger("M10", 3000));
+    shapes.extend(matched_finger("M3", 6000));
+    let library = Library {
+        top: "top".to_string(),
+        cells: vec![geometry_cell(
+            "top",
+            Geometry {
+                shapes,
+                no_matched_enclosures: vec![NoMatchedEnclosures {
+                    devices: vec!["M3".to_string()],
+                    why: Some("a test's".to_string()),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+        )],
+        ..Default::default()
+    };
+    let read = Cells::read(
+        library.encode_to_vec(),
+        circuit.encode_to_vec(),
+        &gf180().encode_to_vec(),
+    )
+    .expect("the cells read");
+    let hazard = MatchedCuts {
+        answer: Some(answer::Answer::Limits(Box::new(MatchedCutRules {
+            enclosures: vec![CutEnclosure {
+                cut: "contact".to_string(),
+                layer: "m1".to_string(),
+                enclosure_nm: 50,
+                ..Default::default()
+            }],
+            ..Default::default()
+        }))),
+        source: "a test's".to_string(),
+        ..Default::default()
+    };
+    let found = read.matched_findings(&hazard, &PythonLimit).unwrap();
+    let ranked: Vec<(&str, Option<f64>, Option<f64>, f64)> = found
+        .iter()
+        .map(|f| (f.item.as_str(), f.x_um, f.y_um, f.ratio))
+        .collect();
+    assert_eq!(
+        ranked,
+        [
+            ("M2: contact", Some(0.25), Some(0.21), 5.0),
+            ("M10: contact", Some(3.25), Some(0.21), 5.0),
+        ]
+    );
+    let stated = read.matched_stated(&hazard, &PythonLimit).unwrap();
+    let expected = StatedMatchedCuts {
+        path: String::new(),
+        devices: vec!["M3".to_string()],
+        cuts: 2,
+        why: "a test's".to_string(),
+        ..Default::default()
+    };
+    assert_eq!(
+        stated.iter().map(|s| s.encode_to_vec()).collect::<Vec<_>>(),
+        [expected.encode_to_vec()]
+    );
+}

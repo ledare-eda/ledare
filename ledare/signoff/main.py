@@ -128,9 +128,11 @@ def measure(
     records.record(found, tech, library)
     # The cells read of their message in Rust, with the taps' drawing, which
     # the tap distance, the tap contacts and the butted taps read, and their
-    # fingers, found once there when first asked; the contact coverage and
-    # the redundant cuts each read the shapes of their own layers there, and
-    # make their own nets, as their modules did (signoff/cells/cells.rs).
+    # fingers, found once there when first asked; the contact coverage, the
+    # redundant cuts, the matched cuts and the routing over resistors each
+    # read the shapes of their own layers there, and make their own nets, as
+    # their modules did, the matched devices' cuts found once
+    # (signoff/cells/cells.rs, matched.rs).
     cells = _report.Cells(
         library.SerializeToString(),
         package.SerializeToString(),
@@ -213,11 +215,14 @@ def measure(
         )
     )
     _checked(found, contact_coverage.HAZARD, signoff.contact_coverage)
-    cuts: list[matched_cuts.Cut] | None = None
+    # The matched devices' cuts, found once in Rust before the redundant
+    # cuts, as the matched cuts' error is held for their turn.
+    cuts_found = False
     strip_error: matched_cuts.StripError | None = None
     if finger_error is None and matched_cuts.figures(signoff.matched_cuts):
         try:
-            cuts = matched_cuts.cuts(cell, package, Tech(pdk), fingers)
+            cells.matched_cuts()
+            cuts_found = True
         except matched_cuts.StripError as error:
             strip_error = error
     # The single cuts' findings and the stated single cuts, after those
@@ -225,58 +230,42 @@ def measure(
     found.MergeFromString(
         cells.redundant_cuts(signoff.redundant_cuts.SerializeToString())
     )
-    # No later check reads the cells in Rust: their tree is released.
-    del cells
     _checked(found, redundant_cuts.HAZARD, signoff.redundant_cuts)
     if finger_error is not None and _runs(signoff.matched_cuts):
         found.errors.add(hazard=matched_cuts.HAZARD, reason=str(finger_error))
     elif strip_error is not None:
         found.errors.add(hazard=matched_cuts.HAZARD, reason=str(strip_error))
     else:
-        if cuts is not None:
+        hazard = signoff.matched_cuts.SerializeToString()
+        if cuts_found:
+            guidelines = [
+                (item.cut, item.layer, item.guideline)
+                for item in signoff.package_guidelines.matched_cuts
+            ]
             found.matched_cut_guidelines.extend(
-                matched_cuts.judgements(
-                    cell,
-                    package,
-                    signoff.matched_cuts,
-                    cuts,
-                    {
-                        (item.cut, item.layer): item.guideline
-                        for item in signoff.package_guidelines.matched_cuts
-                    },
-                )
+                report_pb2.MatchedCutJudgement.FromString(j)
+                for j in cells.matched_judgements(hazard, guidelines)
             )
-        found.findings.extend(
-            matched_cuts.findings(
-                cell,
-                package,
-                Tech(pdk),
-                signoff.matched_cuts,
-                fingers=fingers,
-                held=cuts,
-            )
-        )
+        found.findings.extend(_findings(cells.matched_findings(hazard)))
         found.stated_matched_cuts.extend(
-            matched_cuts.stated(
-                cell,
-                package,
-                Tech(pdk),
-                signoff.matched_cuts,
-                fingers=fingers,
-                held=cuts,
-            )
+            report_pb2.StatedMatchedCuts.FromString(s)
+            for s in cells.matched_stated(hazard)
         )
         _checked(found, matched_cuts.HAZARD, signoff.matched_cuts)
     try:
         found.findings.extend(
-            resistor_routing.findings(
-                cell, package, Tech(pdk), signoff.routing_over_resistors
+            _findings(
+                cells.resistor_routing(
+                    signoff.routing_over_resistors.SerializeToString()
+                )
             )
         )
     except passive_units.UnitError as error:
         found.errors.add(hazard=resistor_routing.HAZARD, reason=str(error))
     else:
         _checked(found, resistor_routing.HAZARD, signoff.routing_over_resistors)
+    # No later check reads the cells in Rust: their tree is released.
+    del cells
     check_circuit(found, package, pdk, filled, held, dummies(library), bins)
     return found
 
