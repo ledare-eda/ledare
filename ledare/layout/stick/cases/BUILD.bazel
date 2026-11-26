@@ -1253,7 +1253,7 @@ py_test(
     size = "medium",
     srcs = ["requests_test.py"],
     args = _STICK_ARGS,
-    data = _STICK_DATA + ["//ledare/layout/routing/lowering:lower"],
+    data = _STICK_DATA + ["//ledare/layout/routing/lowering/program:lower"],
     shard_count = 4,
     deps = [
         ":case_drawing",
@@ -1281,7 +1281,7 @@ py_library(
     testonly = True,
     srcs = glob(["*_test.py"]),
     data = _STICK_DATA + glob(["*_golden.txtpb"]) + [
-        "//ledare/layout/routing/lowering:lower",
+        "//ledare/layout/routing/lowering/program:lower",
         "//tools/magic",
         "//tools/netgen",
     ],

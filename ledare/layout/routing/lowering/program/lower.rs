@@ -3,7 +3,7 @@
 //! (lowering.proto's `LoweringRequest`), lowers it, and writes its result
 //! (`Result`):
 //!
-//!     bazel run //ledare/layout/routing/lowering:lower -- \
+//!     bazel run //ledare/layout/routing/lowering/program:lower -- \
 //!         [--trace=<dir>] [--work-limit=<units>] [--conflict-limit=<n>] \
 //!         [--budget=<units>] [--workers=<n>] <request> <result>
 //!

@@ -1320,7 +1320,7 @@ The lowering is a program: `lower` reads a request and writes its result, each a
 binary protobuf file of `routing/lowering/lowering.proto`:
 
 ```sh
-bazel run //ledare/layout/routing/lowering:lower -- request.binpb result.binpb
+bazel run //ledare/layout/routing/lowering/program:lower -- request.binpb result.binpb
 ```
 
 Its paths are relative to where `bazel run` was invoked, and `-` reads stdin or

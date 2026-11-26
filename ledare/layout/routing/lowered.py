@@ -7,13 +7,14 @@ what they drew (`DrawnGraph`, ``Routed``) and raises a failed lowering's
 error with the room as a function of the room's request (`_failed`);
 `apply_lowering`, which applies what it drew to the layout; and `room`.
 
-Each request runs the lowering's program (`:lower`, routing/lowering/
-lower.rs) as a process of its own, as every caller of the lowering runs it
-(lowering.md, "Lowering a request"): `first`, `drawing`, `room_of` and
-`needed_room` each encode their request (lowering.proto's
-`LoweringRequest`), hand it to the program on stdin (`result_of`) and
-decode the result that it writes on stdout, raising a failure of the class
-that the lowering raised, with its fields (`messages.error_of_message`).
+Each request runs the lowering's program (`program:lower`,
+routing/lowering/program/lower.rs) as a process of its own, as every caller
+of the lowering runs it (lowering.md, "Lowering a request"): `first`,
+`drawing`, `room_of` and `needed_room` each encode their request
+(lowering.proto's `LoweringRequest`), hand it to the program on stdin
+(`result_of`) and decode the result that it writes on stdout, raising a
+failure of the class that the lowering raised, with its fields
+(`messages.error_of_message`).
 Within one unhooked native-row transaction, the drawing reuses a private
 copy of the first request's encoding, validating every new drawing field.
 Public entry, request-builder or encoder hooks keep their fresh conversion path.
@@ -110,7 +111,7 @@ from ledare.pdk import pdk_pb2
 RULE: Rule = "rule"
 
 # The lowering's program, by its place in the runfiles.
-_PROGRAM = "_main/ledare/layout/routing/lowering/lower"
+_PROGRAM = "_main/ledare/layout/routing/lowering/program/lower"
 
 # The program's exit statuses where it wrote no result: a request that it
 # refuses as malformed, and its own I/O that failed (lower.rs).

@@ -268,7 +268,7 @@ class ProgramChecks(unittest.TestCase):
         """Ask the program, decoding its result or raising its failure."""
         files = runfiles.Create()
         assert files is not None
-        program = files.Rlocation("_main/ledare/layout/routing/lowering/lower")
+        program = files.Rlocation("_main/ledare/layout/routing/lowering/program/lower")
         assert program is not None
         message = lowering_pb2.LoweringRequest()
         getattr(message, entry).CopyFrom(messages.message_of(request))

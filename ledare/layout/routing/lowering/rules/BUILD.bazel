@@ -192,7 +192,7 @@ rust_test(
     tags = ["manual"],
     target_compatible_with = NATIVE,
     deps = REQUEST_TESTING_DEPS + [
-        "//ledare/layout/routing/lowering:passes_rust",
+        "//ledare/layout/routing/lowering/program:passes_rust",
         "//ledare/layout/routing/lowering/solve:metric_rust",
         "//ledare/layout/routing/lowering/solve:traces_rust",
         "//ledare/layout/routing/lowering/values:failures_rust",
@@ -261,6 +261,6 @@ lowering_directory(
         "//ledare/layout/routing/lowering:rows_binpb",
     ],
     edges = {
-        "cuts_rust_unit_test": ["//ledare/layout/routing/lowering:passes_rust"],
+        "cuts_rust_unit_test": ["//ledare/layout/routing/lowering/program:passes_rust"],
     },
 )

@@ -772,7 +772,7 @@ fn the_flags_hold_the_requests_solves_to_their_limits() {
 fn program() -> PathBuf {
     let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
     runfiles
-        .rlocation("_main/ledare/layout/routing/lowering/lower_binary")
+        .rlocation("_main/ledare/layout/routing/lowering/program/lower_binary")
         .expect("the program")
 }
 
