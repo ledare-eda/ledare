@@ -5,12 +5,19 @@ names nothing measured, and what the target would list."""
 
 from __future__ import annotations
 
+import math
+import random
+import sys
 import unittest
 from collections.abc import Mapping, Sequence
 
 from ledare import listing
 from ledare.pdk import pdk_pb2
-from ledare.signoff.voltages import voltages_reading, voltages_report_pb2
+from ledare.signoff.voltages import (
+    _voltages_reading,
+    voltages_reading,
+    voltages_report_pb2,
+)
 from ledare.sim.tolerances import STATIC_RELTOL, TRANSIENT_RELTOL
 
 TARGET = "//t:block"
@@ -1613,6 +1620,113 @@ class OwnFiguresTest(unittest.TestCase):
         self.assertEqual((duty, count), (0.09, 3))
         self.assertIn('"core": {"peak"', voltages_reading.to_list(report, {}, taken))
         self.assertIn("# 3 items", voltages_reading.to_list(report, {}, taken))
+
+
+class SortTest(unittest.TestCase):
+    """The crate's sort, by which the summary orders what keys that may hold
+    a NaN leave unordered, is CPython's `list.sort`."""
+
+    def test_python_s_sort_of_keys_that_may_hold_a_nan(self) -> None:
+        """By `(-ratio, -volts, item)`, as the summary sorts the items over
+        their figures, of lists short and long, past the 64 at which runs
+        merge, of figures that NaNs, infinities and signed zeros leave
+        unordered or tied."""
+        rng = random.Random(5)
+        figures = [0.0, -0.0, 1.0, 1.5, 2.0, math.nan, math.inf, -math.inf]
+        for size in [*range(0, 70), 100, 127, 128, 129, 200, 257, 500, 1000]:
+            for _ in range(3):
+                # Negated, as the summary's keys are, each a float of its
+                # own: a tuple's comparison ties a NaN with itself, the same
+                # object, before it compares them.
+                keys = [
+                    (-rng.choice(figures), -rng.choice(figures), rng.choice("abc"))
+                    for _ in range(size)
+                ]
+                self.assertEqual(
+                    _voltages_reading.sort_order(keys),
+                    sorted(range(size), key=lambda k: keys[k]),
+                    keys,
+                )
+
+    def test_python_s_sort_of_runs_that_gallop(self) -> None:
+        """Lists of long ascending and descending runs, which the merges
+        gallop through, a NaN now and then among them."""
+        rng = random.Random(7)
+        for size in (100, 300, 1000, 3000):
+            for _ in range(4):
+                keys: list[tuple[float, float, str]] = []
+                while len(keys) < size:
+                    run = sorted(
+                        rng.uniform(-5, 5) for _ in range(rng.randrange(1, 200))
+                    )
+                    if rng.random() < 0.3:
+                        run.reverse()
+                    keys += [
+                        (
+                            -(math.nan if rng.random() < 0.02 else value),
+                            -rng.choice([0.0, 1.0]),
+                            rng.choice("ab"),
+                        )
+                        for value in run
+                    ]
+                keys = keys[:size]
+                self.assertEqual(
+                    _voltages_reading.sort_order(keys),
+                    sorted(range(size), key=lambda k: keys[k]),
+                )
+
+
+class SortBindingTest(unittest.TestCase):
+    """The sort's test binding compares as a tuple does, and reads its keys
+    as they are, calling none of Python's hooks."""
+
+    def test_the_same_object_ties(self) -> None:
+        """A tuple's comparison ties a field with itself, the same object,
+        a NaN among them, and goes on to the next field."""
+        n = float("nan")
+        for keys in (
+            [(n, 1.0, "b"), (n, 0.0, "a")],
+            [(1.0, n, "b"), (1.0, n, "a")],
+            [(n, n, "b"), (n, n, "a"), (n, n, "a")],
+        ):
+            self.assertEqual(
+                _voltages_reading.sort_order(keys),
+                sorted(range(len(keys)), key=lambda k: keys[k]),
+            )
+        self.assertEqual(
+            _voltages_reading.sort_order([(n, 1.0, "b"), (n, 0.0, "a")]), [1, 0]
+        )
+
+    def test_a_lone_surrogate(self) -> None:
+        keys = [(0.0, 0.0, "\ud800"), (0.0, 0.0, "a"), (0.0, 0.0, "\U0001f600")]
+        self.assertEqual(
+            _voltages_reading.sort_order(keys),
+            sorted(range(len(keys)), key=lambda k: keys[k]),
+        )
+
+    def test_no_hook_is_called(self) -> None:
+        called: list[str] = []
+
+        class Keys(list):
+            def __len__(self) -> int:
+                called.append("__len__")
+                return 0
+
+        class Figure(float):
+            def __float__(self) -> float:
+                called.append("__float__")
+                return 0.0
+
+        for keys in (
+            Keys([(0.0, 0.0, "a")]),
+            [(Figure(1.0), 0.0, "a")],
+            range(sys.maxsize),
+            [(0.0, 0.0)],
+            [[0.0, 0.0, "a"]],
+        ):
+            with self.assertRaises(TypeError):
+                _voltages_reading.sort_order(keys)
+        self.assertEqual(called, [])
 
 
 class UnknownFieldsTest(unittest.TestCase):
