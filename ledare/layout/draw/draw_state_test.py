@@ -14,11 +14,13 @@ import copy
 import dataclasses
 import gc
 import math
+import pickle
 import threading
 import unittest
 import weakref
 from collections.abc import Callable
 from pathlib import Path
+from types import MappingProxyType
 from typing import Any
 
 from google.protobuf import text_format
@@ -28,7 +30,8 @@ from ledare.circuit import circuit_pb2
 from ledare.layout import _core, cell_pb2
 from ledare.layout.cell import Cell, NamedCut, Shape
 from ledare.layout.draw import harvested_pb2
-from ledare.layout.geometry import Rect
+from ledare.layout.geometry import Rect, Transform
+from ledare.layout.layout import _Applying
 from ledare.layout.rows import declarations_pb2, placement_pb2
 from ledare.layout.rows.native import NativeRows
 from ledare.layout.statements import (
@@ -920,6 +923,295 @@ class RowsTest(unittest.TestCase):
             with self.subTest(index=index):
                 self.assertEqual(found, expected)
                 self.assertEqual(state.descriptions(), python)
+
+
+class _Counting(tuple):
+    """A statement's value that counts its comparisons."""
+
+    compared: list[int] = []
+
+    def __eq__(self, other: object) -> bool:
+        _Counting.compared.append(1)
+        return tuple.__eq__(self, other)
+
+    __hash__ = tuple.__hash__
+
+
+class _Raising(tuple):
+    """A statement's value whose comparison raises."""
+
+    def __eq__(self, other: object) -> bool:
+        raise RuntimeError("compared")
+
+    __hash__ = tuple.__hash__
+
+
+def _drawn() -> tuple[_core.DrawState, _core.DrawRows, Cell]:
+    """A state, its rows and a cell with a shape, a pin and an instance."""
+    state = _core.DrawState()
+    rows = _core.DrawRows()
+    rows.set_native_rows(_native())
+    cell = Cell("top")
+    cell.add("m1", Rect(0, 0, 100, 100), "a", cell_pb2.Shape.GENERATED)
+    cell.pin("a", "m1", Rect(0, 0, 100, 100))
+    cell.place("X1", _child())
+    state.add([Cleared(("r",))])
+    state.abut(["top"])
+    state.set_positions({"b": 1, "a": 2})
+    return state, rows, cell
+
+
+class OriginTest(unittest.TestCase):
+    """What a snapshot reads of the layout's state (`DrawState.origin`),
+    compared as `_Origin.matches` compared it: the rows by identity, then
+    the layout, what is drawn, the statements, the edges, the pins' places,
+    whether finished and the lowerings, each object by `is`, then `==`."""
+
+    def test_an_origin_matches_its_state_alone(self) -> None:
+        state, rows, cell = _drawn()
+        read = state.origin(rows, cell)
+        self.assertTrue(read.matches(state.origin(rows, cell)))
+
+        def shape_again(cell: Cell) -> None:
+            s = cell.shapes[0]
+            cell.shapes[0] = Shape(s.layer, s.rect, s.net, s.source)
+
+        def transform_again(cell: Cell) -> None:
+            t = cell.instances[0].transform
+            cell.instances[0].transform = Transform(t.x, t.y, t.rotation, t.mirror)
+
+        # Equal values, other objects: the same state, as `==` found them.
+        for name, change in (
+            ("a shape", shape_again),
+            ("a transform", transform_again),
+        ):
+            state, rows, cell = _drawn()
+            read = state.origin(rows, cell)
+            change(cell)
+            with self.subTest(name=name):
+                self.assertTrue(read.matches(state.origin(rows, cell)))
+        changes: list[
+            tuple[str, Callable[[_core.DrawState, _core.DrawRows, Cell], object]]
+        ] = [
+            ("a shape drawn", lambda s, r, c: c.add("m2", Rect(0, 0, 1, 1), "a")),
+            (
+                "a shape replaced",
+                lambda s, r, c: c.shapes.__setitem__(0, Shape("m2", Rect(0, 0, 1, 1))),
+            ),
+            ("a pin", lambda s, r, c: c.pin("b", "m1", Rect(0, 0, 1, 1))),
+            ("an instance moved", lambda s, r, c: c.instances[0].move(0, 10)),
+            ("a statement", lambda s, r, c: s.add([Cleared(("q",))])),
+            ("an edge", lambda s, r, c: s.abut(["top", "left"])),
+            ("a pin's place", lambda s, r, c: s.set_positions({"a": 2, "b": 3})),
+            ("the rows", lambda s, r, c: r.set_native_rows(_native())),
+            ("finished", lambda s, r, c: c.freeze()),
+            ("a lowering", lambda s, r, c: s.took_found(frozenset(), (), ())),
+        ]
+        for name, change in changes:
+            state, rows, cell = _drawn()
+            read = state.origin(rows, cell)
+            change(state, rows, cell)
+            with self.subTest(name=name):
+                self.assertFalse(read.matches(state.origin(rows, cell)))
+        # The pins' places in another order are the same places.
+        state, rows, cell = _drawn()
+        read = state.origin(rows, cell)
+        state.set_positions({"a": 2, "b": 1})
+        self.assertTrue(read.matches(state.origin(rows, cell)))
+        # Another layout's state, though it holds the same.
+        other = copy.deepcopy(state)
+        self.assertFalse(read.matches(other.origin(rows, cell)))
+
+    def test_a_statement_is_compared_as_python_compared_it(self) -> None:
+        """The same statement compared by `is` alone; an equal one by `==`,
+        once; one whose `==` raises raises, as the tuple's comparison
+        raised; none compared where the rows differ."""
+        state, rows, cell = _drawn()
+        held = Cleared(_given(_Counting(("x",))))
+        state.set([held])
+        read = state.origin(rows, cell)
+        _Counting.compared.clear()
+        self.assertTrue(read.matches(state.origin(rows, cell)))
+        self.assertEqual(_Counting.compared, [])
+        state.set([Cleared(_given(_Counting(("x",))))])
+        self.assertTrue(read.matches(state.origin(rows, cell)))
+        self.assertEqual(len(_Counting.compared), 1)
+        state.set([Cleared(_given(_Raising(("x",))))])
+        read = state.origin(rows, cell)
+        state.set([Cleared(_given(_Raising(("x",))))])
+        with self.assertRaisesRegex(RuntimeError, "compared"):
+            read.matches(state.origin(rows, cell))
+        # A statement more, after one whose comparison raises: CPython
+        # compares the items that two tuples both hold before their counts,
+        # so the comparison raises, as base's tuple did (Sol's review of
+        # !1275).
+        raising = Cleared(_given(_Raising(("x",))))
+        state.set([Cleared(_given(_Raising(("x",)))), Cleared(("more",))])
+        with self.assertRaisesRegex(RuntimeError, "compared"):
+            _ = (raising,) == tuple(state.stated())
+        state.set([raising])
+        read = state.origin(rows, cell)
+        state.set([Cleared(_given(_Raising(("x",)))), Cleared(("more",))])
+        with self.assertRaisesRegex(RuntimeError, "compared"):
+            read.matches(state.origin(rows, cell))
+        rows.set_native_rows(_native())
+        self.assertFalse(read.matches(state.origin(rows, cell)))
+
+    def test_an_origin_is_copied_and_pickled_as_bases_was(self) -> None:
+        """As base's `_Origin`, a frozen dataclass, was (the re-check of
+        !1275): `copy.copy` holds the same objects; `copy.deepcopy` copies
+        each with the memo, so that a copy beside the state's holds the
+        copied state's statements; pickling gives an origin that matches;
+        and rows of mapping proxies can't be copied deeply or pickled,
+        unless the memo gives them, as a transaction's does."""
+        state, rows, cell = _drawn()
+        no_rows = _core.DrawRows()
+        read = state.origin(no_rows, cell)
+        now = state.origin(no_rows, cell)
+        shallow = copy.copy(read)
+        self.assertEqual(
+            {id(o) for o in gc.get_referents(shallow)},
+            {id(o) for o in gc.get_referents(read)},
+        )
+        for name, copied in (
+            ("copy", shallow),
+            ("deepcopy", copy.deepcopy(read)),
+            ("pickle", pickle.loads(pickle.dumps(read))),
+        ):
+            with self.subTest(name=name):
+                self.assertIsInstance(copied, _core.Origin)
+                self.assertTrue(copied.matches(now))
+        copied_state, copied_read = copy.deepcopy((state, read))
+        (statement,) = copied_state.stated()
+        self.assertIsNot(statement, state.stated()[0])
+        self.assertTrue(any(o is statement for o in gc.get_referents(copied_read)))
+        # Rows of mapping proxies, as the placement's are.
+        proxied = NativeRows((), (), MappingProxyType({}), (), {}, {}, "", {})
+        rows.set_native_rows(proxied)
+        held = state.origin(rows, cell)
+        for name, call in (
+            ("deepcopy", lambda: copy.deepcopy(held)),
+            ("pickle", lambda: pickle.dumps(held)),
+        ):
+            with (
+                self.subTest(name=name),
+                self.assertRaisesRegex(TypeError, "mappingproxy"),
+            ):
+                call()
+        shared = copy.deepcopy(held, {id(proxied): proxied})
+        self.assertTrue(shared.matches(state.origin(rows, cell)))
+        with self.assertRaisesRegex(TypeError, "frozen must be a bool, not int"):
+            _core.Origin.rebuilt(0, (), (), (), None, (), (), (), 1, 0)
+
+    def test_an_origin_of_no_cell_is_refused(self) -> None:
+        state = _core.DrawState()
+        with self.assertRaisesRegex(TypeError, "cell must be a Cell, not list"):
+            state.origin(_core.DrawRows(), _given([]))
+
+    def test_a_cycle_through_an_origin_is_collected(self) -> None:
+        holder = Holder()
+        state, rows, cell = _drawn()
+        state.set([Cleared(_given((holder,)))])
+        holder.state = state.origin(rows, cell)
+        held = weakref.ref(holder)
+        del holder, state
+        gc.collect()
+        self.assertIsNone(held())
+
+
+def _python_staged(
+    stated: tuple[Any, ...], staged: tuple[Any, ...], statements: tuple[Any, ...]
+) -> tuple[tuple[Any, ...], tuple[Any, ...]]:
+    """`Snapshot.state`'s staging as Python's list and its `in` made it."""
+    found, added = list(stated), list(staged)
+    for statement in statements:
+        if statement not in found:
+            found.append(statement)
+            added.append(statement)
+    return tuple(found), tuple(added)
+
+
+class StagedTest(unittest.TestCase):
+    """A snapshot's statements staged (`_core.staged`) as Python's list and
+    its `in` staged them: each that none stated is or equals added to both,
+    in its order, the objects themselves."""
+
+    def test_statements_are_staged_as_pythons_in_staged_them(self) -> None:
+        stated = (_EVERY_KIND[0], _EVERY_KIND[1])
+        staged = (_EVERY_KIND[1],)
+        given = (
+            *_EVERY_KIND,
+            *_GIVEN_OTHERWISE,
+            Cleared(("a", "b")),
+            _EVERY_KIND[3],
+            _EVERY_KIND[3],
+        )
+        found = _core.staged(stated, staged, given)
+        expected = _python_staged(stated, staged, given)
+        self.assertEqual(found, expected)
+        for mine, theirs in zip(
+            found[0] + found[1], expected[0] + expected[1], strict=True
+        ):
+            self.assertIs(mine, theirs)
+        self.assertEqual(_core.staged((), (), ()), ((), ()))
+
+    def test_a_comparison_that_raises_raises(self) -> None:
+        stated = (Cleared(_given(_Raising(("x",)))),)
+        with self.assertRaisesRegex(RuntimeError, "compared"):
+            _core.staged(stated, (), (Cleared(_given(_Raising(("x",)))),))
+
+
+class ApplyTest(unittest.TestCase):
+    """`apply`'s steps (`_core.apply`) run in the crate's order, each a
+    method of the steps given, the first that raises stopping the rest; and
+    `Layout.apply`'s steps (`_Applying`) are each of them."""
+
+    STEPS = (
+        "unchanged",
+        "staged",
+        "least_rows",
+        "rows_again",
+        "shapes",
+        "pins",
+        "wires",
+        "kept",
+        "cuts_kept",
+        "choices",
+        "found",
+        "reserved_pads",
+    )
+
+    def test_the_steps_run_in_order(self) -> None:
+        ran: list[str] = []
+
+        class Steps:
+            def __getattr__(self, name: str) -> Callable[[], None]:
+                return lambda: ran.append(name)
+
+        _core.apply(Steps())
+        self.assertEqual(tuple(ran), self.STEPS)
+        for name in self.STEPS:
+            self.assertTrue(callable(getattr(_Applying, name)), name)
+
+    def test_a_step_that_raises_stops_the_rest(self) -> None:
+        for k, failing in enumerate(self.STEPS):
+            ran: list[str] = []
+
+            class Steps:
+                def __getattr__(self, name: str) -> Callable[[], None]:
+                    def step() -> None:
+                        ran.append(name)
+                        if name == failing:
+                            raise ValueError(name)
+
+                    return step
+
+            with (
+                self.subTest(step=failing),
+                self.assertRaisesRegex(ValueError, failing),
+            ):
+                _core.apply(Steps())
+            self.assertEqual(tuple(ran), self.STEPS[: k + 1])
 
 
 def _in_small_stack(run: Callable[[], object], size: int) -> list[object]:

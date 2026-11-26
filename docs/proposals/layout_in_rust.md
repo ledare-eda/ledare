@@ -675,10 +675,19 @@ These depend on no other step, start at once, and run beside Part A.
    `_core.DrawState`, which `Layout` holds, and `Layout._stated` a property over
    it. 1b is done: what the layout states of itself and what its lowerings
    brought, and its identity, in `DrawState` too (`draw_state::Own`), `Layout`'s
-   fields of them properties over it. The rows placed follow in 1c, when the
-   rows crate's value can replace `NativeRows`, and `_Origin` keeps comparing
+   fields of them properties over it. 1c: the rows placed, in `_core.DrawRows`,
+   which `Layout` holds where it held their fields, so that a copy copies them
+   in the order that it did: the rows the caller's `NativeRows`, each message as
+   given and as its bytes (`draw_state::Held`), which the drawing program
+   decodes. The snapshot, `apply` and the transaction: `Snapshot` stays a Python
+   dataclass until 6c ports it with lowered.py, which reads it; what it read of
+   the state is the crate's `Origin`, compared as `_Origin` compared it, by
    values rather than a version, which would refuse an `apply` after a
-   rolled-back statement.
+   rolled-back statement; and `apply`'s order of writes is the crate's `apply`,
+   each step a write of what a lowering drew, the cell's writes of the cell's
+   own values (`CellWrites`, as the drawing program writes its cells file's
+   `Geometry`), which Python's `apply` runs in that order. The transaction's
+   copy is each state's own deep copy.
 
 6. **The drawing program,** in `draw/`: a Rust binary that does what
    `stick_layout draw` does, for a diagram and for a script, a block and a

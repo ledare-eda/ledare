@@ -3450,6 +3450,30 @@ mod _core {
             fn pinned(&self, py: Python<'_>) -> Vec<Py<PyPin>> {
                 self.pins.bind(py).borrow().snapshot(py)
             }
+
+            /// What is drawn in the cell, as a snapshot reads it
+            /// (`Layout._origin`): its shapes, its pins and each instance's
+            /// name and transform, each the cell's object as it stands, and
+            /// whether it is finished.
+            pub(super) fn drawing(&self, py: Python<'_>) -> PyResult<super::Drawing> {
+                let instances = self
+                    .placed(py)
+                    .into_iter()
+                    .map(|instance| {
+                        let instance = instance.bind(py).try_borrow()?;
+                        Ok((
+                            instance.name.clone_ref(py),
+                            instance.transform.clone_ref(py),
+                        ))
+                    })
+                    .collect::<PyResult<_>>()?;
+                Ok(super::Drawing {
+                    shapes: self.drawn(py),
+                    pins: self.pinned(py),
+                    instances,
+                    frozen: self.frozen,
+                })
+            }
         }
 
         /// A cell's object's address, which tells it apart while it is held.
@@ -14774,34 +14798,53 @@ mod _core {
             pick: fn(&mut DrawHeld) -> &mut ::draw_state::Statements<Py<PyAny>>,
         ) -> PyResult<()> {
             for record in records {
-                let statement = record.object.clone_ref(py).into_bound(py);
-                let mut from = 0;
-                let mut record = Some(record);
-                loop {
-                    let stated = {
-                        let mut held = self.locked();
-                        let state = pick(&mut held);
-                        match state.next(record.as_ref().and_then(|r| r.key.as_ref()), from) {
-                            ::draw_state::Next::Compare(place) => {
-                                from = place + 1;
-                                state.records()[place].object.clone_ref(py)
-                            }
-                            ::draw_state::Next::Equal(_) => break,
-                            ::draw_state::Next::End => {
-                                if let Some(record) = record.take() {
-                                    state.push(record);
-                                }
-                                break;
-                            }
-                        }
-                    };
-                    let stated = stated.into_bound(py);
-                    if stated.is(&statement) || stated.eq(&statement)? {
-                        break;
-                    }
-                }
+                stated_once(py, &self.held, pick, record)?;
             }
             Ok(())
+        }
+    }
+
+    /// Adds `record` to the statements that `pick` takes of what `lock`
+    /// guards, where none of them is it or equals it, as `if statement not
+    /// in stated: stated.append(statement)` did (`DrawState.added`): whether
+    /// it added it. Each compared by `is`, then `==`, those that Python's
+    /// `in` compared, one at a time, the statements read again before each
+    /// (`draw_state::Statements::next`), and of a key, ending at the first
+    /// of it, which is equal; appended under the lock that found the end.
+    /// What a comparison raises raises.
+    fn stated_once<T>(
+        py: Python<'_>,
+        lock: &std::sync::Mutex<T>,
+        pick: fn(&mut T) -> &mut ::draw_state::Statements<Py<PyAny>>,
+        record: ::draw_state::Record<Py<PyAny>>,
+    ) -> PyResult<bool> {
+        let statement = record.object.clone_ref(py).into_bound(py);
+        let mut from = 0;
+        let mut record = Some(record);
+        loop {
+            let stated = {
+                let mut held = lock
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                let state = pick(&mut held);
+                match state.next(record.as_ref().and_then(|r| r.key.as_ref()), from) {
+                    ::draw_state::Next::Compare(place) => {
+                        from = place + 1;
+                        state.records()[place].object.clone_ref(py)
+                    }
+                    ::draw_state::Next::Equal(_) => return Ok(false),
+                    ::draw_state::Next::End => {
+                        if let Some(record) = record.take() {
+                            state.push(record);
+                        }
+                        return Ok(true);
+                    }
+                }
+            };
+            let stated = stated.into_bound(py);
+            if stated.is(&statement) || stated.eq(&statement)? {
+                return Ok(false);
+            }
         }
     }
 
@@ -14866,6 +14909,54 @@ mod _core {
         /// The layout's identity, its own and each copy's its own.
         fn identity(&self) -> u64 {
             self.locked().identity
+        }
+
+        /// What a snapshot taken now reads of the layout's state
+        /// (`Layout._origin`): the layout's identity; `rows`' rows as
+        /// placed, a `DrawRows`; what is drawn in `cell`, a `CellBase`, and
+        /// whether it is finished; the statements stated; the edges at which
+        /// it abuts; the pins' places, by port, sorted; and how many
+        /// lowerings drew. Each object the one held, read with no Python
+        /// code run.
+        fn origin(
+            &self,
+            rows: &Bound<'_, DrawRows>,
+            cell: &Bound<'_, PyAny>,
+        ) -> PyResult<PyOrigin> {
+            let py = rows.py();
+            let cell = cell
+                .cast::<cells::PyCellBase>()
+                .map_err(|_| match type_name(cell) {
+                    Ok(name) => PyTypeError::new_err(format!("cell must be a Cell, not {name}")),
+                    Err(error) => error,
+                })?;
+            let drawing = cell.try_borrow()?.drawing(py)?;
+            let native = rows.get().native_rows(py);
+            let held = self.locked();
+            let mut positions: Vec<(String, i64)> = held.own.positions.entries().to_vec();
+            positions.sort_unstable();
+            let origin = ::draw_state::Origin {
+                layout: held.identity,
+                rows: native,
+                drawing: Drawn {
+                    shapes: drawing.shapes,
+                    pins: drawing.pins,
+                    instances: drawing.instances,
+                },
+                stated: held
+                    .statements
+                    .records()
+                    .iter()
+                    .map(|record| record.object.clone_ref(py))
+                    .collect(),
+                abutting: held.own.abutting.clone(),
+                positions,
+                frozen: drawing.frozen,
+                lowerings: held.own.lowerings,
+            };
+            Ok(PyOrigin {
+                held: std::sync::Mutex::new(Some(std::sync::Arc::new(origin))),
+            })
         }
 
         /// The edges at which the cell abuts its neighbours, by name.
@@ -15788,6 +15879,525 @@ mod _core {
             let removed = std::mem::take(&mut *self.locked());
             drop(removed);
         }
+    }
+
+    /// What a snapshot read of its layout's state (`draw_state::Origin`),
+    /// which `Layout.apply` finds unchanged before it writes what a lowering
+    /// drew on the snapshot (`matches`): the layout's identity; the rows
+    /// as placed, the `NativeRows` given; what was drawn, the cell's shapes,
+    /// pins and instances' names and transforms, each the cell's object,
+    /// held as `Layout._drawing`'s tuples held them, not copied; the
+    /// statements stated, each the object stated; the edges at which the
+    /// cell abuts; the pins' places, sorted; whether the cell is finished;
+    /// and how many lowerings drew. Behind a lock that no Python code runs
+    /// under, which the collector clears.
+    #[pyclass(frozen, name = "Origin", module = "ledare.layout._core")]
+    struct PyOrigin {
+        held: std::sync::Mutex<Option<std::sync::Arc<OriginOf>>>,
+    }
+
+    /// An origin as the binding holds it.
+    type OriginOf = ::draw_state::Origin<Py<PyAny>, Drawn>;
+
+    /// What was drawn, as a snapshot reads it: the cell's objects.
+    struct Drawn {
+        shapes: Vec<Py<PyShape>>,
+        pins: Vec<Py<PyPin>>,
+        instances: Vec<(Py<PyString>, Py<PyTransform>)>,
+    }
+
+    impl Drawn {
+        fn objects(&self) -> impl Iterator<Item = &Py<PyAny>> {
+            // Each held object, as the collector visits them.
+            self.shapes
+                .iter()
+                .map(Py::as_any)
+                .chain(self.pins.iter().map(Py::as_any))
+                .chain(
+                    self.instances
+                        .iter()
+                        .flat_map(|(name, transform)| [name.as_any(), transform.as_any()]),
+                )
+        }
+    }
+
+    /// Python's comparisons of what an origin holds: the rows by `is`; the
+    /// drawing as `Layout._drawing`'s tuples compared, the shapes, then the
+    /// pins, then each instance's name and transform, each item that both
+    /// hold by `is`, then `==`, stopping at the first that differs, then
+    /// the counts, as CPython compares tuples; each statement by `is`, then `==`, which may raise. The
+    /// drawing's items are the extension's values, whose `==` is its own.
+    struct PyCompare<'py> {
+        py: Python<'py>,
+    }
+
+    /// Whether `a` and `b` hold the same items, as tuples of them compare:
+    /// the items that both hold, in turn, by `is`, then `==`, then their
+    /// counts (CPython's `tuplerichcompare`, which has no early test of the
+    /// lengths).
+    fn same_items<T>(py: Python<'_>, a: &[Py<T>], b: &[Py<T>]) -> PyResult<bool> {
+        for (a, b) in a.iter().zip(b) {
+            let (a, b) = (a.bind(py).as_any(), b.bind(py).as_any());
+            if !(a.is(b) || a.eq(b)?) {
+                return Ok(false);
+            }
+        }
+        Ok(a.len() == b.len())
+    }
+
+    impl ::draw_state::Compare<Py<PyAny>, Drawn> for PyCompare<'_> {
+        type Error = PyErr;
+
+        fn same_rows(&mut self, a: &Py<PyAny>, b: &Py<PyAny>) -> bool {
+            a.is(b)
+        }
+
+        fn same_drawing(&mut self, a: &Drawn, b: &Drawn) -> PyResult<bool> {
+            let py = self.py;
+            if !same_items(py, &a.shapes, &b.shapes)? || !same_items(py, &a.pins, &b.pins)? {
+                return Ok(false);
+            }
+            for ((a_name, a_at), (b_name, b_at)) in a.instances.iter().zip(&b.instances) {
+                let (a_name, a_at) = (a_name.bind(py).as_any(), a_at.bind(py).as_any());
+                if !(a_name.is(b_name) || a_name.eq(b_name)?)
+                    || !(a_at.is(b_at) || a_at.eq(b_at)?)
+                {
+                    return Ok(false);
+                }
+            }
+            Ok(a.instances.len() == b.instances.len())
+        }
+
+        fn same_statement(&mut self, a: &Py<PyAny>, b: &Py<PyAny>) -> PyResult<bool> {
+            let a = a.bind(self.py);
+            Ok(a.is(b) || a.eq(b)?)
+        }
+    }
+
+    impl PyOrigin {
+        /// The origin, shared, read under its lock, which a comparison then
+        /// lets go of without copying what it holds (Sol's review of !1275);
+        /// a ValueError once the collector cleared it, as only a
+        /// finalizer's code could find.
+        fn read(&self) -> PyResult<std::sync::Arc<OriginOf>> {
+            let held = self
+                .held
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            held.clone()
+                .ok_or_else(|| PyValueError::new_err("the origin was cleared"))
+        }
+    }
+
+    #[pymethods]
+    impl PyOrigin {
+        /// Whether `now`, the layout's origin as it stands, is the state that
+        /// this one read, compared as `_Origin.matches` compared it
+        /// (`draw_state::Origin::matches`), with the locks let go of, as a
+        /// statement's `==` is Python's.
+        fn matches(&self, now: &Bound<'_, PyOrigin>) -> PyResult<bool> {
+            let py = now.py();
+            let read = self.read()?;
+            let now = now.get().read()?;
+            read.matches(&now, &mut PyCompare { py })
+        }
+
+        /// A copy that holds what this one holds, each object the one held,
+        /// as `copy.copy` copied base's `_Origin`.
+        fn __copy__(&self) -> PyResult<PyOrigin> {
+            Ok(PyOrigin {
+                held: std::sync::Mutex::new(Some(self.read()?)),
+            })
+        }
+
+        /// A copy, as `copy.deepcopy` copied base's `_Origin`, a frozen
+        /// dataclass of tuples (the re-check of !1275): the copy in `memo`
+        /// before anything is copied, then each object that it holds copied
+        /// deeply with `memo`, in the order of `_Origin`'s fields: what is
+        /// drawn (the shapes, the pins, each instance's name and transform),
+        /// the rows, the statements. So a transaction's copy of an origin
+        /// that a field of the layout holds holds the fork's objects where
+        /// base's did, and the rows that the memo gives (`Layout._shared`);
+        /// rows that it doesn't give are copied, which raises for a
+        /// `NativeRows` of mapping proxies, as base's copy raised. Its values
+        /// are copied as they are.
+        fn __deepcopy__<'py>(
+            slf: &Bound<'py, Self>,
+            memo: &Bound<'py, PyAny>,
+        ) -> PyResult<Bound<'py, PyOrigin>> {
+            let py = slf.py();
+            let had = slf.get().read()?;
+            let copy = Bound::new(
+                py,
+                PyOrigin {
+                    held: std::sync::Mutex::new(None),
+                },
+            )?;
+            memo.set_item(slf.as_ptr() as usize, &copy)?;
+            let deepcopy = py.import("copy")?.getattr("deepcopy")?;
+            let copied = |object: &Bound<'py, PyAny>| deepcopy.call1((object, memo));
+            let shapes = had
+                .drawing
+                .shapes
+                .iter()
+                .map(|shape| {
+                    Ok(copied(shape.bind(py).as_any())?
+                        .cast_into::<PyShape>()?
+                        .unbind())
+                })
+                .collect::<PyResult<Vec<_>>>()?;
+            let pins = had
+                .drawing
+                .pins
+                .iter()
+                .map(|pin| {
+                    Ok(copied(pin.bind(py).as_any())?
+                        .cast_into::<PyPin>()?
+                        .unbind())
+                })
+                .collect::<PyResult<Vec<_>>>()?;
+            let instances = had
+                .drawing
+                .instances
+                .iter()
+                .map(|(name, transform)| {
+                    Ok((
+                        copied(name.bind(py).as_any())?
+                            .cast_into::<PyString>()?
+                            .unbind(),
+                        copied(transform.bind(py).as_any())?
+                            .cast_into::<PyTransform>()?
+                            .unbind(),
+                    ))
+                })
+                .collect::<PyResult<Vec<_>>>()?;
+            let rows = had
+                .rows
+                .as_ref()
+                .map(|rows| Ok::<_, PyErr>(copied(rows.bind(py))?.unbind()))
+                .transpose()?;
+            let stated = had
+                .stated
+                .iter()
+                .map(|statement| Ok(copied(statement.bind(py))?.unbind()))
+                .collect::<PyResult<Vec<_>>>()?;
+            let origin = ::draw_state::Origin {
+                layout: had.layout,
+                rows,
+                drawing: Drawn {
+                    shapes,
+                    pins,
+                    instances,
+                },
+                stated,
+                abutting: had.abutting.clone(),
+                positions: had.positions.clone(),
+                frozen: had.frozen,
+                lowerings: had.lowerings,
+            };
+            *copy
+                .get()
+                .held
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner) =
+                Some(std::sync::Arc::new(origin));
+            Ok(copy)
+        }
+
+        /// As pickle reduced base's `_Origin`, by its fields: the layout's
+        /// identity, the shapes, the pins, each instance's name and
+        /// transform, the rows, the statements, the edges' names, the pins'
+        /// places, whether finished and the lowerings' count, each object
+        /// the one held, of which `rebuilt` makes an origin again; pickling
+        /// rows of mapping proxies raises, as it raised of base's.
+        fn __reduce__<'py>(
+            slf: &Bound<'py, Self>,
+        ) -> PyResult<(Bound<'py, PyAny>, Bound<'py, PyTuple>)> {
+            let py = slf.py();
+            let had = slf.get().read()?;
+            let drawing = &had.drawing;
+            let shapes = PyTuple::new(py, drawing.shapes.iter().map(|s| s.clone_ref(py)))?;
+            let pins = PyTuple::new(py, drawing.pins.iter().map(|p| p.clone_ref(py)))?;
+            let instances = drawing
+                .instances
+                .iter()
+                .map(|(name, transform)| {
+                    PyTuple::new(
+                        py,
+                        [
+                            name.clone_ref(py).into_any(),
+                            transform.clone_ref(py).into_any(),
+                        ],
+                    )
+                })
+                .collect::<PyResult<Vec<_>>>()?;
+            let rows = match &had.rows {
+                Some(rows) => rows.clone_ref(py).into_bound(py),
+                None => py.None().into_bound(py),
+            };
+            let fields: Vec<Bound<'py, PyAny>> = vec![
+                had.layout.into_pyobject(py)?.into_any(),
+                shapes.into_any(),
+                pins.into_any(),
+                PyTuple::new(py, instances)?.into_any(),
+                rows,
+                PyTuple::new(py, had.stated.iter().map(|s| s.clone_ref(py)))?.into_any(),
+                PyTuple::new(py, had.abutting.iter().map(|edge| edge.name()))?.into_any(),
+                PyTuple::new(py, had.positions.iter().cloned())?.into_any(),
+                PyBool::new(py, had.frozen).to_owned().into_any(),
+                had.lowerings.into_pyobject(py)?.into_any(),
+            ];
+            Ok((
+                slf.get_type().getattr("rebuilt")?,
+                PyTuple::new(py, fields)?,
+            ))
+        }
+
+        /// An origin of the fields that `__reduce__` gives, each read by its
+        /// exact type, a TypeError naming it otherwise: an int; a list or a
+        /// tuple of `Shape`s, of `Pin`s, of pairs of a str and a
+        /// `Transform`; the rows, exactly a `NativeRows`, or None; a list or
+        /// a tuple of statements, of the edges' names, of pairs of a port
+        /// and an int; a bool and an int.
+        #[staticmethod]
+        #[allow(clippy::too_many_arguments)]
+        fn rebuilt(
+            layout: &Bound<'_, PyAny>,
+            shapes: &Bound<'_, PyAny>,
+            pins: &Bound<'_, PyAny>,
+            instances: &Bound<'_, PyAny>,
+            rows: &Bound<'_, PyAny>,
+            stated: &Bound<'_, PyAny>,
+            abutting: &Bound<'_, PyAny>,
+            positions: &Bound<'_, PyAny>,
+            frozen: &Bound<'_, PyAny>,
+            lowerings: &Bound<'_, PyAny>,
+        ) -> PyResult<PyOrigin> {
+            let count = |value: &Bound<'_, PyAny>, what: &str| -> PyResult<u64> {
+                if !value.is_exact_instance_of::<PyInt>() {
+                    return Err(PyTypeError::new_err(format!(
+                        "{what} must be an int, not {}",
+                        type_name(value)?
+                    )));
+                }
+                value.extract::<u64>()
+            };
+            let shapes = listed(shapes, "shapes")?
+                .into_iter()
+                .map(|shape| Ok(shape.cast_into::<PyShape>()?.unbind()))
+                .collect::<PyResult<Vec<_>>>()?;
+            let pins = listed(pins, "pins")?
+                .into_iter()
+                .map(|pin| Ok(pin.cast_into::<PyPin>()?.unbind()))
+                .collect::<PyResult<Vec<_>>>()?;
+            let instances = listed(instances, "instances")?
+                .iter()
+                .map(|pair| {
+                    let fields = exact_tuple(
+                        pair,
+                        2,
+                        "an instance must be a tuple of a name and a transform",
+                    )?;
+                    exact_text(&fields[0], "an instance's name")?;
+                    Ok((
+                        fields[0].clone().cast_into::<PyString>()?.unbind(),
+                        fields[1].clone().cast_into::<PyTransform>()?.unbind(),
+                    ))
+                })
+                .collect::<PyResult<Vec<_>>>()?;
+            let rows = if rows.is_none() {
+                None
+            } else {
+                draw_rows_reading::exactly_of(rows, &draw_rows_reading::NATIVE_ROWS, "rows")?;
+                Some(rows.clone().unbind())
+            };
+            let stated = listed(stated, "stated")?;
+            for statement in &stated {
+                draw_state_reading::exact(statement)?;
+            }
+            let mut edges = std::collections::BTreeSet::new();
+            for side in listed(abutting, "abutting")? {
+                let name = exact_text(&side, "a side")?;
+                edges.insert(
+                    ::draw_state::Edge::named(&name)
+                        .ok_or_else(|| PyValueError::new_err(format!("{name:?} is no edge")))?,
+                );
+            }
+            let positions = listed(positions, "positions")?
+                .iter()
+                .map(|pair| {
+                    let fields = exact_tuple(
+                        pair,
+                        2,
+                        "a pin's place must be a tuple of a port and an int",
+                    )?;
+                    Ok((
+                        exact_text(&fields[0], "a port")?,
+                        draw_state_reading::exact_int(&fields[1], "a pin's place")?,
+                    ))
+                })
+                .collect::<PyResult<Vec<_>>>()?;
+            if !frozen.is_exact_instance_of::<PyBool>() {
+                return Err(PyTypeError::new_err(format!(
+                    "frozen must be a bool, not {}",
+                    type_name(frozen)?
+                )));
+            }
+            let origin = ::draw_state::Origin {
+                layout: count(layout, "layout")?,
+                rows,
+                drawing: Drawn {
+                    shapes,
+                    pins,
+                    instances,
+                },
+                stated: stated.into_iter().map(Bound::unbind).collect(),
+                abutting: edges,
+                positions,
+                frozen: frozen.extract::<bool>()?,
+                lowerings: count(lowerings, "lowerings")?,
+            };
+            Ok(PyOrigin {
+                held: std::sync::Mutex::new(Some(std::sync::Arc::new(origin))),
+            })
+        }
+
+        fn __traverse__(&self, visit: pyo3::PyVisit<'_>) -> Result<(), pyo3::PyTraverseError> {
+            let held = match self.held.try_lock() {
+                Ok(held) => held,
+                Err(std::sync::TryLockError::Poisoned(poisoned)) => poisoned.into_inner(),
+                Err(std::sync::TryLockError::WouldBlock) => return Ok(()),
+            };
+            if let Some(origin) = held.as_ref() {
+                let objects = origin
+                    .rows
+                    .iter()
+                    .chain(&origin.stated)
+                    .chain(origin.drawing.objects());
+                for object in objects {
+                    visit.call(object)?;
+                }
+            }
+            Ok(())
+        }
+
+        fn __clear__(&self) {
+            let removed = self
+                .held
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .take();
+            drop(removed);
+        }
+    }
+
+    /// What is drawn in a cell, as a snapshot reads it
+    /// (`cells::PyCellBase::drawing`).
+    struct Drawing {
+        shapes: Vec<Py<PyShape>>,
+        pins: Vec<Py<PyPin>>,
+        instances: Vec<(Py<PyString>, Py<PyTransform>)>,
+        frozen: bool,
+    }
+
+    /// `statements` stated of a snapshot whose statements are `stated`,
+    /// those stated of it since its layout's being `staged`, each a list or
+    /// a tuple of statements (`Snapshot.state`): each that none of `stated`
+    /// is or equals added to both, in its order, found as `DrawState.add`
+    /// finds it (`stated_once`, as Python's `in` compared them), what a
+    /// comparison raises raised; the two as tuples.
+    #[pyfunction]
+    fn staged<'py>(
+        stated: &Bound<'py, PyAny>,
+        staged: &Bound<'py, PyAny>,
+        statements: &Bound<'py, PyAny>,
+    ) -> PyResult<(Bound<'py, PyTuple>, Bound<'py, PyTuple>)> {
+        let py = stated.py();
+        let had = draw_state_reading::records(&listed(stated, "stated")?)?;
+        let mut staged: Vec<Py<PyAny>> = listed(staged, "staged")?
+            .into_iter()
+            .map(Bound::unbind)
+            .collect();
+        let given = draw_state_reading::records(&listed(statements, "statements")?)?;
+        let mut found = ::draw_state::Statements::default();
+        for record in had {
+            found.push(record);
+        }
+        let lock = std::sync::Mutex::new(found);
+        for record in given {
+            let object = record.object.clone_ref(py);
+            if stated_once(py, &lock, |found| found, record)? {
+                staged.push(object);
+            }
+        }
+        let found = lock
+            .into_inner()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let stated: Vec<Py<PyAny>> = found
+            .records()
+            .iter()
+            .map(|record| record.object.clone_ref(py))
+            .collect();
+        Ok((PyTuple::new(py, stated)?, PyTuple::new(py, staged)?))
+    }
+
+    /// Runs `steps`' methods, each named as `draw_state::STEPS` names it, in
+    /// `Layout.apply`'s order (`draw_state::apply`), stopping at the first
+    /// that raises, whose error it raises.
+    #[pyfunction]
+    fn apply(steps: &Bound<'_, PyAny>) -> PyResult<()> {
+        /// Python's steps, each a method of `steps`.
+        struct Steps<'a, 'py>(&'a Bound<'py, PyAny>);
+
+        impl Steps<'_, '_> {
+            fn run(&self, step: &str) -> PyResult<()> {
+                self.0.call_method0(step)?;
+                Ok(())
+            }
+        }
+
+        impl ::draw_state::Apply for Steps<'_, '_> {
+            type Error = PyErr;
+
+            fn unchanged(&mut self) -> PyResult<()> {
+                self.run("unchanged")
+            }
+            fn staged(&mut self) -> PyResult<()> {
+                self.run("staged")
+            }
+            fn least_rows(&mut self) -> PyResult<()> {
+                self.run("least_rows")
+            }
+            fn rows_again(&mut self) -> PyResult<()> {
+                self.run("rows_again")
+            }
+            fn shapes(&mut self) -> PyResult<()> {
+                self.run("shapes")
+            }
+            fn pins(&mut self) -> PyResult<()> {
+                self.run("pins")
+            }
+            fn wires(&mut self) -> PyResult<()> {
+                self.run("wires")
+            }
+            fn kept(&mut self) -> PyResult<()> {
+                self.run("kept")
+            }
+            fn cuts_kept(&mut self) -> PyResult<()> {
+                self.run("cuts_kept")
+            }
+            fn choices(&mut self) -> PyResult<()> {
+                self.run("choices")
+            }
+            fn found(&mut self) -> PyResult<()> {
+                self.run("found")
+            }
+            fn reserved_pads(&mut self) -> PyResult<()> {
+                self.run("reserved_pads")
+            }
+        }
+
+        ::draw_state::apply(&mut Steps(steps))
     }
 
     /// The readers of `DrawState`: a statement as the state holds it, and a
