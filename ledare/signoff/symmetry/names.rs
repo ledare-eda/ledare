@@ -1,0 +1,437 @@
+//! The schematic's net names in an extracted netlist, as ledare/layout's
+//! names.py reads them for the symmetry check: a node's net, the schematic's
+//! devices flat, the flat netlist's nets, the extracted devices, the
+//! capacitors, and each extracted device matched with the schematic devices
+//! that it can be (`matched`).
+
+use std::collections::{BTreeSet, HashMap, HashSet};
+use std::rc::Rc;
+
+use circuit::devices;
+use circuit_rust_proto::ledare::{Device as Message, Module, Package, device::Kind, module::Body};
+
+use crate::Raised;
+use crate::cards::{self, Card};
+
+/// names.py's `NamesError`.
+const NAMES_ERROR: &str = "ledare.layout.names.NamesError";
+
+/// The name in a flat netlist of net or device `name` of instance
+/// `instance`: `XX1.mid` for net `mid` of `X1` (names.py's `inside`).
+pub fn inside(instance: &str, name: &str) -> String {
+    format!("X{instance}.{name}")
+}
+
+/// The net of a node of an extracted netlist whose nets are `nets`: the
+/// node, if it is one of them, or the net whose resistor network it is a
+/// node of ("M1.d" for "M1.d.t2"), as names.py's `net` reads it by
+/// `^(.*)\.[a-z]\d+$`: its last dot followed by a lower-case letter and
+/// decimal digits to its end, or to a last newline, and no newline before.
+pub fn net(node: &str, nets: &HashSet<String>) -> String {
+    if nets.contains(node) {
+        return node.to_string();
+    }
+    use signoff_items::Digits;
+    let body = node.strip_suffix('\n').unwrap_or(node);
+    let Some(dot) = body.rfind('.') else {
+        return node.to_string();
+    };
+    let (head, tail) = (&body[..dot], &body[dot + 1..]);
+    let mut rest = tail.chars();
+    let lettered = rest.next().is_some_and(|c| c.is_ascii_lowercase());
+    let numbered: Vec<char> = rest.collect();
+    if lettered
+        && !numbered.is_empty()
+        && numbered
+            .iter()
+            .all(|&c| signoff_items::Unicode.decimal(c).is_some())
+        && !head.contains('\n')
+    {
+        head.to_string()
+    } else {
+        node.to_string()
+    }
+}
+
+/// A device of a flat netlist: its name, its cell and the nets of its
+/// terminals, in SPICE pin order; of an extracted netlist, its terminals'
+/// nodes too (names.py's `Device`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Device {
+    pub name: String,
+    pub cell: String,
+    pub nets: Vec<String>,
+    pub nodes: Vec<String>,
+}
+
+/// What a device is, by its cell and its terminals' nets, as names.py's
+/// `Device.key` makes it.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum Key {
+    /// A MOSFET's cell, gate and bulk, and its source and drain either way
+    /// round.
+    Mosfet(String, String, String, BTreeSet<String>),
+    /// A diode's cell and its nets in order.
+    Diode(String, Vec<String>),
+    /// Another's cell, its two ends either way round, and the rest in
+    /// order.
+    Other(String, BTreeSet<String>, Vec<String>),
+}
+
+impl Device {
+    pub fn key(&self, mosfets: &HashSet<String>, diodes: &HashSet<String>) -> Key {
+        if mosfets.contains(&self.cell) && self.nets.len() == 4 {
+            let [d, g, s, b] = [0, 1, 2, 3].map(|i| self.nets[i].clone());
+            return Key::Mosfet(self.cell.clone(), g, b, [d, s].into_iter().collect());
+        }
+        if diodes.contains(&self.cell) {
+            return Key::Diode(self.cell.clone(), self.nets.clone());
+        }
+        let ends = self.nets.len().min(2);
+        Key::Other(
+            self.cell.clone(),
+            self.nets[..ends].iter().cloned().collect(),
+            self.nets[ends..].to_vec(),
+        )
+    }
+}
+
+/// The cell of `device`, as `getattr(device, devices.kind(device)).cell`
+/// read it: an ideal element's message has none, which protobuf refuses
+/// in an AttributeError of the field's name.
+fn cell(device: &Message) -> Result<String, Raised> {
+    match &device.kind {
+        None => Err(Raised::new(
+            "ValueError",
+            format!("device {} has no kind", python_format::repr(&device.name)),
+        )),
+        Some(Kind::Mosfet(m)) => Ok(m.cell.clone()),
+        Some(Kind::PdkResistor(r)) => Ok(r.cell.clone()),
+        Some(Kind::PdkCapacitor(c)) => Ok(c.cell.clone()),
+        Some(Kind::PdkDiode(d)) => Ok(d.cell.clone()),
+        Some(
+            Kind::IdealResistor(_)
+            | Kind::IdealCapacitor(_)
+            | Kind::IdealInductor(_)
+            | Kind::VoltageSource(_)
+            | Kind::CurrentSource(_)
+            | Kind::Vcvs(_)
+            | Kind::Vccs(_),
+        ) => Err(Raised::new("AttributeError", "cell")),
+    }
+}
+
+/// How many levels of modules within modules the walk enters: names.py's
+/// `_flat` recursed a generator's frame a level, and a frame of each level's
+/// path to name each device, to Python's recursion limit of 1,000 frames,
+/// those of its callers among them, so that a chain of 495 modules ended it
+/// in a RecursionError from a shallow caller (2026-11-26), at a depth that
+/// its callers' frames move. The walk refuses a module this many levels
+/// below the top, fewer, by its own count, at the same depth from every
+/// caller, as the drawing program does (row_cells.rs's `LEVELS`), as no
+/// circuit nests so deep: a hierarchy of 301 to 494 levels, which Python
+/// walked, is refused.
+pub const LEVELS: usize = 300;
+
+/// Python's RecursionError, in which a module that instantiates itself, or a
+/// hierarchy `LEVELS` deep, is refused.
+fn recursion() -> Raised {
+    Raised::new("RecursionError", "maximum recursion depth exceeded")
+}
+
+/// A module of the walk: its message, the length of the prefix of its flat
+/// names, and its ports' nets outside it.
+struct Frame<'a> {
+    module: &'a Module,
+    prefix: usize,
+    outer: HashMap<String, String>,
+    // The next of its instances to walk.
+    next: usize,
+    // How many devices the walk had found when it entered the module, and
+    // how many levels its instances' walks have gone below it.
+    found: usize,
+    below: usize,
+}
+
+/// The devices of `package`'s top module and of the modules that it
+/// instantiates, with the flat netlist's names of their nets, as names.py's
+/// `schematic_devices` gives them: each module's own, then its instances'
+/// in their order, depth first. A module that instantiates itself, at any
+/// depth, is refused as Python's recursion refused it, as is a module
+/// `LEVELS` deep. The walk keeps one path, its prefix one string and its
+/// modules a set; and a module whose walk gave no devices is walked once,
+/// as it gives none again where it has room for its levels below.
+pub fn schematic_devices(package: &Package) -> Result<Vec<Device>, Raised> {
+    let modules: HashMap<&str, &Module> = package
+        .modules
+        .iter()
+        .map(|m| (m.name.as_str(), m))
+        .collect();
+    let module = |name: &str| {
+        modules
+            .get(name)
+            .copied()
+            .ok_or_else(|| Raised::new("KeyError", python_format::repr(name)))
+    };
+    let top = module(&package.top)?;
+    let outer = top
+        .ports
+        .iter()
+        .map(|p| (p.name.clone(), p.name.clone()))
+        .collect();
+    let mut found = Vec::new();
+    // The path's prefix, its modules, and of each module whose walk gave no
+    // devices, how many levels it went below it.
+    let mut prefix = String::new();
+    let mut active: HashSet<*const Module> = HashSet::new();
+    let mut empty: HashMap<*const Module, usize> = HashMap::new();
+    let mut stack: Vec<Frame<'_>> = Vec::new();
+    let mut entering = Some(Frame {
+        module: top,
+        prefix: 0,
+        outer,
+        next: 0,
+        found: 0,
+        below: 0,
+    });
+    loop {
+        if let Some(frame) = entering.take() {
+            if stack.len() >= LEVELS || !active.insert(std::ptr::from_ref(frame.module)) {
+                return Err(recursion());
+            }
+            let Some(Body::Netlist(netlist)) = &frame.module.body else {
+                return Err(Raised::new(
+                    NAMES_ERROR,
+                    format!("{} has no netlist", frame.module.name),
+                ));
+            };
+            for device in &netlist.devices {
+                let cell = cell(device)?;
+                let terminals = devices::terminals(device)
+                    .map_err(|unsupported| Raised::new("ValueError", unsupported.0))?;
+                let here = &prefix[..frame.prefix];
+                found.push(Device {
+                    name: format!("{here}{}", device.name),
+                    cell,
+                    nets: terminals
+                        .iter()
+                        .map(|(_, net)| flat(&frame, here, net))
+                        .collect(),
+                    nodes: Vec::new(),
+                });
+            }
+            stack.push(frame);
+        }
+        // The level of an instance of the module on top.
+        let level = stack.len();
+        let Some(frame) = stack.last_mut() else {
+            return Ok(found);
+        };
+        let Some(Body::Netlist(netlist)) = &frame.module.body else {
+            unreachable!("a frame on the stack has a netlist");
+        };
+        let Some(instance) = netlist.instances.get(frame.next) else {
+            let done = stack.pop().expect("the frame above");
+            active.remove(&std::ptr::from_ref(done.module));
+            if found.len() == done.found {
+                empty.insert(std::ptr::from_ref(done.module), done.below);
+            }
+            if let Some(parent) = stack.last_mut() {
+                parent.below = parent.below.max(done.below + 1);
+                prefix.truncate(parent.prefix);
+            }
+            continue;
+        };
+        frame.next += 1;
+        let inner = module(&instance.module)?;
+        // A module that gave no devices gives none again, where its levels
+        // below fit within `LEVELS` here.
+        if let Some(&below) = empty.get(&std::ptr::from_ref(inner))
+            && level + below < LEVELS
+        {
+            frame.below = frame.below.max(below + 1);
+            continue;
+        }
+        let frame = &*frame;
+        let outer = instance
+            .connections
+            .iter()
+            .map(|c| (c.port.clone(), flat(frame, &prefix[..frame.prefix], &c.net)))
+            .collect();
+        prefix.push_str(&inside(&instance.name, ""));
+        entering = Some(Frame {
+            module: inner,
+            prefix: prefix.len(),
+            outer,
+            next: 0,
+            found: found.len(),
+            below: 0,
+        });
+    }
+}
+
+/// A net of `frame`'s module in the flat netlist, whose prefix is `here`:
+/// its port's net outside, or its own name flat.
+fn flat(frame: &Frame<'_>, here: &str, net: &str) -> String {
+    frame
+        .outer
+        .get(net)
+        .cloned()
+        .unwrap_or_else(|| format!("{here}{net}"))
+}
+
+/// The nets of the flat netlist of `package`'s top module (names.py's
+/// `flat_nets`): the top found first, as `next` found it.
+pub fn flat_nets(package: &Package) -> Result<HashSet<String>, Raised> {
+    let top = package
+        .modules
+        .iter()
+        .find(|m| m.name == package.top)
+        .ok_or_else(|| Raised::new("StopIteration", ""))?;
+    let mut nets: HashSet<String> = schematic_devices(package)?
+        .into_iter()
+        .flat_map(|device| device.nets)
+        .collect();
+    if let Some(Body::Netlist(netlist)) = &top.body {
+        nets.extend(netlist.nets.iter().cloned());
+    }
+    Ok(nets)
+}
+
+/// The kinds of cards of an extracted netlist's devices: a subcircuit's, a
+/// MOSFET's and a diode's, each kind's `extracted_prefixes` together.
+fn extracted_prefixes() -> BTreeSet<char> {
+    devices::Kind::ALL
+        .iter()
+        .flat_map(|kind| devices::facts(*kind).extracted_prefixes.chars())
+        .collect()
+}
+
+/// The devices, not the resistors or the capacitors, of an extracted
+/// netlist's `cards`, whose nets are `nets`, with the nets of their
+/// terminals (names.py's `extracted_devices`).
+pub fn extracted_devices(
+    cards: &[Card<'_>],
+    nets: &HashSet<String>,
+) -> Result<Vec<Device>, Raised> {
+    let prefixes = extracted_prefixes();
+    let mut found = Vec::new();
+    for card in cards {
+        if !prefixes.contains(&card.kind()?) {
+            continue;
+        }
+        let nodes = card.nodes();
+        found.push(Device {
+            name: card.name()?.to_string(),
+            cell: card.value()?.to_string(),
+            nets: nodes.iter().map(|n| net(n, nets)).collect(),
+            nodes: nodes.iter().map(|n| n.to_string()).collect(),
+        });
+    }
+    Ok(found)
+}
+
+/// The capacitors of an extracted netlist's `cards`: their nodes, and
+/// femtofarads (names.py's `capacitors`).
+pub fn capacitors(cards: &[Card<'_>]) -> Result<Vec<(String, String, f64)>, Raised> {
+    let mut found = Vec::new();
+    for card in cards {
+        if card.kind()? != 'C' {
+            continue;
+        }
+        let [a, b] = two(&card.nodes())?;
+        found.push((
+            a.to_string(),
+            b.to_string(),
+            cards::number(card.value()?, -15)?,
+        ));
+    }
+    Ok(found)
+}
+
+/// `nodes` unpacked into two, as Python's `a, b = nodes` refused others.
+pub fn two<'a>(nodes: &[&'a str]) -> Result<[&'a str; 2], Raised> {
+    match nodes {
+        [a, b] => Ok([a, b]),
+        [] | [_] => Err(Raised::new(
+            "ValueError",
+            format!(
+                "not enough values to unpack (expected 2, got {})",
+                nodes.len()
+            ),
+        )),
+        _ => Err(Raised::new(
+            "ValueError",
+            "too many values to unpack (expected 2)",
+        )),
+    }
+}
+
+/// The cells of `package`'s devices of one kind, its MOSFETs' or its
+/// diodes' (names.py's `mosfet_cells` and `diode_cells`).
+fn cells_of(package: &Package, of: fn(&Kind) -> Option<&String>) -> HashSet<String> {
+    package
+        .modules
+        .iter()
+        .filter_map(|m| match &m.body {
+            Some(Body::Netlist(netlist)) => Some(netlist),
+            _ => None,
+        })
+        .flat_map(|netlist| &netlist.devices)
+        .filter_map(|device| device.kind.as_ref().and_then(of).cloned())
+        .collect()
+}
+
+pub fn mosfet_cells(package: &Package) -> HashSet<String> {
+    cells_of(package, |kind| match kind {
+        Kind::Mosfet(m) => Some(&m.cell),
+        _ => None,
+    })
+}
+
+pub fn diode_cells(package: &Package) -> HashSet<String> {
+    cells_of(package, |kind| match kind {
+        Kind::PdkDiode(d) => Some(&d.cell),
+        _ => None,
+    })
+}
+
+/// An extracted device and the schematic devices that it can be, a group
+/// that the devices of its key share.
+pub type Match = (Device, Rc<[Device]>);
+
+/// Each device of the extracted netlist's `cards` that is a device of
+/// `package`, with the schematic devices that it can be, those on the same
+/// nets, each group held once and shared by the devices of its key; `cells`
+/// the schematic's cells of those that Magic extracts as their keys
+/// (names.py's `matched`).
+pub fn matched(
+    cards: &[Card<'_>],
+    package: &Package,
+    cells: &HashMap<String, String>,
+) -> Result<Vec<Match>, Raised> {
+    let (mosfets, diodes) = (mosfet_cells(package), diode_cells(package));
+    let mut grouped: HashMap<Key, Vec<Device>> = HashMap::new();
+    for device in schematic_devices(package)? {
+        grouped
+            .entry(device.key(&mosfets, &diodes))
+            .or_default()
+            .push(device);
+    }
+    // Each group once, which every extracted device of its key shares.
+    let schematic: HashMap<Key, Rc<[Device]>> = grouped
+        .into_iter()
+        .map(|(key, group)| (key, Rc::from(group)))
+        .collect();
+    let nets = flat_nets(package)?;
+    let mut found = Vec::new();
+    for mut device in extracted_devices(cards, &nets)? {
+        if let Some(cell) = cells.get(&device.cell) {
+            device.cell = cell.clone();
+        }
+        if let Some(group) = schematic.get(&device.key(&mosfets, &diodes)) {
+            found.push((device, Rc::clone(group)));
+        }
+    }
+    Ok(found)
+}

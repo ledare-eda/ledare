@@ -127,6 +127,7 @@ def _kinds() -> list[parity_pb2.KindFacts]:
             terminals=facts.terminals,
             ends=facts.ends or (),
             ideal=facts.ideal,
+            extracted_prefixes=facts.extracted_prefixes,
         )
         for kind, facts in devices.KINDS.items()
     ]

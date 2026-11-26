@@ -2,9 +2,11 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 load("//ledare:dependency_test.bzl", "no_dependency_test")
 load("//ledare:parallel.bzl", "parallel_py_test")
 load("//ledare:threads.bzl", "threads_main")
+load("//tools/buffa:defs.bzl", "buffa_rust_library")
 
 package(default_visibility = ["//ledare:users"])
 
@@ -87,6 +89,46 @@ proto_library(
 py_proto_library(
     name = "symmetry_readings_py_pb2",
     deps = [":symmetry_readings_proto"],
+)
+
+buffa_rust_library(
+    name = "symmetry_readings_rust_proto",
+    proto = ":symmetry_readings_proto",
+)
+
+# The symmetry check in Rust (symmetry.rs, proposals/layout_in_rust.md, step
+# 16h), of its readings: the extracted netlist's cards, the schematic's
+# names in them and the nets' capacitances, as mirror.py reads them through
+# ledare/layout's names.py and parasitics.py.
+rust_library(
+    name = "symmetry_rust",
+    srcs = [
+        "cards.rs",
+        "names.rs",
+        "parasitics.rs",
+        "symmetry.rs",
+        "symmetry_tests.rs",
+    ],
+    crate_name = "signoff_symmetry",
+    crate_root = "symmetry.rs",
+    rustc_flags = ["-Coverflow-checks=on"],
+    deps = [
+        ":symmetry_readings_rust_proto",
+        "//ledare/circuit:circuit_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:python_format_rust",
+        "//ledare/signoff:items_rust",
+        "@crates//:buffa",
+    ],
+)
+
+rust_test(
+    name = "symmetry_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":symmetry_rust",
 )
 
 # What the symmetry check reads of the block's spec, its extracted netlist
