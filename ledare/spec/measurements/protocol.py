@@ -202,7 +202,9 @@ def _blocks(block: Block) -> list[Block]:
 
 def _annotated(block: Block) -> protocol_pb2.Annotated:
     """What `block` carries beside its circuit, by its module: its places
-    and units found, which may draw its layout."""
+    and units found, which may draw its layout, its scale of the stress,
+    and of an extracted block its schematic's circuit, whose nets every
+    deck's capture of the operating point keeps."""
     annotated = protocol_pb2.Annotated(module=block.name)
     if block.places is not None:
         annotated.places.SetInParent()
@@ -225,6 +227,8 @@ def _annotated(block: Block) -> protocol_pb2.Annotated:
             )
     if block.stress_scale is not None:
         annotated.stress_scale = block.stress_scale
+    if block.schematic is not None:
+        annotated.schematic.CopyFrom(block.schematic.package)
     return annotated
 
 
@@ -240,14 +244,15 @@ def fixture_proto(testbench: Block) -> protocol_pb2.Fixture:
         if found.setdefault(block.name, annotated) != annotated:
             raise ProtocolError(
                 f"{testbench.name} has blocks of module {block.name} that carry "
-                "different places, units or scales of the stress"
+                "different places, units, scales of the stress or schematics"
             )
     fixture = protocol_pb2.Fixture(testbench=testbench.package)
     fixture.annotated.extend(
         found[name]
         for name in sorted(found)
         if any(
-            found[name].HasField(field) for field in ("places", "units", "stress_scale")
+            found[name].HasField(field)
+            for field in ("places", "units", "stress_scale", "schematic")
         )
     )
     return fixture
@@ -313,11 +318,25 @@ def fixture_of(
                 if found is not None and found.HasField("stress_scale")
                 else None
             ),
+            schematic=(
+                _schematic(found.schematic)
+                if found is not None and found.HasField("schematic")
+                else None
+            ),
         )
         built[name] = made
         return made
 
     return Fixture(block(package.top, package), pdk)
+
+
+def _schematic(package: circuit_pb2.Package) -> Block:
+    """An extracted block's schematic, of a copy of the message's `package`,
+    so that a call's view and the fixture that its program lowers from
+    share none of it, nor any with the request."""
+    copy = circuit_pb2.Package()
+    copy.CopyFrom(package)
+    return Block(copy)
 
 
 def _places(annotated: protocol_pb2.Annotated) -> Places | None:

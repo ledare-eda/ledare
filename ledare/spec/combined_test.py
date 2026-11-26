@@ -171,7 +171,9 @@ class CombineTest(unittest.TestCase):
         first, shared, _ = alike[members[0]]
         self.assertTrue(session.deck.startswith(first.deck[:shared]))
         self.assertEqual(session.deck.count(first.deck[:shared]), 1)
+        # Each request's operating point, and its capture's.
         self.assertEqual(session.deck.count("\nop\n"), 4)
+        self.assertEqual(session.deck.count("\nop >& ledare_capture.log\n"), 4)
 
     def test_a_request_alone_is_its_own_session(self) -> None:
         requests = _requests(_Simulator(None), [(_sources(1.0, 1e-3), [Op()])])
@@ -223,7 +225,9 @@ class CombineTest(unittest.TestCase):
         ]
         members, _, _ = self._check_alike(_Simulator(None), uses, Path("."))
         first, _ = _Simulator(None).shared_request(*uses[0])
-        self.assertEqual(members[0], kernel.digest(first))
+        # A session orders its requests by their digests: the first is
+        # followed by another.
+        self.assertLess(members.index(kernel.digest(first)), len(members) - 1)
 
     def test_a_corners_supplies_on_each_pdk(self) -> None:
         for name in ("gf180mcuD", "sky130A"):

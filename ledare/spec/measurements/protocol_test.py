@@ -137,8 +137,9 @@ class ConditionTest(unittest.TestCase):
 
 class FixtureTest(unittest.TestCase):
     def test_a_fixture_is_the_testbench_given(self) -> None:
-        """Its package, and the places, units and scales of the stress that
-        its blocks carry, each by its module, as the netlister finds them."""
+        """Its package, and the places, units, scales of the stress and
+        schematics that its blocks carry, each by its module, as the
+        netlister and the capture of the operating point find them."""
         pdk = _pdk()
         stage = _stage(pdk)
         units = (Unit("X4", "M1", 0, "nfet_03v3"), Unit("X5", "M1", 1, "nfet_03v3"))
@@ -146,6 +147,7 @@ class FixtureTest(unittest.TestCase):
             _placed(stage, 1500.5),
             units=Units(lambda: units),
             stress_scale=0.75,
+            schematic=_stage(pdk),
         )
         testbench = _testbench(annotated, annotated)
         found = fixture_of(fixture_proto(testbench)).testbench
@@ -154,6 +156,62 @@ class FixtureTest(unittest.TestCase):
         self.assertEqual(_units(found), _units(testbench))
         self.assertEqual(_stress_scales(found), _stress_scales(testbench))
         self.assertEqual(set(found.blocks), {"X1", "X2"})
+        for block in found.blocks.values():
+            assert block.schematic is not None
+            self.assertEqual(block.schematic.package, stage.package)
+
+    def test_a_views_schematic_is_its_own(self) -> None:
+        """An extracted block's schematic in a fixture is a copy of the
+        request's: a call's view that changes it changes neither the request
+        nor the deck that another fixture of it lowers, which keeps the net
+        that the view took out of its schematic."""
+        pair = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+        pair.add("R1", parts.resistor(1e3), a="a", b="mid")
+        pair.add("R2", parts.resistor(1e3), a="mid", b="y")
+        halves = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+        halves.add("X1", pair.build("pair", [inp("a"), out("y")]), a="a", y="y")
+        schematic = halves.build("halves", [inp("a"), out("y")])
+        module = circuit_pb2.Module(
+            name="halves_extracted",
+            kind=circuit_pb2.Module.TESTBENCH,
+            ports=schematic.module.ports,
+            external_spice=circuit_pb2.ExternalSpice(
+                subckt="halves_extracted",
+                spice=(
+                    ".subckt halves_extracted a y\n"
+                    "R0 a XX1.mid.n0 999\n"
+                    "R1 XX1.mid.n0 XX1.mid 1\n"
+                    "R2 XX1.mid y 1000\n"
+                    ".ends\n"
+                ),
+            ),
+        )
+        extracted = Block(
+            circuit_pb2.Package(top=module.name, modules=[module]),
+            schematic=schematic,
+        )
+        netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+        netlist.add("VIN", parts.vsource(1.0), p="in", n="gnd")
+        netlist.add("X1", extracted, a="in", y="out")
+        testbench = netlist.build("testbench", [ground("gnd")])
+        message = fixture_proto(testbench)
+        request = message.SerializeToString(deterministic=True)
+        (base,) = nominal.resolve(_pdk())
+        simulation = Simulation(analyses=(Op(),))
+        deck = planned(fixture_of(message), base, simulation).request.deck
+        self.assertIn("save v(xX1.XX1.mid)\n", deck)
+        # A program's own fixture, made before a call's view, as
+        # `Requests.lowered_from` keeps one.
+        own = fixture_of(message)
+        view = fixture_of(message).testbench.blocks["X1"].schematic
+        assert view is not None
+        for found in view.package.modules:
+            found.netlist.ClearField("nets")
+        self.assertEqual(message.SerializeToString(deterministic=True), request)
+        self.assertEqual(planned(own, base, simulation).request.deck, deck)
+        self.assertEqual(
+            planned(fixture_of(message), base, simulation).request.deck, deck
+        )
 
     def test_a_fixture_lowers_as_the_testbench(self) -> None:
         """Under a gradient, which reads its blocks' places, a simulation of

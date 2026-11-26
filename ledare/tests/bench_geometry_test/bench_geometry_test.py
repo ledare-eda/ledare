@@ -27,8 +27,13 @@ _PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 #   and `bench` — the ASCII proto retained `drawing`, while the geometry proto
 #   serializes canonical pin labels/geometry — even though both planned
 #   byte-identical simulation requests).
+# - `_EXPECTED_MANIFEST_SHA256` was recorded again when every deck gained the
+#   capture of its operating point (docs/decisions/netlists_and_simulation.md,
+#   "Every simulation keeps an operating point ..."): the manifest names each
+#   session by its request's digest, which covers the deck. The planned
+#   operating_point requests and the hooks' spec kept their bytes.
 _EXPECTED_MANIFEST_SHA256 = (
-    "08363f199647e135bca6dd2227023af2394b278cc129990a8870b2ebfe081c73"
+    "bd2bc59c5977b89ac4a7e0c3589dffd78c1476f00c87b9c5746f027a83a54171"
 )
 _EXPECTED_OPERATING_POINT_REQUESTS_SHA256 = (
     "47d7725ff3636ec2f001106c3175e0602d30059e08f5b1c70242403b6355d12c"
@@ -108,7 +113,7 @@ def _test_pinned_requests(args: argparse.Namespace, rf: Runfiles, tmp: Path) -> 
     geom_manifest = _rlocation(rf, args.geom_manifest).read_bytes()
     actual_manifest_sha = _sha256(geom_manifest)
     assert actual_manifest_sha == _EXPECTED_MANIFEST_SHA256, (
-        "spec_simulations manifest SHA-256 drifted from verified pre-Step-9 baseline: "
+        "spec_simulations manifest SHA-256 drifted from its pinned value: "
         f"expected {_EXPECTED_MANIFEST_SHA256}, got {actual_manifest_sha}"
     )
 

@@ -180,7 +180,8 @@ simulated, at every stage, not what a reconstruction of them would. Those checks
 of the text give early, clear errors; what holds the estimate is what ngspice
 simulated, which each deck of a PDK whose subcircuits take the scale reads back
 from ngspice's state after each seed's analyses, after any command that could
-alter it: every BSIM4 instance that ngspice built, by its flattened name, with
+alter it, and after the seed's capture of its operating point, which alters no
+instance: every BSIM4 instance that ngspice built, by its flattened name, with
 its model and its w, l, sa, sb, nf, delvto and mulu0 as ngspice has them, by
 ngspice's own listing of them, `show m`, which a patch of ngspice's makes print
 each name whole and each value exactly after `set show_exact`
@@ -477,17 +478,115 @@ repeated currents once, as the check also does (it saves the solve, not the
 3,600 sessions); a statement of the block's or its spec's that it has no
 passives (one that could go stale, where the netlist says it).
 
-**Simulations save only the testbench's nets and sources.** ngspice saves every
-node by default, and an extracted netlist has a node per piece of wire: one
-StrongARM variant on SKY130, with 30 Monte Carlo samples of 60 clock cycles,
-took 10.9 GB, in ngspice and in the results Python kept. The deck saves the
-testbench's nets and its voltage sources' currents, nets inside instances only
-when named (`probes`), and the four noise vectors (`onoise_spectrum`,
-`inoise_spectrum`, `onoise_total`, `inoise_total`) only in decks that run a
-`Noise` analysis; that variant then took 1.8 GB. The save list is repeated after
-each `mc_source`, which re-reads the circuit and resets it (a test checks this).
-Results are cached by deck, keeping the 64 most recent, so a long-running
-process doesn't keep them all.
+**Simulations save only the testbench's nets and sources at the points of their
+analyses.** ngspice saves every node by default, and an extracted netlist has a
+node per piece of wire: one StrongARM variant on SKY130, with 30 Monte Carlo
+samples of 60 clock cycles, took 10.9 GB, in ngspice and in the results Python
+kept. The deck saves the testbench's nets and its voltage sources' currents,
+nets inside instances only when named (`probes`), and the four noise vectors
+(`onoise_spectrum`, `inoise_spectrum`, `onoise_total`, `inoise_total`) only in
+decks that run a `Noise` analysis; that variant then took 1.8 GB. The save list
+is repeated after each `mc_source`, which re-reads the circuit and resets it (a
+test checks this). Results are cached by deck, keeping the 64 most recent, so a
+long-running process doesn't keep them all. What a deck keeps of the rest of the
+circuit is its operating point, once (next entry).
+
+**Every simulation keeps an operating point once a request and seed, after the
+seed's analyses: the DC solution of the circuit with every source at its DC
+value, with the voltage of every schematic net inside the testbench's instances,
+every device's quantities as ngspice lists them, and of a noise analysis each
+device's contribution to its totals, of the devices that aren't an extraction's
+parasitics; a capture that fails fails no session, and says so in its outputs.**
+The owner decided it (2026-11-26) so that a view of the results can show the
+operating point on the block's schematic and on the bench's fixture at every
+simulated condition, before and after layout, from the simulations that the
+checks ran. After each seed's analyses, in the request's own lines, the deck
+writes `<seed>_op.raw`, `<seed>_devices.show` and, after each `Noise` analysis,
+`<seed>_<index>_noise.raw`, which [simulations.md](../simulations.md), "What
+every simulation keeps of its operating point", describes to the byte
+(`_captured` in ledare/sim/simulator.py): `destroy all`; a `save` of the inner
+nets, which adds to the deck's list; an `op` at the last analysis's tolerance
+and on its matrix solver, as that analysis solved its own operating point, so
+that it is as likely to converge (`reltol=1e-6`, or a gradient's tolerances,
+after an `Op` or a `Dc`; `reltol=1e-3` after the others; SPARSE after a
+`Noise`), whose messages go to a file of the session's (`op >& <file>`); where
+ngspice's `sim_status` says that it converged, its `write` and a `show` by
+device letters, and where not, the marker of none, `no_operating_point` written
+as the failed solve's plot's one vector and the listing's one line "no operating
+point"; then `sim_status` as the analyses left it, by which ngspice exits, the
+options as they were, and `delete all` and the deck's own `save` lines, which
+put the list back. Each output's path is named once, in a variable, as the merge
+tool counts the paths that a request's lines write. So a capture that fails, as
+where no Newton iteration from the circuit's DC values converges though a sweep
+of one of them did (a source of 1e300 V, ledare/sim/capture_test.py), keeps
+every analysis's output to the byte and fails no session: the kernel fails one
+on any line of ngspice's log that begins as an error, or a missing output, and a
+failed `op` writes "Error: The operating point could not be simulated
+successfully" and leaves `sim_status` 1, by which ngspice exits 1. One failure
+it doesn't catch: a solve that converges and whose load of the circuit after it
+fails writes `error: circuit reload failed.` to the process's own error stream
+(dcop.c), past the redirection, and fails the session; no circuit is known to do
+it. It is what it is for every kind of analysis: the circuit at its sources' DC
+values, the netlist's or what an `alter` last set (a shared deck's sources, an
+`Op(sources=...)`'s, which persist), not the transient's start where a source's
+waveform starts elsewhere, and after a DC sweep at the swept source's own value;
+its own `op`, as `show` after a DC sweep gives its last point. The nets are the
+schematic's at every level, but each module's ports, and of an extracted block
+its schematic's (`Block.schematic`, which a measurement type's fixture carries
+too, a copy of the request's, `Annotated.schematic` in protocol.proto) by the
+nodes that the extraction keeps their names on (verification.md, "Net names"),
+never the pieces of wire between them. The listing names device kinds, `m`, `d`,
+`b`, `v`, `i`, `e`, `g` and `l`, none of which an extraction makes, and never
+`r` or `c`, which would list every piece of its wiring, so it needs no names; a
+PDK resistor's current is its body's, a behavioural source on both PDKs. The
+noise totals need names, as ngspice saves by exact name only (its `show` and
+`save` match no pattern): the netlister names each device line that it writes
+(`netlister.circuit`, `devices`), and of each instance of a PDK's subcircuit the
+devices that ngspice builds of its cell, which a file of the PDK's own lists
+(pdks_and_tools.md, "The devices that ngspice builds of each subcircuit cell are
+a file of their own per PDK, ..."); a module of SPICE text's R and C cards, its
+extraction's parasitics, are by its grammar the only cards that it leaves out,
+so the rule rests on no name's form. Only a deck of a `Noise` analysis names
+them. Its `save` lines hold 40 names each, as one of 1,000 names made ngspice
+save every vector of a noise analysis, and no name longer than 500 characters,
+as ngspice aborts on saving one of 515 or more, its frontend's buffers being 512
+(`BSIZE_SP`): a net or a device of a longer name is left out of the capture, and
+the analyses run as without it. Each Monte Carlo seed captures its own, each
+device's threshold the sample's; in a session of several requests, each request
+its own, as their sources' values, and so their operating points, differ. On a
+PDK whose subcircuits take Ledare's estimate of each finger's stress, the
+capture comes before the seed's read-back of it, which reads what it left as it
+was, as it alters no instance ("Ledare's estimate of a PDK's diffusion's stress
+is written into ..."). ledare/sim/capture_test.py holds every analysis's plot
+and every read-back to the deck without the capture, to the byte, on both PDKs,
+of the sessions that it simulates: operating points with AC analyses and an
+`Op(sources=...)`, a DC sweep, transients of sources at and off their DC values,
+a noise analysis and Monte Carlo samples that deal mismatch; and the merge
+request that made the change found the OTA's spec reports and extracted figures,
+before and after layout on both PDKs, the same to the byte as before it, the
+configurations that it built. The experiment that preceded it measured 0.5 to 4
+ms and 2 to 11 kB a simulation (the OTA's and the StrongARM's on sky130A), and
+the 1,014 parasitic resistors of the OTA's extraction at 0.36 % of its noise
+power, which would have cost 50 kB and 85 ms a noise analysis; in the OTA's
+pools a capture is some 3 kB before layout and 11 to 13 kB after it. A change to
+the capture changes every deck and reruns every simulation of every block (about
+28 CPU-hours), so its set is generous: a MOSFET's id, vgs, vds, vbs, vth, vdsat,
+gm, gds, gmbs, cgg, cgs and cgd, a diode's id, vd, gd and cd. *Rejected:* saving
+the inner nets at every point of every analysis (the StrongARM's variant would
+roughly double from its 1.8 GB); views that run their own simulations (slow to
+open, and not what the checks simulated); saved `@device[param]` vectors (every
+device named, and one vector for each quantity of each); a capture at every
+point of a sweep or a transient (the cost of the inner nets again); the
+transient's true initial state (a deck would have to solve each source at its
+waveform's start, a second definition per kind of analysis); `show` and `save`
+of every device, the parasitics read out after (the cost above, for a figure
+that no designer reads); one capture shared by the requests of a session (they
+differ in their sources, and the merge tool would have to tell them apart); the
+capture at an `Op`'s tolerance after every analysis (tighter than a transient's
+or an AC analysis's own operating point, so more likely to fail where it
+converged); outputs that the kernel lets be missing (a change of session.proto
+and the kernel, where the deck alone can say what failed); a long `save` line
+(above).
 
 **Monte Carlo sample k has seed k, set with `setseed` before `mc_source`.**
 ngspice seeds its random numbers from its process ID at startup (in the Wallace
@@ -733,10 +832,12 @@ failing its test that a finer step changes it by under 0.5 %); selecting KLU in
 the PDKs' `.spiceinit` (the matrix solver is no PDK's choice, and every deck,
 with a PDK or without, is simulated alike).
 
-**A `Noise` analysis writes its spectra plot alone, saves the four noise vectors
-only in decks that run it, and simulates alone.**
+**A `Noise` analysis's output is its spectra plot, which readers integrate over
+the band that they state; its totals plot, of each device's contribution, is the
+capture's, a second output; it saves the four noise vectors only in decks that
+run it, and simulates alone.**
 `Noise(output, source, start_hz, stop_hz, points_per_decade)` runs ngspice's
-small-signal noise analysis (`noise v(<output>) V<source> dec ...`) at the
+small-signal noise analysis (`noise v(<output>) V<source> dec ... 1`) at the
 testbench's DC operating point at `reltol=1e-3`, unsetting `sqrnoise` so the
 spectra are always amplitude densities in V/√Hz, switching to SPARSE and
 restoring KLU (`unset sqrnoise`, `option sparse`, `noise ...`, `option klu`,
@@ -744,22 +845,29 @@ restoring KLU (`unset sqrnoise`, `option sparse`, `noise ...`, `option klu`,
 when `stop_hz` is strictly above `start_hz` (enforced conservatively to a
 relative span of at least `1e-12`, within `[1e-100, 1e100]` Hz so ngspice's
 decimal parsing and decade stepping neither collapse the band nor overflow), so
-`setplot previous` selects the spectra plot for the deck's `write`, preserving
-one output per analysis (`<seed>_<index>.raw`), which the unchanged solver
-kernel validates by its plot prefix (`noise spectral density curves`);
-`Result.onoise` and `Result.inoise` expose the spectra as read-only arrays in
-V/√Hz, and callers integrate them over the band they state. Only a deck with a
-`Noise` analysis appends `onoise_spectrum`, `inoise_spectrum`, `onoise_total`
-and `inoise_total` to its `save` line (all four are needed, or ngspice prints an
-error that fails the session), leaving every other deck's request bytes
-unchanged. `_Simulator.shares` admits `Op` and `Ac` by exact class, so a `Noise`
-analysis simulates in its own session without changing the merge tool.
-*Rejected:* writing both plots so readers read ngspice's totals (two outputs for
-one analysis, and ngspice's total covers only the analysis's whole range);
-running the whole deck on SPARSE (changes other analyses in the same deck);
-adding the four noise vectors to every deck's `save` line (changes every
-existing request's bytes and reruns every simulation); upgrading ngspice for
-noise on KLU (reruns every simulation without a measured runtime need).
+`setplot previous` selects the spectra plot for the deck's `write`, the
+analysis's one output (`<seed>_<index>.raw`), which the unchanged solver kernel
+validates by its plot prefix (`noise spectral density curves`); `Result.onoise`
+and `Result.inoise` expose the spectra as read-only arrays in V/√Hz, and callers
+integrate them over the band they state. The last argument, 1 point a summary,
+makes ngspice give the totals each device's contribution, of which the deck
+saves those of the devices that aren't an extraction's parasitics, each MOSFET's
+with its channel's thermal and its flicker noise, and then writes the totals as
+the capture's output, `<seed>_<index>_noise.raw` (`setplot next`; the entry
+"Every simulation keeps an operating point ..."); the spectra stay the same to
+the byte in the decks that ledare/sim/capture_test.py simulates. Only a deck
+with a `Noise` analysis appends `onoise_spectrum`, `inoise_spectrum`,
+`onoise_total` and `inoise_total` to its `save` line (all four are needed, or
+ngspice prints an error that fails the session), and the devices' totals on
+lines of their own, leaving every other deck's `save` lines as they were.
+`_Simulator.shares` admits `Op` and `Ac` by exact class, so a `Noise` analysis
+simulates in its own session without changing the merge tool. *Rejected:*
+readers of ngspice's totals for a figure (its totals cover only the analysis's
+whole band, where a spec states its own); running the whole deck on SPARSE
+(changes other analyses in the same deck); adding the four noise vectors to
+every deck's `save` line (changes every existing request's bytes and reruns
+every simulation); upgrading ngspice for noise on KLU (reruns every simulation
+without a measured runtime need).
 
 **Transient integration is selected per analysis.**
 `Tran(..., method="trapezoidal")` is the default, and `method="gear"` chooses

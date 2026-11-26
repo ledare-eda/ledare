@@ -41,6 +41,7 @@ from ledare.sim.spice_writer import (
     Stressed,
     device_units,
     module_lines,
+    parsed,
     subckt_names,
 )
 
@@ -410,6 +411,8 @@ def circuit(
     stress_scales: Mapping[str, float] | None = None,
     stressed: list[Stressed] | None = None,
     counted: list[Mosfets] | None = None,
+    devices: list[str] | None = None,
+    cell_devices: Mapping[str, Sequence[str]] | None = None,
 ) -> str:
     """The SPICE text of a package's circuit: subcircuits, then the top module.
 
@@ -456,6 +459,14 @@ def circuit(
 
     The MOSFET instances that the circuit has, each module's times the times
     that it places the module, are appended to `counted` (`Mosfets`).
+
+    The devices of the flattened circuit that aren't an extraction's
+    parasitics are appended to `devices`, by the names that ngspice gives
+    them, in lower case: of each instance of a PDK's subcircuit, the devices
+    that ngspice builds of its cell, which `cell_devices` gives by the
+    cell's name in lower case (the PDK's `<pdk>_cell_devices.txtpb`), as
+    "m.xdut.xm1.m0", and every other device line, as "r.xdut.r1" or, in the
+    top module, "rload"; never a module of SPICE text's R or C card.
     """
     fingers: dict[str, list[Place]] = {}
     scales = dict(stress_scales or {})
@@ -486,43 +497,47 @@ def circuit(
         raise NetlistError(f"top module {top.name} is not a testbench")
     lines: list[str] = []
     each: dict[str, Mosfets] = {}
+    written: dict[str, list[tuple[str, str]]] = {}
     for module in package.modules:
         if module.name != package.top:
-            lines.extend(
-                module_lines(
-                    module,
-                    pdk,
-                    ports,
-                    subckts,
-                    top=False,
-                    fingers=fingers.get(module.name),
-                    gradient=gradient,
-                    mismatch=mismatch if module.name in paths else None,
-                    path=paths.get(module.name, ""),
-                    stress_scale=scales.pop(module.name, None),
-                    stressed=stressed,
-                    counted=each,
-                )
+            own = module_lines(
+                module,
+                pdk,
+                ports,
+                subckts,
+                top=False,
+                fingers=fingers.get(module.name),
+                gradient=gradient,
+                mismatch=mismatch if module.name in paths else None,
+                path=paths.get(module.name, ""),
+                stress_scale=scales.pop(module.name, None),
+                stressed=stressed,
+                counted=each,
             )
+            lines.extend(own)
             lines.append("")
+            if devices is not None:
+                written[module.name] = _lines_devices(module, own, pdk)
     if scales:
         raise NetlistError(
             f"the circuit has no module of SPICE text {', '.join(sorted(scales))}, "
             "which has a scale of the estimate of the stress"
         )
-    lines.extend(
-        module_lines(
-            top,
-            pdk,
-            ports,
-            subckts,
-            top=True,
-            fingers=fingers.get(top.name),
-            gradient=gradient,
-            mismatch=mismatch,
-            counted=each,
-        )
+    own = module_lines(
+        top,
+        pdk,
+        ports,
+        subckts,
+        top=True,
+        fingers=fingers.get(top.name),
+        gradient=gradient,
+        mismatch=mismatch,
+        counted=each,
     )
+    lines.extend(own)
+    if devices is not None:
+        written[top.name] = _lines_devices(top, own, pdk)
+        devices.extend(_flattened(package, written, cell_devices or {}))
     if counted is not None:
         placed = _placements(package)
         counted.append(
@@ -532,6 +547,72 @@ def circuit(
             )
         )
     return "\n".join(lines) + "\n"
+
+
+def _lines_devices(
+    module: circuit_pb2.Module, lines: Sequence[str], pdk: pdk_pb2.Pdk | None
+) -> list[tuple[str, str]]:
+    """The SPICE name and the cell of each element or instance that
+    `module`'s `lines` write (`module_lines`), "" for an element of SPICE's
+    own: an X line's cell is its last word before its parameters, a PDK's
+    cell or a module's subcircuit; of a module of SPICE text, its X and D
+    cards alone, as it parsed them, never its R and C cards, its
+    extraction's parasitics."""
+    if module.WhichOneof("body") == "external_spice":
+        spice = parsed(module.name, module.external_spice.spice, pdk)
+        return [
+            (card.name, card.cell if card.kind.upper() == "X" else "")
+            for card in spice.cards
+            if card.kind.upper() in "XD"
+        ]
+    found: list[tuple[str, str]] = []
+    for line in lines:
+        words = line.split()
+        if not words or words[0][0] in ".*":
+            continue
+        if words[0][0] in "Xx":
+            positional = [word for word in words if "=" not in word]
+            found.append((words[0], positional[-1]))
+        else:
+            found.append((words[0], ""))
+    return found
+
+
+def _flattened(
+    package: circuit_pb2.Package,
+    written: Mapping[str, Sequence[tuple[str, str]]],
+    cell_devices: Mapping[str, Sequence[str]],
+) -> list[str]:
+    """The devices of the flattened circuit of `package`, of what its
+    modules' lines wrote, `written` (`_lines_devices`), as `circuit` gives
+    them: an X line is an instance of a module's subcircuit, whose devices
+    are its own, or of a PDK's cell, of which ngspice builds the devices
+    that `cell_devices` lists, none of a cell that it doesn't."""
+    placed = {
+        subckt.lower(): module for module, subckt in subckt_names(package).items()
+    }
+    found: list[str] = []
+
+    def walk(name: str, path: list[str]) -> None:
+        for spice, cell in written[name]:
+            if spice[0] in "Xx" and cell.lower() in placed:
+                walk(placed[cell.lower()], [*path, spice.lower()])
+            elif spice[0] in "Xx":
+                # A cell whose devices the PDK's file doesn't list, as a
+                # test's own, has none here; each PDK's lists all of its
+                # classes' (ledare/pdk/cell_devices_test.py).
+                within = ".".join([*path, spice])
+                found.extend(
+                    f"{d[0]}.{within}.{d}".lower()
+                    for d in cell_devices.get(cell.lower(), ())
+                )
+            elif path:
+                found.append(f"{spice[0]}.{'.'.join(path)}.{spice}".lower())
+            else:
+                found.append(spice.lower())
+
+    walk(package.top, [])
+    return found
 
 
 def _placements(package: circuit_pb2.Package) -> Counter[str]:

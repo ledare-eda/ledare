@@ -1897,23 +1897,28 @@ through it).
 elements and nets are the fixture's and whose instances place the DUT; what
 crosses the protocol is that testbench's package and, by module, what its blocks
 carry beside their circuits: the places of their fingers, an extracted block's
-units and its scale of the stress.** A fixture file's drawing and its values'
-expressions are the runner's, which evaluates them at each condition into the
-testbench, as a bench's fixture methods build it today, so that a type depends
-neither on the format nor on how the runner builds a testbench, and a fixture
-that a program generates (proposals/done/measurements.md, "The user's
-decisions", 1) is a testbench too. What a type needs of a fixture's values it
-reads through a role: AmplifierSwing sweeps about its source's DC value, the
-common mode that the fixture gave it. A module's annotations are those of every
-block of it, which `fixture_proto` refuses otherwise, as a netlist has one
-subcircuit of a module, and a testbench through the message lowers to the same
-request (ledare/spec/measurements/protocol_test.py). *Rejected:* the fixture's
-drawing and values (each type would evaluate expressions, the runner's work);
-the DUT apart from its testbench (each type would build the testbench, which is
-the fixture's); a fixture's value as a parameter as well, as the OTA's common
-mode (stated twice, which nothing holds alike, as "A bench holds its fixtures,
-..." rejects); a fixture in each request (a population of an extracted DUT would
-repeat its netlist a sample).
+units, its scale of the stress and its schematic's circuit.** A fixture file's
+drawing and its values' expressions are the runner's, which evaluates them at
+each condition into the testbench, as a bench's fixture methods build it today,
+so that a type depends neither on the format nor on how the runner builds a
+testbench, and a fixture that a program generates
+(proposals/done/measurements.md, "The user's decisions", 1) is a testbench too.
+What a type needs of a fixture's values it reads through a role: AmplifierSwing
+sweeps about its source's DC value, the common mode that the fixture gave it. A
+module's annotations are those of every block of it, which `fixture_proto`
+refuses otherwise, as a netlist has one subcircuit of a module, and a testbench
+through the message lowers to the same request
+(ledare/spec/measurements/protocol_test.py). An extracted block's schematic is
+the one that the capture of the operating point keeps its nets by
+(netlists_and_simulation.md, "Every simulation keeps an operating point ..."),
+which a block rebuilt from the message gets a copy of, so that a call's view
+that changes it changes neither the request nor what its program lowers.
+*Rejected:* the fixture's drawing and values (each type would evaluate
+expressions, the runner's work); the DUT apart from its testbench (each type
+would build the testbench, which is the fixture's); a fixture's value as a
+parameter as well, as the OTA's common mode (stated twice, which nothing holds
+alike, as "A bench holds its fixtures, ..." rejects); a fixture in each request
+(a population of an extracted DUT would repeat its netlist a sample).
 
 **A condition crosses as every field of `Condition`, on the PDK whose descriptor
 the requests' file holds, so that a type's program lowers a simulation at it as

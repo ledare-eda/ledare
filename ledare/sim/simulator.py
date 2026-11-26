@@ -11,6 +11,18 @@ voltage sources; nets inside instances only if they are asked for (`probes`).
 Saving every node would make post-layout simulations, whose extracted
 netlists have a node per piece of wire, take gigabytes.
 
+Every deck also captures an operating point once for each seed, after the
+seed's analyses (`_captured`): the DC solution with every source at its DC
+value, which saves the nets inside the testbench's instances too
+(`<seed>_op.raw`), its devices' quantities as ngspice lists them
+(`<seed>_devices.show`), and after each `Noise` analysis the totals of each
+device that isn't an extraction's parasitic (`<seed>_<i>_noise.raw`), whose
+names come of the PDK's file of its subcircuit cells' devices
+(`cell_devices`), for views of the results; a capture whose solve fails
+writes a marker of none and fails no session. Nothing in Ledare reads them
+yet (docs/simulations.md, "What every simulation keeps of its operating
+point").
+
 A probe is the path of instances to a net, `DUT.X1.mid`, the same before and
 after layout: an extracted netlist names the nets inside the blocks of the
 layout as ngspice does when it flattens the schematic (`XX1.mid`; see
@@ -26,6 +38,7 @@ MOSFETs' instances (see stress.py).
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import itertools
 import math
@@ -45,8 +58,8 @@ from python.runfiles import runfiles
 
 from ledare.circuit import canonical, circuit_pb2
 from ledare.circuit import devices as circuit_devices
+from ledare.pdk import cell_devices_pb2, pdk_pb2, section_files, stress_estimates
 from ledare.pdk import pdk as pdk_lib
-from ledare.pdk import pdk_pb2, section_files, stress_estimates
 from ledare.schematic.schematic import Block
 from ledare.sim import (
     kernel,
@@ -76,6 +89,36 @@ _NOISE_VECTORS = (
     "inoise_total",
 )
 _MAX_NGSPICE_INT = (1 << 31) - 1
+# What every deck lists of its devices at its operating point, by ngspice's
+# device letters and its names of their quantities: every MOSFET, diode,
+# behavioural source (a PDK resistor's body), voltage and current source,
+# controlled source and inductor. Never `r` or `c`, which would list every
+# piece of an extracted netlist's wiring.
+_LISTED = (
+    "m : id vgs vds vbs vth vdsat gm gds gmbs cgg cgs cgd , d : id vd gd cd , "
+    "b : i v , v : i , i : v , e : i v , g : i v , l : i"
+)
+# Names a `save` line of the capture holds at most: in a deck of a Noise
+# analysis, ngspice saved every vector, the spectra's too, for one `save`
+# line of 1,000 names (980 kept what they named), where lines of 40 keep
+# what they name, whatever their number.
+_SAVED_PER_LINE = 40
+# The longest name that the capture saves, in characters, as `save` writes
+# it (`v(xdut.mid)`): ngspice aborts, "buffer overflow detected", on a
+# saved name of 515 characters or more, which its frontend copies into
+# buffers of 512 (`BSIZE_SP`, outitf.c's `name_eq`), and saved one of 514.
+# A longer net or device is left out of the capture; the analyses run as
+# they would without it. With 40 names a line, no line of it is above some
+# 20,000 characters, where ngspice read lines of 40,000.
+_SAVED_LONGEST = 500
+# What the capture's `op` writes of ngspice's messages, in the session's
+# directory and among none of its outputs, so that one that fails, as
+# where no Newton iteration from the circuit's DC values converges, prints
+# none of the errors by which the kernel fails a session (ledare/sim/solver,
+# `reported_error`).
+_CAPTURE_LOG = "ledare_capture.log"
+# The plot of a noise analysis's totals, which the spectra's precedes.
+_NOISE_TOTALS = "integrated noise"
 # Bounds on a Noise sweep's frequencies: far from float64 underflow/overflow
 # (ngspice overflows its decade step near 1e308 and loops indefinitely), and a
 # relative span wide enough that ngspice's decimal parser (which can differ by
@@ -282,14 +325,17 @@ class Noise:
         # two plots, the totals' last, so `setplot previous` selects the
         # spectra's for the `write` that follows. `unset sqrnoise` ensures
         # amplitude spectral density in V/sqrt(Hz) even if a PDK's spiceinit
-        # sets `sqrnoise`.
+        # sets `sqrnoise`. The last 1, points per summary, gives the totals
+        # each device's contribution, which the deck saves of the devices
+        # that aren't an extraction's parasitics (`_noise_totals`), leaving
+        # the spectra as they were.
         return (
             f"{DEFAULT_RELTOL_OPTION}\n"
             "unset sqrnoise\n"
             "option sparse\n"
             f"noise v({self.output}) V{self.source} dec "
             f"{self.points_per_decade} "
-            f"{_number(self.start_hz)} {_number(self.stop_hz)}\n"
+            f"{_number(self.start_hz)} {_number(self.stop_hz)} 1\n"
             "option klu\n"
             "setplot previous"
         )
@@ -629,8 +675,9 @@ class _Deck:
     that it may share a solver session by end, 0 if none, and of a Monte
     Carlo sample's, where its seeds' own lines and the shared lines between
     them end (`Lowered.seams`), in characters; for a sample that deals
-    mismatch, what dealt it; the outputs of its read-backs; and the MOSFET
-    instances that its netlist writes."""
+    mismatch, what dealt it; the outputs of its read-backs; the MOSFET
+    instances that its netlist writes; and the outputs of its captures of
+    the operating point, each seed's after its analyses."""
 
     text: str
     shared: int
@@ -638,6 +685,7 @@ class _Deck:
     dealer: Dealer | None
     read: list[session_pb2.Output]
     mosfets: spice_writer.Mosfets
+    captured: list[session_pb2.Output]
 
 
 @dataclass(frozen=True)
@@ -831,6 +879,9 @@ class _Simulator:
                     "draws it can't"
                 )
         counted: list[spice_writer.Mosfets] = []
+        has_noise = any(isinstance(a, Noise) for a in analyses)
+        # The devices whose noise a deck of a Noise analysis saves.
+        devices: list[str] = []
         circuit = netlister.circuit(
             package,
             descriptor,
@@ -842,6 +893,8 @@ class _Simulator:
             _stress_scales(bench),
             stressed,
             counted,
+            devices if has_noise else None,
+            cell_devices(self.pdk) if has_noise and self.pdk is not None else None,
         )
         # Each device's random values, which each seed sets (below), each
         # written times SIGN, which each seed sets to 1.
@@ -853,7 +906,6 @@ class _Simulator:
         lines.append(circuit)
         lines.append(".control")
         lines.append("set filetype=binary")
-        has_noise = any(isinstance(a, Noise) for a in analyses)
         for analysis in analyses:
             if isinstance(analysis, Noise):
                 _check_noise(bench, analysis)
@@ -862,7 +914,13 @@ class _Simulator:
         saved = _saved(bench, probes, descriptor)
         if has_noise:
             saved.extend(_NOISE_VECTORS)
-        save = "save " + " ".join(saved)
+        # And of a deck with a Noise analysis, each device's contribution to
+        # the totals, a line of a few each (`_saves`).
+        saves = [
+            "save " + " ".join(saved),
+            *(_saves(_noise_totals(devices)) if has_noise else ()),
+        ]
+        inner = _inner_nets(bench, descriptor)
         # ngspice seeds its random numbers from its process ID at startup, so
         # the values drawn while loading the deck are not reproducible. Each
         # seed draws its own with setseed and mc_source instead. (A
@@ -877,6 +935,7 @@ class _Simulator:
             lines.clear()
 
         read: list[session_pb2.Output] = []
+        captured: list[session_pb2.Output] = []
         for seed in self._seeds:
             if seed:
                 lines.append(f"setseed {seed}")
@@ -888,7 +947,7 @@ class _Simulator:
                     )
                 lines.append("mc_source")
             # After mc_source too, which re-reads the circuit.
-            lines.append(save)
+            lines.extend(saves)
             if shares:
                 # What the decks of testbenches that differ only in their
                 # sources' values share ends here. Each then sets its own,
@@ -910,6 +969,32 @@ class _Simulator:
                     command = _converged(command)
                 lines.append(command)
                 lines.append(f"write {directory / f'{seed}_{index}.raw'} all")
+                if isinstance(analysis, Noise):
+                    # The totals' plot, after the spectra's, which holds
+                    # each saved device's contribution.
+                    totals = f"{seed}_{index}_noise.raw"
+                    lines += ["setplot next", f"write {directory / totals} all"]
+                    captured.append(
+                        session_pb2.Output(name=totals, plot_prefix=_NOISE_TOTALS)
+                    )
+            # The seed's operating point, once after its analyses, in its own
+            # lines, before its read-back: the voltages of the nets inside
+            # its instances, which only this saves, and its devices'
+            # quantities (`_captured`).
+            point = f"{seed}_op.raw"
+            listed = f"{seed}_devices.show"
+            lines += _captured(
+                analyses[-1],
+                self.gradient is not None,
+                inner,
+                saves,
+                directory / point,
+                directory / listed,
+            )
+            captured += [
+                session_pb2.Output(name=point, plot_prefix=Op.plot_prefix),
+                session_pb2.Output(name=listed, text=True),
+            ]
             if shares and seed:
                 # The seed's own lines end here: its read-back, which reads
                 # the circuit again with every dealt value negated, follows
@@ -941,6 +1026,7 @@ class _Simulator:
             dealer,
             read,
             counted[0],
+            captured,
         )
 
     def run(
@@ -1036,6 +1122,7 @@ class _Simulator:
                     for seed in self._seeds
                     for index, a in enumerate(analyses)
                 ),
+                *deck.captured,
                 *deck.read,
             ],
         )
@@ -1352,6 +1439,184 @@ def _saved(bench: Block, probes: Sequence[str], pdk: pdk_pb2.Pdk | None) -> list
         if device.WhichOneof("kind") == "voltage_source"
     ]
     return vectors + [probe_vector(bench, probe, pdk) for probe in probes]
+
+
+def _saves(names: Sequence[str]) -> list[str]:
+    """`save` lines of `names`, `_SAVED_PER_LINE` a line, each adding to
+    what ngspice saves, of those no longer than `_SAVED_LONGEST`, which it
+    would abort on."""
+    kept = [name for name in names if len(name) <= _SAVED_LONGEST]
+    return [
+        "save " + " ".join(kept[at : at + _SAVED_PER_LINE])
+        for at in range(0, len(kept), _SAVED_PER_LINE)
+    ]
+
+
+def _captured(
+    last: Analysis,
+    gradient: bool,
+    inner: Sequence[str],
+    saves: Sequence[str],
+    point: Path,
+    listed: Path,
+) -> list[str]:
+    """The lines of a seed's capture of its operating point, after its
+    analyses, of which `last` is the last: an `op` of the circuit with every
+    source at its DC value, at `last`'s tolerance and on its matrix solver,
+    so that it is as likely to converge as `last`'s own operating point,
+    which saves the nets `inner` too; its plot in `point` and ngspice's
+    listing of its devices (`_LISTED`) in `listed`. Where the `op` fails,
+    `point` holds one vector, `no_operating_point`, 1, and `listed` the line
+    "no operating point": its messages go to `_CAPTURE_LOG`, and ngspice's
+    `sim_status`, by which it exits, is put back as the analyses left it, so
+    that a capture that fails fails no session and keeps every analysis's
+    output. Each output is named once in the lines, as merging counts them
+    (ledare/spec/merge/lib.rs, `written`). After it, `saves`, the deck's
+    own save lines, are put back where it saved more, and every option is
+    as `last` left it."""
+    if isinstance(last, (Op, Dc)):
+        options = [GRADIENT_STATIC_OPTIONS if gradient else STATIC_RELTOL_OPTION]
+        restore = [DEFAULT_VNTOL_OPTION] if gradient else []
+    else:
+        options, restore = [DEFAULT_RELTOL_OPTION], []
+    if isinstance(last, Noise):
+        # A Noise analysis's operating point is solved on SPARSE.
+        options, restore = ["option sparse", *options], [*restore, "option klu"]
+    return [
+        "destroy all",
+        *_saves(inner),
+        "set ledare_status = $sim_status",
+        f"set ledare_point = {point}",
+        f"set ledare_listed = {listed}",
+        *options,
+        f"op >& {_CAPTURE_LOG}",
+        *restore,
+        "if $sim_status = 0",
+        "write $ledare_point all",
+        "set show_exact",
+        f"show {_LISTED} > $ledare_listed",
+        "unset show_exact",
+        "else",
+        # The failed op's plot, empty, of the name of every operating
+        # point's, whose scale the marker becomes, its one vector.
+        "let no_operating_point = 1",
+        "setscale no_operating_point",
+        "write $ledare_point no_operating_point",
+        "echo no operating point > $ledare_listed",
+        "end",
+        "set sim_status = $ledare_status",
+        "unset ledare_status ledare_point ledare_listed",
+        *(["delete all", *saves] if inner else []),
+    ]
+
+
+@functools.cache
+def _cell_devices_of(name: str) -> Mapping[str, tuple[str, ...]]:
+    """The devices that ngspice builds of each subcircuit cell of PDK
+    `name`'s classes, by the cell's name in lower case, from its file of
+    them, compiled (`<name>_cell_devices.binpb`, ledare/pdk/BUILD.bazel)."""
+    files = runfiles.Create()
+    found = (
+        files.Rlocation(f"_main/ledare/pdk/{name}_cell_devices.binpb")
+        if files is not None
+        else None
+    )
+    if found is None or not Path(found).exists():
+        raise SimulationError(
+            f"{name} has no file of the devices of its subcircuit cells in the "
+            "runfiles; depend on //ledare/pdk:cell_devices"
+        )
+    message = cell_devices_pb2.CellDevices.FromString(Path(found).read_bytes())
+    return MappingProxyType({c.cell.lower(): tuple(c.devices) for c in message.cells})
+
+
+def cell_devices(pdk: pdk_lib.Pdk) -> Mapping[str, tuple[str, ...]]:
+    """The devices that ngspice builds of each subcircuit cell of `pdk`'s
+    classes, by the cell's name in lower case (`<pdk>_cell_devices.txtpb`):
+    a file of its own, apart from the descriptor, which only the deck
+    writer reads."""
+    return _cell_devices_of(pdk.name)
+
+
+def _noise_totals(devices: Sequence[str]) -> list[str]:
+    """The vectors of the totals of a noise analysis of `devices`, as the
+    netlister names them (`netlister.circuit`), that ngspice gives a
+    contribution of, as each of its devices names it: a MOSFET's, BSIM4's,
+    its total, of its channel's thermal noise and of its flicker noise; a
+    resistor's and a diode's, its total."""
+    vectors: list[str] = []
+    for device in devices:
+        if device[0] == "m":
+            vectors += [
+                f"onoise_total.{device}{part}" for part in ("", ".id", ".1overf")
+            ]
+        elif device[0] in "rd":
+            vectors.append(f"onoise_total_{device}")
+    return vectors
+
+
+def _inner_nets(bench: Block, pdk: pdk_pb2.Pdk | None) -> list[str]:
+    """The vectors of the nets inside `bench`'s instances, at every level,
+    but their ports, the nets of their parents: of a schematic's module, its
+    nets; of a module of SPICE text, an extracted block's, its schematic's
+    nets at every level (`Block.schematic`), by the nodes that the
+    extraction keeps their names on (`XX1.mid` for `mid` of `X1`), never
+    the pieces of wire between them, and nothing of one without a
+    schematic."""
+    schematics: dict[str, Block] = {}
+
+    def extracted(block: Block) -> None:
+        if block.schematic is not None:
+            schematics[block.name] = block.schematic
+            return
+        for inner in block.blocks.values():
+            extracted(inner)
+
+    extracted(bench)
+    modules = {m.name: m for m in bench.package.modules}
+    vectors: list[str] = []
+
+    def walk(module: circuit_pb2.Module, path: list[str]) -> None:
+        if module.WhichOneof("body") == "external_spice":
+            schematic = schematics.get(module.name)
+            if schematic is not None:
+                nodes = _spice_nodes(module.name, module.external_spice.spice, pdk)
+                own = {m.name: m for m in schematic.package.modules}
+                vectors.extend(
+                    f"v({'.'.join([*path, net])})"
+                    for net in _nets_within(own, schematic.module, "")
+                    if net in nodes
+                )
+            return
+        if path:
+            ports = {port.name for port in module.ports}
+            vectors.extend(
+                f"v({'.'.join([*path, net])})"
+                for net in module.netlist.nets
+                if net not in ports
+            )
+        for instance in module.netlist.instances:
+            walk(modules[instance.module], [*path, f"x{instance.name}"])
+
+    walk(bench.module, [])
+    return vectors
+
+
+def _nets_within(
+    modules: Mapping[str, circuit_pb2.Module], module: circuit_pb2.Module, prefix: str
+) -> list[str]:
+    """The nets of `module`, and of every module of `modules` that it
+    places, but their ports, as a flat netlist names them: `mid`, `XX1.mid`
+    for `mid` of instance X1 (ledare/layout/names.py, `inside`)."""
+    if module.WhichOneof("body") != "netlist":
+        return []
+    ports = {port.name for port in module.ports}
+    found = [f"{prefix}{net}" for net in module.netlist.nets if net not in ports]
+    for instance in module.netlist.instances:
+        found += _nets_within(
+            modules, modules[instance.module], f"{prefix}X{instance.name}."
+        )
+    return found
 
 
 def _spice_nodes(module: str, spice: str, pdk: pdk_pb2.Pdk | None) -> set[str]:

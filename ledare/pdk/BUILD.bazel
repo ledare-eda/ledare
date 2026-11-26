@@ -123,8 +123,54 @@ exports_files(
     [pdk + ".txtpb" for pdk in PDKS] + [pdk + "_signoff.txtpb" for pdk in PDKS] + [
         pdk + "_estimates.txtpb"
         for pdk in PDKS
-    ],
+    ] + [pdk + "_cell_devices.txtpb" for pdk in PDKS],
     visibility = ["//visibility:private"],
+)
+
+# The devices that ngspice builds of each subcircuit cell of each PDK's
+# classes, a file of its own, apart from the descriptor, which only the
+# simulator's deck writer loads (ledare/sim/simulator.py, `cell_devices`),
+# so that an edit of it reruns no layout, DRC, LVS or extraction
+# (decisions/pdks_and_tools.md, "The devices that ngspice builds of each
+# subcircuit cell are a file of their own per PDK, ..."). Its compiler
+# depends on cell_devices.proto alone.
+proto_library(
+    name = "cell_devices_proto",
+    srcs = ["cell_devices.proto"],
+)
+
+py_proto_library(
+    name = "cell_devices_py_pb2",
+    deps = [":cell_devices_proto"],
+)
+
+[
+    binary_proto(
+        name = pdk + "_cell_devices_binpb",
+        src = pdk + "_cell_devices.txtpb",
+        out = pdk + "_cell_devices.binpb",
+        compiler = ":cell_devices_compiler",
+        message = "ledare.pdk.cell_devices_pb2.CellDevices",
+    )
+    for pdk in PDKS
+]
+
+py_binary(
+    name = "cell_devices_compiler",
+    srcs = ["binary_proto.py"],
+    main = "binary_proto.py",
+    deps = [
+        ":cell_devices_py_pb2",
+        ":pdk_py_pb2",
+        "//ledare/quantity",
+        "//tools/python:protobuf",
+    ],
+)
+
+# Every PDK's, which the simulator's deck writer loads by its PDK's name.
+filegroup(
+    name = "cell_devices",
+    srcs = [":" + pdk + "_cell_devices_binpb" for pdk in PDKS],
 )
 
 # Each PDK's compiled descriptor, from which the pdk_names aspect reads the
@@ -1144,6 +1190,25 @@ py_test(
 # The cells and parameters of the grammar of a module of SPICE text, each
 # PDK's (//ledare/circuit:external_spice), against both of Ledare's copies
 # of its models.
+# Each PDK's `<pdk>_cell_devices.txtpb` held to what ngspice builds of each
+# subcircuit cell: one operating point of a device of each cell, on each PDK.
+py_test(
+    name = "cell_devices_test",
+    size = "small",
+    srcs = ["cell_devices_test.py"],
+    deps = [
+        ":gf180mcuD",
+        ":pdk",
+        ":sky130A",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/schematic",
+        "//ledare/schematic:parts",
+        "//ledare/sim:kernel_lib",
+        "//ledare/sim:session_py_pb2",
+        "//ledare/sim:simulator",
+    ],
+)
+
 py_test(
     name = "vocabulary_test",
     size = "small",

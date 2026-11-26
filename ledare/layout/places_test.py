@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import sys
 import unittest
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Callable, Sequence
 
 from ledare.circuit import circuit_pb2, external_spice
@@ -31,6 +31,7 @@ from ledare.layout.stick.cases.cases_pb2 import CaseParameters
 from ledare.parameters_pb2 import NoParameters
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk.pdk import Pdk
+from ledare.schematic import parts
 from ledare.schematic.intents import ParasiticSymmetry, Symmetric
 from ledare.schematic.schematic import (
     Block,
@@ -41,7 +42,9 @@ from ledare.schematic.schematic import (
     inp,
     out,
 )
+from ledare.sim import kernel
 from ledare.sim.gradient import Place
+from ledare.sim.simulator import Op, _ngspice, _Simulator
 
 PDKS = ("gf180mcuD", "sky130A")
 
@@ -229,6 +232,75 @@ class ExtractedTest(unittest.TestCase):
         for place in found:
             index = int(place.instance[1:])
             self.assertEqual(place.device, self.fingers[index].name)
+
+    def test_a_captured_listing_finds_each_schematic_devices_fingers(self) -> None:
+        """The capture of the operating point (docs/simulations.md, "What
+        every simulation keeps of its operating point") lists each MOSFET of
+        an extracted block by the path of its card, `m.xdut.x7.m0` for card
+        X7, which `places.extracted` names the schematic device of: of the
+        pair's three devices of four fingers each, each listed MOSFET is a
+        finger of one, and each device has its four."""
+        spice = _extracted(self.block, self.cell)
+        found = places.extracted(
+            _parsed(self.pdk, spice), self.cell, self.block.package
+        )
+        name = f"{self.block.name}_extracted"
+        lines = spice.splitlines()
+        cards = [line for line in lines if line.startswith("X")]
+        # Each node of a net's network on its net, through a wire, as an
+        # extraction's parasitics; each finger 1 um by 0.5 um.
+        nodes = sorted({node for card in cards for node in card.split()[1:5]})
+        wires = [
+            f"R{k} {node} {node.rsplit('.', 1)[0]} 10" for k, node in enumerate(nodes)
+        ]
+        text = "\n".join(
+            [
+                *(line for line in lines if line.startswith("*")),
+                lines[len(lines) - len(cards) - 2].replace(self.block.name, name),
+                *(card.replace(" w=1 l=0.5", " w=1e-06 l=5e-07") for card in cards),
+                *wires,
+                f".ends {name}",
+            ]
+        )
+        module = circuit_pb2.Module(
+            name=name,
+            kind=circuit_pb2.Module.MANUFACTURABLE,
+            ports=self.block.module.ports,
+            external_spice=circuit_pb2.ExternalSpice(subckt=name, spice=text + "\n"),
+        )
+        extracted = Block(
+            circuit_pb2.Package(top=name, modules=[module]),
+            schematic=self.block,
+            stress_scale=0.0,
+        )
+        bench = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+        for net, volts in (("vdd", 3.3), ("inp", 1.2), ("inn", 1.2), ("bias", 0.9)):
+            bench.add(f"V{net}", parts.vsource(volts), p=net, n="gnd")
+        for net in ("outn", "outp"):
+            bench.add(f"R{net}", parts.resistor(1e4), a="vdd", b=net)
+        bench.add(
+            "DUT",
+            extracted,
+            **({p.name: p.name for p in module.ports} | {"vss": "gnd"}),
+        )
+        request = _Simulator(self.pdk).request(
+            bench.build("bench", [ground("gnd")]), [Op()]
+        )
+        ngspice, environment = _ngspice()
+        result = kernel.execute(
+            request, pdk_lib.models_root(self.pdk), ngspice, environment, timeout=300
+        )
+        listing = next(w.raw for w in result.waveforms if w.name == "0_devices.show")
+        listed = [
+            device
+            for line in listing.decode().split("\n")
+            if line.split()[:1] == ["device"]
+            for device in line.split()[1:]
+            if device.startswith("m.")
+        ]
+        by_card = {place.instance.lower(): place.device for place in found}
+        joined = Counter(by_card[device.split(".")[-2]] for device in listed)
+        self.assertEqual(joined, Counter({"M0": 4, "M1": 4, "M2": 4}))
 
     def test_units_are_ranked_by_where_the_fingers_are(self) -> None:
         """A Monte Carlo sample deals a finger's random values by its rank

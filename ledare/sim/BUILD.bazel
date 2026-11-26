@@ -208,7 +208,12 @@ py_library(
 py_library(
     name = "simulator",
     srcs = ["simulator.py"],
-    data = ["//tools/ngspice"],
+    # Every PDK's devices of its subcircuit cells, which the deck writer
+    # loads by its PDK's name (`cell_devices`).
+    data = [
+        "//ledare/pdk:cell_devices",
+        "//tools/ngspice",
+    ],
     deps = [
         ":gradient",
         ":kernel_lib",
@@ -223,6 +228,7 @@ py_library(
         "//ledare/circuit",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
+        "//ledare/pdk:cell_devices_py_pb2",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:section_files",
         "//ledare/pdk:stress_estimates",
@@ -289,6 +295,30 @@ py_test(
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:sky130A",
         "//ledare/pdk:sky130A_model_sources",
+    ],
+)
+
+# Every deck's capture of its operating point, simulated on both PDKs: five
+# kinds of session, each with and without the capture, and a session of
+# each output that the capture writes.
+py_test(
+    name = "capture_test",
+    size = "medium",
+    srcs = ["capture_test.py"],
+    deps = [
+        ":kernel_lib",
+        ":netlister",
+        ":rawfile",
+        ":session_py_pb2",
+        ":simulator",
+        "//ledare:parameters_py_pb2",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD",
+        "//ledare/pdk:sky130A",
+        "//ledare/schematic",
+        "//ledare/schematic:parts",
+        "@pypi//numpy",
     ],
 )
 

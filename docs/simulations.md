@@ -226,6 +226,130 @@ between stages; a field set on `self` carries no workflow state.
 one simulation. An early `Done` makes no later solver requests, and requesting
 more than `max_stages` is an error.
 
+## What every simulation keeps of its operating point
+
+Every deck keeps, beside its analyses' plots, an operating point of each request
+at each seed, so that a view of the results can show it on the block's schematic
+and on the bench's fixture, at every simulated condition, before and after
+layout: once a seed, after the seed's analyses, never at each point of a sweep
+or a transient
+([decisions/netlists_and_simulation.md](decisions/netlists_and_simulation.md),
+"Every simulation keeps an operating point once a request and seed, ...").
+Nothing in Ledare reads these outputs yet. They are in each session's result
+(`SessionResult.waveforms`, ledare/sim/session.proto) by these names, `<s>` the
+seed, 0 without Monte Carlo, beside the analyses' `<s>_<i>.raw`; in a session of
+several requests, each name has its request's prefix, `m<k>_`, as its analyses'
+outputs have (`member_result` takes it off).
+
+What it is: the DC solution of the circuit with every independent source at its
+DC value, at the request's condition (its corner, temperature and, of a Monte
+Carlo sample, its seed's mismatch). A source's DC value is the netlist's, or
+what an `alter` of the deck last set: of a deck of operating points and AC
+analyses, the testbench's own sources' values, and an `Op(sources=...)`'s, which
+persist. So after a DC sweep it is at the swept source's own DC value, not at a
+point of the sweep, and after a transient it is the transient's starting point
+only where each source's DC value is its waveform's value at time 0: a pulse
+from 4 V of a source of DC 2 V is at 2 V here. It is solved at the tolerance and
+on the matrix solver of the request's last analysis, as that analysis solved its
+own operating point: `reltol=1e-6` after an `Op` or a `Dc` (a gradient's
+tolerances under one), `reltol=1e-3` after an `Ac`, a `Tran` or a `Noise`, and
+on SPARSE after a `Noise`.
+
+- `<s>_op.raw`: a plot of ngspice's binary raw format, normalized as every plot
+  is (its volatile header lines left out), named "Operating Point" (plot prefix
+  `operating point`), of one point of real vectors: what the deck's analyses
+  save, `v(<net>)` of the testbench's nets but its ground, `i(v<source>)` of its
+  voltage sources' currents, as `i(vvdd)`, and the probed nets; and the voltage
+  of every net inside the testbench's instances, at every level, but their
+  ports, by the path of the instances' SPICE names, `x<instance>`:
+  `v(xdut.mid)`, `v(xdut.xx1.n1)` for net `n1` of instance X1 of DUT. Of an
+  extracted block, its schematic's nets, by the nodes that the extraction names
+  them by, never the pieces of wire between them (`mid.t3`), so that a net has
+  the same name before and after layout: `v(xdut.xx1.n1)`. Every name is in
+  lower case, as ngspice writes it. A net whose name as the deck saves it,
+  `v(xDUT.xX1.n1)`, is longer than 500 characters is left out, as ngspice aborts
+  on saving one of 515 or more.
+- `<s>_devices.show`: UTF-8 text, ngspice's `show`, after `set show_exact`, of
+  `m : id vgs vds vbs vth vdsat gm gds gmbs cgg cgs cgd , d : id vd gd cd , b : i v , v : i , i : v , e : i v , g : i v , l : i`:
+  every MOSFET, diode, behavioural source, voltage and current source,
+  controlled source and inductor that ngspice built, with those quantities, at
+  the same operating point. It is blocks of one device kind each: a header line,
+  a space and then ngspice's name of the kind and its description (" BSIM4v5:
+  Berkeley Short Channel IGFET Model-4"); a row `device` of up to three devices'
+  names; for a kind that has models, a row `model` of theirs (a MOSFET's with
+  its bin after a dot, `nfet_03v3.9`); a row of each quantity, in the order
+  above, of a value of each device, as `%.17g` writes it, or `?????????` where
+  the kind lacks it; and an empty line. Each row is words separated by spaces,
+  its name first. A device's name is ngspice's, in lower case, its letter, the
+  path of instances to it and its own name: `m.xdut.xx1.xmp.m0` on gf180mcuD,
+  `m.xdut.xx1.xmp.msky130_fd_pr__pfet_01v8` on sky130A, `vvdd` of the
+  testbench's own. A file of no device is empty. Resistors and capacitors aren't
+  listed, as `show r` and `show c` would list every piece of an extracted
+  netlist's wiring: their terminals are nets of `<s>_op.raw`, and a PDK
+  resistor's current is its body's, a behavioural source on both PDKs (sky130A's
+  `b.<path>.brend` and `b.<path>.brhrpoly_0p35` in series, gf180mcuD's
+  `b.<path>.brb`).
+- `<s>_<i>_noise.raw`, after each `Noise` analysis `<i>`: a plot of the raw
+  format, named "Integrated Noise" (plot prefix `integrated noise`), of one
+  point: `v(onoise_total)` and `v(inoise_total)`, ngspice's rms output and input
+  noise over the analysis's whole band, and the rms output noise that each
+  device contributes over it: a MOSFET's `v(onoise_total.<device>)`, and of its
+  channel's thermal noise `v(onoise_total.<device>.id)` and its flicker noise
+  `v(onoise_total.<device>.1overf)`; a resistor's or a diode's
+  `v(onoise_total_<device>)`, by the names of the listing. Its devices are those
+  of the netlist that aren't an extraction's parasitics: of each instance of a
+  PDK's subcircuit cell, the devices that ngspice builds of it, which the PDK's
+  `ledare/pdk/<pdk>_cell_devices.txtpb` lists, and each other device's line,
+  never an extracted module's R or C card, and none whose saved name would be
+  longer than 500 characters. The devices' powers, the squares, add up to the
+  total's before layout; after it they add up to less, as the total holds the
+  extraction's wiring resistors too, which no vector names. The analysis's own
+  output, `<s>_<i>.raw`, holds the spectra, as before; the totals are written
+  whenever it is.
+
+Where the capture's solve fails, as where no Newton iteration from the circuit's
+DC values converges though every analysis did, the session doesn't: `<s>_op.raw`
+is then a plot of the same name of one vector, `no_operating_point`, of value 1,
+and `<s>_devices.show` the one line `no operating point`. A reader tells "no
+operating point" from "not captured" so: the outputs are there, with the marker,
+for every request and seed of every deck. ngspice's messages of the solve go to
+a file of the session's own, among none of its outputs.
+
+One failure of the capture's still fails the session: where its solve converges
+and ngspice's load of the circuit after it doesn't, ngspice writes
+`error: circuit reload failed.` to the process's own error stream
+(src/spicelib/analysis/dcop.c), which the deck can't redirect, and the kernel
+takes for an error. No circuit is known to do it.
+
+How a listing's values read, as ngspice gives them, in SI units:
+
+- A MOSFET's (BSIM4's) `vgs`, `vds` and `vbs` are its netlist's gate, drain and
+  bulk less its source, times its type, an NMOS's as they are and a PMOS's
+  negated: a PMOS in saturation has positive `vgs` and `vds`, and one whose
+  drain is above its source a negative `vds`. Its `id`, `gm`, `gds`, `gmbs`,
+  `vth` and `vdsat` are of its channel in the mode that BSIM4 solves it in,
+  which takes the terminal of the higher `vds` as the drain: `id` is positive
+  whichever way the device conducts, `vth` and `vdsat` positive of a PMOS too,
+  and of a device with a negative `vds` they are those of the same device turned
+  round. `id` and `gm` are the whole device's, its multiplier included. `cgg`,
+  `cgs` and `cgd` are BSIM4's: `cgs` and `cgd` are derivatives of the gate's
+  charge, negative as it gives them.
+- A diode's `vd` is its anode less its cathode and `id` its current from anode
+  to cathode; a voltage source's `i` its current into its positive terminal,
+  through it, to its negative one, as ngspice's `i(v...)`; a current source's
+  `v` its voltage; a behavioural source's, a controlled source's and an
+  inductor's as ngspice gives them.
+
+A listing names each device of an extracted block by its card's path:
+`m.xdut.x7.m0` is the device that card X7 of the extraction of DUT instantiates.
+Which schematic device that is, of which of its fingers, the extraction's
+mapping says: `places.extracted` (ledare/layout/places.py) gives each card's
+schematic device by its name (`Place.instance`, `Place.device`), as a block
+under test carries it (`Block.places`, and `Block.units` with each finger's
+rank). A schematic MOSFET of several fingers is then several listed devices,
+each a finger; ledare/layout/places_test.py joins a listing so, of a pair of
+three devices of four fingers each.
+
 ## Bazel ownership and caching
 
 `ledare_block` creates one shared simulation pool per PDK and
