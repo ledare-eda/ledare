@@ -1989,6 +1989,110 @@ for a net of 4,000 nodes); merging resistors in parallel, as a contact array's,
 before comparing (fewer nodes, but a pass over the netlist that the comparison
 doesn't need, and long wires would still be many nodes).
 
+The same factorization solves the electromigration check's mesh of a net's drawn
+metal and matching's wiring. As those checks move to Rust
+(proposals/layout_in_rust.md, Decided 8 and step 16a), they factor with faer, a
+crate from crates.io, through `//ledare/signoff/sparse`, the only crate that
+names it. That crate uses faer's sparse Cholesky, since a grounded Laplacian is
+symmetric positive definite, in its simplicial form, ordered by approximate
+minimum degree, on one thread, and without faer's default features (no rayon). A
+trial chose it (step 16a). It recorded once, from the Python, every system that
+the electromigration, symmetry and matching reports of every block give `splu`:
+2,838 matrices that differ, 2,835 of them solved, with their right-hand sides
+and SciPy's solutions (`record_systems.py`; 10 GB, so not kept in the tree).
+
+- Electromigration: 2,430 systems, the largest 445,914 nodes and 2,536,392
+  nonzeros.
+- Matching: 105 systems, the largest 161,720 and 943,992.
+- Symmetry: 303 systems, the largest 2,850 and 21,948.
+
+Alone on one CPU, SciPy took 64.9 s for the 2,835, 0.73 s for the largest, and
+650 MB at its peak; faer's simplicial Cholesky took 18.1 s, 0.30 s and 534 MB.
+faer's figures are within 4.3e-9 of SciPy's, relative to each solution's largest
+figure (four systems over 1e-9, all electromigration meshes), and each solve's
+backward error is at most 3e-15, so the two differ by the meshes' conditioning
+and not by a mistake of either. faer gives the same bits in repeated runs, on 1,
+2, 4 and 7 of rayon's threads, and with the entries given in another order, on
+every system. Its supernodal form gives other bits on all but 18 systems: it
+multiplies dense blocks with kernels that faer chooses by the processor's
+instruction sets as it runs, so it could change a figure from one machine to
+another. The simplicial form has no such kernel, and on these matrices faer's
+own heuristic chooses it anyway (the same bits on all 2,835). `sparse_test` pins
+one mesh's solution to its bits, so a change of the crate that moves them fails
+there first.
+
+What `//ledare/signoff/sparse` factors is the matrix's alone, not its form: the
+lower triangle of its nonzeros, whether a caller gives it whole or as either
+triangle, with stored zeros or without, since the ordering reads the pattern
+that it is given and stored zeros above the diagonal had moved every bit of a
+solution. Where both triangles give an entry nonzero, `lower` and `upper`, they
+must satisfy `|lower - upper| <= 8 * f64::EPSILON * max(|lower|, |upper|)`, and
+the lower one is kept; outside that bound the matrix is refused as not
+symmetric; a mirror missing or stored as zero is absent, and the other entry is
+kept. So whenever an input is accepted, its solution's bits are those of the
+lower triangle that it keeps, given alone. 1,413 of the recorded matrices differ
+across the diagonal, by at most 1.7 epsilons, from SciPy's sums of parallel
+conductances in another order. Grounding is structural: `Factored::new` takes
+the unknowns that the caller's assembly joined to a node held at 0 V, and
+refuses a connected component of the matrix's off-diagonal pattern that holds
+none of them, naming its lowest node, as such a piece is singular and rounding
+could leave it a pivot and a meaningless solution, where SciPy's LU meets an
+exact zero pivot and raises. No margin on the values can tell a ground from
+rounding: parallel conductances summed in another order can make an ungrounded
+row's diagonal exceed its off-diagonal sum, and a real ground of 2^-50 siemens
+beside a unit edge falls under any margin wide enough to absorb that. So a
+check's port passes its ground connections from its own assembly, which knows
+which nodes it joined to ground, never from the matrix. The recorded systems
+carry no such list, so the trial's harness named as ground the rows whose values
+show a conductance to ground clearly above rounding: none was refused, and the
+crate gives each the bits that faer's simplicial Cholesky gave it in the trial,
+all 2,835. Its checks of the form and of ground take time: it solved them in
+0.54 of SciPy's time under the same load (44 s against 81 s, 0.57 s against 0.69
+s for the largest), against 0.28 for faer alone. SciPy itself gives other bits
+for 662 of the systems when their right-hand sides are solved one at a time
+rather than together, as the checks solve them.
+
+**The tolerance that a port starts from:** a figure from a sparse solve is held
+within 1e-7 of its group's reference, where:
+
+- A group is the figures of one kind from one solve's system: the currents of
+  one net's mesh at one condition, the resistances of one matched group, the
+  potentials of one network.
+- The reference is the largest absolute value among base's figures in the group,
+  the Python's that the port replaces.
+- A group whose base figures are all zero holds its port's figures to exactly
+  zero, as a network that carries nothing gives zero in both.
+
+The 1e-7 is about 23 times the largest difference that the trial measured, but
+that was on the solution vectors, each node's potential. A figure that a check
+derives from them may lose more to cancellation: a current from the difference
+of two potentials, or a resistance from G[a, a] + G[b, b] - 2 G[a, b]. So each
+check's port measures its own derived figures against base, on every block, and
+states the largest difference that it found and the bound that it holds them to:
+this one, or a tighter or looser one where its figures call for it, as Open
+question 2 of the proposal leaves the tolerance to the port. Every finding, pass
+or fail, must be the same, and no difference lets one change
+(proposals/layout_in_rust.md, Decided 8). The comparison is of the figures as
+numbers, not of the reports' text, which prints more digits than the tolerance.
+
+*Rejected* (their numbers from the same systems, six trials at once, against
+SciPy's under the same load):
+
+- faer's LU: 0.91 of SciPy's time alone, 729 MB, as deterministic. The matrices
+  need no pivoting, and its LU takes three times the Cholesky's time.
+- faer's supernodal Cholesky: its dispatched kernels.
+- rsparse (a CSparse port): its Cholesky took 0.92 of SciPy's time and its LU
+  1.14, and both give other bits when the entries come in another order, which
+  every caller would have to fix.
+- sprs-ldl: 1.14 of SciPy's time with reverse Cuthill-McKee, its only pure-Rust
+  ordering, and it panics on a 1-by-1 system (15 of the symmetry check's).
+- nalgebra-sparse: its Cholesky orders nothing, 29 times SciPy's time on the
+  systems up to 20,000 nodes, and too slow to finish the 446 above them.
+- sparse21: 250 times SciPy's time on the 239 systems that it finished before it
+  was stopped, as it factors again for each right-hand side.
+- Crates that wrap UMFPACK, MUMPS or SuiteSparse: they aren't pure Rust.
+- A solver of Ledare's own: the repo owner's choice (Decided 8).
+
 **The symmetry test compares the members of matched groups, by their wiring at
 the block's operating point.** For each matched group of MOSFETs in the block's
 own module, the symmetry test compares its members by the electrical properties

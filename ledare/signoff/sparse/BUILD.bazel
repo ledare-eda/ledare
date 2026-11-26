@@ -1,0 +1,44 @@
+load("@rules_python//python:py_binary.bzl", "py_binary")
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+
+package(default_visibility = ["//ledare:users"])
+
+# The crate `sparse`: a grounded Laplacian factored and solved by faer, from
+# crates.io, which only this crate names, on one thread and by its
+# simplicial Cholesky, so that a figure's bits are the same in every run
+# and on every machine (decisions/verification.md, "Resistances between
+# terminals come from a sparse factorization of the net's network.";
+# docs/proposals/layout_in_rust.md, step 16a, which chose the crate by
+# trial). The checks that solve resistor networks, the electromigration
+# mesh, the symmetry check's and matching's wiring, call it once they move
+# to Rust.
+rust_library(
+    name = "sparse",
+    srcs = [
+        "lib.rs",
+        "tests.rs",
+    ],
+    deps = ["@sparse_crates//:faer"],
+)
+
+# Known resistances of a chain and a ladder of 20,000 rungs, random
+# networks against a dense solve, a mesh's solution pinned to its bits, and
+# what it refuses.
+rust_test(
+    name = "sparse_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":sparse",
+)
+
+# Records the sparse systems that sign-off's Python solves, every block's,
+# as step 16a's trial did, by hand: see record_systems.py. Its recordings,
+# about 10 GB, stay out of the tree.
+py_binary(
+    name = "record_systems",
+    srcs = ["record_systems.py"],
+    tags = ["manual"],
+    visibility = ["//visibility:private"],
+)

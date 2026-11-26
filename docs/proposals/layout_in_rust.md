@@ -1026,8 +1026,13 @@ render stays (Decided 9).
    two on every block, and its MR states the tolerance, the largest difference
    found and why that is rounding and no change of the method. A finding that
    changes, a wire that passes where it failed or the reverse, is never within
-   tolerance, however small the figure's move. Step 16a's trial answers the
-   first part.
+   tolerance, however small the figure's move. Step 16a answered the first part:
+   faer's sparse Cholesky, simplicial, on one thread, which
+   [verification.md](../decisions/verification.md#the-symmetry-test) records
+   with the rejected candidates ("Resistances between terminals come from a
+   sparse factorization of the net's network."), with the tolerance that a port
+   starts from, 1e-7 of the largest figure of its kind, about 23 times the
+   largest difference that the trial measured against SciPy.
 
 ## Not chosen
 
