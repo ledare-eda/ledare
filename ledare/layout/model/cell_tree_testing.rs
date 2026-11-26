@@ -232,6 +232,34 @@ mod _cell_tree_testing {
         Ok((found, children.len()))
     }
 
+    /// The records of `geometry`, a `Geometry`'s bytes, as the crate
+    /// `cell_records` writes them: a ValueError in buffa's words where it
+    /// refuses them.
+    #[pyfunction]
+    fn records(geometry: &[u8]) -> PyResult<Vec<u8>> {
+        let mut geometry = cell_rust_proto::ledare::Geometry::decode_from_slice(geometry)
+            .map_err(|error| PyValueError::new_err(error.to_string()))?;
+        cell_records::records(&mut geometry)
+            .map_err(|error| PyValueError::new_err(error.to_string()))
+    }
+
+    /// A cell's name and its bytes.
+    type Named = (String, Vec<u8>);
+
+    /// The cells that the tree of `library`, a `Library`'s bytes, made, the
+    /// top first, each its name and its bytes as read (`Tree::bytes`); and
+    /// the library of them written back, sorted by name
+    /// (`cell_records::written_back`).
+    #[pyfunction]
+    fn written_back(library: &[u8]) -> PyResult<(Vec<Named>, Vec<u8>)> {
+        let tree = Tree::read(library.to_vec())
+            .map_err(|refusal| PyValueError::new_err(refusal.to_string()))?;
+        let cells = (0..tree.cells().len())
+            .map(|at| (tree.name(at).to_string(), tree.bytes(at).to_vec()))
+            .collect();
+        Ok((cells, cell_records::written_back(&tree)))
+    }
+
     /// names.py's `flat_name`, as the crate names a placed block's net.
     #[pyfunction]
     fn flat_name(path: &str, name: &str) -> String {

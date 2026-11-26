@@ -82,8 +82,8 @@ rust_test(
 # bytes made into its cells as `from_library` made them, `Cell.walk`,
 # `Cell.flat`, cell.py's `Nets` and names.py's `flat_name` of them, and the
 # walk's placements (decisions/layout_library.md, the step-2 entry). What
-# reads a drawn cell without drawing it reads it so; nothing links it yet
-# but its tests.
+# reads a drawn cell without drawing it reads it so: the drawing program's
+# crates of draw/ link it, and its tests.
 rust_library(
     name = "cell_tree_rust",
     srcs = [
@@ -131,6 +131,32 @@ rust_library(
         "@crates//:buffa",
         "@crates//:buffa-descriptor",
     ],
+)
+
+# A cell's records written in Rust, as protobuf writes them deterministically,
+# and a tree's cells written back as read (cell_records.rs).
+rust_library(
+    name = "cell_records_rust",
+    srcs = [
+        "cell_records.rs",
+        "cell_records_tests.rs",
+    ],
+    crate_name = "cell_records",
+    deps = [
+        ":cell_library_rust",
+        ":cell_tree_rust",
+        "//ledare/layout:cell_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+rust_test(
+    name = "cell_records_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":cell_records_rust",
 )
 
 # Children kept once, found by their module, refused in the Python's words,
@@ -193,6 +219,7 @@ pyo3_module(
     module = "_cell_tree_testing",
     visibility = ["//visibility:private"],
     deps = [
+        ":cell_records_rust",
         ":cell_tree_rust",
         ":child_cells_rust",
         "//ledare/circuit:circuit_rust_proto",

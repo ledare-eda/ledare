@@ -98,12 +98,14 @@ numbered before every record, which cell_test.py holds to cell.proto; its
 fingerprint hashes a canonical form that the crate makes of that message, its
 records read as the bytes that Python wrote, never written again; and
 `Cell.cells`, `fingerprint` and `library` walk the cells in Rust, a library's
-sources merged once per cell that it reaches. *Rejected:* encoding the records
-in Rust too (they are Python's until the model is Rust whole, and a second
-writer of them would have to match protobuf's for every record's message); a
-Rust message of the whole cell, decoded and written again (its records would be
-written by a second writer, which only tests on the records that they cover
-would hold to protobuf's). Then its decoding: `from_library` reads a library's
+sources merged once per cell that it reaches. The drawing program writes the
+records in Rust (step 6), by buffa (`cell_records`), as protobuf writes them
+deterministically, which a test holds on every record kind, of every cells file
+and of seeded records; it writes a child's cells back as read (`Tree::bytes`),
+never decoded and written again; and `_records` stays the writer of what Python
+draws, the extension's scaffold, until step 17. *Rejected:* the extension's
+records written by buffa too (a second writer of the cells that Python draws,
+while the scaffold lasts). Then its decoding: `from_library` reads a library's
 drawing in Rust as protobuf reads it (`cell_library::read_library`), and makes
 each cell once, by cell.py's `Cell`, in the Python's order and words, its
 drawing in Rust and its records by cell.py's `_read_records`, of its geometry as
@@ -152,8 +154,8 @@ the crate `cell_tree` of `model/` makes a library's bytes into its cells as
 `from_library` makes them, in its order and words, its records' refusals
 `Cell._read_records`', and gives `Cell.walk`'s and `Cell.flat`'s items of them,
 on `cell_flat`'s walk, and names.py's `flat_name`; what reads a drawn cell
-without drawing it reads it so, sign-off's checks and step 6's program, and
-until then only its tests link it, its comparison with cell.py through a
+without drawing it reads it so, sign-off's checks and step 6's program, which
+links it in draw/, and its tests, its comparison with cell.py through a
 test-only extension that links it alone. Its message is buffa's generated
 `Library`, each record typed, as Ledare's Rust reads protobuf, while
 `from_library` keeps the library's own reader, `cell_library::read_library`:
