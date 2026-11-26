@@ -1,0 +1,100 @@
+load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//ledare/pdk:pdks.bzl", "PDKS")
+
+package(default_visibility = ["//ledare:users"])
+
+# The sign-off checks' program in Rust (program.rs), which writes a
+# layout's sign-off report, and a circuit's alone, as main.py wrote them
+# (proposals/layout_in_rust.md, step 15g6).
+rust_library(
+    name = "program_rust",
+    srcs = [
+        "files.rs",
+        "files_tests.rs",
+        "program.rs",
+        "program_tests.rs",
+    ],
+    crate_name = "signoff_program",
+    crate_root = "program.rs",
+    rustc_flags = ["-Coverflow-checks=on"],
+    deps = [
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout:python_format_rust",
+        "//ledare/layout:tech_rust",
+        "//ledare/layout/model:cell_tree_rust",
+        "//ledare/pdk:estimated_figure_rust_proto",
+        "//ledare/pdk:model_bins_rust_proto",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/pdk:signoff_answers_rust_proto",
+        "//ledare/pdk:signoff_rust_proto",
+        "//ledare/signoff:hazards_rust",
+        "//ledare/signoff:items_rust",
+        "//ledare/signoff:report_rust",
+        "//ledare/signoff:report_rust_proto",
+        "//ledare/signoff/cells:cells_rust",
+        "//ledare/signoff/device_sizes:device_sizes_rust",
+        "//ledare/signoff/mos_capacitors:mos_capacitors_rust",
+        "//ledare/signoff/records:records_rust",
+        "//ledare/signoff/speed_critical_fanout:speed_critical_fanout_rust",
+        "//ledare/signoff/well_bias:well_bias_rust",
+        "@crates//:buffa",
+    ],
+)
+
+rust_test(
+    name = "program_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":program_rust",
+)
+
+# The program of the sign-off checks' report action (layout.bzl's
+# `layout_signoff`), with every PDK's descriptor and its models' bins, as
+# DRC's carries every PDK's decks; the catalogue, filled from Ledare's
+# estimates of what each PDK leaves out of its checks' figures, is its
+# action's answers file (ledare/pdk/answers.bzl).
+rust_binary(
+    name = "signoff",
+    srcs = ["main.rs"],
+    data = ["//ledare/pdk:%s_descriptor_binpb" % pdk for pdk in PDKS] +
+           ["//ledare/pdk:%s_model_bins_binpb" % pdk for pdk in PDKS],
+    deps = [
+        ":program_rust",
+        "//ledare/layout:python_format_rust",
+        "//ledare/signoff:items_rust",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# The program held to main.py, run as the action runs it, on every
+# conformance fixture and both PDKs, and on command lines, files and runfiles
+# of their own, until step 15g6b deletes main.py. Each fixture is drawn and
+# measured twice, once a PDK.
+py_test(
+    name = "program_test",
+    size = "medium",
+    srcs = ["program_test.py"],
+    data = [":signoff"] + ["//ledare/pdk:%s_signoff_answers" % pdk for pdk in PDKS] +
+           ["//ledare/pdk:%s_descriptor_binpb" % pdk for pdk in PDKS] +
+           ["//ledare/pdk:%s_model_bins_binpb" % pdk for pdk in PDKS],
+    deps = [
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:gf180mcuD_signoff",
+        "//ledare/pdk:model_bins",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:signoff_answers",
+        "//ledare/pdk:signoff_answers_py_pb2",
+        "//ledare/pdk:sky130A_signoff",
+        "//ledare/signoff:estimated",
+        "//ledare/signoff:fixtures",
+        "//ledare/signoff:main",
+        "//ledare/signoff:report_py_pb2",
+        "@rules_python//python/runfiles",
+    ],
+)

@@ -937,7 +937,18 @@ Each MR's hand-in bar, for its review's findings:
       a table of Python's Unicode digits (`signoff_items::Unicode`), which a
       test holds to the build's Python at every code point and its version, and
       each failure of the cells' checks in the class and the words that Python
-      raised (signoff/cells/python.rs).
+      raised (signoff/cells/python.rs). 15g6a2, the program, done: `signoff`,
+      the Rust program of the report action (signoff/program,
+      `//ledare/signoff:report` its alias), which reads the cells' message, the
+      circuit and the answers file, and the PDK's descriptor and models' bins of
+      its runfiles by the PDK's name, and writes the report as main.py wrote it
+      (`signoff report`), and a circuit's alone as `measure_circuit` gave it
+      (`signoff circuit`); an error that main.py let through ends it with status
+      1, its Python class and words on stderr as the last line of a traceback
+      gives them, `<class>: <words>`. The tree read once serves the records and
+      the checks, and no Python cells are made, which retires 15g4's 5 MiB.
+      main.py stays for the tests and the sweep until 15g6b, which runs the
+      program through a helper and deletes main.py.
     - **15h. Matching's geometric rules** (matching_measures.py,
       matching_passives.py), crates bound by matching's own extension,
       `ledare.signoff.matching._matching`, which matching.py calls. The rules'

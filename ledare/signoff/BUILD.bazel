@@ -115,7 +115,7 @@ no_dependency_test(
     ],
     programs = [
         ":answers_reading_program",
-        ":report",
+        ":tap_checks_test",
     ],
 )
 
@@ -597,7 +597,7 @@ rust_library(
     rustc_env = {
         "SIGNOFF_DESCRIPTORS": "$(execpath :signoff_descriptors)",
     },
-    visibility = ["//visibility:private"],
+    visibility = ["//ledare/signoff/program:__pkg__"],
     deps = ["@crates//:buffa-descriptor"],
 )
 
@@ -628,7 +628,7 @@ rust_library(
     name = "report_rust",
     srcs = ["report.rs"],
     crate_name = "signoff_report",
-    visibility = ["//visibility:private"],
+    visibility = ["//ledare/signoff/program:__pkg__"],
     deps = [
         ":hazards_rust",
         ":report_rust_proto",
@@ -1480,15 +1480,15 @@ py_library(
 )
 
 # The program of the sign-off checks' report action (layout.bzl's
-# `layout_signoff`), with every PDK's descriptor, as DRC's carries every
-# PDK's decks; the catalogue, filled from Ledare's estimates of what each
-# PDK leaves out of its checks' figures, whose answers its checks read and
-# its report lists as unchecked, is its action's answers file
-# (ledare/pdk/answers.bzl).
-py_binary(
+# `layout_signoff`), the Rust program `signoff` (signoff/program, step
+# 15g6 of proposals/layout_in_rust.md), with every PDK's descriptor and its
+# models' bins, as DRC's carries every PDK's decks; the catalogue, filled
+# from Ledare's estimates of what each PDK leaves out of its checks'
+# figures, whose answers its checks read and its report lists as
+# unchecked, is its action's answers file (ledare/pdk/answers.bzl).
+alias(
     name = "report",
-    main_module = "ledare.signoff.main",
-    deps = [":main"] + ["//ledare/pdk:" + pdk + "_descriptor" for pdk in PDKS],
+    actual = "//ledare/signoff/program:signoff",
 )
 
 # Ledare's estimates of the sign-off checks' figures that the PDKs leave
