@@ -13,16 +13,20 @@ diode named by the path of its instances, "D1" or "X1:D1"; and the report
 for people (`summary`). Apart from the action's program, diode_bias_report.rs,
 so that an edit of how the test judges reruns no action
 (decisions/verification.md, "No action's program contains a test's judging
-code")."""
+code").
+
+The verdict is the crate `diode_bias_reading`'s (diode_bias_reading.rs), through its binding,
+`ledare.signoff.diode_bias._diode_bias_reading`, which this module gives until the tests' program is Rust
+(proposals/layout_in_rust.md, step 16i-15): the report goes to it as its
+bytes, and the marks of the verdict come back, which `judge` sets on the
+report as the Python's verdict set them."""
 
 from __future__ import annotations
 
-import math
 from collections.abc import Mapping
 
 from ledare import listing
-from ledare.signoff import holding, pool_reading
-from ledare.signoff.diode_bias import diode_bias_report_pb2
+from ledare.signoff.diode_bias import _diode_bias_reading, diode_bias_report_pb2
 
 # The key that names the check in `unchecked` (ledare/listing.bzl,
 # `CHECKS`), the hazard's field of `Signoff`.
@@ -37,47 +41,33 @@ READS = "its diodes' terminals"
 # (signoff/pool_reading.py's `opt_out_problem`).
 SUBJECT = "diode"
 
-_Finding = diode_bias_report_pb2.DiodeFinding
 _Report = diode_bias_report_pb2.DiodeBiasReport
 
 
-def _volts(volts: float) -> str:
-    return f"{volts:.4g} V"
+def _code(text: str) -> bytes:
+    """`text`'s code points, as the binding takes a str."""
+    return text.encode("utf-8", "surrogatepass")
 
 
-def where(finding: _Finding) -> str:
-    """Where a diode is at its worst: "typical at tt", or "cycling at tt,
-    3.2 ns into its period"."""
-    text = f"{finding.state} at {finding.condition}"
-    if finding.HasField("time_s"):
-        text += f", {finding.time_s * 1e9:.4g} ns into its period"
-    return text
-
-
-def describe(finding: _Finding) -> str:
-    """A diode's worst against its figure, for people: "D1, forward-biased
-    by 0.45 V, over 0.3 V, the forward bias of `core: nmos`; typical at
-    tt"."""
-    if finding.volts > 0:
-        text = f"{finding.item}, forward-biased by {_volts(finding.volts)}"
-    else:
-        text = (
-            f"{finding.item}, reverse-biased throughout, by at least "
-            f"{_volts(abs(finding.volts))}"
+def _taken(
+    taken: listing.Taken,
+) -> tuple[list[bytes], list[tuple[bytes, list[tuple[bytes, float]]]]]:
+    """What the target takes, as the binding takes it: its declines and its
+    figures, by their names' code points."""
+    return [_code(name) for name in taken.declined], [
+        (
+            _code(estimate),
+            [(_code(figure), value) for figure, value in given.items()],
         )
-    figure = f"the forward bias of {finding.junction}" + (
-        f" by {finding.estimate}" if finding.estimate else ""
-    )
-    if finding.unchecked:
-        text += f"; {figure} unchecked: {finding.unchecked}"
-    else:
-        relation = "over" if finding.over else "within"
-        text += f", {relation} {_volts(finding.limit_v)}, {figure}"
-    return f"{text}; {where(finding)}"
+        for estimate, given in taken.figures.items()
+    ]
 
 
-def _ratio(finding: _Finding) -> str:
-    return "∞" if math.isinf(finding.ratio) else f"{finding.ratio:.3g}"
+def _held(report: _Report, marks: list[tuple[int, float, float, bool]]) -> None:
+    """Holds each marked diode of `report` to the block's figure."""
+    for at, limit_v, ratio, over in marks:
+        finding = report.findings[at]
+        finding.limit_v, finding.ratio, finding.over = limit_v, ratio, over
 
 
 def as_taken(report: _Report, taken: listing.Taken) -> list[str]:
@@ -92,57 +82,10 @@ def as_taken(report: _Report, taken: listing.Taken) -> list[str]:
     block, MOSFET or diode, is the voltage test's to say, which counts both
     (`VoltagesReport.junction_diodes`), so that a block without a diode
     needs no entry of its own here."""
-    problems: list[str] = []
-    held: dict[str, int] = {}
-    for found in report.estimated:
-        held[found.estimate] = held.get(found.estimate, 0) + found.held
-    for name, diodes in held.items():
-        if diodes and name in taken.declined:
-            problems.append(
-                f"the target declines {name} on {report.pdk}, which holds "
-                f"{diodes} diode{'' if diodes == 1 else 's'} to {report.rule}'s "
-                "reverse bias, a rule that no block declines: give its own "
-                "figure in estimate_overrides in its place, with why"
-            )
-    for finding in report.findings:
-        if not finding.estimate:
-            continue
-        figure = taken.figures.get(finding.estimate, {}).get(finding.junction)
-        if figure is None:
-            continue
-        if math.isclose(figure, finding.limit_v, rel_tol=1e-9):
-            problems.append(
-                f"the target gives {finding.estimate}'s own figure of "
-                f"{finding.junction!r}, {_volts(figure)}, on {report.pdk}: a "
-                "block overrides an estimate with a figure of its own, or takes it"
-            )
-        holds = holding.held(max(0.0, finding.volts), figure, finding.beyond_v)
-        finding.limit_v, finding.ratio, finding.over = (
-            holds.limit,
-            holds.ratio,
-            holds.over,
-        )
-    return list(dict.fromkeys(problems))
-
-
-def rule_problems(report: _Report, known: Mapping[str, listing.Entry]) -> list[str]:
-    """What fails `report` as its rule holds it, which no block accepts a
-    shortfall of: each diode over its figure, and each entry that `known`
-    lists for the check, which the exceptions file's extraction refuses too
-    (ledare/listing.bzl, `CHECKS`)."""
-    problems = [
-        f"the target lists {item} for {CHECK}, a rule whose shortfall "
-        "no block accepts: remove it"
-        for item in sorted(known)
-    ]
-    for finding in report.findings:
-        if finding.over:
-            problems.append(
-                f"{finding.item} is forward-biased beyond its junction's figure, "
-                f"at {_ratio(finding)} of it, against {report.rule}'s reverse "
-                f"bias on {report.pdk}, a rule that no block accepts a shortfall "
-                f"of: {describe(finding)}"
-            )
+    problems, marks = _diode_bias_reading.as_taken(
+        report.SerializeToString(), *_taken(taken)
+    )
+    _held(report, marks)
     return problems
 
 
@@ -162,61 +105,26 @@ def judge(
     measured (`pool_reading.opt_out_verdict`); what kept the check from
     measuring (`error`); what is wrong with what the target takes of
     Ledare's estimate (`as_taken`); and, as it takes it, each diode over its
-    figure and each listed shortfall, which its rule accepts none of
-    (`rule_problems`). It marks `report` as the target sees it: unchecked
-    for the opt-out's reason, and each diode held to the block's own figure.
-    """
-    verdict = pool_reading.opt_out_verdict(
-        report,
-        CHECK,
-        READS,
-        target=target,
-        no_check=no_check,
-        listed=sorted(known),
-        absent="" if report.diodes else SUBJECT,
-        unanswered=report.unanswered,
+    figure and each listed shortfall, which its rule accepts none of. It
+    marks `report` as the target sees it: unchecked for the opt-out's
+    reason, and each diode held to the block's own figure."""
+    verdict, unchecked, marks = _diode_bias_reading.judge(
+        report.SerializeToString(),
+        _code(target),
+        _code(no_check),
+        [
+            (_code(name), _code(entry.why), entry.at_most)
+            for name, entry in known.items()
+        ],
+        *_taken(taken),
     )
-    if verdict is not None:
-        return verdict
-    if report.error:
-        return [report.error]
-    problems = as_taken(report, taken)
-    return problems + rule_problems(report, known)
+    if unchecked is not None:
+        report.unchecked = unchecked
+    _held(report, marks)
+    return verdict
 
 
 def summary(report: _Report) -> str:
     """What `report` says, for people: each diode's worst against its
     junction's figure, and every one over it."""
-    head = f"Diode bias of {report.cell} on {report.pdk}"
-    if report.unchecked:
-        return f"{head}: unchecked: {report.unchecked}"
-    if report.error:
-        return f"{head}: not measured: {report.error}"
-    lines = [
-        f"{head}, held to {report.rule}, {report.source}: each diode's anode "
-        "at most its "
-        "junction's forward bias above its cathode, by the voltage check's "
-        f"figures, {report.figures_source}"
-    ]
-    lines += [
-        f"  {e.firmness[:1].upper()}{e.firmness[1:]} of the {e.phrase} "
-        f"({e.estimate}) holds {e.figure}, as {e.missing}"
-        for e in report.estimated
-    ]
-    if not report.diodes:
-        lines.append("  No diode")
-        return "\n".join(lines)
-    read = " and ".join(
-        f"{what} {', '.join(names)}"
-        for what, names in (
-            ("at the DC states", report.states),
-            ("over the periods of the activities", report.activities),
-        )
-        if names
-    )
-    lines.append(f"  {read[:1].upper()}{read[1:]}, at {report.conditions}:")
-    lines += [f"    {describe(finding)}" for finding in report.findings]
-    over = [f for f in report.findings if f.over]
-    lines.append(f"  {len(over)} diode{'' if len(over) == 1 else 's'} forward-biased")
-    lines += [f"    {describe(finding)}" for finding in over]
-    return "\n".join(lines)
+    return _diode_bias_reading.summary(report.SerializeToString())

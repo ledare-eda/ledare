@@ -112,15 +112,19 @@ def opt_out_problem(
     hooks = list(report.declared)
     if hooks and no_check:
         return _pool_reading.declared_problem(
-            _code(target), check, reads, no_check, hooks
+            _code(target),
+            _code(check),
+            _code(reads),
+            _code(no_check),
+            [_code(hook) for hook in hooks],
         )
     if not hooks and not no_check and not unanswered:
         refused = (
-            (report.no_operating_point, report.no_activity)
+            (_code(report.no_operating_point), _code(report.no_activity))
             if report.no_operating_point or report.no_activity
             else None
         )
-        return _pool_reading.undeclared_problem(_code(target), check, refused)
+        return _pool_reading.undeclared_problem(_code(target), _code(check), refused)
     return None
 
 
@@ -151,7 +155,11 @@ def opt_out_verdict(
     if absent:
         return [
             _pool_reading.absent_problem(
-                _code(item), check, report.cell, absent, report.pdk
+                _code(item),
+                _code(check),
+                _code(report.cell),
+                _code(absent),
+                _code(report.pdk),
             )
             for item in listed
         ]
@@ -169,7 +177,9 @@ def opt_out_verdict(
         report.unchecked = no_check
     if report.unchecked:
         return [
-            _pool_reading.unmeasured_problem(_code(item), report.pdk, report.unchecked)
+            _pool_reading.unmeasured_problem(
+                _code(item), _code(report.pdk), _code(report.unchecked)
+            )
             for item in listed
         ]
     return None

@@ -9,9 +9,10 @@
 //! `ledare.signoff._pool_reading`, pool_reading.py gives until the tests'
 //! program is Rust (16i-15).
 //!
-//! The target is the bytes of its argument, as listing.rs takes an
-//! argument, and so are the words that name it; every other word is a
-//! str, of the report or of the test's code.
+//! Every str that a test's Python gives, the target among them, is its
+//! code points, as `str.encode("utf-8", "surrogatepass")` writes them, as
+//! listing.rs takes an argument, so that a lone surrogate crosses as the
+//! Python held it; and so are the words that hold one.
 
 use listing::{Bytes, Dict, Entry, Failure, Reader};
 
@@ -60,7 +61,7 @@ pub struct Declared {
 #[derive(Clone, Copy, Debug)]
 pub struct OptOut<'a> {
     pub target: &'a [u8],
-    pub no_check: &'a str,
+    pub no_check: &'a [u8],
     pub absent: &'a str,
     pub unanswered: bool,
 }
@@ -81,61 +82,80 @@ fn named(target: &[u8]) -> &[u8] {
 
 /// The refusal of a target's opt-out, `no_check`, where its spec declares
 /// `hooks`, at which `check` reads `reads`.
-pub fn declared_problem(
+pub fn declared_problem<H: AsRef<[u8]>>(
     target: &[u8],
-    check: &str,
-    reads: &str,
-    no_check: &str,
-    hooks: &[String],
+    check: &[u8],
+    reads: &[u8],
+    no_check: &[u8],
+    hooks: &[H],
 ) -> Bytes {
-    let own = check == OPT_OUT;
-    let follows = if own {
-        String::new()
+    let own = check == OPT_OUT.as_bytes();
+    let hooks: Vec<&[u8]> = hooks.iter().map(AsRef::as_ref).collect();
+    let follows: Bytes = if own {
+        Vec::new()
     } else {
-        format!(", which the {check} check follows")
+        cat(&[b", which the ", check, b" check follows"])
     };
-    let reader = if own {
-        "the check".to_string()
+    let reader: Bytes = if own {
+        b"the check".to_vec()
     } else {
-        format!("the {check} check")
+        cat(&[b"the ", check, b" check"])
     };
     cat(&[
         target,
-        format!(
-            "'s unchecked names {OPT_OUT} ({}){follows}, but its spec declares {}, at which \
-             {reader} reads {reads}: {REMOVE}",
-            python_format::repr(no_check),
-            hooks.join(", ")
-        )
-        .as_bytes(),
+        b"'s unchecked names ",
+        OPT_OUT.as_bytes(),
+        b" (",
+        listing::repr(no_check).as_bytes(),
+        b")",
+        &follows,
+        b", but its spec declares ",
+        &hooks.join(&b", "[..]),
+        b", at which ",
+        &reader,
+        b" reads ",
+        reads,
+        b": ",
+        REMOVE.as_bytes(),
     ])
 }
 
 /// What a target needs where its spec declares nothing and it doesn't opt
 /// out: of a spec that refuses DC states and activities, its two reasons,
 /// `refused`; of no spec, none.
-pub fn undeclared_problem(target: &[u8], check: &str, refused: Option<(&str, &str)>) -> Bytes {
-    let why = match refused {
-        Some((no_operating_point, no_activity)) => format!(
-            "has a spec that declares no DC state and no activity (no_operating_point={}, \
-             no_activity={})",
-            python_format::repr(no_operating_point),
-            python_format::repr(no_activity)
-        ),
-        None => "has no spec".to_string(),
+pub fn undeclared_problem(target: &[u8], check: &[u8], refused: Option<(&[u8], &[u8])>) -> Bytes {
+    let why: Bytes = match refused {
+        Some((no_operating_point, no_activity)) => cat(&[
+            b"has a spec that declares no DC state and no activity (no_operating_point=",
+            listing::repr(no_operating_point).as_bytes(),
+            b", no_activity=",
+            listing::repr(no_activity).as_bytes(),
+            b")",
+        ]),
+        None => b"has no spec".to_vec(),
     };
-    let follows = if check == OPT_OUT {
-        String::new()
+    let follows: Bytes = if check == OPT_OUT.as_bytes() {
+        Vec::new()
     } else {
-        format!(", by the {OPT_OUT} check's opt-out, which the {check} check follows")
+        cat(&[
+            b", by the ",
+            OPT_OUT.as_bytes(),
+            b" check's opt-out, which the ",
+            check,
+            b" check follows",
+        ])
     };
     cat(&[
         target,
-        format!(
-            " {why}, so the {check} check has nothing to read: its target says so, with why, in \
-             its exceptions file{follows}: unchecked {{ check: \"{OPT_OUT}\" target: \""
-        )
-        .as_bytes(),
+        b" ",
+        &why,
+        b", so the ",
+        check,
+        b" check has nothing to read: its target says so, with why, in its exceptions file",
+        &follows,
+        b": unchecked { check: \"",
+        OPT_OUT.as_bytes(),
+        b"\" target: \"",
         named(target),
         b"\" why: \"<why>\" }",
     ])
@@ -143,21 +163,32 @@ pub fn undeclared_problem(target: &[u8], check: &str, refused: Option<(&str, &st
 
 /// The refusal of an entry, `item`, of a block that has none of what the
 /// check holds, `absent`.
-pub fn absent_problem(item: &[u8], check: &str, cell: &str, absent: &str, pdk: &str) -> Bytes {
+pub fn absent_problem(item: &[u8], check: &[u8], cell: &[u8], absent: &[u8], pdk: &[u8]) -> Bytes {
     cat(&[
         b"the target lists ",
         item,
-        format!(" for {check}, but {cell} has no {absent} on {pdk}: remove it").as_bytes(),
+        b" for ",
+        check,
+        b", but ",
+        cell,
+        b" has no ",
+        absent,
+        b" on ",
+        pdk,
+        b": remove it",
     ])
 }
 
 /// The refusal of an entry, `item`, of a check that measures nothing, for
 /// the report's reason, `unchecked`.
-pub fn unmeasured_problem(item: &[u8], pdk: &str, unchecked: &str) -> Bytes {
+pub fn unmeasured_problem(item: &[u8], pdk: &[u8], unchecked: &[u8]) -> Bytes {
     cat(&[
         b"known_violations lists ",
         item,
-        format!(", which the check doesn't measure on {pdk}: {unchecked}").as_bytes(),
+        b", which the check doesn't measure on ",
+        pdk,
+        b": ",
+        unchecked,
     ])
 }
 
@@ -165,8 +196,8 @@ pub fn unmeasured_problem(item: &[u8], pdk: &str, unchecked: &str) -> Bytes {
 /// nothing to read (`opt_out_problem`), at which the check reads `reads`.
 pub fn opt_out_problem(
     report: &Declared,
-    check: &str,
-    reads: &str,
+    check: &[u8],
+    reads: &[u8],
     given: OptOut<'_>,
 ) -> Option<Bytes> {
     if !given.absent.is_empty() {
@@ -185,8 +216,8 @@ pub fn opt_out_problem(
     if !declared && given.no_check.is_empty() && !given.unanswered {
         let refused = (!report.no_operating_point.is_empty() || !report.no_activity.is_empty())
             .then_some((
-                report.no_operating_point.as_str(),
-                report.no_activity.as_str(),
+                report.no_operating_point.as_bytes(),
+                report.no_activity.as_bytes(),
             ));
         return Some(undeclared_problem(given.target, check, refused));
     }
@@ -201,21 +232,21 @@ pub fn opt_out_problem(
 /// where the check's findings decide it.
 pub fn opt_out_verdict(
     report: &Declared,
-    check: &str,
-    reads: &str,
+    check: &[u8],
+    reads: &[u8],
     given: OptOut<'_>,
-    listed: &[&str],
-) -> (Option<Vec<Bytes>>, Option<String>) {
+    listed: &[&[u8]],
+) -> (Option<Vec<Bytes>>, Option<Bytes>) {
     if !given.absent.is_empty() {
         let verdict = listed
             .iter()
             .map(|item| {
                 absent_problem(
-                    item.as_bytes(),
+                    item,
                     check,
-                    &report.cell,
-                    given.absent,
-                    &report.pdk,
+                    report.cell.as_bytes(),
+                    given.absent.as_bytes(),
+                    report.pdk.as_bytes(),
                 )
             })
             .collect();
@@ -229,19 +260,64 @@ pub fn opt_out_verdict(
         return (Some(vec![problem]), None);
     }
     let mut unchecked = None;
-    let mut why = report.unchecked.as_str();
+    let mut why = report.unchecked.as_bytes();
     if !given.no_check.is_empty() {
-        unchecked = Some(given.no_check.to_string());
+        unchecked = Some(given.no_check.to_vec());
         why = given.no_check;
     }
     if !why.is_empty() {
         let verdict = listed
             .iter()
-            .map(|item| unmeasured_problem(item.as_bytes(), &report.pdk, why))
+            .map(|item| unmeasured_problem(item, report.pdk.as_bytes(), why))
             .collect();
         return (Some(verdict), unchecked);
     }
     (None, unchecked)
+}
+
+/// A target's entry of `known_violations` for a check, as a test's Python
+/// gives it: its reason, the code points of a str, which may hold a lone
+/// surrogate, and its pin.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Listed {
+    pub why: Bytes,
+    pub at_most: Option<f64>,
+}
+
+/// The target's entries of `known_violations` for a check, by item, each
+/// the code points of its name.
+pub type Known = [(Bytes, Listed)];
+
+/// `known`'s items in the order of their names, as `sorted` orders them,
+/// by their code points.
+pub fn sorted(known: &Known) -> Vec<&(Bytes, Listed)> {
+    let mut items: Vec<&(Bytes, Listed)> = known.iter().collect();
+    items.sort_by_cached_key(|item| listing::code_points(&item.0));
+    items
+}
+
+/// `text` with its first character upper-cased, as `text[:1].upper() +
+/// text[1:]` gives it.
+pub fn first_upper(text: &str) -> String {
+    let mut chars = text.chars();
+    match chars.next() {
+        Some(first) => first.to_uppercase().chain(chars).collect(),
+        None => String::new(),
+    }
+}
+
+/// What a report reads, at its DC states and over its activities' periods,
+/// as the pool checks' summaries say it.
+pub fn reads(states: &[String], activities: &[String]) -> String {
+    [
+        ("at the DC states", states),
+        ("over the periods of the activities", activities),
+    ]
+    .iter()
+    .filter(|(_, names)| !names.is_empty())
+    .map(|(what, names)| format!("{what} {}", names.join(", ")))
+    .collect::<Vec<_>>()
+    .join(" and ")
 }
 
 #[cfg(test)]

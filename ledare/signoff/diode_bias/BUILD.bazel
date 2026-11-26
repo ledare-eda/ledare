@@ -172,10 +172,55 @@ py_library(
     srcs = ["diode_bias_reading.py"],
     tags = ["judges"],
     deps = [
+        ":diode_bias_reading_extension",
         ":diode_bias_report_py_pb2",
         "//ledare:listing",
-        "//ledare/signoff:holding",
-        "//ledare/signoff:pool_reading",
+    ],
+)
+
+# The diode bias test's verdict in Rust, the crate `diode_bias_reading`
+# (diode_bias_reading.rs), a judge's (proposals/layout_in_rust.md, step 16i).
+rust_library(
+    name = "diode_bias_reading_rust",
+    srcs = [
+        "diode_bias_reading.rs",
+        "diode_bias_reading_tests.rs",
+    ],
+    crate_name = "diode_bias_reading",
+    crate_root = "diode_bias_reading.rs",
+    tags = ["judges"],
+    deps = [
+        ":diode_bias_report_rust_proto",
+        "//ledare:listing_rust",
+        "//ledare/layout:python_format_rust",
+        "//ledare/signoff:holding_rust",
+        "//ledare/signoff:pool_reading_rust",
+    ],
+)
+
+rust_test(
+    name = "diode_bias_reading_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":diode_bias_reading_rust",
+)
+
+# The crate's binding for diode_bias_reading.py, until the tests' program is
+# Rust (proposals/layout_in_rust.md, step 16i-15, where it goes).
+pyo3_module(
+    name = "diode_bias_reading_extension",
+    srcs = ["diode_bias_reading_extension.rs"],
+    module = "_diode_bias_reading",
+    tags = ["judges"],
+    visibility = ["//ledare:__pkg__"],
+    deps = [
+        ":diode_bias_reading_rust",
+        ":diode_bias_report_rust_proto",
+        "//ledare:listing_rust",
+        "//ledare/signoff:pool_reading_rust",
+        "@crates//:buffa",
     ],
 )
 
