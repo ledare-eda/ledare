@@ -21,8 +21,8 @@ from ledare.layout.cell import Cell
 from ledare.layout.fingers import Finger
 from ledare.layout.geometry import Rect
 from ledare.layout.rows import testing
+from ledare.layout.rows.taps.tap_distance_testing import fixture_pdk
 from ledare.layout.stick.cases import fixture_goldens
-from ledare.layout.taps.tap_distance_testing import fixture_pdk
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
 

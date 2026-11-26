@@ -11,7 +11,7 @@
 //! allow as little, the first by name (`least`), as !1217 broke the tie.
 //! The measure of a run is the caller's (`findings`' `measure`): the
 //! crate `taps`' `measure` of the cell's taps, which tap_distance.py
-//! reaches through `ledare.layout.taps.taps.measure`, so that its tests
+//! reaches through `ledare.layout.rows.taps.taps.measure`, so that its tests
 //! measure as they did; a Rust program passes the crate's.
 //!
 //! The devices' classes come from the circuit and the dummies that each

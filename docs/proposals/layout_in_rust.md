@@ -189,7 +189,7 @@ as Python generators, so it is used, by tests alone.
 **What reads the layout's Python from outside.** 50 Python files outside
 `ledare/layout` that aren't tests import it, 42 of them sign-off's. 45 of the 50
 import only nine modules, the cell model: `cell`, `geometry`, `tech`, `fingers`,
-`names`, `indexing`, `passive_shapes`, `taps/taps` and `child_cells`, about
+`names`, `indexing`, `passive_shapes`, `rows/taps/taps` and `child_cells`, about
 3,600 lines together. Five reach into the drawing: signoff/main.py
 (`relaxed_rules`), guard_rings.py (`devices.primitives`), source_taps.py
 (`devices.mos`, `rows.native`), sweep.py (`dummies`, `gds`) and the double

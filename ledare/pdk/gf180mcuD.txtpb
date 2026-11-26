@@ -1365,7 +1365,7 @@ signoff {
   # of NCOMP outside n-wells, and from an n-well tap to every point of
   # PCOMP in its n-well, by y, the least space from an n-well to NCOMP
   # outside n-wells within 50 um. The least that any of them allows holds
-  # (ledare/layout/taps/taps.py). LU.1 and LU.2 are for devices in
+  # (ledare/layout/rows/taps/taps.py). LU.1 and LU.2 are for devices in
   # deep n-wells, which the descriptor has none of; LU.5's guard ring
   # around native NMOS for native devices, of which it has none either.
   tap_distance {

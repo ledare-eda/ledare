@@ -11,7 +11,7 @@ py_library(
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout:cells",
         "//ledare/layout:fingers",
-        "//ledare/layout/taps",
+        "//ledare/layout/rows/taps",
         "//ledare/pdk:signoff_py_pb2",
         "//ledare/signoff:cell_tree",
         "//ledare/signoff:messages",

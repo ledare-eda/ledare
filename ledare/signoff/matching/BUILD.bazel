@@ -172,7 +172,7 @@ py_test(
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
         "//ledare/layout:fingers",
-        "//ledare/layout/taps:tap_distance_testing",
+        "//ledare/layout/rows/taps:tap_distance_testing",
         "//ledare/pdk",
         "//ledare/pdk:answers_files",
         "//ledare/pdk:gf180mcuD_descriptor",

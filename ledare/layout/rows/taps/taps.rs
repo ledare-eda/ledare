@@ -155,7 +155,7 @@ pub fn read(shapes: &[(Layer, Rect)]) -> Read {
 /// on its taps and its n-type diffusion outside n-wells (taps.py's
 /// `Drawing`), each in the order that `read` finds it.
 ///
-/// Mirrored: `ledare.layout.taps.taps.Drawing`.
+/// Mirrored: `ledare.layout.rows.taps.taps.Drawing`.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Drawing {
     pub wells: Vec<Rect>,
@@ -173,7 +173,7 @@ pub struct Drawing {
 /// from `distance` leaves it out of the limit, as rows/taps.rs's `holds`
 /// does (decisions/rows.md, "As a lowering spreads the rows, ...").
 ///
-/// Mirrored: `ledare.layout.taps.taps.Furthest`.
+/// Mirrored: `ledare.layout.rows.taps.taps.Furthest`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Furthest {
     pub distance: f64,

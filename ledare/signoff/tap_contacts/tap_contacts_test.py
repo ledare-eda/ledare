@@ -20,7 +20,7 @@ from ledare import exceptions_pb2
 from ledare.circuit import circuit_pb2
 from ledare.layout.cell import Cell
 from ledare.layout.geometry import Rect
-from ledare.layout.taps import taps
+from ledare.layout.rows.taps import taps
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2, signoff_pb2
 from ledare.pdk import signoff as signoff_lib

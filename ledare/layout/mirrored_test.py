@@ -52,6 +52,7 @@ from ledare.layout.rows.native import (
     TapDistance,
 )
 from ledare.layout.rows.placed import AtLeast, Gap
+from ledare.layout.rows.taps.taps import Furthest
 from ledare.layout.spacing import Obstacle
 from ledare.layout.statements import (
     Alike,
@@ -77,7 +78,6 @@ from ledare.layout.statements import (
     spaced,
     widened,
 )
-from ledare.layout.taps.taps import Furthest
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
 from tools.python import sharded_unittest

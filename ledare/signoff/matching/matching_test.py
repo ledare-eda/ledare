@@ -23,7 +23,7 @@ from ledare.layout.cell import AllowUnrelatedStatement, Cell, Shape, SubcellScop
 from ledare.layout.fingers import fingers
 from ledare.layout.geometry import Rect, Transform
 from ledare.layout.layout import Instance, Layout
-from ledare.layout.taps.tap_distance_testing import fixture_pdk
+from ledare.layout.rows.taps.tap_distance_testing import fixture_pdk
 from ledare.parameters_pb2 import NoParameters
 from ledare.pdk import answers_files, pdk_pb2
 from ledare.pdk import pdk as pdk_lib

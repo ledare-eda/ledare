@@ -1303,7 +1303,7 @@ py_test(
         "//ledare/layout",
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:fingers",
-        "//ledare/layout/taps",
+        "//ledare/layout/rows/taps",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:gf180mcuD_signoff",

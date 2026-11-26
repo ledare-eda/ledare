@@ -682,7 +682,7 @@ class DrawTest(unittest.TestCase):
     def test_a_copy_of_a_descriptor_is_given_a_cell_of_its_own(self) -> None:
         """The cache keys a cell by the Pdk's identity, not by its name nor
         by its descriptor's contents: a copy of the descriptor, as a test
-        draws with at another figure (taps/tap_distance_testing.py), is a
+        draws with at another figure (rows/taps/tap_distance_testing.py), is a
         PDK of its own, never given the cell drawn on the PDK that it
         copies, though here it draws the same shapes."""
         layout = _layout("transistor")

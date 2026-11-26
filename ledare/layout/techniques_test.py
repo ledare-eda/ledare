@@ -41,9 +41,9 @@ from ledare.layout.layout import (
 from ledare.layout.rows import testing
 from ledare.layout.rows.declarations import CellRow, Taps, Transistors
 from ledare.layout.rows.native import NativeRing, NativeRow
+from ledare.layout.rows.taps.tap_distance_testing import fixture_pdk
 from ledare.layout.stick.cases import case_drawing, fixture_goldens
 from ledare.layout.stick.cases.cases_pb2 import CaseParameters
-from ledare.layout.taps.tap_distance_testing import fixture_pdk
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk.pdk import Pdk

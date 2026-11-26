@@ -230,7 +230,7 @@ rust_library(
         "//ledare/layout:python_format_rust",
         "//ledare/layout:python_hash_rust",
         "//ledare/layout:spacing_rust",
-        "//ledare/layout/taps:taps_rust",
+        "//ledare/layout/rows/taps:taps_rust",
         "//ledare/pdk:pdk_rust_proto",
     ],
 )

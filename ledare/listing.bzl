@@ -486,7 +486,7 @@ CHECKS = {
         unfinished = False,
     ),
     # The latch-up tap distance, a hazard of the catalogue that Ledare's
-    # check answers with the PDK's figures (ledare/layout/taps/taps.py):
+    # check answers with the PDK's figures (ledare/layout/rows/taps/taps.py):
     # an item is a device whose diffusion is further from its taps than
     # they allow, by the worst ratio to them. A cell without a
     # transistor has nothing at risk, which no opt-out needs to say. A

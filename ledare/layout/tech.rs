@@ -750,7 +750,7 @@ impl Tech {
     /// n-type diffusion outside n-wells within the rule's reach of the
     /// diffusion (`TapRule.well_space_within_nm`), which `well_space`
     /// gives, in nm, for a reach in nm (infinite where there is none;
-    /// ledare/layout/taps/taps.py measures it). A rule of one step asks
+    /// ledare/layout/rows/taps/taps.py measures it). A rule of one step asks
     /// no space. An error where the descriptor gives no figure, as the rows
     /// draw their taps by it: where it leaves the hazard unanswered,
     /// answers it by a deck or as unchecked, or gives the class no rule;

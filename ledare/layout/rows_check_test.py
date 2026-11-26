@@ -39,8 +39,8 @@ from ledare.layout.geometry import Rect, union_area
 from ledare.layout.layout import Layout, LayoutError, NativeRows
 from ledare.layout.rows import testing
 from ledare.layout.rows.declarations import CellRow
+from ledare.layout.rows.taps.tap_distance_testing import fixture_pdk
 from ledare.layout.stick.cases import case_drawing, fixture_goldens
-from ledare.layout.taps.tap_distance_testing import fixture_pdk
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic import parts

@@ -18,7 +18,7 @@ from typing import Any, cast
 from ledare.circuit import circuit_pb2
 from ledare.layout.cell import Cell
 from ledare.layout.geometry import Rect, Transform
-from ledare.layout.taps import taps
+from ledare.layout.rows.taps import taps
 from ledare.layout.tech import Tech, TechError
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff_pb2

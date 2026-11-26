@@ -36,7 +36,7 @@ py_test(
         "//ledare/layout:cells",
         "//ledare/layout:fingers",
         "//ledare/layout:relaxed_rules",
-        "//ledare/layout/taps:tap_distance_testing",
+        "//ledare/layout/rows/taps:tap_distance_testing",
         "//ledare/pdk",
         "//ledare/pdk:gf180mcuD",
         "//ledare/pdk:gf180mcuD_signoff",

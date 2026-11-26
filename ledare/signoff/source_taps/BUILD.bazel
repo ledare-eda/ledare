@@ -14,7 +14,7 @@ py_library(
         "//ledare/layout/devices",
         "//ledare/layout/rows:placement",
         "//ledare/layout/rows:redrawing",
-        "//ledare/layout/taps",
+        "//ledare/layout/rows/taps",
         "//ledare/pdk:signoff_py_pb2",
         "//ledare/signoff:cell_tree",
         "//ledare/signoff:report_extension",

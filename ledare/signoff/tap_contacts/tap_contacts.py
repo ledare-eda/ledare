@@ -12,7 +12,7 @@ generate is collected by its own taps. It reads the cell flat, as the tap
 distance does (signoff/tap_distance/tap_distance.py), so that every tap
 counts: the rows' tap
 rows and resistors' taps, its own and its children's. A
-region and a tap's contacts are layout/taps/taps.py's (`Drawing`,
+region and a tap's contacts are layout/rows/taps/taps.py's (`Drawing`,
 `Distances.region`); a
 channel is a finger's (`fingers.Finger.channel`), every poly over diffusion,
 a dummy's too, as the guideline's words count them.
@@ -46,7 +46,7 @@ from collections.abc import Sequence
 from ledare.circuit import circuit_pb2
 from ledare.layout import fingers as fingers_lib
 from ledare.layout.cell import Cell
-from ledare.layout.taps import taps
+from ledare.layout.rows.taps import taps
 from ledare.pdk import signoff_pb2
 from ledare.signoff import _report, report_pb2
 from ledare.signoff.cell_tree import rect

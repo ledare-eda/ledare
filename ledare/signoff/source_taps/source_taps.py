@@ -48,7 +48,7 @@ Each finger of the block's own MOSFETs whose source and drain are two nets
 neither of which is its body's is held, by its source's region of
 diffusion, from its gate to the next gate or the run's end, and the
 nearest tap of its region, as the tap distance reads a region
-(layout/taps/taps.py): an
+(layout/rows/taps/taps.py): an
 n-well's taps, in the n-wells that touch, for a finger in one, and the
 substrate's outside every well. A tap beside the region across the row is
 measured across it; one beyond its end along it; one at a corner as one
@@ -88,7 +88,7 @@ from ledare.layout.cell import (
 from ledare.layout.devices import mos
 from ledare.layout.geometry import Rect, Transform
 from ledare.layout.rows import native, redrawing
-from ledare.layout.taps import taps as taps_lib
+from ledare.layout.rows.taps import taps as taps_lib
 from ledare.layout.tech import Tech
 from ledare.pdk import signoff_pb2
 from ledare.signoff import _report, report_pb2
@@ -307,7 +307,7 @@ def scoped(tech: Tech, cell: Cell) -> Tech:
 
 def _taps(shapes: Sequence[Shape]) -> list[Rect]:
     """The taps of `shapes`, as the tap distance reads them
-    (layout/taps/taps.py): `tap`
+    (layout/rows/taps/taps.py): `tap`
     under `pplus` and in no `nwell`, or under `nplus` and in an `nwell`."""
     by_layer: dict[str, list[Rect]] = {}
     for shape in shapes:

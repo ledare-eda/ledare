@@ -25,7 +25,7 @@ rust_library(
         "//ledare/layout:python_format_rust",
         "//ledare/layout:tech_rust",
         "//ledare/layout/model:cell_tree_rust",
-        "//ledare/layout/taps:taps_rust",
+        "//ledare/layout/rows/taps:taps_rust",
         "//ledare/pdk:pdk_rust_proto",
         "//ledare/pdk:signoff_rust_proto",
         "//ledare/signoff:items_rust",

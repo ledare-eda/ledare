@@ -32,7 +32,7 @@ from ledare.layout import cell_pb2
 from ledare.layout import fingers as fingers_lib
 from ledare.layout.cell import Cell, Instance, from_library
 from ledare.layout.geometry import Rect, Transform
-from ledare.layout.taps import taps
+from ledare.layout.rows.taps import taps
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff

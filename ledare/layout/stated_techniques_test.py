@@ -48,8 +48,8 @@ from ledare.layout.routing import graph_texts
 from ledare.layout.routing.graph import Spacing
 from ledare.layout.routing.lowered import DrawnGraph, apply_lowering, objects_of
 from ledare.layout.routing.lowering.metric import ConstraintError
+from ledare.layout.rows.taps.tap_distance_testing import fixture_pdk
 from ledare.layout.stick.cases import case_drawing, fixture_goldens
-from ledare.layout.taps.tap_distance_testing import fixture_pdk
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdks
 from ledare.schematic.intents import (

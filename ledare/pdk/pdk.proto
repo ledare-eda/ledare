@@ -778,7 +778,7 @@ message SecondRing {
 // The tap distance near a marked diffusion (`SecondRing`): of the other
 // polarity's diffusion within `within_nm` of the marked one's edge, every
 // point at most `distance_nm` from the contacts of its region's nearest
-// tap, as the tap distance measures it (ledare/layout/taps/taps.py).
+// tap, as the tap distance measures it (ledare/layout/rows/taps/taps.py).
 message NearTaps {
   int64 within_nm = 1;
   int64 distance_nm = 2;

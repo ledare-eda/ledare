@@ -1,5 +1,5 @@
 """A case drawn on a PDK at another tap distance than its descriptor gives
-(ledare/layout/taps/tap_distance_testing.py), which three of the crossings
+(ledare/layout/rows/taps/tap_distance_testing.py), which three of the crossings
 and every width draw on (`Fixture.at_fixture_tap_distance`), takes the
 copy's figure through `DiagramLayout` as it stands, as the build's actions
 never draw it: the copy's descriptor is the variant's (`variant_files`),
@@ -14,9 +14,9 @@ import dataclasses
 import sys
 import unittest
 
+from ledare.layout.rows.taps.tap_distance_testing import at_tap_distance, fixture_pdk
 from ledare.layout.stick import diagram
 from ledare.layout.stick.cases import fixture_goldens
-from ledare.layout.taps.tap_distance_testing import at_tap_distance, fixture_pdk
 from ledare.pdk import pdk as pdk_lib
 
 

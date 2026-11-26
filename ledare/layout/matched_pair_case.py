@@ -12,9 +12,9 @@ from collections.abc import Callable, Sequence
 
 from ledare import units
 from ledare.layout.layout import Layout, NativeRows
+from ledare.layout.rows.taps.tap_distance_testing import fixture_pdk
 from ledare.layout.stick.cases import case_drawing
 from ledare.layout.stick.frontend import part_pb2
-from ledare.layout.taps.tap_distance_testing import fixture_pdk
 from ledare.pdk import pdk as pdks
 from ledare.pdk import pdk_pb2
 from ledare.schematic.intents import Intent
