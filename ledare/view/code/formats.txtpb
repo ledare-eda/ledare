@@ -1,0 +1,46 @@
+# proto-file: ledare/view/code/formats.proto
+# proto-message: ledare.view.code.Formats
+
+formats { label: "Test Bench" grammar: "python" suffixes: ".bench" }
+
+formats { label: "Specification" grammar: "python" suffixes: ".spec" }
+
+formats { label: "Schematic" grammar: "python" suffixes: ".schi" }
+
+formats {
+  label: "Procedural Schematic"
+  grammar: "python"
+  suffixes: ".schi.star"
+}
+
+formats { label: "Stick Diagram" grammar: "python" suffixes: ".stk" }
+
+formats {
+  label: "Procedural Stick Diagram"
+  grammar: "python"
+  suffixes: ".stk.star"
+}
+
+formats { label: "Python" grammar: "python" suffixes: ".py" suffixes: ".pyi" }
+
+formats { label: "Starlark" grammar: "python" suffixes: ".star" }
+
+formats {
+  label: "Starlark"
+  grammar: "starlark"
+  exact_names: "BUILD"
+  exact_names: "WORKSPACE"
+  suffixes: ".bzl"
+  suffixes: ".bazel"
+}
+
+formats { label: "Rust" grammar: "rust" suffixes: ".rs" }
+
+formats { label: "CSS" grammar: "css" suffixes: ".css" }
+
+formats {
+  label: "JavaScript"
+  grammar: "javascript"
+  suffixes: ".js"
+  suffixes: ".mjs"
+}

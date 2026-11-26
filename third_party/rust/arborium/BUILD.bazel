@@ -1,0 +1,11 @@
+# The lockfiles of @arborium_crates, the crate repository of arborium (with
+# `lang-css`, `lang-javascript`, `lang-jsdoc`, `lang-python`, `lang-rust`, and
+# `lang-starlark`), used by ledare/view/code (MODULE.bazel), which
+# `CARGO_BAZEL_REPIN=1 CARGO_BAZEL_REPIN_ONLY=arborium_crates bazel query @arborium_crates//:all`
+# writes.
+exports_files([
+    "Cargo.Bazel.lock",
+    "Cargo.lock",
+    "build_rs_manifest_dir.patch",
+    "starlark_highlights.patch",
+])

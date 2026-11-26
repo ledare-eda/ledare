@@ -1,0 +1,55 @@
+--- a/queries/highlights.scm
++++ b/queries/highlights.scm
+@@ -1,5 +1,8 @@
+ ; Starlark highlights query (simplified from Python)
+ 
++; Identifiers (fallback; placed first because arborium-highlight resolves ties by last pattern)
++(identifier) @variable
++
+ ; Comments
+ (comment) @comment
+ 
+@@ -15,6 +18,10 @@
+ (false) @constant.builtin
+ (none) @constant.builtin
+ 
++; Attributes (before calls so method calls win over property access)
++(attribute
++  attribute: (identifier) @property)
++
+ ; Function definitions
+ (function_definition
+   name: (identifier) @function.definition)
+@@ -45,15 +52,7 @@
+ (keyword_argument
+   name: (identifier) @variable.parameter)
+ 
+-; Attributes
+-(attribute
+-  attribute: (identifier) @property)
+-
+-; Load statement
+-(load_statement) @keyword.import
+-(aliased_load
+-  (identifier) @variable)
+-
+ ; Keywords
+ [
+   "def"
+@@ -74,6 +73,9 @@
+ [
+   "return"
+   "load"
++  (pass_statement)
++  (break_statement)
++  (continue_statement)
+ ] @keyword
+ 
+ [
+@@ -125,6 +127,3 @@
+   "."
+   ":"
+ ] @punctuation.delimiter
+-
+-; Identifiers (fallback)
+-(identifier) @variable
