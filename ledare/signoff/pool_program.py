@@ -17,13 +17,18 @@ run first on the readings without their pool's part: it exits `DEFERRED`
 where its check reads the pool, and only then is the pool read, so that it
 is read where the Python read it and nowhere else, as the diode bias of a
 block without a diode and a check whose spec declares nothing read none.
-What reading it raises that the check's Python reported (`reported`) the
-program is given apart, the file of its words (`--pool-error`), which it
+The part is then given apart, its own file (`--pool`), whose fields stand
+for the readings' own whole, as readings.py's `_pool_part` read a part of
+`_pool`: its `read` unasked, its readings in place of any that the
+readings hold, which protobuf's merge of the two would have kept. What
+reading it raises that the check's Python reported (`reported`) the
+program is given instead, the file of its words (`--pool-error`), which it
 reports where its check reads the pool, so that empty words stop the
 measuring as the Python's `except` did; anything else is raised, as the
-Python raised it. Within `sharing`, as a sweep runs a variant's checks,
-readings that several checks are given are written once, for all of them,
-with their pool's part and without it."""
+Python raised it. Each file is written as it is serialized, and its bytes
+dropped; within `sharing`, as a sweep runs a variant's checks, readings
+that several checks are given are written once, for all of them, and
+their part once."""
 
 from __future__ import annotations
 
@@ -31,7 +36,7 @@ import contextlib
 import contextvars
 import os
 import tempfile
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -46,7 +51,6 @@ ARGUMENTS = (
     "--descriptor={descriptor}",
     "--readings={readings}",
     "--pool-answers={pool_answers}",
-    "--answers={answers}",
     "--report={report}",
 )
 
@@ -97,65 +101,56 @@ def _unread(readings: Readings) -> bool:
     return readings._pool is not None and readings._read is None
 
 
-def _shared_file(readings: Readings, kind: str, data: bytes) -> bytes | Path:
-    """`data`, of `readings` (`kind`: "deferred" without their pool's part,
-    "whole" with it): within `sharing`, the file that they were written to,
-    once for every check given them; else the bytes."""
-    shared = _shared.get()
-    if shared is None:
-        return data
+def _file(
+    shared: _Shared, readings: Readings, kind: str, data: Callable[[], bytes]
+) -> Path:
+    """The file of `readings`' `kind` ("readings", their message, or
+    "pool", their pool's part read in process), written of `data()` once in
+    `shared`'s directory, its bytes then dropped, for every check given
+    them."""
     key = (id(readings), kind)
     if key not in shared.files:
-        path = shared.directory / f"readings_{kind}_{len(shared.files)}.binpb"
-        path.write_bytes(data)
+        path = shared.directory / f"{kind}_{len(shared.files)}.binpb"
+        path.write_bytes(data())
         shared.files[key] = (readings, path)
     return shared.files[key][1]
 
 
-def _whole(
+def _part(
     readings: Readings, reported: tuple[type[BaseException], ...]
-) -> tuple[bytes | Path, str | None]:
-    """`readings` whole, as the readings action writes them: of a file's,
-    its message; of readings built in process, their message and the
-    pool's part, read once and kept. Of what reading it raises of
-    `reported`, the readings without their part and the error's words,
-    which the check reports where it reads the pool, empty or not, as the
-    Python's `except` did (the program's `--pool-error`). Within `sharing`,
-    the file that they were written to, once."""
-    shared = _shared.get()
-    if shared is not None and (id(readings), "whole") in shared.files:
-        return shared.files[(id(readings), "whole")][1], None
-    data = readings.message.SerializeToString()
-    if readings._pool is not None:
-        try:
-            if readings._read is None:
-                readings._read = readings._pool()
-            part = readings._read
-        except reported as error:
-            # Not kept, as the Python read the pool again where it raised.
-            return _shared_file(readings, "deferred", data), str(error)
-        # The message and its part, as `Readings.complete` merges them.
-        data += part.SerializeToString()
-    return _shared_file(readings, "whole", data), None
+) -> tuple[Callable[[], bytes] | None, str | None]:
+    """The pool's part of `readings` built in process, read once and kept,
+    as what serializes it; or, of what reading it raises of `reported`, the
+    error's words, which the check reports where it reads the pool, empty
+    or not, as the Python's `except` did (the program's `--pool-error`)."""
+    assert readings._pool is not None, "readings built in process"
+    try:
+        if readings._read is None:
+            readings._read = readings._pool()
+        part = readings._read
+    except reported as error:
+        # Not kept, as the Python read the pool again where it raised.
+        return None, str(error)
+    return part.SerializeToString, None
 
 
 def run(
     name: str,
     given: pool.Given,
-    listing: Mapping[str, tuple[tuple[str, ...], str, str, tuple[str, ...], str]],
+    listing: Mapping[str, tuple[tuple[str, ...], str, str, tuple[str, ...], str]]
+    | None,
     reported: tuple[type[BaseException], ...],
     signoff: bytes | None = None,
 ) -> bytes:
     """The report's bytes that the program at `name`, a path in the
     runfiles, writes of `given`, the check's answers filled from Ledare's
-    estimates that `listing` gives where `given` names no answers file,
-    given the PDK's sign-off file, its bytes, where it reads it
+    estimates that `listing` gives where `given` names no answers file, of
+    a check that reads answers of its own set (None of one that reads
+    none), given the PDK's sign-off file, its bytes, where it reads it
     (`signoff`); run first without the pool's part of readings still to
     read, which it reads only where the program's check reads it; what
     reading the pool raises of `reported` the report's error. Raises what
     the program failed with, as its Python raised it."""
-    filled = pool.filled_descriptor(given, listing)
-    answers = descriptor_answers.record(planned_estimates.Taken(filled, {}, {}))
     own = check_estimates.Filled(given.pdk.descriptor.signoff, ())
     pool_answers = descriptor_answers.record(planned_estimates.Taken(own, {}, {}))
     # The target and the PDK as literal words, their braces escaped, as
@@ -170,29 +165,44 @@ def run(
         "circuit": given.package.SerializeToString(),
         "descriptor": given.pdk.descriptor.SerializeToString(),
         "pool_answers": pool_answers.SerializeToString(),
-        "answers": answers.SerializeToString(),
     }
+    if listing is not None:
+        filled = pool.filled_descriptor(given, listing)
+        answers = descriptor_answers.record(planned_estimates.Taken(filled, {}, {}))
+        arguments.append("--answers={answers}")
+        inputs["answers"] = answers.SerializeToString()
     if signoff is not None:
         arguments.append("--signoff={signoff}")
         inputs["signoff"] = signoff
-    readings = given.readings
-    if _unread(readings):
-        deferred = _shared_file(
-            readings, "deferred", readings.message.SerializeToString()
-        )
-        try:
-            found = programs.run(
-                name,
-                [*arguments, "--pool-part=deferred"],
-                {**inputs, "readings": deferred},
-                ["report"],
+    with contextlib.ExitStack() as stack:
+        shared = _shared.get()
+        if shared is None:
+            directory = stack.enter_context(
+                tempfile.TemporaryDirectory(dir=os.environ.get("TEST_TMPDIR"))
             )
-            return found["report"]
-        except programs.ProgramError as error:
-            if error.status != DEFERRED:
-                raise
-    inputs["readings"], refused = _whole(readings, reported)
-    if refused is not None:
-        arguments.append("--pool-error={pool_error}")
-        inputs["pool_error"] = refused.encode("utf-8", "surrogateescape")
-    return programs.run(name, arguments, inputs, ["report"])["report"]
+            shared = _Shared(Path(directory), {})
+        readings = given.readings
+        inputs["readings"] = _file(
+            shared, readings, "readings", readings.message.SerializeToString
+        )
+        if readings._pool is None:
+            # A file's, whole.
+            return programs.run(name, arguments, inputs, ["report"])["report"]
+        if _unread(readings):
+            try:
+                found = programs.run(
+                    name, [*arguments, "--pool-part=deferred"], inputs, ["report"]
+                )
+                return found["report"]
+            except programs.ProgramError as error:
+                if error.status != DEFERRED:
+                    raise
+        part, refused = _part(readings, reported)
+        if part is not None:
+            arguments.append("--pool={pool}")
+            inputs["pool"] = _file(shared, readings, "pool", part)
+        else:
+            assert refused is not None
+            arguments.append("--pool-error={pool_error}")
+            inputs["pool_error"] = refused.encode("utf-8", "surrogateescape")
+        return programs.run(name, arguments, inputs, ["report"])["report"]

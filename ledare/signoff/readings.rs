@@ -25,7 +25,7 @@ use pdk_rust_proto::ledare::Pdk;
 use python_format::{format_g, format_general, repr};
 pub use readings_rust_proto::ledare::PoolReadings;
 use readings_rust_proto::ledare::pool_readings::reading::Measured;
-use readings_rust_proto::ledare::pool_readings::{CycledDevice, Held, Use};
+use readings_rust_proto::ledare::pool_readings::{CycledDevice, Held, Reading, Use};
 
 pub mod pool_measuring;
 
@@ -45,6 +45,9 @@ pub enum Class {
     ZeroDivisionError,
     OverflowError,
     RecursionError,
+    /// A bare `StopIteration`, of `next` of no item, as `Block.module` raised
+    /// it of a circuit without its top's module; its words are empty.
+    StopIteration,
     /// A builtin `OSError` of the system's error of a file that a program
     /// reads or writes, by its name, "FileNotFoundError" (python_os.rs's
     /// `os_error`).
@@ -64,6 +67,7 @@ impl Class {
             Class::ZeroDivisionError => "ZeroDivisionError",
             Class::OverflowError => "OverflowError",
             Class::RecursionError => "RecursionError",
+            Class::StopIteration => "StopIteration",
             Class::Os(name) => name,
         }
     }
@@ -518,6 +522,8 @@ pub struct PoolPart {
     pub failure: String,
     pub failure_type: String,
     pub voltages: Vec<PartReading>,
+    /// The currents' readings, of a check that reads the currents.
+    pub currents: Vec<PartReading>,
 }
 
 /// A DC state's or an activity's reading at a condition, as `PoolPart`
@@ -555,31 +561,51 @@ impl PoolPart {
             error: found.error.clone(),
             failure: found.failure.clone(),
             failure_type: found.failure_type.clone(),
-            voltages: found
-                .voltages
-                .iter()
-                .map(|reading| PartReading {
-                    state: reading.state.clone(),
-                    condition: reading.condition.clone(),
-                    measured: match &reading.measured {
-                        Some(Measured::Held(held)) => PartMeasured::Held(Voltages::of(held)),
-                        Some(Measured::Cycled(cycled)) => PartMeasured::Cycled {
-                            times: cycled.times.clone(),
-                            devices: cycled.devices.iter().map(|d| d.name.clone()).collect(),
-                        },
-                        None => PartMeasured::Unset,
-                    },
-                })
-                .collect(),
+            voltages: part_readings(&found.voltages),
+            currents: part_readings(&found.currents),
         }
     }
 }
 
+/// `readings`, a file's voltages' or currents', as `PoolPart` keeps them,
+/// their periods' waveforms left in the file's message.
+fn part_readings(readings: &[Reading]) -> Vec<PartReading> {
+    readings
+        .iter()
+        .map(|reading| PartReading {
+            state: reading.state.clone(),
+            condition: reading.condition.clone(),
+            measured: match &reading.measured {
+                Some(Measured::Held(held)) => PartMeasured::Held(Voltages::of(held)),
+                Some(Measured::Cycled(cycled)) => PartMeasured::Cycled {
+                    times: cycled.times.clone(),
+                    devices: cycled.devices.iter().map(|d| d.name.clone()).collect(),
+                },
+                None => PartMeasured::Unset,
+            },
+        })
+        .collect()
+}
+
 /// The waveforms of the `device`th device of `found`'s `reading`th
-/// reading, a period's, by terminal, a later terminal of a name in an
-/// earlier one's place: the waveforms that `PoolPart::of` leaves in it.
+/// reading of its voltages, a period's, by terminal, a later terminal of a
+/// name in an earlier one's place: the waveforms that `PoolPart::of` leaves
+/// in it.
 pub fn device(found: &PoolReadings, reading: usize, device: usize) -> Dict<String, Vec<f64>> {
-    match &found.voltages[reading].measured {
+    cycled_device(&found.voltages, reading, device)
+}
+
+/// `device`, of `found`'s currents.
+pub fn current_device(
+    found: &PoolReadings,
+    reading: usize,
+    device: usize,
+) -> Dict<String, Vec<f64>> {
+    cycled_device(&found.currents, reading, device)
+}
+
+fn cycled_device(readings: &[Reading], reading: usize, device: usize) -> Dict<String, Vec<f64>> {
+    match &readings[reading].measured {
         Some(Measured::Cycled(cycled)) => terminals(cycled.devices[device].clone()),
         _ => Dict::new(),
     }
@@ -840,6 +866,53 @@ pub fn voltages(part: PoolPart) -> Result<VoltageReadings, Raised> {
             PartMeasured::Held(held) => found.states.insert(at, held?),
             PartMeasured::Unset => found.states.insert(at, Voltages::default()),
         }
+    }
+    Ok(found)
+}
+
+/// A DC state's currents into each terminal of each device, or an
+/// activity's over its period, as readings.py's `Readings.currents` gives
+/// each (`dc_currents`' mapping, `Waveforms`).
+#[derive(Clone, Debug, PartialEq)]
+pub enum Currents {
+    Held(Voltages),
+    Cycled(VoltageWaveforms),
+}
+
+/// Each DC state's currents and each activity's at each condition, of
+/// `part`, the pool's part (`pool_part`), as readings.py's
+/// `Readings.currents` gives them, by state and condition, a later reading
+/// of one in an earlier one's place, a period's devices' waveforms where
+/// the check fetches them: a ValueError where a device's terminals and
+/// values aren't as many. The part's values and times move into them.
+pub fn currents(part: PoolPart) -> Result<Dict<At, Currents>, Raised> {
+    let mut found = Dict::new();
+    for (index, reading) in part.currents.into_iter().enumerate() {
+        let at = At {
+            state: reading.state,
+            condition: reading.condition,
+        };
+        let measured = match reading.measured {
+            PartMeasured::Cycled { times, devices } => Currents::Cycled(VoltageWaveforms {
+                times,
+                volts: devices
+                    .into_iter()
+                    .enumerate()
+                    .map(|(k, name)| {
+                        (
+                            name,
+                            Source::At {
+                                reading: index,
+                                device: k,
+                            },
+                        )
+                    })
+                    .collect(),
+            }),
+            PartMeasured::Held(held) => Currents::Held(held?),
+            PartMeasured::Unset => Currents::Held(Voltages::default()),
+        };
+        found.insert(at, measured);
     }
     Ok(found)
 }

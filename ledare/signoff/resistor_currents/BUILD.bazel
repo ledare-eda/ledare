@@ -2,7 +2,11 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//ledare:threads.bzl", "threads_main")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//ledare:dependency_test.bzl", "no_target_test")
+load("//ledare/signoff:program.bzl", "exec_program")
+load("//tools/buffa:defs.bzl", "buffa_rust_library")
+load("//tools/pyo3:defs.bzl", "pyo3_module")
 
 package(default_visibility = ["//ledare:users"])
 
@@ -19,6 +23,73 @@ py_proto_library(
     deps = [":resistor_currents_report_proto"],
 )
 
+buffa_rust_library(
+    name = "resistor_currents_report_rust_proto",
+    proto = ":resistor_currents_report_proto",
+    deps = ["//ledare/pdk:pdk_rust_proto"],
+)
+
+# The checks' measuring in Rust, the crate `signoff_resistor_currents`
+# (resistor_currents.rs), which its extension binds for
+# resistor_currents.py.
+rust_library(
+    name = "resistor_currents_rust",
+    srcs = [
+        "resistor_currents.rs",
+        "resistor_currents_tests.rs",
+    ],
+    crate_name = "signoff_resistor_currents",
+    crate_root = "resistor_currents.rs",
+    visibility = ["//ledare/signoff:__pkg__"],
+    deps = [
+        ":resistor_currents_report_rust_proto",
+        "//ledare/circuit:circuit_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:tech_rust",
+        "//ledare/pdk:figures_rust",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/pdk:signoff_rust_proto",
+        "//ledare/quantity:quantity_rust",
+        "//ledare/quantity:quantity_rust_proto",
+        "//ledare/signoff:holding_rust",
+        "//ledare/signoff:items_rust",
+        "//ledare/signoff:numpy_rust",
+        "//ledare/signoff:python_int_rust",
+        "//ledare/signoff:readings_rust",
+        "//ledare/signoff/voltages:devices_rust",
+    ],
+)
+
+rust_test(
+    name = "resistor_currents_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":resistor_currents_rust",
+)
+
+# `ledare.signoff.resistor_currents._resistor_currents`, the crate's
+# binding for resistor_currents.py.
+pyo3_module(
+    name = "resistor_currents_extension",
+    srcs = ["resistor_currents_extension.rs"],
+    module = "_resistor_currents",
+    visibility = ["//visibility:private"],
+    deps = [
+        ":resistor_currents_report_rust_proto",
+        ":resistor_currents_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/pdk:signoff_rust_proto",
+        "//ledare/signoff:items_rust",
+        "//ledare/signoff:readings_rust",
+        "//ledare/signoff:readings_rust_proto",
+        "//ledare/signoff/voltages:devices_rust",
+        "@crates//:buffa",
+    ],
+)
+
 # Each resistor's current per um of its width against the PDK's figure, at
 # the DC states that the electromigration check's pool simulates, which it
 # reads with that pool's code alone, and its peak over the activities,
@@ -27,66 +98,107 @@ py_library(
     name = "resistor_currents",
     srcs = ["resistor_currents.py"],
     deps = [
+        ":resistor_currents_extension",
         ":resistor_currents_report_py_pb2",
         "//ledare/circuit:circuit_py_pb2",
-        "//ledare/layout:cells",
         "//ledare/pdk",
-        "//ledare/pdk:figures",
-        "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:signoff_py_pb2",
-        "//ledare/quantity",
-        "//ledare/signoff:holding",
-        "//ledare/signoff:items",
+        # The errors that the check reports of reading its pool in process,
+        # which its extension takes as the Python did.
         "//ledare/signoff:pool_measuring",
         "//ledare/signoff:readings",
+        "//ledare/signoff:readings_py_pb2",
         "//ledare/signoff/electromigration:at",
-        "//ledare/signoff/symmetry:operating_point",
-        "//ledare/sim:tolerances",
-        "//ledare/spec",
+        "//ledare/signoff/electromigration:network",
+        "//ledare/signoff/voltages",
     ],
 )
 
-# The resistor current check's command line, the program of blocks'
-# `<block>_<pdk>_resistor_currents_report` actions (see `_layout_checks` in
-# ledare/ledare.bzl).
+# The resistor current check's program, of blocks' `<block>_<pdk>_resistor_currents_report`
+# actions (see `_layout_checks` in ledare/ledare.bzl), one for every block
+# and PDK: resistor_currents_report.rs of its hazard.
+rust_binary(
+    name = "resistor_currents_report",
+    srcs = ["resistor_currents_report.rs"],
+    crate_root = "resistor_currents_report.rs",
+    rustc_env = {
+        "HAZARD": "resistor_currents",
+        "PROGRAM": "resistor_currents_report",
+    },
+    deps = [
+        ":resistor_currents_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/pdk:descriptor_answers_rust_proto",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/pdk:signoff_rust_proto",
+        "//ledare/signoff:pool_program_rust",
+        "//ledare/signoff:readings_rust",
+        "//ledare/signoff:signoff_file_rust",
+        "//ledare/signoff/voltages:devices_rust",
+        "@crates//:buffa",
+    ],
+)
+
+# The program as its action builds it, which a sweep and a test run
+# (ledare/signoff/program.bzl).
+exec_program(
+    name = "resistor_currents_report_program",
+    program = ":resistor_currents_report",
+)
+
+# The program of its guideline, the current that the PDK prefers, of blocks' `<block>_<pdk>_preferred_resistor_currents_report`
+# actions (see `_layout_checks` in ledare/ledare.bzl), one for every block
+# and PDK: resistor_currents_report.rs of its hazard.
+rust_binary(
+    name = "preferred_resistor_currents_report",
+    srcs = ["resistor_currents_report.rs"],
+    crate_root = "resistor_currents_report.rs",
+    rustc_env = {
+        "HAZARD": "preferred_resistor_currents",
+        "PROGRAM": "preferred_resistor_currents_report",
+    },
+    deps = [
+        ":resistor_currents_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/pdk:descriptor_answers_rust_proto",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/pdk:signoff_rust_proto",
+        "//ledare/signoff:pool_program_rust",
+        "//ledare/signoff:readings_rust",
+        "//ledare/signoff:signoff_file_rust",
+        "//ledare/signoff/voltages:devices_rust",
+        "@crates//:buffa",
+    ],
+)
+
+# The program as its action builds it, which a sweep and a test run
+# (ledare/signoff/program.bzl).
+exec_program(
+    name = "preferred_resistor_currents_report_program",
+    program = ":preferred_resistor_currents_report",
+)
+
+# The programs as a sweep and a test measure a block with them, run as
+# processes on the files that their actions read.
 py_library(
-    name = "resistor_currents_main",
-    srcs = ["resistor_currents_main.py"],
+    name = "resistor_currents_program",
+    srcs = ["resistor_currents_program.py"],
+    data = [":resistor_currents_report_program"],
     deps = [
         ":resistor_currents",
         ":resistor_currents_report_py_pb2",
         "//ledare/pdk:signoff",
         "//ledare/signoff:pool",
+        "//ledare/signoff:pool_measuring",
+        "//ledare/signoff:pool_program",
     ],
 )
 
-# Its binaries' main module, which holds BLAS and OpenMP to one thread
-# before it loads, wherever it runs (ledare/threads.bzl).
-threads_main(
-    name = "resistor_currents_main_run",
-    module = "ledare.signoff.resistor_currents.resistor_currents_main",
-    program = ":resistor_currents_main",
-)
-
-# The command line of the check of the current that the PDK prefers, a
-# guideline, the program of blocks'
-# `<block>_<pdk>_preferred_resistor_currents_report` actions: the resistor
-# current check's, given its hazard.
 py_library(
-    name = "preferred_resistor_currents_main",
-    srcs = ["preferred_resistor_currents_main.py"],
-    deps = [
-        ":resistor_currents_main",
-        "//ledare/signoff:pool",
-    ],
-)
-
-# Its binaries' main module, which holds BLAS and OpenMP to one thread
-# before it loads, wherever it runs (ledare/threads.bzl).
-threads_main(
-    name = "preferred_resistor_currents_main_run",
-    module = "ledare.signoff.resistor_currents.preferred_resistor_currents_main",
-    program = ":preferred_resistor_currents_main",
+    name = "preferred_resistor_currents_program",
+    srcs = ["preferred_resistor_currents_program.py"],
+    data = [":preferred_resistor_currents_report_program"],
+    deps = [":resistor_currents_program"],
 )
 
 # The resistor current test's verdict on its check's report, apart from the
@@ -111,9 +223,9 @@ py_test(
     size = "small",
     srcs = ["resistor_currents_test.py"],
     deps = [
-        ":preferred_resistor_currents_main",
+        ":preferred_resistor_currents_program",
         ":resistor_currents",
-        ":resistor_currents_main",
+        ":resistor_currents_program",
         ":resistor_currents_report_py_pb2",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
@@ -127,7 +239,9 @@ py_test(
         "//ledare/quantity",
         "//ledare/signoff:estimated",
         "//ledare/signoff:items",
+        "//ledare/signoff:pool",
         "//ledare/signoff:pool_readings",
+        "//ledare/signoff:programs",
         "//ledare/signoff:readings",
         "//ledare/signoff:testing",
         "//ledare/signoff/electromigration:at",
@@ -151,4 +265,35 @@ py_test(
         "//ledare:listing",
         "//ledare/pdk:pdk_py_pb2",
     ],
+)
+
+# That the checks' programs link none of the voltage check's crate and its
+# report's schema, which an edit of that schema would rerun: what they share
+# with it is the devices' crate (voltages/BUILD.bazel's `devices_rust`).
+no_target_test(
+    name = "resistor_currents_report_crates_test",
+    size = "small",
+    forbidden = [
+        "//ledare/signoff/voltages:voltages_report_proto",
+        "//ledare/signoff/voltages:voltages_report_rust_proto",
+        "//ledare/signoff/voltages:voltages_rust",
+    ],
+    programs = [
+        ":preferred_resistor_currents_report",
+        ":resistor_currents_report",
+    ],
+    why = "The resistor currents' programs may not link the voltage check's crate or its report's schema, so that an edit of that schema reruns none of their actions: what they share is the devices' crate, signoff_devices",
+)
+
+# That the test finds them where a program links them, the voltage check's.
+no_target_test(
+    name = "resistor_currents_report_crates_found_test",
+    size = "small",
+    expected = True,
+    forbidden = [
+        "//ledare/signoff/voltages:voltages_report_proto",
+        "//ledare/signoff/voltages:voltages_report_rust_proto",
+        "//ledare/signoff/voltages:voltages_rust",
+    ],
+    programs = ["//ledare/signoff/voltages:voltages_report"],
 )

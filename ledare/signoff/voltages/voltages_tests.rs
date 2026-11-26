@@ -1,7 +1,7 @@
 //! The voltage check's Rust, of what voltages_test.py, which holds the
-//! check through its extension, can't reach: NumPy's broadcasting and
-//! indexing errors in its words, and a period's time past its figure in
-//! NumPy's order.
+//! check through its extension, can't reach: a period's time past its
+//! figure in NumPy's order, and a negative zero as upb writes it. NumPy's
+//! errors in its words and the devices' walk are devices_tests.rs's.
 
 use super::*;
 
@@ -12,39 +12,6 @@ fn a_time_past_its_figure() {
     assert_eq!(time_past(&times, &[1.0, 1.0, 0.0]).ok(), Some(2e-9));
     assert_eq!(time_past(&times, &[0.0, -1.0, 0.0]).ok(), Some(0.0));
     assert_eq!(time_past(&[], &[]).ok(), Some(0.0));
-}
-
-#[test]
-fn numpys_words_of_operands_that_dont_broadcast() {
-    let refused = series::zip(&[0.0, 1.0, 2.0], &[0.0, 1.0], |a, b| a - b).unwrap_err();
-    assert_eq!(
-        refused.words,
-        "operands could not be broadcast together with shapes (3,) (2,) "
-    );
-    assert_eq!(
-        series::zip(&[1.0], &[0.0, 1.0], |a, b| a - b).ok(),
-        Some(vec![1.0, 0.0])
-    );
-    assert_eq!(
-        series::zip(&[] as &[f64], &[1.0], |a, b| a - b).ok(),
-        Some(vec![])
-    );
-    let refused = series::choose(&[true, false, true], &[0.0, 1.0], 0.0).unwrap_err();
-    assert_eq!(
-        refused.words,
-        "operands could not be broadcast together with shapes (3,) (2,) () "
-    );
-    let refused = series::index(0, -1).unwrap_err();
-    assert_eq!(
-        refused.words,
-        "index -1 is out of bounds for axis 0 with size 0"
-    );
-    let refused = series::masked(&[0.0, 1.0, 2.0], &[true, false]).unwrap_err();
-    assert_eq!(
-        refused.words,
-        "boolean index did not match indexed array along dimension 0; dimension is 3 but \
-         corresponding boolean dimension is 2"
-    );
 }
 
 #[test]
@@ -60,95 +27,4 @@ fn a_negative_zero_written_as_protobufs_python_writes_it() {
     expected.extend((-0.0f64).to_le_bytes());
     assert_eq!(found.encode_to_vec(), expected);
     assert!(VoltageFinding::default().encode_to_vec().is_empty());
-}
-
-fn module(
-    name: &str,
-    devices: &[&str],
-    instances: &[(&str, &str)],
-) -> circuit_rust_proto::ledare::Module {
-    use circuit_rust_proto::ledare::module::Body;
-    use circuit_rust_proto::ledare::{Connection, Instance, Mosfet, Netlist};
-    circuit_rust_proto::ledare::Module {
-        name: name.to_string(),
-        body: Some(Body::Netlist(Box::new(Netlist {
-            devices: devices
-                .iter()
-                .map(|d| Device {
-                    name: d.to_string(),
-                    kind: Some(device::Kind::Mosfet(Box::new(Mosfet {
-                        d: "p".to_string(),
-                        g: "mid".to_string(),
-                        s: "vss".to_string(),
-                        b: "vss".to_string(),
-                        ..Default::default()
-                    }))),
-                    ..Default::default()
-                })
-                .collect(),
-            instances: instances
-                .iter()
-                .map(|(i, m)| Instance {
-                    name: i.to_string(),
-                    module: m.to_string(),
-                    connections: vec![Connection {
-                        port: "p".to_string(),
-                        net: "out".to_string(),
-                        ..Default::default()
-                    }],
-                    ..Default::default()
-                })
-                .collect(),
-            ..Default::default()
-        }))),
-        ..Default::default()
-    }
-}
-
-#[test]
-fn devices_placed_in_the_blocks_terms() {
-    let dut = Package {
-        top: "top".to_string(),
-        modules: vec![
-            module("top", &["M1"], &[("X1", "mid")]),
-            module("mid", &["M2"], &[("X3", "leaf")]),
-            module("leaf", &["M3"], &[]),
-        ],
-        ..Default::default()
-    };
-    let found = placed(&dut).unwrap();
-    let names: Vec<(&str, &str, &str)> = found
-        .iter()
-        .map(|p| {
-            (
-                p.flat.as_str(),
-                p.nets.get(&"d".to_string()).unwrap().as_str(),
-                p.nets.get(&"g".to_string()).unwrap().as_str(),
-            )
-        })
-        .collect();
-    assert_eq!(
-        names,
-        vec![
-            ("M1", "p", "mid"),
-            ("XX1.M2", "out", "X1:mid"),
-            // Net out of mid, which no port of mid carries out.
-            ("XX1.XX3.M3", "X1:out", "X1/X3:mid"),
-        ]
-    );
-    let cycle = Package {
-        top: "top".to_string(),
-        modules: vec![
-            module("top", &[], &[("X1", "a")]),
-            module("a", &["M1"], &[("X2", "top")]),
-        ],
-        ..Default::default()
-    };
-    assert_eq!(placed(&cycle), Err(Raised::recursion()));
-    let missing = Package {
-        top: "top".to_string(),
-        modules: vec![module("top", &[], &[("X1", "gone")])],
-        ..Default::default()
-    };
-    assert_eq!(placed(&missing), Err(Raised::key("gone")));
 }

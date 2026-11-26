@@ -1,20 +1,24 @@
 //! What the Rust program of a check that reads the electromigration check's
 //! pool does of its action's files, as pool.py's `main` did for its Python
 //! (proposals/layout_in_rust.md, step 16d): the crate
-//! `signoff_pool_program`, of the voltage check's and the diode bias's
-//! programs. Its `report` command (`Arguments`), with the PDK's descriptor
+//! `signoff_pool_program`, of the voltage check's, the diode bias's and the
+//! resistor currents' programs. Its `report` command (`Arguments`), with
+//! the PDK's descriptor
 //! and sign-off file that its action gives, so that the program, which
 //! every block's action of every PDK runs, carries none of them; the
 //! electromigration limits
 //! of the pool's programs' answers file (`limited`), and what a check's
 //! error says of a declined column above the PDK's hottest (`uncovered`);
 //! the check's own answers file, the readings and the circuit, each decoded
-//! as protobuf's Python decoded it; and what it failed with, which the
+//! as protobuf's Python decoded it; the pool's part where the check reads
+//! it, of the readings or apart, as a sweep read it in process (`pool`);
+//! and what it failed with, which the
 //! program writes to stderr as `<class>: <words>`, the class by its
 //! traceback's name, and exits 1, as ledare/signoff/programs.py reads it
 //! (`fail`); a command line it can't read, its usage, and exits 2
 //! (`refuse`).
 
+use std::borrow::Cow;
 use std::ffi::OsString;
 use std::fmt;
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
@@ -25,7 +29,8 @@ use descriptor_answers_rust_proto::ledare::DescriptorAnswers;
 use pdk_rust_proto::ledare::Pdk;
 use python_format::repr;
 use python_os::{fs_words, pathlib};
-use signoff_readings::{Class, Raised};
+use readings_rust_proto::ledare::PoolReadings;
+use signoff_readings::{Class, PoolPart, Raised};
 
 /// The `report` command's arguments, of the check's action: the target, as
 /// errors name it; the circuit that the layout action drew; the block's
@@ -41,6 +46,7 @@ pub struct Arguments {
     pub readings: PathBuf,
     pub pool_answers: PathBuf,
     pub answers: PathBuf,
+    pub cells: PathBuf,
     pub report: PathBuf,
     pub descriptor: PathBuf,
     pub signoff: Option<PathBuf>,
@@ -51,6 +57,22 @@ pub struct Arguments {
     /// that the check reports, empty or not, where it reads the pool
     /// (`--pool-error`, `refused`), as programs.py's caller gives it.
     pub pool_error: Option<PathBuf>,
+    /// The file of the pool's part, read in process, apart from the
+    /// readings, whose own it stands for whole where the check reads the
+    /// pool (`--pool`, `pool`), as programs.py's caller gives it.
+    pub pool: Option<PathBuf>,
+}
+
+/// What a program's `report` command takes beside what every one does: the
+/// PDK's sign-off file (`--signoff`), the answers file of its check's set
+/// (`--answers`), and the cells that the layout action drew (`--cells`),
+/// each required where it takes it and refused where it doesn't, as
+/// pool.py's `report` command asked for its own.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Takes {
+    pub signoff: bool,
+    pub answers: bool,
+    pub cells: bool,
 }
 
 /// Why a command line isn't the `report` command's, in words.
@@ -71,7 +93,7 @@ impl fmt::Display for Usage {
 /// PDK and `--pool-part` are words, and a command line that gives them of
 /// bytes that aren't UTF-8 is refused, which argparse took (a departure:
 /// no action gives one).
-pub fn arguments(argv: &[OsString], signoff: bool) -> Result<Arguments, Usage> {
+pub fn arguments(argv: &[OsString], takes: Takes) -> Result<Arguments, Usage> {
     let mut given = argv.iter();
     match given.next().map(|a| a.to_str()) {
         Some(Some("report")) => {}
@@ -123,9 +145,13 @@ pub fn arguments(argv: &[OsString], signoff: bool) -> Result<Arguments, Usage> {
                 found.pool_answers = PathBuf::from(value);
                 "--pool-answers"
             }
-            b"--answers" => {
+            b"--answers" if takes.answers => {
                 found.answers = PathBuf::from(value);
                 "--answers"
+            }
+            b"--cells" if takes.cells => {
+                found.cells = PathBuf::from(value);
+                "--cells"
             }
             b"--report" => {
                 found.report = PathBuf::from(value);
@@ -135,13 +161,17 @@ pub fn arguments(argv: &[OsString], signoff: bool) -> Result<Arguments, Usage> {
                 found.descriptor = PathBuf::from(value);
                 "--descriptor"
             }
-            b"--signoff" if signoff => {
+            b"--signoff" if takes.signoff => {
                 found.signoff = Some(PathBuf::from(value));
                 "--signoff"
             }
             b"--pool-error" => {
                 found.pool_error = Some(PathBuf::from(value));
                 "--pool-error"
+            }
+            b"--pool" => {
+                found.pool = Some(PathBuf::from(value));
+                "--pool"
             }
             b"--pool-part" => {
                 found.deferred = match words("--pool-part")?.as_str() {
@@ -163,30 +193,19 @@ pub fn arguments(argv: &[OsString], signoff: bool) -> Result<Arguments, Usage> {
         };
         seen.push(field);
     }
-    let required: &[&str] = if signoff {
-        &[
-            "--block",
-            "--circuit",
-            "--pdk",
-            "--descriptor",
-            "--signoff",
-            "--readings",
-            "--pool-answers",
-            "--answers",
-            "--report",
-        ]
-    } else {
-        &[
-            "--block",
-            "--circuit",
-            "--pdk",
-            "--descriptor",
-            "--readings",
-            "--pool-answers",
-            "--answers",
-            "--report",
-        ]
-    };
+    let mut required = vec!["--block"];
+    if takes.cells {
+        required.push("--cells");
+    }
+    required.extend(["--circuit", "--pdk", "--descriptor"]);
+    if takes.signoff {
+        required.push("--signoff");
+    }
+    required.extend(["--readings", "--pool-answers"]);
+    if takes.answers {
+        required.push("--answers");
+    }
+    required.push("--report");
     let missing: Vec<&str> = required
         .iter()
         .copied()
@@ -197,6 +216,11 @@ pub fn arguments(argv: &[OsString], signoff: bool) -> Result<Arguments, Usage> {
             "the following arguments are required: {}",
             missing.join(", ")
         )));
+    }
+    if found.deferred && found.pool.is_some() {
+        return Err(Usage(
+            "argument --pool: not allowed with argument --pool-part=deferred".to_string(),
+        ));
     }
     Ok(found)
 }
@@ -343,7 +367,9 @@ pub fn uncovered(error: &str, limits: &Limits) -> Result<String, Raised> {
 
 /// The temperature in `error` where it says that no source covers a PDK
 /// at it, as limits.py's `_UNCOVERED` finds it, "no source covers \S+ at
-/// (-?[\d.]+) °C", the first that does, its number's text.
+/// (-?[\d.]+) °C", the first that does, its number's text: `\S` any
+/// character that `str.isspace` counts no space, `\d` any of Unicode's
+/// decimal digits, as Python's `re` reads them of a str.
 fn uncovered_celsius(error: &str) -> Option<&str> {
     const LEAD: &str = "no source covers ";
     let mut from = 0;
@@ -355,7 +381,7 @@ fn uncovered_celsius(error: &str) -> Option<&str> {
         // can, then back as the rest needs it.
         let word_len: usize = rest
             .chars()
-            .take_while(|c| !c.is_whitespace())
+            .take_while(|&c| !python_format::is_space(c))
             .map(char::len_utf8)
             .sum();
         if word_len == 0 {
@@ -373,10 +399,15 @@ fn uncovered_celsius(error: &str) -> Option<&str> {
             };
             let number_len = tail
                 .char_indices()
-                .take_while(|&(k, c)| c.is_ascii_digit() || c == '.' || (k == 0 && c == '-'))
+                .take_while(|&(k, c)| decimal(c).is_some() || c == '.' || (k == 0 && c == '-'))
                 .map(|(_, c)| c.len_utf8())
                 .sum::<usize>();
-            let mut lengths: Vec<usize> = (1..=number_len).collect();
+            // `[\d.]+` backs off a character at a time, so each length ends
+            // at a character's end: a digit of several bytes is never cut.
+            let mut lengths: Vec<usize> = tail[..number_len]
+                .char_indices()
+                .map(|(k, c)| k + c.len_utf8())
+                .collect();
             lengths.reverse();
             for length in lengths {
                 let number = &tail[..length];
@@ -390,14 +421,26 @@ fn uncovered_celsius(error: &str) -> Option<&str> {
     None
 }
 
-/// `float(text)` of digits, points and a leading minus: None where Python
-/// refuses it ("1.2.3", ".").
+/// The value of `c` where it is one of Unicode's decimal digits, which
+/// Python's `\d` and `float` read.
+fn decimal(c: char) -> Option<u8> {
+    use signoff_items::Digits;
+    signoff_items::Unicode.decimal(c)
+}
+
+/// `float(text)` of decimal digits, points and a leading minus, each digit
+/// read as its ASCII one, as Python's `float` reads Unicode's: None where
+/// Python refuses it ("1.2.3", ".").
 fn python_float(text: &str) -> Option<f64> {
-    let digits = text.strip_prefix('-').unwrap_or(text);
+    let ascii: String = text
+        .chars()
+        .map(|c| decimal(c).map_or(c, |d| char::from(b'0' + d)))
+        .collect();
+    let digits = ascii.strip_prefix('-').unwrap_or(&ascii);
     if digits.matches('.').count() > 1 || !digits.chars().any(|c| c.is_ascii_digit()) {
         return None;
     }
-    text.parse::<f64>().ok()
+    ascii.parse::<f64>().ok()
 }
 
 /// The exit status of a program whose readings hold no pool's part
@@ -425,30 +468,91 @@ pub fn refused(given: &Arguments) -> Result<Option<String>, Raised> {
     }
 }
 
+/// The pool's part as a check reads it where it reads the pool, which a
+/// program reads there and nowhere else (`pool`).
+// Made once a run, where the check reads the pool, and moved once: its
+// size costs nothing.
+#[allow(clippy::large_enum_variant)]
+pub enum Pooled<'r> {
+    /// What reading it in process raised that the check reports, its
+    /// words, of `--pool-error`.
+    Refused(String),
+    /// The part, and the message that holds its periods' waveforms, which
+    /// the check fetches of it.
+    Read(PoolPart, Cow<'r, PoolReadings>),
+}
+
+/// The pool's part of `given`, whose readings are `readings`, where its
+/// check reads it: of readings without it (`--pool-part=deferred`), the
+/// program exits `DEFERRED`; else the words of what reading it in process
+/// raised that the check reports (`--pool-error`); else the part read in
+/// process (`--pool`), whose own fields stand for the readings' whole, its
+/// `read` unasked, as readings.py's `_pool_part` took a part of `_pool`;
+/// else the readings' own, a file's. Each file is read here, as the
+/// Python read the pool only where its check read it.
+pub fn pool<'r>(given: &Arguments, readings: &'r PoolReadings) -> Result<Pooled<'r>, Raised> {
+    if given.deferred {
+        defer();
+    }
+    if let Some(words) = refused(given)? {
+        return Ok(Pooled::Refused(words));
+    }
+    let Some(path) = &given.pool else {
+        return Ok(Pooled::Read(
+            PoolPart::of(readings),
+            Cow::Borrowed(readings),
+        ));
+    };
+    let part: PoolReadings = message(path)?;
+    let mut found = PoolPart::of(&part);
+    found.file = false;
+    Ok(Pooled::Read(found, Cow::Owned(part)))
+}
+
 /// What the program failed with, `raised`, written to stderr as the last
 /// line of Python's traceback gives it, `<class>: <words>` and a newline,
 /// as the sign-off program writes its own, for programs.py's helper to
 /// raise again; the program then exits 1.
 pub fn fail(raised: &Raised) -> ! {
+    eprintln!("{}", failed(raised));
+    std::process::exit(1);
+}
+
+/// The line that `fail` writes of `raised`, without its newline: a bare
+/// StopIteration, which the Python raised of no words and no args, as its
+/// traceback writes it, its class alone, which programs.py raises again
+/// bare.
+pub fn failed(raised: &Raised) -> String {
     // A KeyError's words are its key's repr, as Python's str() of it gives
     // them; the crates' KeyError holds the key itself, a str.
     let words = match raised.class {
         Class::KeyError => repr(&raised.words),
+        Class::StopIteration if raised.words.is_empty() => return raised.class.traceback(),
         _ => raised.words.clone(),
     };
-    eprintln!("{}: {words}", raised.class.traceback());
-    std::process::exit(1);
+    format!("{}: {words}", raised.class.traceback())
 }
 
 /// A command line that isn't the `report` command's: printed, as argparse
-/// prints it, of a program that reads the sign-off file where `signoff`,
-/// and the program exits 2.
-pub fn refuse(program: &str, signoff: bool, usage: &Usage) -> ! {
-    let signoff = if signoff { " --signoff SIGNOFF" } else { "" };
+/// prints it, of a program that takes what `takes` says, and the program
+/// exits 2.
+pub fn refuse(program: &str, takes: Takes, usage: &Usage) -> ! {
+    let cells = if takes.cells { " --cells CELLS" } else { "" };
+    let signoff = if takes.signoff {
+        " --signoff SIGNOFF"
+    } else {
+        ""
+    };
+    let answers = if takes.answers {
+        " --answers ANSWERS"
+    } else {
+        ""
+    };
     eprintln!(
-        "usage: {program} report --block BLOCK --circuit CIRCUIT --pdk PDK --descriptor DESCRIPTOR\
-         {signoff} --readings READINGS --pool-answers POOL_ANSWERS --answers ANSWERS \
-         --report REPORT [--pool-part {{given,deferred}}] [--pool-error POOL_ERROR]"
+        "usage: {program} report --block BLOCK{cells} --circuit CIRCUIT --pdk PDK \
+         --descriptor DESCRIPTOR{signoff} --readings READINGS --pool-answers POOL_ANSWERS\
+         {answers} --report REPORT [--pool-part {{given,deferred}}] [--pool POOL] \
+         [--pool-error POOL_ERROR]"
     );
     eprintln!("{program}: error: {usage}");
     std::process::exit(2);

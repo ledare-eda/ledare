@@ -5,7 +5,8 @@
 //!     diode_bias_report report --circuit=<path> --pdk=gf180mcuD
 //!         --descriptor=<path> --signoff=<path> --block=<label>
 //!         --readings=<path> --pool-answers=<path> --answers=<path>
-//!         --report=<path> [--pool-part=deferred]
+//!         --report=<path> [--pool-part=deferred | --pool=<path>]
+//!         [--pool-error=<path>]
 //!
 //! It reads what the voltage check's program reads, and the PDK's sign-off
 //! file (`--signoff`), whose answer to the hazard it holds the diodes
@@ -20,53 +21,24 @@ use descriptor_answers_rust_proto::ledare::DescriptorAnswers;
 use estimated_figure_rust_proto::ledare::EstimatedFigure;
 use signoff_diode_bias::Fault;
 use signoff_pool_program::{
-    Arguments, arguments, columns, defer, descriptor, fail, limited, message, refuse, refused,
+    Arguments, Pooled, Takes, arguments, columns, descriptor, fail, limited, message, refuse,
     uncovered, write,
 };
-use signoff_readings::{Class, PoolPart, PoolReadings, Raised, Readings};
+use signoff_readings::{Class, PoolReadings, Raised, Readings};
 use signoff_voltages::{Filled, Late, Terminals};
 
-/// The descriptor's answers that a sign-off file mustn't answer, as
-/// pdk.py's `IN_DESCRIPTOR` names them, and whether `found` answers each.
-fn in_descriptor(found: &signoff_rust_proto::ledare::Signoff) -> [(&'static str, bool); 4] {
-    [
-        ("tap_distance", found.tap_distance.is_set()),
-        ("voltages", found.voltages.is_set()),
-        ("electromigration", found.electromigration.is_set()),
-        ("matched_cuts", found.matched_cuts.is_set()),
-    ]
-}
-
-/// `answers`, a PDK's sign-off file, refused as signoff.py's `whole`
-/// refuses one that answers a hazard that the descriptor holds, of
-/// `descriptor`'s PDK: a PdkError.
-fn whole(
-    descriptor: &pdk_rust_proto::ledare::Pdk,
-    answers: &signoff_rust_proto::ledare::Signoff,
-) -> Result<(), Raised> {
-    let misplaced: Vec<String> = in_descriptor(answers)
-        .into_iter()
-        .filter(|(_, set)| *set)
-        .map(|(field, _)| {
-            format!(
-                "{name}_signoff.txtpb answers {field}, which programs that draw or simulate \
-                 read: answer it in {name}.txtpb",
-                name = descriptor.name
-            )
-        })
-        .collect();
-    if misplaced.is_empty() {
-        Ok(())
-    } else {
-        Err(Raised::new(Class::PdkError, misplaced.join("; ")))
-    }
-}
+/// What the program takes beside what every pool check's does.
+const TAKES: Takes = Takes {
+    signoff: true,
+    answers: true,
+    cells: false,
+};
 
 fn main() {
     let argv: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
-    let given = match arguments(&argv, true) {
+    let given = match arguments(&argv, TAKES) {
         Ok(given) => given,
-        Err(usage) => refuse("diode_bias_report", true, &usage),
+        Err(usage) => refuse("diode_bias_report", TAKES, &usage),
     };
     if let Err(raised) = report(&given) {
         fail(&raised);
@@ -88,7 +60,7 @@ fn report(given: &Arguments) -> Result<(), Raised> {
             .as_deref()
             .expect("--signoff, which `arguments` requires"),
     )?;
-    whole(&limits.pdk, &signoff)?;
+    signoff_file::whole(&limits.pdk, &signoff)?;
     let answer = signoff.diode_bias.as_option().cloned().unwrap_or_default();
     let answers: DescriptorAnswers = message(&given.answers)?;
     columns(&answers)?;
@@ -97,19 +69,19 @@ fn report(given: &Arguments) -> Result<(), Raised> {
         answers: answers.answers.as_option().unwrap_or(&empty),
         fills: answers.fills.iter().collect(),
     };
-    let pool_error = refused(given)?;
+    // The pool's part, read where the check reads it, as the Python read
+    // it there and nowhere else.
     let pool = || {
-        if given.deferred {
-            defer();
-        }
-        if let Some(words) = &pool_error {
-            // What reading the pool in process raised that the check
-            // reports, as the Python's `except` took it.
-            return Err(Fault::Reported(words.clone()));
-        }
-        let part = PoolPart::of(&readings);
-        let fetch = |reading: usize, device: usize| -> Result<Terminals, Fault> {
-            Ok(signoff_readings::device(&readings, reading, device))
+        let (part, source) = match signoff_pool_program::pool(given, &readings)? {
+            Pooled::Refused(words) => {
+                // What reading the pool in process raised that the check
+                // reports, as the Python's `except` took it.
+                return Err(Fault::Reported(words));
+            }
+            Pooled::Read(part, source) => (part, source),
+        };
+        let fetch = move |reading: usize, device: usize| -> Result<Terminals, Fault> {
+            Ok(signoff_readings::device(&source, reading, device))
         };
         Ok((part, fetch))
     };

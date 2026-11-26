@@ -36,6 +36,20 @@ class RaisedTest(unittest.TestCase):
         # Words that hold the separator themselves, to the end.
         self.assertEqual(str(programs.raised("ValueError: a: b: ")), "a: b: ")
 
+    def test_a_class_alone_of_no_args(self) -> None:
+        """A class alone, as a traceback writes one raised bare, as `next`
+        raises StopIteration: of no args; a line of no class a
+        ProgramError."""
+        for written in ("StopIteration", "StopIteration\n"):
+            with self.subTest(written=written):
+                found = programs.raised(written)
+                self.assertIs(type(found), StopIteration)
+                self.assertEqual(found.args, ())
+        self.assertIsInstance(
+            programs.raised("Segmentation fault"), programs.ProgramError
+        )
+        self.assertIsInstance(programs.raised("NoSuchError"), programs.ProgramError)
+
     def test_a_key_error_of_its_key(self) -> None:
         for written, key in (("KeyError: 'M1'", "M1"), ("KeyError: 32000", 32000)):
             with self.subTest(written=written):

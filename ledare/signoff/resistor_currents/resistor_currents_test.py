@@ -2,16 +2,13 @@
 that hold them on both PDKs, the guideline's beside them, each resistor's
 worst at the DC states and its peak over the activities, and the report of
 a target, with currents made up for it; and the action's programs
-(resistor_currents_main.py and the guideline's,
-preferred_resistor_currents_main.py), on the loaded inverter, simulated in
+(resistor_currents_report.rs, of each hazard, through programs.py), on the loaded inverter, simulated in
 process."""
 
 from __future__ import annotations
 
-import tempfile
 import unittest
 from collections.abc import Callable, Mapping, Sequence
-from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -21,15 +18,15 @@ from ledare.pdk import answers_files, pdk_pb2, signoff_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
 from ledare.quantity.quantity import Quantity, value_in
-from ledare.signoff import items, pool_readings
+from ledare.signoff import items, pool, pool_readings, programs
 from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.entering import Measured, Waveforms
 from ledare.signoff.electromigration.testing import inverter_spec
 from ledare.signoff.readings import Readings
 from ledare.signoff.resistor_currents import (
-    preferred_resistor_currents_main,
+    preferred_resistor_currents_program,
     resistor_currents,
-    resistor_currents_main,
+    resistor_currents_program,
     resistor_currents_report_pb2,
 )
 from ledare.signoff.symmetry import operating_point
@@ -329,6 +326,37 @@ class MeasureTargetTest(unittest.TestCase):
         self.assertAlmostEqual(load.ratio, 0.3)
         self.assertEqual(list(report.transients), [])
 
+    def test_a_block_under_test_without_its_top_module(self) -> None:
+        """A block under test whose top names no module of it raises the
+        bare StopIteration of `Block.module`'s `next`, in process and
+        through the program, as operating_point.py's `flat_devices` did."""
+        spec = loaded_spec(GF180)
+        for name in ("in process", "program"):
+            readings = _read(spec, "//t", _made_up)
+            readings.message.dut.top = "absent"
+            with self.subTest(name), self.assertRaises(StopIteration) as raised:
+                if name == "in process":
+                    resistor_currents.measure_target(
+                        spec.dut.package,
+                        GF180,
+                        "resistor_currents",
+                        _answer(GF180),
+                        readings,
+                        "//t",
+                    )
+                else:
+                    resistor_currents_program.measure(
+                        pool.Given(
+                            target="//t",
+                            pdk=GF180,
+                            package=spec.dut.package,
+                            cell=None,
+                            readings=readings,
+                            answers=None,
+                        )
+                    )
+            self.assertEqual(raised.exception.args, ())
+
     def test_a_guideline_is_held_alike_and_marked(self) -> None:
         """The same load against a guideline's figure, made up on gf180mcuD,
         whose own answer is unchecked: 0.3 mA in its 1 um, 3 of 0.1 mA per
@@ -391,42 +419,39 @@ class MeasureTargetTest(unittest.TestCase):
         self.assertEqual(list(report.resistors), [])
 
 
-def _run(
-    main: Callable[[Sequence[str]], int],
-) -> resistor_currents_report_pb2.ResistorCurrentsReport:
-    """The report that the action's program `main` writes of the loaded
-    inverter on gf180mcuD, given no pool, at its nominal supply."""
+def _run(program: str) -> resistor_currents_report_pb2.ResistorCurrentsReport:
+    """The report that the action's program, `program` in the runfiles,
+    writes of the loaded inverter on gf180mcuD, given no pool, at its
+    nominal supply, run as the action runs it (programs.py)."""
     spec = loaded_spec(GF180, scales=(1.0,))
-    with tempfile.TemporaryDirectory() as directory:
-        root = Path(directory)
-        circuit = root / "circuit.binpb"
-        circuit.write_bytes(spec.dut.package.SerializeToString())
-        # Its readings, simulated in process, as a sweep reads them,
-        # written where its action would read them.
-        readings = root / "readings.binpb"
-        readings.write_bytes(
-            pool_readings.in_process(
-                spec, "//t", "gf180mcuD", "resistor_currents", None
-            )
-            .complete()
-            .SerializeToString(deterministic=True)
-        )
-        out = root / "report.binpb"
-        code = main(
-            [
-                "report",
-                f"--circuit={circuit}",
-                "--pdk=gf180mcuD",
-                "--block=//t",
-                f"--readings={readings}",
-                f"--pool-answers={answers_files.path('gf180mcuD', 'pool')}",
-                f"--report={out}",
-            ]
-        )
-        assert code == 0, code
-        return resistor_currents_report_pb2.ResistorCurrentsReport.FromString(
-            out.read_bytes()
-        )
+    # Its readings, simulated in process, as a sweep reads them.
+    readings = pool_readings.in_process(
+        spec, "//t", "gf180mcuD", "resistor_currents", None
+    ).complete()
+    found = programs.run(
+        program,
+        [
+            "report",
+            "--circuit={circuit}",
+            "--pdk=gf180mcuD",
+            "--descriptor={descriptor}",
+            "--signoff={signoff}",
+            "--block=//t",
+            "--readings={readings}",
+            f"--pool-answers={answers_files.path('gf180mcuD', 'pool')}",
+            "--report={report}",
+        ],
+        {
+            "circuit": spec.dut.package.SerializeToString(),
+            "descriptor": GF180.descriptor.SerializeToString(),
+            "signoff": signoff_lib.file_of(GF180).SerializeToString(),
+            "readings": readings.SerializeToString(deterministic=True),
+        },
+        ["report"],
+    )
+    return resistor_currents_report_pb2.ResistorCurrentsReport.FromString(
+        found["report"]
+    )
 
 
 class MainTest(unittest.TestCase):
@@ -434,7 +459,7 @@ class MainTest(unittest.TestCase):
         """The action's program, given no pool, simulates the DC state in
         process and writes the report, its load's current from its
         simulations."""
-        report = _run(resistor_currents_main.main)
+        report = _run(resistor_currents_program.PROGRAM)
         self.assertEqual(report.error, "")
         (load,) = report.resistors
         self.assertEqual(load.item, "R1")
@@ -444,7 +469,7 @@ class MainTest(unittest.TestCase):
     def test_the_guidelines_action_reads_its_own_answer(self) -> None:
         """The guideline's program reads its hazard's answer, which gf180mcuD
         answers unchecked, so it simulates nothing."""
-        report = _run(preferred_resistor_currents_main.main)
+        report = _run(preferred_resistor_currents_program.PROGRAM)
         self.assertEqual(
             report.unchecked,
             f"gf180mcuD answers it unchecked: {_preferred(GF180).unchecked.reason}",

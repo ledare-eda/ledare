@@ -73,6 +73,8 @@ mod _voltages {
             Class::ZeroDivisionError => PyZeroDivisionError::new_err(words),
             Class::OverflowError => PyOverflowError::new_err(words),
             Class::RecursionError => PyRecursionError::new_err(words),
+            // Bare, its args empty, as `next` raised it.
+            Class::StopIteration => pyo3::exceptions::PyStopIteration::new_err(()),
             Class::Os(name) => of("builtins", name),
             Class::DecodeError => of("google.protobuf.message", "DecodeError"),
             Class::PdkError => of("ledare.pdk.pdk", "PdkError"),
@@ -206,6 +208,7 @@ mod _voltages {
             failure: text("failure")?,
             failure_type: text("failure_type")?,
             voltages,
+            currents: Vec::new(),
         })
     }
 
