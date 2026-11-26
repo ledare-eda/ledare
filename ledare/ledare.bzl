@@ -4920,6 +4920,73 @@ def _library_module(label):
     """The Python module of `label`, a library of one module, by its name."""
     return label.removeprefix("//").replace("/", ".").replace(":", ".")
 
+def _pool_check_argument(check, traits):
+    """A check of `_SWEPT_POOL_CHECKS` as a sweep's `--pool-check` gives it.
+
+    "<check>|<program>|<module>:<function>|[cells]": its key, its program's
+    main module, the function that gives its shortfalls as the target's
+    `known_violations` keys them, and whether it reads the cells
+    (ledare/sweep/sweep.py's `PoolCheck`).
+    """
+    return "%s|%s|%s:%s|%s" % (
+        check,
+        _library_module(traits.program),
+        _library_module(traits.shortfalls[0]),
+        traits.shortfalls[1],
+        "cells" if traits.cells else "",
+    )
+
+def swept_pool_check_libraries():
+    """The libraries of the swept checks' programs and shortfalls.
+
+    Of `_SWEPT_POOL_CHECKS`: each program's library, and that of the
+    function that gives its shortfalls, which a test that runs them as a
+    sweep does depends on, as a block's sweep does.
+
+    Returns:
+      A list of labels, each once.
+    """
+    return list({
+        label: None
+        for traits in _SWEPT_POOL_CHECKS.values()
+        for label in (traits.program, traits.shortfalls[0])
+    })
+
+def _pool_checks_listing_impl(ctx):
+    checks = "".join([
+        "    %r,\n" % _pool_check_argument(check, traits)
+        for check, traits in _SWEPT_POOL_CHECKS.items()
+    ])
+    answers = "".join([
+        "    %r: %r,\n" % (check, traits.answers)
+        for check, traits in _SWEPT_POOL_CHECKS.items()
+    ])
+    ctx.actions.write(ctx.outputs.out, """\
+# Generated from _POOL_CHECKS in ledare/ledare.bzl; edit it there.
+
+# Each check that reads the electromigration check's pool beside it and
+# that a sweep runs, as a block's sweep's arguments give it (--pool-check).
+POOL_CHECKS: tuple[str, ...] = (
+%s)
+
+# Of each, the set of readers whose answers file of the PDK its program
+# reads (ANSWERS in ledare/pdk/answers.bzl), "" for none; each reads the
+# pool's programs' too.
+ANSWERS: dict[str, str] = {
+%s}
+""" % (checks, answers))
+    return [DefaultInfo(files = depset([ctx.outputs.out]))]
+
+# The checks that a sweep runs beside the electromigration check
+# (`_SWEPT_POOL_CHECKS`) as Python constants, `<name>.py`, written by the
+# same function as each block's sweep's `--pool-check` arguments
+# (`_pool_check_argument`), so that a test that runs them as a sweep does
+# copies none of them (ledare/sweep/sweep_test.py).
+pool_checks_listing = rule(
+    implementation = _pool_checks_listing_impl,
+    outputs = {"out": "%{name}.py"},
+)
+
 def _pool_report_impl(ctx):
     traits = _POOL_CHECKS[ctx.attr.check]
     info = ctx.attr.block[LedareBlockInfo]
@@ -5840,13 +5907,7 @@ def _sweep_arguments_impl(ctx):
         # actions' command lines do, and counts in its `volts` column
         # (`_SWEPT_POOL_CHECKS`).
         args += [
-            "--pool-check=%s|%s|%s:%s|%s" % (
-                check,
-                _library_module(traits.program),
-                _library_module(traits.shortfalls[0]),
-                traits.shortfalls[1],
-                "cells" if traits.cells else "",
-            )
+            "--pool-check=" + _pool_check_argument(check, traits)
             for check, traits in _SWEPT_POOL_CHECKS.items()
         ]
     out = _arguments_file(ctx, args)

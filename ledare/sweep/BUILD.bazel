@@ -2,6 +2,7 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:ledare.bzl", "pool_checks_listing", "rules_for_tests", "swept_pool_check_libraries")
 load("//ledare:listing.bzl", "estimates_of")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/pdk:pdks.bzl", "PDKS")
@@ -159,21 +160,14 @@ py_test(
         "//ledare/signoff",
         "//ledare/signoff:diagrams",
         "//ledare/signoff:fixtures",
-        "//ledare/signoff:narrow_poly_main",
         "//ledare/signoff:pool",
         "//ledare/signoff:report_py_pb2",
-        "//ledare/signoff:shortfalls",
         "//ledare/signoff:verification_py_pb2",
         "//ledare/signoff/electromigration:testing",
         "//ledare/signoff/electromigration:testing_py_pb2",
-        "//ledare/signoff/high_voltage_wells:high_voltage_wells_main",
         "//ledare/signoff/high_voltage_wells:high_voltage_wells_report_py_pb2",
         "//ledare/signoff/hot_carriers:hot_carriers_report_py_pb2",
-        "//ledare/signoff/poly_currents:poly_currents_main",
-        "//ledare/signoff/resistor_currents:preferred_resistor_currents_main",
-        "//ledare/signoff/resistor_currents:resistor_currents_main",
         "//ledare/signoff/resistor_currents:resistor_currents_report_py_pb2",
-        "//ledare/signoff/voltages:voltages_main",
         "//ledare/signoff/voltages:voltages_report_py_pb2",
         "//ledare/sim:kernel_lib",
         "//ledare/sim:session_cache",
@@ -186,7 +180,12 @@ py_test(
         "//ledare/spec/measurements:operating_point_library",
         "//tools/python:protobuf",
         "@rules_python//python/runfiles",
-    ] + [
+        ":pool_checks_listed",
+        # The programs of the checks that a sweep runs beside the
+        # electromigration check, and what counts their shortfalls, as a
+        # block's sweep depends on them, which the tests run from the
+        # listing (`pool_checks_listing`).
+    ] + swept_pool_check_libraries() + [
         # The sweeps' variants deal the estimates of a mismatch of each PDK,
         # their extracted fingers take those of a finger's stress, and their
         # checks hold those of a check's figures.
@@ -218,5 +217,69 @@ descriptor_set(
         "//ledare:parameters_proto",
         "//ledare:units_proto",
         "//ledare/spec:measurement_proto",
+    ],
+)
+
+# The checks that a sweep runs beside the electromigration check, as each
+# block's sweep's arguments give them, which sweep_test runs from here
+# rather than from a copy (`pool_checks_listing` in ledare/ledare.bzl).
+pool_checks_listing(
+    name = "pool_checks_listing",
+    visibility = ["//visibility:private"],
+)
+
+py_library(
+    name = "pool_checks_listed",
+    srcs = [":pool_checks_listing"],
+    visibility = ["//visibility:private"],
+)
+
+# A block's sweep's arguments, as ledare_block writes them, of Ledare's own
+# fixture drawn from its stick diagram.
+rules_for_tests.sweep_arguments(
+    name = "drawn_sweep_arguments",
+    testonly = True,
+    block = "//ledare/tests/stick_block_test:drawn",
+    klayout = "//tools/klayout:strmrun",
+    magic = "//tools/magic",
+    netgen = "//tools/netgen",
+    tags = ["manual"],
+    visibility = ["//visibility:private"],
+)
+
+# That those arguments, read by the sweep's own command line, give it each
+# check of the listing that sweep_test runs, and no other, in its order,
+# and that the comparison fails on a stale list; and that each check's
+# program, given the answers file of the set that the listing names, writes
+# the report that the sweep's in-process fill gives, of a block whose
+# report rests on an estimate of that set (pool_checks_test.py). Small: one
+# DC state of the protected inverter simulated in process, twice.
+py_test(
+    name = "pool_checks_test",
+    size = "small",
+    srcs = ["pool_checks_test.py"],
+    args = ["$(rlocationpath :drawn_sweep_arguments)"],
+    data = [":drawn_sweep_arguments"],
+    deps = [
+        ":pool_checks_listed",
+        ":sweep",
+        "//ledare:arguments",
+        "//ledare:units",
+        "//ledare/pdk",
+        "//ledare/pdk:answers_files",
+        "//ledare/pdk:gf180mcuD",
+        "//ledare/pdk:gf180mcuD_signoff",
+        "//ledare/signoff:fixtures",
+        "//ledare/signoff:pool",
+        "//ledare/signoff/diode_bias:diode_bias_report_py_pb2",
+        "//ledare/signoff/electromigration:testing",
+        "//ledare/signoff/electromigration:testing_py_pb2",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ] + swept_pool_check_libraries() + [
+        # The estimates that the programs fill from in process, as a
+        # sweep's do.
+        "//ledare/pdk:gf180mcuD_%s" % estimate
+        for estimate in estimates_of("gf180mcuD", "signoff")
     ],
 )

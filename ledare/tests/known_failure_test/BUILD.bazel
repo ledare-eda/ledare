@@ -1281,6 +1281,32 @@ layout_action_test(
     target_under_test = ":mismatched_gf180mcuD_voltages_report",
 )
 
+# The diode bias check's report, which reads the PDK's answers of the
+# voltage check's readers, gf180mcuD's estimate of a junction's forward
+# bias among them, and the pool's programs', as the block takes no column
+# that the pool's planning reads: the files that ledare/sweep's listing
+# names its set by (`ANSWERS` there), resolved as the build gives them.
+layout_action_test(
+    name = "mismatched_diode_bias_report_test",
+    absent = [
+        "--cells",
+        "--listed",
+    ],
+    arguments = [
+        "report",
+        "--pdk=gf180mcuD",
+    ],
+    environment = SINGLE_CPU_ENV,
+    executable = "ledare/tests/known_failure_test/mismatched_gf180mcuD_diode_bias_tool",
+    inputs = {
+        "--answers": "ledare/pdk/gf180mcuD_voltages_answers.binpb",
+        "--pool-answers": "ledare/pdk/gf180mcuD_pool_answers.binpb",
+    },
+    mnemonic = "LedareDiodeBiasReport",
+    outputs = {"--report": "ledare/tests/known_failure_test/mismatched_gf180mcuD_diode_bias_report.binpb"},
+    target_under_test = ":mismatched_gf180mcuD_diode_bias_report",
+)
+
 check_arguments_test(
     name = "mismatched_voltages_arguments_test",
     arguments = [
