@@ -296,12 +296,17 @@ number of distinct places. See
 [SKY130 guideline notes](sky130A/guideline_rules.md), and the
 [layer survey](docs/guideline_layer_survey.md) for the outputs.
 
-Each violation keeps its places in their reported cell. Magic's error rectangles
-are in integer nm. KLayout's complete typed marker strings retain their native
-um values; parsed geometric markers also have an outward-rounded `bounds_nm` box
-in integer nm. The strings preserve each edge pair or polygon's precision and
-shape. A violation in a subcell counts once, as a KLayout item does, rather than
-once per instance. Magic counts its listed error areas.
+A KLayout report's tags, and each item's tagged values after its untagged ones,
+are written and read in their names' order, so that a deck run twice writes the
+same bytes wherever its tags and values are whole elements as KLayout indents
+them. A KLayout waiver database made against a report from before this order may
+need making again. Each violation keeps its places in their reported cell.
+Magic's error rectangles are in integer nm. KLayout's complete typed marker
+strings retain their native um values; parsed geometric markers also have an
+outward-rounded `bounds_nm` box in integer nm. The strings preserve each edge
+pair or polygon's precision and shape. A violation in a subcell counts once, as
+a KLayout item does, rather than once per instance. Magic counts its listed
+error areas.
 
 The optional Magic antenna runner still parses its instance, plane, ratio and
 geometry when another configuration selects it. SKY130's configured antenna

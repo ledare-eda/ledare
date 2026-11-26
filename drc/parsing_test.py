@@ -18,6 +18,174 @@ class ParsingTest(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.directory = Path(temporary.name)
 
+    def test_klayout_tags_and_tagged_values_in_order(self) -> None:
+        """A report's tags in their names' order and each item's tagged
+        values in their tags' order, after its untagged ones as KLayout
+        wrote them: two runs of GF180MCU's antenna deck wrote them in
+        different orders. A report already in order, or of no tags, is the
+        same text."""
+        written = "\n".join(
+            [
+                '<?xml version="1.0" encoding="utf-8"?>',
+                "<report-database>",
+                " <tags>",
+                "  <tag>",
+                "   <name>RATIO</name>",
+                "   <description/>",
+                "  </tag>",
+                "  <tag>",
+                "   <name>GATE_AREA</name>",
+                "   <description/>",
+                "  </tag>",
+                " </tags>",
+                " <items>",
+                "  <item>",
+                "   <values>",
+                "    <value>polygon: (0,0;0,1;1,1;1,0)</value>",
+                "    <value>[#RATIO] float: 2</value>",
+                "    <value>text: second</value>",
+                "    <value>[#GATE_AREA] float: 0.1</value>",
+                "   </values>",
+                "  </item>",
+                " </items>",
+                "</report-database>",
+                "",
+            ]
+        )
+        ordered = runner.in_order(written)
+        lines = ordered.split("\n")
+        self.assertEqual(
+            [line.strip() for line in lines if "<name>" in line],
+            ["<name>GATE_AREA</name>", "<name>RATIO</name>"],
+        )
+        self.assertEqual(
+            [line.strip() for line in lines if "<value>" in line],
+            [
+                "<value>polygon: (0,0;0,1;1,1;1,0)</value>",
+                "<value>text: second</value>",
+                "<value>[#GATE_AREA] float: 0.1</value>",
+                "<value>[#RATIO] float: 2</value>",
+            ],
+        )
+        self.assertEqual(sorted(ordered.split("\n")), sorted(written.split("\n")))
+        self.assertEqual(runner.in_order(ordered), ordered)
+        plain = "\n".join(
+            [
+                "<report-database>",
+                " <tags/>",
+                " <items>",
+                "  <item>",
+                "   <values>",
+                "    <value>polygon: (0,0;0,1;1,1;1,0)</value>",
+                "    <value>text: before</value>",
+                "   </values>",
+                "  </item>",
+                " </items>",
+                "</report-database>",
+            ]
+        )
+        self.assertEqual(runner.in_order(plain), plain)
+
+    def test_klayout_tags_in_order_by_their_decoded_names(self) -> None:
+        """Tags and tagged values sorted alike, by their names as XML and
+        KLayout's quoting decode them: a name before another that it
+        prefixes, a quoted name that holds "]" by its name, and a value
+        that spans lines as one element, each element's bytes kept."""
+        written = "\n".join(
+            [
+                "<report-database>",
+                " <tags>",
+                "  <tag>",
+                "   <name>A1</name>",
+                "  </tag>",
+                "  <tag>",
+                "   <name>zz] space</name>",
+                "  </tag>",
+                "  <tag>",
+                "   <name>A</name>",
+                "  </tag>",
+                "  <tag>",
+                "   <name>B &amp; q</name>",
+                "  </tag>",
+                " </tags>",
+                " <items>",
+                "  <item>",
+                "   <values>",
+                "    <value>[#A1] float: 2</value>",
+                "    <value>[#'zz] space'] float: 3</value>",
+                "    <value>[#A] text: ",
+                "'first'</value>",
+                "    <value>text: plain</value>",
+                "    <value>[#'B &amp; q'] float: 1</value>",
+                "   </values>",
+                "  </item>",
+                " </items>",
+                "</report-database>",
+            ]
+        )
+        ordered = runner.in_order(written)
+        lines = ordered.split("\n")
+        self.assertEqual(
+            [line.strip() for line in lines if "<name>" in line],
+            [
+                "<name>A</name>",
+                "<name>A1</name>",
+                "<name>B &amp; q</name>",
+                "<name>zz] space</name>",
+            ],
+        )
+        self.assertEqual(
+            lines[lines.index("   <values>") + 1 : lines.index("   </values>")],
+            [
+                "    <value>text: plain</value>",
+                "    <value>[#A] text: ",
+                "'first'</value>",
+                "    <value>[#A1] float: 2</value>",
+                "    <value>[#'B &amp; q'] float: 1</value>",
+                "    <value>[#'zz] space'] float: 3</value>",
+            ],
+        )
+        self.assertEqual(runner.in_order(ordered), ordered)
+
+    def test_klayout_first_bad_marker_refused_is_klayout_s_first(self) -> None:
+        """Of two markers that can't be read, the one refused is the first
+        that KLayout wrote, not the first in order."""
+        content = "\n".join(
+            [
+                "<report-database>",
+                " <top-cell>top</top-cell>",
+                " <tags>",
+                "  <tag>",
+                "   <name>Z bad</name>",
+                "  </tag>",
+                "  <tag>",
+                "   <name>A bad</name>",
+                "  </tag>",
+                " </tags>",
+                " <categories>",
+                "  <category>",
+                "   <name>rule</name>",
+                "  </category>",
+                " </categories>",
+                " <items>",
+                "  <item>",
+                "   <category>rule</category>",
+                "   <cell>top</cell>",
+                "   <values>",
+                "    <value>[#'Z bad'] float: 2</value>",
+                "    <value>[#'A bad'] float: 1</value>",
+                "   </values>",
+                "  </item>",
+                " </items>",
+                "</report-database>",
+            ]
+        )
+        self.assertNotEqual(runner.in_order(content), content)
+        with self.assertRaisesRegex(runner.ToolError, "Z bad"):
+            runner.publish(
+                self.directory / "drc.lyrdb", content, "top", Decimal("0.001")
+            )
+
     def test_klayout_names_and_places(self) -> None:
         path = self.directory / "report.lyrdb"
         path.write_text("""<report-database><top-cell>top</top-cell>
