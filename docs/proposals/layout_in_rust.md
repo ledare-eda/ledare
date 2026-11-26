@@ -1012,6 +1012,13 @@ Each MR's hand-in bar, for its review's findings:
       compared on a fixture with violations; and every DRC test's verdict the
       same. The split reruns every block's DRC once, after which an edit of the
       adapter reruns the adapter alone; in a train that reruns DRC anyway.
+      15i-0, the package's part, done: `//drc:check`'s `--top` and its rule's
+      `top` optional, the GDS's one top cell checked where none is named. 15i,
+      the adapter, done: DRC of a layout is two actions, `//drc:check` with no
+      top and `drc_adapt`, a Rust program (signoff/drc/adapter.rs), which writes
+      the DrcReport as `adapt` did and publishes the run's databases in Ledare's
+      names; drc_check.py's `adapt` runs it as a process for a sweep and the
+      tests, its Python deleted.
     - **15j. The tests move:** each check's tests of plain data become Rust
       tests in its crate; those that draw, the conformance suite among them,
       fixtures of data, the cells' messages that the tests' Python writes and
@@ -1160,6 +1167,11 @@ is an MR of its own, at the point that it names.
   ledare/layout/layout.py, cell.py and layout_test.py (15g6b): the next MR that
   touches those files names the records' crate in their place, as an edit of
   them alone reruns every block's layout.
+- **The guideline landings' union of rectangles** (`geometry::union_area`, which
+  DRC's adapter calls for each landing, as `_origin` did): a scan of every pair
+  of edges, quadratic in a landing's shapes, as base's was. An O(n log n) sweep
+  exists in `finish/index.rs`; moving it into the geometry crate, for every
+  caller, is an MR of its own (!1287's review).
 - **The rows' result message serialized at each placing again**
   (`Layout._place_again`, about 2.8 ms a draw on buck_stage, !1266): gone with
   step 8, as the program makes the message itself.

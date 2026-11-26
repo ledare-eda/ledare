@@ -21,8 +21,8 @@ verdicts read the PDK's sign-off answers have a program of their own,
         [--estimate-override=<pdk>|<estimate>|<why> ...]
         [--estimate-figure=<pdk>|<estimate>|<figure>|<value> ...]
 
-`drc` reads the report of DRC (ledare/signoff/drc/drc_check.py's
-`drc-report`), and each test judges its report by what the target lists,
+`drc` reads the report of DRC (the adapter of its action,
+ledare/signoff/drc/adapt.rs), and each test judges its report by what the target lists,
 `known_violations`, in lines that name each check (ledare/listing.py),
 each item as the test's failures name it. `drc` reads `drc`, the rules of
 the decks that DRC's action runs, each by its name in its deck's report

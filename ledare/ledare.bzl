@@ -2731,7 +2731,9 @@ def ledare_block(
       action: its LvsReport, `name_<pdk>_lvs_report.binpb`, and netgen's
       report, `name_<pdk>_lvs.report`. It succeeds whether or not they match.
     * `name_<pdk>_drc_report`: DRC of the layout with the decks that the
-      PDK's descriptor names, a build action: its DrcReport,
+      PDK's descriptor names, two build actions, the DRC package's run of
+      its decks and the adapting of its report (ledare/signoff/drc's
+      `drc_adapt`): its DrcReport,
       `name_<pdk>_drc_report.binpb`, with each deck, its kind and
       options and what each found, its rules by their names, and
       KLayout's report of where each violation is,
