@@ -21,8 +21,10 @@ import unittest
 from collections.abc import Callable
 from pathlib import Path
 
+from google.protobuf.message import Message
+
 from ledare import exceptions_pb2, listing
-from ledare.signoff import pool_reading
+from ledare.signoff import _pool_reading, pool_reading
 from ledare.signoff.diode_bias import diode_bias_reading, diode_bias_report_pb2
 from ledare.signoff.high_voltage_wells import (
     high_voltage_wells_reading,
@@ -395,6 +397,110 @@ class SubjectTest(unittest.TestCase):
             return diode_bias_reading.judge(report, TARGET, no_check, {}, _TAKEN)
 
         self._holds("diode_bias", verdict)
+
+
+class UnknownFieldsTest(unittest.TestCase):
+    """A field that Python's protobuf keeps as unknown, of a report or of
+    a finding, a varint at a string's number, is none to a judge's binding,
+    as it was none to the Python's verdict: each judge's words of a report
+    with them are those of the report without."""
+
+    def _alike[M: Message](
+        self, clean: M, finding: Callable[[M], Message], words: Callable[[M], object]
+    ) -> None:
+        unknown = type(clean)()
+        unknown.CopyFrom(clean)
+        unknown.MergeFromString(b"\x10\x01")
+        finding(unknown).MergeFromString(b"\x08\x01")
+        self.assertEqual(words(unknown), words(clean))
+
+    def test_the_pool_s_judges(self) -> None:
+        wells = high_voltage_wells_report_pb2.HighVoltageWellsReport(
+            cell="block",
+            pdk="sky130A",
+            declared=["typical"],
+            well_count=1,
+            wells=[
+                high_voltage_wells_report_pb2.WellFinding(item="vdd", falls_short=True)
+            ],
+        )
+        self._alike(
+            wells,
+            lambda r: r.wells[0],
+            lambda r: high_voltage_wells_reading.judge(r, TARGET, "", {}),
+        )
+        resistors = resistor_currents_report_pb2.ResistorCurrentsReport(
+            cell="block",
+            pdk="sky130A",
+            declared=["typical"],
+            resistor_count=1,
+            resistors=[
+                resistor_currents_report_pb2.ResistorCurrentFinding(
+                    item="R1", over=True, ratio=1.5
+                )
+            ],
+        )
+        for words in (
+            lambda r: resistor_currents_reading.judge(r, TARGET, "", {}),
+            resistor_currents_reading.summary,
+        ):
+            self._alike(resistors, lambda r: r.resistors[0], words)
+        diodes = diode_bias_report_pb2.DiodeBiasReport(
+            cell="block",
+            pdk="sky130A",
+            declared=["typical"],
+            diodes=1,
+            findings=[
+                diode_bias_report_pb2.DiodeFinding(item="D1", over=True, ratio=2.0)
+            ],
+        )
+        for words in (
+            lambda r: diode_bias_reading.judge(
+                r, TARGET, "", {}, listing.Taken({}, {}, {})
+            ),
+            diode_bias_reading.summary,
+        ):
+            self._alike(diodes, lambda r: r.findings[0], words)
+        carriers = hot_carriers_report_pb2.HotCarriersReport(
+            cell="block",
+            pdk="sky130A",
+            declared=["typical"],
+            mosfets=1,
+            fraction=0.5,
+            devices=[
+                hot_carriers_report_pb2.HotCarrierDevice(
+                    device="M1",
+                    drain=hot_carriers_report_pb2.HotCarrierFinding(
+                        item="M1: V_DS", over=True, ratio=1.2, limit=1.0
+                    ),
+                )
+            ],
+        )
+        for words in (
+            lambda r: hot_carriers_reading.judge(r, TARGET, "", {}),
+            hot_carriers_reading.summary,
+            lambda r: hot_carriers_reading.to_list(r, {}),
+        ):
+            self._alike(carriers, lambda r: r.devices[0].drain, words)
+
+
+class FirstUpperTest(unittest.TestCase):
+    """The crate's first letter upper-cased, as `text[:1].upper() +
+    text[1:]` gives it, of every code point, by the interpreter's Unicode:
+    where Rust's newer Unicode upper-cases a letter that Python's leaves,
+    the crate leaves it too."""
+
+    def test_every_code_point(self) -> None:
+        differ = [
+            hex(point)
+            for point in range(0x110000)
+            if not 0xD800 <= point <= 0xDFFF
+            and _pool_reading.first_upper(chr(point) + "x") != chr(point).upper() + "x"
+        ]
+        self.assertEqual(differ, [])
+        self.assertEqual(_pool_reading.first_upper(""), "")
+        self.assertEqual(_pool_reading.first_upper("ƛ estimate"), "ƛ estimate")
+        self.assertEqual(_pool_reading.first_upper("ßharp"), "SSharp")
 
 
 class ReadsTest(unittest.TestCase):

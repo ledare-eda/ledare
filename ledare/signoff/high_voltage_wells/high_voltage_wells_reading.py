@@ -68,7 +68,7 @@ def judge(
     `report` as the target sees it: unchecked for the opt-out's reason, and
     each listed net with its entry."""
     verdict, unchecked, marks = _high_voltage_wells_reading.judge(
-        report.SerializeToString(),
+        listing.known_fields(report),
         _code(target),
         _code(no_check),
         [
@@ -87,7 +87,7 @@ def summary(report: high_voltage_wells_report_pb2.HighVoltageWellsReport) -> str
     """What `report` says, for people: each net that a well is on, its
     highest voltage at the rule's supply against the rule, and every one
     that falls short."""
-    text, refused = _high_voltage_wells_reading.summary(report.SerializeToString())
+    text, refused = _high_voltage_wells_reading.summary(listing.known_fields(report))
     if refused is not None:
         # The rule's voltage doesn't convert: quantity.py's own refusal of
         # it, with its own context, as the Python's summary raised it.

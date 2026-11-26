@@ -40,7 +40,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from google.protobuf.message import DecodeError
+from google.protobuf.message import DecodeError, Message
 from python.runfiles import runfiles
 
 from ledare import _listing
@@ -62,6 +62,20 @@ def _runfile(rlocation: str) -> Path:
     if located is None or not Path(located).exists():
         raise FileNotFoundError(f"{rlocation} is not in the runfiles")
     return Path(located)
+
+
+def known_fields(message: Message) -> bytes:
+    """`message`'s bytes as a judge's binding reads them: of its known
+    fields alone, a copy's whose unknown fields are discarded
+    (`DiscardUnknownFields`), so that a field that Python's protobuf keeps
+    as unknown, of a number it doesn't know or of a wire type that isn't
+    its field's, is no field to the binding's either, as it was none to the
+    Python's verdict. The message itself keeps them. Until the tests'
+    program is Rust (proposals/layout_in_rust.md, step 16i-15)."""
+    copy = type(message)()
+    copy.CopyFrom(message)
+    copy.DiscardUnknownFields()
+    return copy.SerializeToString()
 
 
 def _code(text: str) -> bytes:

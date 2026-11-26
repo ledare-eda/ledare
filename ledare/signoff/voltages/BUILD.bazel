@@ -216,12 +216,60 @@ py_library(
     srcs = ["voltages_reading.py"],
     tags = ["judges"],
     deps = [
+        ":voltages_reading_extension",
         ":voltages_report_py_pb2",
         "//ledare:listing",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/signoff:holding",
         "//ledare/signoff:pool_reading",
         "//ledare/sim:tolerances",
+    ],
+)
+
+# The voltage test's verdict in Rust, the crate `voltages_reading`
+# (voltages_reading.rs), a judge's (proposals/layout_in_rust.md, step 16i):
+# so far, the report as its target holds it (`hold`).
+rust_library(
+    name = "voltages_reading_rust",
+    srcs = [
+        "voltages_reading.rs",
+        "voltages_reading_tests.rs",
+    ],
+    crate_name = "voltages_reading",
+    crate_root = "voltages_reading.rs",
+    tags = ["judges"],
+    deps = [
+        ":voltages_report_rust_proto",
+        "//ledare:listing_rust",
+        "//ledare/layout:python_format_rust",
+        "//ledare/pdk:estimated_figure_rust_proto",
+        "//ledare/signoff:holding_rust",
+        "//ledare/signoff:pool_reading_rust",
+    ],
+)
+
+rust_test(
+    name = "voltages_reading_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":voltages_reading_rust",
+)
+
+# The crate's binding for voltages_reading.py, until the tests' program is
+# Rust (proposals/layout_in_rust.md, step 16i-15, where it goes).
+pyo3_module(
+    name = "voltages_reading_extension",
+    srcs = ["voltages_reading_extension.rs"],
+    module = "_voltages_reading",
+    tags = ["judges"],
+    visibility = ["//ledare:__pkg__"],
+    deps = [
+        ":voltages_reading_rust",
+        ":voltages_report_rust_proto",
+        "//ledare:listing_rust",
+        "@crates//:buffa",
     ],
 )
 

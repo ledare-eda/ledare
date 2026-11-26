@@ -13,11 +13,29 @@ from ledare.listing import (
     Entry,
     TransientFigure,
     declined,
+    known_fields,
     listed,
     listed_children,
     overridden,
     transient_figures,
 )
+
+
+class KnownFieldsTest(unittest.TestCase):
+    def test_a_message_s_unknown_fields_are_none_to_the_binding(self) -> None:
+        """A varint at a string's number, which Python's protobuf keeps as an
+        unknown field, isn't sent; the message keeps it."""
+        message = exceptions_pb2.CheckExceptions(check="voltages")
+        message.MergeFromString(b"\x08\x01")
+        sent = known_fields(message)
+        self.assertEqual(
+            exceptions_pb2.CheckExceptions.FromString(sent),
+            exceptions_pb2.CheckExceptions(check="voltages"),
+        )
+        self.assertEqual(
+            sent, exceptions_pb2.CheckExceptions(check="voltages").SerializeToString()
+        )
+        self.assertNotEqual(message.SerializeToString(), sent)
 
 
 class EstimatesTest(unittest.TestCase):

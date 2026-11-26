@@ -343,6 +343,8 @@ judging_libraries(
         "//ledare/signoff/resistor_currents:resistor_currents_reading_extension",
         "//ledare/signoff/resistor_currents:resistor_currents_reading_rust",
         "//ledare/signoff/voltages:voltages_reading",
+        "//ledare/signoff/voltages:voltages_reading_extension",
+        "//ledare/signoff/voltages:voltages_reading_rust",
         "//ledare/spec:reading",
         "//ledare/spec:reading_extension",
         "//ledare/spec:reading_rust",

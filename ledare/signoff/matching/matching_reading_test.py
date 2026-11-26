@@ -199,6 +199,47 @@ class CopyTest(unittest.TestCase):
             )
 
 
+class UnknownFieldsTest(unittest.TestCase):
+    """A field that Python's protobuf keeps as unknown, of the report or of
+    a group, a varint at a string's number, is none to the binding, as it
+    was none to the Python's verdict."""
+
+    def test_of_the_report_and_of_a_group(self) -> None:
+        def unknown() -> verification_pb2.MatchingReport:
+            report = _report()
+            report.MergeFromString(b"\x10\x01")
+            report.groups[0].MergeFromString(b"\x08\x01")
+            return report
+
+        clean, report = _report(), unknown()
+        self.assertEqual(
+            matching_reading.summary(report), matching_reading.summary(clean)
+        )
+        self.assertEqual(
+            matching_reading.problems(report), matching_reading.problems(clean)
+        )
+        self.assertEqual(
+            [r.rule for r in matching_reading.shortfalls(report.groups[0])],
+            [r.rule for r in matching_reading.shortfalls(clean.groups[0])],
+        )
+        known = {"M1/M2": {"non-minimum size": "why"}}
+        matching_reading.mark_known(report, known)
+        matching_reading.mark_known(clean, known)
+        taken = _taken()
+        self.assertEqual(
+            matching_reading.as_taken(report, taken),
+            matching_reading.as_taken(clean, taken),
+        )
+        expected = unknown()
+        expected.CopyFrom(clean)
+        expected.MergeFromString(b"\x10\x01")
+        expected.groups[0].MergeFromString(b"\x08\x01")
+        self.assertEqual(
+            report.SerializeToString(deterministic=True),
+            expected.SerializeToString(deterministic=True),
+        )
+
+
 class CrossingTest(unittest.TestCase):
     """A str crosses to the binding as its code points, a lone surrogate
     among them, as the Python held it."""

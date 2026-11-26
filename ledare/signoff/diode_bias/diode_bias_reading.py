@@ -83,7 +83,7 @@ def as_taken(report: _Report, taken: listing.Taken) -> list[str]:
     (`VoltagesReport.junction_diodes`), so that a block without a diode
     needs no entry of its own here."""
     problems, marks = _diode_bias_reading.as_taken(
-        report.SerializeToString(), *_taken(taken)
+        listing.known_fields(report), *_taken(taken)
     )
     _held(report, marks)
     return problems
@@ -109,7 +109,7 @@ def judge(
     marks `report` as the target sees it: unchecked for the opt-out's
     reason, and each diode held to the block's own figure."""
     verdict, unchecked, marks = _diode_bias_reading.judge(
-        report.SerializeToString(),
+        listing.known_fields(report),
         _code(target),
         _code(no_check),
         [
@@ -127,4 +127,4 @@ def judge(
 def summary(report: _Report) -> str:
     """What `report` says, for people: each diode's worst against its
     junction's figure, and every one over it."""
-    return _diode_bias_reading.summary(report.SerializeToString())
+    return _diode_bias_reading.summary(listing.known_fields(report))

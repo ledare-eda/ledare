@@ -296,11 +296,36 @@ pub fn sorted(known: &Known) -> Vec<&(Bytes, Listed)> {
     items
 }
 
+/// The characters that Python 3.12's Unicode, 15.0, has no upper case of,
+/// and that Rust's, newer, has, by their ranges: Python's `str.upper`
+/// leaves them as they are. pool_reading_test.py holds the crate's upper
+/// case of every code point to the interpreter's, so that an upgrade of
+/// either that moves one fails there.
+const UNCASED_IN_PYTHON: [(u32, u32); 10] = [
+    (0x019B, 0x019B),
+    (0x0264, 0x0264),
+    (0x1C8A, 0x1C8A),
+    (0xA7CD, 0xA7CD),
+    (0xA7CF, 0xA7CF),
+    (0xA7D3, 0xA7D3),
+    (0xA7D5, 0xA7D5),
+    (0xA7DB, 0xA7DB),
+    (0x10D70, 0x10D85),
+    (0x16EBB, 0x16ED3),
+];
+
 /// `text` with its first character upper-cased, as `text[:1].upper() +
-/// text[1:]` gives it.
+/// text[1:]` gives it, by Python 3.12's Unicode.
 pub fn first_upper(text: &str) -> String {
     let mut chars = text.chars();
     match chars.next() {
+        Some(first)
+            if UNCASED_IN_PYTHON
+                .iter()
+                .any(|&(a, b)| (a..=b).contains(&u32::from(first))) =>
+        {
+            text.to_string()
+        }
         Some(first) => first.to_uppercase().chain(chars).collect(),
         None => String::new(),
     }
