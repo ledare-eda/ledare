@@ -192,8 +192,9 @@ fn solution(f: &Factored) -> Vec<u64> {
 fn the_bits_are_pinned() {
     // A mesh of 30 by 30 nodes: its solution's bits are the same in every
     // run and on every machine, as the factorization is faer's simplicial
-    // one on one thread, so a change to the crate or to how it is called
-    // that moves a last bit fails here, before any report.
+    // LU on one thread, its arithmetic scalar, the same in the fast build
+    // and the optimized one, so a change to the crate or to how it is
+    // called that moves a last bit fails here, before any report.
     let side = 30;
     let bits = solution(&factored(side * side, &mesh(side, 11)));
     assert_eq!(bits, solution(&factored(side * side, &mesh(side, 11))));
@@ -204,7 +205,7 @@ fn the_bits_are_pinned() {
             hash = hash.wrapping_mul(0x100000001b3);
         }
     }
-    assert_eq!(format!("{hash:016x}"), "a1478c63928b78cb");
+    assert_eq!(format!("{hash:016x}"), "39fd72d7a4313791");
 }
 
 /// `col_ptr`, `row_idx` and `values` with the entries that `keep` keeps
@@ -485,4 +486,335 @@ fn what_it_refuses() {
     // The empty matrix, which a net with no unknown gives.
     let empty = Factored::new(0, &[0], &[], &[], &[]).unwrap();
     assert!(matches!(empty.solve(&mut [], 3), Ok(())));
+}
+
+/// The grounded Laplacian's inverse, of `resistors` as `grounded` gives
+/// them, column after column: each unknown's potential for an ampere
+/// injected at each.
+fn inverse(nodes: usize, resistors: &[(usize, usize, f64)]) -> Vec<Vec<f64>> {
+    let f = factored(nodes, resistors);
+    (0..nodes - 1)
+        .map(|j| {
+            let mut rhs = vec![0.0; nodes - 1];
+            rhs[j] = 1.0;
+            f.solve_one(&mut rhs).unwrap();
+            rhs
+        })
+        .collect()
+}
+
+/// Whether each of `found`'s figures is within the tolerance that
+/// decisions/verification.md states: within 1e-7 of the largest of
+/// `scipy`'s, base's, or, where base's own figure is farther than that from
+/// `exact`'s, no farther from it than base's.
+fn within(found: &[Vec<f64>], scipy: &[&[f64]], exact: &[&[f64]]) -> bool {
+    let largest = scipy
+        .iter()
+        .flat_map(|c| c.iter())
+        .fold(0.0f64, |m, x| m.max(x.abs()));
+    found.iter().zip(scipy).zip(exact).all(|((f, s), e)| {
+        f.iter().zip(s.iter()).zip(e.iter()).all(|((f, s), e)| {
+            let (base, ours) = ((s - e).abs(), (f - e).abs());
+            f.is_finite()
+                && ((f - s).abs() <= 1e-7 * largest || (base > 1e-7 * largest && ours <= base))
+        })
+    })
+}
+
+#[test]
+fn ill_conditioned_networks_are_solved_as_accurately_as_superlu_solved_them() {
+    // Each figure against SciPy's SuperLU's and the exact one, by Python's
+    // fractions (scratch's probe of the MR): within the symmetry check's
+    // tolerance of the exact one, or no farther from it than SciPy's.
+    //
+    // 1e6 ohms to the ground and 0.001001 on, nine decades apart: SciPy's
+    // figures 1.5e-9 from the exact ones, a Cholesky factor's 2.3e-7.
+    let decade = inverse(3, &[(0, 1, 1e6), (1, 2, 0.001001)]);
+    assert!(within(
+        &decade,
+        &[
+            &[1000000.0015237574, 1000000.0015237574],
+            &[1000000.0015237574, 1000000.0025247573]
+        ],
+        &[&[1000000.0, 1000000.0], &[1000000.0, 1000000.001001]],
+    ));
+    // 3.56671e12 ohms to the ground and 0.00146892 on, 15.4 decades: the
+    // ground's conductance rounds away from a Cholesky factor's last pivot,
+    // which then has none; SciPy solved it, its figures 23 % from the exact.
+    let breakdown = inverse(3, &[(0, 1, 3.56671e12), (1, 2, 0.00146892)]);
+    assert!(within(
+        &breakdown,
+        &[
+            &[4398046511103.9985, 4398046511103.9985],
+            &[4398046511103.9985, 4398046511104.0]
+        ],
+        &[
+            &[3566710000000.0, 3566710000000.0],
+            &[3566710000000.0, 3566710000000.0015]
+        ],
+    ));
+    // A chain of conductances alternating 1e12 and 1e-12 siemens, which
+    // SciPy solved to figures of no accuracy.
+    let alternating: Vec<(usize, usize, f64)> = (0..8)
+        .map(|k| (k, k + 1, if k % 2 == 0 { 1e-12 } else { 1e12 }))
+        .collect();
+    assert!(within(
+        &inverse(9, &alternating),
+        &[
+            &[
+                1e-12,
+                2.0113352370744385e-05,
+                2.0113352370744385e-05,
+                -1e-12,
+                -1e-12,
+                1e-12,
+                1e-12,
+                1e-12
+            ],
+            &[
+                -1.6777216e-05,
+                -1.6777216e+19,
+                -1.6777216e+19,
+                -1000000000000.0,
+                -1000000000000.0,
+                1000000000000.0,
+                1000000000000.0,
+                1000000000000.0
+            ],
+            &[
+                -1.6777216e-05,
+                -1.6777216e+19,
+                -1.6777216e+19,
+                -1000000000000.0,
+                -1000000000000.0,
+                1000000000000.0,
+                1000000000000.0,
+                1000000000000.0
+            ],
+            &[
+                -1e-12,
+                -1000000000000.0,
+                -1000000000000.0,
+                -0.0,
+                -0.0,
+                -0.0,
+                0.0,
+                -0.0
+            ],
+            &[
+                -1e-12,
+                -1000000000000.0,
+                -1000000000000.0,
+                -2.0113352370744385e-29,
+                1e-12,
+                -1e-12,
+                -1e-12,
+                -1e-12
+            ],
+            &[
+                1e-12,
+                1000000000000.0,
+                1000000000000.0,
+                2.0113352370744385e-29,
+                -1e-12,
+                -1000000000000.0,
+                -1000000000000.0,
+                -1000000000000.0
+            ],
+            &[
+                1e-12,
+                1000000000000.0,
+                1000000000000.0,
+                2.0113352370744385e-29,
+                -1e-12,
+                -1000000000000.0,
+                -1000000000000.0,
+                -1000000000000.0
+            ],
+            &[
+                1e-12,
+                1000000000000.0,
+                1000000000000.0,
+                2.0113352370744385e-29,
+                -1e-12,
+                -1000000000000.0,
+                -1000000000000.0,
+                -0.0
+            ]
+        ],
+        &[
+            &[1e-12, 1e-12, 1e-12, 1e-12, 1e-12, 1e-12, 1e-12, 1e-12],
+            &[
+                1e-12,
+                1000000000000.0,
+                1000000000000.0,
+                1000000000000.0,
+                1000000000000.0,
+                1000000000000.0,
+                1000000000000.0,
+                1000000000000.0
+            ],
+            &[
+                1e-12,
+                1000000000000.0,
+                1000000000000.0,
+                1000000000000.0,
+                1000000000000.0,
+                1000000000000.0,
+                1000000000000.0,
+                1000000000000.0
+            ],
+            &[
+                1e-12,
+                1000000000000.0,
+                1000000000000.0,
+                2000000000000.0,
+                2000000000000.0,
+                2000000000000.0,
+                2000000000000.0,
+                2000000000000.0
+            ],
+            &[
+                1e-12,
+                1000000000000.0,
+                1000000000000.0,
+                2000000000000.0,
+                2000000000000.0,
+                2000000000000.0,
+                2000000000000.0,
+                2000000000000.0
+            ],
+            &[
+                1e-12,
+                1000000000000.0,
+                1000000000000.0,
+                2000000000000.0,
+                2000000000000.0,
+                3000000000000.0,
+                3000000000000.0,
+                3000000000000.0
+            ],
+            &[
+                1e-12,
+                1000000000000.0,
+                1000000000000.0,
+                2000000000000.0,
+                2000000000000.0,
+                3000000000000.0,
+                3000000000000.0,
+                3000000000000.0
+            ],
+            &[
+                1e-12,
+                1000000000000.0,
+                1000000000000.0,
+                2000000000000.0,
+                2000000000000.0,
+                3000000000000.0,
+                3000000000000.0,
+                4000000000000.0
+            ]
+        ],
+    ));
+    // A negative conductance: indefinite, but not singular, which the LU
+    // solves exactly.
+    assert_eq!(
+        inverse(4, &[(0, 1, 1.0), (1, 2, -2.0), (2, 3, 1.0)]),
+        [[1.0, 1.0, 1.0], [1.0, -1.0, -1.0], [1.0, -1.0, 0.0]]
+    );
+}
+
+#[test]
+fn a_matrix_whose_lu_meets_a_zero_pivot_is_singular() {
+    // [[1, 1], [1, 1]]: no positive pivot past the first, and an LU pivot
+    // of exactly zero, which SuperLU refused.
+    assert_eq!(
+        Factored::new(2, &[0, 2, 4], &[0, 1, 0, 1], &[1.0, 1.0, 1.0, 1.0], &[0]).err(),
+        Some(Error::Singular)
+    );
+    // A conductance of 0 to the ground, stated: refused by its pivot.
+    assert_eq!(
+        Factored::new(1, &[0, 1], &[0], &[0.0], &[0]).err(),
+        Some(Error::Singular)
+    );
+}
+
+#[test]
+fn a_pivot_whose_reciprocal_overflows_is_factored_again_equilibrated() {
+    // [1e-310] x = [1e-310]: the pivot's reciprocal, which faer multiplies
+    // by, overflows, so the matrix is factored again equilibrated, its
+    // pivot 1: about 1, as SciPy's division gave.
+    let f = Factored::new(1, &[0, 1], &[0], &[1e-310], &[0]).unwrap();
+    let mut rhs = [1e-310];
+    f.solve_one(&mut rhs).unwrap();
+    assert!((rhs[0] - 1.0).abs() < 1e-9, "{rhs:?}");
+    // A grounded Laplacian at that scale, which faer's LU alone refused as
+    // singular.
+    let f = Factored::new(
+        2,
+        &[0, 2, 4],
+        &[0, 1, 0, 1],
+        &[2e-310, -1e-310, -1e-310, 1e-310],
+        &[0],
+    )
+    .unwrap();
+    let mut rhs = [1e-310, 0.0];
+    f.solve_one(&mut rhs).unwrap();
+    assert!(rhs.iter().all(|x| (x - 1.0).abs() < 1e-9), "{rhs:?}");
+}
+
+#[test]
+fn a_solvable_network_is_solved_where_a_pivot_rounds_to_zero() {
+    // The review's two networks of positive conductances, structurally
+    // grounded, so mathematically nonsingular: where an order of the
+    // arithmetic rounds a pivot to exactly zero, another attempt solves.
+    // SciPy refused the first, at an exact zero pivot, and solved the
+    // second, 5.509e15 at node 2; neither is refused here.
+    for network in [
+        vec![(0, 1, 1e14), (1, 2, 1.0 / 53.0), (1, 3, 1.0 / 71.0)],
+        vec![(0, 3, 1e14), (1, 2, 1.0 / 89.0), (1, 3, 1.0 / 48.0)],
+    ] {
+        let (n, col_ptr, row_idx, values, ground) = grounded(4, &network);
+        let f = Factored::new(n, &col_ptr, &row_idx, &values, &ground).unwrap();
+        let mut rhs = vec![0.0; n];
+        rhs[1] = 1.0;
+        f.solve_one(&mut rhs).unwrap();
+        assert!(rhs.iter().all(|x| x.is_finite()), "{network:?}: {rhs:?}");
+    }
+}
+
+#[test]
+fn a_factor_past_its_memory_is_out_of_memory() {
+    // The crate's arrays held to a budget, as a cap on the address space
+    // holds them, from none up to what the factor needs: at every budget,
+    // out of memory, which callers raise as a MemoryError, or the factor,
+    // never another error, nor an abort.
+    let (n, col_ptr, row_idx, values, ground) = grounded(400, &mesh(20, 7));
+    let mut budget = 0;
+    loop {
+        lu::BUDGET.with(|b| b.set(Some(budget)));
+        let found = Factored::new(n, &col_ptr, &row_idx, &values, &ground);
+        lu::BUDGET.with(|b| b.set(None));
+        match found {
+            Ok(_) => break,
+            Err(error) => assert_eq!(error, Error::OutOfMemory, "at {budget} bytes"),
+        }
+        budget += 1024;
+    }
+    assert!(budget > 0);
+}
+
+#[test]
+fn only_a_grounded_laplacian_is_factored_again() {
+    // [[2401, -147], [-147, 9]], both unknowns grounded: singular, its
+    // second row -3/49 of its first, and no Laplacian, 9 below 147: refused,
+    // as SciPy refused it, not solved equilibrated.
+    let found = Factored::new(
+        2,
+        &[0, 2, 4],
+        &[0, 1, 0, 1],
+        &[2401.0, -147.0, -147.0, 9.0],
+        &[0, 1],
+    );
+    assert_eq!(found.err(), Some(Error::Singular));
 }

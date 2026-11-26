@@ -1068,7 +1068,11 @@ Each MR's hand-in bar, for its review's findings:
       recorded once from the Python; each against SciPy's `splu`, by the
       figures' largest difference, its time and its memory. The MR takes one and
       records it, with the rejected, in verification.md's entry on sparse
-      factorization. It moves nothing.
+      factorization. It moves nothing. It took faer's simplicial Cholesky; the
+      ports' reviews then found it less accurate than SciPy where networks are
+      ill-conditioned, and faer's simplicial LU, its columns in SuperLU's order,
+      equilibrated where a pivot rounds to zero, replaced it, at about 1.3 times
+      SciPy's time on the largest system, refusing nowhere that SciPy solved.
     - **16b. The planners apart.** The hot carrier, electromigration and
       symmetry programs are each their pool's planner as well as its report's
       program (ledare/spec/simulation.bzl runs their `plan`): each planner
@@ -1368,12 +1372,15 @@ render stays (Decided 9).
    found and why that is rounding and no change of the method. A finding that
    changes, a wire that passes where it failed or the reverse, is never within
    tolerance, however small the figure's move. Step 16a answered the first part:
-   faer's sparse Cholesky, simplicial, on one thread, which
+   faer, simplicial, on one thread, its LU with COLAMD and partial pivoting as
+   SuperLU's, which
    [verification.md](../decisions/verification.md#the-symmetry-test) records
    with the rejected candidates ("Resistances between terminals come from a
    sparse factorization of the net's network."), with the tolerance that a port
-   starts from, 1e-7 of the largest figure of its kind, about 23 times the
-   largest difference that the trial measured against SciPy.
+   starts from: 1e-7 of the largest figure of its kind, about 23 times the
+   largest difference that the trial measured against SciPy, or no farther from
+   the exact figure than base's, where the network is so ill-conditioned that
+   base's own error passes 1e-7.
 
 ## Not chosen
 

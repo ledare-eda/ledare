@@ -494,7 +494,8 @@ view_crate.from_specs(
 )
 use_repo(view_crate, "view_crates")
 
-# faer, the sparse Cholesky of sign-off's resistor networks, chosen by trial
+# faer, the sparse LU of sign-off's resistor networks (its Cholesky first, chosen
+# by trial)
 # (decisions/verification.md, "Resistances between terminals come from a
 # sparse factorization of the net's network."), in a repository of its own,
 # as gdsii is, which only //ledare/signoff/sparse uses: without its default
